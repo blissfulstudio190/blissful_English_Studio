@@ -850,7 +850,7 @@ async function openMyMistakes(onlyId=''){
    status.textContent='';
    for(const r of results.sort((a,b)=>Number(!!a.mastered)-Number(!!b.mastered)||String(a.next_review).localeCompare(String(b.next_review)))){
     const row=make('section','card notebook-mistake-row'),header=make('div','notebook-practice-heading');
-    header.append(make('p','tiny',(r.source_kind==='vocab'?'영작 연습':'My Blessings')+' · '+r.source_day+' · '+(mistakeReviewStageName(r)+(r.mastered?'':' · '+(due(r)?'오늘 복습':'다음 복습 '+r.next_review)))));
+    header.append(make('p','tiny',(['vocab','mistake'].includes(r.source_kind)?'영작 연습':'My Blessings')+' · '+r.source_day+' · '+(mistakeReviewStageName(r)+(r.mastered?'':' · '+(due(r)?'오늘 복습':'다음 복습 '+r.next_review)))));
     row.append(header);
     for(const [kind,label,value] of [['before','Before',r.before],['after','After',r.after]]){
      const block=make('div','mistake-'+kind);
@@ -894,12 +894,13 @@ async function openMyMistakes(onlyId=''){
      if(currentStudioView==='myLessons')void refreshLearningOverview();
     },'danger'));
     actions.append(menu);
-    row.append(practice,studioFeedbackNote(r.explanation,'mistake-learning-point'),actions);
-    list.append(row);
+    row.append(practice,studioFeedbackNote(r.explanation,'mistake-learning-point'));
+    attachExpressionWriting(row,practice.querySelector('.source-study-actions'),r,current,{kind:'mistake',practice});
+    row.append(actions);list.append(row);
    }
    if(!results.length)list.append(make('p','tiny',stage!=='all'?'이 단계의 복습 항목이 없어요.':count?'복습할 표현이 없어요. 전체 기록은 Archive에서 볼 수 있어요.':'아직 저장된 복습 항목이 없어요. 일기 또는 영작 연습에서 교정 항목을 저장할 수 있어요.'));
    pageStudentCards(list,5);
-   list.querySelector('.student-compact-pager')?.addEventListener('click',()=>{for(const row of list.querySelectorAll('.notebook-mistake-row[hidden]'))row.querySelector('.source-study-tools')?.closePractice?.()});
+   list.querySelector('.student-compact-pager')?.addEventListener('click',()=>{for(const row of list.querySelectorAll('.notebook-mistake-row[hidden]'))row.querySelectorAll('.source-study-tools').forEach(tools=>tools.closePractice?.())});
   }catch(e){if(current()&&sequence===request)status.textContent=e.message}
  }
  await paint();
@@ -1502,22 +1503,22 @@ for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('cl
 $('#quickPracticeForm').onsubmit=e=>{e.preventDefault();if(!canUseVocabulary())return;const text=$('#quickPracticeText').value.trim();if(text)openPractice('따라 말하기 연습',text)};
 /* One owner-scoped writing controller per visible expression. No network
    requests or paid correction until the learner explicitly opens a control. */
-function attachVocabWriting(entry,actions,r,allowed){
+function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=null,linkedActions=actions}={}){
  if(local||window.studioStudentPreview)return;
  const identity=qaIdentity(),current=()=>entry.isConnected&&allowed()&&identity===qaIdentity();
  const panel=make('section','vocab-writing-panel'),linked=make('section','vocab-linked-mistakes');
  panel.hidden=linked.hidden=true;
  const status=make('p','message'),field=make('textarea'),result=make('div','vocab-writing-result');
  status.setAttribute('role','status');field.maxLength=500;field.rows=3;field.placeholder='이 표현을 사용해 영어 문장을 만들어 보세요.';
- const label=make('label','','My Sentence');field.id='vocab-sentence-'+r.id;label.htmlFor=field.id;
- const controls=make('div','notebook-entry-actions');
+ const label=make('label','','My Sentence');field.id='expression-sentence-'+kind+'-'+r.id;panel.id=field.id+'-panel';label.htmlFor=field.id;
+ const controls=make('div','notebook-entry-actions expression-writing-controls');
  let data=null,loadPromise=null,busy=false,conflict=false;
- const path='learning/vocab-practice',read=()=>api(path+'?'+new URLSearchParams({id:r.id}));
- const write=(action,fields={})=>api(path,{id:r.id,action,revision:data.practice.revision,...fields});
+ const path='learning/vocab-practice',read=()=>api(path+'?'+new URLSearchParams({id:r.id,kind}));
+ const write=(action,fields={})=>api(path,{id:r.id,kind,action,revision:data.practice.revision,...fields});
  const show=()=>{panel.hidden=false;writing.setAttribute('aria-expanded','true')};
  const linkedStatus=make('p','tiny');linkedStatus.setAttribute('role','status');
  const linkedList=make('div','vocab-linked-list');linked.append(linkedStatus,linkedList);
- const group=passagePracticeGroup();
+ const group=passagePracticeGroup(()=>practice?.closePractice?.());
  function writingPractice(source,title){
   return passagePractice(title,[source],{
    group,isCurrent:()=>current()&&entry.contains(source)&&!source.closest('[hidden]')
@@ -1531,6 +1532,7 @@ function attachVocabWriting(entry,actions,r,allowed){
   if(data&&!data.ai_enabled)correction.title='현재 AI 교정 기능을 이용할 수 없습니다.';
  }
  function paintLinked(items){
+  if(kind!=='vocab')return;
   group.stop(linked);
   linkedList.replaceChildren();linkedStatus.textContent=items.length?'연결된 오답 '+items.length+'개':'연결된 오답 없음';
   for(const item of items){
@@ -1609,10 +1611,10 @@ function attachVocabWriting(entry,actions,r,allowed){
  const writing=button('영작하기','secondary',async()=>{
   if(!current())return;
   if(!panel.hidden){group.stop(panel);panel.hidden=true;writing.setAttribute('aria-expanded','false');return}
-  show();if(await ensure()&&current())field.focus()
+  practice?.closePractice?.();show();if(await ensure()&&current())field.focus()
  });
- writing.setAttribute('aria-expanded','false');
- const correction=button('AI Correction','secondary',async()=>{if(!current()||busy)return;show();await submit('correct')});
+ writing.setAttribute('aria-expanded','false');writing.setAttribute('aria-controls',panel.id);
+ const correction=button('AI Correction','secondary',async()=>{if(!current()||busy)return;await submit('correct')});
  const mistakes=button('오답노트','secondary',async()=>{
   if(!current())return;
   linked.hidden=!linked.hidden;mistakes.setAttribute('aria-expanded',String(!linked.hidden));
@@ -1626,8 +1628,10 @@ function attachVocabWriting(entry,actions,r,allowed){
  const draftTools=writingPractice(field,'My Sentence');
  field.oninput=()=>{paintResult();updateControls();status.textContent=''};
  draftTools.setDisabled(true);save.disabled=true;
- controls.append(save);panel.append(label,field,draftTools,controls,status,result);entry.append(panel,linked);
- actions.append(writing,correction,mistakes);
+ controls.append(save,correction);panel.append(label,field,draftTools,controls,status,result);entry.append(panel);
+ if(kind==='vocab'){entry.append(linked);linkedActions.append(mistakes)}
+ actions.classList.add('expression-writing-actions');
+ const shadow=actions.querySelector('.study-shadow-toggle');if(shadow)shadow.before(writing);else actions.append(writing);
 }
 
 const notebookPageSize=10;
@@ -1677,7 +1681,7 @@ function renderVocabulary(){
      if(vocabularyReviewFilter!=='all')renderVocabulary();else $('#vocabCount').textContent=filtered.length+'개 · '+vocabItems.filter(x=>!x.mastered).length+' To Review';
      if(currentStudioView==='myLessons'&&!local)void refreshLearningOverview();
     }catch(e){review.checked=!!r.mastered;setStudioNotice($('#vocabStatus'),e.message,'error')}finally{review.disabled=false}};
-   actions.append(management);attachVocabWriting(entry,managementActions,r,allowed);
+   actions.append(management);attachExpressionWriting(entry,pronunciation.querySelector('.source-study-actions'),r,allowed,{practice:pronunciation,linkedActions:managementActions});
   }
   const closeMenu=bindStudioDropdown(management,managementActions,{align:'start'});
   managementActions.addEventListener('click',e=>{if(e.target.closest('button'))closeMenu(true)},{capture:true});
