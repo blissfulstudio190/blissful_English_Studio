@@ -501,7 +501,7 @@
    renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');
    topicBox.append(example);
   }).catch(()=>{if(current(e)){hasTopic=false;showPrompt()}});
-  const titleField=node('textarea'),titleLine=node('div','','diary-title-field journal-song-line');
+  const titleField=node('textarea'),titleLine=node('div','','diary-title-field');
   titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||'';
   titleField.setAttribute('aria-label','Title (Topic)');
   titleField.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)event.preventDefault()};
@@ -585,7 +585,6 @@
   const picture=diaryRichPicture(input,row,()=>changed(),()=>current(e));
   const decorations=journalDecorations({node,b,picker:picture.picker,initial:row?.design,changed,active:()=>current(e),
    readText:()=>picture.root.hidden?row.original:picture.text});
-  titleLine.append(decorations.music.attachedPlay,decorations.music.attachedApple);
   const mediaTools=node('div','','journal-media-tools');
   mediaTools.setAttribute('role','group');mediaTools.setAttribute('aria-label','일기 첨부 및 꾸미기');
   const attachments=node('div','','journal-attachments');
@@ -1014,7 +1013,8 @@
   const correctionActions=node('div','','journal-correction-actions');
   correctionActions.append(checkCorrection,correct,savedCorrection);
   editorMeta.append(retryDraft,correctionActions);
-  dialog.append(picture.media,picture.message,titleRow,decorations.music.panel,workspace);
+  titleRow.append(decorations.music.attachedPlay,decorations.music.attachedApple,decorations.music.panel);
+  dialog.append(picture.media,picture.message,titleRow,workspace);
   picture.heading.prepend(versions);
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
   dialog.append(visLabel,actions,feedback);
@@ -1250,16 +1250,13 @@
  /* Keep the whole 175px Apple document visible at a compact size. */
  .journal-apple-player{width:min(100%,272px);margin:0 auto}
  .journal-apple-player iframe{display:block;width:100%;zoom:.84;border:0;border-radius:12px}
- .journal-song-line>.journal-apple-player{
+ .journal-practice-heading>.journal-apple-player{
   flex:none;box-sizing:border-box;width:176px;max-width:100%;height:97px;margin:0;background:#f7f7f9;border-radius:8px
  }
- .journal-song-line>.journal-apple-player iframe{zoom:.55}
+ .journal-practice-heading>.journal-apple-player iframe{zoom:.55}
  @media(max-width:360px){
-  .journal-song-line>.journal-apple-player{width:152px;height:84px}
-  .journal-song-line>.journal-apple-player iframe{zoom:.475}
- }
- #studentJournalPage.diary-compact-dialog .diary-title-field:has(>.journal-apple-player:not([hidden])){
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px!important
+  .journal-practice-heading>.journal-apple-player{width:152px;height:84px}
+  .journal-practice-heading>.journal-apple-player iframe{zoom:.475}
  }
  .journal-music .music-sheet [hidden]{display:none!important}
  .journal-music .music-library{container-type:inline-size;display:flex;flex-direction:column;height:min(640px,calc(90dvh - 92px));min-height:0}
@@ -1382,6 +1379,10 @@
  .music-selected-actions:not([hidden]){display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;margin:6px 0}
  .music-sheet .music-selected-actions .music-current-choice{flex:1 1 10em;min-width:0;min-height:44px;margin:0;overflow-wrap:anywhere}
  .journal-music .music-remove{flex:0 0 auto;min-height:44px;margin:0;padding:4px 10px;font-size:15px;background:transparent;color:#84433f;border:1px solid #d9c4c2;border-radius:10px}
+ /* Formatting can rejoin the heading after Practice closes. Music always stays last. */
+ #studentJournalPage .journal-practice-heading>:is(.journal-song,.journal-apple-player){order:1;margin-inline-start:auto}
+ .journal-practice-heading>.journal-music{display:contents}
+ .journal-practice-heading .journal-music>:is(.journal-song-credit,p){order:2;flex-basis:100%;min-width:0;text-align:end}
  .journal-song-credit:empty,.journal-music>p:empty{display:none}
  .music-clip{text-align:center}
  .music-sheet p.tiny{line-height:1.6;word-break:keep-all;overflow-wrap:anywhere;margin:8px 0 0;text-align:left}
@@ -1522,15 +1523,7 @@
    :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song:focus-visible{outline:3px solid #624886;outline-offset:2px}
 
  :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[hidden]{display:none!important}
- #studentJournalPage .journal-song-line:has(>.journal-song:not([hidden])){
-  display:flex;align-items:flex-start;flex-wrap:nowrap;min-width:0;gap:8px
- }
  #sevenBeatitudesFeed .journal-song[aria-pressed] span:last-child:not(:empty){font-size:15px;word-break:keep-all;white-space:normal;flex-shrink:1}
- #studentJournalPage .diary-title-field .journal-song{margin-top:2px}
- #studentJournalPage .journal-song-line:has(>.journal-song:not([hidden])){gap:clamp(8px,100% - 304px,40px)!important;border-bottom:1px solid var(--studio-surface-border,#d1d5db)}
- #studentJournalPage.diary-compact-dialog .diary-title-field:has(>.journal-song:not([hidden])) textarea{
-  flex:0 1 auto;width:auto!important;min-width:0;max-width:100%;border-bottom:0!important;margin:0!important
- }
  #studentJournalPage .diary-title-field textarea{
   field-sizing:content;overflow-wrap:anywhere;white-space:pre-wrap;resize:none;box-sizing:border-box;word-break:normal
  }
