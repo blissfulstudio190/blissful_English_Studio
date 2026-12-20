@@ -1341,12 +1341,17 @@ class BrowserSignup(unittest.TestCase):
                                .every(e=>e.scrollWidth<=e.clientWidth+1),
                           priceArea:price.right-actions.right,offset:summary.right-price.right,alignment:actions.left-summary.left,
                           hgap:price.left-actions.right,vgap:actions.top-box('.purchase-summary').bottom,
+                          centerOffset:(buttons[0].left+buttons[1].right-summary.left-summary.right)/2,
                           buttonGap:buttons[1].left-buttons[0].right,buttons:buttons.map(b=>[b.left,b.width,b.height])};
                     })""")
                     a,b=sizes
                     self.assertEqual(a['buttons'],b['buttons'],(width,scale,sizes))
                     for r in sizes:
                         self.assertTrue(r['inside'],(width,scale,r))
+                        if scale==100:
+                            for _,button_width,button_height in r['buttons']:
+                                self.assertAlmostEqual(button_width,112,delta=1,msg=r)
+                                self.assertEqual(button_height,44,r)
                         self.assertAlmostEqual(r['offset'],0,delta=1,msg=r)
                         if r['w']>=688*scale/100:
                             self.assertGreaterEqual(r['hgap'],11,msg=r)
@@ -1354,7 +1359,8 @@ class BrowserSignup(unittest.TestCase):
                             self.assertLessEqual(r['h'],88,r)
                         else:
                             self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
-                            self.assertAlmostEqual(r['vgap'],8,delta=1,msg=r)
+                            self.assertAlmostEqual(r['vgap'],10,delta=1,msg=r)
+                            self.assertAlmostEqual(r['centerOffset'],0,delta=1,msg=r)
                         if r['w']>256*scale/100:
                             self.assertAlmostEqual(r['buttonGap'],8,delta=1,msg=r)
                     if width==1366 and scale==100 and card_width==756:
@@ -1374,8 +1380,17 @@ class BrowserSignup(unittest.TestCase):
                     }''')
                     self.assertEqual(history.locator('button').all_text_contents(),
                                      ['환불 내역 보기','주문 취소','주문 보기','주문 취소','주문 보기'])
+                    if a['w']<688*scale/100:
+                        offset=history.get_by_text('환불 내역 보기',exact=True).evaluate('''b=>{
+                            const a=b.parentElement.getBoundingClientRect(),r=b.getBoundingClientRect();
+                            return (r.left+r.right-a.left-a.right)/2;
+                        }''')
+                        self.assertAlmostEqual(offset,0,delta=1)
                     self.assertEqual(edges[0][2],0)
                     self.assertGreater(edges[1][2],0)
+                    if scale==100:
+                        for size in history.locator('button').evaluate_all('bs=>bs.map(b=>[b.offsetWidth,b.offsetHeight])'):
+                            self.assertEqual(size,[112,44],(width,card_width,size))
                     for gap,offset,_ in edges:
                         self.assertAlmostEqual(gap,0,delta=1)
                         self.assertAlmostEqual(offset,0,delta=1)
