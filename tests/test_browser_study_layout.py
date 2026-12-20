@@ -12,6 +12,35 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ResponsiveStudyLayout(unittest.TestCase):
 
+    def test_student_mobile_booking_and_pass_widths(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        header = re.search(r'<header>.*?</header>', source, re.S).group(0)
+        pages = ''.join((ROOT / 'frontend/pages' / name).read_text()
+                        for name in ('student-booking.html', 'pass-purchase.html'))
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.set_content(styles + '<body class="studio-member-nav" data-studio-session-role="student">'
+                                 + header + '<main class="wrap" id="studioMain">' + pages + '</main></body>')
+                for width, height in [(320,740), (390,844), (430,932), (844,390), (932,430), (390,844)]:
+                    page.set_viewport_size(dict(width=width, height=height))
+                    with self.subTest(width=width, height=height):
+                        bounds = page.evaluate("""() => ['student','passes','student'].map(id => {
+                            for (const el of document.querySelectorAll('main.wrap > section'))
+                                el.classList.toggle('hidden', el.id !== id);
+                            const box = document.getElementById(id).getBoundingClientRect();
+                            const header = document.querySelector('body > header').getBoundingClientRect();
+                            return [box.x, box.width, header.x, header.width, document.body.offsetWidth];
+                        })""")
+                        self.assertGreater(bounds[0][1], 0)
+                        self.assertEqual(bounds[0], bounds[1])
+                        self.assertEqual(bounds[0], bounds[2])
+            finally:
+                browser.close()
+
     def test_teacher_pages_follow_pass_width_and_preserve_note(self):
         """Open the actual routes with synthetic data, including a nested material selection."""
         from datetime import datetime
