@@ -10,7 +10,8 @@ from studio_items import studio_read, studio_save, studio_text
 from studio_request_context import body, error
 
 
-MISTAKE_REVIEW_INTERVALS = (1, 3, 7)
+# Days from each successful review; existing scheduled dates remain unchanged.
+MISTAKE_REVIEW_INTERVALS = (1, 7, 21)
 
 
 def _next_review(today, stage):
