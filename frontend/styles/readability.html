@@ -2523,14 +2523,12 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
    In forced-colors mode defer to the user's system palette. */
 @media screen and (forced-colors:none){
  #teacherReaderPage{
-  --reader-ink-shadowing:#4f8e00;
   --reader-ink-charcoal:#424842;
   --reader-ink-playback:#243b53;
   --reader-ink-document:#1465d0;
   --reader-ink-annotate:#79521d;
  }
  #teacherReaderPage :is(.document-reader-dock,.reader-shadow-dock) :is(button.speech-control-icon,button.speech-skip,button[data-study-icon]):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]){color:var(--reader-ink-playback)}
- #teacherReaderPage button[data-study-icon="shadowing"]:not(:disabled,[aria-expanded=true],[aria-pressed=true]){color:var(--reader-ink-shadowing)}
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="document"],[data-study-icon="text-view"],[data-study-icon="panel-expand"],[data-study-icon="panel-collapse"],[data-study-icon="type"]){color:var(--reader-ink-charcoal)}
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="library"],[data-study-icon="upload"],[data-study-icon="search"],[data-study-icon="download"],[data-study-icon="save"]){color:var(--reader-ink-document)}
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="sticky-note"],[data-study-icon="notes-highlights"],[data-study-icon="bookmark"]){color:var(--reader-ink-annotate)}
@@ -4158,10 +4156,23 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #notesPanel .notebook-review-filter>button,.source-study-actions>button{font-size:16px;white-space:normal}
 }
 
-/* One full-colour glyph for practice entry points. Recording keeps its mic. */
+/* Shadowing uses the shared icon mask. Only the glyph changes, so the
+   pressed surface and the selected-passage outline stay visible. */
 @media screen{
+ :is(button,summary):is([data-study-icon="shadowing"],[data-study-icon="selection-mic"],[data-action-icon="practice"]:not([type="submit"])){
+  --study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='scale(1 .88)'%3E%3Cpath d='M2 14v-2a10 10 0 0 1 20 0v2' fill='none' stroke='black' stroke-width='2.45'/%3E%3Cpath d='M.75 13a2 2 0 0 1 2-2H5a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 5 19H3.75a3 3 0 0 1-3-3Z M23.25 13a2 2 0 0 0-2-2H19a1.5 1.5 0 0 0-1.5 1.5v5A1.5 1.5 0 0 0 19 19h1.25a3 3 0 0 0 3-3Z'/%3E%3C/g%3E%3Cpath fill-rule='evenodd' d='M7.65 17.6Q9.8 14.4 12 15.7Q14.2 14.4 16.35 17.6Q15.45 22.7 12 22.7Q8.55 22.7 7.65 17.6Z M9.35 17.9Q12 16.2 14.65 17.9Q12 24.1 9.35 17.9Z'/%3E%3Cpath d='M18.3 19.2l1.95-1.15M18.7 20.95H23M17.85 22.45l1.9.85' stroke='black' stroke-linecap='round' stroke-width='1.38'/%3E%3C/svg%3E");
+  --shadowing-ink:#404040;
+  &::before{color:var(--shadowing-ink)}
+  &:disabled::before{color:GrayText}
+  @media (forced-colors:active){
+   --shadowing-ink:ButtonText;
+   &::before{forced-color-adjust:none}
+   &[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-4px}
+  }
+ }
+ /* Keep the colour artwork on the separate Practice launcher. */
  :root{--practice-art:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%20transform%3D%22scale%281%20.88%29%22%3E%3Cpath%20d%3D%22M2%2014v-2a10%2010%200%200%201%2020%200v2%22%20stroke%3D%22%23203657%22%20stroke-width%3D%222.45%22%2F%3E%3Cpath%20d%3D%22M.75%2013a2%202%200%200%201%202-2H5a1.5%201.5%200%200%201%201.5%201.5v5A1.5%201.5%200%200%201%205%2019H3.75a3%203%200%200%201-3-3Z%20M23.25%2013a2%202%200%200%200-2-2H19a1.5%201.5%200%200%200-1.5%201.5v5A1.5%201.5%200%200%200%2019%2019h1.25a3%203%200%200%200%203-3Z%22%20fill%3D%22%23203657%22%20stroke%3D%22none%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M7.65%2017.6Q9.8%2014.4%2012%2015.7Q14.2%2014.4%2016.35%2017.6Q15.45%2022.7%2012%2022.7Q8.55%2022.7%207.65%2017.6Z%22%20fill%3D%22%23D63342%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M9.35%2017.9Q12%2016.2%2014.65%2017.9Q12%2024.1%209.35%2017.9Z%22%20fill%3D%22%23701932%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M9.6%2017.8Q12%2016.1%2014.4%2017.8Q12%2018.55%209.6%2017.8%22%20fill%3D%22white%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M18.3%2019.2l1.95-1.15M18.7%2020.95h4.3M17.85%2022.45l1.9.85%22%20stroke%3D%22%23E6AA00%22%20stroke-width%3D%221.38%22%2F%3E%3C%2Fsvg%3E")}
- :is(button,summary):is([data-study-icon="shadowing"],[data-study-icon="selection-mic"],[data-action-icon="practice"])::before,
+ button[type="submit"][data-action-icon="practice"]::before,
  button.study-practice-toggle::before,
  .lesson-note-speech>summary:not([data-study-icon])::before{
   content:"";display:inline-block;background:var(--practice-art) center/contain no-repeat!important;
@@ -4194,8 +4205,11 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   content:"";position:absolute;right:-3px;top:-3px;width:16px;height:16px;border-radius:50%;
   background:var(--studio-ui-accent,#624886) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8l2.5 2.5L12 5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat
  }
- /* Mark selection-only practice separately from whole-page practice. */
- button[data-study-icon="selection-mic"]::before{outline:1px dashed currentColor;outline-offset:2px;border-radius:4px}
+ /* Keep the selection outline outside the masked glyph. */
+ button[data-study-icon="selection-mic"]{position:relative}
+ button[data-study-icon="selection-mic"]::after{
+  content:"";position:absolute;inset:2px;border:1px dashed var(--shadowing-ink);border-radius:4px;pointer-events:none
+ }
  /* Only fixed-size controls participate. Keep text controls intrinsically sized. */
  @layer studioIconSizing{
   /* Preserve the action name for screen readers and keyboard users. */
