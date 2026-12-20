@@ -3118,6 +3118,9 @@ class LaunchReadiness(unittest.TestCase):
             q.connection.return_value.request.side_effect=OSError('offline')
             with self.assertLogs('studio_card_invoices',level='WARNING'):
                 stale = q.tick()
+            initial = q.notices()
+            self.assertEqual([item['id'] for item in initial], ['system_error:invoice:retry:'+a])
+            self.assertIn('다시 시도', initial[0]['detail'])
             q.connection.return_value.request.side_effect=None
             for attempt, interval in enumerate((30,60,120,300,300,300,300,300), start=1):
                 # Expire each 30s offer, then check just before the next retry.
@@ -3133,7 +3136,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(q.event('claim',stale).status_code,409)
                 self.assertEqual(q.connection.call_count,attempt+1)
                 stale=fresh
-            self.assertEqual(q.notices(),[])
+            self.assertEqual(q.notices(),initial)
             b = q.buy(25,8).json['id']
             q.tick(90)  # 30 minutes from purchase
             self.assertEqual(q.row(a)['attempts'],9)
@@ -3146,6 +3149,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(next(row for row in teacher if row['id']==a)['invoice_state'],'failed')
             self.assertEqual(len(q.notices()),1)
             self.assertIn('자동 발송',q.notices()[0]['detail'])
+            self.assertEqual(q.notices()[0]['id'],'system_error:invoice:failed:'+a)
 
     def test_galaxy_backoff_leaves_phone_free_and_preserves_the_recipient(self):
         with self.galaxy_queue() as q:
