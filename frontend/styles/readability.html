@@ -888,16 +888,89 @@
 #studentProgress .learning-dashboard-side .journey-top-grid{margin:0;grid-template-columns:minmax(0,1fr)!important;gap:10px;align-items:stretch}
 @media(min-width:650px){#studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 #studentProgress .journey-top-grid>.journey-grid{margin:0!important;min-width:0;align-self:stretch}
-#studentProgress .journey-top-grid #learningGarden{height:auto;align-content:start;align-items:start;grid-template-columns:min(27%,104px) minmax(0,1fr);grid-template-rows:auto auto auto auto;gap:5px 10px;padding:10px;margin:0;border-radius:10px}
-#studentProgress .journey-top-grid #learningGarden .garden-main{display:contents}
-#studentProgress .journey-top-grid #learningGarden .garden-heading{grid-column:1/-1;grid-row:1;min-height:24px;font-size:16px;font-weight:600;line-height:1.35;align-self:start}
-#studentProgress .journey-top-grid #learningGarden .garden-heading .tiny{font-size:13px;font-weight:500}
-#studentProgress .journey-top-grid #learningGarden .garden-art{grid-column:1;grid-row:2/span 3;align-self:center;min-width:0;background:transparent}
-#studentProgress .journey-top-grid #learningGarden .garden-art svg{display:block;width:100%;height:auto;aspect-ratio:144/148;background:transparent}
-#studentProgress .journey-top-grid #learningGarden .garden-track{grid-column:2;grid-row:2;margin:2px 0}
-#studentProgress .journey-top-grid #learningGarden #gardenFill{height:100%}
-#studentProgress .journey-top-grid #learningGarden .garden-meta{grid-column:2;margin:0;font-size:13px;line-height:1.4;gap:2px 5px}
-#studentProgress .journey-top-grid #learningGarden :is(#gardenLoadStatus,#gardenRetry,#gardenMasterMessage){grid-column:1/-1}
+/* Garden and collection share plant artwork and the English / Korean disclosure. */
+.garden-card,.teacher-garden-card,#gardenCollection{
+ container-type:inline-size;min-width:0;color:#304737;background:#f1f5e9;border:1px solid #d5dfd0;
+ border-radius:10px;padding:12px;line-height:1.45;overflow-wrap:anywhere
+}
+#learningGarden{margin:0;align-self:stretch}
+:is(#learningGarden,#gardenCollection) [hidden],#gardenCollection[hidden],#learningGarden.hidden{display:none!important}
+.garden-heading,#gardenCounts,.garden-leaves{display:flex;align-items:center;justify-content:space-between;gap:4px 8px}
+.garden-heading,#gardenCounts{flex-wrap:wrap}
+.garden-heading>span:first-child,.garden-name,#gardenStage,.garden-meaning,#gardenSource{
+ font-family:var(--studio-display-font,Georgia,serif);font-size:1.125rem;font-weight:400;font-synthesis:none;line-height:1.35
+}
+.garden-heading>span:first-child{font-size:1.35rem}
+#gardenToday,#gardenLevel,#gardenCounts,#gardenMasterMessage,#gardenLoadStatus{font-size:max(15px,.9375rem);color:#435845}
+.garden-main{display:grid;grid-template-columns:min(36%,132px) minmax(0,1fr);align-items:center;gap:8px}
+.garden-main:has(#gardenArt:empty){display:none}
+.garden-current{min-width:0}
+.garden-leaves{max-width:242px;gap:4px;margin:5px 0}
+.garden-leaves>svg{flex:1 1 0;min-width:0;max-width:28px;height:auto;aspect-ratio:30/26}
+.garden-leaves>svg:last-child{aspect-ratio:1}
+#gardenCounts{justify-content:space-evenly;gap:3px 10px;margin-top:5px;font-variant-numeric:tabular-nums}
+#gardenCounts>span{white-space:nowrap}
+#gardenMasterMessage{padding:8px 0;border-top:1px solid #c8d6c2}
+#gardenSource{margin-bottom:4px}
+#gardenToggle{display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px;width:100%;background:transparent;color:#365b40;border:0;border-top:1px solid #c8d6c2;border-radius:0;padding:6px 0 0;margin:8px 0 0;font:400 1.0625rem/1.4 var(--studio-display-font,Georgia,serif)}
+#gardenToggle::after{content:"";height:8px;width:8px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg) translateY(-2px)}
+#gardenToggle[aria-expanded="true"]::after{transform:rotate(225deg) translateY(-2px)}
+#gardenCollection{grid-column:1/-1}
+#gardenList{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
+.garden-specimen{min-width:0;background:#fffef9;border-radius:10px;border:1px solid #dae3d5;padding:10px}
+.garden-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));justify-items:center}
+#gardenMore{display:block;margin:10px auto 0}
+.garden-label{padding-top:4px;min-width:0;overflow-wrap:anywhere}
+.garden-name{color:#254830}
+.garden-meaning{font-size:1rem;color:#654878;margin-top:2px}
+.garden-meaning[hidden]{display:none!important}
+.garden-meaning [lang=ko]{font-family:"Gowun Dodum",sans-serif!important;font-weight:400!important;word-break:keep-all}
+.garden-specimen .garden-label{text-align:center}
+:is(#learningGarden,#gardenCollection,.teacher-garden-card,.note-context-plant) :is(.garden-heading>span:first-child,.garden-name,.garden-meaning,#gardenStage,#gardenToggle,#gardenMore,#gardenSource){
+ font-family:var(--studio-display-font,Georgia,serif)!important;font-weight:400!important;font-synthesis:none!important
+}
+.garden-picture{position:relative;min-width:0;align-self:center}
+.garden-illustration>svg{display:block;width:100%;height:auto;overflow:visible}
+.garden-pair>.garden-picture{width:100%;max-width:132px}
+.garden-picture>button.garden-favicon{
+ position:absolute!important;left:50%!important;top:84.7%!important;transform:translate(-50%,-50%)!important;
+ width:44px!important;min-width:44px!important;max-width:44px!important;height:44px!important;min-height:44px!important;
+ padding:0!important;margin:0!important;box-shadow:none!important;border:0!important;border-radius:50%!important;
+ cursor:pointer;background:transparent!important;display:block!important
+}
+.garden-picture:has(.garden-watercolor)>button.garden-favicon{top:81.2%!important}
+.garden-picture>button.garden-favicon:focus-visible{outline:2px solid #694788!important;outline-offset:-3px}
+.garden-picture:has(.garden-favicon:is(:hover,:focus-visible,[aria-expanded=true])) .garden-mark{filter:drop-shadow(0 0 3px #764198)}
+.garden-crown{transform-origin:50% 69%;transform-box:view-box}
+@keyframes garden-breeze{
+ 0%,100%{transform:rotate(0deg)}
+ 27%{transform:rotate(-3.5deg)}
+ 57%{transform:rotate(2.3deg)}
+ 81%{transform:rotate(-.9deg)}
+}
+@media (prefers-reduced-motion:no-preference){
+ .garden-crown:hover,.garden-crown:active{animation:garden-breeze 1.45s ease-in-out}
+}
+.teacher-garden-card{margin:10px 0}
+.teacher-garden-card .garden-main{grid-template-columns:min(32%,124px) minmax(0,1fr)}
+@container (max-width:20rem){
+ .garden-main{grid-template-columns:33% minmax(0,1fr)}
+ .garden-current{display:contents}
+ #gardenArt{grid-column:1;grid-row:1/4}
+ #gardenStage,#gardenProgress,#gardenLevel{grid-column:2}
+ #gardenStage{align-self:end}
+ #gardenProgress{align-self:start}
+ #gardenBloom{grid-column:1/-1}
+ #gardenBloom:empty,#gardenLevel:empty{display:none}
+ .garden-main{row-gap:0}
+}
+@container (max-width:14rem){
+ .garden-main,.teacher-garden-card .garden-main{display:flex;flex-direction:column;align-items:stretch;gap:4px}
+ #gardenArt{width:112px;max-width:100%;align-self:center}
+ #gardenStage{align-self:center}
+ #gardenProgress{align-self:stretch}
+ .garden-leaves{margin-inline:auto}
+}
 #studentProgress .journey-top-grid>.learning-study-grid{grid-column:1/-1}
 #passHistoryCard .profile-pass-summary{display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;gap:8px;padding:0 0 14px;margin:0 0 14px;border-bottom:1px solid var(--studio-surface-border)}
 #passHistoryCard .profile-pass-summary h2{margin:0;font-size:17px}

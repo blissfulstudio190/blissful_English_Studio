@@ -662,6 +662,92 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_garden_hover_favicon_meanings_and_collection(self):
+        import re
+        from studio_page import load_studio_page
+        from studio_shortcut_icons import studio_favicon_bytes
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        body=(ROOT/'frontend/pages/student-learning.html').read_text()
+        body=body[body.index('<div id="journeyPanel"'):body.index('<div id="notesPanel"')]
+        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':1366,'height':900})
+                page.route('https://garden.test/static/garden/*',lambda r:r.fulfill(
+                    path=ROOT/'static/garden'/r.request.url.split('/')[-1],content_type='image/webp'))
+                page.route('https://garden.test/blissful-bookmark-icon.png',lambda r:r.fulfill(
+                    body=studio_favicon_bytes(True),content_type='image/png'))
+                page.set_content('<base href="https://garden.test/">'+styles+
+                                 '<main class="wrap"><section id="myLessons">'+body+'</section></main>')
+                page.add_script_tag(content="""
+                    const $=s=>document.querySelector(s);
+                    let owner='student:example26',qaIdentity=()=>owner;
+                    function make(tag,cls,text){let e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+                    let sample={points:1555,growth_points:55,master_count:15,today:3,level:'C2',counts:{read:1555}};
+                    let learningApi=async()=>sample;
+                """+art+controls+';refreshGarden();')
+                expect(page.locator('#gardenBloom .garden-name')).to_have_text('Dandelion')
+                expect(page.locator('#gardenProgress .garden-leaves>svg')).to_have_count(6)
+                expect(page.locator('#gardenCurrentMeaning')).to_be_hidden()
+                button=page.locator('#gardenArt button')
+                mark=page.locator('#gardenArt .garden-mark')
+                crown=page.locator('#gardenArt .garden-crown')
+                button.hover()
+                self.assertEqual(crown.evaluate('e=>e.getAnimations().length'),0)
+                bounds=mark.bounding_box()
+                crown.hover()
+                self.assertEqual(crown.evaluate('e=>getComputedStyle(e).animationName'),'garden-breeze')
+                self.assertEqual(bounds,mark.bounding_box())
+                page.mouse.click(bounds['x']+bounds['width']/2,bounds['y']+bounds['height']/2)
+                expect(page.locator('#gardenCurrentMeaning')).to_be_visible()
+                expect(page.locator('#gardenCurrentMeaning')).to_have_text('Wishes / 소원')
+                page.evaluate("refreshGarden()")
+                expect(button).to_have_attribute('aria-expanded','true')
+                button.press('Enter')
+                expect(page.locator('#gardenCurrentMeaning')).to_be_hidden()
+                page.emulate_media(reduced_motion='reduce')
+                crown.hover()
+                self.assertEqual(crown.evaluate('e=>getComputedStyle(e).animationName'),'none')
+                page.locator('#gardenToggle').click()
+                controls=page.locator('#gardenList .garden-specimen').first.locator('button')
+                controls.first.click()
+                expect(controls.last).to_have_attribute('aria-expanded','true')
+                expect(page.locator('#gardenList .garden-meaning:visible')).to_have_count(1)
+                for width,height,size in ((1366,900,16),(320,800,16),(390,844,16),(844,390,16),(390,844,32)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    page.evaluate("size=>document.documentElement.style.setProperty('font-size',size+'px','important')",size)
+                    for part in ('#learningGarden','#gardenCollection'):
+                        self.assertTrue(page.locator(part).evaluate("""e=>e.scrollWidth<=e.clientWidth+1 &&
+                            [...e.querySelectorAll('.garden-favicon')].every(b=>{
+                                const {width,height}=b.getBoundingClientRect();return width>=44 && height>=44;
+                            })"""),(part,width,size))
+                controls.last.click()
+                expect(page.locator('#gardenList .garden-meaning:visible')).to_have_count(0)
+                for count in (12,15):
+                    page.locator('#gardenMore').click()
+                    expect(page.locator('#gardenList .garden-specimen')).to_have_count(count)
+                expect(page.locator('#gardenMore')).to_be_hidden()
+                page.evaluate("Object.assign(sample,{points:1600,growth_points:0,master_count:16});refreshGarden()")
+                expect(page.locator('#gardenSource')).to_contain_text('Dandelion')
+                expect(page.locator('#gardenList .garden-name').first).to_have_text('Dandelion')
+                expect(page.locator('#gardenBloom')).to_be_empty()
+                expect(page.locator('#gardenArt button')).to_have_count(0)
+                page.evaluate("window.pending=undefined;learningApi=()=>new Promise(r=>window.pending=r);void refreshGarden()")
+                page.evaluate("owner='student:other';learningApi=async()=>{throw Error()};refreshGarden()")
+                page.evaluate("window.pending(sample)")
+                expect(page.locator('#gardenList')).to_be_empty()
+                expect(page.locator('#gardenRetry')).to_be_visible()
+                page.evaluate("learningApi=async()=>({...sample,points:0,master_count:0})")
+                page.locator('#gardenRetry').click()
+                expect(page.locator('#gardenLoadStatus')).to_be_hidden()
+                expect(page.locator('#gardenToggle')).to_be_hidden()
+            finally:
+                browser.close()
+
+
     def test_learning_dashboard_width_and_responsive_columns(self):
         import re
         from studio_page import load_studio_page

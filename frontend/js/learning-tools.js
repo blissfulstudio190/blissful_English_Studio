@@ -7,20 +7,157 @@ function registerInlineStudy(panel,control){const previous=inlineStudyPanels.get
 const inlineStudyObserver=new MutationObserver(records=>{if(records.some(r=>[...r.removedNodes].some(n=>n.nodeType===1)))disposeInlineStudy()});inlineStudyObserver.observe(document.body,{childList:true,subtree:true});
 
 let gardenOwner='',gardenRequest=0,gardenSeenMaster=null;
-function paintGarden(d){
- const points=Math.max(0,Math.floor(Number(d.points)||0)),g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level);
- const newMaster=gardenSeenMaster!==null&&Number(d.master_count)>gardenSeenMaster;
- gardenSeenMaster=Number(d.master_count)||0;
- $('#gardenArt').innerHTML=StudioGardenArt.plant(g.stage,g.n,g.master,qaIdentity());
- $('#gardenStage').textContent=(g.level==='unassessed'?'':g.level+' · ')+g.phase;
- $('#gardenFill').style.width=(100*g.progress)+'%';
- $('#gardenProgress').textContent=points+' pts · 성장 '+g.n+'/100'+(g.lockedLevel?' · 🔒 '+g.lockedLevel+' 필요':'');
- $('#gardenToday').textContent='오늘 '+d.today+'/'+d.limit;
- $('#gardenCounts').textContent='읽기 '+(d.counts?.read||0)+' · 듣기 '+(d.counts?.listen||0)+' · 따라 읽기 '+(d.counts?.shadow||0)+(d.counts?.homework?' · 숙제 '+d.counts.homework:'')+(d.master_count?' · Master ×'+d.master_count:'');
- $('#gardenMasterMessage').hidden=!(g.master||newMaster);$('#learningGarden').classList.remove('hidden');
+const gardenBatchSize=6;
+
+function gardenLabel(plant,id){
+ const box=make('div','garden-label'),meaning=make('div','garden-meaning',plant.meaning+' / ');
+ box.lang='en';
+ meaning.id=id;
+ meaning.hidden=true;
+ const korean=make('span','',plant.koMeaning);
+ korean.lang='ko';
+ meaning.append(korean);
+ box.append(make('div','garden-name',plant.name),meaning);
+ return box;
 }
-function gardenLoading(message,retry=false){$('#learningGarden').classList.remove('hidden');$('#gardenLoadStatus').hidden=false;$('#gardenLoadStatus').textContent=message;$('#gardenRetry').hidden=!retry}
-async function refreshGarden(){const id=qaIdentity(),seq=++gardenRequest;if(!id.startsWith('student:')){gardenOwner='';$('#learningGarden').classList.add('hidden');return}if(gardenOwner!==id){gardenOwner=id;gardenSeenMaster=null;$('#gardenArt').innerHTML=StudioGardenArt.plant(0,0,false,id);$('#gardenStage').textContent='';$('#gardenProgress').textContent='—';$('#gardenToday').textContent='';$('#gardenCounts').textContent='';$('#gardenFill').style.width='0%';$('#gardenMasterMessage').hidden=true;}gardenLoading('성장 기록 불러오는 중…');try{const d=await learningApi('garden');if(id===qaIdentity()&&seq===gardenRequest){if(!Number.isFinite(d.points)||!Number.isFinite(d.growth_points))throw Error('성장 기록 응답을 확인해 주세요.');paintGarden(d);$('#gardenLoadStatus').hidden=true;$('#gardenRetry').hidden=true}}catch(err){if(id===qaIdentity()&&seq===gardenRequest)gardenLoading('성장 기록을 불러오지 못했어요. '+err.message,true)}}
+// Both views of a collected plant control the same meaning. The visible mark
+// stays small on the porcelain while the transparent hit area is at least 44px.
+function gardenPicture(host,svg,label,description){
+ host.classList.add('garden-picture');
+ const picture=make('div','garden-illustration');
+ picture.setAttribute('role','img');
+ picture.setAttribute('aria-label',description);
+ picture.innerHTML=svg;
+ if(host.firstChild)host.firstChild.replaceWith(picture);
+ else host.append(picture);
+ const meaning=label?.querySelector('.garden-meaning');
+ let button=host.querySelector('button');
+ if(!meaning){button?.remove();return}
+ if(!button){
+  button=make('button','garden-favicon');
+  button.type='button';
+  host.append(button);
+ }
+ button.setAttribute('aria-controls',meaning.id);
+ button.setAttribute('aria-expanded',String(!meaning.hidden));
+ button.title=description+' · Flower meaning / 꽃말';
+ button.setAttribute('aria-label',button.title);
+ button.onclick=()=>{
+  meaning.hidden=!meaning.hidden;
+  for(const control of host.parentElement.querySelectorAll('.garden-favicon')){
+   if(control.getAttribute('aria-controls')===meaning.id)control.setAttribute('aria-expanded',String(!meaning.hidden));
+  }
+ };
+}
+function gardenCounts(d){
+ const items=[['read','Reading'],['listen','Listening'],['shadow','Shadowing']];
+ if(d.counts?.homework)items.push(['homework','Homework']);
+ return items.map(([key,name])=>make('span','',name+' '+(d.counts?.[key]||0)));
+}
+function gardenView(d,owner,scope){
+ const g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level,owner);
+ const art=StudioGardenArt.plant(g.stage,g.n,g.cycle,owner,scope);
+ return {g,art};
+}
+function gardenLeaves(g){
+ const row=make('div','garden-leaves');
+ row.setAttribute('role','img');
+ row.setAttribute('aria-label',g.phase+' · '+Math.floor(5*g.progress)+' of 5 leaves filled');
+ row.innerHTML=StudioGardenArt.meter(g);
+ return row;
+}
+function gardenLevel(g){
+ const level=g.level&&g.level!=='unassessed'?g.level:'';
+ return [level,g.lockedLevel?g.lockedLevel+' required':''].filter(Boolean).join(' · ');
+}
+function gardenSpecimen(owner,cycle){
+ const v=StudioGardenArt.variety(owner,cycle);
+ const item=make('div','garden-specimen'),pair=make('div','garden-pair');
+ const label=gardenLabel(v,'gardenMeaning'+cycle);
+ for(const ripe of [false,true]){
+  const view=make('div'),phase=ripe?(v.fruit?' in fruit':' in seed'):' in bloom';
+  const svg=StudioGardenArt.plant(ripe?4:3,ripe?99:57,cycle,owner,(ripe?'ripe':'bloom')+cycle);
+  gardenPicture(view,svg,label,v.name+phase);
+  pair.append(view);
+ }
+ item.append(pair,label);
+ return item;
+}
+function addGardenBatch(){
+ if(gardenOwner!==qaIdentity()||!gardenSeenMaster)return;
+ const list=$('#gardenList');
+ let next=gardenSeenMaster-list.childElementCount-1;
+ for(let i=0;i<gardenBatchSize&&next>=0;i++,next--)list.append(gardenSpecimen(gardenOwner,next));
+ $('#gardenMore').hidden=next<0;
+}
+function setGardenOpen(open){
+ $('#gardenCollection').hidden=!open;
+ $('#gardenToggle').setAttribute('aria-expanded',String(open));
+ if(open&&!$('#gardenList').childElementCount)addGardenBatch();
+}
+$('#gardenToggle').onclick=()=>setGardenOpen($('#gardenCollection').hidden);
+$('#gardenMore').onclick=()=>{
+ const first=$('#gardenList').childElementCount;
+ addGardenBatch();
+ $('#gardenList').children[first]?.querySelector('button')?.focus();
+};
+function resetGarden(owner=''){
+ gardenOwner=owner;
+ gardenSeenMaster=null;
+ $('#learningGarden').classList.toggle('hidden',!owner);
+ for(const sel of ['gardenArt','gardenStage','gardenProgress','gardenToday','gardenCounts','gardenLevel','gardenBloom','gardenList','gardenSource','gardenToggle']){
+  $('#'+sel).replaceChildren();
+ }
+ $('#gardenMasterMessage').hidden=$('#gardenToggle').hidden=true;
+ setGardenOpen(false);
+}
+function paintGarden(d){
+ const {g,art}=gardenView(d,gardenOwner,'garden');
+ const newMaster=gardenSeenMaster!==null&&g.cycle>gardenSeenMaster;
+ if(gardenSeenMaster!==g.cycle){
+  $('#gardenList').replaceChildren();
+  $('#gardenBloom').replaceChildren();
+  gardenSeenMaster=g.cycle;
+  $('#gardenToggle').hidden=!g.cycle;
+  $('#gardenToggle').textContent='My collection ('+g.cycle+')';
+  setGardenOpen(!!g.cycle&&!$('#gardenCollection').hidden);
+ }
+ $('#gardenStage').textContent=g.goal;
+ $('#gardenProgress').replaceChildren(gardenLeaves(g));
+ $('#gardenLevel').textContent=gardenLevel(g);
+ $('#gardenToday').textContent='Today · '+d.today+(d.today===1?' activity':' activities');
+ $('#gardenCounts').replaceChildren(...gardenCounts(d));
+ const label=$('#gardenBloom');
+ if(g.n<43)label.replaceChildren();
+ else if(!label.firstChild)label.append(gardenLabel(g.plant,'gardenCurrentMeaning'));
+ gardenPicture($('#gardenArt'),art,label,g.n<43?g.phase:g.plant.name+' · '+g.phase);
+ $('#gardenSource').textContent=(g.master||newMaster)?
+  'Grown from a seed left by your '+StudioGardenArt.variety(gardenOwner,g.cycle-1).name+'.':'';
+ $('#gardenMasterMessage').hidden=!(g.master||newMaster);
+ $('#learningGarden').classList.remove('hidden');
+}
+function gardenLoading(message,retry=false){
+ $('#learningGarden').classList.remove('hidden');
+ $('#gardenLoadStatus').hidden=!message;
+ $('#gardenLoadStatus').textContent=message;
+ $('#gardenRetry').hidden=!retry;
+}
+async function refreshGarden(){
+ const id=qaIdentity(),seq=++gardenRequest;
+ if(!id.startsWith('student:')){resetGarden();return}
+ if(gardenOwner!==id)resetGarden(id);
+ if(gardenSeenMaster===null)gardenLoading('Loading your garden…');
+ const current=()=>id===qaIdentity()&&seq===gardenRequest;
+ try{
+  const d=await learningApi('garden');
+  if(!current())return;
+  if(!Number.isFinite(d.points)||!Number.isFinite(d.growth_points))throw Error('Invalid garden data');
+  paintGarden(d);
+  gardenLoading('');
+ }catch(err){
+  if(current())gardenLoading('Could not load your garden.',true);
+ }
+}
 $('#gardenRetry').onclick=refreshGarden;
 async function gardenCredit(activity,text,identity){if(local||!identity.startsWith('student:')||identity!==qaIdentity()||!text||!window.crypto?.subtle)return;try{const normal=String(text).normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase(),digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(normal)),item_hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');if(identity!==qaIdentity())return;await learningApi('garden',{activity,item_hash});if(identity===qaIdentity()){refreshGarden();if(currentStudioView==='myLessons')void refreshLearningOverview();refreshSiteNotices()}}catch{}}
 function stopPractice(){suspendInlineStudy();if(activePractice){activePractice.dispose();activePractice=null;}if('speechSynthesis' in window)speechSynthesis.cancel()}
@@ -1246,7 +1383,7 @@ async function openContact(){
  if(member||teacher)try{await refresh()}catch(err){list.textContent=err.message}
 }
 $('#contactCenterOpen').onclick=openContact;$('#learningInboxOpen').onclick=()=>activateMyLessonTab('materials');
-function syncLearningNav(){window.studioSpeakingSimulation?.sync();if(!canUseVocabulary())clearLearningOverview();if(gardenOwner&&gardenOwner!==qaIdentity()){gardenOwner='';gardenRequest++;$('#learningGarden').classList.add('hidden')}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
+function syncLearningNav(){window.studioSpeakingSimulation?.sync();if(!canUseVocabulary())clearLearningOverview();if(gardenOwner&&gardenOwner!==qaIdentity()){gardenRequest++;resetGarden()}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
 for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',()=>{if(learningDialog.open)learningDialog.close();stopPractice()});
 
 $('#quickPracticeForm').onsubmit=e=>{e.preventDefault();if(!canUseVocabulary())return;const text=$('#quickPracticeText').value.trim();if(text)openPractice('따라 말하기 연습',text)};

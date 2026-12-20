@@ -493,34 +493,83 @@ test('journal audio fades reach the intended volume and cancel stale transitions
  assert.equal(audio.volume,0.5);assert.equal(stale,false);
 });
 
-// Snapshots captured before separating the pure renderer. Ignore tiny engine-specific
+// Garden artwork fixtures for the leaf meter and botanical collection. Ignore tiny engine-specific
 // floating-point differences, but preserve the SVG structure, colours and geometry.
 test('shared garden art preserves all growth stages and seeded artwork', () => {
   const source = readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url), 'utf8');
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
-    [0,0,"student:fixture",0,"6ab949ce866010b85615e5b0f0e95168c3ef51f095db384ce0e85050349a46a5"],
-    [0,1,"student:fixture",0,"b7ae55159de9cbb06d39ae740737ae405bc865abef8028e16a152cf85d2f35e3"],
-    [7,0,"student:fixture",1,"76db236cdf6f81b7215bee2f26b94fa8d7518727f0caaeb87ff5ee3f9f40ff99"],
-    [20,0,"student:fixture",2,"575ed5695ae32bd4a1166346610c10e35be1402482b9eb288a45b8936bc6d241"],
-    [35,0,"student:fixture",3,"e03511a2fbfbdc0294cec0a68e6a894b9652e61d58d81cd58837e57a69996635"],
-    [50,0,"student:fixture",3,"a25fbd9e872c67df9e13e299dccfca7e6493512f2426189b6fc1200875bbf5c9"],
-    [59,0,"student:fixture",3,"9d349e3123a026d2b410bfca800cd400bf2c132851c6c2157737552e29ccdcf8"],
-    [65,0,"student:fixture",4,"d4b7c0b1522c424c5ce207d87a7b1b3f25c59dc895b357dc956ec08eeaf827cd"],
-    [85,0,"teacher",4,"298700b810063fcc4166a5db4610deff390e9e0a3c932517160cbba62a2ecd02"],
-    [99,0,"한글",4,"95fa6be092c01116147574b9d18b0466cd23b2c11e16dd75645fb25c6b00d21f"],
+    [0,0,"student:fixture",0,"a12bf445adb4ece0ab6242a0571bece89b0862610972abc8ff11d78f26101eef"],
+    [0,1,"student:fixture",0,"38a6ffd8e19a8e9be6816e8b22b61ef8b4e7b6a21331bafc77a73953a9f9febd"],
+    [7,0,"student:fixture",1,"8b89bafed895472d8aa6caaad41af0a08d9dbb847544ed470536fc8948b4217a"],
+    [20,0,"student:fixture",2,"e0b29964aa206f567c765d525afca2942f62fbe7dbd101855bb26f134595c755"],
+    [35,0,"student:fixture",3,"25de6351a0487be330c44625dd81e89220a1f3310e99bf116ea87ff53072a66d"],
+    [50,0,"student:fixture",3,"836adbd7bee50b5a191d9713017079faf21befc7f9d645f529a1072c28d68502"],
+    [59,0,"student:fixture",3,"3fbea7cf06a4b1235d66d624249b5ab05cf5162136f218bedd329cd3f79fca3c"],
+    [65,0,"student:fixture",4,"165fd422daeaf62d8ffaed84ea1c845c56f3f2931830183fe66606b0d0af0f45"],
+    [85,0,"teacher",4,"b67d8bfd58c00fcf846b2c827d1bdf608523004bd6175897edf01e7f5e569d22"],
+    [99,0,"한글",4,"4f8b5459c49e1568981af5580c9a8a2d9595ea716a4ee0f1d324d1ace4cd7203"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
-    const state = art.growth('A1',points,master);
+    const state = art.growth('A1',points,master,null,seed);
     assert.equal(state.stage,stage);
     assert.equal(state.n,points);
     assert.equal(state.master,master > 0 && stage === 0);
-    const svg = art.plant(stage,points,state.master,seed);
+    const svg = art.plant(stage,points,state.cycle,seed);
     const normalized = svg.replace(/-?\d+\.\d{9,}(?:e[+-]?\d+)?/g,v=>Number(v).toFixed(8));
     assert.equal(createHash('sha256').update(normalized).digest('hex'),expected);
   }
 });
+
+test('Garden cycles through 19 species, five leaves, bloom and fruit or dry seed', () => {
+  const source = readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url), 'utf8');
+  const art = vm.runInNewContext(source + '\n;StudioGardenArt');
+  const owner = 'student:fixture';
+  const species = new Set(), ids = new Set();
+  let dry = 0;
+  for(let cycle=0;cycle<19;cycle++){
+    const plant = art.variety(owner,cycle);
+    species.add(plant.key);
+    if(!plant.fruit)dry++;
+    assert.equal(art.variety(owner,cycle+19).key,plant.key);
+    assert.ok(plant.name && plant.meaning && plant.koMeaning);
+    const state = n=>art.growth('C2',n,cycle,null,owner);
+    assert.equal(state(0).master,cycle>0);
+    assert.equal(state(0).progress,0);
+    assert.equal(state(42).goal,'Until it blooms');
+    assert.equal(state(43).goal,plant.fruit?'Until fruit forms':'Until seeds form');
+    assert.equal(state(59).progress,16/17);
+    assert.equal(state(60).progress,0);
+    assert.equal(state(90).progress,1);
+    assert.equal((art.meter(state(59)).match(/viewBox="0 0 30 26"/g)||[]).length,5);
+    for(const n of [0,4,5,15,34,35,43,50,51,59,60,70,80,89,90,99]){
+      const g = state(n);
+      const svg = art.plant(g.stage,n,cycle,owner,'cycle'+cycle+'n'+n);
+      assert.equal(g.plant.key,plant.key);
+      assert.doesNotMatch(svg,/NaN|undefined|student:fixture/);
+      assert.match(svg,/href="\/blissful-bookmark-icon.png"/);
+      assert.match(svg,/class="garden-crown"/);
+      const local = new Set();
+      for(const [,id] of svg.matchAll(/ id="([^"]+)"/g)){
+        assert.ok(!ids.has(id),id);
+        ids.add(id);
+        local.add(id);
+      }
+      for(const [,id] of svg.matchAll(/(?:url\(#|href="#)([\w-]+)/g))assert.ok(local.has(id),id);
+      if(n===51||n===99){
+        const file = '/static/garden/'+plant.key+(n===51?'-bloom':'-ripe')+'.webp';
+        assert.ok(svg.includes(file));
+        const data = readFileSync(new URL('..'+file,import.meta.url));
+        assert.equal(data.toString('ascii',8,12),'WEBP');
+      }
+    }
+  }
+  assert.equal(species.size,19);
+  assert.equal(dry,8);
+  assert.ok(species.has('dandelion'));
+});
+
 
 test('calendar status severity uses counts, not an error word in a normal status', async () => {
   const script = readFileSync(new URL('../frontend/js/workspace-ui.js', import.meta.url), 'utf8').split('// Shared text + icon', 1)[0];
