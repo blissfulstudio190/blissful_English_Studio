@@ -131,7 +131,13 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   ['personal','설정','M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0']
  ];
  const mobile=window.matchMedia('(max-width:760px), (max-width:960px) and (max-height:500px) and (pointer:coarse)');
- const bell=document.getElementById('siteNoticeBell');
+ const notices=document.getElementById('siteNoticeBar');
+ function placeNotices(){
+  if(!notices)return;
+  if(role==='student'&&mobile.matches){
+   if(notices.parentNode!==nav)nav.insertBefore(notices,toggle);
+  }else if(notices.parentNode===nav)nav.before(notices);
+ }
  function visitPane(pane){
   const profile=document.getElementById('profileNav');
   if(!profile||profile.hidden||profile.classList.contains('hidden')||role!=='student')return;
@@ -139,7 +145,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   profile.click();
   if(document.getElementById('profile')?.getClientRects().length)selectProfilePane(pane);
  }
- mobile.addEventListener('change',()=>{strip.close();strip.schedule()});
+ mobile.addEventListener('change',()=>{strip.close();placeNotices();strip.schedule()});
  function alignPanel(panel,button){
   if(!panel||!panel.getClientRects().length)return;
   const anchor=button.getBoundingClientRect(),parent=panel.offsetParent.getBoundingClientRect();
@@ -162,23 +168,12 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
     item.addEventListener('click',()=>visitPane(pane));
     return item;
    });
-   if(mobile.matches && bell && !bell.closest('[hidden],.hidden')){
-    const notice=document.createElement('button');
-    notice.type='button';notice.className='link studio-adaptive-item';notice.dataset.notice='true';
-    const label=document.createElement('span');label.className='header-menu-label';
-    const count=bell.querySelector('#siteNoticeCount');
-    label.textContent='알림'+(count&&!count.hidden&&Number(count.textContent)>0?' ('+count.textContent+')':'');
-    const icon=bell.querySelector('svg').cloneNode(true);icon.classList.add('header-menu-icon');
-    notice.append(icon,label);
-    notice.addEventListener('click',e=>{e.stopPropagation();strip.close();toggle.focus({preventScroll:true});bell.click()});
-    shortcuts.splice(2,0,notice);
-   }
    menu.prepend(...shortcuts);
   }
   alignPanel(menu,toggle);
  }
  const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,onOpen:arrangeMenu,active:el=>el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]'),priority:el=>el.hasAttribute('data-compact-primary'),pinPrimary:()=>role==='student',maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
- nav.addEventListener('click',event=>{if(event.target.closest('button[data-compact-primary]'))strip.close()});
+ nav.addEventListener('click',event=>{if(event.target.closest('button[data-compact-primary],#siteNoticeBell'))strip.close()});
  const communityButton=communityMenu?.querySelector('summary');
  const communityPanel=communityMenu?.querySelector('.header-community-menu');
  function alignOpenMenus(){
@@ -221,6 +216,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    communityButton.setAttribute('aria-label','커뮤니티');
   }
 
+  placeNotices();
   setAvatar(typeof student==='object'?student?.avatar:null);
   strip.schedule();
  }

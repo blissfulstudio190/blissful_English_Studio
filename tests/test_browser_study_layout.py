@@ -1868,7 +1868,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             labels = [b for b in row if b['text'] and b['id']!='profileNav']
                             self.assertTrue(labels, row)
                             self.assertEqual([b['id'] for b in labels], ['studentNav','bookNav','passNav'], row)
-                            target_width = min(44,nav.bounding_box()['width']/6)
+                            target_width = min(44,nav.bounding_box()['width']/7)
                             if width<=760:
                                 self.assertTrue(all(abs(b['w']-target_width)<.1 for b in labels),row)
                             else:
@@ -1916,7 +1916,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#profile')).to_be_visible()
                     page.locator('#passNav').click()
                     expect(page.locator('#passes')).to_be_visible()
-                    for width,height in [(320,740),(390,844),(761,390),(844,390),(1280,800),(1920,1080)]:
+                    for width,height in [(320,740),(390,844),(526,740),(761,390),(844,390),(1280,800),(1920,1080)]:
                         page.set_viewport_size(dict(width=width,height=height))
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         boxes = [page.locator('#'+k).bounding_box() for k in
@@ -1930,13 +1930,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('border-bottom-width', '1px')
                         logo = page.locator('#homeNav').bounding_box()
                         if width <= 760:
-                            boxes.pop(-2)  # The mobile menu contains notifications.
                             boxes.insert(1, page.locator('#headerCommunity > summary').bounding_box())
-                            boxes.insert(-1, page.locator('#profileNav').bounding_box())
+                            boxes.insert(-2, page.locator('#profileNav').bounding_box())
                             self.assertAlmostEqual(boxes[0]['x'],logo['x']+logo['width']+6,delta=1)
                             self.assertAlmostEqual(logo['y']+logo['height']/2,boxes[0]['y']+boxes[0]['height']/2,delta=2)
                             row_width = nav.bounding_box()['width']
-                            target = min(44,row_width/6)
+                            target = min(44,row_width/7)
+                            self.assertAlmostEqual(boxes[-1]['x']+boxes[-1]['width'],nav.bounding_box()['x']+row_width,delta=1)
+                            self.assertLessEqual(boxes[-1]['x']-boxes[-2]['x']-boxes[-2]['width'],6.1)
                             for button in boxes:
                                 self.assertAlmostEqual(button['width'],target,delta=.1)
                                 self.assertEqual(button['height'],44)
