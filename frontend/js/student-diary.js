@@ -605,7 +605,7 @@
    if(id==='compare'&&!comparison.childElementCount){
     const originalPane=node('section','','journal-compare-original'),changedPane=node('section','','journal-compare-changes');
     originalPane.append(node('h3','Before Edit'),node('p',row.original,'journal-compare-text'));
-    changedPane.append(journalCaptionedHeading('After Edit · 변경 사항','삭제한 표현은 취소선, 추가한 표현은 밑줄로 표시해요.'),journalDiff(node,row.original,row.corrected));
+    changedPane.append(journalCaptionedHeading('After Edit · 변경 사항','빨강은 삭제, 초록은 추가를 뜻해요.'),journalDiff(node,row.original,row.corrected));
     comparison.replaceChildren(originalPane,changedPane);
    }
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===id));
