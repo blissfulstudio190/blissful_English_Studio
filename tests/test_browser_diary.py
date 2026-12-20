@@ -3067,12 +3067,15 @@ class BrowserDiary(unittest.TestCase):
                 expect(credit).not_to_contain_text('Sneaky Snitch')
                 expect(credit.get_by_role('link',name='Kevin MacLeod')).to_have_attribute(
                     'href','https://incompetech.com/music/royalty-free/mp3-royaltyfree/Sneaky%20Snitch.mp3')
+                credit_link=credit.get_by_role('link',name='Kevin MacLeod').element_handle()
                 page.evaluate("document.dispatchEvent(new Event('studio:study-playback'))")
                 self.assertTrue(page.evaluate('state()[0][2]'))
+                self.assertTrue(credit_link.evaluate('link=>link.isConnected'))
                 expect(page.get_by_role('button',name='음악 켜기',exact=True)).to_be_visible()
                 # An interruption silences playback without deleting the user's preference.
                 page.evaluate("player.volume.value=75;player.volume.onchange();player.restore()")
                 page.wait_for_function("!state()[0][2]")
+                self.assertTrue(credit_link.evaluate('link=>link.isConnected'))
                 self.assertEqual(page.evaluate('soundPrefs.volume'),75)
                 page.get_by_role('button',name='음악 끄기',exact=True).click()
                 page.evaluate('player.restore()')

@@ -1024,10 +1024,6 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   post.button.title=song.title+' · '+(failed?'재생 실패':on?'소리 끄기':'재생');
   if(failed)action.textContent='재생 실패';
   post.button.setAttribute('aria-label',post.button.title);
-  if(journalTracks[post.clip.track]?.source){
-   post.credit?.remove();post.credit=musicCredit(post.clip.track);
-   (post.button.closest('.diary-feed-body')||post.card).append(post.credit);
-  }
   post.button.replaceChildren(title,action);
  }
  // An embedded Apple player is cross-origin. Observe focus on its frame,
@@ -1172,6 +1168,11 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
     }else{
      post.button=b('',()=>listen(post),'feed-music journal-song');
      controls.append(post.button);label(post,false);
+     // Attribution belongs to the recording. Keep links mounted and focused
+     // when playback, volume or visibility changes the button label.
+     if(journalTracks[clip.track].source){
+      (controls.closest('.diary-feed-body')||card).append(musicCredit(clip.track));
+     }
     }
    }
    posts.set(card,post);schedule();
