@@ -181,5 +181,22 @@ const StudioSpeakingExam = (() => {
  }
  function clock(seconds){const s=Math.max(0,Math.ceil(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
  const voiceProfiles=Object.freeze({opic:Object.freeze({voice:'jenny',tone:'opic-interview'}),toss:Object.freeze({voice:'male',tone:'toss-instructions'})});
- return Object.freeze({build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
+ // Budget by complete linked tasks. Practice feedback and re-recording are untimed.
+ function quickPractice(items,minutes,weak=[]){
+  const groups=new Map();
+  for(const q of items){
+   if(!q.bankKey)continue;
+   if(!groups.has(q.bankKey))groups.set(q.bankKey,[]);
+   groups.get(q.bankKey).push(q);
+  }
+  const weighted=Array.from(groups.values()).sort((a,b)=>Number(b.some(q=>weak.includes(q.type)))-Number(a.some(q=>weak.includes(q.type))));
+  let remaining=minutes*60;
+  const chosen=[];
+  for(const group of weighted){
+   const duration=group.reduce((sum,q)=>sum+(q.answer?q.prep+q.answer+(q.reading||0)+12:90),0);
+   if(duration<=remaining){chosen.push(...group);remaining-=duration;}
+  }
+  return chosen.length?chosen:weighted[0];
+ }
+ return Object.freeze({quickPractice,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
 })();

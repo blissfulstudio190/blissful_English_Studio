@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Blissful English Studio · 수업</title>
+<link rel="stylesheet" href="/static/instructor.css"><script defer src="/static/instructor.js"></script></head>
+<body><main>
+<header><div><span lang="en">Blissful English Studio</span><h1>{{ '수업용 계정 관리' if managing else '수업 공간' }}</h1></div>
+{% if managing %}<a href="/">관리자 홈</a>{% else %}<button id="logout" hidden>로그아웃</button>{% endif %}</header>
+<p id="status" role="status"></p>
+{% if managing %}
+<p>수업용 로그인 주소 <a href="/instructor" target="_blank" rel="noopener">/instructor</a></p>
+<form id="manage">
+<label>계정 선택<select id="account"><option value="">새 계정</option></select></label>
+<label id="newName">수업용 아이디<input name="login" autocomplete="off" minlength="3" maxlength="48" required></label>
+<label>새 비밀번호<input name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+<small>기존 관리자 비밀번호와 다른 비밀번호를 사용하세요. 영문 대·소문자, 숫자, 특수문자 포함 8자 이상</small>
+<fieldset><legend>담당 학생</legend><div id="people"></div></fieldset>
+<div class="actions"><button value="create">계정 만들기</button><button value="assign" formnovalidate hidden>담당 학생 저장</button>
+<button value="reset" hidden>비밀번호 재설정 및 활성화</button><button class="danger" value="disable" formnovalidate hidden>사용 중지</button></div>
+</form>
+{% else %}
+<form id="login" hidden><label>수업용 아이디<input name="login" required autocomplete="username"></label>
+<label>비밀번호<input name="password" type="password" required autocomplete="current-password"></label>
+<button>로그인</button><a href="/">홈</a></form>
+<section id="classroom" hidden><label>담당 학생<select id="students"></select></label><div id="work"></div></section>
+{% endif %}
+</main></body></html>

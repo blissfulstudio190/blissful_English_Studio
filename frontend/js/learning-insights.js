@@ -27,6 +27,7 @@
   clear();const d=data?.insights;if(!d||!canUseVocabulary())return;
   // The separate daily-goals editor is retired; tasks are the single planning surface.
   if(d.week)actions.append(weekPanel(d.week,true));
+  if(!local&&student?.id&&!window.studioStudentPreview&&typeof speakingProgress==='function')actions.append(speakingProgress(student.id));
   const reviewButton=button('단어장 복습 · '+d.vocab_due,'secondary',review),searchButton=button('내 학습 검색','secondary',search);
   reviewButton.dataset.actionIcon='repeat';searchButton.dataset.actionIcon='search';quick.append(reviewButton,searchButton);
   quick.hidden=false;

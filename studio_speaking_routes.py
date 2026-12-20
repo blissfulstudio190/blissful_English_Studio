@@ -7,6 +7,8 @@ from urllib.request import Request, urlopen
 
 from flask import jsonify, request
 
+from studio_speaking_results import register_results
+from studio_speaking_estimate import full_mock, estimate_payload, parse_estimate
 import studio_request_context as context
 from studio_speaking_history import merge_history, valid_history
 from studio_ai_budget import record_openai_usage, warn_provider_quota
@@ -48,12 +50,13 @@ def transcribe(audio):
 
 def suggest(fields, day):
     model = os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini'
-    payload = suggestion_payload(fields, model)
+    estimate = 'items' in fields
+    payload = estimate_payload(fields, model) if estimate else suggestion_payload(fields, model)
     result = provider_request('https://api.openai.com/v1/responses',
                               json.dumps(payload, ensure_ascii=False).encode(), 'application/json')
     with context.db() as c:
         record_openai_usage(c, day, model, result)
-    return parse_suggestion(result, fields)
+    return parse_estimate(result, fields) if estimate else parse_suggestion(result, fields)
 
 
 def no_store(data):
@@ -63,6 +66,8 @@ def no_store(data):
 
 
 def register_routes(app):
+    register_results(app, context, no_store)
+
     # Both modes share rotation. The session determines ownership; the supplied
     # account is only a guard against a stale tab following a login change.
     @app.post('/api/studio/speaking-history')
@@ -102,6 +107,9 @@ def register_routes(app):
                 action = data.get('action')
                 if action == 'transcribe':
                     parameters = validated_recording(data.get('audio'))
+                elif action == 'estimate':
+                    parameters = full_mock(data)
+                    action = 'suggest'  # Use the same account and studio budget.
                 elif action == 'suggest':
                     parameters = suggestion_fields(data)
                 else:

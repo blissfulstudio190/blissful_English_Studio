@@ -1,0 +1,143 @@
+"""Separate, allow-listed teaching workspace for explicitly assigned students."""
+import json
+from flask import request, session, render_template, make_response
+import studio_instructors as accounts
+from studio_speaking_results import list_results
+
+
+def lessons(db, owner):
+    # Project only lesson fields. No contacts, personal journals, payment data or internal admin notes.
+    meetings = db.execute("""SELECT id,date,start FROM bookings WHERE student_id=?
+                           AND status IN ('paid','demo') ORDER BY date DESC,start DESC""", (owner,))
+    rows = db.execute("""SELECT id,kind,payload FROM studio_items WHERE owner=?
+                         AND kind IN ('note','lesson_material') ORDER BY created DESC""", (owner,))
+    items = []
+    for ident,kind,raw in rows:
+        payload = json.loads(raw)
+        item = {key:payload.get(key,'') for key in ('title','text','lesson_date','hw_previous','hw_today','booking')}
+        items.append(dict(item,id=ident,kind=kind,attached=bool(payload.get('attachment'))))
+    return dict(meetings=[dict(id=k,date=d,start=t) for k,d,t in meetings], items=items,
+                rows=list_results(db,owner))
+
+
+def add_note(db, owner, name, data):
+    from studio_lesson_notes import save_booked_note
+    from studio_notice_visibility import queue_content_notification
+    from studio_lesson_note_store import saved_note
+    fields = {key:data.get(key,'') for key in ('booking','title','text','hw_today','hw_previous')}
+    if not all(isinstance(v,str) for v in fields.values()) or not fields['text'].strip():
+        raise ValueError('수업 내용을 입력해 주세요.')
+    if saved_note(db,owner,fields['booking']):
+        raise ValueError('이미 일지가 있는 수업입니다. 기존 일지를 확인해 주세요.')
+    if db.execute('SELECT 1 FROM lesson_note_drafts WHERE owner=? AND booking=?',
+                  (owner,fields['booking'])).fetchone():
+        raise ValueError('작성 중인 일지가 있는 수업입니다.')
+    key,created = save_booked_note(db,owner,name,fields)
+    if created:
+        queue_content_notification(db,'lesson_note_notice',key,owner)
+
+
+def teaching(db, data, context, reply):
+    # Assignment and session are checked inside the same transaction as the data access.
+    with db:
+        db.execute('BEGIN IMMEDIATE' if request.method == 'POST' else 'BEGIN')
+        login = accounts.principal(db)
+        if not login:
+            return context.error('수업용 계정으로 로그인해 주세요.',401)
+        if data.get('action') == 'logout':
+            db.execute("UPDATE instructors SET ticket='' WHERE login=?", (login,))
+            session.clear()
+            return reply({'ok': True})
+        roster = accounts.roster(db,login)
+        owner = data.get('owner')
+        if not owner and request.method == 'GET':
+            return reply(dict(login=login, students=roster))
+        target = next((s for s in roster if s['id']==owner),None)
+        if not target:
+            return context.error('담당 학생만 조회할 수 있습니다.',403)
+        if request.method == 'POST':
+            if data.get('action') != 'note':
+                return context.error('허용되지 않는 요청입니다.',403)
+            add_note(db,owner,target['name'],data)
+        return reply(lessons(db,owner))
+
+
+def register_instructors(app, context, reply):
+    def blocked():
+        return context.review_request() or session.get('review_scope')
+
+    @app.get('/instructor')
+    @app.get('/instructor/manage')
+    def instructor_page():
+        managing = request.path.endswith('/manage')
+        if blocked() or (managing and not context.auth()):
+            return context.error('관리자 로그인이 필요합니다.',403)
+        response = make_response(render_template('instructor.html', managing=managing))
+        response.headers['Cache-Control'] = 'private, no-store'
+        response.headers['Content-Security-Policy'] = "default-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        return response
+
+    @app.route('/api/admin/instructors', methods=['GET','POST'])
+    def manage_instructors():
+        if blocked() or not context.auth():
+            return context.error('관리자 로그인이 필요합니다.',403)
+        with context.db() as db:
+            accounts.install(db)
+            try:
+                if request.method == 'POST':
+                    return reply(accounts.manage(db,context.body()))
+                return reply(accounts.directory(db))
+            except ValueError as exc:
+                return context.error(str(exc))
+
+    @app.post('/api/instructor/login')
+    def instructor_login():
+        if blocked() or session.get('student_id') or session.get('teacher'):
+            return context.error('기존 계정에서 로그아웃한 뒤 로그인해 주세요.',403)
+        if context.throttled('instructor'):
+            return context.error('5분 후 다시 시도해 주세요.',429)
+        with context.db() as db:
+            accounts.install(db)
+            try:
+                if accounts.sign_in(db, context.body()):
+                    return reply({'ok': True})
+            except ValueError:
+                pass
+        return context.error('아이디와 비밀번호를 확인해 주세요.',401)
+
+    @app.route('/api/instructor/classroom', methods=['GET','POST'])
+    def classroom():
+        if blocked() or not session.get('instructor'):
+            return context.error('수업용 로그인이 필요합니다.',401)
+        with context.db() as db:
+            accounts.install(db)
+            try:
+                data = context.body() if request.method == 'POST' else {'owner':request.args.get('owner')}
+                return teaching(db,data,context,reply)
+            except (ValueError,TypeError):
+                return context.error('수업과 입력 내용을 확인해 주세요. 기존 일지와 임시 저장본은 유지됩니다.')
+
+    @app.get('/api/instructor/attachment')
+    def instructor_attachment():
+        from base64 import b64decode
+        from io import BytesIO
+        from flask import send_file
+        if blocked() or not session.get('instructor'):
+            return context.error('로그인이 필요합니다.',401)
+        with context.db() as db:
+            accounts.install(db)
+            db.execute('BEGIN')
+            login = accounts.principal(db)
+            row = db.execute("""SELECT i.payload FROM studio_items i
+                JOIN instructor_roster r ON r.owner=i.owner
+                WHERE r.login=? AND i.owner=? AND i.id=? AND i.kind IN ('note','lesson_material')""",
+                (login,request.args.get('owner'),request.args.get('id'))).fetchone()
+            attachment = json.loads(row[0]).get('attachment') if row else None
+            if not attachment:
+                return context.error('첨부 파일을 확인할 수 없습니다.',404)
+            response = send_file(BytesIO(b64decode(attachment['data'],validate=True)),
+                                 mimetype='application/octet-stream', as_attachment=True,
+                                 download_name=attachment['name'])
+            response.headers['Cache-Control']='private, no-store'
+            response.headers['X-Content-Type-Options']='nosniff'
+            return response

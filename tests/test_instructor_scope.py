@@ -1,0 +1,75 @@
+import json
+import sqlite3
+import unittest
+from contextlib import nullcontext
+from types import SimpleNamespace
+from flask import Flask, jsonify, request, session
+from studio_instructor_routes import register_instructors
+from studio_speaking_results import register_results
+
+
+class InstructorScope(unittest.TestCase):
+    def setUp(self):
+        app = Flask(__name__)
+        app.secret_key = 'test-fixture-only'
+        self.db = db = sqlite3.connect(':memory:', isolation_level=None)
+        self.addCleanup(db.close)
+        db.executescript("""
+        CREATE TABLE students(id TEXT PRIMARY KEY,name TEXT);
+        INSERT INTO students VALUES('a','Student A'),('b','Student B');
+        CREATE TABLE bookings(id TEXT,date TEXT,start TEXT,student_id TEXT,status TEXT);
+        CREATE TABLE studio_items(id TEXT,owner TEXT,kind TEXT,payload TEXT,created REAL);
+        INSERT INTO studio_items VALUES ('1','a','note','{"text":"lesson"}',1),
+        ('2','a','teacher_profile_note','{"text":"private"}',1),
+        ('3','b','note','{"text":"other"}',1);
+        """)
+        context=SimpleNamespace(db=lambda:nullcontext(db),auth=lambda:session.get('teacher') is True,
+            error=lambda message,status=400:(jsonify(error=message),status),
+            review_request=lambda:False,throttled=lambda kind:False,body=lambda:request.json,
+            student=lambda c:dict(id=session['student_id'],guest_trial=False) if 'student_id' in session else None,
+            now=lambda:SimpleNamespace(timestamp=lambda:1234))
+        register_instructors(app,context,jsonify)
+        register_results(app,context,jsonify)
+        self.admin=app.test_client()
+        self.teacher=app.test_client()
+        self.student=app.test_client()
+        with self.admin.session_transaction() as s:
+            s['teacher']=True
+        with self.student.session_transaction() as s:
+            s['student_id']='a'
+        self.manage='/api/admin/instructors'
+        self.route='/api/instructor/classroom'
+        self.results='/api/studio/speaking-results'
+        credentials=dict(login='reader',password='Fictional!87Blue')
+        self.assertEqual(self.admin.post(self.manage,json=dict(credentials,action='create',owners=['a'])).status_code,200)
+        self.assertEqual(self.teacher.post('/api/instructor/login',json=credentials).status_code,200)
+
+    def test_scoped_access_and_revocation(self):
+        self.assertEqual(self.teacher.get(self.manage).status_code,403)
+        self.assertEqual(self.student.get(self.manage).status_code,403)
+        self.assertEqual(self.teacher.get(self.results+'?owner=b').status_code,403)
+        self.assertEqual(self.teacher.get(self.route+'?owner=b').status_code,403)
+        self.assertEqual(self.teacher.post(self.route,json=dict(action='note',owner='b')).status_code,403)
+        self.assertEqual(self.teacher.post(self.route,json=dict(action='adjust',owner='a')).status_code,403)
+        row=self.teacher.get(self.route+'?owner=a').json
+        self.assertEqual([v['text'] for v in row['items']],['lesson'])
+        with self.teacher.session_transaction() as s:
+            self.assertNotIn('teacher',s)
+        self.admin.post(self.manage,json=dict(login='reader',action='assign',owners=['b']))
+        self.assertEqual(self.teacher.get(self.route+'?owner=a').status_code,403)
+        self.admin.post(self.manage,json=dict(login='reader',action='disable'))
+        self.assertEqual(self.teacher.get(self.route).status_code,401)
+
+    def test_saved_results_visible_without_sharing(self):
+        payload=dict(seconds=20,words=30,distinct=18,fillers=1,wpm=90,pauses=1,samples=1,audioSamples=1,
+                     action='save',account='a',attempt='fixture-1',exam='opic',mode='practice',goal='IH',
+                     tasks=[dict(task='Routine',recorded=True,assessed=True,issues=['grammar'])],
+                     transcript='never-store-this')
+        self.assertEqual(self.student.post(self.results,json=payload).status_code,200)
+        self.assertNotIn('never-store-this',json.dumps(self.admin.get(self.results+'?owner=a').json))
+        self.assertEqual(len(self.admin.get(self.results+'?owner=a').json['rows']),1)
+        self.assertEqual(len(self.teacher.get(self.route+'?owner=a').json['rows']),1)
+        self.assertEqual(self.admin.get(self.results+'?owner=b').json['rows'],[])
+        self.assertEqual(self.student.post(self.results,json=dict(payload,account='b')).status_code,403)
+        self.student.post(self.results,json=dict(payload,action='delete'))
+        self.assertEqual(self.admin.get(self.results+'?owner=a').json['rows'],[])
