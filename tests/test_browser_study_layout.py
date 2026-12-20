@@ -1128,6 +1128,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 show('myLessons')
                 tiles=page.locator('#myLessonTabs > button:not(.studio-adaptive-trigger):visible')
                 self.assertEqual(tiles.count(),6)
+                expect(page.locator('#myLessonTabs > button[aria-selected="true"]')).to_have_css('box-shadow', 'none')
                 tile_geometry=tiles.evaluate_all("""es=>es.map(e=>({id:e.id,direction:getComputedStyle(e).flexDirection,
                     height:e.getBoundingClientRect().height,border:parseFloat(getComputedStyle(e).borderTopWidth)}))""")
                 self.assertTrue(all(t['direction']=='row' and t['height']>=48 and t['border']>0 for t in tile_geometry),tile_geometry)
@@ -1139,6 +1140,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3)
                 menu_buttons=page.locator('#profile .profile-menu > button:visible')
                 expect(menu_buttons).to_have_count(6)
+                expect(page.locator('#profileMainMenu > button[aria-pressed="true"]')).to_have_css('box-shadow', 'none')
                 menu_rows=menu_buttons.evaluate_all("es=>es.map(e=>Math.round(e.getBoundingClientRect().top))")
                 self.assertEqual(len(set(menu_rows)),2)
                 self.assertEqual([menu_rows.count(y) for y in sorted(set(menu_rows))],[3,3])
