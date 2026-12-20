@@ -2649,9 +2649,12 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page.locator('#reviews').evaluate('e=>e.classList.remove("hidden")')
                 page.add_script_tag(content="const $=s=>document.querySelector(s);" + callbacks)
                 dialog = page.locator('#reviewPerksDialog')
-                for width in (1280, 390, 320):
+                for width in (1280, 844, 390, 320):
                     with self.subTest(width=width):
                         page.set_viewport_size({'width': width, 'height': 800})
+                        label = page.locator("#reviewPerksOpen span")
+                        self.assertGreaterEqual(label.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"), 18)
+                        self.assertTrue(page.locator("#reviewPerks").evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
                         page.locator('#reviewPerksOpen').click()
                         expect(dialog).to_be_visible()
                         icon = dialog.locator('.review-perks-coffee-icon')
