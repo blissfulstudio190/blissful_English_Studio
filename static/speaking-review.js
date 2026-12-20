@@ -1,3 +1,6 @@
+import {reviewCard,compareAudio} from './speaking-kit/ui.js';
+import {bridge} from './speaking-kit/bridge.js';
+export {bridge,overview} from './speaking-kit/bridge.js';
 const element=(tag,text='',className='')=>{
  const el=document.createElement(tag);el.textContent=text;el.className=className;return el;
 };
@@ -15,7 +18,7 @@ function measures(r){
   ['문법 지적 비율',ratio(assessed.filter(t=>t.issues.includes('grammar')).length,assessed.length,100,'%')]
  ];
 }
-export function compare(host,history){
+export function compare(host,history,ports){
  if(history.length<2)return;
  const section=element('section','','sr-compare'),pickers=element('div','','sr-pickers'),grid=element('div','','sr-grid');
  const heading=element('h4','결과 비교');
@@ -27,11 +30,12 @@ export function compare(host,history){
   select.selectedIndex=1-i;wrap.append(select);pickers.append(wrap);
   return select;
  });
- const note=element('p','','sr-note');
+ const note=element('p','','sr-note'),matches=element('div');
  function paint(){
   const [a,b]=choices.map(s=>history[s.selectedIndex]);
   const left=measures(a),right=measures(b);
-  grid.replaceChildren();
+  grid.replaceChildren();matches.replaceChildren();
+  if(ports)compareAudio(matches,a,b,ports);
   for(let i=0;i<left.length;i++){
    const row=element('div','','sr-line');
    row.append(element('span',left[i][0]),element('span',left[i][1]),element('span',right[i][1]));
@@ -50,52 +54,29 @@ export function compare(host,history){
  paint();
  const help=element('details');
  help.append(element('summary','측정 기준'),element('p','긴 침묵은 말하는 중 2초 이상 멈춘 횟수입니다. 어휘 다양성은 전체 단어 중 서로 다른 단어의 비율이고, 문법 지적 비율은 분석한 답변 중 문법 피드백이 있는 비율입니다. 답변 길이와 문제 유형에 따라 달라집니다.','sr-note'));
- section.append(heading,pickers,grid,note,help);host.append(section);
+ section.append(heading,pickers,grid,matches,note,help);host.append(section);
 }
-export function answerView(host,owner,result,valid){
+export function answerView(host,owner,result,valid,ports=bridge(owner,valid,{teacher:true})){
  const button=element('button','답변 보기','secondary'),panel=element('div','','sr-answers');
  button.type='button';button.setAttribute('aria-expanded','false');
- const url='/api/studio/speaking-answers?'+new URLSearchParams({owner,attempt:result.attempt});
+
  let opened=false;
  button.onclick=async()=>{
   if(!valid())return;
   if(opened){
    for(const a of panel.querySelectorAll('audio'))a.pause();
-   panel.replaceChildren();button.textContent='답변 보기';button.setAttribute('aria-expanded','false');opened=false;return;
+   ports.stop?.();panel.replaceChildren();button.textContent='답변 보기';button.setAttribute('aria-expanded','false');opened=false;return;
   }
   button.disabled=true;
   try{
-   const response=await fetch(url,{credentials:'same-origin',cache:'no-store'});
-   const data=await response.json();
+   const answers=await ports.answers(result);
    if(!valid()||!host.isConnected)return;
-   if(!response.ok||!data.answers?.length)throw Error();
+   if(!answers.length)throw Error();
    panel.replaceChildren();
-   for(const [i,a] of data.answers.entries()){
-    const task=result.tasks[i],card=element('details','','sr-item');card.open=i===0;
-    card.append(element('summary',(i+1)+' · '+task.task),element('p',a.question,'sr-question'));
-    if(/^\/static\/(toss-picture-\d+|toss-pictures\/[a-z0-9-]+)\.webp$/.test(a.picture)){
-     const image=element('img');image.src=a.picture;image.alt='사진 묘사 문항';card.append(image);
-    }
-    if(a.context)card.append(element('p',a.context,'sr-note'));
-    if(a.recorded){
-     const audio=element('audio');audio.controls=true;audio.preload='none';audio.src=url+'&audio='+i;
-     audio.setAttribute('aria-label',(i+1)+'번 답변 녹음');
-     audio.onplay=()=>{for(const other of panel.querySelectorAll('audio'))if(other!==audio)other.pause();};
-     audio.onerror=()=>{audio.replaceWith(element('p','녹음을 재생할 수 없습니다. 다시 로그인하거나 다른 브라우저를 사용해 주세요.'));};
-     card.append(audio);
-    }else card.append(element('p','녹음 없음','sr-note'));
-    for(const [label,value] of [['Your Answer',a.transcript],['Corrected Answer',a.corrected],['Suggested Answer · '+result.goal,a.suggested],['Learning Points',a.feedback],['발음 피드백',a.pronunciation]]){
-     if(value)card.append(element('h5',label),element('p',value));
-    }
-    card.ontoggle=()=>{if(!card.open)card.querySelector('audio')?.pause();};
-    panel.append(card);
-   }
+   answers.forEach((a,i)=>panel.append(reviewCard(result,i,a,ports,i===0)));
    button.textContent='답변 접기';button.setAttribute('aria-expanded','true');opened=true;
   }catch{panel.textContent='답변을 불러오지 못했습니다. 다시 확인해 주세요.';}
   finally{button.disabled=false;}
  };
  host.append(button,panel);
-}
-if(!document.querySelector('link[href="/static/speaking-review.css"]')){
- const css=document.createElement('link');css.rel='stylesheet';css.href='/static/speaking-review.css';document.head.append(css);
 }

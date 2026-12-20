@@ -1,0 +1,11 @@
+# Speaking module
+
+The portable portion lives in static/speaking-kit. The pure insights module takes newest-first attempts, an exam code and ISO calendar dates. The UI depends on standard browser APIs and injected capabilities. It does not read cookies, local storage, profile objects or private classroom records. Use the same comparison components from static/speaking-review.js.
+
+The host provides a bridge for fetching the signed-in member's attempts and the selected audio stream, validating that a view still belongs to the same account, opening listening and practice, saving notebook text and refreshing the checklist. Replace the bridge and those callbacks when moving the feature. Authentication, access checks and the media routes must move together. Client-side role labels confer no permissions.
+
+The planner store in studio_speaking_plan.py owns dates, stars and assignment invitations. Its SQLite foreign keys refer to the host's member and attempt IDs. The Flask adapter validates the current roster, supplies the Korean date and injects the checklist writer. Acceptance and task creation share one transaction. The current host supplies all exam recording, AI and question-bank services. This is a module within the existing deployment.
+
+Only explicitly saved attempts retain original audio. The first and latest takes share a 48 MiB audio budget. Deleting an attempt or trimming the 60-attempt window removes associated audio and stars. A linked retry of an already archived recording reads the original from its existing protected URL. The comparison requires a shared prompt ID and unchanged prompt. Never include clips or answer text in summaries or planning data.
+
+Run node tests/speaking_plan.mjs, node tests/speaking_rotation.cjs and the Python speaking and instructor suites. Check the module in a browser with synthetic signed-in accounts before release.

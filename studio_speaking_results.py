@@ -44,7 +44,11 @@ def exercise(row, exam):
         raise ValueError('Invalid exam')
     tags = ('article', 'tense', 'agreement', 'preposition', 'plural')
     details = sorted({checked(code, tags) for code in row.get('grammar', [])})
-    return dict(id=key, grammar=details, level=number(row.get('level', 0), 6))
+    # Accuracy is an optional measurement. Missing assessments are not zero.
+    task = dict(id=key, grammar=details, level=number(row.get('level', 0), 6))
+    if row.get('accuracy') is not None:
+        task['accuracy'] = number(row['accuracy'], 100)
+    return task
 
 
 def task_rows(rows, exam):

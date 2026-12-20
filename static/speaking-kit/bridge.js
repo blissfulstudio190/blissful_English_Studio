@@ -1,0 +1,79 @@
+// Network contract and host callbacks live here. Widgets depend only on the injected ports.
+import {planner,archiveList,el,action,plot,pending,listenTools,pair} from './ui.js';
+export {listenTools,pair};
+for(const path of ['speaking-review.css','speaking-kit/style.css']){
+ const href='/static/'+path;
+ if(!document.querySelector('link[href="'+href+'"]')){
+  const link=document.createElement('link');link.rel='stylesheet';link.href=href;document.head.append(link);
+ }
+}
+export function bridge(owner,valid,options={}){
+ let cache;
+ const check=()=>{if(!valid())throw Error('계정을 다시 확인하세요.');};
+ async function request(path,data){
+  check();
+  const response=await fetch('/api/studio/speaking-'+path,{method:data?'POST':'GET',cache:'no-store',credentials:'same-origin',
+   headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:data?JSON.stringify(data):undefined});
+  const value=await response.json();check();
+  if(!response.ok)throw Error(value.error||'저장할 수 없습니다.');
+  return value;
+ }
+ const endpoint='plan?'+new URLSearchParams({owner});
+ return {...options,valid,
+  state:()=>cache??=request(endpoint).catch(e=>{cache=null;throw e;}),
+  async update(data){
+   const value=await request('plan',{...data,owner});
+   cache=Promise.resolve(value);return value;
+  },
+  async answers(r){
+   const url='answers?'+new URLSearchParams({owner,attempt:r.attempt});
+   const data=await request(url);
+   return data.answers.map((a,i)=>{
+    const src='/api/studio/speaking-'+url+'&audio='+i;
+    return {...a,url:src,before:a.before?{...a.before,url:src+'&before=1'}:null};
+   });
+  },
+  async results(){
+   const value=await request('results');
+   if(value.account!==String(owner))throw Error('계정을 확인하세요.');
+   return value.rows;
+  }
+ };
+}
+export function hub(host,exam,ports){
+ const nav=el('div','','sk-bar sk-nav'),panel=el('div');
+ let version=0;
+ async function toggle(b,key){
+  const close=b.getAttribute('aria-expanded')==='true',token=++version;
+  ports.stop?.();
+  for(const other of nav.children)other.setAttribute('aria-expanded','false');
+  panel.replaceChildren();
+  if(close)return;
+  b.setAttribute('aria-expanded','true');
+  panel.append(el('p','불러오는 중…'));
+  try{
+   const [rows,state]=await Promise.all([ports.results(),ports.state()]);
+   if(token!==version||!ports.valid()||!panel.isConnected)return;
+   panel.replaceChildren();
+   const history=rows.filter(r=>r.exam===exam);
+   if(key==='plan')planner(panel,exam,history,ports,state);
+   else archiveList(panel,history,key==='best'?{...ports,onStar:s=>archiveList(panel,history,ports,s.stars)}:ports,key==='best'?state.stars:null);
+  }catch{if(token===version)panel.textContent='불러올 수 없습니다. 다시 열어 주세요.';}
+ }
+ for(const [key,text] of [['plan','My Study Plan'],['history','Previous Results'],['best','My Best Answers']]){
+  const b=action(text,control=>toggle(control,key));b.setAttribute('aria-expanded','false');nav.append(b);
+ }
+ host.replaceChildren(nav,panel);
+}
+export async function overview(host,exam,history,ports,open){
+ host.append(plot(exam,history,open));
+ const detail=el('details','','sk-box');detail.append(el('summary',ports.teacher?'Next Lesson':'My Study Plan'));host.append(detail);
+ try{
+  const state=await ports.state();
+  if(ports.valid()&&detail.isConnected)planner(detail,exam,history,ports,state);
+ }catch{detail.append(el('p','학습 계획을 불러올 수 없습니다.'));}
+}
+export async function inbox(host,ports){
+ const data=await ports.state();
+ if(ports.valid())pending(host,data,ports);
+}

@@ -22,7 +22,8 @@ def permitted(db, context, owner):
 
 
 def playback(db, key, position):
-    row = db.execute("""SELECT mime, recording FROM speaking_answers
+    table = 'speaking_first_takes' if request.args.get('before') == '1' else 'speaking_answers'
+    row = db.execute(f"""SELECT mime, recording FROM {table}
                         WHERE owner=? AND attempt=? AND position=?""",
                      (*key, position)).fetchone()
     if not row or not row[1]:
@@ -45,6 +46,9 @@ def register_review(app, context, reply):
             # The caller already has the summary. Load only the selected attempt.
             if not db.execute("SELECT 1 FROM sqlite_master WHERE name='speaking_answers'").fetchone():
                 return context.error('저장된 답변이 없습니다.', 404)
+            if request.args.get('before') == '1' and not db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='speaking_first_takes'").fetchone():
+                return context.error('이전 녹음이 없습니다.', 404)
             if 'audio' in request.args:
                 response = playback(db, key, request.args.get('audio', type=int))
                 return response or context.error('녹음이 없습니다.', 404)

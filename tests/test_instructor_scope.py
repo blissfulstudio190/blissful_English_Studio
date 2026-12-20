@@ -121,11 +121,14 @@ class InstructorScope(unittest.TestCase):
         path = '/api/studio/speaking-answers?owner=a&attempt=private-1'
         play = path + '&audio=0'
         self.assertEqual(self.student.post(self.results, json=dict(payload,archive=False)).status_code,400)
+        answer['before'] = dict(transcript='first take', mime='audio/wav', audio=answer['audio'])
         saved = self.student.post(self.results, json=payload)
         self.assertTrue(saved.json['rows'][0]['archived'])
         self.assertNotIn('private transcript', saved.text)
         self.assertEqual(self.student.get(path).json['answers'][0]['transcript'], 'private transcript')
         self.assertEqual(self.student.get(play).data, raw)
+        self.assertEqual(self.student.get(play+'&before=1').data, raw)
+        self.assertEqual(self.student.get(path).json['answers'][0]['before']['transcript'], 'first take')
         self.assertEqual(self.student.get(path.replace('owner=a','owner=b')).status_code,403)
         for client in (self.admin, self.teacher):
             self.assertEqual(client.get(path).status_code,403)
@@ -147,4 +150,5 @@ class InstructorScope(unittest.TestCase):
         self.admin.post(self.manage,json=assignment)
         self.student.post(self.results,json=dict(account='a',action='delete',attempt='private-1'))
         self.assertEqual(self.teacher.get(play).status_code,404)
+        self.assertEqual(self.student.get(play+'&before=1').status_code,404)
         self.assertFalse(self.student.get(path).json['answers'])

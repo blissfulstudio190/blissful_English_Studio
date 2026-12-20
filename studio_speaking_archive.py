@@ -16,6 +16,16 @@ def install(db):
         AFTER DELETE ON speaking_results BEGIN
         DELETE FROM speaking_answers WHERE owner=old.owner AND attempt=old.attempt;
         END""")
+    # Keep the original take separate from the final answer. No media is
+    # materialized by the course dashboard or by summary-only queries.
+    db.execute("""CREATE TABLE IF NOT EXISTS speaking_first_takes(
+        owner TEXT, attempt TEXT, position INTEGER, mime TEXT, recording BLOB,
+        PRIMARY KEY(owner,attempt,position),
+        FOREIGN KEY(owner,attempt,position) REFERENCES speaking_answers(owner,attempt,position)
+        ON DELETE CASCADE)""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS remove_first_take AFTER DELETE ON speaking_answers
+        BEGIN DELETE FROM speaking_first_takes WHERE owner=old.owner AND attempt=old.attempt
+        AND position=old.position; END""")
 
 
 def recording(row, expected):
@@ -46,7 +56,13 @@ def answer(row, task):
         ('feedback', 6000), ('pronunciation', 12000))}
     if not details['question']:
         raise ValueError('Missing prompt')
-    return (json.dumps(details, ensure_ascii=False), *recording(row, task['recorded']))
+    first = row.get('before')
+    if first is not None:
+        if not isinstance(first, dict) or not task['recorded']:
+            raise ValueError('Unexpected comparison')
+        details['before'] = {k: bounded(first, k, 12000) for k in ('transcript', 'pronunciation')}
+    return (json.dumps(details, ensure_ascii=False), *recording(row, task['recorded']),
+            *recording(first, first is not None))
 
 
 def prepare(data, summary):
@@ -58,7 +74,7 @@ def prepare(data, summary):
     if data.get('archive') is not True or not isinstance(rows, list) or len(rows) != len(summary['tasks']):
         raise ValueError('Invalid answer count')
     prepared = [answer(row, task) for row, task in zip(rows, summary['tasks'])]
-    if sum(len(data or b'') for _, _, data in prepared) > 48 * 1024 * 1024:
+    if sum(len(row[2] or b'') + len(row[4] or b'') for row in prepared) > 48 * 1024 * 1024:
         raise ValueError('Recording limit')
     return prepared
 
@@ -70,4 +86,6 @@ def replace(db, owner, attempt, rows):
         return
     db.execute('DELETE FROM speaking_answers WHERE owner=? AND attempt=?', (owner, attempt))
     db.executemany('INSERT INTO speaking_answers VALUES(?,?,?,?,?,?)',
-                   [(owner, attempt, i, *row) for i, row in enumerate(rows)])
+                   [(owner, attempt, i, *row[:3]) for i, row in enumerate(rows)])
+    db.executemany('INSERT INTO speaking_first_takes VALUES(?,?,?,?,?)',
+                   [(owner, attempt, i, *row[3:]) for i, row in enumerate(rows) if row[4]])

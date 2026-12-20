@@ -116,21 +116,29 @@
    }
   }
   const box=group('모의고사 결과 · '+detail.rows.length);
-  const review=import('/static/speaking-review.js').catch(()=>null);
+  const valid=()=>seq===epoch&&box.isConnected;
+  const review=import('/static/speaking-review.js').then(view=>({
+   view,ports:view.bridge(owner,valid,{teacher:true})
+  })).catch(()=>null);
   for(const exam of ['opic','toss']){
    const history=detail.rows.filter(r=>r.exam===exam);
-   if(history.length<2)continue;
+   if(!history.length)continue;
    const compare=node('div');compare.append(node('h2',exam==='opic'?'OPIc':'TOEIC Speaking'));box.append(compare);
-   review.then(view=>{if(seq===epoch&&compare.isConnected)view?.compare(compare,history);});
+   review.then(kit=>{
+    if(!valid()||!kit)return;
+    const {view,ports}=kit;
+    void view.overview(compare,exam,history,ports);
+    view.compare(compare,history,detail.reviewAnswers?ports:null);
+   });
   }
   for(const r of detail.rows){
    const item=node('article');
    item.append(node('h2',new Date(r.created*1000).toLocaleDateString('ko-KR')+' · '+(r.exam==='opic'?'OPIc':'TOEIC Speaking')+' · 목표 '+r.goal));
    if(r.band)item.append(node('p','텍스트 기준 예상 범위 · '+r.band+' (비공식)'));
    item.append(node('p','녹음 '+r.tasks.filter(t=>t.recorded).length+'/'+r.tasks.length+'문항'));
-   if(detail.reviewAnswers&&r.archived)review.then(view=>{
+   if(detail.reviewAnswers&&r.archived)review.then(kit=>{
     if(seq===epoch&&item.isConnected){
-     if(view)view.answerView(item,owner,r,()=>seq===epoch&&item.isConnected);
+     if(kit)kit.view.answerView(item,owner,r,valid,kit.ports);
      else item.append(node('p','답변을 불러올 수 없습니다.'));
     }
    });
