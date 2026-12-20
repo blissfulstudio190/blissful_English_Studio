@@ -2287,13 +2287,12 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 @media screen and (max-width:500px){
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header{gap:0 4px;padding:4px var(--studio-page-gutter,12px);min-height:60px}
 }
-/* The three student destinations share the available width. Keep the
-   notification button in its original container, just before the menu. */
+/* Keep student banner actions fixed. Wrap the group on narrow screens. */
 @media screen{
  body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
-  height:auto!important;max-height:none!important;align-items:stretch!important;
+  height:auto!important;max-height:none!important;align-items:stretch!important;justify-content:flex-end!important;
   & :is(.nav-left,.nav-right,.header-student-session)>button.link[data-compact-primary]:not(.hidden):not([hidden]){
-   flex:1 1 0!important;width:auto!important;min-width:0!important;height:auto!important;align-self:stretch!important;
+   flex:0 0 140px!important;width:140px!important;min-width:0!important;height:auto!important;align-self:stretch!important;
    & .header-menu-label{min-width:0;flex:0 1 auto;white-space:normal!important;overflow-wrap:anywhere!important;word-break:keep-all;text-align:center}
   }
  }
@@ -2308,9 +2307,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
 }
 @media screen and (max-width:760px){
- body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) :is(.nav-left,.nav-right,.header-student-session)>button.link[data-compact-primary]:not(.hidden):not([hidden]){
-  flex-direction:column!important;gap:3px!important;padding:6px 1px!important;
-  & .header-menu-label{display:grid;place-items:center;flex:1 1 auto}
+ body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+  flex-wrap:wrap!important;justify-content:center!important;
  }
  body[data-studio-session-role="student"]:not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header{
   grid-template-rows:auto var(--student-tool-space) auto;padding-bottom:8px;
