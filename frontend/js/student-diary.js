@@ -1209,31 +1209,29 @@
     display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis
    }
    :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song span:last-child{display:grid;place-items:center;flex:none;max-width:100%;overflow-wrap:anywhere}
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[aria-pressed] span:last-child:empty{
+   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song:is([aria-pressed],[aria-haspopup=dialog]) span:last-child:empty{
     order:-1;width:16px;height:16px
    }
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[aria-pressed=false] span:last-child:empty::before{
+   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song:is([aria-pressed=false],[aria-haspopup=dialog]) span:last-child:empty::before{
     content:'';margin-inline-start:2px;border-block:7px solid transparent;border-inline-start:11px solid currentColor
    }
    :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[aria-pressed=true] span:last-child:empty::before{
     content:'';width:11px;height:11px;border-radius:2px;background:currentColor
    }
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[aria-pressed]:hover span:first-child{text-decoration:underline;text-underline-offset:3px}
+   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song:hover span:first-child{text-decoration:underline;text-underline-offset:3px}
    :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song:focus-visible{outline:3px solid #624886;outline-offset:2px}
 
  :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[hidden]{display:none!important}
  :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song-line:has(>.journal-song:not([hidden])){
-  display:flex;align-items:flex-start;flex-wrap:nowrap;min-width:0;gap:clamp(8px,100% - 304px,40px)!important
+  display:flex;align-items:flex-start;flex-wrap:nowrap;min-width:0;gap:8px
  }
+ #sevenBeatitudesFeed .journal-song-line{justify-content:space-between}
  #sevenBeatitudesFeed .journal-song-line h3{min-width:0;overflow-wrap:anywhere}
- #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .journal-song-line h3{margin:0;min-height:44px;display:flex;align-items:center}
+ #sevenBeatitudesFeed .journal-song-line:has(.feed-music) h3{margin:0;min-height:44px;display:flex;align-items:center}
  #sevenBeatitudesFeed .journal-song-line h3 a{min-width:0}
  #sevenBeatitudesFeed .journal-song[aria-pressed] span:last-child:not(:empty){font-size:15px;word-break:keep-all;white-space:normal;flex-shrink:1}
  #studentJournalPage .diary-title-field .journal-song{margin-top:2px}
- #studentJournalPage .journal-song-line:has(>.journal-song:not([hidden])){border-bottom:1px solid var(--studio-surface-border,#d1d5db)}
- #studentJournalPage .journal-song[aria-haspopup] span:last-child::before{
-  content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-top:-4px
- }
+ #studentJournalPage .journal-song-line:has(>.journal-song:not([hidden])){gap:clamp(8px,100% - 304px,40px)!important;border-bottom:1px solid var(--studio-surface-border,#d1d5db)}
  #studentJournalPage.diary-compact-dialog .diary-title-field:has(>.journal-song:not([hidden])) textarea{
   flex:0 1 auto;width:auto!important;min-width:0;max-width:100%;border-bottom:0!important;margin:0!important
  }
@@ -1260,19 +1258,14 @@
   const style=node('style',`
    #sevenBeatitudesFeed {display:flex;flex-direction:column;gap:10px}
    #sevenBeatitudesFeed .diary-feed-post {margin:0;padding:12px 15px;min-width:0;overflow-wrap:anywhere}
-   #sevenBeatitudesFeed .feed-apple{gap:10px;padding:5px 12px;border-radius:12px;background:#f1edf7;color:#4c3467}
-   #sevenBeatitudesFeed .feed-apple span:last-child::after{
-    content:'';width:8px;height:8px;margin:-4px 1px 0 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)
+   #sevenBeatitudesFeed .journal-apple-popup{
+    position:fixed;inset:auto;box-sizing:border-box;margin:0;padding:0;border:0;width:min(256px,100vw - 16px);max-height:calc(100dvh - 16px);
+    background:#f6f5f7;border-radius:11px;box-shadow:0 3px 18px #20173238
    }
-   #sevenBeatitudesFeed .feed-apple[aria-expanded=true]{width:44px;justify-content:center;padding:0;background:transparent;box-shadow:none;border:0!important}
-   #sevenBeatitudesFeed .feed-apple[aria-expanded=true] span:first-child{display:none}
-   #sevenBeatitudesFeed .feed-apple[aria-expanded=true] span:last-child::after{transform:rotate(225deg);margin-top:4px}
-   #sevenBeatitudesFeed .journal-apple-player{margin:0}
-   #sevenBeatitudesFeed .diary-feed-heading{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
-   #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-author{margin-bottom:0}
+   #sevenBeatitudesFeed .journal-apple-popup iframe{zoom:.8}
+   #sevenBeatitudesFeed .diary-feed-heading{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
    #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-heading{margin-bottom:5px}
    #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-body{margin-top:6px}
-   #sevenBeatitudesFeed .diary-feed-post .diary-feed-heading:has(.feed-apple[aria-expanded=true]){margin-bottom:0}
    #sevenBeatitudesFeed .diary-feed-heading h3,#sevenBeatitudesFeed .diary-feed-heading p {margin:0}
    #sevenBeatitudesFeed .diary-feed-body {line-height:1.75;margin:8px 0;max-inline-size:100%}
    #sevenBeatitudesFeed .journal-shared-text{max-width:68ch;font-family:Georgia,'Noto Sans KR',serif;font-size:clamp(17px,2vw,19px);line-height:1.8;color:#24262f}
@@ -1383,14 +1376,14 @@
      const author=node('div','','diary-feed-author'),avatar=node('span',name.trim().slice(0,1).toUpperCase()||'B','diary-feed-avatar');avatar.setAttribute('aria-hidden','true');const identityLine=node('span','','diary-feed-identity');identityLine.append(node('strong',name),node('span',item.visibility==='member_only'?dateLabel+' · '+visibilityLabel(item.visibility):dateLabel,'tiny'));author.append(avatar,identityLine);
      const body=node('div','','diary-feed-body');
      renderSharedEntry(body,item);
-     card.append(heading);
+     const top=node('div','','diary-feed-top'),titleLine=node('div','','journal-song-line');
+     top.append(author);titleLine.append(headingTitle);
+     heading.append(top,titleLine);card.append(heading);
      if(item.can_delete){
-      const top=node('div','','diary-feed-top'),feedback=node('p','','community-delete-error');feedback.setAttribute('role','alert');
-      top.append(author,publicPostActions(card,item,feedback));heading.append(top);card.append(feedback);
-     }else heading.append(author);
-     const titleLine=node('div','','journal-song-line');
-     titleLine.append(headingTitle);heading.append(titleLine);
-     soundtrack.add(card,item.music,titleLine);
+      const feedback=node('p','','community-delete-error');feedback.setAttribute('role','alert');
+      top.append(publicPostActions(card,item,feedback));card.append(feedback);
+     }
+     soundtrack.add(card,item.music,item.can_delete?titleLine:top);
      card.append(body);
      const reading=body.querySelector('.journal-shared-text');
      let postStudy;

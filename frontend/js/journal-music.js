@@ -908,11 +908,10 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   title.textContent=song.title;
   action.setAttribute('aria-hidden','true');
   if(post.apple){
-   const expanded=!!post.player&&!post.player.hidden;
-   post.button.setAttribute('aria-expanded',String(expanded));
-   const hint=expanded?'Apple Music 플레이어 접기':'Apple Music 플레이어 펼치기';
+   post.button.setAttribute('aria-haspopup','dialog');
+   post.button.setAttribute('aria-expanded',String(!!post.player));
    if(post.player)post.player.firstElementChild.title='Apple Music · '+name;
-   post.button.title=name==='Apple Music'?hint:name+' · '+hint;
+   post.button.title=name==='Apple Music'?'Apple Music 플레이어 열기':name+' · Apple Music 플레이어 열기';
   }else{
    post.button.setAttribute('aria-pressed',String(on));
    post.button.title=name+' · '+(failed?'재생 실패':on?'소리 끄기':'재생');
@@ -920,19 +919,38 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   }
   post.button.setAttribute('aria-label',post.button.title);
   if(hasMusicCredit(post.clip.track)){
-   post.credit?.remove();post.credit=musicCredit(post.clip.track,{showTitle:false});(post.button.closest('.journal-song-line')||post.button).after(post.credit);
+   post.credit?.remove();post.credit=musicCredit(post.clip.track,{showTitle:false});
+   (post.button.closest('.diary-feed-heading')||post.card).append(post.credit);
   }
   post.button.replaceChildren(title,action);
  }
- // Keep the embed in place when folding. Moving an iframe reloads its document.
- function displayApple(post,expanded){
-  if(expanded&&!post.player){
-   post.player=applePlayer(post.clip.track);
-   const heading=post.button.closest('.diary-feed-heading');
-   (heading||post.button).after(post.player);
-  }
-  if(post.player)post.player.hidden=!expanded;
-  label(post);
+ function positionApple(post){
+  const rect=post.button.getBoundingClientRect(),box=post.player;
+  const left=Math.max(8,Math.min(rect.right-box.offsetWidth,innerWidth-box.offsetWidth-8));
+  // Prefer the area above the song so the entry stays readable while listening.
+  const above=rect.top-box.offsetHeight-4;
+  const top=above>=8?above:rect.bottom+4;
+  box.style.left=left+'px';
+  box.style.top=Math.max(8,Math.min(top,innerHeight-box.offsetHeight-8))+'px';
+ }
+ function closeApple(post){
+  if(!post?.player)return;
+  post.player.remove();post.player=null;
+  post.button.setAttribute('aria-expanded','false');
+ }
+ function openApple(post){
+  const player=applePlayer(post.clip.track);
+  player.classList.add('journal-apple-popup');
+  player.setAttribute('role','dialog');player.setAttribute('aria-label','Apple Music');
+  player.popover='auto';
+  // Keep the frame out of the feed layout. Dismissing it must stop Apple's audio.
+  player.addEventListener('toggle',event=>{
+   if(event.newState==='closed'&&post.player===player)closeApple(post);
+  });
+  post.player=player;
+  post.card.append(player);label(post);
+  player.showPopover({source:post.button});
+  positionApple(post);
  }
  let selectionVersion=0;
  function select(post,explicit=false,immediate=false){
@@ -941,12 +959,11 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   if(post===current)return;
   const version=++selectionVersion;fade.cancel();
   const wasPlaying=!audio.paused;
-  if(current?.player){displayApple(current,false);current.player.remove();current.player=null}
+  closeApple(current);
   label(current,false);current=post;paintSound();
   const begin=()=>{
    if(version!==selectionVersion)return;audio.pause();
-   if(!post)return;
-   if(post.apple){if(!post.folded)displayApple(post,true);return}
+   if(!post||post.apple)return;
    label(post,true);
    document.dispatchEvent(new Event('studio:journal-playback'));
    audio.volume=0;
@@ -985,10 +1002,10 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   cancelAnimationFrame(frame);frame=0;
   if(post.apple){
    follow();
-   post.folded=!!post.player&&!post.player.hidden;
-   if(!post.folded)document.dispatchEvent(new Event('studio:journal-playback'));
-   if(post!==current)select(post,true);
-   else displayApple(post,!post.folded);
+   if(post.player){closeApple(post);return}
+   document.dispatchEvent(new Event('studio:journal-playback'));
+   select(post,true);
+   openApple(post);
    return;
   }
   if(current===post){muteClips(true);return}
@@ -1007,9 +1024,8 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
    const {top,bottom}=card.getBoundingClientRect();
    if(bottom<=topEdge||top>=innerHeight||bottom<=top)continue;
    if(post&&post===current){
-    // The Apple player belongs to the whole post, including
-    // while folded or while its music row is above the viewport.
-    if(post.player)return;
+    // Leave the preview available for the whole post, then unload it on exit.
+    if(post.player){positionApple(post);return}
     currentVisible=true;
    }
    const gap=Math.max(top-middle,middle-bottom,0);
