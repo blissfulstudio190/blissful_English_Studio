@@ -1899,6 +1899,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         elif home or width >= 1000:
                             self.assertFalse(icons_only)
                         if metrics['wordmark']:
+                            desktop = width > 960
+                            expected_width = 130 if desktop else min(116, max(70, width * .22))
+                            self.assertAlmostEqual(logo['width'], expected_width, delta=.1)
+                            self.assertEqual(logo['height'], 50 if desktop else 44)
+                            self.assertAlmostEqual(metrics['bottom'],64,delta=1)
                             self.assertAlmostEqual(logo['x'],12,delta=1)
                             self.assertAlmostEqual(logo['y']+logo['height']/2,row[0]['y']+row[0]['h']/2,delta=1)
                             self.assertAlmostEqual(row[0]['x']-logo['right'],12,delta=1)
@@ -1987,7 +1992,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.locator('#passNav').click()
                     expect(page.locator('#passes')).to_be_visible()
                     for width,height in [(320,740),(390,844),(526,740),(761,390),(844,390),(844,800),
-                                         (1000,800),(1280,800),(1920,1080)]:
+                                         (960,800),(961,800),(1000,800),(1280,800),(1920,1080)]:
                         page.set_viewport_size(dict(width=width,height=height))
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         with self.subTest(engine=engine, width=width, height=height, page='passes'):
@@ -2029,6 +2034,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(nav.locator('[data-overflow-source="studentLogout"]')).to_be_visible()
                     page.locator('#passNav').click()
                     expect(nav.locator('.studio-adaptive-menu')).to_be_hidden()
+                    # Wide touch tablets keep the smaller wordmark in landscape.
+                    tablet = browser.new_page(service_workers='block', has_touch=True,
+                                              viewport=dict(width=1180, height=820))
+                    tablet.route('**/*', serve)
+                    tablet.goto('https://studio.test/?page=home')
+                    tablet.locator('#passNav').click()
+                    expect(tablet.locator('#passes')).to_be_visible()
+                    expect(tablet.locator('#homeNav .studio-compact-wordmark')).to_have_css('width','116px')
+                    expect(tablet.locator('#homeNav .studio-compact-wordmark')).to_have_css('height','44px')
+                    tablet.close()
                 finally:
                     browser.close()
 
@@ -2102,6 +2117,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertTrue(result['oneLine'],(role,width,result))
                             if role=='teacher' and width<=390:
                                 self.assertLessEqual(result['shown'],1,(role,width,result))
+                            if role=='teacher':
+                                logo = page.locator('#homeNav').bounding_box()
+                                self.assertEqual(logo['height'], 50 if width > 960 else 48)
+                                if width > 960:
+                                    self.assertGreaterEqual(logo['width'], 130)
                             if role=='student':
                                 logo=page.locator('.global-banner').bounding_box()
                                 menu=page.locator('#studioHeaderNav').bounding_box()

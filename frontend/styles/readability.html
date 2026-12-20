@@ -2384,6 +2384,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 </style>
 
 <style id="studio-compact-member-header">
+@media screen and (min-width:961px) and (pointer:fine){
+ body>header{--studio-compact-logo-width:130px;--studio-compact-logo-height:50px}
+}
 @media screen{
  /* The artwork switches between public and member layouts immediately. */
  body>header>.global-banner{transition:none!important}
@@ -2393,7 +2396,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header>#siteNoticeBar{position:static;grid-column:3;grid-row:2;align-self:center}
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header>.global-banner{
-  grid-column:1;grid-row:2;justify-self:start;width:clamp(90px,12vw,160px)!important;height:48px!important;min-height:0!important;max-height:none!important;position:relative;inset:auto;margin:0;padding:0;background-color:transparent!important
+  grid-column:1;grid-row:2;justify-self:start;width:clamp(var(--studio-compact-logo-width,90px),12vw,160px)!important;height:var(--studio-compact-logo-height,48px)!important;min-height:0!important;max-height:none!important;position:relative;inset:auto;margin:0;padding:0;background-color:transparent!important
  }
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header>.global-banner img.studio-banner-art{display:none!important}
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header>.global-banner img.studio-compact-wordmark{
@@ -2413,9 +2416,10 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   --studio-action-gap:12px;--studio-tool-gap:6px;
  }
  body[data-studio-session-role="student"]:not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header{
-  grid-template-columns:116px minmax(0,1fr);grid-template-rows:auto;
+  /* Center the taller desktop wordmark in the existing button row. */
+  grid-template-columns:var(--studio-compact-logo-width,116px) minmax(0,1fr);grid-template-rows:44px;
   gap:var(--studio-action-gap);padding:var(--studio-nav-pad) var(--studio-home-inset);
-  &>.global-banner{grid-row:1;width:100%!important;height:44px!important}
+  &>.global-banner{grid-row:1;width:100%!important;height:var(--studio-compact-logo-height,44px)!important}
   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]{grid-area:1/2;padding:0!important;border:0!important}
  }
 }
