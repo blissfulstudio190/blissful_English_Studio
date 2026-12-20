@@ -5052,6 +5052,9 @@ class BrowserDiary(unittest.TestCase):
                 archive.click()
                 expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
                 stage_filter=tabs.get_by_label('복습 단계')
+                expect(stage_filter.locator('option')).to_have_text(['All Steps','① Review','② Reinforce','③ Retain','④ Remembered'])
+                self.assertGreaterEqual(stage_filter.bounding_box()['height'],44)
+                expect(mistake.locator('.notebook-practice-heading')).to_contain_text('① Review')
                 stage_filter.select_option('0')
                 expect(mistake).to_be_visible()
                 stage_filter.select_option('1')
@@ -5066,7 +5069,7 @@ class BrowserDiary(unittest.TestCase):
                 archive.click()
                 expect(archive).to_have_attribute('aria-pressed','true')
                 expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
-                expect(mistake.locator('.notebook-practice-heading')).to_contain_text('다음 복습')
+                expect(mistake.locator('.notebook-practice-heading')).to_contain_text('② Reinforce · 다음 복습')
                 expect(actions.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
                 # The isolated test database contains only the synthetic learner's sample row.
                 writes=[]
@@ -5107,10 +5110,13 @@ class BrowserDiary(unittest.TestCase):
                 progress=page.locator('#myProgressOverview #mistakeProgress')
                 metrics=progress.locator('.monthly-progress-metric')
                 expect(progress).to_be_visible()
-                expect(metrics.locator('span')).to_have_text(['오늘 복습','다음 복습','복습 완료'])
+                expect(metrics.locator('span')).to_have_text(['오늘 복습','다음 복습','Remembered'])
+                for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    self.assertTrue(metrics.nth(2).locator('span').evaluate('e=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length===1 && e.scrollWidth<=e.clientWidth+1}'))
                 self.assertEqual(metrics.evaluate_all("items=>items.map(el=>getComputedStyle(el).backgroundColor)"),
                                  ['rgb(238, 232, 247)','rgb(234, 242, 252)','rgb(230, 240, 229)'])
-                for period in ('week','all','week'):
+                for period in ('today','week','all','week'):
                     page.locator('#myProgressPeriod').select_option(period)
                     expect(metrics.locator('strong')).to_have_text(['1개','2개','3개'])
                 progress.get_by_role('button',name='오답노트',exact=True).click()
@@ -5122,13 +5128,15 @@ class BrowserDiary(unittest.TestCase):
                 expect(returning).to_be_visible()
                 stage_filter.select_option('2')
                 expect(page.locator('.notebook-mistake-row')).to_have_count(2)
-                expect(page.locator('.notebook-mistake-row').first).to_contain_text('3/3')
+                expect(page.locator('.notebook-mistake-row').first.locator('.notebook-practice-heading')).to_contain_text('③ Retain')
                 saved.click()
                 expect(saved).to_have_attribute('aria-pressed','true')
                 expect(stage_filter).to_have_value('all')
                 expect(returning).to_be_visible()
                 stage_filter.select_option('completed')
                 expect(page.locator('.notebook-mistake-row')).to_have_count(3)
+                for row in page.locator('.notebook-mistake-row').all():
+                    expect(row.locator('.notebook-practice-heading')).to_contain_text('④ Remembered')
                 review.click()
                 expect(review).to_have_attribute('aria-pressed','true')
                 expect(returning).to_be_visible()
