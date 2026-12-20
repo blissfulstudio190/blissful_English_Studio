@@ -38,9 +38,12 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  function layout(){
   frame=0;if(!root.clientWidth||root.hidden||root.classList.contains('hidden'))return;
   const all=sources(),items=all.filter(el=>!el.hidden&&!el.classList.contains('hidden'));
-  // A fixed mobile workspace grid keeps every destination on-screen. Do not
+  // A fixed mobile workspace grid or justified strip keeps all destinations on-screen. Do not
   // perform the max-content measuring pass in this mode: it can widen the page.
-  if(fixedGrid()){
+  const useFixedGrid=fixedGrid();
+  root.toggleAttribute('data-adaptive-fixed',useFixedGrid);
+  root.toggleAttribute('data-adaptive-narrow',useFixedGrid&&root.hasAttribute('data-adaptive-justify')&&root.clientWidth<240);
+  if(useFixedGrid){
    all.forEach(el=>el.removeAttribute('data-adaptive-overflow'));
    overflow=[];layoutKey='';close();trigger.setAttribute('data-adaptive-unused','');
    trigger.removeAttribute('data-current-section');root.removeAttribute('data-adaptive-measuring');return;
@@ -108,7 +111,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const resize=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;resize?.observe(root);
  window.addEventListener('resize',schedule,{signal});document.fonts?.ready.then(schedule);
  schedule();
- return {schedule,close,dispose(){disposed=true;events.abort();resize?.disconnect();observer.disconnect();if(frame)cancelAnimationFrame(frame);sources().forEach(el=>el.removeAttribute('data-adaptive-overflow'));root.removeAttribute('data-adaptive-nav');close();menu.remove()}};
+ return {schedule,close,dispose(){disposed=true;events.abort();resize?.disconnect();observer.disconnect();if(frame)cancelAnimationFrame(frame);sources().forEach(el=>el.removeAttribute('data-adaptive-overflow'));root.removeAttribute('data-adaptive-nav');root.removeAttribute('data-adaptive-fixed');root.removeAttribute('data-adaptive-narrow');close();menu.remove()}};
 }
 
 (()=>{
@@ -324,16 +327,18 @@ for(const panel of document.querySelectorAll('details > [data-studio-dropdown]')
  bindStudioDropdown(panel.parentElement,panel);
 }
 // End shared disclosure helper
-// Reuse the measured strip for larger secondary workspace menus. The three
-// journal destinations use a fixed equal-width grid and never overflow.
+// Reuse the measured strip for secondary workspace menus. Fixed teacher grids
+// and explicitly justified compact strips retain their original destinations.
 (()=>{
  const selector='.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs';
  const installed=new Map();
  function mount(root){
   if(root.matches('#profile .profile-menu,#student .booking-tab-menu')||installed.has(root)||root.hasAttribute('data-adaptive-nav'))return;
   const buttons=root.querySelectorAll(':scope > button');if(buttons.length<2)return;
-  const more=button('⋯','secondary');more.setAttribute('aria-label','더보기');more.title='더보기';root.append(more);
-  const strip=installStudioAdaptiveNavigation(root,more,{sources:()=>[...root.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.matches('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"],.active,.selected'),fixedGrid:()=>root.matches('#extras .student-management-tabs')&&window.matchMedia('(max-width: 760px)').matches});installed.set(root,{strip,more});
+  const more=studioMoreControl(button('','secondary'),'더보기');root.append(more);
+  const strip=installStudioAdaptiveNavigation(root,more,{sources:()=>[...root.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.matches('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"],.active,.selected'),fixedGrid:()=>root.matches('#extras .student-management-tabs')
+   ?window.matchMedia('(max-width: 760px)').matches
+   :root.hasAttribute('data-adaptive-justify')&&root.clientWidth>=100&&window.matchMedia('(max-width: 760px), (orientation: landscape) and (max-height: 540px) and (max-width: 1100px)').matches});installed.set(root,{strip,more});
  }
  function scan(node){if(node.nodeType!==1||!node.isConnected)return;if(node.matches(selector))mount(node);node.querySelectorAll(selector).forEach(mount)}
  scan(document.body);
