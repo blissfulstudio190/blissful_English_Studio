@@ -1091,7 +1091,7 @@
  .journal-music .music-heading h3{margin:0;font-family:var(--studio-display-font,"Gowun Dodum",sans-serif)!important;font-weight:400!important;font-size:19px;grid-column:2;word-break:keep-all}
  .music-sheet input[type=search]{width:100%;margin:0 0 10px;padding:11px 14px;background:#f3f2f6;border:0;border-radius:12px;font-size:16px}
  .journal-music .music-row[hidden],.music-sheet .music-clip[hidden]{display:none}
- .journal-music .music-row{padding:5px 0;min-width:0}
+ .journal-music .music-row{padding:5px 0;min-width:0;flex-wrap:wrap}
  .journal-music .music-pick{flex:1;text-align:left;min-width:0;padding:6px;background:transparent;border:0;color:inherit;box-shadow:none}
  .journal-music .music-pick[aria-pressed=true],.music-lengths .music-length[aria-pressed=true]{background:#eee6fa;color:#50317e}
  .music-cover{width:46px;height:46px;border-radius:9px;flex:none;background:radial-gradient(circle at 65% 37%,#fff4b4 0 14%,transparent 15%),radial-gradient(ellipse 95% 55% at 15% 102%,#964d69 99%,transparent),linear-gradient(160deg,#ee8897,#ffce72 70%,#b86268 71%)}
@@ -1112,6 +1112,8 @@
  .music-copy{display:grid;gap:2px;font-size:max(14px,.875rem);line-height:1.4;font-weight:400;color:#625d6b}
  .music-copy strong{color:#211e2a;font-size:max(16px,1rem);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  .journal-music :is(.music-play,.music-remove){flex:none;width:40px;height:40px;border-radius:50%;padding:0;background:#f4f2f7;border:0;color:#392758}
+ .journal-music .music-play::before{content:'';display:inline-block;width:14px;height:16px;background:currentColor;clip-path:polygon(8% 0,100% 50%,8% 100%);vertical-align:middle}
+ .journal-music .music-play[aria-pressed=true]::before{clip-path:polygon(0 0,35% 0,35% 100%,65% 100%,65% 0,100% 0,100% 100%,0 100%)}
  .journal-music .music-remove{font-size:22px}
  .music-clip{text-align:center}
  .music-sheet p.tiny{line-height:1.6;word-break:keep-all;overflow-wrap:anywhere;margin:8px 0 0;text-align:left}
@@ -1120,17 +1122,21 @@
  .music-sheet .music-back{display:block;width:auto;background:transparent;padding:0}
  .music-current{display:grid;grid-template-columns:52px minmax(0,1fr) 48px;align-items:center;text-align:left;gap:10px;margin:4px 0 12px}
  .music-current .music-cover{width:52px;height:52px;border-radius:10px;object-fit:cover}
- .music-current .music-copy strong{font-size:max(18px,1.125rem)}
+ .journal-music .music-current .music-copy strong{font-family:Georgia,"Gowun Dodum",serif;font-weight:400;font-size:max(18px,1.125rem)}
  .journal-music .music-current .music-play{width:48px;height:48px;background:#624886;color:white}
  .music-current .music-copy,.music-row .music-copy{min-width:0;overflow-wrap:anywhere}
+ .music-bounds:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px auto;max-width:360px}
+ .music-bounds input:focus-visible{outline:2px solid #684799;outline-offset:1px}
+ .music-bounds label{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0;font-size:16px;color:#453950}
+ .music-sheet .music-bounds input{width:5em;max-width:100%;flex:1 1 4em;min-width:0;min-height:44px;padding:6px;margin:0;font-size:max(16px,1rem);text-align:center;box-sizing:border-box;border:1px solid #aa9bbd;border-radius:10px;background:#faf8fc;color:#392758;font-variant-numeric:tabular-nums}
  .music-lengths{justify-content:center;flex-wrap:wrap;gap:6px;margin-top:10px}
  .music-lengths .music-length{min-width:52px;min-height:44px}
  .music-clip .tiny:not([hidden]){display:block;margin-top:3px}
  .music-sheet .music-pick{border-radius:12px}
  .music-wave{position:relative;touch-action:none;height:60px;margin:14px 0 6px;isolation:isolate}
- .music-credit{flex:1 0 100%;display:block;overflow-wrap:anywhere;color:#655c6c;font-size:12px}.music-credit:empty{display:none}.music-credit a{text-decoration:underline;color:#52388a}.music-bars{border-radius:6px;background:#eee7f4;display:flex;align-items:center;justify-content:space-between;height:100%;gap:1px}
+ .music-credit{flex:1 0 100%;display:block;word-break:keep-all;overflow-wrap:anywhere;color:#554b5d;font-size:14px}.music-credit:empty{display:none}.music-credit a{text-decoration:underline;color:#52388a}.music-bars{border-radius:6px;background:#eee7f4;display:flex;align-items:center;justify-content:space-between;height:100%;gap:1px}
  .music-bars i{flex:1;border-radius:3px;background:#937bb6}
- .music-wave .music-window{position:absolute;top:0;bottom:0;border:3px solid #694696;border-inline-width:5px;border-radius:10px;background:#8360b51c;box-sizing:border-box}
+ .music-wave .music-window{min-width:5px;position:absolute;top:0;bottom:0;border:3px solid #694696;border-inline-width:5px;border-radius:10px;background:#8360b51c;box-sizing:border-box}
  .music-wave .music-cursor{position:absolute;top:0;bottom:0;width:2px;background:#231734}
  .music-wave input[type=range]{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:grab}
  .music-wave:focus-within{outline:2px solid #52388a;outline-offset:3px}

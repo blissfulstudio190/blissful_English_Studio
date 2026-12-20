@@ -3,6 +3,8 @@
 Validation runs offline so loading saved entries never contacts Apple.
 """
 
+import csv
+from pathlib import Path
 import re
 
 SONG_ID = re.compile(r'[1-9][0-9]{3,11}')
@@ -19,6 +21,11 @@ TRACKS = {'spring': 45, 'winter': 45, 'variation1': 45, 'variation25': 45,
           'nightbus': 26, 'postcards': 24, 'smallhours': 25, 'glassriver': 22,
           'lilac': 19, 'starlit': 23, 'footpath': 20, 'paperboat': 21,
           'cornerseat': 22, 'oatmilk': 24}
+
+
+# Only reviewed recordings are eligible for Studio playback.
+with (Path(__file__).parent / 'static/journal/credits.csv').open(encoding='utf-8', newline='') as _credits:
+    TRACKS.update({row['id']: int(row['seconds']) for row in csv.DictReader(_credits)})
 
 
 def apple_song(track):
@@ -42,7 +49,7 @@ def valid_music(value):
     if value.keys() != {'track', 'start', 'length'}:
         return False
     start, length = value['start'], value['length']
-    return (type(start) is int and type(length) is int and length in (5, 10, 15)
+    return (type(start) is int and type(length) is int and length > 0
             and 0 <= start <= TRACKS[value['track']] - length)
 
 

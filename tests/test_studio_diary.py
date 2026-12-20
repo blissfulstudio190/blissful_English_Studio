@@ -281,6 +281,44 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(result.status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],song)
 
+    def test_studio_full_catalog_and_custom_range(self):
+        import csv
+        from pathlib import Path
+        from studio_journal_tracks import TRACKS, valid_music
+        root=Path(__file__).resolve().parents[1]
+        script=(root/'frontend/js/journal-music.js').read_text(encoding='utf-8')
+        with (root/'static/journal/credits.csv').open(encoding='utf-8') as f:
+            records=list(csv.DictReader(f))
+        legacy={'spring','winter','variation1','variation25'}
+        self.assertEqual(len(TRACKS.keys()-legacy),300)
+        self.assertEqual(len(records),280)
+        self.assertEqual(len({r['source'] for r in records}),280)
+        self.assertEqual(len({r['id'] for r in records}),280)
+        for old in legacy:
+            self.assertEqual(TRACKS[old],45)
+            self.assertGreater(TRACKS[old+'full'],45)
+            self.assertIn("replacement:'"+old+"full'",script)
+            self.assertTrue((root/'static/journal'/(old+'full.mp3')).is_file())
+        streams=[]
+        for r in records:
+            key=r['id']
+            self.assertEqual(TRACKS[key],int(r['seconds']))
+            if not key.startswith('usuan'):
+                continue
+            self.assertTrue(r['source'].startswith('https://incompetech.com/music/royalty-free/mp3-royaltyfree/'))
+            self.assertEqual(r['license'],'https://creativecommons.org/licenses/by/4.0/')
+            if r['spotify_streams_2026_08_25']:
+                streams.append(int(r['spotify_streams_2026_08_25']))
+        self.assertEqual(len(streams),101)
+        self.assertEqual(streams,sorted(streams,reverse=True))
+        clip=dict(track='usuan1100772',start=64,length=54)
+        for bad in [dict(clip,length=0),dict(clip,length=-1),dict(clip,length=True),
+                    dict(clip,length=1.5),dict(clip,start=-1),dict(clip,length=9999)]:
+            self.assertFalse(valid_music(bad))
+        saved=self.post(action='save',original='Music',design=dict(layout='paper',font='serif',ratio='square',photo='fit',**clip)).json['item']
+        self.assertEqual(self.post(action='publish',visibility='public',share_consent=True,music=clip,updated=saved['updated']).status_code,200)
+        self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
+
     def test_open_music_verifies_original_license_before_save_and_public_playback(self):
         route='/api/diary/open-music'
         headers={'X-Test-Member':'alice'}
