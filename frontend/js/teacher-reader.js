@@ -230,7 +230,7 @@
   syncCompactStudyDock(controls);
   restoreReaderViewport(anchor);
  }
- paintStudyFocusButton(focus,false);
+ focus.id='readerFocusToggle';paintStudyFocusButton(focus,false);
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&visible()&&root.classList.contains('reader-focus-mode')){setFocus(false);focus.focus()}});
  const setting=(title,values,initial,change)=>{const label=make('label','',title),select=make('select');for(const [value,name] of values){const o=make('option','',name);o.value=value;select.append(o)}select.value=initial;select.addEventListener('change',()=>change(select.value));label.append(select);layoutTools.append(label);return select};
  const advancedFields=make('div','reader-layout-tools reader-direct-settings'),advancedLayout=make('details','reader-layout-settings study-advanced-tools');advancedLayout.append(studyIcon(make('summary','','추가 도구'),'chevron-down','추가 도구'),advancedFields);layoutTools.append(advancedLayout);
@@ -246,12 +246,24 @@
  const theme=setting('용지 색상',[['ivory','아이보리'],['white','흰색'],['dark','어둡게']],'ivory',applyPreferences);
  for(const settingControl of [flow,width,font,spacing,theme])layoutFields.append(settingControl.closest('label'));
  const search=make('input');search.type='search';search.placeholder='문서 내 검색';search.setAttribute('aria-label','문서 내 검색');
- const find=button('다음 찾기','secondary',()=>{const q=search.value.trim().toLowerCase();if(!q||!pages.length)return;const start=pageIndex;for(let step=0;step<=pages.length;step++){const i=(start+step)%pages.length,t=displayText(pages[i]).toLowerCase(),at=t.indexOf(q,step===0?Math.min(position+1,t.length):0);if(at>=0){rememberReadingPosition(i,at);if(i!==pageIndex)go(i,false,false);else stop();setPosition(at,true);void savePosition();report('검색 결과 · '+pages[i].label);return}}report('검색 결과가 없습니다.')});search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();find.click()}});const searchTools=make('div','reader-search-tools');searchTools.setAttribute('role','group');searchTools.setAttribute('aria-label','문서 검색');searchTools.append(search,find);layoutTools.append(searchTools);advancedFields.append($r('readerAuto').closest('label'),$r('readerOcr'),layoutFields);
+ const find=button('다음 찾기','secondary',()=>{const q=search.value.trim().toLowerCase();if(!q||!pages.length)return;const start=pageIndex;for(let step=0;step<=pages.length;step++){const i=(start+step)%pages.length,t=displayText(pages[i]).toLowerCase(),at=t.indexOf(q,step===0?Math.min(position+1,t.length):0);if(at>=0){rememberReadingPosition(i,at);if(i!==pageIndex)go(i,false,false);else stop();setPosition(at,true);void savePosition();report('검색 결과 · '+pages[i].label);return}}report('검색 결과가 없습니다.')});search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();find.click()}});const searchTools=make('div','reader-search-tools');searchTools.setAttribute('role','group');searchTools.setAttribute('aria-label','문서 검색');searchTools.append(search,find);layoutTools.append(searchTools);
+ const readingSettings=make('details','reader-reading-settings');
+ const readingSummary=make('summary','','읽기 설정');
+ readingSettings.append(readingSummary,layoutFields,$r('readerAuto').closest('label'));
+ advancedFields.append(readingSettings,$r('readerOcr'));
+ readingSettings.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&readingSettings.open){event.preventDefault();event.stopPropagation();readingSettings.open=false;readingSummary.focus()}
+ });
+ document.addEventListener('pointerdown',event=>{
+  if(readingSettings.open&&!readingSettings.contains(event.target))readingSettings.open=false;
+ },true);
  // Move the existing controls, not copies, to keep a single settings state.
  const documentTools=make('details','reader-mobile-tools'),documentToolFields=make('div','reader-mobile-tool-fields');
- documentTools.append(studyIcon(make('summary','','문서 도구'),'tools','문서 도구'),documentToolFields);documentTools.hidden=true;anchorStudyDisclosure(documentTools,documentToolFields);
+ documentTools.append(studyIcon(make('summary','','문서 도구'),'tools','문서 도구'),documentToolFields);documentTools.hidden=true;
+ documentTools.addEventListener('toggle',()=>{if(!documentTools.open)readingSettings.open=false});
+ anchorStudyDisclosure(documentTools,documentToolFields);
  const docBar=root.querySelector('.reader-paper-tools'),docBarAnchor=document.createComment('reader document toolbar');docBar.before(docBarAnchor);
- const viewActions=root.querySelector('.reader-view-actions'),selectionActions=$r('readerSelectionActions');viewActions.before(focus,bookmarkButton,documentTools);
+ const viewActions=root.querySelector('.reader-view-actions'),selectionActions=$r('readerSelectionActions');viewActions.before(bookmarkButton,documentTools);
  function syncReaderSidebar(mode){
   const phone=compactStudyMedia.matches;
   if(phone===sidebarCompact)return;
@@ -293,7 +305,7 @@
   }
   controls.classList.toggle('reader-grouped-dock',inHeader);
   root.classList.toggle('reader-wide-header',inHeader&&root.clientWidth>=1100);
-  // Keep the gear last in the playback row. Portrait phones put progress
+  // Keep focus immediately after playback settings. Portrait phones put progress
   // on its own row and hide the toolbar extras when collapsed.
   const inlineSettings=pages.length>0&&(!compactStudyMedia.matches||shallowStudyMedia.matches);
   const settingsParent=inlineSettings?controls:toolbar;
@@ -303,6 +315,7 @@
    else toolbar.append(playerDisclosure);
    focused?.focus({preventScroll:true});
   }
+  syncFocusPlacement();
   syncFontPlacement(inHeader);
  }
  function syncFontPlacement(inHeader=root.classList.contains('reader-grouped-dock')){
@@ -316,11 +329,19 @@
   }
   details.classList.toggle('reader-direct-font',target!==playbackPreferences);
  }
+ function syncFocusPlacement(){
+  const after=root.classList.contains('reader-mobile-collapsed')?mobileExpand:playerDisclosure;
+  if(after.nextElementSibling!==focus){
+   const restore=document.activeElement===focus;
+   after.after(focus);
+   if(restore)focus.focus({preventScroll:true});
+  }
+ }
  function syncMobileControls(){
   const mobile=compactStudyMedia.matches&&!shallowStudyMedia.matches&&studyLayoutMode(root)!=='focus'&&pages.length>0;
   const collapsed=mobile&&!mobileControlsExpanded;
   root.classList.toggle('reader-mobile-collapsed',collapsed);
-  mobileExpand.hidden=!mobile;
+  mobileExpand.hidden=!mobile;syncFocusPlacement();
   mobileExpand.setAttribute('aria-expanded',String(mobileControlsExpanded));
   studyIcon(mobileExpand,'chevron-down',mobileControlsExpanded?'도구 모음 접기':'도구 모음 펼치기');
   if(collapsed){playerDisclosure.open=false;documentTools.open=false;}
@@ -367,7 +388,7 @@
  // or open an editor block explicit transport; all edit modes still block word seeks.
  function playbackEditingLocked(){return !!(placement||areaMode||areaBusy||root.querySelector('.pdf-typewriter-editor')||document.querySelector('.pdf-annotation-editor[open]'))}
  function editingLocked(){return !!(highlightMode||annotationBusy||playbackEditingLocked())}
- function paintButtons(){paintSaveActions();paintBookmarkButton();returnPosition.disabled=!previousReadingPosition||busy||!visible();for(const id of ['readerHighlightColor']){const b=$r(id);b.disabled=!documentId||busy;b.title=documentId?'원문 단어 또는 구간을 선택하세요.':'저장된 문서를 열어 주세요.'}skipControls?.update();const usable=visible()&&!!page()?.text.trim()&&!busy;shadowToggle.disabled=!usable;prevSentence.disabled=nextSentence.disabled=markA.disabled=!usable||pending;markB.disabled=!usable||!abRange;cancelAB.disabled=!abRange;paintSpeechPlaybackButton(play,pending&&playingState==='idle'?'loading':playingState,{play:'재생',resume:'이어서 재생',pause:'일시 정지'});play.disabled=!usable||playbackEditingLocked();stopButton.disabled=!pending&&playingState==='idle';previous.disabled=busy||pageIndex<=0;next.disabled=busy||pageIndex>=pages.length-1;progress.disabled=!visible()||!pages.length||busy||speechPlaybackRunning(playingState)||pending;$r('readerOcr').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUpload').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUploadOpen').disabled=$r('readerUpload').disabled;$r('readerUploadOpen').title=busy?'문서를 불러오는 중':$r('readerUpload').disabled?'오늘 문서 업로드 한도에 도달했습니다.':local||window.studioStudentPreview?'새 문서 열기':'새 문서 열기 · 계정에 비공개 저장';}
+ function paintButtons(){paintSaveActions();paintBookmarkButton();returnPosition.disabled=!previousReadingPosition||busy||!visible();for(const id of ['readerHighlightColor']){const b=$r(id);b.disabled=!documentId||busy;const trigger=$r('readerHighlightToggle');if(trigger)trigger.disabled=b.disabled;b.title=documentId?'원문 단어 또는 구간을 선택하세요.':'저장된 문서를 열어 주세요.'}skipControls?.update();const usable=visible()&&!!page()?.text.trim()&&!busy;shadowToggle.disabled=!usable;prevSentence.disabled=nextSentence.disabled=markA.disabled=!usable||pending;markB.disabled=!usable||!abRange;cancelAB.disabled=!abRange;paintSpeechPlaybackButton(play,pending&&playingState==='idle'?'loading':playingState,{play:'재생',resume:'이어서 재생',pause:'일시 정지'});play.disabled=!usable||playbackEditingLocked();stopButton.disabled=!pending&&playingState==='idle';previous.disabled=busy||pageIndex<=0;next.disabled=busy||pageIndex>=pages.length-1;progress.disabled=!visible()||!pages.length||busy||speechPlaybackRunning(playingState)||pending;$r('readerOcr').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUpload').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUploadOpen').disabled=$r('readerUpload').disabled;$r('readerUploadOpen').title=busy?'문서를 불러오는 중':$r('readerUpload').disabled?'오늘 문서 업로드 한도에 도달했습니다.':local||window.studioStudentPreview?'새 문서 열기':'새 문서 열기 · 계정에 비공개 저장';}
  function paintState(state){playingState=state;paintFollow();paintButtons();if(state==='playing'||state==='loading')warmNextReaderPage();}
  function clearActive(){active?.classList.remove('speech-word-active');active=null;}
  function mark(pos,scroll=false){
@@ -1113,7 +1134,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  pdfPane.addEventListener('scroll',scheduleOriginalTrim,{passive:true});
  function paintPdf(){
   paintDocumentTools();
-  const enabled=!!documentId&&!!file&&/\.(pdf|docx)$/i.test(file.name)&&!!page();layoutFields.hidden=enabled&&pdfVisible;
+  const enabled=!!documentId&&!!file&&/\.(pdf|docx)$/i.test(file.name)&&!!page();layoutFields.hidden=enabled&&pdfVisible;readingSettings.open=false;
   viewModes.hidden=!enabled;
   pdfToggle.hidden=enabled&&pdfVisible;textToggle.hidden=enabled&&!pdfVisible;
   pdfToggle.setAttribute('aria-pressed',String(enabled&&pdfVisible));textToggle.setAttribute('aria-pressed',String(enabled&&!pdfVisible));
@@ -1301,17 +1322,45 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  });
  sizeDetails.addEventListener('focusout',event=>{if(event.relatedTarget&&!sizeDetails.contains(event.relatedTarget))closeFontChoices()});
  const quickStrip=make('div','reader-quick-tools');quickStrip.hidden=true;bookmarkButton.before(quickStrip);
+ const palette=$r('readerHighlightColor');
+ const highlightButton=button('형광펜','secondary',()=>{
+  if(!palette.hidden){closePalette();return}
+  palette.hidden=false;highlightButton.setAttribute('aria-expanded','true');
+  const rect=highlightButton.getBoundingClientRect();
+  palette.style.left=Math.max(4,Math.min(innerWidth-208,rect.left))+'px';
+  palette.style.top=(innerHeight-rect.bottom>=62?rect.bottom+4:rect.top-60)+'px';
+  if(palette.showPopover)palette.showPopover();
+ });
+ highlightButton.id='readerHighlightToggle';highlightButton.dataset.color='yellow';
+ pdfEditIcon(highlightButton,'highlight','형광펜');
+ highlightButton.setAttribute('aria-controls',palette.id);highlightButton.setAttribute('aria-expanded','false');
+ highlightButton.disabled=palette.disabled;palette.before(highlightButton);
+ palette.hidden=true;if(palette.showPopover)palette.popover='manual';
+ function closePalette(){
+  if(palette.hidden)return;
+  if(palette.hidePopover)palette.hidePopover();
+  palette.hidden=true;highlightButton.setAttribute('aria-expanded','false');
+ }
+ highlightButton.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')e.preventDefault()});
+ document.addEventListener('pointerdown',event=>{if(!palette.hidden&&!palette.parentElement.contains(event.target))closePalette()},true);
+ document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!palette.hidden){event.preventDefault();event.stopImmediatePropagation();closePalette();highlightButton.focus({preventScroll:true})}
+ },true);
+ window.addEventListener('resize',closePalette);
+ documentToolFields.addEventListener('scroll',closePalette);
+ documentTools.addEventListener('toggle',()=>{if(!documentTools.open&&documentTools.contains(palette))closePalette()});
  const annotationTools=make('div','reader-ordered-annotations study-tool-group'),documentGroup=make('div','reader-ordered-document study-tool-group');
  annotationTools.setAttribute('role','group');annotationTools.setAttribute('aria-label','주석');
  documentGroup.setAttribute('role','group');documentGroup.setAttribute('aria-label','문서 관리');
- annotationTools.append(root.querySelector('.reader-highlight-tools'),sticky,typewriter,undoEdit,redoEdit,savedAnnotations);
+ const editTools=[undoEdit,redoEdit,root.querySelector('.reader-highlight-tools'),sticky,typewriter,savedAnnotations];
+ annotationTools.append(...editTools);
  documentGroup.append(viewModes,shadowToggle);
  const fileActions=make('div','reader-file-actions');
  fileActions.setAttribute('role','group');fileActions.setAttribute('aria-label','책갈피 및 파일');
  bookmarkButton.before(fileActions);
  fileActions.append(bookmarkButton,downloadDocument,saveDocument);
  viewActions.prepend(annotationTools,documentGroup);
- quickToolbar=createStudyToolOverflow({host:quickStrip,enabled:()=>pages.length>0&&!compactStudyMedia.matches,items:[{node:annotationTools.firstElementChild,width:198},{node:sticky,width:44},{node:typewriter,width:44},{node:undoEdit,width:44},{node:redoEdit,width:44},{node:savedAnnotations,width:44},{node:viewModes,width:()=>fontField.details.hidden?44:94,gapBefore:10},{node:shadowToggle,width:44,gapBefore:()=>viewModes.hidden?10:4}]});
+ quickToolbar=createStudyToolOverflow({host:quickStrip,enabled:()=>pages.length>0&&!compactStudyMedia.matches,items:[...editTools.map(node=>({node,width:44})),{node:viewModes,width:()=>fontField.details.hidden?44:94,gapBefore:10},{node:shadowToggle,width:44,gapBefore:()=>viewModes.hidden?10:4}]});
  function paintEditHistory(){
   undoEdit.disabled=!!annotationBusy||!documentId||!editUndo.length;
   redoEdit.disabled=!!annotationBusy||!documentId||!editRedo.length;
@@ -1647,6 +1696,9 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  function setHighlightMode(color){
   highlightMode=color;if(!color)markingGesture=false;
+  closePalette();
+  if(color)highlightButton.dataset.color=color;
+  highlightButton.setAttribute('aria-pressed',String(!!color));
   for(const tool of $r('readerHighlightColor').querySelectorAll('button[data-color]'))tool.setAttribute('aria-pressed',String(tool.dataset.color===color));
   root.classList.toggle('reader-highlighting',!!color);paintButtons();
  }
@@ -1655,6 +1707,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   tool.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')e.preventDefault()});
   tool.onclick=()=>{
    const color=tool.dataset.color,enable=highlightMode!==color;
+   if(palette.contains(document.activeElement))highlightButton.focus({preventScroll:true});
    if(enable){setAreaMode('');setPlacement('');documentTools.open=false}
    setHighlightMode(enable?color:'');
    if(enable&&window.getSelection()?.rangeCount&&!window.getSelection().isCollapsed){
