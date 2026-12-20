@@ -98,18 +98,22 @@ def diary_entry_key(day, entry_id=None):
     return None
 
 
-def publication_media_error(c, owner, day, visibility, card, clip):
+def publication_media_error(c, owner, day, visibility, card, clip, *, rich_presentation=False):
     """Design autosaves can change the preview without changing the text revision."""
     if card is None and clip is None:
         return None
-    if card is not None and (visibility not in FEED_SCOPES or card != public_card(card)):
+    # Only a mood shown in the reviewed post may be included. Older clients
+    # omit it, even when the owner's current design contains one.
+    include_mood = rich_presentation is True and isinstance(card, dict) and 'mood' in card
+    if card is not None and (visibility not in FEED_SCOPES or
+                             card != public_card(card, include_mood=include_mood)):
         return 400, '공개할 일기 디자인을 확인해 주세요.'
     if clip is not None and (visibility not in FEED_SCOPES or not valid_music(clip)):
         return 400, '공개할 음악을 확인해 주세요.'
     stored = c.execute("""SELECT layout,font,ratio,photo,alignment AS align,zoom,
-        crop_x AS x,crop_y AS y,track,clip_start,clip_length FROM diary_designs
+        crop_x AS x,crop_y AS y,mood,track,clip_start,clip_length FROM diary_designs
         WHERE owner=? AND day=?""", (owner, day)).fetchone()
-    if card is not None and (not stored or card != public_card(dict(stored))):
+    if card is not None and (not stored or card != public_card(dict(stored), include_mood=include_mood)):
         return 409, '일기 디자인이 변경되었습니다. 다시 열어 확인해 주세요.'
     if clip is not None and (not stored or clip != music_clip(stored['track'], stored['clip_start'], stored['clip_length'])):
         return 409, '음악이 변경되었습니다. 다시 열어 확인해 주세요.'
@@ -225,13 +229,14 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             if data.get('updated')!=entry['updated']:
                 return reply(409,error='일기가 변경되었습니다. 다시 열어 확인해 주세요.')
         card, clip = data.get('card_design'), data.get('music')
-        error = publication_media_error(c, owner, day, visibility, card, clip)
-        if error:
-            status, message = error
-            return reply(status, error=message)
         rich_presentation = data.get('rich_presentation', False)
         if not valid_rich_publication(rich_presentation, visibility in FEED_SCOPES, data.get('manual_review')):
             return reply(400,error='공개할 일기 서식을 확인해 주세요.')
+        error = publication_media_error(c, owner, day, visibility, card, clip,
+                                        rich_presentation=rich_presentation)
+        if error:
+            status, message = error
+            return reply(status, error=message)
         set_visibility(c, owner, day, visibility, clip is not None, now, card)
         set_rich_publication(c, owner, day, rich_presentation)
         if visibility in FEED_SCOPES:
