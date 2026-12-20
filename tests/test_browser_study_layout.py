@@ -315,6 +315,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertTrue(pdf.evaluate("el=>el.scrollWidth<=el.clientWidth+2"))
                             self.assertTrue(scroller.evaluate('el=>el.scrollWidth<=el.clientWidth+2'))
                     page.set_viewport_size(dict(width=390, height=844))
+                    # Let ResizeObserver restore the previous page anchor before the next user scroll.
+                    page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                    expect(pdf.locator('.pdf-study-toolbar')).to_contain_text('1 / 9')
                     scroller.evaluate('el=>el.scrollTop=el.querySelector("figure").offsetHeight+25')
                     expect(pdf.locator('.pdf-study-toolbar')).to_contain_text('2 / 9')
                     expect(body).to_have_text('Hello 2')
