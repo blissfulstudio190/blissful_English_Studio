@@ -126,7 +126,7 @@ async function browserPushSubscription(timeoutMs = 0) {
     void signIn(event.target);
   }, true);
   document.addEventListener('click', event => {
-    const login = event.target.closest?.('#headerStudentSignIn, #mobileNav [data-mobile="login"], #heroSignIn');
+    const login = event.target.closest?.('#headerStudentSignIn, #heroSignIn');
     if (login) {
       let ready = false;
       try { ready = typeof sessionReady !== 'undefined' && sessionReady; } catch {}
