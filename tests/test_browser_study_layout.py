@@ -1744,6 +1744,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     nav = page.locator('#studioHeaderNav')
                     expect(page.locator('#studentNav')).to_be_visible()
                     expect(page.locator('#account')).to_be_visible()
+
+                    def check_display_labels(container):
+                        styles = container.locator('.header-menu-label:visible').evaluate_all("""labels =>
+                            labels.map(label => {
+                                const style = getComputedStyle(label);
+                                return [style.fontFamily, style.fontWeight, style.fontSynthesis];
+                            })""")
+                        self.assertTrue(styles)
+                        for family, weight, synthesis in styles:
+                            names = [name.strip().strip("'\"") for name in family.split(',')]
+                            self.assertEqual(names[:2], ['Studio Georgia Latin', 'Gowun Dodum'])
+                            self.assertEqual(weight, '400')
+                            self.assertEqual(synthesis, 'none')
+
                     for width, height, scale in [(1280,800,1),(987,700,1),(844,390,1),(790,640,1),
                                                  (390,844,1),(320,740,1),(390,844,2),(1280,800,1)]:
                         page.set_viewport_size(dict(width=width, height=height))
@@ -1767,6 +1781,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             if os.environ.get('STUDY_SCREENSHOTS') and width in (987,790,390):
                                 path = Path(os.environ['STUDY_SCREENSHOTS']) / f'header-{engine}-{width}-{scale}.png'
                                 nav.screenshot(path=str(path), animations='disabled')
+                            check_display_labels(nav)
                             labels = [b for b in row if b['text']]
                             self.assertTrue(labels, row)
                             if width >= 987:
@@ -1781,6 +1796,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if width == 987:
                             page.locator('#headerCommunity>summary').click()
                             expect(page.locator('#reviewNav')).to_be_visible()
+                            check_display_labels(nav)
                             page.locator('#headerCommunity>summary').click()
                         if width == 390:
                             toggle = page.locator('#studioHeaderMenuToggle')
@@ -1788,6 +1804,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             menu = nav.locator('.studio-adaptive-menu')
                             menu.locator('summary').click()
                             expect(menu.locator('[data-overflow-source="headerCommunity"] .header-community-menu')).to_be_visible()
+                            check_display_labels(menu)
                             self.assertTrue(menu.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                             page.keyboard.press('Escape')
                             expect(toggle).to_be_focused()
