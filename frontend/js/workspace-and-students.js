@@ -240,7 +240,7 @@ function studentDirectoryComparator(data,sort){const levels=new Map(data.student
 function studentJoinedDate(created){const n=Number(created);if(!Number.isFinite(n)||n<=0)return '—';const d=new Date(n<1e12?n*1000:n);if(!Number.isFinite(d.getTime()))return '—';return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);}
 let studentManagementOwner='',studentManagementTab='overview';
 function selectStudentManagementTab(tab){const root=$('#extras');if(!['overview','booking','manual','lessons','payments','learning','other'].includes(tab))return;studentManagementTab=tab;root.dataset.studentManagement=tab;for(const b of root.querySelectorAll('[data-student-tab]'))b.setAttribute('aria-pressed',String(b.dataset.studentTab===(tab==='manual'?'booking':tab)));}
-function setStudentDirectoryMode(){const selected=!!extraOwner;$('#adminStudentDirectory').classList.toggle('hidden',selected);$('#adminSelectedStudent').classList.toggle('hidden',!selected);if(selected){if(studentManagementOwner!==extraOwner){studentManagementOwner=extraOwner;studentManagementTab='overview';$('#studentManagementName').textContent='';}selectStudentManagementTab(studentManagementTab);}else{studentManagementOwner='';studentManagementTab='overview';delete $('#extras').dataset.studentManagement;}}
+function setStudentDirectoryMode(){const selected=!!extraOwner;mountSpeakingSummary(extraData,extraOwner);$('#adminStudentDirectory').classList.toggle('hidden',selected);$('#adminSelectedStudent').classList.toggle('hidden',!selected);if(selected){if(studentManagementOwner!==extraOwner){studentManagementOwner=extraOwner;studentManagementTab='overview';$('#studentManagementName').textContent='';}selectStudentManagementTab(studentManagementTab);}else{studentManagementOwner='';studentManagementTab='overview';delete $('#extras').dataset.studentManagement;}}
 for(const b of document.querySelectorAll('[data-student-tab]'))b.onclick=()=>{if(admin&&extraOwner)selectStudentManagementTab(b.dataset.studentTab)};
 function pageStudentCards(section,size=4){const items=Array.from(section.children).filter(x=>!['H3','H2'].includes(x.tagName));if(items.length<=size)return;let page=0;const pager=make('div','student-compact-pager');const prev=button('‹ 이전','secondary',()=>{page--;paint()}),next=button('다음 ›','secondary',()=>{page++;paint()}),label=make('span','tiny');function paint(){items.forEach((x,i)=>{x.hidden=i<page*size||i>=(page+1)*size});label.textContent=(page+1)+' / '+Math.ceil(items.length/size);prev.disabled=page===0;next.disabled=(page+1)*size>=items.length}pager.append(prev,label,next);section.append(pager);paint()}
 function renderCompactStudentPurchases(target,orders){const rows=orders.slice().sort((a,b)=>Number(!!orderRequestLabel(b))-Number(!!orderRequestLabel(a))||Number(b.created)-Number(a.created));if(!rows.length){target.append(make('p','tiny','충전 내역이 없습니다.'));return}let page=0;const list=make('div','student-compact-orders'),pager=make('div','student-compact-pager'),prev=button('‹ 이전','secondary',()=>{page--;paint()}),next=button('다음 ›','secondary',()=>{page++;paint()}),label=make('span','tiny');pager.append(prev,label,next);target.append(list,pager);function paint(){list.replaceChildren();for(const r of rows.slice(page*5,page*5+5)){const item=make('div','student-compact-order'),head=make('div','student-compact-order-line'),main=make('div','student-compact-order-main'),detail=make('div','student-compact-order-detail');detail.hidden=true;const status=orderRequestLabel(r)||({card_pending:'카드결제 대기',card_cancelled:'주문 취소',bank_pending:'입금 확인 대기',paid:'결제 완료',demo:'테스트',bank_rejected:'주문 취소',refund_pending:'환불 대기',refunded:'환불 완료',revoked:'회수 완료'})[r.status]||r.status;main.append(make('b','',fmt(r.amount)),make('span','tiny',orderDate(r)),make('span','',r.duration+'분 × '+r.quantity+'회 · 잔여 '+r.remaining+'회'));const toggle=button('상세','secondary',()=>{const open=detail.hidden;for(const d of list.querySelectorAll('.student-compact-order-detail')){d.hidden=true;const control=d.parentElement.querySelector('.student-compact-order-line button');control.setAttribute('aria-expanded','false');control.textContent='상세'}if(open){detail.hidden=false;toggle.textContent='닫기';toggle.setAttribute('aria-expanded','true');renderOrders(detail,[r],true)}});toggle.setAttribute('aria-expanded','false');head.append(main,make('span','pill',status),toggle);item.append(head);
@@ -458,3 +458,157 @@ function openPrivateStudentDialog(owner=null){
     d.showModal();
 }
 $('#addPrivateStudent').onclick=()=>openPrivateStudentDialog();
+
+function mountSpeakingSummary(data,owner){
+ const previous=$('#adminSpeakingSummary'),details=$('#adminStudentDetails');
+ if(!details||local||!admin||student||!owner||!data?.students?.some(s=>s.id===owner&&!s.invited_pending)){
+  previous?.remove();return;
+ }
+ if(previous?.dataset.owner===String(owner))return;
+ previous?.remove();
+ const summary=speakingProgress(owner,true);
+ summary.id='adminSpeakingSummary';summary.dataset.owner=owner;
+ summary.dataset.studentPane='overview';
+ details.after(summary);
+}
+$('#teacherLogout').addEventListener('click',()=>$('#adminSpeakingSummary')?.remove());
+
+// Shared summaries use the same labels and calculations in My Progress and the student directory.
+function speakingProgress(owner,teacher=false){
+ const box=make('details','insight-detail'),heading=make('summary','','모의고사 결과');
+ const body=make('div');box.append(heading,body);
+ const valid=()=>box.isConnected&&box.open&&(teacher?admin&&!student&&extraOwner===owner:!admin&&student?.id===owner&&!window.studioStudentPreview);
+ const labels={task:'문항 요구사항',grammar:'문법',vocabulary:'어휘',organization:'답변 구성',detail:'구체적 근거',transcript_match:'지문 일치'};
+ let version=0;
+ function paint(rows){
+  body.replaceChildren();
+  if(!rows.length){body.append(make('p','tiny',teacher?'저장된 결과가 없습니다.':'시험 종료 후 결과를 저장하면 여기에 표시됩니다.'));return;}
+  for(const exam of ['opic','toss']){
+   const history=rows.filter(row=>row.exam===exam);
+   if(!history.length)continue;
+   const name=exam==='opic'?'OPIc':'TOEIC Speaking';
+   const bands=history.filter(r=>r.band).slice(0,5).reverse().map(r=>r.band);
+   body.append(make('h4','',name));
+   const comparisons=make('div'),attempts=new Map();
+   body.append(comparisons);
+   const kit=import('/static/speaking-review.js').then(view=>{
+    if(!valid()||!comparisons.isConnected)return;
+    const ports=teacher?null:speakingStudentPorts(view,owner,()=>valid()&&comparisons.isConnected);
+    const chart=make('div');comparisons.append(chart);
+    if(ports)void view.overview(chart,exam,history,ports,r=>{
+     const row=attempts.get(r.attempt);if(row){row.open=true;row.scrollIntoView({block:'nearest'});}
+    });
+    view.compare(comparisons,history,ports);
+    return {view,ports};
+   }).catch(()=>{comparisons.textContent='비교 화면을 불러올 수 없습니다.';});
+   if(bands.length)body.append(make('p','','답변 내용 기준 예상 범위 · '+bands.join(' → ')),make('p','tiny','공식 점수가 아니며 발음과 억양은 반영하지 않습니다.'));
+   const groups=new Map(),grammar={article:'관사',tense:'시제',agreement:'주어와 동사의 일치',preposition:'전치사',plural:'단수·복수'};
+   const recent=history.slice(0,5);
+   for(const t of recent.flatMap(r=>r.tasks)){
+    if(!t.assessed)continue;
+    if(!groups.has(t.task))groups.set(t.task,{task:t.task,n:0,miss:0,details:new Map()});
+    const g=groups.get(t.task);g.n++;
+    if(t.issues.some(key=>['task','transcript_match'].includes(key)))g.miss++;
+    for(const key of t.issues){
+     const notes=key==='grammar'&&t.grammar?.length?t.grammar.map(tag=>grammar[tag]):[labels[key]];
+     for(const note of notes)g.details.set(note,(g.details.get(note)||0)+1);
+    }
+   }
+   const ranked=[...groups.values()].sort((a,b)=>b.miss/b.n-a.miss/a.n||b.n-a.n);
+   const strong=ranked.find(g=>g.n>=2&&!g.miss);
+   if(strong)body.append(make('p','','강점 · '+strong.task+' · 분석 '+strong.n+'문항 모두 과제 수행 관련 지적 없음'));
+   const focus=ranked.find(g=>g.details.size);
+   if(focus){
+    const [category,count]=[...focus.details].sort((a,b)=>b[1]-a[1])[0];
+    body.append(make('p','','최근 최대 5회 · '+focus.task+' · '+category+' '+count+'/'+focus.n+'문항'));
+    if(teacher)body.append(make('p','','수업 제안 · '+focus.task+' 답변에서 '+category+' 점검하기'),make('p','','과제 제안 · '+focus.task+' 3문항 녹음 후 '+category+'에 집중해 다시 답하기'));
+   }
+   const trend=recent.slice().reverse().map(r=>r.tasks.filter(t=>t.assessed)).filter(list=>list.length)
+    .map(list=>list.filter(t=>t.issues.includes('grammar')).length+'/'+list.length);
+   if(trend.length)body.append(make('p','','문법 지적 문항 / 분석 문항 · '+trend.join(' → ')));
+   for(const r of history){
+    const row=make('details','insight-detail'),date=new Date(r.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+    const n=r.tasks.filter(t=>t.recorded).length;
+    row.append(make('summary','',date+' · '+(r.mode==='practice'?'연습':'실전')+' · '+n+'/'+r.tasks.length+'문항'+(r.band?' · '+r.band:'')));
+    row.append(make('p','','목표 '+r.goal+' · 문항당 평균 녹음 '+Math.round(r.seconds/Math.max(1,n))+'초'));
+    if(r.samples)row.append(make('p','','텍스트 '+r.samples+'문항 · 분당 약 '+r.wpm+'단어 · 서로 다른 단어 '+r.distinct+'/'+r.words+'개 · 추임새 '+r.fillers+'회'));
+    if(r.audioSamples)row.append(make('p','','녹음 '+r.audioSamples+'문항 · 2초 이상 내부 묵음 약 '+r.pauses+'회'));
+    const points=r.tasks.flatMap((t,i)=>t.issues.length?[(i+1)+'번 '+t.task+' · '+t.issues.map(k=>labels[k]).join(', ')]:[]);
+    for(const point of points)row.append(make('p','',point));
+    if(!teacher){
+     const tools=make('div','board-actions');
+     if(r.archived){
+      const answers=make('div');row.append(answers);
+      kit.then(module=>{
+       if(module&&valid()&&answers.isConnected)module.view.answerView(answers,owner,r,valid,module.ports);
+      }).catch(()=>{answers.textContent='답변을 불러올 수 없습니다.';});
+     }else row.append(make('p','tiny','요약만 저장된 기록입니다.'));
+     tools.append(button('삭제','secondary',()=>{
+      if(valid()&&confirm('이 결과와 저장한 녹음, 답변, 피드백을 삭제할까요? 수업 기록에서도 사라집니다.'))void load({action:'delete',attempt:r.attempt,account:owner});
+     }));
+     row.append(tools);
+    }
+    attempts.set(r.attempt,row);body.append(row);
+   }
+  }
+ }
+ async function load(payload){
+  const seq=++version;
+  body.replaceChildren(make('p','tiny','불러오는 중…'));
+  try{
+   const response=await api('studio/speaking-results'+(teacher?'?owner='+encodeURIComponent(owner):''),payload);
+   if(valid()&&version===seq&&(teacher||response.account===String(owner)))paint(response.rows);
+  }catch{if(valid()&&version===seq)body.replaceChildren(make('p','','결과를 확인할 수 없습니다. 잠시 후 다시 열어 주세요.'));}
+ }
+ box.ontoggle=()=>{if(valid())void load();else{version++;body.replaceChildren();}};
+ return box;
+}
+
+// Studio integration boundary. Portable speaking widgets never receive global session objects.
+function speakingStudentPorts(view,owner,valid){
+ const check=()=>valid()&&String(student?.id)===String(owner)&&!admin&&!window.studioStudentPreview;
+ const run=async options=>{
+  if(!check())return;
+  activateMyLessonTab('speaking',true);
+  if(!window.studioSpeakingSimulation)await ensureSpeakingScripts();
+  if(String(student?.id)!==String(owner)||!window.studioSpeakingSimulation)throw Error('연습 화면을 불러오지 못했습니다.');
+  window.studioSpeakingSimulation.launch(options);
+ };
+ return view.bridge(owner,check,{
+  refresh:()=>{if(check())void refreshLearningOverview();},
+  practice:(exam,task,r,minutes)=>run({exam,task,r,minutes}),
+  retry:(r,i,a)=>run({exam:r.exam,r,i,a}),
+  stop:()=>window.speakingStopVoice?.(),
+  shadow:text=>{if(check()){window.speakingStopVoice?.();openPractice('Shadowing',text,[],false,true,null,null,true);}},
+  save:(text,b)=>{if(check())openScrapSaveDialog(text,()=>{b.textContent='저장 완료';b.disabled=true;});},
+  listen:async(text,b)=>{
+   const stopping=b.textContent==='중지';window.speakingStopVoice?.();
+   if(!check()||stopping)return;
+   for(const other of document.querySelectorAll('audio'))other.pause();
+   const voice=defaultReadingVoice(),controller=new AbortController();
+   let audio,url,timer;
+   const current=()=>!controller.signal.aborted&&check()&&b.isConnected&&!!b.getClientRects().length;
+   function stop(){
+    if(controller.signal.aborted)return;
+    controller.abort();clearInterval(timer);audio?.pause();if(url)URL.revokeObjectURL(url);
+    if(voice.startsWith('device:'))window.speechSynthesis?.cancel();
+    b.textContent='듣기';window.speakingStopVoice=null;
+   }
+   window.speakingStopVoice=stop;
+   try{
+    if(voice.startsWith('device:')&&window.speechSynthesis){
+     const speech=new SpeechSynthesisUtterance(text);speech.lang='en-US';
+     speech.voice=preferredDeviceVoice(voice,'en-US')||null;speech.onend=speech.onerror=stop;
+     speechSynthesis.speak(speech);
+    }else{
+     if(!await requestStudyNotice('listening',{preferRemember:true,current})||!current()){stop();return;}
+     const reply=await requestAzureSpeech(text,voice.replace(/^azure:/,''),{signal:controller.signal});
+     const blob=await reply.blob();if(!current()){stop();return;}
+     url=URL.createObjectURL(blob);audio=new Audio(url);audio.onended=audio.onerror=stop;
+     await audio.play();
+    }
+    if(current()){b.textContent='중지';timer=setInterval(()=>{if(!current())stop();},240);}else stop();
+   }catch(e){stop();if(e.name!=='AbortError')throw e;}
+  }
+ });
+}

@@ -2113,9 +2113,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
           function disposeInlineStudy(host){host.textContent=''}
           let student={id:'fake-student'},admin=false,config={review:false},publicPage=false,
               currentStudioView='myLessons',stopped=0,sent=[],spoken=[],notices=[],allowSpeaking=true,allowPronunciation=false,failed=false;
+          const exposureRequests=[];
           const recordings=new WeakMap();let recordingCount=0;
           async function api(path,data){
             if(!data)return {enabled:true};
+            if(path==='studio/speaking-history'){
+              exposureRequests.push(data);
+              return {keys:[...new Set([...data.seed,...data.pending])]};
+            }
             sent.push(data);
             if(path==='studio/pronunciation')return {metrics:{accuracy:88,fluency:78,completeness:null},words:[],tips:['think — 연습할 소리 /θ/']};
             if(data.action==='transcribe'){
@@ -2245,6 +2250,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.clock.fast_forward(answer*1000+50)
                     page.clock.run_for(100)
                 timed_question(1,45,45)
+                exposures = page.evaluate('exposureRequests')
+                self.assertTrue(exposures)
+                for entry in exposures:
+                    self.assertEqual(set(entry), {'exam','account','seed','pending'})
+                    self.assertEqual(entry['account'], 'fake-student')
+                    self.assertEqual(entry['exam'], 'toss')
+                    for key in entry['seed'] + entry['pending']:
+                        self.assertRegex(key, r'^toss:read:[0-9]+$')
                 self.assertEqual(page.evaluate('sent.length'),0)  # full exam does not transfer replies before review
                 timed_question(2,45,45)
                 expect(page.locator('#speakingPicture')).to_be_visible()
@@ -2469,6 +2482,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 select_passage(practice.locator('.speaking-review-prompt'),0,12)
                 shadow.click()
                 expect_shadowing(practice,practice_prompt[:12].strip())
+                first_take = practice.locator('audio').get_attribute('src')
                 page.locator('#speakingRetry').click()
                 expect(page.locator('.speaking-shadowing:visible')).to_have_count(0)
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
@@ -2481,9 +2495,35 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.clock.run_for(100)
                 expect(page.locator('#speakingPracticeReview')).to_be_visible()
                 expect(practice.locator('textarea')).to_have_value('I visit the cafe every Friday.')
+                pair = practice.locator('.sk-pair')
+                expect(pair.locator('audio[aria-label="Before"]')).to_have_attribute('src',first_take)
+                expect(pair.locator('audio[aria-label="After"]')).not_to_have_attribute('src',first_take)
+                expect(pair.get_by_label('My answer',exact=True)).to_be_editable()
+                # Exercise the real feedback toolbar alongside the inline Shadowing control.
+                page.route('https://preview.invalid/static/speaking-kit/*', lambda route:
+                    route.fulfill(path=str(ROOT / 'static/speaking-kit' / route.request.url.rsplit('/',1)[-1]),
+                                  headers={'Access-Control-Allow-Origin':'*'}))
+                page.route('https://preview.invalid/static/speaking-review.css', lambda route:
+                    route.fulfill(path=str(ROOT / 'static/speaking-review.css')))
+                page.evaluate("""window.speakingStudentPorts=()=>({
+                    shadow(){},save(){},listen(){window.speakingStopVoice=()=>{window.speakingStopVoice=null}}
+                })""")
                 practice.get_by_role('button',name='AI 다듬기',exact=True).click()
                 expect(practice.locator('.speaking-suggested-answer')).to_be_visible()
+                listen = practice.get_by_role('button',name='듣기',exact=True)
+                expect(listen).to_have_count(2)
+                expect(practice.get_by_role('button',name='My Notebook',exact=True)).to_have_count(2)
+                expect(shadow).to_have_count(1)
+                shadow.click()
+                expect_shadowing(practice,practice_prompt)
+                listen.first.click()
+                expect_shadowing(practice)
+                self.assertTrue(page.evaluate("!!window.speakingStopVoice"))
+                shadow.click()
+                self.assertFalse(page.evaluate("!!window.speakingStopVoice"))
+                page.evaluate("delete window.speakingStudentPorts")
                 page.locator('#speakingPracticeNext').click()
+                expect(page.locator('.speaking-shadowing:visible')).to_have_count(0)
                 for number in range(2,12):
                     if number in (3,4):
                         expected_photo='supermarket' if number==3 else 'library'
