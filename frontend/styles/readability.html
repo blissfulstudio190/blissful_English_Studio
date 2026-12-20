@@ -2241,7 +2241,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav #headerCommunity>summary{display:flex;width:100%!important}
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(button.link[data-header-icon-only],#studioHeaderMenuToggle):not(.hidden):not([hidden]){
-  position:relative;flex:0 0 var(--studio-header-height)!important;width:var(--studio-header-height)!important;
+  position:relative;flex:0 0 var(--studio-header-height)!important;width:var(--studio-header-height)!important;border-radius:50%!important;
   min-width:var(--studio-header-height)!important;max-width:var(--studio-header-height)!important;padding:0!important;gap:0!important
  }
  #studioHeaderNav .header-menu-caret{flex:none;width:.44rem;height:.44rem;margin:-.2rem .1rem 0;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
@@ -3713,11 +3713,11 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
  body>header :is(#siteNoticeBell,#studioHeaderNav.header-nav #studioHeaderMenuToggle,#studioHeaderNav.header-nav #headerCommunity>summary,#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link){
   appearance:none!important;box-shadow:none!important;border:1px solid var(--header-border)!important;
-  background:var(--header-surface)!important;
+  --header-fill:var(--header-surface);background:var(--header-fill)!important;
   -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
-  &:is(:hover,:focus-visible){background:var(--header-hover)!important}
+  &:is(:hover,:focus-visible){--header-fill:var(--header-hover);color:var(--studio-lavender-ink)!important}
   &:is([aria-current="page"],[aria-pressed="true"],[aria-expanded="true"],[data-current-section],#headerCommunity[open]>summary,#headerCommunity:has([aria-current="page"])>summary){
-   background:var(--header-selected)!important;border-color:var(--header-border)!important
+   --header-fill:var(--header-selected);background:var(--header-fill)!important;border-color:var(--header-border)!important
   }
  }
  body>header>nav#studioHeaderNav.header-nav :is(.header-community-menu,.studio-adaptive-menu){
@@ -3742,7 +3742,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
     & img:not([hidden]){border-radius:50%;width:32px;height:32px;object-fit:cover}
     & img:not([hidden])~svg{display:none!important}
     @media(min-width:761px) and (max-width:1000px){
-     width:44px!important;padding-inline:0!important;
+     width:44px!important;height:44px!important;min-height:44px!important;align-self:center!important;padding-inline:0!important;border-radius:50%!important;
      & .header-menu-label{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%)}
     }
    }
@@ -3751,13 +3751,13 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
     &>summary{box-sizing:border-box;height:100%!important;justify-content:center!important}
    }
    & #studioHeaderMenuToggle:not([data-adaptive-unused]){
-    border-radius:50%!important;position:relative;padding:0!important;overflow:visible!important;
+    position:relative;padding:0!important;overflow:visible!important;
    }
   }
   @media(max-width:1000px){
    &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #headerCommunity:not([hidden]):not(.hidden){
     width:44px!important;height:44px!important;align-self:center!important;
-    &>summary{width:44px!important;height:44px!important;border-radius:50%!important;padding:0!important}
+    &>summary{width:44px!important;height:44px!important;min-height:44px!important;border-radius:50%!important;padding:0!important}
     &>summary :is(.header-menu-label,.header-menu-caret){display:none!important}
    }
   }
@@ -3803,7 +3803,21 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
    & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity,#studioHeaderMenuToggle,#aboutNav,#headerStudentSignIn):not([hidden]):not(.hidden){
     box-sizing:border-box;flex:0 0 44px!important;width:44px!important;height:44px!important;min-width:0!important;max-width:calc(100% / 7)!important;position:relative!important;inset:auto!important;margin:0!important;padding:0!important;align-self:center!important
    }
-   & #headerCommunity>summary{width:100%!important;min-width:0!important;height:44px!important;padding:0!important;border-radius:9px!important}
+   & #headerCommunity>summary{width:100%!important;min-width:0!important;height:44px!important;padding:0!important}
+   & #profileNav[data-compact-primary] img:not([hidden]){width:min(32px,100% - 4px);height:auto;aspect-ratio:1}
+   /* A narrow slot can be taller than it is wide. Keep the 44px hit area
+      and paint a centered circle without scaling the icon or the badge. */
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary,#studioHeaderMenuToggle,#aboutNav,#headerStudentSignIn,#siteNoticeBell){
+    position:relative;isolation:isolate;min-height:44px!important;
+    background:transparent!important;border-color:transparent!important;border-radius:0!important;
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+    &::before{
+     content:"";pointer-events:none;position:absolute;z-index:-1;inset:-1px;margin:auto;
+     box-sizing:border-box;width:100%;height:auto;aspect-ratio:1;
+     border:1px solid var(--header-border);border-radius:50%;background:var(--header-fill);
+     -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)
+    }
+   }
    & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary,#aboutNav,#headerStudentSignIn)>.header-menu-label{
     position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important
    }
