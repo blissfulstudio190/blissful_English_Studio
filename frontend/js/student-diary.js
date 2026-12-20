@@ -196,7 +196,7 @@
  }
  function blessingTabs(active,leave){
   const tabs=node('nav','','blessing-subnav');tabs.setAttribute('aria-label','일기 메뉴');
-  for(const [key,label,icon] of [['diary','일기 쓰기','edit'],['archive','내 일기장','book'],['community','함께 읽는 일기','message']]){
+  for(const [key,label,icon] of [['diary','일기 쓰기','edit'],['archive','내 일기장','book'],['community','공유 일기장','message']]){
    const button=b('',()=>{
     if(active===key)return;
     leave(()=>{

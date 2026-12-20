@@ -2743,7 +2743,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(geometry['backgrounds'][:2],['rgba(0, 0, 0, 0)']*2,width)
                     self.assertEqual(geometry['backgrounds'][2],'rgb(227, 235, 221)',width)
 
-                    expect(nav.get_by_role('button',name='Favbread 함께 읽는 일기')).to_have_attribute('aria-current','page')
+                    expect(nav.get_by_role('button',name='Favbread 공유 일기장')).to_have_attribute('aria-current','page')
                     nav.get_by_role('button',name='7 Days of Beatitudes 내 일기장').click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'archive'}})
                     nav.get_by_role('button',name='My Blessings 일기 쓰기',exact=True).click()
