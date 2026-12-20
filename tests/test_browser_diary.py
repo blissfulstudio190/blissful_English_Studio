@@ -2769,6 +2769,10 @@ class BrowserDiary(unittest.TestCase):
                     expect(mine.locator('.journal-shared-text')).to_be_visible()
                     expect(mine.locator('.diary-feed-identity strong')).to_have_css('font-size','16px')
                     expect(mine.locator('.diary-feed-date')).to_have_css('font-size','14px')
+                    heading=mine.locator('.diary-feed-heading')
+                    expect(heading).to_have_css('background-color','rgb(239, 244, 236)')
+                    expect(heading).to_have_css('border-bottom-color','rgb(214, 224, 209)')
+                    expect(heading.locator('h3')).to_have_css('color','rgb(41, 40, 50)')
                     comments=mine.locator('.diary-comments')
                     field=comments.get_by_role('textbox',name='댓글 작성')
                     send=comments.get_by_role('button',name='댓글 등록')
@@ -2897,10 +2901,14 @@ class BrowserDiary(unittest.TestCase):
                             const head=box('.diary-feed-heading'),author=box('.diary-feed-author');
                             const name=box('.diary-feed-byline strong'),avatar=box('.diary-feed-avatar');
                             const title=lines('h3 a, h3:not(:has(a))'),date=box('.diary-feed-date');
-                            if(Math.abs(author.right-head.right)>1 || Math.abs(name.left-avatar.right-6)>1 ||
+                            const card=post.getBoundingClientRect(),body=box('.diary-feed-body');
+                            if(Math.abs(head.left-card.left-post.clientLeft)>1 || Math.abs(head.width-post.clientWidth)>1 ||
+                               Math.abs(head.top-card.top-post.clientTop)>1 || Math.abs(head.bottom-body.top)>1 ||
+                               Math.abs(box('h3').left-body.left)>1 || Math.abs(author.right-body.right)>1 ||
+                               Math.abs(name.left-avatar.right-6)>1 ||
                                title[0].top>=name.bottom || title[0].bottom<=name.top || date.top<name.bottom ||
                                title.some(r=>r.top<author.bottom && r.right>author.left-7))return false;
-                            const tools=box('.diary-feed-tools'),body=box('.diary-feed-body'),text=lines('.journal-shared-text p');
+                            const tools=box('.diary-feed-tools'),text=lines('.journal-shared-text p');
                             const music=el.getBoundingClientRect(),actions=box('.post-more'),dots=box('.post-dots');
                             if(music.height<44 || music.width<44 || music.left<0 || music.right>innerWidth ||
                                music.top<head.bottom || Math.abs(tools.top-head.bottom-14)>1 ||
@@ -2990,6 +2998,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(title.get_by_role('link')).to_have_count(1)
                     expect(title).to_have_css('font-size','23px')
                     expect(title.get_by_role('link')).to_have_css('font-size','23px')
+                    expect(title.get_by_role('link')).to_have_css('color','rgb(41, 40, 50)')
                     expect(title.get_by_role('link')).to_have_css('font-weight','400')
                     expect(cards.locator('.journal-shared-text p')).to_have_css('font-size','18px')
                     expect(row.locator('span').first).to_have_css('font-size','14px')

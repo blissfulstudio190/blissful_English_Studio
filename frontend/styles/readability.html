@@ -1763,11 +1763,16 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes) .community-page-heading .community-intro{margin:0!important}
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes,#reviews) .admin-community-tabs:not([hidden]){gap:5px;margin-bottom:8px}
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes,#reviews) .admin-community-tabs>button{min-height:44px!important;padding:4px 6px!important;font-size:13px!important}
- /* Float each end group only as far as it extends into the text. */
- #sevenBeatitudesFeed .diary-feed-heading{
-  display:flow-root;padding-bottom:14px;border-bottom:1px solid var(--studio-surface-border,#dfdce5)
+ /* Extend the sage header to the card edge while keeping its text aligned with the writing. */
+ #sevenBeatitudesFeed .diary-feed-post{
+  --post-inset:16px;padding:0 var(--post-inset) var(--post-inset)!important
  }
- #sevenBeatitudesFeed .diary-feed-heading h3{margin:0;text-wrap:pretty}
+ #sevenBeatitudesFeed .diary-feed-heading{
+  display:flow-root;margin-inline:calc(-1 * var(--post-inset));padding:var(--post-inset) var(--post-inset) 14px;
+  background:#eff4ec;border-bottom:1px solid #d6e0d1;
+  border-radius:calc(var(--studio-card-radius,10px) - 1px) calc(var(--studio-card-radius,10px) - 1px) 0 0
+ }
+ #sevenBeatitudesFeed .diary-feed-heading h3{margin:0;text-wrap:pretty;color:#292832}
  #sevenBeatitudesFeed .diary-feed-author{
   float:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px;
   max-width:min(46%,260px);margin:3px 0 0 8px;text-align:right;overflow-wrap:anywhere
@@ -1775,7 +1780,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #sevenBeatitudesFeed .diary-feed-byline{display:flex;align-items:center;gap:6px;max-width:100%}
  #sevenBeatitudesFeed .diary-feed-avatar{
   display:grid;place-items:center;flex:0 0 24px;height:24px;border-radius:50%;
-  background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);
+  background:#ece7f4;color:var(--studio-lavender-ink,#463360);
   font:500 14px/1 var(--studio-ui-font,Arial,sans-serif)
  }
  #sevenBeatitudesFeed .diary-feed-identity strong{min-width:0;font:500 max(16px,1rem)/1.3 var(--studio-ui-font,Arial,sans-serif)}
@@ -3042,7 +3047,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .journal-visibility{font:400 max(15px,.9375rem)/1.5 "Gowun Dodum",sans-serif!important;white-space:normal}
  #sevenBeatitudes #sevenBeatitudesBoard{padding:0!important;border:0!important;box-shadow:none!important;background:transparent}
  #sevenBeatitudes #sevenBeatitudesFeed{gap:12px}
- #sevenBeatitudesFeed .diary-feed-post{padding:16px!important}
  main.wrap #sevenBeatitudes #sevenBeatitudesFeed .diary-comment-composer :is(textarea,button){
   min-height:var(--journal-control)!important;box-sizing:border-box;font:400 var(--journal-ui)/1.4 var(--journal-font)!important
  }
