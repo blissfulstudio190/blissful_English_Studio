@@ -4159,23 +4159,24 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
  #teacherReaderPage #readerFocusToggle{flex:none;margin:0!important;align-self:center;width:44px!important;inline-size:44px!important;min-height:44px!important}
  #teacherReaderPage .document-reader-dock>#readerFocusToggle{grid-column:-1;grid-row:1;justify-self:end}
- #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:has(.reader-reading-settings[open]){padding:3px;gap:2px}
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:has(.reader-reading-settings[open]){padding:2px;gap:1px}
  #teacherReaderPage .reader-reading-settings{margin:0;max-width:100%;min-width:0}
- #teacherReaderPage .reader-reading-settings>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;list-style:none;cursor:pointer;min-height:44px;box-sizing:border-box;padding:0 10px;border:1px solid var(--studio-ui-control-border);border-radius:8px;background:white;font-size:15px}
+ #teacherReaderPage .reader-mobile-tool-fields .reader-reading-settings>summary{display:flex;align-items:center;justify-content:space-between;gap:6px;list-style:none;cursor:pointer;min-height:32px;box-sizing:border-box;padding:0 7px;border:1px solid var(--studio-ui-control-border);border-radius:8px;background:white;font-size:15px}
  #teacherReaderPage .reader-reading-settings>summary::-webkit-details-marker{display:none}
  #teacherReaderPage .reader-reading-settings>summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-2px)}
  #teacherReaderPage .reader-reading-settings[open]>summary::after{transform:rotate(225deg) translateY(-2px)}
  #teacherReaderPage .reader-direct-settings:has(.reader-reading-settings[open]){flex-basis:100%}
  #teacherReaderPage .reader-reading-settings[open]{flex:1 1 100%}
- #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:2px 6px;margin:2px 0 0}
+ #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:1px 4px;margin:1px 0 0}
  #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label{display:grid;grid-template-columns:80px minmax(0,1fr);gap:2px;font-size:14px}
- #teacherReaderPage .reader-reading-settings .reader-text-layout-fields select{width:100%;min-height:40px;font-size:15px}
- #teacherReaderPage .reader-reading-settings .reader-auto{min-height:36px;font-size:14px;margin:0;gap:5px}
- #teacherReaderPage .reader-reading-settings .reader-area-tools:not([hidden]){margin-top:2px;gap:3px}
- #teacherReaderPage .reader-reading-settings .reader-area-tools :is(select,button){min-height:40px;margin:0}
+ #teacherReaderPage .reader-reading-settings .reader-text-layout-fields select{width:100%;min-height:32px;padding-block:1px;font-size:15px}
+ #teacherReaderPage .reader-mobile-tool-fields .reader-reading-settings .reader-auto{min-height:30px;font-size:14px;margin:0;gap:5px}
+ #teacherReaderPage .reader-reading-settings .reader-area-tools:not([hidden]){margin-top:1px;gap:2px}
+ #teacherReaderPage .reader-reading-settings .reader-area-tools :is(select,button){min-height:32px;padding-block:1px;margin:0}
  #teacherReaderPage .reader-reading-settings .reader-area-label{font-size:14px}
  @media(pointer:coarse){
-  #teacherReaderPage .reader-reading-settings :is(.reader-auto,.reader-area-tools button,.reader-area-tools select,.reader-text-layout-fields select){min-height:44px}
+  #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:has(.reader-reading-settings[open]){max-height:min(45dvh,364px)}
+  #teacherReaderPage .reader-mobile-tool-fields .reader-reading-settings :is(summary,.reader-auto,.reader-area-tools button,.reader-area-tools select,.reader-text-layout-fields select){min-height:44px}
  }
  #teacherReaderPage #readerHighlightColor[hidden]{display:none!important}
  #teacherReaderPage #readerHighlightToggle{background:var(--reader-mark-color)!important;color:#40374c!important;margin:0!important}
