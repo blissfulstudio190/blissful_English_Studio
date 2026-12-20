@@ -85,7 +85,14 @@
  function render(detail,owner,seq){
   by('work').replaceChildren();
   const taken=new Set(detail.items.filter(i=>i.kind==='note').map(i=>i.booking));
-  lessonForm(detail.meetings.filter(m=>!taken.has(m.id)),owner,seq);
+  const {goal,level,balances}=detail.profile;
+  const profile=group('학습 현황',true);
+  profile.append(node('p','레벨 · '+(level&&level!=='unassessed'?level:'미평가')),
+   node('p','학습 목표 · '+(goal||'미등록')),
+   node('p','남은 수강권 · '+(balances.map(b=>b.minutes+'분 '+b.remaining+'회').join(' / ')||'없음')));
+  const schedule=group('수업 일정 및 출석 · '+detail.meetings.length);
+  for(const m of detail.meetings)schedule.append(node('p',m.date+' · '+m.start+' · '+m.minutes+'분 · '+m.state));
+  lessonForm(detail.meetings.filter(m=>m.writable&&!taken.has(m.id)),owner,seq);
   for(const [kind,label] of [['note','수업 일지'],['lesson_material','수업 자료']]){
    const rows=detail.items.filter(i=>i.kind===kind),box=group(label+' · '+rows.length,kind==='note');
    for(const r of rows){

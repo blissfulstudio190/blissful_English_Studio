@@ -14,21 +14,29 @@ class InstructorScope(unittest.TestCase):
         app.secret_key = 'test-fixture-only'
         self.db = db = sqlite3.connect(':memory:', isolation_level=None)
         self.addCleanup(db.close)
+        db.row_factory=sqlite3.Row
         db.executescript("""
         CREATE TABLE students(id TEXT PRIMARY KEY,name TEXT);
         INSERT INTO students VALUES('a','Student A'),('b','Student B');
-        CREATE TABLE bookings(id TEXT,date TEXT,start TEXT,student_id TEXT,status TEXT);
+        CREATE TABLE bookings(id TEXT,date TEXT,start TEXT,student_id TEXT,status TEXT,duration INTEGER);
+        INSERT INTO bookings VALUES('bk','2026-12-11','13:00','a','no_show',50);
+        CREATE TABLE pass_orders(id TEXT,student_id TEXT,duration INTEGER,amount INTEGER,remaining REAL,
+            status TEXT,expires_at REAL,validity_start_at REAL,validity_weeks INTEGER,created REAL);
+        INSERT INTO pass_orders VALUES('p1','a',50,190000,2.5,'paid',NULL,NULL,NULL,1),
+            ('p2','a',50,190000,3,'paid',1,NULL,NULL,1),('p3','b',25,50000,4,'paid',NULL,NULL,NULL,1);
         CREATE TABLE studio_items(id TEXT,owner TEXT,kind TEXT,payload TEXT,created REAL);
         INSERT INTO studio_items VALUES ('1','a','note','{"text":"lesson"}',1),
         ('2','a','teacher_profile_note','{"text":"private"}',1),
-        ('3','b','note','{"text":"other"}',1);
+        ('3','b','note','{"text":"other"}',1),
+        ('4','a','learning_goal','{"text":"Presentation"}',1),
+        ('5','a','teacher_level_history','{"level":"B1","text":"private"}',1);
         """)
         context=SimpleNamespace(db=lambda:nullcontext(db),auth=lambda:session.get('teacher') is True,
             error=lambda message,status=400:(jsonify(error=message),status),
             review_request=lambda:False,throttled=lambda kind:False,body=lambda:request.json,
             student=lambda c:dict(id=session['student_id'],guest_trial=False) if 'student_id' in session else None,
             now=lambda:SimpleNamespace(timestamp=lambda:1234))
-        register_instructors(app,context,jsonify)
+        register_instructors(app,context,jsonify,lambda:True)
         register_results(app,context,jsonify)
         self.admin=app.test_client()
         self.teacher=app.test_client()
@@ -53,6 +61,10 @@ class InstructorScope(unittest.TestCase):
         self.assertEqual(self.teacher.post(self.route,json=dict(action='adjust',owner='a')).status_code,403)
         row=self.teacher.get(self.route+'?owner=a').json
         self.assertEqual([v['text'] for v in row['items']],['lesson'])
+        self.assertEqual(row['profile'],dict(goal='Presentation',level='B1',balances=[dict(minutes=50,remaining=2.5)]))
+        self.assertEqual(row['meetings'][0]['state'],'결석')
+        self.assertNotIn('private',json.dumps(row))
+        self.assertNotIn('190000',json.dumps(row))
         with self.teacher.session_transaction() as s:
             self.assertNotIn('teacher',s)
         self.admin.post(self.manage,json=dict(login='reader',action='assign',owners=['b']))

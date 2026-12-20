@@ -3,12 +3,47 @@ import json
 from flask import request, session, render_template, make_response
 import studio_instructors as accounts
 from studio_speaking_results import list_results
+from studio_passes import usable_orders, lesson_end
 
 
-def lessons(db, owner):
+def production_passes():
+    from studio_checkout_policy import real_pass_mode
+    return real_pass_mode()
+
+
+def learning_profile(db, owner, real):
+    """Expose teaching fields only. Do not serialize order records, level notes or contacts."""
+    def latest(kind, field):
+        row = db.execute("""SELECT json_extract(payload, ?) FROM studio_items
+                            WHERE owner=? AND kind=? ORDER BY created DESC,rowid DESC LIMIT 1""",
+                         ('$.'+field, owner, kind)).fetchone()
+        return (row[0] or '') if row else ''
+    balances = []
+    status = 'paid' if real else 'demo'
+    for minutes in (25,50,100):
+        left = sum(r['remaining'] for r in usable_orders(db,owner,minutes,status))
+        if left:
+            balances.append(dict(minutes=minutes, remaining=left))
+    return dict(level=latest('teacher_level_history','level'),
+                goal=latest('learning_goal','text'),balances=balances)
+
+
+def schedule(db, owner, now):
+    rows = db.execute("""SELECT id,date,start,duration,status FROM bookings
+                         WHERE student_id=? AND status IN ('paid','demo','no_show','cancelled')
+                         ORDER BY date DESC,start DESC""", (owner,))
+    meetings = []
+    for key,day,start,duration,status in rows:
+        state = {'cancelled':'취소','no_show':'결석'}.get(status)
+        if not state:
+            state = '지난 수업' if lesson_end(day,start,duration)<=now else '예약'
+        meetings.append(dict(id=key,date=day,start=start,minutes=duration,state=state,
+                             writable=status in ('paid','demo')))
+    return meetings
+
+
+def lessons(db, owner, now, real):
     # Project only lesson fields. No contacts, personal journals, payment data or internal admin notes.
-    meetings = db.execute("""SELECT id,date,start FROM bookings WHERE student_id=?
-                           AND status IN ('paid','demo') ORDER BY date DESC,start DESC""", (owner,))
     rows = db.execute("""SELECT id,kind,payload FROM studio_items WHERE owner=?
                          AND kind IN ('note','lesson_material') ORDER BY created DESC""", (owner,))
     items = []
@@ -16,7 +51,7 @@ def lessons(db, owner):
         payload = json.loads(raw)
         item = {key:payload.get(key,'') for key in ('title','text','lesson_date','hw_previous','hw_today','booking')}
         items.append(dict(item,id=ident,kind=kind,attached=bool(payload.get('attachment'))))
-    return dict(meetings=[dict(id=k,date=d,start=t) for k,d,t in meetings], items=items,
+    return dict(meetings=schedule(db,owner,now), profile=learning_profile(db,owner,real), items=items,
                 rows=list_results(db,owner))
 
 
@@ -37,7 +72,7 @@ def add_note(db, owner, name, data):
         queue_content_notification(db,'lesson_note_notice',key,owner)
 
 
-def teaching(db, data, context, reply):
+def teaching(db, data, context, reply, pass_mode):
     # Assignment and session are checked inside the same transaction as the data access.
     with db:
         db.execute('BEGIN IMMEDIATE' if request.method == 'POST' else 'BEGIN')
@@ -59,10 +94,10 @@ def teaching(db, data, context, reply):
             if data.get('action') != 'note':
                 return context.error('허용되지 않는 요청입니다.',403)
             add_note(db,owner,target['name'],data)
-        return reply(lessons(db,owner))
+        return reply(lessons(db,owner,context.now().timestamp(),pass_mode()))
 
 
-def register_instructors(app, context, reply):
+def register_instructors(app, context, reply, pass_mode=production_passes):
     def blocked():
         return context.review_request() or session.get('review_scope')
 
@@ -113,7 +148,7 @@ def register_instructors(app, context, reply):
             accounts.install(db)
             try:
                 data = context.body() if request.method == 'POST' else {'owner':request.args.get('owner')}
-                return teaching(db,data,context,reply)
+                return teaching(db,data,context,reply,pass_mode)
             except (ValueError,TypeError):
                 return context.error('수업과 입력 내용을 확인해 주세요. 기존 일지와 임시 저장본은 유지됩니다.')
 
