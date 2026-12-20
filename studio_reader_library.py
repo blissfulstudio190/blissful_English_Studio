@@ -2,6 +2,7 @@
 import hashlib
 import json
 import secrets
+from unicodedata import normalize
 
 READER_FILE_MAX=2*1024*1024
 READER_STUDENT_LIMIT=30
@@ -31,6 +32,11 @@ def reader_library_init(c):
     c.execute("INSERT OR IGNORE INTO reader_library_policy VALUES(1,?,?)",(READER_STUDENT_LIMIT,READER_TEACHER_LIMIT))
     c.execute("""CREATE TRIGGER IF NOT EXISTS reader_library_student_deleted
         AFTER DELETE ON students BEGIN DELETE FROM reader_library WHERE owner=OLD.id; END""")
+    # Keep empty folders independently of the documents' retention period.
+    c.execute("""CREATE TABLE IF NOT EXISTS reader_library_folders(
+        owner TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(owner,name))""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS reader_library_folders_student_deleted
+        AFTER DELETE ON students BEGIN DELETE FROM reader_library_folders WHERE owner=OLD.id; END""")
 
 def reader_library_policy(c):
     row=c.execute("SELECT student_limit,teacher_limit FROM reader_library_policy WHERE id=1").fetchone()
@@ -58,16 +64,73 @@ def reader_library_has_capacity(c,owner,incoming_bytes):
     limit=reader_library_limit(owner,c)
     return 0<incoming_bytes<=READER_FILE_MAX and count<limit and size+incoming_bytes<=limit*READER_FILE_MAX
 
-def reader_library_store(c,owner,name,raw,pages,stamp):
+def reader_document_title(value):
+    """Display titles may contain punctuation or slashes and are never file paths."""
+    if not isinstance(value, str) or not value.strip() or len(value) > 255:
+        raise ValueError('문서 제목은 1~255자로 입력해 주세요.')
+    return value.strip()
+
+def check_reader_upload_folder(c, owner, folder):
+    if folder != '' and (not isinstance(folder, str) or len(folder) > 64 or
+                         not folder.isprintable() or folder not in reader_library_folders(c, owner)):
+        raise ValueError('선택한 폴더를 찾을 수 없어요. 문서함에서 폴더를 다시 선택해 주세요.')
+
+def reader_library_store(c,owner,name,raw,pages,stamp,*,title=None,folder=''):
     digest=hashlib.sha256(raw).hexdigest()
     old=c.execute("SELECT id FROM reader_library WHERE owner=? AND digest=?",(owner,digest)).fetchone()
     if old: return old['id']
+    check_reader_upload_folder(c,owner,folder)
     if not reader_library_has_capacity(c,owner,len(raw)):
         raise ValueError('Saved documents limit reached. Delete an old document first.')
     ident=secrets.token_hex(16)
-    c.execute("INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed,expires) VALUES(?,?,?,?,?,?,?,?,?,?)",
-        (ident,owner,name,name,digest,raw,json.dumps(pages,ensure_ascii=False),stamp,stamp,None if owner=='teacher' else stamp+READER_RETENTION_SECONDS))
+    c.execute("INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed,expires,folder) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        (ident,owner,title or name,name,digest,raw,json.dumps(pages,ensure_ascii=False),stamp,stamp,None if owner=='teacher' else stamp+READER_RETENTION_SECONDS,folder))
     return ident
+
+def reader_library_folders(c, owner):
+    """Include legacy folder labels without rewriting any existing document rows."""
+    return [r[0] for r in c.execute("""
+        SELECT name FROM reader_library_folders WHERE owner=?
+        UNION SELECT folder FROM reader_library WHERE owner=? AND folder<>''
+        ORDER BY 1""", (owner, owner))]
+
+def new_folder_name(value, folders, replacing=None):
+    name = value.strip() if isinstance(value, str) else ''
+    if not name or len(name) > 64 or not name.isprintable():
+        raise ValueError('폴더 이름은 1~64자로 입력해 주세요.')
+    folded = normalize('NFC', name).casefold()
+    if any(normalize('NFC', other).casefold() == folded for other in folders if other != replacing):
+        raise ValueError('이미 같은 이름의 폴더가 있어요.')
+    return name
+
+def create_reader_folder(c, owner, value):
+    name = new_folder_name(value, reader_library_folders(c, owner))
+    if owner != 'teacher' and not c.execute('SELECT 1 FROM students WHERE id=?', (owner,)).fetchone():
+        raise LookupError('Account not found.')
+    count = c.execute('SELECT COUNT(*) FROM reader_library_folders WHERE owner=?', (owner,)).fetchone()[0]
+    limit = reader_library_limit(owner, c)
+    if count >= limit:
+        raise ValueError(f'폴더는 최대 {limit}개까지 만들 수 있어요.')
+    c.execute('INSERT INTO reader_library_folders(owner,name) VALUES(?,?)', (owner, name))
+
+def change_reader_folder(c, owner, x):
+    """Called inside the library's write transaction. Never delete a document."""
+    action, folder = x['action'], x.get('folder')
+    if action == 'create_folder':
+        create_reader_folder(c, owner, folder)
+        return
+    folders = reader_library_folders(c, owner)
+    if folder not in folders:
+        raise LookupError('폴더를 찾을 수 없어요. 문서함을 새로 열어 주세요.')
+    if action == 'rename_folder':
+        target = new_folder_name(x.get('name'), folders, replacing=folder)
+        c.execute('UPDATE reader_library_folders SET name=? WHERE owner=? AND name=?', (target, owner, folder))
+    elif action == 'delete_folder':
+        target = ''
+        c.execute('DELETE FROM reader_library_folders WHERE owner=? AND name=?', (owner, folder))
+    else:
+        raise ValueError('Invalid folder action.')
+    c.execute('UPDATE reader_library SET folder=? WHERE owner=? AND folder=?', (target, owner, folder))
 
 def organize_reader_document(c,key,folder,tags):
     """Validate small owner-scoped organizational metadata without loading attachments."""
@@ -75,6 +138,8 @@ def organize_reader_document(c,key,folder,tags):
         raise ValueError('폴더는 64자, 태그는 최대 8개까지 입력해 주세요.')
     if any(not isinstance(tag,str) or not tag.strip() or len(tag)>32 for tag in tags):
         raise ValueError('태그는 1–32자로 입력해 주세요.')
+    if not folder.strip().isprintable():
+        raise ValueError('폴더 이름을 확인해 주세요.')
     cleaned=list(dict.fromkeys(tag.strip() for tag in tags))
     c.execute("UPDATE reader_library SET folder=?,tags=? WHERE id=? AND owner=?",
               (folder.strip(),json.dumps(cleaned,ensure_ascii=False),*key))
