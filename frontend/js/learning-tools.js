@@ -30,7 +30,7 @@ function gardenPicture(host,svg,label,description,mature=false){
  const tag=meaning?'button':'div';
  let picture=host.firstElementChild;
  if(picture?.localName!==tag){
-  picture=make(tag,'garden-illustration');
+  picture=meaning?button('','garden-illustration'):make('div','garden-illustration');
   // A touch press can end before a hover animation is painted.
   picture.onpointerup=event=>{
    if(event.pointerType==='touch'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -52,7 +52,6 @@ function gardenPicture(host,svg,label,description,mature=false){
   picture.setAttribute('aria-label',description);
   return;
  }
- picture.type='button';
  picture.id=meaning.id+(mature?'Mature':'Plant');
  picture.setAttribute('aria-controls',meaning.id);
  picture.setAttribute('aria-expanded',String(!meaning.hidden));

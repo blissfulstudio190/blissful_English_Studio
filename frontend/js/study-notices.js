@@ -18,15 +18,19 @@ const StudioStudyNotices=(()=>{
   if(remembered(kind,owner))return Promise.resolve(true);
   const p=policies[kind],id=kind+':'+owner;
   if(pending.has(id))return pending.get(id);
-  const make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
   let dialog;
   const promise=new Promise(resolve=>{
    dialog=make('dialog','azure-reading-consent studio-compact-dialog');dialog.setAttribute('aria-label',p.title);const title=make('h3','',p.title),msg=make('p','',p.message(region)+' 자세한 내용은 개인정보처리방침을 확인해 주세요.');
    const label=make('label','azure-consent-check'),check=make('input');check.type='checkbox';check.checked=!!owner&&preferRemember;label.hidden=!owner;label.append(check,make('span','','앞으로 표시하지 않기 (이 브라우저)'));
-   const actions=make('div','board-actions'),cancel=make('button','secondary','취소'),accept=make('button','primary',settings?'동의하기':p.action);cancel.type=accept.type='button';
-   let agreed=false;cancel.onclick=()=>dialog.close();accept.onclick=()=>{if(current()){agreed=true;if(check.checked&&owner)remember(kind,owner)}dialog.close()};actions.append(cancel,accept);
-   dialog.append(title,msg,label,actions);document.body.append(dialog);
-   dialog.addEventListener('close',()=>{dialog.remove();resolve(agreed&&current())},{once:true});try{dialog.showModal()}catch{dialog.remove();resolve(false)}
+   let agreed=false;
+   const actions=make('div','board-actions');
+   actions.append(button('취소','secondary',()=>dialog.close()),button(settings?'동의하기':p.action,'primary',()=>{
+    if(current()){agreed=true;if(check.checked&&owner)remember(kind,owner)}
+    dialog.close();
+   }));
+   dialog.append(title,msg,label,actions);
+   dialog.addEventListener('close',()=>resolve(agreed&&current()),{once:true});
+   try{showTemporaryDialog(dialog)}catch{resolve(false)}
   });
   pending.set(id,promise);
   promise.then(()=>pending.delete(id),()=>{pending.delete(id);dialog?.remove()});

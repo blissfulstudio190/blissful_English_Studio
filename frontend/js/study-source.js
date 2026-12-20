@@ -373,7 +373,7 @@ function shadowSegmentNavigation(label,count=0,{compact=false}={}){
  let index=0,locked=false;
  function paint(){position.textContent=(compact?'':label+' ')+(count?index+1:0)+' / '+count;position.setAttribute('aria-label',label+' '+(count?index+1:0)+' / '+count);prev.disabled=locked||index<=0;next.disabled=locked||index>=count-1;nav.hidden=compact?!count:count<2}
  function move(delta){if(locked||index+delta<0||index+delta>=count)return;index+=delta;paint();nav.onchange?.()}
- prev.type=next.type='button';nav.append(prev,position,next);
+ nav.append(prev,position,next);
  Object.defineProperties(nav,{value:{get:()=>String(index),set:v=>{index=Math.max(0,Math.min(count-1,Number(v)||0));paint()}},disabled:{get:()=>locked,set:v=>{locked=!!v;paint()}}});
  nav.setCount=n=>{count=n;index=Math.max(0,Math.min(index,count-1));paint()};paint();return nav;
 }
