@@ -1763,12 +1763,63 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes) .community-page-heading .community-intro{margin:0!important}
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes,#reviews) .admin-community-tabs:not([hidden]){gap:5px;margin-bottom:8px}
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes,#reviews) .admin-community-tabs>button{min-height:44px!important;padding:4px 6px!important;font-size:13px!important}
- #sevenBeatitudesFeed .diary-feed-heading{container:post-header / inline-size}
- #sevenBeatitudesFeed .diary-feed-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
- #sevenBeatitudesFeed .diary-feed-actions{position:relative;flex:none}
+ /* Float each end group only as far as it extends into the text. */
+ #sevenBeatitudesFeed .diary-feed-heading{
+  display:flow-root;padding-bottom:14px;border-bottom:1px solid var(--studio-surface-border,#dfdce5)
+ }
+ #sevenBeatitudesFeed .diary-feed-heading h3{margin:0;text-wrap:pretty}
+ #sevenBeatitudesFeed .diary-feed-author{
+  float:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px;
+  max-width:min(46%,260px);margin:3px 0 0 8px;text-align:right;overflow-wrap:anywhere
+ }
+ #sevenBeatitudesFeed .diary-feed-byline{display:flex;align-items:center;gap:6px;max-width:100%}
+ #sevenBeatitudesFeed .diary-feed-avatar{
+  display:grid;place-items:center;flex:0 0 24px;height:24px;border-radius:50%;
+  background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);
+  font:500 14px/1 var(--studio-ui-font,Arial,sans-serif)
+ }
+ #sevenBeatitudesFeed .diary-feed-identity strong{min-width:0;font:500 max(16px,1rem)/1.3 var(--studio-ui-font,Arial,sans-serif)}
+ #sevenBeatitudesFeed .diary-feed-identity :is(.diary-feed-date,.diary-feed-visibility){
+  font:400 max(14px,.875rem)/1.3 var(--studio-ui-font,Arial,sans-serif);color:#505a68
+ }
+ #sevenBeatitudesFeed .diary-feed-body{
+  --post-line:calc(var(--journal-body-size) * 1.75);
+  display:flow-root;container:post-body / inline-size;max-inline-size:100%;padding-top:14px;margin-bottom:8px
+ }
+ #sevenBeatitudesFeed .diary-feed-body .journal-shared-text{max-width:none;margin:0}
+ #sevenBeatitudesFeed .journal-shared-text.community-text-preview{
+  display:block;overflow:clip;max-height:calc(6 * var(--post-line))
+ }
+ #sevenBeatitudesFeed .diary-feed-body :is(.journal-shared-text img,.music-credit,.journal-card-disclosure,.community-delete-error){clear:right}
+ #sevenBeatitudesFeed .diary-feed-tools{
+  --dots:2.5px;--control-gap:6px;
+  --hit:max(44px,var(--post-line));--extra:calc(var(--hit) - var(--post-line));
+  float:right;display:flex;align-items:flex-start;justify-content:flex-end;
+  width:max-content;max-width:calc(100% - 68px);margin-left:12px
+ }
+ /* Extend the touch area upwards into the space below the divider. */
+ #sevenBeatitudesFeed .diary-feed-tools :is(.feed-music,.post-more){
+  box-sizing:border-box;min-height:var(--hit);margin:calc(-1 * var(--extra)) 0 0;
+  padding:var(--extra) 0 0!important
+ }
+ #sevenBeatitudesFeed .diary-feed-tools .feed-music{
+  flex:0 1 auto;max-width:100%;justify-content:flex-end;font-size:max(14px,.875rem)
+ }
+ #sevenBeatitudesFeed .diary-feed-tools .feed-music[aria-pressed] span:last-child:empty{width:10px;height:10px}
+ #sevenBeatitudesFeed .diary-feed-tools .feed-music[aria-pressed=false] span:last-child:empty::before{
+  border-block-width:5px;border-inline-start-width:8px;margin:0
+ }
+ #sevenBeatitudesFeed .diary-feed-tools .feed-music[aria-pressed=true] span:last-child:empty::before{width:9px;height:9px}
+ #sevenBeatitudesFeed .diary-feed-actions{position:relative;flex:none;width:calc(var(--control-gap) + var(--dots))}
  #sevenBeatitudesFeed .diary-feed-actions .post-more{
-  display:grid;place-items:center;width:44px!important;height:44px;min-height:44px;padding:0!important;margin:0;
-  background:transparent;border:0;border-radius:50%;box-shadow:none;color:#4c435a;font:400 26px/1 Arial,sans-serif
+  display:grid;align-items:center;justify-items:start;justify-content:stretch;width:24px!important;max-width:none;
+  background:transparent;border:0;border-radius:6px;box-shadow:none;color:#4c435a
+ }
+ #sevenBeatitudesFeed .diary-feed-actions:only-child{--control-gap:26px}
+ #sevenBeatitudesFeed .diary-feed-actions:only-child .post-more{width:44px!important}
+ #sevenBeatitudesFeed .post-dots{
+  margin-left:var(--control-gap);width:var(--dots);height:var(--dots);border-radius:50%;
+  background:currentColor;box-shadow:0 -5px currentColor,0 5px currentColor
  }
  #sevenBeatitudesFeed .post-more:is(:hover,[aria-expanded=true]){background:#f0edf5;color:#513970}
  #sevenBeatitudesFeed .post-options{
@@ -1785,24 +1836,14 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #sevenBeatitudesFeed .post-options button:is(:hover,:focus-visible){background:#f1eff6}
  #sevenBeatitudesFeed .diary-feed-actions button:focus-visible{outline:2px solid #68528a;outline-offset:-2px}
  #sevenBeatitudesFeed .post-options .diary-feed-delete{color:#a12635}
- #sevenBeatitudesFeed .diary-feed-top .diary-feed-author{container:post-author / inline-size;gap:2px 8px;flex-wrap:wrap}
- #sevenBeatitudesFeed .diary-feed-identity strong{font:500 max(16px,1rem)/1.3 var(--studio-ui-font,Arial,sans-serif)}
- #sevenBeatitudesFeed .diary-feed-identity .diary-feed-date{font:400 max(14px,.875rem)/1.3 var(--studio-ui-font,Arial,sans-serif);color:#505a68}
- #sevenBeatitudesFeed .diary-feed-top>.feed-music{max-width:min(42%,245px)}
- @container (max-width:419px){
-  #sevenBeatitudesFeed .diary-feed-top:has(.diary-feed-actions)>.journal-apple-player{width:152px;height:84px}
-  #sevenBeatitudesFeed .diary-feed-top:has(.diary-feed-actions)>.journal-apple-player iframe{zoom:.475}
+ /* Scale the entire 320 × 175 Apple document without cropping the playback button. */
+ #sevenBeatitudesFeed .diary-feed-tools .journal-apple-player{
+  flex:none;width:152px;height:84px;margin:0 0 5px;background:#f7f7f9;border-radius:8px
  }
- @container post-author (max-width:7.25rem){
-  #sevenBeatitudesFeed .diary-feed-author .diary-feed-identity{display:contents!important}
-  #sevenBeatitudesFeed .diary-feed-identity strong{flex:1;min-width:0}
-  #sevenBeatitudesFeed .diary-feed-date{flex-basis:100%}
- }
- @container post-header (max-width:301px) or (max-width:18rem){
-  #sevenBeatitudesFeed .diary-feed-top:has(.journal-apple-player):has(.diary-feed-actions){flex-wrap:wrap;row-gap:4px}
-  #sevenBeatitudesFeed .diary-feed-top:has(.journal-apple-player):has(.diary-feed-actions) .diary-feed-author{flex:1 1 100%;display:flex}
-  #sevenBeatitudesFeed .diary-feed-top:has(.journal-apple-player):has(.diary-feed-actions) .diary-feed-identity{display:flex;flex-flow:row wrap;align-items:center;gap:2px 10px}
-  #sevenBeatitudesFeed .diary-feed-top:has(.diary-feed-actions)>.journal-apple-player{margin-inline-start:auto}
+ #sevenBeatitudesFeed .diary-feed-tools .journal-apple-player iframe{zoom:.475}
+ @container post-body (max-width:315px){
+  #sevenBeatitudesFeed .diary-feed-tools .journal-apple-player{width:133px;height:73px}
+  #sevenBeatitudesFeed .diary-feed-tools .journal-apple-player iframe{zoom:.415}
  }
  .community-delete-error{flex:1 0 100%;min-width:0;max-width:100%;margin:4px 0;color:#a12635;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
  .community-delete-error:empty{display:none}
@@ -2595,10 +2636,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .journal-lesson[open]{padding-bottom:8px}
  #studentJournalPage .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(160px,30vh,300px)}
  #studentJournalPage .journal-word-count{font-variant-numeric:tabular-nums}
- #sevenBeatitudesFeed .diary-feed-author{display:flex;align-items:center;flex:1;gap:9px;min-height:44px;min-width:0;overflow-wrap:anywhere}
- #sevenBeatitudesFeed .diary-feed-avatar{display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:50%;background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);font-weight:650}
- #sevenBeatitudesFeed .diary-feed-identity{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
- #sevenBeatitudesFeed .community-text-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
  #sevenBeatitudesFeed .diary-feed-post .notebook-selection-tools{border-bottom:1px solid var(--studio-surface-border,#dedbd9);padding-bottom:6px}
  #studentMaterialsList .material-month-heading{font-size:13px;font-weight:600;color:#59636c;padding:8px 4px 4px}
  #studentMaterialsList .material-file-type{font-size:12px;color:#59636c}
@@ -3610,9 +3647,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .mistake-expression{font:400 22px/1.7 Georgia,serif;margin:2px 0}
  #learningToolsDialog .mistake-expression{font-family:Georgia,serif!important;font-weight:400!important;font-synthesis:none}
  .mistake-learning-point{font:400 18px/1.65 "Gowun Dodum",system-ui,sans-serif;overflow-wrap:anywhere}
- #sevenBeatitudesFeed .diary-feed-post{padding:12px!important}
  #sevenBeatitudesFeed :is(.diary-feed-heading,.diary-feed-body,.diary-comment-copy){min-width:0;overflow-wrap:anywhere}
- #sevenBeatitudesFeed .diary-feed-heading h3{font-family:var(--studio-display-font);font-weight:400;line-height:1.45;margin:6px 0}
  #sevenBeatitudesFeed .diary-comment-composer{flex-wrap:wrap;gap:6px}
  #sevenBeatitudesFeed .diary-comment-composer textarea{flex:1 1 140px!important;min-width:0;min-height:44px}
  #sevenBeatitudesFeed .diary-comment-composer button{flex:0 0 auto;min-height:44px;max-width:100%}
@@ -3629,6 +3664,5 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #notesPanel .vocab-entry-heading>b{flex:1 0 100%}
  #notesPanel .vocab-entry-heading>.vocab-mastered-check{margin-left:auto}
  #notesPanel .notebook-review-filter>button,.source-study-actions>button{font-size:16px;white-space:normal}
- #sevenBeatitudesFeed .diary-feed-post{padding:10px!important}
 }
 </style>

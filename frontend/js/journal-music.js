@@ -935,7 +935,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   post.button.setAttribute('aria-label',post.button.title);
   if(hasMusicCredit(post.clip.track)){
    post.credit?.remove();post.credit=musicCredit(post.clip.track,{showTitle:false});
-   (post.button.closest('.diary-feed-heading')||post.card).append(post.credit);
+   (post.button.closest('.diary-feed-body')||post.card).append(post.credit);
   }
   post.button.replaceChildren(title,action);
  }
@@ -1072,16 +1072,16 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
    enabled=preferences.get('enabled',true);
    follow();paintSound();schedule();
   },
-  add(card,clip,heading=card){
+  add(card,clip,controls=card){
    let post=null;
    if(clip&&journalSong(clip.track)){
     post={card,clip,apple:isAppleSong(clip.track)};
     if(post.apple){
      post.slot=applePlayer();applePosts.set(post.slot,post);
-     heading.append(post.slot);
+     controls.append(post.slot);
     }else{
      post.button=b('',()=>listen(post),'feed-music journal-song');
-     heading.append(post.button);label(post,false);
+     controls.append(post.button);label(post,false);
     }
    }
    posts.set(card,post);schedule();

@@ -1067,13 +1067,13 @@
  /* Keep the whole 175px Apple document visible at a compact size. */
  .journal-apple-player{width:min(100%,272px);margin:0 auto}
  .journal-apple-player iframe{display:block;width:100%;zoom:.84;border:0;border-radius:12px}
- :is(.diary-feed-top,.journal-song-line)>.journal-apple-player{
+ .journal-song-line>.journal-apple-player{
   flex:none;box-sizing:border-box;width:176px;max-width:100%;height:97px;margin:0;background:#f7f7f9;border-radius:8px
  }
- :is(.diary-feed-top,.journal-song-line)>.journal-apple-player iframe{zoom:.55}
+ .journal-song-line>.journal-apple-player iframe{zoom:.55}
  @media(max-width:360px){
-  :is(.diary-feed-top,.journal-song-line)>.journal-apple-player{width:152px;height:84px}
-  :is(.diary-feed-top,.journal-song-line)>.journal-apple-player iframe{zoom:.475}
+  .journal-song-line>.journal-apple-player{width:152px;height:84px}
+  .journal-song-line>.journal-apple-player iframe{zoom:.475}
  }
  #studentJournalPage.diary-compact-dialog .diary-title-field:has(>.journal-apple-player:not([hidden])){
   display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px!important
@@ -1264,13 +1264,8 @@
   const seenPosts=new Set();
   const style=node('style',`
    #sevenBeatitudesFeed {display:flex;flex-direction:column;gap:10px}
-   #sevenBeatitudesFeed .diary-feed-post {margin:0;padding:12px 15px;min-width:0;overflow-wrap:anywhere}
-   #sevenBeatitudesFeed .diary-feed-heading{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
-   #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-heading{margin-bottom:5px}
-   #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-body{margin-top:6px}
-   #sevenBeatitudesFeed .diary-feed-heading h3,#sevenBeatitudesFeed .diary-feed-heading p {margin:0}
-   #sevenBeatitudesFeed .diary-feed-body {line-height:1.75;margin:8px 0;max-inline-size:100%}
-   #sevenBeatitudesFeed .journal-shared-text{max-width:68ch;font-family:Georgia,'Noto Sans KR',serif;font-size:clamp(17px,2vw,19px);line-height:1.8;color:#24262f}
+   #sevenBeatitudesFeed .diary-feed-post{margin:0;min-width:0;overflow-wrap:anywhere}
+   #sevenBeatitudesFeed .journal-shared-text{color:#24262f}
    #sevenBeatitudesFeed .journal-shared-text p+p{margin-top:.65em}
    #sevenBeatitudesFeed .journal-card-disclosure{margin-top:6px;border-top:1px solid #e2deea}
    #sevenBeatitudesFeed .diary-feed-post .diary-comments {border-top:1px solid rgba(120,137,112,.22);padding-top:6px}
@@ -1293,7 +1288,7 @@
    #sevenBeatitudesMore {display:block;margin:8px auto}
 
    #sevenBeatitudesMore[hidden] {display:none}
-   @media(max-width:480px){#sevenBeatitudesFeed{gap:8px}#sevenBeatitudesFeed .diary-feed-post{padding:10px}}
+   @media(max-width:480px){#sevenBeatitudesFeed{gap:8px}}
   `);document.head.append(style);
   const filters=document.getElementById('sevenBeatitudesFilters'),dateFilter=node('input');
   filters.classList.add('beatitudes-filter-toolbar');filters.setAttribute('role','group');filters.setAttribute('aria-label','게시판 날짜 및 음악');
@@ -1356,7 +1351,8 @@
   window.addEventListener('resize',()=>closeActions(true));
   function postOptions(buttons){
    const root=node('div','','diary-feed-actions'),panel=node('div','','post-options');
-   const trigger=b('⋯',()=>panel.hidden?open():closeActions(true),'post-more');
+   const trigger=b('',()=>panel.hidden?open():closeActions(true),'post-more');
+   trigger.append(node('span','','post-dots'));
    trigger.setAttribute('aria-label','게시글 더보기');trigger.title='게시글 더보기';
    panel.id='favbread-options-'+(++actionsId);panel.hidden=true;
    trigger.setAttribute('aria-controls',panel.id);
@@ -1392,7 +1388,7 @@
    const identity=qaIdentity(),active=()=>card.isConnected&&identity===qaIdentity()&&currentStudioView==='sevenBeatitudes';
    const buttons=[];
    if(item.visibility==='public'){
-    const share=b('Instagram 공유',async()=>{
+    const share=b('SNS 공유',async()=>{
      if(share.disabled||!active())return;
      share.disabled=true;
      try{await shareFavbreadPost(item,card,active,feedback)}
@@ -1405,7 +1401,7 @@
     const edit=b('수정',()=>{
      if(active()&&eligible())view('studentJournalPage',false,{journalPane:'community-entry:'+item.edit_entry_id});
     },'diary-feed-edit');
-    edit.setAttribute('aria-label','게시글 수정');buttons.push(edit);
+    edit.setAttribute('aria-label','게시글 수정');buttons.unshift(edit);
    }
    const remove=b('삭제',async()=>{
     if(!active()||remove.disabled||!confirm('게시글을 삭제할까요? 개인 일기는 나만 보기로 보관됩니다.'))return;
@@ -1437,17 +1433,27 @@
      if(item.visibility!=='member_only'&&typeof item.search_path==='string'&&/^\/public\/journal\/[0-9a-f]{64}$/.test(item.search_path)){
       const link=node('a',headingTitle.textContent);link.href=item.search_path;link.style.color='inherit';headingTitle.replaceChildren(link);
      }
-     const author=node('div','','diary-feed-author'),avatar=node('span',name.trim().slice(0,1).toUpperCase()||'B','diary-feed-avatar');avatar.setAttribute('aria-hidden','true');const identityLine=node('span','','diary-feed-identity');identityLine.append(node('strong',name),node('span',item.visibility==='member_only'?dateLabel+' · '+visibilityLabel(item.visibility):dateLabel,'diary-feed-date'));author.append(avatar,identityLine);
-     const body=node('div','','diary-feed-body');
+     const author=node('div','','diary-feed-author diary-feed-identity');
+     const byline=node('div','','diary-feed-byline');
+     const avatar=node('span',name.trim().slice(0,1).toUpperCase()||'B','diary-feed-avatar');
+     avatar.setAttribute('aria-hidden','true');
+     byline.append(avatar,node('strong',name));
+     const date=node('time',dateLabel,'diary-feed-date');
+     date.dateTime=dateLabel;
+     author.append(byline,date);
+     if(item.visibility==='member_only')author.append(node('span',visibilityLabel(item.visibility),'diary-feed-visibility'));
+     heading.append(author,headingTitle);
+     const body=node('div','','diary-feed-body'),tools=node('div','','diary-feed-tools');
+     card.append(heading,body);
+     // Keep the controls beside the writing, outside the Reader and selection source.
+     body.append(tools);
      renderSharedEntry(body,item);
-     const top=node('div','','diary-feed-top');
-     top.append(author);heading.append(top,headingTitle);card.append(heading);
-     soundtrack.add(card,item.music,top);
+     soundtrack.add(card,item.music,tools);
      if(item.can_delete||item.visibility==='public'){
       const feedback=node('p','','community-delete-error');feedback.setAttribute('role','alert');
-      top.append(publicPostActions(card,item,feedback));card.append(feedback);
+      tools.append(publicPostActions(card,item,feedback));body.append(feedback);
      }
-     card.append(body);
+     if(!tools.childElementCount)tools.remove();
      const reading=body.querySelector('.journal-shared-text');
      let postStudy;
      const expandReading=typeof expandableStudyText==='function'?expandableStudyText(reading,body,{close:()=>postStudy?.closeReader()}):()=>{};

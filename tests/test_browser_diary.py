@@ -2830,9 +2830,9 @@ class BrowserDiary(unittest.TestCase):
                     }""")
                     options=cards.get_by_role('button',name='게시글 더보기')
                     options.click()
-                    share=cards.get_by_role('button',name='Instagram 공유')
+                    share=cards.get_by_role('button',name='SNS 공유')
                     expect(share).to_be_visible()
-                    self.assertEqual(cards.locator('.post-options button').all_text_contents(),['Instagram 공유','수정','삭제'])
+                    self.assertEqual(cards.locator('.post-options button').all_text_contents(),['수정','SNS 공유','삭제'])
                     if width==375:
                         share.click()
                         page.wait_for_function('shareCalls.length===1')
@@ -2869,18 +2869,32 @@ class BrowserDiary(unittest.TestCase):
                         await studioSevenBeatitudes.load();
                     }""")
                     expect(cards.locator('.diary-feed-share')).to_have_count(0)
-                    # The full title row sits below the author, music and any More button.
+                    # A long heading can use the entire width again below the byline.
+                    # Controls float beside the first line but never enter Reader's text.
                     def check_music_position(button):
                         self.assertTrue(button.evaluate("""el=>{
                             const post=el.closest('article'),box=s=>post.querySelector(s)?.getBoundingClientRect();
-                            const top=box('.diary-feed-top'),author=box('.diary-feed-author'),title=box('h3');
-                            const music=el.getBoundingClientRect(),actions=box('.post-more');
+                            const lines=s=>{
+                                const range=document.createRange();range.selectNodeContents(post.querySelector(s));
+                                return Array.from(range.getClientRects()).filter(r=>r.width);
+                            };
+                            const head=box('.diary-feed-heading'),author=box('.diary-feed-author');
+                            const name=box('.diary-feed-byline strong'),avatar=box('.diary-feed-avatar');
+                            const title=lines('h3 a, h3:not(:has(a))'),date=box('.diary-feed-date');
+                            if(Math.abs(author.right-head.right)>1 || Math.abs(name.left-avatar.right-6)>1 ||
+                               title[0].top>=name.bottom || title[0].bottom<=name.top || date.top<name.bottom ||
+                               title.some(r=>r.top<author.bottom && r.right>author.left-7))return false;
+                            const tools=box('.diary-feed-tools'),body=box('.diary-feed-body'),text=lines('.journal-shared-text p');
+                            const music=el.getBoundingClientRect(),actions=box('.post-more'),dots=box('.post-dots');
                             if(music.height<44 || music.width<44 || music.left<0 || music.right>innerWidth ||
-                               el.scrollWidth>el.clientWidth+1 || post.scrollWidth>post.clientWidth+1 ||
-                               title.top<top.bottom || Math.abs(title.width-top.width)>1 ||
-                               author.right+7>music.left && author.bottom>music.top)return false;
-                            if(!actions)return Math.abs(top.right-music.right)<1;
-                            return Math.abs(actions.left-music.right-8)<1 && Math.abs(actions.right-top.right)<1 &&
+                               music.top<head.bottom || Math.abs(tools.top-head.bottom-14)>1 ||
+                               Math.abs(tools.right-body.right)>1 || text[0].top>=tools.bottom ||
+                               text.some(r=>r.top<tools.bottom && r.right>tools.left) ||
+                               post.querySelector('.journal-shared-text').textContent!==communityRows[0].corrected ||
+                               el.scrollWidth>el.clientWidth+1 || post.scrollWidth>post.clientWidth+1)return false;
+                            if(!actions)return Math.abs(body.right-music.right)<1;
+                            return Math.abs(dots.left-music.right-6)<1 && Math.abs(dots.right-body.right)<1 &&
+                                actions.width>=24 && actions.height>=44 && actions.left>=music.right-1 &&
                                 actions.top<music.bottom && actions.bottom>music.top;
                         }"""),width)
                     page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
@@ -2903,16 +2917,24 @@ class BrowserDiary(unittest.TestCase):
                         expect(cards.locator('[popover]')).to_have_count(0)
                         expect(cards.frame_locator('iframe').get_by_role('button',name='Play')).to_be_visible()
                         self.assertEqual(frame.get_attribute('height'),'175')
-                        compact=width<=360 or (actions.count() and cards.locator('.diary-feed-top').bounding_box()['width']<420)
-                        self.assertAlmostEqual(frame.bounding_box()['width'],152 if compact else 176,delta=1)
-                        self.assertAlmostEqual(frame.bounding_box()['height'],83 if compact else 96,delta=1)
+                        narrow=cards.locator('.diary-feed-body').bounding_box()['width']<=315
+                        self.assertAlmostEqual(frame.bounding_box()['width'],133 if narrow else 152,delta=1)
+                        self.assertAlmostEqual(frame.bounding_box()['height'],73 if narrow else 83,delta=1)
                         check_music_position(frame)
                     expect(actions).to_be_visible()
                     expect(frame).to_have_attribute('title','Apple Music · Misty · Ella Fitzgerald')
                     check_apple_position()
+                    # The menu is still clickable beside a cross-origin embed.
+                    options.click()
+                    expect(cards.locator('.diary-feed-edit')).to_be_focused()
+                    expect(cards.locator('.post-options')).to_be_in_viewport()
+                    page.keyboard.press('Escape')
+                    expect(options).to_be_focused()
+                    expect(frame).to_be_visible()
                     self.assertTrue(cards.locator('h3').evaluate("""el=>{
                         const text=document.createRange();text.selectNodeContents(el);
-                        return text.getClientRects().length===1;
+                        const lines=text.getClientRects();
+                        return lines.length===1 || (el.clientWidth<300 && lines.length===2);
                     }"""),width)
                     if width==320:
                         # An enlarged post title wraps without covering the Apple player.
@@ -2928,7 +2950,7 @@ class BrowserDiary(unittest.TestCase):
                         }""")
                         expect(frame).to_have_attribute('title',re.compile('A Very Long Song Title .*Example Orchestra'))
                         check_apple_position()
-                    # Without management buttons the same player sits beside the author.
+                    # Without actions, the inline player reaches the right edge of the body.
                     page.evaluate("""async()=>{
                         document.documentElement.style.removeProperty('font-size');
                         communityRows[0].can_delete=false;
@@ -2954,20 +2976,46 @@ class BrowserDiary(unittest.TestCase):
                     expect(title.get_by_role('link')).to_have_css('font-size','23px')
                     expect(title.get_by_role('link')).to_have_css('font-weight','400')
                     expect(cards.locator('.journal-shared-text p')).to_have_css('font-size','18px')
-                    expect(row.locator('span').first).to_have_css('font-size','16px')
+                    expect(row.locator('span').first).to_have_css('font-size','14px')
                     expect(row).to_have_css('font-weight','400')
                     self.assertTrue(row.evaluate("""button=>{
                         const box=button.getBoundingClientRect(),mid=r=>r.top+r.height/2;
                         const [name,icon]=Array.from(button.children,item=>item.getBoundingClientRect());
                         const triangle=getComputedStyle(button.lastElementChild,'::before');
-                        return icon.right<=name.left && Math.abs(mid(name)-mid(icon))<1 && icon.width===16 && icon.height===16 &&
-                            triangle.borderInlineStartWidth==='11px' && triangle.borderBlockStartWidth==='7px' &&
-                            triangle.borderBlockEndWidth==='7px' && box.height>=44 && box.height<=48 && box.width>=44 &&
+                        return icon.right<=name.left && Math.abs(mid(name)-mid(icon))<1 && icon.width===10 && icon.height===10 &&
+                            triangle.borderInlineStartWidth==='8px' && triangle.borderBlockStartWidth==='5px' &&
+                            triangle.borderBlockEndWidth==='5px' && box.height>=44 && box.height<=48 && box.width>=44 &&
                             getComputedStyle(button).backgroundColor==='rgba(0, 0, 0, 0)' &&
                             triangle.content!=='none' && button.scrollWidth<=button.clientWidth+1;
                     }"""),width)
                     check_music_position(row)
-                    # Enlarged linked titles retain the full width below the controls.
+                    if width==375:
+                        helpers=(ROOT/'frontend/js/learning-tools.js').read_text()
+                        page.add_script_tag(content=transport[transport.index('function button('):transport.index('function renderDur(')])
+                        page.add_script_tag(content=helpers[helpers.index('function expandableStudyText('):helpers.index('function readAloudButton(')])
+                        page.evaluate("""async()=>{
+                            communityRows[0].topic_title='A quiet walk on the last morning of winter, just before the first train arrived';
+                            communityRows[0].corrected='I woke up before my alarm today. For once, I had time to sit by the window. '.repeat(10);
+                            await studioSevenBeatitudes.load();
+                        }""")
+                        check_music_position(row)
+                        folded=cards.locator('.journal-shared-text')
+                        self.assertAlmostEqual(folded.bounding_box()['height'],6*18*1.75,delta=1)
+                        self.assertTrue(cards.evaluate("""card=>{
+                            const extendsPast=(selector,side)=>{
+                                const range=document.createRange();range.selectNodeContents(card.querySelector(selector));
+                                const rect=card.querySelector(side).getBoundingClientRect();
+                                return Array.from(range.getClientRects()).some(line=>line.top>=rect.bottom && line.right>rect.left);
+                            };
+                            return extendsPast('h3 a','.diary-feed-author') && extendsPast('.journal-shared-text p','.diary-feed-tools');
+                        }"""))
+                        toggle=cards.locator('.study-text-expand')
+                        toggle.click()
+                        self.assertGreater(folded.bounding_box()['height'],6*18*1.75)
+                        toggle.click()
+                        check_music_position(row)
+                        page.evaluate("communityRows[0].corrected='Members only'")
+                    # Enlarged linked titles wrap around the author without overlapping.
                     page.evaluate("""async()=>{
                         document.documentElement.style.setProperty('font-size','200%','important');
                         communityRows[0].topic_title='A quiet morning by the window on the last day of winter';
@@ -3006,8 +3054,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(credit.get_by_role('link',name='원본')).to_be_visible()
                     box=row.bounding_box()
                     check_music_position(row)
-                    self.assertAlmostEqual(box['x']+box['width'],title.bounding_box()['x']+title.bounding_box()['width'],delta=1)
-                    self.assertGreaterEqual(credit.bounding_box()['y'],title.bounding_box()['y']+title.bounding_box()['height']-1)
+                    self.assertGreaterEqual(credit.bounding_box()['y'],box['y']+box['height']-1)
                     self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
                     # Showing the volume slider must not move the song out from under the pointer.
                     if row.get_attribute('aria-pressed')=='true':
@@ -4332,7 +4379,7 @@ class BrowserDiary(unittest.TestCase):
                 # The only Play action is inside Apple's inline player.
                 expect(guest.locator('.journal-sound')).to_be_hidden()
                 expect(post.locator('.feed-music')).to_have_count(0)
-                frame=post.locator('.diary-feed-top .journal-apple-player iframe')
+                frame=post.locator('.diary-feed-body .journal-apple-player iframe')
                 expect(frame).to_be_visible()
                 expect(frame).to_have_attribute('title',title)
                 expect(frame).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
