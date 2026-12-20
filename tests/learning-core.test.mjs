@@ -1438,3 +1438,23 @@ test('Seoul day and board month change together at Korean midnight', () => {
   }
   assert.equal(boardMonthKey('bad-date'),'');
 });
+
+test('journal feedback marks only edited words, letters and punctuation at UTF-16 offsets',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-tools.js',import.meta.url),'utf8');
+ const diff=vm.runInNewContext(code+'\n;journalDiff');
+ for(const [before,after,red,green] of [
+  ['hello i am fine thank you','Hello, I am fine, thank you.',['h','i'],['H',',','I',',','.']],
+  ['🌿 I has a book.','🌿 I have a book.',['has'],['have']],
+  ['It was a goood day!','It was a good day!',['o'],[]],
+  ['We saw two cats','We saw two cats.',[],['.']],
+  ['We saw two cat.','We saw two cats.',[],['s']],
+  ['I read a book.','I read a good book.',[],['good']],
+  ['I really really like it.','I really like it.',['really'],[]],
+  ['I dont know.','I don’t know.',[],['’']],
+  ['I went home.\nIt was quiet.','I went home.\nIt was quiet.',[],[]]
+ ]){
+  const {removed,added}=diff(before,after);
+  assert.deepEqual(Array.from(removed,r=>before.slice(r.start,r.end)),red,before);
+  assert.deepEqual(Array.from(added,r=>after.slice(r.start,r.end)),green,after);
+ }
+});

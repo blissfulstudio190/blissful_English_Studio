@@ -638,6 +638,28 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_journal_correction_marks_keep_the_passage_typeface(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page=browser.new_page(viewport={'width':390,'height':844})
+            page.set_content(styles+"""<main class="wrap"><section id="studentJournalPage">
+                <div class="journal-comparison">
+                    <section><h3>Before Edit</h3><span class="journal-diff studio-readable-source"><del>h</del>ello</span></section>
+                    <section><h3>After Edit</h3><span class="journal-diff studio-readable-source"><ins>H</ins>ello</span></section>
+                </div>
+                <section class="journal-learning-points"><h3>Learning Points</h3>
+                    <div class="journal-issue-change"><span><del>h</del>ello</span><span>→</span><span><ins>H</ins>ello</span></div>
+                </section></section></main>""")
+            for heading in page.locator('#studentJournalPage h3').all():
+                expect(heading).to_have_css('font-weight','400')
+                expect(heading).to_have_css('font-family',re.compile('Georgia'))
+            for mark in page.locator('#studentJournalPage :is(ins,del)').all():
+                family=mark.evaluate('el=>getComputedStyle(el.parentElement).fontFamily')
+                self.assertIn('Georgia',family)
+                expect(mark).to_have_css('font-family',family)
+
     def test_landscape_mobile_shared_reading_surfaces(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -4236,6 +4258,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_be_visible()
                 expect(editor).to_have_text('I has a book.')
                 expect(page.locator('.journal-issue-change')).to_have_text('has→have')
+                expect(page.locator('.journal-issue-change del')).to_have_css('text-decoration-line','none')
+                expect(page.locator('.journal-issue-change del')).to_have_css('background-color','rgb(255, 229, 229)')
                 expect(page.locator('.journal-learning-points')).to_be_visible()
                 expect(correct).to_be_hidden()
                 page.get_by_role('button',name='다듬은 글',exact=True).click()
@@ -4551,6 +4575,9 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='Practice',exact=True).click()
                 page.get_by_role('button',name='달라진 부분',exact=True).click()
                 expect(page.locator('.journal-diff del').first).to_have_text('has')
+                expect(page.locator('.journal-diff del').first).to_have_css('text-decoration-line','none')
+                expect(page.locator('.journal-diff del').first).to_have_css('background-color','rgb(255, 229, 229)')
+                expect(page.locator('.journal-compare-changes')).not_to_contain_text('취소선')
                 expect(page.locator('.journal-diff ins').first).to_have_text('have')
                 self.assertEqual(page.evaluate("practiceCalls.at(-1)[1]"),'I have another book.')
                 expect(page.get_by_role('heading',name='Learning Points')).to_be_visible()
@@ -4561,6 +4588,51 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_text('I has another book. ')
                 page.get_by_role('button',name='집중 모드 끝내기',exact=True).click()
                 self.assertEqual(page.evaluate("items.find(i=>i.custom_title==='A happy moment').feedback"),'Use have.')
+                # A provider may quote a full sentence for just a few changed letters.
+                before='hello i am fine thank you'
+                after='Hello, I am fine, thank you.'
+                page.evaluate("""([original,corrected])=>{
+                    items=[{day:'2026-12-15',original,corrected,visibility:'private',
+                        feedback:'[필수 교정] '+original+' → '+corrected}];
+                    studentJournal.close();view('studentJournalPage')
+                }""",[before,after])
+                issue=page.locator('.journal-issue-change')
+                expect(issue).to_have_text(before+'→'+after)
+                expect(issue.locator('del')).to_have_text(['h','i'])
+                expect(issue.locator('ins')).to_have_text(['H',',','I',',','.'])
+                self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('journal-correction'),r=>r.toString())"),['h','i'])
+                page.get_by_role('button',name='원문에서 확인',exact=True).click()
+                self.assertEqual(page.evaluate('getSelection().toString()'),'h')
+                expect(editor).to_have_text(before)
+                expect(editor.locator('del,ins')).to_have_count(0)
+                page.get_by_role('button',name='Practice',exact=True).click()
+                page.get_by_role('button',name='달라진 부분',exact=True).click()
+                expect(page.locator('.journal-compare-original .journal-diff')).to_have_text(before)
+                expect(page.locator('.journal-compare-changes .journal-diff')).to_have_text(after)
+                expect(page.locator('.journal-diff del')).to_have_text(['h','i'])
+                expect(page.locator('.journal-diff ins')).to_have_text(['H',',','I',',','.'])
+                self.assertEqual(page.evaluate('practiceCalls.at(-1).at(-1).liveSource.map(el=>el.textContent)'),[after])
+                # The shared Shadowing control accepts selections across edits in After Edit only.
+                shadow=modes.get_by_role('button',name='Shadowing',exact=True)
+                page.locator('.journal-compare-changes .journal-diff').evaluate("""line=>{
+                    const [capital,comma]=line.querySelectorAll('ins');
+                    getSelection().setBaseAndExtent(capital.firstChild,0,comma.firstChild,1);
+                }""")
+                shadow.click()
+                self.assertEqual(page.evaluate('practiceCalls.at(-1).at(-1).selectedText'),'Hello,')
+                shadow.click()
+                page.locator('.journal-compare-original .journal-diff').evaluate('line=>getSelection().selectAllChildren(line)')
+                shadow.click()
+                self.assertEqual(page.evaluate('practiceCalls.at(-1).at(-1).selectedText'),'')
+                self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),after)
+                # Only the second occurrence is wrong, even if feedback quotes one word.
+                page.evaluate("""()=>{
+                    items=[{day:'2026-12-15',original:'She has a book. I has a pen.',
+                        corrected:'She has a book. I have a pen.',feedback:'[필수 교정] has → have',visibility:'private'}];
+                    studentJournal.close();view('studentJournalPage')
+                }""")
+                expect(issue).to_have_text('has→have')
+                self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('journal-correction'),r=>r.startOffset)"),[18])
                 # A disabled backend must never trigger a provider call or consent prompt.
                 page.evaluate("aiAvailable=false;studentJournal.close();view('studentJournalPage')")
                 expect(editor).to_be_visible()
