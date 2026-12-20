@@ -121,7 +121,7 @@ function resetGarden(owner=''){
  gardenOwner=owner;
  gardenSeenMaster=null;
  $('#learningGarden').classList.toggle('hidden',!owner);
- for(const sel of ['gardenArt','gardenStage','gardenProgress','gardenToday','gardenCounts','gardenLevel','gardenBloom','gardenList','gardenSource','gardenToggle']){
+ for(const sel of ['gardenArt','gardenStage','gardenProgress','gardenCounts','gardenLevel','gardenBloom','gardenList','gardenSource','gardenToggle']){
   $('#'+sel).replaceChildren();
  }
  $('#gardenMasterMessage').hidden=$('#gardenToggle').hidden=true;
@@ -141,7 +141,6 @@ function paintGarden(d){
  $('#gardenStage').textContent=g.goal;
  $('#gardenProgress').replaceChildren(gardenLeaves(g));
  $('#gardenLevel').textContent=gardenLevel(g);
- $('#gardenToday').textContent='Today · '+d.today+(d.today===1?' activity':' activities');
  $('#gardenCounts').replaceChildren(...gardenCounts(d));
  const label=$('#gardenBloom');
  if(g.n<43)label.replaceChildren();

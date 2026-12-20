@@ -1321,6 +1321,20 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.post(action='save',original='Updated',rich=['Updated','']).status_code,200)
         self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'bob'}).json['items'],[])
 
+    def test_inline_sticker_sizes_are_bounded_and_exclusive_with_free_placement(self):
+        from studio_diary_rich import clean_diary_rich
+        def clean(value,extra=''):
+            mark=f'<span data-journal-sticker="flower" data-journal-size="{value}" {extra}></span>'
+            return clean_diary_rich(['',mark])[1]
+        for size in (44,72,120):
+            self.assertIn(f'data-journal-size="{size}"',clean(size))
+        for value in ('',43,121,'93px','99.9','3e2','88; color:red'):
+            self.assertNotIn('data-journal-size',clean(value))
+        for placement in ('100,500,80,45','100,500,210,15,1000,2'):
+            result=clean(50,f'data-journal-placement="{placement}"')
+            self.assertIn(placement,result)
+            self.assertNotIn('data-journal-size',result)
+
     def test_journal_inline_media_budget_across_rich_fragments(self):
         from studio_diary_rich import clean_diary_rich
         from PIL import Image

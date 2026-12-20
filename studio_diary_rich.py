@@ -11,6 +11,18 @@ PHOTO_LAYOUTS = frozenset(('left', 'right', 'wide'))
 MAX_RICH_SIZE = 480_000
 MAX_INLINE_PHOTOS = 3
 MAX_STICKERS = 30
+MIN_STICKER_PX, MAX_STICKER_PX = 44, 120
+
+
+def sticker_layout(attrs):
+    """Only inline stickers use a pixel size. Free placement includes its own size."""
+    placement = decoration_placement(attrs.get('data-journal-placement'))
+    size = attrs.get('data-journal-size') or ''
+    if placement or not re.fullmatch(r'[0-9]{2,3}', size):
+        return placement
+    if MIN_STICKER_PX <= int(size) <= MAX_STICKER_PX:
+        return f' data-journal-size="{int(size)}"'
+    return ''
 
 
 def decoration_placement(value, photo=False):
@@ -22,7 +34,7 @@ def decoration_placement(value, photo=False):
     if x > 1000 or y > 1000 or angle >= 360:
         return ''
     if len(numbers) == 4:
-        if photo or not 44 <= size <= 120:
+        if photo or not MIN_STICKER_PX <= size <= MAX_STICKER_PX:
             return ''
     else:
         ratio, layer = numbers[4:]
@@ -53,8 +65,7 @@ class DiaryRichCleaner(RichCleaner):
             sticker = attrs['data-journal-sticker']
             if sticker in JOURNAL_STICKERS and self.budget['stickers'] < MAX_STICKERS:
                 self.budget['stickers'] += 1
-                placement = decoration_placement(attrs.get('data-journal-placement'))
-                self.out.append(f'<span data-journal-sticker="{sticker}"{placement} contenteditable="false">')
+                self.out.append(f'<span data-journal-sticker="{sticker}"{sticker_layout(attrs)} contenteditable="false">')
                 self.stack.append('span')
                 return
             # Invalid or over-budget decoration: retain only ordinary safe text.

@@ -93,14 +93,62 @@ class BrowserDiary(unittest.TestCase):
                 page.emulate_media(reduced_motion='reduce')
                 self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('.diary-rich-editor [data-journal-sticker]'),'::before').animationName"),'none')
                 sticker=editor_box.locator('[data-journal-sticker=bounce]')
+                # Size follows the visible sticker. Shrinking no longer floats it over the writing.
+                shrink=page.get_by_role('button',name='장식 축소',exact=True)
+                grow=page.get_by_role('button',name='장식 확대',exact=True)
+                before=sticker.bounding_box()['width']
+                shrink.click()
+                self.assertLess(sticker.bounding_box()['width'],before)
+                self.assertIsNone(sticker.get_attribute('data-journal-placement'))
+                handle=sticker.locator('.journal-sticker-resize')
+                expect(handle).to_be_visible()
+                def drag_corner(offset):
+                    handle.hover()
+                    corner=handle.bounding_box()
+                    box=sticker.bounding_box()
+                    x=corner['x']+corner['width']/2
+                    y=corner['y']+corner['height']/2
+                    page.mouse.down()
+                    page.mouse.move(x+(offset if x>box['x']+box['width']/2 else -offset),
+                                    y+(offset if y>box['y']+box['height']/2 else -offset),steps=6)
+                    page.mouse.up()
+                drag_corner(120)
+                expect(grow).to_be_disabled()
+                expect(sticker).to_have_attribute('data-journal-size','120')
+                drag_corner(-100)
+                expect(shrink).to_be_disabled()
+                expect(sticker).to_have_attribute('data-journal-size','44')
+                grow.click()
+                expect(sticker).to_have_attribute('data-journal-size','56')
+                # A canceled touch resize restores the previous size without an autosave.
+                cdp=page.context.new_cdp_session(page)
+                updates=page.evaluate('updates')
+                corner=handle.bounding_box()
+                x,y=corner['x']+22,corner['y']+22
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x+18,'y':y+18}]})
+                expect(sticker).not_to_have_attribute('data-journal-size','56')
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+                cdp.detach()
+                expect(sticker).to_have_attribute('data-journal-size','56')
+                self.assertEqual(page.evaluate('updates'),updates)
+                self.assertNotIn('journal-sticker-resize',page.evaluate('pic.rich[0]'))
+                self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
                 box=editor_box.bounding_box()
                 sticker.hover()
                 page.mouse.down()
                 page.mouse.move(box['x']+box['width']*.78,box['y']+box['height']*.65,steps=8)
                 page.mouse.up()
-                page.get_by_role('button',name='장식 확대',exact=True).click()
+                self.assertIsNone(sticker.get_attribute('data-journal-size'))
+                self.assertAlmostEqual(sticker.bounding_box()['width'],56,delta=1)
+                grow.click()
                 page.get_by_role('button',name='오른쪽으로 회전',exact=True).click()
+                rotated=sticker.get_attribute('data-journal-placement').split(',')
+                drag_corner(10)
                 placement=sticker.get_attribute('data-journal-placement')
+                after=placement.split(',')
+                self.assertEqual(rotated[:2]+rotated[3:],after[:2]+after[3:])
+                self.assertGreater(int(after[2]),int(rotated[2]))
                 self.assertRegex(placement,r'^7[0-9]{2},[0-9]+,[0-9]+,15,1000,1$')
                 self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
                 from studio_diary_rich import clean_diary_rich
@@ -110,6 +158,10 @@ class BrowserDiary(unittest.TestCase):
                 self.assertNotIn('data-journal-placement',clean_diary_rich([saved[0].replace(placement,'1001,0,240,15,1000,1'),''])[0])
                 for width,height in ((320,800),(390,800),(667,375),(1366,850)):
                     page.set_viewport_size({'width':width,'height':height})
+                    self.assertTrue(page.locator('.journal-media-pair').evaluate_all('''pairs=>pairs.length===3&&pairs.every(p=>{
+                        const [a,b]=[...p.querySelectorAll('button')].map(el=>el.getBoundingClientRect());
+                        return a.top===b.top&&b.left>=a.right+8&&Math.min(a.width,b.width,a.height,b.height)>=44
+                    })'''),width)
                     self.assertTrue(sticker.evaluate("""s=>{
                         const a=s.getBoundingClientRect(),b=s.closest('.diary-rich-editor').getBoundingClientRect();
                         return a.left>=b.left&&a.right<=b.right&&a.top>=b.top&&a.bottom<=b.bottom
@@ -696,6 +748,8 @@ class BrowserDiary(unittest.TestCase):
                     let learningApi=async()=>sample;
                 """+art+controls+';refreshGarden();')
                 expect(page.locator('#gardenBloom .garden-name')).to_have_text('Dandelion')
+                expect(page.locator('#learningGarden .garden-heading')).to_have_text('Garden')
+                expect(page.locator('#learningGarden')).not_to_contain_text('Today ·')
                 expect(page.locator('#gardenProgress .garden-leaves>svg')).to_have_count(6)
                 expect(page.locator('#gardenCurrentMeaning')).to_be_hidden()
                 button=page.locator('#gardenArt button')
@@ -5014,6 +5068,9 @@ class BrowserDiary(unittest.TestCase):
                 button('폴짝 토끼').click()
                 sticker=editor.locator('[data-journal-sticker=bounce]')
                 expect(sticker).to_have_count(1)
+                button('장식 확대').click()
+                size=sticker.get_attribute('data-journal-size')
+                self.assertGreater(int(size),58)
                 expect(paper).to_have_attribute('data-journal-layout','botanical')
                 expect(page.locator('.diary-save-status')).to_contain_text('본문을 입력하면')
                 self.assertEqual(client.get('/api/student/diary').json['items'],[])
@@ -5061,6 +5118,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(saved['design']['layout'],'letter')
                 self.assertEqual(saved['design']['mood'],'thoughtful')
                 self.assertIn('data-journal-sticker="bounce"',saved['rich'][0])
+                self.assertIn(f'data-journal-size="{size}"',saved['rich'][0])
                 self.assertEqual(saved['visibility'],'private')
                 open_editor()
                 expect(paper).to_have_attribute('data-journal-layout','letter')
@@ -5072,6 +5130,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-save-status')).to_have_text('자동 저장됨')
                 self.assertNotIn('mood',client.get('/api/student/diary').json['items'][0]['design'])
                 expect(sticker).to_have_count(1)
+                expect(sticker).to_have_css('width',size+'px')
                 expect(editor).to_contain_text('I took the long way home.')
                 self.assertTrue(editor.evaluate("e=>e.clientHeight>=e.scrollHeight-1"))
                 # Practice moves the same decorated document. Writing focus must restore it.
@@ -5099,6 +5158,8 @@ class BrowserDiary(unittest.TestCase):
                 button('갤러리').click()
                 expect(page.locator('.journal-original')).to_have_attribute('data-journal-layout','letter')
                 expect(page.locator('.journal-original [data-journal-sticker=bounce]')).to_have_count(1)
+                expect(page.locator('.journal-original [data-journal-sticker=bounce]')).to_have_css('width',size+'px')
+                expect(page.locator('.journal-original .journal-sticker-resize')).to_have_count(0)
                 self.assertEqual(errors,[])
 
     def test_journal_tabs_and_titles_match_in_the_running_app(self):

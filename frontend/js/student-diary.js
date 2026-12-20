@@ -180,8 +180,6 @@
   const decor=node('div','','journal-sticker-panel');
   const picker=journalDecorationPicker(node,b,decor,saveSelection);
   const categories=node('div','','journal-sticker-categories'),stickerGrid=node('div','','journal-sticker-grid');
-  const packs={static:[['bear','포근한 곰'],['rabbit','토끼'],['cat','고양이'],['flower','꽃'],['tea','티타임'],['heart','하트']],
-   motion:[['bounce','폴짝 토끼'],['wave','손 흔드는 곰'],['love','두근두근'],['sparkle','반짝 꽃'],['dance','춤추는 고양이'],['sleep','따뜻한 차']]};
   function insertAtom(element){
    if(disabled||!active()||!selection.restore())return false;
    const range=getSelection()?.getRangeAt(0);if(!range)return false;
@@ -196,10 +194,10 @@
   function showPack(key){
    for(const button of categories.children)button.setAttribute('aria-pressed',String(button.dataset.pack===key));
    stickerGrid.replaceChildren();
-   for(const [id,label] of packs[key]){
+   for(const [id,label] of journalStickerPacks[key]){
     const button=b('',()=>{
      if(root.querySelectorAll('[data-journal-sticker]').length>=30){message.textContent='스티커는 최대 30개까지 붙일 수 있어요.';return}
-     const mark=node('span');mark.dataset.journalSticker=id;mark.contentEditable='false';mark.setAttribute('aria-label',label);
+     const mark=journalSticker(id);
      if(insertAtom(mark)){picker.close();message.textContent='';selectMedia(mark)}
     },'secondary journal-sticker-choice');
     button.setAttribute('aria-label',label);button.onmousedown=e=>e.preventDefault();
@@ -212,61 +210,93 @@
   decor.append(categories,stickerGrid);showPack('static');
   const mediaActions=node('div','','journal-inline-media-actions');mediaActions.hidden=true;
   const positions=node('div','','journal-inline-positions');
-  const adjust=node('div','','journal-inline-positions');adjust.hidden=true;
-  const geometry=mark=>journalDecorationGeometry(mark,mark.closest('.diary-rich-editor'));
-  function applyGeometry(mark,g){
-   const ed=mark.closest('.diary-rich-editor');
+  const sizing=node('div','','journal-media-pair'),rotation=node('div','','journal-media-pair'),layers=node('div','','journal-media-pair');
+  sizing.append(node('span','크기'));
+  const handle=node('span','','journal-sticker-resize');
+  handle.setAttribute('aria-hidden','true');handle.title='드래그해서 스티커 크기 조절';
+  function canEditMedia(){return !disabled&&active()&&!root.classList.contains('journal-reading-mode')}
+  function editMedia(fn){
+   return ()=>{
+    if(!selectedMedia||!canEditMedia())return;
+    const mark=selectedMedia,ed=mark.closest('.diary-rich-editor');
+    if(!ed)return;
+    fn(mark,ed);
+    selectMedia(mark.isConnected?mark:null);sync();
+   };
+  }
+  function adjustment(group,icon,label,fn){
+   const button=b(icon,editMedia(fn));
+   button.title=label;button.setAttribute('aria-label',label);group.append(button);
+   return button;
+  }
+  function placeAtCenter(mark,ed,g){
    placeJournalDecoration(mark,ed,...journalDecorationCenter(mark,ed),g);
-   selectMedia(mark);sync();
   }
-  for(const [icon,label,step,turn] of [['−','장식 축소',-60,0],['+','장식 확대',60,0],['↶','왼쪽으로 회전',0,-15],['↷','오른쪽으로 회전',0,15]]){
-   const button=b(icon,()=>{
-    const mark=selectedMedia;
-    if(disabled||!active()||!mark)return;
-    const g=geometry(mark);
-    applyGeometry(mark,{...g,size:Math.max(50,Math.min(900,g.size+step)),angle:g.angle+turn});
+  function resize(step){
+   return (mark,ed)=>{
+    if(mark.dataset.journalSticker)return resizeJournalSticker(mark,ed,mark.offsetWidth+step*12);
+    const g=journalDecorationGeometry(mark,ed);
+    placeAtCenter(mark,ed,{...g,size:Math.max(50,Math.min(900,g.size+step*60))});
+   };
+  }
+  const smaller=adjustment(sizing,'−','장식 축소',resize(-1)),larger=adjustment(sizing,'+','장식 확대',resize(1));
+  for(const [icon,label,turn] of [['↶','왼쪽으로 회전',-15],['↷','오른쪽으로 회전',15]]){
+   adjustment(rotation,icon,label,(mark,ed)=>{
+    const g=journalDecorationGeometry(mark,ed);
+    placeAtCenter(mark,ed,{...g,angle:g.angle+turn});
    });
-   button.title=label;button.setAttribute('aria-label',label);adjust.append(button);
   }
-  for(const [label,layer] of [['맨 앞으로',30],['맨 뒤로',1]]){
-   const button=b(layer===30?'⇧':'⇩',()=>{
-    const mark=selectedMedia;if(disabled||!active()||!mark)return;
-    reorderJournalDecoration(mark,mark.closest('.diary-rich-editor'),layer===30);
-    selectMedia(mark);sync();
-   });button.title=label;button.setAttribute('aria-label',label);adjust.append(button);
+  adjustment(layers,'⇧','맨 앞으로',(mark,ed)=>reorderJournalDecoration(mark,ed,true));
+  adjustment(layers,'⇩','맨 뒤로',(mark,ed)=>reorderJournalDecoration(mark,ed,false));
+  function useInlineLayout(mark,ed){
+   const pixels=mark.offsetWidth;
+   clearJournalPlacement(mark);
+   if(mark.dataset.journalSticker)resizeJournalSticker(mark,ed,pixels);
   }
-  const inline=b('본문 배치',()=>{
-   if(disabled||!selectedMedia)return;
-   clearJournalPlacement(selectedMedia);selectMedia(selectedMedia);sync();
-  });
-  const float=b('자유 배치',()=>{
-   if(disabled||!selectedMedia)return;
-   applyGeometry(selectedMedia,geometry(selectedMedia));
-  });
+  const inline=b('본문 배치',editMedia(useInlineLayout));
+  const float=b('자유 배치',editMedia((mark,ed)=>placeAtCenter(mark,ed,journalDecorationGeometry(mark,ed))));
+  function refreshStickerControls(){
+   if(!selectedMedia?.dataset.journalSticker||!selectedMedia.offsetWidth)return;
+   smaller.disabled=selectedMedia.offsetWidth<=journalStickerMin;
+   larger.disabled=selectedMedia.offsetWidth>=journalStickerMax;
+   positionStickerHandle(selectedMedia,selectedMedia.closest('.diary-rich-editor'),handle);
+  }
+  const stickerObserver=new ResizeObserver(refreshStickerControls);
   function selectMedia(item){
-   selectedMedia?.removeAttribute('data-journal-selected');
+   if(item&&!canEditMedia())return;
+   if(item!==selectedMedia){
+    selectedMedia?.removeAttribute('data-journal-selected');
+    stickerObserver.disconnect();handle.remove();
+   }
    selectedMedia=item;mediaActions.hidden=!item;
-   adjust.hidden=!item;
    inline.hidden=!item?.dataset.journalPlacement;
    float.hidden=!item||!!item.dataset.journalPlacement;
-   if(item){
-    const g=geometry(item);
-    adjust.children[0].disabled=g.size<=50;adjust.children[1].disabled=g.size>=900;
-    item.setAttribute('data-journal-selected','true');
-    for(const button of positions.children)button.setAttribute('aria-pressed',String(!item.dataset.journalPlacement&&button.dataset.layout===item.dataset.journalPhoto))
-   }
    positions.hidden=!item?.hasAttribute('data-journal-photo');
+   if(!item)return;
+   item.setAttribute('data-journal-selected','true');
+   if(item.dataset.journalSticker){
+    if(handle.parentNode!==item){
+     item.append(handle);
+     stickerObserver.observe(item);
+     stickerObserver.observe(item.closest('.diary-rich-editor'));
+    }
+    refreshStickerControls();
+   }else{
+    const g=journalDecorationGeometry(item,item.closest('.diary-rich-editor'));
+    smaller.disabled=g.size<=50;larger.disabled=g.size>=900;
+    for(const button of positions.children)button.setAttribute('aria-pressed',String(!item.dataset.journalPlacement&&button.dataset.layout===item.dataset.journalPhoto));
+   }
   }
   for(const [layout,label] of [['left','왼쪽'],['wide','전체 너비'],['right','오른쪽']]){
-   const button=b(label,()=>{if(disabled||!selectedMedia?.dataset.journalPhoto)return;clearJournalPlacement(selectedMedia);selectedMedia.dataset.journalPhoto=layout;selectMedia(selectedMedia);sync()});
+   const button=b(label,editMedia(mark=>{clearJournalPlacement(mark);mark.dataset.journalPhoto=layout}));
    button.dataset.layout=layout;positions.append(button);
   }
-  const removeInline=b('×',()=>{if(disabled||!selectedMedia)return;const item=selectedMedia;selectMedia(null);item.remove();sync()});
+  const removeInline=b('×',editMedia(mark=>mark.remove()));
   removeInline.title='선택 항목 삭제';removeInline.setAttribute('aria-label','선택 항목 삭제');
-  mediaActions.append(positions,float,inline,adjust,removeInline);
+  mediaActions.append(positions,sizing,float,inline,rotation,layers,removeInline);
   for(const ed of [front,tail]){
    for(const item of ed.querySelectorAll(journalDecorSelector)){item.tabIndex=0;item.contentEditable='false';item.draggable=false}
-   bindJournalDecorationDrag(ed,{enabled:()=>!disabled&&active()&&!root.classList.contains('journal-reading-mode'),select:selectMedia,change:sync});
+   bindJournalDecorationDrag(ed,{enabled:canEditMedia,select:selectMedia,change:sync});
    ed.addEventListener('click',e=>selectMedia(e.target.closest(journalDecorSelector)));
    ed.addEventListener('focusin',e=>{const item=e.target.closest(journalDecorSelector);if(item)selectMedia(item)});
    ed.addEventListener('input',()=>{if(selectedMedia)selectMedia(null)});
@@ -1620,8 +1650,16 @@
  }
  .journal-border-sample[data-journal-layout=plain]{box-sizing:border-box;border:1px solid #dad8de;background:linear-gradient(135deg,transparent 47%,#aba5b4 48% 52%,transparent 53%)}
  #studentJournalPage .journal-picker .journal-decor-tabs button{justify-content:center}
- .journal-inline-media-actions,.journal-inline-positions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
- #studentJournalPage .journal-inline-media-actions button{min-height:44px;min-width:44px;width:auto;margin:0;font-size:14px}
+ #studentJournalPage .journal-inline-media-actions,.journal-media-pair{display:flex;align-items:center;gap:var(--studio-control-gap,8px)}
+ #studentJournalPage .journal-inline-media-actions{flex-wrap:wrap}
+ .journal-media-pair{white-space:nowrap}
+ #studentJournalPage .journal-inline-media-actions :is(.journal-media-pair>span,button){
+  font-size:var(--studio-ui-control-font,16px);font-weight:400!important;font-synthesis:none
+ }
+ #studentJournalPage .journal-inline-media-actions :is(.journal-media-pair>span,button:not([aria-label])){
+  font-family:var(--studio-display-font,"Gowun Dodum",sans-serif)!important
+ }
+ #studentJournalPage .journal-inline-media-actions button{min-height:var(--studio-ui-control,44px);min-width:var(--studio-ui-control,44px);width:auto;margin:0}
  .journal-inline-positions button[aria-pressed="true"]{background:#e9e2f4;color:#403451;border-color:#9c87b8}
  .journal-sticker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
  #studentJournalPage .journal-picker .journal-sticker-panel button{justify-content:center;text-align:center;font-weight:400!important}
@@ -1649,7 +1687,16 @@
  .diary-rich-editor :is([data-journal-photo],[data-journal-sticker]):active{cursor:grabbing}
  .diary-rich-editor :is([data-journal-photo],[data-journal-sticker]):focus-visible{outline:2px solid #78629c}
  .journal-rich-fragment [data-journal-placement]{pointer-events:none}
- #studentJournalPage .journal-inline-media-actions{gap:4px}
+ .diary-rich-editor [data-journal-sticker][data-journal-selected]:not([data-journal-placement]){z-index:1}
+ .diary-rich-editor .journal-sticker-resize{
+  position:absolute;width:var(--studio-ui-control,44px);height:var(--studio-ui-control,44px);display:grid;place-items:center;clip-path:circle(50%);
+  cursor:nwse-resize;touch-action:none;user-select:none
+ }
+ .journal-sticker-resize:is([data-turn="90"],[data-turn="270"]){cursor:nesw-resize}
+ .journal-sticker-resize::after{
+  content:"";display:block;width:24px;height:24px;border:2px solid white;border-radius:50%;
+  background:var(--studio-ui-accent,#655087) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6h6M6 6v6M18 18h-6M18 18v-6M6 6l12 12' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat
+ }
  #studentJournalPage .journal-inline-media-actions .journal-inline-positions:not([hidden]){display:contents}
  #studentJournalPage .journal-inline-media-actions :is(button[aria-label]:not([data-layout])){width:44px;padding:0;font-size:20px}
  #studentJournalPage .journal-reading-mode .diary-rich-editor:has([data-journal-placement]){min-height:clamp(150px,26dvh,240px);overflow:visible}
