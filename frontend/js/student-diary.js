@@ -1389,7 +1389,7 @@
  .journal-rich-fragment{display:flow-root;white-space:pre-wrap;overflow-wrap:anywhere}
  .journal-picker>.studio-dropdown-panel{width:min(20rem,calc(100vw - 28px));padding:var(--studio-menu-inset,1px);margin:0;text-align:left}
  .journal-decor-tabs,.journal-border-list,.journal-sticker-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
- .journal-decor-tabs{border-bottom:1px solid #ded9e6}
+ .journal-decor-tabs{border-bottom:1px solid var(--studio-nav-line)}
  #studentJournalPage .journal-picker [hidden]{display:none!important}
  #studentJournalPage .journal-mood>summary.journal-media-action{cursor:pointer;border:1px solid #d2ceda;border-radius:7px;background:#fff;padding-inline:7px;gap:6px}
  #studentJournalPage .journal-mood>summary.journal-has-mood{
@@ -1415,11 +1415,14 @@
  #studentJournalPage .journal-picker button{
   display:flex;align-items:center;justify-content:flex-start;gap:var(--studio-menu-icon-gap,4px);min-height:44px;height:auto;width:100%;min-width:0;
   margin:0;padding:2px var(--studio-menu-item-x,5px);font-size:15px;font-weight:400;line-height:1.3;text-align:start;white-space:normal;overflow-wrap:anywhere;
-  color:#2c2936;background:transparent;border:0;border-radius:5px;box-shadow:none
+  border-radius:5px;box-shadow:none
+ }
+ #studentJournalPage .journal-picker button:where(:not(.journal-decor-tabs>button)){
+  color:#2c2936;background:transparent;border:0
  }
  #studentJournalPage .journal-picker button:focus-visible{outline-offset:-2px}
- #studentJournalPage .journal-picker button:is(:hover,:focus-visible){background:#f5f3f8}
- #studentJournalPage .journal-picker button[aria-pressed=true]{background:#eee9f6;color:#493766;box-shadow:inset 3px 0 #795e97}
+ #studentJournalPage .journal-picker button:where(:not(.journal-decor-tabs>button)):is(:hover,:focus-visible){background:#f5f3f8}
+ #studentJournalPage .journal-picker button[aria-pressed=true]:where(:not(.journal-decor-tabs>button)){background:#eee9f6;color:#493766;box-shadow:inset 3px 0 #795e97}
  #studentJournalPage .journal-mood-options button[aria-pressed=true]{
   background:#f1ecf8;color:#5e477c;box-shadow:none;outline:1px solid #c9bbdb;outline-offset:-1px
  }

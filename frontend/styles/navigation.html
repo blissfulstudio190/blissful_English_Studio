@@ -1,0 +1,44 @@
+<style id="studio-navigation">
+@media screen {
+ /* Page destinations share colors and typography. Each workspace owns layout and visibility.
+    Target direct buttons only, so embedded editors, playback and transaction controls keep their states. */
+ :is(#profileMainMenu,#profileMoreMenu,#myLessonTabs,.booking-tab-menu,.about-tabbar,
+     .student-management-tabs,.admin-community-tabs,.teacher-workspace-nav-items,.teacher-note-picker-tabs,
+     .notebook-navigation,.notebook-review-filter,.mistake-review-tabs,.blessing-subnav,.journal-modes,
+     .journal-switch:has(>button[data-version]),.journal-decor-tabs,.music-filters,
+     .teacher-message-filters,.profile-submenu,#lessonWorkspaceTabs,.withdraw-tabs,.acct-tabs){
+  --studio-ui-focus:var(--studio-nav-accent);
+  &>button,&>.studio-adaptive-menu>button{
+   font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important;
+   box-shadow:none;border:1px solid var(--studio-nav-line);min-height:var(--studio-ui-control);
+   &>span:not([data-action-icon]){font-family:inherit!important;font-weight:inherit!important}
+   &:enabled{
+    color:var(--studio-nav-ink);background:var(--studio-nav-rest,var(--studio-nav-surface));
+    &:is(:hover,:focus-visible){
+     color:var(--studio-nav-strong);background:var(--studio-nav-hover);border-color:var(--studio-nav-edge)
+    }
+    &:is([aria-pressed=true],[aria-selected=true],[aria-current=page],[aria-expanded=true],
+         [data-current-section],.active,.selected,:where(#profileMainMenu:has(#profileMoreMenu [aria-pressed=true]) #profileMenuToggle)){
+     color:var(--studio-nav-strong);background:var(--studio-nav-selected);border-color:var(--studio-nav-edge);
+     outline:2px solid var(--studio-nav-edge)
+    }
+   }
+   /* Draw the selected edge inwards without resizing mobile grid tracks. */
+   &:not(:focus-visible){outline-offset:-2px}
+  }
+  &>.studio-adaptive-menu>button{border:0;outline-offset:-2px}
+ }
+ /* Underlined subtabs reserve the same space whether or not they are selected. */
+ :is(.profile-submenu,#lessonWorkspaceTabs,.withdraw-tabs,.acct-tabs,.music-filters,.journal-decor-tabs){
+  --studio-nav-rest:transparent;
+  &>button:not(.studio-adaptive-trigger){
+   border:0;border-bottom:2px solid transparent;
+   &:enabled:is([aria-pressed=true],[aria-selected=true],.active){
+    background:transparent;color:var(--studio-nav-strong);border-bottom-color:var(--studio-nav-accent);
+    &:not(:focus-visible){outline:none}
+   }
+  }
+ }
+ .blessing-subnav,.teacher-message-filters{--studio-nav-rest:transparent}
+}
+</style>

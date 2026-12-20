@@ -55,9 +55,9 @@ dialog{width:min(640px,calc(100% - 28px));max-height:85vh;overflow:auto;border:1
 /* Compact full-width original artwork, with a tighter crop on mobile. */
 .welcome-layout>.welcome-banner{display:block;min-height:0;max-height:none;gap:0;background:#fff;grid-column:1/-1;width:100%;border-radius:13px;overflow:hidden;margin:0;border:1px solid var(--line)}.welcome-layout>.welcome-banner img{display:block;width:100%;height:auto;max-height:none;aspect-ratio:2048/335;object-fit:contain;object-position:center;flex:none;background:#fbf0e9}@media(max-width:700px){.welcome-layout>.welcome-banner img{max-height:none;aspect-ratio:2048/335;object-fit:contain;object-position:center}}
 .student-tools details{padding:0 0 12px;border-bottom:1px solid var(--line)}.student-tools summary{font-size:18px;font-weight:400;color:var(--purple);cursor:pointer}.student-tools form{margin:14px 0 10px;display:grid;gap:10px}.student-tools #refCode{font-weight:400;overflow-wrap:anywhere}.student-tools .extra-item{margin-bottom:0}
-/* Consistent navigation hover and keyboard focus */
+/* Match motion preferences as navigation states change. */
 .header-nav button.link{border-radius:9px;transition:background-color .16s ease,color .16s ease,border-color .16s ease}
-.header-nav button.link:not(:disabled):hover,.header-nav button.link:focus-visible,.header-nav button.link:not(:disabled):active{background-color:var(--purple);color:#fff;border-color:var(--purple)}
+
 @media(prefers-reduced-motion:reduce){.header-nav button.link{transition:none}}
 
 /* Combined lesson-pass workspace */
@@ -93,8 +93,8 @@ header>.brand{grid-row:1;justify-self:start;margin:0;padding:5px 10px;min-height
 header>.brand:hover,header>.brand:focus-visible{background:var(--purple);color:white}
 header>.brand .logo{width:26px;height:26px;font-size:18px}
 header>.header-nav{grid-row:3;justify-self:end;width:auto;max-width:100%;justify-content:flex-end;gap:5px;margin:0;min-height:0}
-header>.header-nav button.link{background:rgba(255,255,255,.84);border:1px solid #ffffffa0;border-radius:8px;box-shadow:0 2px 8px #352b4810;backdrop-filter:blur(5px);padding:6px 10px;color:var(--purple);font-size:13px}
-header>.header-nav button.link:not(:disabled):hover,header>.header-nav button.link:focus-visible,header>.header-nav button.link:not(:disabled):active{background:var(--purple);color:white;border-color:var(--purple)}
+header>.header-nav button.link{border-radius:8px;padding:6px 10px;font-size:13px}
+
 @media(max-width:700px){header{min-height:146px;grid-template-rows:auto minmax(50px,1fr) auto;padding:6px 8px}header>.global-banner img{object-fit:contain}header>.brand{font-size:14px;padding:4px 7px;min-height:29px}header>.brand .logo{width:21px;height:21px;font-size:15px}header>.header-nav{gap:4px}header>.header-nav button.link{font-size:11px;padding:4px 6px}}
 @media(prefers-reduced-motion:reduce){header>.brand{transition:none}}
 /* Enlarge the reservation calendar while preserving the summary and compact controls. */
@@ -111,8 +111,8 @@ header>.header-nav button.link:not(:disabled):hover,header>.header-nav button.li
 .admin-students-grid{display:grid;grid-template-columns:minmax(220px, .34fr) minmax(0,1fr);gap:14px;align-items:start}.admin-student-list{display:grid;gap:6px;max-height:65vh;overflow:auto}.admin-student-list button{text-align:left;white-space:normal;overflow-wrap:anywhere}.admin-student-list button.selected{background:var(--accent);border-color:var(--purple)}.admin-details-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.admin-details-grid .card{padding:14px;margin:0;min-width:0;overflow-wrap:anywhere}.admin-student-info{white-space:pre-line;overflow-wrap:anywhere}.admin-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.admin-cal-day{min-height:80px;border:1px solid var(--line);border-radius:8px;padding:5px;background:#fff;min-width:0}.admin-cal-day.current{border-color:var(--purple)}.admin-cal-event{display:block;width:100%;border:0;border-radius:5px;background:var(--accent);color:var(--ink);padding:4px;margin-top:4px;text-align:left;font-size:11px;overflow-wrap:anywhere}.admin-cal-event:hover{background:var(--purple);color:white}.admin-cal-event.blocked{background:#eee;color:#666}.admin-day-head{display:flex;justify-content:space-between;font-size:12px;font-weight:400}.admin-day-head button{border:0;background:transparent;color:var(--purple);padding:0 4px}.admin-cal-grid-wrap{overflow:auto}.admin-cal-grid-wrap .admin-calendar-grid{min-width:580px}#adminStudentSearch{margin-bottom:10px}.admin-empty{padding:16px;color:var(--muted)}#adminStudentDetails h3{margin-bottom:8px}.admin-cal-event:focus-visible{outline:2px solid var(--purple)}@media(max-width:720px){.admin-students-grid,.admin-details-grid{grid-template-columns:1fr}.admin-student-list{max-height:240px}}
 
 /* Translucent global navigation */
-header>.brand,header>.header-nav button.link{background-color:rgba(255,255,255,.62);border-color:rgba(255,255,255,.68);backdrop-filter:blur(1px)}
-header>.brand:hover,header>.brand:focus-visible,header>.header-nav button.link:not(:disabled):hover,header>.header-nav button.link:focus-visible,header>.header-nav button.link:not(:disabled):active{background:rgba(121,92,167,.78);color:#fff;border-color:rgba(121,92,167,.65)}
+header>.brand{background-color:rgba(255,255,255,.62);border-color:rgba(255,255,255,.68);backdrop-filter:blur(1px)}
+header>.brand:hover,header>.brand:focus-visible{background:rgba(121,92,167,.78);color:#fff;border-color:rgba(121,92,167,.65)}
 
 /* Compact student management and spacious lesson-note editor */
 #extras #extraContent,#extraTeacherForms>details.legacy-note-editor{display:none!important}

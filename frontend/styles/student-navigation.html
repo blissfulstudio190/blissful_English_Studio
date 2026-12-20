@@ -1,12 +1,11 @@
 <style id="student-navigation">
 @media screen {
- /* Both pages use the same heading inset and 8px to the next section.
-    Within the menu, the secondary row sits 6px below the primary row. */
- :is(#profile,#myLessons){
+ :is(#profile .profile-top-menu,#myLessonTabs,#lessonWorkspaceTabs){
   --student-tab-gap:4px;
   --student-tab-padding:2px 5px;
   --studio-menu-button-gap:5px
  }
+ /* Keep 8px from the heading to the menu and 6px before its secondary row. */
  #profile .profile-grid>.hero h1,#myLessons>.hero .learning-page-title{
   line-height:1.15!important;margin:4px 0!important
  }
@@ -23,12 +22,14 @@
  #myLessons #lessonWorkspaceTabs{margin:0 0 var(--studio-control-gap)}
  #myLessons #myLessonTabs>button:is(.hidden,[hidden]){display:none!important}
 
+ #profile #profilePhotoEditor :is(h3,button,button>span){
+  font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important
+ }
  #profile #profileMainMenu button,#profile .profile-submenu>button,
  #myLessons :is(#myLessonTabs,#lessonWorkspaceTabs)>button {
   display:inline-flex;align-items:center;justify-content:center;gap:var(--studio-menu-button-gap);
   min-height:var(--studio-ui-control);min-width:0;height:auto;width:auto;padding:var(--student-tab-padding);margin:0;
-  border:1px solid #dcd7e5;border-radius:var(--studio-control-radius);box-shadow:none;background:#f1eef6;
-  color:#4e4264;font-size:max(15px,.9375rem);font-weight:400!important;line-height:1.35;
+  border-radius:var(--studio-control-radius);font-size:max(15px,.9375rem);line-height:1.35;
   word-break:keep-all;overflow-wrap:anywhere;white-space:normal;transform:none
  }
  #profile #profileMainMenu button span,#myLessons #myLessonTabs>button span{min-width:0}
@@ -36,24 +37,12 @@
  #myLessons :is(#myLessonTabs,#lessonWorkspaceTabs)>button svg,
  #myLessons #lessonWorkspaceTabs>button[data-action-icon]::before{width:19px;height:19px;flex:none;margin:0}
  #profile #profileMainMenu [data-profile-pane=history] svg{width:22px;height:22px}
- #profile #profileMainMenu button:hover,#profile .profile-submenu>button:hover,
- #myLessons :is(#myLessonTabs,#lessonWorkspaceTabs)>button:hover{background:#eae4f1}
- #myLessons #myLessonTabs>button[aria-selected=true],
- #profile #profileMainMenu :is(button[aria-pressed=true],button[aria-expanded=true]),
- #profile #profileMainMenu:has(#profileMoreMenu [aria-pressed=true]) #profileMenuToggle {
-  background:#e4ddef;color:#473360;border-color:#796195;font-weight:600!important
- }
-
  #profile .profile-submenu,#myLessons #lessonWorkspaceTabs:not(.hidden){
-  grid-column:1/-1;display:flex;gap:var(--student-tab-gap);flex-wrap:wrap;border-bottom:1px solid #cdc6d5
+  grid-column:1/-1;display:flex;gap:var(--student-tab-gap);flex-wrap:wrap;border-bottom:1px solid var(--studio-nav-line)
  }
  #profile .profile-submenu[hidden]{display:none}
- #profile .profile-submenu>button,#myLessons #lessonWorkspaceTabs>button{background:transparent;border:0;padding-inline:8px;border-radius:6px 6px 0 0}
- #profile .profile-submenu>button[aria-pressed=true],
- #myLessons #lessonWorkspaceTabs>button[aria-selected=true]{color:#4e386d;font-weight:600!important;box-shadow:inset 0 -2px #674f83}
-
- #myLessons :is(#myLessonTabs,#lessonWorkspaceTabs)>button:focus-visible{
-  outline:2px solid var(--studio-ui-accent);outline-offset:2px
+ #profile .profile-submenu>button,#myLessons #lessonWorkspaceTabs>button{
+  padding-inline:8px;border-radius:6px 6px 0 0
  }
 }
 @media screen and (min-width:650px) {
