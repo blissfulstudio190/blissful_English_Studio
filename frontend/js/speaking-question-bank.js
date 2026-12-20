@@ -80,6 +80,41 @@ const topics = {
   ['a travel agency','a weekend trip','a tour','agency','destination, departure, transport or price'],
   ['a community center','a cooking workshop','a workshop','center','ingredients, experience level, schedule or fee']
  ];
+ const problems=[
+  'The school placed you in a beginner class even though you registered for an advanced course.',
+  'Your confirmation lists one bed, but you asked for two.',
+  'The activity has moved outdoors, and a member of your group needs a wheelchair-accessible venue.',
+  'The shop quoted twice the amount you were originally told.',
+  'The tour now leaves before the first train arrives.',
+  'One of the ingredients is unsafe for a guest with a food allergy.',
+  'The name on the cake is spelled incorrectly.',
+  'Your guide speaks a language that some members of your group do not understand.',
+  'Your tickets show seats in different rows even though you booked them together.',
+  'The clinic has no record of your appointment, but you have a confirmation email.',
+  'The stylist you requested is away this week.',
+  'The brakes on the bicycle do not work properly.',
+  'High winds have forced the crew to cancel the cruise.',
+  'The exhibition you wanted to see has closed early.',
+  'The studio sent you someone else’s photographs.',
+  'The meeting room has no projector, and you need to give a presentation.',
+  'Four more guests want to join your dinner, but the restaurant is almost full.',
+  'The flowers arrived a day early, before the recipient returned home.',
+  'The movers cannot fit your sofa into the elevator.',
+  'The invoice includes a service you did not request.',
+  'Heavy rain has flooded your tent site.',
+  'Your instructor expects you to bring a violin, but you thought one was included.',
+  'The bowling alley has reserved only one lane for your large group.',
+  'Your trainer has designed a routine that is too difficult for you.',
+  'The pool is closing for repairs halfway through your course.',
+  'The van you reserved is too small for your furniture.',
+  'The salon requires a vaccination record that you left at home.',
+  'The dance school now requires a partner, and you signed up alone.',
+  'The shuttle to the vineyard is fully booked.',
+  'The rental desk has no boots in your size.',
+  'The show has been shortened, and the segment you came to see was removed.',
+  'The studio misplaced the bowl you made before it could be fired.'
+ ];
+ scenarios.forEach((row,i)=>row.push(problems[i]));
  const pictures={
   office:Object.freeze({
    src:'/static/toss-picture-03.webp',
@@ -169,7 +204,7 @@ const topics = {
  const bookings=[
   ['a bakery','a custom cake pickup'],['a museum','a guided visit'],['a theater','a matinee performance'],['a clinic','a checkup'],['a salon','a haircut'],['a bike shop','a bicycle rental'],['a marina','a sunset cruise'],['a gallery','a private viewing'],['a studio','a portrait session'],['a library','a meeting room'],['a restaurant','a group dinner'],['a florist','a flower delivery'],['a moving company','a furniture pickup'],['a garage','an oil change'],['a campsite','a tent site'],['a music school','a violin lesson'],['a bowling alley','a bowling lane'],['a gym','a personal training session'],['a pool','a diving lesson'],['a rental agency','a moving van'],['a pet salon','a grooming session'],['a dance school','a salsa lesson'],['a vineyard','a vineyard tour'],['a ski resort','a snowboarding lesson'],['a planetarium','a star show'],['a pottery studio','a wheel throwing class']
  ];
- bookings.forEach(([place,item])=>scenarios.push([place,item,item,place.replace(/^an? /,''),'availability, price, preparation and cancellation terms']));
+ bookings.forEach(([place,item],i)=>scenarios.push([place,item,item,place.replace(/^an? /,''),'availability, price, preparation and cancellation terms',problems[i+6]]));
  const related=['Tell me about a time you had to arrange a new time for an appointment.','Tell me about a time you contacted a business to change a reservation or request.',
  ...'a lost receipt|an unexpected fee|a long waiting list|a late delivery|a helpful employee|an incorrect order|a broken machine|a misunderstanding over the phone|a last-minute invitation|a delayed train|bad weather during an outing|a forgotten password|an early closing time|a missing ticket|a refund request|a damaged package|a crowded venue|a language barrier|a special dietary request|a surprise upgrade|a payment problem|a confusing website|a lost bag|a missed call|a double booking|a change of address|an urgent repair|a sold-out event|a wrong turn|an unexpected guest'.split('|').map(x=>'Tell me about an experience involving '+x+'. What did you do and how did it turn out?')];
  const issues='public transport|neighborhood safety|home cooking|remote work|adult education|local tourism|public libraries|music streaming|outdoor sports|family celebrations|volunteer work|recycling|online privacy|housing costs|community gardens|street food|children’s play spaces|car sharing|public art|pet care|daily exercise|workplace training|language learning|small businesses|travel planning|news reporting|gift giving|grocery shopping|customer service|school lunches|live entertainment|local festivals|health education|weekend jobs|city parks|water conservation|digital payments|home deliveries|public beaches|road safety|school uniforms|museum admission|career advice|sports clubs|book publishing|urban farming|weather forecasts|bike rentals|night markets|working hours|childcare|historic buildings|food waste|social media|community events'.split('|');
@@ -318,9 +353,21 @@ Animal care|Feeding routines|Dog training|Grooming basics`.split('\n').map(row=>
    hints:['The session on '+a.toLowerCase()+' starts at '+rows[1][0]+' in '+room+'.','No. The session on '+b.toLowerCase()+' takes place in '+other+'.',a+' at '+rows[1][0]+' and '+c+' at '+rows[3][0]+'.']});
   if(i<44){
    const subject=name.toLowerCase();
-   responseClusters.push(['When did you last learn something about '+subject+', and where were you?',
-    'Who would you ask for advice about '+subject+', and why?',
-    'For a course on '+subject+', would you choose '+a.toLowerCase()+' or '+b.toLowerCase()+'? Explain your choice.']);
+   const first=a.toLowerCase(),second=b.toLowerCase();
+   responseClusters.push([
+    ['How interested are you in '+subject+', and why?',
+     'Where could someone in your neighborhood learn about '+subject+'?',
+     'What do you already know about '+subject+', and where did you learn it?',
+     'How much time could you spend on a '+subject+' course each week?'][i%4],
+    ['Who would you ask for advice about '+subject+', and why?',
+     'What would you like to find out about '+first+'?',
+     'Would you prefer to study '+subject+' alone or with a friend? Why?',
+     'What would make a class on '+second+' worth attending?',
+     'Would you watch a short video about '+first+'? Why or why not?'][i%5],
+    ['For a course on '+subject+', would you choose '+first+' or '+second+'? Explain your choice.',
+     'What could an instructor do to make '+subject+' interesting for beginners? Give an example.',
+     'Would an online course be a good way to learn about '+subject+'? Give reasons for your answer.'][i%3]
+   ]);
   }
  });
  const notices=[
@@ -328,14 +375,22 @@ Animal care|Feeding routines|Dog training|Grooming basics`.split('\n').map(row=>
   ['Thank you for registering for our','Due to building maintenance, we have moved the first session to the second floor. Signs near the elevator will direct you to the new location.'],
   ['We still have a few places available in our','Bring a friend and receive a discount on both tickets. To reserve your seats, call the number listed on our website by Friday afternoon.'],
   ['This is a reminder about our','Each participant will have a chance to work with an experienced instructor. If you need to borrow equipment, please contact the organizers in advance.'],
-  ['We are pleased to announce a new','This program is designed for beginners, so no previous experience is necessary. Participants who complete both sessions will receive a certificate by mail.'],
+  ['We are pleased to announce a new','No previous experience is necessary. Participants who complete the program will receive a certificate by mail.'],
   ['There has been a schedule change for our','Doors will open thirty minutes later than originally planned. Anyone unable to attend at the new time can request a full refund at the information desk.']
  ];
  workshops.forEach(([name,a,b,c],i)=>{
   const [start,end]=notices[i%notices.length];
   readPassages.push(start+' '+name.toLowerCase()+' workshop. We will begin with '+a.toLowerCase()+' and then move on to '+b.toLowerCase()+'. '+end);
-  const [intro,closing]=notices[(i+3)%notices.length];
-  readPassages.push(intro+' advanced seminar on '+c.toLowerCase()+'. '+closing+' The final hour will be devoted to a practical demonstration of '+c.toLowerCase()+'.');
+  const [,closing]=notices[(i+Math.floor(i/3)+3)%notices.length];
+  const location=['the downtown branch','the education center','the main auditorium','our riverside campus','the community hall'][i%5];
+  const lead=['Thank you for joining our series on '+name.toLowerCase()+'.',
+   'This weekend, we are bringing our popular '+name.toLowerCase()+' program to '+location+'.',
+   'Have you ever wanted to learn more about '+name.toLowerCase()+'?',
+   'Good evening. Here is an update for everyone enrolled in our '+name.toLowerCase()+' program.'][i%4];
+  const event=['Our guest speaker will give a demonstration on '+c.toLowerCase()+' at '+clock(810+i%6*15)+'.',
+   'After a brief review of '+b.toLowerCase()+', you will work in pairs on a project involving '+c.toLowerCase()+'.',
+   'Join us on Saturday for a special session on '+c.toLowerCase()+' followed by a question period.'][i%3];
+  readPassages.push(lead+' '+event+' '+closing);
  });
  readPassages.push('Attention, shoppers. Our outdoor market will close at four this afternoon because of the approaching storm. The indoor food hall will remain open until eight. Please use the covered walkway near the east entrance to reach the parking garage.',
  'You are listening to the morning traffic report. Road repairs on the west bridge have finished earlier than expected. The regular bus route will resume at noon, and express service will be available again in time for the evening commute.');
@@ -377,7 +432,7 @@ Animal care|Feeding routines|Dog training|Grooming basics`.split('\n').map(row=>
     'Recall a memorable experience involving '+subject+'. What happened first, and how did it end?'
    ]));
    const [place,item,incident,change,policy]=role.split('|');
-   scenarios.push([place,item,item,place.slice(2),'available dates, group size and fees']);
+   scenarios.push([place,item,item,place.slice(2),'available dates, group size and fees','You have just learned about '+incident+'.']);
    related.push('Tell me about a time you had to deal with '+incident+'. How did you handle it?');
    comparisonPool.push('Compare '+change+' today with what you remember from ten years ago. What led to the changes?');
    opinionPool.push('What do people in your community think about '+policy+'? Give your own view and explain it.');

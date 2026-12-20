@@ -72,3 +72,22 @@ for(let month=0;month<=6;month++){
  assert.ok([...spoken,...written].every(x=>typeof x==='string'&&!/undefined|null|\[object/.test(x)));
 }
 console.log('Six monthly editions, complete task groups and text integrity passed.');
+exam.configure({edition:6});
+const all=exam.catalog();
+assert.equal(all.length,1948);
+assert.equal(unique(all.map(q=>q.itemId)),1948);
+assert.ok(all.every(q=>q.prompt&&q.hint&&exam.available(q.bankKey)&&!q.prompt.includes('undefined')));
+assert.ok(exam.similar('Describe your favorite film.','Tell me about your favourite movie.'));
+assert.ok(!exam.similar('Describe your favorite movie.','Describe your favorite book.'));
+exam.configure({edition:6,changes:[
+ {id:'toss:info:0#1',disabled:true},
+ {id:'toss:read:500#0',prompt:'This theater will reopen next Monday following extensive renovations.'},
+ {id:'toss:opinion:0#0',prompt:'Describe your favorite movie.'},
+ {id:'toss:opinion:1#0',prompt:'Tell me about your favourite film.'}
+]});
+assert.equal(exam.recall(['toss:info:0#0']).length,0);
+assert.equal(exam.recall(['toss:info:1#1']).length,3);
+assert.equal(exam.recall(['toss:read:500#0'])[0].prompt.startsWith('This theater'),true);
+assert.equal(exam.available('toss:opinion:1'),false);
+exam.configure({edition:6});
+assert.equal(exam.catalog().length,1948);

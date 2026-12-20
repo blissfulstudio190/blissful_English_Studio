@@ -30,6 +30,18 @@ def number(value, maximum):
     return value
 
 
+def exercise(row, exam):
+    from studio_question_bank import identifier
+    if 'id' not in row:
+        return {}
+    key = identifier(row['id'])
+    if not key.startswith(exam + ':'):
+        raise ValueError('Invalid exam')
+    tags = ('article', 'tense', 'agreement', 'preposition', 'plural')
+    details = sorted({checked(code, tags) for code in row.get('grammar', [])})
+    return dict(id=key, grammar=details, level=number(row.get('level', 0), 6))
+
+
 def task_rows(rows, exam):
     if not isinstance(rows, list) or not 1 <= len(rows) <= 15:
         raise ValueError('Invalid tasks')
@@ -38,7 +50,7 @@ def task_rows(rows, exam):
         if not isinstance(row, dict) or not isinstance(row.get('issues'), list):
             raise ValueError('Invalid row')
         issues = sorted({checked(key, CATEGORIES) for key in row['issues']})
-        output.append(dict(task=checked(row.get('task'), TASKS[exam]), issues=issues,
+        output.append(dict(**exercise(row, exam), task=checked(row.get('task'), TASKS[exam]), issues=issues,
                            recorded=row.get('recorded') is True, assessed=row.get('assessed') is True))
     return output
 
@@ -108,7 +120,11 @@ def register_results(app, context, reply):
                 return context.error('학생 로그인이 필요합니다.', 403)
             owner = str(student['id'])
             if request.method == 'GET':
-                return reply({'account': owner, 'rows': list_results(c, owner)})
+                from studio_question_bank import bank
+                result = dict(account=owner, rows=list_results(c, owner))
+                if request.args.get('practice') == '1':
+                    result['library'] = bank(c, context.now())
+                return reply(result)
             try:
                 data = context.body()
                 if data.get('account') != owner:

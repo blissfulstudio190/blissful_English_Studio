@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 
 from flask import jsonify, request
 
+from studio_question_routes import register_bank
 from studio_speaking_results import register_results
 from studio_speaking_estimate import full_mock, estimate_payload, parse_estimate
 import studio_request_context as context
@@ -67,6 +68,7 @@ def no_store(data):
 
 def register_routes(app):
     register_results(app, context, no_store)
+    register_bank(app, context, no_store, enabled, provider_request, reserve_usage, record_openai_usage)
 
     # Both modes share rotation. The session determines ownership; the supplied
     # account is only a guard against a stale tab following a login change.

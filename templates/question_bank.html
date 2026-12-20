@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모의고사 문제은행 · Blissful English Studio</title>
+<link rel="stylesheet" href="/static/instructor.css">
+<script defer src="/admin/question-bank/speaking-question-bank.js"></script>
+<script defer src="/admin/question-bank/speaking-exam-data.js"></script>
+<script defer src="/static/question-bank.js"></script>
+<main>
+<header><h1>모의고사 문제은행</h1><a href="/">돌아가기</a></header>
+<section>
+<label>검색<input type="search" id="search" placeholder="시험명, 유형, 문항 번호, 내용"></label>
+<label>필터<select id="filter"><option value="">전체</option><option value="flag">신고 접수</option><option value="off">출제 중지</option><option>OPIc</option><option value="toss">TOEIC Speaking</option></select></label>
+<label>문항 선택<select id="list"></select></label>
+<div class="actions"><button id="prev">이전</button><span id="count"></span><button id="next">다음</button><button id="add">새 문항</button></div>
+</section>
+<form hidden id="editor">
+<fieldset id="fields">
+<legend id="title"></legend>
+<div hidden id="create">
+<label>유형<select id="kind"><option value="opic:related">OPIc · Related experience</option><option value="toss:read">TOEIC Speaking · Read aloud</option><option value="toss:opinion">TOEIC Speaking · Express an opinion</option></select></label>
+<div id="generator" hidden>
+<label>주제 (개인정보 제외)<input maxlength="160" id="topic"></label>
+<button type="button" id="generate">주제를 OpenAI에 전송하고 초안 받기</button></div>
+</div>
+<p id="facts"></p>
+<img hidden width="260" id="photo" alt="사진 묘사 문항">
+<p id="context"></p>
+<label>문제<textarea required id="prompt" rows="5" maxlength="1400"></textarea></label>
+<label>힌트<textarea id="hint" rows="2" maxlength="600"></textarea></label>
+<label hidden id="sample">예시 답변<textarea id="example" rows="4" maxlength="1200"></textarea></label>
+<label>난이도<select id="difficulty"><option value="0">자동 · 실전 분석 학생 10명부터</option><option value="1">기초</option><option value="2">중급</option><option value="3">고급</option></select></label>
+<label>같은 의미의 기존 문항 번호 (선택)<input id="equivalent" maxlength="80"></label>
+<label><input type="checkbox" id="disabled"> 연결된 문항까지 출제 중지</label>
+<label><input type="checkbox" id="resolve"> 신고 처리 완료</label>
+<label><input type="checkbox" required id="reviewed"> 문항과 힌트를 검수했습니다.</label>
+<button>저장 및 반영</button>
+</fieldset>
+</form>
+<p id="status" role="status">불러오는 중…</p>
+</main>
+</html>

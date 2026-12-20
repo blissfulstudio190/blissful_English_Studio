@@ -438,17 +438,30 @@ function speakingProgress(owner,teacher=false){
    const bands=history.filter(r=>r.band).slice(0,5).reverse().map(r=>r.band);
    body.append(make('h4','',name));
    if(bands.length)body.append(make('p','','답변 내용 기준 예상 범위 · '+bands.join(' → ')),make('p','tiny','공식 점수가 아니며 발음과 억양은 반영하지 않습니다.'));
-   const counts=new Map(),types=new Map();
-   for(const r of history.slice(0,5))for(const t of r.tasks){
-    for(const issue of t.issues)counts.set(issue,(counts.get(issue)||0)+1);
-    if(t.issues.length)types.set(t.task,(types.get(t.task)||0)+1);
+   const groups=new Map(),grammar={article:'관사',tense:'시제',agreement:'주어와 동사의 일치',preposition:'전치사',plural:'단수·복수'};
+   const recent=history.slice(0,5);
+   for(const t of recent.flatMap(r=>r.tasks)){
+    if(!t.assessed)continue;
+    if(!groups.has(t.task))groups.set(t.task,{task:t.task,n:0,miss:0,details:new Map()});
+    const g=groups.get(t.task);g.n++;
+    if(t.issues.some(key=>['task','transcript_match'].includes(key)))g.miss++;
+    for(const key of t.issues){
+     const notes=key==='grammar'&&t.grammar?.length?t.grammar.map(tag=>grammar[tag]):[labels[key]];
+     for(const note of notes)g.details.set(note,(g.details.get(note)||0)+1);
+    }
    }
-   const top=map=>Array.from(map).sort((a,b)=>b[1]-a[1])[0];
-   if(types.size){
-    const [task,count]=top(types),category=labels[top(counts)[0]];
-    body.append(make('p','','최근 최대 5회 · '+task+' 개선점 '+count+'건 · '+category));
-    if(teacher)body.append(make('p','','수업 제안 · '+task+' 답변에서 '+category+' 점검하기'),make('p','','과제 제안 · 같은 유형 2문항을 녹음하고 교정 전후 비교하기'));
+   const ranked=[...groups.values()].sort((a,b)=>b.miss/b.n-a.miss/a.n||b.n-a.n);
+   const strong=ranked.find(g=>g.n>=2&&!g.miss);
+   if(strong)body.append(make('p','','강점 · '+strong.task+' · 분석 '+strong.n+'문항 모두 과제 수행 관련 지적 없음'));
+   const focus=ranked.find(g=>g.details.size);
+   if(focus){
+    const [category,count]=[...focus.details].sort((a,b)=>b[1]-a[1])[0];
+    body.append(make('p','','최근 최대 5회 · '+focus.task+' · '+category+' '+count+'/'+focus.n+'문항'));
+    if(teacher)body.append(make('p','','수업 제안 · '+focus.task+' 답변에서 '+category+' 점검하기'),make('p','','과제 제안 · '+focus.task+' 3문항 녹음 후 '+category+'에 집중해 다시 답하기'));
    }
+   const trend=recent.slice().reverse().map(r=>r.tasks.filter(t=>t.assessed)).filter(list=>list.length)
+    .map(list=>list.filter(t=>t.issues.includes('grammar')).length+'/'+list.length);
+   if(trend.length)body.append(make('p','','문법 지적 문항 / 분석 문항 · '+trend.join(' → ')));
    for(const r of history){
     const row=make('details','insight-detail'),date=new Date(r.created*1000).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'});
     const n=r.tasks.filter(t=>t.recorded).length;
