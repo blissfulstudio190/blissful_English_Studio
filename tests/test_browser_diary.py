@@ -2757,24 +2757,54 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("window.studioSevenBeatitudes.load()")
                     cards=page.locator('#sevenBeatitudesFeed .diary-feed-post')
                     expect(cards).to_have_count(2)
-                    expect(cards.filter(has_text='My public text').get_by_role('button',name='게시글 삭제')).to_be_visible()
-                    expect(cards.filter(has_text='Other public text').get_by_role('button',name='게시글 삭제')).to_have_count(0)
                     mine=cards.filter(has_text='My public text')
+                    other=cards.filter(has_text='Other public text')
+                    menu=mine.get_by_role('button',name='게시글 더보기')
                     edit=mine.get_by_role('button',name='게시글 수정')
-                    expect(edit).to_be_visible()
-                    expect(cards.filter(has_text='Other public text').get_by_role('button',name='게시글 수정')).to_have_count(0)
+                    delete=mine.get_by_role('button',name='게시글 삭제')
                     expect(mine.locator('.journal-shared-text')).to_be_visible()
+                    expect(mine.locator('.diary-feed-identity strong')).to_have_css('font-size','16px')
+                    expect(mine.locator('.diary-feed-date')).to_have_css('font-size','14px')
+                    expect(menu).to_have_attribute('aria-expanded','false')
+                    expect(other.locator('.post-more,.diary-feed-edit,.diary-feed-delete')).to_have_count(0)
+                    expect(edit).to_be_hidden()
+                    expect(delete).to_be_hidden()
+                    self.assertGreaterEqual(menu.bounding_box()['width'],44)
+                    self.assertGreaterEqual(menu.bounding_box()['height'],44)
+                    title_y=mine.locator('h3').evaluate('el=>el.offsetTop')
+                    menu.press('Enter')
+                    expect(menu).to_have_attribute('aria-expanded','true')
+                    expect(edit).to_be_focused()
+                    expect(delete).to_be_visible()
+                    self.assertGreaterEqual(edit.bounding_box()['height'],44)
+                    self.assertGreaterEqual(delete.bounding_box()['height'],44)
+                    self.assertEqual(mine.locator('h3').evaluate('el=>el.offsetTop'),title_y)
+                    edit.press('ArrowDown')
+                    expect(delete).to_be_focused()
+                    delete.press('Escape')
+                    expect(menu).to_be_focused()
+                    expect(edit).to_be_hidden()
+                    menu.click()
+                    mine.locator('.diary-feed-author').click()
+                    expect(menu).to_have_attribute('aria-expanded','false')
+                    menu.click()
                     edit.click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'community-entry:2026-12-15~aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}})
                     self.assertTrue(mine.evaluate("el=>el.scrollWidth<=el.clientWidth+1"))
-                    self.assertGreaterEqual(edit.bounding_box()['height'],44)
-                    delete=mine.get_by_role('button',name='게시글 삭제')
+                    expect(menu).to_have_attribute('aria-expanded','false')
+                    menu.click()
+                    page.once('dialog',lambda dialog:dialog.dismiss())
+                    delete.click()
+                    self.assertEqual(page.evaluate('window.communityDeletes'),[])
+                    expect(menu).to_be_focused()
+                    menu.click()
                     page.once('dialog',lambda dialog:dialog.accept())
                     delete.click()
                     expect(mine.locator('.community-delete-error')).to_have_text('삭제 요청 실패')
                     expect(mine.locator('.community-delete-error')).to_be_visible()
                     expect(cards.filter(has_text='Other public text').locator('.community-delete-error')).to_have_count(0)
                     expect(cards).to_have_count(2)
+                    menu.click()
                     expect(delete).to_be_enabled()
                     page.evaluate('window.failCommunityDelete=false')
                     page.once('dialog',lambda dialog:dialog.accept())
@@ -2782,18 +2812,19 @@ class BrowserDiary(unittest.TestCase):
                     expect(cards).to_have_count(1)
                     expect(cards.first).to_contain_text('Other public text')
                     self.assertEqual(page.evaluate('window.communityDeletes'),['mine','mine'])
-                    # Align music with the author, or below the management buttons when present.
+                    # The full title row sits below the author, music and any More button.
                     def check_music_position(button):
                         self.assertTrue(button.evaluate("""el=>{
                             const post=el.closest('article'),box=s=>post.querySelector(s)?.getBoundingClientRect();
                             const top=box('.diary-feed-top'),author=box('.diary-feed-author'),title=box('h3');
-                            const music=el.getBoundingClientRect(),actions=box('.diary-feed-actions');
-                            if(Math.abs(top.right-music.right)>1 || music.height<44 || music.width<44 ||
-                               el.scrollWidth>el.clientWidth+1 || post.scrollWidth>post.clientWidth+1)return false;
-                            if(actions)return Math.abs(actions.right-music.right)<1 && actions.bottom<=music.top &&
-                                author.right<=actions.left && title.right+7<=music.left && Math.abs(title.top-music.top)<1;
-                            return Math.abs(author.top-music.top)<1 && author.right+7<=music.left &&
-                                title.top>=top.bottom && Math.abs(title.width-top.width)<1;
+                            const music=el.getBoundingClientRect(),actions=box('.post-more');
+                            if(music.height<44 || music.width<44 || music.left<0 || music.right>innerWidth ||
+                               el.scrollWidth>el.clientWidth+1 || post.scrollWidth>post.clientWidth+1 ||
+                               title.top<top.bottom || Math.abs(title.width-top.width)>1 ||
+                               author.right+7>music.left && author.bottom>music.top)return false;
+                            if(!actions)return Math.abs(top.right-music.right)<1;
+                            return Math.abs(actions.left-music.right-8)<1 && Math.abs(actions.right-top.right)<1 &&
+                                actions.top<music.bottom && actions.bottom>music.top;
                         }"""),width)
                     page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
                         content_type='text/html',body='<button>Play</button>'))
@@ -2815,24 +2846,17 @@ class BrowserDiary(unittest.TestCase):
                         expect(cards.locator('[popover]')).to_have_count(0)
                         expect(cards.frame_locator('iframe').get_by_role('button',name='Play')).to_be_visible()
                         self.assertEqual(frame.get_attribute('height'),'175')
-                        self.assertAlmostEqual(frame.bounding_box()['width'],152 if width<=360 else 176,delta=1)
-                        self.assertAlmostEqual(frame.bounding_box()['height'],83 if width<=360 else 96,delta=1)
-                        self.assertTrue(frame.evaluate("""el=>{
-                            const post=el.closest('article'),box=s=>post.querySelector(s)?.getBoundingClientRect();
-                            const top=box('.diary-feed-top'),author=box('.diary-feed-author'),actions=box('.diary-feed-actions');
-                            const r=el.getBoundingClientRect(),text=document.createRange();
-                            text.selectNodeContents(post.querySelector('h3'));
-                            if(Math.abs(top.right-r.right)>1 || post.scrollWidth>post.clientWidth+1 ||
-                               r.left<0 || r.right>innerWidth)return false;
-                            if(actions)return Math.abs(actions.right-r.right)<1 && actions.bottom<=r.top &&
-                                el.closest('.journal-song-line') && [...text.getClientRects()].every(line=>
-                                    line.top>=r.bottom-1 || line.right<=r.left+1);
-                            return Math.abs(author.top-r.top)<1 && author.right+7<=r.left &&
-                                box('h3').top>=top.bottom;
-                        }"""),width)
+                        compact=width<=360 or (actions.count() and cards.locator('.diary-feed-top').bounding_box()['width']<420)
+                        self.assertAlmostEqual(frame.bounding_box()['width'],152 if compact else 176,delta=1)
+                        self.assertAlmostEqual(frame.bounding_box()['height'],83 if compact else 96,delta=1)
+                        check_music_position(frame)
                     expect(actions).to_be_visible()
                     expect(frame).to_have_attribute('title','Apple Music · Misty · Ella Fitzgerald')
                     check_apple_position()
+                    self.assertTrue(cards.locator('h3').evaluate("""el=>{
+                        const text=document.createRange();text.selectNodeContents(el);
+                        return text.getClientRects().length===1;
+                    }"""),width)
                     if width==320:
                         # An enlarged post title wraps without covering the Apple player.
                         page.evaluate("""async()=>{
@@ -2886,7 +2910,7 @@ class BrowserDiary(unittest.TestCase):
                             triangle.content!=='none' && button.scrollWidth<=button.clientWidth+1;
                     }"""),width)
                     check_music_position(row)
-                    # A long linked title wraps to the left of the song on an editable post.
+                    # Enlarged linked titles retain the full width below the controls.
                     page.evaluate("""async()=>{
                         document.documentElement.style.setProperty('font-size','200%','important');
                         communityRows[0].topic_title='A quiet morning by the window on the last day of winter';
@@ -4261,6 +4285,7 @@ class BrowserDiary(unittest.TestCase):
 
                 # Real owner opens exactly the published journal from its card.
                 owner_post=page.locator('.diary-feed-post')
+                owner_post.get_by_role('button',name='게시글 더보기').click()
                 owner_post.get_by_role('button',name='게시글 수정').click()
                 expect(page.get_by_role('textbox',name='영어 일기')).to_contain_text('A walk in the garden.')
                 page.get_by_role('textbox',name='Title (Topic)').fill('Updated garden journal')
@@ -4273,7 +4298,8 @@ class BrowserDiary(unittest.TestCase):
                 publish.click()
                 expect(page.locator('.diary-feed-post')).to_contain_text('Updated garden journal')
                 self.assertEqual(len(client.get('/api/student/diary').json['items']),1)
-                expect(page.locator('.diary-feed-post').get_by_role('button',name='게시글 삭제')).to_be_visible()
+                owner_post.get_by_role('button',name='게시글 더보기').click()
+                expect(owner_post.get_by_role('button',name='게시글 삭제')).to_be_visible()
 
     def test_teacher_future_lesson_note_save_and_exit(self):
         # Real server and 390px viewport: the editor's focus must not move the

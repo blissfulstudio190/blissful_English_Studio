@@ -1078,8 +1078,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
     post={card,clip,apple:isAppleSong(clip.track)};
     if(post.apple){
      post.slot=applePlayer();applePosts.set(post.slot,post);
-     if(heading.classList.contains('journal-song-line'))heading.prepend(post.slot);
-     else heading.append(post.slot);
+     heading.append(post.slot);
     }else{
      post.button=b('',()=>listen(post),'feed-music journal-song');
      heading.append(post.button);label(post,false);
