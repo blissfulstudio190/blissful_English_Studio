@@ -5283,6 +5283,11 @@ class BrowserDiary(unittest.TestCase):
                 capture('board-mobile','#sevenBeatitudesFeed')
                 page.set_viewport_size({'width':1366,'height':900});capture('board-desktop','#sevenBeatitudesFeed')
                 page.evaluate("view('teacherReaderPage')")
+                # Returning to Reader resumes the imported lesson document. The add
+                # menu belongs to the library, not to the reading workspace.
+                expect(page.locator('#readerPaper')).to_contain_text('Try a quiet afternoon.')
+                page.locator('#readerLibraryOpen').click()
+                expect(page.locator('#readerLibrary')).to_be_visible()
                 page.locator('#readerAddToggle').click()
                 expect(page.locator('#readerEntryOpen')).to_be_visible()
                 page.locator('#readerEntryOpen').click()
