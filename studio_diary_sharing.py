@@ -11,16 +11,16 @@ MEMBER_POST = """s.visibility='member_only' AND EXISTS (
 
 def unpublish(c, owner, day):
     c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?', (owner, day))
-    c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?', (owner, day))
 
 
 def set_visibility(c, owner, day, visibility, share_music, now, card=None):
+    if visibility not in ('private', *FEED_SCOPES):
+        raise ValueError('Invalid journal audience')
     # Keep private autosaves separate from the design last confirmed in the preview.
     snapshot = json.dumps(card, sort_keys=True) if card else None
     media = c.execute("""UPDATE diary_designs SET share_music=?, published_card=?
         WHERE owner=? AND day=? AND (share_music<>? OR published_card IS NOT ?)""",
         (int(share_music), snapshot, owner, day, int(share_music), snapshot))
-    c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?',(owner,day))
     if visibility == 'private':
         c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?', (owner,day))
         return
