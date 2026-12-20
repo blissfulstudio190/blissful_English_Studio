@@ -99,8 +99,10 @@ export function planner(host,exam,history,ports,plan){
  paint();
 }
 export function listenTools(text,ports){
- const listen=action('듣기',b=>ports.listen(text,b));
- return bar(listen,action('Shadowing',()=>ports.shadow(text)),action('My Notebook',b=>ports.save(text,b)));
+ const controls=bar(action('듣기',b=>ports.listen(text,b)));
+ if(ports.shadow)controls.append(action('Shadowing',()=>ports.shadow(text)));
+ controls.append(action('My Notebook',b=>ports.save(text,b)));
+ return controls;
 }
 export function player(src,label){
  const a=el('audio');a.preload='none';a.controls=true;a.src=src;a.setAttribute('aria-label',label);
