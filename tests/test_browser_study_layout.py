@@ -1546,13 +1546,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     actions = page.locator('#speakingSimulationPanel button:visible:not([data-speaking-exam],[data-speaking-mode])')
                     metrics = actions.evaluate_all("""buttons => buttons.map(button => {
                         const style = getComputedStyle(button), rect = button.getBoundingClientRect();
-                        return [button.textContent, rect.height, style.fontSize, style.paddingLeft, style.paddingRight,
-                                rect.width >= 44 && rect.left >= 0 && rect.right <= innerWidth &&
-                                button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1];
+                        const fits = rect.width >= 44 && rect.left >= 0 && rect.right <= innerWidth &&
+                                     button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1;
+                        if (button.matches('[data-action-icon="practice"]')) {
+                            const icon=getComputedStyle(button, '::before');
+                            return [button.textContent, fits, rect.height, rect.width === 44 && parseFloat(icon.width) >= 20 && icon.backgroundImage !== 'none'];
+                        }
+                        return [button.textContent, fits, rect.height, style.fontSize === '16px' &&
+                                style.paddingLeft === '8px' && style.paddingRight === '8px'];
                     })""")
                     self.assertTrue(metrics)
                     for label, *size in metrics:
-                        self.assertEqual(size, [44, '16px', '8px', '8px', True], (label, page.viewport_size))
+                        self.assertEqual(size, [True, 44, True], (label, page.viewport_size))
 
                 check_action_sizes()
                 self.assertEqual(page.locator('[data-speaking-mode]').evaluate_all('els=>els.map(el=>el.dataset.speakingMode)'), ['practice','exam'])
