@@ -39,3 +39,6 @@ The CSS candidates are predominantly long shared selectors repeated across indep
 - Initial single-process discovery mixed independent test fixture environments; the separate launch-readiness run passed. A whole-suite browser run started before the final edits was stopped rather than misreported as a passing final-tree run.
 - Two packaged local OCR checks fail with `ocr_unavailable` in this environment; the exact same failures were reproduced on the unmodified #444 base in an isolated worktree. No OCR policy or provider changes were made.
 - No production data, migrations, provider requests, merge or deployment performed. The PR must complete its own CI before any merge/deploy decision.
+
+### CI follow-up
+GitHub's diary workflow detected that the preceding garden/friends change placed its feature stylesheet after the shared final readability layer. Restored the established cascade order (feature stylesheet before readability). The formerly failing desktop/mobile shared-surface test, real friend/garden/conversation browser test, and all 66 structure tests passed after this correction. The final source refactor does not bypass or relax the original cascade test.
