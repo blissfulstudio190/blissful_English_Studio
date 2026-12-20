@@ -369,24 +369,24 @@
   }else ui.Picture.removeAttribute('src');
  }
  function appendPictureReview(item,q){
-  const details=make('div','board-actions'),reason=make('select'),send=make('button','secondary','신고하기'),note=make('span');
+  const details=make('div','board-actions'),reason=make('select'),send=button('신고하기','secondary'),note=make('span');
   reason.setAttribute('aria-label','신고 이유');note.setAttribute('role','status');
   for(const [key,label] of Object.entries({wording:'어색한 표현',facts:'잘못된 정보',duplicate:'비슷한 문항',image:'사진 오류',level:'난이도'}))reason.add(new Option(label,key));
-  send.type='button';const token=session;
+  const token=session;
   send.onclick=async()=>{
    if(!current(token)||!item.isConnected)return;
    send.disabled=true;
    try{await api('studio/speaking-report',{account:owner,id:q.itemId,reason:reason.value});note.textContent='접수 완료';reason.disabled=true;}
    catch{send.disabled=false;note.textContent='신고를 접수하지 못했습니다.';}
   };
-  const reportToggle=make('button','secondary','문항 오류 신고');reportToggle.type='button';
+  const reportToggle=button('문항 오류 신고','secondary');
   reason.hidden=send.hidden=true;
   reportToggle.onclick=()=>{send.hidden=reason.hidden=!reason.hidden;reportToggle.setAttribute('aria-expanded',String(!reason.hidden));};
   details.append(reportToggle,reason,send,note);item.append(details);
   const picture=data.pictureDetails(q);if(!picture)return;
   const photo=make('img','speaking-picture');photo.src=picture.src;photo.alt='사진 묘사 연습 이미지';photo.loading='lazy';
   const example=make('p','speaking-picture-example',picture.example);example.lang='en';example.hidden=true;
-  const toggle=make('button','secondary','예시 답변 보기');toggle.type='button';toggle.setAttribute('aria-expanded','false');
+  const toggle=button('예시 답변 보기','secondary');toggle.setAttribute('aria-expanded','false');
   toggle.onclick=()=>{example.hidden=!example.hidden;toggle.textContent=example.hidden?'예시 답변 보기':'예시 답변 접기';toggle.setAttribute('aria-expanded',String(!example.hidden));};
   item.append(photo,toggle,example);
  }
@@ -484,13 +484,12 @@
    closeReviewPractice?.();window.speakingStopVoice?.();
    for(const other of panel.querySelectorAll('audio'))if(other!==event.currentTarget)other.pause();
   };
-  const actions=make('div','board-actions speaking-actions'),transcribe=make('button','secondary','텍스트 변환'),suggest=make('button','primary','AI 다듬기'),transcriptLabel=make('label','','My answer');
-  transcribe.type=suggest.type='button';const transcript=make('textarea');transcript.rows=4;transcript.maxLength=12000;transcript.value=result.transcript||'';transcript.placeholder='음성을 변환하거나 본인의 답변을 입력하세요.';transcript.id='speaking-answer-'+screen+'-'+i;
+  const actions=make('div','board-actions speaking-actions'),transcribe=button('텍스트 변환','secondary'),suggest=button('AI 다듬기','primary'),transcriptLabel=make('label','','My answer');
+  const transcript=make('textarea');transcript.rows=4;transcript.maxLength=12000;transcript.value=result.transcript||'';transcript.placeholder='음성을 변환하거나 본인의 답변을 입력하세요.';transcript.id='speaking-answer-'+screen+'-'+i;
   transcriptLabel.htmlFor=transcript.id;
   const feedback=make('div','speaking-ai-feedback'),message=make('p','tiny');message.setAttribute('role','status');let busy=false;
-  const pronunciation=isPractice()?make('button','secondary','발음 피드백'):null,pronunciationFeedback=make('div','speaking-pronunciation-feedback'),pronunciationMessage=make('p','tiny');
+  const pronunciation=isPractice()?button('발음 피드백','secondary'):null,pronunciationFeedback=make('div','speaking-pronunciation-feedback'),pronunciationMessage=make('p','tiny');
   pronunciationMessage.setAttribute('role','status');let pronunciationEnabled=false;
-  if(pronunciation)pronunciation.type='button';
   const still=()=>current(token)&&phase===screen&&item.isConnected;
   const complete=()=>result.suggestion&&result.suggestionTranscript===transcript.value.trim();
   function playTools(node,text){
@@ -506,8 +505,7 @@
     }}));
    }).catch(()=>{if(still())mount.textContent='연습 도구를 불러올 수 없습니다.';});
   }
-  const practiceButton=make('button','secondary study-shadow-toggle','Shadowing'),practiceHost=make('div','speaking-shadowing');
-  practiceButton.type='button';
+  const practiceButton=button('Shadowing','secondary study-shadow-toggle'),practiceHost=make('div','speaking-shadowing');
   const selectedText=bindStudySelection(practiceButton,()=>[
    transcript,item.querySelector('.speaking-review-prompt'),...feedback.querySelectorAll('.speaking-model-answer')
   ]);
@@ -548,7 +546,7 @@
     const li=make('li');if(point.before&&point.after)li.append(make('span','speaking-evidence',point.before+' → '+point.after));
     li.append(make('div','',point.note));list.append(li);
     if(point.after&&point.after.length<=100&&typeof openVocabularySaveDialog==='function'){
-     const save=make('button','secondary','표현 저장');save.type='button';
+     const save=button('표현 저장','secondary');
      save.onclick=()=>{if(still()&&complete())openVocabularySaveDialog(point.after,()=>{save.disabled=true;save.textContent='저장 완료';});};
      li.append(save);
     }
@@ -767,8 +765,8 @@
   reportPanel?.remove();
   reportPanel=make('section','speaking-report');
   const actions=make('div','board-actions'),info=make('p','tiny'),notice=make('p','message'),estimate=make('p','');
-  const save=make('button','secondary','결과 저장'),rate=make('button','secondary','AI 예상 범위');
-  save.type=rate.type='button';notice.setAttribute('role','status');
+  const save=button('결과 저장','secondary'),rate=button('AI 예상 범위','secondary');
+  notice.setAttribute('role','status');
   info.textContent='저장한 녹음, 답변 원문과 피드백은 본인과 원본 열람 권한이 있는 수업 담당자만 볼 수 있습니다. 관리자와 다른 수업 담당자는 요약만 봅니다. 최근 60개를 보관하며 My Progress에서 삭제할 수 있습니다.';
   let band='',ratedText='',saving=false,rating=false,saved='';
   const evidence=()=>questions.map((q,i)=>({task:q.type,question:q.prompt,context:data.taskContext(q),transcript:results[i]?.transcript?.trim()||''}));
@@ -856,7 +854,7 @@
    const item=make('details','speaking-review-item'),summary=make('summary','',(i+1)+'. '+q.type+(results[i]?' · 녹음 있음':' · 미응답'));
    item.open=!!results[i];item.ontoggle=()=>{if(valid())updateToggle();};
    item.append(summary,make('p','speaking-review-prompt',q.prompt),make('p','tiny',q.hint));appendPictureReview(item,q);ui.Recordings.append(item);
-   const retry=make('button','secondary','이 문항 다시 연습');retry.type='button';
+   const retry=button('이 문항 다시 연습','secondary');
    retry.onclick=()=>{
     if(!valid()||batch||controllers.some(c=>c.busy))return;
     if(!confirm('저장하지 않은 결과와 녹음이 사라집니다. 선택한 문항을 다시 연습할까요?'))return;

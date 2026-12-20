@@ -1,0 +1,77 @@
+<style id="studio-design-tokens">
+/* Site-wide defaults. Keep narrower breakpoints and state overrides with their components. */
+:root{
+ /* Type families and sizes. The Latin display face leaves Hangul to Gowun Dodum. */
+ --studio-ui-font:Arial,"Noto Sans KR","Malgun Gothic",sans-serif;
+ --studio-display-font:"Studio Georgia Latin","Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif;
+ --studio-reader-font:Georgia,"Noto Sans KR","Malgun Gothic",serif;
+ --studio-font:var(--studio-ui-font);
+ --studio-learning-font:var(--studio-ui-font);
+ --editor-font:var(--studio-ui-font);
+ --studio-ui-body:17px;
+ --studio-ui-caption:16px;
+ --studio-ui-control-font:16px;
+
+ /* Interactive controls and feedback */
+ --studio-ui-ink:#1f2937;
+ --studio-ui-muted:#404b57;
+ --studio-ui-secondary:#344054;
+ --studio-ui-disabled:#65707d;
+ --studio-ui-accent:#655087;
+ --studio-ui-focus:#71559a;
+ --studio-ui-control-border:#aeb6c0;
+ --studio-ui-success:#1e4e92;
+ --studio-ui-error:#9d3f36;
+ --studio-ui-play:#365b40;
+ --studio-ui-record:#963b3b;
+ --studio-ui-control:44px;
+ --studio-control-radius:8px;
+ --studio-control-gap:8px;
+ --studio-menu-inset:1px;
+ --studio-menu-item-x:5px;
+ --studio-menu-icon-gap:4px;
+ --studio-filter-control-height:38px;
+ --studio-filter-control-gap:var(--studio-control-gap);
+
+ /* Cards and page surfaces */
+ --studio-ivory:#fcfbf9;
+ --studio-page-bg:var(--studio-ivory);
+ --studio-surface:#fff;
+ --studio-surface-border:#cbd0d7;
+ --studio-sage:#b6c9ae;
+ --studio-sage-surface:#f3f6f0;
+ --studio-sage-ink:#40583b;
+ --studio-lavender-surface:#eee8f5;
+ --studio-lavender-ink:#594578;
+ --studio-filter-bg:#e9f0eb;
+ --studio-filter-border:#b9c9bf;
+ --studio-card-gap:12px;
+ --studio-card-radius:10px;
+ --studio-card-pad:14px 16px;
+ --studio-feedback-surface:#f3f4f6;
+ --studio-notice-bg:var(--studio-feedback-surface);
+ --studio-toolbar-bg:#f8f9fa;
+ --studio-reading-surface:var(--studio-surface);
+ --studio-reading-ink:var(--studio-ui-ink);
+ --studio-reading-border:#d1d5db;
+ --studio-reading-accent:#79649f;
+ --studio-reader-bg:var(--studio-sage-surface);
+
+ /* Legacy names still consumed by older views and print styles */
+ --ink:var(--studio-ui-ink);
+ --muted:#4b5563;
+ --purple:#795ca7;
+ --paper:#f6f0fc;
+ --line:#e8dff2;
+ --accent:#eee3fa;
+ --studio-footer-purple:var(--purple);
+ --studio-footer-purple-hover:#64458f;
+}
+@media screen{
+ :root{
+  --studio-menu-gap:6px;
+  --studio-menu-height:var(--studio-ui-control);
+  --studio-menu-padding:5px 10px;
+ }
+}
+</style>

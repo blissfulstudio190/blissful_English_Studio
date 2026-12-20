@@ -6,6 +6,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
+UI_CONTROLS = (ROOT / 'frontend/js/ui-controls.js').read_text()
 
 def seoul_date_source():
     source=(ROOT/'frontend/js/booking-and-account.js').read_text()
@@ -718,6 +719,12 @@ class BrowserDiary(unittest.TestCase):
                 button.evaluate('b=>b.blur()')
                 button.dispatch_event('pointerup',{'pointerType':'touch'})
                 self.assertEqual(crown.evaluate('e=>getComputedStyle(e).animationName'),'garden-breeze')
+                # A queued cancellation from keyboard focus must not end the new touch motion.
+                crown.evaluate('''e=>e.dispatchEvent(new AnimationEvent('animationcancel',
+                    {bubbles:true,animationName:'garden-breeze'}))''')
+                expect(crown).to_have_css('animation-name','garden-breeze')
+                crown.evaluate("e=>e.getAnimations().find(a=>a.animationName==='garden-breeze').finish()")
+                expect(crown).to_have_css('animation-name','none')
                 page.emulate_media(reduced_motion='reduce')
                 button.dispatch_event('pointerup',{'pointerType':'touch'})
                 button.hover()
@@ -1062,8 +1069,8 @@ class BrowserDiary(unittest.TestCase):
         # Synthetic media, identity, speech player and consent; actual Reader, inline practice,
         # lifecycle, dock, segmentation and DOM highlighting. Never access a real microphone or provider.
         harness="""
-        const $=s=>document.querySelector(s),make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
-        const button=(t,c,fn)=>{const el=make('button',c,t);el.type='button';el.onclick=fn;return el};
+        const $=s=>document.querySelector(s);
+        """ + UI_CONTROLS + """
         let owner='teacher',student=null,admin=true,local=true,config={},currentStudioView='teacherReaderPage';
         const qaIdentity=()=>owner, canUseVocabulary=()=>owner.startsWith('student:');
         function view(id){currentStudioView=id}
@@ -2816,8 +2823,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':390,'height':820})
                 page.set_content(styles+'<main class="wrap"><div id="material"></div></main>')
-                page.add_script_tag(content="""const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
-                const button=(t,c,fn)=>{const e=make('button',c,t);e.type='button';e.onclick=fn;return e};
+                page.add_script_tag(content=UI_CONTROLS + """
                 const qaIdentity=()=> 'student:fixture';const disposeInlineStudy=()=>{};const openReadAloud=()=>{};let playbackSuspensions=0;const suspendInlineStudy=()=>{playbackSuspensions++};
                 const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
                 const c=canvas.getContext('2d');c.fillStyle='white';c.fillRect(0,0,600,800);c.fillStyle='black';c.font='20px Arial';c.fillText('Text',60,130);
@@ -3244,7 +3250,7 @@ class BrowserDiary(unittest.TestCase):
                     const qaIdentity=()=> 'student:alice'; window.blessingRoutes=[]; const view=(id,replace,options)=>window.blessingRoutes.push({id,options});
                     window.fetch=async()=>({ok:true,json:async()=>({items:[],has_more:false})});""")
                     transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
-                    page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
+                    page.add_script_tag(content=UI_CONTROLS + transport[transport.index('async function studioJsonRequest('):transport.index('function renderDur(')])
                     page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
                     page.add_script_tag(content=(ROOT/'frontend/js/journal-tools.js').read_text())
                     page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
@@ -3597,7 +3603,6 @@ class BrowserDiary(unittest.TestCase):
                     check_music_position(row)
                     if width==375:
                         helpers=(ROOT/'frontend/js/learning-tools.js').read_text()
-                        page.add_script_tag(content=transport[transport.index('function button('):transport.index('function renderDur(')])
                         page.add_script_tag(content=helpers[helpers.index('function expandableStudyText('):helpers.index('function readAloudButton(')])
                         page.evaluate("""async()=>{
                             communityRows[0].topic_title='A quiet walk on the last morning of winter, just before the first train arrived';
@@ -3871,7 +3876,7 @@ class BrowserDiary(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content('<div id="toolbar"></div>')
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-                page.add_script_tag(content="""const make=(tag,cls='',txt='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el};let sought=null;""")
+                page.add_script_tag(content=UI_CONTROLS + "let sought=null;")
                 page.add_script_tag(content=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')])
                 page.evaluate("window.seekControl=diarySeekControl(document.querySelector('#toolbar'));window.skips=[];seekControl.bind({state:'playing',seek(n){sought=n},skip(n){skips.push(n)}})")
                 page.get_by_role('button',name='10초 뒤로').click()
@@ -3996,7 +4001,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')])
                 page.add_script_tag(content=rich[rich.index('const richSizes='):rich.index('function richValue(')])
                 transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
-                page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
+                page.add_script_tag(content=UI_CONTROLS + transport[transport.index('async function studioJsonRequest('):transport.index('function renderDur(')])
                 page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-tools.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())

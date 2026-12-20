@@ -125,7 +125,7 @@ function openManualReceiptManager(owner){
  const methodLabel=make('label','','결제수단'),method=make('select');for(const m of ['계좌이체','카드결제','현금','기타'])method.append(new Option(m,m));methodLabel.append(method);f.append(methodLabel);
  const confirmLabel=make('label','check'),confirmBox=make('input');confirmBox.type='checkbox';confirmBox.required=true;confirmLabel.append(confirmBox,document.createTextNode('실제 수납된 금액과 내용을 확인했습니다.'));f.append(confirmLabel);
  const status=make('p','message');status.setAttribute('role','status');const preview=make('article','receipt-preview-body');preview.hidden=true;
- const actions=make('div','board-actions'),issue=make('button','primary','영수증 발행');issue.type='submit';
+ const actions=make('div','board-actions'),issue=submitButton('영수증 발행');
  let requestId=crypto.randomUUID();const identity=qaIdentity(),valid=()=>d.open&&admin&&!student&&qaIdentity()===identity&&d.contains(f);
  const value=()=>({owner:owner.id,buyer:fields.buyer.value.trim(),paid_on:paid.value,item:itemChoice.value==='custom'?customItem.value.trim():itemChoice.value,amount:Number(amount.value),method:method.value,confirmed:confirmBox.checked,request_id:requestId});
  const previewButton=button('미리보기','secondary',()=>{if(!fields.buyer.reportValidity()||!paid.reportValidity()||!itemChoice.reportValidity()||(!customItem.disabled&&!customItem.reportValidity())||!amount.reportValidity())return;buildManualReceipt(value(),preview,true);preview.hidden=false;void showManualReceiptCanvas(preview)});

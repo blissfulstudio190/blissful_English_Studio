@@ -1,6 +1,8 @@
 # Studio shared design system
 
-The shared screen-only component layer is `frontend/styles/readability.html`, loaded after the legacy style fragments. Use the existing semantic classes rather than introducing new page-specific visual variants.
+Use `frontend/styles/design-tokens.html` for common type, color, surface, spacing and touch target defaults. Keep the general 8px control gap separate from the 6px compact menu gap and the student header's 12px destination gap. The teacher header uses a compact fallback when the student header variable is absent. Leave page widths, breakpoints, local state and print overrides with their components.
+
+The notification panel is owned by `frontend/styles/notification-center.html`. The card paints its own state once. The open button and the icon actions are sibling targets, and the detail preserves line breaks. The shared screen-only component layer is `frontend/styles/readability.html`, loaded after the legacy style fragments. Use the existing semantic classes rather than introducing new page-specific visual variants.
 
 | Component | Shared contract |
 | --- | --- |
