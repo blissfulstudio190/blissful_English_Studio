@@ -10,6 +10,7 @@ from urllib.request import urlopen
 
 from flask import request
 
+import studio_diary_trending as trending
 from studio_journal_tracks import SONG_ID
 from studio_journal_catalog_transport import CatalogCache, fetch_json
 
@@ -44,6 +45,8 @@ def _catalog(url):
 
 
 def register_music_catalog(app, diary_owner, reply):
+    charts = trending.start(_catalog, _songs)
+
     @app.get('/api/diary/music')
     def journal_catalog():
         # ID lookup is needed on anonymous public posts. The discovery UI
@@ -57,8 +60,10 @@ def register_music_catalog(app, diary_owner, reply):
             url = 'https://itunes.apple.com/lookup?' + urlencode(dict(id=','.join(ids), country='us'))
         elif not diary_owner():
             return reply(403, error='로그인 후 음악을 검색해 주세요.')
+        elif chart == 'trending':
+            return reply(**trending.snapshot(charts))
         elif chart in ('kr','us'):
-            url = f'https://rss.applemarketingtools.com/api/v2/{chart}/music/most-played/25/songs.json'
+            url = f'https://rss.marketingtools.apple.com/api/v2/{chart}/music/most-played/25/songs.json'
         elif 1 <= len(query) <= 100:
             url = 'https://itunes.apple.com/search?' + urlencode(dict(term=query, entity='song', country='us', limit=25))
         else:
