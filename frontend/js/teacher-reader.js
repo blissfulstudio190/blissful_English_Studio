@@ -1108,7 +1108,9 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function paintPdf(){
   paintDocumentTools();
   const enabled=!!documentId&&!!file&&/\.(pdf|docx)$/i.test(file.name)&&!!page();layoutFields.hidden=enabled&&pdfVisible;
-  viewModes.hidden=!enabled;pdfToggle.hidden=enabled&&pdfVisible;pdfToggle.setAttribute('aria-pressed',String(enabled&&pdfVisible));textToggle.setAttribute('aria-pressed',String(enabled&&!pdfVisible));
+  viewModes.hidden=!enabled;
+  pdfToggle.hidden=enabled&&pdfVisible;textToggle.hidden=enabled&&!pdfVisible;
+  pdfToggle.setAttribute('aria-pressed',String(enabled&&pdfVisible));textToggle.setAttribute('aria-pressed',String(enabled&&!pdfVisible));
   pdfPane.hidden=!enabled||!pdfVisible;const isPdf=enabled&&/\.pdf$/i.test(file.name);zoomGroup.hidden=!isPdf||!pdfVisible;pdfPane.classList.toggle('reader-pdf-document',isPdf);paper.classList.toggle('reader-original-alternative',enabled&&pdfVisible);
   fontField.details.hidden=isPdf&&pdfVisible;
   if(fontField.details.hidden)fontField.details.open=false;
@@ -1253,7 +1255,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  bookmarkButton.before(fileActions);
  fileActions.append(bookmarkButton,downloadDocument,saveDocument);
  viewActions.prepend(annotationTools,documentGroup);
- quickToolbar=createStudyToolOverflow({host:quickStrip,enabled:()=>pages.length>0&&!compactStudyMedia.matches,items:[{node:annotationTools.firstElementChild,width:198},{node:sticky,width:44},{node:typewriter,width:44},{node:undoEdit,width:44},{node:redoEdit,width:44},{node:savedAnnotations,width:44},{node:viewModes,width:92,gapBefore:10},{node:shadowToggle,width:44,gapBefore:()=>viewModes.hidden?10:4}]});
+ quickToolbar=createStudyToolOverflow({host:quickStrip,enabled:()=>pages.length>0&&!compactStudyMedia.matches,items:[{node:annotationTools.firstElementChild,width:198},{node:sticky,width:44},{node:typewriter,width:44},{node:undoEdit,width:44},{node:redoEdit,width:44},{node:savedAnnotations,width:44},{node:viewModes,width:44,gapBefore:10},{node:shadowToggle,width:44,gapBefore:()=>viewModes.hidden?10:4}]});
  function paintEditHistory(){
   undoEdit.disabled=!!annotationBusy||!documentId||!editUndo.length;
   redoEdit.disabled=!!annotationBusy||!documentId||!editRedo.length;
@@ -1499,8 +1501,12 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  bindWordGesture(pdfImages,'[data-original-offset]',target=>originalRange([target],true),(selectedEntries)=>{
   const entries=selectedEntries||pdfSelectionEntries();if(entries.length)originalRange(entries);
  });
- function selectPdfView(original){if(pdfVisible===original)return;closeNotePopover();pdfVisible=original;paintPdf();resumeOriginalRequests()}
- pdfToggle.onclick=()=>{selectPdfView(true);textToggle.focus({preventScroll:true})};textToggle.onclick=()=>selectPdfView(false);
+ function selectPdfView(original){
+  if(pdfVisible===original)return;
+  closeNotePopover();pdfVisible=original;paintPdf();resumeOriginalRequests();
+  (original?textToggle:pdfToggle).focus({preventScroll:true});
+ }
+ pdfToggle.onclick=()=>selectPdfView(true);textToggle.onclick=()=>selectPdfView(false);
  function paintAnnotations(repaint=true){
   savedAnnotations.disabled=!documentId;if(!documentId)setAnnotationsOpen(false);if(repaint){paintOriginalAnnotations();paintOriginalMarks()}if(annotationPanel.hidden)return;annotationList.replaceChildren();
   const q=annotationSearch.value.trim().toLowerCase(),filter=annotationFilter.value;
