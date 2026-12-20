@@ -3025,6 +3025,7 @@ class BrowserDiary(unittest.TestCase):
                 }""")
                 canvas=page.locator('canvas')
                 expect(page.locator('.journal-card-panel')).not_to_contain_text('동영상')
+                expect(page.locator('.journal-card-panel option[value="square"]')).to_have_text('정사각형')
                 share=page.get_by_role('button',name='SNS 공유')
                 expect(share).to_be_enabled()
                 self.assertTrue(page.locator('.journal-card-panel').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
