@@ -2557,26 +2557,56 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner{grid-column:1;grid-row:2;z-index:0;box-sizing:border-box;height:clamp(85px,10vw,240px)!important;padding:0!important;background:#faf5ee!important;pointer-events:auto}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-compact-wordmark{display:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-banner-art{display:block!important}
- /* Home only. Preserve the full artwork on tablets and the original logo on phones. */
- body:has(#account:not(.hidden,[hidden]))>header>#homeNav{max-height:140px!important}
- body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{object-fit:contain!important}
- @media(max-width:780px){
-  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{content:url("/blissful-footer-wordmark.webp");box-sizing:border-box;padding:6px 0!important}
+ /* On the homepage use the original 1900 x 140 artwork in three regions.
+    The contact block (last 500px) stays at native size, including room for
+    the notification bell. Only the empty painted strips expand horizontally. */
+ .home-banner-edges{display:none}
+ @media(max-width:780px), (max-width:1100px) and (max-height:540px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{content:url("/blissful-footer-wordmark.webp");object-fit:contain!important;box-sizing:border-box;padding:6px 0!important}
  }
- body[data-light-home]>header>#homeNav>picture{display:block;height:100%}
- @media(min-width:1600px){
-  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{height:min(140px,calc(100vw * 140 / 1900))!important}
-  body:not([data-light-home]):has(#account:not(.hidden,[hidden]))>header>#homeNav>img.studio-banner-art{content:url("/static/home-banner-1900x140.webp")}
+ @media(orientation:landscape) and (max-width:1100px) and (max-height:540px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{min-height:0!important;height:clamp(64px,17.5vh,72px)!important}
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{min-height:0!important;padding:4px 0!important}
+ }
+ @media(width > 1100px), (width > 780px) and (height > 540px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{
+   --home-art:url("/static/home-banner-1900x140.webp");
+   --home-height:clamp(104px,calc(100vw * 140 / 1900),120px);
+   --logo-height:calc(var(--home-height) + 8px);
+   display:grid!important;align-items:center;height:var(--home-height)!important;
+   grid-template:100% / minmax(0,1fr) calc(var(--logo-height) * 320 / 140) minmax(500px,1fr);
+  }
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav>:is(.home-banner-edges,picture){display:contents}
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{
+   grid-area:1/2;min-width:0;object-fit:cover!important;object-position:center!important;
+   height:var(--logo-height)!important;transform:translateY(5%);clip-path:inset(0 0 9%);
+  }
+  body:not([data-light-home]):has(#account:not(.hidden,[hidden]))>header>#homeNav>img.studio-banner-art{content:var(--home-art)}
+  .home-banner-edges::before,.home-banner-edges::after{
+   content:"";pointer-events:none;border-image-source:var(--home-art);
+  }
+  .home-banner-edges::before{
+   grid-area:1/1;height:100%;border-image-slice:0 1110 0 520 fill;
+   --left-art:calc(var(--home-height) * 520 / 140);
+   border-image-width:0 0 0 var(--left-art);
+   mask-image:linear-gradient(to right,black var(--left-art),transparent);
+  }
+  .home-banner-edges::after{
+   grid-area:1/3;height:140px;border-image-slice:0 500 0 1110 fill;border-image-width:0 500px 0 0;
+   mask-image:linear-gradient(to left,black 500px,transparent);
+  }
+ }
+ /* Drop the slogan before shrinking the logo or contact text. */
+ @media(780px < width < 1160px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{grid-template-columns:144px 1fr 500px}
+  .home-banner-edges::before{border-image:none;background:var(--home-art) left center/auto 100% no-repeat;mask-image:linear-gradient(to right,black 90%,transparent)}
+ }
+ @media(780px < width < 990px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{grid-template-columns:0 1fr 500px}
  }
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{grid-column:1;grid-row:3;align-self:start;position:relative;z-index:2;width:100%!important;max-width:none!important;justify-content:var(--studio-home-align,center)!important;margin:0!important;padding:2px var(--studio-home-inset,var(--studio-header-gutter))!important;background:#faf5ee!important;border:0!important;box-shadow:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session){display:contents!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav #headerCommunity{background:transparent!important;box-shadow:none!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link,
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(#headerCommunity>summary,#studioHeaderMenuToggle){background:rgba(255,255,255,.94)!important;border-color:rgba(112,94,130,.28)!important;backdrop-filter:blur(2px);color:var(--studio-ui-ink)!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:is(:hover,:focus-visible,[aria-current="page"],[aria-pressed="true"]),
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(#headerCommunity>summary,#studioHeaderMenuToggle):is(:hover,:focus-visible,[aria-current="page"],[aria-pressed="true"]),
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav #headerCommunity[open]>summary{background:rgba(238,231,247,.92)!important;color:var(--studio-ui-ink)!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.header-community-menu,.studio-adaptive-menu){background:rgba(255,255,255,.94)!important;backdrop-filter:blur(4px);border-color:rgba(112,94,130,.28)!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav .header-community-menu>button.link:not(:is(:hover,:focus-visible,[aria-current="page"])){background:transparent!important;color:var(--studio-ui-ink)!important}
 }
 @media screen and (max-width:700px){
@@ -3655,12 +3685,26 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body:not([data-studio-session-role="teacher"])>header{--studio-home-align:flex-start;--studio-home-inset:12px}
 }
 @media screen{
- /* Keep the top controls flat even when the browser supplies an outset button border. */
- body[data-studio-session-role]>header :is(#siteNoticeBell,#studioHeaderNav.header-nav[data-adaptive-nav] #studioHeaderMenuToggle,#studioHeaderNav.header-nav[data-adaptive-nav] #headerCommunity>summary,#studioHeaderNav.header-nav[data-adaptive-nav] :is(.nav-left,.nav-right,.header-student-session)>button.link){
-  appearance:none!important;box-shadow:none!important;border-style:solid!important;border-width:1px!important
+ /* Only surfaces are translucent. Labels, icons and portraits retain full contrast. */
+ body>header{
+  --header-surface:rgba(255,255,255,.90);
+  --header-hover:rgba(238,231,247,.85);
+  --header-selected:rgba(238,231,247,.92);
+  --header-border:rgba(112,94,130,.25);
+  --header-dropdown:rgba(255,255,255,.97);
  }
- body[data-studio-session-role]>header #studioHeaderNav.header-nav[data-adaptive-nav] #studioHeaderMenuToggle:not([hidden]){
-  border-color:var(--studio-surface-border,#ded9e4)!important
+ body>header :is(#siteNoticeBell,#studioHeaderNav.header-nav #studentMessageShortcut,#studioHeaderNav.header-nav #studioHeaderMenuToggle,#studioHeaderNav.header-nav #headerCommunity>summary,#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link){
+  appearance:none!important;box-shadow:none!important;border:1px solid var(--header-border)!important;
+  background:var(--header-surface)!important;
+  -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+  &:is(:hover,:focus-visible){background:var(--header-hover)!important}
+  &:is([aria-current="page"],[aria-pressed="true"],[aria-expanded="true"],[data-current-section],#headerCommunity[open]>summary,#headerCommunity:has([aria-current="page"])>summary){
+   background:var(--header-selected)!important;border-color:var(--header-border)!important
+  }
+ }
+ body>header>nav#studioHeaderNav.header-nav :is(.header-community-menu,.studio-adaptive-menu){
+  background:var(--header-dropdown)!important;border-color:var(--header-border)!important;
+  -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)
  }
  body[data-studio-session-role]>header :is(#siteNoticeBell,#studioHeaderMenuToggle,#headerCommunity>summary,button.link):focus-visible{
   outline:2px solid var(--studio-ui-accent,#67538a)!important;outline-offset:2px
@@ -3718,9 +3762,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
    &>summary :is(.header-menu-label,.header-menu-caret){display:none!important}
   }
   & #studentMessageShortcut:not([hidden]){
-   order:2;display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:0;margin:0;border:1px solid #ded5ea;border-radius:50%;background:#fff;color:#68517e;box-shadow:none;appearance:none
+   order:2;display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:0;margin:0;border-radius:50%;color:#68517e
   }
-  & #studentMessageShortcut:hover{background:var(--studio-lavender-surface)}
   & #studentMessageShortcut:focus-visible{outline:2px solid var(--studio-ui-accent);outline-offset:1px}
   & #siteNoticeBar{order:3;position:static;padding:0;margin:0;border:0;background:transparent;flex:none}
   & #siteNoticeBell{width:44px;height:44px;padding:0}
