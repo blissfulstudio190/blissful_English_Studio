@@ -968,7 +968,7 @@ class BrowserDiary(unittest.TestCase):
                     # Sentence navigation is never hidden in playback settings.
                     sentence_nav=transport
                     expected_icons=['play','stop','10초 뒤로','10초 앞으로','skip-back','skip-forward']
-                    for layout_width in (1440,1024,760,390,320):
+                    for layout_width in (1440,1024,761,760,390,320):
                         page.set_viewport_size({'width':layout_width,'height':900})
                         if layout_width<=760:
                             expand=page.locator('#readerMobileExpand')
@@ -984,6 +984,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertGreater(controls[4]['x']-controls[3]['right'],controls[5]['x']-controls[4]['right'])
                         settings_button=page.locator('.document-reader-dock .reader-dock-settings>summary')
                         self.assertGreaterEqual(settings_button.bounding_box()['x'],controls[5]['right']-1)
+                        self.assertAlmostEqual(settings_button.bounding_box()['y']+settings_button.bounding_box()['height']/2,controls[5]['y']+controls[5]['height']/2,delta=3)
                         self.assertTrue(page.locator('.document-reader-dock').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                     page.set_viewport_size({'width':1440,'height':900})
                     expect(sentence_nav.get_by_role('button',name='이전 문장',exact=True)).to_be_visible()
