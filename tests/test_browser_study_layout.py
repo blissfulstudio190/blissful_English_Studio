@@ -2727,11 +2727,28 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page.locator('#reviews').evaluate('e=>e.classList.remove("hidden")')
                 page.add_script_tag(content="const $=s=>document.querySelector(s);" + callbacks)
                 dialog = page.locator('#reviewPerksDialog')
-                for width in (1280, 390, 320):
+                for width in (1280, 844, 390, 320):
                     with self.subTest(width=width):
                         page.set_viewport_size({'width': width, 'height': 800})
+                        label = page.locator("#reviewPerksOpen span")
+                        self.assertGreaterEqual(label.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"), 20)
+                        self.assertTrue(page.locator("#reviewPerks").evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+                        card = page.locator('#reviewPerks').bounding_box()
+                        cup = page.locator('#reviewPerksOpen svg').bounding_box()
+                        caption = label.bounding_box()
+                        self.assertAlmostEqual(card['height'], 60, delta=1)
+                        self.assertEqual(cup['width'], 40)
+                        self.assertAlmostEqual(caption['x'] - cup['x'] - cup['width'], 8, delta=1)
+                        self.assertAlmostEqual(cup['x'] - card['x'],
+                                               card['x'] + card['width'] - caption['x'] - caption['width'], delta=1)
+                        for item in (cup, caption):
+                            self.assertAlmostEqual(item['y'] + item['height']/2,
+                                                   card['y'] + card['height']/2, delta=1)
                         page.locator('#reviewPerksOpen').click()
                         expect(dialog).to_be_visible()
+                        for text in (label, dialog.locator('#reviewPerksTitle span')):
+                            expect(text).to_have_css('font-family', 'Georgia, serif')
+                            expect(text).to_have_css('font-weight', '400')
                         icon = dialog.locator('.review-perks-coffee-icon')
                         expect(icon).to_be_visible()
                         expect(icon.locator('use')).to_have_attribute('href', '#reviewCoffeeArtwork')
