@@ -540,7 +540,7 @@ function drawAdminCalendar(){
  $('#adminMonthLabel').textContent=studioMonthTitle(year,month);
  const events=new Map();
  for(const row of adminCalendarRows){
-  if(!['paid','demo','blocked','pending','processing','review'].includes(row.status))continue;
+  if(!occupiesCalendarSlot(row))continue;
   if(!events.has(row.date))events.set(row.date,[]);
   events.get(row.date).push(row);
  }

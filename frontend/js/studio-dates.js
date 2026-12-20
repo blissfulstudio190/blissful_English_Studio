@@ -65,8 +65,14 @@ function isConfirmedLesson(row){
 function isCompletedLesson(row){
  return isConfirmedLesson(row)&&lessonHasEnded(row);
 }
+function isScheduledLesson(row){
+ return isConfirmedLesson(row)||['pending','processing','review'].includes(row.status);
+}
+function occupiesCalendarSlot(row){
+ return row.status==='blocked'||isScheduledLesson(row);
+}
 function isUpcomingLesson(row){
- return (isConfirmedLesson(row)||['pending','processing','review'].includes(row.status))&&!lessonHasEnded(row);
+ return isScheduledLesson(row)&&!lessonHasEnded(row);
 }
 function compareLessonStart(a,b){
  return (a.date+a.start).localeCompare(b.date+b.start);

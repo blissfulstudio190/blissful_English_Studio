@@ -1692,10 +1692,12 @@ test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=
  class Clock extends Date{static now(){return now}}
  const bookings=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
  const policies=['canCancel','canChange'].map(name=>bookings.split('\n').find(line=>line.startsWith('function '+name+'(')));
- const lesson=vm.runInNewContext([studioDates,...policies,
-  '({isUpcomingLesson,isCompletedLesson,compareLessonStart,latestLessonFirst,seoulLessonMillis,canCancel,canChange})'
+ const reserved=bookings.slice(bookings.indexOf('function hasReservedPassLesson('),bookings.indexOf('function openPassExpiry('));
+ const lesson=vm.runInNewContext([studioDates,...policies,reserved,
+  '({isUpcomingLesson,isCompletedLesson,compareLessonStart,latestLessonFirst,seoulLessonMillis,canCancel,canChange,occupiesCalendarSlot,hasReservedPassLesson})'
  ].join('\n'),{Date:Clock});
- const row={date:'2026-12-21',start:'09:10',end:'10:00',pass_order:'test'};
+ const order={id:'test',student_id:'alice'};
+ const row={date:'2026-12-21',start:'09:10',end:'10:00',pass_order:order.id,student_id:order.student_id};
  assert.equal(lesson.seoulLessonMillis(row.date,row.end),now);
  for(const status of ['paid','demo','processing','review','pending','cancelled','no_show','blocked','failed']){
   const ended={...row,status},open={...ended,end:'10:01'};
@@ -1703,7 +1705,15 @@ test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=
   assert.equal(lesson.isCompletedLesson(ended),['paid','demo'].includes(status));
   assert.equal(lesson.isUpcomingLesson(open),['paid','demo','processing','review','pending'].includes(status));
   assert.equal(lesson.isCompletedLesson(open),false);
+  assert.equal(lesson.occupiesCalendarSlot(open),['paid','demo','processing','review','pending','blocked'].includes(status));
+  assert.equal(lesson.hasReservedPassLesson([ended],order),false);
+  assert.equal(lesson.hasReservedPassLesson([open],order),['paid','demo','processing','review','pending'].includes(status));
  }
+ const shared={...row,end:'10:01',status:'paid',pass_order:'other',pass_allocations:[['other',0.5],['test',0.5]]};
+ assert.equal(lesson.hasReservedPassLesson([shared],order,now+59999),true);
+ assert.equal(lesson.hasReservedPassLesson([shared],order,now+60000),false);
+ assert.equal(lesson.hasReservedPassLesson([shared],{...order,student_id:'bob'}),false);
+ assert.equal(lesson.hasReservedPassLesson([{...shared,pass_allocations:[['other',1]]}],order),false);
  const paid={...row,status:'paid',date:'2026-12-23',start:'10:00'};
  assert.equal(lesson.canChange(paid),true);
  assert.equal(lesson.canChange({...paid,start:'09:59'}),false);

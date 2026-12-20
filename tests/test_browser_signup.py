@@ -37,7 +37,7 @@ class BrowserSignup(unittest.TestCase):
                 <button id="manualPrev"></button><button id="manualNext"></button><div id="manualCalendar"></div></form>
                 <form id="blockForm"><input name="date"></form>
                 <b id="adminMonthLabel"></b><div id="adminCalendarGrid"></div>""")
-            page.add_script_tag(content=UI_CONTROLS + (js / 'home-calendar.js').read_text())
+            page.add_script_tag(content=STUDIO_DATES + UI_CONTROLS + (js / 'home-calendar.js').read_text())
             page.add_script_tag(content="""
                 const $=s=>document.querySelector(s),today=()=>'2028-02-28',pretty=d=>d;
                 const dateKey=d=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
