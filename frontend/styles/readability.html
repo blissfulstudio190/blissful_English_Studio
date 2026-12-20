@@ -4165,11 +4165,21 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage .reader-reading-settings>summary::-webkit-details-marker{display:none}
  #teacherReaderPage .reader-reading-settings>summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-2px)}
  #teacherReaderPage .reader-reading-settings[open]>summary::after{transform:rotate(225deg) translateY(-2px)}
- #teacherReaderPage .reader-direct-settings:has(.reader-reading-settings[open]){flex-basis:100%}
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:has(.reader-reading-settings[open] .reader-text-layout-fields:not([hidden])){width:min(100%,376px)}
+ #teacherReaderPage .reader-direct-settings:has(.reader-reading-settings[open]){flex-basis:100%;container-type:inline-size}
  #teacherReaderPage .reader-reading-settings[open]{flex:1 1 100%}
- #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:1px 4px;margin:1px 0 0}
- #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label{display:grid;grid-template-columns:80px minmax(0,1fr);gap:2px;font-size:14px}
- #teacherReaderPage .reader-reading-settings .reader-text-layout-fields select{width:100%;min-height:32px;padding-block:1px;font-size:15px}
+ #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){display:grid;grid-template-columns:max-content max-content;gap:1px 6px;margin:1px 0 0}
+ #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label{display:grid;grid-template-columns:74px max-content;gap:2px;font-size:14px}
+ #teacherReaderPage .reader-reading-settings .reader-text-layout-fields select{width:auto;min-width:6.2em;min-height:32px;padding:1px 5px;font-size:15px}
+ #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label:nth-child(odd) select{min-width:7.3em}
+ @container (max-width:366px){
+  #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label{grid-template-columns:minmax(0,1fr);gap:0;line-height:1.25}
+  #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label select{width:7.3em;max-width:100%}
+ }
+ @container (max-width:244px){
+  #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){grid-template-columns:minmax(0,1fr)}
+ }
  #teacherReaderPage .reader-mobile-tool-fields .reader-reading-settings .reader-auto{min-height:30px;font-size:14px;margin:0;gap:5px}
  #teacherReaderPage .reader-reading-settings .reader-area-tools:not([hidden]){margin-top:1px;gap:2px}
  #teacherReaderPage .reader-reading-settings .reader-area-tools :is(select,button){min-height:32px;padding-block:1px;margin:0}
