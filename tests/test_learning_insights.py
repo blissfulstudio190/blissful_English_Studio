@@ -120,6 +120,7 @@ class LearningInsightsTests(unittest.TestCase):
         values=progress_periods(self.c,'a',self.now)
         self.assertEqual((values['all']['days'],values['year']['days'],values['month']['days']),(4,3,2))
         self.assertEqual((values['all']['lessons'],values['year']['lessons'],values['month']['lessons']),(3,2,1))
+        self.assertEqual(values['today'],dict(days=1,lessons=0,minutes=0,journals=2,read=1,listen=1,shadow=0))
         self.assertEqual(values['all']['journals'],2)
         self.assertEqual(values['all']['shadow'],1)
         self.assertEqual(values['all']['read'],1)
