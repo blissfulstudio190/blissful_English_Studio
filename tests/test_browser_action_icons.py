@@ -51,10 +51,23 @@ class ActionIcons(unittest.TestCase):
                     return [icon.maskImage, icon.backgroundImage, icon.backgroundColor];
                 })""", pressed)
                 self.assertEqual(len(icons), 3)
+                self.assertEqual(len({mask for mask, _, _ in icons}), 1)
                 for mask, image, ink in icons:
                     self.assertIn('svg', mask)
                     self.assertEqual(image, 'none')
                     self.assertEqual(ink, 'rgb(64, 64, 64)')
+            # At 32px the closed lips have a fine seam, without an open mouth.
+            seam = dynamic.evaluate("""async button => {
+                const icon = new Image();
+                icon.src = getComputedStyle(button, '::before').maskImage.slice(5, -2);
+                await icon.decode();
+                const ctx = document.createElement('canvas').getContext('2d');
+                ctx.drawImage(icon, 0, 0, 32, 32);
+                const column = ctx.getImageData(16, 23, 1, 5).data;
+                return [3, 7, 11, 15, 19].reduce((gap, i) => gap + 1 - column[i] / 255, 0);
+            }""")
+            self.assertGreater(seam, 0.4)
+            self.assertLess(seam, 2)
             selection = page.locator('[data-study-icon="selection-mic"]')
             self.assertEqual(selection.evaluate("b => getComputedStyle(b,'::after').borderStyle"), 'dashed')
             page.emulate_media(forced_colors='active')
