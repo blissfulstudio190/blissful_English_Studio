@@ -2667,27 +2667,25 @@ class BrowserDiary(unittest.TestCase):
                 expect(play).to_be_visible()
                 page.evaluate('player.clear()')
                 expect(page.locator('iframe')).to_have_count(0)
-                # Open Music uses a verified media URL and the same shared player.
+                # An unsupported ID must not create a player or displace the Studio clip.
                 page.evaluate("""()=>{
                     const song=document.querySelector('article');
                     song.style.height='700px';
-                    const track='open:12345678-1234-4321-8765-123456789abc';
-                    rememberOpenSongs([{track,title:'Licensed jazz',artist:'Artist',verified:true,
-                      media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg',
-                      source:'https://commons.wikimedia.org/wiki/File:Song.ogg',
-                      license:'https://creativecommons.org/licenses/by/4.0/',seconds:45}]);
-                    player.add(song,{track,start:12,length:10});
+                    const count=song.childElementCount;
+                    player.add(song,{track:'open:12345678-1234-4321-8765-123456789abc',start:12,length:10});
+                    if(song.childElementCount!==count)throw Error('Unexpected music control');
+                    player.add(song,{track:'usuan1100772',start:12,length:10});
                     document.body.prepend(player.toggle);
                     scrollTo(0,0);
                 }""")
                 page.get_by_role('button',name='음악 켜기',exact=True).click()
-                page.wait_for_function("state()[0][0]?.startsWith('open:')&&!state()[0][2]")
+                page.wait_for_function("state()[0][0]==='usuan1100772'&&!state()[0][2]")
                 self.assertEqual(page.evaluate('state()[0][1]'),12)
                 credit=page.locator('.music-credit').last
                 expect(credit).to_contain_text('CC BY 4.0')
-                expect(credit).to_contain_text('Artist')
-                expect(credit).not_to_contain_text('Licensed jazz')
-                expect(credit.get_by_role('link',name='원본')).to_have_attribute('href','https://commons.wikimedia.org/wiki/File:Song.ogg')
+                expect(credit).not_to_contain_text('Sneaky Snitch')
+                expect(credit.get_by_role('link',name='Kevin MacLeod')).to_have_attribute(
+                    'href','https://incompetech.com/music/royalty-free/mp3-royaltyfree/Sneaky%20Snitch.mp3')
                 page.evaluate("document.dispatchEvent(new Event('studio:study-playback'))")
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 expect(page.get_by_role('button',name='음악 켜기',exact=True)).to_be_visible()
@@ -3136,25 +3134,21 @@ class BrowserDiary(unittest.TestCase):
                     row.press('Enter')
                     expect(row).to_have_accessible_name('Starlit Courtyard · 재생 실패')
                     expect(row.locator('span').last).to_have_text('재생 실패')
-                    # Credits stay below the Open Music control, separate from the play action.
+                    # Studio credits stay below the song control, separate from the play action.
                     page.evaluate("""async()=>{
                         document.documentElement.style.removeProperty('font-size');
                         HTMLMediaElement.prototype.play=()=>Promise.resolve();
-                        const track='open:12345678-1234-4321-8765-123456789abc';
-                        const item={track,title:'Jazz',artist:'Artist',verified:true,seconds:45,
-                            media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg',
-                            source:'https://commons.wikimedia.org/wiki/File:Song.ogg',
-                            license:'https://creativecommons.org/licenses/by/4.0/'};
+                        const track='usuan1100772';
                         communityRows[0]={...communityRows[0],topic_title:'Morning',search_path:null,
                             visibility:'member_only',can_delete:false,music:{track}};
                         window.fetch=async url=>({ok:true,json:async()=>({comments:[],has_more:false,
-                            items:url.includes('/open-music?')?[item]:communityRows})});
+                            items:communityRows})});
                         await studioSevenBeatitudes.load();
                     }""")
-                    expect(row).to_have_text('Jazz')
+                    expect(row).to_have_text('Sneaky Snitch')
                     expect(title).to_have_css('font-size','23px')
                     credit=cards.locator('.music-credit')
-                    expect(credit.get_by_role('link',name='원본')).to_be_visible()
+                    expect(credit.get_by_role('link',name='Kevin MacLeod')).to_be_visible()
                     box=row.bounding_box()
                     check_music_position(row)
                     self.assertGreaterEqual(credit.bounding_box()['y'],box['y']+box['height']-1)
@@ -3501,7 +3495,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content('<section id="myLessons"><button id="studentReaderOpen">Reader</button></section><style>.hidden{display:none}</style>')
                 page.add_script_tag(content="""
                     let local=false, student={id:'alice'},config={review:false},currentStudioView='myLessons';
-                    let owner='student:alice',items=[],practiceCalls=[],requests=[],musicQueries=[],aiConsentPrompts=0,aiAvailable=true,failCorrection=false;
+                    let owner='student:alice',items=[],practiceCalls=[],requests=[],musicQueries=[],errorsForMusic=[],aiConsentPrompts=0,aiAvailable=true,failCorrection=false;
                     const consentStorage=new Map();
                     Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
                     function view(id){if(currentStudioView==='studentJournalPage'&&id!==currentStudioView&&window.studentJournal?.beforeLeave(()=>view(id)))return;if(currentStudioView==='studentJournalPage'&&id!==currentStudioView)window.studentJournal?.close();currentStudioView=id;document.getElementById('myLessons').classList.toggle('hidden',id!=='myLessons');const journal=document.getElementById('studentJournalPage');journal?.classList.toggle('hidden',id!=='studentJournalPage');if(id==='studentJournalPage')window.studentJournal?.open()}
@@ -3512,15 +3506,7 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
-                      if(url.includes('/api/diary/open-music')){
-                        const item={track:'open:12345678-1234-4321-8765-123456789abc',title:'Licensed Jazz',artist:'Artist',seconds:45,
-                          license:'https://creativecommons.org/licenses/by/4.0/',source:'https://commons.wikimedia.org/wiki/File:Song.ogg'};
-                        if(url.endsWith('/verify'))return {ok:true,json:async()=>({item:{...item,verified:true,media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg'}})};
-                        musicQueries.push(url);
-                        const second={...item,track:item.track.replace('12345678-','22345678-'),title:'Coastal Waltz'};
-                        if(url.includes('page=2'))return {ok:true,json:async()=>({items:[item,second],has_more:false})};
-                        return {ok:true,json:async()=>({items:[item],has_more:true})};
-                      }
+                      if(url.includes('/api/diary/open-music')){errorsForMusic.push(url);throw Error('Unexpected catalog request')}
                       if(url.includes('/api/diary/music?')){musicQueries.push(url);return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})}};
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
@@ -3763,6 +3749,11 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('searchbox',name='일기 검색').fill('happy')
                 expect(page.locator('.journal-row').filter(has_text='A happy moment').locator('.journal-entry-date')).to_have_text('2026-12-15')
                 expect(page.locator('.journal-row').get_by_text('A happy moment',exact=True)).to_be_visible()
+                # Ignore retired references from device preferences but keep valid favorites.
+                page.evaluate("""()=>{
+                    const prefs=journalPreferences(),old='open:12345678-1234-4321-8765-123456789abc';
+                    prefs.set('favorites',[old]);prefs.set('recent',[old,'rain']);
+                }""")
                 page.get_by_role('button',name='새 일기',exact=True).click()
                 expect(editor).to_have_text('')
                 page.get_by_role('textbox',name='Title (Topic)').fill('Evening journal')
@@ -3885,24 +3876,14 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='Moonlight 선택').click()
                 sheet.get_by_role('button',name='취소').click()
                 page.get_by_role('button',name='음악 변경').click()
-                sheet.get_by_role('button',name='Open Music',exact=True).click()
-                genre.select_option(label='Bossa Nova')
-                more=sheet.get_by_role('button',name='곡 더 보기')
-                expect(more).to_be_visible()
-                self.assertIn('open-music?q=Bossa+Nova&page=1',page.evaluate('musicQueries.at(-1)'))
-                more.click()
-                expect(sheet.locator('.journal-track')).to_have_count(2)
-                self.assertIn('open-music?q=Bossa+Nova&page=2',page.evaluate('musicQueries.at(-1)'))
-                expect(more).to_be_hidden()
-                expect(sheet.get_by_role('button',name='Coastal Waltz 선택')).to_be_visible()
-                genre.select_option('')
-                sheet.get_by_role('searchbox').fill('재즈')
-                expect(more).to_be_visible()
-                self.assertIn('open-music?q=Jazz&page=1',page.evaluate('musicQueries.at(-1)'))
-                expect(sheet.locator('.journal-track')).to_have_count(1)
-                sheet.get_by_role('button',name='Licensed Jazz 선택').click()
-                expect(sheet.locator('.music-credit')).to_contain_text('CC BY 4.0')
-                expect(sheet.get_by_label('음악 시작 지점')).to_be_visible()
+                expect(sheet.locator('.music-filters button')).to_have_text(['All','Studio','Favorites','Recent'])
+                expect(sheet.get_by_text('Studio 음원 보기',exact=True)).to_have_count(0)
+                sheet.get_by_role('button',name='Recent',exact=True).click()
+                expect(sheet.locator('.journal-track')).to_have_count(3)
+                expect(sheet.get_by_role('button',name='Window Rain 선택')).to_be_visible()
+                expect(sheet.get_by_role('button',name='Morning Light 선택')).to_be_visible()
+                expect(sheet.get_by_role('button',name='Pop Test 선택')).to_be_visible()
+                self.assertEqual(page.evaluate('errorsForMusic'),[])
                 sheet.get_by_role('button',name='취소').click()
                 attached=page.locator('.diary-title-field .journal-song')
                 expect(attached).to_have_text('Morning Light')
@@ -4431,6 +4412,26 @@ class BrowserDiary(unittest.TestCase):
                 button('Botanical').click()
                 button('음악 추가').click()
                 sheet=page.locator('.music-sheet')
+                tabs=sheet.locator('.music-filters button')
+                expect(tabs).to_have_text(['All','Studio','Favorites','Recent'])
+                for width,height in ((320,640),(390,844),(844,390),(1366,850)):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    self.assertTrue(tabs.evaluate_all("""buttons=>{
+                        const boxes=buttons.map(b=>b.getBoundingClientRect());
+                        return buttons.every((b,i)=>boxes[i].height>=44 && boxes[i].width>=44 &&
+                            b.scrollWidth<=b.clientWidth+1 && boxes[i].top===boxes[0].top &&
+                            (!i || boxes[i-1].right<=boxes[i].left));
+                    }"""),width)
+                    self.assertTrue(sheet.evaluate('el=>el.scrollWidth<=el.clientWidth+1'),width)
+                page.set_viewport_size(dict(width=320,height=640))
+                page.evaluate("document.documentElement.style.fontSize='125%'")
+                self.assertTrue(tabs.evaluate_all("""buttons=>{
+                    const [a,b,c,d]=buttons.map(b=>b.getBoundingClientRect());
+                    return a.top===b.top && c.top===d.top && c.top>=a.bottom &&
+                        buttons.every(b=>b.scrollWidth<=b.clientWidth+1);
+                }"""))
+                page.evaluate("document.documentElement.style.removeProperty('font-size')")
+                page.set_viewport_size(dict(width=390,height=850))
                 # Integrated path: discover a song through the new genre filter,
                 # then publish the selected card and opt-in song from the same editor.
                 with page.expect_response(lambda r:'/api/diary/music?' in r.url and 'q=Jazz' in r.url and r.ok):
