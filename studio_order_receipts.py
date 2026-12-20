@@ -7,6 +7,7 @@ from datetime import date, datetime
 
 from flask import jsonify, request, session
 
+from studio_http import private_json
 import studio_request_context as context
 import studio_site_content as site_content
 from studio_request_context import body, error, review_request, teacher_required
@@ -32,11 +33,9 @@ def register_routes(app):
                 FROM manual_payment_receipts r JOIN students s ON s.id=r.student_id
                 WHERE instr(lower(COALESCE(r.buyer,'')||' '||COALESCE(r.item,'')||' '||COALESCE(r.order_number,'')||' '||r.id||' '||s.name||' '||r.paid_on||' '||r.amount),lower(?))>0
                 ORDER BY r.issued_at DESC LIMIT 25""",(query,))]
-                response=jsonify(receipts=rows);response.headers['Cache-Control']='private, no-store';return response
+                return private_json(receipts=rows)
             if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('회원을 찾을 수 없습니다.',404)
-            response=jsonify(receipts=manual_receipt_rows(c,owner,True))
-            response.headers['Cache-Control']='private, no-store'
-            return response
+            return private_json(receipts=manual_receipt_rows(c,owner,True))
 
     @app.post('/api/admin/manual-receipts')
     @teacher_required('Admin login required.')
@@ -104,7 +103,5 @@ def register_routes(app):
                     row=c.execute('SELECT * FROM manual_payment_receipts WHERE id=?',(rid,)).fetchone()
                 receipt={k:row[k] for k in ('id','buyer','paid_on','item','amount','method','issued_at','issuer','voided_at','order_id','order_number')}
                 c.commit()
-            response=jsonify(receipt=receipt)
-            response.headers['Cache-Control']='private, no-store'
-            return response
+            return private_json(receipt=receipt)
         except (ValueError,TypeError,OverflowError): return error('영수증 내용을 확인해 주세요.')

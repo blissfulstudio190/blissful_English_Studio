@@ -1,6 +1,7 @@
 """Separate, allow-listed teaching workspace for explicitly assigned students."""
 import json
 from flask import request, session, render_template, make_response
+from studio_http import private_response
 import studio_instructors as accounts
 from studio_speaking_results import list_results
 from studio_passes import usable_orders, lesson_end
@@ -109,7 +110,7 @@ def register_instructors(app, context, reply, pass_mode=production_passes):
         if blocked() or (managing and not context.auth()):
             return context.error('관리자 로그인이 필요합니다.',403)
         response = make_response(render_template('instructor.html', managing=managing))
-        response.headers['Cache-Control'] = 'private, no-store'
+        private_response(response)
         response.headers['Content-Security-Policy'] = "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         return response
 
@@ -174,6 +175,6 @@ def register_instructors(app, context, reply, pass_mode=production_passes):
             response = send_file(BytesIO(b64decode(attachment['data'],validate=True)),
                                  mimetype='application/octet-stream', as_attachment=True,
                                  download_name=attachment['name'])
-            response.headers['Cache-Control']='private, no-store'
+            private_response(response)
             response.headers['X-Content-Type-Options']='nosniff'
             return response

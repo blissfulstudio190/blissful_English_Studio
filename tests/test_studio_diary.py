@@ -237,6 +237,40 @@ class DiaryTests(unittest.TestCase):
                                    music=clip,updated=row['updated']).status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
 
+    def test_genre_charts_preserve_order_and_filter_regional_songs(self):
+        import studio_journal_music as music
+        self.addCleanup(music._cache.clear)
+        self.addCleanup(music._calls.clear)
+        headers={'X-Test-Member':'alice'}
+        route='/api/diary/music?'
+        self.assertEqual(self.client.get(route+'genre=jazz').status_code,403)
+        def entry(key,name):
+            return {'id':{'attributes':{'im:id':key}},'im:name':{'label':name},
+                    'im:artist':{'label':'Singer'},'link':[{'href':'https://example.org/preview'}]}
+        entries=[entry('71234','Z'),entry('71234','Duplicate'),entry('bad','Invalid'),entry('51234','A')]
+        def regional(key,genre):
+            return dict(kind='songs',id=key,name='Song',artistName='Artist',genres=[dict(genreId=genre)])
+        regional_rows=[regional('11111','11'),regional('22222','51'),regional('33333','14')]
+        def response(data):
+            return BytesIO(json.dumps(dict(feed=data)).encode())
+        with patch('studio_journal_music.urlopen',side_effect=[response(dict(entry=entries)),
+                response(dict(results=regional_rows)),response(dict(results=regional_rows))]) as provider:
+            music._cache.clear()
+            for _ in range(2):
+                data=self.client.get(route+'q=Jazz&genre=jazz',headers=headers).json
+                self.assertTrue(data['ranked'])
+                self.assertEqual([s['title'] for s in data['items']],['Z','A'])
+                self.assertNotIn('preview',str(data))
+            provider.assert_called_once()
+            self.assertTrue(provider.call_args.args[0].full_url.endswith('/genre=11/json'))
+            for region,track in [('kr','apple:22222'),('us','apple:33333')]:
+                data=self.client.get(route+f'chart={region}&genre={region}',headers=headers).json
+                self.assertEqual([s['track'] for s in data['items']],[track])
+        with patch('studio_journal_music._catalog',return_value=[]) as catalog:
+            data=self.client.get(route+'q=Jazz',headers=headers).json
+            self.assertFalse(data['ranked'])
+            self.assertIn('search?term=Jazz',catalog.call_args.args[0])
+
     def test_trending_requires_author_and_does_not_call_provider_on_read(self):
         route = '/api/diary/music?chart=trending'
         with patch('studio_diary_trending.fetch_json') as fetch:
@@ -377,6 +411,7 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(r['license'],'https://creativecommons.org/licenses/by/4.0/')
             if r['spotify_streams_2026_08_25']:
                 streams.append(int(r['spotify_streams_2026_08_25']))
+                self.assertIn('streams:'+str(streams[-1])+',',script.split('  '+key+':{',1)[1].splitlines()[0])
         self.assertEqual(len(streams),101)
         self.assertEqual(streams,sorted(streams,reverse=True))
         clip=dict(track='usuan1100772',start=64,length=54)
@@ -483,6 +518,38 @@ class DiaryTests(unittest.TestCase):
         publish(clip)
         self.assertEqual(first()['corrected'], 'Older.')
         self.assertEqual(first()['music'], clip)
+
+    def test_reviewed_mood_uses_the_post_audience_and_saved_snapshot(self):
+        card = dict(layout='botanical', font='serif', ratio='square', photo='fit')
+        design = dict(card, mood='acoustic')
+        entry = self.post(action='save', original='Cozy morning', design=design).json['item']
+        feed = '/api/diary/community'
+        member = {'X-Test-Member': 'bob'}
+
+        def publish(scope, appearance):
+            return self.post(action='publish', visibility=scope, share_consent=True,
+                             updated=entry['updated'], card_design=appearance,
+                             rich_presentation=True, manual_review=True)
+
+        self.assertEqual(self.client.get(feed, headers=member).json['items'], [])
+        # Older editors never showed mood in their preview.
+        self.assertEqual(publish('public', card).status_code, 200)
+        self.assertNotIn('mood', self.client.get(feed).json['items'][0]['card_design'])
+        self.assertEqual(publish('member_only', design).status_code, 200)
+        self.assertEqual(self.client.get(feed).json['items'], [])
+        self.assertEqual(self.client.get(feed, headers=member).json['items'][0]['card_design'], design)
+        self.assertEqual(publish('public', design).status_code, 200)
+        self.assertEqual(self.client.get(feed).json['items'][0]['card_design'], design)
+        self.assertEqual(publish('public', dict(card, mood='invalid')).status_code, 400)
+        self.assertEqual(publish('public', dict(design, track='morning')).status_code, 400)
+        self.assertEqual(self.post(action='design', design=dict(card, mood='angry')).status_code, 200)
+        self.assertEqual(publish('public', design).status_code, 409)
+        self.assertEqual(self.client.get(feed).json['items'][0]['card_design'], design)
+        self.assertEqual(self.post(action='design', design=card).status_code, 200)
+        self.assertEqual(publish('public', card).status_code, 200)
+        self.assertNotIn('mood', self.client.get(feed).json['items'][0]['card_design'])
+        self.assertEqual(self.publish(visibility='private').status_code, 200)
+        self.assertEqual(self.client.get(feed, headers=member).json['items'], [])
 
     def test_private_moods_round_trip_and_clear(self):
         self.post(action='save',original='A walk by the river.')
@@ -1253,6 +1320,20 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.post(**{**kwargs,'manual_review':False},rich_presentation=True).status_code,400)
         self.assertEqual(self.post(action='save',original='Updated',rich=['Updated','']).status_code,200)
         self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'bob'}).json['items'],[])
+
+    def test_inline_sticker_sizes_are_bounded_and_exclusive_with_free_placement(self):
+        from studio_diary_rich import clean_diary_rich
+        def clean(value,extra=''):
+            mark=f'<span data-journal-sticker="flower" data-journal-size="{value}" {extra}></span>'
+            return clean_diary_rich(['',mark])[1]
+        for size in (44,72,120):
+            self.assertIn(f'data-journal-size="{size}"',clean(size))
+        for value in ('',43,121,'93px','99.9','3e2','88; color:red'):
+            self.assertNotIn('data-journal-size',clean(value))
+        for placement in ('100,500,80,45','100,500,210,15,1000,2'):
+            result=clean(50,f'data-journal-placement="{placement}"')
+            self.assertIn(placement,result)
+            self.assertNotIn('data-journal-size',result)
 
     def test_journal_inline_media_budget_across_rich_fragments(self):
         from studio_diary_rich import clean_diary_rich

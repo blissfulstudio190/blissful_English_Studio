@@ -3,8 +3,9 @@
 Keep stored content and domain validation independent of the web session. Homework
 and reading locations are separate owner-scoped resources and share no data.
 """
-from flask import jsonify, request
+from flask import request
 
+from studio_http import private_json
 import studio_request_context as context
 from studio_items import studio_text
 from studio_homework_tasks import accepted_homework
@@ -14,12 +15,6 @@ from studio_student_homework import (
 from studio_learning_position import (
     position_source, source_exists, valid_part, read_position, save_position, public_position,
 )
-
-
-def private_json(data):
-    response = jsonify(data)
-    response.headers['Cache-Control'] = 'private, no-store'
-    return response
 
 
 def private_member(account):

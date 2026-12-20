@@ -56,22 +56,22 @@ function paintMaterialStudentNotes(el,rows,review=false){
  if(!rows.length)el.append(make('p','tiny','아직 작성한 노트가 없습니다.'));
  for(const n of rows){
   const box=make('div','material-student-note');
-  box.append(make('p','tiny',qaTimestamp(n.created)),make('h3','',n.expression),make('p','',n.meaning));
+  const title=make('h3','',n.expression),note=make('p','',n.meaning);
+  box.append(make('p','tiny',qaTimestamp(n.created)),title,note);
+  if((review?qaIdentity()==='teacher':canUseVocabulary())&&(n.meaning||n.expression)?.trim()){
+   box.append(passagePractice(n.expression||'My Notes',[note.textContent.trim()?note:title]));
+  }
   el.append(box);
  }
 }
-function addMaterialStudentNote(r,refresh,parent=learningBody){const identity=qaIdentity();if(!identity.startsWith('student:')||!canUseVocabulary())return;const panel=make('form','learning-form');panel.append(make('h3','','My Notes · 내 노트'));const title=learningField(panel,'제목','expression','input',200),body=learningField(panel,'노트','meaning','textarea',1000);title.value=r.title.slice(0,200);const chosen=String(window.getSelection()?.toString()||'').trim();if(chosen)body.value=chosen.slice(0,1000);const status=make('p','message'),save=make('button','secondary','Save · 저장');save.type='submit';panel.append(save,button('Cancel','secondary',()=>panel.remove()),status);parent.prepend(panel);body.focus();panel.onsubmit=async e=>{e.preventDefault();if(identity!==qaIdentity())return;save.disabled=true;try{await api('studio/action',{action:'vocab_add',material_id:r.id,expression:title.value.trim(),meaning:body.value.trim()});if(identity!==qaIdentity())return;panel.remove();await refresh();loadVocabulary().catch(()=>{})}catch(err){status.textContent=err.message}finally{save.disabled=false}}}
+function addMaterialStudentNote(r,refresh,parent=learningBody){const identity=qaIdentity();if(!identity.startsWith('student:')||!canUseVocabulary())return;const panel=make('form','learning-form');panel.append(make('h3','','My Notes · 내 노트'));const title=learningField(panel,'제목','expression','input',200),body=learningField(panel,'노트','meaning','textarea',1000);title.value=r.title.slice(0,200);const chosen=String(window.getSelection()?.toString()||'').trim();if(chosen)body.value=chosen.slice(0,1000);const status=make('p','message'),save=submitButton('Save · 저장', 'secondary');panel.append(save,button('Cancel','secondary',()=>panel.remove()),status);parent.prepend(panel);body.focus();panel.onsubmit=async e=>{e.preventDefault();if(identity!==qaIdentity())return;save.disabled=true;try{await api('studio/action',{action:'vocab_add',material_id:r.id,expression:title.value.trim(),meaning:body.value.trim()});if(identity!==qaIdentity())return;panel.remove();await refresh();loadVocabulary().catch(()=>{})}catch(err){status.textContent=err.message}finally{save.disabled=false}}}
 async function openTeacherMaterials(owner,target=''){if(qaIdentity()!=='teacher'||!leaveMaterialEditor())return;if(view('adminMaterialsPage',false,{studentOwner:owner})===false)return;materialPageOwner=owner;materialPageSelected=target;materialListPage=1;materialEditing=false;$('#materialNoteForm').classList.add('hidden');$('#adminMaterialsSearch').value='';$('#adminMaterialsHeading').textContent=teacherStudentName(extraData?.students?.find(s=>s.id===owner),extraData?.students||[])+' · Lesson materials';$('#adminMaterialsList').textContent='Loading…';$('#adminMaterialPreview').replaceChildren();await refreshTeacherMaterials(!!target)}
 async function refreshTeacherMaterials(jump=false){const owner=materialPageOwner,epoch=++materialPageEpoch;materialDetailEpoch++;if(qaIdentity()!=='teacher'||!owner)return;try{const q=new URLSearchParams({owner,page:String(materialListPage),q:$('#adminMaterialsSearch').value});if(jump&&materialPageSelected)q.set('target',materialPageSelected);const d=await learningApi('materials?'+q);if(epoch!==materialPageEpoch||owner!==materialPageOwner||qaIdentity()!=='teacher')return;materialPageRows=d.items||[];materialPageLessons=d.lessons||[];materialListPage=d.page;materialListPages=d.pages;paintTeacherMaterials()}catch(err){if(epoch===materialPageEpoch)$('#adminMaterialsList').textContent=err.message}}
 function paintTeacherMaterials(){const list=$('#adminMaterialsList');list.replaceChildren();const rows=materialPageRows;if(!rows.some(r=>r.id===materialPageSelected)&&!materialEditing)materialPageSelected=rows[0]?.id||'';for(const r of rows){const b=button('','teacher-list-row',()=>{if(!leaveMaterialEditor())return;materialPageSelected=r.id;paintTeacherMaterials();collapseLearningListOnMobile("adminMaterialsPage")});b.classList.toggle('selected',r.id===materialPageSelected);b.append(make('span','',r.title),make('small','tiny',r.lesson_date?'Lesson: '+r.lesson_date+(r.lesson_start?' · '+r.lesson_start:''):'General material'),make('small','tiny','Sent: '+qaTimestamp(r.created)));list.append(b)}if(!rows.length)list.append(make('p','tiny','보낸 수업 자료가 없습니다.'));appendMaterialPager(list,materialListPage,materialListPages,page=>{if(!leaveMaterialEditor())return;materialListPage=page;materialPageSelected='';refreshTeacherMaterials()});if(!materialEditing)loadSelectedTeacherMaterial()}
 async function loadSelectedTeacherMaterial(){const epoch=++materialDetailEpoch,owner=materialPageOwner,id=materialPageSelected;if(!id){showTeacherMaterial(null);return}$('#materialNoteForm').classList.add('hidden');$('#adminMaterialPreview').textContent='Loading…';try{const d=await learningApi('materials?'+new URLSearchParams({owner,id}));if(epoch!==materialDetailEpoch||qaIdentity()!=='teacher'||owner!==materialPageOwner||id!==materialPageSelected||materialEditing)return;materialPageNotes=d.student_notes||[];showTeacherMaterial(d.item)}catch(e){if(epoch===materialDetailEpoch&&qaIdentity()==='teacher'&&!materialEditing&&owner===materialPageOwner&&id===materialPageSelected)$('#adminMaterialPreview').textContent=e.message}}
-function mountTeacherMaterialStudy(parent,title,text,source=null){
-    text=String(text||'').trim();if(!text||qaIdentity()!=='teacher')return;
-    const tools=make('div','teacher-material-study');
-    parent.append(tools);
-    const options=source?{seek:true,liveSource:[source]}:{seek:true};
-    openReadAloud(title,text,tools,source,options);
-    openPractice(title,text,[],false,true,tools,null,false,null,options);
+function mountTeacherMaterialStudy(parent,title,source){
+ if(qaIdentity()!=='teacher'||!source.textContent.trim())return;
+ parent.append(passagePractice(title,[source],{reader:{seek:true},seek:true}));
 }
 async function showTeacherAttachmentStudy(r,parent){
     const a=r.attachment,ext=a.name.split('.').pop().toLowerCase();
@@ -97,7 +97,7 @@ async function showTeacherAttachmentStudy(r,parent){
         status.textContent=p.text?.trim()?'':'No readable text on this page.';
         if(!p.text?.trim())return;
         const body=make('div','material-reading-text teacher-material-document-text',p.text);content.append(body);
-        mountTeacherMaterialStudy(content,a.name+' · '+p.label,p.text,body);
+        mountTeacherMaterialStudy(content,a.name+' · '+p.label,body);
     }
     select.onchange=()=>{index=Number(select.value);paint()};
     try{
@@ -122,7 +122,7 @@ function showTeacherMaterial(r){
     header.append(meta,button('Edit · 수정','secondary',()=>editTeacherMaterial(r)),button('Save to library','secondary',async()=>{if(!admin||student)return;try{await api('admin/material-library',{action:'copy_sent',owner:materialPageOwner,id:r.id});if(admin&&!student)void openTeacherMaterialLibrary({owner:materialPageOwner})}catch(e){header.append(make('p','message',e.message))}}));p.append(header);
     const body=make('div','extra-text teacher-material-body');renderRich(body,r.text,r.rich);
     const text=body.textContent.trim();
-    if(text||body.querySelector('img')){p.append(body);if(text)mountTeacherMaterialStudy(p,r.title,text,body)}
+    if(text||body.querySelector('img')){p.append(body);if(text)mountTeacherMaterialStudy(p,r.title,body)}
     if(r.attachment){const actions=make('div','board-actions');actions.append(attachButton(r.attachment,'lesson_material'));if(/\.(pdf|docx|txt)$/i.test(r.attachment.name))actions.append(materialReaderButton(r.attachment));p.append(actions);if(r.attachment.name.toLowerCase().endsWith('.docx'))renderDocxMaterial(r,p,false);else if(r.attachment.name.toLowerCase().endsWith('.txt'))showTeacherAttachmentStudy(r,p);}
     const notes=make('div','material-student-notes');paintMaterialStudentNotes(notes,materialPageNotes.filter(n=>n.material_id===r.id),true);p.append(notes)
 }
@@ -130,7 +130,28 @@ function editTeacherMaterial(r=null){if(qaIdentity()!=='teacher'||!materialPageO
 $('#adminMaterialsBack').onclick=()=>{if(leaveMaterialEditor())returnToSelectedStudent(materialPageOwner)};$('#adminMaterialsSearch').oninput=()=>{materialPageEpoch++;materialDetailEpoch++;materialListPage=1;if(!materialEditing)materialPageSelected='';clearTimeout(materialSearchTimer);materialSearchTimer=setTimeout(()=>refreshTeacherMaterials(),250)};$('#adminNewMaterial').onclick=()=>editTeacherMaterial();$('#materialCancel').onclick=()=>{if(leaveMaterialEditor())paintTeacherMaterials()};
 $('#materialNoteForm').onsubmit=async e=>{e.preventDefault();const f=e.target,owner=materialPageOwner,id=f.dataset.materialId,b=$('#materialSave'),status=$('#materialSaveStatus'),version=materialEditVersion;if(qaIdentity()!=='teacher'||!owner||!materialEditing||materialSaveBusy)return;materialSaveBusy=true;const inputs=[...f.querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]),ed=f.querySelector('.rich-editor'),editable=ed?.contentEditable;for(const [el] of inputs)el.disabled=true;if(ed)ed.contentEditable='false';unlockMaterialForm=()=>{for(const [el,disabled] of inputs)el.disabled=disabled;if(ed)ed.contentEditable=editable;unlockMaterialForm=()=>{}};const current=()=>qaIdentity()==='teacher'&&owner===materialPageOwner&&version===materialEditVersion&&materialEditing&&id===f.dataset.materialId;try{setStudioNotice(status,'저장 중…');const x={owner,id,lesson_id:f.elements.lesson_id.value,title:f.elements.title.value.trim(),text:f.elements.text.value,rich:richValue(f),attachment:await readAttachment(f.elements.attachment),remove_attachment:f.elements.remove_attachment.checked};if(!current())return;const d=await learningApi('materials',x);if(!current())return;materialEditing=false;materialDraftBaseline=null;materialPageSelected=d.id;$('#adminMaterialsSearch').value='';await refreshTeacherMaterials(true)}catch(err){if(current())setStudioNotice(status,err.message,'error')}finally{if(version===materialEditVersion){materialSaveBusy=false;unlockMaterialForm()}}};
 async function teacherStudentLearning(owner,gardenOnly=false){if(qaIdentity()!=='teacher')throw Error('Admin access required.');if(local){const items=extraRows().filter(r=>r.owner===owner&&['vocab','scrap'].includes(r.kind));return {items,garden:{points:0,growth_points:0,master_count:0,level:currentStudentLevel(extraData,owner),counts:{}}}}return api('admin/student-learning?owner='+encodeURIComponent(owner)+(gardenOnly?'&view=garden':''))}
-async function renderTeacherGarden(el,owner,epoch){const box=make('div','card teacher-garden-card');box.append(make('p','tiny','Loading learning garden…'));el.append(box);try{const d=await teacherStudentLearning(owner,true);if(qaIdentity()!=='teacher'||extraOwner!==owner||epoch!==studentDirectoryEpoch||!box.isConnected)return;const g=d.garden,state=StudioGardenArt.growth(g.level,g.growth_points,g.master_count,g.locked_level),art=make('div'),txt=make('div');art.innerHTML=StudioGardenArt.plant(state.stage,state.n,state.master,'student:'+owner);txt.append(make('h3','','My Learning Garden'),make('p','',state.phase+' · '+g.points+' pts'),make('p','tiny',(g.level||'')+' · 성장 '+state.n+'/100'+(state.lockedLevel?' · '+state.lockedLevel+' 필요':'')),make('p','tiny','읽기 '+(g.counts?.read||0)+' · 듣기 '+(g.counts?.listen||0)+' · 따라 읽기 '+(g.counts?.shadow||0)+' · Master '+(g.master_count||0)));box.replaceChildren(art,txt)}catch(err){if(box.isConnected)box.textContent=err.message}}
+async function renderTeacherGarden(el,owner,epoch){
+ const box=make('div','card teacher-garden-card');
+ box.lang='en';
+ box.textContent='Loading Garden…';
+ el.append(box);
+ try{
+  const d=await teacherStudentLearning(owner,true);
+  if(qaIdentity()!=='teacher'||extraOwner!==owner||epoch!==studentDirectoryEpoch||!box.isConnected)return;
+  const {g,art}=gardenView(d.garden,'student:'+owner,'teacherGarden');
+  const visual=make('div','garden-teacher-art'),info=make('div'),main=make('div','garden-main');
+  const label=g.n>=43?gardenLabel(g.plant,'teacherGardenMeaning'):null;
+  gardenPicture(visual,art,label,label?g.plant.name+' · '+g.phase:g.phase);
+  info.append(make('div','garden-name',g.goal),gardenLeaves(g),make('div','tiny',gardenLevel(g)));
+  if(label)info.append(label);
+  main.append(visual,info);
+  const heading=make('div','garden-heading'),counts=make('div','tiny');
+  heading.append(make('span','','Garden'),make('span','tiny','Completed · '+g.cycle));
+  counts.textContent=gardenCounts(d.garden).map(item=>item.textContent).join(' · ');
+  box.replaceChildren(heading,main,counts);
+ }catch(err){if(box.isConnected)box.textContent=err.message}
+}
+
 async function openStudentLearning(owner,el){if(qaIdentity()!=='teacher'||extraOwner!==owner)return;let box=el.querySelector('.student-learning-review');if(!box){box=make('div','card student-learning-review');el.append(box)}box.textContent='Loading…';try{const d=await teacherStudentLearning(owner);if(qaIdentity()!=='teacher'||extraOwner!==owner||!box.isConnected)return;box.replaceChildren(make('h2','','Student Notes & Scraps'));window.StudioLearningInsights?.teacherSummary(box,d,owner);const notes=d.items.filter(r=>r.kind==='vocab'),scraps=d.items.filter(r=>r.kind==='scrap');const cols=make('div','student-learning-columns'),left=make('section'),right=make('section');left.append(make('h3','','Student Notes · '+notes.length));right.append(make('h3','','Scraps · '+scraps.length));cols.append(left,right);box.append(cols);
  function recording(parent,n){const r=d.recordings?.[n.id];if(!r)return;const shared=make('div','shared-recording-box');sharedRecordingPlayer(shared,n.id,r);parent.append(shared)}
  if(!notes.length)left.append(make('p','tiny','아직 작성한 노트가 없습니다.'));for(const n of notes){const item=extraCard(n.expression,n.meaning);item.prepend(make('p','tiny','Student Note'+(n.material_id?' · 수업 자료':'')+' · '+qaTimestamp(n.created)));recording(item,n);left.append(item)}
@@ -263,7 +284,7 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
   const f=make('form');f.id='teacherLibraryNoteForm';
   f.innerHTML='<label>Title<input name="title" maxlength="160"></label><label>Topic / level / tags<input name="tags" maxlength="200" placeholder="OPIc, Intermediate"></label><label>Content<textarea name="text" rows="7" maxlength="12000"></textarea></label><label>Attachment<input name="attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.docx,.xlsx,.pptx"></label><label class="check"><input name="remove_attachment" type="checkbox">Remove existing attachment</label>';
   f.elements.title.value=r?.title||'';f.elements.tags.value=r?.tags||'';f.elements.remove_attachment.closest('label').hidden=!r?.attachment;detail.append(f);installRich(f.id,'text');setRichEditor(f,r?.text||'',r?.rich);if(r?.attachment)f.append(make('p','tiny',r.attachment.name));
-  const save=make('button','primary','Save to library');save.type='submit';f.append(save);f.elements.title.focus();f.oninput=()=>{dirty=true};f.onchange=f.oninput;
+  const save=submitButton('Save to library');f.append(save);f.elements.title.focus();f.oninput=()=>{dirty=true};f.onchange=f.oninput;
   f.onsubmit=async e=>{e.preventDefault();if(!valid()||busy)return;busy=true;save.disabled=true;
    try{const d=await mutate({action:'save',id:r?.id||'',title:f.elements.title.value,tags:f.elements.tags.value,text:f.elements.text.value,rich:richValue(f),attachment:await readAttachment(f.elements.attachment),remove_attachment:f.elements.remove_attachment.checked});if(!valid())return;dirty=false;busy=false;scope.value='all';search.value='';page=1;await preview(d.id);await refresh();message('Saved to library.','success')}
    catch(e){if(valid())message(e.message)}finally{busy=false;save.disabled=false}
@@ -412,7 +433,7 @@ async function openTeacherBookingPicker(){
  if(qaIdentity()!=='teacher')return;
  if(document.getElementById('teacherStudentPicker')?.open)return;
  const d=managementDialog('teacherStudentPicker','수업 예약'),host=d.querySelector('[id$="Body"]');
- d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();host.textContent='Loading…';
+ showTemporaryDialog(d);host.textContent='Loading…';
  try{
   const data=await workspace();
   if(!d.open||qaIdentity()!=='teacher')return;

@@ -74,26 +74,109 @@ function hasBookableTrial(){if(!student||admin)return false;const rows=local?all
 function regularPurchased(){return passOrders.some(o=>[4,8].includes(+o.quantity)&&+o.amount>0&&['paid','demo','bank_pending','processing','review','refund_pending','refunded'].includes(o.status))}
 function syncTrialAvailability(){const used=trialAlreadyPurchased()||regularPurchased(),durationSelect=$('#bundleDuration'),quantitySelect=$('#bundleQuantity');const guest=!!student?.guest_trial;const needsPhone=!!student&&!guest&&!student.phone_verified&&!config.review;$('#memberPhoneTools').classList.toggle('hidden',!needsPhone);if(needsPhone&&!$('#memberPhone').value)$('#memberPhone').value=student.phone||'';durationSelect.disabled=guest;$('#passPurchaseCard').classList.toggle('hidden',guest&&used);let option=durationSelect.querySelector('option[value="trial"]'),qOption=quantitySelect.querySelector('option[value="1"]');if(!student||used){if(durationSelect.value==='trial')durationSelect.value='50';if(quantitySelect.value==='1')quantitySelect.value='4';if(option)option.remove();if(qOption)qOption.remove()}else{if(!option){option=make('option','','체험 수업 · 50분');option.value='trial';durationSelect.append(option)}if(!qOption){qOption=make('option','','Trial lesson · 체험 수업 (50 min, 첫 수강 전용)');qOption.value='1';quantitySelect.prepend(qOption)}}if(guest&&!used){durationSelect.value='trial';quantitySelect.value='1'}const eligible=hasBookableTrial();$('#homeTrial').classList.toggle('hidden',!eligible);$('#homeTrial').disabled=!eligible;$('#trialBuy').classList.add('hidden');if(guest){$('#bookNav').classList.toggle('hidden',!eligible);$('#bookNav').hidden=!eligible;}}
 async function openTrial(){if(admin)return;if(!student){$('#guestTrialOpen').click();return}window.blissfulAnalytics?.send('trial_interest');await openPassManager();if(!trialAlreadyPurchased()&&!regularPurchased()){$('#bundleDuration').value='trial';bundleTotal()}}
-function setGuestHistoryMode(enabled){
- guestHistoryIntent=enabled;const f=$('#guestTrialForm').elements,verify=enabled||config.guestTrialPhoneVerificationRequired===true;
- $('#guestTrialTitle').textContent=enabled?'비회원 충전 내역 확인 / Purchase History':'비회원 체험 수업 / Trial Lesson';
- $('#guestTrialIntro').textContent=enabled?'이전에 문자 인증으로 구매한 경우 같은 번호로 인증해 주세요. 미인증 상태로 구매한 기록은 고객센터에 문의해 주세요.':'회원가입 없이 '+(verify?'휴대폰 인증 후 신청하세요.':'신청하세요.');
- $('#guestTrialEmailField').classList.toggle('hidden',enabled);$('#guestTrialFocusField').classList.toggle('hidden',enabled);
- for(const k of ['email','focus']){f[k].required=k==='email'&&!enabled;f[k].disabled=enabled}
- $('#guestSmsSend').classList.toggle('hidden',!verify);$('#guestTrialCodeField').classList.toggle('hidden',!verify);f.code.required=verify;f.code.disabled=!verify;$('#guestTrialHelp').textContent=verify?'휴대폰 인증번호는 5분 동안 유효합니다.':'기존 구매내역 조회는 본인 확인 또는 고객센터 문의가 필요합니다.';
- $('#guestSmsVerify').textContent=enabled?'인증하고 충전 내역 확인하기':verify?'인증하고 체험 수업 신청하기':'체험 수업 신청하기';
- $('#guestHistoryPrompt').textContent=enabled?'새로운 체험 수업을 신청하시나요?':'이미 체험 수업을 구매하셨나요?';$('#guestHistoryOpen').textContent=enabled?'체험수업 신청하기':'비회원 충전 내역 확인';
- $('#guestSmsStatus').textContent=enabled&&!local&&!config.guestTrialSmsRecovery?'문자 인증 조회가 준비 중입니다. 고객센터로 문의해 주세요.':'';
+// Recovery uses the same phone verification as a purchase but never starts checkout.
+const guestForm=$('#guestTrialForm');
+let guestLookup='';
+function setGuestTrialMode(lookup){
+ guestLookup=lookup;
+ const recover=!!lookup,booking=lookup==='booking';
+ const fields=guestForm.elements,verify=recover||config.guestTrialPhoneVerificationRequired===true;
+ const title=booking?'체험 예약 확인':'비회원 충전 내역 확인';
+ $('#guestTrialTitle').textContent=recover?title:'비회원 체험 수업 / Trial Lesson';
+ $('#guestTrialIntro').textContent=recover
+  ?'신청 시 입력한 휴대폰 번호로 인증해 주세요.'
+  :verify?'회원가입 없이 휴대폰 인증 후 신청하세요.':'회원가입 없이 신청하세요.';
+ $('#guestTrialPage .guest-trial-offer-summary').hidden=recover;
+ for(const key of ['email','focus']){
+  const field=fields.namedItem(key);
+  field.closest('label').classList.toggle('hidden',recover);
+  field.required=key==='email'&&!recover;
+  field.disabled=recover;
+ }
+ $('#guestSmsSend').classList.toggle('hidden',!verify);
+ $('#guestTrialCodeField').classList.toggle('hidden',!verify);
+ fields.code.required=verify;
+ fields.code.disabled=!verify;
+ $('#guestTrialHelp').textContent=verify?'휴대폰 인증번호는 5분 동안 유효합니다.':'기존 구매내역 조회는 본인 확인 또는 고객센터 문의가 필요합니다.';
+ $('#guestSmsVerify').textContent=recover?(booking?'인증하고 예약 확인하기':'인증하고 충전 내역 확인하기')
+  :verify?'인증하고 체험 수업 신청하기':'체험 수업 신청하기';
+ $('#guestHistoryPrompt').textContent=recover?'새로운 체험 수업을 신청하시나요?':'이미 체험 수업을 구매하셨나요?';
+ $('#guestHistoryOpen').textContent=recover?'체험 수업 신청하기':'비회원 충전 내역 확인';
+ $('#guestSmsStatus').textContent=local?'':recover
+  ?(config.guestTrialSmsRecovery?'':'문자 인증 조회는 고객센터로 문의해 주세요.')
+  :(config.guestTrialEnabled?'':'체험 수업 신청은 고객센터로 문의해 주세요.');
 }
-$('#guestTrialOpen').onclick=()=>{if(student||admin)return;if(!publicPage)window.blissfulAnalytics?.send('trial_interest');setGuestHistoryMode(false);view('guestTrialPage');$('#guestSmsStatus').textContent=(!local&&!config.guestTrialEnabled)?'체험 수업 신청은 고객센터로 문의해 주세요.':'';};$('#guestTrialBack').onclick=()=>view('account');
-const guestForm=$('#guestTrialForm');function guestFields(){const f=guestForm.elements;return {name:f.name.value.trim(),email:f.email.value.trim(),phone:f.phone.value.trim(),focus:f.focus.value.trim(),code:f.code.value.trim(),consent:f.consent.checked,policy_version:config.policyVersion}};
-$('#guestSmsSend').onclick=()=>{const status=$('#guestSmsStatus');if(!guestHistoryIntent&&!config.guestTrialPhoneVerificationRequired)return;if(local||!config.guestTrialSmsRecovery){status.textContent='문자 인증 조회는 고객센터로 문의해 주세요.';return}const x=guestFields();if(!x.phone||!x.consent){status.textContent='휴대폰 번호를 입력하고 약관에 동의해 주세요.';return}return sendSmsWithCountdown('guestSms',x,{focus:guestForm.elements.code})};
-guestForm.onsubmit=async e=>{e.preventDefault();const b=$('#guestSmsVerify'),status=$('#guestSmsStatus'),recover=guestHistoryIntent,verify=recover||config.guestTrialPhoneVerificationRequired===true;if(local){status.textContent='미리보기에서는 실제 신청 및 결제를 진행하지 않습니다.';return}if(recover?!config.guestTrialSmsRecovery:!config.guestTrialEnabled){status.textContent='고객센터로 문의해 주세요.';return}b.disabled=true;try{student=(await api(verify?'guest-trial/verify':'guest-trial/start',{...guestFields(),application:!recover})).student;if(student&&!recover&&!config.review)window.blissfulAnalytics?.send('generate_lead');smsFinish('guestSms');passOrders=[];await loadPasses();guestForm.reset();if(recover){guestHistoryIntent=false;markSessionSigned(true);view('passes')}else{markSessionSigned(true);beginPassCheckout({n:50,q:1})}}catch(e){status.textContent=e.message}finally{b.disabled=false}};
+function openGuestTrial(lookup=''){
+ if(student||admin)return;
+ if(!lookup&&!publicPage)window.blissfulAnalytics?.send('trial_interest');
+ view('guestTrialPage',false,{lookup});
+}
+for(const id of ['guestTrialOpen','mobileTrialShortcut','aboutTrialStart']){
+ $('#'+id).onclick=()=>openGuestTrial();
+}
+$('#guestRecover').onclick=()=>openGuestTrial('booking');
+$('#guestHistoryOpen').onclick=()=>openGuestTrial(guestLookup?'':'passes');
+$('#guestTrialBack').onclick=()=>view('account');
+function guestFields(){
+ const f=guestForm.elements;
+ const fields={name:f.name.value.trim(),phone:f.phone.value.trim(),code:f.code.value.trim(),
+  consent:f.consent.checked,policy_version:config.policyVersion};
+ if(!guestLookup){
+  fields.email=f.email.value.trim();
+  fields.focus=f.namedItem('focus').value.trim();
+ }
+ return fields;
+}
+$('#guestSmsSend').onclick=()=>{
+ const status=$('#guestSmsStatus');
+ if(!guestLookup&&!config.guestTrialPhoneVerificationRequired)return;
+ if(local||!config.guestTrialSmsRecovery){status.textContent='문자 인증 조회는 고객센터로 문의해 주세요.';return}
+ const x=guestFields();
+ if(!x.phone||!x.consent){status.textContent='휴대폰 번호를 입력하고 약관에 동의해 주세요.';return}
+ return sendSmsWithCountdown('guestSms',x,{focus:guestForm.elements.code});
+};
+guestForm.onsubmit=async e=>{
+ e.preventDefault();
+ const b=$('#guestSmsVerify'),status=$('#guestSmsStatus'),lookup=guestLookup;
+ const verify=!!lookup||config.guestTrialPhoneVerificationRequired===true;
+ if(b.disabled||student||admin)return;
+ if(local){status.textContent='미리보기에서는 실제 신청 및 결제를 진행하지 않습니다.';return}
+ if(lookup?!config.guestTrialSmsRecovery:!config.guestTrialEnabled){status.textContent='고객센터로 문의해 주세요.';return}
+ b.disabled=true;
+ $('#guestHistoryOpen').disabled=true;
+ try{
+  const result=await api(verify?'guest-trial/verify':'guest-trial/start',{...guestFields(),application:!lookup});
+  student=result.student;
+  smsFinish('guestSms');
+  passOrders=[];
+  guestForm.reset();
+  markSessionSigned(true);
+  if(lookup){
+   if(lookup==='booking')view('student',true,{bookingPane:'upcoming'});
+   else view('passes',true);
+   return;
+  }
+  if(!config.review)window.blissfulAnalytics?.send('generate_lead');
+  await loadPasses();
+  beginPassCheckout({n:50,q:1});
+ }catch(e){status.textContent=e.message}
+ finally{b.disabled=false;$('#guestHistoryOpen').disabled=false}
+};
 $('#trialBuy').onclick=openTrial;$('#homeTrial').onclick=()=>{if(!hasBookableTrial()){syncTrialAvailability();return}resetEdit();duration=50;selected=homeDate;start='';let t=selected.split('-').map(Number);year=t[0];month=t[1]-1;renderDur();renderCal();view('student')};
 
 
 function studentAvatarName(person){return String(person?.english_first_name||'').trim()||String(person?.public_id||person?.username||'').trim()||'Student';}
-function renderAvatar(){window.StudioCompactNavigation?.setAvatar?.(student?.avatar);const el=$('#profileAvatar');$('#profileDisplayName').textContent=student?String(student.english_first_name||student.name||'').trim():'';el.replaceChildren();el.style.backgroundColor='';el.style.color='';if(!student)return;if(student.avatar&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(student.avatar)){const img=make('img');img.src=student.avatar;img.alt='내 프로필 사진';el.append(img)}else fallbackAvatar(el,studentAvatarName(student));$('#avatarFile').value='';$('#avatarStatus').textContent='';$('#avatarRemove').disabled=!student.avatar}
+function renderAvatar(){
+ window.StudioCompactNavigation?.setAvatar?.(student?.avatar);
+ const el=$('#profileAvatar');
+ $('#profileDisplayName').textContent=student?String(student.english_first_name||student.name||'').trim():'';
+ el.replaceChildren();
+ el.style.backgroundColor=el.style.color='';
+ if(!student)return;
+ if(student.avatar&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(student.avatar)){
+  const img=make('img');img.src=student.avatar;img.alt='내 프로필 사진';el.append(img);
+ }else fallbackAvatar(el,studentAvatarName(student));
+}
 async function saveAvatar(photo,owner){
  if(!owner||student?.id!==owner)return;
  if(local){
@@ -102,38 +185,116 @@ async function saveAvatar(photo,owner){
   r.avatar=photo;setLocalStudents(rows);student=safeStudent(r);
  }else{
   const data=await api('student/avatar',{avatar:photo});
-  if(student?.id!==owner||data.student?.id!==owner)return;
+  if(student?.id!==owner)return;
+  if(data.student?.id!==owner)throw Error('다시 로그인해 주세요.');
   student=data.student;
  }
  renderAvatar();
  $('#avatarStatus').textContent=photo?'사진을 저장했습니다.':'사진을 삭제했습니다.';
 }
-async function editAvatar(remove){
- const owner=student?.id,save=$('#avatarSave'),del=$('#avatarRemove');
- if(!owner||save.disabled)return;
- save.disabled=del.disabled=true;
+
+// Preview exactly the centered JPEG sent to the existing avatar endpoint.
+async function prepareAvatar(file){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)
+  throw Error('5MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.');
+ const url=URL.createObjectURL(file);
  try{
-  if(remove){await saveAvatar(null,owner);return;}
-  const file=$('#avatarFile').files[0];
-  if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)throw Error('5MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.');
-  const url=URL.createObjectURL(file);
-  try{
-   const img=new Image();img.src=url;await img.decode();
-   if(student?.id!==owner)return;
-   if(!img.naturalWidth||!img.naturalHeight)throw Error('올바른 사진 파일을 선택해 주세요.');
-   const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
-   const n=Math.min(img.naturalWidth,img.naturalHeight);
-   canvas.getContext('2d').drawImage(img,(img.naturalWidth-n)/2,(img.naturalHeight-n)/2,n,n,0,0,256,256);
-   await saveAvatar(canvas.toDataURL('image/jpeg',.85),owner);
-  }finally{URL.revokeObjectURL(url)}
- }catch(e){
-  if(student?.id===owner)$('#avatarStatus').textContent=e.message;
- }finally{
-  save.disabled=false;del.disabled=!student?.avatar;
- }
+  const img=new Image();img.src=url;await img.decode();
+  const n=Math.min(img.naturalWidth,img.naturalHeight);
+  if(!n)throw Error();
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+  canvas.getContext('2d').drawImage(img,(img.naturalWidth-n)/2,(img.naturalHeight-n)/2,n,n,0,0,256,256);
+  return canvas.toDataURL('image/jpeg',.85);
+ }catch{
+  throw Error('사진을 열 수 없어요. 다른 파일을 선택해 주세요.');
+ }finally{URL.revokeObjectURL(url)}
 }
-$('#avatarSave').onclick=()=>editAvatar(false);
-$('#avatarRemove').onclick=()=>editAvatar(true);
+
+const profilePhotos=(()=>{
+ const trigger=$('#profilePhotoEdit'),editor=$('#profilePhotoEditor'),picker=$('#avatarFile');
+ const choose=$('#avatarChoose'),remove=$('#avatarRemove'),sample=$('#avatarSample');
+ const save=$('#avatarSave'),erase=$('#avatarDelete'),cancel=$('#avatarCancel'),error=$('#avatarError');
+ let owner=null,version=0,saving=false;
+ function show(step){
+  const preview=step==='preview',confirm=step==='confirm';
+  $('#avatarTitle').textContent=preview?'사진 미리보기':confirm?'사진 삭제':'프로필 사진';
+  $('#avatarChooser').hidden=preview||confirm;
+  $('#avatarPreview').hidden=!preview;
+  $('#avatarConfirmation').hidden=!confirm;
+  remove.hidden=!student?.avatar;
+  choose.querySelector('span').textContent=student?.avatar?'사진 변경':'사진 선택';
+  error.textContent='';
+  (preview?save:confirm?cancel:choose).focus({preventScroll:true});
+ }
+ function close(restore=false){
+  if(editor.hidden)return;
+  version++;owner=null;
+  picker.value='';sample.removeAttribute('src');error.textContent='';
+  editor.hidden=true;trigger.setAttribute('aria-expanded','false');
+  if(restore)trigger.focus({preventScroll:true});
+ }
+ function toggle(){
+  if(!editor.hidden)return close(true);
+  if(!student?.id||saving)return;
+  owner=student.id;save.disabled=remove.disabled=false;
+  $('#avatarStatus').textContent='';
+  editor.hidden=false;trigger.setAttribute('aria-expanded','true');
+  show('choose');
+ }
+ function current(id){return id===version&&owner!==null&&student?.id===owner}
+ picker.onchange=async()=>{
+  const file=picker.files[0];
+  if(!file||saving||!current(version))return;
+  picker.value='';
+  const id=++version;
+  save.disabled=remove.disabled=true;error.textContent='';
+  try{
+   const photo=await prepareAvatar(file);
+   if(!current(id))return;
+   sample.src=photo;save.disabled=false;show('preview');
+  }catch(e){
+   if(current(id))error.textContent=e.message;
+  }finally{
+   if(id===version)save.disabled=remove.disabled=false;
+  }
+ };
+ async function submit(photo){
+  if(saving||!current(version))return;
+  const id=version;
+  saving=true;
+  trigger.setAttribute('aria-busy','true');
+  const action=photo?save:erase;
+  const label=action.textContent;
+  action.textContent=photo?'저장 중…':'삭제 중…';
+  for(const button of editor.querySelectorAll('button:not(#avatarClose)'))button.disabled=true;
+  error.textContent='';
+  try{
+   await saveAvatar(photo,owner);
+   if(current(id))close(true);
+  }catch(e){
+   if(current(id))error.textContent=e.message;
+  }finally{
+   saving=false;action.textContent=label;
+   trigger.removeAttribute('aria-busy');
+   for(const button of editor.querySelectorAll('button'))button.disabled=false;
+  }
+ }
+ choose.onclick=$('#avatarReselect').onclick=()=>picker.click();
+ save.onclick=()=>{if(sample.hasAttribute('src'))return submit(sample.src)};
+ remove.onclick=()=>show('confirm');
+ cancel.onclick=()=>show('choose');
+ erase.onclick=()=>submit(null);
+ $('#avatarClose').onclick=()=>close(true);
+ function dismiss(event){
+  if(!editor.hidden&&!editor.contains(event.target)&&!trigger.contains(event.target))close();
+ }
+ document.addEventListener('pointerdown',dismiss);
+ document.addEventListener('focusin',dismiss);
+ document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!editor.hidden){event.preventDefault();close(true)}
+ });
+ return {toggle,close};
+})();
 let reviewPage=1,publishedReviewItems=[],reviewLoadEpoch=0,reviewSubmitBusy=false;
 function renderPublishedReviews(){const el=$('#reviewBoardList'),nav=$('#reviewPager'),total=Math.max(1,Math.ceil(publishedReviewItems.length/5));reviewPage=Math.max(1,Math.min(reviewPage,total));el.replaceChildren();$('#reviewCount').textContent='총 '+publishedReviewItems.length+'개';if(!publishedReviewItems.length)el.append(make('p','tiny','아직 공개된 후기가 없습니다.'));for(const r of publishedReviewItems.slice((reviewPage-1)*5,reviewPage*5)){const card=extraCard('★'.repeat(r.rating),r.text),identity=make('div','tiny',r.anonymous||String(r.owner||'').startsWith('guest_')?'익명 방문자 · 수강 여부 미확인':'수강 인증 회원');card.insertBefore(identity,card.firstChild);if(r.gift_notice)card.append(make('p','tiny',r.gift_notice));el.append(card)}lessonPager(nav,reviewPage,total,p=>{reviewPage=p;renderPublishedReviews()},true)}
 function syncReviewForm(){const blocked=!!config.review||!student||local;$('#reviewWrite').classList.toggle('hidden',!!admin);$('#reviewForm').querySelectorAll('select,textarea,button').forEach(el=>el.disabled=true);$('#reviewForm').classList.add('hidden');$('#reviewOwn').replaceChildren();$('#reviewSummary').textContent='';$('#reviewSummary').classList.add('hidden');$('#reviewModeHint').classList.toggle('hidden',!config.review);$('#reviewIdentityHint').textContent=student?'후기는 이름을 공개하지 않고 수강 인증 회원으로 표시됩니다.':'로그인 후 완료한 수업의 후기를 남겨주세요.';if(blocked)$('#reviewOwn').textContent=local?'실제 서버에서 수업별 후기와 기프티콘 관리를 이용해 주세요.':!student?'로그인이 필요합니다.':'';}
@@ -237,7 +398,7 @@ function inlineLevelSelect(data,owner){const current=currentStudentLevel(data,ow
 function inlineLevelHistory(data,owner){const rows=studentLevelHistory(data,owner),d=make('details','inline-level-history');d.append(make('summary','tiny','Level history ('+rows.length+')'));for(const r of rows){const line=make('div','level-history-transition');line.append(levelChip(r.previous_level||'unassessed'),make('span','','→'),levelChip(r.level),make('span','tiny',lessonTimestamp(r.created)));d.append(line);if(r.text)d.append(make('p','tiny',r.text))}if(!rows.length)d.append(make('p','tiny','No assessments recorded.'));return d}
 
 function studentDirectoryComparator(data,sort){const levels=new Map(data.students.map(s=>[s.id,LEVELS.findIndex(r=>r[0]===currentStudentLevel(data,s.id))]));const joined=s=>{const n=Number(s.created);return Number.isFinite(n)&&n>0?(n<1e12?n*1000:n):null;};return (a,b)=>{let result=0;if(sort==='new'||sort==='old'){const x=joined(a),y=joined(b);result=x===null?(y===null?0:1):y===null?-1:sort==='new'?y-x:x-y;}else if(sort==='low'||sort==='high'){const x=levels.get(a.id),y=levels.get(b.id);result=x<=0?(y<=0?0:1):y<=0?-1:sort==='low'?x-y:y-x;}return result||compareStudentNames(a,b);};}
-function studentJoinedDate(created){const n=Number(created);if(!Number.isFinite(n)||n<=0)return '—';const d=new Date(n<1e12?n*1000:n);if(!Number.isFinite(d.getTime()))return '—';return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);}
+function studentJoinedDate(created){const n=Number(created);if(!Number.isFinite(n)||n<=0)return '—';const d=new Date(n<1e12?n*1000:n);if(!Number.isFinite(d.getTime()))return '—';return bookingSeoulDayFormatter.format(d);}
 let studentManagementOwner='',studentManagementTab='overview';
 function selectStudentManagementTab(tab){const root=$('#extras');if(!['overview','booking','manual','lessons','payments','learning','other'].includes(tab))return;studentManagementTab=tab;root.dataset.studentManagement=tab;for(const b of root.querySelectorAll('[data-student-tab]'))b.setAttribute('aria-pressed',String(b.dataset.studentTab===(tab==='manual'?'booking':tab)));}
 function setStudentDirectoryMode(){const selected=!!extraOwner;mountSpeakingSummary(extraData,extraOwner);$('#adminStudentDirectory').classList.toggle('hidden',selected);$('#adminSelectedStudent').classList.toggle('hidden',!selected);if(selected){if(studentManagementOwner!==extraOwner){studentManagementOwner=extraOwner;studentManagementTab='overview';$('#studentManagementName').textContent='';}selectStudentManagementTab(studentManagementTab);}else{studentManagementOwner='';studentManagementTab='overview';delete $('#extras').dataset.studentManagement;}}
@@ -253,7 +414,7 @@ function directoryNameCounts(students){const counts=new Map();for(const s of stu
 function directoryBirthSuffix(s,counts){return (counts.get(directoryNameKey(s.name))||0)>1?'('+(/^\d{4}-\d{2}-\d{2}$/.test(s.birth_date||'')?s.birth_date:'DOB not provided')+')':'';}
 function teacherStudentName(s,students=[]){if(!s)return 'Student';const suffix=directoryBirthSuffix(s,directoryNameCounts(students));return (s.name||'Student')+(suffix?' '+suffix:'');}
 function teacherBookingName(r){if(!r)return 'Lesson';if(r.student_display_name)return r.student_display_name;const roster=local?localStudents():extraData?.students||[];const person=roster.find(s=>s.id===r.student_id);return person?teacherStudentName(person,roster):r.name||'Lesson';}
-function studentBirthAge(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||'')))return '—';const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==value)return '—';const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const part=k=>Number(parts.find(p=>p.type===k)?.value);const [y,m,day]=value.split('-').map(Number);let age=part('year')-y-((part('month')<m||(part('month')===m&&part('day')<day))?1:0);return age>=0?value+' ('+age+'세)':'—';}
+function studentBirthAge(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||'')))return '—';const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==value)return '—';const parts=bookingSeoulDayFormatter.formatToParts(new Date());const part=k=>Number(parts.find(p=>p.type===k)?.value);const [y,m,day]=value.split('-').map(Number);let age=part('year')-y-((part('month')<m||(part('month')===m&&part('day')<day))?1:0);return age>=0?value+' ('+age+'세)':'—';}
 let invitedStudentDirectory=false;
 function invitationLabel(s){return s.invitation_activated_at?'가입 완료':s.invitation_delivery==='private'?'Private':s.invitation_delivery==='sent'?'가입 대기 중':s.invitation_delivery==='sending'?'발송 중':'발송 확인 필요'}
 function enrollmentStatus(s){return ['active','inactive','withdrawn'].includes(s?.enrollment_status)?s.enrollment_status:'active'}
@@ -441,7 +602,7 @@ window.addEventListener('beforeunload',e=>{if([...pendingNoteDrafts].some(s=>s.p
 
 function openPrivateStudentDialog(owner=null){
     if(!admin||student||local)return;
-    const d=document.createElement('dialog'), f=document.createElement('form');
+    const d=make('dialog','studio-compact-dialog'), f=make('form');
     const title=owner?'Link account':'Add student',heading=make('div','studio-heading-caption');
     d.setAttribute('aria-label',title);
     heading.append(make('h2','',title),make('p','tiny',owner?'가입 전에는 이메일을 연결하고, 이미 가입한 회원은 본인 확인 후 기존 기록을 병합할 수 있습니다.':'학생은 로그인할 수 없으며 관리자만 기록을 관리합니다. 초대 이메일은 보내지 않습니다.'));
@@ -452,10 +613,10 @@ function openPrivateStudentDialog(owner=null){
     const phone=owner?null:field('Phone (optional)','phone','tel','');
     const label=make('label','check'),check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode('학생 본인의 이메일임을 확인했습니다.'));f.append(label);
     const sync=()=>{label.hidden=!email.value.trim();check.required=!!email.value.trim();};email.oninput=()=>{check.checked=false;sync()};sync();
-    const status=make('p','message'),buttons=make('div','board-actions'),save=make('button','primary','Save');save.type='submit';
-    const close=button('Cancel','secondary',()=>d.close());close.type='button';buttons.append(save,close);f.append(buttons,status);d.append(f);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});
+    const status=make('p','message'),buttons=make('div','board-actions'),save=submitButton('Save');
+    const close=button('Cancel','secondary',()=>d.close());buttons.append(save,close);f.append(buttons,status);d.append(f);
     f.onsubmit=async e=>{e.preventDefault();save.disabled=true;close.disabled=true;status.textContent='저장 중…';try{const payload={action:owner?'link':'create',student_id:owner?.id,name:name?.value,phone:phone?.value,email:email.value.trim(),confirmed:check.checked};let result=await api('admin/private-student',payload);if(result.merge_required){const t=result.target;const details=[t.name,t.email,t.phone?'휴대폰: '+t.phone:''].filter(Boolean).join('\n');if(!window.confirm('비공개 프로필: '+owner.name+'\n\n기존 회원:\n'+details+'\n\n같은 학생이 맞습니까? 수강권, 예약, 수업일지 등 기존 기록을 이 회원에게 병합합니다. 로그인 정보와 비공개 메모의 공개 범위는 유지됩니다.')){status.textContent='병합하지 않았습니다.';save.disabled=false;close.disabled=false;return}result=await api('admin/private-student',{...payload,action:'merge',target_id:t.id,merge_confirmed:true})}d.close();extraOwner=result.student_id;await loadExtras();if(result.merged)setStudioNotice($('#extraStatus'),'기존 회원 계정에 기록을 병합했습니다.','success');}catch(err){status.textContent=err.message;save.disabled=false;close.disabled=false}};
-    d.showModal();
+    showTemporaryDialog(d);
 }
 $('#addPrivateStudent').onclick=()=>openPrivateStudentDialog();
 
@@ -574,41 +735,12 @@ function speakingStudentPorts(view,owner,valid){
   if(String(student?.id)!==String(owner)||!window.studioSpeakingSimulation)throw Error('연습 화면을 불러오지 못했습니다.');
   window.studioSpeakingSimulation.launch(options);
  };
+ const passages=speakingPassages(check);
  return view.bridge(owner,check,{
   refresh:()=>{if(check())void refreshLearningOverview();},
   practice:(exam,task,r,minutes)=>run({exam,task,r,minutes}),
   retry:(r,i,a)=>run({exam:r.exam,r,i,a}),
-  stop:()=>window.speakingStopVoice?.(),
-  shadow:text=>{if(check()){window.speakingStopVoice?.();openPractice('Shadowing',text,[],false,true,null,null,true);}},
-  save:(text,b)=>{if(check())openScrapSaveDialog(text,()=>{b.textContent='저장 완료';b.disabled=true;});},
-  listen:async(text,b)=>{
-   const stopping=b.textContent==='중지';window.speakingStopVoice?.();
-   if(!check()||stopping)return;
-   for(const other of document.querySelectorAll('audio'))other.pause();
-   const voice=defaultReadingVoice(),controller=new AbortController();
-   let audio,url,timer;
-   const current=()=>!controller.signal.aborted&&check()&&b.isConnected&&!!b.getClientRects().length;
-   function stop(){
-    if(controller.signal.aborted)return;
-    controller.abort();clearInterval(timer);audio?.pause();if(url)URL.revokeObjectURL(url);
-    if(voice.startsWith('device:'))window.speechSynthesis?.cancel();
-    b.textContent='듣기';window.speakingStopVoice=null;
-   }
-   window.speakingStopVoice=stop;
-   try{
-    if(voice.startsWith('device:')&&window.speechSynthesis){
-     const speech=new SpeechSynthesisUtterance(text);speech.lang='en-US';
-     speech.voice=preferredDeviceVoice(voice,'en-US')||null;speech.onend=speech.onerror=stop;
-     speechSynthesis.speak(speech);
-    }else{
-     if(!await requestStudyNotice('listening',{preferRemember:true,current})||!current()){stop();return;}
-     const reply=await requestAzureSpeech(text,voice.replace(/^azure:/,''),{signal:controller.signal});
-     const blob=await reply.blob();if(!current()){stop();return;}
-     url=URL.createObjectURL(blob);audio=new Audio(url);audio.onended=audio.onerror=stop;
-     await audio.play();
-    }
-    if(current()){b.textContent='중지';timer=setInterval(()=>{if(!current())stop();},240);}else stop();
-   }catch(e){stop();if(e.name!=='AbortError')throw e;}
-  }
+  stop:passages.stop,
+  passage:passages.mount
  });
 }

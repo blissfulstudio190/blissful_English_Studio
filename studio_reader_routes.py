@@ -7,6 +7,7 @@ import base64
 import json
 import time
 from flask import jsonify, request, session
+from studio_http import private_json, private_response
 from studio_documents import (
     READER_FILE_MAX, reader_library_policy, reader_library_prune,
     reader_library_list, reader_library_limit, reader_library_expiring,
@@ -120,7 +121,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
                 if type(student_limit) is not int or type(teacher_limit) is not int or not 1<=student_limit<=100 or not 1<=teacher_limit<=500:
                     return error('회원 1–100개, 관리자 1–500개 범위로 설정해 주세요.')
                 c.execute('UPDATE reader_library_policy SET student_limit=?,teacher_limit=? WHERE id=1',(student_limit,teacher_limit)); c.commit()
-            response=jsonify(**reader_library_policy(c));response.headers['Cache-Control']='private, no-store';return response
+            return private_json(**reader_library_policy(c))
 
     busy=lambda: error('Document viewer busy. Retry shortly.',503)
     thumbnails = ReaderThumbnailCache()
@@ -148,8 +149,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
                         if not isinstance(ident,str) or len(ident)!=32: return error('Document not found.',404)
                         response=jsonify(**apply_library_action(c,owner,ident,x,stamp))
                 c.commit()
-                response.headers['Cache-Control']='private, no-store'
-                return response
+                return private_response(response)
         except LookupError as exc: return error(str(exc),404)
         except (ValueError,TypeError) as exc: return error(str(exc),400)
 
@@ -160,9 +160,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
         owner=reader_library_owner()
         if not owner: return error('Sign in first.',403)
         try:
-            response = jsonify(**thumbnails.preview(db, owner, ident, time.time()))
-            response.headers['Cache-Control'] = 'private, no-store'
-            return response
+            return private_json(**thumbnails.preview(db, owner, ident, time.time()))
         except LookupError: return error('Document not found.',404)
         except RuntimeError: return error('Document viewer busy. Retry shortly.',503)
         except (ValueError,TypeError): return error('Preview unavailable.',400)
@@ -179,9 +177,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
             items=pdf_document_outline(row['raw']) if row['filename'].lower().endswith('.pdf') else []
         except RuntimeError: return error('Document viewer busy. Retry shortly.',503)
         except (ValueError,TypeError): return error('목차를 읽을 수 없습니다.',400)
-        response=jsonify(items=items)
-        response.headers['Cache-Control']='private, no-store'
-        return response
+        return private_json(items=items)
 
     @app.get('/api/reader/library/<ident>/export')
     @reader_payload.limit(busy)
@@ -196,7 +192,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
             from studio_pdf_export import annotated_download
             result=annotated_download(row['filename'],row['raw'],json.loads(row['page_notes']),
                                       json.loads(row['annotations']),json.loads(row['pages']))
-            response=jsonify(**result);response.headers['Cache-Control']='private, no-store';return response
+            return private_json(**result)
         except RuntimeError: return error('Document viewer busy. Retry shortly.',503)
         except (ValueError,TypeError): return error('PDF 주석을 저장할 수 없습니다. 원본과 저장된 주석은 유지됩니다.',400)
 
@@ -218,8 +214,6 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
                 if not source: return error('Page not found.',404)
                 layout=pdf_page_layout(row['raw'],page,ocr=source.get('source') not in ('scan','embedded'))
             else: return error('Original layout not available.',404)
-            response=jsonify(**layout)
-            response.headers['Cache-Control']='private, no-store'
-            return response
+            return private_json(**layout)
         except (ValueError,TypeError,LookupError): return error('Invalid document page.',400)
         except RuntimeError: return error('Document viewer busy. Retry shortly.',503)

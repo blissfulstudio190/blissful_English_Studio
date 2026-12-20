@@ -4,6 +4,7 @@ import json
 
 from flask import request, send_file, session
 
+from studio_http import private_response
 import studio_instructors as accounts
 
 
@@ -29,7 +30,7 @@ def playback(db, key, position):
     if not row or not row[1]:
         return None
     response = send_file(BytesIO(row[1]), mimetype=row[0], conditional=True, etag=False)
-    response.headers['Cache-Control'] = 'private, no-store'
+    private_response(response)
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Content-Security-Policy'] = "default-src 'none'; sandbox"
     return response

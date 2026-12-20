@@ -14,7 +14,7 @@ footer .policyLinks{margin:5px auto 0!important;gap:3px 8px!important}
 
 <style id="minimal-footer-actions">
 footer .footer-utility{margin:0 auto 2px!important}
-footer .footer-utility>button#installApp:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center;gap:0;background:transparent!important;color:#8fa68e!important;border:0!important;border-radius:0!important;box-shadow:none!important;font-size:10px!important;min-height:44px!important;min-width:44px!important;padding:1px 3px!important;line-height:1.2!important;width:auto!important;text-shadow:none}
+footer .footer-utility>button#installApp:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center;gap:0;background:transparent!important;color:#8fa68e!important;border:0!important;border-radius:0!important;box-shadow:none!important;font-size:10px!important;min-height:var(--studio-ui-control)!important;min-width:var(--studio-ui-control)!important;padding:1px 3px!important;line-height:1.2!important;width:auto!important;text-shadow:none}
 footer .footer-utility>button#installApp .footer-install-icon{display:none}
 footer .footer-utility>button#installApp:not([hidden]):is(:hover,:focus-visible){background:transparent!important;color:#51346f!important;text-decoration:underline}
 footer .footer-business-row{display:grid;grid-template-columns:minmax(0,1050px);align-items:start;justify-content:start;gap:4px;width:100%;margin:10px 0 0;padding:8px 0 0;border-top:1px solid var(--line);text-align:left;box-sizing:border-box}
@@ -31,19 +31,19 @@ footer .footer-business-row .policyLinks a:first-child{padding-left:0!important}
 footer .footer-business-row .policyLinks a+a{border-left:1px solid var(--line)}
 footer .policyLinks a,footer .policyLinks a:is(:visited,:hover,:active,:focus-visible){text-decoration:none!important}
 footer .policyLinks a:focus-visible{outline:2px solid #795ca7;outline-offset:2px}
-footer .footer-bottom-row{height:0;margin:0;text-align:left}
-footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:fixed!important;z-index:45;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));display:inline-flex!important;align-items:center;justify-content:center;gap:5px;width:auto!important;height:44px!important;min-height:44px!important;padding:0 12px!important;margin:0!important;border:1px solid #cbb9e1!important;border-radius:22px!important;background:#e4d8f2!important;color:#604580!important;font-size:12px!important;box-shadow:0 3px 12px #48325f18!important;white-space:nowrap}
+footer .footer-bottom-row{height:var(--support-row,0);margin:0;text-align:left}
+footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:var(--support-placement,fixed)!important;z-index:45;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));display:inline-flex!important;align-items:center;justify-content:center;gap:5px;width:auto!important;height:44px!important;min-height:var(--studio-ui-control)!important;padding:0 12px!important;margin:var(--support-gap,0)!important;border:1px solid #cbb9e1!important;border-radius:22px!important;background:#e4d8f2!important;color:#604580!important;font-size:12px!important;box-shadow:0 3px 12px #48325f18!important;white-space:nowrap}
 footer .footer-bottom-row>button#contactCenterOpen:hover{background:#d8c6ed!important}
 /* The navigation state class is also present on desktop; reserve the extra space only when the mobile bar can be visible. */
 @media(max-width:780px){body.mobile-menu-active footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){bottom:calc(78px + env(safe-area-inset-bottom,0px))}}
 @media(min-width:781px){footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){bottom:8px}}
 body:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
 body.mobile-menu-active:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
-/* Keep support below the final interactive row on settings and teaching pages. */
-body:has(:is(#teacherProfile,#profile,#studentNotePage,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage):not(.hidden):not([hidden])) footer .footer-bottom-row{height:auto}
-body:has(:is(#teacherProfile,#profile,#studentNotePage,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage):not(.hidden):not([hidden])) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
-body:has(:is(#teacherProfile,#profile,#studentNotePage,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage):not(.hidden):not([hidden])) footer{padding-bottom:24px}
-body.mobile-menu-active:has(:is(#teacherProfile,#profile):not(.hidden):not([hidden])) footer{padding-bottom:64px}
+/* Keep a single footer placement rule for all screens with competing controls. */
+body:has(:is(#teacherProfile,#profile,#studentNotePage,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage,#studentJournalPage,#sevenBeatitudes):not(.hidden,[hidden]),#studentMaterialsPage:not(.hidden,[hidden]) .pdf-study) footer{
+ --support-placement:static;--support-row:auto;--support-gap:6px 0;padding-bottom:24px
+}
+body.mobile-menu-active:has(:is(#teacherProfile,#profile):not(.hidden,[hidden])) footer{padding-bottom:64px}
 footer :is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{outline:2px solid #795ca7;outline-offset:2px}
 @media(max-width:760px){
  footer .footer-business-row{grid-template-columns:minmax(0,1fr);gap:2px;align-items:start}
@@ -109,8 +109,8 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 }
 @media(max-width:780px){
  /* Reserve space only for controls that are actually visible. */
- body:has(#account:not(.hidden)):not(.mobile-menu-active) footer{padding-bottom:calc(54px + env(safe-area-inset-bottom,0px))!important}
- body:has(#account:not(.hidden)).mobile-menu-active footer{padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))!important}
+ body:has(#account:not(.hidden)):not(.mobile-menu-active) footer{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))!important}
+ body:has(#account:not(.hidden)).mobile-menu-active footer{padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))!important}
  body.mobile-member:not(.mobile-menu-active):has(#account:not(.hidden)) footer{padding-top:0!important}
  body.mobile-member:not(.mobile-menu-active):has(#account:not(.hidden)) footer .footer-home-brand{margin-top:0!important;margin-bottom:0!important}
 }
@@ -121,7 +121,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #checkout .checkout-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;margin:0}
 #checkout h2{font-size:16px;margin:0 0 8px}
 #checkout .refund-summary{width:100%;max-width:none;margin:8px 0 0;padding:0;font-size:max(15px,.9375rem);line-height:1.6;overflow-wrap:anywhere;color:var(--studio-ui-muted,#4b5563)}
-#checkout .checkout-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;cursor:pointer;list-style:none;font-size:16px;font-weight:600;line-height:1.4;color:var(--studio-ui-ink,#1f2937)}
+#checkout .checkout-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:var(--studio-ui-control);cursor:pointer;list-style:none;font-size:16px;font-weight:600;line-height:1.4;color:var(--studio-ui-ink,#1f2937)}
 #checkout .checkout-disclosure>summary::-webkit-details-marker{display:none}
 #checkout .checkout-disclosure>summary::after{content:"";width:8px;height:8px;border-inline-end:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 4px 4px 0;flex:none}
 #checkout .checkout-disclosure[open]>summary::after{transform:rotate(225deg);margin:4px 4px 0 0}
@@ -149,7 +149,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 :is(#checkout,#orderReceived) .card-instructions,#orderReceived .invoice-destination{margin:0;color:var(--studio-ui-ink,#1f2937);font-size:max(16px,1rem);line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
 #checkout #invoiceInstructions{grid-column:1/-1;padding:9px 12px;border-radius:9px;background:var(--studio-lavender-surface,#f5f2fa)}
 :is(#checkout,#orderReceived) .card-instructions strong{font-weight:600;color:#514064}
-#checkout .check{margin:0;font-weight:400;min-height:44px;align-items:center;gap:8px}
+#checkout .check{margin:0;font-weight:400;min-height:var(--studio-ui-control);align-items:center;gap:8px}
 #checkout .check>input{flex:none;margin:0;width:22px;height:22px}
 #checkout .check>span,#checkout .check>span .link{font-weight:400!important;font-size:max(16px,1rem);line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
 #checkout #bankCheckout label{font-size:14px}
@@ -175,7 +175,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #passes .pass-purchase-layout{max-width:none;margin-inline:0}
 #passPurchaseCard{padding:clamp(12px,2.4vw,22px);overflow-wrap:anywhere}
 #passPurchaseCard>.sub{margin:0 0 10px!important;font-size:13px;line-height:1.5}
-#passPurchaseCard .pass-purchase-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
+#passPurchaseCard .pass-purchase-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-control-gap);align-items:start}
 #passPurchaseCard .pass-purchase-controls>.fields{grid-template-columns:minmax(0,1fr);margin:0;min-width:0}
 #passPurchaseCard .fields>label{min-width:0}
 #passPurchaseCard #bundleDuration{box-sizing:border-box;max-width:100%;min-width:0;margin-top:3px;padding:7px 9px;min-height:38px}
@@ -188,7 +188,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #passPurchaseCard .pass-purchase-action .summary{grid-column:1;grid-row:1;margin:0;padding:0;border:0;gap:6px;align-items:center;min-width:0}
 #passPurchaseCard .pass-purchase-action .total{font-size:clamp(17px,2vw,22px);white-space:nowrap}
 #passPurchaseCard #bundleValidity{grid-column:1;grid-row:2;margin:0;font-size:13px;line-height:1.5}
-#passPurchaseCard #buyBundle{grid-column:2;grid-row:1/span 2;width:100%;min-height:44px;margin:0;padding:8px;line-height:1.3;white-space:normal}
+#passPurchaseCard #buyBundle{grid-column:2;grid-row:1/span 2;width:100%;min-height:var(--studio-ui-control);margin:0;padding:8px;line-height:1.3;white-space:normal}
 #passPurchaseCard #passError:empty{display:none}
 #passPurchaseCard #paymentUnavailable:not(.hidden),#passPurchaseCard #passError:not(:empty){margin:6px 0 0}
 #passPurchaseCard :is(#resumeBankOrder,#buyBankTestPass):not([hidden]){max-width:100%;min-height:34px;padding:5px 9px;margin:6px 0 0;white-space:normal}
@@ -198,8 +198,6 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
  #passPurchaseCard .pass-purchase-action .total{font-size:16px}
  #passPurchaseCard #buyBundle{font-size:13px}
  #passPurchaseCard .pass-cancellation-rows>div{grid-template-columns:minmax(0,1fr);gap:1px}
- body:has(:is(#passes,#checkout):not(.hidden)) footer .footer-bottom-row{height:auto;text-align:left}
- body:has(:is(#passes,#checkout):not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
 }
 @media(max-width:360px){
  #passPurchaseCard{padding:10px}
@@ -210,11 +208,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 
 
 <style id="peer-lesson-tabs">
-#myLessonTabs:not(.hidden){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;padding:0!important;margin:0 0 12px!important;background:transparent!important;border:0!important;box-shadow:none!important;width:100%;min-width:0;align-items:stretch}
-#myLessonTabs button,#myLessonTabs button[aria-selected="true"]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;width:100%!important;min-width:0!important;height:58px!important;min-height:58px!important;max-height:58px!important;margin:0!important;padding:6px 2px!important;background:transparent!important;border:0!important;color:var(--studio-ui-ink)!important;border-radius:9px!important;font-size:13px!important;font-weight:400!important;box-shadow:none!important;line-height:1.3;text-align:center;white-space:normal;transform:none!important}
-#myLessonTabs button.hidden{display:none!important}#myLessonTabs button svg{width:21px;height:21px;flex:none;color:inherit}#myLessonTabs button[aria-selected="true"]{background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important;border:0!important}#myLessonTabs button:not([aria-selected="true"]):hover{background:var(--studio-feedback-surface)!important;border:0!important;box-shadow:none!important;transform:none!important}#myLessonTabs button:focus-visible{outline:2px solid #79639e!important;outline-offset:2px!important}
 #myLessons #studentMaterialsPage.hidden,#lessonNotesTabPanel.hidden{display:none!important}#myLessons #studentMaterialsPage>.teacher-page-heading{margin-top:0}#myLessons #studentMaterialsBack.hidden{display:none!important}
-@media(max-width:600px){#myLessonTabs:not(.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px!important}#myLessonTabs button,#myLessonTabs button[aria-selected="true"]{height:49px!important;min-height:49px!important;max-height:49px!important;font-size:11px!important;padding:6px 2px!important;gap:3px}#myLessonTabs button svg{width:19px;height:19px}}
 </style>
 
 <style id="all-views-compact-footer-gap">
@@ -244,7 +238,7 @@ body.compact-admin-nav>header>nav.header-nav #teacherReaderNav.link:not(.hidden)
 body.compact-admin-nav>header>nav.header-nav #teacherProfileNav.link:not(.hidden){order:7!important}
 body.compact-admin-nav>header>nav.header-nav #teacherLogout.link:not(.hidden){order:8!important}
 .admin-community-tabs:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
-.admin-community-tabs button{flex:1 1 110px;margin:0;min-height:36px;color:#66517e;background:#fff;border:1px solid #ded1ec;border-radius:8px}
+.admin-community-tabs button{flex:1 1 110px;margin:0;min-height:36px;color:#66517e;background:#fff;border:1px solid #ded1ec;border-radius:var(--studio-control-radius)}
 .admin-community-tabs button[aria-current="page"]{background:#d9cbe8;border-color:#aa91c3;color:#59416f}
 #teacherProfile .teacher-profile-settings-grid,#teacherProfile .teacher-profile-system-tools{display:contents}
 #teacherProfile :is(#teacherIdentityCard,#teacherCalendarSyncCard,#teacherQaPrefs,#databaseBackupPanel,#systemStatusPanel){margin:0 0 8px!important;padding:12px!important;max-width:none}
@@ -265,12 +259,10 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 
 <style id="profile-horizontal-menu">
 /* Supersede the legacy multi-column profile layout for every selected pane. */
-#profile>.profile-grid.card{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none!important;grid-auto-rows:auto!important;grid-auto-flow:row!important;gap:8px!important;align-items:start!important}
-#profile>.profile-grid.card>:is(.hero,.profile-top-menu,.profile-photo-editor,.profile-details,#profileDirectPanel){grid-column:1/-1!important;grid-row:auto!important;width:100%;min-width:0;box-sizing:border-box}
+#profile>.profile-grid.card{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none!important;grid-auto-rows:auto!important;grid-auto-flow:row!important;gap:var(--studio-control-gap)!important;align-items:start!important}
+#profile>.profile-grid.card>:is(.hero,.profile-top-menu,.profile-details,#profileDirectPanel){grid-column:1/-1!important;grid-row:auto!important;width:100%;min-width:0;box-sizing:border-box}
 #profile>.profile-grid.card{display:grid!important}
 #profile>.profile-grid.card>*{grid-column:1/-1!important;grid-row:auto!important;min-width:0}
-#profilePhotoEditor[hidden]{display:none!important}
-#profile .profile-photo-editor{padding:10px;border:1px solid #e4dcec;border-radius:10px}
 #profile:not([data-active-pane=personal]):not([data-active-pane=voice]) .profile-details,
 #profile:not([data-active-pane=personal]) .profile-details>:is(.public-id-box,#profileForm),
 #profile:not([data-active-pane=personal]) .withdrawal-card,
@@ -372,7 +364,7 @@ html:has(main.wrap>section[id]:not(.hidden,[hidden],.writing-focus,.note-editor-
 #extras[data-student-management] .student-management-header{margin-bottom:8px;border-radius:12px}
 #studentManagementName{font-size:18px;margin:0 0 8px}
 .student-management-tabs{display:flex;flex-wrap:wrap;gap:5px}
-.student-management-tabs>button{font-size:13px;min-height:32px;line-height:1.3;padding:6px 11px;white-space:nowrap;margin:0;border:1px solid #e0d5e8;background:white;color:#685778;border-radius:8px}
+.student-management-tabs>button{font-size:13px;min-height:32px;line-height:1.3;padding:6px 11px;white-space:nowrap;margin:0;border:1px solid #e0d5e8;background:white;color:#685778;border-radius:var(--studio-control-radius)}
 .student-management-tabs>button[aria-pressed="true"]{background:#e8dff0;color:#503b67;border-color:#cbbbdc;font-weight:600}
 #extras[data-student-management] #adminStudentDetails{margin:0 0 8px;min-width:0}
 #extras[data-student-management] #adminStudentDetails .admin-details-grid{grid-template-columns:minmax(0,1fr);gap:8px;margin:0}
@@ -480,7 +472,6 @@ body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCom
 @media(max-width:479px){body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav{--studio-nav-item-basis:calc((100% - 6px) / 2)}body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCommunity>.header-community-menu{left:auto;right:0}}
 
 #profile>.profile-grid.card{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
-#profile #profilePhotoEditor{background:var(--studio-lavender-surface);border-radius:8px;padding:10px}
 #profile[data-active-pane]:not([data-active-pane=reservations]) #profileReservationSlot,#profile[data-active-pane]:not([data-active-pane=bookingHistory]) #profileBookingHistorySlot,#profileReservationSlot:empty{display:none!important}
 #profile #profileBookingHistorySlot>.card,#profile #profileReservationSlot>.card{margin:0}
 #profile .profile-history-notifications{margin:0}
@@ -533,7 +524,6 @@ body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCom
 #reviews .card h2{font-size:18px;margin:0 0 6px}
 button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compact-action-min-height,32px)!important;height:auto!important;padding:5px 10px!important;font-size:12px!important;line-height:1.25!important;max-width:100%;white-space:normal;box-shadow:none!important}
 .bank-depositor-edit{display:flex!important;justify-content:center;align-items:center;gap:7px;margin:8px 0!important}
-#calendarSubscriptionDialog{width:min(92vw,480px);padding:16px}
 #calendarSubscriptionDialog .board-actions{display:flex;flex-wrap:wrap;gap:6px}
 #receiptPreviewBody.compact-purchase-receipt,#printReceipt.compact-purchase-receipt{padding:18px 20px;font-size:13px;line-height:1.5}
 #receiptPreviewBody.compact-purchase-receipt h1,#printReceipt.compact-purchase-receipt h1{font-size:18px;margin:5px 0 15px}
@@ -576,10 +566,6 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #reviews .reviews-heading{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0!important}
 #studentProgress{padding:12px 16px!important}
 #studentProgress>h2{font-size:18px;margin:0 0 6px!important}
-#studentProgress>#learningGarden{grid-template-columns:62px minmax(0,1fr);padding:5px 9px;margin:0 0 7px;gap:8px}
-#studentProgress #gardenArt svg{width:62px;height:64px}
-#studentProgress .garden-heading{font-size:13px;line-height:1.3}
-#studentProgress .garden-meta{font-size:11px;line-height:1.3}
 #studentProgress>.progress-next{margin:4px 0 6px!important;padding:0!important}
 #studentProgress .journey-next-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 2px}
 #studentProgress .journey-next-row{padding:5px 0!important;min-height:0!important;line-height:1.35}
@@ -631,8 +617,6 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
  #student #bookingGreeting{font-size:22px}
  #student #bookingPassCard.booking-pass-inline{justify-self:start}
  #studentProgress{padding:9px!important}
- #studentProgress>#learningGarden{grid-template-columns:48px minmax(0,1fr);padding:4px 6px}
- #studentProgress #gardenArt svg{width:48px;height:50px}
  #studentProgress .journey-grid{grid-template-columns:minmax(0,1fr)!important}
  #studentProgress .journey-time-stack{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
@@ -643,21 +627,19 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #student #slots .slot.range-no-credit:after,#student #slots .slot.range-no-credit:before{background:#d7d4dc!important;border-color:#aaa4b1!important}
 #student #slotHint:empty{display:none}
 #studentProgress .journey-top-grid{display:grid;margin:0 0 7px}
-#studentProgress .journey-top-grid #learningGarden{grid-template-columns:62px minmax(0,1fr);padding:5px 9px;margin:0;gap:8px}
 #studentProgress .journey-top-grid .progress-next{margin:0!important;border:1px solid #e5ddec!important;min-width:0}
 #studentProgress .journey-calendar-icon{width:32px;min-height:30px!important;padding:4px!important;display:inline-flex;align-items:center;justify-content:center}
 #studentProgress .journey-calendar-icon[hidden]{display:none!important}
 #studentProgress .journey-grid{grid-template-columns:minmax(0,1fr)!important}
 #studentProgress .journey-time-stack{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:auto!important}
-#extras .student-compact-order-detail .history-actions button{min-width:0;width:100%;height:100%;min-height:44px;padding:8px 10px;margin:0;line-height:1.4;font-size:max(15px,.9375rem);font-family:var(--studio-display-font,"Gowun Dodum",sans-serif)!important;font-weight:400!important;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
-#extras .student-compact-order-detail .history-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));grid-auto-rows:1fr;align-items:stretch;gap:8px}
+#extras .student-compact-order-detail .history-actions button{min-width:0;width:100%;height:100%;min-height:var(--studio-ui-control);padding:8px 10px;margin:0;line-height:1.4;font-size:max(15px,.9375rem);font-family:var(--studio-display-font,"Gowun Dodum",sans-serif)!important;font-weight:400!important;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+#extras .student-compact-order-detail .history-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));grid-auto-rows:1fr;align-items:stretch;gap:var(--studio-control-gap)}
 .cash-receipt-help{margin:0;max-width:440px;position:relative}
 .cash-receipt-help .cash-receipt-info{display:inline-flex;justify-content:center;align-items:center;cursor:pointer;color:#796393;min-width:26px;min-height:26px;list-style:none;font-size:17px}
 .cash-receipt-info::-webkit-details-marker{display:none}
 .cash-receipt-help p{padding:8px 10px;background:#f4eff8;border:1px solid #e4dbea;border-radius:7px;margin:4px 0!important}
 @media(max-width:760px){
  #studentProgress .journey-top-grid{grid-template-columns:minmax(0,1fr);gap:5px}
- #studentProgress .journey-top-grid #learningGarden{grid-template-columns:48px minmax(0,1fr);padding:4px 6px}
 }
 </style>
 
@@ -698,7 +680,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #orderReceived .bank-card-payment-guide{margin:8px 0 10px;padding:10px 12px;border:1px solid #ded5e6;border-radius:8px;background:#f8f6fb;text-align:left;line-height:1.55;overflow-wrap:anywhere}
 #orderReceived .bank-card-payment-guide p{font-size:max(16px,1rem);margin:0;word-break:keep-all}
 #orderReceived .bank-received-note{font-size:12px;line-height:1.6;text-align:left;margin:8px 0;color:#665575}
-#orderReceived .bank-received-refresh{display:block;width:100%;min-height:44px;margin:10px 0 6px!important;padding:9px 12px;font-size:14px}
+#orderReceived .bank-received-refresh{display:block;width:100%;min-height:var(--studio-ui-control);margin:10px 0 6px!important;padding:9px 12px;font-size:14px}
 #orderReceived .bank-received-refresh.primary{background:#7962a3;color:#fff;border:1px solid #7962a3}
 #orderReceived .bank-received-refresh.primary:hover:not(:disabled){background:#64458f}
 #orderReceived .bank-received-feedback{background:#f3edf9;color:#594765;border-radius:8px;padding:9px 11px;margin:6px 0 10px;text-align:left;font-size:12px;line-height:1.55}
@@ -714,7 +696,6 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 
 @media(max-width:780px){
  body:has(#orderReceived:not(.hidden))>main.wrap{box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding-inline:clamp(8px,2.3vw,14px)!important}
- body:has(#orderReceived:not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
 }
 @media(max-width:360px){#orderReceived .bank-received-details,#orderReceived .bank-received-summary{padding:6px 8px}#orderReceived .bank-received-row{gap:5px 8px;font-size:13px}#orderReceived .bank-depositor-edit{gap:5px}}
 </style>
@@ -748,8 +729,8 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #about #aboutInformation .about-trial-offer{margin:10px 0 8px;padding:11px 14px;gap:4px}
 #about #aboutInformation .about-trial-offer h3{margin:0 0 5px}
 #about #aboutInformation .about-trial-offer p{margin:0;line-height:1.6}
-#about #aboutInformation .about-price-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin:8px 0 0}
-#about #aboutInformation .about-price-actions>button{box-sizing:border-box;flex:0 1 auto;width:auto;max-width:100%;min-width:112px;min-height:40px;margin:0!important;padding:8px 14px;font-size:14px;line-height:1.4;border-radius:8px;white-space:normal}
+#about #aboutInformation .about-price-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:var(--studio-control-gap);margin:8px 0 0}
+#about #aboutInformation .about-price-actions>button{box-sizing:border-box;flex:0 1 auto;width:auto;max-width:100%;min-width:112px;min-height:40px;margin:0!important;padding:8px 14px;font-size:14px;line-height:1.4;border-radius:var(--studio-control-radius);white-space:normal}
 #about #aboutInformation .about-price-actions>button:is([hidden],.hidden){display:none!important}
 @media(max-width:560px){#about #aboutInformation .about-trial-offer{padding:10px 12px}}
 </style>
@@ -765,7 +746,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #about .teacher-intro .teacher-copy{display:flex!important;flex-direction:column;gap:8px!important;min-width:0;justify-content:flex-start!important}
 #about .teacher-intro .teacher-copy h2{margin:0 0 3px!important;line-height:1.35}
 #about .studio-about-copy p{margin:0 0 9px!important;line-height:1.65;overflow-wrap:anywhere}
-#guestTrialForm #guestTrialFocusField{display:flex!important;flex-direction:column!important;gap:6px;width:100%;min-width:0}
+#guestTrialForm #guestTrialFocusField:not(.hidden){display:flex!important;flex-direction:column!important;gap:6px;width:100%;min-width:0}
 #guestTrialForm #guestTrialFocusField textarea{display:block!important;width:100%!important;min-width:0;box-sizing:border-box;font:inherit;color:inherit;border:1px solid var(--line,#ded8e5);border-radius:10px;background:#fff;padding:10px 12px;min-height:76px;resize:vertical;margin:0}
 #guestTrialForm #guestTrialFocusField textarea:focus{outline:2px solid #b7a4cf;outline-offset:1px}
 @media(max-width:600px){#about .teacher-intro .teacher-layout>.teacher-portrait,#about .teacher-intro .teacher-layout>.teacher-copy{grid-column:1!important;grid-row:auto!important}#about .teacher-intro .teacher-layout{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}#about .teacher-intro .teacher-layout>.teacher-portrait{max-width:260px!important;justify-self:center!important}#about .teacher-intro .teacher-copy{gap:5px!important}}
@@ -773,17 +754,16 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 
 <style id="learning-card-alignment">
 #studentProgress .journey-top-grid{align-items:stretch}
-#studentProgress .journey-top-grid #learningGarden{height:100%;box-sizing:border-box;align-self:stretch;align-items:center}
 #studentProgress .journey-top-grid .progress-next{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center}
 #studentProgress .journey-next-row:last-child{border-bottom:0!important;box-shadow:none!important}
 #studentProgress #progressNext{border-bottom:0!important}
 #studentProgress #progressCalendar:empty{display:none!important}
-@media(max-width:760px){#studentProgress .journey-top-grid #learningGarden,#studentProgress .journey-top-grid .progress-next{height:auto}}
+@media(max-width:760px){#studentProgress .journey-top-grid .progress-next{height:auto}}
 </style>
 
 <style id="payment-actions-at-top">
 /* One transaction shell and title row, outside white content cards. */
-:is(#checkout,#passes) .payment-page-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;position:static;background:transparent;border:0;border-radius:0;box-shadow:none;padding:0!important;margin:0 0 var(--payment-heading-gap,12px)!important;min-width:0;min-height:0;height:auto;box-sizing:border-box}
+:is(#checkout,#passes) .payment-page-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--studio-control-gap) 12px;position:static;background:transparent;border:0;border-radius:0;box-shadow:none;padding:0!important;margin:0 0 var(--payment-heading-gap,12px)!important;min-width:0;min-height:0;height:auto;box-sizing:border-box}
 :is(#checkout,#passes) .payment-page-heading>div:first-child{min-width:0;min-height:0;height:auto;flex:none}
 :is(#checkout,#passes) .payment-page-heading h1{margin:0!important;line-height:1.35;letter-spacing:0;color:var(--studio-ui-ink,#1f2937)}
 :is(#checkout,#passes) .checkout-card{box-sizing:border-box;width:100%;max-width:none;min-width:0;margin:0;padding:clamp(12px,1.6vw,20px)}
@@ -813,7 +793,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
  :is(#checkout,#passes) .payment-page-heading{grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:var(--payment-heading-gap,8px)!important}
  :is(#checkout,#passes) .checkout-actions{justify-content:flex-start;width:100%}
  :is(#checkout,#passes) .checkout-actions .primary{max-width:none}
- :is(#checkout,#passes) .checkout-actions button{min-height:44px;padding:8px 10px}
+ :is(#checkout,#passes) .checkout-actions button{min-height:var(--studio-ui-control);padding:8px 10px}
 }
 </style>
 
@@ -835,8 +815,8 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 /* Measure the history card, which can be narrower than the viewport in both profile and guest views. */
 #passHistoryCard{container:purchase-history / inline-size;--purchase-action-width:7.25rem}
 #passHistoryCard .history-heading{margin-bottom:8px;align-items:center;gap:8px}
-#passHistoryCard .purchase-filters{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-left:auto;max-width:100%}
-#passHistoryCard .history-heading select{width:auto;max-width:100%;min-width:0;min-height:44px;margin:0;padding-inline:8px}
+#passHistoryCard .purchase-filters{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--studio-control-gap);margin-left:auto;max-width:100%}
+#passHistoryCard .history-heading select{width:auto;max-width:100%;min-width:0;min-height:var(--studio-ui-control);margin:0;padding-inline:8px}
 #passHistoryCard .topup-history-row{
  display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px 16px;
  min-width:0;padding:10px 12px;margin:0;border:1px solid var(--studio-surface-border,#e6dfeb);border-radius:10px;background:#fff
@@ -847,9 +827,8 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
  min-width:0;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums
 }
 #passHistoryCard .purchase-summary>:is(.topup-history-price,.pill){justify-self:end;text-align:right;max-width:100%}
-.purchase-refund{width:min(90vw,24rem);border:0;border-radius:16px;padding:1.25rem;color:#413353}
-.purchase-refund::backdrop{background:#211b3366}
-.purchase-refund button{width:100%;min-height:44px}
+.purchase-refund{border:0;border-radius:16px;color:#413353}
+.purchase-refund button{width:100%;min-height:var(--studio-ui-control)}
 #passHistoryCard .topup-history-title{font-size:max(17px,1.0625rem);color:#4c3c60;line-height:1.35}
 #passHistoryCard .topup-history-price{font-size:max(18px,1.125rem);color:#413353;line-height:1.35;margin:0}
 #passHistoryCard .topup-history-row .history-date{font-size:max(14px,.875rem);line-height:1.45;margin:0;color:var(--studio-ui-muted,#585363)}
@@ -857,12 +836,12 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #passHistoryCard .topup-history-row:is([data-order-status=bank_rejected],[data-order-status=card_cancelled]) .pill{color:#58616a;background:#f2f2f2}
 #passHistoryCard .topup-history-row[data-order-status=refunded] .pill{background:#e3eaf5;color:#385b86}
 #passHistoryCard .topup-history-row>.history-actions{
- display:grid;grid-template-columns:repeat(2,minmax(0,var(--purchase-action-width)));justify-content:end;grid-auto-rows:1fr;gap:8px;align-items:stretch;min-width:0;margin:0
+ display:grid;grid-template-columns:repeat(2,minmax(0,var(--purchase-action-width)));justify-content:end;grid-auto-rows:1fr;gap:var(--studio-control-gap);align-items:stretch;min-width:0;margin:0
 }
 #passHistoryCard .topup-history-row>.history-actions:has(>:only-child){grid-template-columns:minmax(0,var(--purchase-action-width))}
 #passHistoryCard .topup-history-row>.history-actions :is(button,a){
  display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:0;height:auto;
- min-height:44px;margin:0;padding:7px 4px;line-height:1.4;font-size:max(15px,.9375rem);font-weight:400;
+ min-height:var(--studio-ui-control);margin:0;padding:7px 4px;line-height:1.4;font-size:max(15px,.9375rem);font-weight:400;
  border-radius:9px;text-align:center;word-break:keep-all;overflow-wrap:anywhere;white-space:normal;text-wrap:balance
 }
 @container purchase-history (width < 32rem){
@@ -896,7 +875,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 
 <style id="bank-depositor-and-cancel-actions">
 #orderReceived .bank-received-details .bank-depositor-edit{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;justify-content:stretch;gap:9px;margin:9px 0 0!important;padding:10px 0 2px}
-#orderReceived .bank-depositor-edit .bank-depositor-action{background:#7962a3!important;color:#fff!important;border:1px solid #7962a3!important;min-height:36px!important;padding:7px 10px!important;border-radius:8px;font-size:13px!important}
+#orderReceived .bank-depositor-edit .bank-depositor-action{background:#7962a3!important;color:#fff!important;border:1px solid #7962a3!important;min-height:36px!important;padding:7px 10px!important;border-radius:var(--studio-control-radius);font-size:13px!important}
 #orderReceived .bank-depositor-edit .bank-depositor-action:hover{background:#64458f!important}
 @media(max-width:360px){#orderReceived .bank-received-details .bank-depositor-edit{grid-template-columns:auto minmax(0,1fr)}#orderReceived .bank-depositor-edit .bank-depositor-action{grid-column:1/-1;width:100%}}
 </style>
@@ -911,7 +890,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #bookingSuccessDetails{display:flex;flex-direction:column;gap:6px;text-align:left;padding:12px 14px;margin:0 0 14px;background:#f6f1fa;border:1px solid #e9e0f0;border-radius:10px}
 #bookingSuccessDate{font-size:16px;line-height:1.45}
 #bookingSuccessLesson,#bookingSuccessRepeat{font-size:13px;color:#6e5c81}
-#bookingSuccessDialog #bookingSuccessLearning{width:100%;min-height:44px;margin:0;background:#7962a3;color:#fff}
+#bookingSuccessDialog #bookingSuccessLearning{width:100%;min-height:var(--studio-ui-control);margin:0;background:#7962a3;color:#fff}
 #bookingSuccessDialog #bookingSuccessClose{margin:8px 0 0;min-height:34px}
 #studentProgress .journey-top-grid{grid-template-columns:minmax(0,1fr)!important;gap:8px}
 #studentProgress .journey-top-grid .progress-next{display:block;height:auto!important;padding:12px 14px!important;background:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:10px;color:var(--studio-ui-ink)}
@@ -939,13 +918,28 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 </style>
 
 <style id="mobile-contact-form-clearance">
-/* Keep support accessible in the footer, not over signup fields or a mobile keyboard. */
-@media (max-width:780px), (pointer:coarse){
- body:has(:is(#authPage,#guestTrialPage):not(.hidden)) footer .footer-bottom-row,
- body:has(main :is(input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),textarea,select,[contenteditable="true"]):focus) footer .footer-bottom-row{height:auto;text-align:left}
- body:has(:is(#authPage,#guestTrialPage):not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden),
- body:has(main :is(input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),textarea,select,[contenteditable="true"]):focus) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important;z-index:auto}
+@media (max-width:780px), (pointer:coarse), (max-width:1100px) and (max-height:540px){
+ body:has(
+   #account:not(.hidden,[hidden]) .home-calendar,
+   :is(#student,#teacher,#authPage,#guestTrialPage,#passes,#checkout,#orderReceived,#teacherReaderPage):not(.hidden,[hidden]),
+   main :is(input:not([type="checkbox"],[type="radio"],[type="button"],[type="submit"],[type="reset"]),textarea,select,[contenteditable="true"]):focus
+ ) footer{
+  --support-placement:static;--support-row:auto;--support-gap:6px 0;padding-bottom:max(12px,env(safe-area-inset-bottom,0px))
+ }
 }
+</style>
+
+<style id="guest-booking-actions">
+#account #guestBookingChoice{width:min(360px,calc(100% - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:12px 16px 16px;box-sizing:border-box;border:1px solid var(--line);border-radius:16px;background:#fcfbf9;color:inherit;box-shadow:none}
+#guestBookingChoice::backdrop{background:rgb(38 28 53 / 24%)}
+#guestBookingChoice .booking-choice-header{display:flex;align-items:center;justify-content:space-between;gap:var(--studio-control-gap);margin-bottom:8px}
+#account #guestBookingHeading{margin:0;font-family:var(--studio-display-font);font-weight:400;font-size:1.25rem;line-height:1.4}
+#guestBookingChoice .booking-choice-actions{display:flex;flex-wrap:wrap;gap:var(--studio-control-gap)}
+#account #guestBookingChoice button{height:auto;min-height:var(--studio-ui-control);margin:0;font-family:var(--studio-display-font)!important;font-size:1rem;font-weight:400!important;white-space:normal;word-break:keep-all}
+#account #guestBookingChoice .booking-choice-actions button{flex:1 1 7.5em;padding:8px;min-width:0;line-height:1.4}
+#account #guestBookingClose{width:var(--studio-ui-control);min-width:var(--studio-ui-control);padding:0;background:transparent;border:0;color:inherit;font-size:1.5rem}
+#guestTrialPage #guestTrialIntro{word-break:keep-all}
+#guestTrialPage .guest-trial-offer-summary[hidden]{display:none!important}
 </style>
 
 <style id="signup-phone-consent-spacing">
@@ -953,8 +947,8 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #authPage #studentForm #newPhone{grid-column:1/-1;min-width:0}
 #authPage #newPhone>label,#authPage #signupPhoneCodeTools>label{display:block;margin:0 0 4px}
 #authPage #newPhone>div:first-of-type,#authPage #signupPhoneCodeTools>div{align-items:center;gap:8px!important;min-width:0}
-#authPage #newPhone :is(#signupPhoneInput,#signupPhoneCode){margin:0;min-height:44px;min-width:0;box-sizing:border-box}
-#authPage #newPhone :is(#signupPhoneSend,#signupPhoneVerify){margin:0;min-height:44px;box-sizing:border-box;flex:none}
+#authPage #newPhone :is(#signupPhoneInput,#signupPhoneCode){margin:0;min-height:var(--studio-ui-control);min-width:0;box-sizing:border-box}
+#authPage #newPhone :is(#signupPhoneSend,#signupPhoneVerify){margin:0;min-height:var(--studio-ui-control);box-sizing:border-box;flex:none}
 #authPage #signupPhoneTools:not(.hidden){margin-top:8px!important;gap:5px;min-width:0}
 #authPage #studentForm #registerConsent:not(.hidden){display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:8px;width:100%;box-sizing:border-box;margin:0;font-size:13px;line-height:1.5}
 #authPage #studentForm #registerConsent>input[type="checkbox"]{width:18px;height:18px;min-height:0;padding:0;margin:1px 0 0;box-sizing:border-box;accent-color:#7962a3}
@@ -985,7 +979,6 @@ dialog.expandable-note-dialog.note-fullscreen textarea{min-height:calc(100dvh - 
 
 <style id="learning-legible-typography">
 /* Keep brand headings, navigation, button geometry and booking layout unchanged. */
-:root{--studio-learning-font:Arial,"Noto Sans KR","Malgun Gothic",sans-serif}
 main input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=button]):not([type=submit]):not([type=reset]):not([type=file]),main textarea,dialog input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=button]):not([type=submit]):not([type=reset]):not([type=file]),dialog textarea{font-family:var(--studio-learning-font)}
 .learning-passage,.learning-feedback,.lesson-note-inline,.material-reading-text{font-family:var(--studio-learning-font);font-size:15px;line-height:1.65;overflow-wrap:anywhere}
 .material-reading-text{font-size:16px;line-height:1.7}
@@ -997,16 +990,15 @@ main input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=co
 
 <style id="studio-ui-readability">
 /* Shared readability tokens. Keep existing component geometry and semantic status colors. */
-:root{--ink:#1f2937;--muted:#4b5563;--studio-ui-label:#374151;--studio-ui-muted:#4b5563}
 html{font-size:16px;text-rendering:optimizeLegibility}
 *,*::before,*::after{box-sizing:border-box}
 body{font-size:16px;line-height:1.65;color:var(--ink)}
 body :is(h1,.brand,.teacher-name):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-display-font)}
-body :is(h2,h3,h4,.card-title,.section-title):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important;font-weight:600!important;font-synthesis:weight!important;line-height:1.35;letter-spacing:-.015em}
+body :is(h2,h3,h4,.card-title,.section-title):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,:where(dialog.studio-compact-dialog *))){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important;font-weight:600!important;font-synthesis:weight!important;line-height:1.35;letter-spacing:-.015em}
 body :is(input,textarea,select,button,[role=button],[role=tab]):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important}
 body :is(button,[role=button],[role=tab],input[type=submit]):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.global-banner,.arrow,.day,.slot,.diary-record-icon)){font-weight:600!important;font-synthesis:weight!important}
 body :is(input,textarea)::placeholder{font-family:var(--studio-ui-font)!important;color:#6b7280;opacity:1}
-body label:not(:is(.diary-color-tool,.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){--studio-font:var(--studio-ui-font);font-weight:600!important;font-synthesis:weight!important;color:#1f2937;font-size:14px;line-height:1.45}
+body label:not(:is(.diary-color-tool,.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){--studio-font:var(--studio-ui-font);font-weight:600!important;font-synthesis:weight!important;color:var(--studio-ui-ink);font-size:14px;line-height:1.45}
 body label:not(:is(.diary-color-tool,.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *))>span:not([class]){font-weight:inherit!important;font-synthesis:weight!important}
 body :is(.tiny,.sub,.help-text,.empty-state):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){color:var(--studio-ui-muted);font-size:13.5px;line-height:1.6}
 body :is(.card-title,.section-title,h2,h3,h4):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *))>span:not([class]),body :is(.primary,.secondary,[role=tab],.nav-item)>span:not([class]){font-weight:inherit!important;font-synthesis:weight!important}
@@ -1053,11 +1045,11 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 #extraTeacher #adminStudentDirectory .student-directory-labels,#extraTeacher #adminStudentDirectory #adminStudentList .student-directory-row{grid-template-columns:minmax(118px,1.05fr) minmax(154px,1fr) minmax(105px,.9fr) minmax(165px,1.45fr) minmax(112px,.95fr) minmax(88px,.8fr) 14px;gap:12px;align-items:center;padding:10px 12px}
 #extraTeacher #adminStudentDirectory .student-directory-labels{font-size:13px;color:#374151;background:#f1edf7;font-weight:600!important}
 #adminStudentDirectory .student-directory-labels>span{font-weight:600!important;font-synthesis:weight!important;line-height:1.35}
-#extraTeacher #adminStudentDirectory #adminStudentList .student-directory-row{min-height:64px;padding:11px 12px!important;border-bottom:1px solid #dedbe5;color:#1f2937;cursor:pointer}
+#extraTeacher #adminStudentDirectory #adminStudentList .student-directory-row{min-height:64px;padding:11px 12px!important;border-bottom:1px solid #dedbe5;color:var(--studio-ui-ink);cursor:pointer}
 #extraTeacher #adminStudentDirectory #adminStudentList .student-directory-row:hover{background:#f8f5fc}
 #adminStudentDirectory .directory-identity{gap:9px;min-width:0}
 #adminStudentDirectory .directory-avatar{width:34px;height:34px;font-size:14px}
-#extraTeacher #adminStudentDirectory #adminStudentList .directory-name-link{display:block;width:100%;min-height:0;height:auto;padding:0!important;margin:0;text-align:left;font-size:15px;font-weight:600!important;color:#1f2937;line-height:1.35}
+#extraTeacher #adminStudentDirectory #adminStudentList .directory-name-link{display:block;width:100%;min-height:0;height:auto;padding:0!important;margin:0;text-align:left;font-size:15px;font-weight:600!important;color:var(--studio-ui-ink);line-height:1.35}
 #adminStudentDirectory .directory-name-text{gap:3px}
 #adminStudentDirectory .directory-public-id{font-size:13px;color:#4b5563;line-height:1.35}
 #adminStudentDirectory #adminStudentList :is(.directory-contact,.student-directory-birth,.student-joined){font-size:13px;line-height:1.45;color:#374151;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -1095,7 +1087,6 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 
 <style id="studio-neutral-reading-surfaces">
 /* Neutral content canvas; keep navigation, pass colors, alerts and selection states distinct. */
-:root{--studio-page-bg:var(--studio-ivory);--studio-reading-surface:var(--studio-surface);--studio-notice-bg:#f3f4f6;--studio-toolbar-bg:#f8f9fa;--studio-reader-bg:#f3f6f0;--studio-reading-ink:#1f2937;--studio-reading-border:#d1d5db;--studio-reading-accent:#79649f}
 @media screen{
  body{background-color:var(--studio-page-bg);--paper:var(--studio-page-bg)}
 }
@@ -1117,20 +1108,16 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 
 <style id="studio-aligned-filter-controls">
 /* Keep existing grid/flex layouts; align only actual search and action toolbars. */
-:root{--studio-filter-control-height:38px;--studio-filter-control-gap:8px}
 @media screen{
  main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar){align-items:end!important;gap:var(--studio-filter-control-gap)!important}
  main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) label:not(.check):not([hidden]):not(:has(input[type=checkbox],input[type=radio])){min-width:0;margin:0!important;line-height:1.35}
  main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) :is(input:not([type]),input[type=text],input[type=search],input[type=date],input[type=month],input[type=number],select):not([multiple]):not([size]){
-  box-sizing:border-box;height:var(--studio-filter-control-height)!important;min-height:var(--studio-filter-control-height)!important;max-width:100%;padding:5px 9px!important;border-radius:8px!important;line-height:1.3!important
+  box-sizing:border-box;height:var(--studio-filter-control-height)!important;min-height:var(--studio-filter-control-height)!important;max-width:100%;padding:5px 9px!important;border-radius:var(--studio-control-radius)!important;line-height:1.3!important
  }
  main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) button:not(.link):not(.arrow):not(.speech-control-icon):not([hidden]):not(.hidden){
-  align-self:end;box-sizing:border-box;min-height:var(--studio-filter-control-height)!important;height:var(--studio-filter-control-height)!important;max-height:none!important;margin-block:0!important;padding:5px 10px!important;line-height:1.2!important;border-radius:8px!important
+  align-self:end;box-sizing:border-box;min-height:var(--studio-filter-control-height)!important;height:var(--studio-filter-control-height)!important;max-height:none!important;margin-block:0!important;padding:5px 10px!important;line-height:1.2!important;border-radius:var(--studio-control-radius)!important
  }
  main.wrap :is(.board-actions,.checkout-actions,.about-price-actions){align-items:center;row-gap:8px}
-}
-@media screen and (max-width:640px){
- :root{--studio-filter-control-height:38px;--studio-filter-control-gap:8px}
 }
 </style>
 

@@ -5,6 +5,7 @@ import sqlite3
 from urllib.parse import quote
 
 from flask import Response, jsonify, request
+from studio_http import private_json
 import studio_accounting as accounting
 
 
@@ -96,9 +97,7 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
                 report['exceptions']=accounting.control_exceptions(c,current)
                 report['monthly_closes'] = accounting.monthly_closes(c, start[:7]) if monthly else []
                 report.setdefault('comparison', None)
-            response=jsonify(report)
-            response.headers['Cache-Control']='private, no-store'
-            return response
+            return private_json(report)
         except (ValueError,TypeError): return error('Invalid accounting period.',400)
 
     @app.post('/api/admin/accounting/close-month')

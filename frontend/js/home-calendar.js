@@ -19,14 +19,35 @@
  let schedule={};try{schedule=JSON.parse(byId('studioSchedule').textContent)}catch(e){console.error('Calendar schedule metadata unavailable',e)}
  let chosen=today(),month=monthStart(chosen),seq=0,callbacks={},initialCalendar=false,paintedSlots=null;
  const guest=()=>{const role=document.body.dataset.studioSessionRole;if(role==='student'||role==='teacher')return false;return callbacks.isGuest?callbacks.isGuest():role==='guest'||location.protocol==='file:';};
- function notice(){if(!guest())return;if(callbacks.onGuestNotice){callbacks.onGuestNotice();return}const el=byId('guestPassMessage');if(el){el.textContent='로그인 후 이용할 수 있어요.';el.classList.remove('hidden')}}
+ // Both shells use the same guest choice. Date changes only browse availability.
+ const choice=byId('guestBookingChoice'),book=byId('homeBook');
+ function requestBooking(){
+  if(!guest())return;
+  if(callbacks.onGuestNotice)return callbacks.onGuestNotice();
+  if(choice&&!choice.open)choice.showModal();
+ }
+ if(choice){
+  byId('guestBookingClose').onclick=()=>choice.close();
+  for(const [action,target] of [['guestBookingTrial','guestTrialOpen'],['guestBookingLogin','headerStudentSignIn']]){
+   byId(action).onclick=()=>{
+    choice.close();
+    if(guest())byId(target)?.click();
+   };
+  }
+ }
+ if(book)book.onclick=requestBooking;
+ function selectDate(button,d){
+  if(button.disabled)return;
+  chosen=d;
+  render();
+ }
  function element(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
  function label(d){try{return callbacks.dateLabel?callbacks.dateLabel(d):''}catch{return ''}}
  function paintSlots(times,slotDate){
   const slots=byId('homeSlots'),hint=byId('homeSlotHint');
   slots.replaceChildren();hint.textContent=times.length?'':'예약 가능한 시간이 없습니다. 다른 날짜를 선택해 주세요.';
   const canClick=guest()||!!callbacks.onMemberSlot;
-  for(const t of times){const item=element(canClick?'button':'span','preview-time',timeLabel(t));if(canClick){item.type='button';item.onclick=()=>{if(guest())notice();else callbacks.onMemberSlot?.(slotDate,t)}}slots.append(item)}
+  for(const t of times){const item=element(canClick?'button':'span','preview-time',timeLabel(t));if(canClick){item.type='button';if(guest())item.setAttribute('aria-haspopup','dialog');item.onclick=()=>{if(guest())requestBooking();else callbacks.onMemberSlot?.(slotDate,t)}}slots.append(item)}
  }
  async function loadSlots(findFirst=false){
   const request=++seq,d=chosen,slots=byId('homeSlots'),hint=byId('homeSlotHint'),title=byId('homeSlotTitle');
@@ -64,7 +85,7 @@
    b.setAttribute('aria-label',[String(Number(d.slice(-2))),d,extra,holiday].filter(Boolean).join(' · '));
    b.setAttribute('aria-pressed',String(d===chosen));
    b.title=[extra,holiday].filter(Boolean).join(' · ');
-   if(!b.onclick)b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};
+   if(!b.onclick)b.onclick=()=>selectDate(b,d);
   }
   prev.disabled=month<=monthStart(min);next.disabled=month>=monthStart(max);
   callbacks.onSelect?.(chosen);
@@ -81,7 +102,7 @@
    const d=key(new Date(Date.UTC(y,m,i))),holiday=schedule.holidays?.[d],extra=label(d);
    const b=element('button','day'+(d===chosen?' active':'')+(d===min?' today':'')+(isGuest?' login-needed':'')+(holiday?' studio-public-holiday':''),String(i));
    b.type='button';if(document.body.dataset.lightHome!==undefined&&b.dataset)b.dataset.homeDate=d;b.disabled=d<min||d>max;b.setAttribute('aria-label',[String(i),d,extra,holiday].filter(Boolean).join(' · '));b.title=[extra,holiday].filter(Boolean).join(' · ');b.setAttribute('aria-pressed',String(d===chosen));
-   b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};fragment.append(b)
+   b.onclick=()=>selectDate(b,d);fragment.append(b)
   }
   heading.textContent=monthLabel(month);grid.replaceChildren(fragment);prev.disabled=month<=monthStart(min);next.disabled=month>=monthStart(max);
   callbacks.onSelect?.(chosen)
@@ -102,7 +123,7 @@
     if(paintedSlots)paintSlots(paintedSlots.times,paintedSlots.day);
    }
    return reuse;
-  },reset,render
+  },reset,render,requestBooking
  };
  // The initial HTML may be hidden for a direct sign-in or board route.
  // Render only on the home page; navigation calls reset when returning.

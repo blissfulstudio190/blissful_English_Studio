@@ -3,7 +3,7 @@
 (function(){
  const host=document.getElementById('learningInsights'),quick=document.getElementById('learningQuickActions'),actions=document.getElementById('myProgressDetails');
  if(!host||!quick||!actions)return;
- const kindLabels={note:'수업 일지',lesson_material:'수업 자료',journal:'일기',vocab:'단어장',document:'문서함'};
+ const notebookLabels={vocab:'단어장',mistake:'오답노트',scrap:'스크랩'};
  const node=(tag,cls='',value='')=>make(tag,cls,value);
  const metric=(label,value)=>{const item=node('div','insight-metric');item.append(node('span','tiny',label),node('strong','',String(value)));return item};
  const addMetrics=(parent,values)=>{const grid=node('div','insight-metrics');for(const [key,value] of values)grid.append(metric(key,value));parent.append(grid)};
@@ -15,7 +15,7 @@
   summary.dataset.actionIcon='report';if(studentMode){summary.textContent='세부 내역';summary.title='최근 7일 학습 리포트';summary.setAttribute('aria-label','최근 7일 학습 세부 내역')}details.append(summary);
   addMetrics(details,[...(!studentMode?[['학습한 날',week.total.active_days+'일']]:[]),['수업 시간',week.total.minutes+'분'],['읽기',week.total.read+'회'],['듣기',week.total.listen+'회'],['따라 읽기',week.total.shadow+'회'],...(week.total.homework?[['숙제',week.total.homework+'회']]:[])]);
   const table=node('div','insight-days');for(const d of week.days){const row=node('div','insight-day');row.append(node('span','',d.date.slice(5)),node('span','',d.lessons?d.minutes+'분 수업':'—'),node('span','',d.read+' 읽기 · '+d.listen+' 듣기 · '+d.shadow+' 쉐도잉'+(d.homework?' · '+d.homework+' 숙제':'')+(studentMode?' · '+d.write+' 일기':'')));table.append(row)}details.append(table);
-  details.append(node('p','tiny','수업 시간과 학습 정원에 기록된 활동 횟수입니다. 실제 개인 학습 시간을 추정하지 않습니다.'));return details;
+  details.append(node('p','tiny','수업 시간과 Garden에 기록된 활동 횟수입니다. 실제 개인 학습 시간을 추정하지 않습니다.'));return details;
  }
  function nextCard(data){
   const box=node('section','insight-next');const next=data.next_lesson;
@@ -42,21 +42,58 @@
   reviewButton.dataset.actionIcon='repeat';searchButton.dataset.actionIcon='search';quick.append(reviewButton,searchButton);
   quick.hidden=false;
  }
+ function openInsight(title,mode){
+  if(!canUseVocabulary()||local||window.studioStudentPreview)return;
+  const identity=qaIdentity(),epoch=learningOpen(title,mode,'',{compact:true});
+  return ()=>epoch===learningEpoch&&identity===qaIdentity()&&learningDialog.open;
+ }
  function search(){
-  const identity=qaIdentity();if(!canUseVocabulary()||local||window.studioStudentPreview)return;
-  const epoch=learningOpen('나의 학습 검색','search'),current=()=>epoch===learningEpoch&&identity===qaIdentity()&&learningDialog.open;
-  const form=node('form','insight-search-form'),input=node('input');input.type='search';input.required=true;input.minLength=2;input.maxLength=100;input.placeholder='단어 · 일기 · 수업 일지 · 자료 · 문서';input.setAttribute('aria-label','학습 검색어');const go=node('button','primary','검색');go.type='submit';form.append(input,go);
-  const status=node('p','tiny'),results=node('div','insight-search-results');status.setAttribute('role','status');learningBody.append(form,status,results);
+  const current=openInsight('나의 학습 검색','search');
+  if(!current)return;
+  const form=node('form','insight-search-form'),input=node('input'),go=submitButton('검색');
+  input.type='search';input.required=true;input.minLength=2;input.maxLength=100;
+  input.title='단어 · 일기 · 수업 일지 · 자료 · 문서';
+  input.placeholder='두 글자 이상 입력';
+  input.setAttribute('aria-description',input.title);
+  input.setAttribute('aria-label','학습 검색어');
+  go.title='검색';go.setAttribute('aria-label','검색');go.dataset.actionIcon='search';
+  form.append(input,go);
+  const status=node('p','tiny'),results=node('div','insight-search-results');
+  status.setAttribute('role','status');
+  learningBody.append(form,status,results);
   let request=0;
-  form.onsubmit=async e=>{e.preventDefault();const q=input.value.trim();if(q.length<2)return;const id=++request;go.disabled=true;status.textContent='검색 중…';results.replaceChildren();try{const data=await api('learning/search?q='+encodeURIComponent(q));if(id!==request||!current())return;
-    status.textContent=data.items.length+'개 결과 · 항목 유형별 최대 8개';
+  input.oninput=()=>{
+   request++;go.disabled=false;
+   status.textContent='';results.replaceChildren();
+  };
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   if(go.disabled||!current())return;
+   const q=input.value.trim();
+   if(q.length<2){status.textContent='두 글자 이상 입력해 주세요.';input.focus();return}
+   const id=++request;
+   const active=()=>id===request&&current();
+   go.disabled=true;status.textContent='검색 중…';results.replaceChildren();
+   try{
+    const {items}=await api('learning/search?q='+encodeURIComponent(q));
+    if(!active())return;
+    status.textContent=items.length?items.length+'개 결과 · 항목 유형별 최대 8개':'검색 결과가 없습니다.';
     for(const [kind,title] of [['journal','My Journal'],['notebook','My Notebook'],['note','수업 일지'],['lesson_material','수업 자료'],['document','Reader']]){
-     const matches=data.items.filter(r=>kind==='notebook'?['vocab','mistake','scrap'].includes(r.kind):r.kind===kind);if(!matches.length)continue;
-     const group=node('section','insight-search-group');group.append(node('h3','',title+' · '+matches.length));
-     for(const r of matches){const row=button('','secondary insight-search-row',()=>{if(current())openResult(r)});row.append(node('strong','',r.title),node('span','',kind==='notebook'?({'vocab':'단어장','mistake':'오답노트','scrap':'스크랩'}[r.kind])+' · '+r.detail:r.detail));group.append(row)}results.append(group)
+     const matches=items.filter(r=>kind==='notebook'?Object.hasOwn(notebookLabels,r.kind):r.kind===kind);
+     if(!matches.length)continue;
+     const group=node('section','insight-search-group');
+     group.append(node('h3','',title+' · '+matches.length));
+     for(const r of matches){
+      const row=button('','secondary insight-search-row',()=>{if(active())openResult(r)});
+      const detail=kind==='notebook'?notebookLabels[r.kind]+' · '+r.detail:r.detail;
+      row.append(node('strong','',r.title),node('span','',detail));
+      group.append(row);
+     }
+     results.append(group);
     }
-    if(!data.items.length)results.append(node('p','tiny','검색 결과가 없습니다.'));
-   }catch(e){if(current()&&id===request)status.textContent=e.message}finally{if(current()&&id===request)go.disabled=false}};
+   }catch(err){if(active())status.textContent=err.message}
+   finally{if(active())go.disabled=false}
+  };
   input.focus();
  }
  function openResult(r){
@@ -67,13 +104,24 @@
    case 'lesson_material':void openMaterials('',r.id);break;
    case 'note':void showLessonNote(r.booking,r.date||'',{noteId:r.id});break;
    case 'mistake':activateMyLessonTab('vocab');void openMyMistakes(r.id);break;
-   case 'scrap':activateMyLessonTab('vocab');$('#scrapMonth').value='recent';$('#scrapSearch').value=r.title;$('#scrapSearch').dispatchEvent(new Event('input'));$('#scrapList').scrollIntoView({block:'nearest'});break;
-   case 'vocab':activateMyLessonTab('vocab');$('#vocabMonth').value='recent';$('#vocabSearch').value=r.title;$('#vocabSearch').dispatchEvent(new Event('input'));break;
+   case 'scrap':
+   case 'vocab':{
+    activateMyLessonTab('vocab');
+    selectNotebookPane(r.kind);
+    if(r.kind==='scrap')$('#scrapSource').value='all';
+    else{vocabularyReviewFilter='all';vocabularyRecall='off'}
+    $('#'+r.kind+'Month').value='all';
+    const field=$('#'+r.kind+'Search');
+    field.value=r.title;
+    field.dispatchEvent(new Event('input'));
+    field.focus();
+    break;
+   }
   }
  }
  async function review(){
-  if(!canUseVocabulary()||local||window.studioStudentPreview)return;
-  const identity=qaIdentity(),epoch=learningOpen('단어장 복습','practice'),current=()=>epoch===learningEpoch&&identity===qaIdentity()&&learningDialog.open;
+  const current=openInsight('단어장 복습','practice');
+  if(!current)return;
   const status=node('p','tiny'),card=node('section','card insight-review-card');status.setAttribute('role','status');learningBody.append(status,card);
   let busy=false;
   function show(data){

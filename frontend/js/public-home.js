@@ -26,10 +26,12 @@
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkIdentity()});
  window.addEventListener('pageshow',event=>{if(event.persisted)void checkIdentity()});
  const assign=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
- const route=page=>{const url=new URL('/',location.origin);url.searchParams.set('page',page);location.assign(url);};
- const entry=id=>{const url=new URL('/',location.origin);url.searchParams.set('page','home');url.searchParams.set('entry',id);location.assign(url);};
+ const route=(page,options={})=>{
+  const url=new URL('/',location.origin);
+  url.search=new URLSearchParams({page,...options});
+  location.assign(url);
+ };
  const top=()=>window.scrollTo({top:0,behavior:'instant'});
- const notice=()=>{const el=$('guestPassMessage');el.textContent='로그인 후 이용할 수 있어요.';el.classList.remove('hidden');};
  for(const id of ['homeNav','footerHomeNav','passNav'])assign(id,top);
  for(const id of ['heroRegister'])assign(id,()=>route('signup'));
  assign('headerStudentSignIn',()=>route('login'));
@@ -37,9 +39,9 @@
  assign('dailyNav',()=>route('daily-beatitudes'));
  assign('sevenBeatitudesNav',()=>route('seven-days-beatitudes'));
  assign('reviewNav',()=>route('reviews'));
- for(const id of ['guestTrialOpen','mobileTrialShortcut','guestRecover','homePrices','homeFaq','contactCenterOpen'])
-  assign(id,()=>entry(id));
- assign('homeBook',notice);
+ assign('guestRecover',()=>route('trial',{lookup:'booking'}));
+ for(const id of ['guestTrialOpen','mobileTrialShortcut','homePrices','homeFaq','contactCenterOpen'])
+  assign(id,()=>route('home',{entry:id}));
  assign('installApp',()=>{const hint=$('installHint');hint.textContent='휴대폰 브라우저의 메뉴(⋮) 또는 공유 버튼에서 ‘홈 화면에 추가’를 선택해 주세요.';hint.classList.remove('hidden');});
  if($('footerContact'))$('footerContact').textContent=Array.isArray(config.business)&&config.business.some(x=>x.label==='이메일'&&x.value===config.contact)?'':(config.contact||'');
  // Register only after the public page is available; the worker remains
