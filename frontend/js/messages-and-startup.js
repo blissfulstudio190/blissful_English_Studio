@@ -534,6 +534,7 @@ function reportStudioStartupFailure(e){console.error('Studio startup failed',e);
 const guestHomeEntry=new URLSearchParams(location.search).get('entry');
 async function startStudioWithEntry(){
  await startStudio();
+ window.studioFriends?.link();
  if(!sessionReady||student||admin||publicPage||config.review||currentStudioView!=='account')return;
  if(['reviewNav','guestTrialOpen','guestTrialNav','mobileTrialShortcut','guestRecover','homePrices','homeFaq','contactCenterOpen'].includes(guestHomeEntry)){
   const url=new URL(location.href);url.searchParams.delete('entry');history.replaceState(history.state,'',url);

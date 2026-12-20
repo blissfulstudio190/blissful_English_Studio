@@ -8,8 +8,13 @@ function gardenGrowth(level,points,masterCount=0,lockedLevel=null){
  return {level,stage,n,progress:n/100,phase,master,lockedLevel};
 }
 // A stable, local visual seed: no personal information is displayed or sent.
-function gardenVariety(identity=''){
+function paletteSeed(identity){
+ if(typeof identity==='number')return identity>>>0;
  let h=2166136261;for(const ch of String(identity)){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}
+ return h;
+}
+function gardenVariety(identity=''){
+ const h=paletteSeed(identity);
  const pick=(salt,count)=>{let v=(h^salt)>>>0;v=Math.imul(v^(v>>>16),0x7feb352d);v=Math.imul(v^(v>>>15),0x846ca68b);return ((v^(v>>>16))>>>0)%count};
  const flowers=[
  ['#fcf4fb','#e8d4ed','#caa6dc','#a67cb9','#fff5f7','#e6c7e6','#c498cc','#b99bcf','#b893c8'],
@@ -40,7 +45,7 @@ function gardenVariety(identity=''){
  const leafIndex=pick(0x5e3a71,leaves.length);
  return {leaf:leaves[leafIndex],leafIndex,flower:flowers[flowerIndex],fruit:fruits[pick(0x7391ac,fruits.length)],petals:[5,6,7][pick(0x284c3f,3)],petalShape:pick(0x8b62d1,3),fruitShape:pick(0x51ce22,3),tilt:pick(0x6ade81,7)-3};
 }
-function gardenPlant(stage,n=0,master=false,identity=''){
+function gardenPlant(stage,n=0,master=false,identity='',wilt=0){
  const variety=gardenVariety(identity),f=variety.flower,fp=variety.fruit,l=variety.leaf;
  const petalPaths=['M0 3 C-6 1 -14 -7 -13 -15 C-13 -22 -5 -24 0 -21 C5 -25 13 -21 13 -14 C14 -6 6 1 0 3Z','M0 3 C-5 0 -12 -8 -10 -17 Q-7 -23 0 -26 Q9 -22 11 -15 C12 -8 6 0 0 3Z','M0 3 C-9 3 -16 -8 -15 -15 C-14 -24 -5 -23 0 -19 C6 -24 15 -23 15 -15 C17 -7 8 2 0 3Z'];
  const petalWidth=[1,.82,1.09][variety.petalShape];
@@ -55,7 +60,7 @@ function gardenPlant(stage,n=0,master=false,identity=''){
  <radialGradient id="gardenSoil"><stop stop-color="#a38a6b"/><stop offset="1" stop-color="#77614d"/></radialGradient></defs>`;
  // Stable, asymmetric foliage: each leaf retains its individual proportions as it grows.
  let leafSlot=0;
- let foliageSeed=2166136261;for(const ch of String(identity)){foliageSeed^=ch.codePointAt(0);foliageSeed=Math.imul(foliageSeed,16777619)}
+ const foliageSeed=paletteSeed(identity);
  const leafRandom=(slot,salt)=>{let v=(foliageSeed^Math.imul(slot+1,0x9e3779b1)^salt)>>>0;v=Math.imul(v^(v>>>16),0x7feb352d);v=Math.imul(v^(v>>>15),0x846ca68b);return ((v^(v>>>16))>>>0)/4294967295;};
  const leafLengths=[1.03,.79,1.13,.91,.76,.62,.94,.79,.68,.57,.72,.63];
  const leaf=(x,y,angle,size=1,dark=false)=>{
@@ -88,6 +93,7 @@ function gardenPlant(stage,n=0,master=false,identity=''){
    plant+=fruit(35,60,.88,.07,-15)+fruit(109,57,.86,.045,12)+fruit(71,35,1,0,3)+leaf(70,18,168,.62)+leaf(108,43,150,.42,true);
   }
  }
+ if(wilt&&stage>0)plant=`<g transform="translate(72 111) rotate(${wilt*7}) scale(1 ${1-wilt*.13}) translate(-72 -111)" style="filter:saturate(${1-wilt*.34})">${plant}</g>`;
  return `<svg viewBox="0 0 144 148" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${defs}${stage===0?pot+plant:plant+pot}</svg>`;
 }
 return Object.freeze({growth:gardenGrowth, plant:gardenPlant});

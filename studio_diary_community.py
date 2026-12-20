@@ -104,6 +104,8 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
             items=[]
             for row in rows[:20]:
                 item = feed_item(row, viewer, labels.get(row['owner'], 'Member'))
+                if viewer and row['owner'] == teacher_owner:
+                    item['studio_author'] = True
                 clip = music_clip(row['music_id'], row['music_start'], row['music_length'])
                 if clip:
                     item['music']=clip

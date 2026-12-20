@@ -4949,6 +4949,59 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-original [data-journal-sticker=bounce]')).to_have_count(1)
                 self.assertEqual(errors,[])
 
+    def test_friend_garden_and_conversation(self):
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            def member(key):
+                with studio.db() as c:
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name) VALUES(?,?,?,?,?,?,?,?,?)',
+                              (key,key,key+'@example.org','','unused',time.time(),1,studio.POLICY_VERSION,key))
+                client=studio.app.test_client()
+                with client.session_transaction() as sess:
+                    sess.update(student_id=key,student_version=0,review_scope=False)
+                cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                page=browser.new_page(service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin,wait_until='domcontentloaded')
+                page.wait_for_function("id=>!!window.studentJournal && qaIdentity()===id",arg='student:'+key)
+                page.evaluate("view('myLessons',false,{learningTab:'journey'})")
+                page.locator('#learningGarden').get_by_text('친구',exact=True).click(timeout=7000)
+                return page
+            a=member('Alice')
+            b=member('May')
+            def btn(page,name):
+                return page.locator('.friend-sheet').get_by_role('button',name=name,exact=True)
+            code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
+            a.get_by_placeholder('친구 코드').fill(code)
+            btn(a,'찾기').click()
+            btn(a,'친구 신청').click()
+            expect(btn(a,'신청 취소')).to_be_visible()
+            btn(b,'닫기').click()
+            b.locator('#learningGarden').get_by_text('친구',exact=True).click()
+            btn(b,'수락').click()
+            btn(b,'메시지').click()
+            b.locator('.friend-sheet input').fill('Hi Alice!')
+            btn(b,'보내기').click()
+            expect(b.locator('.friend-sheet .bubble')).to_contain_text('Hi Alice!')
+            btn(b,'뒤로').click()
+            b.get_by_label('정원 공개 범위').select_option('public')
+            expect(btn(b,'정원 링크 복사')).to_be_visible()
+            btn(a,'닫기').click()
+            a.evaluate("view('sevenBeatitudes')")
+            a.locator('#sevenBeatitudesFilters').get_by_text('친구',exact=True).click(timeout=7000)
+            btn(a,'정원').click()
+            btn(a,'물주기').click()
+            expect(btn(a,'오늘 물주기 완료')).to_be_disabled()
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                a.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(a.locator('.friend-sheet').evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+            guest=browser.new_page(service_workers='block')
+            guest.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            guest.goto(origin+'/?page=home#garden='+code,wait_until='domcontentloaded')
+            expect(guest.locator('.friend-sheet .garden-visit svg')).to_be_visible(timeout=9000)
+            expect(btn(guest,'물주기')).to_have_count(0)
+
     def test_journal_tabs_and_titles_match_in_the_running_app(self):
         import time
         with self.studio_server() as (studio,origin), sync_playwright() as pw:

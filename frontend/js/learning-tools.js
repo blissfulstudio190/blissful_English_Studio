@@ -11,7 +11,8 @@ function paintGarden(d){
  const points=Math.max(0,Math.floor(Number(d.points)||0)),g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level);
  const newMaster=gardenSeenMaster!==null&&Number(d.master_count)>gardenSeenMaster;
  gardenSeenMaster=Number(d.master_count)||0;
- $('#gardenArt').innerHTML=StudioGardenArt.plant(g.stage,g.n,g.master,qaIdentity());
+ $('#gardenArt').innerHTML=StudioGardenArt.plant(g.stage,g.n,g.master,qaIdentity(),d.wilt);
+ window.studioFriends?.mount(d);
  $('#gardenStage').textContent=(g.level==='unassessed'?'':g.level+' · ')+g.phase;
  $('#gardenFill').style.width=(100*g.progress)+'%';
  $('#gardenProgress').textContent=points+' pts · 성장 '+g.n+'/100'+(g.lockedLevel?' · 🔒 '+g.lockedLevel+' 필요':'');
@@ -1246,7 +1247,7 @@ async function openContact(){
  if(member||teacher)try{await refresh()}catch(err){list.textContent=err.message}
 }
 $('#contactCenterOpen').onclick=openContact;$('#learningInboxOpen').onclick=()=>activateMyLessonTab('materials');
-function syncLearningNav(){window.studioSpeakingSimulation?.sync();if(!canUseVocabulary())clearLearningOverview();if(gardenOwner&&gardenOwner!==qaIdentity()){gardenOwner='';gardenRequest++;$('#learningGarden').classList.add('hidden')}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
+function syncLearningNav(){window.studioFriends?.sync();window.studioSpeakingSimulation?.sync();if(!canUseVocabulary())clearLearningOverview();if(gardenOwner&&gardenOwner!==qaIdentity()){gardenOwner='';gardenRequest++;$('#learningGarden').classList.add('hidden')}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
 for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',()=>{if(learningDialog.open)learningDialog.close();stopPractice()});
 
 $('#quickPracticeForm').onsubmit=e=>{e.preventDefault();if(!canUseVocabulary())return;const text=$('#quickPracticeText').value.trim();if(text)openPractice('따라 말하기 연습',text)};

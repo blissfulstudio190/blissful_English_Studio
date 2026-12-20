@@ -7,6 +7,7 @@ import studio_request_context as context
 import studio_settings as settings
 from studio_items import studio_read
 from studio_learning_rules import garden_growth_state
+from studio_garden_care import care
 from studio_request_context import auth, body, error, review_request
 
 
@@ -83,5 +84,6 @@ def register_routes(app):
             counts={r['activity']:r['n'] for r in c.execute('SELECT activity,COUNT(*) n FROM learning_garden WHERE owner=? GROUP BY activity',(owner,))}
             used=c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=? AND day=?',(owner,day)).fetchone()[0]
             growth=garden_level_progress(c,owner)
+            growth.update(care(c,owner,day,owner))
             c.commit()
             return jsonify(points=sum(counts.values()),counts=counts,today=used,limit=GARDEN_LIMIT,awarded=awarded,**growth)
