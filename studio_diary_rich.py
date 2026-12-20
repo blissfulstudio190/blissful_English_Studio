@@ -1,5 +1,6 @@
 """Allowlisted journal decorations and explicit rich-publication consent."""
 
+import re
 from html import escape
 from studio_markup import RichCleaner, valid_image
 
@@ -10,6 +11,15 @@ PHOTO_LAYOUTS = frozenset(('left', 'right', 'wide'))
 MAX_RICH_SIZE = 480_000
 MAX_INLINE_PHOTOS = 3
 MAX_STICKERS = 30
+
+
+def sticker_placement(value):
+    if not re.fullmatch(r'[0-9]{1,4},[0-9]{1,4},[0-9]{2,3},[0-9]{1,3}', value or ''):
+        return ''
+    x, y, size, angle = map(int, value.split(','))
+    if x > 1000 or y > 1000 or not 44 <= size <= 120 or angle >= 360:
+        return ''
+    return f' data-journal-placement="{x},{y},{size},{angle}"'
 
 
 class DiaryRichCleaner(RichCleaner):
@@ -31,7 +41,8 @@ class DiaryRichCleaner(RichCleaner):
             sticker = attrs['data-journal-sticker']
             if sticker in JOURNAL_STICKERS and self.budget['stickers'] < MAX_STICKERS:
                 self.budget['stickers'] += 1
-                self.out.append(f'<span data-journal-sticker="{sticker}" contenteditable="false">')
+                placement = sticker_placement(attrs.get('data-journal-placement'))
+                self.out.append(f'<span data-journal-sticker="{sticker}"{placement} contenteditable="false">')
                 self.stack.append('span')
                 return
             # Invalid or over-budget decoration: retain only ordinary safe text.

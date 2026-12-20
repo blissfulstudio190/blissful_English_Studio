@@ -57,6 +57,30 @@ class BrowserDiary(unittest.TestCase):
                 self.assertNotEqual(page.evaluate("getComputedStyle(document.querySelector('.diary-rich-editor [data-journal-sticker]'),'::before').animationName"),'none')
                 page.emulate_media(reduced_motion='reduce')
                 self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('.diary-rich-editor [data-journal-sticker]'),'::before').animationName"),'none')
+                sticker=editor_box.locator('[data-journal-sticker=bounce]')
+                box=editor_box.bounding_box()
+                sticker.hover()
+                page.mouse.down()
+                page.mouse.move(box['x']+box['width']*.78,box['y']+box['height']*.65,steps=8)
+                page.mouse.up()
+                page.get_by_role('button',name='스티커 확대',exact=True).click()
+                page.get_by_role('button',name='오른쪽으로 회전',exact=True).click()
+                placement=sticker.get_attribute('data-journal-placement')
+                self.assertRegex(placement,r'^7[0-9]{2},[0-9]+,68,15$')
+                self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
+                from studio_diary_rich import clean_diary_rich
+                saved=clean_diary_rich(page.evaluate('pic.rich'))
+                self.assertIn(placement,saved[0])
+                self.assertNotIn('style=',saved[0])
+                self.assertNotIn('data-journal-placement',clean_diary_rich([saved[0].replace(placement,'1001,0,68,15'),''])[0])
+                for width,height in ((320,800),(390,800),(667,375),(1366,850)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    self.assertTrue(sticker.evaluate("""s=>{
+                        const a=s.getBoundingClientRect(),b=s.closest('.diary-rich-editor').getBoundingClientRect();
+                        return a.left>=b.left&&a.right<=b.right&&a.top>=b.top&&a.bottom<=b.bottom
+                            &&document.documentElement.scrollWidth<=innerWidth+1
+                    }"""))
+                page.set_viewport_size({'width':390,'height':800})
                 with page.expect_file_chooser() as chooser:
                     page.get_by_role('button',name='사진 추가',exact=True).click()
                 chooser.value.set_files({'name':'garden.png','mimeType':'image/png','buffer':picture_png})
@@ -73,8 +97,12 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='선택 항목 삭제').click()
                 expect(image).to_have_count(0)
                 self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
-                page.evaluate("""()=>{const copy=diaryRichPicture(node('textarea'),{original:pic.text,rich:pic.rich},()=>{},()=>true);document.querySelector('main').append(copy.root)}""")
-                expect(page.get_by_role('textbox',name='영어 일기').last.locator('[data-journal-sticker=bounce]')).to_have_count(1)
+                page.evaluate("""rich=>{const copy=diaryRichPicture(node('textarea'),{original:pic.text,rich},()=>{},()=>true);document.querySelector('main').append(copy.root)}""",clean_diary_rich(page.evaluate('pic.rich')))
+                restored=page.get_by_role('textbox',name='영어 일기').last.locator('[data-journal-sticker=bounce]')
+                expect(restored).to_have_count(1)
+                expect(restored).to_have_attribute('data-journal-placement',placement)
+                expect(restored).to_have_css('position','absolute')
+                self.assertEqual(errors,[])
             finally:
                 browser.close()
 

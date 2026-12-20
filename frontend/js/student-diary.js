@@ -136,7 +136,13 @@
   const split=legacy&&row.image_position>=0?row.image_position:lines.length;
   load(front,row?.rich?.[atTop?1:0],lines.slice(0,split).join('\n'));
   if(legacy)load(tail,row.rich?.[1],lines.slice(split).join('\n'));
-  function plain(ed){return ed.innerText.replace(/\r/g,'').replace(/\u00a0/g,' ')}
+  function plain(ed){
+   // Absolute elements introduce artificial line breaks in Chromium innerText.
+   const floating=ed.querySelector('[data-journal-placement]');
+   if(floating)ed.classList.add('journal-measure-text');
+   try{return ed.innerText.replace(/\r/g,'').replace(/\u00a0/g,' ')}
+   finally{if(floating)ed.classList.remove('journal-measure-text')}
+  }
   function text(){return source?[plain(front),plain(tail)].filter(t=>t.length).join('\n'):plain(front)}
   function format(){return source&&!legacy?['',safe(front.innerHTML)]:[safe(front.innerHTML),legacy?safe(tail.innerHTML):'']}
   let acknowledged=JSON.stringify(format());
@@ -187,7 +193,7 @@
     const button=b('',()=>{
      if(root.querySelectorAll('[data-journal-sticker]').length>=30){message.textContent='스티커는 최대 30개까지 붙일 수 있어요.';return}
      const mark=node('span');mark.dataset.journalSticker=id;mark.contentEditable='false';mark.setAttribute('aria-label',label);
-     if(insertAtom(mark))message.textContent='';
+     if(insertAtom(mark)){message.textContent='';selectMedia(mark)}
     },'secondary journal-sticker-choice');
     button.setAttribute('aria-label',label);button.onmousedown=e=>e.preventDefault();
     const art=node('span');art.dataset.journalSticker=id;art.setAttribute('aria-hidden','true');button.append(art,node('span',label));stickerGrid.append(button);
@@ -199,9 +205,36 @@
   decor.append(categories,stickerGrid);showPack(pack);
   const mediaActions=node('div','','journal-inline-media-actions');mediaActions.hidden=true;
   const positions=node('div','','journal-inline-positions');
+  const adjust=node('div','','journal-inline-positions');adjust.hidden=true;
+  function center(mark,ed){
+   const box=mark.getBoundingClientRect(),area=ed.getBoundingClientRect();
+   return [box.left+box.width/2-area.left-ed.clientLeft,box.top+box.height/2-area.top-ed.clientTop];
+  }
+  function place(mark,ed,x,y,size,angle){
+   const unit=n=>Math.max(0,Math.min(1000,Math.round(1000*n)));
+   journalPlacement(mark,[unit(x/ed.clientWidth),unit(y/ed.clientHeight),size,(angle+360)%360].join(','));
+  }
+  function geometry(mark){
+   return mark.dataset.journalPlacement?.split(',').map(Number).slice(2)||[60,0];
+  }
+  for(const [icon,label,step,turn] of [['−','스티커 축소',-8,0],['+','스티커 확대',8,0],['↶','왼쪽으로 회전',0,-15],['↷','오른쪽으로 회전',0,15]]){
+   const button=b(icon,()=>{
+    const mark=selectedMedia;
+    if(disabled||!active()||!mark?.dataset.journalSticker)return;
+    const ed=mark.closest('.diary-rich-editor'),[size,angle]=geometry(mark);
+    place(mark,ed,...center(mark,ed),Math.max(44,Math.min(120,size+step)),angle+turn);
+    selectMedia(mark);sync();
+   });
+   button.title=label;button.setAttribute('aria-label',label);adjust.append(button);
+  }
   function selectMedia(item){
    selectedMedia?.removeAttribute('data-journal-selected');
    selectedMedia=item;mediaActions.hidden=!item;
+   adjust.hidden=!item?.dataset.journalSticker;
+   if(!adjust.hidden){
+    const [size]=geometry(item);
+    adjust.children[0].disabled=size<=44;adjust.children[1].disabled=size>=120;
+   }
    positions.hidden=!item?.hasAttribute('data-journal-photo');
    if(item){item.setAttribute('data-journal-selected','true');for(const button of positions.children)button.setAttribute('aria-pressed',String(button.dataset.layout===item.dataset.journalPhoto))}
   }
@@ -210,8 +243,37 @@
    button.dataset.layout=layout;positions.append(button);
   }
   const removeInline=b('선택 항목 삭제',()=>{if(disabled||!selectedMedia)return;const item=selectedMedia;selectMedia(null);item.remove();sync()});
-  mediaActions.append(positions,removeInline);
+  mediaActions.append(positions,adjust,removeInline);
   for(const ed of [front,tail]){
+   let drag=null;
+   ed.addEventListener('pointerdown',e=>{
+    const mark=e.target.closest('[data-journal-sticker]');
+    if(!mark||disabled||!active()||!e.isPrimary||e.button!==0||drag)return;
+    e.preventDefault();
+    const rect=mark.getBoundingClientRect();
+    drag={id:e.pointerId,mark,x:e.clientX,y:e.clientY,dx:rect.left+rect.width/2-e.clientX,
+     dy:rect.top+rect.height/2-e.clientY,original:mark.dataset.journalPlacement};
+    mark.setPointerCapture(e.pointerId);
+   });
+   ed.addEventListener('pointermove',e=>{
+    if(drag?.id!==e.pointerId||disabled||!active())return;
+    if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;
+    drag.moved=true;
+    const area=ed.getBoundingClientRect();
+    place(drag.mark,ed,e.clientX+drag.dx-area.left-ed.clientLeft,
+     e.clientY+drag.dy-area.top-ed.clientTop,...geometry(drag.mark));
+   });
+   function finishDrag(e){
+    if(drag?.id!==e.pointerId)return;
+    const {mark,moved,original}=drag;drag=null;
+    if(e.type==='pointerup'&&!disabled&&active()){
+     selectMedia(mark);if(moved)sync();
+    }else if(moved){
+     if(original)journalPlacement(mark,original);
+     else{delete mark.dataset.journalPlacement;mark.removeAttribute('style')}
+    }
+   }
+   for(const event of ['pointerup','pointercancel','lostpointercapture'])ed.addEventListener(event,finishDrag);
    ed.addEventListener('click',e=>selectMedia(e.target.closest('[data-journal-photo],[data-journal-sticker]')));
    ed.addEventListener('input',()=>{if(selectedMedia&&!root.contains(selectedMedia))selectMedia(null)});
   }
@@ -1309,7 +1371,15 @@
  @keyframes journal-heart{0%,100%{transform:scale(.9)}50%{transform:scale(1.08)}}
  @keyframes journal-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7%)}}
  @media(prefers-reduced-motion:reduce){[data-journal-sticker]::before{animation:none!important}}
- :is(.diary-rich-editor,.journal-rich-fragment){display:flow-root}
+ .journal-measure-text [data-journal-placement]{display:none!important}
+ :is(.diary-rich-editor,.journal-rich-fragment){display:flow-root;position:relative;isolation:isolate}
+ #studentJournalPage .diary-rich-editor:has([data-journal-placement]),.journal-rich-fragment:has([data-journal-placement]){min-height:max(180px,clamp(150px,26dvh,240px));overflow:clip}
+ [data-journal-sticker][data-journal-placement]{position:absolute;z-index:1;margin:0}
+ .diary-rich-editor [data-journal-sticker]{touch-action:none;cursor:grab}
+ .diary-rich-editor [data-journal-sticker]:active{cursor:grabbing}
+ .diary-rich-editor [data-journal-sticker][data-journal-selected]{z-index:2}
+ #studentJournalPage .journal-inline-media-actions .journal-inline-positions button:not([data-layout]){width:44px;min-width:44px;padding:0;font-size:22px}
+ .journal-rich-fragment [data-journal-placement]{pointer-events:none}
  :is(.diary-rich-editor,.journal-rich-fragment) img[data-journal-photo]{width:100%;max-width:100%;height:auto;max-height:420px;object-fit:contain;display:block;border-radius:6px;margin:8px auto}
  :is(.diary-rich-editor,.journal-rich-fragment) img[data-journal-photo="left"]{float:left;width:43%;margin:4px 14px 8px 0}
  :is(.diary-rich-editor,.journal-rich-fragment) img[data-journal-photo="right"]{float:right;width:43%;margin:4px 0 8px 14px}
