@@ -137,6 +137,8 @@ def home_assets():
     script_source = compose_studio_page(ROOT, '\n;\n'.join(
         '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->'
         for name in ('public-home.js', 'home-calendar.js', 'compact-navigation.js')))
+    # The standalone guest page has no secondary workspace tabs.
+    script_source = script_source.partition('// STUDIO_WORKSPACE_TABS')[0]
     # Include every possible class token referenced by the guest code, even
     # tokens also used as ordinary JS variables. Dynamic classes are retained.
     classes = parser.classes | set(re.findall(r'[a-zA-Z_][\w-]*', script_source))
