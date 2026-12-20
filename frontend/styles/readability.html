@@ -3710,6 +3710,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   grid-column:1/-1!important;grid-row:3!important;
   --row-gap:clamp(0px,calc((100% - 312px) / 6),6px);
   padding:4px 0!important;gap:var(--row-gap)!important;justify-content:center!important;align-items:center!important;
+  & #bookNav[data-compact-primary]{order:0!important}
   & #passNav[data-compact-primary]{margin:0!important;order:1!important}
   & #headerCommunity:not([hidden]):not(.hidden){
    width:44px!important;height:44px!important;align-self:center!important;
