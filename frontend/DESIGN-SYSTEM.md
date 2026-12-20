@@ -4,7 +4,7 @@ The shared screen-only component layer is `frontend/styles/readability.html`, lo
 
 | Component | Shared contract |
 | --- | --- |
-| Typography | UI sans-serif, dark charcoal, 17px body, 16px secondary/form labels, 16px text controls, 18–20px reading passages (respect the existing per-surface reading-size preference). Decorative/public headings retain their existing identity. |
+| Typography | UI sans-serif, dark charcoal, 17px body, 16px secondary/form labels, 16px text controls, 18–20px reading passages (respect the existing per-surface reading-size preference). Screen page titles use --studio-page-title-size (1.75rem, 1.5rem at 700px and below) at regular weight. Retain the existing scales for card headings, user content and print. |
 | Buttons | primary = lavender fill; secondary/compact-action = neutral ink and outline; danger = red; disabled = neutral gray. Preserve selected, payment, pass and calendar states. |
 | Speaking simulation | Use the shared 44px minimum height and 16px labels with 8px horizontal padding for all exam actions, including feedback and retry. Let labels wrap at larger text sizes and preserve the extra room for exam and mode selection cards. |
 | Forms | fields, full, check, native labels and input controls; responsive grids and readable contrast. |

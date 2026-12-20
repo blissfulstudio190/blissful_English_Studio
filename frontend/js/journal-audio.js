@@ -6,7 +6,13 @@ function journalAudioFade(audio){
   cancel();const version=epoch,start=audio.volume,target=Math.max(0,Math.min(1,volume));
   if(start===target||typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches){audio.volume=target;done?.();return}
   const begin=performance.now();
-  function tick(now){if(version!==epoch)return;const fraction=Math.min(1,(now-begin)/300);audio.volume=start+(target-start)*fraction;if(fraction<1)frame=requestAnimationFrame(tick);else{frame=0;done?.()}}
+  function tick(now){
+   if(version!==epoch)return;
+   // A frame timestamp can be slightly earlier than the start of this fade.
+   const fraction=Math.max(0,Math.min(1,(now-begin)/300));
+   audio.volume=start+(target-start)*fraction;
+   if(fraction<1)frame=requestAnimationFrame(tick);else{frame=0;done?.()}
+  }
   frame=requestAnimationFrame(tick);
  }
  return {cancel,to};

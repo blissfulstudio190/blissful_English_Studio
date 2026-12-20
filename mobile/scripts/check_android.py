@@ -20,6 +20,10 @@ def check_manifest(root):
     require(app.get(ANDROID+'allowBackup') == 'false', 'Backup enabled')
     for flag in ('debuggable', 'usesCleartextTraffic', 'testOnly'):
         require(app.get(ANDROID+flag, 'false') == 'false', flag)
+    provider = next((entry for entry in app.findall('provider') if
+                     entry.get(ANDROID+'authorities') == 'com.blissfulstudio.english.favbread.images'), None)
+    require(provider is not None and provider.get(ANDROID+'exported') == 'false' and
+            provider.get(ANDROID+'grantUriPermissions') == 'true', 'Favbread sharing provider missing or invalid')
     permissions = {e.get(ANDROID+'name') for e in root if e.tag.startswith('uses-permission')}
     required = {'INTERNET', 'RECORD_AUDIO', 'CAMERA', 'POST_NOTIFICATIONS',
                 'USE_BIOMETRIC', 'FOREGROUND_SERVICE_MEDIA_PLAYBACK'}

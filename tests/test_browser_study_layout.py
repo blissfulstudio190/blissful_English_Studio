@@ -741,6 +741,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('header')).to_be_hidden()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
                 expect(page.locator('.teacher-list-pane')).to_be_hidden()
+                heading=page.locator('#adminAllNotesHeading')
+                heading.evaluate("el=>el.textContent='Student name · All lesson notes'")
+                for width in (320,390,1440):
+                    page.set_viewport_size({'width':width,'height':900})
+                    expect(heading).to_have_css('font-size','24px' if width<=700 else '28px')
+                    self.assertTrue(heading.evaluate('el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1'))
+                    height=heading.evaluate('el=>el.parentElement.offsetHeight')
+                    expect(f.locator('.note-writing-toolbar')).to_have_css('top',str(height)+'px')
                 ed=f.locator('.rich-editor')
                 ed.fill('Large lesson text')
                 ed.press('Control+a')
@@ -2033,6 +2041,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         elif home or width >= 1000:
                             self.assertFalse(icons_only)
                         if metrics['wordmark']:
+                            desktop = width > 960
+                            expected_width = 130 if desktop else min(116, max(70, width * .22))
+                            self.assertAlmostEqual(logo['width'], expected_width, delta=.1)
+                            self.assertEqual(logo['height'], 50 if desktop else 44)
+                            self.assertAlmostEqual(metrics['bottom'],64,delta=1)
                             self.assertAlmostEqual(logo['x'],12,delta=1)
                             self.assertAlmostEqual(logo['y']+logo['height']/2,row[0]['y']+row[0]['h']/2,delta=1)
                             self.assertAlmostEqual(row[0]['x']-logo['right'],12,delta=1)
@@ -2121,7 +2134,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.locator('#passNav').click()
                     expect(page.locator('#passes')).to_be_visible()
                     for width,height in [(320,740),(390,844),(526,740),(761,390),(844,390),(844,800),
-                                         (1000,800),(1280,800),(1920,1080)]:
+                                         (960,800),(961,800),(1000,800),(1280,800),(1920,1080)]:
                         page.set_viewport_size(dict(width=width,height=height))
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         with self.subTest(engine=engine, width=width, height=height, page='passes'):
@@ -2163,6 +2176,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(nav.locator('[data-overflow-source="studentLogout"]')).to_be_visible()
                     page.locator('#passNav').click()
                     expect(nav.locator('.studio-adaptive-menu')).to_be_hidden()
+                    # Wide touch tablets keep the smaller wordmark in landscape.
+                    tablet = browser.new_page(service_workers='block', has_touch=True,
+                                              viewport=dict(width=1180, height=820))
+                    tablet.route('**/*', serve)
+                    tablet.goto('https://studio.test/?page=home')
+                    tablet.locator('#passNav').click()
+                    expect(tablet.locator('#passes')).to_be_visible()
+                    expect(tablet.locator('#homeNav .studio-compact-wordmark')).to_have_css('width','116px')
+                    expect(tablet.locator('#homeNav .studio-compact-wordmark')).to_have_css('height','44px')
+                    tablet.close()
                 finally:
                     browser.close()
 
@@ -2236,6 +2259,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertTrue(result['oneLine'],(role,width,result))
                             if role=='teacher' and width<=390:
                                 self.assertLessEqual(result['shown'],1,(role,width,result))
+                            if role=='teacher':
+                                logo = page.locator('#homeNav').bounding_box()
+                                self.assertEqual(logo['height'], 50 if width > 960 else 48)
+                                if width > 960:
+                                    self.assertGreaterEqual(logo['width'], 130)
                             if role=='student':
                                 logo=page.locator('.global-banner').bounding_box()
                                 menu=page.locator('#studioHeaderNav').bounding_box()
@@ -2323,7 +2351,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         daily = daily.replace('<h2>게시글</h2>',
             '<h2>게시글</h2><div id="dailyTopActions"><button>＋ 새 게시글 작성</button></div>',1)
         archive = """<section id="studentJournalPage" class="diary-compact-dialog">
-          <div class="journal-heading journal-archive-heading"><h2>7 Days of Beatitudes</h2>
+          <div class="journal-heading journal-archive-heading">
+            <div class="community-page-heading"><h2>7 Days of Beatitudes</h2><span class="community-intro">일기 모음</span></div>
             <div class="journal-heading-actions">
               <select class="journal-month-filter"><option>전체 기간</option></select><button class="primary">새 일기</button>
             </div></div></section>"""

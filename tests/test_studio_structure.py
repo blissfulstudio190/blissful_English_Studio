@@ -430,7 +430,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="community-brand-refresh"',page)
         self.assertNotIn('data-admin-community="board"',page)
         self.assertIn('id="boardNav" type="button" hidden',page)
-        self.assertIn("const journalTitles=Object.freeze({diary:'Counting My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'})",page)
+        self.assertIn("const journalTitles=Object.freeze({diary:'My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'})",page)
         daily=page.split('function dailyPostCard(',1)[1].split('function openDailyPostPopup(',1)[0]
         self.assertNotIn('readAloudButton(',daily)
         self.assertIn('controls.append(readAloudButton(p.title,p.content))',page)
@@ -1003,7 +1003,7 @@ class StudioStructure(unittest.TestCase):
         css=page.split('<style id="home-compact-footer-visibility">',1)[1].split('</style>',1)[0]
         self.assertIn('body:has(#account:not(.hidden)) main.wrap{padding-top:clamp(12px,1.4vh,18px)!important;padding-bottom:2px!important}',css)
         self.assertIn('#account>.hero.home-availability-hero{margin-bottom:7px}',css)
-        self.assertIn('#account>.hero.home-availability-hero #homeCalendarTitle{font-size:clamp(23px,2.25vw,32px)!important',css)
+        self.assertIn('#account>.hero.home-availability-hero #homeCalendarTitle{margin:1px 0 3px!important}',css)
         refined=page.split('<style id="homepage-refined-trial-typography">',1)[1].split('</style>',1)[0]
         self.assertIn('min-height:44px',refined)
         self.assertIn('#account #guestIntro #guestTrialOpen:not(.hidden)',refined)
