@@ -56,7 +56,7 @@ const studentSocial = (() => {
    button.hidden=!providers.includes(provider);
    button.disabled=busy||signupBusy||signupLinkBusy||studentSubmitting;
    const label=provider==='google'?'Google로':names[provider]+(registerMode?'로':'');
-   button.querySelector('span').textContent=label+(registerMode?' 가입하기':' 로그인');
+   button.setAttribute('aria-label',label+(registerMode?' 가입하기':' 로그인'));
   }
   $('#socialPending').hidden=!continuing;
   $('#socialLabel').textContent=continuing?names[pending.provider]+' 계정으로 계속하기':'';

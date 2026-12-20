@@ -65,7 +65,7 @@ $('#studentForm').elements.email.addEventListener('input',()=>{if(!registerMode)
 window.addEventListener('focus',()=>refreshSignupStatus());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSignupStatus();});
 window.addEventListener('pageshow',()=>refreshSignupStatus());
-$('#signInTab').onclick=()=>openStudentAuth(false);$('#registerTab').onclick=()=>openStudentAuth(true);$('#authBack').onclick=()=>view('account');mode(new URLSearchParams(location.search).get('page')==='signup'||new URLSearchParams(location.hash.slice(1)).has('signup'));
+$('#signInTab').onclick=()=>openStudentAuth(false);$('#registerTab').onclick=()=>openStudentAuth(true);mode(new URLSearchParams(location.search).get('page')==='signup'||new URLSearchParams(location.hash.slice(1)).has('signup'));
 async function openStudentAuth(create){view(create?'signupPage':'loginPage');if(create&&registerMode)await refreshSignupStatus();}$('#heroRegister').onclick=()=>openStudentAuth(true);if($('#heroSignIn'))$('#heroSignIn').onclick=e=>{if(local||publicPage){e.preventDefault();openStudentAuth(false);}};$('#guestTrialRegister').onclick=()=>openStudentAuth(true);$('#guestTrialSignIn').onclick=()=>openStudentAuth(false);
 $('#headerStudentSignIn').onclick=()=>view('loginPage');$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons')};$('#bookNav').onclick=()=>{resetEdit();view('student')};async function openPassManager(){if(!student)return;view('passes');try{await loadPasses()}catch(e){$('#passError').textContent=e.message}}$('#passNav').onclick=()=>{if(student){openPassManager();return}if(admin)return;view('account')};
 function signupRegistrationPayload(form){

@@ -391,7 +391,9 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('hero-login-ko',page.split('id="heroSignIn"',1)[1].split('</a>',1)[0])
         self.assertIn('title.textContent=dayLabel(d);',page)
         self.assertIn('placeholder="예: 일상 영어회화, 비즈니스 영어, 오픽 등"',page)
-        self.assertNotIn('data-mobile="book"',page.split('id="mobileNav"',1)[1].split('</nav>',1)[0])
+        self.assertNotIn('data-mobile="book"',page)
+        self.assertNotIn('id="mobileNav"',page)
+        self.assertIn('id="homeNav"',page)
 
     def test_toofish_matches_favbread_feed_structure(self):
         page=load_studio_page()

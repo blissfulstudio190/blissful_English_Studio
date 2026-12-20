@@ -27,24 +27,14 @@ $('#pushConnect').onclick=async()=>{if(!student||admin||student.guest_trial||con
 $('#notificationForm').onsubmit=async e=>{e.preventDefault();if(!student||admin||student.guest_trial||config.review)return;const owner=student.id,f=e.target,btn=$('#notificationSave'),status=$('#notificationStatus'),x=Object.fromEntries(profileNoticeKeys.map(key=>[key,f.elements[key].checked]));x.scope='profile';btn.disabled=true;setStudioNotice(status);try{if(local){const rows=localStudents(),r=rows.find(v=>v.id===owner);if(!r)throw Error('다시 로그인해 주세요.');const {scope,...values}=x;Object.assign(r,values);setLocalStudents(rows);if(student?.id===owner)Object.assign(student,values)}else{const result=await api('student/notification-preferences',x);if(student?.id!==owner)return;Object.assign(student,result.preferences);if(!notificationKinds.some(k=>notificationValue(student,k+'_push'))&&'serviceWorker' in navigator){try{const sub=await browserPushSubscription();if(sub)await sub.unsubscribe()}catch{}}}if(student?.id===owner)setStudioNotice(status,'알림 설정을 저장했습니다.'+(notificationKinds.some(k=>notificationValue(student,k+'_push'))&&!local?' 휴대폰 알림을 받으려면 이 기기를 연결해 주세요.':''),'success')}catch(err){if(student?.id===owner)setStudioNotice(status,err.message,'error')}finally{btn.disabled=false}};
 async function logoutPushDevice(){try{if('serviceWorker' in navigator){const sub=await browserPushSubscription();if(sub){const endpoint=sub.endpoint;await sub.unsubscribe();return endpoint}}}catch{}return null}
 function syncMobileNav(){
- const member=!!student&&!student.guest_trial&&!admin,visitor=!student&&!admin,eligible=!config.review&&(member||visitor),nav=$('#mobileNav');
- const target=visitor?'home':null;
- const active={account:'home',student:'book'}[currentStudioView];
- const visible=eligible&&!!target&&target!==active&&!['passes','cart','checkout','orderReceived'].includes(currentStudioView);
- nav.hidden=!visible;
- document.body.classList.toggle('mobile-menu-active',visible);
- document.body.classList.toggle('mobile-member',eligible&&member);
- document.body.classList.toggle('mobile-visitor',eligible&&visitor);
- for(const b of nav.querySelectorAll('button')){
-  b.hidden=!(visible&&b.dataset.mobile===target);
-  b.removeAttribute('aria-current');
- }
+ // The banner provides Home for visitors. Keep header roles independent of app installation.
+ document.body.classList.toggle('mobile-member',!config.review&&!!student&&!student.guest_trial&&!admin);
+ document.body.classList.toggle('mobile-visitor',!config.review&&!student&&!admin);
  const installed=isStudioNativeApp()||window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
  $('#installApp').hidden=!!admin||!!config.review||!!publicPage?.review||installed||!!student?.guest_trial;
  if($('#installApp').hidden)$('#installHint').classList.add('hidden');
  window.StudioNativeBridge?.sync();
 }
-$('#mobileNav').addEventListener('click',e=>{const b=e.target.closest('button[data-mobile]');if(!b||b.hidden)return;const key=b.dataset.mobile;if(!student&&['book','lesson','notes','profile'].includes(key)){view('loginPage');if(!publicPage)guestPassNotice();return;}switch(key){case 'home':view('account');break;case 'about':view('about');break;case 'book':$('#bookNav').click();break;case 'lesson':view('myLessons');break;case 'notes':view('myLessons');$('#vocabTab').click();break;case 'profile':openProfile();break;case 'login':view('loginPage');break;}});
 window.addEventListener('appinstalled',()=>{$('#installApp').hidden=true;$('#installHint').classList.add('hidden')});
 $('#installApp').onclick=()=>{const hint=$('#installHint');hint.textContent=local?'실제 웹사이트를 브라우저에서 열어 주세요.':'휴대폰 브라우저의 메뉴(⋮) 또는 공유 버튼에서 ‘홈 화면에 추가’를 선택해 주세요.';hint.classList.toggle('hidden');};
 window.addEventListener('pageshow',e=>{if(!local&&e.persisted)location.reload()});
