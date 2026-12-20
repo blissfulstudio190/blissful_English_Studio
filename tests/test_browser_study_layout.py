@@ -2197,7 +2197,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         daily = daily.replace('<h2>게시글</h2>',
             '<h2>게시글</h2><div id="dailyTopActions"><button>＋ 새 게시글 작성</button></div>',1)
         archive = """<section id="studentJournalPage" class="diary-compact-dialog">
-          <div class="journal-heading journal-archive-heading"><h2>7 Days of Beatitudes</h2>
+          <div class="journal-heading journal-archive-heading">
+            <div class="community-page-heading"><h2>7 Days of Beatitudes</h2><span class="community-intro">일기 모음</span></div>
             <div class="journal-heading-actions">
               <select class="journal-month-filter"><option>전체 기간</option></select><button class="primary">새 일기</button>
             </div></div></section>"""

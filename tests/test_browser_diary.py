@@ -396,7 +396,9 @@ class BrowserDiary(unittest.TestCase):
                 for width,height in ((320,800),(390,844),(768,1024),(1366,900)):
                     page=browser.new_page(viewport={'width':width,'height':height})
                     page.set_content(styles+"""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
-                    <div class="diary-editor-heading"><h2>My Blessings</h2></div>
+                    <div class="journal-heading month diary-editor-heading"><div class="community-page-heading">
+                      <h2>My Blessings</h2><span class="community-intro">영어로 하루를 기록하는 공간</span>
+                    </div></div>
                     <div class="journal-practice-workspace"><details class="journal-lesson" open><summary>Listen &amp; Practice</summary>
                     <div class="journal-switch"><button>Reader</button><button>Shadowing</button></div>
                     <div class="diary-study-flow"><section class="diary-reading-section">
@@ -405,6 +407,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content="""const qaIdentity=()=>'student:fixture';const storage=new Map();Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});"""+helper+"""const root=document.querySelector('.diary-rich-editor');const size=studyReadingSizeControl(()=>[root]);document.querySelector('.journal-switch').append(size.element);size.refresh();""")
                     title=page.locator('.diary-editor-heading h2')
                     self.assertEqual(title.evaluate("e=>getComputedStyle(e).fontWeight"),'400')
+                    expect(title).to_have_css('font-size','24px' if width<=700 else '28px')
                     editor=page.locator('.diary-rich-editor')
                     self.assertEqual(editor.evaluate("e=>getComputedStyle(e).fontSize"),'22px')
                     self.assertLess(editor.bounding_box()['height'],100)
@@ -4315,6 +4318,18 @@ class BrowserDiary(unittest.TestCase):
                             self.assertEqual(position,geometry.setdefault(w,position),(teacher,i,w,layout))
                             if i and w>760:
                                 self.assertAlmostEqual(layout['content'],geometry.setdefault(('body',w),layout['content']),delta=1)
+                            if i==0 and w in (1366,844,390):
+                                focus=page.locator('.diary-editor-heading button[aria-pressed]')
+                                focus.click()
+                                expect(page.locator('body>header')).to_be_hidden()
+                                expect(title).to_be_hidden()
+                                expect(page.locator('.diary-editor-heading .community-intro')).to_be_hidden()
+                                editor=page.locator('#studentJournalPage .diary-rich-editor').first
+                                self.assertGreaterEqual(editor.bounding_box()['height'],max(260,h*.6)-1)
+                                focus.click()
+                                expect(page.locator('body>header')).to_be_visible()
+                                expect(title).to_be_visible()
+                                expect(page.locator('.diary-editor-heading .community-intro')).to_be_visible()
                         # At 320px, larger type must wrap without hiding tab labels or splitting the ISO date.
                         page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
                         overflow=tabs.evaluate("""nav=>{

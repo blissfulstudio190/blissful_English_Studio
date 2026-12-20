@@ -138,9 +138,8 @@
  #studentJournalPage .journal-crop[hidden],#studentJournalPage [hidden]{display:none}
  main.wrap #studentJournalPage.writing-focus>:not(.month,.diary-title-field,.journal-music,.journal-practice-workspace,.diary-rich-wrap,.diary-study-actions),
  #studentJournalPage.writing-focus .month>:not([aria-pressed]),#studentJournalPage.writing-focus .journal-more,
- body:has(#studentJournalPage.writing-focus:not(.hidden))>:is(header,footer,#mobileNav,#contactCenterOpen){display:none!important}
+ body:has(main.wrap>#studentJournalPage.writing-focus:not(.hidden,[hidden]))>:is(header,footer,#mobileNav,#contactCenterOpen){display:none!important}
  main.wrap #studentJournalPage.diary-compact-dialog.writing-focus{max-width:760px}
- #studentJournalPage.writing-focus .diary-rich-editor{min-height:60dvh}
  @media(max-width:680px){
   #studentJournalPage .month{flex-wrap:wrap}
   .journal-templates{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -1254,7 +1253,6 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  }
  #studentJournalPage.diary-compact-dialog .diary-rich-editor{padding:10px 12px}
  #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:180px}
- #studentJournalPage.diary-compact-dialog.writing-focus .diary-rich-editor:not(.diary-rich-tail){min-height:60dvh}
  #studentJournalPage :is(.journal-format,.journal-more,.journal-lesson)>summary{
   box-sizing:border-box;min-height:44px;line-height:1.5;display:list-item;padding:11px 0
  }
@@ -1417,7 +1415,6 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  .study-mini-dock.reader-dock-active{max-height:48dvh;overflow:auto}
  .pdf-study-scroll:not(.pdf-study-continuous-scroll){max-height:none}
  #studentJournalPage .diary-rich-editor{min-height:160px}
- #studentJournalPage.writing-focus .diary-rich-editor{min-height:60dvh}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-list,.teacher-list-pane){max-height:45dvh;overflow:auto}
  #dailyPostPopup[open] #dailyPostPopupBody{overflow:auto!important;min-height:0}
  #dailyPostPopupBody>.daily-post:is(.popup-has-media,.popup-has-comments){display:flex!important;flex-direction:column;align-items:stretch;max-height:none!important;height:auto!important;overflow:visible!important}
@@ -3090,6 +3087,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading{align-items:center;justify-content:space-between;gap:6px!important;margin:0!important}
  #studentJournalPage .diary-writing-heading h3{font-size:15px!important}
  main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(260px,42dvh,460px);padding:16px 18px!important}
+ main.wrap #studentJournalPage.diary-compact-dialog.writing-focus:not(.practice-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:max(260px,60dvh)}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading .journal-format:not([open]){flex:0 0 auto}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading .journal-format>summary{min-height:44px!important}
  #studentJournalPage .journal-list:not(.journal-gallery) .journal-row{display:grid!important;grid-template-columns:minmax(80px,auto) minmax(0,1fr) auto;gap:4px 12px;padding:12px 0!important;margin:0!important;border:0!important;border-bottom:1px solid var(--studio-surface-border)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
