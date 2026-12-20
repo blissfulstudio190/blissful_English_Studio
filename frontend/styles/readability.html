@@ -3652,6 +3652,19 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  button[data-study-icon="selection-mic"]::before{outline:1px dashed currentColor;outline-offset:2px;border-radius:4px}
  /* Only fixed-size controls participate. Keep text controls intrinsically sized. */
  @layer studioIconSizing{
+  /* Preserve the action name for screen readers and keyboard users. */
+  button[data-action-icon="practice"]:not([hidden],.hidden,[type="submit"]){
+   display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;
+   width:44px!important;min-width:44px!important;max-width:44px!important;flex:0 0 44px!important;
+   height:44px!important;min-height:44px!important;padding:0!important;gap:0!important;
+   font-size:0!important;line-height:0!important;box-shadow:none!important
+  }
+  button[data-action-icon="practice"]:not([type="submit"])::before{
+   width:32px!important;height:32px!important;margin:0!important;flex:none!important
+  }
+  button.primary[data-action-icon="practice"]:not([type="submit"]){
+   background-color:#fff!important;border:1px solid var(--studio-ui-control-border,#afbcd0)!important
+  }
  @supports (width:1cqi){
   :is(html body main,body,dialog) :is(button,summary)[data-study-icon]:not(#readerPreviousPosition,.journal-format>summary,.journal-practice-focus,.journal-playback .study-dock-toggle,:is(.journal-lesson,.pdf-study-reading) .reader-dock-settings>summary):not([hidden]),
   .learning-actions button.speech-control-icon:not(.speech-control-text),

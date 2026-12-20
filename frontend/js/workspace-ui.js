@@ -81,9 +81,17 @@
    && !control.querySelector(existingIconSelector)
    && !control.closest(protectedRegionSelector);
  }
+ const practiceTitles=new WeakMap();
  function decorate(control){
   if(control.isConnected===false)return;
   const icon=mayDecorate(control)?iconForLabel(control.textContent):undefined;
+  const autoTitle=practiceTitles.get(control);
+  if(autoTitle && autoTitle===control.title && icon!=='practice')control.removeAttribute('title');
+  if(icon!=='practice')practiceTitles.delete(control);
+  else if(!control.title||control.title===autoTitle){
+   control.title=control.textContent.trim();
+   practiceTitles.set(control,control.title);
+  }
   const previous=control.dataset.actionIcon;
   if(icon===previous)return;
   if(icon)control.dataset.actionIcon=icon;
