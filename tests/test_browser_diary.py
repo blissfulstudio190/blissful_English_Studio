@@ -2750,7 +2750,11 @@ class BrowserDiary(unittest.TestCase):
                                 window.communityRows=window.communityRows.filter(row=>row.post_key!==body.post);
                                 return {ok:true,json:async()=>({ok:true})};
                             }
-                            if(url.includes('/comments'))return {ok:true,json:async()=>({comments:[]})};
+                            if(url.includes('/comments')){
+                                const data=options?.body?JSON.parse(options.body):null;
+                                const comments=data?.action==='add'?[{display_name:'Alice',text:data.text}]:[];
+                                return {ok:true,json:async()=>({comments})};
+                            }
                             return {ok:true,json:async()=>({items:window.communityRows,has_more:false})};
                         };
                     }""")
@@ -2765,6 +2769,18 @@ class BrowserDiary(unittest.TestCase):
                     expect(mine.locator('.journal-shared-text')).to_be_visible()
                     expect(mine.locator('.diary-feed-identity strong')).to_have_css('font-size','16px')
                     expect(mine.locator('.diary-feed-date')).to_have_css('font-size','14px')
+                    comments=mine.locator('.diary-comments')
+                    field=comments.get_by_role('textbox',name='댓글 작성')
+                    send=comments.get_by_role('button',name='댓글 등록')
+                    expect(field).to_be_visible()
+                    self.assertIsNone(field.get_attribute('placeholder'))
+                    expect(comments.locator(':scope > p:not([role=status])')).to_have_count(0)
+                    self.assertAlmostEqual(field.bounding_box()['y'],send.bounding_box()['y'],delta=1)
+                    field.fill('A lovely morning!')
+                    send.click()
+                    expect(comments.locator('.diary-comment-copy p')).to_have_text('A lovely morning!')
+                    expect(field).to_have_value('')
+                    expect(comments.get_by_text('댓글 · 1',exact=True)).to_have_count(0)
                     expect(menu).to_have_attribute('aria-expanded','false')
                     expect(other.locator('.post-more,.diary-feed-edit,.diary-feed-delete')).to_have_count(0)
                     expect(edit).to_be_hidden()
