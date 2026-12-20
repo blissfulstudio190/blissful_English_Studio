@@ -550,6 +550,36 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   }
 });
 
+test('Garden watercolors track partial leaves and reset at bloom and seed or fruit formation', () => {
+  const source = readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url), 'utf8');
+  const art = vm.runInNewContext(source + '\n;StudioGardenArt');
+  const sheet = readFileSync(new URL('../static/garden/meter.webp',import.meta.url));
+  assert.equal(sheet.toString('ascii',8,12),'WEBP');
+  const owner='student:fixture';
+  const seen = new Set();
+  for(let cycle=0;cycle<19;cycle++){
+    const fruit = art.variety(owner,cycle).fruit;
+    if(seen.has(fruit))continue;
+    seen.add(fruit);
+    for(let n=0;n<=99;n++){
+      const g=art.growth('C2',n,cycle,null,owner);
+      const units=5*(n<43?n/43:n<60?(n-43)/17:Math.min(1,(n-60)/30));
+      const expected=Array.from({length:5},(_,i)=>Math.max(0,Math.min(1,units-i)));
+      assert.deepEqual(Array.from(g.leaves),expected);
+      assert.equal(g.bloomed,n>=43);
+      assert.equal(g.target,n<43?'blossom':fruit?'fruit':'seed');
+      const svg=art.meter(g);
+      assert.doesNotMatch(svg,/NaN|undefined|<path|student:fixture/);
+      assert.equal((svg.match(/garden-leaf-wash/g)||[]).length,5-Math.floor(units));
+      assert.equal((svg.match(/href="\/static\/garden\/meter\.webp"/g)||[]).length,Number.isInteger(units)?6:7);
+      const partial=expected.find(fill=>fill>0&&fill<1);
+      if(partial)assert.ok(svg.includes(`<svg width="${partial*30}" height="26"`));
+      assert.ok(svg.includes(`x="${n<43?0:fruit?-30:-60}" y="-30"`));
+    }
+  }
+  assert.equal(seen.size,2);
+});
+
 test('Garden cycles through 19 species, five leaves, bloom and fruit or dry seed', () => {
   const source = readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url), 'utf8');
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');

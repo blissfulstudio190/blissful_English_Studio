@@ -73,12 +73,19 @@ function gardenCounts(d){
 function gardenView(d,owner,scope){
  const g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level,owner);
  const art=StudioGardenArt.plant(g.stage,g.n,g.cycle,owner,scope,d.wilt);
- return {g,art};
+ // Keep an open meaning when refreshing the current plant in place.
+ function show(host,meaningId,currentLabel){
+  const label=g.bloomed?(currentLabel||gardenLabel(g.plant,meaningId)):null;
+  gardenPicture(host,art,label,label?g.plant.name+' · '+g.phase:g.phase);
+  return label;
+ }
+ return {g,show};
 }
 function gardenLeaves(g){
  const row=make('div','garden-leaves');
+ const filled=g.leaves.filter(fill=>fill===1).length;
  row.setAttribute('role','img');
- row.setAttribute('aria-label',g.phase+' · '+Math.floor(5*g.progress)+' of 5 leaves filled');
+ row.setAttribute('aria-label',g.phase+' · '+filled+' of '+g.leaves.length+' leaves filled');
  row.innerHTML=StudioGardenArt.meter(g);
  return row;
 }
@@ -128,7 +135,7 @@ function resetGarden(owner=''){
  setGardenOpen(false);
 }
 function paintGarden(d){
- const {g,art}=gardenView(d,gardenOwner,'garden');
+ const {g,show}=gardenView(d,gardenOwner,'garden');
  window.studioFriends?.mount(d);
  const newMaster=gardenSeenMaster!==null&&g.cycle>gardenSeenMaster;
  if(gardenSeenMaster!==g.cycle){
@@ -143,10 +150,10 @@ function paintGarden(d){
  $('#gardenProgress').replaceChildren(gardenLeaves(g));
  $('#gardenLevel').textContent=gardenLevel(g);
  $('#gardenCounts').replaceChildren(...gardenCounts(d));
- const label=$('#gardenBloom');
- if(g.n<43)label.replaceChildren();
- else if(!label.firstChild)label.append(gardenLabel(g.plant,'gardenCurrentMeaning'));
- gardenPicture($('#gardenArt'),art,label,g.n<43?g.phase:g.plant.name+' · '+g.phase);
+ const bloom=$('#gardenBloom');
+ const label=show($('#gardenArt'),'gardenCurrentMeaning',bloom.firstElementChild);
+ if(!label)bloom.replaceChildren();
+ else if(!bloom.firstElementChild)bloom.append(label);
  $('#gardenSource').textContent=(g.master||newMaster)?
   'Grown from a seed left by your '+StudioGardenArt.variety(gardenOwner,g.cycle-1).name+'.':'';
  $('#gardenMasterMessage').hidden=!(g.master||newMaster);
