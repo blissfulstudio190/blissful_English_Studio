@@ -4614,6 +4614,95 @@ class BrowserDiary(unittest.TestCase):
                 thread.join(timeout=5)
                 server.server_close()
 
+    def test_learning_search_is_compact_and_reuses_dialog_safely(self):
+        """Use the real dashboard and search route. No production data or providers."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('search-user','Sample','search@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                for i in range(8):
+                    studio.studio_save(c,'vocab','search-user',dict(expression=f'Take a moment {i}',meaning='잠시 시간을 내다'),f'v-{i}')
+                studio.studio_save(c,'scrap','search-user',dict(title='Take a walk',text='Take a walk by the river.'),'sample-scrap')
+                studio.studio_save(c,'lesson_material','search-user',dict(title='Take '+('x'*155),text='Example'),'sample-material')
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='search-user',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True) as browser:
+                page=browser.new_page(viewport=dict(width=1518,height=594),service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
+                launch=page.get_by_role('button',name='내 학습 검색',exact=True)
+                dialog=page.get_by_role('dialog',name='나의 학습 검색')
+                field=dialog.get_by_role('searchbox',name='학습 검색어')
+                submit=dialog.get_by_role('button',name='검색',exact=True)
+                close=dialog.get_by_role('button',name='닫기',exact=True)
+                rows=dialog.locator('.insight-search-row')
+                launch.click()
+                expect(field).to_be_focused()
+                expect(dialog.locator('h2')).to_have_css('font-size','20px')
+                expect(dialog.locator('h2')).to_have_css('font-weight','400')
+                expect(field).to_have_css('font-size','16px')
+                self.assertEqual(dialog.bounding_box()['width'],560)
+                self.assertLessEqual(dialog.bounding_box()['height'],134)
+                before=field.bounding_box()
+                field.fill('take')
+                field.press('Enter')
+                expect(rows).to_have_count(10)
+                self.assertEqual(before,field.bounding_box())
+                for width,height in ((1920,950),(320,640),(390,844),(844,390),(640,360),(280,580)):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    box=dialog.bounding_box()
+                    self.assertLessEqual(box['width'],min(560,width-32))
+                    self.assertGreaterEqual(box['x'],15)
+                    self.assertLessEqual(box['y']+box['height'],height-15)
+                    a,b=field.bounding_box(),submit.bounding_box()
+                    self.assertEqual(a['y'],b['y'])
+                    self.assertAlmostEqual(b['x']-a['x']-a['width'],8,delta=1)
+                    self.assertEqual(a['height'],44)
+                    for control in (submit,close):
+                        self.assertEqual(control.bounding_box()['width'],44)
+                        self.assertEqual(control.bounding_box()['height'],44)
+                        self.assertTrue(control.evaluate("e=>getComputedStyle(e,'::before').maskImage!=='none'"))
+                    self.assertTrue(dialog.evaluate("""e=>{
+                        const list=e.querySelector('.insight-search-results');
+                        return e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1 &&
+                          list.scrollWidth<=list.clientWidth+1 && list.clientHeight>0;
+                    }"""),(width,height))
+                page.set_viewport_size(dict(width=1280,height=850))
+                page.evaluate("document.body.style.zoom='2'")
+                box=dialog.bounding_box()
+                self.assertLessEqual(box['y']+box['height'],850-31)
+                rows.last.scroll_into_view_if_needed()
+                expect(close).to_be_in_viewport()
+                expect(rows.last).to_be_in_viewport()
+                page.evaluate("document.body.style.zoom=''")
+                page.set_viewport_size(dict(width=390,height=844))
+                rows.last.scroll_into_view_if_needed()
+                expect(close).to_be_in_viewport()
+                field.fill('absent')
+                submit.click()
+                expect(dialog.get_by_role('status')).to_have_text('검색 결과가 없습니다.')
+                field.fill('')
+                field.press('Escape')
+                expect(launch).to_be_focused()
+                launch.click()
+                expect(field).to_have_value('')
+                expect(rows).to_have_count(0)
+                field.fill('take')
+                submit.click()
+                rows.filter(has_text='Take a walk').click()
+                expect(dialog).to_be_hidden()
+                expect(page.locator('#scrapList')).to_be_visible()
+                expect(page.locator('#scrapSearch')).to_have_value('Take a walk')
+                expect(page.locator('#scrapList')).to_contain_text('Take a walk')
+                page.set_viewport_size(dict(width=1366,height=768))
+                page.evaluate("openMyMistakes()")
+                expect(page.locator('#learningToolsDialog')).to_have_css('width','1180px')
+                page.locator('#learningToolsClose').click()
+
     def test_student_source_first_workspace(self):
         """Composed app, disposable account, real DOM and no external providers."""
         import os
@@ -4932,6 +5021,9 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size({'width':390,'height':844})
                 page.locator('#studentMaterialsList .teacher-list-row').first.click()
                 expect(page.locator('#studentMaterialsPage')).to_have_class(re.compile(r'learning-list-collapsed'))
+                # The list collapses before its detail request finishes. Let the selected
+                # material render before replacing it with the attachment fixtures below.
+                expect(material.locator('.material-reading-text')).to_contain_text('a good day')
                 capture('materials-mobile','#studentMaterialsPage')
                 page.route('**/api/learning/position?kind=material&id=sample-*',lambda route:route.fulfill(json={'position':None}))
                 page.route('**/studio/materials/sample-docx/docx-preview*',lambda route:route.fulfill(

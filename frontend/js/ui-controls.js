@@ -26,3 +26,15 @@ function showTemporaryDialog(dialog){
  try{dialog.showModal()}
  catch(error){dialog.remove();throw error}
 }
+
+// Reusable forms keep their own submit, close and account checks. In particular,
+// obtaining an already open dialog must not discard an in-progress form.
+function studioFormDialog(id,headingId){
+ const existing=document.getElementById(id);
+ if(existing)return existing;
+ const dialog=make('dialog','studio-compact-dialog');
+ dialog.id=id;
+ dialog.setAttribute('aria-labelledby',headingId);
+ document.body.append(dialog);
+ return dialog;
+}

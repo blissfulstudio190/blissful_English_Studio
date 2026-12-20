@@ -14,7 +14,7 @@ The notification panel is owned by `frontend/styles/notification-center.html`. T
 | Navigation | header-nav, profile-navigation, tablists and existing ARIA selected/current states. |
 | Cards | card, board-post, daily-post, diary-feed-post, extra-item; semantic pass/status/pinned variants remain distinct. |
 | Filters | list-filters, acct-toolbar, board-compact-filters, daily-filters and teacher-msg-toolbar. |
-| Dialogs | native dialog, viewport bounds, keyboard focus; dedicated fullscreen and print behaviors preserved. |
+| Dialogs | Use native dialogs with keyboard focus. Add `studio-compact-dialog` for short forms and confirmations, capped at 560px with 16px viewport gutters. Keep dedicated reading, fullscreen and print layouts. |
 | Notifications | shared-notifications.js presents recognized visible inline errors in a persistent dismissible viewport panel; inline validation remains authoritative. No automatic retries or server changes. |
 | Page backgrounds | Soft warm ivory `#FCFBF9` around content, with white writing and reading areas, exam questions, message fields, dropdowns and dialogs. Sage filter strips and pale lavender or sage profile fields separate controls. Focus uses a white field with a purple outline. Preserve banner artwork, reading themes, templates and print. |
 | Reading surfaces | white content, dark sage playback, red microphone/recording, neutral pause/stop/skip, lavender available feedback; compact settings contain volume and explicit opt-in floating player. User-authored formatting remains editable. |
