@@ -51,7 +51,7 @@
   ['download',/^(?:download|다운로드|.* 다운로드|.* csv|excel \/ csv|export tax records)$/i],
   ['upload',/^(?:upload|업로드|.* 업로드|새 문서 열기)$/i],
   ['print',/^(?:print(?: \/ save pdf)?|인쇄(?: \/ PDF 저장)?)$/i],
-  ['copy',/^(?:copy|복사(?:하기)?|.* 복사|텍스트 붙여넣기)$/i],
+  ['copy',/^(?:copy|복사(?:하기)?|.* 복사)$/i],
   ['refresh',/^(?:refresh(?: status)?|새로고침|다시 시도|동기화|다시 불러오기|.* 다시 불러오기|.* 일정 동기화)$/i],
   ['mail',/^(?:send email|이메일 보내기|메일 보내기|new message \/ private messages)$/i],
   ['send',/^(?:send(?: reply)?|보내기|.* 보내기|전송|publish post\s*(?:\/ 글쓰기|· 등록)?|후기 등록하기|게시|공개 범위 · 게시|승인 · 게시|댓글 등록)$/i],

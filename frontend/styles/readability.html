@@ -3575,11 +3575,35 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .studio-heading-caption>:nth-child(2){flex:1 1 auto;min-width:0;margin:0;text-align:start;overflow-wrap:anywhere;text-wrap:pretty;line-height:1.45}
  .studio-heading-caption>:nth-child(2):empty,details:not([open])>summary .studio-heading-caption>.tiny{display:none}
  .studio-heading-caption:has(>:nth-child(2):is(:empty,[hidden],.hidden))>:first-child{max-width:100%}
- #teacherReaderPage #readerPastePanel:not([hidden]){display:grid;gap:10px;width:100%;max-width:var(--studio-page-wide,1200px);margin-inline:auto}
- #teacherReaderPage #readerPastePanel label,#readerTitleDialog label{margin:0}
- #teacherReaderPage #readerPastePanel :is(input,textarea),#readerTitleDialog input{display:block;width:100%;min-height:44px;margin:4px 0 0}
- #teacherReaderPage #readerPastePanel .board-actions{display:flex;justify-content:end;gap:4px;margin:0}
- #teacherReaderPage #readerPastePanel button{width:auto;margin:0;min-height:44px}
+ #teacherReaderPage #readerEntryDialog{
+  container:reader-entry / inline-size;width:min(640px,calc(100% - 24px));max-width:none;max-height:calc(min(100%,100dvh) - 24px);box-sizing:border-box;
+  padding:12px 16px 16px;border-radius:14px;background:#fff;color:var(--studio-ui-ink);overflow:auto
+ }
+ #teacherReaderPage #readerEntryDialog[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ #readerEntryDialog .reader-entry-heading{display:flex;align-items:center;gap:8px}
+ #readerEntryDialog #readerEntryHeading{margin:0;font-size:22px;font-weight:400;line-height:1.35;white-space:nowrap}
+ #readerEntryDialog #readerEntryFolder{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#5d536d;font-size:16px}
+ #readerEntryDialog #readerEntryClose{flex:none;margin:0 0 0 auto;width:44px;min-height:44px;display:grid;place-items:center;padding:0;border:0;background:transparent;color:#514760}
+ #readerEntryDialog #readerEntryClose:hover{background:#f0edf7}
+ #readerTitleDialog label{margin:0}
+ #readerTitleDialog input{display:block;width:100%;min-height:44px;margin:4px 0 0}
+ #readerEntryDialog :is(#readerEntryTitle,#readerText){display:block;box-sizing:border-box;margin:0;width:100%;min-width:0;min-height:44px;padding:9px 10px;font-size:17px;line-height:1.5}
+ #readerEntryDialog #readerText{height:clamp(106px,36dvh,340px);resize:vertical}
+ #readerEntryDialog #readerEntryError{margin:0;color:var(--studio-ui-error,#9d3f36);font-size:16px;overflow-wrap:anywhere}
+ #readerEntryDialog .board-actions{display:flex;align-items:center;justify-content:end;flex-wrap:wrap;gap:6px;margin:0}
+ #readerEntryDialog .board-actions button{width:auto;margin:0;min-height:44px;padding:5px 10px;font-size:16px}
+ @container reader-entry (max-width:245px){
+  #readerEntryDialog .reader-entry-heading{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:2px}
+  #readerEntryDialog #readerEntryHeading{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+  #readerEntryDialog #readerEntryClose{grid-area:1/2}
+  #readerEntryDialog #readerEntryFolder{grid-column:1/-1}
+  #readerEntryDialog #readerText{height:clamp(64px,calc(100cqi - 44px),150px);padding-block:5px}
+  #readerEntryDialog .board-actions button{min-width:0;width:100%;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+ }
+ @media(max-width:460px),(max-height:460px){
+  #teacherReaderPage #readerEntryDialog{padding:6px 10px 10px;gap:6px}
+  #readerEntryDialog .board-actions button{padding-inline:6px;flex:1 1 120px}
+ }
  #teacherReaderPage .reader-doc-title{
   display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:start;
   flex:none;width:100%;min-width:0;min-height:44px;margin:0;padding:0;border:0;background:transparent;
