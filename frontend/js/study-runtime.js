@@ -31,34 +31,38 @@ function bindStudySelection(button,getRoots){
  button.addEventListener('click',()=>setTimeout(clear,0));
  return ()=>{const text=pending||read();clear();return text};
 }
-function studyCornerHeading(heading,toggle){
- const row=document.createElement('div');
- row.className='study-corner-heading';
- if(heading.parentNode)heading.before(row);
- row.append(heading,toggle);
- return row;
-}
-function paintShadowingToggle(button,active){
- button.setAttribute('aria-pressed',String(active));
- button.setAttribute('aria-expanded',String(active));
-}
-function bindShadowingToggle(button,getRoots,onOpen,onClose){
- button.type='button';
- button.classList.add('study-shadow-toggle');
- button.dataset.actionIcon='practice';
- const selectedText=bindStudySelection(button,getRoots);
- const active=()=>button.getAttribute('aria-pressed')==='true';
- function close(){
-  if(!active())return;
-  paintShadowingToggle(button,false);
-  onClose();
+// One launcher for the journal editor and read-only passages. A direct
+// Shadowing launch closes back to the text. From Practice it resumes reading.
+function studyPracticeControls(panel,getRoots,render,expanded=false){
+ function control(label,css){
+  const el=button(label,'secondary '+css);
+  el.title=label;el.setAttribute('aria-label',label);el.setAttribute('aria-controls',panel.id);
+  return el;
  }
- function open(){
-  if(!active()&&onOpen(selectedText())!==false)paintShadowingToggle(button,true);
+ const listen=control('Practice','study-practice-toggle'),shadow=control('Shadowing','study-shadow-toggle');
+ listen.replaceChildren(make('span','',listen.title));
+ shadow.dataset.actionIcon='practice';
+ const selection=bindStudySelection(shadow,getRoots);
+ let mode=expanded?'Reader':'',returnToReading=false;
+ function paint(){
+  listen.setAttribute('aria-expanded',String(mode==='Reader'||returnToReading));
+  shadow.setAttribute('aria-pressed',String(mode==='Shadowing'));
+  shadow.setAttribute('aria-expanded',String(mode==='Shadowing'));
  }
- paintShadowingToggle(button,false);
- button.onclick=()=>active()?close():open();
- return {open,close};
+ function change(next){
+  if(mode===next)return;
+  const previous=mode;
+  mode=next;
+  if(render(next,next==='Shadowing'?selection():'',previous)===false){mode=previous;return}
+  returnToReading=next==='Shadowing'&&previous==='Reader';
+  paint();
+ }
+ const close=()=>change('');
+ const startShadowing=()=>change('Shadowing');
+ listen.onclick=()=>mode==='Reader'||returnToReading?close():change('Reader');
+ shadow.onclick=()=>mode!=='Shadowing'?startShadowing():returnToReading?change('Reader'):close();
+ paint();
+ return {listen,shadow,close,startShadowing,get mode(){return mode}};
 }
 // View-only typography, independent of saved rich text. Account-scoped local
 // preference is shared by inline reading surfaces; no content or API writes.

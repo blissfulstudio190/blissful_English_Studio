@@ -2309,7 +2309,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
         pronunciation_renderer = learning[learning.index('function pronunciationBand('):learning.index('function confirmPronunciationTransfer(')]
         data = '\n'.join((ROOT / 'frontend/js'/name).read_text() for name in ('speaking-question-bank.js','speaking-exam-data.js'))
         simulation = (ROOT / 'frontend/js/speaking-simulation.js').read_text()
+        practice_tools=learning[learning.index('let passagePlayerId='):learning.index('function notebookPractice(')]
+        selection_tools=learning[learning.index('const notebookSources='):learning.index('function showStudentMaterial(')]
         fixture = """
+        const canUseVocabulary=()=>true;
+        function openVocabularySaveDialog(){}
+        function openScrapSaveDialog(text){window.saved=text}
+        function setStudioNotice(){}
+        function notebookOrigin(source_kind){return {source_kind}}
+        function openReadAloud(title,text,host){host.append(make('div','read-inline',text))}
           function openPractice(title,text,examples,parallel,shadow,host){host.textContent=text}
           function disposeInlineStudy(host){host.textContent=''}
           let student={id:'fake-student'},admin=false,config={review:false},publicPage=false,
@@ -2383,15 +2391,21 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate('Math.random=()=>0')
                 runtime=(ROOT / 'frontend/js/study-runtime.js').read_text()
                 size_helper=runtime[runtime.index('function bindStudySelection('):runtime.index('// Portrait width,')]
+                size_helper+=runtime[runtime.index('function studyIcon('):runtime.index('function paintStudyFocusButton(')]
                 icons=(ROOT/'frontend/js/workspace-ui.js').read_text()
                 page.add_script_tag(content=icons[icons.index('// Shared text + icon action vocabulary.'):])
-                page.add_script_tag(content=fixture+"const qaIdentity=()=> 'student:fixture';"+size_helper+recorder+pronunciation_renderer+data+simulation)
+                page.add_script_tag(content=fixture+"const qaIdentity=()=> 'student:fixture';"+size_helper+recorder+pronunciation_renderer+data+practice_tools+selection_tools+simulation)
                 def check_action_sizes():
                     actions = page.locator('#speakingSimulationPanel button:visible:not([data-speaking-exam],[data-speaking-mode])')
                     metrics = actions.evaluate_all("""buttons => buttons.map(button => {
                         const style = getComputedStyle(button), rect = button.getBoundingClientRect();
                         const fits = rect.width >= 44 && rect.left >= 0 && rect.right <= innerWidth &&
                                      button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1;
+                        if (button.matches('.study-practice-toggle')) {
+                            const label = getComputedStyle(button.querySelector('span')).display !== 'none';
+                            return ['Practice',fits,rect.height,label && style.fontWeight==='400' && style.fontFamily.startsWith('Georgia')];
+                        }
+                        if (button.matches('.notebook-bookmark')) return ['bookmark',fits,rect.height,rect.width===44];
                         if (button.matches('[data-action-icon="practice"]')) {
                             const icon=getComputedStyle(button, '::before');
                             return [button.textContent, fits, rect.height, rect.width === 44 && parseFloat(icon.width) >= 20 && icon.maskImage !== 'none' && icon.backgroundColor === 'rgb(64, 64, 64)'];
@@ -2490,11 +2504,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.evaluate("sent.filter(x=>x.audio==='1-1').length"),1)
                 self.assertEqual(page.evaluate("sent.filter(x=>x.audio==='1-2').length"),2)
                 def expect_shadowing(review,text=None):
-                    toggle=review.locator('button.study-shadow-toggle')
+                    toggle=review.locator('.speaking-answer-practice button.study-shadow-toggle')
                     state='false' if text is None else 'true'
                     expect(toggle).to_have_attribute('aria-pressed',state)
                     expect(toggle).to_have_attribute('aria-expanded',state)
-                    host=review.locator('.speaking-shadowing')
+                    host=review.locator('.speaking-answer-practice .source-study-player')
                     if text is None:
                         expect(host).to_be_hidden()
                         expect(host).to_be_empty()
@@ -2507,7 +2521,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         window.getSelection().setBaseAndExtent(node,offsets[0],node,offsets[1]);
                     }""",[start,end])
                 answer_review=page.locator('#speakingRecordings > details').nth(2)
-                answer_toggle=answer_review.get_by_role('button',name='Shadowing',exact=True)
+                answer_toggle=answer_review.locator('.speaking-answer-practice .study-shadow-toggle')
                 expect_shadowing(answer_review)
                 answer_toggle.click()
                 expect_shadowing(answer_review,'I visit the cafe every Friday.')
@@ -2548,17 +2562,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 # A selection in another answer must not replace this answer's model text.
                 select_passage(first.locator('.speaking-corrected-answer'),8,14)
                 answer_toggle.click()
-                expect_shadowing(answer_review,'I visit a cafe every Friday after work.')
+                expect_shadowing(answer_review,'I visit the cafe every Friday.')
                 first.locator('textarea').evaluate('e=>{e.focus();e.setSelectionRange(8,16)}')
-                first.get_by_role('button',name='Shadowing',exact=True).click()
+                first.locator('.speaking-answer-practice .study-shadow-toggle').click()
                 expect_shadowing(first,'the cafe')
                 expect_shadowing(answer_review)
                 select_passage(answer_review.locator('.speaking-suggested-answer'),28,38)
-                answer_toggle.click()
-                expect_shadowing(answer_review,'after work')
+                suggested=answer_review.locator('.speaking-ai-feedback .speaking-passage').last
+                suggested.get_by_role('button',name='Shadowing',exact=True).click()
+                expect(suggested.locator('.source-study-player')).to_have_text('after work')
                 expect_shadowing(first)
                 self.assertEqual(page.evaluate('sent.length'),24)
                 page.locator('#speakingToggleAll').click()
+                expect(suggested.locator('.source-study-player')).to_be_empty()
                 expect_shadowing(answer_review)
                 self.assertEqual(page.locator('#speakingRecordings details[open]').count(),0)
                 page.locator('#speakingToggleAll').click()
@@ -2668,11 +2684,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(practice.get_by_role('heading',name='AI 교정 답변',exact=True)).to_be_visible()
                 expect(practice.get_by_role('heading',name='AI 추천 답변 · 160점',exact=True)).to_be_visible()
                 expect(practice.locator('.speaking-suggested-answer')).to_contain_text('after work')
-                shadow=practice.get_by_role('button',name='Shadowing',exact=True)
+                shadow=practice.locator('.speaking-answer-practice .study-shadow-toggle')
                 expect(shadow).to_have_attribute('data-action-icon','practice')
                 expect(shadow).to_have_css('font-size','0px')
                 expect(shadow).to_have_css('width','44px')
-                self.assertTrue(shadow.evaluate("el=>Math.abs(el.getBoundingClientRect().right-el.closest('.speaking-answer-actions').getBoundingClientRect().right)<1"))
+                self.assertTrue(shadow.evaluate("el=>Math.abs(el.getBoundingClientRect().right-el.closest('.source-study-actions').getBoundingClientRect().right)<1"))
                 expect(practice.get_by_label('My answer',exact=True)).to_be_editable()
                 expect(practice.locator('textarea')).to_be_editable()
                 expect(practice.locator('label').filter(has_text='My answer')).to_have_text('My answer')
@@ -2685,7 +2701,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect_shadowing(practice,practice_prompt[:12].strip())
                 first_take = practice.locator('audio').get_attribute('src')
                 page.locator('#speakingRetry').click()
-                expect(page.locator('.speaking-shadowing:visible')).to_have_count(0)
+                expect(page.locator('.speaking-passage .source-study-player:visible')).to_have_count(0)
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
                 self.assertEqual(practice.locator('audio').count(),0)
                 expect(practice.get_by_role('button',name='발음 피드백',exact=True)).to_have_count(0)
@@ -2700,31 +2716,25 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(pair.locator('audio[aria-label="Before"]')).to_have_attribute('src',first_take)
                 expect(pair.locator('audio[aria-label="After"]')).not_to_have_attribute('src',first_take)
                 expect(pair.get_by_label('My answer',exact=True)).to_be_editable()
-                # Exercise the real feedback toolbar alongside the inline Shadowing control.
-                page.route('https://preview.invalid/static/speaking-kit/*', lambda route:
-                    route.fulfill(path=str(ROOT / 'static/speaking-kit' / route.request.url.rsplit('/',1)[-1]),
-                                  headers={'Access-Control-Allow-Origin':'*'}))
-                page.route('https://preview.invalid/static/speaking-review.css', lambda route:
-                    route.fulfill(path=str(ROOT / 'static/speaking-review.css')))
-                page.evaluate("""window.speakingStudentPorts=()=>({
-                    shadow(){},save(){},listen(){window.speakingStopVoice=()=>{window.speakingStopVoice=null}}
-                })""")
+                # Each model answer owns its target, including when another answer was selected.
                 practice.get_by_role('button',name='AI 다듬기',exact=True).click()
                 expect(practice.locator('.speaking-suggested-answer')).to_be_visible()
-                listen = practice.get_by_role('button',name='듣기',exact=True)
+                models=practice.locator('.speaking-ai-feedback')
+                listen=models.get_by_role('button',name='Practice',exact=True)
                 expect(listen).to_have_count(2)
-                expect(practice.get_by_role('button',name='My Notebook',exact=True)).to_have_count(2)
-                expect(shadow).to_have_count(1)
+                expect(models.get_by_role('button',name='스크랩',exact=True)).to_have_count(2)
+                expect(models.get_by_role('button',name='Shadowing',exact=True)).to_have_count(2)
                 shadow.click()
                 expect_shadowing(practice,practice_prompt)
                 listen.first.click()
                 expect_shadowing(practice)
-                self.assertTrue(page.evaluate("!!window.speakingStopVoice"))
+                expect(models.locator('.read-inline')).to_have_text('I visit a cafe every Friday.')
+                models.get_by_role('button',name='스크랩',exact=True).last.click()
+                self.assertEqual(page.evaluate('window.saved'),'I visit a cafe every Friday after work.')
                 shadow.click()
-                self.assertFalse(page.evaluate("!!window.speakingStopVoice"))
-                page.evaluate("delete window.speakingStudentPorts")
+                expect(models.locator('.read-inline')).to_have_count(0)
                 page.locator('#speakingPracticeNext').click()
-                expect(page.locator('.speaking-shadowing:visible')).to_have_count(0)
+                expect(page.locator('.speaking-passage .source-study-player:visible')).to_have_count(0)
                 for number in range(2,12):
                     if number in (3,4):
                         expected_photo='supermarket' if number==3 else 'library'
@@ -3500,6 +3510,62 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     finally:
                         browser.close()
 
+    def test_speaking_history_reuses_passage_controls(self):
+        """Use the real speaking modules and the same Practice controls as a journal entry."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if path in ('/static/speaking-review.js', '/static/speaking-review.css') or path.startswith('/static/speaking-kit/'):
+                return route.fulfill(path=ROOT / path.lstrip('/'))
+            if path == '/api/student/me':
+                return route.fulfill(json=dict(student=dict(id='learner', name='Example')))
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], comments=[], slots=[], voices=[], records=[], events=[], orders=[]))
+            return route.abort()
+
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(service_workers='block', viewport=dict(width=390, height=844))
+            page.route('**/*', serve)
+            page.goto('https://studio.test/')
+            page.wait_for_function('sessionReady')
+            page.evaluate("""async()=>{
+                const ui=await import('/static/speaking-kit/ui.js');
+                const kit=await import('/static/speaking-kit/bridge.js');
+                const ports=speakingStudentPorts(kit,student.id,()=>true);
+                const host=document.createElement('div');host.id='past-answers';
+                document.querySelector('main.wrap').prepend(host);
+                for(const exam of ['opic','toss','teacher']){
+                    const r={exam,goal:exam==='opic'?'IH':'160',tasks:[{task:exam}]};
+                    const a={question:'Where did you go?',transcript:'I visit the park.',
+                        corrected:'I visited the park.',suggested:'We went for a walk.'};
+                    host.append(ui.reviewCard(r,0,a,exam==='teacher'?{teacher:true}:ports,true));
+                }
+            }""")
+            cards = page.locator('#past-answers .sr-item')
+            expect(cards).to_have_count(3)
+            for i in (0, 1):
+                expect(cards.nth(i).locator('.study-practice-toggle')).to_have_count(3)
+                expect(cards.nth(i).locator('.study-shadow-toggle')).to_have_count(3)
+            expect(cards.last.locator('.source-study-tools,.notebook-bookmark')).to_have_count(0)
+            first = cards.first.locator('.source-study-tools').first
+            second = cards.nth(1).locator('.source-study-tools').last
+            first.get_by_role('button',name='Practice',exact=True).click()
+            expect(first.locator('.read-inline')).to_be_visible()
+            cards.nth(1).get_by_text('We went for a walk.',exact=True).evaluate('''p=>{
+                const t=p.firstChild;getSelection().setBaseAndExtent(t,3,t,t.length-1);
+            }''')
+            second.get_by_role('button',name='Shadowing',exact=True).click()
+            expect(first.locator('.source-study-player')).to_be_empty()
+            expect(second.locator('.learning-passage')).to_have_text('went for a walk')
+            cards.first.locator('summary').first.click()
+            expect(second.locator('.shadow-inline')).to_be_visible()
+            cards.nth(1).locator('summary').first.click()
+            expect(second.locator('.source-study-player')).to_be_empty()
+
     def test_inline_playback_settings_preserve_the_toolbar(self):
         """The actual inline Reader and Shadowing controls must stay put when settings open."""
         from urllib.parse import urlsplit
@@ -3555,7 +3621,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
             page.goto('https://studio.test/?page=my-lessons&tab=lessons')
             page.locator('.lesson-note-link').click()
-            page.locator('#lessonNoteBody :is(.lesson-note-speech > summary,.lesson-practice-heading > button)').click()
+            page.locator('#lessonNoteBody .lesson-note-speech .study-practice-toggle').click()
             check('#lessonNoteBody .study-read-dock', 390, 844)
             lesson_shadow=page.locator('#lessonNoteBody').get_by_role('button',name='Shadowing',exact=True)
             expect(lesson_shadow).to_have_attribute('aria-pressed','false')
@@ -3566,13 +3632,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
             expect(page.locator('#lessonNoteBody .study-read-dock')).to_be_visible()
             expect(lesson_shadow).to_have_attribute('aria-pressed','false')
             page.evaluate("openMaterials('', 'material')")
+            page.locator('#studentMaterialPreview .study-practice-toggle').click()
             check('#studentMaterialPreview .study-read-dock', 320, 740)
             page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
             page.locator('.notebook-vocab-entry').get_by_role('button', name='Shadowing', exact=True).click()
             check('#notesPanel .shadow-control-dock', 390, 844)
             page.evaluate("view('sevenBeatitudes')")
             row = page.locator('#sevenBeatitudesFeed .diary-feed-post')
-            row.get_by_role('button', name='Reader', exact=True).click()
+            expect(row.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
+            row.get_by_role('button',name='Practice',exact=True).click()
             check('#sevenBeatitudesFeed .study-read-dock', 1440, 900)
             row.get_by_role('button', name='Shadowing', exact=True).click()
             check('#sevenBeatitudesFeed .shadow-control-dock', 844, 390)
@@ -4147,6 +4215,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
         source = (ROOT / 'frontend/js/learning-tools.js').read_text()
         runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
         toggles = runtime[runtime.index('function bindStudySelection('):runtime.index('function studyReadingSizeControl(')]
+        toggles+=source[source.index('let passagePlayerId='):source.index('function notebookPractice(')]
         writing = source[source.index('function attachVocabWriting('):
                          source.index("let vocabularyReviewFilter='all'")]
         progress = source[source.index('const progressPeriods='):
@@ -4168,7 +4237,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page.add_script_tag(path=ROOT / "frontend/js/shared-notifications.js")
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
-                    const local=false, qaIdentity=()=> 'student';
+                    const local=false, qaIdentity=()=> 'student',canUseVocabulary=()=>allowed;
                     """ + UI_CONTROLS + """
                     let calls=[],practice={original:'',corrected:'',feedback:'',revision:0},candidates=[],mistakes=[],spoken='';
                     async function api(path,data){
@@ -4203,7 +4272,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page.get_by_role('button',name='영작하기',exact=True).click()
                 field=page.locator('.vocab-writing-panel textarea')
                 expect(field).to_be_enabled()
-                draft=page.locator('.vocab-writing-panel>.study-corner-heading .study-shadow-toggle')
+                draft=page.locator('.vocab-writing-panel>.source-study-tools .study-shadow-toggle')
                 expect(draft).to_be_disabled()
                 field.fill('I make progress.')
                 page.evaluate('allowed=false')
@@ -4214,7 +4283,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 field.evaluate('e=>{e.focus();e.setSelectionRange(2,6)}')
                 draft.click()
                 expect(draft).to_have_attribute('aria-pressed','true')
-                expect(page.locator('.vocab-writing-panel>.source-study-player')).to_have_text('make')
+                expect(page.locator('.vocab-writing-panel>.source-study-tools>.source-study-player')).to_have_text('make')
                 field.fill('I make progress!')
                 expect(draft).to_have_attribute('aria-expanded','false')
                 expect(page.locator('#entry .learning-practice')).to_have_count(0)
@@ -4240,7 +4309,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page.get_by_role('button',name='오답노트',exact=True).click()
                 expect(linked).to_have_attribute('aria-expanded','false')
                 draft.click()
-                expect(page.locator('.vocab-writing-panel>.source-study-player')).to_have_text('I make progress.')
+                expect(page.locator('.vocab-writing-panel>.source-study-tools>.source-study-player')).to_have_text('I make progress.')
                 draft.click()
                 expect(draft).to_have_attribute('aria-pressed','false')
                 corrected.click()
