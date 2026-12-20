@@ -1822,11 +1822,18 @@ class BrowserSignup(unittest.TestCase):
                         page.route('**/*',route)
                         page.goto(origin+'/?page=signup')
                         page.wait_for_selector('[data-social=google]')
-                        self.assertEqual(page.locator('#socialButtons button:visible').count(),3)
+                        buttons = page.locator('#socialButtons button:visible')
+                        self.assertEqual(buttons.all_inner_texts(), ['Google', '카카오', '네이버'])
+                        self.assertEqual(buttons.first.get_attribute('aria-label'), 'Google로 로그인')
+                        page.click('.login-help summary')
+                        self.assertTrue(page.locator('#loginDeviceHint').is_visible())
+                        page.click('.login-help summary')
                         self.assertTrue(page.locator('#studentPassword').is_visible())
                         for w,h in [(1366,900),(820,1024),(390,844),(844,390),(320,665)]:
                             page.set_viewport_size({'width':w,'height':h})
                             page.evaluate("document.documentElement.style.fontSize=innerWidth===320?'130%':''")
+                            rows = buttons.evaluate_all("bs => new Set(bs.map(b => b.offsetTop)).size")
+                            self.assertEqual(rows, 3 if w == 320 else 1)
                             self.assertTrue(page.evaluate("""()=>document.documentElement.scrollWidth<=innerWidth+1
                                 && [...document.querySelectorAll('#socialButtons button')].every(b=>
                                  b.offsetHeight>=44 && b.scrollWidth<=b.clientWidth+1

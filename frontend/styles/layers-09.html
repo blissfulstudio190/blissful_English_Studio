@@ -527,12 +527,11 @@
 #studentAuthCard [id^=social][hidden],#socialSettings[hidden],#socialSettings [hidden],#socialButtons button[hidden],#studentForm[hidden]{display:none!important}
 #studentAuthCard:has(#socialChoices:not([hidden]),#socialPending:not([hidden])) :is(#authSubtitle,#emailHelp){display:none}
 #socialChoices{margin:14px 0 10px;container-type:inline-size}
-#socialButtons{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
-@container (min-width:39rem){#socialButtons{grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))}}
-#studentAuthCard #socialButtons button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-width:0;min-height:46px;height:auto;line-height:1.4;padding:10px 14px;border:1px solid transparent;border-radius:10px;font:500 1rem/1.4 var(--studio-font,sans-serif);box-shadow:none;white-space:normal;word-break:keep-all}
+#socialButtons{display:flex;gap:8px}
+#studentAuthCard #socialButtons button{display:flex;align-items:center;justify-content:center;gap:7px;flex:1 1 0;min-width:0;min-height:50px;height:auto;padding:6px;border:1px solid transparent;border-radius:10px;font:400 1.0625rem/1.4 var(--studio-font,sans-serif);box-shadow:none;white-space:normal;word-break:keep-all}
 #socialButtons svg{width:21px;height:21px;flex-shrink:0}
 #studentAuthCard #socialButtons [data-social=kakao]{background:#fee500;color:#191919}
-#studentAuthCard #socialButtons [data-social=naver]{background:#03a94d;color:#fff}
+#studentAuthCard #socialButtons [data-social=naver]{background:#008442;color:#fff}
 #studentAuthCard #socialButtons [data-social=google]{background:white;color:#1f1f1f;border-color:#747775}
 #socialButtons button:hover{filter:brightness(.97)}
 #socialButtons button:focus-visible{outline:3px solid #57417a;outline-offset:2px}
@@ -562,8 +561,32 @@
 #authPage #studentEmail[hidden]{display:none!important}
 #authPage:has(#socialVerify:not([hidden]))>.auth-page{max-width:490px}
 #socialVerify p.tiny,#socialStatus{margin:12px 0;line-height:1.5}
-#studentAuthCard #socialButtons [data-social=naver] span{font-family:Arial,"Noto Sans KR",sans-serif;font-size:max(19px,1rem);font-weight:700}
-#studentAuthCard #socialButtons [data-social=naver] svg{width:max(25px,1.35rem);height:max(25px,1.35rem)}
+#studentAuthCard #socialButtons button span{font:inherit}
+@container (max-width:22rem){
+  #socialButtons{gap:5px}
+  #studentAuthCard #socialButtons button{gap:4px;padding:4px;font-size:1rem}
+  #socialButtons svg{width:18px;height:18px}
+}
+@container (max-width:18rem){
+  #socialButtons{flex-direction:column}
+  #studentAuthCard #socialButtons button{flex:auto;width:100%}
+}
+#authPage #studentLoginPreferences:not(.hidden) + #studentSubmit{min-height:50px;font-size:1.125rem}
+#authPage #studentLoginPreferences .check span,
+#authPage #loginToSignup .link,
+#authPage #loginToSignup .link span{font-weight:400!important;font-size:1rem!important}
+#studentForm #studentLoginPreferences{gap:0 14px;position:relative}
+#studentForm #studentLoginPreferences .check{min-height:44px;font-size:1rem;font-weight:400}
+#studentForm #studentLoginPreferences input{width:18px;height:18px}
+.login-stay{display:flex;align-items:center}
+.login-help summary{display:grid;place-items:center;width:40px;height:44px;cursor:pointer;color:#64547b;list-style:none}
+.login-help summary::-webkit-details-marker{display:none}
+#loginDeviceHint{position:absolute;inset-inline:0;bottom:100%;z-index:2;margin:0;background:#393343;color:white;padding:10px 14px;border-radius:9px}
+#loginToSignup:not(.hidden){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 12px}
+#authPage #loginToSignup .recovery-links{margin:0}
+#authPage #loginToSignup .link{min-height:44px;font-size:1rem;padding:4px}
+#authPage #loginToSignup #registerTab{display:inline-flex;align-items:center;gap:16px}
+#loginToSignup #registerTab::before{content:"";height:1em;border-left:1px solid var(--line)}
 #authPage #studentAuthCard #signupEmailTools:has(#signupEmailCode:disabled):has(#signupExistingCode.hidden):has(#signupHint:empty){display:none}
 #authPage #studentAuthCard #forgotPassword{min-height:40px}
 @media(max-width:480px){
