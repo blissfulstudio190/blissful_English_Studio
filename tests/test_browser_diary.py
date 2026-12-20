@@ -2542,7 +2542,10 @@ class BrowserDiary(unittest.TestCase):
                 self.assertIsNone(page.evaluate('soundPrefs.enabled'))
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 page.evaluate('window.blockAutoplay=false')
-                page.locator('button').first.click()
+                clip_button=page.locator('button').first
+                expect(clip_button).to_have_accessible_name('Window Rain · 재생')
+                clip_button.click()
+                expect(clip_button).to_have_accessible_name('Window Rain · 소리 끄기')
                 self.assertEqual(page.evaluate('state()'),[['rain',3,False]])
                 page.evaluate('player.clear()')
                 # Changing the date discards the post before the browser sends its final timeupdate.
@@ -2623,7 +2626,11 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='음악 켜기',exact=True).click()
                 page.wait_for_function("state()[0][0]?.startsWith('open:')&&!state()[0][2]")
                 self.assertEqual(page.evaluate('state()[0][1]'),12)
-                expect(page.locator('.music-credit').last).to_contain_text('CC BY 4.0')
+                credit=page.locator('.music-credit').last
+                expect(credit).to_contain_text('CC BY 4.0')
+                expect(credit).to_contain_text('Artist')
+                expect(credit).not_to_contain_text('Licensed jazz')
+                expect(credit.get_by_role('link',name='원본')).to_have_attribute('href','https://commons.wikimedia.org/wiki/File:Song.ogg')
                 page.evaluate("document.dispatchEvent(new Event('studio:study-playback'))")
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 expect(page.get_by_role('button',name='음악 켜기',exact=True)).to_be_visible()
@@ -2786,15 +2793,17 @@ class BrowserDiary(unittest.TestCase):
                         await studioSevenBeatitudes.load();
                     }""")
                     row=cards.locator('.feed-music')
-                    expect(row).to_contain_text('Misty · Ella Fitzgerald')
+                    expect(row).to_have_text('Misty')
                     expect(row).to_have_accessible_name('Misty · Ella Fitzgerald · Apple Music 플레이어 접기')
                     expect(row).to_have_attribute('aria-expanded','true')
                     frame=cards.locator('iframe')
                     expect(frame).to_be_visible()
                     expect(cards.frame_locator('iframe').get_by_role('button',name='Play')).to_be_visible()
                     expect(row.locator('span').first).to_be_hidden()
-                    self.assertLessEqual(frame.bounding_box()['width'],391,width)
-                    self.assertLessEqual(frame.bounding_box()['height'],175,width)
+                    self.assertLessEqual(frame.bounding_box()['width'],273,width)
+                    self.assertAlmostEqual(frame.bounding_box()['height'],147,delta=1,msg=width)
+                    self.assertEqual(frame.get_attribute('height'),'175')
+                    self.assertGreaterEqual(row.bounding_box()['width'],44,width)
                     self.assertGreaterEqual(row.bounding_box()['height'],44,width)
                     self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
                     before=cards.locator('.diary-feed-body').bounding_box()['y']
@@ -2819,7 +2828,7 @@ class BrowserDiary(unittest.TestCase):
                                 artist:'Example Orchestra'}]:communityRows})});
                             await studioSevenBeatitudes.load();
                         }""")
-                        expect(row).to_contain_text('Example Orchestra')
+                        expect(row).to_contain_text('A Very Long Song Title')
                         self.assertIn('Example Orchestra',row.get_attribute('aria-label'))
                         expect(row).to_have_attribute('aria-expanded','true')
                         row.click()
@@ -2833,6 +2842,26 @@ class BrowserDiary(unittest.TestCase):
                         row.press('Space')
                         expect(row).to_have_attribute('aria-expanded','false')
                         expect(cards.locator('iframe')).to_be_hidden()
+                    # A single, keyboard-operable song row keeps its action next to its title.
+                    page.evaluate("""async()=>{
+                        HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException('Blocked','NotAllowedError'));
+                        communityRows[0].music={track:'starlit'};
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    expect(row).to_have_text('Starlit Courtyard')
+                    expect(row).to_have_accessible_name('Starlit Courtyard · 재생')
+                    self.assertTrue(row.evaluate("""button=>{
+                        const [name,action]=Array.from(button.children,item=>item.getBoundingClientRect());
+                        return name.right<=action.left && Math.abs(name.y+name.height/2-action.y-action.height/2)<1 &&
+                            action.width>=44 && action.height>=44 && button.offsetHeight>=52 && button.offsetHeight<=60 &&
+                            button.scrollWidth<=button.clientWidth+1 &&
+                            getComputedStyle(button.lastElementChild,'::before').content!=='none';
+                    }"""),width)
+                    self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
+                    page.evaluate("()=>{HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException('Bad file','NotSupportedError'))}")
+                    row.press('Enter')
+                    expect(row).to_have_accessible_name('Starlit Courtyard · 재생 실패')
+                    expect(row.locator('span').last).to_have_text('재생 실패')
                     page.close()
             finally:
                 browser.close()

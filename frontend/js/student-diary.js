@@ -1064,12 +1064,9 @@
  .journal-media-tools .tiny{flex-basis:100%;font-weight:400}
  .journal-media-tools button[aria-expanded=true]{background:#ede9f6;color:#493568;border-color:#9481b5}
  .journal-music .music-sheet{box-sizing:border-box;width:min(100%,460px);max-width:100%;max-height:90dvh;margin:auto;padding:16px;background:white;color:#252130;border:0;border-radius:22px;overflow:auto;overscroll-behavior:contain}
- .journal-apple-player{width:100%;max-width:500px;margin:10px auto;text-align:center}
- .journal-apple-player iframe{display:block;width:100%;border:0;border-radius:14px}
- /* Scale the whole standard song embed together, including its footer. */
- .journal-apple-player iframe{zoom:.92}
- @media(max-width:359px){.journal-apple-player iframe{zoom:.86}}
- .journal-apple-player a{display:inline-block;padding:8px;color:#624886;font-size:14px}
+ /* Keep the whole 175px Apple document visible at a compact size. */
+ .journal-apple-player{width:min(100%,272px);margin:0 auto}
+ .journal-apple-player iframe{display:block;width:100%;zoom:.84;border:0;border-radius:12px}
  .music-sheet .music-discovery{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
  .journal-music .music-discovery input[type=search]{flex:1 1 11.5em;min-width:0;margin:0;min-height:44px}
  .journal-music .music-discovery select{flex:1 1 9em;width:auto;min-width:0;max-width:100%;min-height:44px;margin:0}
@@ -1215,30 +1212,39 @@
    #sevenBeatitudesFeed {display:flex;flex-direction:column;gap:10px}
    #sevenBeatitudesFeed .diary-feed-post {margin:0;padding:12px 15px;min-width:0;overflow-wrap:anywhere}
    #sevenBeatitudesFeed .feed-music{
-    display:flex;align-items:center;gap:12px;box-sizing:border-box;
-    width:fit-content;max-width:100%;min-height:44px;margin:0;padding:6px 12px;border:0;border-radius:12px;
-    font-size:max(15px,.9375rem);line-height:1.4;background:#f1edf7;color:#4c3467;text-align:left;white-space:normal
+    display:flex;align-items:center;gap:10px;box-sizing:border-box;
+    width:fit-content;max-width:100%;min-height:52px;margin:0;padding:4px 5px 4px 14px;border:0;border-radius:12px;
+    font-size:max(16px,1rem);line-height:1.35;background:#f1edf7;color:#4c3467;text-align:left;white-space:normal
    }
-   #sevenBeatitudesFeed .feed-music span:first-child{min-width:0;overflow-wrap:anywhere}
-   #sevenBeatitudesFeed .feed-music span:last-child{flex:none;font-weight:600;text-decoration:underline;text-underline-offset:3px}
-   #sevenBeatitudesFeed .feed-music[aria-pressed=true]{background:#5e4384;color:white}
-   #sevenBeatitudesFeed .feed-apple{gap:8px;padding:5px 12px}
-   #sevenBeatitudesFeed .feed-apple span:first-child{
-    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden
+   #sevenBeatitudesFeed .feed-music span:first-child{
+    display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis
    }
-   #sevenBeatitudesFeed .feed-apple span:last-child{
-    display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:400;text-decoration:none
+   #sevenBeatitudesFeed .feed-music span:last-child{display:grid;place-items:center;flex:none}
+   #sevenBeatitudesFeed .feed-music[aria-pressed] span:last-child:empty{
+    width:44px;height:44px;border-radius:50%;background:#5e4384;color:white
    }
+   #sevenBeatitudesFeed .feed-music[aria-pressed=false] span:last-child:empty::before{
+    content:'';margin-inline-start:3px;border-block:8px solid transparent;border-inline-start:13px solid currentColor
+   }
+   #sevenBeatitudesFeed .feed-music[aria-pressed=true] span:last-child:empty::before{
+    content:'';width:14px;height:14px;border-radius:2px;background:currentColor
+   }
+   #sevenBeatitudesFeed .feed-music:focus-visible{outline:3px solid #624886;outline-offset:2px}
+   #sevenBeatitudesFeed .feed-apple{gap:10px;padding:5px 12px;min-height:44px}
    #sevenBeatitudesFeed .feed-apple span:last-child::after{
     content:'';width:8px;height:8px;margin:-4px 1px 0 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)
    }
-   #sevenBeatitudesFeed .feed-apple[aria-expanded=true]{padding:0 8px;background:transparent;white-space:nowrap;box-shadow:none;border:0!important}
+   #sevenBeatitudesFeed .feed-apple[aria-expanded=true]{width:44px;justify-content:center;padding:0;background:transparent;box-shadow:none;border:0!important}
    #sevenBeatitudesFeed .feed-apple[aria-expanded=true] span:first-child{display:none}
    #sevenBeatitudesFeed .feed-apple[aria-expanded=true] span:last-child::after{transform:rotate(225deg);margin-top:4px}
-   #sevenBeatitudesFeed .journal-apple-player{margin:0;max-width:390px}
+   #sevenBeatitudesFeed .journal-apple-player{margin:0}
    #sevenBeatitudesFeed .diary-feed-heading{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
-   #sevenBeatitudesFeed .diary-feed-heading:has(>.feed-apple){
-    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px;margin-bottom:2px
+   #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-author{margin-bottom:0}
+   #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-heading{margin-bottom:5px}
+   #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-body{margin-top:6px}
+   #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-heading h3{margin:2px 0}
+   #sevenBeatitudesFeed .diary-feed-post .diary-feed-heading:has(>.feed-apple){
+    display:grid;grid-template-columns:minmax(0,max-content) 44px;align-items:center;column-gap:4px;row-gap:0;margin-bottom:0
    }
    #sevenBeatitudesFeed .diary-feed-heading>.diary-feed-author{grid-column:1/-1}
    #sevenBeatitudesFeed .diary-feed-heading h3,#sevenBeatitudesFeed .diary-feed-heading p {margin:0}

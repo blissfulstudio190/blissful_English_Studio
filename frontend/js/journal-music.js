@@ -51,12 +51,12 @@ async function verifyOpenSong(track){
  if(!openMusicApproved(data.item))throw Error('원본 음원 정보를 확인할 수 없어요.');
  rememberOpenSongs([data.item]);return data.item;
 }
-function openMusicCredit(id){
+function openMusicCredit(id,{showTitle=true}={}){
  const song=openSongs.get(id);
  const credit=document.createElement('span');credit.className='music-credit tiny';
  if(!openMusicApproved(song))return credit;
  const link=(url,text)=>{const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=text;return a};
- credit.append(document.createTextNode(song.title+' · '+song.artist+' · '),
+ credit.append(document.createTextNode((showTitle?song.title+' · ':'')+song.artist+' · '),
   link(song.license,song.license.includes('/zero/')?'CC0':'CC BY '+song.license.split('/').filter(Boolean).at(-1)),
   document.createTextNode(' · '),link(song.source,'원본'),document.createTextNode(' · 구간 편집'));
  return credit;
@@ -85,19 +85,14 @@ async function resolveJournalSongs(ids){
   }})()
  ]);
 }
-function applePlayer(id,{showLink=true}={}){
+function applePlayer(id){
  if(!isAppleSong(id))throw Error('음악 번호를 확인해 주세요.');
  const box=document.createElement('div'),frame=document.createElement('iframe');
  box.className='journal-apple-player';
  frame.title='Apple Music · '+journalSong(id).title;
  frame.src='https://embed.music.apple.com/us/song/'+id.slice(6);
  frame.allow='encrypted-media';frame.referrerPolicy='no-referrer';frame.height='175';
- box.append(frame);
- if(!showLink)return box;
- const link=document.createElement('a');
- link.href='https://music.apple.com/us/song/'+id.slice(6);
- link.target='_blank';link.rel='noopener noreferrer';link.textContent='Apple Music에서 열기 ↗';
- box.append(link);return box;
+ box.append(frame);return box;
 }
 
 function journalClipStart(total,length,seconds){
@@ -276,7 +271,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   clipControls.hidden=volumeRow.hidden=apple;
   done.disabled=false;
   if(apple){
-   external.replaceChildren(applePlayer(draft.track),node('p','Apple Music은 외부 플레이어로 재생됩니다. 시작 구간을 지정하려면 Studio 음원을 선택하세요.','tiny'));
+   external.replaceChildren(applePlayer(draft.track));
    sheet.scrollTop=0;done.focus({preventScroll:true});return;
   }
   current.replaceChildren(artwork(draft.track),description(draft.track,journalSong(draft.track).artist||'Blissful Studio'),clipPlay);
@@ -546,33 +541,35 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  // immediately override a tap on a second visible post.
  const resize=new ResizeObserver(schedule);
  resize.observe(feed);
- function label(post,on){
+ function label(post,on,failed=false){
   if(!post?.button)return;
   const song=journalSong(post.clip.track);
   const title=document.createElement('span'),action=document.createElement('span');
   const name=song.title+(post.apple&&song.artist&&song.artist!=='Apple Music'?' · '+song.artist:'');
-  title.textContent='♫ '+name;
+  title.textContent=song.title;
+  action.setAttribute('aria-hidden','true');
   if(post.apple){
    const expanded=!!post.player&&!post.player.hidden;
    post.button.setAttribute('aria-expanded',String(expanded));
    const hint=expanded?'Apple Music 플레이어 접기':'Apple Music 플레이어 펼치기';
-   action.textContent=expanded?'접기':'';
    if(post.player)post.player.firstElementChild.title='Apple Music · '+name;
    post.button.title=name==='Apple Music'?hint:name+' · '+hint;
-   post.button.setAttribute('aria-label',post.button.title);
-   action.setAttribute('aria-hidden','true');
   }else{
    post.button.setAttribute('aria-pressed',String(on));
-   action.textContent=on?'소리 끄기':'재생';
+   post.button.title=name+' · '+(failed?'재생 실패':on?'소리 끄기':'재생');
+   if(failed)action.textContent='재생 실패';
   }
-  if(isOpenSong(post.clip.track)){post.credit?.remove();post.credit=openMusicCredit(post.clip.track);post.button.after(post.credit)}
+  post.button.setAttribute('aria-label',post.button.title);
+  if(isOpenSong(post.clip.track)){
+   post.credit?.remove();post.credit=openMusicCredit(post.clip.track,{showTitle:false});post.button.after(post.credit);
+  }
   post.button.replaceChildren(title,action);
  }
  // Keep the embed in place when folding. Moving an iframe reloads its document.
  function displayApple(post,expanded){
   const focused=document.activeElement===post.button;
   if(expanded&&!post.player){
-   post.player=applePlayer(post.clip.track,{showLink:false});
+   post.player=applePlayer(post.clip.track);
    post.button.after(post.player);
   }
   if(post.player){
@@ -604,7 +601,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
     if(version!==selectionVersion)return;
     // A browser's autoplay decision is temporary. Leave the track's Play action usable.
     muteClips();
-    if(err.name!=='NotAllowedError'&&err.name!=='AbortError')post.button.lastElementChild.textContent='재생 실패';
+    if(err.name!=='NotAllowedError'&&err.name!=='AbortError')label(post,false,true);
    });
   };
   if(wasPlaying&&!post?.apple&&!explicit&&!immediate)fade.to(0,begin);else begin();
