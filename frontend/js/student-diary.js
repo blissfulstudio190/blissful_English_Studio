@@ -158,7 +158,7 @@
    const apply=tool(cmd==='foreColor'?'A':'▰',label+' 적용',()=>command(cmd,color.value));wrap.append(apply,color);bar.append(wrap);
   }
   const undoGroup=node('div','','study-tool-group diary-undo-group');undoGroup.append(tool('↶','실행 취소',()=>command('undo')),tool('↷','다시 실행',()=>command('redo')));bar.append(undoGroup);
-  const choose=b('사진 추가',()=>file.click()),media=node('div','','journal-photo');
+  const choose=b('사진',()=>file.click()),media=node('div','','journal-photo');
   const gallery=node('div','','journal-photo-gallery'),thumbs=node('div','','journal-photo-thumbnails'),galleryHead=node('div','','journal-photo-gallery-heading');
   galleryHead.append(node('span','첨부할 사진 선택'),b('닫기',()=>{gallery.hidden=true;thumbs.replaceChildren();paint()}));
   gallery.append(galleryHead,thumbs);gallery.hidden=true;file.multiple=true;
@@ -177,7 +177,7 @@
   function paint(){
    preview.replaceChildren();appendPicture(preview,source);preview.append(remove);
    media.hidden=!source&&gallery.hidden;preview.hidden=remove.hidden=!source;tail.hidden=!legacy;
-   journalMediaLabel(choose,'photo',source?'사진 교체':'사진 추가');
+   journalMediaLabel(choose,'photo',source?'사진 교체':'사진');
   }
   file.onchange=async()=>{
    const files=Array.from(file.files||[]);file.value='';if(!files.length)return;
@@ -236,7 +236,7 @@
   const header=node('div','',editing?'journal-heading month diary-editor-heading':'journal-heading journal-archive-heading');
   const actions=node('div','',editing?'journal-heading-actions diary-date-row':'journal-heading-actions');
   const heading=node('div','','community-page-heading');
-  heading.append(node('h2',journalTitles[pane]),node('span',editing?'영어로 하루를 기록하는 공간':'일기 모음','community-intro'));
+  heading.append(node('h2',journalTitles[pane]),node('span',editing?'일상과 생각을 영어로':'일기 모음','community-intro'));
   header.append(heading,actions);
   dialog.append(blessingTabs(pane,leave),header);
   return {header,actions};

@@ -27,8 +27,8 @@ class BrowserDiary(unittest.TestCase):
         diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
-            <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>My Blessings</h2><span class="community-intro">영어로 하루를 기록하는 공간</span></div><button class="secondary" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div></div>
-            <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
+            <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>My Blessings</h2><span class="community-intro">일상과 생각을 영어로</span></div><button class="secondary" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div></div>
+            <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select><button class="secondary">사진</button><button class="secondary">음악</button><button class="secondary">다꾸</button></div>
             <div class="diary-title-field journal-song-line"><textarea rows="1" aria-label="Title (Topic)"></textarea><button class="journal-song" aria-pressed="false"><span>Last Tram</span><span aria-hidden="true"></span></button></div>
             <div class="journal-practice-workspace"><div class="journal-practice-source"><div class="diary-writing-heading">
             <div class="journal-switch"><button data-version="original">원문</button><button data-version="corrected">교정문</button><button data-version="compare">비교</button></div><h3 hidden>Writing</h3>
@@ -397,7 +397,7 @@ class BrowserDiary(unittest.TestCase):
                     page=browser.new_page(viewport={'width':width,'height':height})
                     page.set_content(styles+"""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
                     <div class="journal-heading month diary-editor-heading"><div class="community-page-heading">
-                      <h2>My Blessings</h2><span class="community-intro">영어로 하루를 기록하는 공간</span>
+                      <h2>My Blessings</h2><span class="community-intro">일상과 생각을 영어로</span>
                     </div></div>
                     <div class="journal-practice-workspace"><details class="journal-lesson" open><summary>Listen &amp; Practice</summary>
                     <div class="journal-switch"><button>Reader</button><button>Shadowing</button></div>
@@ -3761,7 +3761,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-topic-box')).to_be_hidden()
                 expect(page.get_by_label('디자인',exact=True)).to_be_hidden()
                 self.assertTrue(page.locator('.journal-media-tools').evaluate("el=>el.getBoundingClientRect().bottom<=document.querySelector('.diary-rich-editor').getBoundingClientRect().top"))
-                page.get_by_role('button',name='음악 추가').click()
+                page.get_by_role('button',name='음악').click()
                 expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
                 sheet=page.get_by_role('dialog',name='음악 선택')
                 expect(sheet).to_be_visible()
@@ -3890,7 +3890,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(attached).to_have_accessible_name('Morning Light 미리 듣기')
                 expect(page.locator('.journal-music > .music-row')).to_have_count(0)
                 expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
-                page.get_by_role('button',name='꾸미기',exact=True).click()
+                page.get_by_role('button',name='다꾸',exact=True).click()
                 expect(page.get_by_label('디자인',exact=True)).to_be_visible()
                 page.get_by_role('button',name='Botanical',exact=True).click()
                 page.get_by_label('카드 비율').select_option('portrait')
@@ -4272,7 +4272,7 @@ class BrowserDiary(unittest.TestCase):
                         expect(page.locator('.journal-back-button,.journal-menu,.journal-search-toggle')).to_have_count(0)
                         if i==0:
                             expect(title).to_have_text('My Blessings')
-                            expect(page.locator('.diary-editor-heading .community-intro')).to_have_text('영어로 하루를 기록하는 공간')
+                            expect(page.locator('.diary-editor-heading .community-intro')).to_have_text('일상과 생각을 영어로')
                             scope=page.get_by_label('공개 범위',exact=True)
                             self.assertEqual(scope.locator('option').all_text_contents(),['나만 보기','회원만 공개','전체 공개'])
                             expect(scope).to_have_value('private')
@@ -4408,9 +4408,9 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("view('studentJournalPage')")
                 button=lambda label:page.get_by_role('button',name=label,exact=True)
                 page.get_by_role('textbox',name='영어 일기').fill('A walk in the garden. '*25)
-                button('꾸미기').click()
+                button('다꾸').click()
                 button('Botanical').click()
-                button('음악 추가').click()
+                button('음악').click()
                 sheet=page.locator('.music-sheet')
                 tabs=sheet.locator('.music-filters button')
                 expect(tabs).to_have_text(['All','Studio','Favorites','Recent'])
