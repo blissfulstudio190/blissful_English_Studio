@@ -57,8 +57,9 @@ class DiaryTests(unittest.TestCase):
                          share_consent=consent, updated=item['updated'])
 
     def legacy_teacher_share(self, owner='alice', day='2026-12-15'):
-        # Existing direct shares remain readable, but are no longer a publish option.
+        # Simulate an upgraded database. The retired table grants no access.
         with self.db() as c:
+            c.execute("CREATE TABLE IF NOT EXISTS diary_teacher_sharing(owner TEXT, day TEXT, shared_at TEXT)")
             c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?', (owner,day))
             c.execute('INSERT INTO diary_teacher_sharing VALUES(?,?,?)',
                       (owner,day,'2026-12-15T12:00:00'))
@@ -235,6 +236,77 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.post(action='publish',visibility='public',share_consent=True,
                                    music=clip,updated=row['updated']).status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
+
+    def test_trending_requires_author_and_does_not_call_provider_on_read(self):
+        route = '/api/diary/music?chart=trending'
+        with patch('studio_diary_trending.fetch_json') as fetch:
+            self.assertEqual(self.client.get(route).status_code, 403)
+            response = self.client.get(route, headers={'X-Test-Member':'alice'})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers['Cache-Control'], 'private, no-store')
+            data = response.json
+            self.assertEqual(len(data['items']), 20)
+            self.assertEqual([s['title'] for s in data['items'][:4]],
+                             ['Love Options','All I Want for Christmas Is You','Love is Blind','Last Christmas'])
+            self.assertEqual(set(data['dates']), {'kr', 'billboard'})
+            fetch.assert_not_called()
+
+    def test_trending_refresh_daily_weekly_duplicates_retry_and_restart(self):
+        from pathlib import Path
+        from unittest.mock import Mock
+        import studio_diary_trending as charts
+        from studio_journal_music import _songs
+        cache = Path(self.temp.name) / 'journal-charts.json'
+        def refresh(day, hour=9):
+            charts.refresh(cache, datetime(2026, 12, day, hour, tzinfo=charts._KST), catalog, _songs)
+        kr = [dict(kind='songs', id=str(76000+i), name=f'Track {i}', artistName='Singer') for i in range(25)]
+        hot = [dict(song=f'Track {i}', artist='Singer', this_week=i+1) for i in range(10)]
+        source = {'date':'2026-12-19','data':hot}
+        def provider(url):
+            if url == charts._HOT_100:
+                return source
+            self.assertEqual(url, charts._KR)
+            return {'feed':{'results':kr}}
+        def resolve(url):
+            from urllib.parse import parse_qs, urlsplit
+            title = parse_qs(urlsplit(url).query)['term'][0].removesuffix(' Singer')
+            i = int(title.split()[-1])
+            return [dict(title=title, artist='Cover', track='apple:11111'),
+                    dict(title=title, artist='Singer', track='apple:'+str(76000+i))]
+        catalog = Mock(side_effect=resolve)
+        with patch.object(charts, 'fetch_json', side_effect=provider) as fetch:
+            refresh(22)
+            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(charts.snapshot(cache)['dates'], {'kr':'2026-12-22','billboard':'2026-12-19'})
+            refresh(22, 19)
+            refresh(23, 8)
+            self.assertEqual(fetch.call_count, 2)
+            catalog.assert_not_called()
+            source['date'] = '2026-12-26'
+            refresh(23)
+            data = charts.snapshot(cache)
+            self.assertEqual(data['dates'], {'kr':'2026-12-23','billboard':'2026-12-26'})
+            self.assertEqual([s['track'] for s in data['items'][:4]],
+                             ['apple:76010','apple:76000','apple:76011','apple:76001'])
+            self.assertEqual(len({s['track'] for s in data['items']}), 20)
+            self.assertEqual(catalog.call_count, 10)
+            # An empty response cannot erase yesterday's chart, even across reads.
+            saved = kr[:]
+            kr.clear()
+            refresh(24)
+            self.assertEqual(charts.snapshot(cache), data)
+            kr.extend(saved)
+            refresh(24, 10)
+            self.assertEqual(charts.snapshot(cache), data)
+            refresh(24, 12)
+            self.assertEqual(charts.snapshot(cache)['dates']['kr'], '2026-12-24')
+            self.assertEqual(catalog.call_count, 10)
+            # Stale or malformed data on one side must not freeze both sides.
+            source['date'] = '2026-12-05'
+            refresh(25)
+            self.assertEqual(charts.snapshot(cache)['dates'], {'kr':'2026-12-25','billboard':'2026-12-26'})
+            cache.write_text('{bad json')
+            self.assertEqual(charts.snapshot(cache), charts.snapshot())
 
     def test_retired_music_catalog_is_unavailable_and_cannot_be_attached(self):
         from studio_journal_tracks import music_clip, valid_music
@@ -445,7 +517,9 @@ class DiaryTests(unittest.TestCase):
                 shared = self.client.get('/api/diary/community').json['items'][0]
                 self.assertNotIn('original', shared)
             else:
-                shared = self.client.get('/api/admin/diary/shared', headers={'X-Test-Teacher':'1'}).json['items'][0]
+                self.assertEqual(self.client.get('/api/admin/diary/shared',headers={'X-Test-Teacher':'1'}).status_code,404)
+                self.assertEqual(before['visibility'], 'private')
+                continue
             self.assertNotIn('design', shared)
             self.assertNotIn('feedback', shared)
         self.post(action='delete',day=day)
@@ -501,6 +575,7 @@ class DiaryTests(unittest.TestCase):
         from datetime import timedelta
         self.get()
         with self.db() as c:
+            c.execute("CREATE TABLE IF NOT EXISTS diary_teacher_sharing(owner TEXT, day TEXT, shared_at TEXT)")
             for i in range(20):
                 day = (datetime(2026, 12, 15) - timedelta(days=i)).date().isoformat()
                 c.execute("INSERT INTO private_diary(owner,day,original,updated) VALUES('alice',?,'Public entry','')", (day,))
@@ -511,7 +586,7 @@ class DiaryTests(unittest.TestCase):
                 c.execute("INSERT INTO diary_images VALUES('student','bob',?,zeroblob(64),?)", (day,i))
         for path, headers, expected in [
             ('/api/diary/community', {}, 'Public entry'),
-            ('/api/admin/diary/shared', {'X-Test-Teacher':'1'}, 'Teacher-only entry'),
+            ('/api/diary/community', {'X-Test-Teacher':'1'}, 'Public entry'),
         ]:
             self.sql.clear()
             response = self.client.get(path, headers=headers)
@@ -1005,33 +1080,31 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.publish(visibility='teacher_only').status_code,400)
         self.assertEqual(self.get().json['items'][0]['visibility'],'private')
         self.legacy_teacher_share()
-        self.assertEqual(self.get().json['items'][0]['visibility'],'teacher_only')
+        self.assertEqual(self.get().json['items'][0]['visibility'],'private')
         feed='/api/diary/community'
         teacher='/api/admin/diary/shared'
         headers={'X-Test-Member':'bob'}
         teacher_headers={'X-Test-Teacher':'1'}
         self.assertEqual(self.client.get(feed,headers=headers).json['items'],[])
         self.assertEqual(self.client.get(feed).json['items'],[])
-        self.assertEqual(self.client.get(teacher,headers=headers).status_code,403)
-        self.assertEqual(self.client.get(teacher).status_code,403)
-        entries=self.client.get(teacher,headers=teacher_headers).json['items']
-        self.assertEqual(entries[0]['original'],'Private draft')
-        self.assertNotIn('feedback',entries[0])
+        for identity in (headers, {}, teacher_headers):
+            self.assertEqual(self.client.get(teacher,headers=identity).status_code,404)
+            self.assertEqual(self.client.get(teacher+'/image?post='+'a'*64,headers=identity).status_code,404)
         key=hashlib.sha256(b'diary-post:alice:2026-12-15').hexdigest()
         self.assertEqual(self.client.get('/api/diary/community/comments?post='+key,headers=headers).status_code,404)
         self.assertEqual(self.client.get('/api/diary/community/image?post='+key,headers=headers).status_code,404)
         self.assertEqual(self.publish(visibility='public').status_code,200)
         self.assertEqual(self.get().json['items'][0]['visibility'],'public')
         self.assertEqual(self.client.get(feed).json['items'][0]['corrected'],'Private draft')
-        self.assertEqual(self.client.get(teacher,headers=teacher_headers).json['items'],[])
+        self.assertEqual(self.client.get(teacher,headers=teacher_headers).status_code,404)
         self.assertEqual(self.publish(visibility='private').status_code,200)
-        self.assertEqual(self.client.get(teacher,headers=teacher_headers).json['items'],[])
+        self.assertEqual(self.client.get(teacher,headers=teacher_headers).status_code,404)
         with self.db() as c:
             c.execute("UPDATE private_diary SET corrected='Edited diary' WHERE owner='alice'")
             c.execute("INSERT INTO diary_sharing VALUES('alice','2026-12-15','member_only','2026-12-15T12:00:00')")
         self.assertEqual(self.get().json['items'][0]['visibility'],'private')
         self.assertEqual(self.client.get(feed,headers=headers).json['items'],[])
-        self.assertEqual(self.client.get(teacher,headers=teacher_headers).json['items'],[])
+        self.assertEqual(self.client.get(teacher,headers=teacher_headers).status_code,404)
 
     def test_community_date_search_preserves_order_and_visibility(self):
         self.post(action='save',day='2026-12-14',original='Earlier draft')
@@ -1111,15 +1184,15 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.get(comments+'?post='+evening['post_key']).json['comments'],[])
         self.legacy_teacher_share(day=second)
         self.assertEqual([x['corrected'] for x in self.client.get(feed).json['items']],['Morning entry'])
-        shared=self.client.get('/api/admin/diary/shared',headers={'X-Test-Teacher':'1'}).json['items']
-        self.assertEqual([(x['day'],x['original']) for x in shared],[(day,'Evening edited')])
+        self.assertEqual(self.client.get('/api/admin/diary/shared',headers={'X-Test-Teacher':'1'}).status_code,404)
+        self.assertEqual(entries()[second]['original'],'Evening edited')
         self.assertEqual(self.post('bob',action='delete',day=day,entry_id=first).status_code,200)
         self.assertIn(first,entries())
         self.assertEqual(self.post(action='delete',day=day,entry_id=first).status_code,200)
         self.assertEqual(set(entries()),{day,second})
         self.assertEqual(self.client.get('/api/student/diary/recordings/audio?id='+ident,headers=headers).status_code,404)
         self.assertEqual(self.client.get(comments+'?post='+morning['post_key']).status_code,404)
-        self.assertEqual(entries()[second]['visibility'],'teacher_only')
+        self.assertEqual(entries()[second]['visibility'],'private')
 
     def test_save_and_delete(self):
         self.post(action='save',original='Hello')

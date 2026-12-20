@@ -108,7 +108,10 @@ async function renderPdfStudy(r,parent,bytes){
  function collectSelection(){const sel=window.getSelection();if(!sel||sel.isCollapsed||!sel.rangeCount)return;const range=sel.getRangeAt(0);if(!sheet.contains(range.startContainer)||!sheet.contains(range.endContainer))return;selected=new Set(pageWords.flatMap((el,i)=>range.intersectsNode(el)?[i]:[]));showSelection()}
  sheet.addEventListener('pointerup',()=>setTimeout(()=>{if(valid()&&data)collectSelection()},0));
  for(const b of [highlight,erase,lookup,addVocab])b.addEventListener('pointerdown',e=>{collectSelection();if(e.pointerType==='mouse')e.preventDefault()});
- function paintHistory(){undoButton.disabled=busy||!data||!undo.length;redoButton.disabled=busy||!data||!redo.length}
+ function paintHistory(){
+  const locked=busy||!data||!!box.querySelector('.pdf-annotation-editor');
+  undoButton.disabled=locked||!undo.length;redoButton.disabled=locked||!redo.length;
+ }
  function clearMode(){noteMode=false;markMode=null;sheet.classList.remove('pdf-note-mode','pdf-mark-mode');for(const control of [note,typeText,highlight,erase])control.setAttribute('aria-pressed','false')}
  function choosePlacement(kind){
   if(!data||busy)return;const active=noteMode&&overlayKind===kind;clearMode();if(active)return;
@@ -141,8 +144,8 @@ async function renderPdfStudy(r,parent,bytes){
   if(await save(entry.marks,entry.notes,false)){from.pop();to.push(before);showSelection();drawNotes();paintHistory()}
  }
  async function mark(on){if(!data||busy)return;collectSelection();if(!selected.size)return;let marks=new Set(data.marks);for(const i of selected)on?marks.add(i):marks.delete(i);if(await save([...marks],data.notes)){selected.clear();window.getSelection()?.removeAllRanges();showSelection()}}
- function noteDialog(index,x,y){
-  if(!valid()||!data)return;
+ function editPageNote(index,x,y){
+  if(!valid()||!data||busy)return;
   const initial=data,note=index===null?{kind:overlayKind,x,y}:data.notes[index];
   if(!note)return;
   const current=()=>valid()&&data===initial;
@@ -150,15 +153,23 @@ async function renderPdfStudy(r,parent,bytes){
    if(!current()||!await save(data.marks,notes))return false;
    drawNotes();return true;
   }
-  openPdfAnnotationEditor({note,surface:sheet,words:()=>initial.words,
+  // Keep the page revision and note index stable while the draft is open.
+  const paused=[prev,next,continuousToggle,ocr,highlight,erase,exportPdf,...noteGroup.children].filter(b=>!b.disabled);
+  function lockPage(locked){
+   if(note.kind==='type'||!current())return;
+   for(const b of paused)b.disabled=locked;
+   paintHistory();
+  }
+  openPdfAnnotationEditor({note,pageNumber:initial.page,surface:sheet,words:()=>initial.words,
    otherNotes:()=>initial.notes.filter((_,i)=>i!==index),isCurrent:current,
-   onOpen:()=>{clearMode();suspendInlineStudy()},
+   onOpen:()=>{clearMode();suspendInlineStudy();status.textContent=''},
+   onReady:()=>lockPage(true),onClose:()=>lockPage(false),
    onSave:position=>saveNotes(index===null?[...initial.notes,position]:initial.notes.map((n,i)=>i===index?position:n)),
    onDelete:index===null?null:()=>saveNotes(initial.notes.filter((_,i)=>i!==index)),
    errorMessage:()=>status.textContent});
  }
- function drawNotes(){paintPdfPageNotes(sheet,data.notes,(n,i)=>noteDialog(i,n.x,n.y))}
- sheet.addEventListener('click',e=>{if(!noteMode||!data||e.target.closest('.pdf-annotation-marker,.pdf-typewriter-editor'))return;const {x,y}=pdfNormalizedPoint(sheet,e);noteDialog(null,x,y)});
+ function drawNotes(){paintPdfPageNotes(sheet,data.notes,(n,i)=>editPageNote(i,n.x,n.y))}
+ sheet.addEventListener('click',e=>{if(!noteMode||!data||e.target.closest('.pdf-annotation-marker,.pdf-typewriter-editor'))return;const {x,y}=pdfNormalizedPoint(sheet,e);editPageNote(null,x,y)});
  sheet.addEventListener('pointerdown',e=>{
   if(noteMode||busy||!e.isPrimary||e.button!==0||!e.target.closest('.pdf-word')||sheet.querySelector('.pdf-typewriter-editor'))return;
   if(markMode===null&&e.pointerType!=='mouse')return;

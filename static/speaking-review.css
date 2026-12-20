@@ -1,0 +1,22 @@
+.sr-compare,.sr-answers{min-width:0;max-width:100%;color:#253e37;line-height:1.6;overflow-wrap:anywhere;font-size:1rem}
+.sr-compare,.sr-answers .sr-item{box-sizing:border-box;background:#fff;border:1px solid #cedbd3;border-radius:16px;padding:clamp(10px,2vw,22px);margin:14px 0}
+.sr-compare h4,.sr-answers h5{font:400 1.24rem/1.4 Georgia,'Gowun Dodum',serif;color:#34594c;margin:0 0 10px}
+.sr-pickers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:10px}
+.sr-pickers label{display:block;margin:0;min-width:0;color:#486357;font-size:1rem}
+.sr-pickers select{width:100%;max-width:100%;min-width:0;display:block;padding:7px 4px;min-height:46px;border:1px solid #a9bdb2;border-radius:10px;background:#fbfbf7;color:#243d34;font:inherit;box-sizing:border-box}
+.sr-grid{margin:16px 0 10px}
+.sr-line{display:grid;grid-template-columns:1.5fr 1fr 1fr;align-items:center;gap:3px;border-bottom:1px solid #e5eae6}
+.sr-line span{padding:10px 3px;font-variant-numeric:tabular-nums;text-align:center;min-width:0}
+.sr-line span:first-child{text-align:left}
+.sr-line span:last-child{background:#edf5ef;color:#215240}
+.sr-line:first-child{background:#f1eef7;border-radius:10px 10px 0 0;overflow:hidden}
+.sr-line:first-child span{padding-block:14px}
+.sr-line:first-child span:last-child{background:#dcece1}
+.sr-compare details{margin:0;padding:0;border:0}
+.sr-compare summary,.sr-item summary{cursor:pointer;padding:8px 0;color:#34594c}
+.sr-answers p,.sr-compare p{margin:6px 0 13px;white-space:pre-wrap}
+.sr-answers h5{margin:18px 0 5px}
+.sr-note{font:400 .96rem/1.6 system-ui,sans-serif;color:#53645e}
+.sr-answers .sr-question{background:#f2eff8;border-radius:10px;color:#393551;padding:12px}
+.sr-answers audio,.sr-answers img{display:block;width:100%;max-width:100%;margin:12px 0}
+.sr-answers img{max-width:480px}

@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const file=new URL('../static/speaking-kit/insights.js',import.meta.url);
+const kit=await import('data:text/javascript;base64,'+readFileSync(file).toString('base64'));
+const q={id:'x',task:'Routine',accuracy:81,recorded:true,assessed:true,issues:['grammar'],grammar:['tense']};
+const first={attempt:'1',band:'IM2–IM3',tasks:[q,q]};
+const next={attempt:'2',band:'IM3–IH',tasks:[{...q,accuracy:null}]};
+assert.equal(kit.patterns([first]).repeated.length,0);
+assert.equal(kit.patterns([next,first]).repeated[0].code,'tense');
+assert.equal(kit.studyPlan('opic',[next,first],'2026-12-31','2027-01-01').minutes,5);
+assert.deepEqual(kit.series('opic',[next,first],'pronunciation').map(p=>p.value),[81]);
+assert.equal(kit.matching(first,{tasks:[{...q,id:'y'}]}).length,0);
+assert.deepEqual(kit.series('opic',[next,first],'band').map(p=>p.label),['IM2–IM3','IM3–IH']);
