@@ -2796,6 +2796,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(row).to_have_text('Misty')
                     expect(row).to_have_accessible_name('Misty · Ella Fitzgerald · Apple Music 플레이어 접기')
                     expect(row).to_have_attribute('aria-expanded','true')
+                    actions=cards.locator('.diary-feed-actions')
+                    self.assertTrue(actions.evaluate("""el=>Math.abs(el.getBoundingClientRect().right-
+                        el.closest('.diary-feed-heading').getBoundingClientRect().right)<1"""),width)
                     frame=cards.locator('iframe')
                     expect(frame).to_be_visible()
                     expect(cards.frame_locator('iframe').get_by_role('button',name='Play')).to_be_visible()

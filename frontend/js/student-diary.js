@@ -1244,13 +1244,12 @@
    #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-heading{margin-bottom:5px}
    #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-body{margin-top:6px}
    #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-heading h3{margin:2px 0}
-   #sevenBeatitudesFeed .diary-feed-post .diary-feed-heading:has(>.feed-apple){
-    display:grid;grid-template-columns:minmax(0,max-content) 44px;align-items:center;column-gap:4px;row-gap:0;margin-bottom:0
-   }
-   #sevenBeatitudesFeed .diary-feed-heading:has(>.feed-music[aria-pressed]){
+   #sevenBeatitudesFeed .diary-feed-heading:has(>.feed-music){
     flex-flow:row wrap;align-items:center;gap:0 10px
    }
-   #sevenBeatitudesFeed .diary-feed-heading>:is(.diary-feed-author,.diary-feed-top){grid-column:1/-1;flex-basis:100%}
+   #sevenBeatitudesFeed .diary-feed-heading:has(>.feed-music)>:is(.diary-feed-author,.diary-feed-top){flex-basis:100%}
+   #sevenBeatitudesFeed .diary-feed-post .diary-feed-heading:has(>.feed-apple){column-gap:4px;margin-bottom:0}
+   #sevenBeatitudesFeed .diary-feed-heading:has(>.feed-apple) h3{max-width:calc(100% - 48px)}
    #sevenBeatitudesFeed .diary-feed-heading h3,#sevenBeatitudesFeed .diary-feed-heading p {margin:0}
    #sevenBeatitudesFeed .diary-feed-body {line-height:1.75;margin:8px 0;max-inline-size:100%}
    #sevenBeatitudesFeed .journal-shared-text{max-width:68ch;font-family:Georgia,'Noto Sans KR',serif;font-size:clamp(17px,2vw,19px);line-height:1.8;color:#24262f}
