@@ -597,6 +597,16 @@
   const corrected=node('div','','learning-passage diary-corrected-card');corrected.append(node('h3','After Edit'));const correctedText=node('div');corrected.append(correctedText);
   const feedback=node('section','','learning-feedback journal-learning-points');feedback.append(node('h3','Learning Points'));feedback.hidden=true;
   const versions=node('div','','journal-switch'),comparison=node('div','','journal-comparison');
+  function markedText(text,ranges,tag,cls=''){
+   const line=node('span','',cls);
+   let pos=0;
+   for(const {start,end} of ranges){
+    line.append(text.slice(pos,start),node(tag,text.slice(start,end)));
+    pos=end;
+   }
+   line.append(text.slice(pos));
+   return line;
+  }
   let version='original';
   function switchVersion(id){
    version=id;
@@ -604,8 +614,9 @@
    corrected.hidden=id!=='corrected';comparison.hidden=id!=='compare';
    if(id==='compare'&&!comparison.childElementCount){
     const originalPane=node('section','','journal-compare-original'),changedPane=node('section','','journal-compare-changes');
-    originalPane.append(node('h3','Before Edit'),node('p',row.original,'journal-compare-text'));
-    changedPane.append(journalCaptionedHeading('After Edit · 변경 사항','빨강은 삭제, 초록은 추가를 뜻해요.'),journalDiff(node,row.original,row.corrected));
+    const {removed,added}=review.diff??=journalDiff(row.original,row.corrected);
+    originalPane.append(node('h3','Before Edit'),markedText(row.original,removed,'del','journal-diff'));
+    changedPane.append(node('h3','After Edit'),markedText(row.corrected,added,'ins','journal-diff'));
     comparison.replaceChildren(originalPane,changedPane);
    }
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===id));
@@ -631,18 +642,25 @@
    }
    return offsets;
   }
-  function rangesFor(phrase){
+  function rangesFor({before:phrase,changes,occurrences}){
    const ranges=[];
    if(!phrase)return ranges;
    if(version!=='original')return ranges;
+   let occurrence=0;
    for(const root of picture.readingRoots){
     if(root.hidden)continue;
     const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),parts=[];let text='',piece;
     while((piece=walker.nextNode())){parts.push({piece,start:text.length});text+=piece.data}
     if(!phraseOffsets(root.innerText,phrase).length)continue;
     for(const offset of phraseOffsets(text,phrase)){
-     const end=offset+phrase.length,a=parts.findLast(p=>p.start<=offset),z=parts.findLast(p=>p.start<end);
-     if(a&&z){const range=document.createRange();range.setStart(a.piece,offset-a.start);range.setEnd(z.piece,end-z.start);ranges.push(range)}
+     if(occurrences&&!occurrences.has(occurrence++))continue;
+     // Insertions have no incorrect source text. Locate the caret without painting a word.
+     const caret=Math.min(phrase.length,changes.added[0]?.start??0);
+     for(const part of changes.removed.length?changes.removed:[{start:caret,end:caret}]){
+      const start=offset+part.start,end=offset+part.end;
+      const a=parts.findLast(p=>p.start<=start),z=start===end?a:parts.findLast(p=>p.start<end);
+      if(a&&z){const range=document.createRange();range.setStart(a.piece,start-a.start);range.setEnd(z.piece,end-z.start);ranges.push(range)}
+     }
     }
    }
    return ranges;
@@ -651,12 +669,12 @@
    issueRanges.clear();
    const highlights=[];
    for(const item of review?.issues||[]){
-    const ranges=rangesFor(item.before);issueRanges.set(item,ranges);
+    const ranges=rangesFor(item);issueRanges.set(item,ranges);
     const resolved=!phraseOffsets(picture.text,item.before).length;
     item.card.classList.toggle('journal-issue-resolved',resolved);
     item.state.textContent=resolved?(phraseOffsets(picture.text,item.after).length?'직접 수정함':'원문 변경됨'):item.priority?'중요 교정':'표현 제안';
     item.locate.disabled=resolved||!ranges.length;
-    if(item.priority&&!resolved)highlights.push(...ranges);
+    if(item.priority&&!resolved)highlights.push(...ranges.filter(r=>!r.collapsed));
     if(item.save)item.save.disabled=!!item.saved||row?.original!==review.original||!row?.corrected;
    }
    if(cssHighlights){if(highlights.length)cssHighlights.set('journal-correction',new Highlight(...highlights));else cssHighlights.delete('journal-correction')}
@@ -697,7 +715,19 @@
    for(const item of [...required,...optional]){
     item.card=node('article','','journal-issue');
     item.state=node('span','','journal-issue-label');
-    const change=node('div','','journal-issue-change');change.append(node('del',item.before),node('span','→'),node('ins',item.after));
+    item.changes=item.before===data.original&&item.after===data.corrected
+     ?(data.diff??=journalDiff(data.original,data.corrected)):journalDiff(item.before,item.after);
+    // A short quoted phrase can also occur unchanged elsewhere in the entry.
+    const matches=phraseOffsets(data.original,item.before);
+    if(matches.length>1&&item.changes.removed.length){
+     const {removed}=data.diff??=journalDiff(data.original,data.corrected);
+     item.occurrences=new Set();
+     matches.forEach((offset,i)=>{
+      if(removed.some(r=>r.start<offset+item.before.length&&r.end>offset))item.occurrences.add(i);
+     });
+    }
+    const change=node('div','','journal-issue-change');
+    change.append(markedText(item.before,item.changes.removed,'del'),node('span','→'),markedText(item.after,item.changes.added,'ins'));
     const reason=node('p',item.notes,'journal-issue-explanation');item.locate=b('원문에서 확인',()=>focusIssue(item,true),'secondary journal-issue-locate');
     item.card.append(item.state,change,reason,item.locate);data.issues.push(item);
     (item.priority?feedback:extra).append(item.card);
@@ -723,7 +753,7 @@
   const actions=node('div','','board-actions diary-study-actions'),studyActions=node('div','','diary-study-flow');
   const lesson=node('section','','journal-lesson'),playerModes=node('div','','journal-switch');
   const workspace=node('div','','journal-practice-workspace'),practiceSource=node('div','','journal-practice-source');
-  const readingSize=studyReadingSizeControl(()=>[...picture.readingRoots,correctedText,...comparison.querySelectorAll('.journal-compare-text,.journal-diff')],{label:'읽기 글자 크기'});
+  const readingSize=studyReadingSizeControl(()=>[...picture.readingRoots,correctedText,...comparison.querySelectorAll('.journal-diff')],{label:'읽기 글자 크기'});
   lesson.id='journalPractice';lesson.hidden=!resumeReading;
   workspace.append(lesson,practiceSource);
   const pageHeader=document.querySelector('body > header');
@@ -782,8 +812,9 @@
    if(selected!==mountedSelection)mountStudy(version!=='original',selected);
    showPractice('Shadowing');
   },'secondary study-shadow-toggle');
-  const selectedPassage=bindStudySelection(shadowToggle,()=>version==='original'?picture.readingRoots:
-   version==='compare'?[...comparison.querySelectorAll('.journal-diff > :not(del)')]:[correctedText]);
+  const readingSource=()=>version==='original'?picture.readingRoots:
+   version==='compare'?[comparison.querySelector('.journal-compare-changes .journal-diff')]:[correctedText];
+  const selectedPassage=bindStudySelection(shadowToggle,readingSource);
   shadowToggle.dataset.practice='Shadowing';shadowToggle.dataset.actionIcon='practice';
   shadowToggle.setAttribute('aria-pressed','false');shadowToggle.title='Shadowing';
   function showPractice(name){
@@ -968,8 +999,7 @@
     const feedback=node('div','','learning-feedback');feedback.append(journalCaptionedHeading('Feedback','일기를 작성하면 듣기와 녹음 연습을 할 수 있어요.'));shadow.firstChild.append(feedback);attachRecordings(shadow);finishMount();
     return;
    }
-   const liveSource=version==='compare'?[...comparison.querySelectorAll('.journal-diff > :not(del)')]:
-    useCorrected?[correctedText]:picture.readingRoots;
+   const liveSource=readingSource();
    openReadAloud(journalTitles.diary+' · Reader · '+day,text,reading,useCorrected?correctedText:null,{liveSource,diaryReader:true,externalReadingSize:true,resumeSource:{kind:'journal',id:entryId,part:useCorrected?'corrected':'original'}});
    openPractice(journalTitles.diary+' · Shadowing · '+day,text,[],false,true,shadow,null,true,day,{liveSource,selectedText:mountedSelection,diaryEntryId:entryId,externalReadingSize:true});attachRecordings(shadow);finishMount();
   }

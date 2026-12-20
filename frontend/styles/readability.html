@@ -131,9 +131,6 @@
  #studentJournalPage .journal-original-part :is(p,div){margin:0}
  #studentJournalPage .journal-original img{display:block;width:auto;max-width:100%;height:auto;max-height:20rem;object-fit:contain;margin:6px auto;border-radius:6px}
  #studentJournalPage .journal-gallery .journal-row:is(:hover,:focus-visible){border-color:#8269a1}
- .journal-diff{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;padding:10px 0}
- .journal-diff del+ins{margin-inline-start:.25em}
- .journal-diff ins{background:#d7efe1;color:#154f28}
  .journal-format summary,.journal-more summary,.journal-lesson summary,#studentJournalPage summary{padding:8px 0;cursor:pointer;font-size:14px;font-weight:600}
  .journal-lesson{margin-top:14px}
  .diary-save-status{margin-right:auto}
@@ -2645,9 +2642,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .journal-preview{margin-top:3px;color:#46514f}
  #studentJournalPage .journal-comparison:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
  #studentJournalPage .journal-comparison>section{min-width:0;padding:12px;border:1px solid var(--studio-surface-border,#d5d5d5);border-radius:8px;background:#fff;overflow-wrap:anywhere}
- #studentJournalPage .journal-comparison>section>h3{margin:0 0 8px;font-weight:700}
- #studentJournalPage .journal-compare-text{white-space:pre-wrap;line-height:1.65;overflow-wrap:anywhere}
- #studentJournalPage .journal-compare-changes .journal-diff{margin:8px 0 0}
+ #studentJournalPage .journal-comparison>section>h3{margin:0 0 8px;font:400 20px/1.4 Georgia,serif}
+ #studentJournalPage .journal-diff{display:block;white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage)>[data-learning-list-toggle]{display:inline-flex;align-items:center;margin:0 0 6px}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-list-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:start;white-space:normal;overflow-wrap:anywhere;min-width:0}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-list-row>span{font-weight:650}
@@ -2671,7 +2667,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 }
 @media screen and (max-width:760px){
  #studentJournalPage .journal-comparison:not([hidden]){grid-template-columns:minmax(0,1fr)}
- #studentJournalPage .journal-compare-original{display:none}
  #studentJournalPage .journal-topic{flex-wrap:wrap;gap:2px 6px}
  #studentMaterialsPage:not(.learning-list-collapsed) .student-material-list,
  #adminMaterialsPage:not(.learning-list-collapsed) .teacher-list-pane,
@@ -3570,8 +3565,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .journal-issue-resolved .journal-issue-label{color:#3f624a}
  #studentJournalPage .journal-issue-change{flex-basis:100%;display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;overflow-wrap:anywhere;font:400 22px/1.5 Georgia,serif}
  #studentJournalPage :is(.journal-issue-change,.journal-diff) del{background:#ffe5e5;color:#893638;text-decoration:none}
- #studentJournalPage .journal-issue-change :is(del,ins){padding-inline:3px;border-radius:3px}
- #studentJournalPage .journal-issue-change ins{color:#3d6047;text-decoration:none;background:#e9f1e6}
+ #studentJournalPage :is(.journal-issue-change,.journal-diff) ins{background:#d7efe1;color:#154f28;text-decoration:none}
  #studentJournalPage .journal-issue-explanation{flex-basis:100%;font-family:"Gowun Dodum",system-ui,sans-serif;font-size:16px;line-height:1.6;white-space:pre-wrap;margin:0!important}
  #studentJournalPage .journal-issue :is(.journal-issue-locate,.journal-issue-save){font-size:15px;min-height:44px;width:auto!important;margin:0!important}
  #studentJournalPage .journal-optional-corrections>summary{font-size:16px;color:#555d56;min-height:44px}
@@ -3595,7 +3589,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #studentJournalPage.writing-focus:not(.practice-focus)>.journal-editor-meta{display:flex!important}
  main.wrap #studentJournalPage.writing-focus:not(.practice-focus)>.journal-learning-points:not([hidden]){display:grid!important}
  #studentJournalPage.practice-focus .diary-writing-heading{min-width:0}
- ::highlight(journal-correction){background-color:#f9dfd3;color:#63362f;text-decoration:underline wavy #ab5541}
+ ::highlight(journal-correction){background-color:#ffe5e5;color:#893638}
 }
  .lesson-practice-heading,#studentJournalPage .journal-practice-heading{display:flex;align-items:center;gap:6px;min-width:0}
  .lesson-practice-heading>:first-child:not(button),#studentJournalPage .journal-practice-heading>.diary-title-field{flex:1 1 0;min-width:0;overflow-wrap:anywhere;margin:0!important}

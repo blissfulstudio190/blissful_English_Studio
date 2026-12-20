@@ -4368,6 +4368,38 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_text('I has another book. ')
                 page.get_by_role('button',name='집중 모드 끝내기',exact=True).click()
                 self.assertEqual(page.evaluate("items.find(i=>i.custom_title==='A happy moment').feedback"),'Use have.')
+                # A provider may quote a full sentence for just a few changed letters.
+                before='hello i am fine thank you'
+                after='Hello, I am fine, thank you.'
+                page.evaluate("""([original,corrected])=>{
+                    items=[{day:'2026-12-15',original,corrected,visibility:'private',
+                        feedback:'[필수 교정] '+original+' → '+corrected}];
+                    studentJournal.close();view('studentJournalPage')
+                }""",[before,after])
+                issue=page.locator('.journal-issue-change')
+                expect(issue).to_have_text(before+'→'+after)
+                expect(issue.locator('del')).to_have_text(['h','i'])
+                expect(issue.locator('ins')).to_have_text(['H',',','I',',','.'])
+                self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('journal-correction'),r=>r.toString())"),['h','i'])
+                page.get_by_role('button',name='원문에서 확인',exact=True).click()
+                self.assertEqual(page.evaluate('getSelection().toString()'),'h')
+                expect(editor).to_have_text(before)
+                expect(editor.locator('del,ins')).to_have_count(0)
+                page.get_by_role('button',name='Practice',exact=True).click()
+                page.get_by_role('button',name='달라진 부분',exact=True).click()
+                expect(page.locator('.journal-compare-original .journal-diff')).to_have_text(before)
+                expect(page.locator('.journal-compare-changes .journal-diff')).to_have_text(after)
+                expect(page.locator('.journal-diff del')).to_have_text(['h','i'])
+                expect(page.locator('.journal-diff ins')).to_have_text(['H',',','I',',','.'])
+                self.assertEqual(page.evaluate('practiceCalls.at(-1).at(-1).liveSource.map(el=>el.textContent)'),[after])
+                # Only the second occurrence is wrong, even if feedback quotes one word.
+                page.evaluate("""()=>{
+                    items=[{day:'2026-12-15',original:'She has a book. I has a pen.',
+                        corrected:'She has a book. I have a pen.',feedback:'[필수 교정] has → have',visibility:'private'}];
+                    studentJournal.close();view('studentJournalPage')
+                }""")
+                expect(issue).to_have_text('has→have')
+                self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('journal-correction'),r=>r.startOffset)"),[18])
                 # A disabled backend must never trigger a provider call or consent prompt.
                 page.evaluate("aiAvailable=false;studentJournal.close();view('studentJournalPage')")
                 expect(editor).to_be_visible()
