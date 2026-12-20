@@ -28,10 +28,11 @@ window.studioFriends=(()=>{
   try{const result=await rpc(action,args);if(valid(id)){setStudioNotice(status);render(result)}}
   catch(e){if(valid(id))setStudioNotice(status,e.message,'error')}
  }
+ const myGardenTitle='My garden';
  const open=()=>load('친구','list',{},directory);
  const visit=(key,back=open)=>load('정원','visit',{code:key},d=>garden(d,key,back),back);
  function garden(d,key,back){
-  header.querySelector('strong').textContent=d.mine?'내 정원':d.name+'의 정원';
+  header.querySelector('strong').textContent=d.mine?myGardenTitle:d.name+'의 정원';
   const box=make('div','garden-visit');
   const g=StudioGardenArt.growth('',d.phase,d.variety_offset||(d.new_seed?30:0),null,d.seed);
   box.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,d.seed,'visit',d.wilt);
@@ -43,7 +44,7 @@ window.studioFriends=(()=>{
     if(valid(id)){garden(r,key,back);if(r.mine)refreshGarden()}
    },'primary');water.disabled=d.watered;box.append(water)
   }else box.append(make('small','','로그인한 회원만 물을 줄 수 있어요.'));
-  if(d.mine)body.append(make('small','','3일 쉬면 조금 시들고 7일째 더 시들어요. 물을 주면 오늘 한 단계, 공부하면 바로 회복돼요.'))
+  if(d.mine)body.append(make('small','garden-care-note','3일 쉬면 조금 시들고 7일째 더 시들어요. 물을 주면 오늘 한 단계, 공부하면 바로 회복돼요.'))
  }
  function person(p){
   const row=line(make('strong','',p.name));row.classList.add('person');
@@ -82,9 +83,9 @@ window.studioFriends=(()=>{
    try{const changed=await rpc('scope',{audience:select.value});if(valid(id)){directory(changed);setStudioNotice(status,'공개 범위를 저장했어요.','success')}}
    catch(e){if(valid(id)){select.value=d.audience;select.disabled=false;setStudioNotice(status,e.message,'error')}}
   };
-  const settings=line(make('strong','','내 정원'),select);
+  const settings=line(make('strong','',myGardenTitle),select);
   body.replaceChildren(settings);
-  const sharing=line(asyncButton('내 정원 보기',()=>visit(code)),copy('내 코드 복사',code));
+  const sharing=line(asyncButton('View my garden',()=>visit(code)),copy('내 코드 복사',code));
   if(d.audience!=='private')sharing.append(copy('정원 링크 복사',location.origin+'/?page=home#garden='+code));
   body.append(sharing);
   const input=make('input');input.placeholder='친구 코드';input.setAttribute('aria-label',input.placeholder);input.maxLength=32;
