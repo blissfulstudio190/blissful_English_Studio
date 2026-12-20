@@ -856,9 +856,9 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 <style id="student-purchase-history">
 /* Measure the history card, which can be narrower than the viewport in both profile and guest views. */
 #passHistoryCard{container:purchase-history / inline-size;--purchase-action-width:7.25rem}
-#passHistoryCard .history-heading{margin-bottom:8px;align-items:center}
-#passHistoryCard .history-heading label{width:auto;margin:0 0 0 auto}
-#passHistoryCard .history-heading select{min-width:6rem;min-height:44px}
+#passHistoryCard .history-heading{margin-bottom:8px;align-items:center;gap:8px}
+#passHistoryCard .purchase-filters{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-left:auto;max-width:100%}
+#passHistoryCard .history-heading select{width:auto;max-width:100%;min-width:0;min-height:44px;margin:0;padding-inline:8px}
 #passHistoryCard .topup-history-row{
  display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px 16px;
  min-width:0;padding:10px 12px;margin:0;border:1px solid var(--studio-surface-border,#e6dfeb);border-radius:10px;background:#fff
@@ -894,8 +894,8 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 }
 @container purchase-history (min-width:32rem){
  /* Keep the amount and status on the same right edge regardless of action count. */
- #passHistoryCard .topup-history-row{grid-template-columns:minmax(0,1fr) auto 7rem;column-gap:12px}
- #passHistoryCard .purchase-summary{grid-area:1/1/2/-1;grid-template-columns:subgrid;column-gap:12px}
+ #passHistoryCard .topup-history-row{grid-template-columns:minmax(0,1fr) auto 6.5rem;column-gap:8px}
+ #passHistoryCard .purchase-summary{grid-area:1/1/2/-1;grid-template-columns:subgrid;column-gap:8px}
  #passHistoryCard .purchase-summary>:is(.topup-history-title,.history-date){grid-column:1}
  #passHistoryCard .purchase-summary>:is(.topup-history-price,.pill){grid-column:3}
  #passHistoryCard .topup-history-row>.history-actions{
