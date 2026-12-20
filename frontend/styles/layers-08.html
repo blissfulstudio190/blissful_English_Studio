@@ -681,7 +681,14 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #passHistoryCard .topup-history-price{font-size:21px;color:#503c69;font-weight:600;margin:1px 0 3px}
 #passHistoryCard .topup-history-info .tiny,#passHistoryCard .topup-history-info .history-date{font-size:12px;line-height:1.5;margin:0;overflow-wrap:anywhere}
 #passHistoryCard .history-actions{display:flex;gap:5px;align-items:center;justify-content:flex-end;flex-wrap:wrap;max-width:100%}
-#passHistoryCard .history-actions button,#passHistoryCard .history-actions a{height:auto;min-height:34px;padding:5px 9px;font-size:12px;line-height:1.3}
+#passHistoryCard .history-actions button,#passHistoryCard .history-actions a{height:auto;min-height:44px;padding:7px 11px;font-size:max(15px,.9375rem);line-height:1.4;white-space:normal}
+#passHistoryCard .topup-history-row:is([data-order-status=card_pending],[data-order-status=paid]) .history-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));grid-auto-rows:1fr;gap:8px;max-width:34rem;margin-inline-start:auto}
+#passHistoryCard .topup-history-row:is([data-order-status=card_pending],[data-order-status=paid]) .history-actions button,
+#extras .student-compact-order-detail .history-actions button{min-width:0;width:100%;height:100%;min-height:44px;padding:8px 10px;margin:0;line-height:1.4;font-size:max(15px,.9375rem);font-family:var(--studio-display-font,"Gowun Dodum",sans-serif)!important;font-weight:400!important;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+#extras .student-compact-order-detail .history-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));grid-auto-rows:1fr;align-items:stretch;gap:8px}
+#passHistoryCard .order-request-note{font-size:max(15px,.9375rem);line-height:1.45;color:#564468;margin:2px 0}
+#passHistoryCard .topup-history-row .purchase-payment .pill{font-size:max(14px,.875rem);line-height:1.4;white-space:normal;word-break:keep-all}
+@media(max-width:440px){#passHistoryCard .purchase-summary{flex-wrap:wrap}#passHistoryCard .purchase-summary .purchase-payment{margin-inline-start:auto}}
 #passHistoryCard .history-actions .pill{font-size:11px}
 .cash-receipt-help{margin:0;max-width:440px;position:relative}
 .cash-receipt-help .cash-receipt-info{display:inline-flex;justify-content:center;align-items:center;cursor:pointer;color:#796393;min-width:26px;min-height:26px;list-style:none;font-size:17px}
@@ -712,7 +719,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #orderReceived .bank-received-card{box-sizing:border-box;width:100%;max-width:560px;margin:0 auto;padding:clamp(15px,3vw,25px);text-align:center;overflow-wrap:anywhere}
 #orderReceived .bank-received-check{display:grid;place-items:center;width:38px;height:38px;margin:0 auto 8px;border-radius:50%;background:#e9efe5;color:#71876a;font-size:23px}
 #orderReceived .bank-received-card h1{font-size:clamp(22px,4.3vw,30px);line-height:1.25;margin:6px 0 9px;letter-spacing:-.4px}
-#orderReceived .bank-received-card>.sub{font-size:13px;line-height:1.65;margin:0 0 9px;text-align:left}
+#orderReceived .bank-received-card>.sub{font-size:max(16px,1rem);line-height:1.45;margin:0 0 9px;text-align:left}
 #orderReceived .bank-received-details,#orderReceived .bank-received-summary{box-sizing:border-box;text-align:left;margin:10px 0;padding:7px 12px;border:1px solid #e5ddeb;border-radius:10px;background:#faf8fc;min-width:0}
 #orderReceived .bank-received-row{display:grid;grid-template-columns:minmax(64px,.65fr) minmax(0,1.35fr);align-items:baseline;gap:5px 12px;padding:7px 0;margin:0;border-bottom:1px solid #e8e1ed;font-size:14px;line-height:1.4}
 #orderReceived .bank-received-row>span,#orderReceived .bank-depositor-edit>span{font-size:12px;color:#746b80}
@@ -736,7 +743,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #orderReceived .order-navigation{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;gap:10px;margin-top:12px}
 #orderReceived .order-navigation>button:is(.primary,.secondary){
  display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:0;min-height:46px;
- padding:10px 14px;margin:0;border-radius:10px;font-size:1rem;font-weight:600;line-height:1.4;white-space:normal;word-break:keep-all
+ padding:10px 14px;margin:0;border-radius:10px;font-family:var(--studio-display-font,"Gowun Dodum",sans-serif)!important;font-size:max(17px,1rem);font-weight:400!important;line-height:1.4;white-space:normal;word-break:keep-all
 }
 #orderReceived .order-navigation>button.primary{border:1px solid transparent}
 
@@ -833,7 +840,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #checkout .checkout-submit{display:grid;gap:6px;margin:4px 0 0;padding:8px 0 0;border-top:1px solid var(--studio-ui-line,#dedbe3);min-width:0}
 #checkout .checkout-submit .summary{padding:0;margin:0;align-items:center;flex-wrap:wrap;gap:4px 12px}
 #checkout .checkout-submit .total{font-size:22px;white-space:nowrap}
-#checkout .checkout-submit #checkoutPay{box-sizing:border-box;width:100%;max-width:none;min-height:44px;margin:0;padding:10px 14px;white-space:normal}
+#checkout .checkout-submit #checkoutPay{font-family:var(--studio-display-font,"Gowun Dodum",sans-serif)!important;font-weight:400!important;font-size:max(18px,1.125rem)!important;box-sizing:border-box;width:100%;max-width:none;min-height:44px;margin:0;padding:10px 14px;white-space:normal}
 #checkout #checkoutError{margin:0;overflow-wrap:anywhere;text-align:left}
 #checkout #checkoutError:empty{display:none}
 #passes .pass-purchase-layout{gap:0}

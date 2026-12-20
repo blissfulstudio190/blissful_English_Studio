@@ -387,7 +387,10 @@ async function openSiteNotice(row) {
    return;
   }
   if (identity === 'teacher' && ['teacher_calendar', 'teacher_students'].includes(target)) {
-   view(target === 'teacher_calendar' ? 'teacher' : 'extras');
+   if(target==='teacher_students'&&row.order_owner){
+    view('extras',false,{studentOwner:row.order_owner});
+    selectStudentManagementTab('payments');
+   }else view(target === 'teacher_calendar' ? 'teacher' : 'extras');
    return;
   }
   if (row.post_id && ['board', 'daily'].includes(target)) {

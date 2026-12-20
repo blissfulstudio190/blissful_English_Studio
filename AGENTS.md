@@ -5,6 +5,11 @@ Blissful English Studio is an existing tutoring service. Preserve booking, passe
 ## Maintenance objective
 Blissful's refactoring goal is reliable, low-cost ongoing website maintenance, not preparing the tutoring service to become another product. Keep independently licensed or independently configured products in separate repositories. Prioritize stability, clear domain ownership, regression coverage, operational observability, safe backups and recovery, dependency/cascade consolidation, and simple deploy/rollback procedures. Avoid speculative extraction or new frameworks solely for mobile reuse.
 
+## UX review before and after changes
+
+- At the start, check the owner's existing decisions, applicable preferences and intentional exceptions against every affected step and role. Use the latest explicit instruction if decisions conflict. Never ask the owner to repeat choices already available.
+- Before reporting completion, compare the implemented flow with that checklist, including pending, failure, success and follow-up actions. Fix omissions within the approved scope, then repeat the relevant checks. Cover recurring issues with tests. Report unverified cases and distinguish proposed changes from implemented behavior.
+
 ## Defaults for every request
 - Match student and teacher page widths to 수강권 충전 (the centered `--studio-page-standard` in frontend/DESIGN-SYSTEM.md). Preserve the existing widths of 스튜디오 소개, 수업예약, 예약가능시간, teacher Studio Workspace, 수강생, Reader and Accounting.
 - Apply the owner's established decisions and the relevant design system without asking them to restate routine details. Inspect the whole reported flow, including the rest of a screenshot and other consumers of the same component. Resolve related defects within scope. Keep unrelated changes separate.

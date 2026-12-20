@@ -79,10 +79,10 @@ def register_routes(app):
             c.execute('BEGIN IMMEDIATE')
             account=context.student(c)
             if not account: return error('로그인해 주세요.',401)
-            row=c.execute("SELECT status FROM pass_orders WHERE id=? AND student_id=? AND payment_method='card'",(ident,account['id'])).fetchone()
+            row=c.execute("SELECT status,paymentKey,bank_reference FROM pass_orders WHERE id=? AND student_id=? AND payment_method='card'",(ident,account['id'])).fetchone()
             if not row: return error('주문을 찾을 수 없습니다.',404)
             if row['status']=='card_cancelled': return jsonify(ok=True,status='card_cancelled')
-            if row['status']!='card_pending' or c.execute("SELECT 1 FROM accounting_payments WHERE order_id=?",(ident,)).fetchone():
+            if row['status']!='card_pending' or row['paymentKey'] or row['bank_reference'] or c.execute("SELECT 1 FROM accounting_payments WHERE order_id=?",(ident,)).fetchone():
                 return error('이미 결제되었거나 처리된 주문입니다.',409)
             # This transaction and the device's one-shot send grant serialize on SQLite.
             job=c.execute("SELECT state FROM card_invoice_jobs WHERE order_id=?",(ident,)).fetchone()

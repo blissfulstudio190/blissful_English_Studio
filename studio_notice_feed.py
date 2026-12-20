@@ -2,6 +2,7 @@ import hashlib
 import time
 from datetime import datetime
 
+import studio_order_requests as order_requests
 import studio_garden_routes as garden_routes
 import studio_lesson_reviews as lesson_reviews
 import studio_notice_visibility as notice_visibility
@@ -107,6 +108,7 @@ def append_direct_messages(c, rows, teacher, owner, names, reads):
 
 
 def append_teacher_events(c, rows, names, reads):
+    order_requests.append_open_notices(c, rows, names, reads)
     for event in c.execute("SELECT * FROM teacher_notice_events WHERE kind IN ('signup','booking','purchase','refund','cancellation','system_error') ORDER BY created DESC LIMIT 300"):
         if event['kind'] not in ('cancellation','system_error') and event['owner'] not in names: continue
         key='teacher:'+event['id']; detail=' · '.join(v for v in (('시스템' if event['kind']=='system_error' else names.get(event['owner'],'이전 수강생')),event['detail']) if v)

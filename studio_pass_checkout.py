@@ -81,7 +81,9 @@ def place_order(c, current, x, method, n, q, test_pass, depositor):
         if existing_card:
             job = c.execute('SELECT state FROM card_invoice_jobs WHERE order_id=?', (existing_card['id'],)).fetchone()
             return jsonify(id=existing_card['id'], amount=amount, status='card_pending', payment_method='card',
-                           created=existing_card['created'], **invoice_queue.student_checkout_fields(job['state'] if job else None))
+                           created=existing_card['created'], request_state='pending' if c.execute(
+                               "SELECT 1 FROM pass_order_requests WHERE order_id=? AND kind='cancel' AND state='pending'",
+                               (existing_card['id'],)).fetchone() else None, **invoice_queue.student_checkout_fields(job['state'] if job else None))
         if card_invoices.automatic():
             try:
                 member_phone.trial_phone(current['phone'])

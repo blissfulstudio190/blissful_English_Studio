@@ -1177,7 +1177,11 @@ class BrowserSignup(unittest.TestCase):
         component=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
         component+=js[js.index('function invoiceLabel('):js.index('function bankIssueDialog(')]
         component+=js[js.index('function canCancelCardOrder('):js.index('async function deleteCardOrder(')]
-        helpers="""const student={},local=false,admin=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
+        helpers="""let student={id:'s'},admin=false,receivedBankOrder=null;
+        const local=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
+        function receiptDisplayNumber(r){return r.id}
+        function expiryMillis(){return Date.now()+10000}
+        function expiryLabel(){return '2027-01-31'}
         function orderDate(){return '2026년 12월 20일'}
         function appendCashReceipt(){}
         function make(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e}
@@ -1187,7 +1191,7 @@ class BrowserSignup(unittest.TestCase):
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
                 page=browser.new_page()
-                page.set_content(styles+'<main class="wrap"><section id="orderReceived"></section><section id="purchaseHistory"></section></main>')
+                page.set_content(styles+'<main class="wrap"><section id="orderReceived"></section><section id="purchaseHistory"><div id="passHistoryCard"></div></section><section id="extras" data-student-management="payments"><div id="teacherOrders" class="student-compact-order-detail"></div></section></main>')
                 page.add_script_tag(content=helpers+component)
                 for width,height in ((1366,900),(390,844),(844,390),(320,730)):
                     page.set_viewport_size({'width':width,'height':height})
@@ -1198,14 +1202,17 @@ class BrowserSignup(unittest.TestCase):
                               can_cancel_card:['queued','offered','claimed','failed','stopped'].includes(state)};
                             const el=document.getElementById('orderReceived');el.replaceChildren();
                             renderCardOrderReceived(el,make('div','card bank-received-card'),r);
-                            renderOrders(document.getElementById('purchaseHistory'),[r]);
+                            renderOrders(document.getElementById('passHistoryCard'),[r]);
                         }""",state)
                         for selector in ('#orderReceived','#purchaseHistory'):
                             section=page.locator(selector)
                             eligible=selector=='#purchaseHistory' and state in ('queued','offered','claimed','failed','stopped')
                             self.assertNotRegex(section.text_content(),r'발송|확인 필요|확인 중|실패|결과 확인|관리자|청구서 대기')
                             self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(eligible))
+                            self.assertEqual(section.get_by_text('취소 요청',exact=True).count(),
+                                             int(selector=='#purchaseHistory' and not eligible))
                             self.assertNotIn('blissful_English',section.inner_text())
+                        self.assertEqual(page.locator('#orderReceived h1').text_content(),'주문이 접수됐어요')
                         self.assertTrue(page.locator('.bank-received-card').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                         buttons=page.locator('#orderReceived .order-navigation button')
                         self.assertEqual(buttons.all_text_contents(),['구매 내역 확인','홈으로 돌아가기'])
@@ -1231,6 +1238,65 @@ class BrowserSignup(unittest.TestCase):
                         label=page.evaluate('state=>invoiceLabel({invoice_state:state})',state)
                         self.assertEqual(label,{'sent':'청구서 발송 완료','review':'청구서 발송 확인 필요',
                                                 'failed':'청구서 발송 실패','stopped':'청구서 발송 중단'}.get(state,'청구서 발송중'))
+                # A request is not a cancellation or a refund. Show one action for each
+                # payment state and never prompt for payment while cancellation is pending.
+                for width,height in ((320,730),(844,390),(1366,900)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    for kind in ('cancel','refund'):
+                        page.evaluate("""kind=>{
+                            student={id:'s'};admin=false;window.calls=[];window.confirm=()=>true;
+                            window.activeOrder={id:'demo',payment_method:'card',quantity:4,duration:50,amount:190000,
+                                invoice_auto:true,can_cancel_card:false,status:kind==='cancel'?'card_pending':'paid',
+                                payment_live:kind==='cancel'?null:1,remaining:4};
+                            window.api=async(path,data)=>{calls.push([path,data]);return {ok:true}};
+                            window.renderPurchaseHistory=()=>renderOrders(document.querySelector('#passHistoryCard'),[activeOrder]);
+                            window.loadPasses=async()=>{};window.centerNotice=()=>{};
+                            document.documentElement.style.fontSize='130%';renderPurchaseHistory();
+                        }""",kind)
+                        history=page.locator('#passHistoryCard')
+                        label='취소 요청' if kind=='cancel' else '환불 요청'
+                        self.assertEqual(history.get_by_text(label,exact=True).count(),1)
+                        self.assertEqual(history.get_by_text('주문 취소',exact=True).count(),0)
+                        boxes=history.locator('.history-actions button').evaluate_all("""bs=>bs.map(b=>{
+                            const r=b.getBoundingClientRect(),s=getComputedStyle(b);
+                            return [Math.round(r.width),Math.round(r.height),s.fontSize,s.fontWeight,
+                                    b.clientWidth+1>=b.scrollWidth && b.clientHeight+1>=b.scrollHeight];
+                        })""")
+                        self.assertEqual(len(boxes),2)
+                        self.assertAlmostEqual(boxes[0][0],boxes[1][0],delta=1)
+                        self.assertEqual(boxes[0][1:],boxes[1][1:])
+                        self.assertGreaterEqual(boxes[0][1],44)
+                        self.assertTrue(boxes[0][-1])
+                        self.assertTrue(history.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),(width,kind))
+                        history.get_by_text(label,exact=True).click()
+                        self.assertEqual(page.evaluate('calls'),[['student/order-request',{'id':'demo','kind':kind}]])
+                        self.assertIn(label+' 접수',history.inner_text())
+                        self.assertEqual(history.get_by_text(label,exact=True).count(),0)
+                        self.assertEqual(page.evaluate('activeOrder.remaining'),4)
+                        if kind=='cancel':
+                            page.evaluate("""()=>{
+                                const target=document.querySelector('#orderReceived');target.replaceChildren();
+                                renderCardOrderReceived(target,make('div','card bank-received-card'),activeOrder);
+                            }""")
+                            self.assertNotIn('결제해 주세요',page.locator('#orderReceived').inner_text())
+                        page.evaluate("""()=>{
+                            student=null;admin=true;Object.assign(activeOrder,{invoice_state:'sent',request_id:57});
+                            renderOrders(document.querySelector('#teacherOrders'),[activeOrder],true);
+                        }""")
+                        teacher=page.locator('#teacherOrders')
+                        self.assertIn(label+' 접수',teacher.text_content())
+                        self.assertEqual(teacher.get_by_text('요청 거절',exact=True).count(),1)
+                        self.assertEqual(teacher.get_by_text('청구서 취소 확인 후 주문 취소',exact=True).count(),int(kind=='cancel'))
+                        self.assertEqual(teacher.get_by_text('환불 처리 시작',exact=True).count(),int(kind=='refund'))
+                        if kind=='cancel':
+                            page.evaluate('window.loadExtras=async()=>{}')
+                            teacher.get_by_text('청구서 취소 확인 후 주문 취소',exact=True).click()
+                            self.assertEqual(page.evaluate('calls[1]'),['admin/order-request',dict(id='demo',request_id=57,action='cancel',verified=True)])
+                page.evaluate("""()=>{
+                    student={id:'s'};admin=false;activeOrder={id:'test',payment_method:'card',status:'paid',amount:1,payment_live:1};
+                    renderPurchaseHistory();
+                }""")
+                self.assertNotIn('환불 요청',page.locator('#passHistoryCard').text_content())
             finally:
                 browser.close()
 

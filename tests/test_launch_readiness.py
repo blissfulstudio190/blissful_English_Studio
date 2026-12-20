@@ -2702,6 +2702,7 @@ class LaunchReadiness(unittest.TestCase):
                 yield purchase, invoice, cancel, connection
             finally:
                 with self.studio.db() as c:
+                    c.execute('DELETE FROM pass_order_requests WHERE order_id IN (SELECT id FROM pass_orders WHERE student_id=?)',(owner,))
                     c.execute('DELETE FROM purchase_consents WHERE order_id IN (SELECT id FROM pass_orders WHERE student_id=?)', (owner,))
                     c.execute('DELETE FROM pass_orders WHERE student_id=?', (owner,))
                     c.execute('DELETE FROM trial_guest_phones WHERE student_id=?', (owner,))
@@ -2796,6 +2797,109 @@ class LaunchReadiness(unittest.TestCase):
             self.assertFalse({'claim','binding','delivery','invoice_attempts','invoice_state','invoice_sent_at'} & set(own))
             self.assertNotIn(claim,str(orders))
             self.assertNotIn(ref,str(orders))
+
+    def test_invoice_order_requests_are_owned_idempotent_and_verified(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with self.galaxy_queue() as q:
+            member=self.member('galaxy_fixture')
+            teacher=self.teacher()
+            ident=q.buy().json['id']
+            endpoint='/api/student/order-request'
+            resolve='/api/admin/order-request'
+            data={'id':ident,'kind':'cancel'}
+            def history():
+                return next(o for o in member.get('/api/student/passes').json['orders'] if o['id']==ident)
+            def alerts(client):
+                return [r for r in client.get('/api/studio/notification-center').json['items']
+                        if ':order-request:' in r['id']]
+            self.assertEqual(self.post(member,endpoint,data).status_code,409)
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            q.event('authorize',ref,claim)
+            self.assertEqual(self.post(self.member(),endpoint,data).status_code,404)
+            self.assertEqual(self.post(member,endpoint,dict(data,kind='refund')).status_code,409)
+            with ThreadPoolExecutor(2) as pool:
+                requests=list(pool.map(lambda _:self.post(self.member('galaxy_fixture'),endpoint,data),range(2)))
+            self.assertEqual([r.status_code for r in requests],[200,200])
+            self.assertEqual(requests[0].json,requests[1].json)
+            decision=dict(id=ident,request_id=requests[0].json['request_id'],action='cancel',verified=True)
+            self.assertEqual(self.post(member,resolve,decision).status_code,403)
+            self.assertEqual(self.post(teacher,resolve,decision).status_code,409)
+            self.assertEqual(q.event('sent',ref,claim).status_code,200)
+            self.assertEqual(q.buy().json['request_state'],'pending')
+            self.assertEqual(history()['status'],'card_pending')
+            self.assertNotIn('invoice_state',history())
+            self.assertEqual(len(alerts(teacher)),1)
+            self.assertEqual(alerts(teacher)[0]['order_owner'],'galaxy_fixture')
+            self.assertFalse(alerts(member))
+            self.assertEqual(self.post(teacher,resolve,dict(decision,verified=False)).status_code,409)
+            self.assertEqual(self.post(teacher,resolve,dict(decision,id='wrong')).status_code,404)
+            self.assertEqual(self.post(member,'/api/student/card-order/delete',{'id':ident}).status_code,409)
+            self.assertEqual(self.post(teacher,resolve,decision).status_code,200)
+            self.assertEqual(self.post(teacher,resolve,decision).status_code,409)
+            self.assertEqual(history()['status'],'card_cancelled')
+            self.assertEqual(history()['request_state'],'completed')
+            self.assertEqual(q.row(ident)['state'],'sent')
+            self.assertFalse(alerts(teacher))
+            self.assertEqual(self.post(member,endpoint,data).status_code,409)
+
+    def test_refund_request_never_changes_pass_and_respects_payment_evidence(self):
+        with self.galaxy_queue() as q:
+            member=self.member('galaxy_fixture')
+            teacher=self.teacher()
+            ident=q.buy().json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            q.event('authorize',ref,claim)
+            q.event('sent',ref,claim)
+            path='/api/student/order-request'
+            data={'id':ident,'kind':'refund'}
+            def history():
+                return next(o for o in member.get('/api/student/passes').json['orders'] if o['id']==ident)
+            def request():
+                return self.post(member,path,data)
+            self.assertEqual(request().status_code,409)
+            try:
+                with self.studio.db() as c:
+                    c.execute("UPDATE pass_orders SET status='paid',paymentKey='sample-payment',remaining=3 WHERE id=?",(ident,))
+                    c.execute("INSERT INTO accounting_payments VALUES(?,?,'Card',0)",(ident,time.time()))
+                self.assertEqual(request().status_code,409)
+                with self.studio.db() as c:
+                    c.execute("UPDATE accounting_payments SET live=1 WHERE order_id=?",(ident,))
+                self.assertEqual(self.post(self.member(),path,data).status_code,404)
+                first=request()
+                self.assertEqual(first.status_code,200,first.json)
+                self.assertEqual(first.json,request().json)
+                self.assertEqual((history()['request_state'],history()['status'],history()['remaining']),('pending','paid',3))
+                decision=dict(id=ident,request_id=first.json['request_id'],action='cancel',verified=True)
+                resolve='/api/admin/order-request'
+                self.assertEqual(self.post(teacher,resolve,decision).status_code,409)
+                decision['action']='decline'
+                self.assertEqual(self.post(teacher,resolve,decision).status_code,200)
+                self.assertEqual(history()['request_state'],'declined')
+                self.assertEqual(history()['remaining'],3)
+                self.assertNotEqual(first.json,request().json)
+                self.assertEqual(self.post(teacher,resolve,decision).status_code,409)
+                path_admin='/api/admin/pass-refund'
+                hold=self.post(teacher,path_admin,dict(id=ident,action='hold'))
+                self.assertEqual(hold.status_code,200,hold.json)
+                self.assertEqual(request().status_code,409)
+                self.assertEqual(history()['status'],'refund_pending')
+                self.assertEqual(self.post(teacher,path_admin,dict(id=ident,action='release',verified=True)).status_code,200)
+                self.assertEqual(history()['request_state'],'declined')
+                self.assertEqual(request().status_code,200)
+                self.assertEqual(self.post(teacher,path_admin,dict(id=ident,action='hold')).status_code,200)
+                with patch('studio_checkout_policy.process_cash_receipt_queue'):
+                    result=self.post(teacher,path_admin,dict(id=ident,action='complete',amount=120000,
+                                     reference='synthetic',verified=True))
+                self.assertEqual(result.status_code,200,result.json)
+                last=history()
+                self.assertEqual((last['status'],last['request_state'],last['remaining']),('refunded','completed',0))
+                self.assertEqual(request().status_code,409)
+            finally:
+                with self.studio.db() as c:
+                    c.execute('DELETE FROM accounting_payments WHERE order_id=?',(ident,))
+                    c.execute('DELETE FROM pass_refund_events WHERE order_id=?',(ident,))
 
     def test_galaxy_student_cannot_cancel_once_dispatch_is_authorized(self):
         with self.galaxy_queue() as q:
