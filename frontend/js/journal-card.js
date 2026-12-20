@@ -128,12 +128,12 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
   startTouch=null;
  });
  actions.append(previous,count,next,download,copy,share);
- const toggle=b('템플릿',()=>{
+ const toggle=b('다꾸',()=>{
   if(!gallery.childElementCount)buildTemplates();
   panel.hidden=!panel.hidden;
   toggle.setAttribute('aria-expanded',String(!panel.hidden));refresh();
  });
- journalMediaLabel(toggle,'design','템플릿');
+ journalMediaLabel(toggle,'design','다꾸');
  toggle.setAttribute('aria-expanded','false');
  panel.hidden=true;
  const exportDetails=node('details','','journal-card-export');
