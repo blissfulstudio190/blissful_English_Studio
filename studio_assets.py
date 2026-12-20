@@ -14,6 +14,12 @@ CORE = '<!-- CORE_STUDIO_SCRIPTS -->'
 STUDY = '<!-- STUDY_SCRIPTS -->'
 
 
+def fingerprint(body: str):
+    """Build one deterministic version for raw and gzip representations."""
+    raw = body.encode('utf-8')
+    return hashlib.sha256(raw).hexdigest(), raw, gzip.compress(raw, compresslevel=5, mtime=0)
+
+
 @lru_cache(maxsize=1)
 def startup_assets():
     """Compile the approved source fragments once, without retaining inline copies per role."""
@@ -35,16 +41,13 @@ def startup_assets():
         if template.count(tag) != 1:
             raise ValueError('Unexpected study script layout')
         template = template.replace(tag, STUDY if code == study[0] else '', 1)
-    assets = {}
     core = main.replace(accounting, '')
     for code in speaking:
         core = core.replace(code, '')
     groups = {'core': core, 'accounting': accounting,
               'study': '\n;\n'.join(study), 'speaking': '\n;\n'.join(speaking)}
-    for group, source in groups.items():
-        body = compose_studio_page(ROOT, source).encode('utf-8')
-        digest = hashlib.sha256(body).hexdigest()
-        assets[group] = (digest, body, gzip.compress(body, compresslevel=5, mtime=0))
+    assets = {group: fingerprint(compose_studio_page(ROOT, source))
+              for group, source in groups.items()}
     return compose_studio_page(ROOT, template).replace('<style>', PRELOAD + '<style>', 1), assets
 
 
