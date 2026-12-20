@@ -636,7 +636,13 @@ class BrowserSignup(unittest.TestCase):
         cash_receipt=js[js.index("$('#cashReceiptType').onchange="):js.index('function bundleDurationMinutes()')]
         payment_sync=js[js.index('function syncPaymentAvailability()'):js.index('async function copyBankValue(')]
         payment_sync+='\n'+next(line for line in (root/'frontend/js/sms-verification.js').read_text().splitlines() if line.startswith('function smsPhoneKey('))
+        submit=js[js.index('async function closePaymentWindow('):js.index("window.addEventListener('popstate'",js.index('async function closePaymentWindow('))]
         flow_harness="""
+        let activeWindow=null,requesting=false,submitted=null;
+        async function api(path,data){
+            if(path!=='passes/purchase')throw Error(path);
+            submitted=data;throw Error('모의 요청');
+        }
         let student={id:7,name:'Sample',email:'sample@example.test',phone_verified:true,bank_test_allowed:true}, config={review:false,test:false,cashReceiptEnabled:true,bankAccount:{bank:"Test",account:"000",holder:"Sample"}},cartItem=null,bundleBusy=false;
         let lastView='',stored=null,supportsCard=true,supportsBank=true;
         function saveStoredCart(){stored=JSON.stringify(cartItem)}
@@ -668,7 +674,7 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(styles+'<button id="homeTrial" hidden></button><main class="wrap">'+sections+'</main>')
                 page.add_script_tag(path=root / 'frontend/js/shared-notifications.js')
-                page.add_script_tag(content=harness+purchase+summary+flow_harness+cash_receipt+restoration+payment_sync+direct+'bundleTotal();')
+                page.add_script_tag(content=harness+purchase+summary+flow_harness+cash_receipt+restoration+payment_sync+direct+submit+'bundleTotal();')
                 for width,height in ((320,740),(390,844),(844,360),(1366,900),(1920,900)):
                     page.set_viewport_size({'width':width,'height':height})
                     boxes=[page.locator('#'+name).bounding_box() for name in ('passes','checkout')]
@@ -734,6 +740,8 @@ class BrowserSignup(unittest.TestCase):
                 self.assertEqual(page.evaluate('lastView'),'checkout')
                 self.assertEqual(page.locator('#orderTotal').inner_text(),'₩700,000')
                 self.assertEqual(page.locator('#orderItem .pass-block').count(),8)
+                for selector in ('#bundleValidity','#orderItem'):
+                    self.assertIn('첫 수업부터 10주 · 결제 7일 후 자동 시작',page.locator(selector).inner_text())
                 self.assertFalse(page.locator('#purchaseAccept').is_checked())
                 self.assertFalse(page.locator('#checkoutPolicyDetails').evaluate('e=>e.open'))
                 self.assertEqual(page.locator('#paymentChoice').input_value(),'card')
@@ -743,7 +751,11 @@ class BrowserSignup(unittest.TestCase):
                 self.assertNotIn('blissful_English',page.locator('#cardCheckoutGuide').inner_text())
                 self.assertIn('010-****-0123',page.locator('#invoiceRecipient').inner_text())
                 self.assertEqual(page.locator('#checkoutPay').inner_text(),'주문하기')
-                self.assertIn('카카오톡이나 문자로 받은 결제선생 청구서',page.locator('#invoiceInstructions').inner_text())
+                self.assertEqual(page.locator('#invoiceInstructions').inner_text(),'카카오톡 또는 문자로 받은 청구서에서 결제해 주세요.')
+                self.assertEqual(page.locator('#checkout #orderCustomer, #checkout .rule, #checkout .checkout-payment h2').count(),0)
+                self.assertNotIn('sample@example.test',page.locator('#checkout').inner_text())
+                self.assertEqual(page.locator('#checkout .check a').all_inner_texts(),['이용약관','환불규정'])
+                self.assertEqual(page.locator('#checkout .check span').evaluate('e=>getComputedStyle(e).fontWeight'),'400')
                 for scale in (100,130):
                     page.evaluate("n=>document.documentElement.style.fontSize=n+'%'",scale)
                     for expanded in (False,True):
@@ -753,10 +765,12 @@ class BrowserSignup(unittest.TestCase):
                             '#paymentChoice','#cardCheckoutGuide')]
                         self.assertAlmostEqual(details['width'],cta['width'],delta=1)
                         self.assertAlmostEqual(details['x'],cta['x'],delta=1)
-                        self.assertGreaterEqual(cta['height'],44)
+                        self.assertGreaterEqual(cta['height'],52)
+                        self.assertGreaterEqual(method['height'],48)
                         self.assertAlmostEqual(cta['y']-total['y']-total['height'],6,delta=1)
                         self.assertGreaterEqual(details['y'],guide['y']+guide['height']-1)
-                        if width>=900:
+                        if method['width'] < details['width']-1:
+                            self.assertAlmostEqual(method['width'],guide['width'],delta=1)
                             self.assertGreaterEqual(guide['x'],method['x']+method['width']-1)
                         else:
                             self.assertGreaterEqual(guide['y'],method['y']+method['height']-1)
@@ -766,7 +780,66 @@ class BrowserSignup(unittest.TestCase):
                             'e=>parseFloat(getComputedStyle(e).fontSize)>=16'))
                 page.evaluate("document.documentElement.style.fontSize='';$('#checkoutPolicyDetails').open=false")
                 self.assertTrue(page.locator('#checkoutPay').is_enabled())
+                choice=page.locator('#invoiceRecipient')
+                field=page.locator('#invoicePhone')
+                self.assertEqual(choice.input_value(),'01000000123')
+                self.assertFalse(field.is_visible())
+                page.locator('#purchaseAccept').check()
+                page.evaluate("$('#checkoutPay').onclick()")
+                self.assertEqual(page.evaluate("submitted.invoice_phone"),'01000000123')
+                choice.select_option(label='다른 번호 입력')
+                self.assertTrue(field.is_visible())
+                self.assertTrue(page.locator('#checkoutPay').is_disabled())
+                field.fill('010-0000-000x')
+                self.assertTrue(page.locator('#checkoutPay').is_disabled())
+                self.assertEqual(field.get_attribute('aria-invalid'),'true')
+                field.fill('010-0000-9876')
+                self.assertTrue(page.locator('#checkoutPay').is_enabled())
+                for w,h in ((320,568),(390,844),(844,390),(1366,900)):
+                    page.set_viewport_size({'width':w,'height':h})
+                    for zoom in (100,130):
+                        page.evaluate("z=>document.documentElement.style.fontSize=z+'%'",zoom)
+                        self.assertTrue(page.locator('#checkout .checkout-payment').evaluate(
+                            'e=>e.scrollWidth<=e.clientWidth+1'),(w,h,zoom))
+                        boxes=[page.locator(i).bounding_box() for i in ('#paymentChoice','#invoiceRecipient','#invoicePhone')]
+                        self.assertTrue(all(x['height']>=48 for x in boxes))
+                        self.assertAlmostEqual(boxes[1]['width'],boxes[2]['width'],delta=1)
+                        self.assertGreaterEqual(boxes[2]['y'],boxes[1]['y']+boxes[1]['height'])
+                        self.assertGreaterEqual(page.locator('#checkoutPay').bounding_box()['height'],52)
+                        self.assertEqual(page.locator('#orderTotal').evaluate('e=>getComputedStyle(e).fontWeight'),'700')
+                        if w>=844 and zoom==100:
+                            self.assertAlmostEqual(boxes[0]['y'],boxes[1]['y'],delta=1)
+                            self.assertAlmostEqual(boxes[0]['width'],boxes[1]['width'],delta=1)
+                        elif w<=390:
+                            self.assertGreaterEqual(boxes[1]['y'],boxes[0]['y']+boxes[0]['height'])
+                page.evaluate("document.documentElement.style.fontSize='';renderCheckout()")
+                self.assertEqual(field.input_value(),'010-0000-9876')
+                page.evaluate("$('#checkoutPay').onclick()")
+                self.assertEqual(page.evaluate("submitted.invoice_phone"),'01000009876')
+                self.assertEqual(page.evaluate('student.phone'),'+821000000123')
+                self.assertNotIn('9876',page.evaluate('stored'))
+                page.locator('#paymentChoice').select_option('bank')
+                self.assertFalse(field.is_visible())
+                page.evaluate("$('#checkoutPay').onclick()")
+                self.assertEqual(page.evaluate("submitted.method"),'bank')
+                self.assertNotIn('invoice_phone',page.evaluate('submitted'))
+                page.locator('#paymentChoice').select_option('card')
+                self.assertEqual(field.input_value(),'010-0000-9876')
+                choice.select_option('01000000123')
+                self.assertFalse(field.is_visible())
+                page.evaluate("$('#checkoutPay').onclick()")
+                self.assertEqual(page.evaluate("submitted.invoice_phone"),'01000000123')
+                page.evaluate('beginPassCheckout({n:100,q:8})')
+                self.assertEqual(field.input_value(),'')
+                self.assertEqual(choice.input_value(),'01000000123')
                 page.evaluate("student.phone='';syncPaymentAvailability()")
+                self.assertTrue(page.locator('#checkoutPay').is_disabled())
+                self.assertTrue(field.is_visible())
+                self.assertFalse(choice.is_visible())
+                field.fill('+82 10 0000 9876')
+                self.assertTrue(page.locator('#checkoutPay').is_enabled())
+                page.evaluate("student.id=8;syncPaymentAvailability()")
+                self.assertEqual(field.input_value(),'')
                 self.assertTrue(page.locator('#checkoutPay').is_disabled())
                 page.evaluate("config.cardInvoiceAuto=false;syncPaymentAvailability()")
                 self.assertIn('blissful_English',page.locator('#cardCheckoutGuide').inner_text())
@@ -1176,7 +1249,7 @@ class BrowserSignup(unittest.TestCase):
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         component=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
         component+=js[js.index('function invoiceLabel('):js.index('function bankIssueDialog(')]
-        component+=js[js.index('function canCancelCardOrder('):js.index('async function deleteCardOrder(')]
+        component+=js[js.index('function canCancelCardOrder('):js.index('function renderBankOrderReceived(')]
         helpers="""let student={id:'s'},admin=false,receivedBankOrder=null;
         const local=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
         function receiptDisplayNumber(r){return r.id}
@@ -1198,7 +1271,7 @@ class BrowserSignup(unittest.TestCase):
                     for state in ('queued','offered','claimed','sending','review','sent','failed','stopped'):
                         page.evaluate("""state=>{
                             const r={id:'sample',payment_method:'card',status:'card_pending',amount:370000,
-                              quantity:8,duration:50,invoice_auto:true,invoice_state:state,
+                              quantity:8,duration:50,invoice_auto:true,invoice_phone_last4:'9876',
                               can_cancel_card:['queued','offered','claimed','failed','stopped'].includes(state)};
                             const el=document.getElementById('orderReceived');el.replaceChildren();
                             renderCardOrderReceived(el,make('div','card bank-received-card'),r);
@@ -1207,11 +1280,13 @@ class BrowserSignup(unittest.TestCase):
                         for selector in ('#orderReceived','#purchaseHistory'):
                             section=page.locator(selector)
                             eligible=selector=='#purchaseHistory' and state in ('queued','offered','claimed','failed','stopped')
+                            self.assertEqual(section.text_content().count('청구서가 곧 도착할 거예요.'),int(selector=='#orderReceived'))
                             self.assertNotRegex(section.text_content(),r'발송|확인 필요|확인 중|실패|결과 확인|관리자|청구서 대기')
                             self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(eligible))
                             self.assertEqual(section.get_by_text('취소 요청',exact=True).count(),
                                              int(selector=='#purchaseHistory' and not eligible))
                             self.assertNotIn('blissful_English',section.inner_text())
+                            self.assertIn('010-****-9876',section.text_content())
                         self.assertEqual(page.locator('#orderReceived h1').text_content(),'주문이 접수됐어요')
                         self.assertTrue(page.locator('.bank-received-card').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                         buttons=page.locator('#orderReceived .order-navigation button')
@@ -1233,14 +1308,25 @@ class BrowserSignup(unittest.TestCase):
                         guide=page.locator('#orderReceived .bank-card-payment-guide')
                         self.assertNotIn('계좌이체',guide.inner_text())
                         self.assertNotIn('중복 결제',guide.inner_text())
-                        self.assertEqual(guide.text_content(),'카카오톡이나 문자로 받은 결제선생 청구서에서 카드로 결제해 주세요.')
+                        self.assertEqual(guide.locator('.invoice-destination').text_content(),'수신 번호 · 010-****-9876')
+                        self.assertEqual(guide.locator('.card-instructions').text_content(),'카카오톡이나 문자로 받으신 결제선생 청구서에서 카드로 결제해 주세요.')
+                        if width==1366 and state in ('claimed','sending','sent','review'):
+                            message=page.evaluate("""() => {
+                                let question;
+                                window.confirm=text=>{question=text;return false};
+                                document.querySelector('#passHistoryCard button:first-child').click();
+                                return question;
+                            }""")
+                            self.assertEqual(message, '카드결제 주문을 취소할까요?' if state=='claimed'
+                                             else '50분 × 8회 · ₩370,000\n아직 결제하지 않은 주문의 취소를 요청할까요?')
                         self.assertIn('카드결제 대기',page.locator('#purchaseHistory').inner_text())
                         label=page.evaluate('state=>invoiceLabel({invoice_state:state})',state)
                         self.assertEqual(label,{'sent':'청구서 발송 완료','review':'청구서 발송 확인 필요',
                                                 'failed':'청구서 발송 실패','stopped':'청구서 발송 중단'}.get(state,'청구서 발송중'))
                 # Exercise the paired orders together, including a profile card narrower
                 # than the viewport. Button layout follows the card, not the device width.
-                for width,height,card_width,scale in ((1366,900,756,100),(1366,900,600,100),
+                for width,height,card_width,scale in ((1366,900,756,100),(1366,900,600,100),(1280,800,536,100),
+                                                    (390,844,261,100),(390,844,262,100),(1280,800,511,100),(1280,800,512,100),
                                                     (844,390,710,100),(390,844,350,100),
                                                     (320,730,272,100),(390,844,350,130),
                                                     (1366,900,756,130)):
@@ -1256,7 +1342,7 @@ class BrowserSignup(unittest.TestCase):
                     }""",[card_width,scale])
                     history=page.locator('#passHistoryCard')
                     self.assertEqual(history.locator('button').all_text_contents(),
-                                     ['주문 보기','취소 요청','영수증 보기','환불 요청'])
+                                     ['취소 요청','주문 보기','영수증 보기','환불 요청'])
                     self.assertEqual(history.locator('details,summary').count(),0)
                     self.assertEqual(history.locator('.purchase-summary').count(),2)
                     self.assertNotIn('결제선생',history.inner_text())
@@ -1267,26 +1353,66 @@ class BrowserSignup(unittest.TestCase):
                         return {w:card.clientWidth,h:row.getBoundingClientRect().height,
                           inside:[card,row,...row.querySelectorAll('.purchase-summary,button,.pill,.history-actions')]
                                .every(e=>e.scrollWidth<=e.clientWidth+1),
-                          offset:summary.right-price.right,alignment:actions.left-summary.left,
-                          hgap:actions.left-summary.right,vgap:actions.top-box('.purchase-summary').bottom,
+                          priceArea:price.right-actions.right,offset:summary.right-price.right,alignment:actions.left-summary.left,
+                          verticalOverlap:Math.min(summary.bottom,actions.bottom)-Math.max(summary.top,actions.top),
+                          hgap:price.left-actions.right,vgap:actions.top-box('.purchase-summary').bottom,
+                          rightOffset:price.right-buttons[1].right,
                           buttonGap:buttons[1].left-buttons[0].right,buttons:buttons.map(b=>[b.left,b.width,b.height])};
                     })""")
                     a,b=sizes
                     self.assertEqual(a['buttons'],b['buttons'],(width,scale,sizes))
                     for r in sizes:
                         self.assertTrue(r['inside'],(width,scale,r))
-                        if r['w']>=400:
-                            self.assertLessEqual(r['offset'],28,r)
-                        if r['w']>=688*scale/100:
-                            self.assertAlmostEqual(r['hgap'],16,delta=1,msg=r)
-                            self.assertLessEqual(r['h'],88,r)
+                        if scale==100:
+                            for _,button_width,button_height in r['buttons']:
+                                self.assertAlmostEqual(button_width,116,delta=1,msg=r)
+                                self.assertEqual(button_height,44,r)
+                        self.assertAlmostEqual(r['offset'],0,delta=1,msg=r)
+                        if r['w']>=512*scale/100:
+                            self.assertGreaterEqual(r['verticalOverlap'],44,msg=r)
+                            self.assertGreaterEqual(r['hgap'],11,msg=r)
+                            self.assertAlmostEqual(r['priceArea'],7*16*scale/100+12,delta=1,msg=r)
+                            self.assertLessEqual(r['h'],88*scale/100,r)
                         else:
                             self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
-                            self.assertAlmostEqual(r['vgap'],8,delta=1,msg=r)
-                        if r['w']>256*scale/100:
+                            self.assertAlmostEqual(r['vgap'],10,delta=1,msg=r)
+                            self.assertAlmostEqual(r['rightOffset'],0,delta=1,msg=r)
+                        if r['w']>=232*scale/100+30:
                             self.assertAlmostEqual(r['buttonGap'],8,delta=1,msg=r)
                     if width==1366 and scale==100 and card_width==756:
                         self.assertGreaterEqual(a['w'],688,a)
+                    if card_width==512:
+                        self.assertTrue(history.locator('.history-date').evaluate_all('''dates=>dates.every(d=>
+                            d.offsetHeight<=parseFloat(getComputedStyle(d).lineHeight)+1)'''))
+                    # Price and status must reach the same inset with zero, one or two actions.
+                    edges=history.evaluate('''card=>{
+                        const r={duration:50,quantity:4,amount:190000,created:1797638400,payment_method:'bank'};
+                        renderOrders(card,[{...r,status:'bank_rejected'},{...r,status:'refunded',refunded_amount:95000},
+                                           {...r,status:'bank_pending'},{...r,status:'card_pending',payment_method:'card'}]);
+                        return Array.from(card.children,row=>{
+                            const right=el=>el.getBoundingClientRect().right;
+                            const end=right(row)-parseFloat(getComputedStyle(row).paddingRight)-row.clientLeft;
+                            const price=row.querySelector('.topup-history-price'),pill=row.querySelector('.pill');
+                            const button=row.querySelector('button');
+                            return [end-right(price),right(price)-right(pill),button?.offsetWidth||0];
+                        });
+                    }''')
+                    self.assertEqual(history.locator('button').all_text_contents(),
+                                     ['환불 내역 보기','주문 취소','주문 보기','주문 취소','주문 보기'])
+                    if a['w']<512*scale/100:
+                        offset=history.get_by_text('환불 내역 보기',exact=True).evaluate('''b=>{
+                            const a=b.parentElement.getBoundingClientRect(),r=b.getBoundingClientRect();
+                            return a.right-r.right;
+                        }''')
+                        self.assertAlmostEqual(offset,0,delta=1)
+                    self.assertEqual(edges[0][2],0)
+                    self.assertGreater(edges[1][2],0)
+                    if scale==100:
+                        for size in history.locator('button').evaluate_all('bs=>bs.map(b=>[b.offsetWidth,b.offsetHeight])'):
+                            self.assertEqual(size,[116,44],(width,card_width,size))
+                    for gap,offset,_ in edges:
+                        self.assertAlmostEqual(gap,0,delta=1)
+                        self.assertAlmostEqual(offset,0,delta=1)
                 page.evaluate("document.querySelector('#passHistoryCard').removeAttribute('style');document.documentElement.style.fontSize=''")
                 # A request is not a cancellation or a refund. Show one action for each
                 # payment state and never prompt for payment while cancellation is pending.

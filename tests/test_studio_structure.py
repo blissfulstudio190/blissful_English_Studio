@@ -37,12 +37,19 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('journeyTab.after(entry)',journal)
 
 
+    def test_non_seo_copy_avoids_age_and_one_to_one_labels(self):
+        for path in ('frontend/js/journal-card.js','frontend/js/workspace-and-students.js',
+                     'studio_tts_routes.py','preview.html'):
+            with self.subTest(path=path):
+                content=(ROOT/path).read_text()
+                self.assertNotRegex(content,r'성인|정사각형 1:1|1:1 문의|Book a lesson · 1:1')
+
     def test_homepage_heading_hierarchy_and_compact_guest_actions(self):
         from studio_page import ROOT
         home = (ROOT / 'frontend/pages/home.html').read_text()
         self.assertEqual(home.count('<h1'),1)
         self.assertIn('<h2>영어로 소통하는 즐거움</h2>',home)
-        self.assertIn('<h3>50분 1:1 체험 수업</h3>',home)
+        self.assertIn('<h3>50분 체험 수업</h3>',home)
         self.assertNotIn('수강생 전용 Reader · Shadowing · My Journal',home)
         self.assertIn('영등포구청역 · 방배동 · 온라인',home)
         self.assertIn('id="guestTrialOpen" type="button">체험 수업 예약하기',home)
@@ -171,11 +178,11 @@ class StudioStructure(unittest.TestCase):
             conn.executescript("""
                 CREATE TABLE pass_orders(id TEXT PRIMARY KEY,student_id TEXT,duration INTEGER,
                     remaining REAL,quantity INTEGER,amount INTEGER,status TEXT,created REAL,
-                    validity_weeks INTEGER,validity_start_at REAL,expires_at REAL);
+                    validity_weeks INTEGER,validity_start_at REAL,expires_at REAL,validity_deadline REAL);
                 CREATE TABLE bookings(id TEXT,student_id TEXT,status TEXT,date TEXT,start TEXT,
                     duration INTEGER,pass_order TEXT,pass_allocations TEXT);
-                INSERT INTO pass_orders VALUES('a','owner',25,0.5,4,100000,'paid',1,6,NULL,NULL);
-                INSERT INTO pass_orders VALUES('b','owner',25,0.5,4,100000,'paid',2,6,NULL,NULL);
+                INSERT INTO pass_orders VALUES('a','owner',25,0.5,4,100000,'paid',1,6,NULL,NULL,NULL);
+                INSERT INTO pass_orders VALUES('b','owner',25,0.5,4,100000,'paid',2,6,NULL,NULL,NULL);
             """)
             start=passes.pass_lesson_start('2030-01-01','12:00')
             with patch.object(passes.time,'time',return_value=start-86400):
@@ -250,7 +257,7 @@ class StudioStructure(unittest.TestCase):
         import ast
         from pathlib import Path
         trees = [ast.parse((ROOT/file).read_text()) for file in ('studio_analytics.py','studio_review_pages.py')]
-        names={'GA_SOURCE','GA_SHARED_JS','GA_CLIENT_JS','GA_FRAME_JS','REVIEW_TYPOGRAPHY','REVIEW_HTML'}
+        names={'GA_SOURCE','GA_SHARED_JS','GA_CLIENT_JS','GA_FRAME_JS','REVIEW_TYPOGRAPHY'}
         assignments=[n for tree in trees for n in tree.body if isinstance(n,ast.Assign)
                      and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and n.targets[0].id in names]
         self.assertEqual({n.targets[0].id for n in assignments},names)
@@ -270,7 +277,7 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         style=namespace['REVIEW_TYPOGRAPHY']
         self.assertIn('id="blissful-unified-typography"',style)
-        self.assertEqual(namespace['REVIEW_HTML'].count(style),1)
+        self.assertNotIn('REVIEW_HTML', (ROOT/'studio_review_pages.py').read_text())
         policy=next(n for tree in trees for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='review_policy')
         self.assertEqual(sum(isinstance(n,ast.Name) and n.id=='REVIEW_TYPOGRAPHY' for n in ast.walk(policy)),1)
 
@@ -528,7 +535,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('문자 <b>010-7309-9010</b>',checkout)
         self.assertIn('카카오톡이나 문자로 받은 청구서를 열어 주세요.',checkout)
         self.assertNotIn('계좌이체는 필요하지 않습니다.',checkout)
-        self.assertIn('카카오톡이나 문자로 받은 ',page)
+        self.assertIn('카카오톡이나 문자로 받으신 ',page)
         self.assertIn('if(teacher&&r.invoice_state)',history)
         received=page.split('function renderCardOrderReceived(',1)[1].split('async function deleteCardOrder(',1)[0]
         self.assertNotIn('이미 결제하셨다면 중복 결제하지 마세요.',received)

@@ -1743,6 +1743,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 return route.fulfill(content_type='text/html; charset=utf-8', body=html)
             if path == '/static/top-banner.webp':
                 return route.fulfill(path=ROOT / 'static/top-banner.webp')
+            if path == '/api/student/passes':
+                return route.fulfill(json=dict(orders=[]))
             if path.startswith('/api/'):
                 return route.fulfill(json=session if path == '/api/student/me' else {})
             return route.abort()
@@ -1786,8 +1788,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 const r=label?.getBoundingClientRect();
                                 return {id:el.id||'community',w:b.width,h:b.height,y:b.top,icon:icon.width,
                                     text:label?getComputedStyle(label).fontSize:null,
-                                    fits:el.scrollWidth<=el.clientWidth+1 && (!r || (r.left>=icon.right && r.right<=b.right && r.top>=b.top && r.bottom<=b.bottom)),
-                                    centered:Math.abs(icon.y+icon.height/2-b.y-b.height/2)<1};
+                                    fits:el.scrollWidth<=el.clientWidth+1 && (!r || ((r.left>=icon.right || r.top>=icon.bottom) && r.left>=b.left && r.right<=b.right && r.top>=b.top && r.bottom<=b.bottom)),
+                                    centered:label && r.top>=icon.bottom ? Math.abs(icon.x+icon.width/2-b.x-b.width/2)<1 : Math.abs(icon.y+icon.height/2-b.y-b.height/2)<1};
                             });
                         }""")
                         with self.subTest(engine=engine, width=width, scale=scale):
@@ -1797,30 +1799,50 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             check_display_labels(nav)
                             labels = [b for b in row if b['text']]
                             self.assertTrue(labels, row)
-                            if width >= 987:
-                                self.assertEqual(len(labels), 6, row)
-                                self.assertEqual(row[-1]['id'], 'studentLogout', row)
-                            self.assertEqual(len({round(b['w']) for b in labels}), 1, row)
+                            self.assertEqual([b['id'] for b in labels], ['studentNav','bookNav','passNav'], row)
+                            self.assertEqual({round(b['w']) for b in labels}, {96 if width<=760 else 140}, row)
                             self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
-                            self.assertEqual(len({(b['y'],b['h']) for b in row}), 1, row)
+                            self.assertEqual(len({b['y'] for b in labels}), 1, row)
+                            if scale == 1:
+                                self.assertEqual({b['h'] for b in labels}, {56 if width<=760 else 44}, row)
                             self.assertTrue(all(b['h']>=44 and b['icon']==18*scale and b['centered'] and
                                                 b['fits'] and (b['text'] or b['w']==b['h']) for b in row), row)
                             self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                        if width == 987:
-                            page.locator('#headerCommunity>summary').click()
-                            expect(page.locator('#reviewNav')).to_be_visible()
-                            check_display_labels(nav)
-                            page.locator('#headerCommunity>summary').click()
-                        if width == 390:
+                        if width in (390,987):
                             toggle = page.locator('#studioHeaderMenuToggle')
                             toggle.click()
                             menu = nav.locator('.studio-adaptive-menu')
+                            for dest in ('profileNav','studentLogout'):
+                                expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             menu.locator('summary').click()
                             expect(menu.locator('[data-overflow-source="headerCommunity"] .header-community-menu')).to_be_visible()
                             check_display_labels(menu)
                             self.assertTrue(menu.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                             page.keyboard.press('Escape')
                             expect(toggle).to_be_focused()
+                    # Navigate through the real menu, including a secondary page.
+                    page.locator('#studioHeaderMenuToggle').click()
+                    nav.locator('[data-overflow-source="profileNav"]').click()
+                    expect(page.locator('#profile')).to_be_visible()
+                    page.locator('#passNav').click()
+                    expect(page.locator('#passes')).to_be_visible()
+                    for width,height in [(320,740),(390,844),(761,390),(844,390),(1280,800),(1920,1080)]:
+                        page.set_viewport_size(dict(width=width,height=height))
+                        boxes = [page.locator('#'+k).bounding_box() for k in
+                                 ('studentNav','bookNav','passNav','siteNoticeBell','studioHeaderMenuToggle')]
+                        for i,box in enumerate(boxes):
+                            self.assertGreaterEqual(box['height'],44)
+                            self.assertLessEqual(box['x']+box['width'],width)
+                            for other in boxes[:i]:
+                                self.assertTrue(box['x']>=other['x']+other['width'] or
+                                                box['y']+box['height']<=other['y'] or
+                                                box['y']>=other['y']+other['height'], (width,boxes))
+                        self.assertEqual({(x['width'],x['height']) for x in boxes[:3]}, {(96,56) if width<=760 else (140,44)}, boxes)
+                        self.assertEqual(len({x['y'] for x in boxes[:3]}), 1, boxes)
+                    page.locator('#studioHeaderMenuToggle').click()
+                    expect(nav.locator('[data-overflow-source="studentLogout"]')).to_be_visible()
+                    page.locator('#passNav').click()
+                    expect(nav.locator('.studio-adaptive-menu')).to_be_hidden()
                 finally:
                     browser.close()
 
@@ -1834,8 +1856,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
             ('student', 'studio-member-nav',
-             ('studentNav','bookNav','profileNav'),
-             ('aboutNav','passNav','studentLogout')),
+             ('studentNav','bookNav','passNav'),
+             ('aboutNav','profileNav','studentLogout')),
             ('teacher', 'teacher-workspace',
              ('adminCalendarNav','extraNav','teacherReaderNav'),
              ('aboutNav','teacherJournalNav','accountingNav','teacherMessagesNav',
@@ -1892,15 +1914,22 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(tabs.locator('.studio-adaptive-trigger')).to_have_count(0)
                             self.assertTrue(result['fits'],(role,width,result))
                             self.assertTrue(result['oneLine'],(role,width,result))
-                            if role!='guest' and width<=390:
+                            if role=='teacher' and width<=390:
                                 self.assertLessEqual(result['shown'],1,(role,width,result))
                             if role=='student':
                                 logo=page.locator('.global-banner').bounding_box()
                                 menu=page.locator('#studioHeaderNav').bounding_box()
-                                self.assertAlmostEqual(logo['y']+logo['height']/2,menu['y']+menu['height']/2,delta=3)
-                                self.assertGreaterEqual(menu['x'],logo['x']+logo['width']-1)
+                                self.assertEqual(result['shown'],3)
+                                for dest in primary:
+                                    expect(page.locator('#'+dest)).to_be_visible()
+                                self.assertTrue({'profileNav','studentLogout'}.issubset(result['over']))
+                                if width<=760:
+                                    self.assertGreaterEqual(menu['y'],logo['y']+logo['height']-1)
+                                else:
+                                    self.assertAlmostEqual(logo['y']+logo['height']/2,menu['y']+menu['height']/2,delta=3)
+                                    self.assertGreaterEqual(menu['x'],logo['x']+logo['width']-1)
                             heights=page.locator('#studioHeaderNav :is(.nav-left,.nav-right,.header-student-session)>button.link:visible,#headerCommunity:visible').evaluate_all('es=>es.map(e=>e.getBoundingClientRect().height)')
-                            self.assertTrue(all(abs(h-44)<=2 for h in heights),(role,width,heights))
+                            self.assertTrue(min(heights)>=44 and max(heights)-min(heights)<=1,(role,width,heights))
                             self.assertTrue(page.locator('#studioHeaderNav').evaluate("""nav=>[...nav.querySelectorAll('button.link:not([data-header-icon-only])')].filter(b=>b.getClientRects().length&&!b.closest('.studio-adaptive-menu,.header-community-menu')).every(b=>{
                                 const label=b.querySelector('.header-menu-label');if(!label)return true;
                                 const a=b.getBoundingClientRect(),r=label.getBoundingClientRect();
@@ -1912,6 +1941,24 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 toggle.click()
                                 expect(toggle).to_have_attribute('aria-expanded','true')
                                 self.assertEqual(page.locator('.studio-adaptive-menu > [data-overflow-source]').evaluate_all('els=>els.map(e=>e.dataset.overflowSource)'),result['over'])
+                                menu = page.locator('#studioHeaderNav .studio-adaptive-menu')
+                                expect(menu).to_have_css('width', '220px')
+                                expect(menu.locator(".header-menu-label:visible").first).to_have_css("font-size", "17px")
+                                community = menu.locator('summary')
+                                if community.is_visible():
+                                    community.click()
+                                    expect(menu.locator('.header-community-menu')).to_be_visible()
+                                self.assertTrue(menu.evaluate("""m => {
+                                    const box = m.getBoundingClientRect();
+                                    return box.left >= 0 && box.right <= innerWidth && m.scrollWidth <= m.clientWidth &&
+                                      [...m.querySelectorAll('button,summary')].filter(b => b.getClientRects().length).every(b =>
+                                        b.offsetHeight >= 44 && getComputedStyle(b).borderTopWidth === '0px' &&
+                                        b.scrollWidth <= b.clientWidth + 1);
+                                }"""), (role, width))
+                                if role == 'student':
+                                    logout = menu.locator('[data-overflow-source="studentLogout"]')
+                                    expect(logout).to_be_visible()
+                                    self.assertEqual(logout.evaluate("b=>getComputedStyle(b,'::before').height"), '1px')
                                 page.keyboard.press('Escape')
                                 expect(toggle).to_be_focused()
                                 expect(toggle).to_have_attribute('aria-expanded','false')

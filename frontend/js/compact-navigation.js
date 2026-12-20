@@ -1,6 +1,6 @@
 // Responsive, role-aware navigation. Keep the real destinations mounted and expose
 // only overflowing destinations through a compact menu, with their original actions.
-function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,maxVisible=()=>Infinity,fixedGrid=()=>false}){
+function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,pinPrimary=()=>false,maxVisible=()=>Infinity,fixedGrid=()=>false}){
  const menu=document.createElement('div');menu.className='studio-adaptive-menu';menu.hidden=true;
  root.append(menu);root.setAttribute('data-adaptive-nav','');
  trigger.classList.add('studio-adaptive-trigger');trigger.setAttribute('aria-expanded','false');
@@ -39,46 +39,54 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    overflow=[];layoutKey='';close();trigger.setAttribute('data-adaptive-unused','');
    trigger.removeAttribute('data-current-section');root.removeAttribute('data-adaptive-measuring');return;
   }
-  const style=getComputedStyle(root);
-  const available=root.clientWidth-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0);
-  const gap=parseFloat(style.columnGap)||4;
-  root.setAttribute('data-adaptive-measuring','');trigger.removeAttribute('data-adaptive-unused');
-  all.forEach(el=>el.removeAttribute('data-adaptive-overflow'));
-  const wasOpen=!menu.hidden;menu.hidden=true;
-  const sizes=new Map(items.map(el=>[el,Math.max(el.getBoundingClientRect().width,el.scrollWidth)]));
-  const actual=items.filter(el=>sizes.get(el)>0);
-  const order=[...actual].sort((a,b)=>Number(active(b))-Number(active(a))||Number(priority(b))-Number(priority(a)));
-  const total=actual.reduce((sum,el)=>sum+sizes.get(el),0)+Math.max(actual.length-1,0)*gap;
-  const kept=new Set();
-  const limit=maxVisible(available);
-  if(total<=available+0.5&&actual.length<=limit)actual.forEach(el=>kept.add(el));
-  else{
-   let remaining=available-Math.max(trigger.getBoundingClientRect().width,trigger.scrollWidth);
-   for(const el of order){const cost=sizes.get(el)+gap;if(kept.size<limit&&cost<=remaining+0.5){kept.add(el);remaining-=cost}}
-  }
+  const wasOpen=!menu.hidden,kept=new Set();
+  let actual=items;
   function apply(){
    overflow=actual.filter(el=>!kept.has(el));
    trigger.toggleAttribute('data-adaptive-unused',!overflow.length);
    actual.forEach(el=>{el.toggleAttribute('data-adaptive-overflow',!kept.has(el));if(!kept.has(el)&&el.matches('details'))el.removeAttribute('open')});
   }
-  apply();
-  // Text may overflow a fixed-width legacy child even when the parent strip fits.
-  // Measure each actual visible label, not just its button.
-  function contentsFit(el){
-   const controls=el.matches('button')?[el]:[...el.querySelectorAll(':scope > summary')];
-   return controls.every(control=>{
-    const b=control.getBoundingClientRect();
-    const visible=[...control.querySelectorAll('.header-menu-label,.header-menu-icon')].filter(child=>child.getClientRects().length&&!(control.hasAttribute('data-header-icon-only')&&child.matches('.header-menu-label')));
-    return visible.every(child=>{const r=child.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1})&&control.scrollWidth<=control.clientWidth+1;
-   });
-  }
-  for(const el of order)if(kept.has(el)&&!contentsFit(el)){kept.delete(el);apply()}
-  // Final browser geometry check catches inherited minimum sizes and rounding.
-  // Remove the lowest-priority destination first, keeping the active view visible.
-  for(const el of [...order].reverse()){
-   if(root.scrollWidth<=root.clientWidth+1)break;
-   if(!kept.has(el))continue;
-   kept.delete(el);apply();
+  // Student actions wrap within their own row, even on a secondary page.
+  if(pinPrimary()){
+   all.forEach(el=>el.removeAttribute('data-adaptive-overflow'));
+   items.filter(priority).forEach(el=>kept.add(el));
+   apply();
+  }else{
+   const style=getComputedStyle(root);
+   const available=root.clientWidth-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0);
+   const gap=parseFloat(style.columnGap)||4;
+   root.setAttribute('data-adaptive-measuring','');trigger.removeAttribute('data-adaptive-unused');
+   all.forEach(el=>el.removeAttribute('data-adaptive-overflow'));
+   menu.hidden=true;
+   const sizes=new Map(items.map(el=>[el,Math.max(el.getBoundingClientRect().width,el.scrollWidth)]));
+   actual=items.filter(el=>sizes.get(el)>0);
+   const order=[...actual].sort((a,b)=>Number(active(b))-Number(active(a))||Number(priority(b))-Number(priority(a)));
+   const total=actual.reduce((sum,el)=>sum+sizes.get(el),0)+Math.max(actual.length-1,0)*gap;
+   const limit=maxVisible(available);
+   if(total<=available+0.5&&actual.length<=limit)actual.forEach(el=>kept.add(el));
+   else{
+    let remaining=available-Math.max(trigger.getBoundingClientRect().width,trigger.scrollWidth);
+    for(const el of order){const cost=sizes.get(el)+gap;if(kept.size<limit&&cost<=remaining+0.5){kept.add(el);remaining-=cost}}
+   }
+   apply();
+   // Text may overflow a fixed-width legacy child even when the parent strip fits.
+   // Measure each actual visible label, not just its button.
+   function contentsFit(el){
+    const controls=el.matches('button')?[el]:[...el.querySelectorAll(':scope > summary')];
+    return controls.every(control=>{
+     const b=control.getBoundingClientRect();
+     const visible=[...control.querySelectorAll('.header-menu-label,.header-menu-icon')].filter(child=>child.getClientRects().length&&!(control.hasAttribute('data-header-icon-only')&&child.matches('.header-menu-label')));
+     return visible.every(child=>{const r=child.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1})&&control.scrollWidth<=control.clientWidth+1;
+    });
+   }
+   for(const el of order)if(kept.has(el)&&!contentsFit(el)){kept.delete(el);apply()}
+   // Final browser geometry check catches inherited minimum sizes and rounding.
+   // Remove the lowest-priority destination first, keeping the active view visible.
+   for(const el of [...order].reverse()){
+    if(root.scrollWidth<=root.clientWidth+1)break;
+    if(!kept.has(el))continue;
+    kept.delete(el);apply();
+   }
   }
   root.removeAttribute('data-adaptive-measuring');
   const key=overflow.map(el=>el.id||el.textContent).join('|');
@@ -100,7 +108,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const primary={student:['studentNav','bookNav','profileNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['aboutNav','passNav','headerStudentSignIn']};
+ const primary={student:['studentNav','bookNav','passNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['aboutNav','passNav','headerStudentSignIn']};
  const community={dailyBeatitudes:'dailyNav',sevenBeatitudes:'sevenBeatitudesNav',reviews:'reviewNav'};
  const purchases={passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
@@ -111,7 +119,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link,#headerCommunity')];
  let role='';
- const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,active:el=>el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]'),priority:el=>el.hasAttribute('data-compact-primary'),maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
+ const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,active:el=>el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]'),priority:el=>el.hasAttribute('data-compact-primary'),pinPrimary:()=>role==='student',maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
+ nav.addEventListener('click',event=>{if(event.target.closest('button[data-compact-primary]'))strip.close()});
  function sync(view){
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   const destinations=primary[nextRole]||primary.guest,activeId=views[nextRole]?.[view];

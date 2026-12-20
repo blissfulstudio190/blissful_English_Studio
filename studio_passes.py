@@ -12,13 +12,29 @@ KST = ZoneInfo('Asia/Seoul')
 GRANT_EXPIRY_WEEKS = {25: 6, 50: 6, 100: 10}
 BUNDLE_EXPIRY_WEEKS = {4: 6, 8: 10}
 
+def install_paid_pass_window(c):
+    """Only new payment records activate the cap. Never backfill earlier purchases."""
+    # The payment row is written after issuance, in the same transaction.
+    # Keep the original ceiling separate from the reschedulable first lesson.
+    c.execute("""CREATE TRIGGER IF NOT EXISTS paid_pass_window_v1
+        AFTER INSERT ON accounting_payments
+        BEGIN
+          UPDATE pass_orders
+             SET validity_deadline = NEW.paid_at + 7 * 86400,
+                 validity_start_at = NEW.paid_at + 7 * 86400,
+                 expires_at = NEW.paid_at + (1 + validity_weeks) * 7 * 86400
+           WHERE id = NEW.order_id AND status = 'paid' AND amount > 1
+             AND quantity IN (4,8) AND validity_weeks IS NOT NULL
+             AND validity_deadline IS NULL AND validity_start_at IS NULL AND expires_at IS NULL;
+        END""")
+
 def expiry_at(n,issued=None,trial=False,quantity=None):
     if n not in GRANT_EXPIRY_WEEKS: return None
     weeks=3 if trial else BUNDLE_EXPIRY_WEEKS[quantity] if quantity is not None else GRANT_EXPIRY_WEEKS[n]
     return (time.time() if issued is None else issued)+weeks*7*86400
 
 def issued_pass_validity(n,amount,quantity,issued=None):
-    """New regular and teacher-issued passes start at the first lesson; trial/test terms stay unchanged."""
+    """Initial duration. Payment recording caps regular starts. Grants stay uncapped."""
     if amount==0: return None,GRANT_EXPIRY_WEEKS.get(n)
     if amount!=1 and quantity in BUNDLE_EXPIRY_WEEKS: return None,BUNDLE_EXPIRY_WEEKS[quantity]
     return expiry_at(n,issued=issued,trial=quantity==1,quantity=quantity),None
@@ -44,6 +60,8 @@ def pass_window(c,order,start=None,exclude=None,stamp=None):
     lessons=pass_linked_lessons(c,order,exclude)
     starts=[pass_lesson_start(r['date'],r['start']) for r in lessons]
     if start is not None: starts.append(start)
+    if order['validity_deadline'] is not None:
+        starts.append(order['validity_deadline'])
     if not starts: return None,None,True
     anchor=min(starts); expiry=anchor+weeks*7*86400
     return anchor,expiry,all(lesson_end(r['date'],r['start'],r['duration'])<=expiry for r in lessons)

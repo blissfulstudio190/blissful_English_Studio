@@ -1541,7 +1541,49 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('DELETE FROM pass_expiry_events WHERE order_id=?',(ident,))
                 c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
 
-    def test_new_pass_validity_begins_at_first_lesson(self):
+    def test_paid_window_cannot_slide_past_day_seven(self):
+        import studio_passes as passes
+        s=self.studio
+        day=86400
+        paid=passes.pass_lesson_start('2032-05-01','12:00')
+        with s.db() as c, patch.object(passes.time,'time',return_value=paid):
+            c.execute('BEGIN')
+            try:
+                for q,weeks in ((4,6),(8,10)):
+                    ident=f'window-{q}'
+                    def order():
+                        return c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
+                    c.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,validity_weeks)
+                                 VALUES(?,?,25,?,?,100000,'paid',?,?)""",(ident,ident,q,q,paid-day,weeks))
+                    self.assertIsNone(order()['validity_deadline'])
+                    c.execute("INSERT INTO accounting_payments VALUES(?,?,'Card',1)",(ident,paid))
+                    deadline=paid+7*day
+                    expiry=deadline+weeks*7*day
+                    self.assertEqual((order()['validity_start_at'],order()['expires_at']),(deadline,expiry))
+                    for start in (paid+day,deadline-1,deadline,deadline+1,paid+12*day):
+                        anchor,until,valid=passes.pass_window(c,order(),start)
+                        self.assertEqual((anchor,until,valid),(min(start,deadline),min(start,deadline)+weeks*7*day,True))
+                    self.assertTrue(passes.usable_orders(c,ident,25,'paid',expiry))
+                    self.assertFalse(passes.usable_orders(c,ident,25,'paid',expiry+1))
+                    passes.debit_pass(c,ident,25,'paid',paid+day+1500)
+                    self.assertEqual(order()['validity_start_at'],paid+day)
+                    c.execute("""INSERT INTO bookings(id,student_id,date,start,end,duration,status,pass_order)
+                                 VALUES(?,?,'2032-05-02','12:00','12:25',25,'paid',?)""",(ident,ident,ident))
+                    booking=c.execute('SELECT * FROM bookings WHERE id=?',(ident,)).fetchone()
+                    c.execute("UPDATE bookings SET date='2032-05-12' WHERE id=?",(ident,))
+                    passes.refresh_pass_windows(c,booking)
+                    self.assertEqual(order()['validity_start_at'],deadline)
+                    c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
+                    passes.refresh_pass_windows(c,booking)
+                    self.assertEqual((order()['validity_start_at'],order()['expires_at']),(deadline,expiry))
+                    c.execute("INSERT OR IGNORE INTO accounting_payments VALUES(?,?,'Card',1)",(ident,paid+day))
+                    self.assertEqual(order()['expires_at'],expiry)
+                    with patch.object(passes.time,'time',return_value=expiry+1):
+                        self.assertFalse(passes.usable_orders(c,ident,25,'paid'))
+            finally:
+                c.rollback()
+
+    def test_legacy_pass_validity_begins_at_first_lesson(self):
         from datetime import timedelta
         s=self.studio
         ident='first-lesson-validity-regression'
@@ -2425,18 +2467,8 @@ class LaunchReadiness(unittest.TestCase):
         from PIL import Image
         client=self.studio.app.test_client()
         with patch.multiple('studio_settings',REVIEW_MODE=True,STAGING=True,REVIEW_ENABLED=False):
-            root=client.get('/')
-            self.assertEqual(root.status_code,200)
-            self.assertIn('<title>'+self.studio.SEO_TITLE+'</title>',root.get_data(as_text=True))
-            for path in ('/home-screen','/?shortcut=1'):
-                response=client.get(path)
-                self.assertEqual(response.status_code,200)
-                page=response.get_data(as_text=True)
-                self.assertIn('<title>Blissful Studio</title>',page[:2048])
-                self.assertIn('href="/blissful-studio-icon-192.png"',page[:2048])
-                self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
-                self.assertIn('정식 오픈 준비 중입니다',page)
-                self.assertNotIn('id="adminLogin"',page)
+            for path in ('/', '/home-screen', '/?shortcut=1'):
+                self.assertEqual(client.get(path).status_code,404,path)
             for variant,size in [('180',180),('192',192),('512',512),('512-maskable',512)]:
                 response=client.get('/blissful-studio-icon-'+variant+'.png')
                 self.assertEqual(response.status_code,200)
@@ -2444,7 +2476,6 @@ class LaunchReadiness(unittest.TestCase):
                 with Image.open(io.BytesIO(response.data)) as image:
                     self.assertEqual(image.size,(size,size))
             self.assertEqual(client.get('/favicon.ico').status_code,200)
-            self.assertIn('href="/blissful-studio.webmanifest"',root.get_data(as_text=True))
             manifest=client.get('/blissful-studio.webmanifest')
             self.assertEqual(manifest.status_code,200)
             self.assertEqual(manifest.json['name'],'Blissful Studio')
@@ -2454,7 +2485,7 @@ class LaunchReadiness(unittest.TestCase):
                 old=client.get(url)
                 self.assertEqual(old.status_code,302)
                 self.assertEqual(old.headers['Location'],'/')
-                self.assertEqual(client.get(url,follow_redirects=True).status_code,200)
+                self.assertEqual(client.get(url,follow_redirects=True).status_code,404)
             for path in ('/studio?preview=1','/studio?page=login','/api/config','/service-worker.js','/manifest.webmanifest','/static/index.html','/blissful-studio-icon-invalid.png'):
                 self.assertEqual(client.get(path).status_code,401,path)
         with patch.multiple('studio_settings',REVIEW_MODE=False,STAGING=True):
@@ -2490,8 +2521,9 @@ class LaunchReadiness(unittest.TestCase):
         for staging,review in ((False,False),(True,True)):
             with patch.multiple('studio_settings',STAGING=staging,REVIEW_MODE=review,REVIEW_ENABLED=False):
                 root=client.get('/')
-                self.assertEqual(root.status_code,200)
-                self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-bookmark-icon.png">',root.get_data(as_text=True)[:2048])
+                self.assertEqual(root.status_code,404 if review else 200)
+                if not review:
+                    self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-bookmark-icon.png">',root.get_data(as_text=True)[:2048])
                 for path in ('/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/favicon.ico','/blissful-bookmark-icon.png'):
                     response=client.get(path)
                     self.assertEqual(response.status_code,200)
@@ -2554,11 +2586,24 @@ class LaunchReadiness(unittest.TestCase):
         with patch.multiple('studio_settings',REVIEW_MODE=True,STAGING=True,REVIEW_ENABLED=False):
             for path in ('/','/home-screen'):
                 response=client.get(path)
+                self.assertEqual(response.status_code,404)
+
+    def test_terms_class_size_in_public_and_draft_policies(self):
+        from pathlib import Path
+        client=self.studio.app.test_client()
+        for approved in (True,False):
+            with patch.multiple('studio_settings', PUBLIC=approved, POLICY_APPROVED=approved,
+                                POLICY_DIR=Path(__file__).resolve().parents[1]/'policies'):
+                response=client.get('/policy/terms')
                 self.assertEqual(response.status_code,200)
                 page=response.get_data(as_text=True)
-                self.assertIn('<meta name="description" content="'+expected+'">',page)
-                self.assertNotIn('TESOL Certificate',page)
-                self.assertIn('href="/public/about"',page)
+                self.assertIn('수업당 정원은 최대 8명입니다.',page)
+                self.assertIn('독서모임은 최대 4명입니다.',page)
+                for policy in (page,client.get('/policy/refund').get_data(as_text=True)):
+                    self.assertIn('결제 완료 후 7일이 지나면 수업 전이라도 자동으로 시작됩니다.',policy)
+                self.assertIn('대면 또는 온라인으로 영어 수업을 제공합니다.',page)
+                self.assertNotIn('성인',page)
+                self.assertNotIn('1:1',page)
 
     def test_one_won_bank_pass_restricted_and_not_bookable(self):
         s=self.studio
@@ -2721,7 +2766,9 @@ class LaunchReadiness(unittest.TestCase):
                            'X-Booking-Request':'1'}
                 return client.post('/api/macrodroid/invoice/'+action, json={}, headers={**headers, **extra})
 
-            def tick():
+            def tick(advance=0):
+                nonlocal offset
+                offset += advance
                 invoices._tick()
                 return connection.return_value.request.call_args.args[1].split('?orderId=')[1]
 
@@ -2737,9 +2784,15 @@ class LaunchReadiness(unittest.TestCase):
                 with self.studio.db() as c:
                     return [dict(r) for r in c.execute("SELECT * FROM teacher_notice_events WHERE id LIKE 'system_error:invoice:%'")]
 
+            from datetime import timedelta
+            offset = 0
+            actual_now = invoices.context.now
+            clock = SimpleNamespace(time=lambda: time.time() + offset)
             try:
-                yield SimpleNamespace(buy=buy, cancel=cancel, event=event, tick=tick, row=row, expire=expire,
-                                      notices=notices, connection=connection, legacy=legacy)
+                with patch.object(invoices, 'time', clock), patch.object(
+                        invoices.context, 'now', lambda: actual_now()+timedelta(seconds=offset)):
+                    yield SimpleNamespace(buy=buy, cancel=cancel, event=event, tick=tick, row=row, expire=expire,
+                                          notices=notices, connection=connection, legacy=legacy)
             finally:
                 with self.studio.db() as c:
                     c.execute("DELETE FROM teacher_notice_events WHERE id LIKE 'system_error:invoice:%'")
@@ -2759,7 +2812,7 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(result.status_code, 200)
                     self.assertIn('no-store', result.headers['Cache-Control'])
                     self.assertEqual(result.json, dict(orderId=ref, name='테스트', phone='01000000009',
-                        amount='370000', formattedAmount='370,000', item='[테스트] 1:1 영어 수강권 50분 × 8회', test=True))
+                        amount='370000', formattedAmount='370,000', item='[테스트] 영어 수강권 50분 × 8회', test=True))
                     self.assertEqual(q.legacy(ref).json['phone'], '010')
                     self.assertEqual(q.event('claim', ref, Authorization='Bearer invalid').status_code, 401)
                     self.assertEqual(q.event('claim', ref, **{'X-Webhook-Order-Id':'different'}).status_code, 409)
@@ -2810,7 +2863,10 @@ class LaunchReadiness(unittest.TestCase):
                 q.tick()
                 self.assertEqual(q.connection.call_count, 1)
                 self.assertEqual(q.event('sent', ref, claim).status_code, 200)
-                next_ref = q.tick()
+                q.tick(4)
+                self.assertEqual(q.connection.call_count, 1)
+                self.assertEqual(q.row(second)['state'], 'queued')
+                next_ref = q.tick(1)
                 self.assertNotEqual(ref, next_ref)
                 second_form = q.event('claim', next_ref).json
                 self.assertEqual((second_form['name'], second_form['phone']), expected[second])
@@ -2833,6 +2889,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(q.row(a['id'])['state'], 'queued')
             self.assertNotIn('invoice_state',a)
             self.assertTrue(a['invoice_auto'] and a['can_cancel_card'])
+            self.assertNotIn('invoice_sent',a)
             self.assertEqual(q.buy().json['id'], a['id'])
             b = q.buy(100,8).json
             with ThreadPoolExecutor(3) as pool:
@@ -2860,7 +2917,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(q.connection.call_count, 1)
             for _ in range(2):
                 self.assertEqual(q.event('sent',ref,claim).status_code,200)
-            ref2 = q.tick()
+            ref2 = q.tick(5)
             self.assertNotEqual(ref,ref2)
             self.assertEqual(q.event('claim',ref2).json['formattedAmount'],'700,000')
             repeated=q.buy().json
@@ -2875,6 +2932,8 @@ class LaunchReadiness(unittest.TestCase):
             member = self.member('galaxy_fixture')
             own = next(x for x in member.get('/api/student/passes').json['orders'] if x['id']==a['id'])
             self.assertFalse(own['can_cancel_card'])
+            self.assertNotIn('invoice_sent',own)
+            self.assertNotIn('invoice_sent',repeated)
             self.assertFalse({'claim','binding','delivery','invoice_attempts','invoice_state','invoice_sent_at'} & set(own))
             self.assertNotIn(claim,str(orders))
             self.assertNotIn(ref,str(orders))
@@ -3004,27 +3063,80 @@ class LaunchReadiness(unittest.TestCase):
             blocked()
             self.assertEqual(q.row(ident)['state'],'sent')
 
+    def test_galaxy_invoice_destination_belongs_only_to_its_order(self):
+        with self.galaxy_queue() as q:
+            for phone in ('', None, 1012345678, '010', '+82100000000x', '011-0000-0000', ['01000000009']):
+                self.assertEqual(q.buy(invoice_phone=phone).status_code, 422)
+            a = q.buy(invoice_phone='010-0000-0009').json
+            self.assertEqual(a['invoice_phone_last4'], '0009')
+            self.assertNotIn('01000000009', str(a))
+            self.assertEqual(q.buy(invoice_phone='+82 10 0000 0009').json['id'], a['id'])
+            self.assertEqual(q.buy(invoice_phone='01000000008').status_code, 409)
+            self.assertEqual(q.buy().json['invoice_phone_last4'], '0009')
+            with self.studio.db() as c:
+                self.assertEqual(c.execute("SELECT phone FROM students WHERE id='galaxy_fixture'").fetchone()[0],'+821000000000')
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM card_invoice_jobs").fetchone()[0],1)
+            for response in (self.member('galaxy_fixture').get('/api/student/passes'), self.teacher().get('/api/admin/passes')):
+                own = next(x for x in response.json['orders'] if x['id']==a['id'])
+                self.assertEqual(own['invoice_phone_last4'], '0009')
+                self.assertNotIn('01000000009', str(own))
+            ref = q.tick()
+            self.assertNotIn('01000000009', str(q.connection.call_args_list))
+            form = q.event('claim', ref).json
+            self.assertEqual(form['phone'],'01000000009')
+            self.assertEqual(q.event('authorize',ref,form['claim']).status_code,200)
+            self.assertEqual(q.event('sent',ref,form['claim']).status_code,200)
+            # A new order arriving during the cooldown cannot skip the gap.
+            b = q.buy(50,8).json
+            q.tick(3)
+            self.assertEqual(q.row(b['id'])['state'],'queued')
+            self.assertEqual(q.event('sent',ref,form['claim']).status_code,200)
+            second = q.tick(2)
+            self.assertEqual(q.event('claim',second).json['phone'],'01000000000')
+
+    def test_galaxy_alternate_number_cannot_verify_a_member_or_redirect_a_claim(self):
+        with self.galaxy_queue() as q:
+            with self.studio.db() as c:
+                c.execute("UPDATE students SET phone='',phone_verified=0 WHERE id='galaxy_fixture'")
+            self.assertEqual(q.buy().status_code,422)
+            self.assertEqual(q.buy(50,1,invoice_phone='01000000008').status_code,403)
+            ident=q.buy(invoice_phone='01000000008').json['id']
+            ref=q.tick()
+            form=q.event('claim',ref).json
+            self.assertEqual(form['phone'],'01000000008')
+            with self.studio.db() as c:
+                c.execute("UPDATE card_invoice_jobs SET recipient_phone='01000000007' WHERE order_id=?",(ident,))
+            self.assertEqual(q.event('authorize',ref,form['claim']).status_code,409)
+            self.assertEqual(q.row(ident)['state'],'failed')
+        with self.galaxy_checkout() as (buy, _, __, connection):
+            self.assertEqual(buy(invoice_phone='01000000009').status_code,409)
+            connection.assert_not_called()
+
     def test_galaxy_queue_pre_send_retries_then_alert_and_advance(self):
         with self.galaxy_queue() as q:
             a = q.buy().json['id']
-            b = q.buy(25,8).json['id']
             q.connection.return_value.request.side_effect=OSError('offline')
             with self.assertLogs('studio_card_invoices',level='WARNING'):
                 stale = q.tick()
             q.connection.return_value.request.side_effect=None
-            q.expire(a)
-            second = q.tick()
-            self.assertEqual(q.event('claim',stale).status_code,409)
-            lease = q.event('claim',second).json['claim']
-            q.expire(a)
-            self.assertEqual(q.event('authorize',second,lease).status_code,409)
-            third = q.tick()
-            self.assertEqual(q.event('authorize',third,lease).status_code,409)
+            for attempt, interval in enumerate((30,60,120,300,300,300,300,300), start=1):
+                # Expire each 30s offer, then check just before the next retry.
+                if interval > 30:
+                    q.tick(30)
+                    self.assertEqual(q.row(a)['state'],'queued')
+                    q.tick(interval-31)
+                else:
+                    q.tick(29)
+                self.assertEqual(q.connection.call_count,attempt)
+                fresh=q.tick(1)
+                self.assertNotEqual(fresh,stale)
+                self.assertEqual(q.event('claim',stale).status_code,409)
+                self.assertEqual(q.connection.call_count,attempt+1)
+                stale=fresh
             self.assertEqual(q.notices(),[])
-            q.expire(a)
-            q.tick()
-            q.tick()
-            self.assertEqual(q.row(a)['attempts'],3)
+            b = q.buy(25,8).json['id']
+            q.tick(90)  # 30 minutes from purchase
+            self.assertEqual(q.row(a)['attempts'],9)
             self.assertEqual(q.row(a)['state'],'failed')
             self.assertEqual(q.row(b)['state'],'offered')
             own=self.member('galaxy_fixture').get('/api/student/passes').json['orders']
@@ -3034,6 +3146,32 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(next(row for row in teacher if row['id']==a)['invoice_state'],'failed')
             self.assertEqual(len(q.notices()),1)
             self.assertIn('자동 발송',q.notices()[0]['detail'])
+
+    def test_galaxy_backoff_leaves_phone_free_and_preserves_the_recipient(self):
+        with self.galaxy_queue() as q:
+            a=q.buy(invoice_phone='01000000009').json['id']
+            stale=q.tick()
+            second=q.tick(30)
+            q.tick(30)
+            self.assertEqual(q.row(a)['state'],'queued')
+            self.assertEqual(q.event('claim',second).status_code,409)
+            b=q.buy(25,4).json['id']
+            other=q.tick()
+            self.assertNotIn(other,(stale,second))
+            self.assertEqual(q.row(b)['state'],'offered')
+            q.cancel(b)
+            retry=q.tick(30)
+            form=q.event('claim',retry).json
+            self.assertEqual(form['phone'],'01000000009')
+            q.tick(90)
+            self.assertEqual(q.event('authorize',retry,form['claim']).status_code,409)
+            fourth=q.tick(30)
+            self.assertEqual(q.event('authorize',fourth,form['claim']).status_code,409)
+            self.assertEqual(q.event('claim',fourth).json['phone'],'01000000009')
+            q.cancel(a)
+            q.tick(300)
+            self.assertEqual(q.connection.call_count,5)
+            self.assertEqual(q.notices(),[])
 
     def test_galaxy_queue_uncertain_never_resends_and_late_ack_resolves(self):
         with self.galaxy_queue() as q:
@@ -3081,7 +3219,7 @@ class LaunchReadiness(unittest.TestCase):
         with self.galaxy_queue() as q:
             for n, qty, level, count in [(50,4,'low',1),(50,8,'low',1),(25,4,'sufficient',1),(25,8,'low',2)]:
                 q.buy(n,qty)
-                ref = q.tick()
+                ref = q.tick(5)
                 lease = q.event('claim',ref).json['claim']
                 self.assertEqual(q.event(level,ref,lease).status_code,200)
                 self.assertEqual(len(q.notices()),count)
@@ -3124,7 +3262,7 @@ class LaunchReadiness(unittest.TestCase):
                     res = invoice(ref)
                     self.assertEqual(res.status_code, 200, res.json)
                     self.assertEqual(res.headers['Cache-Control'], 'no-store')
-                    label = '체험 수강권' if count == 1 else '1:1 영어 수강권'
+                    label = '체험 수강권' if count == 1 else '영어 수강권'
                     self.assertEqual(res.json, dict(name='모의 주문', phone='01000000000', amount=str(price),
                         formattedAmount=formatted, item=f'{label} {minutes}분 × {count}회', orderId=ref, test=False))
                     self.assertEqual(practice.json['item'], '[테스트] '+res.json['item'])
@@ -3388,7 +3526,10 @@ class LaunchReadiness(unittest.TestCase):
                 with s.db() as c:
                     row=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
                     self.assertEqual((row['status'],row['remaining']),('paid',4))
-                    self.assertIsNone(row['expires_at'])
+                    paid_at=c.execute('SELECT paid_at FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()[0]
+                    self.assertEqual(row['validity_deadline'],paid_at+7*86400)
+                    self.assertEqual(row['validity_start_at'],row['validity_deadline'])
+                    self.assertEqual(row['expires_at'],paid_at+49*86400)
                     self.assertEqual(row['validity_weeks'],6)
                     self.assertEqual(c.execute('SELECT method,live FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()['live'],1)
                     self.assertEqual(len(s.usable_orders(c,'student_a',25,'paid')),1)
