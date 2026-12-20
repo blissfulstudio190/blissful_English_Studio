@@ -241,7 +241,7 @@ class BrowserDiary(unittest.TestCase):
                             const bounds=e=>e.getBoundingClientRect();
                             const visible=e=>!!e.getClientRects().length;
                             const heading=hero.querySelector('h1');
-                            const buttons=[...hero.querySelectorAll('button')].filter(visible);
+                            const buttons=[...hero.querySelectorAll('.reader-document-actions > button,#readerAddToggle')].filter(visible);
                             const inside=(a,b)=>a.left>=b.left-1 && a.right<=b.right+1 && a.top>=b.top-1 && a.bottom<=b.bottom+1;
                             const middle=r=>(r.top+r.bottom)/2;
                             const outer=bounds(hero), title=bounds(heading);
@@ -253,7 +253,7 @@ class BrowserDiary(unittest.TestCase):
                                 if(width>=1024 && Math.abs(middle(box)-middle(title))>2)errors.push('header not on one row: '+b.id);
                                 if(width<=620 && box.height<43)errors.push('small touch target: '+b.id);
                             }
-                            if(width>=1024 && bounds(document.querySelector('#readerUploadOpen')).width>outer.width*.35)errors.push('stretched upload button');
+                            if(width>=1024 && bounds(document.querySelector('#readerAddToggle')).width>outer.width*.35)errors.push('stretched add menu');
                             const highlight=document.querySelector('.reader-highlight-tools');
                             const hb=bounds(highlight.querySelector('button')), palette=bounds(highlight.querySelector('fieldset'));
                             if(!inside(hb,bounds(highlight))||!inside(palette,bounds(highlight)))errors.push('highlight group overflow');
@@ -716,7 +716,9 @@ class BrowserDiary(unittest.TestCase):
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
                 page=browser.new_page(viewport={'width':390,'height':844})
-                page.set_content(styles+'<main class="wrap">'+tasks+'</main>')
+                page.set_content(styles+'<main id="studioMain" class="wrap">'+tasks+'</main>')
+                navigation=(ROOT/'frontend/js/compact-navigation.js').read_text()
+                page.add_script_tag(content=navigation.split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0])
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s),today=()=> '2026-12-18';
                     function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
@@ -741,10 +743,21 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('[data-task-tone="expired"]')).to_have_count(0)
                 expect(page.locator('#learningTaskCount')).to_have_text('1 / 4 Completed')
 
-                page.locator('#learningTaskDeadlineControl>summary').click()
-                expect(page.locator('#learningTaskDeadline')).to_be_visible()
-                page.locator('#learningTaskDeadline').fill('2026-12-22')
-                page.locator('#learningTaskDeadlineControl>summary').click()
+                trigger=page.locator('#learningTaskDeadlineControl>summary')
+                picker=page.locator('.learning-task-deadline-picker')
+                for width,height in ((320,740),(667,375),(390,844)):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    trigger.click()
+                    expect(picker).to_be_in_viewport(ratio=0.99)
+                    expect(picker).to_have_css('row-gap','0px')
+                    expect(picker.locator('label.check').first).to_have_css('margin-top','0px')
+                    expect(page.locator('#learningTaskCategory')).to_have_css('padding-left','5px')
+                    expect(page.locator('#learningTaskDeadline')).to_be_visible()
+                    page.locator('#learningTaskDeadline').fill('2026-12-22')
+                    page.keyboard.press('Escape')
+                    expect(picker).to_be_hidden()
+                    expect(trigger).to_be_focused()
+                expect(page.locator('#learningTaskDeadline')).to_have_value('2026-12-22')
                 row=page.locator('[data-task-tone="urgent"]')
                 row.get_by_role('button',name='마감일 변경').click()
                 expect(page.locator('#learningTaskDeadlineDialog')).to_be_visible()
@@ -888,7 +901,8 @@ class BrowserDiary(unittest.TestCase):
                 for role,width in [('teacher',1000),('student:fixture',390)]:
                     page=browser.new_page(viewport={'width':width,'height':820})
                     page.set_content(styles+'<main class="wrap">'+markup+extra+'</main>')
-                    page.add_script_tag(content=harness+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
+                    dropdown=(ROOT/'frontend/js/compact-navigation.js').read_text(encoding='utf-8').split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0]
+                    page.add_script_tag(content=harness+dropdown+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
                     page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
                     toggle=page.locator('#readerShadowToggle')
                     expect(toggle).to_be_disabled()
@@ -905,12 +919,22 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(hero.bounding_box()['height'],100)
                         for selector in ('.reader-hero','.reader-document-actions','#readerLibrary'):
                             self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
+                    add_toggle=page.locator('#readerAddToggle')
                     upload_button=page.locator('#readerUploadOpen')
-                    expect(upload_button).to_have_attribute('title','새 문서 열기')
+                    expect(page.locator('#readerLibraryOpen')).to_be_hidden()
                     expect(page.locator('.reader-information')).to_have_count(0)
                     expect(page.locator('#readerBookmark')).to_be_hidden()
-                    expect(upload_button).to_have_css('background-color','rgb(255, 255, 255)')
-                    expect(upload_button).to_have_css('color','rgb(20, 101, 208)')
+                    expect(add_toggle).to_have_css('background-color','rgb(255, 255, 255)')
+                    expect(add_toggle).to_have_css('color','rgb(87, 64, 117)')
+                    add_toggle.click()
+                    expect(page.locator('#readerFolderNew')).to_be_hidden()
+                    expect(upload_button).to_be_visible()
+                    expect(upload_button).to_have_accessible_name('파일 열기')
+                    expect(upload_button.locator('svg')).to_be_visible()
+                    expect(page.locator('#readerEntryOpen')).to_have_accessible_name('새 글 작성')
+                    upload_button.press('Escape')
+                    expect(add_toggle).to_be_focused()
+                    expect(upload_button).to_be_hidden()
                     # Drop routes one local file through the same import/validation path.
                     page.evaluate("""()=>{
                         const data=new DataTransfer();data.items.add(new File(['%PDF-synthetic'],'Dropped.pdf',{type:'application/pdf'}));
@@ -963,7 +987,11 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
                     expect(page.locator('#readerLibrary')).to_be_visible()
                     expect(page.locator('.document-reader-dock')).to_be_hidden()
-                    page.locator('#readerPasteToggle').click()
+                    add_toggle.click()
+                    page.locator('#readerEntryOpen').click()
+                    expect(page.locator('dialog#readerEntryDialog')).to_be_visible()
+                    expect(page.locator('#readerEntrySave')).to_be_hidden()
+                    expect(page.locator('#readerText')).to_be_focused()
                     passage='Read this. Read this. Another sentence.'
                     page.locator('#readerText').fill(passage)
                     page.locator('#readerLoadText').click()
@@ -976,7 +1004,7 @@ class BrowserDiary(unittest.TestCase):
                     page.set_viewport_size({'width':1440,'height':900})
                     expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
                     self.assertTrue(page.locator('.reader-hero').evaluate('el=>el.scrollWidth<=el.clientWidth+2'))
-                    boxes=[page.locator(s).bounding_box() for s in ('.reader-page-title','#readerTransport .reader-play','#readerUploadOpen')]
+                    boxes=[page.locator(s).bounding_box() for s in ('.reader-page-title','#readerTransport .reader-play','#readerAddToggle')]
                     self.assertLessEqual(max(b['y']+b['height']/2 for b in boxes)-min(b['y']+b['height']/2 for b in boxes),5)
                     self.assertGreaterEqual(page.locator('#readerProgress').bounding_box()['width'],100)
                     # Sentence navigation is never hidden in playback settings.
@@ -1392,7 +1420,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(panel).to_be_hidden()
                     self.assertEqual(panel.locator('audio').count(),0)
                     page.evaluate("currentStudioView='teacherReaderPage';window.teacherReader.open()")
-                    page.locator('#readerPasteToggle').click()
+                    add_toggle.click()
+                    page.locator('#readerEntryOpen').click()
                     page.locator('#readerText').fill('Reading line.\n'*150)
                     page.locator('#readerLoadText').click()
                     if width<=760 and document_tools.evaluate('el=>el.open'):
@@ -1565,9 +1594,11 @@ class BrowserDiary(unittest.TestCase):
                     set_tools(False)
                     # PDF original: real image geometry and a stale selection must
                     # not require an extra click, nor lose the intended offset.
-                    expect(page.locator('#readerUploadOpen')).to_be_enabled()
+                    add_toggle.click()
+                    expect(page.locator('#readerFolderNew')).to_be_hidden()
+                    expect(upload_button).to_be_enabled()
                     with page.expect_file_chooser() as chooser:
-                        page.locator('#readerUploadOpen').click()
+                        upload_button.click()
                     chooser.value.set_files({'name':'Fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF-synthetic'})
                     beta=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Beta')
                     expect(beta).to_be_visible()
@@ -1879,11 +1910,18 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("window.scrollTo(0,0);window.teacherReader.stop();window.teacherReader.clear();local=false;positionCalls.length=0")
                     page.locator('#readerLibraryOpen').click()
                     expect(page.locator('.reader-library-row')).to_have_count(2)
+                    page.locator('#readerInfoToggle').click()
+                    expect(page.locator('#readerLibraryPolicy')).to_be_visible()
                     expect(page.locator('#readerLibraryPolicy')).to_contain_text('비공개')
                     expect(page.locator('#readerLibraryPolicy')).to_contain_text('180일간' if role.startswith('student:') else '무기한')
+                    expect(page.locator('#readerLibraryPolicy')).not_to_contain_text('닫아도')
+                    expect(page.locator('#readerLibraryUsage')).to_be_visible()
+                    page.keyboard.press('Escape')
+                    expect(page.locator('#readerInfoToggle')).to_be_focused()
                     expect(page.locator('.reader-library-name').first).to_contain_text('Reading.pdf')
-                    expect(page.locator('.reader-library-open-label').first).to_have_text('이어서 읽기')
-                    expect(page.locator('.reader-library-open-label').last).to_have_text('읽기')
+                    expect(page.locator('.reader-library-open-label')).to_have_count(0)
+                    self.assertIn('마지막 위치에서 열기', page.locator('.reader-library-document').first.get_attribute('aria-label'))
+                    self.assertIn('문서 열기', page.locator('.reader-library-document').last.get_attribute('aria-label'))
                     self.assertGreaterEqual(page.locator('.reader-library-name').first.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)'),18)
                     self.assertGreaterEqual(page.locator('.reader-library-meta').first.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)'),16)
                     self.assertEqual(page.locator('#readerLibraryList').evaluate('e=>getComputedStyle(e).overflowY'),'visible')
@@ -1896,10 +1934,12 @@ class BrowserDiary(unittest.TestCase):
                     expect(pdf_badge).to_have_text('PDF')
                     expect(doc_badge).to_have_text('DOCX')
                     self.assertNotEqual(pdf_badge.evaluate('el=>getComputedStyle(el).backgroundColor'),doc_badge.evaluate('el=>getComputedStyle(el).backgroundColor'))
+                    page.locator('#readerFilterToggle').click()
                     page.locator('#readerLibraryFavorites').check()
                     expect(page.locator('.reader-library-row')).to_have_count(1)
                     expect(page.locator('.reader-library-name')).to_contain_text('Favorite.docx')
                     page.locator('#readerLibraryFavorites').uncheck()
+                    page.keyboard.press('Escape')
                     page.locator('#readerLibrarySearch').fill('reading')
                     expect(page.locator('.reader-library-row')).to_have_count(1)
                     self.assertTrue(page.locator('#readerLibrary').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
@@ -4199,8 +4239,10 @@ class BrowserDiary(unittest.TestCase):
                 capture('board-mobile','#sevenBeatitudesFeed')
                 page.set_viewport_size({'width':1366,'height':900});capture('board-desktop','#sevenBeatitudesFeed')
                 page.evaluate("view('teacherReaderPage')")
-                expect(page.locator('#readerPasteToggle')).to_be_visible()
-                page.locator('#readerPasteToggle').click()
+                page.locator('#readerAddToggle').click()
+                expect(page.locator('#readerEntryOpen')).to_be_visible()
+                page.locator('#readerEntryOpen').click()
+                expect(page.locator('#readerEntrySave')).to_be_visible()
                 page.locator('#readerText').fill('Take a moment to read carefully.\n\nPractice at your own pace. '*10)
                 page.locator('#readerLoadText').click()
                 expect(page.locator('#readerPaper')).to_be_visible()
@@ -4588,6 +4630,51 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(result['cleared'],'')
             finally:
                 browser.close()
+
+    def test_dynamic_captions_wrap_and_reset_on_shared_dialog_reuse(self):
+        import re
+        shell=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
+        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        dialog=tools[tools.index('function learningOpen('):tools.index('function learningField(')]
+        notices=tools[tools.index('function setStudioSummaryCaption('):tools.index('// Account-scoped playback speed.')]
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page=browser.new_page()
+            page.set_content(styles+"""
+                <main class="wrap"><section id="teacherProfile"><div class="teacher-settings-group">
+                  <details id="teacherStudyNoticeCard"><summary>학습 팝업 설정</summary><div id="teacherStudyNoticeSettings"></div></details>
+                  <div id="teacherProfileSpeechSettings"></div>
+                </div></section></main>
+                <dialog id="learningToolsDialog" aria-labelledby="learningToolsTitle"><div class="month">
+                  <h2 id="learningToolsTitle"></h2><button id="learningToolsClose">닫기</button></div><div id="learningToolsBody"></div></dialog>""")
+            page.add_script_tag(content="""
+                const $=s=>document.querySelector(s),learningDialog=$('#learningToolsDialog'),learningBody=$('#learningToolsBody');
+                const make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
+                let learningEpoch=0,learningMode='',owner='teacher';
+                const studyNoticeOwner=()=>owner,StudioStudyNotices={policies:{}};
+                function stopPractice(){} function disposeInlineStudy(){}
+            """+dialog+notices)
+            def check_pair(row):
+                expect(row).to_be_visible()
+                for width in (320,390,667,1440):
+                    page.set_viewport_size(dict(width=width,height=760))
+                    self.assertTrue(row.evaluate("""e=>{
+                        const [a,b]=[...e.children].map(x=>x.getBoundingClientRect());
+                        return b.left>a.right && b.top<a.bottom && b.bottom>a.top && e.scrollWidth<=e.clientWidth+1;
+                    }"""),width)
+            page.evaluate("for(let i=0;i<2;i++)renderStudyNoticeSettings($('#teacherProfileSpeechSettings'))")
+            summary=page.locator('#teacherStudyNoticeCard>summary')
+            expect(summary.locator('.tiny')).to_have_count(1)
+            expect(summary.locator('.tiny')).to_be_hidden()
+            summary.click()
+            check_pair(summary.locator('.studio-heading-caption'))
+            page.evaluate("owner='';renderStudyNoticeSettings($('#teacherProfileSpeechSettings'))")
+            expect(summary.locator('.tiny')).to_be_hidden()
+            page.evaluate("learningOpen('고객센터','contact','등록된 이메일로 답변을 보내드리며, 이곳에서도 확인하실 수 있습니다.')")
+            check_pair(page.locator('#learningToolsDialog .studio-heading-caption'))
+            page.evaluate("learningOpen('오답노트','practice')")
+            expect(page.get_by_role('dialog',name='오답노트',exact=True)).to_be_visible()
+            expect(page.locator('#learningToolsDialog .studio-heading-caption')).to_have_count(0)
 
     def test_learning_notices_are_optional_and_account_scoped(self):
         with sync_playwright() as p:

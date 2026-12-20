@@ -14,7 +14,10 @@ from studio_documents import (
 from studio_reader_edits import EDIT_ACTIONS, apply_reader_edit
 from studio_reader_thumbnails import ReaderThumbnailCache
 from studio_reader_bookmarks import update_bookmarks
-from studio_reader_library import organize_reader_document
+from studio_reader_library import (
+    change_reader_folder, create_reader_folder, organize_reader_document,
+    reader_document_title, reader_library_folders,
+)
 from studio_reader_reading_area import change_reading_area
 from studio_reader_edit import save_study_copy
 from studio_documents import pdf_document_outline
@@ -22,10 +25,30 @@ from studio_pdf_layout import pdf_page_layout
 from studio_docx import preview_blocks
 
 
+def organize_library_item(c, key, x):
+    current = c.execute('SELECT folder,tags FROM reader_library WHERE id=? AND owner=?', key).fetchone()
+    if not current:
+        raise LookupError('Document not found.')
+    if 'previous_folder' in x and current['folder'] != x['previous_folder']:
+        raise LookupError('문서 위치가 변경됐어요. 문서함을 새로 열어 주세요.')
+    folder = x.get('folder', '')
+    # Older clients supplied just a free-text folder and tags.
+    if folder and 'require_existing_folder' in x:
+        if x['require_existing_folder'] is False:
+            create_reader_folder(c, key[1], folder)
+        elif folder not in reader_library_folders(c, key[1]):
+            raise LookupError('폴더를 찾을 수 없어요. 문서함을 새로 열어 주세요.')
+    tags = x['tags'] if 'tags' in x else json.loads(current['tags'])
+    organize_reader_document(c, key, folder, tags)
+    return dict(ok=True)
+
+
 def apply_library_action(c, owner, ident, x, stamp):
     """Mutate metadata without fetching the original document BLOB on every position update."""
     action = x.get('action')
     key = (ident, owner)
+    if action == 'organize':
+        return organize_library_item(c, key, x)
     if action in ('open','download'):
         metadata_only = action == 'open' and x.get('metadata_only') is True
         fields = 'name,filename,pages,position_page,position_offset,annotations,bookmarks,expires,folder,tags,page_notes,edit_rich,reading_areas'
@@ -68,12 +91,8 @@ def update_library_metadata(c, key, action, x, stamp):
     if action == 'delete':
         c.execute('DELETE FROM reader_library WHERE id=? AND owner=?', key)
     elif action == 'rename':
-        name = x.get('name')
-        if not isinstance(name, str) or not name.strip() or len(name) > 255:
-            raise ValueError('Enter a document name.')
-        c.execute('UPDATE reader_library SET name=? WHERE id=? AND owner=?', (name.strip(), *key))
-    elif action == 'organize':
-        organize_reader_document(c,key,x.get('folder',''),x.get('tags',[]))
+        name = reader_document_title(x.get('name'))
+        c.execute('UPDATE reader_library SET name=? WHERE id=? AND owner=?', (name, *key))
     elif action == 'favorite':
         if type(x.get('favorite')) is not bool:
             raise ValueError('Invalid favorite.')
@@ -118,11 +137,16 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
                 if request.method=='GET':
                     rows=reader_library_list(c,owner)
                     limit=reader_library_limit(owner,c)
-                    response=jsonify(items=rows,limit=limit,max_bytes=limit*READER_FILE_MAX,expiring=reader_library_expiring(c,owner,stamp))
+                    response=jsonify(items=rows,folders=reader_library_folders(c,owner),limit=limit,
+                                     max_bytes=limit*READER_FILE_MAX,expiring=reader_library_expiring(c,owner,stamp))
                 else:
                     x=body(); ident=x.get('id')
-                    if not isinstance(ident,str) or len(ident)!=32: return error('Document not found.',404)
-                    response=jsonify(**apply_library_action(c,owner,ident,x,stamp))
+                    if x.get('action') in ('create_folder','rename_folder','delete_folder'):
+                        change_reader_folder(c,owner,x)
+                        response=jsonify(ok=True,folders=reader_library_folders(c,owner))
+                    else:
+                        if not isinstance(ident,str) or len(ident)!=32: return error('Document not found.',404)
+                        response=jsonify(**apply_library_action(c,owner,ident,x,stamp))
                 c.commit()
                 response.headers['Cache-Control']='private, no-store'
                 return response
