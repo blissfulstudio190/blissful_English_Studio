@@ -255,25 +255,13 @@
  for(const settingControl of [flow,width,font,layoutSize,spacing,theme])layoutFields.append(settingControl.closest('label'));
  const search=make('input');search.type='search';search.placeholder='문서 내 검색';search.setAttribute('aria-label','문서 내 검색');
  const find=button('다음 찾기','secondary',()=>{const q=search.value.trim().toLowerCase();if(!q||!pages.length)return;const start=pageIndex;for(let step=0;step<=pages.length;step++){const i=(start+step)%pages.length,t=displayText(pages[i]).toLowerCase(),at=t.indexOf(q,step===0?Math.min(position+1,t.length):0);if(at>=0){rememberReadingPosition(i,at);if(i!==pageIndex)go(i,false,false);else stop();setPosition(at,true);void savePosition();report('검색 결과 · '+pages[i].label);return}}report('검색 결과가 없습니다.')});search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();find.click()}});const searchTools=make('div','reader-search-tools');searchTools.setAttribute('role','group');searchTools.setAttribute('aria-label','문서 검색');searchTools.append(search,find);layoutTools.append(searchTools);
- const readingSettings=make('details','reader-reading-settings');
- const readingSummary=make('summary','','읽기 설정');
- readingSettings.append(readingSummary,layoutFields,$r('readerAuto').closest('label'));
+ const readingSettings=make('div','reader-reading-settings');
+ readingSettings.setAttribute('role','group');readingSettings.setAttribute('aria-label','읽기 설정');
+ readingSettings.append(layoutFields,$r('readerAuto').closest('label'));
  advancedFields.append(readingSettings,$r('readerOcr'));
- readingSettings.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&readingSettings.open){event.preventDefault();event.stopPropagation();readingSettings.open=false;readingSummary.focus()}
- });
-
  // Move the existing controls, not copies, to keep a single settings state.
  const documentTools=make('details','reader-mobile-tools'),documentToolFields=make('div','reader-mobile-tool-fields');
  documentTools.append(studyIcon(make('summary','','문서 도구'),'tools','문서 도구'),documentToolFields);documentTools.hidden=true;
- documentTools.addEventListener('toggle',()=>{if(!documentTools.open)readingSettings.open=false});
- // Keep the drawing panel open through pointerup. Let tool clicks land before the panel reflows.
- document.addEventListener('pointerdown',event=>{
-  if(readingSettings.open&&!documentTools.contains(event.target)&&!areaMode)readingSettings.open=false;
- },true);
- documentTools.addEventListener('click',event=>{
-  if(readingSettings.open&&!readingSettings.contains(event.target))readingSettings.open=false;
- },true);
  anchorStudyDisclosure(documentTools,documentToolFields);
  const docBar=root.querySelector('.reader-paper-tools'),docBarAnchor=document.createComment('reader document toolbar');docBar.before(docBarAnchor);
  const viewActions=root.querySelector('.reader-view-actions'),selectionActions=$r('readerSelectionActions');viewActions.before(bookmarkButton,documentTools);
@@ -290,7 +278,7 @@
   // Keep the actual control nodes and move them only on a mode change.
   if(compact!==documentTools.hidden)return;
   if(compact){
-   advancedLayout.open=false;advancedLayout.hidden=true;documentToolFields.append(advancedFields,searchTools,viewActions);
+   advancedLayout.open=false;advancedLayout.hidden=true;documentToolFields.append(searchTools,viewActions,advancedFields);
   }else{
    advancedLayout.hidden=false;advancedLayout.append(advancedFields);layoutTools.append(advancedLayout,searchTools);
    documentTools.after(viewActions);
@@ -364,7 +352,7 @@
   syncReaderSidebar(mode);
   syncReaderToolPlacement(mode!=='normal'||pages.length>0);
   docBar.classList.toggle('reader-adaptive-tools',pages.length>0);
-  if(documentId&&selectionActions.parentElement!==documentToolFields)documentToolFields.append(selectionActions);
+  if(documentId&&selectionActions.parentElement!==documentToolFields)advancedFields.before(selectionActions);
   else if(!documentId&&selectionActions.parentElement!==docBar)docBar.append(selectionActions);
   quickToolbar?.refresh();
   syncStudyDisclosureMode(documentTools,mode);
@@ -1378,7 +1366,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  pdfPane.addEventListener('scroll',scheduleOriginalTrim,{passive:true});
  function paintPdf(){
   paintDocumentTools();
-  const enabled=!!documentId&&!!file&&/\.(pdf|docx)$/i.test(file.name)&&!!page();if(layoutFields.hidden!==(enabled&&pdfVisible))readingSettings.open=false;
+  const enabled=!!documentId&&!!file&&/\.(pdf|docx)$/i.test(file.name)&&!!page();
   layoutFields.hidden=enabled&&pdfVisible;
   viewModes.hidden=!enabled;
   pdfToggle.hidden=enabled&&pdfVisible;textToggle.hidden=enabled&&!pdfVisible;

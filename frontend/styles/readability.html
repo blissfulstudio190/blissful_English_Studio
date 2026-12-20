@@ -4159,25 +4159,43 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
  #teacherReaderPage #readerFocusToggle{flex:none;margin:0!important;align-self:center;width:44px!important;inline-size:44px!important;min-height:44px!important}
  #teacherReaderPage .document-reader-dock>#readerFocusToggle{grid-column:-1;grid-row:1;justify-self:end}
- #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:has(.reader-reading-settings[open]){padding:2px;gap:1px}
- #teacherReaderPage .reader-reading-settings{margin:0;max-width:100%;min-width:0}
- #teacherReaderPage .reader-mobile-tool-fields .reader-reading-settings>summary{display:flex;align-items:center;justify-content:space-between;gap:6px;list-style:none;cursor:pointer;min-height:32px;box-sizing:border-box;padding:0 7px;border:1px solid var(--studio-ui-control-border);border-radius:8px;background:white;font-size:15px}
- #teacherReaderPage .reader-reading-settings>summary::-webkit-details-marker{display:none}
- #teacherReaderPage .reader-reading-settings>summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-2px)}
- #teacherReaderPage .reader-reading-settings[open]>summary::after{transform:rotate(225deg) translateY(-2px)}
- #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:has(.reader-reading-settings[open] .reader-text-layout-fields:not([hidden])){width:min(100%,376px)}
- #teacherReaderPage .reader-direct-settings:has(.reader-reading-settings[open]){flex-basis:100%;container-type:inline-size}
- #teacherReaderPage .reader-reading-settings[open]{flex:1 1 100%}
- #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){display:grid;grid-template-columns:max-content max-content;gap:1px 6px;margin:1px 0 0}
- #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label{display:grid;grid-template-columns:74px max-content;gap:2px;font-size:14px}
- #teacherReaderPage .reader-reading-settings .reader-text-layout-fields select{width:auto;min-width:6.2em;min-height:32px;padding:1px 5px;font-size:15px}
- #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label:nth-child(odd) select{min-width:7.3em}
- @container (max-width:366px){
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields{padding:2px;gap:2px}
+ #teacherReaderPage .reader-mobile-tools[open]>.reader-mobile-tool-fields>.reader-search-tools,
+ #teacherReaderPage .reader-mobile-tool-fields>.reader-direct-settings{flex:1 1 100%;min-width:0}
+ #teacherReaderPage .reader-reading-settings{flex:1 1 100%;min-width:0;max-width:100%}
+ /* Two controls, a 2px gutter and matching outer insets. Keep each pair aligned with the search field above. */
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:has(.reader-text-layout-fields:not([hidden])){width:min(100%,365px)}
+ @media(max-width:760px) and (orientation:portrait),(max-width:499px){
+  #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:has(.reader-text-layout-fields:not([hidden])){
+   width:min(100%,228px);max-height:min(51dvh,378px)
+  }
+  #teacherReaderPage .reader-mobile-tool-fields:has(.reader-text-layout-fields:not([hidden])) :is(.reader-ordered-annotations,.reader-ordered-document){
+   flex:1 1 100%;justify-content:space-between
+  }
+  #teacherReaderPage .reader-mobile-tool-fields:has(.reader-text-layout-fields:not([hidden])) .reader-ordered-document .reader-view-modes:not([hidden]):has(.reader-direct-font:not([hidden])){
+   flex-basis:calc(50% + 22px);justify-content:space-between
+  }
+ }
+ #teacherReaderPage .reader-direct-settings{container-type:inline-size}
+ #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){display:grid;grid-template-columns:1fr 169px;gap:1px 2px;margin:1px 0 0}
+ #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label{display:grid;grid-template-columns:74px minmax(0,1fr);gap:2px;font-size:14px}
+ #teacherReaderPage .reader-reading-settings .reader-text-layout-fields select{width:100%;min-width:0;min-height:32px;padding:1px 5px;font-size:15px}
+ @container (max-width:358px){
   #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
   #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label{grid-template-columns:minmax(0,1fr);gap:0;line-height:1.25}
-  #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label select{width:7.3em;max-width:100%}
  }
- @container (max-width:244px){
+ /* On short screens use the available width for one tool row and two rows of preferences. */
+ @media(orientation:landscape) and (min-width:500px) and (max-height:540px) and (max-width:1100px){
+  #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:has(.reader-text-layout-fields:not([hidden])){
+   max-height:min(270px,calc(100dvh - 128px));gap:1px;justify-content:space-between
+  }
+  #teacherReaderPage .reader-mobile-tool-fields:has(.reader-text-layout-fields:not([hidden])) :is(.reader-ordered-annotations,.reader-ordered-document){gap:8px}
+  @container (min-width:334px){
+   #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr));margin:0}
+   #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label{grid-template-columns:minmax(0,1fr);gap:0;line-height:1.15}
+  }
+ }
+ @container (max-width:210px){
   #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){grid-template-columns:minmax(0,1fr)}
  }
  #teacherReaderPage .reader-mobile-tool-fields .reader-reading-settings .reader-auto{min-height:30px;font-size:14px;margin:0;gap:5px}
@@ -4185,8 +4203,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage .reader-reading-settings .reader-area-tools :is(select,button){min-height:32px;padding-block:1px;margin:0}
  #teacherReaderPage .reader-reading-settings .reader-area-label{font-size:14px}
  @media(pointer:coarse){
-  #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:has(.reader-reading-settings[open]){max-height:min(45dvh,374px)}
-  #teacherReaderPage .reader-mobile-tool-fields .reader-reading-settings :is(summary,.reader-auto,.reader-area-tools button,.reader-area-tools select,.reader-text-layout-fields select){min-height:44px}
+  #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:has(.reader-area-tools:not([hidden])){max-height:min(45dvh,374px)}
+  #teacherReaderPage .reader-mobile-tool-fields .reader-reading-settings :is(.reader-auto,.reader-area-tools button,.reader-area-tools select,.reader-text-layout-fields select){min-height:44px}
  }
  #teacherReaderPage #readerHighlightColor[hidden]{display:none!important}
  #teacherReaderPage #readerHighlightToggle{background:var(--reader-mark-color)!important;color:#40374c!important;margin:0!important}
