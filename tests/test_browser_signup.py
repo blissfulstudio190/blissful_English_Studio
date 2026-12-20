@@ -1301,7 +1301,7 @@ class BrowserSignup(unittest.TestCase):
                             message=page.evaluate("""() => {
                                 let question;
                                 window.confirm=text=>{question=text;return false};
-                                document.querySelector('#passHistoryCard button:last-child').click();
+                                document.querySelector('#passHistoryCard button:first-child').click();
                                 return question;
                             }""")
                             self.assertEqual(message, '카드결제 주문을 취소할까요?' if state=='claimed'
@@ -1328,7 +1328,7 @@ class BrowserSignup(unittest.TestCase):
                     }""",[card_width,scale])
                     history=page.locator('#passHistoryCard')
                     self.assertEqual(history.locator('button').all_text_contents(),
-                                     ['주문 보기','취소 요청','영수증 보기','환불 요청'])
+                                     ['취소 요청','주문 보기','영수증 보기','환불 요청'])
                     self.assertEqual(history.locator('details,summary').count(),0)
                     self.assertEqual(history.locator('.purchase-summary').count(),2)
                     self.assertNotIn('결제선생',history.inner_text())
@@ -1340,17 +1340,16 @@ class BrowserSignup(unittest.TestCase):
                           inside:[card,row,...row.querySelectorAll('.purchase-summary,button,.pill,.history-actions')]
                                .every(e=>e.scrollWidth<=e.clientWidth+1),
                           offset:summary.right-price.right,alignment:actions.left-summary.left,
-                          hgap:actions.left-summary.right,vgap:actions.top-box('.purchase-summary').bottom,
+                          hgap:price.left-actions.right,vgap:actions.top-box('.purchase-summary').bottom,
                           buttonGap:buttons[1].left-buttons[0].right,buttons:buttons.map(b=>[b.left,b.width,b.height])};
                     })""")
                     a,b=sizes
                     self.assertEqual(a['buttons'],b['buttons'],(width,scale,sizes))
                     for r in sizes:
                         self.assertTrue(r['inside'],(width,scale,r))
-                        if r['w']>=400:
-                            self.assertLessEqual(r['offset'],28,r)
+                        self.assertAlmostEqual(r['offset'],0,delta=1,msg=r)
                         if r['w']>=688*scale/100:
-                            self.assertAlmostEqual(r['hgap'],12,delta=1,msg=r)
+                            self.assertGreaterEqual(r['hgap'],11,msg=r)
                             self.assertLessEqual(r['h'],88,r)
                         else:
                             self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
@@ -1359,18 +1358,21 @@ class BrowserSignup(unittest.TestCase):
                             self.assertAlmostEqual(r['buttonGap'],8,delta=1,msg=r)
                     if width==1366 and scale==100 and card_width==756:
                         self.assertGreaterEqual(a['w'],688,a)
-                    # The last visible item must reach the same inset with zero or one action.
+                    # Price and status must reach the same inset with zero, one or two actions.
                     edges=history.evaluate('''card=>{
                         const r={duration:50,quantity:4,amount:190000,created:1797638400,payment_method:'bank'};
-                        renderOrders(card,[{...r,status:'bank_rejected'},{...r,status:'refunded',refunded_amount:95000}]);
+                        renderOrders(card,[{...r,status:'bank_rejected'},{...r,status:'refunded',refunded_amount:95000},
+                                           {...r,status:'bank_pending'},{...r,status:'card_pending',payment_method:'card'}]);
                         return Array.from(card.children,row=>{
                             const right=el=>el.getBoundingClientRect().right;
                             const end=right(row)-parseFloat(getComputedStyle(row).paddingRight)-row.clientLeft;
                             const price=row.querySelector('.topup-history-price'),pill=row.querySelector('.pill');
                             const button=row.querySelector('button');
-                            return [end-right(button||price),right(price)-right(pill),button?.offsetWidth||0];
+                            return [end-right(price),right(price)-right(pill),button?.offsetWidth||0];
                         });
                     }''')
+                    self.assertEqual(history.locator('button').all_text_contents(),
+                                     ['환불 내역 보기','주문 취소','주문 보기','주문 취소','주문 보기'])
                     self.assertEqual(edges[0][2],0)
                     self.assertGreater(edges[1][2],0)
                     for gap,offset,_ in edges:
