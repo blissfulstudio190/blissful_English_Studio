@@ -1049,7 +1049,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertIn(nav.evaluate('e=>getComputedStyle(e).justifyContent'), ('flex-start','flow-start','start'))
                 self.assertAlmostEqual(nav.evaluate('e=>parseFloat(getComputedStyle(e).paddingLeft)'),12,delta=1)
                 for selector in ('#aboutNav','#headerCommunity>summary','#headerStudentSignIn'):
-                    self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.9)')
+                    self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.8)')
+                login = page.locator('#headerStudentSignIn').bounding_box()
+                self.assertAlmostEqual(login['x'] + login['width'], nb['x'] + nb['width'] - 12, delta=1)
                 self.assertEqual(page.locator('#headerCommunity').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
                 self.assertEqual(page.locator('#headerCommunity .header-community-menu').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.97)')
                 self.assertNotEqual(page.locator('#homeNav .studio-banner-art').evaluate('e=>getComputedStyle(e).display'),'none')
@@ -1833,10 +1835,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             else:
                                 for key, name in [('studentNav','My Learning'),('bookNav','수업 예약'),('passNav','수강권 충전')]:
                                     expect(nav.locator('#'+key)).to_have_accessible_name(name)
-                            labels = [b for b in row if b['text']]
+                            expect(nav.locator('#profileNav')).to_have_accessible_name('My Profile')
+                            labels = [b for b in row if b['text'] and b['id']!='profileNav']
                             self.assertTrue(labels, row)
                             self.assertEqual([b['id'] for b in labels], ['studentNav','bookNav','passNav'], row)
-                            target_width = min(44,nav.bounding_box()['width']/7) if width<=760 else 140
+                            target_width = min(44,nav.bounding_box()['width']/8) if width<=760 else 140
                             self.assertTrue(all(abs(b['w']-target_width)<.1 for b in labels),row)
                             self.assertEqual({b['clipped'] for b in labels}, {width<=760}, row)
                             if width>760:
@@ -1851,7 +1854,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             toggle = page.locator('#studioHeaderMenuToggle')
                             toggle.click()
                             menu = nav.locator('.studio-adaptive-menu')
-                            for dest in ('profileNav','studentLogout'):
+                            for dest in ('studentLogout',):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgba(255, 255, 255, 0.97)')
                             expect(toggle).to_have_css('background-color','rgba(238, 231, 247, 0.92)')
@@ -1871,9 +1874,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(nav.locator('#dailyNav')).to_have_css('border-top-width','0px')
                             page.keyboard.press('Escape')
                             expect(community).to_be_focused()
-                    # Navigate through the real menu, including a secondary page.
-                    page.locator('#studioHeaderMenuToggle').click()
-                    nav.locator('[data-overflow-source="profileNav"]').click()
+                    nav.locator('#profileNav').click()
                     expect(page.locator('#profile')).to_be_visible()
                     page.locator('#passNav').click()
                     expect(page.locator('#passes')).to_be_visible()
@@ -1898,8 +1899,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(page.locator('#studentMessageShortcut')).to_have_accessible_name('개인 메시지')
                             boxes.insert(1, page.locator('#headerCommunity > summary').bounding_box())
                             boxes.insert(4, page.locator('#studentMessageShortcut').bounding_box())
+                            boxes.insert(-1, page.locator('#profileNav').bounding_box())
                             row_width = nav.bounding_box()['width']
-                            target = min(44,row_width/7)
+                            target = min(44,row_width/8)
                             for button in boxes:
                                 self.assertAlmostEqual(button['width'],target,delta=.1)
                                 self.assertEqual(button['height'],44)
@@ -2002,16 +2004,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             if role=='student':
                                 logo=page.locator('.global-banner').bounding_box()
                                 menu=page.locator('#studioHeaderNav').bounding_box()
-                                self.assertEqual(result['shown'],4)
+                                self.assertEqual(result['shown'],5)
                                 community_button=page.locator('#headerCommunity > summary')
                                 expect(community_button).to_be_visible()
-                                expect(toggle).to_have_attribute('aria-label','My Profile 메뉴')
+                                expect(toggle).to_have_attribute('aria-label','더보기')
                                 community_box=community_button.bounding_box()
                                 self.assertGreater(community_box['x'],page.locator('#studentNav').bounding_box()['x'])
                                 self.assertLess(community_box['x'],page.locator('#bookNav').bounding_box()['x'])
                                 for dest in primary:
                                     expect(page.locator('#'+dest)).to_be_visible()
-                                self.assertTrue({'profileNav','studentLogout'}.issubset(result['over']))
+                                self.assertTrue('studentLogout' in result['over'] and 'profileNav' not in result['over'])
                                 if width<=760:
                                     self.assertGreaterEqual(menu['y'],logo['y']+logo['height']-1)
                                 else:
@@ -2029,10 +2031,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(toggle).to_be_visible()
                                 toggle.click()
                                 expect(toggle).to_have_attribute('aria-expanded','true')
-                                expected_order=['profileNav','aboutNav','studentLogout'] if role=='student' else result['over']
+                                expected_order=['aboutNav','studentLogout'] if role=='student' else result['over']
                                 self.assertEqual(page.locator('.studio-adaptive-menu > [data-overflow-source]').evaluate_all('els=>els.map(e=>e.dataset.overflowSource)'),expected_order)
                                 menu = page.locator('#studioHeaderNav .studio-adaptive-menu')
-                                expect(menu).to_have_css('width', '220px')
+                                expect(menu).to_have_css('width', '176px' if role=='student' else '220px')
                                 expect(menu.locator(".header-menu-label:visible").first).to_have_css("font-size", "17px")
                                 community = menu.locator('summary')
                                 if community.is_visible():

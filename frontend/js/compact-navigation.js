@@ -109,7 +109,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const primary={student:['studentNav','bookNav','passNav','headerCommunity'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['aboutNav','passNav','headerStudentSignIn']};
+ const primary={student:['studentNav','bookNav','passNav','profileNav','headerCommunity'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['aboutNav','passNav','headerStudentSignIn']};
  const community={dailyBeatitudes:'dailyNav',sevenBeatitudes:'sevenBeatitudesNav',reviews:'reviewNav'};
  const purchases={passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
@@ -122,10 +122,9 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  let role='';
  const communityMenu=nav.querySelector('#headerCommunity');
  const portrait=document.createElement('img');
- portrait.alt='';portrait.hidden=true;toggle.append(portrait);
+ portrait.alt='';portrait.hidden=true;document.getElementById('profileNav')?.prepend(portrait);
  portrait.onerror=()=>{portrait.hidden=true};
  const normalTitle=toggle.title;
- const profileIcon='M15.5 8a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0M5 21v-2a7 7 0 0 1 14 0v2';
  const profileShortcuts=[
   ['history','구매 내역','M5 3h14v18l-4-2-3 2-3-2-4 2zM9 8h6M9 12h6'],
   ['messages','개인 메시지','M3 5h18v14H3zM3 6l9 7 9-7'],
@@ -168,18 +167,18 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  function arrangeMenu(menu){
   if(role!=='student')return;
   if(communityMenu)communityMenu.open=false;
-  const profile=menu.querySelector('[data-overflow-source="profileNav"]');
+  const profile=document.getElementById('profileNav');
   if(profile){
-   menu.prepend(profile);
+
    const shortcuts=profileShortcuts.filter(([pane])=>pane!=='messages'||message.hidden).map(([pane,label,d])=>{
-    const item=profile.cloneNode(false);
-    item.removeAttribute('aria-current');item.removeAttribute('data-overflow-source');
-    item.removeAttribute('title');item.removeAttribute('aria-label');item.dataset.shortcut=pane;
+    const item=document.createElement('button');
+    item.type='button';item.className='link studio-adaptive-item';
+    item.dataset.shortcut=pane;
     item.innerHTML='<svg class="header-menu-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="'+d+'"/></svg><span class="header-menu-label">'+label+'</span>';
     item.addEventListener('click',()=>visitPane(pane));
     return item;
    });
-   profile.after(...shortcuts);
+   menu.prepend(...shortcuts);
   }
   alignPanel(menu,toggle);
  }
@@ -218,8 +217,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    const panel=nav.querySelector(':scope > .studio-adaptive-menu');
    panel.removeAttribute('style');
    panel.id='studioHeaderOptions';toggle.setAttribute('aria-controls',panel.id);
-   toggle.dataset.menuLabel=role==='student'?'My Profile 메뉴':'메뉴';
-   toggle.title=role==='student'?'My Profile':normalTitle;
+   toggle.dataset.menuLabel=role==='student'?'더보기':'메뉴';
+   toggle.title=role==='student'?'더보기':normalTitle;
    strip.close();
   }
   if(communityButton){
@@ -232,7 +231,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  }
  window.StudioCompactNavigation=Object.freeze({sync,setAvatar});
  toggle.hidden=false;
- new MutationObserver(()=>{const expanded=toggle.getAttribute('aria-expanded')==='true';path?.setAttribute('d',role==='student'?profileIcon:expanded?'M6 6l12 12M18 6L6 18':'M4 6h16M4 12h16M4 18h16')}).observe(toggle,{attributes:true,attributeFilter:['aria-expanded']});
+ new MutationObserver(()=>{const expanded=toggle.getAttribute('aria-expanded')==='true';path?.setAttribute('d',expanded?'M6 6l12 12M18 6L6 18':'M4 6h16M4 12h16M4 18h16')}).observe(toggle,{attributes:true,attributeFilter:['aria-expanded']});
  sync(typeof currentStudioView==='string'?currentStudioView:'account');
 })();
 
