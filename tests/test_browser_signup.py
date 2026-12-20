@@ -1313,7 +1313,7 @@ class BrowserSignup(unittest.TestCase):
                 # Exercise the paired orders together, including a profile card narrower
                 # than the viewport. Button layout follows the card, not the device width.
                 for width,height,card_width,scale in ((1366,900,756,100),(1366,900,600,100),(1280,800,536,100),
-                                                    (1280,800,511,100),(1280,800,512,100),
+                                                    (390,844,261,100),(390,844,262,100),(1280,800,511,100),(1280,800,512,100),
                                                     (844,390,710,100),(390,844,350,100),
                                                     (320,730,272,100),(390,844,350,130),
                                                     (1366,900,756,130)):
@@ -1352,7 +1352,7 @@ class BrowserSignup(unittest.TestCase):
                         self.assertTrue(r['inside'],(width,scale,r))
                         if scale==100:
                             for _,button_width,button_height in r['buttons']:
-                                self.assertAlmostEqual(button_width,112,delta=1,msg=r)
+                                self.assertAlmostEqual(button_width,116,delta=1,msg=r)
                                 self.assertEqual(button_height,44,r)
                         self.assertAlmostEqual(r['offset'],0,delta=1,msg=r)
                         if r['w']>=512*scale/100:
@@ -1364,10 +1364,13 @@ class BrowserSignup(unittest.TestCase):
                             self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
                             self.assertAlmostEqual(r['vgap'],10,delta=1,msg=r)
                             self.assertAlmostEqual(r['rightOffset'],0,delta=1,msg=r)
-                        if r['w']>256*scale/100:
+                        if r['w']>=232*scale/100+30:
                             self.assertAlmostEqual(r['buttonGap'],8,delta=1,msg=r)
                     if width==1366 and scale==100 and card_width==756:
                         self.assertGreaterEqual(a['w'],688,a)
+                    if card_width==512:
+                        self.assertTrue(history.locator('.history-date').evaluate_all('''dates=>dates.every(d=>
+                            d.offsetHeight<=parseFloat(getComputedStyle(d).lineHeight)+1)'''))
                     # Price and status must reach the same inset with zero, one or two actions.
                     edges=history.evaluate('''card=>{
                         const r={duration:50,quantity:4,amount:190000,created:1797638400,payment_method:'bank'};
@@ -1393,7 +1396,7 @@ class BrowserSignup(unittest.TestCase):
                     self.assertGreater(edges[1][2],0)
                     if scale==100:
                         for size in history.locator('button').evaluate_all('bs=>bs.map(b=>[b.offsetWidth,b.offsetHeight])'):
-                            self.assertEqual(size,[112,44],(width,card_width,size))
+                            self.assertEqual(size,[116,44],(width,card_width,size))
                     for gap,offset,_ in edges:
                         self.assertAlmostEqual(gap,0,delta=1)
                         self.assertAlmostEqual(offset,0,delta=1)

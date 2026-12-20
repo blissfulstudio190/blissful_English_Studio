@@ -860,7 +860,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 
 <style id="student-purchase-history">
 /* Measure the history card, which can be narrower than the viewport in both profile and guest views. */
-#passHistoryCard{container:purchase-history / inline-size;--purchase-action-width:7rem}
+#passHistoryCard{container:purchase-history / inline-size;--purchase-action-width:7.25rem}
 #passHistoryCard .history-heading{margin-bottom:8px;align-items:center}
 #passHistoryCard .history-heading label{width:auto;margin:0 0 0 auto}
 #passHistoryCard .history-heading select{min-width:6rem;min-height:44px}
@@ -908,12 +908,15 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
  }
  #passHistoryCard .topup-history-row>.history-actions:has(>:only-child){grid-template-columns:var(--purchase-action-width)}
 }
+@container purchase-history (32rem <= width < 34rem){
+ #passHistoryCard .topup-history-row{padding-inline:8px}
+}
 @container purchase-history (max-width:25rem){
  #passHistoryCard .topup-history-row{padding:9px 10px}
  #passHistoryCard .purchase-summary{column-gap:4px}
  #passHistoryCard .purchase-summary .pill{padding-inline:5px}
 }
-@container purchase-history (max-width:16rem){
+@container purchase-history (width < calc(14.5rem + 30px)){
  #passHistoryCard .topup-history-row>.history-actions{grid-template-columns:minmax(0,var(--purchase-action-width))}
 }
 </style>
