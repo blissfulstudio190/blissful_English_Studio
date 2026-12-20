@@ -1213,6 +1213,7 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM studio_items WHERE id LIKE 'legacy-mistake-%'")
 
     def test_garden_completion_passes_seed_to_next_plant_and_retains_history(self):
+        from studio_student_preview_data import selected_snapshot
         owner='garden_fixture'
         studio=self.studio
         path='/api/studio/garden'
@@ -1233,10 +1234,25 @@ class LaunchReadiness(unittest.TestCase):
             growth=self.post(client,path,{'activity':'shadow','item_hash':'b'*64}).json
             self.assertEqual((growth['master_count'],growth['growth_points']),(1,1))
             self.assertEqual(client.get(path).json['master_count'],1)
+            self.assertEqual(growth['counts'],{'read':99,'listen':1,'shadow':1})
+            self.assertEqual((growth['today'],growth['limit']),(2,12))
+            # A snapshot may predate the latest cycle. Staff reads must project it without saving it.
+            cycle_sql='SELECT completed FROM learning_garden_cycles WHERE owner=?'
+            with studio.db() as c:
+                self.assertEqual(c.execute(cycle_sql,(owner,)).fetchone()[0],1)
+                c.execute('UPDATE learning_garden_cycles SET completed=0 WHERE owner=?',(owner,))
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
-            self.assertEqual(self.teacher().get(teacher_path).json['garden']['master_count'],1)
+            teacher_garden=self.teacher().get(teacher_path).json['garden']
+            private_fields={'awarded','wilt','watered','drops'}
+            expected={key:value for key,value in growth.items() if key not in private_fields}
+            self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))
             with studio.db() as c:
+                self.assertEqual(selected_snapshot(c,owner)['garden'],expected)
+                self.assertEqual(c.execute(cycle_sql,(owner,)).fetchone()[0],0)
+            self.assertEqual(client.get(path).json['master_count'],1)
+            with studio.db() as c:
+                self.assertEqual(c.execute(cycle_sql,(owner,)).fetchone()[0],1)
                 rows=c.execute("SELECT object_id FROM content_notification_events WHERE kind='garden_growth_notice' AND student_id=?",(owner,))
                 self.assertEqual([r[0] for r in rows],['0-100'])
         finally:

@@ -104,8 +104,14 @@ window.studioFriends=(()=>{
  }
  function copy(label,value){
   return button(label,async()=>{
-   try{await navigator.clipboard.writeText(value);status.textContent='복사했어요.'}
-   catch{const input=el('input');input.value=value;input.readOnly=true;body.prepend(input);input.select()}
+   const id=epoch;
+   try{await copyStudioText(value);if(valid(id))status.textContent='복사했어요.'}
+   catch{
+    if(!valid(id))return;
+    const input=body.querySelector('input[readonly]')||el('input');
+    input.value=value;input.readOnly=true;input.setAttribute('aria-label',label);
+    body.prepend(input);input.select()
+   }
   })
  }
  function directory(d){
