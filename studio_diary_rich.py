@@ -1,0 +1,96 @@
+"""Allowlisted journal decorations and explicit rich-publication consent."""
+
+import re
+from html import escape
+from studio_markup import RichCleaner, valid_image
+
+JOURNAL_STICKERS = frozenset(('bear', 'rabbit', 'cat', 'flower', 'tea', 'heart',
+                              'bounce', 'wave', 'love', 'sparkle', 'dance', 'sleep'))
+PHOTO_LAYOUTS = frozenset(('left', 'right', 'wide'))
+# Keep each feed page bounded even when all entries have inline photos.
+MAX_RICH_SIZE = 480_000
+MAX_INLINE_PHOTOS = 3
+MAX_STICKERS = 30
+
+
+def decoration_placement(value, photo=False):
+    """Strict numerical geometry only; never accept client CSS."""
+    if not re.fullmatch(r'[0-9]{1,4},[0-9]{1,4},[0-9]{1,4},[0-9]{1,3}(?:,[0-9]{1,5},[0-9]{1,2})?', value or ''):
+        return ''
+    numbers = list(map(int, value.split(',')))
+    x, y, size, angle = numbers[:4]
+    if x > 1000 or y > 1000 or angle >= 360:
+        return ''
+    if len(numbers) == 4:
+        if photo or not 44 <= size <= 120:
+            return ''
+    else:
+        ratio, layer = numbers[4:]
+        if not (50 <= size <= 900 and 200 <= ratio <= 5000 and 1 <= layer <= 33):
+            return ''
+        if not photo and ratio != 1000:
+            return ''
+    geometry = ','.join(map(str, numbers))
+    return f' data-journal-placement="{geometry}"'
+
+
+class DiaryRichCleaner(RichCleaner):
+    def __init__(self, budget):
+        super().__init__()
+        self.budget = budget
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == 'img':
+            src, layout = attrs.get('src') or '', attrs.get('data-journal-photo')
+            if (layout not in PHOTO_LAYOUTS or self.budget['photos'] >= MAX_INLINE_PHOTOS
+                    or len(src) > 145_000 or not valid_image(src)):
+                return
+            self.budget['photos'] += 1
+            self.out.append(f'<img src="{escape(src, quote=True)}" alt="일기 사진" data-journal-photo="{layout}"{decoration_placement(attrs.get("data-journal-placement"), photo=True)}>')
+            return
+        if tag == 'span' and 'data-journal-sticker' in attrs:
+            sticker = attrs['data-journal-sticker']
+            if sticker in JOURNAL_STICKERS and self.budget['stickers'] < MAX_STICKERS:
+                self.budget['stickers'] += 1
+                placement = decoration_placement(attrs.get('data-journal-placement'))
+                self.out.append(f'<span data-journal-sticker="{sticker}"{placement} contenteditable="false">')
+                self.stack.append('span')
+                return
+            # Invalid or over-budget decoration: retain only ordinary safe text.
+            return super().handle_starttag(tag, list(attrs.items()))
+        super().handle_starttag(tag, list(attrs.items()))
+
+def clean_diary_rich(value):
+    if not isinstance(value,list) or len(value)!=2 or any(not isinstance(v,str) for v in value) or sum(map(len,value))>MAX_RICH_SIZE:
+        raise ValueError('일기 서식이 너무 길거나 올바르지 않아요.')
+    cleaned=[]
+    budget={'photos': 0, 'stickers': 0}
+    for v in value:
+        parser=DiaryRichCleaner(budget)
+        parser.feed(v)
+        cleaned.append(parser.result())
+    return cleaned
+
+def ensure_rich_publication_schema(c):
+    """Keep a separate opt-in marker; deleting a share or entry revokes it."""
+    c.execute("""CREATE TABLE IF NOT EXISTS diary_rich_publications (
+        owner TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_rich_unshared
+        AFTER DELETE ON diary_sharing BEGIN
+        DELETE FROM diary_rich_publications WHERE owner=OLD.owner AND day=OLD.day;
+        END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_rich_publication_deleted
+        AFTER DELETE ON private_diary BEGIN
+        DELETE FROM diary_rich_publications WHERE owner=OLD.owner AND day=OLD.day;
+        END""")
+
+
+def valid_rich_publication(value, is_shared, manual_review):
+    return type(value) is bool and (not value or (is_shared and manual_review is True))
+
+
+def set_rich_publication(c, owner, day, enabled):
+    c.execute('DELETE FROM diary_rich_publications WHERE owner=? AND day=?', (owner,day))
+    if enabled:
+        c.execute('INSERT INTO diary_rich_publications VALUES(?,?)', (owner,day))

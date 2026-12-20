@@ -5,7 +5,7 @@ import json
 from studio_journal_tracks import music_clip, valid_music
 
 OPTIONS = {
-    'layout': ('plain', 'auto', 'signature', 'paper', 'botanical', 'letter', 'handwritten', 'editorial', 'minimal', 'scrapbook'),
+    'layout': ('plain', 'auto', 'signature', 'paper', 'botanical', 'letter', 'handwritten', 'editorial', 'minimal', 'scrapbook', 'cafe', 'lavender', 'daydream'),
     'font': ('serif', 'sans-serif', 'monospace'),
     'ratio': ('square', 'portrait', 'post'),
     'photo': ('fit', 'fill'),

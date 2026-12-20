@@ -1179,6 +1179,57 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.post(action='save',original='New text').status_code,200)
         self.assertIsNone(self.get().json['items'][0]['rich'])
 
+    def test_journal_inline_decorations_are_safe_and_require_explicit_publication(self):
+        from PIL import Image
+        import base64
+        f=BytesIO()
+        Image.new('RGB',(8,8),'#abcdee').save(f,format='PNG')
+        src='data:image/png;base64,'+base64.b64encode(f.getvalue()).decode()
+        rich=['Hello <span data-journal-sticker="bounce" data-journal-placement="780,650,240,15,1000,2" onclick="evil()"></span> world'
+              +f'<img src="{src}" data-journal-photo="left" data-journal-placement="300,600,400,30,1333,1" onerror="evil()">'
+              +'<img src="https://example.invalid/x" data-journal-photo="wide">'
+              +'<span data-journal-sticker="unknown"></span>', '']
+        design={'layout':'lavender','font':'serif','ratio':'post','photo':'fit'}
+        response=self.post(action='save',original='Hello world',rich=rich,design=design)
+        self.assertEqual(response.status_code,200)
+        item=response.json['item']
+        self.assertEqual(item['original'],'Hello world')
+        clean=item['rich'][0]
+        self.assertIn('data-journal-sticker="bounce"',clean)
+        self.assertIn('data-journal-photo="left"',clean)
+        self.assertIn('data-journal-placement="780,650,240,15,1000,2"',clean)
+        self.assertIn('data-journal-placement="300,600,400,30,1333,1"',clean)
+        for unwanted in ('onclick','onerror','example.invalid','unknown'):
+            self.assertNotIn(unwanted,clean)
+        self.assertEqual(self.get('bob').json['items'],[])
+        self.assertEqual(self.client.get('/api/diary/community').json['items'],[])
+        kwargs=dict(action='publish',visibility='member_only',share_consent=True,
+                    updated=item['updated'],card_design=design,manual_review=True)
+        self.assertEqual(self.post(**kwargs).status_code,200)
+        feed='/api/diary/community'
+        self.assertNotIn('journal_rich',self.client.get(feed,headers={'X-Test-Member':'bob'}).json['items'][0])
+        self.assertEqual(self.post(**kwargs,rich_presentation=True).status_code,200)
+        self.assertEqual(self.client.get(feed).json['items'],[])
+        shared=self.client.get(feed,headers={'X-Test-Member':'bob'}).json['items'][0]
+        self.assertEqual(shared['journal_rich'],item['rich'])
+        self.assertEqual(shared['card_design']['layout'],'lavender')
+        self.assertEqual(self.post(**{**kwargs,'manual_review':False},rich_presentation=True).status_code,400)
+        self.assertEqual(self.post(action='save',original='Updated',rich=['Updated','']).status_code,200)
+        self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'bob'}).json['items'],[])
+
+    def test_journal_inline_media_budget_across_rich_fragments(self):
+        from studio_diary_rich import clean_diary_rich
+        from PIL import Image
+        import base64
+        f=BytesIO(); Image.new('RGB',(2,2)).save(f,format='PNG')
+        image='<img data-journal-photo="wide" src="data:image/png;base64,'+base64.b64encode(f.getvalue()).decode()+'">'
+        sticker='<span data-journal-sticker="bear"></span>'
+        sanitized=clean_diary_rich([image*2+sticker*20,image*2+sticker*20])
+        self.assertEqual(''.join(sanitized).count('data-journal-photo'),3)
+        self.assertEqual(''.join(sanitized).count('data-journal-sticker'),30)
+        with self.assertRaises(ValueError):
+            clean_diary_rich(['a'*480001,''])
+
 
 class JournalSocialTests(unittest.TestCase):
     """No booking, payment, Reader or lesson tables required."""

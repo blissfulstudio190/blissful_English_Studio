@@ -84,7 +84,7 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 CASE WHEN style.share_music=1 THEN style.track END AS music_id,
                 CASE WHEN style.share_music=1 THEN style.clip_start END AS music_start,
                 CASE WHEN style.share_music=1 THEN style.clip_length END AS music_length,
-                style.published_card,
+                style.published_card, rich.before_image AS published_before, rich.after_image AS published_after,
                 {PUBLIC_DIARY_TITLE} AS topic_title,
                 search.post_key AS search_post_key,
                 image.position AS image_position
@@ -92,6 +92,8 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 LEFT JOIN students u ON u.id=s.owner
                 LEFT JOIN diary_topics t ON t.day=substr(d.day,1,10)
                 LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
+                LEFT JOIN diary_rich_publications rp ON rp.owner=d.owner AND rp.day=d.day
+                LEFT JOIN diary_rich_text rich ON rich.owner=rp.owner AND rich.day=rp.day
                 LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
                 LEFT JOIN diary_search_publications search ON search.owner=d.owner AND search.day=d.day AND search.policy_revision=?
                 LEFT JOIN diary_images image ON image.scope='student' AND image.owner=d.owner AND image.day=d.day
@@ -108,6 +110,8 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 card = read_published_card(row['published_card'])
                 if card:
                     item['card_design'] = card
+                if row['published_before'] is not None:
+                    item['journal_rich'] = [row['published_before'], row['published_after']]
                 search_key=row['search_post_key']
                 if item['visibility']=='public' and search_key==item['post_key'] and journal_search_available():
                     item['search_path']='/public/journal/'+search_key

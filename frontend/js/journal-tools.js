@@ -68,9 +68,7 @@ function journalOriginalParts(item){
 }
 function fillJournalPart(el,part){
  if(typeof part.html!=='string'||!part.html){el.textContent=part.plain;return}
- const fragment=richFragment(part.html);
- // Only the separately stored journal photo belongs in this document.
- fragment.querySelectorAll('img').forEach(img=>img.remove());
+ const fragment=richFragment(part.html,true);
  el.replaceChildren(fragment);
 }
 function journalOriginal(node,item){
@@ -78,7 +76,7 @@ function journalOriginal(node,item){
  const {front,tail}=journalOriginalParts(item);
  const append=part=>{
   if(!part.html&&!part.plain)return;
-  const text=node('span','','journal-original-part');text.lang='en';
+  const text=node('span','','journal-original-part journal-rich-fragment');text.lang='en';
   fillJournalPart(text,part);page.append(text);
  };
  if(tail||!item.image_url)append(front);
