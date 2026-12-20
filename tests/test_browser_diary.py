@@ -1092,10 +1092,10 @@ class BrowserDiary(unittest.TestCase):
                     expect(transport.locator('.reader-play')).to_have_css('background-color','rgb(255, 255, 255)')
                     for label in ('재생','10초 뒤로','10초 앞으로','이전 문장','다음 문장'):
                         expect(transport.get_by_role('button',name=label,exact=True)).to_have_css('color','rgb(36, 59, 83)')
-                    expect(page.locator('.document-reader-dock .reader-dock-settings>summary')).to_have_css('color','rgb(36, 59, 83)')
+                    expect(page.locator('.document-reader-dock .reader-dock-settings>summary')).to_have_css('color','rgb(32, 54, 87)')
                     expect(page.locator('#readerProgress')).to_have_css('accent-color','rgb(36, 59, 83)')
                     expect(page.locator('#readerProgress')).to_be_visible()
-                    expect(page.locator('#readerLibraryOpen')).to_have_css('color','rgb(20, 101, 208)')
+                    expect(page.locator('#readerLibraryOpen')).to_have_css('color','rgb(32, 54, 87)')
                     # Stopped transport navigates without triggering speech.
                     length=page.evaluate('heard.length')
                     start=page.locator('#readerProgress').input_value()
@@ -1915,6 +1915,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(save).to_have_count(1)
                     expect(download).to_have_count(1)
                     expect(save).to_be_enabled()
+                    expect(save).to_have_css('color','rgb(8, 120, 110)')
                     save.evaluate('el=>el.click()')
                     expect(page.locator('#readerStatus')).to_have_text('Library에 저장되었습니다.')
                     self.assertEqual(page.evaluate('exportCalls.length'),0)

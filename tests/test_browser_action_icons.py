@@ -1,0 +1,53 @@
+"""Check shared icons against the assembled screen styles without a live account."""
+import re
+import unittest
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ActionIcons(unittest.TestCase):
+    def test_reader_and_dynamic_actions(self):
+        paths = re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', (ROOT / 'static/index.html').read_text())
+        styles = ''.join((ROOT / path).read_text() for path in paths)
+        script = (ROOT / 'frontend/js/workspace-ui.js').read_text()
+        script = script[script.index('// Shared text + icon action vocabulary.'):]
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page()
+            page.set_content('<!doctype html>' + styles + """
+              <main class="wrap"><div id="teacherReaderPage">
+                <div class="reader-document-actions">
+                  <button class="secondary" data-study-icon="shadowing" aria-label="Practice">Shadowing</button>
+                  <button class="secondary" data-study-icon="library" aria-label="My Library">내 문서함</button>
+                  <button data-study-icon="mic" aria-label="Record">녹음</button>
+                </div>
+              </div><button id="dynamic">Shadowing</button></main>""")
+            page.add_script_tag(content=script)
+            for width, height in [(390, 844), (844, 390), (1440, 900)]:
+                page.set_viewport_size(dict(width=width, height=height))
+                for size in (36, 40, 44):
+                    page.evaluate("""size => document.querySelector('#teacherReaderPage')
+                        .style.setProperty('--reader-control-size', size+'px')""", size)
+                    boxes = page.locator('[data-study-icon]').evaluate_all("""buttons => buttons.map(b => {
+                      const s = getComputedStyle(b, '::before');
+                      return [b.offsetWidth,b.offsetHeight,parseFloat(s.width),parseFloat(s.height)]
+                    })""")
+                    for w, h, x, y in boxes:
+                        self.assertEqual((w, h), (size, size))
+                        self.assertAlmostEqual(x, size*8/11, delta=.1)
+                        self.assertEqual(x, y)
+            dynamic = page.locator('#dynamic')
+            self.assertEqual(dynamic.get_attribute('data-action-icon'), 'practice')
+            self.assertIn('E6AA00', dynamic.evaluate("b => getComputedStyle(b,'::before').backgroundImage"))
+            dynamic.evaluate("b => b.textContent = '내 문서함'")
+            self.assertEqual(dynamic.get_attribute('data-action-icon'), 'library')
+            mic = page.locator('[data-study-icon="mic"]')
+            for active, color in [("false","rgb(32, 54, 87)"), ("true","rgb(190, 48, 69)"), ("false","rgb(32, 54, 87)")]:
+                mic.evaluate("(el, state) => el.dataset.recording = state", active)
+                expect(mic).to_have_css("color", color)
+            dynamic.evaluate("el => {el.className = 'secondary'; el.textContent = '삭제'}")
+            self.assertEqual(dynamic.evaluate("el => getComputedStyle(el, '::before').color"), "rgb(190, 48, 69)")
+            browser.close()
