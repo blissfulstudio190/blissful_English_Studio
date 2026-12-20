@@ -1711,21 +1711,22 @@ class BrowserDiary(unittest.TestCase):
                     self.assertAlmostEqual(search_box['x'],settings_box['x'],delta=1)
                     self.assertAlmostEqual(search_box['width'],settings_box['width'],delta=1)
                     self.assertLess(search_box['y'],settings_box['y'])
-                    if width<=760:
+                    def assert_compact_tools(row_count):
                         tools=document_tools.locator('.reader-view-actions :is(button,summary):visible')
-                        boxes=tools.evaluate_all('els=>els.map(el=>{const r=el.getBoundingClientRect();return [Math.round(r.x),Math.round(r.y)]})')
-                        self.assertEqual(len(boxes),8)
-                        columns=sorted(set(x for x,y in boxes))
-                        rows=sorted(set(y for x,y in boxes))
-                        self.assertEqual(len(columns),4)
-                        self.assertEqual(len(rows),2)
-                        self.assertEqual(len(set(map(tuple,boxes))),8)
-                        self.assertGreaterEqual(rows[0],search_box['y']+search_box['height']-1)
-                        self.assertLess(rows[-1],settings_box['y'])
+                        boxes=tools.evaluate_all('els=>els.map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round)})')
+                        search_box=search.bounding_box()
+                        x,y=round(search_box['x']),round(search_box['y']+search_box['height'])+2
+                        # Four 44px controls with the same 2px gap on both axes.
+                        expected=[[x+46*c,y+46*r,44,44] for r in range(row_count) for c in range(4)]
+                        self.assertCountEqual(boxes,expected)
+                        self.assertAlmostEqual(search_box['width'],4*44+3*2,delta=1)
                         shadow_box=document_tools.locator('#readerShadowToggle').bounding_box()
                         self.assertAlmostEqual(shadow_box['x'],search.locator('button').bounding_box()['x'],delta=1)
-                        self.assertAlmostEqual(shadow_box['y'],rows[0],delta=1)
+                        self.assertAlmostEqual(shadow_box['y'],y,delta=1)
                         self.assertAlmostEqual(more.bounding_box()['x'],shadow_box['x'],delta=1)
+                        self.assertLess(y+46*(row_count-1),settings.bounding_box()['y'])
+                    if width<=760:
+                        assert_compact_tools(2)
                         first,second=[settings.locator('.reader-text-layout-fields select').nth(i).bounding_box() for i in (0,1)]
                         self.assertAlmostEqual(second['x']-first['x']-first['width'],2,delta=1)
                         self.assertAlmostEqual(second['x']+second['width'],settings_box['x']+settings_box['width'],delta=1)
@@ -1751,7 +1752,7 @@ class BrowserDiary(unittest.TestCase):
                     left,right=source_toggle.bounding_box(),size_button.bounding_box()
                     self.assertAlmostEqual(left['y']+left['height']/2,right['y']+right['height']/2,delta=2)
                     if width<=760:
-                        self.assertAlmostEqual(right['x'],columns[2],delta=1)
+                        self.assertAlmostEqual(right['x'],search_box['x']+2*46,delta=1)
                     else:
                         self.assertAlmostEqual(right['x']-left['x']-left['width'],6,delta=1)
                     choices=view_modes.locator('.reader-size-choices')
@@ -1784,6 +1785,8 @@ class BrowserDiary(unittest.TestCase):
                     more.click()
                     area_settings=settings.locator('.reader-area-tools')
                     expect(area_settings).to_be_visible()
+                    if width<=760:
+                        assert_compact_tools(3)
                     expect(area_settings.locator('summary')).to_have_count(0)
                     expect(document_tools.locator('details.study-advanced-tools')).to_have_count(0)
                     expect(document_tools.locator('.reader-text-layout-fields')).to_be_hidden()
