@@ -3657,13 +3657,13 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  /* Only fixed-size controls participate. Keep text controls intrinsically sized. */
  @layer studioIconSizing{
  @supports (width:1cqi){
-  :is(html body main,body,dialog) :is(button,summary)[data-study-icon]:not(#readerPreviousPosition,.journal-format>summary,.journal-practice-focus):not([hidden]),
+  :is(html body main,body,dialog) :is(button,summary)[data-study-icon]:not(#readerPreviousPosition,.journal-format>summary,.journal-practice-focus,.journal-playback .study-dock-toggle,:is(.journal-lesson,.pdf-study-reading) .reader-dock-settings>summary):not([hidden]),
   .learning-actions button.speech-control-icon:not(.speech-control-text),
   .reader-transport button.speech-control-icon:not(.speech-control-text),
   .journal-lesson button.diary-record-icon,header button:is([data-header-icon-only],#studioHeaderMenuToggle){
    container-type:inline-size;padding:0!important;border-width:1px!important
   }
-  :is(button,summary)[data-study-icon]:not(#readerPreviousPosition,.journal-format>summary,.journal-practice-focus)::before,
+  :is(button,summary)[data-study-icon]:not(#readerPreviousPosition,.journal-format>summary,.journal-practice-focus,.journal-playback .study-dock-toggle,:is(.journal-lesson,.pdf-study-reading) .reader-dock-settings>summary)::before,
   :is(.learning-actions,.reader-transport) button.speech-control-icon:not(.speech-control-text)>svg,
   .journal-lesson button.diary-record-icon>svg,header button:is([data-header-icon-only],#studioHeaderMenuToggle)>svg{
    width:calc((100cqi + 2px)*8/11)!important;height:calc((100cqi + 2px)*8/11)!important;flex:none
