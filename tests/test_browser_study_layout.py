@@ -1924,6 +1924,24 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 toggle.click()
                                 expect(toggle).to_have_attribute('aria-expanded','true')
                                 self.assertEqual(page.locator('.studio-adaptive-menu > [data-overflow-source]').evaluate_all('els=>els.map(e=>e.dataset.overflowSource)'),result['over'])
+                                menu = page.locator('#studioHeaderNav .studio-adaptive-menu')
+                                expect(menu).to_have_css('width', '220px')
+                                expect(menu.locator(".header-menu-label:visible").first).to_have_css("font-size", "17px")
+                                community = menu.locator('summary')
+                                if community.is_visible():
+                                    community.click()
+                                    expect(menu.locator('.header-community-menu')).to_be_visible()
+                                self.assertTrue(menu.evaluate("""m => {
+                                    const box = m.getBoundingClientRect();
+                                    return box.left >= 0 && box.right <= innerWidth && m.scrollWidth <= m.clientWidth &&
+                                      [...m.querySelectorAll('button,summary')].filter(b => b.getClientRects().length).every(b =>
+                                        b.offsetHeight >= 44 && getComputedStyle(b).borderTopWidth === '0px' &&
+                                        b.scrollWidth <= b.clientWidth + 1);
+                                }"""), (role, width))
+                                if role == 'student':
+                                    logout = menu.locator('[data-overflow-source="studentLogout"]')
+                                    expect(logout).to_be_visible()
+                                    self.assertEqual(logout.evaluate("b=>getComputedStyle(b,'::before').height"), '1px')
                                 page.keyboard.press('Escape')
                                 expect(toggle).to_be_focused()
                                 expect(toggle).to_have_attribute('aria-expanded','false')
