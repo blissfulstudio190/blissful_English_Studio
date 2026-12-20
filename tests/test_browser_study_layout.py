@@ -1285,6 +1285,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         data = '\n'.join((ROOT / 'frontend/js'/name).read_text() for name in ('speaking-question-bank.js','speaking-exam-data.js'))
         simulation = (ROOT / 'frontend/js/speaking-simulation.js').read_text()
         fixture = """
+          function openPractice(title,text,examples,parallel,shadow,host){host.textContent=text}
+          function disposeInlineStudy(host){host.textContent=''}
           let student={id:'fake-student'},admin=false,config={review:false},publicPage=false,
               currentStudioView='myLessons',stopped=0,sent=[],spoken=[],notices=[],allowSpeaking=true,allowPronunciation=false,failed=false;
           const recordings=new WeakMap();let recordingCount=0;
@@ -1351,6 +1353,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate('Math.random=()=>0')
                 runtime=(ROOT / 'frontend/js/study-runtime.js').read_text()
                 size_helper=runtime[runtime.index('function studyReadingSizeControl('):runtime.index('// Portrait width,')]
+                icons=(ROOT/'frontend/js/workspace-ui.js').read_text()
+                page.add_script_tag(content=icons[icons.index('// Shared text + icon action vocabulary.'):])
                 page.add_script_tag(content=fixture+"const qaIdentity=()=> 'student:fixture';"+size_helper+recorder+pronunciation_renderer+data+simulation)
                 self.assertEqual(page.locator('[data-speaking-mode]').evaluate_all('els=>els.map(el=>el.dataset.speakingMode)'), ['practice','exam'])
                 page.locator('[data-speaking-exam=toss]').click()
@@ -1460,7 +1464,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingFocusSummary')).to_contain_text('구체적인 근거 · 11문항')
                 expect(page.locator('#speakingFocusSummary')).to_contain_text('관사를 확인하세요.')
                 self.assertEqual(page.evaluate('sent.length'),24)
+                answer_review=page.locator('#speakingRecordings > details').nth(2)
+                answer_review.get_by_role('button',name='Shadowing',exact=True).click()
+                expect(answer_review.locator('.speaking-shadowing')).to_have_text('I visit a cafe every Friday after work.')
                 page.locator('#speakingToggleAll').click()
+                expect(answer_review.locator('.speaking-shadowing')).to_be_empty()
                 self.assertEqual(page.locator('#speakingRecordings details[open]').count(),0)
                 page.locator('#speakingToggleAll').click()
                 self.assertEqual(page.locator('#speakingRecordings details[open]').count(),11)
@@ -1562,7 +1570,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(practice.get_by_role('heading',name='AI 교정 답변',exact=True)).to_be_visible()
                 expect(practice.get_by_role('heading',name='AI 추천 답변 · 160점',exact=True)).to_be_visible()
                 expect(practice.locator('.speaking-suggested-answer')).to_contain_text('after work')
+                shadow=practice.get_by_role('button',name='Shadowing',exact=True)
+                expect(shadow).to_have_attribute('data-action-icon','practice')
+                shadow.click()
+                expect(practice.locator('.speaking-shadowing')).to_have_text(practice_prompt)
                 page.locator('#speakingRetry').click()
+                expect(page.locator('.speaking-shadowing:visible')).to_have_count(0)
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
                 self.assertEqual(practice.locator('audio').count(),0)
                 expect(practice.get_by_role('button',name='발음 피드백',exact=True)).to_have_count(0)

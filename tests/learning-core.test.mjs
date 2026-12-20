@@ -317,7 +317,7 @@ test('shared action icons preserve labels and skip existing and authored control
     ['이메일 보내기','mail'], ['Reader','book'], ['Shadowing','practice'], ['결제하기','wallet'],
     ['내 문서함','library'], ['My Library','library'], ['수업 자료','folder'],
     ['사진 추가','image'], ['사진 삽입','image'], ['텍스트 붙여넣기','clipboard'], ['복사','copy'],
-    ['Listen & Practice','practice'], ['쉐도잉','practice'], ['편집','edit'],
+    ['연습 시작 · Start shadowing','practice'], ['Listen & Practice','practice'], ['쉐도잉','practice'], ['편집','edit'],
     ['+ Add student','plus'], ['My Journal','note'], ['My Notebook','vocab'], ['새 일기','plus'], ['공개 범위 · 게시','send'],
   ];
   const controls = cases.map(([text]) => button(text));

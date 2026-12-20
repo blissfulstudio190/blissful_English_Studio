@@ -58,7 +58,10 @@
   if(speechButton)speechButton.textContent=speechLabel;speechButton=null;
  }
  function releaseCapture(){ui.Question.removeAttribute('data-recording');clearTimer();stopSpeech();recorder?.dispose();recorder=null;}
+ // Keep review practice separate from the timed exam recorder and its answers.
+ let closeReviewPractice=null;
  function cleanup(){
+  closeReviewPractice?.();
   ++session;clearOverallTimer();releaseCapture();
   for(const result of results)if(result?.url)URL.revokeObjectURL(result.url);
   questions=[];results=[];index=0;owner='';shownKeys=new Set();trendSession='';answers=[];level=0;goal='';surveyIndex=0;deadline=0;expired=false;plan=null;adjusted=false;listens=[];autoTranscribe=false;voiceApproved=null;voicePending=null;voiceCache=new Map();pronunciationCapability=null;
@@ -315,6 +318,33 @@
   if(pronunciation)pronunciation.type='button';
   const still=()=>current(token)&&phase===screen&&item.isConnected;
   const complete=()=>result.suggestion&&result.suggestionTranscript===transcript.value.trim();
+  const practiceButton=make('button','secondary','Shadowing'),practiceHost=make('div','speaking-shadowing');
+  practiceButton.type='button';
+  practiceButton.setAttribute('aria-expanded','false');
+  practiceHost.hidden=true;
+  const practiceText=()=>data.readAloud(q)?q.prompt:(complete()&&result.suggestion.suggested_answer.trim())||transcript.value.trim();
+  function closePractice(){
+   if(closeReviewPractice!==closePractice)return;
+   closeReviewPractice=null;
+   disposeInlineStudy(practiceHost);
+   practiceHost.replaceChildren();
+   practiceHost.hidden=true;
+   practiceButton.setAttribute('aria-expanded','false');
+  }
+  practiceButton.onclick=()=>{
+   if(closeReviewPractice===closePractice){closePractice();return}
+   const text=practiceText();
+   if(!still()||!text)return;
+   closeReviewPractice?.();
+   for(const player of panel.querySelectorAll('audio'))player.pause();
+   closeReviewPractice=closePractice;
+   practiceHost.hidden=false;
+   practiceButton.setAttribute('aria-expanded','true');
+   openPractice(q.type,text,[],false,true,practiceHost,null,true,null,{
+    hideHeading:true,seek:true,isCurrent:()=>still()&&closeReviewPractice===closePractice
+   });
+  };
+  item.addEventListener('toggle',event=>{if(event.target===item&&!item.open)closePractice()});
   function renderFeedback(){
    feedback.replaceChildren();if(!complete())return;
    const response=result.suggestion;
@@ -335,9 +365,13 @@
    transcribe.textContent=result.parts?.length?'텍스트 변환 계속':result.transcribeAttempted||result.autoSkipped?'텍스트 변환 다시 시도':'텍스트 변환';
    suggest.disabled=blocked||!enabled()||!transcript.value.trim()||!result.transcriptReady||!!complete();
    if(pronunciation)pronunciation.disabled=blocked||!pronunciationEnabled||!!result.pronunciation;
+   practiceButton.hidden=!practiceText();
+   practiceButton.title=data.readAloud(q)?'낭독 원문으로 연습':complete()&&result.suggestion.suggested_answer.trim()?'AI 추천 답변으로 연습':'내 답변으로 연습';
+   practiceButton.disabled=blocked&&practiceHost.hidden;
    transcript.disabled=blocked;changed();
   };
   transcript.oninput=()=>{
+   closePractice();
    result.transcript=transcript.value;result.transcriptReady=!!transcript.value.trim();
    // Editing a partial transcript explicitly replaces it with a student-provided answer.
    if(!result.transcriptReady)result.parts=[];
@@ -372,7 +406,7 @@
    if(!still()||busy||!enabled()||locked()&&!approved)return false;
    if(action==='transcribe'&&result.transcriptReady||action==='suggest'&&complete())return true;
    if(action==='suggest'&&(!result.transcriptReady||!transcript.value.trim()))return false;
-   busy=true;paint();
+   closePractice();busy=true;paint();
    try{
     if((!approved&&!await requestStudyNotice('speaking',{preferRemember:true,current:still}))||!still())return false;
     return action==='transcribe'?await transcribeAnswer():await suggestAnswer();
@@ -401,7 +435,7 @@
    finally{busy=false;if(still())paint();}
   }
   transcribe.onclick=()=>void run('transcribe');suggest.onclick=()=>void run('suggest');
-  actions.append(transcribe,suggest);item.append(audio,transcriptLabel,actions,message,feedback);
+  actions.append(transcribe,suggest,practiceButton);item.append(audio,transcriptLabel,actions,practiceHost,message,feedback);
   if(pronunciation){
    actions.append(pronunciation);item.append(pronunciationMessage,pronunciationFeedback);
    pronunciation.title=data.readAloud(q)?'낭독 원문 기준 발음 평가 · 최대 30초':'자유 답변 발음 평가 · 최대 30초';pronunciation.onclick=()=>void assessPronunciation();
@@ -443,7 +477,7 @@
   releaseCapture();clearOverallTimer();show('review');status();ui.PracticeContent.replaceChildren();ui.Recordings.replaceChildren();ui.BatchStatus.textContent='';
   const completed=results.filter(Boolean).length,token=session,controllers=[];let enabled=false,batch=false;
   const valid=()=>current(token)&&phase==='review';
-  const items=()=>Array.from(ui.Recordings.querySelectorAll('details'));
+  const items=()=>Array.from(ui.Recordings.querySelectorAll(':scope > details.speaking-review-item'));
   const updateToggle=()=>{ui.ToggleAll.textContent=items().every(item=>item.open)?'전체 접기':'전체 펼치기';};
   let lastSummary='';
   function updateSummary(){
@@ -541,11 +575,11 @@
  ui.Skip.onclick=()=>{if(ownsSession()&&(phase==='ready'&&(exam==='opic'||isPractice())||phase==='error')){++session;next();}};
  ui.Retry.onclick=()=>{
   if(!ownsSession()||phase!=='practicereview')return;
-  ++session;const result=results[index];if(result?.url)URL.revokeObjectURL(result.url);delete results[index];ui.PracticeContent.replaceChildren();renderQuestion();
+  closeReviewPractice?.();++session;const result=results[index];if(result?.url)URL.revokeObjectURL(result.url);delete results[index];ui.PracticeContent.replaceChildren();renderQuestion();
  };
  ui.PracticeNext.onclick=()=>{
   if(!ownsSession()||phase!=='practicereview')return;
-  ++session;ui.PracticeContent.replaceChildren();advanceQuestion();
+  closeReviewPractice?.();++session;ui.PracticeContent.replaceChildren();advanceQuestion();
  };
  ui.Exit.onclick=()=>{if(confirm('연습을 종료하면 현재 녹음과 결과가 삭제됩니다. 종료할까요?'))cleanup();};
  ui.Restart.onclick=()=>{if(ownsSession()&&phase==='review'&&confirm('현재 녹음과 결과를 삭제하고 새 모의고사를 시작할까요?')){cleanup();ui.Start.focus();}};
