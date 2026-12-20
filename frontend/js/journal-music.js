@@ -363,7 +363,7 @@ function applePlayer(){
  box.className='journal-apple-player';
  return box;
 }
-// Reserve the same footprint with or without a frame. Refreshing metadata must
+// Visible feed slots reserve their footprint independently of the frame. Refreshing metadata must
 // never reload a playing song. Removing the frame stops Apple's own audio.
 function showApple(box,id){
  if(!id){
@@ -377,14 +377,34 @@ function showApple(box,id){
  }else box.firstElementChild.title=appleFrameTitle(id);
 }
 
-// Keep one player per attachment. In the editor the name opens the picker,
-// while the feed uses the whole song as a single playback target.
+// Keep one shared player per attachment. Only the editable attachment has a
+// collapsed Apple disclosure; the feed and picker keep their existing players.
 function mountJournalMusic(controls,credits,id,b,onPlay,onChoose){
  if(isAppleSong(id)){
   const slot=applePlayer();
-  slot.classList.add('journal-music-player');
-  controls.prepend(slot);
-  return {slot};
+  if(!onChoose){
+   slot.classList.add('journal-music-player');
+   controls.prepend(slot);
+   return {slot};
+  }
+  const player=document.createElement('div');
+  player.className='journal-apple-attachment journal-music-player';
+  const title=b('',()=>setExpanded(slot.hidden),'journal-apple-toggle');
+  function refresh(){
+   title.textContent=journalSong(id).title;
+   title.title=appleFrameTitle(id);
+   if(!slot.hidden)showApple(slot,id);
+  }
+  function setExpanded(expanded){
+   slot.hidden=!expanded;
+   title.setAttribute('aria-expanded',String(expanded));
+   if(!expanded)showApple(slot,null);
+   refresh();
+  }
+  player.append(title,slot);
+  controls.prepend(player);
+  setExpanded(false);
+  return {player,slot,title,refresh,setExpanded};
  }
  const button=b('',onPlay,'journal-song'),action=document.createElement('span');
  const player=onChoose?document.createElement('div'):button;
@@ -875,15 +895,14 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  let attached={};
  function paintAttached(){
   const id=selection.track;
-  // Apple owns all clicks inside its embedded player.
+  // The existing toolbar action manages Apple selections; Studio titles open the picker.
   toggle.hidden=!!id&&!isAppleSong(id);
   if(attached.track!==id){
    attached.player?.remove();
-   attached.slot?.remove();
    credit.replaceChildren();
    attached=id?{track:id,...mountJournalMusic(panel,credit,id,b,()=>play(selection),open)}:{};
   }
-  if(attached.slot)showApple(attached.slot,sheet.open?null:id);
+  attached.refresh?.();
   if(attached.button){
    attached.button.title=journalSong(id).title+' · '+range(selection);
    setPlay(attached.button,id);
@@ -900,7 +919,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   (attached.title||toggle).focus({preventScroll:true});
  }
  function open(){
-  if(attached.slot)showApple(attached.slot,null);
+  attached.setExpanded?.(false);
   suggested=recommend();selectFilter('all');error.textContent=notice.textContent='';
   selectedActions.hidden=!selection.track;
   currentChoice.textContent=selection.track?(isAppleSong(selection.track)?'선택한 곡 · ':'구간 편집 · ')+journalSong(selection.track).title:'';
@@ -1009,9 +1028,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  if(isAppleSong(selection.track))resolveJournalSongs([selection.track]).then(()=>{if(active())paintAttached()}).catch(()=>{});
  return {panel,toggle,get selection(){return selection},pause(){
   pause();
-  if(attached.slot?.firstChild){
-   showApple(attached.slot,null);showApple(attached.slot,selection.track);
-  }
+  attached.setExpanded?.(false);
  }};
 }
 
