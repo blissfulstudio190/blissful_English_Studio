@@ -1759,6 +1759,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                                          b.top - a.bottom, a.top - b.bottom) >= 5.9));
                                     }"""))
                                     row = menu.locator('.site-notice-item').first
+                                    expect(menu.locator('#siteNoticeTitle')).to_be_focused()
+                                    expect(row.locator('.site-notice-row')).to_have_css('row-gap', '5px')
+                                    expect(row.locator('.notice-title')).to_have_css('font-weight', '400')
+                                    for selector, size, color in (
+                                        ('.notice-title', '20px', 'rgb(57, 39, 85)'),
+                                        ('.notice-detail', '17px', 'rgb(64, 75, 87)'),
+                                        ('.notice-time', '15px', 'rgb(96, 102, 110)'),
+                                    ):
+                                        expect(row.locator(selector)).to_have_css('font-size', size)
+                                        expect(row.locator(selector)).to_have_css('color', color)
                                     remove = row.get_by_role('button', name='수업 시작 알림 삭제', exact=True)
                                     expect(remove).to_have_text('')
                                     expect(remove.locator('[data-action-icon="close"]')).to_be_visible()
@@ -1776,8 +1786,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     if width == 320:
                                         page.evaluate("document.documentElement.style.fontSize = '200%'")
                                         try:
-                                            self.assertTrue(row.evaluate("""r => [...r.querySelectorAll('*'),r].every(
-                                                e => !e.clientWidth || e.scrollWidth <= e.clientWidth + 1)"""))
+                                            self.assertTrue(row.evaluate("""r => {
+                                                const title = r.querySelector('.notice-title').getBoundingClientRect();
+                                                const time = r.querySelector('time').getBoundingClientRect();
+                                                return title.top >= time.bottom && [...r.querySelectorAll('*'),r].every(
+                                                    e => !e.clientWidth || e.scrollWidth <= e.clientWidth + 1);
+                                            }"""))
                                         finally:
                                             page.evaluate("document.documentElement.style.removeProperty('font-size')")
                                     if width == 390:
