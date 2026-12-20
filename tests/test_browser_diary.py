@@ -744,6 +744,27 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('#gardenRetry').click()
                 expect(page.locator('#gardenLoadStatus')).to_be_hidden()
                 expect(page.locator('#gardenToggle')).to_be_hidden()
+
+                # The same mark in the compact note editor needs enough width
+                # for the name and short bilingual meaning, even on phones.
+                page.set_viewport_size({'width':390,'height':844})
+                page.evaluate("""()=>{
+                    document.documentElement.style.setProperty('font-size','16px','important');
+                    $('#myLessons').hidden=true;
+                    const form=make('form'),row=make('div','note-student-context-body');
+                    form.id='inlineNoteForm';
+                    const box=make('div','note-context-plant'),image=make('div');
+                    const plant=StudioGardenArt.variety('student:example26',15);
+                    const label=gardenLabel(plant,'noteGardenMeaning1');
+                    gardenPicture(image,StudioGardenArt.plant(3,55,15,'student:example26'),label,plant.name);
+                    box.append(image,label);
+                    row.append(make('div','note-student-meta','Test profile'),box);
+                    form.append(row);$('main.wrap').append(form);
+                }""")
+                page.locator('.note-context-plant button').click()
+                for selector in ('.garden-name','.garden-meaning'):
+                    self.assertTrue(page.locator('.note-context-plant '+selector).evaluate(
+                        "e=>e.clientHeight<=Math.ceil(parseFloat(getComputedStyle(e).lineHeight))+1"),selector)
             finally:
                 browser.close()
 

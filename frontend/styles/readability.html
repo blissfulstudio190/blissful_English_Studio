@@ -930,13 +930,15 @@
  font-family:var(--studio-display-font,Georgia,serif)!important;font-weight:400!important;font-synthesis:none!important
 }
 .garden-picture{position:relative;min-width:0;align-self:center}
+.note-student-context:not(.note-compact-context),#inlineNoteForm .note-student-context-body{flex-wrap:wrap}
+.note-student-context .note-student-meta{flex:1 1 7rem}
 .garden-illustration>svg{display:block;width:100%;height:auto;overflow:visible}
 .garden-pair>.garden-picture{width:100%;max-width:132px}
 .garden-picture>button.garden-favicon{
  position:absolute!important;left:50%!important;top:84.7%!important;transform:translate(-50%,-50%)!important;
  width:44px!important;min-width:44px!important;max-width:44px!important;height:44px!important;min-height:44px!important;
  padding:0!important;margin:0!important;box-shadow:none!important;border:0!important;border-radius:50%!important;
- cursor:pointer;background:transparent!important;display:block!important
+ cursor:pointer;background:transparent!important;display:block!important;-webkit-tap-highlight-color:transparent
 }
 .garden-picture:has(.garden-watercolor)>button.garden-favicon{top:81.2%!important}
 .garden-picture>button.garden-favicon:focus-visible{outline:2px solid #694788!important;outline-offset:-3px}
