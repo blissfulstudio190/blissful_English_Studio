@@ -1422,6 +1422,60 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_studio_introduction_justifies_all_mobile_tabs(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        about = (ROOT / 'frontend/pages/studio-introduction.html').read_text()
+        about = re.sub(r'<!-- STUDIO_INCLUDE:(frontend/shared/[^ ]+) -->',
+                       lambda match: (ROOT / match[1]).read_text(), about)
+        learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        tab_actions = learning[learning.index('function selectAboutTab('):
+                               learning.index('function showAboutPart(')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':390,'height':844}, reduced_motion='reduce')
+                page.set_content(styles + '<body data-studio-session-role="guest"><main class="wrap">'
+                                 + about + '</main></body>')
+                page.locator('#about').evaluate('e=>e.classList.remove("hidden")')
+                page.add_script_tag(content=UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text() + tab_actions)
+                nav = page.locator('.about-tabbar')
+                tabs = nav.locator('button[role=tab]')
+                for width,height in ((390,844),(320,640),(430,932),(844,390),(200,640),(1440,900)):
+                    with self.subTest(width=width,height=height):
+                        page.set_viewport_size({'width':width,'height':height})
+                        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                        self.assertEqual(tabs.count(),4)
+                        expect(nav.locator('.studio-adaptive-trigger')).to_be_hidden()
+                        self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        expected = (['수강권 안내','찾아오시는 길','자주 묻는 질문','수업 안내']
+                                    if width==1440 else ['수강권','위치','질문','수업'])
+                        self.assertEqual([tab.inner_text() for tab in tabs.all()],expected)
+                        boxes = [tab.bounding_box() for tab in tabs.all()]
+                        for tab,box in zip(tabs.all(),boxes):
+                            self.assertIsNotNone(box)
+                            self.assertAlmostEqual(box['width'],boxes[0]['width'],delta=1)
+                            self.assertAlmostEqual(box['height'],boxes[0]['height'],delta=1)
+                            self.assertGreaterEqual(box['height'],44)
+                            expect(tab.locator('svg')).to_be_visible()
+                            self.assertTrue(tab.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        if width == 200:
+                            self.assertAlmostEqual(boxes[0]['y'],boxes[1]['y'],delta=1)
+                            self.assertGreater(boxes[2]['y'],boxes[0]['y'])
+                        else:
+                            for box in boxes:
+                                self.assertAlmostEqual(box['y'],boxes[0]['y'],delta=1)
+                        for tab in tabs.all():
+                            tab.click()
+                            expect(tab).to_have_attribute('aria-selected','true')
+                            expect(page.locator('#'+tab.get_attribute('aria-controls'))).to_be_visible()
+                        tabs.last.press('Home')
+                        expect(tabs.first).to_be_focused()
+                        expect(page.locator('#studioPrices')).to_be_visible()
+            finally:
+                browser.close()
+
     def test_studio_introduction_has_a_wider_responsive_shell(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(

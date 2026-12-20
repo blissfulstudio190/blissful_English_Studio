@@ -41,4 +41,24 @@
  }
  .blessing-subnav,.teacher-message-filters{--studio-nav-rest:transparent}
 }
+@media screen {
+/* Shared opt-in justification: keep the intrinsic measuring pass and full
+   desktop labels. Compact fixed strips keep all short destinations visible. */
+.studio-adaptive-short-label{display:none!important}
+main.wrap [data-adaptive-nav][data-adaptive-justify][data-adaptive-fixed]>button>.studio-adaptive-label{display:none!important}
+main.wrap [data-adaptive-nav][data-adaptive-justify][data-adaptive-fixed]>button>.studio-adaptive-short-label{display:inline!important;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;text-overflow:clip;overflow:visible}
+main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) [data-adaptive-nav][data-adaptive-justify]:not([data-adaptive-measuring]):has(>.studio-adaptive-trigger[data-adaptive-unused]){align-items:stretch!important}
+main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) [data-adaptive-nav][data-adaptive-justify]:not([data-adaptive-measuring]):has(>.studio-adaptive-trigger[data-adaptive-unused])>button:not(.studio-adaptive-trigger):not(.hidden):not([hidden]){
+ flex:1 1 0!important;width:0!important;min-width:0!important;max-width:100%!important;white-space:normal!important;padding-inline:3px!important;flex-wrap:wrap!important;align-content:center!important;text-align:center!important
+}
+/* At extreme zoom, two balanced rows preserve the 44px target rather than
+   hiding an essential destination behind More. */
+main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) [data-adaptive-nav][data-adaptive-justify][data-adaptive-fixed][data-adaptive-narrow]:not(.hidden):not([hidden]):has(>.studio-adaptive-trigger[data-adaptive-unused]){
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important
+}
+main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) [data-adaptive-nav][data-adaptive-justify][data-adaptive-fixed][data-adaptive-narrow]:not([data-adaptive-measuring]):has(>.studio-adaptive-trigger[data-adaptive-unused])>button:not(.studio-adaptive-trigger):not(.hidden):not([hidden]){
+ width:100%!important
+}
+
+}
 </style>
