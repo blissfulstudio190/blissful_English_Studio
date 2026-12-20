@@ -51,6 +51,68 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_friends_garden_scope_water_and_private_thread(self):
+        a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
+        def call(client,action,code='',status=200,**extra):
+            response=self.post(client,'/api/friends',dict(action=action,code=code,**extra))
+            self.assertEqual(response.status_code,status,response.data)
+            return response.json
+        first=call(a,'list')
+        self.assertEqual(first['audience'],'friends')
+        one=first['code']
+        two=call(b,'list')['code']
+        call(guest,'list',status=403)
+        call(b,'visit',one,403)
+        call(b,'water',one,403)
+        call(a,'request',two)
+        call(a,'accept',two,409)
+        call(b,'send',one,403,text='Not yet')
+        call(b,'visit',one,403)
+        call(b,'accept',one)
+        call(a,'send',two,text='Hello')
+        self.assertEqual(call(b,'list')['people'][0]['unread'],1)
+        self.assertEqual(call(b,'chat',one)['items'][0]['text'],'Hello')
+        call(guest,'chat',one,403)
+        call(self.teacher(),'chat',one,403)
+        self.assertEqual(call(b,'water',one)['drops'],1)
+        self.assertEqual(call(b,'water',one)['drops'],1)
+        self.assertEqual(call(a,'water',one)['drops'],2)
+        call(a,'scope',audience='private')
+        self.assertEqual(call(a,'list')['audience'],'private')
+        call(b,'visit',one,403)
+        call(b,'water',one,403)
+        call(a,'remove',two)
+        call(b,'chat',one,403)
+        call(a,'scope',audience='members')
+        call(b,'water',one)
+        call(guest,'visit',one,403)
+        call(a,'scope',audience='public')
+        public=call(guest,'visit',one)
+        self.assertEqual(set(public),{'seed','name','phase','new_seed','variety_offset','wilt','drops','mine','watered','can_water'})
+        self.assertFalse(public['can_water'])
+        call(guest,'water',one,403)
+        call(a,'block',two)
+        call(b,'request',one,404)
+        call(b,'water',one,404)
+        call(a,'unblock',two)
+        call(a,'scope',audience='private')
+        call(guest,'visit',one,403)
+
+    def test_garden_wilt_is_visual_only(self):
+        import sqlite3
+        from studio_garden_care import care
+        c=sqlite3.connect(':memory:')
+        self.addCleanup(c.close)
+        c.execute('CREATE TABLE learning_garden(owner,day)')
+        c.execute("INSERT INTO learning_garden VALUES('a','2026-12-01')")
+        for day,expected in [('03',0),('04',1),('08',2)]:
+            self.assertEqual(care(c,'a','2026-12-'+day,'b')['wilt'],expected)
+        c.executemany("INSERT INTO garden_water VALUES('a','2026-12-08',?)",[('b',),('c',)])
+        self.assertEqual(care(c,'a','2026-12-08','c')['wilt'],1)
+        self.assertEqual(care(c,'a','2026-12-09','c')['wilt'],2)
+        c.execute("INSERT INTO learning_garden VALUES('a','2026-12-09')")
+        self.assertEqual(care(c,'a','2026-12-09','c')['wilt'],0)
+
     def test_speaking_feedback_requires_member_approval_and_consent(self):
         import base64
         from io import BytesIO

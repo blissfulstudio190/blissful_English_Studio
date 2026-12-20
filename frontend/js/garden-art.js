@@ -77,8 +77,8 @@ const species=[
 ].map(([key,name,meaning,ko,koMeaning,fruit])=>({key,name,meaning,ko,koMeaning,fruit}));
 
 function gardenVariety(identity='',cycle=0){
- let h=2166136261;
- for(const ch of String(identity)){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}
+ let h=typeof identity==="number"?identity:2166136261;
+ if(typeof identity!=="number")for(const ch of String(identity)){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}
  const pick=(salt,count)=>{let v=(h^salt)>>>0;v=Math.imul(v^(v>>>16),0x7feb352d);v=Math.imul(v^(v>>>15),0x846ca68b);return ((v^(v>>>16))>>>0)%count};
  // A nonzero stride visits every species exactly once before repeating (19 is prime).
  // Reopen on another device with the same owner + completion count. No local saves.
@@ -89,7 +89,7 @@ function gardenVariety(identity='',cycle=0){
 
 // The unmarked pot stays still. Both windows reference one cached watercolor,
 // with a one-unit overlap at the stem so a fractional zoom can't open a gap.
-function gardenPlant(stage,n=0,cycle=0,identity=''){
+function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0){
  const plant=gardenVariety(identity,cycle);
  const asset=n<bloomAt?['seed','sprout','leaves','bud'][stage]:
   plant.key+(n<formAt?'-bloom':'-ripe');
@@ -97,10 +97,12 @@ function gardenPlant(stage,n=0,cycle=0,identity=''){
  const grow=(start,end,initial)=>initial+(1-initial)*Math.min(1,(n-start)/(end-start));
  const scale=n<5?1:n<15?grow(5,14,.65):n<35?grow(15,34,.40):
   n<bloomAt?grow(35,bloomAt-1,.9):n<formAt?grow(bloomAt,51,.79):grow(formAt,ripeAt,.71);
- const saturation=n<formAt?1:grow(formAt,ripeAt,.36);
+ const droop=stage>0?Math.min(2,Math.max(0,Number(wilt)||0)):0;
+ const saturation=(n<formAt?1:grow(formAt,ripeAt,.36))*(1-.34*droop);
+ const lean=droop?'rotate('+6*droop+') scale(1 '+(1-.13*droop)+') ':'';
  const layer=(y,h)=>`<svg y="${y}" width="280" height="${h}" viewBox="0 ${y} 280 ${h}" overflow="hidden"><image width="280" height="280" href="${src}"/></svg>`;
  return `<svg class="garden-watercolor" viewBox="-8 -8 296 296" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <g class="garden-crown"><g transform="translate(140 215) scale(${scale.toFixed(3)}) translate(-140 -215)" style="filter:saturate(${saturation.toFixed(3)})">${layer(0,216)}</g></g>
+  <g class="garden-crown"><g transform="translate(140 215) ${lean}scale(${scale.toFixed(3)}) translate(-140 -215)" style="filter:saturate(${saturation.toFixed(3)})">${layer(0,216)}</g></g>
   <g class="garden-pot">${layer(215,65)}</g>
  </svg>`;
 }

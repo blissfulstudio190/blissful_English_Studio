@@ -1563,9 +1563,11 @@
   dateFilter.addEventListener('change',()=>loadCommunity());
   const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'),journalSoundPreferences(qaIdentity));
   const sound=node('div','','journal-sound');sound.hidden=true;sound.append(soundtrack.toggle,soundtrack.volume);
-  filters.replaceChildren(dateField.wrapper,resetDate,sound);
+  const friendsButton=b('친구',()=>window.studioFriends?.open(),'secondary');
+  friendsButton.hidden=true;
+  filters.replaceChildren(dateField.wrapper,resetDate,sound,friendsButton);
   const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
-  function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
+  function syncCommunity(){const id=qaIdentity();friendsButton.hidden=!id.startsWith('student:')||!window.studioFriends;if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
   function addComments(card,item){
    const section=node('div','','diary-comments'),list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');
    const toggle=b('댓글 더 보기',()=>{expanded=!expanded;render()});toggle.hidden=true;toggle.setAttribute('aria-expanded','false');
@@ -1701,6 +1703,8 @@
      const avatar=node('span',name.trim().slice(0,1).toUpperCase()||'B','diary-feed-avatar');
      avatar.setAttribute('aria-hidden','true');
      byline.append(avatar,node('strong',name));
+     if(identity.startsWith('student:')&&!item.can_delete&&!item.studio_author&&window.studioFriends)
+      window.studioFriends.author(byline,item.post_key,name);
      const date=node('time',dateLabel,'diary-feed-date');
      date.dateTime=dateLabel;
      author.append(byline,date);
