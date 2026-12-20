@@ -2557,7 +2557,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner{grid-column:1;grid-row:2;z-index:0;box-sizing:border-box;height:clamp(85px,10vw,240px)!important;padding:0!important;background:#faf5ee!important;pointer-events:auto}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-compact-wordmark{display:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-banner-art{display:block!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{grid-column:1;grid-row:3;align-self:start;position:relative;z-index:2;width:100%!important;max-width:none!important;justify-content:center!important;margin:0!important;padding:2px var(--studio-header-gutter)!important;background:#faf5ee!important;border:0!important;box-shadow:none!important}
+ body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{grid-column:1;grid-row:3;align-self:start;position:relative;z-index:2;width:100%!important;max-width:none!important;justify-content:var(--studio-home-align,center)!important;margin:0!important;padding:2px var(--studio-home-inset,var(--studio-header-gutter))!important;background:#faf5ee!important;border:0!important;box-shadow:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session){display:contents!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav #headerCommunity{background:transparent!important;box-shadow:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link,
@@ -3640,6 +3640,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 </style>
 
 <style id="student-header-destinations">
+@media screen and (min-width:761px){
+ body:not([data-studio-session-role="teacher"])>header{--studio-home-align:flex-start;--studio-home-inset:12px}
+}
 @media screen{
  /* Keep the top controls flat even when the browser supplies an outset button border. */
  body[data-studio-session-role]>header :is(#siteNoticeBell,#studioHeaderNav.header-nav[data-adaptive-nav] #studioHeaderMenuToggle,#studioHeaderNav.header-nav[data-adaptive-nav] #headerCommunity>summary,#studioHeaderNav.header-nav[data-adaptive-nav] :is(.nav-left,.nav-right,.header-student-session)>button.link){
@@ -3686,7 +3689,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   &>#siteNoticeBar{position:relative!important;inset:auto!important;grid-column:1;grid-row:3;justify-self:end;align-self:center;z-index:3;margin:0 calc(var(--student-edge) + var(--student-tool-space)) 0 0!important}
   & #siteNoticeBell{width:44px;height:44px}
   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
-   justify-content:center!important;
+   justify-content:var(--studio-home-align,center)!important;
    & #studioHeaderMenuToggle:not([data-adaptive-unused]){position:absolute;left:auto;right:var(--student-edge);bottom:auto;margin:0!important;align-self:center}
   }
  }
