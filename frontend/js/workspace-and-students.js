@@ -540,10 +540,10 @@ function openPrivateStudentDialog(owner=null){
     const phone=owner?null:field('Phone (optional)','phone','tel','');
     const label=make('label','check'),check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode('학생 본인의 이메일임을 확인했습니다.'));f.append(label);
     const sync=()=>{label.hidden=!email.value.trim();check.required=!!email.value.trim();};email.oninput=()=>{check.checked=false;sync()};sync();
-    const status=make('p','message'),buttons=make('div','board-actions'),save=make('button','primary','Save');save.type='submit';
-    const close=button('Cancel','secondary',()=>d.close());close.type='button';buttons.append(save,close);f.append(buttons,status);d.append(f);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});
+    const status=make('p','message'),buttons=make('div','board-actions'),save=submitButton('Save');
+    const close=button('Cancel','secondary',()=>d.close());buttons.append(save,close);f.append(buttons,status);d.append(f);
     f.onsubmit=async e=>{e.preventDefault();save.disabled=true;close.disabled=true;status.textContent='저장 중…';try{const payload={action:owner?'link':'create',student_id:owner?.id,name:name?.value,phone:phone?.value,email:email.value.trim(),confirmed:check.checked};let result=await api('admin/private-student',payload);if(result.merge_required){const t=result.target;const details=[t.name,t.email,t.phone?'휴대폰: '+t.phone:''].filter(Boolean).join('\n');if(!window.confirm('비공개 프로필: '+owner.name+'\n\n기존 회원:\n'+details+'\n\n같은 학생이 맞습니까? 수강권, 예약, 수업일지 등 기존 기록을 이 회원에게 병합합니다. 로그인 정보와 비공개 메모의 공개 범위는 유지됩니다.')){status.textContent='병합하지 않았습니다.';save.disabled=false;close.disabled=false;return}result=await api('admin/private-student',{...payload,action:'merge',target_id:t.id,merge_confirmed:true})}d.close();extraOwner=result.student_id;await loadExtras();if(result.merged)setStudioNotice($('#extraStatus'),'기존 회원 계정에 기록을 병합했습니다.','success');}catch(err){status.textContent=err.message;save.disabled=false;close.disabled=false}};
-    d.showModal();
+    showTemporaryDialog(d);
 }
 $('#addPrivateStudent').onclick=()=>openPrivateStudentDialog();
 

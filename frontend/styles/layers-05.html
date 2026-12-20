@@ -46,17 +46,7 @@
 #notesPanel #vocabForm{margin-top:8px}#notesPanel #vocabForm .primary{margin-top:6px}
 #notesPanel #vocabForm textarea{min-height:66px}
 #notesPanel .rule{margin:12px 0}
-#siteNoticeDialog{box-sizing:border-box;width:min(420px,calc(100vw - 24px));max-width:calc(100vw - 24px);padding:12px;max-height:calc(100dvh - 66px);overflow:auto}
-#siteNoticeDialog .notice-heading,#siteNoticeDialog .notice-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
-#siteNoticeDialog h2{font-size:18px;line-height:1.3;min-width:0}
-#siteNoticeDialog .notice-heading button,#siteNoticeDialog .notice-tools button{flex:0 0 auto;width:auto;min-width:0;min-height:30px;padding:5px 9px;margin:0;line-height:1.2;white-space:nowrap}
-#siteNoticeList{gap:6px}
-#siteNoticeList .site-notice-row{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding:9px 10px;margin:0;min-height:0;height:auto;line-height:1.4;text-align:left}
-#siteNoticeList .notice-line{display:grid;grid-template-columns:8px minmax(0,1fr);align-items:start;gap:7px;font-size:14px;line-height:1.4}
-#siteNoticeList .notice-dot{margin-top:6px;width:7px;height:7px}#siteNoticeList .notice-dot.is-read{visibility:hidden}
-#siteNoticeList .notice-detail,#siteNoticeList .site-notice-row>.tiny{margin:0;padding-left:15px;min-width:0;line-height:1.4;overflow-wrap:anywhere}
-#siteNoticeList .notice-detail:empty,#siteNoticeStatus:empty,#notificationStatus:empty,#pushDeviceStatus:empty,#notificationAvailability:empty{display:none}
-#siteNoticePager{margin-top:8px}
+#notificationStatus:empty,#pushDeviceStatus:empty,#notificationAvailability:empty{display:none}
 /* Settings: compact consistent channel rows, with native fieldset/legend semantics. */
 #profile .profile-history-notifications>#notificationCard{padding:14px;container-type:inline-size}
 #profile #notificationCard>h2{margin:0 0 8px}
@@ -65,7 +55,7 @@
 #profile #notificationCard .notification-actions button{width:auto;min-width:0;margin:0;min-height:34px}
 #profile #notificationCard :is(#pushDeviceStatus,#notificationAvailability,#notificationStatus){margin:5px 0 0;line-height:1.35}
 @media(max-width:760px){#studentProgress .journey-grid{gap:8px}#studentProgress .journey-time-stack{gap:8px}#studentProgress .journey-time-stack .progress-stat{padding:8px;gap:4px}#studentProgress .journey-time-stack .journey-time-value{font-size:21px;padding:6px 3px}#myLessonTabs button{font-size:12px}#notesPanel #vocabForm .fields{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){#siteNoticeDialog{inset:44px 8px auto auto;width:calc(100vw - 16px);max-width:calc(100vw - 16px);padding:10px}#profile .profile-history-notifications>#notificationCard{padding:10px}}
+@media(max-width:600px){#profile .profile-history-notifications>#notificationCard{padding:10px}}
 </style>
 <style id="lesson-annotations-board-grid">
 #myLessonTabs{grid-template-columns:repeat(2,minmax(0,1fr))!important}

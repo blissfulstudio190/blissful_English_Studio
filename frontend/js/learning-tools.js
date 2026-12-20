@@ -40,7 +40,7 @@ function learningOpen(title,mode,caption=''){
 }
 $('#learningToolsClose').onclick=()=>learningDialog.close();learningDialog.addEventListener('close',()=>{learningEpoch++;stopPractice();disposeInlineStudy(learningBody);learningBody.replaceChildren()});
 function learningField(form,label,name,tag,max){const l=make('label','',label),e=make(tag);e.name=name;e.required=true;e.maxLength=max;if(tag==='textarea')e.rows=5;l.append(e);form.append(l);return e}
-function learningForm(parent,fields,submit,handler){const f=make('form','learning-form'),entries={};for(const [label,name,tag,max] of fields)entries[name]=learningField(f,label,name,tag,max);const b=make('button','primary',submit),status=make('p','message');b.type='submit';f.append(b,status);parent.append(f);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;setStudioNotice(status);try{await handler(Object.fromEntries(Object.entries(entries).map(([k,v])=>[k,v.value.trim()])),status,f)}catch(err){setStudioNotice(status,err.message,'error')}finally{b.disabled=false}};return f}
+function learningForm(parent,fields,submit,handler){const f=make('form','learning-form'),entries={};for(const [label,name,tag,max] of fields)entries[name]=learningField(f,label,name,tag,max);const b=submitButton(submit),status=make('p','message');f.append(b,status);parent.append(f);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;setStudioNotice(status);try{await handler(Object.fromEntries(Object.entries(entries).map(([k,v])=>[k,v.value.trim()])),status,f)}catch(err){setStudioNotice(status,err.message,'error')}finally{b.disabled=false}};return f}
 async function learningApi(path,data,options={}){if(local)throw Error('실제 서버에 로그인 후 이용해 주세요.');try{return await studioJsonRequest('studio/'+path,data,undefined,{noStore:true,...options})}catch(e){if(e.httpStatus===404)throw Error('서버에 최신 학습 기능이 배포되었는지 확인해 주세요 (HTTP 404).');throw e}}
 async function decodeStudyRecording(blob,options){const C=window.AudioContext||window.webkitAudioContext;if(!C||!window.OfflineAudioContext)throw Error('이 브라우저에서는 음성 변환을 지원하지 않습니다.');const ctx=options?new C(options):new C();try{return await ctx.decodeAudioData(await blob.arrayBuffer())}finally{await ctx.close()}}
 function studyWavBase64(buffer){const samples=buffer.getChannelData(0),out=new ArrayBuffer(44+samples.length*2),v=new DataView(out);function str(at,s){for(let i=0;i<s.length;i++)v.setUint8(at+i,s.charCodeAt(i))}str(0,'RIFF');v.setUint32(4,out.byteLength-8,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,samples.length*2,true);for(let i=0;i<samples.length;i++){const n=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,n<0?n*32768:n*32767,true)}const bytes=new Uint8Array(out);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary)}
@@ -205,7 +205,7 @@ function bindStudyVoiceOptions(voice,englishOnly){const refresh=()=>fillStudyVoi
 function speechSkipControls(toolbar,getPlayer,{idleSeek=null,canIdleSeek=()=>false}={}){
  const active=p=>typeof p?.skip==='function'&&['playing','paused'].includes(p.state);
  const create=(label,description,seconds)=>{
-  const b=make('button','secondary speech-skip',label);b.type='button';b.setAttribute('aria-label',description);
+  const b=button(label,'secondary speech-skip');b.setAttribute('aria-label',description);
   b.title=description+' · 음성 재생 시간이 없으면 예상 위치';
   b.onclick=()=>{const p=getPlayer();if(active(p))p.skip(seconds);else if(idleSeek&&canIdleSeek())idleSeek(seconds)};
   toolbar.append(b);return b
@@ -1165,8 +1165,8 @@ function notebookOriginLine(r){
 function openNotebookSaveDialog(kind,text,onSaved,origin={}){
  const owner=qaIdentity(),vocab=kind==='vocab',limit=vocab?200:4000;
  if(!canUseVocabulary()||String(text||'').length>limit||window.studioStudentPreview)return;
- const d=make('dialog','lesson-create-note notebook-save-dialog'),form=make('form'),expr=make(vocab?'input':'textarea'),meaning=make('textarea'),status=make('p','message'),save=make('button','primary',vocab?'단어장에 저장':'스크랩 저장');
- const l1=make('label','',vocab?'영어 표현':'저장할 문장'),l2=make('label','',vocab?'뜻 / 예문 (선택)':'개인 메모 (선택)');expr.value=String(text||'').trim();expr.maxLength=limit;expr.required=true;meaning.maxLength=1000;meaning.rows=3;l1.append(expr);l2.append(meaning);save.type='submit';status.setAttribute('role','status');
+ const d=make('dialog','lesson-create-note notebook-save-dialog'),form=make('form'),expr=make(vocab?'input':'textarea'),meaning=make('textarea'),status=make('p','message'),save=submitButton(vocab?'단어장에 저장':'스크랩 저장');
+ const l1=make('label','',vocab?'영어 표현':'저장할 문장'),l2=make('label','',vocab?'뜻 / 예문 (선택)':'개인 메모 (선택)');expr.value=String(text||'').trim();expr.maxLength=limit;expr.required=true;meaning.maxLength=1000;meaning.rows=3;l1.append(expr);l2.append(meaning);status.setAttribute('role','status');
  const cancel=button('취소','secondary',()=>d.close());
  form.append(make('h2','',vocab?'단어장에 추가':'스크랩에 추가'),l1,l2,status,save,cancel);
  form.onsubmit=async e=>{e.preventDefault();if(owner!==qaIdentity()||!canUseVocabulary()||!d.open||save.disabled||save.hidden)return;
@@ -1184,7 +1184,7 @@ function openNotebookSaveDialog(kind,text,onSaved,origin={}){
   }catch(err){if(d.open&&owner===qaIdentity())setStudioNotice(status,err.message,'error')}
   finally{save.disabled=false}
  };
- d.append(form);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();meaning.focus()
+ d.append(form);showTemporaryDialog(d);meaning.focus()
 }
 function openVocabularySaveDialog(expression,onSaved,origin={}){return openNotebookSaveDialog('vocab',expression,onSaved,origin)}
 function openScrapSaveDialog(text,onSaved,origin={}){return openNotebookSaveDialog('scrap',text,onSaved,origin)}
@@ -1205,7 +1205,7 @@ const dictionary=make('div','material-dictionary'),word=make('input'),status=mak
 $('#studentMaterialsBack').onclick=()=>activateMyLessonTab('journey');$('#studentMaterialsSearch').oninput=()=>{studentMaterialEpoch++;studentMaterialDetailEpoch++;studentMaterialPage=1;studentMaterialSelected='';clearTimeout(studentMaterialSearchTimer);studentMaterialSearchTimer=setTimeout(()=>refreshStudentMaterials(),250)};
 
 function materialDictionaryDoubleClick(e){if(e.target.closest('button,input,textarea,select')||!e.target.closest('.material-reading-text,.pdf-word,.read-aloud-passage'))return;const q=(e.target.closest('.pdf-word')?.textContent||String(window.getSelection()?.toString()||'')).trim().replace(/^[^\p{L}]+|[^\p{L}]+$/gu,'');if(q&&q.length<=120)materialDictionaryPopup(q)}
-function materialDictionaryPopup(q){const d=make('dialog','pdf-dictionary-dialog');d.append(make('h3','',q),button('영영사전','secondary',()=>window.open('https://dictionary.cambridge.org/dictionary/english/'+encodeURIComponent(q),'_blank','noopener,noreferrer')),button('영한사전','secondary',()=>window.open('https://en.dict.naver.com/#/search?query='+encodeURIComponent(q),'_blank','noopener,noreferrer')),button('닫기','secondary',()=>d.close()));document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal()}
+function materialDictionaryPopup(q){const d=make('dialog','pdf-dictionary-dialog');d.append(make('h3','',q),button('영영사전','secondary',()=>window.open('https://dictionary.cambridge.org/dictionary/english/'+encodeURIComponent(q),'_blank','noopener,noreferrer')),button('영한사전','secondary',()=>window.open('https://en.dict.naver.com/#/search?query='+encodeURIComponent(q),'_blank','noopener,noreferrer')),button('닫기','secondary',()=>d.close()));showTemporaryDialog(d)}
 // PDF rendering lives in material-pdf-view.js.
 async function openContact(){
  const identity=qaIdentity(),teacher=identity==='teacher',member=identity.startsWith('student:');
@@ -1498,8 +1498,6 @@ for(const tab of document.querySelectorAll('#about .about-tabbar [role="tab"]'))
 $('#aboutTrialStart').onclick=()=>$('#guestTrialOpen').click();
 function showAboutPart(id){view('about');selectAboutTab(id)}
 $('#mobileTrialShortcut').onclick=()=>$('#guestTrialOpen').click();$('#homePrices').onclick=()=>showAboutPart('studioPrices');$('#homeFaq').onclick=()=>showAboutPart('studioFaq');$('#guestRecover').onclick=()=>$('#guestTrialOpen').click();$('#guestHistoryOpen').onclick=()=>{if(student||admin)return;setGuestHistoryMode(!guestHistoryIntent);$('#guestTrialForm').elements.phone.focus()};
-function downloadLessonCalendar(r){const stamp=(d,t)=>d.replace(/-/g,'')+'T'+t.replace(/:/g,'')+'00';const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Blissful English Studio//Lesson//EN','CALSCALE:GREGORIAN','BEGIN:VEVENT','UID:'+r.id+'@blissful-studio','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z'),'DTSTART:'+new Date(r.date+'T'+r.start+':00+09:00').toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z'),'DTEND:'+new Date(r.date+'T'+r.end+':00+09:00').toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z'),'SUMMARY:Blissful English Studio - English lesson','LOCATION:'+(r.lesson_mode==='online'&&validMeetUrl(r.meeting_url)?r.meeting_url:lessonModeLabel(r)),'END:VEVENT','END:VCALENDAR'];const u=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/calendar;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='blissful-lesson-'+r.date+'.ics';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-function openGoogleLessonCalendar(r){const iso=t=>new Date(r.date+'T'+t+':00+09:00').toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');const p=new URLSearchParams({action:'TEMPLATE',text:'Blissful English Studio · English lesson',dates:iso(r.start)+'/'+iso(r.end),ctz:'Asia/Seoul',location:r.lesson_mode==='online'&&validMeetUrl(r.meeting_url)?r.meeting_url:lessonModeLabel(r)});window.open('https://calendar.google.com/calendar/render?'+p.toString(),'_blank','noopener,noreferrer')}
 let journeyNextPage=1,journeyOwner=null,journeyFuture=[],bookingPage=1,bookingOwner=null;
 let notesPage=1,notesOwner=null;
 const progressExpiryLabel=r=>{if(r.expires_at==null||!Number.isFinite(expiryMillis(r)))return '유효기간 정보 없음';const f=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});const d=Object.fromEntries(f.formatToParts(new Date(expiryMillis(r))).map(x=>[x.type,x.value]));return `유효기간: ${d.year}년 ${d.month}월 ${d.day}일 ${d.hour}:${d.minute}`};
@@ -1557,7 +1555,7 @@ function renderJourneyFuture(){
  const rows=journeyFuture.slice().sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)),r=rows.find(x=>['paid','demo'].includes(x.status))||rows[0];
  if(!r){list.append(make('p','tiny','예정된 수업이 없습니다.'),button('수업 예약하기','secondary',()=>{resetEdit();view('student')}));return}
  const days=Math.round((Date.parse(r.date+'T00:00:00Z')-Date.parse(today()+'T00:00:00Z'))/86400000);
- const row=make('button','journey-next-feature');row.type='button';row.onclick=openJourneyReservations;
+ const row=button('','journey-next-feature',openJourneyReservations);
  row.setAttribute('aria-label','예약 상세 보기 · '+studentDateLabel(r.date)+' '+studentTimeRange(r.start,r.end));
  const status=['paid','demo'].includes(r.status)?'예약 확정':({pending:'결제 대기',processing:'처리 중',review:'결제 확인 중'})[r.status]||r.status;
  const loc=r.lesson_mode==='online'?'온라인 · Google Meet':r.lesson_location==='bangbae'?'방배역':'영등포구청역';

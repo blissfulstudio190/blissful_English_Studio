@@ -6,7 +6,7 @@
  }
  #profile #profileDisplayName{font-size:16px;font-weight:500;overflow-wrap:anywhere}
  #profile #profilePhotoEdit {
-  position:relative;display:grid;place-items:center;width:48px;height:48px;min-height:44px;
+  position:relative;display:grid;place-items:center;width:48px;height:48px;min-height:var(--studio-ui-control);
   border:0;border-radius:50%;margin:0;padding:0;background:transparent;box-shadow:none;overflow:visible
  }
  #profile #profilePhotoEdit #profileAvatar {
@@ -24,8 +24,8 @@
  }
  #profile #profileMainMenu button,#profile .profile-submenu>button {
   display:inline-flex;align-items:center;justify-content:center;gap:5px;
-  min-height:44px;min-width:0;height:auto;width:auto;padding:2px 5px;margin:0;
-  border:1px solid #dcd7e5;border-radius:8px;box-shadow:none;background:#f1eef6;
+  min-height:var(--studio-ui-control);min-width:0;height:auto;width:auto;padding:2px 5px;margin:0;
+  border:1px solid #dcd7e5;border-radius:var(--studio-control-radius);box-shadow:none;background:#f1eef6;
   color:#4e4264;font-size:max(15px,.9375rem);font-weight:400;line-height:1.35;
   word-break:keep-all;overflow-wrap:anywhere;white-space:normal;transform:none
  }
@@ -56,15 +56,15 @@
   content:"";position:absolute;top:-7px;left:17px;width:12px;height:12px;transform:rotate(45deg);
   background:#fff;border-top:1px solid #baaecb;border-left:1px solid #baaecb
  }
- #profilePhotoEditor :is(.avatar-heading,.avatar-actions){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ #profilePhotoEditor :is(.avatar-heading,.avatar-actions){display:flex;align-items:center;gap:var(--studio-control-gap);flex-wrap:wrap}
  #profilePhotoEditor .avatar-heading{justify-content:space-between;flex-wrap:nowrap}
  #profile #profilePhotoEditor :is(h3,button,button>span){
   font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important
  }
  #profile #avatarTitle{margin:0;font-size:1.1875rem;line-height:1.4;color:#392f4c}
  #profile #profilePhotoEditor button{
-  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;
-  width:auto;margin:0;padding:4px 12px;border:1px solid #c9bfd6;border-radius:8px;box-shadow:none;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--studio-ui-control);
+  width:auto;margin:0;padding:4px 12px;border:1px solid #c9bfd6;border-radius:var(--studio-control-radius);box-shadow:none;
   background:#fff;color:#503e67;font-size:1.0625rem;line-height:1.4;white-space:normal
  }
  #profile #profilePhotoEditor button::before{display:none!important}
@@ -97,7 +97,7 @@
  #profile #profilePhotoEditor::before{left:15px}
  #profile #profileDisplayName{display:none}
  #profileMainMenu{grid-template-columns:auto auto auto max-content}
- #profile #profileMainMenu button{gap:3px;padding:2px 4px;min-width:44px}
+ #profile #profileMainMenu button{gap:3px;padding:2px 4px;min-width:var(--studio-ui-control)}
  #profile #profileMainMenu button svg{width:18px;height:18px}
  #profile #profileMainMenu [data-profile-pane=history] svg{width:20px;height:20px}
  #profile #profileMainMenu #profileMenuToggle{display:inline-flex;gap:1px}
@@ -143,14 +143,14 @@
   padding-inline:4px;margin:0;border:0;border-bottom:1px solid var(--studio-surface-border);border-radius:0;background:transparent
  }
  #profile :is(.booking-history-filters,#passHistoryCard .history-heading) {
-  display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--studio-filter-bg);
+  display:flex;align-items:center;gap:var(--studio-control-gap);flex-wrap:wrap;background:var(--studio-filter-bg);
   padding:6px 8px;margin:0 0 2px;border:0;border-radius:8px
  }
  #profile .booking-history-filters label{
   display:flex;align-items:center;gap:6px;min-width:0;margin:0;font-size:15px;color:#34483e
  }
  #profile :is(.booking-history-filters,.purchase-filters) select{
-  min-width:0;min-height:44px;width:auto;max-width:100%;margin:0;padding:4px 6px;
+  min-width:0;min-height:var(--studio-ui-control);width:auto;max-width:100%;margin:0;padding:4px 6px;
   border:1px solid var(--studio-filter-border);border-radius:7px;color:#26382e;background-color:var(--studio-surface)
  }
  #profile .profile-history-row {
@@ -175,7 +175,7 @@
  #profile .profile-details .fields>.full:only-child,#profile .profile-details .fields>.full:has(+[hidden]){grid-column:1/-1}
  #profile :is(.studio-settings-section,#profileCertificates) label{min-width:0;font-size:15px!important}
  #profile :is(.studio-settings-section,#profileCertificates,#withdrawForm) :is(input:not([type=checkbox]),select,textarea) {
-  box-sizing:border-box;min-width:0;max-width:100%;min-height:44px;margin:3px 0 0;padding:6px 9px;
+  box-sizing:border-box;min-width:0;max-width:100%;min-height:var(--studio-ui-control);margin:3px 0 0;padding:6px 9px;
   font-size:16px;border:0;border-bottom:1px solid #9488a4;border-radius:5px 5px 0 0;
   background:var(--profile-field-bg,#f0edf4);color:#22212a
  }
@@ -188,11 +188,11 @@
  #profile .profile-public-actions{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px;flex-wrap:wrap}
  #profile #publicIdHint{margin:0;overflow-wrap:anywhere;color:var(--studio-ui-muted)}
  #profile :is(#profileSave,#savePublicId,#notificationSave,#pushConnect,#certificatePreview){
-  width:auto;min-height:44px;margin:0 0 0 auto;padding:4px 8px;line-height:1.4;font-size:15px
+  width:auto;min-height:var(--studio-ui-control);margin:0 0 0 auto;padding:4px 8px;line-height:1.4;font-size:15px
  }
  #profile :is(#profileNotifications,#withdrawDetails,#certificateDetails){margin:0;border-top:1px solid var(--studio-surface-border)}
  #profile :is(#profileNotifications,#withdrawDetails,#certificateDetails)>summary {
-  display:flex;align-items:center;gap:6px;min-height:44px;list-style:none;cursor:pointer;color:#413450;font-size:16px
+  display:flex;align-items:center;gap:6px;min-height:var(--studio-ui-control);list-style:none;cursor:pointer;color:#413450;font-size:16px
  }
  #profile summary::-webkit-details-marker{display:none}
  #profile summary svg{flex:none;width:18px;height:18px}

@@ -1747,7 +1747,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  },true);
  async function openDocumentEdit(){
   if(!visible()||!documentId||!file||busy)return;const id=documentId,identity=qaIdentity();stop();await savePosition();if(!visible()||id!==documentId||identity!==qaIdentity())return;
-  const d=make('dialog','reader-edit-dialog reader-word-editor'),form=make('form'),ed=make('div','rich-editor'),bar=make('div','rich-toolbar'),msg=make('p','message'),save=make('button','primary','새 DOCX 편집본 저장');
+  const d=make('dialog','reader-edit-dialog reader-word-editor'),form=make('form'),ed=make('div','rich-editor'),bar=make('div','rich-toolbar'),msg=make('p','message'),save=submitButton('새 DOCX 편집본 저장');
   ed.contentEditable='true';ed.setAttribute('role','textbox');ed.setAttribute('aria-label','문서 편집 내용');ed.setAttribute('aria-multiline','true');ed.spellcheck=true;
   if(editRich)ed.replaceChildren(richFragment(editRich));else ed.textContent=pages.map(p=>p.text).join('');
   const selection=richSelection([ed],()=>d.open&&id===documentId&&identity===qaIdentity());
@@ -1758,9 +1758,9 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   control('글꼴','fontName',richFonts.slice(0,7).map(v=>[v,v]));control('글자 크기','fontSize',richSizes.map((v,i)=>[String(i+1),v+' px']));
   for(const [label,name,initial] of [['글자색','foreColor','#26242f'],['형광펜 색','hiliteColor','#fff1a8']]){const l=make('label','',label),c=make('input');c.type='color';c.value=initial;c.setAttribute('aria-label',label);c.onpointerdown=selection.save;c.onchange=()=>cmd(name,c.value);l.append(c);bar.append(l)}
   ed.addEventListener('paste',e=>{e.preventDefault();selection.save();cmd('insertText',e.clipboardData.getData('text/plain'))});
-  save.type='submit';form.append(make('h2','','문서 편집'),make('p','tiny','새 DOCX 편집본으로 저장합니다. 원본 표·그림·복잡한 배치는 유지되지 않을 수 있습니다.'),bar,ed,msg,save,button('취소','secondary',()=>d.close()));
+  form.append(make('h2','','문서 편집'),make('p','tiny','새 DOCX 편집본으로 저장합니다. 원본 표·그림·복잡한 배치는 유지되지 않을 수 있습니다.'),bar,ed,msg,save,button('취소','secondary',()=>d.close()));
   form.onsubmit=async e=>{e.preventDefault();if(!d.open||!visible()||id!==documentId||identity!==qaIdentity()||save.disabled)return;save.disabled=true;try{const result=await api('reader/library',{action:'save_edit',id,text:ed.innerText,rich:sanitizedRichHtml(ed.innerHTML,false)});if(id!==documentId||identity!==qaIdentity()||!visible())return;d.close();await libraryAction('open',{id:result.id})}catch(e){msg.textContent=e.message;save.disabled=false}};
-  d.append(form);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();ed.focus()
+  d.append(form);showTemporaryDialog(d);ed.focus()
  }
  const highlightColors=['yellow','green','pink','blue'];
  const annotationColor=a=>highlightColors.includes(a.color)?a.color:'yellow';
@@ -1949,7 +1949,6 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  function jumpAnnotation(a){const i=pages.findIndex(p=>p.page===a.page&&a.start>=p.sourceOffset&&a.start<p.sourceOffset+p.text.length);if(i<0)return;rememberReadingPosition(i,a.start-pages[i].sourceOffset);setAnnotationsOpen(false);go(i,false,false);setPosition(a.start-page().sourceOffset,true);if(!pdfPane.hidden)centerReadingWord(activeOriginal||pdfActive,pdfPane);void savePosition()}
  function changeAnnotation(action,extra){return saveReaderEdit(action,extra)}
- function annotationPayload(){const r=selectedRange,p=pages[r?.section??pageIndex];return p&&r&&documentId?{page:p.page,start:p.sourceOffset+r.start,end:p.sourceOffset+r.end}:null}
  const notePopover=make('div','reader-note-popover');notePopover.hidden=true;if(notePopover.showPopover)notePopover.setAttribute('popover','manual');root.append(notePopover);
  let noteAnchor=null,noteMode='';
  function closeNotePopover(restore=false){const anchor=noteAnchor;if(notePopover.hidePopover&&notePopover.matches(':popover-open'))notePopover.hidePopover();notePopover.hidden=true;notePopover.replaceChildren();noteMode='';noteAnchor=null;if(restore&&anchor?.isConnected)anchor.focus()}
@@ -1982,8 +1981,8 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   if(!annotation?.note)return;
   const id=documentId,identity=qaIdentity();
   noteMode='edit';noteAnchor=anchor||annotationAnchor(annotation)||savedAnnotations;
-  const form=make('form'),field=make('textarea','reader-note-text'),color=make('select','reader-note-color'),save=make('button','primary','저장'),actions=make('div','board-actions');
-  field.maxLength=2000;field.rows=4;field.value=annotation?.note||'';field.setAttribute('aria-label','개인 메모');save.type='submit';
+  const form=make('form'),field=make('textarea','reader-note-text'),color=make('select','reader-note-color'),save=submitButton('저장'),actions=make('div','board-actions');
+  field.maxLength=2000;field.rows=4;field.value=annotation?.note||'';field.setAttribute('aria-label','개인 메모');
   color.setAttribute('aria-label','메모 글자색');for(const [value,label] of noteTextColors){const option=make('option','',label);option.value=value;color.append(option)}color.value=noteTextColor(annotation);field.dataset.noteColor=color.value;color.onchange=()=>{field.dataset.noteColor=color.value};
   actions.append(color,save,button('닫기','secondary',()=>closeNotePopover(true)));form.append(field,actions);
   notePopover.setAttribute('role','dialog');notePopover.setAttribute('aria-label','개인 메모');notePopover.replaceChildren(form);openNotePopover();field.focus({preventScroll:true});
