@@ -76,19 +76,28 @@ def place_order(c, current, x, method, n, q, test_pass, depositor):
     amount = 1 if test_pass else settings.BUNDLE_PRICES[n, q]
     if test_pass and (current['guest_trial'] or not checkout_policy.bank_test_allowed(c,current['id'])): return error('관리자가 허용한 테스트 계정만 구매할 수 있습니다.',403)
     receipt_choice=cash_receipts.choice(x,amount) if bank and checkout_policy.cash_receipts_enabled() else None
+    automatic = card and card_invoices.automatic()
+    if 'invoice_phone' in x and not automatic:
+        return error('결제 방법을 다시 확인해 주세요.', 409)
+    recipient = None
+    if automatic:
+        try:
+            recipient = card_invoices.checkout_recipient(x, current['phone'])
+        except ValueError:
+            return error('청구서 받을 휴대전화 번호를 확인해 주세요.', 422)
     if card:
         existing_card=c.execute("SELECT id,created FROM pass_orders WHERE student_id=? AND status='card_pending' AND payment_method='card' AND duration=? AND quantity=? AND amount=?",(current['id'],n,q,amount)).fetchone()
         if existing_card:
-            job = c.execute('SELECT state FROM card_invoice_jobs WHERE order_id=?', (existing_card['id'],)).fetchone()
+            job = c.execute('SELECT state,recipient_phone FROM card_invoice_jobs WHERE order_id=?',
+                            (existing_card['id'],)).fetchone()
+            original = job['recipient_phone'] if job else None
+            if 'invoice_phone' in x and recipient != original:
+                return error('같은 수강권의 미결제 주문이 있어요. 내 프로필의 구매 내역에서 기존 주문을 확인해 주세요.', 409)
             return jsonify(id=existing_card['id'], amount=amount, status='card_pending', payment_method='card',
                            created=existing_card['created'], request_state='pending' if c.execute(
                                "SELECT 1 FROM pass_order_requests WHERE order_id=? AND kind='cancel' AND state='pending'",
-                               (existing_card['id'],)).fetchone() else None, **invoice_queue.student_checkout_fields(job['state'] if job else None))
-        if card_invoices.automatic():
-            try:
-                member_phone.trial_phone(current['phone'])
-            except ValueError:
-                return error('내 프로필에서 휴대전화 번호를 확인해 주세요.', 422)
+                               (existing_card['id'],)).fetchone() else None, **invoice_queue.student_checkout_fields(
+                                   job['state'] if job else None, original[-4:] if original else None))
     if bank:
         pending = pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice)
         if pending is not None:
@@ -99,10 +108,10 @@ def place_order(c, current, x, method, n, q, test_pass, depositor):
         existing = trial_order_check(c, current, method)
         if existing is not None:
             return existing
-    return create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice)
+    return create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice, recipient)
 
 
-def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice):
+def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice, recipient):
     bank, card = method == 'bank', method == 'card'
     prefix, status = {'bank': ('bank_', 'bank_pending'), 'card': ('card_', 'card_pending'),
                       'toss': ('bundle_', 'pending')}[method]
@@ -117,11 +126,11 @@ def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choic
     on_close = None
     if card:
         c.execute("UPDATE pass_orders SET payment_method='card' WHERE id=?",(ident,))
-        on_close = card_invoices.prepare_alert(c, ident, current, n, q, amount, created)
+        on_close = card_invoices.prepare_alert(c, ident, current, n, q, amount, created, recipient)
     c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,settings.POLICY_VERSION,time.time()));c.commit()
     extra = {'bankAccount': settings.BANK_ACCOUNT, 'bank_auto': 1} if bank else {}
-    if card and on_close and card_invoices.automatic():
-        extra.update(invoice_queue.student_checkout_fields('queued'))
+    if card and on_close and recipient:
+        extra.update(invoice_queue.student_checkout_fields('queued', recipient[-4:]))
     response = jsonify(id=ident, amount=amount, status=status, customerKey=cust, payment_method=method,
                        created=created, **extra)
     if on_close:

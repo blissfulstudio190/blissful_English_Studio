@@ -7,18 +7,24 @@ import studio_request_context as context
 
 # No attempt can come back from 'sending' to the pre-send lane.
 _ACTIVE = "('offered','claimed','sending')"
-_MAX_ATTEMPTS = 3
+ORDER_WINDOW = 30 * 60
+_OFFER_SECONDS = 30
+_FORM_SECONDS = 90
+_SEND_SECONDS = 90
+_AFTER_SENT = 5
+_RETRY_SECONDS = (30, 60, 120, 300)
 
 
 def can_cancel(state):
     return state in ('queued', 'offered', 'claimed', 'failed', 'stopped')
 
 
-def student_checkout_fields(state):
+def student_checkout_fields(state, recipient_last4=None):
     """Students need payment instructions and controls, never device progress."""
     if not state:
         return {}
     return {'invoice_auto': True, 'can_cancel_card': can_cancel(state),
+            **({'invoice_phone_last4': recipient_last4} if recipient_last4 else {}),
             'watch_payment': state in ('queued', 'offered', 'claimed', 'sending')}
 
 
@@ -27,8 +33,11 @@ def install(c):
         order_id TEXT PRIMARY KEY, binding TEXT NOT NULL UNIQUE, created REAL NOT NULL,
         state TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0,
         delivery TEXT UNIQUE, claim TEXT, deadline REAL NOT NULL DEFAULT 0, sent_at REAL)""")
+    if 'recipient_phone' not in {row[1] for row in c.execute('PRAGMA table_info(card_invoice_jobs)')}:
+        c.execute('ALTER TABLE card_invoice_jobs ADD COLUMN recipient_phone TEXT')
     c.execute(f"""CREATE UNIQUE INDEX IF NOT EXISTS card_invoice_one_phone
                   ON card_invoice_jobs((1)) WHERE state IN {_ACTIVE}""")
+    c.execute("CREATE INDEX IF NOT EXISTS card_invoice_sent ON card_invoice_jobs(sent_at) WHERE sent_at IS NOT NULL")
     c.execute("CREATE INDEX IF NOT EXISTS card_invoice_pending ON card_invoice_jobs(state,created)")
     c.execute("""CREATE TRIGGER IF NOT EXISTS clear_deleted_card_invoice AFTER DELETE ON pass_orders
                  BEGIN DELETE FROM card_invoice_jobs WHERE order_id=OLD.id; END""")
@@ -36,9 +45,9 @@ def install(c):
         id INTEGER PRIMARY KEY CHECK(id=1), low INTEGER NOT NULL)""")
 
 
-def enqueue(c, order_id, binding, created):
-    c.execute("INSERT INTO card_invoice_jobs(order_id,binding,created) VALUES(?,?,?)",
-              (order_id, binding, created))
+def enqueue(c, order_id, binding, created, recipient_phone):
+    c.execute("INSERT INTO card_invoice_jobs(order_id,binding,created,recipient_phone) VALUES(?,?,?,?)",
+              (order_id, binding, created, recipient_phone))
 
 
 def _alert(c, job, category, message, now):
@@ -72,12 +81,18 @@ def _next(c, now, eligible):
             return
         if active['state'] == 'sending':
             _finish(c, active, 'review', now)
-        elif active['attempts'] >= _MAX_ATTEMPTS:
-            _finish(c, active, 'stopped' if eligible(c, active, now) == 'stopped' else 'failed', now)
         else:
-            c.execute("UPDATE card_invoice_jobs SET state='queued', claim=NULL, delivery=NULL WHERE order_id=?",
-                      (active['order_id'],))
-    for job in c.execute("SELECT * FROM card_invoice_jobs WHERE state='queued' ORDER BY created,rowid"):
+            # During backoff the phone is free. Revoke stale device credentials and
+            # use the queued deadline as the next eligible time across restarts.
+            interval = _RETRY_SECONDS[min(active['attempts'], len(_RETRY_SECONDS)) - 1]
+            lease = _OFFER_SECONDS if active['state'] == 'offered' else _FORM_SECONDS
+            due = min(active['deadline'] + max(0, interval - lease), active['created'] + ORDER_WINDOW)
+            c.execute("""UPDATE card_invoice_jobs SET state='queued', claim=NULL, delivery=NULL,
+                         deadline=? WHERE order_id=?""", (due, active['order_id']))
+    # Retire expired jobs before offering the phone. Serve new orders already
+    # waiting ahead of a retry that only just became due.
+    for job in c.execute("""SELECT * FROM card_invoice_jobs WHERE state='queued' AND deadline<=?
+                             ORDER BY created<=? DESC, max(created,deadline),rowid""", (now, now-ORDER_WINDOW)):
         state = eligible(c, job, now)
         if state != 'valid':
             _finish(c, job, state, now)
@@ -85,17 +100,22 @@ def _next(c, now, eligible):
         # Rotate the opaque webhook value. Delayed alerts cannot claim the next attempt.
         delivery = secrets.token_hex(16)
         c.execute("""UPDATE card_invoice_jobs SET state='offered', attempts=attempts+1,
-                     delivery=?, deadline=? WHERE order_id=?""", (delivery, now+30, job['order_id']))
+                     delivery=?, deadline=? WHERE order_id=?""", (delivery, min(now+_OFFER_SECONDS, job['created']+ORDER_WINDOW), job['order_id']))
         return delivery
 
 
 def dispatch(database, now, eligible, notify):
     with context.db(database) as c:
         # Avoid taking a write lock on every idle tick.
-        if not c.execute(f"""SELECT 1 FROM card_invoice_jobs WHERE state='queued'
-                          OR (state IN {_ACTIVE} AND deadline<=?) LIMIT 1""", (now,)).fetchone():
+        if not c.execute(f"""SELECT 1 FROM card_invoice_jobs WHERE deadline<=?
+                          AND (state='queued' OR state IN {_ACTIVE}) LIMIT 1""", (now,)).fetchone():
             return
         c.execute('BEGIN IMMEDIATE')
+        # All workers must respect the same gap, including a new order or restart
+        # immediately after a confirmation. A duplicate receipt never moves sent_at.
+        last = c.execute("SELECT MAX(sent_at) FROM card_invoice_jobs WHERE sent_at IS NOT NULL").fetchone()[0]
+        if last is not None and last + _AFTER_SENT > now:
+            return last + _AFTER_SENT - now
         delivery = _next(c, now, eligible)
         c.commit()
     if delivery:
@@ -135,11 +155,11 @@ def transition(c, event, delivery, claim, now, eligible):
         return
     if event == 'claim':
         c.execute("UPDATE card_invoice_jobs SET state='claimed',claim=?,deadline=? WHERE order_id=?",
-                  (claim, now+90, job['order_id']))
+                  (claim, min(now+_FORM_SECONDS, job['created']+ORDER_WINDOW), job['order_id']))
     elif event == 'authorize':
         # Commit BEFORE replying. A lost response must never grant a second click.
         c.execute("UPDATE card_invoice_jobs SET state='sending',deadline=? WHERE order_id=?",
-                  (now+90, job['order_id']))
+                  (now+_SEND_SECONDS, job['order_id']))
     elif event in ('low', 'sufficient'):
         _capacity(c, job, event == 'low', now)
     else:

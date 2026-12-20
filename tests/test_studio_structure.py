@@ -528,7 +528,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('문자 <b>010-7309-9010</b>',checkout)
         self.assertIn('카카오톡이나 문자로 받은 청구서를 열어 주세요.',checkout)
         self.assertNotIn('계좌이체는 필요하지 않습니다.',checkout)
-        self.assertIn('카카오톡이나 문자로 받은 ',page)
+        self.assertIn('카카오톡이나 문자로 받으신 ',page)
         self.assertIn('if(teacher&&r.invoice_state)',history)
         received=page.split('function renderCardOrderReceived(',1)[1].split('async function deleteCardOrder(',1)[0]
         self.assertNotIn('이미 결제하셨다면 중복 결제하지 마세요.',received)

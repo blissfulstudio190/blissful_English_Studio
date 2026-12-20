@@ -636,7 +636,13 @@ class BrowserSignup(unittest.TestCase):
         cash_receipt=js[js.index("$('#cashReceiptType').onchange="):js.index('function bundleDurationMinutes()')]
         payment_sync=js[js.index('function syncPaymentAvailability()'):js.index('async function copyBankValue(')]
         payment_sync+='\n'+next(line for line in (root/'frontend/js/sms-verification.js').read_text().splitlines() if line.startswith('function smsPhoneKey('))
+        submit=js[js.index('async function closePaymentWindow('):js.index("window.addEventListener('popstate'",js.index('async function closePaymentWindow('))]
         flow_harness="""
+        let activeWindow=null,requesting=false,submitted=null;
+        async function api(path,data){
+            if(path!=='passes/purchase')throw Error(path);
+            submitted=data;throw Error('모의 요청');
+        }
         let student={id:7,name:'Sample',email:'sample@example.test',phone_verified:true,bank_test_allowed:true}, config={review:false,test:false,cashReceiptEnabled:true,bankAccount:{bank:"Test",account:"000",holder:"Sample"}},cartItem=null,bundleBusy=false;
         let lastView='',stored=null,supportsCard=true,supportsBank=true;
         function saveStoredCart(){stored=JSON.stringify(cartItem)}
@@ -668,7 +674,7 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(styles+'<button id="homeTrial" hidden></button><main class="wrap">'+sections+'</main>')
                 page.add_script_tag(path=root / 'frontend/js/shared-notifications.js')
-                page.add_script_tag(content=harness+purchase+summary+flow_harness+cash_receipt+restoration+payment_sync+direct+'bundleTotal();')
+                page.add_script_tag(content=harness+purchase+summary+flow_harness+cash_receipt+restoration+payment_sync+direct+submit+'bundleTotal();')
                 for width,height in ((320,740),(390,844),(844,360),(1366,900),(1920,900)):
                     page.set_viewport_size({'width':width,'height':height})
                     boxes=[page.locator('#'+name).bounding_box() for name in ('passes','checkout')]
@@ -743,7 +749,7 @@ class BrowserSignup(unittest.TestCase):
                 self.assertNotIn('blissful_English',page.locator('#cardCheckoutGuide').inner_text())
                 self.assertIn('010-****-0123',page.locator('#invoiceRecipient').inner_text())
                 self.assertEqual(page.locator('#checkoutPay').inner_text(),'주문하기')
-                self.assertIn('카카오톡이나 문자로 받은 결제선생 청구서',page.locator('#invoiceInstructions').inner_text())
+                self.assertIn('카카오톡이나 문자로 받으신 결제선생 청구서',page.locator('#invoiceInstructions').inner_text())
                 for scale in (100,130):
                     page.evaluate("n=>document.documentElement.style.fontSize=n+'%'",scale)
                     for expanded in (False,True):
@@ -766,7 +772,61 @@ class BrowserSignup(unittest.TestCase):
                             'e=>parseFloat(getComputedStyle(e).fontSize)>=16'))
                 page.evaluate("document.documentElement.style.fontSize='';$('#checkoutPolicyDetails').open=false")
                 self.assertTrue(page.locator('#checkoutPay').is_enabled())
+                choice=page.locator('#invoiceRecipient')
+                field=page.locator('#invoicePhone')
+                self.assertEqual(choice.input_value(),'01000000123')
+                self.assertFalse(field.is_visible())
+                page.locator('#purchaseAccept').check()
+                page.evaluate("$('#checkoutPay').onclick()")
+                self.assertEqual(page.evaluate("submitted.invoice_phone"),'01000000123')
+                choice.select_option(label='다른 번호 입력')
+                self.assertTrue(field.is_visible())
+                self.assertTrue(page.locator('#checkoutPay').is_disabled())
+                field.fill('010-0000-000x')
+                self.assertTrue(page.locator('#checkoutPay').is_disabled())
+                self.assertEqual(field.get_attribute('aria-invalid'),'true')
+                field.fill('010-0000-9876')
+                self.assertTrue(page.locator('#checkoutPay').is_enabled())
+                for w,h in ((320,568),(390,844),(844,390),(1366,900)):
+                    page.set_viewport_size({'width':w,'height':h})
+                    for zoom in (100,130):
+                        page.evaluate("z=>document.documentElement.style.fontSize=z+'%'",zoom)
+                        self.assertTrue(page.locator('#checkout .checkout-payment').evaluate(
+                            'e=>e.scrollWidth<=e.clientWidth+1'),(w,h,zoom))
+                        boxes=[page.locator(i).bounding_box() for i in ('#paymentChoice','#invoiceRecipient','#invoicePhone')]
+                        self.assertTrue(all(x['height']>=44 for x in boxes))
+                        self.assertAlmostEqual(boxes[1]['width'],boxes[2]['width'],delta=1)
+                        self.assertGreaterEqual(boxes[2]['y'],boxes[1]['y']+boxes[1]['height'])
+                        if w>=900:
+                            self.assertAlmostEqual(boxes[0]['y'],boxes[1]['y'],delta=1)
+                page.evaluate("document.documentElement.style.fontSize='';renderCheckout()")
+                self.assertEqual(field.input_value(),'010-0000-9876')
+                page.evaluate("$('#checkoutPay').onclick()")
+                self.assertEqual(page.evaluate("submitted.invoice_phone"),'01000009876')
+                self.assertEqual(page.evaluate('student.phone'),'+821000000123')
+                self.assertNotIn('9876',page.evaluate('stored'))
+                page.locator('#paymentChoice').select_option('bank')
+                self.assertFalse(field.is_visible())
+                page.evaluate("$('#checkoutPay').onclick()")
+                self.assertEqual(page.evaluate("submitted.method"),'bank')
+                self.assertNotIn('invoice_phone',page.evaluate('submitted'))
+                page.locator('#paymentChoice').select_option('card')
+                self.assertEqual(field.input_value(),'010-0000-9876')
+                choice.select_option('01000000123')
+                self.assertFalse(field.is_visible())
+                page.evaluate("$('#checkoutPay').onclick()")
+                self.assertEqual(page.evaluate("submitted.invoice_phone"),'01000000123')
+                page.evaluate('beginPassCheckout({n:100,q:8})')
+                self.assertEqual(field.input_value(),'')
+                self.assertEqual(choice.input_value(),'01000000123')
                 page.evaluate("student.phone='';syncPaymentAvailability()")
+                self.assertTrue(page.locator('#checkoutPay').is_disabled())
+                self.assertTrue(field.is_visible())
+                self.assertFalse(choice.is_visible())
+                field.fill('+82 10 0000 9876')
+                self.assertTrue(page.locator('#checkoutPay').is_enabled())
+                page.evaluate("student.id=8;syncPaymentAvailability()")
+                self.assertEqual(field.input_value(),'')
                 self.assertTrue(page.locator('#checkoutPay').is_disabled())
                 page.evaluate("config.cardInvoiceAuto=false;syncPaymentAvailability()")
                 self.assertIn('blissful_English',page.locator('#cardCheckoutGuide').inner_text())
@@ -1176,7 +1236,7 @@ class BrowserSignup(unittest.TestCase):
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         component=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
         component+=js[js.index('function invoiceLabel('):js.index('function bankIssueDialog(')]
-        component+=js[js.index('function canCancelCardOrder('):js.index('async function deleteCardOrder(')]
+        component+=js[js.index('function canCancelCardOrder('):js.index('function renderBankOrderReceived(')]
         helpers="""let student={id:'s'},admin=false,receivedBankOrder=null;
         const local=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
         function receiptDisplayNumber(r){return r.id}
@@ -1198,7 +1258,7 @@ class BrowserSignup(unittest.TestCase):
                     for state in ('queued','offered','claimed','sending','review','sent','failed','stopped'):
                         page.evaluate("""state=>{
                             const r={id:'sample',payment_method:'card',status:'card_pending',amount:370000,
-                              quantity:8,duration:50,invoice_auto:true,invoice_state:state,
+                              quantity:8,duration:50,invoice_auto:true,invoice_phone_last4:'9876',
                               can_cancel_card:['queued','offered','claimed','failed','stopped'].includes(state)};
                             const el=document.getElementById('orderReceived');el.replaceChildren();
                             renderCardOrderReceived(el,make('div','card bank-received-card'),r);
@@ -1207,11 +1267,13 @@ class BrowserSignup(unittest.TestCase):
                         for selector in ('#orderReceived','#purchaseHistory'):
                             section=page.locator(selector)
                             eligible=selector=='#purchaseHistory' and state in ('queued','offered','claimed','failed','stopped')
+                            self.assertEqual(section.text_content().count('청구서가 곧 도착할 거예요.'),int(selector=='#orderReceived'))
                             self.assertNotRegex(section.text_content(),r'발송|확인 필요|확인 중|실패|결과 확인|관리자|청구서 대기')
                             self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(eligible))
                             self.assertEqual(section.get_by_text('취소 요청',exact=True).count(),
                                              int(selector=='#purchaseHistory' and not eligible))
                             self.assertNotIn('blissful_English',section.inner_text())
+                            self.assertIn('010-****-9876',section.text_content())
                         self.assertEqual(page.locator('#orderReceived h1').text_content(),'주문이 접수됐어요')
                         self.assertTrue(page.locator('.bank-received-card').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                         buttons=page.locator('#orderReceived .order-navigation button')
@@ -1233,7 +1295,17 @@ class BrowserSignup(unittest.TestCase):
                         guide=page.locator('#orderReceived .bank-card-payment-guide')
                         self.assertNotIn('계좌이체',guide.inner_text())
                         self.assertNotIn('중복 결제',guide.inner_text())
-                        self.assertEqual(guide.text_content(),'카카오톡이나 문자로 받은 결제선생 청구서에서 카드로 결제해 주세요.')
+                        self.assertEqual(guide.locator('.invoice-destination').text_content(),'수신 번호 · 010-****-9876')
+                        self.assertEqual(guide.locator('.card-instructions').text_content(),'카카오톡이나 문자로 받으신 결제선생 청구서에서 카드로 결제해 주세요.')
+                        if width==1366 and state in ('claimed','sending','sent','review'):
+                            message=page.evaluate("""() => {
+                                let question;
+                                window.confirm=text=>{question=text;return false};
+                                document.querySelector('#passHistoryCard button:last-child').click();
+                                return question;
+                            }""")
+                            self.assertEqual(message, '카드결제 주문을 취소할까요?' if state=='claimed'
+                                             else '50분 × 8회 · ₩370,000\n아직 결제하지 않은 주문의 취소를 요청할까요?')
                         self.assertIn('카드결제 대기',page.locator('#purchaseHistory').inner_text())
                         label=page.evaluate('state=>invoiceLabel({invoice_state:state})',state)
                         self.assertEqual(label,{'sent':'청구서 발송 완료','review':'청구서 발송 확인 필요',

@@ -2721,7 +2721,9 @@ class LaunchReadiness(unittest.TestCase):
                            'X-Booking-Request':'1'}
                 return client.post('/api/macrodroid/invoice/'+action, json={}, headers={**headers, **extra})
 
-            def tick():
+            def tick(advance=0):
+                nonlocal offset
+                offset += advance
                 invoices._tick()
                 return connection.return_value.request.call_args.args[1].split('?orderId=')[1]
 
@@ -2737,9 +2739,15 @@ class LaunchReadiness(unittest.TestCase):
                 with self.studio.db() as c:
                     return [dict(r) for r in c.execute("SELECT * FROM teacher_notice_events WHERE id LIKE 'system_error:invoice:%'")]
 
+            from datetime import timedelta
+            offset = 0
+            actual_now = invoices.context.now
+            clock = SimpleNamespace(time=lambda: time.time() + offset)
             try:
-                yield SimpleNamespace(buy=buy, cancel=cancel, event=event, tick=tick, row=row, expire=expire,
-                                      notices=notices, connection=connection, legacy=legacy)
+                with patch.object(invoices, 'time', clock), patch.object(
+                        invoices.context, 'now', lambda: actual_now()+timedelta(seconds=offset)):
+                    yield SimpleNamespace(buy=buy, cancel=cancel, event=event, tick=tick, row=row, expire=expire,
+                                          notices=notices, connection=connection, legacy=legacy)
             finally:
                 with self.studio.db() as c:
                     c.execute("DELETE FROM teacher_notice_events WHERE id LIKE 'system_error:invoice:%'")
@@ -2810,7 +2818,10 @@ class LaunchReadiness(unittest.TestCase):
                 q.tick()
                 self.assertEqual(q.connection.call_count, 1)
                 self.assertEqual(q.event('sent', ref, claim).status_code, 200)
-                next_ref = q.tick()
+                q.tick(4)
+                self.assertEqual(q.connection.call_count, 1)
+                self.assertEqual(q.row(second)['state'], 'queued')
+                next_ref = q.tick(1)
                 self.assertNotEqual(ref, next_ref)
                 second_form = q.event('claim', next_ref).json
                 self.assertEqual((second_form['name'], second_form['phone']), expected[second])
@@ -2833,6 +2844,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(q.row(a['id'])['state'], 'queued')
             self.assertNotIn('invoice_state',a)
             self.assertTrue(a['invoice_auto'] and a['can_cancel_card'])
+            self.assertNotIn('invoice_sent',a)
             self.assertEqual(q.buy().json['id'], a['id'])
             b = q.buy(100,8).json
             with ThreadPoolExecutor(3) as pool:
@@ -2860,7 +2872,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(q.connection.call_count, 1)
             for _ in range(2):
                 self.assertEqual(q.event('sent',ref,claim).status_code,200)
-            ref2 = q.tick()
+            ref2 = q.tick(5)
             self.assertNotEqual(ref,ref2)
             self.assertEqual(q.event('claim',ref2).json['formattedAmount'],'700,000')
             repeated=q.buy().json
@@ -2875,6 +2887,8 @@ class LaunchReadiness(unittest.TestCase):
             member = self.member('galaxy_fixture')
             own = next(x for x in member.get('/api/student/passes').json['orders'] if x['id']==a['id'])
             self.assertFalse(own['can_cancel_card'])
+            self.assertNotIn('invoice_sent',own)
+            self.assertNotIn('invoice_sent',repeated)
             self.assertFalse({'claim','binding','delivery','invoice_attempts','invoice_state','invoice_sent_at'} & set(own))
             self.assertNotIn(claim,str(orders))
             self.assertNotIn(ref,str(orders))
@@ -3004,27 +3018,80 @@ class LaunchReadiness(unittest.TestCase):
             blocked()
             self.assertEqual(q.row(ident)['state'],'sent')
 
+    def test_galaxy_invoice_destination_belongs_only_to_its_order(self):
+        with self.galaxy_queue() as q:
+            for phone in ('', None, 1012345678, '010', '+82100000000x', '011-0000-0000', ['01000000009']):
+                self.assertEqual(q.buy(invoice_phone=phone).status_code, 422)
+            a = q.buy(invoice_phone='010-0000-0009').json
+            self.assertEqual(a['invoice_phone_last4'], '0009')
+            self.assertNotIn('01000000009', str(a))
+            self.assertEqual(q.buy(invoice_phone='+82 10 0000 0009').json['id'], a['id'])
+            self.assertEqual(q.buy(invoice_phone='01000000008').status_code, 409)
+            self.assertEqual(q.buy().json['invoice_phone_last4'], '0009')
+            with self.studio.db() as c:
+                self.assertEqual(c.execute("SELECT phone FROM students WHERE id='galaxy_fixture'").fetchone()[0],'+821000000000')
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM card_invoice_jobs").fetchone()[0],1)
+            for response in (self.member('galaxy_fixture').get('/api/student/passes'), self.teacher().get('/api/admin/passes')):
+                own = next(x for x in response.json['orders'] if x['id']==a['id'])
+                self.assertEqual(own['invoice_phone_last4'], '0009')
+                self.assertNotIn('01000000009', str(own))
+            ref = q.tick()
+            self.assertNotIn('01000000009', str(q.connection.call_args_list))
+            form = q.event('claim', ref).json
+            self.assertEqual(form['phone'],'01000000009')
+            self.assertEqual(q.event('authorize',ref,form['claim']).status_code,200)
+            self.assertEqual(q.event('sent',ref,form['claim']).status_code,200)
+            # A new order arriving during the cooldown cannot skip the gap.
+            b = q.buy(50,8).json
+            q.tick(3)
+            self.assertEqual(q.row(b['id'])['state'],'queued')
+            self.assertEqual(q.event('sent',ref,form['claim']).status_code,200)
+            second = q.tick(2)
+            self.assertEqual(q.event('claim',second).json['phone'],'01000000000')
+
+    def test_galaxy_alternate_number_cannot_verify_a_member_or_redirect_a_claim(self):
+        with self.galaxy_queue() as q:
+            with self.studio.db() as c:
+                c.execute("UPDATE students SET phone='',phone_verified=0 WHERE id='galaxy_fixture'")
+            self.assertEqual(q.buy().status_code,422)
+            self.assertEqual(q.buy(50,1,invoice_phone='01000000008').status_code,403)
+            ident=q.buy(invoice_phone='01000000008').json['id']
+            ref=q.tick()
+            form=q.event('claim',ref).json
+            self.assertEqual(form['phone'],'01000000008')
+            with self.studio.db() as c:
+                c.execute("UPDATE card_invoice_jobs SET recipient_phone='01000000007' WHERE order_id=?",(ident,))
+            self.assertEqual(q.event('authorize',ref,form['claim']).status_code,409)
+            self.assertEqual(q.row(ident)['state'],'failed')
+        with self.galaxy_checkout() as (buy, _, __, connection):
+            self.assertEqual(buy(invoice_phone='01000000009').status_code,409)
+            connection.assert_not_called()
+
     def test_galaxy_queue_pre_send_retries_then_alert_and_advance(self):
         with self.galaxy_queue() as q:
             a = q.buy().json['id']
-            b = q.buy(25,8).json['id']
             q.connection.return_value.request.side_effect=OSError('offline')
             with self.assertLogs('studio_card_invoices',level='WARNING'):
                 stale = q.tick()
             q.connection.return_value.request.side_effect=None
-            q.expire(a)
-            second = q.tick()
-            self.assertEqual(q.event('claim',stale).status_code,409)
-            lease = q.event('claim',second).json['claim']
-            q.expire(a)
-            self.assertEqual(q.event('authorize',second,lease).status_code,409)
-            third = q.tick()
-            self.assertEqual(q.event('authorize',third,lease).status_code,409)
+            for attempt, interval in enumerate((30,60,120,300,300,300,300,300), start=1):
+                # Expire each 30s offer, then check just before the next retry.
+                if interval > 30:
+                    q.tick(30)
+                    self.assertEqual(q.row(a)['state'],'queued')
+                    q.tick(interval-31)
+                else:
+                    q.tick(29)
+                self.assertEqual(q.connection.call_count,attempt)
+                fresh=q.tick(1)
+                self.assertNotEqual(fresh,stale)
+                self.assertEqual(q.event('claim',stale).status_code,409)
+                self.assertEqual(q.connection.call_count,attempt+1)
+                stale=fresh
             self.assertEqual(q.notices(),[])
-            q.expire(a)
-            q.tick()
-            q.tick()
-            self.assertEqual(q.row(a)['attempts'],3)
+            b = q.buy(25,8).json['id']
+            q.tick(90)  # 30 minutes from purchase
+            self.assertEqual(q.row(a)['attempts'],9)
             self.assertEqual(q.row(a)['state'],'failed')
             self.assertEqual(q.row(b)['state'],'offered')
             own=self.member('galaxy_fixture').get('/api/student/passes').json['orders']
@@ -3034,6 +3101,32 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(next(row for row in teacher if row['id']==a)['invoice_state'],'failed')
             self.assertEqual(len(q.notices()),1)
             self.assertIn('자동 발송',q.notices()[0]['detail'])
+
+    def test_galaxy_backoff_leaves_phone_free_and_preserves_the_recipient(self):
+        with self.galaxy_queue() as q:
+            a=q.buy(invoice_phone='01000000009').json['id']
+            stale=q.tick()
+            second=q.tick(30)
+            q.tick(30)
+            self.assertEqual(q.row(a)['state'],'queued')
+            self.assertEqual(q.event('claim',second).status_code,409)
+            b=q.buy(25,4).json['id']
+            other=q.tick()
+            self.assertNotIn(other,(stale,second))
+            self.assertEqual(q.row(b)['state'],'offered')
+            q.cancel(b)
+            retry=q.tick(30)
+            form=q.event('claim',retry).json
+            self.assertEqual(form['phone'],'01000000009')
+            q.tick(90)
+            self.assertEqual(q.event('authorize',retry,form['claim']).status_code,409)
+            fourth=q.tick(30)
+            self.assertEqual(q.event('authorize',fourth,form['claim']).status_code,409)
+            self.assertEqual(q.event('claim',fourth).json['phone'],'01000000009')
+            q.cancel(a)
+            q.tick(300)
+            self.assertEqual(q.connection.call_count,5)
+            self.assertEqual(q.notices(),[])
 
     def test_galaxy_queue_uncertain_never_resends_and_late_ack_resolves(self):
         with self.galaxy_queue() as q:
@@ -3081,7 +3174,7 @@ class LaunchReadiness(unittest.TestCase):
         with self.galaxy_queue() as q:
             for n, qty, level, count in [(50,4,'low',1),(50,8,'low',1),(25,4,'sufficient',1),(25,8,'low',2)]:
                 q.buy(n,qty)
-                ref = q.tick()
+                ref = q.tick(5)
                 lease = q.event('claim',ref).json['claim']
                 self.assertEqual(q.event(level,ref,lease).status_code,200)
                 self.assertEqual(len(q.notices()),count)
