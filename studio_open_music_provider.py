@@ -92,8 +92,11 @@ def verify(track):
     return item
 
 
-def search(query):
+def search(query, page=1):
     params = dict(q=query, license='cc0,by', category='music', source='wikimedia_audio',
-                  mature='false', page_size=20)
+                  mature='false', page_size=20, page=page)
     data = _fetch(OPENVERSE + '?' + urlencode(params))
-    return [item for row in data.get('results', []) if (item := candidate(row))]
+    items = [item for row in data.get('results', []) if (item := candidate(row))]
+    # A page can have no eligible candidates even when more pages exist.
+    count = data.get('page_count')
+    return items, type(count) is int and page < count

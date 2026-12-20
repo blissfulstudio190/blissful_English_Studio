@@ -14,7 +14,11 @@ def open_song(track):
 
 # Playable duration in whole seconds, excluding MP3 padding.
 TRACKS = {'spring': 45, 'winter': 45, 'variation1': 45, 'variation25': 45,
-          'rain': 21, 'acoustic': 17, 'grace': 25, 'morning': 15, 'breeze': 18, 'moonlight': 24}
+          'rain': 21, 'acoustic': 17, 'grace': 25, 'morning': 15, 'breeze': 18, 'moonlight': 24,
+          'lasttram': 20, 'blueink': 24, 'palmlane': 18, 'tangerine': 21,
+          'nightbus': 26, 'postcards': 24, 'smallhours': 25, 'glassriver': 22,
+          'lilac': 19, 'starlit': 23, 'footpath': 20, 'paperboat': 21,
+          'cornerseat': 22, 'oatmilk': 24}
 
 
 def apple_song(track):

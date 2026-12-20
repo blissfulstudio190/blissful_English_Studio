@@ -234,6 +234,53 @@ class DiaryTests(unittest.TestCase):
                                    music=clip,updated=row['updated']).status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
 
+    def test_open_music_pages_stay_private_and_filtered(self):
+        from urllib.parse import parse_qs, urlsplit
+        route='/api/diary/open-music?q=bossa+nova&page='
+        headers={'X-Test-Member':'alice'}
+        row=dict(id='12345678-1234-4321-8765-123456789abc',source='wikimedia_audio',
+                 category='music',title='Instrumental',license='cc0',duration=24000,
+                 license_url='https://creativecommons.org/publicdomain/zero/1.0/',
+                 foreign_landing_url='https://commons.wikimedia.org/wiki/File:Song.ogg',
+                 url='https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg')
+        with patch('studio_open_music_provider._fetch') as fetch:
+            self.assertEqual(self.client.get(route+'2').status_code,403)
+            for invalid in ('','0','-1','1.2','oops','99999999999999'):
+                self.assertEqual(self.client.get(route+invalid,headers=headers).status_code,400)
+            fetch.assert_not_called()
+            fetch.return_value=dict(page_count=3,results=[dict(row,license='by-nc'),dict(row,mature=True)])
+            self.assertEqual(self.client.get(route+'2',headers=headers).json,dict(items=[],has_more=True))
+            params=parse_qs(urlsplit(fetch.call_args.args[0]).query)
+            self.assertEqual(params['page'],['2'])
+            self.assertEqual(params['q'],['bossa nova'])
+            self.assertEqual(params['license'],['cc0,by'])
+            fetch.return_value=dict(page_count=3,results=[row])
+            last=self.client.get(route+'3',headers=headers).json
+            self.assertFalse(last['has_more'])
+            self.assertEqual([item['title'] for item in last['items']],['Instrumental'])
+            self.assertNotIn('media',last['items'][0])
+
+    def test_studio_tracks_match_assets_and_can_be_shared_as_clips(self):
+        from pathlib import Path
+        from studio_journal_tracks import TRACKS, valid_music
+        import re
+        root=Path(__file__).resolve().parents[1]
+        script=(root/'frontend/js/journal-music.js').read_text(encoding='utf-8')
+        lengths={k:int(v) for k,v in re.findall(r"^  (\w+):\{genre:.*?seconds:(\d+),wave:'[a-f0-9]{76}'",script,re.M)}
+        self.assertEqual(lengths,TRACKS)
+        for key,seconds in TRACKS.items():
+            self.assertTrue(valid_music(dict(track=key,start=seconds-15,length=15)))
+            self.assertFalse(valid_music(dict(track=key,start=seconds-14,length=15)))
+        for key in ['lasttram','blueink','palmlane','tangerine','nightbus','postcards','smallhours',
+                    'glassriver','lilac','starlit','footpath','paperboat','cornerseat','oatmilk']:
+            self.assertIn(key,TRACKS)
+            self.assertGreater((root/'static/journal'/(key+'.mp3')).stat().st_size,10000)
+        song=dict(track='palmlane',start=3,length=15)
+        saved=self.post(action='save',original='A seaside walk',design=dict(layout='paper',font='serif',ratio='square',photo='fit',**song)).json['item']
+        result=self.post(action='publish',visibility='public',share_consent=True,music=song,updated=saved['updated'])
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],song)
+
     def test_open_music_verifies_original_license_before_save_and_public_playback(self):
         route='/api/diary/open-music'
         headers={'X-Test-Member':'alice'}

@@ -1066,7 +1066,22 @@
  .journal-music .music-sheet{box-sizing:border-box;width:min(100%,460px);max-width:100%;max-height:90dvh;margin:auto;padding:16px;background:white;color:#252130;border:0;border-radius:22px;overflow:auto;overscroll-behavior:contain}
  .journal-apple-player{width:100%;max-width:500px;margin:10px auto;text-align:center}
  .journal-apple-player iframe{display:block;width:100%;border:0;border-radius:14px}
+ /* Scale the whole standard song embed together, including its footer. */
+ .journal-apple-player iframe{zoom:.92}
+ @media(max-width:359px){.journal-apple-player iframe{zoom:.86}}
  .journal-apple-player a{display:inline-block;padding:8px;color:#624886;font-size:14px}
+ .music-sheet .music-discovery{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+ .journal-music .music-discovery input[type=search]{flex:1 1 11.5em;min-width:0;margin:0;min-height:44px}
+ .journal-music .music-discovery select{flex:1 1 9em;width:auto;min-width:0;max-width:100%;min-height:44px;margin:0}
+ .journal-music .music-sheet [hidden]{display:none!important}
+ .journal-music .music-sheet .music-filters button{flex:1 1 auto;min-height:44px;max-width:100%;white-space:normal;padding:5px 9px}
+ @media(max-width:460px){.journal-music .music-sheet .music-filters button{flex-basis:26%}}
+ .journal-music .music-sheet .music-list{max-height:none;overflow:visible;container-type:inline-size}
+ @container (max-width:16rem){.journal-track .music-cover{display:none}}
+ .journal-music .music-sheet .music-more{width:100%;min-height:44px;margin:6px 0}
+ .journal-music .music-sheet .music-row{gap:4px;padding:2px 0;border-bottom:1px solid #ece9ef}
+ .journal-music .music-sheet .music-row :is(.music-play,.music-star){flex:none;width:44px;min-height:44px;margin:0}
+ .journal-music .music-sheet .music-heading{position:sticky;top:0;background:white;z-index:2}
  .music-sheet::backdrop{background:rgb(22 17 33 / .52)}
  .music-row,.music-pick,.music-lengths{display:flex;align-items:center;gap:10px}
  .music-sheet .music-heading{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin-bottom:12px;text-align:center}
@@ -1076,21 +1091,29 @@
  .music-heading .music-confirm{background:#664594;color:white}
  .music-heading .music-confirm:disabled{opacity:.45}
  .music-heading .music-cancel{justify-self:start;background:transparent}
- .music-heading h3{margin:0;font-size:18px;grid-column:2;word-break:keep-all}
+ .journal-music .music-heading h3{margin:0;font-family:var(--studio-display-font,"Gowun Dodum",sans-serif)!important;font-weight:400!important;font-size:19px;grid-column:2;word-break:keep-all}
  .music-sheet input[type=search]{width:100%;margin:0 0 10px;padding:11px 14px;background:#f3f2f6;border:0;border-radius:12px;font-size:16px}
  .journal-music .music-row[hidden],.music-sheet .music-clip[hidden]{display:none}
  .journal-music .music-row{padding:5px 0;min-width:0}
  .journal-music .music-pick{flex:1;text-align:left;min-width:0;padding:6px;background:transparent;border:0;color:inherit;box-shadow:none}
  .journal-music .music-pick[aria-pressed=true],.music-lengths .music-length[aria-pressed=true]{background:#eee6fa;color:#50317e}
  .music-cover{width:46px;height:46px;border-radius:9px;flex:none;background:radial-gradient(circle at 65% 37%,#fff4b4 0 14%,transparent 15%),radial-gradient(ellipse 95% 55% at 15% 102%,#964d69 99%,transparent),linear-gradient(160deg,#ee8897,#ffce72 70%,#b86268 71%)}
+ .music-cover[data-genre=jazz]{background:radial-gradient(circle at 32% 64%,#edbc70 0 18%,transparent 19%),linear-gradient(125deg,#382940 46%,#985063 47%)}
+ .music-cover[data-genre=bossaNova]{background:radial-gradient(circle at 62% 31%,#fff6ca 0 14%,transparent 15%),linear-gradient(155deg,#ffb479 52%,#4caa9d 53%)}
+ .music-cover[data-genre=lofi]{background:linear-gradient(50deg,#383965 28%,transparent 29%),linear-gradient(142deg,#785996,#efadc3)}
+ .music-cover[data-genre=piano]{background:repeating-linear-gradient(125deg,#342b45 0 4px,#ede9fa 4px 12px)}
+ .music-cover[data-genre=classical]{background:radial-gradient(ellipse at bottom right,#7f648e 47%,#f0c8af 48% 64%,#39395a 65%)}
+ .music-cover[data-genre=acoustic]{background:radial-gradient(circle at 60% 50%,#583622 20%,#e4b878 21% 55%,#9d6034 56%)}
+ .music-cover[data-genre=cafe]{background:radial-gradient(ellipse at 40% 60%,#926046 25%,#fff0d7 26% 38%,#90a895 39%)}
+ .music-cover:is([data-track=blueink],[data-track=tangerine],[data-track=postcards],[data-track=glassriver],[data-track=starlit],[data-track=paperboat],[data-track=oatmilk]){filter:hue-rotate(55deg)}
  .music-cover[data-track=spring]{background:radial-gradient(ellipse at bottom left,#416648 34%,transparent 35%),linear-gradient(145deg,#ffdab0,#93b979)}
  .music-cover[data-track=winter]{background:linear-gradient(45deg,#e1ecf1 35%,transparent 36%),linear-gradient(140deg,#253f68,#a9cbdc)}
  .music-cover[data-track^=variation]{background:repeating-linear-gradient(120deg,#f1d6b1 0 5%,#5f3646 6% 12%)}
  .music-cover[data-track=variation25]{filter:hue-rotate(200deg)}
  .music-cover[data-track=breeze]{background:radial-gradient(ellipse 80% 49% at 77% 100%,#327770 98%,transparent),radial-gradient(ellipse 75% 60% at 9% 94%,#89bd94 98%,transparent),linear-gradient(#79ccde,#fcf8cc)}
  .music-cover[data-track=moonlight]{background:radial-gradient(circle at 66% 28%,#fff2ca 0 12%,transparent 13%),linear-gradient(35deg,#3b3168 35%,transparent 36%),linear-gradient(145deg,transparent 63%,#7567a3 64%),linear-gradient(#272752,#c69ad6)}
- .music-copy{display:grid;gap:2px;font-size:13px;line-height:1.4;font-weight:400;color:#625d6b}
- .music-copy strong{color:#211e2a;font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .music-copy{display:grid;gap:2px;font-size:max(14px,.875rem);line-height:1.4;font-weight:400;color:#625d6b}
+ .music-copy strong{color:#211e2a;font-size:max(16px,1rem);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  .journal-music :is(.music-play,.music-remove){flex:none;width:40px;height:40px;border-radius:50%;padding:0;background:#f4f2f7;border:0;color:#392758}
  .journal-music .music-remove{font-size:22px}
  .music-clip{text-align:center}
@@ -1098,13 +1121,13 @@
  .music-sheet .music-clip p.tiny{margin:8px 0 0}
  .music-sheet .music-back,.music-sheet .music-current-choice{background:#f3eff9;color:#55377c;border:none;box-shadow:none;min-height:42px;border-radius:12px;font-size:14px;width:100%;overflow-wrap:anywhere}
  .music-sheet .music-back{display:block;width:auto;background:transparent;padding:0}
- .music-current{display:grid;justify-items:center;gap:10px;margin:4px 0 16px}
- .music-current .music-cover{width:clamp(86px,18dvh,150px);height:auto;aspect-ratio:1;border-radius:18px;box-shadow:0 6px 20px #30244524}
- .music-current .music-copy strong{font-size:19px}
+ .music-current{display:grid;grid-template-columns:52px minmax(0,1fr) 48px;align-items:center;text-align:left;gap:10px;margin:4px 0 12px}
+ .music-current .music-cover{width:52px;height:52px;border-radius:10px;object-fit:cover}
+ .music-current .music-copy strong{font-size:max(18px,1.125rem)}
  .journal-music .music-current .music-play{width:48px;height:48px;background:#624886;color:white}
  .music-current .music-copy,.music-row .music-copy{min-width:0;overflow-wrap:anywhere}
- .music-lengths{justify-content:center;gap:6px;margin-top:10px}
- .music-lengths button{min-width:52px}
+ .music-lengths{justify-content:center;flex-wrap:wrap;gap:6px;margin-top:10px}
+ .music-lengths .music-length{min-width:52px;min-height:44px}
  .music-clip .tiny:not([hidden]){display:block;margin-top:3px}
  .music-sheet .music-pick{border-radius:12px}
  .music-wave{position:relative;touch-action:none;height:60px;margin:14px 0 6px;isolation:isolate}
@@ -1199,24 +1222,25 @@
    #sevenBeatitudesFeed .feed-music span:first-child{min-width:0;overflow-wrap:anywhere}
    #sevenBeatitudesFeed .feed-music span:last-child{flex:none;font-weight:600;text-decoration:underline;text-underline-offset:3px}
    #sevenBeatitudesFeed .feed-music[aria-pressed=true]{background:#5e4384;color:white}
-   #sevenBeatitudesFeed .feed-apple{flex-wrap:wrap;gap:4px 8px;padding:5px 6px 5px 10px}
+   #sevenBeatitudesFeed .feed-apple{gap:8px;padding:5px 12px}
    #sevenBeatitudesFeed .feed-apple span:first-child{
-    flex:1 1 min-content;overflow-wrap:break-word;word-break:normal;
     display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden
    }
    #sevenBeatitudesFeed .feed-apple span:last-child{
-    display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;min-width:5em;box-sizing:border-box;
-    margin-inline-start:auto;padding:0 9px;color:white;background:#5e4384;border-radius:9px;text-decoration:none
-   }
-   #sevenBeatitudesFeed .feed-apple[aria-expanded=false] span:last-child::before{
-    content:'';border-block:5px solid transparent;border-left:8px solid currentColor
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:400;text-decoration:none
    }
    #sevenBeatitudesFeed .feed-apple span:last-child::after{
-    content:'';width:7px;height:7px;margin:-3px 1px 0 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)
+    content:'';width:8px;height:8px;margin:-4px 1px 0 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)
    }
-   #sevenBeatitudesFeed .feed-apple[aria-expanded=true] span:last-child::after{transform:rotate(225deg);margin-top:3px}
-   #sevenBeatitudesFeed .journal-apple-player{margin:6px 0 0}
-   #sevenBeatitudesFeed .diary-feed-heading {display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
+   #sevenBeatitudesFeed .feed-apple[aria-expanded=true]{padding:0 8px;background:transparent;white-space:nowrap;box-shadow:none;border:0!important}
+   #sevenBeatitudesFeed .feed-apple[aria-expanded=true] span:first-child{display:none}
+   #sevenBeatitudesFeed .feed-apple[aria-expanded=true] span:last-child::after{transform:rotate(225deg);margin-top:4px}
+   #sevenBeatitudesFeed .journal-apple-player{margin:0;max-width:390px}
+   #sevenBeatitudesFeed .diary-feed-heading{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
+   #sevenBeatitudesFeed .diary-feed-heading:has(>.feed-apple){
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px;margin-bottom:2px
+   }
+   #sevenBeatitudesFeed .diary-feed-heading>.diary-feed-author{grid-column:1/-1}
    #sevenBeatitudesFeed .diary-feed-heading h3,#sevenBeatitudesFeed .diary-feed-heading p {margin:0}
    #sevenBeatitudesFeed .diary-feed-heading h3{font-size:18px;line-height:1.4}
    #sevenBeatitudesFeed .diary-feed-body {line-height:1.75;margin:8px 0;max-inline-size:100%}

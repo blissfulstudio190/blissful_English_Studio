@@ -2567,7 +2567,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 page.evaluate('player.clear()')
                 expect(page.locator('iframe')).to_have_count(0)
-                # Scrolling to an Apple post never expands it or changes the mute preference.
+                # The native Play action is available immediately, even with clips muted.
                 page.evaluate("""()=>{
                     const [song,next]=document.querySelectorAll('article');
                     song.style.height='1200px';song.replaceChildren();next.replaceChildren();
@@ -2577,18 +2577,16 @@ class BrowserDiary(unittest.TestCase):
                 }""")
                 page.wait_for_function('player.toggle.hidden && player.volume.hidden')
                 song=page.locator('article').first.locator('button')
-                expect(song).to_have_attribute('aria-expanded','false')
-                expect(song).to_have_accessible_name('Apple Music Play 버튼 보기')
-                expect(song).to_contain_text('Play')
-                expect(page.locator('iframe')).to_have_count(0)
-                song.click()
-                expect(song).to_contain_text('접기')
+                expect(song).to_have_attribute('aria-expanded','true')
+                expect(song).to_have_accessible_name('Apple Music 플레이어 접기')
+                expect(song).not_to_contain_text('Play')
+                expect(page.locator('iframe')).to_be_visible()
                 frame=page.frame_locator('iframe')
                 frame.get_by_role('button',name='Play').click()
                 song.click()
                 page.evaluate("dispatchEvent(new Event('resize'))")
                 expect(song).to_have_attribute('aria-expanded','false')
-                expect(song).to_contain_text('Play')
+                expect(song).to_have_accessible_name('Apple Music 플레이어 펼치기')
                 expect(page.locator('iframe')).to_be_hidden()
                 song.click()
                 expect(frame.get_by_role('button',name='Pause')).to_be_visible()
@@ -2607,7 +2605,7 @@ class BrowserDiary(unittest.TestCase):
                 page.wait_for_function('player.toggle.hidden && scrollY===0')
                 expect(page.locator('iframe')).to_have_count(0)
                 expect(song).to_have_attribute('aria-expanded','false')
-                expect(song).to_contain_text('Play')
+                expect(song).to_have_accessible_name('Apple Music 플레이어 펼치기')
                 page.evaluate('player.clear()')
                 # Open Music uses a verified media URL and the same shared player.
                 page.evaluate("""()=>{
@@ -2789,28 +2787,29 @@ class BrowserDiary(unittest.TestCase):
                     }""")
                     row=cards.locator('.feed-music')
                     expect(row).to_contain_text('Misty · Ella Fitzgerald')
-                    expect(row).to_have_accessible_name('Misty · Ella Fitzgerald · Apple Music Play 버튼 보기')
-                    expect(row).to_have_attribute('aria-expanded','false')
-                    action=row.get_by_text('Play',exact=True)
-                    expect(action).to_be_visible()
-                    self.assertGreater(action.bounding_box()['width'],30,width)
-                    expect(cards.locator('iframe')).to_have_count(0)
+                    expect(row).to_have_accessible_name('Misty · Ella Fitzgerald · Apple Music 플레이어 접기')
+                    expect(row).to_have_attribute('aria-expanded','true')
+                    frame=cards.locator('iframe')
+                    expect(frame).to_be_visible()
+                    expect(cards.frame_locator('iframe').get_by_role('button',name='Play')).to_be_visible()
+                    expect(row.locator('span').first).to_be_hidden()
+                    self.assertLessEqual(frame.bounding_box()['width'],391,width)
+                    self.assertLessEqual(frame.bounding_box()['height'],175,width)
+                    self.assertGreaterEqual(row.bounding_box()['height'],44,width)
+                    self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
+                    before=cards.locator('.diary-feed-body').bounding_box()['y']
+                    row.click()
+                    expect(row).to_have_accessible_name('Misty · Ella Fitzgerald · Apple Music 플레이어 펼치기')
+                    expect(row.locator('span').first).to_be_visible()
+                    expect(frame).to_be_hidden()
                     self.assertAlmostEqual(row.bounding_box()['height'],44,delta=1,msg=width)
                     self.assertTrue(row.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
-                    before=cards.locator('.diary-feed-body').bounding_box()['y']
-                    play_width=row.bounding_box()['width']
-                    action.click()
-                    expect(cards.locator('iframe')).to_be_visible()
-                    expect(row.get_by_text('접기',exact=True)).to_be_visible()
-                    self.assertAlmostEqual(row.bounding_box()['width'],play_width,delta=1,msg=width)
-                    expect(action).to_have_count(0)
-                    self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
                     row.click()
-                    expect(action).to_be_visible()
-                    expect(cards.locator('iframe')).to_be_hidden()
+                    expect(frame).to_be_visible()
+                    expect(frame).to_have_count(1)
                     self.assertAlmostEqual(cards.locator('.diary-feed-body').bounding_box()['y'],before,delta=1,msg=width)
                     if width==320:
-                        # A long title must not push Play out of reach at 200% text.
+                        # Keep the disclosure reachable with a long song title at 200% text.
                         page.evaluate("""async()=>{
                             document.documentElement.style.setProperty('font-size','200%','important');
                             const track='apple:87654321';
@@ -2822,7 +2821,9 @@ class BrowserDiary(unittest.TestCase):
                         }""")
                         expect(row).to_contain_text('Example Orchestra')
                         self.assertIn('Example Orchestra',row.get_attribute('aria-label'))
-                        expect(action).to_be_visible()
+                        expect(row).to_have_attribute('aria-expanded','true')
+                        row.click()
+                        expect(row.locator('span').first).to_be_visible()
                         self.assertLessEqual(row.bounding_box()['height'],150)
                         self.assertTrue(row.evaluate("el=>el.scrollWidth<=el.clientWidth+1"))
                         row.focus()
@@ -2830,7 +2831,7 @@ class BrowserDiary(unittest.TestCase):
                         expect(cards.locator('iframe')).to_be_visible()
                         expect(row).to_be_focused()
                         row.press('Space')
-                        expect(action).to_be_visible()
+                        expect(row).to_have_attribute('aria-expanded','false')
                         expect(cards.locator('iframe')).to_be_hidden()
                     page.close()
             finally:
@@ -3140,7 +3141,15 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
-                      if(url.includes('/api/diary/open-music')){const item={track:'open:12345678-1234-4321-8765-123456789abc',title:'Licensed Jazz',artist:'Artist',seconds:45,license:'https://creativecommons.org/licenses/by/4.0/',source:'https://commons.wikimedia.org/wiki/File:Song.ogg'};return {ok:true,json:async()=>url.endsWith('/verify')?{item:{...item,verified:true,media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg'}}:{items:[item]}}};
+                      if(url.includes('/api/diary/open-music')){
+                        const item={track:'open:12345678-1234-4321-8765-123456789abc',title:'Licensed Jazz',artist:'Artist',seconds:45,
+                          license:'https://creativecommons.org/licenses/by/4.0/',source:'https://commons.wikimedia.org/wiki/File:Song.ogg'};
+                        if(url.endsWith('/verify'))return {ok:true,json:async()=>({item:{...item,verified:true,media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg'}})};
+                        musicQueries.push(url);
+                        const second={...item,track:item.track.replace('12345678-','22345678-'),title:'Coastal Waltz'};
+                        if(url.includes('page=2'))return {ok:true,json:async()=>({items:[item,second],has_more:false})};
+                        return {ok:true,json:async()=>({items:[item],has_more:true})};
+                      }
                       if(url.includes('/api/diary/music?')){musicQueries.push(url);return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})}};
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
@@ -3395,9 +3404,10 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet.locator('input[type=file]')).to_have_count(0)
                 page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(body='<p>Player</p>',content_type='text/html'))
                 for label, query in (('K-Pop','chart=kr'),('Pop','chart=us'),('Jazz','q=Jazz'),('Bossa Nova','q=Bossa+Nova'),('Lo-fi','q=Lo-fi')):
-                    sheet.get_by_role('button',name=label,exact=True).click()
+                    genre=sheet.get_by_label('음악 장르')
+                    genre.select_option(label=label)
                     page.wait_for_function('q=>musicQueries.at(-1)?.includes(q)',arg=query)
-                    expect(sheet.get_by_role('button',name=label,exact=True)).to_have_attribute('aria-pressed','true')
+                    expect(genre.locator('option:checked')).to_have_text(label)
                     expect(sheet.get_by_role('button',name='Pop Test 선택')).to_be_visible()
                 sheet.get_by_role('button',name='Pop Test 선택').click()
                 expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
@@ -3411,6 +3421,27 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='‹ 곡 목록').click()
                 expect(sheet.get_by_role('searchbox')).to_have_value('Vivaldi')
                 sheet.get_by_role('button',name='Studio',exact=True).click()
+                expect(sheet.locator('.journal-track')).to_have_count(24)
+                old_queries=page.evaluate('musicQueries.length')
+                genre.select_option(label='Jazz')
+                expect(sheet.locator('.journal-track')).to_have_count(2)
+                sheet.get_by_role('button',name='Last Tram 선택').click()
+                expect(sheet.locator('.music-bars i')).to_have_count(76)
+                current=sheet.locator('.music-current')
+                self.assertTrue(current.evaluate('''el=>{
+                    const [cover,copy,play]=Array.from(el.children,n=>n.getBoundingClientRect());
+                    return cover.width<=54 && play.height>=44 && cover.right<=copy.left &&
+                        copy.right<=play.left && Math.abs(cover.y-play.y)<5;
+                }'''))
+                sheet.get_by_role('button',name='15초',exact=True).click()
+                expect(sheet.get_by_label('음악 시작 지점')).to_have_attribute('max','5')
+                sheet.get_by_role('button',name='‹ 곡 목록').click()
+                expect(genre).to_have_value('jazz')
+                genre.select_option('')
+                sheet.get_by_role('searchbox').fill('보사노바')
+                expect(sheet.locator('.journal-track')).to_have_count(2)
+                sheet.get_by_role('searchbox').clear()
+                self.assertEqual(page.evaluate('musicQueries.length'),old_queries)
                 sheet.get_by_role('button',name='Morning Light 즐겨찾기').click()
                 sheet.get_by_role('button',name='Favorites',exact=True).click()
                 expect(sheet.locator('.journal-track:visible')).to_have_count(1)
@@ -3437,7 +3468,20 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='취소').click()
                 page.get_by_role('button',name='음악 변경').click()
                 sheet.get_by_role('button',name='Open Music',exact=True).click()
-                sheet.get_by_role('searchbox').fill('jazz')
+                genre.select_option(label='Bossa Nova')
+                more=sheet.get_by_role('button',name='곡 더 보기')
+                expect(more).to_be_visible()
+                self.assertIn('open-music?q=Bossa+Nova&page=1',page.evaluate('musicQueries.at(-1)'))
+                more.click()
+                expect(sheet.locator('.journal-track')).to_have_count(2)
+                self.assertIn('open-music?q=Bossa+Nova&page=2',page.evaluate('musicQueries.at(-1)'))
+                expect(more).to_be_hidden()
+                expect(sheet.get_by_role('button',name='Coastal Waltz 선택')).to_be_visible()
+                genre.select_option('')
+                sheet.get_by_role('searchbox').fill('재즈')
+                expect(more).to_be_visible()
+                self.assertIn('open-music?q=Jazz&page=1',page.evaluate('musicQueries.at(-1)'))
+                expect(sheet.locator('.journal-track')).to_have_count(1)
                 sheet.get_by_role('button',name='Licensed Jazz 선택').click()
                 expect(sheet.locator('.music-credit')).to_contain_text('CC BY 4.0')
                 expect(sheet.get_by_label('음악 시작 지점')).to_be_visible()
@@ -3914,8 +3958,8 @@ class BrowserDiary(unittest.TestCase):
                 # Integrated path: discover a song through the new genre filter,
                 # then publish the selected card and opt-in song from the same editor.
                 with page.expect_response(lambda r:'/api/diary/music?' in r.url and 'q=Jazz' in r.url and r.ok):
-                    sheet.get_by_role('button',name='Jazz',exact=True).click()
-                expect(sheet.get_by_role('button',name='Jazz',exact=True)).to_have_attribute('aria-pressed','true')
+                    sheet.get_by_label('음악 장르').select_option(label='Jazz')
+                expect(sheet.get_by_label('음악 장르')).to_have_value('jazz')
                 sheet.get_by_role('button',name=song['title']+' 선택',exact=True).click()
                 for width in (320,460,1366):
                     page.set_viewport_size({'width':width,'height':850})
@@ -3982,11 +4026,10 @@ class BrowserDiary(unittest.TestCase):
                 self.assertAlmostEqual(bounds['x']+bounds['width']/2,683,delta=12)
                 play=post.locator('.feed-music')
                 expect(play).to_contain_text(song['title'])
-                # The official player loads only on request, without enabling feed sound.
+                # The only Play action is inside Apple's official player.
                 expect(guest.locator('.journal-sound')).to_be_hidden()
-                expect(play).to_have_attribute('aria-expanded','false')
-                expect(post.locator('iframe')).to_have_count(0)
-                play.click()
+                expect(play).to_have_attribute('aria-expanded','true')
+                expect(post.locator('iframe')).to_be_visible()
                 expect(post.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 expect(post.locator('iframe')).to_have_attribute('referrerpolicy','no-referrer')
                 play.click()
