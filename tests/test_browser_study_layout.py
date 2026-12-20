@@ -1817,6 +1817,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.set_viewport_size(dict(width=width,height=height))
                         boxes = [page.locator('#'+k).bounding_box() for k in
                                  ('studentNav','bookNav','passNav','siteNoticeBell','studioHeaderMenuToggle')]
+                        logo = page.locator('#homeNav').bounding_box()
+                        self.assertLessEqual(logo['x'], 16)
+                        start = logo['x'] if width <= 760 else logo['x'] + logo['width'] + 8
+                        self.assertAlmostEqual(boxes[0]['x'], start, delta=1)
+                        self.assertLessEqual(width - boxes[-1]['x'] - boxes[-1]['width'], 36)
+                        self.assertAlmostEqual(boxes[-1]['x'] - boxes[-2]['x'] - boxes[-2]['width'], 6, delta=1)
                         for i,box in enumerate(boxes):
                             self.assertGreaterEqual(box['height'],44)
                             self.assertLessEqual(box['x']+box['width'],width)
