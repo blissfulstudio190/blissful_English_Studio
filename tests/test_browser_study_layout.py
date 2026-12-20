@@ -1716,6 +1716,101 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_student_banner_has_one_readable_button_size(self):
+        """Measure the signed-in home row, including the native Community summary."""
+        from studio_page import load_studio_page
+        from urllib.parse import urlsplit
+
+        html = load_studio_page()
+        session = dict(student=dict(id='demo', name='Sample', enrollment_status='active'), teacher=False)
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path == '/static/top-banner.webp':
+                return route.fulfill(path=ROOT / 'static/top-banner.webp')
+            if path.startswith('/api/'):
+                return route.fulfill(json=session if path == '/api/student/me' else {})
+            return route.abort()
+
+        with sync_playwright() as p:
+            for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                browser = getattr(p, engine).launch(headless=True)
+                try:
+                    page = browser.new_page(service_workers='block', viewport=dict(width=1280, height=800))
+                    page.route('**/*', serve)
+                    page.goto('https://studio.test/?page=home')
+                    nav = page.locator('#studioHeaderNav')
+                    expect(page.locator('#studentNav')).to_be_visible()
+                    expect(page.locator('#account')).to_be_visible()
+
+                    def check_display_labels(container):
+                        styles = container.locator('.header-menu-label:visible').evaluate_all("""labels =>
+                            labels.map(label => {
+                                const style = getComputedStyle(label);
+                                return [style.fontFamily, style.fontWeight, style.fontSynthesis];
+                            })""")
+                        self.assertTrue(styles)
+                        for family, weight, synthesis in styles:
+                            names = [name.strip().strip("'\"") for name in family.split(',')]
+                            self.assertEqual(names[:2], ['Studio Georgia Latin', 'Gowun Dodum'])
+                            self.assertEqual(weight, '400')
+                            self.assertEqual(synthesis, 'none')
+
+                    for width, height, scale in [(1280,800,1),(987,700,1),(844,390,1),(790,640,1),
+                                                 (390,844,1),(320,740,1),(390,844,2),(1280,800,1)]:
+                        page.set_viewport_size(dict(width=width, height=height))
+                        page.evaluate("s=>document.documentElement.style.fontSize=(16*s)+'px'", scale)
+                        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                        row = nav.evaluate("""nav => {
+                            const controls = [...nav.querySelectorAll(
+                                ':is(.nav-left,.nav-right,.header-student-session)>button.link,#headerCommunity>summary,#studioHeaderMenuToggle'
+                            )].filter(e=>e.getClientRects().length);
+                            return controls.map(el=>{
+                                const b=el.getBoundingClientRect(), icon=el.querySelector('svg').getBoundingClientRect();
+                                const label=el.hasAttribute('data-header-icon-only')?null:el.querySelector('.header-menu-label');
+                                const r=label?.getBoundingClientRect();
+                                return {id:el.id||'community',w:b.width,h:b.height,y:b.top,icon:icon.width,
+                                    text:label?getComputedStyle(label).fontSize:null,
+                                    fits:el.scrollWidth<=el.clientWidth+1 && (!r || (r.left>=icon.right && r.right<=b.right && r.top>=b.top && r.bottom<=b.bottom)),
+                                    centered:Math.abs(icon.y+icon.height/2-b.y-b.height/2)<1};
+                            });
+                        }""")
+                        with self.subTest(engine=engine, width=width, scale=scale):
+                            if os.environ.get('STUDY_SCREENSHOTS') and width in (987,790,390):
+                                path = Path(os.environ['STUDY_SCREENSHOTS']) / f'header-{engine}-{width}-{scale}.png'
+                                nav.screenshot(path=str(path), animations='disabled')
+                            check_display_labels(nav)
+                            labels = [b for b in row if b['text']]
+                            self.assertTrue(labels, row)
+                            if width >= 987:
+                                self.assertEqual(len(labels), 6, row)
+                                self.assertEqual(row[-1]['id'], 'studentLogout', row)
+                            self.assertEqual(len({round(b['w']) for b in labels}), 1, row)
+                            self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
+                            self.assertEqual(len({(b['y'],b['h']) for b in row}), 1, row)
+                            self.assertTrue(all(b['h']>=44 and b['icon']==18*scale and b['centered'] and
+                                                b['fits'] and (b['text'] or b['w']==b['h']) for b in row), row)
+                            self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        if width == 987:
+                            page.locator('#headerCommunity>summary').click()
+                            expect(page.locator('#reviewNav')).to_be_visible()
+                            check_display_labels(nav)
+                            page.locator('#headerCommunity>summary').click()
+                        if width == 390:
+                            toggle = page.locator('#studioHeaderMenuToggle')
+                            toggle.click()
+                            menu = nav.locator('.studio-adaptive-menu')
+                            menu.locator('summary').click()
+                            expect(menu.locator('[data-overflow-source="headerCommunity"] .header-community-menu')).to_be_visible()
+                            check_display_labels(menu)
+                            self.assertTrue(menu.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                            page.keyboard.press('Escape')
+                            expect(toggle).to_be_focused()
+                finally:
+                    browser.close()
+
     def test_compact_role_navigation_preserves_all_destinations(self):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
@@ -2649,11 +2744,28 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page.locator('#reviews').evaluate('e=>e.classList.remove("hidden")')
                 page.add_script_tag(content="const $=s=>document.querySelector(s);" + callbacks)
                 dialog = page.locator('#reviewPerksDialog')
-                for width in (1280, 390, 320):
+                for width in (1280, 844, 390, 320):
                     with self.subTest(width=width):
                         page.set_viewport_size({'width': width, 'height': 800})
+                        label = page.locator("#reviewPerksOpen span")
+                        self.assertGreaterEqual(label.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"), 20)
+                        self.assertTrue(page.locator("#reviewPerks").evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+                        card = page.locator('#reviewPerks').bounding_box()
+                        cup = page.locator('#reviewPerksOpen svg').bounding_box()
+                        caption = label.bounding_box()
+                        self.assertAlmostEqual(card['height'], 60, delta=1)
+                        self.assertEqual(cup['width'], 40)
+                        self.assertAlmostEqual(caption['x'] - cup['x'] - cup['width'], 8, delta=1)
+                        self.assertAlmostEqual(cup['x'] - card['x'],
+                                               card['x'] + card['width'] - caption['x'] - caption['width'], delta=1)
+                        for item in (cup, caption):
+                            self.assertAlmostEqual(item['y'] + item['height']/2,
+                                                   card['y'] + card['height']/2, delta=1)
                         page.locator('#reviewPerksOpen').click()
                         expect(dialog).to_be_visible()
+                        for text in (label, dialog.locator('#reviewPerksTitle span')):
+                            expect(text).to_have_css('font-family', 'Georgia, serif')
+                            expect(text).to_have_css('font-weight', '400')
                         icon = dialog.locator('.review-perks-coffee-icon')
                         expect(icon).to_be_visible()
                         expect(icon.locator('use')).to_have_attribute('href', '#reviewCoffeeArtwork')
