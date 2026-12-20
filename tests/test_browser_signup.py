@@ -1314,7 +1314,7 @@ class BrowserSignup(unittest.TestCase):
                             message=page.evaluate("""() => {
                                 let question;
                                 window.confirm=text=>{question=text;return false};
-                                document.querySelector('#passHistoryCard button:last-child').click();
+                                document.querySelector('#passHistoryCard button:first-child').click();
                                 return question;
                             }""")
                             self.assertEqual(message, '카드결제 주문을 취소할까요?' if state=='claimed'
@@ -1325,7 +1325,8 @@ class BrowserSignup(unittest.TestCase):
                                                 'failed':'청구서 발송 실패','stopped':'청구서 발송 중단'}.get(state,'청구서 발송중'))
                 # Exercise the paired orders together, including a profile card narrower
                 # than the viewport. Button layout follows the card, not the device width.
-                for width,height,card_width,scale in ((1366,900,756,100),(1366,900,600,100),
+                for width,height,card_width,scale in ((1366,900,756,100),(1366,900,600,100),(1280,800,536,100),
+                                                    (390,844,261,100),(390,844,262,100),(1280,800,511,100),(1280,800,512,100),
                                                     (844,390,710,100),(390,844,350,100),
                                                     (320,730,272,100),(390,844,350,130),
                                                     (1366,900,756,130)):
@@ -1341,7 +1342,7 @@ class BrowserSignup(unittest.TestCase):
                     }""",[card_width,scale])
                     history=page.locator('#passHistoryCard')
                     self.assertEqual(history.locator('button').all_text_contents(),
-                                     ['주문 보기','취소 요청','영수증 보기','환불 요청'])
+                                     ['취소 요청','주문 보기','영수증 보기','환불 요청'])
                     self.assertEqual(history.locator('details,summary').count(),0)
                     self.assertEqual(history.locator('.purchase-summary').count(),2)
                     self.assertNotIn('결제선생',history.inner_text())
@@ -1352,40 +1353,63 @@ class BrowserSignup(unittest.TestCase):
                         return {w:card.clientWidth,h:row.getBoundingClientRect().height,
                           inside:[card,row,...row.querySelectorAll('.purchase-summary,button,.pill,.history-actions')]
                                .every(e=>e.scrollWidth<=e.clientWidth+1),
-                          offset:summary.right-price.right,alignment:actions.left-summary.left,
-                          hgap:actions.left-summary.right,vgap:actions.top-box('.purchase-summary').bottom,
+                          priceArea:price.right-actions.right,offset:summary.right-price.right,alignment:actions.left-summary.left,
+                          verticalOverlap:Math.min(summary.bottom,actions.bottom)-Math.max(summary.top,actions.top),
+                          hgap:price.left-actions.right,vgap:actions.top-box('.purchase-summary').bottom,
+                          rightOffset:price.right-buttons[1].right,
                           buttonGap:buttons[1].left-buttons[0].right,buttons:buttons.map(b=>[b.left,b.width,b.height])};
                     })""")
                     a,b=sizes
                     self.assertEqual(a['buttons'],b['buttons'],(width,scale,sizes))
                     for r in sizes:
                         self.assertTrue(r['inside'],(width,scale,r))
-                        if r['w']>=400:
-                            self.assertLessEqual(r['offset'],28,r)
-                        if r['w']>=688*scale/100:
-                            self.assertAlmostEqual(r['hgap'],12,delta=1,msg=r)
-                            self.assertLessEqual(r['h'],88,r)
+                        if scale==100:
+                            for _,button_width,button_height in r['buttons']:
+                                self.assertAlmostEqual(button_width,116,delta=1,msg=r)
+                                self.assertEqual(button_height,44,r)
+                        self.assertAlmostEqual(r['offset'],0,delta=1,msg=r)
+                        if r['w']>=512*scale/100:
+                            self.assertGreaterEqual(r['verticalOverlap'],44,msg=r)
+                            self.assertGreaterEqual(r['hgap'],11,msg=r)
+                            self.assertAlmostEqual(r['priceArea'],7*16*scale/100+12,delta=1,msg=r)
+                            self.assertLessEqual(r['h'],88*scale/100,r)
                         else:
                             self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
-                            self.assertAlmostEqual(r['vgap'],8,delta=1,msg=r)
-                        if r['w']>256*scale/100:
+                            self.assertAlmostEqual(r['vgap'],10,delta=1,msg=r)
+                            self.assertAlmostEqual(r['rightOffset'],0,delta=1,msg=r)
+                        if r['w']>=232*scale/100+30:
                             self.assertAlmostEqual(r['buttonGap'],8,delta=1,msg=r)
                     if width==1366 and scale==100 and card_width==756:
                         self.assertGreaterEqual(a['w'],688,a)
-                    # The last visible item must reach the same inset with zero or one action.
+                    if card_width==512:
+                        self.assertTrue(history.locator('.history-date').evaluate_all('''dates=>dates.every(d=>
+                            d.offsetHeight<=parseFloat(getComputedStyle(d).lineHeight)+1)'''))
+                    # Price and status must reach the same inset with zero, one or two actions.
                     edges=history.evaluate('''card=>{
                         const r={duration:50,quantity:4,amount:190000,created:1797638400,payment_method:'bank'};
-                        renderOrders(card,[{...r,status:'bank_rejected'},{...r,status:'refunded',refunded_amount:95000}]);
+                        renderOrders(card,[{...r,status:'bank_rejected'},{...r,status:'refunded',refunded_amount:95000},
+                                           {...r,status:'bank_pending'},{...r,status:'card_pending',payment_method:'card'}]);
                         return Array.from(card.children,row=>{
                             const right=el=>el.getBoundingClientRect().right;
                             const end=right(row)-parseFloat(getComputedStyle(row).paddingRight)-row.clientLeft;
                             const price=row.querySelector('.topup-history-price'),pill=row.querySelector('.pill');
                             const button=row.querySelector('button');
-                            return [end-right(button||price),right(price)-right(pill),button?.offsetWidth||0];
+                            return [end-right(price),right(price)-right(pill),button?.offsetWidth||0];
                         });
                     }''')
+                    self.assertEqual(history.locator('button').all_text_contents(),
+                                     ['환불 내역 보기','주문 취소','주문 보기','주문 취소','주문 보기'])
+                    if a['w']<512*scale/100:
+                        offset=history.get_by_text('환불 내역 보기',exact=True).evaluate('''b=>{
+                            const a=b.parentElement.getBoundingClientRect(),r=b.getBoundingClientRect();
+                            return a.right-r.right;
+                        }''')
+                        self.assertAlmostEqual(offset,0,delta=1)
                     self.assertEqual(edges[0][2],0)
                     self.assertGreater(edges[1][2],0)
+                    if scale==100:
+                        for size in history.locator('button').evaluate_all('bs=>bs.map(b=>[b.offsetWidth,b.offsetHeight])'):
+                            self.assertEqual(size,[116,44],(width,card_width,size))
                     for gap,offset,_ in edges:
                         self.assertAlmostEqual(gap,0,delta=1)
                         self.assertAlmostEqual(offset,0,delta=1)

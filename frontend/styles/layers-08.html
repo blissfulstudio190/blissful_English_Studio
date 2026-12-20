@@ -855,7 +855,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 
 <style id="student-purchase-history">
 /* Measure the history card, which can be narrower than the viewport in both profile and guest views. */
-#passHistoryCard{container:purchase-history / inline-size}
+#passHistoryCard{container:purchase-history / inline-size;--purchase-action-width:7.25rem}
 #passHistoryCard .history-heading{margin-bottom:8px;align-items:center}
 #passHistoryCard .history-heading label{width:auto;margin:0 0 0 auto}
 #passHistoryCard .history-heading select{min-width:6rem;min-height:44px}
@@ -879,27 +879,40 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #passHistoryCard .topup-history-row:is([data-order-status=bank_rejected],[data-order-status=card_cancelled]) .pill{color:#58616a;background:#f2f2f2}
 #passHistoryCard .topup-history-row[data-order-status=refunded] .pill{background:#e3eaf5;color:#385b86}
 #passHistoryCard .topup-history-row>.history-actions{
- display:grid;grid-template-columns:repeat(2,minmax(0,8rem));justify-content:end;grid-auto-rows:1fr;gap:8px;align-items:stretch;min-width:0;margin:0
+ display:grid;grid-template-columns:repeat(2,minmax(0,var(--purchase-action-width)));justify-content:end;grid-auto-rows:1fr;gap:8px;align-items:stretch;min-width:0;margin:0
 }
-#passHistoryCard .topup-history-row>.history-actions:has(>:only-child){grid-template-columns:minmax(0,8rem)}
+#passHistoryCard .topup-history-row>.history-actions:has(>:only-child){grid-template-columns:minmax(0,var(--purchase-action-width))}
 #passHistoryCard .topup-history-row>.history-actions :is(button,a){
  display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:0;height:auto;
- min-height:44px;margin:0;padding:7px 9px;line-height:1.4;font-size:max(15px,.9375rem);font-weight:400;
+ min-height:44px;margin:0;padding:7px 4px;line-height:1.4;font-size:max(15px,.9375rem);font-weight:400;
  border-radius:9px;text-align:center;word-break:keep-all;overflow-wrap:anywhere;white-space:normal;text-wrap:balance
 }
-@container purchase-history (min-width:43rem){
- /* Create a second column only when this purchase has actions. */
- #passHistoryCard .topup-history-row{grid-auto-flow:column;grid-auto-columns:max-content;column-gap:12px}
- #passHistoryCard .topup-history-row>.history-actions{align-self:center;grid-template-columns:repeat(2,8rem)}
- #passHistoryCard .topup-history-row>.history-actions:has(>:only-child){grid-template-columns:8rem}
+@container purchase-history (width < 32rem){
+ #passHistoryCard .topup-history-row{padding-block:10px;row-gap:10px}
+ #passHistoryCard .topup-history-row>.history-actions button.link{border:1px solid #dedbe5;color:#625d70}
+ #passHistoryCard .topup-history-row>.history-actions>:last-child:nth-child(odd){grid-column:1/-1;justify-self:end;max-width:var(--purchase-action-width)}
+}
+@container purchase-history (min-width:32rem){
+ /* Keep the amount and status on the same right edge regardless of action count. */
+ #passHistoryCard .topup-history-row{grid-template-columns:minmax(0,1fr) auto 7rem;column-gap:12px}
+ #passHistoryCard .purchase-summary{grid-area:1/1/2/-1;grid-template-columns:subgrid;column-gap:12px}
+ #passHistoryCard .purchase-summary>:is(.topup-history-title,.history-date){grid-column:1}
+ #passHistoryCard .purchase-summary>:is(.topup-history-price,.pill){grid-column:3}
+ #passHistoryCard .topup-history-row>.history-actions{
+  grid-area:1/2;align-self:center;grid-template-columns:repeat(2,var(--purchase-action-width));position:relative
+ }
+ #passHistoryCard .topup-history-row>.history-actions:has(>:only-child){grid-template-columns:var(--purchase-action-width)}
+}
+@container purchase-history (32rem <= width < 34rem){
+ #passHistoryCard .topup-history-row{padding-inline:8px}
 }
 @container purchase-history (max-width:25rem){
  #passHistoryCard .topup-history-row{padding:9px 10px}
  #passHistoryCard .purchase-summary{column-gap:4px}
  #passHistoryCard .purchase-summary .pill{padding-inline:5px}
 }
-@container purchase-history (max-width:16rem){
- #passHistoryCard .topup-history-row>.history-actions{grid-template-columns:minmax(0,8rem)}
+@container purchase-history (width < calc(14.5rem + 30px)){
+ #passHistoryCard .topup-history-row>.history-actions{grid-template-columns:minmax(0,var(--purchase-action-width))}
 }
 </style>
 

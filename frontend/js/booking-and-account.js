@@ -600,14 +600,16 @@ function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.l
   const card=r.payment_method==='card'&&r.status==='card_pending';
   if(bank&&!r.bank_cancel_requested_at)pill.textContent='입금 확인 대기';
   if(bank&&r.bank_cancel_requested_at)pill.textContent='주문 취소 요청 중';
-  if((bank||card)&&!orderRequestLabel(r)){
-   actions.append(button('주문 보기','secondary',()=>{rememberBankOrder(r,{n:r.duration,q:r.quantity});view('orderReceived')}));
+  const showOrder=(bank||card)&&!orderRequestLabel(r);
+  if(showOrder){
    if(bank&&!local&&!r.bank_cancel_requested_at)actions.append(button('주문 취소','link',()=>deletePendingBankOrder(r)));
    if(card&&canCancelCardOrder(r))actions.append(button('주문 취소','link',()=>deleteCardOrder(r)));
   }
   if(!teacher&&Number(r.amount)>0&&['demo','paid'].includes(r.status))actions.append(button('영수증 보기','secondary',()=>viewOrderReceipt(r.id)));
   if(r.status==='refunded')actions.append(button('환불 내역 보기','secondary',()=>showRefundHistory(r)));
   appendOrderRequest(r,left,actions,teacher,pill);
+  if(showOrder)
+   actions.append(button('주문 보기','secondary',()=>{rememberBankOrder(r,{n:r.duration,q:r.quantity});view('orderReceived')}));
   if(r.request_state==='declined'&&['paid','card_pending'].includes(r.status))
    pill.textContent+=' · '+(r.request_kind==='cancel'?'취소':'환불')+' 요청 거절';
   if(Number(r.amount)===1)pill.textContent+=' · 예약 불가 테스트';
