@@ -2352,7 +2352,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
  body[data-studio-session-role="student"]:not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header{
   grid-template-rows:auto 50px auto;padding:4px 0 6px!important;
-  &>.global-banner{width:132px!important;margin-left:12px}
+  &>.global-banner{width:132px!important;grid-column:1/-1;justify-self:center;margin-inline:0}
  }
 }
 </style>
