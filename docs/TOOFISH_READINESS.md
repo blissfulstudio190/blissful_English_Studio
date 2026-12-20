@@ -1,6 +1,6 @@
 # Toofish readiness — incremental extraction
 
-Purpose: make proven English learning logic reusable without changing the Blissful Studio tutoring product. Toofish will have its own repository, brand, auth, data and configuration. No production records, credentials or studio-specific pricing should be copied.
+Purpose: make proven English learning logic reusable without changing the Blissful Studio tutoring product. Build and verify My Journal and community in Blissful first. Later ship Toofish in its own repository with separate branding and configuration, using a common account identity and the same social service via scoped APIs. No production records, credentials or studio-specific pricing should be copied.
 
 ## Current boundary and first changes
 - `studio_learning_rules.py`: pure correction mistake selection, word timing/UTF-16 offsets, existing studio garden policy and lesson title rules. No Flask, SQLite, provider calls or web state. The diary compatibility import preserves existing callers.
@@ -26,7 +26,7 @@ Verification status: new tests and workflow are proposed in this change. Record 
 ## Correction adapter increment
 - `studio_correction.py` builds the existing OpenAI request and parses the completed response without network, Flask, identity or database dependencies; `studio_learning_rules.validate_correction_result` validates the provider-neutral text pair. The diary route uses these functions directly, retaining its existing API, consent, model configuration, retry logic, usage accounting and persistence.
 - Offline tests cover request privacy, unchanged output schema, Unicode, paragraph preservation, length limits, and malformed/incomplete responses. No live provider calls are necessary.
-- Existing SQLite persistence remains in Blissful; a future independent Toofish PostgreSQL implementation must not reuse studio data or auth. Pronunciation normalization, mobile API versioning and native playback remain outstanding.
+- Existing SQLite persistence remains in Blissful; a future Toofish client must not access studio databases, session cookies or credentials directly. Pronunciation normalization, mobile API versioning and native playback remain outstanding.
 - Verification: changes and tests committed for CI; record observed results before merging.
 
 ## Reader annotation and speaking practice maintenance (PR #344)
@@ -48,3 +48,10 @@ Verification status: new tests and workflow are proposed in this change. Record 
 - Homework is never inserted into a learner's private checklist by the teacher. The member explicitly accepts a saved assignment through the owner-scoped task route; repeated requests are idempotent. Its optional goal/deadline are copied on acceptance, and a submitted homework response may mark that linked task done. Checking/deleting the private task never submits homework or awards garden credit. Goal counters distinguish actual practice activity from accepted task completion. The additive Shadowing daily-goal column preserves earlier clients' values.
 - The teacher-only material catalog uses the existing item store, with compact searchable metadata, favorites, archive/restore, duplication, and bounded bulk assignment. Student deliveries are independent snapshots (including file data), not live mutable references: changes to catalog templates do not alter previous submissions, annotations, Reader positions, or student copies. Only explicit teacher assignment delivers material. Selecting a library attachment for a lesson note is applied only upon Save; text-only material can be explicitly inserted into the lesson.
 - Verification: new tests cover owner scope, accept/retry/submit/remove, draft privacy and recovery, independent material delivery and note attachments. Browser tests cover the Accept interaction and note preview; local Chromium wrapper lacks its executable, so browser CI is required. No production data, live providers, deployment, or merge.
+
+## Blissful-first journal and community
+
+- Current implementation: the studio resolves learning identity through `learning_member_id` without Reader uploads, bookings or purchases. The existing student session is still required for member actions. Teacher identity and moderation remain studio policies.
+- `studio_journal_social.py` builds the common feed and comment fields after server-side audience checks. The host supplies the approved name, media and links. No client can select a new audience through these changes.
+- Next, add explicit, revocable publication consent for the second app before connecting it. Default existing posts, comments and media to no cross-app distribution. Enforce consent on individual reads and image access as well as lists. Private entries and teacher shares stay out of the feed. Test withdrawal, audience changes and deletion before rollout.
+- Use a stable shared identity with separate application sessions. Support social membership without enrollment. Keep lesson notes, bookings, payment data and teacher privileges outside the social API. Neither a second client nor account linking is active yet.

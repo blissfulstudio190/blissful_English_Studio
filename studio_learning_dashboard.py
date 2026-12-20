@@ -1,7 +1,6 @@
 from flask import request
 
 import studio_mistake_review as mistake_review
-import studio_reader_uploads as reader_uploads
 import studio_request_context as context
 from studio_documents import reader_library_expiring
 from studio_items import studio_read
@@ -40,7 +39,7 @@ def register_routes(app):
 
     @app.get('/api/learning/overview')
     def learning_overview():
-        owner=reader_uploads.reader_student_id()
+        owner=context.learning_member_id()
         if not owner: return error('Member sign-in required.',403)
         current=context.now(); day=current.date().isoformat(); month=day[:7]
         with context.db() as c:

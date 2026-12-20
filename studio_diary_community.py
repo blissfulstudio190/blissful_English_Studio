@@ -1,5 +1,5 @@
 """Audience-filtered journal feeds and legacy direct shares, excluding private feedback."""
-import hashlib
+from studio_journal_social import feed_item, post_key
 import re
 from flask import request
 import studio_settings as settings
@@ -54,9 +54,6 @@ def diary_display_names(c, teacher_display_name, teacher_owner):
     labels[teacher_owner]=teacher_display_name(c)
     return labels
 
-def post_key(owner, day):
-    return hashlib.sha256(('diary-post:'+owner+':'+day).encode()).hexdigest()
-
 def visible_post(c, key, today, teacher_owner, *, viewer, owner=None):
     rows=c.execute(f"""SELECT d.owner,d.day,s.visibility FROM private_diary d
         JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day
@@ -104,27 +101,20 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
             labels=diary_display_names(c, teacher_display_name, teacher_owner)
             items=[]
             for row in rows[:20]:
-                item=dict(row)
-                owner=item.pop('owner')
-                item['display_name']=labels.get(owner,'Student')
-                item['can_delete']=viewer==owner
-                if item['can_delete']:
-                    item['edit_entry_id']=item['day']
-                clip=music_clip(item.pop('music_id'),item.pop('music_start'),item.pop('music_length'))
+                item = feed_item(row, viewer, labels.get(row['owner'], 'Student'))
+                clip = music_clip(row['music_id'], row['music_start'], row['music_length'])
                 if clip:
                     item['music']=clip
-                card = read_published_card(item.pop('published_card'))
+                card = read_published_card(row['published_card'])
                 if card:
                     item['card_design'] = card
-                item['post_key']=post_key(owner,item['day'])
-                search_key=item.pop('search_post_key')
+                search_key=row['search_post_key']
                 if item['visibility']=='public' and search_key==item['post_key'] and journal_search_available():
                     item['search_path']='/public/journal/'+search_key
-                position = item.pop('image_position')
+                position = row['image_position']
                 if position is not None:
                     item['image_url']='/api/diary/community/image?post='+item['post_key']
                     item['image_position']=position
-                item['day']=item['day'][:10]
                 items.append(item)
             return reply(items=items,has_more=len(rows)>20,
                          member=member,today=today,topic=topic_for(c,day or today))
