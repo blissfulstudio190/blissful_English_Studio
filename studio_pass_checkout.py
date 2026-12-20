@@ -45,14 +45,47 @@ def trial_phone_eligibility(c, current):
         if same: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
 
 
-def trial_order_check(c, current, method):
+# The original invoice stays in history until staff resolve it. Only an open
+# cancellation on an unpaid card order releases the checkout slot.
+_PENDING_CARD_CANCEL = """p.status='card_pending' AND EXISTS (
+    SELECT 1 FROM pass_order_requests r
+    WHERE r.order_id=p.id AND r.state='pending' AND r.kind='cancel'
+)"""
+
+
+def pending_card_order(c, owner, duration, quantity, amount, requested_phone):
+    """Resume the newest matching invoice, including after an older request is declined."""
+    order = c.execute(f"""SELECT p.id,p.created,j.state,j.recipient_phone
+        FROM pass_orders p LEFT JOIN card_invoice_jobs j ON j.order_id=p.id
+        WHERE p.student_id=? AND p.payment_method='card' AND p.status='card_pending'
+          AND p.duration=? AND p.quantity=? AND p.amount=? AND NOT ({_PENDING_CARD_CANCEL})
+        ORDER BY p.created DESC,p.rowid DESC LIMIT 1""",
+        (owner, duration, quantity, amount)).fetchone()
+    if not order:
+        return None
+    original = order['recipient_phone']
+    if requested_phone is not None and requested_phone != original:
+        return error('같은 수강권의 미결제 주문이 있어요. 내 프로필의 구매 내역에서 기존 주문을 확인해 주세요.', 409)
+    return jsonify(id=order['id'], amount=amount, status='card_pending', payment_method='card',
+                   created=order['created'], request_state=None,
+                   **invoice_queue.student_checkout_fields(order['state'], original[-4:] if original else None))
+
+
+def trial_order_check(c, current, method, amount):
     if not review_request():
         denied = trial_phone_eligibility(c, current)
         if denied is not None:
             return denied
     if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND quantity IN (4,8) AND amount>1 AND status IN ('paid','demo','processing','review','refund_pending','refunded')",(current['id'],)).fetchone(): return error('체험 수강권은 처음 수강할 때 정규 수강권을 구매하기 전에만 이용할 수 있습니다.',409)
-    if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (pass_order IS NULL OR pass_order NOT IN (SELECT id FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000))",(current['id'],current['id'])).fetchone(): return error('체험 수강권은 처음 수강할 때만 이용할 수 있습니다.',409)
-    existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000 AND status IN ('pending','bank_pending','card_pending','processing','review','paid','demo','refund_pending','refunded')",(current['id'],)).fetchone()
+    if c.execute("""SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo')
+                    AND (pass_order IS NULL OR pass_order NOT IN (
+                        SELECT id FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=?))""",
+                 (current['id'], current['id'], amount)).fetchone():
+        return error('체험 수강권은 처음 수강할 때만 이용할 수 있습니다.',409)
+    existing = c.execute(f"""SELECT p.id,p.status,p.amount,p.customerKey FROM pass_orders p
+        WHERE p.student_id=? AND p.quantity=1 AND p.amount=?
+          AND p.status IN ('pending','bank_pending','card_pending','processing','review','paid','demo','refund_pending','refunded')
+          AND NOT ({_PENDING_CARD_CANCEL}) LIMIT 1""", (current['id'], amount)).fetchone()
     if existing:
         c.rollback()
         if method == "toss" and existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
@@ -69,6 +102,8 @@ def pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice):
                 c.commit()
             return jsonify(id=existing_bank['id'],amount=existing_bank['amount'],status='bank_pending',bankAccount=settings.BANK_ACCOUNT,bank_auto=existing_bank['bank_auto'],bank_depositor=existing_bank['bank_depositor'],created=existing_bank['created'])
         return error('입금 확인 대기 중인 주문이 있습니다. 기존 주문을 먼저 확인해 주세요.',409)
+    if checkout_policy.bank_auto_enabled() and bank_name_conflict(c, current['id'], amount, depositor, time.time()):
+        return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
 
 
 def place_order(c, current, x, method, n, q, test_pass, depositor):
@@ -85,27 +120,15 @@ def place_order(c, current, x, method, n, q, test_pass, depositor):
             recipient = card_invoices.checkout_recipient(x, current['phone'])
         except ValueError:
             return error('청구서 받을 휴대전화 번호를 확인해 주세요.', 422)
+    pending = None
     if card:
-        existing_card=c.execute("SELECT id,created FROM pass_orders WHERE student_id=? AND status='card_pending' AND payment_method='card' AND duration=? AND quantity=? AND amount=?",(current['id'],n,q,amount)).fetchone()
-        if existing_card:
-            job = c.execute('SELECT state,recipient_phone FROM card_invoice_jobs WHERE order_id=?',
-                            (existing_card['id'],)).fetchone()
-            original = job['recipient_phone'] if job else None
-            if 'invoice_phone' in x and recipient != original:
-                return error('같은 수강권의 미결제 주문이 있어요. 내 프로필의 구매 내역에서 기존 주문을 확인해 주세요.', 409)
-            return jsonify(id=existing_card['id'], amount=amount, status='card_pending', payment_method='card',
-                           created=existing_card['created'], request_state='pending' if c.execute(
-                               "SELECT 1 FROM pass_order_requests WHERE order_id=? AND kind='cancel' AND state='pending'",
-                               (existing_card['id'],)).fetchone() else None, **invoice_queue.student_checkout_fields(
-                                   job['state'] if job else None, original[-4:] if original else None))
-    if bank:
+        pending = pending_card_order(c, current['id'], n, q, amount, recipient if 'invoice_phone' in x else None)
+    elif bank:
         pending = pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice)
-        if pending is not None:
-            return pending
-        if checkout_policy.bank_auto_enabled() and bank_name_conflict(c, current['id'], amount, depositor, time.time()):
-            return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
+    if pending is not None:
+        return pending
     if q == 1:
-        existing = trial_order_check(c, current, method)
+        existing = trial_order_check(c, current, method, amount)
         if existing is not None:
             return existing
     return create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice, recipient)

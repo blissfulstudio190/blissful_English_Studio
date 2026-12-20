@@ -405,7 +405,7 @@ function renderBalances(el){el.replaceChildren();let durations=[...new Set([25,5
 function tossEnabled(){return !local&&config.checkoutEnabled===true&&!config.demo&&!!config.clientKey}
 function bankEnabled(){return !local&&config.bankTransferEnabled===true&&!config.review&&!!config.bankAccount}
 function bankAutoEnabled(){return bankEnabled()&&config.bankAutoEnabled===true}
-function cardRequestEnabled(){return !local&&config.cardRequestEnabled===true&&!config.review&&!cartItem?.bankTest}
+function cardRequestEnabled(item=cartItem){return !local&&config.cardRequestEnabled===true&&!config.review&&!item?.bankTest}
 function cardSelected(){return cardRequestEnabled()&&$('#paymentChoice').value==='card'}
 function bankSelected(){return bankEnabled()&&(cartItem?.bankTest||$('#paymentChoice').value==='bank'||(!cardSelected()&&!tossEnabled()))}
 function paymentsEnabled(){return cartItem?.bankTest?bankEnabled():tossEnabled()||bankEnabled()||cardRequestEnabled()}
@@ -596,9 +596,22 @@ function invoiceLabel(order){
  if(state==='failed')return '청구서 발송 실패';
  return '청구서 발송중';
 }
+function cardCancellationPending(order){
+ return order.status==='card_pending'&&order.request_state==='pending'&&order.request_kind==='cancel';
+}
+function cardReorderButton(order,style){
+ if(!cardCancellationPending(order)||!student||admin)return null;
+ const item={n:order.duration,q:order.quantity};
+ if(!cardRequestEnabled(item)||!validCheckoutSelection(item))return null;
+ if(item.q===1&&(trialAlreadyPurchased()||regularPurchased()))return null;
+ // The active order already has its own payment instructions in purchase history.
+ if(passOrdersOwner===student.id&&passOrders.some(other=>other.status==='card_pending'&&
+    other.duration===item.n&&other.quantity===item.q&&other.amount===itemPrice(item)&&!cardCancellationPending(other)))return null;
+ return button('다시 주문',style,()=>beginPassCheckout(item));
+}
 function orderRequestLabel(order){
  if(order.request_state!=='pending')return '';
- if(order.request_kind==='cancel'&&order.status==='card_pending')return '취소 요청 접수';
+ if(cardCancellationPending(order))return '취소 요청 접수';
  if(order.request_kind==='refund'&&order.status==='paid')return '환불 요청 접수';
  return '';
 }
@@ -639,6 +652,10 @@ function appendOrderRequest(r,left,actions,teacher,pill){
  const label=orderRequestLabel(r);
  if(label){
   pill.textContent=label;
+  if(!teacher){
+   const reorder=cardReorderButton(r,'secondary');
+   if(reorder)actions.append(reorder);
+  }
   if(teacher&&admin&&!student&&!local&&!config.review){
    if(r.request_kind==='cancel'&&['sent','review'].includes(r.invoice_state)){
     actions.append(button('청구서 취소 확인 후 주문 취소','secondary',e=>decideOrderRequest(r,'cancel',e.currentTarget)));
@@ -941,16 +958,17 @@ function makeBankGrowthIndicator(){
 function canCancelCardOrder(order){
  return order.status==='card_pending'&&(!order.invoice_auto||order.can_cancel_card===true);
 }
-function appendOrderNavigation(card,paid=false){
+function appendOrderNavigation(card,{paid=false,reorder=null}={}){
  const actions=make('div','order-navigation');
- actions.append(button('구매 내역 확인',paid?'secondary':'primary',()=>view('purchaseHistory')),
+ if(reorder)actions.append(reorder);
+ actions.append(button('구매 내역 확인',paid||reorder?'secondary':'primary',()=>view('purchaseHistory')),
                 button('홈으로 돌아가기','secondary',()=>view('account')));
  card.append(actions);
 }
 function renderCardOrderReceived(section,card,order){
  const pending=order.status==='card_pending';
  section.dataset.bankOrderLate='false';
- const cancelRequested=pending&&order.request_state==='pending';
+ const cancelRequested=cardCancellationPending(order);
  const title=cancelRequested?'취소 요청이 접수됐어요':pending?'주문이 접수됐어요':order.status==='card_cancelled'?'주문이 취소됐어요':order.status==='paid'?'결제가 완료됐어요':'카드결제 주문 내역';
  card.append(make('h1','',title),make('p','sub',orderSummaryText(order)));
  if(pending&&!cancelRequested){
@@ -966,7 +984,7 @@ function renderCardOrderReceived(section,card,order){
   if(order.invoice_phone_last4)guide.append(make('p','invoice-destination','수신 번호 · 010-****-'+order.invoice_phone_last4));
   card.append(guide);
  }
- appendOrderNavigation(card);
+ appendOrderNavigation(card,{reorder:cardReorderButton(order,'primary')});
  section.append(card);
 }
 async function deleteCardOrder(order){
@@ -1000,7 +1018,7 @@ function renderBankOrderReceived(){
  if(pending&&Number(order.bank_auto)===1){card.append(make('p','tiny bank-received-auto-note','입금이 확인되면 이 화면이 자동으로 갱신됩니다. 새로고침하지 않으셔도 됩니다.'));}
  if(order){const summary=make('div','bank-received-summary');for(const [label,value] of [['주문 수강권',Number(order.amount)===1?'1원 테스트 수강권 ('+order.duration+'분 × '+order.quantity+'회)':order.duration+'분 × '+order.quantity+'회'],['결제 금액',fmt(order.amount)],['주문 상태',pending?(cancelRequested?'주문 취소 요청 중':'입금 확인 중'):paid?'결제 완료':order.status==='bank_rejected'?'입금 신청 취소':'충전 내역 확인']]){const line=make('div','receipt-line bank-received-row');line.append(make('span','',label),make('b','',value));summary.append(line);}card.append(summary);}
  if(paid&&Number(order.amount)!==1){const book=button('수업 예약하기','primary',()=>view('student'));book.style.cssText='width:100%;margin-bottom:10px';card.append(book);}if(paid&&Number(order.amount)>0){const receipt=button('영수증 보기','secondary',()=>viewOrderReceipt(order.id));receipt.style.cssText='width:100%;margin-bottom:8px';card.append(receipt);}
- appendOrderNavigation(card,paid);
+ appendOrderNavigation(card,{paid});
  section.append(card);
 }
 let bankOrderPollBusy=false;

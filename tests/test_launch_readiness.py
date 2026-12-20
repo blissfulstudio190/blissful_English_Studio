@@ -3287,7 +3287,11 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member,resolve,decision).status_code,403)
             self.assertEqual(self.post(teacher,resolve,decision).status_code,409)
             self.assertEqual(q.event('sent',ref,claim).status_code,200)
-            self.assertEqual(q.buy().json['request_state'],'pending')
+            replacement=q.buy().json
+            self.assertNotEqual(replacement['id'],ident)
+            self.assertIsNone(replacement.get('request_state'))
+            self.assertEqual(q.buy().json['id'],replacement['id'])
+            self.assertEqual(history()['request_state'],'pending')
             self.assertEqual(history()['status'],'card_pending')
             self.assertNotIn('invoice_state',history())
             self.assertEqual(len(alerts(teacher)),1)
@@ -3301,8 +3305,69 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(history()['status'],'card_cancelled')
             self.assertEqual(history()['request_state'],'completed')
             self.assertEqual(q.row(ident)['state'],'sent')
+            self.assertEqual(q.row(replacement['id'])['state'],'queued')
+            self.assertEqual(q.buy().json['id'],replacement['id'])
             self.assertFalse(alerts(teacher))
             self.assertEqual(self.post(member,endpoint,data).status_code,409)
+
+    def test_card_reorder_retries_create_one_new_invoice_and_keep_the_original(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with self.galaxy_queue() as q:
+            member=self.member('galaxy_fixture')
+            old=q.buy(invoice_phone='01000000001').json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            q.event('authorize',ref,claim)
+            q.event('sent',ref,claim)
+            request=self.post(member,'/api/student/order-request',dict(id=old,kind='cancel'))
+            self.assertEqual(request.status_code,200)
+
+            def reorder(_):
+                data=dict(duration=50,quantity=4,method='card',accept=True,
+                          policy_version=self.studio.POLICY_VERSION,invoice_phone='01000000002')
+                return self.post(self.member('galaxy_fixture'),'/api/passes/purchase',data)
+
+            with ThreadPoolExecutor(2) as pool:
+                responses=list(pool.map(reorder,range(2)))
+            self.assertEqual([r.status_code for r in responses],[200,200])
+            new=responses[0].json['id']
+            self.assertNotEqual(old,new)
+            self.assertEqual(responses[1].json['id'],new)
+            orders={o['id']:o for o in member.get('/api/student/passes').json['orders']}
+            self.assertEqual(set(orders),{old,new})
+            self.assertEqual(orders[old]['request_state'],'pending')
+            self.assertIsNone(orders[new]['request_state'])
+            self.assertNotEqual(orders[old]['display_number'],orders[new]['display_number'])
+            self.assertEqual([orders[i]['invoice_phone_last4'] for i in (old,new)],['0001','0002'])
+            self.assertEqual([orders[i]['remaining'] for i in (old,new)],[0,0])
+            self.assertEqual(q.buy(invoice_phone='01000000001').status_code,409)
+            self.assertEqual(q.row(old)['state'],'sent')
+            self.assertEqual(q.row(new)['state'],'queued')
+            decision=dict(id=old,request_id=request.json['request_id'],action='decline')
+            self.assertEqual(self.post(self.teacher(),'/api/admin/order-request',decision).status_code,200)
+            self.assertEqual(q.buy(invoice_phone='01000000002').json['id'],new)
+            second=q.tick(5)
+            self.assertNotEqual(second,ref)
+            self.assertEqual(q.event('claim',second).json['phone'],'01000000002')
+
+    def test_card_trial_reorder_only_while_unpaid_and_cancellation_pending(self):
+        with self.galaxy_queue() as q:
+            member=self.member('galaxy_fixture')
+            old=q.buy(50,1).json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            q.event('authorize',ref,claim)
+            q.event('sent',ref,claim)
+            self.assertEqual(q.buy(50,1).json['id'],old)
+            request=self.post(member,'/api/student/order-request',dict(id=old,kind='cancel'))
+            self.assertEqual(request.status_code,200)
+            new=q.buy(50,1).json['id']
+            self.assertNotEqual(old,new)
+            self.assertEqual(q.buy(50,1).json['id'],new)
+            q.cancel(new)
+            with self.studio.db() as c:
+                c.execute("UPDATE pass_orders SET status='paid',remaining=1 WHERE id=?",(old,))
+            self.assertEqual(q.buy(50,1).status_code,409)
 
     def test_refund_request_never_changes_pass_and_respects_payment_evidence(self):
         with self.galaxy_queue() as q:

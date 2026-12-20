@@ -685,7 +685,8 @@ class BrowserSignup(unittest.TestCase):
         function saveStoredCart(){stored=JSON.stringify(cartItem)}
         function clearStoredCart(){stored=null}
         function bankEnabled(){return supportsBank}
-        function cardRequestEnabled(){return supportsCard&&!cartItem?.bankTest}
+        const local=false,admin=false;
+        Object.defineProperty(config,'cardRequestEnabled',{get:()=>supportsCard});
         function tossEnabled(){return false}
         function paymentsEnabled(){return cartItem?.bankTest?bankEnabled():bankEnabled()||cardRequestEnabled()}
         function cardSelected(){return cardRequestEnabled()&&$('#paymentChoice').value==='card'}
@@ -697,6 +698,7 @@ class BrowserSignup(unittest.TestCase):
         function trialAlreadyPurchased(){return false}
         function view(id){lastView=id;if(id==='checkout')renderCheckout()}
         """
+        flow_harness+=js[js.index('function cardRequestEnabled('):js.index('function cardSelected(')]
         sections=''.join((root/'frontend/pages'/name).read_text().replace('class="hidden" id=', 'id=', 1)
                          for name in ('pass-purchase.html','checkout.html'))
         harness="""const $=s=>document.querySelector(s);
@@ -907,6 +909,30 @@ class BrowserSignup(unittest.TestCase):
                 self.assertEqual(page.locator('#paymentChoice').input_value(),'bank')
                 self.assertTrue(page.evaluate("restoreCheckoutSelection({n:25,q:4,bankTest:true})"))
                 self.assertEqual(page.evaluate('cartItem.bankTest'),True)
+                # A reorder carries only the product into a fresh checkout, never the
+                # old consent, test flag, request or delivery phone.
+                page.add_script_tag(content=js[js.index('function cardCancellationPending('):js.index('function orderRequestLabel(')]+"""
+                    const passOrdersOwner=student.id,passOrders=[];
+                    const cancelled={status:'card_pending',request_state:'pending',request_kind:'cancel',
+                        duration:50,quantity:4,amount:190000,invoice_phone_last4:'9876'};
+                    student.phone='01000000123';config.cardInvoiceAuto=true;
+                    submitted=null;document.querySelector('#purchaseAccept').checked=true;
+                    document.querySelector('#checkout').prepend(cardReorderButton(cancelled,'primary'));
+                """)
+                page.get_by_role('button',name='다시 주문',exact=True).click()
+                self.assertEqual(page.evaluate('JSON.parse(stored)'),{'n':50,'q':4})
+                self.assertEqual(page.locator('#orderTotal').inner_text(),'₩190,000')
+                self.assertEqual(page.locator('#paymentChoice').input_value(),'card')
+                self.assertFalse(page.locator('#purchaseAccept').is_checked())
+                self.assertEqual(choice.input_value(),'01000000123')
+                self.assertEqual(field.input_value(),'')
+                page.evaluate("$('#checkoutPay').onclick()")
+                self.assertIsNone(page.evaluate('submitted'))
+                page.locator('#purchaseAccept').check()
+                page.evaluate("$('#checkoutPay').onclick()")
+                self.assertEqual(page.evaluate('[submitted.duration,submitted.quantity,submitted.invoice_phone]'),[50,4,'01000000123'])
+                page.evaluate("passOrders.push({...cancelled,request_state:null,request_kind:null})")
+                self.assertTrue(page.evaluate("cardReorderButton(cancelled,'primary')===null"))
                 self.assertFalse(page.evaluate("student.bank_test_allowed=false;validCheckoutSelection({n:25,q:4,bankTest:true})"))
                 self.assertFalse(page.evaluate("student.guest_trial=true;validCheckoutSelection({n:100,q:8})"))
                 self.assertTrue(page.evaluate("validCheckoutSelection({n:50,q:1})"))
@@ -1349,6 +1375,8 @@ class BrowserSignup(unittest.TestCase):
         component=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
         component+=js[js.index('function invoiceLabel('):js.index('async function openBankIssueOrder(')]
         component+=js[js.index('function canCancelCardOrder('):js.index('function renderBankOrderReceived(')]
+        component+=js[js.index('function cardRequestEnabled('):js.index('function cardSelected(')]
+        component+=js[js.index('function validCheckoutSelection('):js.index('function defaultCheckoutPaymentMethod(')]
         helpers="""let student={id:'s'},admin=false,receivedBankOrder=null;
         const local=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
         function receiptDisplayNumber(r){return r.id}
@@ -1364,7 +1392,11 @@ class BrowserSignup(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content(styles+'<main class="wrap"><section id="orderReceived"></section><section id="purchaseHistory"><div id="passHistoryCard"></div></section><section id="extras" data-student-management="payments"><div id="teacherOrders" class="student-compact-order-detail"></div></section></main>')
-                page.add_script_tag(content=helpers+component)
+                page.add_script_tag(content=helpers+component+"""
+                    const passOrdersOwner='s',passOrders=[];
+                    config.cardRequestEnabled=true;
+                    function beginPassCheckout(item){calls.push(item)}
+                """)
                 # Use the actual profile controls and order renderer, with synthetic orders only.
                 filters=browser.new_page()
                 profile=(ROOT/'frontend/pages/student-profile.html').read_text()
@@ -1595,11 +1627,21 @@ class BrowserSignup(unittest.TestCase):
                                 renderCardOrderReceived(target,make('div','card bank-received-card'),activeOrder);
                             }""")
                             self.assertNotIn('결제해 주세요',page.locator('#orderReceived').inner_text())
+                            for source in (history,page.locator('#orderReceived')):
+                                reorder=source.get_by_role('button',name='다시 주문',exact=True)
+                                self.assertEqual(reorder.count(),1)
+                                self.assertGreaterEqual(reorder.bounding_box()['height'],44)
+                                self.assertTrue(reorder.evaluate('e=>e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1'))
+                                reorder.click()
+                                self.assertEqual(page.evaluate('calls.pop()'),{'n':50,'q':4})
+                        else:
+                            self.assertEqual(history.get_by_text('다시 주문',exact=True).count(),0)
                         page.evaluate("""()=>{
                             student=null;admin=true;Object.assign(activeOrder,{invoice_state:'sent',request_id:57});
                             renderOrders(document.querySelector('#teacherOrders'),[activeOrder],true);
                         }""")
                         teacher=page.locator('#teacherOrders')
+                        self.assertEqual(teacher.get_by_text('다시 주문',exact=True).count(),0)
                         self.assertIn(label+' 접수',teacher.text_content())
                         self.assertEqual(teacher.get_by_text('요청 거절',exact=True).count(),1)
                         self.assertEqual(teacher.get_by_text('청구서 취소 확인 후 주문 취소',exact=True).count(),int(kind=='cancel'))
