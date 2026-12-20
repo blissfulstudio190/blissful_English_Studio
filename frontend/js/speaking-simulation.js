@@ -214,7 +214,7 @@
   const picture=data.pictureDetails(q);if(!picture)return;
   const photo=make('img','speaking-picture');photo.src=picture.src;photo.alt='사진 묘사 연습 이미지';photo.loading='lazy';
   const example=make('p','speaking-picture-example',picture.example);example.lang='en';example.hidden=true;
-  const toggle=make('button','secondary compact-action','예시 답변 보기');toggle.type='button';toggle.setAttribute('aria-expanded','false');
+  const toggle=make('button','secondary','예시 답변 보기');toggle.type='button';toggle.setAttribute('aria-expanded','false');
   toggle.onclick=()=>{example.hidden=!example.hidden;toggle.textContent=example.hidden?'예시 답변 보기':'예시 답변 접기';toggle.setAttribute('aria-expanded',String(!example.hidden));};
   item.append(photo,toggle,example);
  }

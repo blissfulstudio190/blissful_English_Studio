@@ -1542,6 +1542,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 runtime=(ROOT / 'frontend/js/study-runtime.js').read_text()
                 size_helper=runtime[runtime.index('function studyReadingSizeControl('):runtime.index('// Portrait width,')]
                 page.add_script_tag(content=fixture+"const qaIdentity=()=> 'student:fixture';"+size_helper+recorder+pronunciation_renderer+data+simulation)
+                def check_action_sizes():
+                    actions = page.locator('#speakingSimulationPanel button:visible:not([data-speaking-exam],[data-speaking-mode])')
+                    metrics = actions.evaluate_all("""buttons => buttons.map(button => {
+                        const style = getComputedStyle(button), rect = button.getBoundingClientRect();
+                        return [button.textContent, rect.height, style.fontSize, style.paddingLeft, style.paddingRight,
+                                rect.width >= 44 && rect.left >= 0 && rect.right <= innerWidth &&
+                                button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1];
+                    })""")
+                    self.assertTrue(metrics)
+                    for label, *size in metrics:
+                        self.assertEqual(size, [44, '16px', '8px', '8px', True], (label, page.viewport_size))
+
+                check_action_sizes()
                 self.assertEqual(page.locator('[data-speaking-mode]').evaluate_all('els=>els.map(el=>el.dataset.speakingMode)'), ['practice','exam'])
                 page.locator('[data-speaking-exam=toss]').click()
                 expect(page.locator('#speakingTossGoalRow')).to_be_visible()
@@ -1638,6 +1651,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#speakingAnalyzeAll').click()
                 expect(page.locator('#speakingBatchStatus')).to_have_text('11문항 AI 피드백 완료')
                 self.assertEqual(page.locator('#speakingRecordings .speaking-suggested-answer').count(),11)
+                check_action_sizes()
                 for number,phrase in ((3,'whiteboard'),(4,'a café')):
                     reviewed=page.locator('#speakingRecordings details').nth(number-1)
                     expect(reviewed.locator('img.speaking-picture')).to_have_attribute('src',f'/static/toss-picture-{number:02}.webp')
@@ -1677,6 +1691,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingPrompt')).to_have_text('To begin, please introduce yourself.')
                 self.assertEqual(page.evaluate("spoken.find(x=>x.text.includes('introduce yourself')).voice"),'jenny')
                 self.assertEqual(page.evaluate("spoken.find(x=>x.text.includes('introduce yourself')).tone"),'opic-interview')
+                original_viewport = page.viewport_size
+                for width, height in ((320, 740), (390, 844), (844, 390), (1280, 800)):
+                    page.set_viewport_size({'width':width, 'height':height})
+                    check_action_sizes()
+                page.set_viewport_size(original_viewport)
                 expect(page.locator('#speakingListen')).to_contain_text('1/2')
                 page.locator('#speakingListen').click()
                 expect(page.locator('#speakingListen')).to_be_disabled()
@@ -1723,6 +1742,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#speakingAdvance').click()
                 page.locator('#speakingAdvance').click()
                 expect(page.locator('#speakingPhase')).to_have_text('답변 중')
+                check_action_sizes()
                 expect(page.locator('#speakingAdvance')).to_have_text('녹음 완료')
                 expect(page.locator('#speakingSkip')).to_be_hidden()
                 expect(page.locator('#speakingPracticeReview')).to_be_hidden()
@@ -1731,6 +1751,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingPracticeReview')).to_be_visible()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
                 expect(page.locator('#speakingPracticeNext')).to_have_text('다음 문항')
+                check_action_sizes()
                 practice=page.locator('#speakingPracticeContent')
                 expect(practice.locator('textarea')).to_have_value('I visit the cafe every Friday.')
                 pronunciation = practice.get_by_role('button',name='발음 피드백',exact=True)

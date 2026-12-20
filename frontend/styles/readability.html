@@ -1821,7 +1821,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .speaking-simulation{max-width:850px;margin:0 auto;padding:16px;min-width:0}
  #speakingSimulationPanel .speaking-simulation{background-color:var(--studio-page-bg)}
  .speaking-heading,.speaking-progress,.speaking-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
- .speaking-heading h2{margin:0}
+ .speaking-heading h2{margin:0;flex:1 1 6em;min-width:0;overflow-wrap:anywhere}
  .speaking-choice,.speaking-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0}
  .speaking-choice button,.speaking-mode button{min-width:0;display:grid;gap:4px;text-align:left;padding:12px;white-space:normal}
  .speaking-choice button[aria-pressed=true],.speaking-mode button[aria-pressed=true]{background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1)}
@@ -1853,7 +1853,10 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #speakingInformation table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}
  #speakingInformation :is(th,td){border-bottom:1px solid #dce0d8;padding:8px 5px}
  .speaking-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
- .speaking-actions button{width:auto;min-height:44px}
+ .speaking-simulation button:is(.primary,.secondary):not([data-speaking-exam],[data-speaking-mode]){
+  min-width:var(--studio-ui-control);max-width:100%;padding-inline:8px;word-break:keep-all
+ }
+ .speaking-actions button{width:auto}
  .speaking-review-item{border-top:1px solid #dce0d8;padding:10px 0}
  .speaking-review-item summary{cursor:pointer;line-height:1.5}
  .speaking-review-item audio{max-width:100%;width:100%}
@@ -1878,7 +1881,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .speaking-exam-active .speaking-heading{padding-bottom:12px;border-bottom:1px solid var(--line,#ddd)}
  .speaking-exam-active .speaking-task{min-height:clamp(200px,36vh,340px)}
  .speaking-exam-active #speakingAdjustment .speaking-options{gap:10px;margin:16px 0}
- .speaking-exam-active #speakingAdjustment .speaking-options button{min-height:52px;text-align:left}
+ .speaking-exam-active #speakingAdjustment .speaking-options button{text-align:left}
  #myLessons:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))>.hero,
  #myLessons:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))>#myLessonTabs{display:none!important}
  .speaking-simulation [hidden]{display:none}
@@ -1901,6 +1904,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .speaking-exam-active .speaking-task{min-height:160px}
  .speaking-question-actions{gap:6px}
  .speaking-choice button,.speaking-mode button{padding:9px}
+}
+@media screen and (max-width:365px){
+ .speaking-heading h2{flex-basis:100%}
 }
 
 </style>
@@ -3511,7 +3517,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   #teacherReaderPage:not(.reader-focus-mode) .reader-pronunciation-body{max-height:none;overflow:visible}
  }
  @media(max-height:540px) and (orientation:landscape){
-  .speaking-exam-active .speaking-task{min-height:0;padding:10px 12px}
+  .speaking-task,.speaking-exam-active .speaking-task{min-height:0;padding:10px 12px}
   .speaking-exam-active .speaking-heading{padding-bottom:6px}
   #speakingQuestion{margin-top:8px}
   .speaking-clock{padding:6px 8px}
