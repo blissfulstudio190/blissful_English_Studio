@@ -47,7 +47,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    trigger.toggleAttribute('data-adaptive-unused',!overflow.length);
    actual.forEach(el=>{el.toggleAttribute('data-adaptive-overflow',!kept.has(el));if(!kept.has(el)&&el.matches('details'))el.removeAttribute('open')});
   }
-  // Student actions wrap within their own row, even on a secondary page.
+  // Student destinations share one responsive row on every page.
   if(pinPrimary()){
    all.forEach(el=>el.removeAttribute('data-adaptive-overflow'));
    items.filter(priority).forEach(el=>kept.add(el));
@@ -130,11 +130,10 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   ['messages','개인 메시지','M3 5h18v14H3zM3 6l9 7 9-7'],
   ['personal','설정','M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0']
  ];
- const mobile=window.matchMedia('(max-width:760px), (max-width:960px) and (max-height:500px) and (pointer:coarse)');
  const notices=document.getElementById('siteNoticeBar');
  function placeNotices(){
   if(!notices)return;
-  if(role==='student'&&mobile.matches){
+  if(role==='student'){
    if(notices.parentNode!==nav)nav.insertBefore(notices,toggle);
   }else if(notices.parentNode===nav)nav.before(notices);
  }
@@ -145,7 +144,6 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   profile.click();
   if(document.getElementById('profile')?.getClientRects().length)selectProfilePane(pane);
  }
- mobile.addEventListener('change',()=>{strip.close();placeNotices();strip.schedule()});
  function alignPanel(panel,button){
   if(!panel||!panel.getClientRects().length)return;
   const anchor=button.getBoundingClientRect(),parent=panel.offsetParent.getBoundingClientRect();
