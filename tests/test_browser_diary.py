@@ -4615,6 +4615,14 @@ class BrowserDiary(unittest.TestCase):
                         return e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1 &&
                           list.scrollWidth<=list.clientWidth+1 && list.clientHeight>0;
                     }"""),(width,height))
+                page.set_viewport_size(dict(width=1280,height=850))
+                page.evaluate("document.body.style.zoom='2'")
+                box=dialog.bounding_box()
+                self.assertLessEqual(box['y']+box['height'],850-31)
+                rows.last.scroll_into_view_if_needed()
+                expect(close).to_be_in_viewport()
+                expect(rows.last).to_be_in_viewport()
+                page.evaluate("document.body.style.zoom=''")
                 page.set_viewport_size(dict(width=390,height=844))
                 rows.last.scroll_into_view_if_needed()
                 expect(close).to_be_in_viewport()
@@ -4929,6 +4937,9 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size({'width':390,'height':844})
                 page.locator('#studentMaterialsList .teacher-list-row').first.click()
                 expect(page.locator('#studentMaterialsPage')).to_have_class(re.compile(r'learning-list-collapsed'))
+                # The list collapses before its detail request finishes. Let the selected
+                # material render before replacing it with the attachment fixtures below.
+                expect(material.locator('.material-reading-text')).to_contain_text('a good day')
                 capture('materials-mobile','#studentMaterialsPage')
                 page.route('**/api/learning/position?kind=material&id=sample-*',lambda route:route.fulfill(json={'position':None}))
                 page.route('**/studio/materials/sample-docx/docx-preview*',lambda route:route.fulfill(

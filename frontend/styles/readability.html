@@ -4571,7 +4571,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  dialog:is(.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog) {
   box-sizing:border-box;
   width:min(var(--studio-dialog-limit,560px),calc(100% - 32px));
-  max-height:calc(100dvh - 32px);
+  max-height:calc(min(100%,100dvh) - 32px);
   padding:16px;
   overflow:auto;
   overflow-wrap:anywhere;
@@ -4619,9 +4619,11 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  /* Anchor the search row while results expand below it. Only the results
     scroll, with native dialog scrolling as a fallback for very short screens. */
  #learningToolsDialog[open][data-mode=search] {
-  --search-top:clamp(16px,25dvh - 60px,220px);
-  margin-block:var(--search-top) auto;
-  max-height:calc(100dvh - var(--search-top) - 16px);
+  /* Percentages follow page zoom. The dynamic viewport caps mobile height. */
+  --search-top:clamp(16px,min(25%,25dvh) - 60px,220px);
+  inset-block-start:var(--search-top);
+  margin-block:0 auto;
+  max-height:calc(min(100%,100dvh) - var(--search-top) - 16px);
   display:flex;flex-direction:column;
  }
  #learningToolsDialog[data-mode=search] > .month { flex:none }
@@ -4638,6 +4640,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .insight-search-form + [role=status] { flex:none;margin:8px 0 4px }
  .insight-search-form + [role=status]:empty { margin:0 }
  .insight-search-results { overflow:auto;overscroll-behavior:contain }
+ .insight-search-results:not(:empty) { min-height:var(--studio-ui-control) }
  .insight-search-group {
   display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-block:6px;
   border-top:1px solid var(--studio-surface-border);
