@@ -57,7 +57,13 @@ export function hub(host,exam,ports){
    panel.replaceChildren();
    const history=rows.filter(r=>r.exam===exam);
    if(key==='plan')planner(panel,exam,history,ports,state);
-   else archiveList(panel,history,key==='best'?{...ports,onStar:s=>archiveList(panel,history,ports,s.stars)}:ports,key==='best'?state.stars:null);
+   else if(key==='best'){
+    const favorites={...ports,onStar:renderFavorites};
+    function renderFavorites(current){
+     if(token===version&&ports.valid()&&panel.isConnected)archiveList(panel,history,favorites,current.stars);
+    }
+    renderFavorites(state);
+   }else archiveList(panel,history,ports);
   }catch{if(token===version)panel.textContent='불러올 수 없습니다. 다시 열어 주세요.';}
  }
  for(const [key,text] of [['plan','My Study Plan'],['history','Previous Results'],['best','My Best Answers']]){
