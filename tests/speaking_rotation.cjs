@@ -44,3 +44,14 @@ for(let level=1;level<=6;level++){
  }
 }
 console.log('900 OPIc / 550 TOEIC Speaking. Rotation checks passed.');
+// Six survey choices cover 90 distinct clusters across 30 full mocks.
+const answers=[[0],[0],[0],[0,1,2],[],[],[]],taken=[];
+for(let i=0;i<30;i++){
+ const plan=exam.opicPlan(answers,4,Math.random,taken);
+ const items=[...exam.opicFirst(plan),...exam.opicSecond(plan)];
+ for(const item of items.filter(q=>q.type==='Description')){
+  assert.ok(!taken.includes(item.bankKey));
+  taken.push(item.bankKey);
+ }
+}
+assert.equal(taken.length,90);

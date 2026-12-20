@@ -1,7 +1,6 @@
 """Student-only, explicitly approved speaking AI requests. No recording storage."""
 import json
 import os
-import re
 import secrets
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -9,6 +8,7 @@ from urllib.request import Request, urlopen
 from flask import jsonify, request
 
 import studio_request_context as context
+from studio_speaking_history import merge_history, valid_history
 from studio_ai_budget import record_openai_usage, warn_provider_quota
 from studio_speaking_feedback import (MAX_TRANSCRIPT, parse_suggestion, reserve_usage,
                                      suggestion_fields, suggestion_payload, validated_recording)
@@ -62,23 +62,9 @@ def no_store(data):
     return response
 
 
-HISTORY_KEY = re.compile(
-    r'(?:opic:(?:topic:[a-z]{1,24}:|(?:comparison|opinion):(?:shared|[012]):|role:|related:)'
-    r'[0-9]{1,3}|toss:(?:(?:read|info|response|opinion):[0-9]{1,3}|picture:[a-z0-9-]{1,32}))'
-)
-
-
-def valid_history(exam, *groups):
-    for group in groups:
-        if not isinstance(group, list) or len(group) > 1024:
-            return False
-        for key in group:
-            if not isinstance(key, str) or not key.startswith(exam + ':') or not HISTORY_KEY.fullmatch(key):
-                return False
-    return True
-
-
 def register_routes(app):
+    # Both modes share rotation. The session determines ownership; the supplied
+    # account is only a guard against a stale tab following a login change.
     @app.post('/api/studio/speaking-history')
     def speaking_history():
         if context.review_request() or context.auth():
@@ -94,23 +80,8 @@ def register_routes(app):
             seed, pending = payload.get('seed', []), payload.get('pending', [])
             if exam not in ('opic', 'toss') or not valid_history(exam, seed, pending):
                 return context.error('출제 기록 형식을 확인해 주세요.')
-            c.execute("""CREATE TABLE IF NOT EXISTS speaking_question_history (
-                student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-                exam TEXT NOT NULL, entries TEXT NOT NULL,
-                PRIMARY KEY(student_id, exam))""")
-            c.execute('BEGIN IMMEDIATE')
-            row = c.execute('SELECT entries FROM speaking_question_history WHERE student_id=? AND exam=?',
-                            (student['id'], exam)).fetchone()
-            previous = json.loads(row[0]) if row else []
-            # Browser history fills gaps without moving older entries ahead of server records.
-            recent = list(dict.fromkeys(reversed(seed + previous + pending)))[:1024][::-1]
-            if recent != previous:
-                c.execute("""INSERT INTO speaking_question_history(student_id,exam,entries)
-                             VALUES(?,?,?) ON CONFLICT(student_id,exam)
-                             DO UPDATE SET entries=excluded.entries""",
-                          (student['id'], exam, json.dumps(recent)))
-            c.commit()
-            return no_store({'keys': recent})
+            keys = merge_history(c, student['id'], exam, seed, pending)
+            return no_store({'keys': keys})
 
     @app.route('/api/studio/speaking-feedback', methods=['GET', 'POST'])
     def speaking_feedback():

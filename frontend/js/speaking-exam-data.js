@@ -40,11 +40,18 @@ const StudioSpeakingExam = (() => {
   const band=tossBands.find(([maximum])=>Number(value)<=maximum);
   return value+'점 '+band[1]+' · '+band[2];
  }
- function surveyTopics(answers,random=Math.random){
+ function surveyTopics(answers,random=Math.random,history=[]){
   const selected=new Set();
   survey.forEach((group,i)=>{for(const idx of answers[i]||[]){const topic=group.options[idx]?.topic;if(topic)selected.add(topic)}});
   const pool=[...selected];for(const fallback of ['home','friends','staycation'])if(pool.length<3&&!pool.includes(fallback))pool.push(fallback);
   for(let i=pool.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+  // Keep the shuffle for ties. Use untouched clusters across all survey choices first.
+  const exposure=new Map(pool.map(topic=>{
+   const prefix='opic:topic:'+topic+':';
+   const seen=recentKeys(history).filter(key=>key.startsWith(prefix));
+   return [topic,{count:new Set(seen).size,last:history.lastIndexOf(seen.at(-1))}];
+  }));
+  pool.sort((a,b)=>exposure.get(a).count-exposure.get(b).count||exposure.get(a).last-exposure.get(b).last);
   return pool.slice(0,3);
  }
  const q = (type,prompt,prep,answer,extra={})=>({type,prompt,prep,answer,...extra});
@@ -70,7 +77,7 @@ const StudioSpeakingExam = (() => {
  const difficultyLevel=level=>Math.min(6,Math.max(1,Number(level)||3));
  const opicItem=(type,prompt,hint,bankKey)=>q(type,prompt,0,0,{hint,...(bankKey?{bankKey}:{})});
  const opicPlan=(answers=[],level=3,random=Math.random,history=[])=>{
-  const selected=surveyTopics(answers,random);
+  const selected=surveyTopics(answers,random,history);
   const variant=(prefix,items)=>freshIndex(items,prefix,history,random);
   // The first nine entries preserve legacy keys and difficulty bands.
   const bands=(kind,pool)=>[0,1,2].map(band=>{
