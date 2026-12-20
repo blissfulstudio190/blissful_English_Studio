@@ -2321,8 +2321,12 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   }
  }
  body[data-studio-session-role="student"]:not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header{
+  padding-inline:12px;
   --student-tool-space:max(50px,calc(1.3rem + 16px));
-  &>nav#studioHeaderNav{grid-column:2/-1}
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+   grid-column:2/-1;justify-content:flex-start!important;
+   & #passNav[data-compact-primary]{margin-right:auto!important}
+  }
   &>#siteNoticeBar{justify-self:end;margin-right:var(--student-tool-space);position:relative;inset:auto;z-index:2}
   & #siteNoticeBell{width:44px;height:44px}
   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([data-adaptive-unused]){
@@ -2345,7 +2349,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body[data-studio-session-role="student"]:not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header{
   grid-template-rows:auto var(--student-tool-space) auto;padding-bottom:8px;
   &>.global-banner{width:132px!important}
-  &>nav#studioHeaderNav{grid-column:1/-1;grid-row:3}
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){grid-column:1/-1;grid-row:3}
   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([data-adaptive-unused]){
    position:absolute;left:auto;right:0;bottom:calc(100% + 3px);margin:0!important
   }
