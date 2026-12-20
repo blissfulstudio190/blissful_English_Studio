@@ -2739,7 +2739,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
             page.goto('https://studio.test/?page=my-lessons&tab=lessons')
             page.locator('.lesson-note-link').click()
-            page.locator('#lessonNoteBody .lesson-note-speech > summary').click()
+            page.locator('#lessonNoteBody :is(.lesson-note-speech > summary,.lesson-practice-heading > button)').click()
             check('#lessonNoteBody .study-read-dock', 390, 844)
             check('#lessonNoteBody .shadow-control-dock', 1440, 900)
             page.evaluate("openMaterials('', 'material')")
