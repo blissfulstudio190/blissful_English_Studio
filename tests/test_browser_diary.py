@@ -4997,6 +4997,11 @@ class BrowserDiary(unittest.TestCase):
                 row=a.locator('.friend-sheet .person')
                 self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                 self.assertLess(row.bounding_box()['height'],80)
+            a.set_viewport_size(dict(width=780,height=800))
+            a.evaluate("document.documentElement.style.zoom='2'")
+            self.assertTrue(a.locator('.friend-sheet').evaluate(
+                'e=>e.getBoundingClientRect().right<=innerWidth && e.scrollWidth<=e.clientWidth+1'))
+            a.evaluate("document.documentElement.style.zoom=''")
             btn(a,'정원').click()
             btn(a,'물주기').click()
             expect(btn(a,'오늘 물주기 완료')).to_be_disabled()

@@ -7,7 +7,7 @@ window.studioFriends=(()=>{
  #learningGarden .friend-strip{grid-column:1/-1;justify-content:flex-end}
  .friend-strip span,.friend-line>strong{flex:1;overflow-wrap:anywhere}
  .friend-strip span{font-size:14px;color:#40574a}
- dialog.friend-sheet{width:min(440px,calc(100vw - 20px));max-width:none;max-height:calc(100dvh - 24px);box-sizing:border-box;border:1px solid #d6e1d5;border-radius:19px;padding:16px;background:#fffefa;color:#253e35;margin:auto;overflow:auto;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+ dialog.friend-sheet{width:min(440px,calc(100vw - 20px));max-width:calc(100% - 20px);max-height:min(calc(100% - 24px),calc(100dvh - 24px));box-sizing:border-box;border:1px solid #d6e1d5;border-radius:19px;padding:16px;background:#fffefa;color:#253e35;margin:auto;overflow:auto;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
  dialog.friend-sheet::backdrop{background:#1a302e55}
  .friend-sheet :is(input,select),.friend-sheet button,#learningGarden .friend-strip button{margin:0;box-sizing:border-box;min-width:0;width:auto;max-width:100%;border:1px solid #ccdad0;border-radius:12px;padding:7px 11px;background:#fff;color:#234939;font:inherit;font-size:16px;min-height:42px;line-height:1.4;white-space:normal;box-shadow:none}
  .friend-sheet button:hover,#learningGarden .friend-strip button:hover{background:#eaf2eb}
