@@ -4155,8 +4155,10 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 expect(sheet.get_by_label('음악 시작 지점')).to_be_hidden()
                 sheet.get_by_role('button',name='완료').click()
-                apple=page.locator('.journal-practice-heading .journal-apple-player iframe')
+                apple=page.locator('.journal-practice-heading > .journal-apple-player iframe')
                 expect(sheet).to_be_hidden()
+                # Native dialog close events clear the temporary player asynchronously.
+                expect(sheet.locator('iframe')).to_have_count(0)
                 expect(apple).to_be_visible()
                 expect(apple).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 expect(apple).to_have_attribute('title','Apple Music · Pop Test · Demo')
