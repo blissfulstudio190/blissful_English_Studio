@@ -1007,7 +1007,16 @@ class BrowserDiary(unittest.TestCase):
                         expect(bar).to_be_visible()
                         boxes=bar.locator('.reader-file-actions button, .reader-mobile-tools > summary').evaluate_all(
                             'els=>els.map(e=>e.getBoundingClientRect().toJSON())')
-                        self.assertEqual([b['width'] for b in boxes],[44,44,44,40],w)
+                        self.assertEqual([(b['width'],b['height']) for b in boxes],[(44,44)]*4,w)
+                        self.assertEqual(len({round(b['top']) for b in boxes}),1,w)
+                        # Landscape places the document actions beside playback instead of below it.
+                        if not page.locator('.reader-landscape-toolbar').count():
+                            header=page.locator('.reader-grouped-dock')
+                            end=header.locator('#readerLibraryOpen, #readerAddToggle, .reader-dock-settings > summary, #readerFocusToggle') if w>760 else header.locator('#readerLibraryOpen, #readerAddToggle, #readerMobileExpand')
+                            positions=end.evaluate_all('els=>els.filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect().left).sort((a,b)=>a-b)')
+                            self.assertEqual(len(positions),4 if w>760 else 3,w)
+                            for x,box in zip(positions,boxes[-len(positions):]):
+                                self.assertAlmostEqual(x,box['left'],delta=1,msg=w)
                         self.assertEqual([round(b['x']-a['right']) for a,b in zip(boxes,boxes[1:])],[6,6,6],w)
                         self.assertLessEqual(boxes[-1]['right'],w)
                         self.assertTrue(bar.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),w)
@@ -1488,8 +1497,10 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLess(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
                     # Manual return to the actual highlighted word resumes follow without a click.
                     paper=page.locator('#readerPaper')
-                    paper.dispatch_event('wheel',{'deltaY':700})
-                    paper.evaluate('el=>el.scrollTop=700')
+                    # Wait for the toolbar reflow after rotation, then perform one wheel gesture
+                    # and its scroll together so the follow timer cannot fire between test calls.
+                    page.evaluate("()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))")
+                    paper.evaluate("el=>{el.dispatchEvent(new WheelEvent('wheel',{deltaY:700,bubbles:true}));el.scrollTop=700}")
                     expect(page.locator('#readerBackToReading')).to_be_visible()
                     page.wait_for_function("!studyReadingTargetVisible(document.querySelector('#readerPaper .speech-word-active'),document.querySelector('#readerPaper'))")
                     paper.dispatch_event('wheel',{'deltaY':-700})
