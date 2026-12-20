@@ -242,8 +242,8 @@ app.after_request(health_routes.record_system_incident)
 if os.environ.get('RENDER')=='true' and calendar_sync.google_calendar_enabled():
     threading.Thread(target=calendar_sync.calendar_retry_worker,name='calendar-retry',daemon=True).start()
 
-register_learning_task_routes(app, db=context.db, member_id=reader_uploads.reader_student_id, body=body, error=error)
-register_learning_insights(app, db=context.db, member_id=reader_uploads.reader_student_id, body=body, error=error, now=lambda:context.now())
+register_learning_task_routes(app, db=context.db, member_id=context.learning_member_id, body=body, error=error)
+register_learning_insights(app, db=context.db, member_id=context.learning_member_id, body=body, error=error, now=lambda:context.now())
 mistake_review.register_routes(app)
 register_native_push_routes(app, db=lambda: context.db(), auth=lambda: auth(), student=lambda c: context.student(c),
     review_request=lambda: review_request(), ready=lambda: native_push_ready(push_delivery.notification_ready()),
@@ -257,7 +257,7 @@ register_notification_routes(
     notification_events=lambda c, current, owner: event_sources.notification_events(c, current, owner, include_content=False),
     site_notice_rows=lambda c, teacher, owner, limit=100: notice_feed.site_notice_rows(c,teacher,owner,limit),
 )
-register_diary(app, context.db, reader_uploads.reader_student_id, context.now, teacher_allowed=auth,
+register_diary(app, context.db, context.learning_member_id, context.now, teacher_allowed=auth,
                teacher_display_name=lambda c: teacher_profile.teacher_identity(c)['username'],
                save_important_mistakes=mistake_review.save_important_mistakes)
 
