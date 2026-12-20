@@ -80,7 +80,7 @@ const topics = {
   ['a travel agency','a weekend trip','a tour','agency','destination, departure, transport or price'],
   ['a community center','a cooking workshop','a workshop','center','ingredients, experience level, schedule or fee']
  ];
- const pictures=Object.freeze({
+ const pictures={
   office:Object.freeze({
    src:'/static/toss-picture-03.webp',
    context:'An office meeting room with four adults. A man stands by a whiteboard, holding a marker and gesturing with one hand. Three colleagues sit around a wooden table: a woman on the left writes in a notebook, a man in the middle looks at an open laptop, and a woman on the right holds papers. A white mug, notebooks, a water bottle, a plant and stationery are on the table. A clock and window are in the background.',
@@ -109,7 +109,7 @@ const topics = {
   "waiting-room":Object.freeze({src:"/static/toss-pictures/waiting-room.webp",context:"A waiting area with chairs and a reception desk. A seated man reads a magazine, a woman looks at her phone, and a standing man speaks with a receptionist.",example:"This picture shows a waiting room. A man is sitting on a chair and reading a magazine. A woman next to him is using her phone. In the background, another man is talking to a receptionist. There is a small table with a plant in front."}),
   "warehouse":Object.freeze({src:"/static/toss-pictures/warehouse.webp",context:"A warehouse with shelves of cardboard boxes. Workers in bright safety vests pack boxes and use packing tape. A third worker pushes a cart carrying boxes.",example:"This picture was taken in a warehouse. Two workers are packing boxes at a table. One is handling packing material and the other is using tape. In the background, another worker is pushing a cart with boxes. Large shelves are filled with cardboard boxes."}),
   "picnic":Object.freeze({src:"/static/toss-pictures/picnic.webp",context:"A picnic table under trees. A man handles a picnic basket, a woman pours a drink from a clear pitcher, and another woman sits holding food.",example:"This picture shows people having a picnic in a park. A man is putting a basket on the table, and a woman is pouring a drink from a pitcher. Another woman is sitting nearby with food in her hands. Trees and grass surround the picnic table."})
- });
+ };
  const comparisons=[
   ['What did you enjoy doing when you were younger, and what do you enjoy doing now?','Describe how your morning routine changed as you grew older.','What was your favorite place to visit before, and where do you go now?'],
   ['Compare how you spent your free time in the past with how you spend it now.','Compare the way you communicate with friends today and several years ago.','How have your shopping habits changed over time? Compare two periods.'],
@@ -120,5 +120,134 @@ const topics = {
   ['What is one everyday service that has become easier to use because of technology? Why?','Which is more useful for a busy person: shopping online or in a local store? Explain.','What is one change that could improve public spaces in your area? Give reasons.'],
   ['Many everyday services are becoming digital. Discuss the benefits and challenges this creates for different groups of people.','Discuss the advantages and disadvantages of flexible work hours for workers and employers.','Should cities invest more in shared public spaces? Discuss benefits, costs and possible alternatives.']
  ];
- return Object.freeze({topics,alternateTopics,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures,comparisons,opinionTopics});
+ // Stable order: append new material so existing history remains valid.
+ const subjects=[
+  'a quiet corner|your kitchen|your front door|the view from home|a shared space|your storage space|your favorite chair|a household appliance|your bedroom|your neighborhood|a piece of furniture|your windows|your dining area',
+  'a train station|a local market abroad|a scenic route|a travel app|your suitcase|an airport lounge|a historic site|a seaside town|a hotel lobby|a mountain trail|a souvenir shop|a bus terminal|a city square',
+  'your hobby supplies|a beginner workshop|a weekend project|your creative workspace|a hobby group|an online tutorial|a craft fair|your favorite tool|a local club|a collection|a challenging technique|a finished project|a hobby exhibition',
+  'your desk|a meeting room|your commute|a team project|a lunch break|a training session|a video call|a work deadline|a business trip|a company event|a shared calendar|a typical client request|an office tradition',
+  'a library desk|a group assignment|a lecture hall|your study notes|an online course|a language class|an exam room|a research project|a textbook|a study group|your learning app|a practice test|a class presentation',
+  'a movie trailer|a film festival|a cinema lobby|a movie soundtrack|a memorable villain|an opening scene|an animated movie|a documentary|an outdoor screening|a movie poster|a comedy|a theater snack bar|a surprising ending',
+  'a concert venue|your headphones|a favorite album|a live band|a music video|a workout playlist|a street performance|a musical instrument|a radio show|a karaoke room|a song from childhood|a summer festival|a relaxing melody',
+  'a park entrance|a picnic area|a walking path|a public garden|a playground|a pond|a shaded bench|a cycling path|a park fountain|an outdoor stage|a tree-lined avenue|a riverside park|a nature reserve',
+  'a checkout line|a fitting room|a neighborhood store|a shopping website|a department store|a discount event|a gift shop|a clothing brand|a secondhand market|a product review|a grocery aisle|a store display|a delivery service',
+  'a family recipe|a breakfast dish|a food stall|a lunch box|a holiday meal|a kitchen utensil|a restaurant menu|a dessert|a healthy snack|a dinner party|a spicy dish|a cooking class|a local specialty',
+  'a warm-up exercise|a running route|a fitness class|a gym locker room|a workout partner|a stretching routine|a team sport|a pair of running shoes|a fitness tracker|a training plan|a sports field|a home workout|a local race',
+  'a pool deck|a swimming lane|your goggles|a swimming lesson|a diving board|a beach swim|a changing room|a swimming stroke|a pool safety rule|a swim meet|your swim bag|an outdoor pool|a breathing exercise',
+  'a book cover|a library shelf|a book club|a favorite character|a reading chair|a bookstore|an audiobook|a mystery novel|a biography|a short story|an e-reader|a book review|a surprising chapter',
+  'a meeting place|a group chat|a birthday celebration|a shared interest|a school friend|a group outing|a weekly phone call|a reunion|a shared meal|a neighborhood friend|a friendship tradition|a group photo|a trip with friends',
+  'a slow morning|a home movie night|a nearby cafe|a day without screens|a relaxing evening|a home spa day|a weekend brunch|a puzzle|a favorite blanket|a local day trip|a board game|a rainy afternoon|a balcony garden'
+ ];
+ const themes=Object.keys(topics);
+ const topicSets=Object.fromEntries(themes.map((topic,i)=>[topic,[
+  topics[topic],alternateTopics[topic],...subjects[i].split('|').map((subject,j)=>[
+   ['Describe','Give me a clear picture of','Tell me what stands out about'][j%3]+' '+subject+'. Include two specific details.',
+   ['When does '+subject+' usually come up in your daily life? Walk me through what you do.',
+    'How often do you spend time thinking about or planning for '+subject+'? Explain your routine.',
+    'What do you usually do when someone asks you about '+subject+'? Take me through a typical conversation.'][j%3],
+   'Tell me about '+['an unexpected change','a problem you solved','a pleasant surprise','a decision you made','a funny incident','a first experience','a memorable conversation'][j%7]+' involving '+subject+'. What happened?'
+  ])
+ ]]));
+ const bookings=[
+  ['a bakery','a custom cake pickup'],['a museum','a guided visit'],['a theater','a matinee performance'],['a clinic','a checkup'],['a salon','a haircut'],['a bike shop','a bicycle rental'],['a marina','a sunset cruise'],['a gallery','a private viewing'],['a studio','a portrait session'],['a library','a meeting room'],['a restaurant','a group dinner'],['a florist','a flower delivery'],['a moving company','a furniture pickup'],['a garage','an oil change'],['a campsite','a tent site'],['a music school','a violin lesson'],['a bowling alley','a bowling lane'],['a gym','a personal training session'],['a pool','a diving lesson'],['a rental agency','a moving van'],['a pet salon','a grooming session'],['a dance school','a salsa lesson'],['a vineyard','a vineyard tour'],['a ski resort','a snowboarding lesson'],['a planetarium','a star show'],['a pottery studio','a wheel throwing class']
+ ];
+ bookings.forEach(([place,item])=>scenarios.push([place,item,item,place.replace(/^an? /,''),'availability, price, preparation and cancellation terms']));
+ const related=['Tell me about a time you had to arrange a new time for an appointment.','Tell me about a time you contacted a business to change a reservation or request.',
+ ...'a lost receipt|an unexpected fee|a long waiting list|a late delivery|a helpful employee|an incorrect order|a broken machine|a misunderstanding over the phone|a last-minute invitation|a delayed train|bad weather during an outing|a forgotten password|an early closing time|a missing ticket|a refund request|a damaged package|a crowded venue|a language barrier|a special dietary request|a surprise upgrade|a payment problem|a confusing website|a lost bag|a missed call|a double booking|a change of address|an urgent repair|a sold-out event|a wrong turn|an unexpected guest'.split('|').map(x=>'Tell me about an experience involving '+x+'. What did you do and how did it turn out?')];
+ const issues='public transport|neighborhood safety|home cooking|remote work|adult education|local tourism|public libraries|music streaming|outdoor sports|family celebrations|volunteer work|recycling|online privacy|housing costs|community gardens|street food|children’s play spaces|car sharing|public art|pet care|daily exercise|workplace training|language learning|small businesses|travel planning|news reporting|gift giving|grocery shopping|customer service|school lunches|live entertainment|local festivals|health education|weekend jobs|city parks|water conservation|digital payments|home deliveries|public beaches|road safety|school uniforms|museum admission|career advice|sports clubs|book publishing|urban farming|weather forecasts|bike rentals|night markets|working hours|childcare|historic buildings|food waste|social media|community events'.split('|');
+ const comparisonPool=[...comparisons.flat(),...issues.map(x=>'How has '+(x.endsWith('s')?'the situation with ':'')+x+' changed since you were younger? Give an example from each period.')];
+ const opinionPool=[...opinionTopics.flat(),...issues.map(x=>'What is one change you would recommend in the area of '+x+'? Who would benefit and why?')];
+ const scenes=["baker kneading dough","florist arranging roses","barista pouring coffee","tailor sewing","barber cutting hair","potter shaping clay","mechanic repairing car","artist painting canvas","photographer using tripod","musicians playing guitars","dancers rehearsing","chef chopping vegetables","cashier scanning groceries","carpenter sanding wood","gardener watering plants","technician fixing computer","commuters boarding bus","cyclists beside river","tourists studying map","woman hailing taxi","adults rowing boat","family loading car","travelers pulling luggage","passengers on ferry","man pumping gas","pedestrians crossing street","woman walking dog","man flying kite","couple pitching tent","hikers climbing mountain","people waiting on subway platform","worker washing van","group practicing yoga","men playing tennis","adults playing basketball","swimmers at pool","friends bowling","women jogging","men fishing on pier","people skating on ice","adults playing chess","friends playing cards","man lifting weights","people playing table tennis","adults horseback riding","couple kayaking","adults playing volleyball","group stretching on grass","woman folding laundry","man vacuuming living room","couple cooking dinner","woman reading on balcony","man assembling bookshelf","friends eating outdoors","person washing dishes","couple decorating a tree","friends moving boxes","woman ironing a shirt","man painting wall","woman feeding cat","man hanging curtains","woman wrapping gift","man grilling outside","couple planting flowers","dentist examining patient","vet examining dog","nurse checking blood pressure","lifeguard watching beach","postal worker delivering mail","crew sweeping sidewalk","firefighters beside fire engine","worker stacking crates","construction workers in helmets","woman giving presentation","students taking notes","reporter interviewing man","scientists in lab","couple choosing furniture","woman trying shoes","vendor selling fruit"];
+ scenes.forEach((scene,i)=>{
+  const key='set'+Math.floor(i/16)+'-'+String(i%16).padStart(2,'0');
+  const plural=/^(musicians|dancers|commuters|cyclists|tourists|adults|travelers|passengers|pedestrians|hikers|people|men|friends|women|swimmers|firefighters|construction workers|students|scientists) /.test(scene);
+  const example='In this picture, I can see '+(plural?'':'a ')+scene+'.';
+  pictures[key]=Object.freeze({src:'/static/toss-pictures/'+key+'.webp',context:example,example});
+ });
+ const workshops=`Bread making|Mixing dough|Shaping rolls|Baking sourdough
+Photography|Choosing lenses|Outdoor portraits|Editing photos
+Gardening|Preparing soil|Growing herbs|Saving seeds
+Business writing|Formal emails|Meeting minutes|Project reports
+Web design|Choosing colors|Page layout|User testing
+Public speaking|Opening a speech|Using gestures|Handling questions
+Cycling|Bike fitting|Road signals|Fixing a flat
+Coffee brewing|Choosing beans|Grinding coffee|Making espresso
+Pottery|Preparing clay|Using a wheel|Applying glaze
+Film production|Writing dialogue|Camera angles|Sound editing
+Camping|Selecting gear|Setting up camp|Cooking outside
+Furniture restoration|Repairing joints|Removing paint|Polishing wood
+Job search|Resume writing|Interview practice|Negotiating offers
+Travel planning|Booking flights|Planning routes|Packing light
+Sewing|Taking measurements|Cutting fabric|Making seams
+Team leadership|Setting goals|Delegating tasks|Giving feedback
+Illustration|Pencil sketches|Adding shadows|Digital coloring
+Music production|Writing lyrics|Recording vocals|Mixing tracks
+Flower arranging|Selecting flowers|Making bouquets|Decorating tables
+Language study|Listening skills|Building vocabulary|Conversation practice
+Community theater|Reading scripts|Stage movement|Costume design
+Customer support|Greeting visitors|Handling complaints|Follow-up calls
+Event planning|Finding venues|Working with vendors|Managing guests
+Swimming|Breathing exercises|Freestyle basics|Practicing turns
+Creative writing|Creating characters|Building suspense|Revising drafts
+Local history|Early settlements|Historic maps|Restoring landmarks
+Astronomy|Reading star charts|Using telescopes|Finding planets
+News reporting|Research methods|Interview techniques|Checking facts
+Retail management|Ordering stock|Window displays|Training staff
+Interior design|Lighting options|Choosing materials|Arranging furniture
+Running|Choosing shoes|Pacing strategies|Race preparation
+Bird watching|Using binoculars|Recognizing calls|Tracking migration
+Digital art|Drawing tablets|Working with layers|Printing artwork
+Volunteer training|Welcoming families|Sorting donations|Organizing deliveries
+Museum studies|Collecting objects|Designing exhibits|Guided tours
+Robot building|Assembling parts|Programming movement|Testing sensors
+Recycling|Sorting waste|Reusing containers|Composting
+Podcasting|Choosing a topic|Recording interviews|Publishing episodes
+Fashion design|Seasonal trends|Sketching outfits|Selecting fabrics
+Library services|Digital catalogs|Borrowing books|Research assistance
+Restaurant management|Designing menus|Taking orders|Scheduling shifts
+Dance|Learning steps|Partner practice|Group rehearsal
+City planning|Traffic patterns|Public spaces|Designing neighborhoods
+Sailing|Reading tides|Tying knots|Raising sails
+Graphic design|Logo sketches|Selecting fonts|Poster layouts
+Animal care|Feeding routines|Dog training|Grooming basics`.split('\n').map(row=>row.split('|'));
+ const clock=minutes=>((Math.floor(minutes/60)-1)%12+1)+':'+String(minutes%60).padStart(2,'0')+(minutes<720?' AM':' PM');
+ workshops.forEach(([name,a,b,c],i)=>{
+  const room='Room '+(101+i),other='Studio '+(i%8+1),time=540+i%6*15;
+  const rows=[[clock(time),'Registration','Lobby'],[clock(time+30),a,room],[clock(time+105),b,other],[clock(time+225),c,room]];
+  infoSets.push({title:name+' workshop',rows,
+   prompts:['When and where will the session on '+a.toLowerCase()+' begin?',
+    'I was told that '+b.toLowerCase()+' would take place in '+room+'. Is that right?',
+    'Could you tell me about both sessions in '+room+' at the '+name.toLowerCase()+' workshop?'],
+   hints:[a+' starts at '+rows[1][0]+' in '+room+'.','No. '+b+' takes place in '+other+'.',a+' at '+rows[1][0]+' and '+c+' at '+rows[3][0]+'.']});
+  if(i<44){
+   const subject=name.toLowerCase();
+   responseClusters.push(['When did you last learn something about '+subject+', and where were you?',
+    'Who would you ask for advice about '+subject+', and why?',
+    'For a course on '+subject+', would you choose '+a.toLowerCase()+' or '+b.toLowerCase()+'? Explain your choice.']);
+  }
+ });
+ const notices=[
+  ['Welcome to our','Please sign in at the front desk and pick up your materials before taking a seat. Our instructors will be available during the break to answer individual questions.'],
+  ['Thank you for registering for our','Due to building maintenance, we have moved the first session to the second floor. Signs near the elevator will direct you to the new location.'],
+  ['We still have a few places available in our','Bring a friend and receive a discount on both tickets. To reserve your seats, call the number listed on our website by Friday afternoon.'],
+  ['This is a reminder about our','Each participant will have a chance to work with an experienced instructor. If you need to borrow equipment, please contact the organizers in advance.'],
+  ['We are pleased to announce a new','This program is designed for beginners, so no previous experience is necessary. Participants who complete both sessions will receive a certificate by mail.'],
+  ['There has been a schedule change for our','Doors will open thirty minutes later than originally planned. Anyone unable to attend at the new time can request a full refund at the information desk.']
+ ];
+ workshops.forEach(([name,a,b,c],i)=>{
+  const [start,end]=notices[i%notices.length];
+  readPassages.push(start+' '+name.toLowerCase()+' workshop. We will begin with '+a.toLowerCase()+' and then move on to '+b.toLowerCase()+'. '+end);
+  const [intro,closing]=notices[(i+3)%notices.length];
+  readPassages.push(intro+' advanced seminar on '+c.toLowerCase()+'. '+closing+' The final hour will be devoted to a practical demonstration of '+c.toLowerCase()+'.');
+ });
+ readPassages.push('Attention, shoppers. Our outdoor market will close at four this afternoon because of the approaching storm. The indoor food hall will remain open until eight. Please use the covered walkway near the east entrance to reach the parking garage.',
+ 'You are listening to the morning traffic report. Road repairs on the west bridge have finished earlier than expected. The regular bus route will resume at noon, and express service will be available again in time for the evening commute.');
+ issues.slice(0,44).forEach((x,i)=>opinions.push([
+  'Should local governments spend more money on '+x+'? Give reasons for your answer.',
+  'Do you think technology has improved the way people approach '+x+'? Use specific examples.',
+  'Should schools devote more class time to discussing '+x+'? Explain your view.',
+  'Which has a greater influence on attitudes toward '+x+', family or the media? Give examples.'
+ ][i%4]));
+ Object.freeze(pictures);
+ return Object.freeze({topicSets,related,comparisonPool,opinionPool,topics,alternateTopics,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures,comparisons,opinionTopics});
 })();

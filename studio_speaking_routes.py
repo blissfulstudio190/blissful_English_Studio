@@ -1,6 +1,7 @@
 """Student-only, explicitly approved speaking AI requests. No recording storage."""
 import json
 import os
+import re
 import secrets
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -61,7 +62,51 @@ def no_store(data):
     return response
 
 
+HISTORY_KEY = re.compile(
+    r'(?:opic:(?:topic:[a-z]{1,24}:|(?:comparison|opinion):(?:shared|[012]):|role:|related:)'
+    r'[0-9]{1,3}|toss:(?:(?:read|info|response|opinion):[0-9]{1,3}|picture:[a-z0-9-]{1,32}))'
+)
+
+
 def register_routes(app):
+    @app.post('/api/studio/speaking-history')
+    def speaking_history():
+        if context.review_request() or context.auth():
+            return context.error('Unavailable in review mode.', 403)
+        with context.db() as c:
+            student = context.student(c)
+            if not student or student['guest_trial']:
+                return context.error('회원 로그인 후 이용해 주세요.', 403)
+            payload = context.body()
+            if not isinstance(payload, dict) or payload.get('account') != str(student['id']):
+                return context.error('로그인을 다시 확인해 주세요.', 403)
+            exam = payload.get('exam')
+            seed, pending = payload.get('seed', []), payload.get('pending', [])
+            if exam not in ('opic', 'toss') or not all(
+                isinstance(group, list) and len(group) <= 1024 and
+                all(isinstance(key, str) and key.startswith(exam + ':') and
+                    HISTORY_KEY.fullmatch(key) for key in group)
+                for group in (seed, pending)
+            ):
+                return context.error('출제 기록 형식을 확인해 주세요.')
+            c.execute("""CREATE TABLE IF NOT EXISTS speaking_question_history (
+                student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                exam TEXT NOT NULL, entries TEXT NOT NULL,
+                PRIMARY KEY(student_id, exam))""")
+            c.execute('BEGIN IMMEDIATE')
+            row = c.execute('SELECT entries FROM speaking_question_history WHERE student_id=? AND exam=?',
+                            (student['id'], exam)).fetchone()
+            previous = json.loads(row[0]) if row else []
+            # Browser history fills gaps without moving older entries ahead of server records.
+            recent = list(dict.fromkeys(reversed(seed + previous + pending)))[:1024][::-1]
+            if recent != previous:
+                c.execute("""INSERT INTO speaking_question_history(student_id,exam,entries)
+                             VALUES(?,?,?) ON CONFLICT(student_id,exam)
+                             DO UPDATE SET entries=excluded.entries""",
+                          (student['id'], exam, json.dumps(recent)))
+            c.commit()
+            return no_store({'keys': recent})
+
     @app.route('/api/studio/speaking-feedback', methods=['GET', 'POST'])
     def speaking_feedback():
         if context.review_request():

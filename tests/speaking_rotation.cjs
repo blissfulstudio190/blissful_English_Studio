@@ -1,0 +1,46 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const source=['question-bank','exam-data'].map(name=>fs.readFileSync('frontend/js/speaking-'+name+'.js','utf8')).join('\n');
+const [bank,exam]=vm.runInNewContext(source+'\n;[StudioSpeakingQuestionBank,StudioSpeakingExam]');
+const unique=items=>new Set(items).size;
+const oral=Object.values(bank.topicSets).flat(2).concat(bank.related,bank.comparisonPool,bank.opinionPool);
+assert.equal(unique(oral)+2*bank.scenarios.length+1,900);
+const toss=[...bank.readPassages,...bank.responseClusters.flat(),...bank.infoSets.flatMap(s=>s.prompts),...bank.opinions,...Object.values(bank.pictures).map(p=>p.src)];
+assert.equal(unique(toss),550);
+for(const [key,p] of Object.entries(bank.pictures)){
+ if(key.startsWith('set'))assert.ok(fs.statSync('.'+p.src).size>1000);
+}
+for(let run=0;run<5;run++){
+ const history=[],pictures=[],seen=new Set();
+ for(let n=0;n<50;n++){
+  const {questions}=exam.buildToss(pictures,Math.random,history);
+  assert.ok(exam.validateMock('toss',questions));
+  for(const q of questions){
+   const id=q.picture||q.prompt;
+   assert.ok(!seen.has(id),id);seen.add(id);
+   if(q.picture)pictures.push(q.picture);
+   history.push(q.bankKey);
+  }
+ }
+ assert.equal(seen.size,550);
+ const next=exam.buildToss(pictures,Math.random,history).questions;
+ assert.equal(next[2].picture,pictures[0]);
+ assert.equal(next[0].bankKey,history[0]);
+}
+for(let level=1;level<=6;level++){
+ const history=[];
+ for(let n=0;n<58;n++){
+  const plan=exam.opicPlan([],level,Math.random,history);
+  const questions=[...exam.opicFirst(plan),...exam.opicSecond(plan)];
+  assert.ok(exam.validateMock('opic',questions,level));
+  const keys=new Set(questions.slice(1).map(q=>q.bankKey));
+  for(const k of keys){
+   assert.ok(k);
+   const limit=k.startsWith('opic:topic:')?15:/^opic:(role|related):/.test(k)?32:58;
+   if(n<limit)assert.ok(!history.includes(k),k);
+   history.push(k);
+  }
+ }
+}
+console.log('900 OPIc / 550 TOEIC Speaking. Rotation checks passed.');

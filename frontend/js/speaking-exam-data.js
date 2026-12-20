@@ -1,6 +1,6 @@
 /* Original practice questions, not official or reproduced exam items. */
 const StudioSpeakingExam = (() => {
- const {topics,alternateTopics,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures,comparisons,opinionTopics}=StudioSpeakingQuestionBank;
+ const {topicSets,related,comparisonPool,opinionPool,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures}=StudioSpeakingQuestionBank;
  const option=(label,topic)=>({label,topic});
  const survey=[
   {title:'현재 어떤 일을 하고 있나요?',options:[option('회사 또는 사업체에서 근무','work'),option('재택 근무 또는 프리랜서','work'),option('교육 분야 근무','work'),option('현재 일을 하지 않음',null)]},
@@ -49,7 +49,7 @@ const StudioSpeakingExam = (() => {
  }
  const q = (type,prompt,prep,answer,extra={})=>({type,prompt,prep,answer,...extra});
  const pick=(items,random)=>items[Math.max(0,Math.min(items.length-1,Math.floor(random()*items.length)))];
- function recentKeys(value){return Array.isArray(value)?value.filter(key=>typeof key==='string'&&key.length<=100).slice(-120):[]}
+ function recentKeys(value){return Array.isArray(value)?value.filter(key=>typeof key==='string'&&key.length<=100).slice(-1024):[]}
  function freshIndex(items,prefix,history,random,exclude=[]){
   const seen=recentKeys(history),candidates=items.map((_,i)=>i).filter(i=>!exclude.includes(i));
   const ages=candidates.map(i=>seen.lastIndexOf(prefix+i)),least=Math.min(...ages);
@@ -72,11 +72,18 @@ const StudioSpeakingExam = (() => {
  const opicPlan=(answers=[],level=3,random=Math.random,history=[])=>{
   const selected=surveyTopics(answers,random);
   const variant=(prefix,items)=>freshIndex(items,prefix,history,random);
+  // The first nine entries preserve legacy keys and difficulty bands.
+  const bands=(kind,pool)=>[0,1,2].map(band=>{
+   const keys=pool.map((_,i)=>i<9?'opic:'+kind+':'+band+':'+i%3:'opic:'+kind+':shared:'+i);
+   const candidates=keys.map((key,i)=>({key,i,age:history.lastIndexOf(key)})).filter(x=>x.i>=9||Math.floor(x.i/3)===band);
+   const oldest=Math.min(...candidates.map(x=>x.age));
+   return pick(candidates.filter(x=>x.age===oldest),random);
+  });
   const scenarioIndex=variant('opic:role:',scenarios);
-  return {topics:selected,level:difficultyLevel(level),variants:selected.map(topic=>variant('opic:topic:'+topic+':',[0,1])),scenario:scenarios[scenarioIndex],scenarioIndex,extraVariant:variant('opic:related:',[0,1]),comparisonVariants:comparisons.map((bank,i)=>variant('opic:comparison:'+i+':',bank)),opinionVariants:opinionTopics.map((bank,i)=>variant('opic:opinion:'+i+':',bank))};
+  return {topics:selected,level:difficultyLevel(level),variants:selected.map(topic=>variant('opic:topic:'+topic+':',topicSets[topic])),scenario:scenarios[scenarioIndex],scenarioIndex,extraVariant:variant('opic:related:',related),comparisonVariants:bands('comparison',comparisonPool),opinionVariants:bands('opinion',opinionPool)};
  };
  function topicCluster(topic,level,variant=0){
-  const prompts=variant?alternateTopics[topic]:topics[topic],bankKey='opic:topic:'+topic+':'+variant;
+  const prompts=topicSets[topic][variant],bankKey='opic:topic:'+topic+':'+variant;
   const extension=[' Give a short answer.',' Include one simple detail.','',' Explain why it was important to you.',' Explain how you dealt with any difficulty.',' Explain what you learned and how it changed your perspective.'][level-1];
   return [
    opicItem('Description',prompts[0],'Explain the setting and give specific details.',bankKey),
@@ -96,9 +103,9 @@ const StudioSpeakingExam = (() => {
    ...(beginner?[]:topicCluster(plan.topics[2],level,plan.variants?.[2])),
    opicItem('Role-play: ask questions','Imagine you are calling '+place+' to ask about '+service+'. Ask three or four questions.','Ask about '+details+'.',roleKey),
    opicItem('Role-play: solve a problem',beginner?'You booked '+reservation+', but your plans changed. Explain why and ask for another arrangement.':advanced?'You booked '+reservation+', but have a conflict and the '+provider+' has limited availability. Explain the situation, offer alternatives and negotiate another arrangement.':'You booked '+reservation+', but cannot make the scheduled time. Explain the situation and offer two possible alternatives.','Explain the problem, apologize politely and suggest options.',roleKey),
-   opicItem('Related experience',plan.extraVariant?'Tell me about a time you contacted a business to change a reservation or request.':'Tell me about a time you had to arrange a new time for an appointment.','Describe the problem, action and outcome.','opic:related:'+(plan.extraVariant??0)),
-   opicItem('Comparison',comparisons[band][compare],'Compare two time periods with examples.','opic:comparison:'+band+':'+compare),
-   opicItem('Opinion',opinionTopics[band][opinion],'Give a position supported by concrete examples.','opic:opinion:'+band+':'+opinion)
+   opicItem('Related experience',related[plan.extraVariant??0],'Describe the problem, action and outcome.','opic:related:'+(plan.extraVariant??0)),
+   opicItem('Comparison',comparisonPool[compare.i],'Compare two time periods with examples.',compare.key),
+   opicItem('Opinion',opinionPool[opinion.i],'Give a position supported by concrete examples.',opinion.key)
   ];
  }
  function build(exam,answers,level,random){if(exam==='toss')return buildToss([],random).questions;const plan=opicPlan(answers,level,random);return [...opicFirst(plan),...opicSecond(plan)];}
@@ -108,12 +115,12 @@ const StudioSpeakingExam = (() => {
  function buildToss(history=[],random=Math.random,questionHistory=[]){
   const keys=Object.keys(pictures);
   let seen=Array.isArray(history)?[...new Set(history.filter(key=>Object.hasOwn(pictures,key)))]:[];
-  const previous=seen.slice(-2),selected=[];let restarted=false;
-  while(selected.length<2){
-   let available=keys.filter(key=>!seen.includes(key)&&!selected.includes(key)&&(!restarted||!previous.includes(key)));
-   if(!available.length){seen=[];restarted=true;available=keys.filter(key=>!previous.includes(key)&&!selected.includes(key));}
-   const key=available[Math.min(available.length-1,Math.max(0,Math.floor(random()*available.length)))];
-   selected.push(key);seen.push(key);
+  const selected=[];
+  for(let n=0;n<2;n++){
+   const unused=keys.filter(key=>!seen.includes(key)&&!selected.includes(key));
+   const key=unused.length?pick(unused,random):seen.find(key=>!selected.includes(key));
+   selected.push(key);
+   seen=seen.filter(value=>value!==key).concat(key);
   }
   return {questions:toss(selected,random,questionHistory),history:seen};
  }
