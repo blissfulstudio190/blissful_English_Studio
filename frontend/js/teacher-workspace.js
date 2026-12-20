@@ -146,7 +146,7 @@ async function renderTeacherGarden(el,owner,epoch){
   main.append(visual,info);
   const heading=make('div','garden-heading'),counts=make('div','tiny');
   heading.append(make('span','','Garden'),make('span','tiny','Completed · '+g.cycle));
-  counts.textContent=gardenCounts(d.garden).map(item=>item.textContent).join(' · ');
+  counts.textContent=gardenCounts(d.garden);
   box.replaceChildren(heading,main,counts);
  }catch(err){if(box.isConnected)box.textContent=err.message}
 }

@@ -23,8 +23,6 @@
   position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
   gap:var(--student-tab-gap);width:100%;margin:0;padding:0;min-width:0;overflow:visible
  }
- #profile #profileMainMenu #profileMenuToggle{display:none}
- #profileMoreMenu{display:contents}
  #profile #profilePhotoEdit:is(:hover,[aria-expanded=true]){outline:2px solid var(--studio-nav-edge);outline-offset:2px}
  /* Anchor to the avatar row, including when a second navigation row is visible. */
  #profile #profilePhotoEditor{
@@ -78,19 +76,7 @@
  #profile #profileMainMenu button{gap:3px;padding:2px 4px;min-width:var(--studio-ui-control)}
  #profile #profileMainMenu button svg{width:18px;height:18px}
  #profile #profileMainMenu [data-profile-pane=history] svg{width:20px;height:20px}
- #profile #profileMainMenu #profileMenuToggle{display:inline-flex;gap:1px}
- #profile #profileMenuToggle svg{width:16px}
- #profile #profileMenuToggle[aria-expanded=true] svg{transform:rotate(180deg)}
- #profileMoreMenu {
-  display:none;position:absolute;inset-inline-end:0;top:calc(100% + 2px);z-index:1;
-  width:max-content;max-width:100%;max-height:calc(100dvh - 12px);overflow:auto;
-  padding:0;margin:0;border:1px solid var(--studio-nav-line);border-radius:8px;background:var(--studio-surface);
-  box-shadow:none
- }
- #profileMenuToggle[aria-expanded=true]+#profileMoreMenu{display:grid;gap:0}
- #profile #profileMainMenu #profileMoreMenu button {
-  justify-content:flex-start;gap:5px;border:0;border-radius:0;padding:0 8px;outline-offset:-2px
- }
+
 }
 @media screen and (max-width:420px){
  #profile #profilePhotoEditor{width:100%}

@@ -420,7 +420,7 @@ test('progress selector uses rolling periods, gates weekly details and retains l
   const selector={value:'',options:['week','months_1','months_3','months_6','months_12','all','month'].map(value=>({value})),addEventListener(_event,fn){this.change=fn}};
   const host=make('div'),details={childElementCount:1,hidden:true};
   const api=vm.runInNewContext(script+`;({setSnapshot(periods){progressSnapshot={periods};paintProgress()},choose(period){selector.value=period;selector.change()}})`,{$:key=>({'#myProgressPeriod':selector,'#myProgressList':host,'#myProgressDetails':details}[key]),selector,make});
-  const periods=Object.fromEntries(selector.options.map((option,index)=>[option.value,{days:index+1,lessons:index,journals:index}]));
+  const periods=Object.fromEntries(selector.options.map((option,index)=>[option.value,{days:index+1,lessons:index,journals:index,read:index,listen:index+3,shadow:index+4}]));
   api.setSnapshot(periods);
   assert.equal(selector.value,'week');
   assert.equal(details.hidden,false);
@@ -429,11 +429,13 @@ test('progress selector uses rolling periods, gates weekly details and retains l
     api.choose(key);
     assert.equal(host.children[0].children[1].textContent,(index+1)+'일');
     assert.equal(details.hidden,key!=='week');
-    assert.equal(host.children.length,3);
+    assert.equal(host.children.length,6);
+    assert.deepEqual(host.children.slice(3).map(t=>t.children[1].textContent),[index+'회',(index+3)+'회',(index+4)+'회']);
   }
   api.setSnapshot({month:{days:1,lessons:0,journals:null}});
   assert.equal(selector.value,'month');
   assert.equal(host.children[2].children[1].textContent,'비공개');
+  assert.equal(host.children[3].children[1].textContent,'—');
   assert.equal(details.hidden,true);
   assert.equal(selector.options[0].disabled,true);
 });
@@ -565,16 +567,16 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
-    [0,0,"student:fixture",0,"5fb9426ffff159f6b950476b59b90caf31bc51c7940b2910343194257cbb079d"],
-    [0,1,"student:fixture",0,"5fb9426ffff159f6b950476b59b90caf31bc51c7940b2910343194257cbb079d"],
-    [7,0,"student:fixture",1,"98a3c8e25e5f348f7fa16f3bf732b9d5418a7e801b5f883a0ef736462c769ada"],
-    [20,0,"student:fixture",2,"a97eb51585ece2d5eeba58213b4a619ec80d04d025eb8c15b2cff343b0240cfd"],
-    [35,0,"student:fixture",3,"74cb5e24f405b8cfe8205dfea037de31f6dd8c0be4d722aa44df6e5d4295c1cf"],
-    [50,0,"student:fixture",3,"ff1cc7f71a11737d8acc9176a262b2dcfa86bef5456da8516473e8d8fd1921db"],
-    [59,0,"student:fixture",3,"f716a3bbf8ff80faf14ca2db20069ae1606caec714cccc07c7714fc57495c01e"],
-    [65,0,"student:fixture",4,"203f58ca18b3b9de36fca5fc29304b39a6334cbca03f91932b1a86b2a4c8ae64"],
-    [85,0,"teacher",4,"eeb84902a4f259ec11bca8943aceb981f5ff4e15d6aa80fd0945a6db504dfcc9"],
-    [99,0,"한글",4,"40766621e2cd2c20f26b4c0fc1bf86a1aa1e5b46e4b518b26e9d5b685b334ce3"],
+    [0,0,"student:fixture",0,"0fab4b44293311e80cc18135f606f15e75530c9b09daa6aa94c980d4499e5fd1"],
+    [0,1,"student:fixture",0,"0fab4b44293311e80cc18135f606f15e75530c9b09daa6aa94c980d4499e5fd1"],
+    [7,0,"student:fixture",1,"34ea500a2d4f8dabd39c16f762c43d47f7ceba06166ca91a0eee4ca3aae796da"],
+    [20,0,"student:fixture",2,"53b4c8947cebddb49a12d33ddee45708a5be5b7b112d18ce5a0551e9b7b33dcd"],
+    [35,0,"student:fixture",3,"7d3213bdec7e7836b14bacb3f2a1035a0a00d1db41ca8e0dbc096755fe7bdd77"],
+    [50,0,"student:fixture",3,"9b9391769e54956f595b241ae005f68e292c56ed3fc7dfa366ecf4481ac11273"],
+    [59,0,"student:fixture",3,"4692379929d6c24d489a232dfa6e52887537e758e019e86ebbefa40086c3c68a"],
+    [65,0,"student:fixture",4,"762cc2958c4f097a87904b9550ee46c4f738fca763e447d496f41b4ad949c18c"],
+    [85,0,"teacher",4,"1a29f8623b27f03444b3069a242395d8741793ddbd0d1df3fe4a29b6831efc4e"],
+    [99,0,"한글",4,"ddc21b065c6c6b17e6f41c0eb45431a4f31f79cfbe1d17de14ed5c475d31db1a"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
@@ -594,7 +596,7 @@ test('Garden watercolors track partial leaves and reset at bloom and seed or fru
   assert.equal(sheet.toString('ascii',8,12),'WEBP');
   const owner='student:fixture';
   const seen = new Set();
-  for(let cycle=0;cycle<19;cycle++){
+  for(let cycle=0;cycle<30;cycle++){
     const fruit = art.variety(owner,cycle).fruit;
     if(seen.has(fruit))continue;
     seen.add(fruit);
@@ -617,17 +619,17 @@ test('Garden watercolors track partial leaves and reset at bloom and seed or fru
   assert.equal(seen.size,2);
 });
 
-test('Garden cycles through 19 species, five leaves, bloom and fruit or dry seed', () => {
+test('Garden cycles through 30 species, five leaves, bloom and fruit or dry seed', () => {
   const source = readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url), 'utf8');
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   const owner = 'student:fixture';
   const species = new Set(), ids = new Set();
   let dry = 0;
-  for(let cycle=0;cycle<19;cycle++){
+  for(let cycle=0;cycle<30;cycle++){
     const plant = art.variety(owner,cycle);
     species.add(plant.key);
     if(!plant.fruit)dry++;
-    assert.equal(art.variety(owner,cycle+19).key,plant.key);
+    assert.equal(art.variety(owner,cycle+30).key,plant.key);
     assert.ok(plant.name && plant.meaning && plant.koMeaning);
     const state = n=>art.growth('C2',n,cycle,null,owner);
     assert.equal(state(0).master,cycle>0);
@@ -646,11 +648,15 @@ test('Garden cycles through 19 species, five leaves, bloom and fruit or dry seed
       assert.doesNotMatch(svg,/garden-mark|favicon|blissful-bookmark-icon/);
       assert.match(svg,/class="garden-pot"/);
       assert.match(svg,/class="garden-watercolor"/);
-      const expected=n<43?['seed','sprout','leaves','bud'][g.stage]:plant.key+(n<60?'-bloom':'-ripe');
-      assert.ok(svg.includes('/static/garden/'+expected+'.webp'));
-      if(n<43){
-        assert.ok(!svg.includes(plant.key+'-'));
-        assert.equal(readFileSync(new URL('../static/garden/'+expected+'.webp',import.meta.url)).toString('ascii',8,12),'WEBP');
+      assert.ok(svg.includes('/static/garden/growth.webp'));
+      if(n<35)assert.doesNotMatch(svg,/flowers.webp|seeds.webp|fruit.webp/);
+      if(n>=35&&n<60)assert.match(svg,/flowers.webp/);
+      if(n<43)assert.ok(!svg.includes(plant.key+'-'));
+      if(n>=60){
+        const part=plant.fruit?'fruit':'seeds';
+        assert.ok(svg.includes('class="garden-'+part+'"'));
+        assert.ok(svg.includes('/static/garden/'+part+'.webp'));
+        assert.doesNotMatch(svg,/flowers.webp/);
       }
       assert.match(svg,/class="garden-crown"/);
       const local = new Set();
@@ -660,16 +666,30 @@ test('Garden cycles through 19 species, five leaves, bloom and fruit or dry seed
         local.add(id);
       }
       for(const [,id] of svg.matchAll(/(?:url\(#|href="#)([\w-]+)/g))assert.ok(local.has(id),id);
-      if(n===51||n===99){
-        const file = '/static/garden/'+plant.key+(n===51?'-bloom':'-ripe')+'.webp';
-        assert.ok(svg.includes(file));
-        const data = readFileSync(new URL('..'+file,import.meta.url));
-        assert.equal(data.toString('ascii',8,12),'WEBP');
-      }
     }
+    const frames=[60,70,80,90].map(n=>art.plant(4,n,cycle,owner));
+    const prefix=svg=>svg.split('<g class="garden-'+(plant.fruit?'fruit':'seeds')+'"')[0];
+    assert.equal(new Set(frames.map(prefix)).size,1,'stalk, foliage and attachment point stay fixed');
+    assert.equal(new Set(frames).size,4);
+    const sizes=frames.map(svg=>Number(svg.slice(prefix(svg).length).match(/<svg [^>]+width="([^"]+)"/)[1]));
+    assert.ok(sizes.every((size,i)=>!i||sizes[i-1]<size));
+    assert.ok(!plant.fruit||sizes.at(-1)<=88);
+    const blooms=[35,42,43,47,51].map(n=>art.plant(3,n,cycle,owner));
+    assert.equal(new Set(blooms).size,5);
+    assert.equal(art.plant(3,51,cycle,owner),art.plant(3,59,cycle,owner));
   }
-  assert.equal(species.size,19);
-  assert.equal(dry,8);
+  for(const file of ['growth','flowers','seeds','fruit']){
+    const data=readFileSync(new URL('../static/garden/'+file+'.webp',import.meta.url));
+    assert.equal(data.toString('ascii',8,12),'WEBP');
+  }
+  const order=[0,19,1,2,20];
+  for(const [cycle,slot] of order.entries()){
+    const g=art.growth('C2',90,cycle,null,owner,order);
+    assert.equal(g.plant.key,art.variety(owner,slot).key);
+    assert.equal(art.plant(4,90,cycle,owner,'',0,order),art.plant(4,90,slot,owner));
+  }
+  assert.equal(species.size,30);
+  assert.equal(dry,18);
   assert.ok(species.has('dandelion'));
 });
 
