@@ -1898,11 +1898,21 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   #teacherReaderPage .reader-body:has(.reader-paper-tools .reader-page-stepper:not([hidden]))>.reader-page-toggle{margin-top:9px}
  }
  #teacherReaderPage .reader-progress #readerProgressText{white-space:nowrap}
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-progress:has(.reader-page-stepper:not([hidden])){flex-wrap:wrap}
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-progress:has(.reader-page-stepper:not([hidden])) input{flex:1 0 48px;min-width:48px}
+ #teacherReaderPage .reader-landscape-toolbar>.reader-progress{container-type:inline-size;container-name:reader-seek}
+ @container reader-seek (width < 92px){
+  #teacherReaderPage .reader-landscape-toolbar #readerProgressText{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
+ }
  #teacherReaderPage .reader-page-stepper:not([hidden]){display:inline-flex;align-items:center;gap:2px;flex:none}
  #teacherReaderPage .reader-page-stepper #readerPageText{font:400 1rem/1.2 var(--studio-ui-font);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--studio-ui-ink);padding-inline:2px}
  #teacherReaderPage .reader-page-stepper button[data-study-icon]:not([hidden]){inline-size:44px!important;min-block-size:44px!important;flex:none}
  #teacherReaderPage.reader-mobile-collapsed .reader-page-stepper{display:none}
  #teacherReaderPage .reader-landscape-toolbar.study-single-row:has(.reader-progress .reader-page-stepper:not([hidden]))>.reader-progress{grid-column:1/-1;grid-row:2}
+ @media (max-width:655px){
+  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-file-actions)>.reader-progress{grid-column:1/3;grid-row:2}
+  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-file-actions)>.reader-paper-tools{grid-column:3/-1;grid-row:2}
+ }
  #teacherReaderPage .reader-paper-tools.reader-adaptive-tools:has(.reader-page-stepper:not([hidden])){flex-wrap:wrap;row-gap:2px}
  #teacherReaderPage .reader-adaptive-tools #readerSourceLabel{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
  #teacherReaderPage .reader-quick-tools:not([hidden]){flex:1 1 0;min-width:0;display:flex;flex-wrap:nowrap;gap:4px;overflow:hidden;align-items:center;padding:2px 0}

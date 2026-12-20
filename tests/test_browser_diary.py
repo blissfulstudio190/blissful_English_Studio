@@ -978,6 +978,16 @@ class BrowserDiary(unittest.TestCase):
                     prev_page.click()
                     prev_page.click()
                     expect(prev_page).to_be_disabled()
+                    if width<=390:
+                        # Exercise a long page counter with larger system text on a small phone.
+                        page.set_viewport_size({'width':320,'height':740})
+                        page.evaluate("""()=>{document.documentElement.style.fontSize='20px';document.querySelector('#readerPageText').textContent='100 / 350'}""")
+                        page.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
+                        slider=page.locator('#readerProgress').bounding_box()
+                        self.assertGreaterEqual(slider['width'],48)
+                        self.assertLessEqual(slider['x']+slider['width'],page.locator('#readerLibraryOpen').bounding_box()['x'])
+                        page.evaluate("""()=>{document.documentElement.style.fontSize='';document.querySelector('#readerPageText').textContent='1 / 3'}""")
+                        page.set_viewport_size({'width':width,'height':820})
                     # A saved PDF exposes its actual outline above personal bookmarks;
                     # the bookmark is a direct, location-specific toggle.
                     outline=page.locator('#readerOutline')
