@@ -169,12 +169,18 @@ function mountLessonNoteSpeech(parent,n,label,body){
     row.append(toggle);
     const english=scrapEnglish(text);
     const tools=visibleReaderToggle(label,text,liveSource,()=>{},{
-        defaultReader:true,reader:{seek:true},shadowing:!!english,shadow:{text:english,seek:true}
+        heading:row,defaultReader:true,reader:{seek:true},shadowing:!!english,shadow:{text:english,seek:true}
     });
-    tools.classList.add('lesson-note-speech');tools.hidden=true;body.before(tools);
+    tools.classList.add('lesson-note-speech');body.before(tools);
+    function setOpen(open){
+        tools.hidden=!open;
+        if(tools.shadowToggle)tools.shadowToggle.hidden=!open;
+        toggle.setAttribute('aria-expanded',String(open));
+    }
+    setOpen(false);
     toggle.addEventListener('click',()=>{
         if(!toggle.isConnected||!canUseVocabulary())return;
-        tools.hidden=!tools.hidden;toggle.setAttribute('aria-expanded',String(!tools.hidden));
+        setOpen(tools.hidden);
         if(tools.hidden)tools.closeReader();else tools.openReader();
     });
 }

@@ -20,6 +20,26 @@ def study_layout_helpers():
 
 
 class BrowserDiary(unittest.TestCase):
+    def assert_shadow_alignment(self,toggle):
+        """Measure the visible control against the full row, not a shrink-wrapped actions group."""
+        expect(toggle).to_be_visible()
+        layout=toggle.evaluate("""button=>{
+            const row=button.closest('.study-corner-heading') ||
+                button.closest('.vocab-entry-heading,.notebook-practice-heading,.source-study-actions,.journal-switch');
+            if(!row||!button.matches('button.study-shadow-toggle'))return null;
+            const box=button.getBoundingClientRect(),bounds=row.getBoundingClientRect(),style=getComputedStyle(row);
+            const right=bounds.left+row.clientLeft+row.clientWidth-parseFloat(style.paddingRight);
+            return {viewport:innerWidth,row:row.className,offset:right-box.right,
+                width:box.width,height:box.height,left:box.left,right:box.right,
+                overflow:row.scrollWidth-row.clientWidth};
+        }""")
+        self.assertIsNotNone(layout,str(toggle))
+        self.assertAlmostEqual(layout['offset'],0,delta=2,msg=layout)
+        self.assertGreaterEqual(min(layout['width'],layout['height']),44,layout)
+        self.assertGreaterEqual(layout['left'],-1,layout)
+        self.assertLessEqual(layout['right'],layout['viewport']+1,layout)
+        self.assertLessEqual(layout['overflow'],2,layout)
+
     def test_journal_editor_controls_align_without_overflow(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -113,9 +133,9 @@ class BrowserDiary(unittest.TestCase):
         <div class="diary-editor-heading">My Blessings</div>
         <div class="journal-practice-workspace"><section class="journal-lesson">
         <div class="journal-switch">
-        <button class="secondary study-shadow-toggle" data-action-icon="practice" data-practice="Shadowing" aria-pressed="false">Shadowing</button>
         <label class="study-reading-size">Aa<select aria-label="읽기 글자 크기"><option>22px</option><option>96px</option></select></label>
         <button class="secondary journal-practice-focus" data-study-icon="maximize" aria-label="전체화면">전체화면</button>
+        <button class="secondary study-shadow-toggle" data-action-icon="practice" data-practice="Shadowing" aria-pressed="false">Shadowing</button>
         </div><div class="diary-study-flow"><div class="diary-shadowing-section"><div class="diary-playback-toolbar reader-control-dock shadow-control-dock study-single-row">
         <div class="reader-dock-row"><span>1 / 2</span><div class="learning-actions"><button class="diary-record-icon">●</button><button class="speech-control-icon">■</button><button class="speech-control-icon">▶</button></div>
         <details class="reader-dock-settings"><summary data-study-icon="settings" aria-label="쉐도잉 재생 설정">재생 설정</summary></details></div>
@@ -142,12 +162,15 @@ class BrowserDiary(unittest.TestCase):
                                 expect(page.locator('.diary-editor-heading')).to_be_hidden()
                             self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                             self.assertTrue(row.evaluate("""e=>{const r=e.getBoundingClientRect();return [...e.children].every(c=>{const b=c.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1})}"""))
+                            self.assert_shadow_alignment(row.locator('.study-shadow-toggle'))
                             dock=page.locator('.diary-playback-toolbar')
                             self.assertTrue(dock.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                             settings=dock.get_by_label('쉐도잉 재생 설정')
                             expect(settings).to_have_css('font-size','0px')
                             self.assertTrue(settings.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                             target=row.locator('.journal-practice-focus')
+                            expect(row.get_by_role('button',name='전체화면 종료' if active else '전체화면',exact=True)).to_be_visible()
+                            self.assertAlmostEqual(target.bounding_box()['width'],44,delta=1)
                             self.assertGreaterEqual(target.bounding_box()['height'],44)
                             self.assertTrue(target.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                         page.close()
@@ -400,11 +423,13 @@ class BrowserDiary(unittest.TestCase):
                       <h2>My Blessings</h2><span class="community-intro">영어로 하루를 기록하는 공간</span>
                     </div></div>
                     <div class="journal-practice-workspace"><section class="journal-lesson">
-                    <div class="journal-switch"><button class="secondary study-shadow-toggle" data-action-icon="practice" data-practice="Shadowing" aria-pressed="false">Shadowing</button></div>
+                    <div class="journal-switch">
+                    <button class="secondary journal-practice-focus" data-study-icon="maximize" aria-label="전체화면">전체화면</button>
+                    <button class="secondary study-shadow-toggle" data-action-icon="practice" data-practice="Shadowing" aria-pressed="false">Shadowing</button></div>
                     <div class="diary-study-flow"><section class="diary-reading-section">
                     <div class="learning-practice diary-speech-compact"><div class="reader-control-dock"><div class="reader-dock-row"><div class="learning-actions"><button class="speech-control-icon">▶</button></div></div></div>
                     <div class="journal-practice-source"><div class="diary-rich-editor">Hello.</div></div></div></section></div></section></div></section></main>""")
-                    page.add_script_tag(content="""const qaIdentity=()=>'student:fixture';const storage=new Map();Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});"""+helper+"""const root=document.querySelector('.diary-rich-editor');const size=studyReadingSizeControl(()=>[root]);document.querySelector('.journal-switch').append(size.element);size.refresh();""")
+                    page.add_script_tag(content="""const qaIdentity=()=>'student:fixture';const storage=new Map();Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});"""+helper+"""const root=document.querySelector('.diary-rich-editor');const size=studyReadingSizeControl(()=>[root]);document.querySelector('.journal-switch').prepend(size.element);size.refresh();""")
                     title=page.locator('.diary-editor-heading h2')
                     self.assertEqual(title.evaluate("e=>getComputedStyle(e).fontWeight"),'400')
                     expect(title).to_have_css('font-size','24px' if width<=700 else '28px')
@@ -417,6 +442,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertGreaterEqual(page.locator('.speech-control-icon').bounding_box()['height'],44)
                     page.get_by_label('읽기 글자 크기').select_option('96')
                     self.assertEqual(editor.evaluate("e=>getComputedStyle(e).fontSize"),'96px')
+                    self.assert_shadow_alignment(page.locator('.journal-switch .study-shadow-toggle'))
                     page.evaluate("size.refresh()")
                     self.assertEqual(page.get_by_label('읽기 글자 크기').input_value(),'96')
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"))
@@ -4128,7 +4154,7 @@ class BrowserDiary(unittest.TestCase):
                     studio.studio_save(c,'vocab','learner',dict(expression=f'Take a moment {i+1}',meaning='잠시 시간을 내다 · Take a moment to appreciate the day.'),f'vocab-{i}')
                 for i,day in enumerate(('2026-12-19','2026-12-19','2026-12-12')):
                     studio.studio_save(c,'lesson_material','learner',dict(title=('Everyday English: Travel','Everyday English: Work','Everyday English: Weather')[i],text='Today is a good day to learn something new.\n\nTake a moment to appreciate what you have. Practice these expressions in your own words.',lesson_date=day,lesson_start='10:00',updated=time.time()),f'material-{i}')
-                studio.studio_save(c,'mistake','learner',dict(before='I make a decision yesterday.',after='I made a decision yesterday.',explanation='과거형을 사용합니다.',source_day='2026-12-18',next_review='2026-12-19',mastered=False,review_stage=0,source_kind='vocab'),'sample-mistake')
+                studio.studio_save(c,'mistake','learner',dict(before='I make a decision yesterday.',after='I made a decision yesterday.',explanation='과거형을 사용합니다.',source_day='2020-12-18',next_review='2020-12-19',mastered=False,review_stage=0,source_kind='vocab'),'sample-mistake')
                 for i in range(5):
                     studio.studio_save(c,'learning_task','learner',dict(text=f'Completed vocabulary review {i+1}',done=True,completed_at=f'2026-12-19T10:0{i}:00+09:00'),f'task-{i}')
                 studio.studio_save(c,'learning_task','learner',dict(text='Practice speaking for ten minutes',done=False,urgent=True,deadline='2026-12-18'),'sample-task')
@@ -4151,9 +4177,12 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate('window.scrollTo(0,0)')
                     # Screenshot the real page, including navigation.
                     page.screenshot(path=str(dest/(name+'.png')),full_page=False,animations='disabled')
-                def geometry(selector):
+                def geometry(selector,shadow=None):
                     for width,height in ((320,740),(390,844),(844,390),(768,1000),(1366,900)):
                         page.set_viewport_size({'width':width,'height':height})
+                        if shadow is not None:
+                            page.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
+                            self.assert_shadow_alignment(shadow)
                         overflow=page.locator(selector).evaluate('''e=>{const b=e.getBoundingClientRect();return {width:e.clientWidth,scroll:e.scrollWidth,overflowing:[...e.querySelectorAll('*')].filter(x=>x.clientWidth&&x.scrollWidth>x.clientWidth+2&&x.getClientRects().length).slice(0,16).map(x=>[x.tagName,x.className?.baseVal||x.className,x.clientWidth,x.scrollWidth]),outside:[...e.querySelectorAll('*')].filter(x=>x.getClientRects().length&&x.getBoundingClientRect().right>b.right+2).slice(0,20).map(x=>[x.tagName,x.id,x.className?.baseVal||x.className,x.type,x.getAttribute('aria-label'),x.parentElement.className,Math.round(x.getBoundingClientRect().right),Math.round(b.right)])}}''')
                         if overflow['scroll']>overflow['width']+2:capture(f'overflow-{width}',selector)
                         self.assertLessEqual(overflow['scroll'],overflow['width']+2,(width,selector,overflow))
@@ -4209,7 +4238,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(consent).to_have_count(0)
                 expect(first.locator('.shadow-inline')).to_be_visible()
                 expect(first.locator('.read-inline')).to_have_count(0)
-                geometry('#notesPanel')
+                geometry('#notesPanel',vocab_shadow)
                 capture('vocab-shadowing-desktop','#notesPanel')
                 page.set_viewport_size({'width':390,'height':844})
                 if screenshots:first.screenshot(path=str(Path(screenshots)/'vocab-shadowing-mobile.png'),animations='disabled')
@@ -4218,7 +4247,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(vocab_shadow).to_have_attribute('aria-pressed','false')
                 expect(first.locator('.notebook-practice .source-study-player')).to_be_empty()
                 page.set_viewport_size({'width':1366,'height':900})
-                geometry('#notesPanel')
+                geometry('#notesPanel',vocab_shadow)
                 page.set_viewport_size({'width':390,'height':844});capture('notebook-mobile','#notesPanel')
                 page.locator('[data-notebook-pane=scrap]').click()
                 scrap=page.locator('#scrapList .saved-post').first
@@ -4231,7 +4260,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(scrap_shadow).to_have_attribute('aria-pressed','true')
                 expect(scrap.locator('.shadow-inline .learning-passage')).to_have_text('moment of gratitude')
                 expect(scrap.get_by_role('button',name='연습 문장 편집')).to_be_visible()
-                geometry('#scrapList')
+                geometry('#scrapList',scrap_shadow)
                 scrap_shadow.click()
                 expect(scrap_shadow).to_have_attribute('aria-pressed','false')
                 expect(scrap.locator('.shadow-inline')).to_have_count(0)
@@ -4253,14 +4282,15 @@ class BrowserDiary(unittest.TestCase):
                 consent.get_by_role('button',name='취소',exact=True).click()
                 expect(consent).to_have_count(0)
                 expect(mistake.locator('.shadow-inline')).to_be_visible()
-                expect(mistake.get_by_role('button',name='Shadowing',exact=True)).to_have_attribute('aria-pressed','true')
+                mistake_shadow=mistake.get_by_role('button',name='Shadowing',exact=True)
+                expect(mistake_shadow).to_have_attribute('aria-pressed','true')
                 size=mistake.get_by_label('읽기 글자 크기',exact=True)
                 size.select_option('56')
                 expect(mistake.locator('.mistake-after .mistake-expression')).to_have_css('font-size','56px')
-                geometry('#learningToolsDialog')
+                geometry('#learningToolsDialog',mistake_shadow)
                 size.select_option('22')
                 expect(mistake.get_by_text('I made a decision yesterday.',exact=True)).to_be_visible()
-                geometry('#learningToolsDialog')
+                geometry('#learningToolsDialog',mistake_shadow)
                 capture('mistake-desktop','#learningToolsDialog')
                 page.set_viewport_size({'width':390,'height':844})
                 capture('mistake-mobile','#learningToolsDialog')
@@ -4270,6 +4300,59 @@ class BrowserDiary(unittest.TestCase):
                 expect(mistake.locator('.read-inline')).to_have_count(0)
                 mistake.get_by_role('button',name='Shadowing',exact=True).click()
                 expect(mistake.locator('.source-study-player')).to_be_empty()
+                actions=mistake.locator('.notebook-mistake-actions')
+                more=actions.locator('details.notebook-mistake-menu > summary')
+                options=actions.locator('.notebook-mistake-options')
+                remove=options.get_by_role('button',name='삭제',exact=True)
+                for label in ('다시 연습','기억했어요'):
+                    expect(actions.get_by_role('button',name=label,exact=True)).to_be_visible()
+                expect(more).to_have_attribute('aria-label','오답노트 더보기')
+                expect(options).to_be_hidden()
+                expect(actions.locator('button:visible')).to_have_count(2)
+                more.click()
+                expect(options).to_be_in_viewport(ratio=.99)
+                expect(options.get_by_role('button',name='표현 저장',exact=True)).to_be_visible()
+                expect(remove).to_be_visible()
+                page.keyboard.press('Escape')
+                expect(options).to_be_hidden()
+                expect(more).to_be_focused()
+                # A remembered item leaves the active list, with its source and schedule intact.
+                tabs=page.locator('.mistake-review-tabs')
+                archive=tabs.get_by_role('button',name='Archive 1',exact=True)
+                await_review=tabs.get_by_role('button',name='복습 0',exact=True)
+                actions.get_by_role('button',name='기억했어요',exact=True).click()
+                expect(await_review).to_have_attribute('aria-pressed','true')
+                expect(mistake).to_have_count(0)
+                archive.click()
+                expect(archive).to_have_attribute('aria-pressed','true')
+                expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
+                expect(mistake.locator('.notebook-practice-heading')).to_contain_text('다음 복습')
+                expect(actions.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
+                # The isolated test database contains only the synthetic learner's sample row.
+                writes=[]
+                def observe_mistakes(request):
+                    if request.method=='POST' and request.url==origin+'/api/learning/mistakes':
+                        writes.append(request.post_data_json)
+                page.on('request',observe_mistakes)
+                prompts=[]
+                def confirm_delete(dialog):
+                    prompts.append(dialog.type)
+                    if len(prompts)==1:dialog.dismiss()
+                    else:dialog.accept()
+                more.click()
+                page.once('dialog',confirm_delete)
+                remove.click()
+                self.assertEqual(prompts,['confirm'])
+                expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
+                expect(options).to_be_hidden()
+                self.assertEqual(writes,[])
+                more.click()
+                page.once('dialog',confirm_delete)
+                remove.click()
+                expect(mistake).to_have_count(0)
+                self.assertEqual(prompts,['confirm','confirm'])
+                self.assertEqual([(item['action'],item['id']) for item in writes],[('delete','sample-mistake')])
+                page.remove_listener('request',observe_mistakes)
                 page.locator('#learningToolsClose').click()
                 page.evaluate("view('myLessons',false,{learningTab:'journey'})")
                 expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(3)
@@ -4293,6 +4376,7 @@ class BrowserDiary(unittest.TestCase):
                 shadow.click()
                 expect(shadow).to_have_attribute('aria-pressed','true')
                 expect(material.locator('.shadow-inline .learning-passage')).to_have_text('a good day')
+                geometry('#studentMaterialsPage',shadow)
                 shadow.click()
                 expect(shadow).to_have_attribute('aria-pressed','false')
                 expect(material.locator('.read-inline')).to_be_visible()
@@ -4306,7 +4390,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#studentMaterialPreview h3').first).to_have_text('Everyday English: Work')
                 page.locator('#studentMaterialsSearch').fill('')
                 expect(page.locator('#studentMaterialsList .teacher-list-row')).to_have_count(3)
-                geometry('#studentMaterialsPage')
+                geometry('#studentMaterialsPage',shadow)
                 capture('materials-desktop','#studentMaterialsPage')
                 page.set_viewport_size({'width':390,'height':844})
                 page.locator('#studentMaterialsList .teacher-list-row').first.click()
@@ -4329,6 +4413,7 @@ class BrowserDiary(unittest.TestCase):
                     toggle.click()
                     expect(toggle).to_have_attribute('aria-pressed','true')
                     expect(attachment.locator('.shadow-inline .learning-passage')).to_have_text('a quiet morning')
+                    self.assert_shadow_alignment(toggle)
                     expect(attachment.locator('.read-inline')).to_have_count(0)
                     if ext=='txt':
                         expect(material.locator('.source-study-material').first.locator('.read-inline')).to_be_visible()
@@ -4352,9 +4437,11 @@ class BrowserDiary(unittest.TestCase):
                 toggle=note.get_by_role('button',name='Shadowing',exact=True)
                 toggle.click()
                 expect(note.locator('.shadow-inline .learning-passage')).to_have_text('Try the second one.')
+                geometry('#lesson-test',toggle)
                 toggle.click()
                 expect(note.locator('.read-inline')).to_be_visible()
                 launch.click()
+                expect(toggle).to_be_hidden()
                 expect(note.locator('.source-study-player')).to_be_empty()
                 page.evaluate("view('studentJournalPage')")
                 editor=page.get_by_role('textbox',name='영어 일기',exact=True)
@@ -4372,6 +4459,12 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("view('studentJournalPage',false,{journalPane:'resume'})")
                 expect(editor).to_be_visible()
                 page.wait_for_function("getSelection()?.anchorOffset===10 && getSelection()?.anchorNode?.parentElement?.closest('.diary-rich-editor')")
+                journal_launch=page.locator('#studentJournalPage .journal-practice-toggle')
+                journal_shadow=page.locator('#studentJournalPage .journal-lesson>.journal-switch .study-shadow-toggle')
+                journal_launch.click()
+                geometry('#studentJournalPage .journal-lesson',journal_shadow)
+                journal_launch.click()
+                expect(journal_shadow).to_be_hidden()
                 page.set_viewport_size({'width':390,'height':844});capture('journal-mobile','#studentJournalPage')
                 page.get_by_label('공개 범위',exact=True).select_option('public')
                 page.get_by_role('button',name='게시하기',exact=True).click()
@@ -4385,6 +4478,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(post.locator('.source-study-player .read-inline')).to_be_visible()
                 post.get_by_role('button',name='Shadowing',exact=True).click()
                 expect(post.locator('.source-study-player .read-inline')).to_have_count(0)
+                self.assert_shadow_alignment(post.get_by_role('button',name='Shadowing',exact=True))
                 post.get_by_role('button',name='접기',exact=True).click()
                 expect(post.locator('.source-study-player')).to_be_empty()
                 capture('board-mobile','#sevenBeatitudesFeed')

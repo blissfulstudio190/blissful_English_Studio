@@ -31,6 +31,13 @@ function bindStudySelection(button,getRoots){
  button.addEventListener('click',()=>setTimeout(clear,0));
  return ()=>{const text=pending||read();clear();return text};
 }
+function studyCornerHeading(heading,toggle){
+ const row=document.createElement('div');
+ row.className='study-corner-heading';
+ if(heading.parentNode)heading.before(row);
+ row.append(heading,toggle);
+ return row;
+}
 function paintShadowingToggle(button,active){
  button.setAttribute('aria-pressed',String(active));
  button.setAttribute('aria-expanded',String(active));

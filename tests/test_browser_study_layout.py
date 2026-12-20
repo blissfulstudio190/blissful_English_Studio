@@ -472,6 +472,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     focus.click()
                                 else:
                                     lesson.evaluate("e=>window.scrollBy(0,e.getBoundingClientRect().top-90)")
+                                expect(focus).to_have_accessible_name('전체화면 종료' if height<500 else '전체화면')
+                                expect(focus).to_have_css('font-size','0px')
+                                self.assertTrue(toolbar.evaluate('''row=>{
+                                    const shadow=row.querySelector('.study-shadow-toggle').getBoundingClientRect();
+                                    const focus=row.querySelector('.journal-practice-focus').getBoundingClientRect();
+                                    return Math.abs(shadow.right-row.getBoundingClientRect().right)<2 &&
+                                      Math.abs(shadow.left-focus.right-6)<2 && Math.abs(shadow.y-focus.y)<2 &&
+                                      [focus,shadow].every(b=>b.width===44&&b.height===44);
+                                }'''))
                                 dock = lesson.locator('.reader-control-dock:visible')
                                 trigger = dock.locator('.reader-dock-settings>summary')
                                 menu = dock.locator('.reader-settings-panel')
@@ -3809,7 +3818,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page.get_by_role('button',name='영작하기',exact=True).click()
                 field=page.locator('.vocab-writing-panel textarea')
                 expect(field).to_be_enabled()
-                draft=page.locator('.vocab-writing-panel>.notebook-entry-actions .study-shadow-toggle')
+                draft=page.locator('.vocab-writing-panel>.study-corner-heading .study-shadow-toggle')
                 expect(draft).to_be_disabled()
                 field.fill('I make progress.')
                 page.evaluate('allowed=false')

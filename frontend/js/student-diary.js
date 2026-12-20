@@ -646,7 +646,7 @@
    for(const section of studyActions.children)section.hidden=section.dataset.practice!==name;
    placePracticeSource();
   }
-  playerModes.append(shadowToggle,readingSize.element,practiceFocus);
+  playerModes.append(readingSize.element,practiceFocus,shadowToggle);
   lesson.append(playerModes,studyActions);
   studyActions.addEventListener('click',event=>{
    if(event.target.closest('.learning-actions button'))card.music.pause();
