@@ -69,7 +69,7 @@ def register_routes(app):
     @app.get('/admin-login')
     def index():
         if settings.REVIEW_MODE:
-            return review_pages.review_page(shortcut=request.path=='/home-screen' or request.args.get('shortcut')=='1')
+            abort(404)
         role = 'teacher' if auth() else 'member' if session.get('student_id') else 'guest'
         fields = tuple((item['label'], item['value']) for item in site_content.public_business_details())
         page = choose_home_shell(role, fields)

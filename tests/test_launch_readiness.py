@@ -1541,7 +1541,49 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('DELETE FROM pass_expiry_events WHERE order_id=?',(ident,))
                 c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
 
-    def test_new_pass_validity_begins_at_first_lesson(self):
+    def test_paid_window_cannot_slide_past_day_seven(self):
+        import studio_passes as passes
+        s=self.studio
+        day=86400
+        paid=passes.pass_lesson_start('2032-05-01','12:00')
+        with s.db() as c, patch.object(passes.time,'time',return_value=paid):
+            c.execute('BEGIN')
+            try:
+                for q,weeks in ((4,6),(8,10)):
+                    ident=f'window-{q}'
+                    def order():
+                        return c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
+                    c.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,validity_weeks)
+                                 VALUES(?,?,25,?,?,100000,'paid',?,?)""",(ident,ident,q,q,paid-day,weeks))
+                    self.assertIsNone(order()['validity_deadline'])
+                    c.execute("INSERT INTO accounting_payments VALUES(?,?,'Card',1)",(ident,paid))
+                    deadline=paid+7*day
+                    expiry=deadline+weeks*7*day
+                    self.assertEqual((order()['validity_start_at'],order()['expires_at']),(deadline,expiry))
+                    for start in (paid+day,deadline-1,deadline,deadline+1,paid+12*day):
+                        anchor,until,valid=passes.pass_window(c,order(),start)
+                        self.assertEqual((anchor,until,valid),(min(start,deadline),min(start,deadline)+weeks*7*day,True))
+                    self.assertTrue(passes.usable_orders(c,ident,25,'paid',expiry))
+                    self.assertFalse(passes.usable_orders(c,ident,25,'paid',expiry+1))
+                    passes.debit_pass(c,ident,25,'paid',paid+day+1500)
+                    self.assertEqual(order()['validity_start_at'],paid+day)
+                    c.execute("""INSERT INTO bookings(id,student_id,date,start,end,duration,status,pass_order)
+                                 VALUES(?,?,'2032-05-02','12:00','12:25',25,'paid',?)""",(ident,ident,ident))
+                    booking=c.execute('SELECT * FROM bookings WHERE id=?',(ident,)).fetchone()
+                    c.execute("UPDATE bookings SET date='2032-05-12' WHERE id=?",(ident,))
+                    passes.refresh_pass_windows(c,booking)
+                    self.assertEqual(order()['validity_start_at'],deadline)
+                    c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
+                    passes.refresh_pass_windows(c,booking)
+                    self.assertEqual((order()['validity_start_at'],order()['expires_at']),(deadline,expiry))
+                    c.execute("INSERT OR IGNORE INTO accounting_payments VALUES(?,?,'Card',1)",(ident,paid+day))
+                    self.assertEqual(order()['expires_at'],expiry)
+                    with patch.object(passes.time,'time',return_value=expiry+1):
+                        self.assertFalse(passes.usable_orders(c,ident,25,'paid'))
+            finally:
+                c.rollback()
+
+    def test_legacy_pass_validity_begins_at_first_lesson(self):
         from datetime import timedelta
         s=self.studio
         ident='first-lesson-validity-regression'
@@ -2425,18 +2467,8 @@ class LaunchReadiness(unittest.TestCase):
         from PIL import Image
         client=self.studio.app.test_client()
         with patch.multiple('studio_settings',REVIEW_MODE=True,STAGING=True,REVIEW_ENABLED=False):
-            root=client.get('/')
-            self.assertEqual(root.status_code,200)
-            self.assertIn('<title>'+self.studio.SEO_TITLE+'</title>',root.get_data(as_text=True))
-            for path in ('/home-screen','/?shortcut=1'):
-                response=client.get(path)
-                self.assertEqual(response.status_code,200)
-                page=response.get_data(as_text=True)
-                self.assertIn('<title>Blissful Studio</title>',page[:2048])
-                self.assertIn('href="/blissful-studio-icon-192.png"',page[:2048])
-                self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
-                self.assertIn('정식 오픈 준비 중입니다',page)
-                self.assertNotIn('id="adminLogin"',page)
+            for path in ('/', '/home-screen', '/?shortcut=1'):
+                self.assertEqual(client.get(path).status_code,404,path)
             for variant,size in [('180',180),('192',192),('512',512),('512-maskable',512)]:
                 response=client.get('/blissful-studio-icon-'+variant+'.png')
                 self.assertEqual(response.status_code,200)
@@ -2444,7 +2476,6 @@ class LaunchReadiness(unittest.TestCase):
                 with Image.open(io.BytesIO(response.data)) as image:
                     self.assertEqual(image.size,(size,size))
             self.assertEqual(client.get('/favicon.ico').status_code,200)
-            self.assertIn('href="/blissful-studio.webmanifest"',root.get_data(as_text=True))
             manifest=client.get('/blissful-studio.webmanifest')
             self.assertEqual(manifest.status_code,200)
             self.assertEqual(manifest.json['name'],'Blissful Studio')
@@ -2454,7 +2485,7 @@ class LaunchReadiness(unittest.TestCase):
                 old=client.get(url)
                 self.assertEqual(old.status_code,302)
                 self.assertEqual(old.headers['Location'],'/')
-                self.assertEqual(client.get(url,follow_redirects=True).status_code,200)
+                self.assertEqual(client.get(url,follow_redirects=True).status_code,404)
             for path in ('/studio?preview=1','/studio?page=login','/api/config','/service-worker.js','/manifest.webmanifest','/static/index.html','/blissful-studio-icon-invalid.png'):
                 self.assertEqual(client.get(path).status_code,401,path)
         with patch.multiple('studio_settings',REVIEW_MODE=False,STAGING=True):
@@ -2490,8 +2521,9 @@ class LaunchReadiness(unittest.TestCase):
         for staging,review in ((False,False),(True,True)):
             with patch.multiple('studio_settings',STAGING=staging,REVIEW_MODE=review,REVIEW_ENABLED=False):
                 root=client.get('/')
-                self.assertEqual(root.status_code,200)
-                self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-bookmark-icon.png">',root.get_data(as_text=True)[:2048])
+                self.assertEqual(root.status_code,404 if review else 200)
+                if not review:
+                    self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-bookmark-icon.png">',root.get_data(as_text=True)[:2048])
                 for path in ('/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/favicon.ico','/blissful-bookmark-icon.png'):
                     response=client.get(path)
                     self.assertEqual(response.status_code,200)
@@ -2554,11 +2586,24 @@ class LaunchReadiness(unittest.TestCase):
         with patch.multiple('studio_settings',REVIEW_MODE=True,STAGING=True,REVIEW_ENABLED=False):
             for path in ('/','/home-screen'):
                 response=client.get(path)
+                self.assertEqual(response.status_code,404)
+
+    def test_terms_class_size_in_public_and_draft_policies(self):
+        from pathlib import Path
+        client=self.studio.app.test_client()
+        for approved in (True,False):
+            with patch.multiple('studio_settings', PUBLIC=approved, POLICY_APPROVED=approved,
+                                POLICY_DIR=Path(__file__).resolve().parents[1]/'policies'):
+                response=client.get('/policy/terms')
                 self.assertEqual(response.status_code,200)
                 page=response.get_data(as_text=True)
-                self.assertIn('<meta name="description" content="'+expected+'">',page)
-                self.assertNotIn('TESOL Certificate',page)
-                self.assertIn('href="/public/about"',page)
+                self.assertIn('수업당 정원은 최대 8명입니다.',page)
+                self.assertIn('독서모임은 최대 4명입니다.',page)
+                for policy in (page,client.get('/policy/refund').get_data(as_text=True)):
+                    self.assertIn('결제 완료 후 7일이 지나면 수업 전이라도 자동으로 시작됩니다.',policy)
+                self.assertIn('대면 또는 온라인으로 영어 수업을 제공합니다.',page)
+                self.assertNotIn('성인',page)
+                self.assertNotIn('1:1',page)
 
     def test_one_won_bank_pass_restricted_and_not_bookable(self):
         s=self.studio
@@ -2767,7 +2812,7 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(result.status_code, 200)
                     self.assertIn('no-store', result.headers['Cache-Control'])
                     self.assertEqual(result.json, dict(orderId=ref, name='테스트', phone='01000000009',
-                        amount='370000', formattedAmount='370,000', item='[테스트] 1:1 영어 수강권 50분 × 8회', test=True))
+                        amount='370000', formattedAmount='370,000', item='[테스트] 영어 수강권 50분 × 8회', test=True))
                     self.assertEqual(q.legacy(ref).json['phone'], '010')
                     self.assertEqual(q.event('claim', ref, Authorization='Bearer invalid').status_code, 401)
                     self.assertEqual(q.event('claim', ref, **{'X-Webhook-Order-Id':'different'}).status_code, 409)
@@ -3217,7 +3262,7 @@ class LaunchReadiness(unittest.TestCase):
                     res = invoice(ref)
                     self.assertEqual(res.status_code, 200, res.json)
                     self.assertEqual(res.headers['Cache-Control'], 'no-store')
-                    label = '체험 수강권' if count == 1 else '1:1 영어 수강권'
+                    label = '체험 수강권' if count == 1 else '영어 수강권'
                     self.assertEqual(res.json, dict(name='모의 주문', phone='01000000000', amount=str(price),
                         formattedAmount=formatted, item=f'{label} {minutes}분 × {count}회', orderId=ref, test=False))
                     self.assertEqual(practice.json['item'], '[테스트] '+res.json['item'])
@@ -3481,7 +3526,10 @@ class LaunchReadiness(unittest.TestCase):
                 with s.db() as c:
                     row=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
                     self.assertEqual((row['status'],row['remaining']),('paid',4))
-                    self.assertIsNone(row['expires_at'])
+                    paid_at=c.execute('SELECT paid_at FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()[0]
+                    self.assertEqual(row['validity_deadline'],paid_at+7*86400)
+                    self.assertEqual(row['validity_start_at'],row['validity_deadline'])
+                    self.assertEqual(row['expires_at'],paid_at+49*86400)
                     self.assertEqual(row['validity_weeks'],6)
                     self.assertEqual(c.execute('SELECT method,live FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()['live'],1)
                     self.assertEqual(len(s.usable_orders(c,'student_a',25,'paid')),1)

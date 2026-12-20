@@ -3,6 +3,7 @@
 
 import studio_order_requests as order_requests
 import studio_invoice_queue as invoice_queue
+from studio_passes import install_paid_pass_window
 
 
 def pass_orders(c, new_order_display_number):
@@ -20,13 +21,14 @@ def pass_orders(c, new_order_display_number):
     # once, in the original migration order, using only static declarations.
     pass_columns = {row['name'] for row in c.execute('PRAGMA table_info(pass_orders)')}
     for name, kind in (
-        ('expires_at', 'REAL'), ('validity_weeks', 'INTEGER'), ('validity_start_at', 'REAL'),
+        ('expires_at', 'REAL'), ('validity_weeks', 'INTEGER'), ('validity_start_at', 'REAL'), ('validity_deadline', 'REAL'),
         ('bank_depositor', 'TEXT'), ('bank_reference', 'TEXT'), ('payment_method', 'TEXT'),
         ('display_number', 'TEXT'), ('bank_auto', 'INTEGER NOT NULL DEFAULT 0'),
         ('bank_cancel_requested_at', 'REAL'),
     ):
         if name not in pass_columns:
             c.execute('ALTER TABLE pass_orders ADD COLUMN '+name+' '+kind)
+    install_paid_pass_window(c)
     c.execute('CREATE TABLE IF NOT EXISTS bankapi_sync_state(id INTEGER PRIMARY KEY CHECK(id=1),checked REAL NOT NULL,mode TEXT NOT NULL,received INTEGER NOT NULL,candidates INTEGER NOT NULL,issued INTEGER NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS bankapi_test_members(owner TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))')
     c.execute('CREATE TABLE IF NOT EXISTS bankapi_prior_names(order_id TEXT NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(order_id,digest))')

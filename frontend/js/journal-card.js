@@ -48,7 +48,7 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
   }
  }
  select('카드 글꼴',{serif:'명조','sans-serif':'고딕',monospace:'타자기'},'font');
- select('카드 비율',{square:'정사각형 1:1',post:'피드 4:5',portrait:'스토리 9:16'},'ratio');
+ select('카드 비율',{square:'정사각형',post:'피드 4:5',portrait:'스토리 9:16'},'ratio');
  select('정렬',{auto:'디자인 기본',left:'왼쪽',center:'가운데',right:'오른쪽'},'align');
  const photo=select('사진 배치',{fit:'전체 보기',fill:'채우기'},'photo');
  const crop=node('div','','fields journal-crop');

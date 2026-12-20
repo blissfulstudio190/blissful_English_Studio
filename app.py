@@ -60,7 +60,6 @@ import studio_request_context as context
 import studio_response_policy as response_policy
 import studio_review_pages as review_pages
 import studio_review_rewards as review_rewards
-import studio_reviewer_access as reviewer_access
 import studio_schema as schema
 import studio_schema_orders as schema_orders
 import studio_search_pages as search_pages
@@ -144,7 +143,6 @@ if settings.PUBLIC:
             raise RuntimeError('Production database integrity check failed')
     app.logger.warning('Production database quick check passed.')
 
-if settings.REVIEW_ENABLED: schema.init_schema(settings.REVIEW_DB)
 
 
 # Prepare the isolated production database without copying any staging or reviewer records.
@@ -205,17 +203,6 @@ pass_adjustments.register_routes(app)
 workspace_schema.init_workspace(settings.DB)
 workspace_schema.install_teacher_notice_triggers(settings.DB)
 
-if settings.REVIEW_ENABLED:
-    workspace_schema.init_workspace(settings.REVIEW_DB)
-    with context.db(settings.REVIEW_DB) as c:
-        c.execute('BEGIN IMMEDIATE')
-        existing=c.execute('SELECT password_hash FROM students WHERE id=?',(settings.REVIEW_ID,)).fetchone()
-        if existing is None:
-            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at) VALUES(?,?,?,?,?,?,?,?,?)',(settings.REVIEW_ID,'심사용 학생',settings.REVIEW_EMAIL,'',password_hash(settings.REVIEW_PASSWORD),time.time(),1,settings.POLICY_VERSION,time.time()))
-        elif not password_matches(settings.REVIEW_PASSWORD,existing['password_hash']):
-            c.execute('UPDATE students SET password_hash=?,session_version=session_version+1 WHERE id=?',(password_hash(settings.REVIEW_PASSWORD),settings.REVIEW_ID))
-        c.commit()
-
 teacher_bookings.register_routes(app)
 daily_posts.register_routes(app)
 lesson_reviews.register_routes(app)
@@ -225,7 +212,6 @@ workspace_view.register_routes(app)
 enrollment.register_routes(app)
 note_email.register_routes(app)
 workspace_actions.register_routes(app)
-reviewer_access.register_routes(app)
 notification_dispatch.register_routes(app)
 search_pages.register_routes(app)
 material_previews.register_routes(app)

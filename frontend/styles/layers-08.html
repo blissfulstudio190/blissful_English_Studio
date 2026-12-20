@@ -120,7 +120,6 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 <style id="compact-order-payment">
 #checkout .checkout-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;margin:0}
 #checkout h2{font-size:16px;margin:0 0 8px}
-#checkout .rule{margin:12px 0}
 #checkout .refund-summary{width:100%;max-width:none;margin:8px 0 0;padding:0;font-size:max(15px,.9375rem);line-height:1.6;overflow-wrap:anywhere;color:var(--studio-ui-muted,#4b5563)}
 #checkout .checkout-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;cursor:pointer;list-style:none;font-size:16px;font-weight:600;line-height:1.4;color:var(--studio-ui-ink,#1f2937)}
 #checkout .checkout-disclosure>summary::-webkit-details-marker{display:none}
@@ -141,25 +140,21 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #checkout #cardCheckoutGuide:has(#invoiceDelivery:not([hidden])){padding:0;background:none;border:0;margin:0}
 #checkout #invoiceDelivery,#orderReceived .bank-card-payment-guide{display:grid;min-width:0;gap:5px}
 #checkout #invoiceDelivery [hidden],#checkout #invoiceDelivery[hidden],#checkout #invoiceInstructions[hidden]{display:none!important}
-#checkout #bankCheckout:has(#invoiceDelivery:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
+#checkout #bankCheckout:has(#invoiceDelivery:not([hidden])){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:10px 12px;align-items:start}
 #checkout #bankCheckout:has(#invoiceDelivery:not([hidden])) :is(#paymentChoiceLabel,#invoicePhoneLabel){min-width:0;margin:0;display:grid;gap:5px;font-size:max(16px,1rem);font-weight:600;line-height:1.45}
-#checkout #bankCheckout :is(#paymentChoice,#invoiceRecipient,#invoicePhone){box-sizing:border-box;min-width:0;width:100%;margin:0;min-height:46px;padding:9px 10px;font-size:max(16px,1rem);font-weight:400;line-height:1.45;font-variant-numeric:tabular-nums}
+#checkout #bankCheckout :is(#paymentChoice,#invoiceRecipient,#invoicePhone){box-sizing:border-box;min-width:0;width:100%;margin:0;min-height:48px;padding:8px 10px;font-size:max(16px,1rem);font-weight:400;line-height:1.45;font-variant-numeric:tabular-nums}
 #checkout #invoicePhoneHint{font-size:max(15px,.9375rem);line-height:1.45;color:var(--studio-ui-muted,#4b5563);margin:0}
 #checkout #invoicePhone[aria-invalid="true"]{border-color:#a02945}
 #checkout #invoicePhone[aria-invalid="true"]+#invoicePhoneHint{color:#92223b}
 :is(#checkout,#orderReceived) .card-instructions,#orderReceived .invoice-destination{margin:0;color:var(--studio-ui-ink,#1f2937);font-size:max(16px,1rem);line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
 #checkout #invoiceInstructions{grid-column:1/-1;padding:9px 12px;border-radius:9px;background:var(--studio-lavender-surface,#f5f2fa)}
 :is(#checkout,#orderReceived) .card-instructions strong{font-weight:600;color:#514064}
-@media(min-width:900px){
- #checkout #bankCheckout:has(#invoiceDelivery:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
-}
-#checkout .check{margin:0;min-height:40px;align-items:center;gap:8px}
-#checkout .check>input{margin:0;width:18px;height:18px}
-#checkout .check>span{font-size:max(15px,.9375rem);line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
+#checkout .check{margin:0;font-weight:400;min-height:44px;align-items:center;gap:8px}
+#checkout .check>input{flex:none;margin:0;width:22px;height:22px}
+#checkout .check>span,#checkout .check>span .link{font-weight:400!important;font-size:max(16px,1rem);line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
 #checkout #bankCheckout label{font-size:14px}
 #checkout .bank-account-display{font-size:14px;font-weight:600;background:#edf3ec;color:#384e3d;padding:10px;border-radius:8px;overflow-wrap:anywhere;margin:6px 0}
 #checkout #bankPendingNotice{line-height:1.5;margin:6px 0}
-#checkout #orderCustomer{margin:4px 0;font-size:14px;overflow-wrap:anywhere}
 @media(max-width:760px){#checkout .checkout-grid{grid-template-columns:minmax(0,1fr);gap:10px}#checkout .checkout-product{order:0}#checkout .checkout-payment{order:1}}
 </style>
 
@@ -831,8 +826,8 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 :is(#checkout,#passes) .summary{padding:6px 0;margin:0}
 #checkout .checkout-submit{display:grid;gap:6px;margin:4px 0 0;padding:8px 0 0;border-top:1px solid var(--studio-ui-line,#dedbe3);min-width:0}
 #checkout .checkout-submit .summary{padding:0;margin:0;align-items:center;flex-wrap:wrap;gap:4px 12px}
-#checkout .checkout-submit .total{font-size:22px;white-space:nowrap}
-#checkout .checkout-submit #checkoutPay{font-family:var(--studio-display-font,"Gowun Dodum",sans-serif)!important;font-weight:400!important;font-size:max(18px,1.125rem)!important;box-sizing:border-box;width:100%;max-width:none;min-height:44px;margin:0;padding:10px 14px;white-space:normal}
+#checkout .checkout-submit .total{margin-inline-start:auto;font-size:max(22px,1.375rem)!important;font-weight:700!important;white-space:nowrap}
+#checkout .checkout-submit #checkoutPay{font-family:var(--studio-display-font,"Gowun Dodum",sans-serif)!important;font-weight:400!important;font-size:max(18px,1.125rem)!important;box-sizing:border-box;width:100%;max-width:none;min-height:52px!important;margin:0;padding:10px 14px;white-space:normal}
 #checkout #checkoutError{margin:0;overflow-wrap:anywhere;text-align:left}
 #checkout #checkoutError:empty{display:none}
 #passes .pass-purchase-layout{gap:0}
@@ -884,18 +879,19 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #passHistoryCard .topup-history-row:is([data-order-status=bank_rejected],[data-order-status=card_cancelled]) .pill{color:#58616a;background:#f2f2f2}
 #passHistoryCard .topup-history-row[data-order-status=refunded] .pill{background:#e3eaf5;color:#385b86}
 #passHistoryCard .topup-history-row>.history-actions{
- display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:8px;align-items:stretch;min-width:0;margin:0
+ display:grid;grid-template-columns:repeat(2,minmax(0,8rem));justify-content:end;grid-auto-rows:1fr;gap:8px;align-items:stretch;min-width:0;margin:0
 }
-#passHistoryCard .history-actions>:only-child{grid-column:1/-1}
+#passHistoryCard .topup-history-row>.history-actions:has(>:only-child){grid-template-columns:minmax(0,8rem)}
 #passHistoryCard .topup-history-row>.history-actions :is(button,a){
  display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:0;height:auto;
  min-height:44px;margin:0;padding:7px 9px;line-height:1.4;font-size:max(15px,.9375rem);font-weight:400;
  border-radius:9px;text-align:center;word-break:keep-all;overflow-wrap:anywhere;white-space:normal;text-wrap:balance
 }
 @container purchase-history (min-width:43rem){
- #passHistoryCard .topup-history-row{grid-template-columns:minmax(0,1fr) 17.5rem}
- #passHistoryCard .history-actions>:only-child{grid-column:1}
- #passHistoryCard .topup-history-row>.history-actions{align-self:center}
+ /* Create a second column only when this purchase has actions. */
+ #passHistoryCard .topup-history-row{grid-auto-flow:column;grid-auto-columns:max-content;column-gap:12px}
+ #passHistoryCard .topup-history-row>.history-actions{align-self:center;grid-template-columns:repeat(2,8rem)}
+ #passHistoryCard .topup-history-row>.history-actions:has(>:only-child){grid-template-columns:8rem}
 }
 @container purchase-history (max-width:25rem){
  #passHistoryCard .topup-history-row{padding:9px 10px}
@@ -903,7 +899,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
  #passHistoryCard .purchase-summary .pill{padding-inline:5px}
 }
 @container purchase-history (max-width:16rem){
- #passHistoryCard .topup-history-row>.history-actions{grid-template-columns:minmax(0,1fr)}
+ #passHistoryCard .topup-history-row>.history-actions{grid-template-columns:minmax(0,8rem)}
 }
 </style>
 

@@ -740,6 +740,8 @@ class BrowserSignup(unittest.TestCase):
                 self.assertEqual(page.evaluate('lastView'),'checkout')
                 self.assertEqual(page.locator('#orderTotal').inner_text(),'₩700,000')
                 self.assertEqual(page.locator('#orderItem .pass-block').count(),8)
+                for selector in ('#bundleValidity','#orderItem'):
+                    self.assertIn('첫 수업부터 10주 · 결제 7일 후 자동 시작',page.locator(selector).inner_text())
                 self.assertFalse(page.locator('#purchaseAccept').is_checked())
                 self.assertFalse(page.locator('#checkoutPolicyDetails').evaluate('e=>e.open'))
                 self.assertEqual(page.locator('#paymentChoice').input_value(),'card')
@@ -749,7 +751,11 @@ class BrowserSignup(unittest.TestCase):
                 self.assertNotIn('blissful_English',page.locator('#cardCheckoutGuide').inner_text())
                 self.assertIn('010-****-0123',page.locator('#invoiceRecipient').inner_text())
                 self.assertEqual(page.locator('#checkoutPay').inner_text(),'주문하기')
-                self.assertIn('카카오톡이나 문자로 받으신 결제선생 청구서',page.locator('#invoiceInstructions').inner_text())
+                self.assertEqual(page.locator('#invoiceInstructions').inner_text(),'카카오톡 또는 문자로 받은 청구서에서 결제해 주세요.')
+                self.assertEqual(page.locator('#checkout #orderCustomer, #checkout .rule, #checkout .checkout-payment h2').count(),0)
+                self.assertNotIn('sample@example.test',page.locator('#checkout').inner_text())
+                self.assertEqual(page.locator('#checkout .check a').all_inner_texts(),['이용약관','환불규정'])
+                self.assertEqual(page.locator('#checkout .check span').evaluate('e=>getComputedStyle(e).fontWeight'),'400')
                 for scale in (100,130):
                     page.evaluate("n=>document.documentElement.style.fontSize=n+'%'",scale)
                     for expanded in (False,True):
@@ -759,10 +765,12 @@ class BrowserSignup(unittest.TestCase):
                             '#paymentChoice','#cardCheckoutGuide')]
                         self.assertAlmostEqual(details['width'],cta['width'],delta=1)
                         self.assertAlmostEqual(details['x'],cta['x'],delta=1)
-                        self.assertGreaterEqual(cta['height'],44)
+                        self.assertGreaterEqual(cta['height'],52)
+                        self.assertGreaterEqual(method['height'],48)
                         self.assertAlmostEqual(cta['y']-total['y']-total['height'],6,delta=1)
                         self.assertGreaterEqual(details['y'],guide['y']+guide['height']-1)
-                        if width>=900:
+                        if method['width'] < details['width']-1:
+                            self.assertAlmostEqual(method['width'],guide['width'],delta=1)
                             self.assertGreaterEqual(guide['x'],method['x']+method['width']-1)
                         else:
                             self.assertGreaterEqual(guide['y'],method['y']+method['height']-1)
@@ -794,11 +802,16 @@ class BrowserSignup(unittest.TestCase):
                         self.assertTrue(page.locator('#checkout .checkout-payment').evaluate(
                             'e=>e.scrollWidth<=e.clientWidth+1'),(w,h,zoom))
                         boxes=[page.locator(i).bounding_box() for i in ('#paymentChoice','#invoiceRecipient','#invoicePhone')]
-                        self.assertTrue(all(x['height']>=44 for x in boxes))
+                        self.assertTrue(all(x['height']>=48 for x in boxes))
                         self.assertAlmostEqual(boxes[1]['width'],boxes[2]['width'],delta=1)
                         self.assertGreaterEqual(boxes[2]['y'],boxes[1]['y']+boxes[1]['height'])
-                        if w>=900:
+                        self.assertGreaterEqual(page.locator('#checkoutPay').bounding_box()['height'],52)
+                        self.assertEqual(page.locator('#orderTotal').evaluate('e=>getComputedStyle(e).fontWeight'),'700')
+                        if w>=844 and zoom==100:
                             self.assertAlmostEqual(boxes[0]['y'],boxes[1]['y'],delta=1)
+                            self.assertAlmostEqual(boxes[0]['width'],boxes[1]['width'],delta=1)
+                        elif w<=390:
+                            self.assertGreaterEqual(boxes[1]['y'],boxes[0]['y']+boxes[0]['height'])
                 page.evaluate("document.documentElement.style.fontSize='';renderCheckout()")
                 self.assertEqual(field.input_value(),'010-0000-9876')
                 page.evaluate("$('#checkoutPay').onclick()")
@@ -1350,7 +1363,7 @@ class BrowserSignup(unittest.TestCase):
                         if r['w']>=400:
                             self.assertLessEqual(r['offset'],28,r)
                         if r['w']>=688*scale/100:
-                            self.assertAlmostEqual(r['hgap'],16,delta=1,msg=r)
+                            self.assertAlmostEqual(r['hgap'],12,delta=1,msg=r)
                             self.assertLessEqual(r['h'],88,r)
                         else:
                             self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
@@ -1359,6 +1372,23 @@ class BrowserSignup(unittest.TestCase):
                             self.assertAlmostEqual(r['buttonGap'],8,delta=1,msg=r)
                     if width==1366 and scale==100 and card_width==756:
                         self.assertGreaterEqual(a['w'],688,a)
+                    # The last visible item must reach the same inset with zero or one action.
+                    edges=history.evaluate('''card=>{
+                        const r={duration:50,quantity:4,amount:190000,created:1797638400,payment_method:'bank'};
+                        renderOrders(card,[{...r,status:'bank_rejected'},{...r,status:'refunded',refunded_amount:95000}]);
+                        return Array.from(card.children,row=>{
+                            const right=el=>el.getBoundingClientRect().right;
+                            const end=right(row)-parseFloat(getComputedStyle(row).paddingRight)-row.clientLeft;
+                            const price=row.querySelector('.topup-history-price'),pill=row.querySelector('.pill');
+                            const button=row.querySelector('button');
+                            return [end-right(button||price),right(price)-right(pill),button?.offsetWidth||0];
+                        });
+                    }''')
+                    self.assertEqual(edges[0][2],0)
+                    self.assertGreater(edges[1][2],0)
+                    for gap,offset,_ in edges:
+                        self.assertAlmostEqual(gap,0,delta=1)
+                        self.assertAlmostEqual(offset,0,delta=1)
                 page.evaluate("document.querySelector('#passHistoryCard').removeAttribute('style');document.documentElement.style.fontSize=''")
                 # A request is not a cancellation or a refund. Show one action for each
                 # payment state and never prompt for payment while cancellation is pending.
