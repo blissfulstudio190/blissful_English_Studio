@@ -4276,14 +4276,18 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   font-size:16px;box-sizing:border-box;white-space:nowrap
  }
  button.study-practice-toggle::before{flex:none;width:26px;height:26px;margin:0}
+ /* When both actions are available, distinguish Practice from the adjacent headphones. */
+ button.study-practice-toggle[aria-expanded=false]:has(+.study-shadow-toggle)::before{display:none}
  button.study-practice-toggle[aria-expanded=true]::before{
   background:none!important;width:10px;height:10px;margin:5px 4px 0;transform:rotate(45deg);
   border-top:2px solid currentColor;border-left:2px solid currentColor
  }
  @media (max-width:760px), (max-height:540px) and (orientation:landscape) and (max-width:960px){
-  button.study-practice-toggle:not([hidden]){width:44px!important;min-width:44px;padding:0!important}
-  .study-practice-toggle>span{display:none}
-  button.study-practice-toggle::before{width:32px;height:32px}
+  button.study-practice-toggle:not([hidden]):not(:has(+.study-shadow-toggle)){
+   width:44px!important;min-width:44px;padding:0!important;
+   &>span{display:none}
+   &::before{width:32px;height:32px}
+  }
  }
  button.study-shadow-toggle{position:relative}
  button.secondary.study-shadow-toggle[aria-pressed=true]{

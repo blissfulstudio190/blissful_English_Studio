@@ -34,8 +34,7 @@ class BrowserDiary(unittest.TestCase):
         """Measure the visible control against the full row, not a shrink-wrapped actions group."""
         expect(toggle).to_be_visible()
         layout=toggle.evaluate("""button=>{
-            const row=button.closest('.study-corner-heading') ||
-                button.closest('.vocab-entry-heading,.notebook-practice-heading,.source-study-actions,.journal-switch');
+            const row=button.closest('.source-study-actions,.journal-switch');
             if(!row||!button.matches('button.study-shadow-toggle'))return null;
             const box=button.getBoundingClientRect(),bounds=row.getBoundingClientRect(),style=getComputedStyle(row);
             const right=bounds.left+row.clientLeft+row.clientWidth-parseFloat(style.paddingRight);
@@ -3603,7 +3602,7 @@ class BrowserDiary(unittest.TestCase):
                     if width==375:
                         helpers=(ROOT/'frontend/js/learning-tools.js').read_text()
                         page.add_script_tag(content=transport[transport.index('function button('):transport.index('function renderDur(')])
-                        page.add_script_tag(content=helpers[helpers.index('function expandableStudyText('):helpers.index('function readAloudButton(')])
+                        page.add_script_tag(content=helpers[helpers.index('function expandableStudyText('):helpers.index('function startRecordingClock(')])
                         page.evaluate("""async()=>{
                             communityRows[0].topic_title='A quiet walk on the last morning of winter, just before the first train arrived';
                             communityRows[0].corrected='I woke up before my alarm today. For once, I had time to sit by the window. '.repeat(10);
@@ -4645,6 +4644,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(launch).to_have_attribute('aria-expanded','false')
                     expect(launch).to_have_css('font-weight','400')
                     expect(launch.locator('span')).to_have_text('Practice')
+                    expect(launch.locator('span')).to_be_visible()
+                    self.assertEqual(launch.evaluate("b=>getComputedStyle(b,'::before').display"),'none')
                     self.assertTrue(launch.evaluate("b=>b.matches('button.study-practice-toggle')"))
                     self.assertEqual(launch.get_attribute('aria-controls'), shadow.get_attribute('aria-controls'))
                     self.assert_shadow_alignment(shadow)

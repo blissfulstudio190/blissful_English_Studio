@@ -432,8 +432,16 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="boardNav" type="button" hidden',page)
         self.assertIn("const journalTitles=Object.freeze({diary:'My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'})",page)
         daily=page.split('function dailyPostCard(',1)[1].split('function openDailyPostPopup(',1)[0]
-        self.assertNotIn('readAloudButton(',daily)
-        self.assertIn('controls.append(readAloudButton(p.title,p.content))',page)
+        self.assertNotIn('readAloudButton(',page)
+        self.assertIn("if(open&&p.content?.trim()&&(canUseVocabulary()||qaIdentity()==='teacher'))",daily)
+        self.assertIn('card.append(passagePractice(p.title,[body]))',daily)
+        board=page.split('function renderBoardPage(',1)[1].split("$('#boardNav').onclick",1)[0]
+        self.assertIn('passagePractice(p.title,[content]',board)
+        self.assertIn('reader?.closePractice()',board)
+        self.assertIn('openReadAloud(p.title,p.content)',board)
+        self.assertIn('studyPracticeControls(lesson,',page)
+        self.assertIn('studyPracticeControls(tools,',page)
+        self.assertEqual(page.count("control('Practice','study-practice-toggle')"),1)
 
     def test_composed_page(self):
         source = (ROOT / 'static/index.html').read_text(encoding='utf-8')

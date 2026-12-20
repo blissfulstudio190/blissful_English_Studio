@@ -2351,8 +2351,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         const fits = rect.width >= 44 && rect.left >= 0 && rect.right <= innerWidth &&
                                      button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1;
                         if (button.matches('.study-practice-toggle')) {
-                            const compact = getComputedStyle(button.querySelector('span')).display === 'none';
-                            return ['Practice',fits,rect.height,style.fontWeight==='400' && (compact?rect.width===44:style.fontFamily.startsWith('Georgia'))];
+                            const label = getComputedStyle(button.querySelector('span')).display !== 'none';
+                            return ['Practice',fits,rect.height,label && style.fontWeight==='400' && style.fontFamily.startsWith('Georgia')];
                         }
                         if (button.matches('.notebook-bookmark')) return ['bookmark',fits,rect.height,rect.width===44];
                         if (button.matches('[data-action-icon="practice"]')) {

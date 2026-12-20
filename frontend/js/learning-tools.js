@@ -942,7 +942,7 @@ function passagePractice(title,roots,options={}){
  const current=()=>wrap.isConnected&&!wrap.hidden&&owner===qaIdentity()&&(owner==='teacher'||canUseVocabulary())&&(!options.isCurrent||options.isCurrent());
  function reset(){
   disposeInlineStudy(tools);tools.replaceChildren();panel=null;
-  options.onClose?.(wrap);
+  options.group?.release(wrap);
  }
  function render(next,selected,previous){
   if(!next){reset();return}
@@ -953,7 +953,7 @@ function passagePractice(title,roots,options={}){
   const passage=options.text?.()??visible;
   if(!passage.trim())return false;
   if(previous)reset();
-  options.onOpen?.(wrap);
+  options.group?.activate(wrap);
   if(next==='Reader'){
    openReadAloud(title,passage,tools,null,{liveSource:source,diaryReader:true,hideHeading:true,isCurrent:current,...options.reader});
   }else{
@@ -981,22 +981,26 @@ function passagePractice(title,roots,options={}){
  if(options.shadowing!==false)bar.append(shadow);
  wrap.append(bar,tools);return wrap;
 }
-// Review cards share a playback owner. Closing a different card must not
-// stop the active answer. The timed exam recorder never enters this group.
-function speakingPassages(valid){
+// Related passages share one active player. Folding a different section
+// must leave the current one alone.
+function passagePracticeGroup(onStart){
  let active=null;
  function stop(scope){
   if(active&&(!scope||scope.contains(active)))active.closePractice();
  }
+ return {
+  stop,
+  activate(tools){stop();onStart?.();active=tools},
+  release(tools){if(active===tools)active=null}
+ };
+}
+function speakingPassages(valid){
+ const group=passagePracticeGroup(()=>{
+  for(const audio of document.querySelectorAll('audio'))audio.pause();
+ });
  function mount(heading,source,{title=heading?.textContent,save=true,...options}={}){
   const study=passagePractice(title,[source],{
-   ...options,seek:true,reader:{externalReadingSize:true},isCurrent:valid,
-   onOpen:tools=>{
-    stop();
-    for(const audio of document.querySelectorAll('audio'))audio.pause();
-    active=tools;
-   },
-   onClose:()=>{active=null}
+   ...options,group,seek:true,reader:{externalReadingSize:true},isCurrent:valid
   });
   study.classList.add('speaking-passage');
   if(save&&canUseVocabulary()&&!window.studioStudentPreview){
@@ -1008,7 +1012,7 @@ function speakingPassages(valid){
   }else source.after(study);
   return study;
  }
- return {stop,mount};
+ return {stop:group.stop,mount};
 }
 function notebookPractice(title,expression,examples=[]){
  const text=expression.textContent;
@@ -1467,15 +1471,10 @@ function attachVocabWriting(entry,actions,r,allowed){
  const show=()=>{panel.hidden=false;writing.setAttribute('aria-expanded','true')};
  const linkedStatus=make('p','tiny');linkedStatus.setAttribute('role','status');
  const linkedList=make('div','vocab-linked-list');linked.append(linkedStatus,linkedList);
- let activeTools=null;
- function closePracticeIn(section){
-  if(activeTools&&section.contains(activeTools))activeTools.closePractice();
- }
+ const group=passagePracticeGroup();
  function writingPractice(source,title){
   return passagePractice(title,[source],{
-   isCurrent:()=>current()&&entry.contains(source)&&!source.closest('[hidden]'),
-   onOpen:tools=>{activeTools?.closePractice();activeTools=tools},
-   onClose:()=>{activeTools=null}
+   group,isCurrent:()=>current()&&entry.contains(source)&&!source.closest('[hidden]')
   });
  }
  function updateControls(){
@@ -1486,7 +1485,7 @@ function attachVocabWriting(entry,actions,r,allowed){
   if(data&&!data.ai_enabled)correction.title='현재 AI 교정 기능을 이용할 수 없습니다.';
  }
  function paintLinked(items){
-  closePracticeIn(linked);
+  group.stop(linked);
   linkedList.replaceChildren();linkedStatus.textContent=items.length?'연결된 오답 '+items.length+'개':'연결된 오답 없음';
   for(const item of items){
    const row=make('div','vocab-linked-row'),after=make('p','',item.after);
@@ -1496,7 +1495,7 @@ function attachVocabWriting(entry,actions,r,allowed){
   if(items.length)linkedList.append(button('전체 오답노트','secondary',()=>{if(current())void openMyMistakes()}));
  }
  function paintResult(){
-  closePracticeIn(panel);
+  group.stop(panel);
   result.replaceChildren();const practice=data?.practice;
   if(!practice?.corrected||field.value.trim()!==practice.original)return;
   const after=make('p','vocab-corrected-text',practice.corrected),feedback=make('p','vocab-correction-feedback',practice.feedback);
@@ -1562,7 +1561,7 @@ function attachVocabWriting(entry,actions,r,allowed){
  }
  const writing=button('영작하기','secondary',async()=>{
   if(!current())return;
-  if(!panel.hidden){closePracticeIn(panel);panel.hidden=true;writing.setAttribute('aria-expanded','false');return}
+  if(!panel.hidden){group.stop(panel);panel.hidden=true;writing.setAttribute('aria-expanded','false');return}
   show();if(await ensure()&&current())field.focus()
  });
  writing.setAttribute('aria-expanded','false');
@@ -1570,7 +1569,7 @@ function attachVocabWriting(entry,actions,r,allowed){
  const mistakes=button('오답노트','secondary',async()=>{
   if(!current())return;
   linked.hidden=!linked.hidden;mistakes.setAttribute('aria-expanded',String(!linked.hidden));
-  if(linked.hidden){closePracticeIn(linked);return}
+  if(linked.hidden){group.stop(linked);return}
   linkedStatus.textContent='불러오는 중…';
   try{const next=await read();if(!current()||linked.hidden)return;paintLinked(next.mistakes)}
   catch(e){if(current())linkedStatus.textContent=e.message}
