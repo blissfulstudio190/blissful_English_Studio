@@ -23,7 +23,71 @@ const dateKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-$
 function load(){try{return JSON.parse(previewStore.getItem('karen-bookings-v1')||'[]')}catch{return []}}function save(a){const old=load();let events=readLocalBookingEvents();for(const r of old){if(r.student_id&&['paid','demo','cancelled','no_show'].includes(r.status)&&!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,student_id:r.student_id,action:r.status==='cancelled'?'legacy_cancelled':r.status==='no_show'?'legacy_no_show':'legacy_booked',actor:'legacy',created:Number(r.created)||0,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}for(const r of a){if(!r.student_id||!['paid','demo','cancelled','no_show'].includes(r.status))continue;const before=old.find(x=>x.id===r.id);let action=!before?(['paid','demo'].includes(r.status)?'booked':r.status):before.status!==r.status&&['cancelled','no_show'].includes(r.status)?r.status:before.date!==r.date||before.start!==r.start?'rescheduled':null;if(action)events.push({id:String(Date.now())+Math.random(),booking_id:r.id,student_id:r.student_id,action,actor:admin?'admin':'student',created:Date.now()/1000,old_date:before?.date,old_start:before?.start,old_end:before?.end,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}previewStore.setItem('blissful-booking-events-v2',JSON.stringify(events));previewStore.setItem('karen-bookings-v1',JSON.stringify(a))}
 function readLocalBookingEvents(){try{return JSON.parse(previewStore.getItem('blissful-booking-events-v2')||'[]')}catch{return []}}
 function localBookingEvents(owner){const events=readLocalBookingEvents().filter(e=>e.student_id===owner);for(const r of load().filter(r=>r.student_id===owner&&['paid','demo','cancelled','no_show'].includes(r.status))){if(!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,action:r.status==='cancelled'?'legacy_cancelled':r.status==='no_show'?'legacy_no_show':'legacy_booked',actor:'legacy',created:Number(r.created)||0,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}return events.sort((a,b)=>b.created-a.created)}
-function displayBookingEvents(el,nav,rows,page=1){el.replaceChildren();nav.replaceChildren();const limit=5,total=Math.max(1,Math.ceil(rows.length/limit));page=Math.min(page,total);if(!rows.length)el.append(make('p','tiny','예약 기록이 없습니다.'));for(const e of rows.slice((page-1)*limit,page*limit)){const title=({booked:'예약 완료',rescheduled:'예약 변경',cancelled:'예약 취소',no_show:'노쇼',legacy_booked:'기존 예약',legacy_cancelled:'기존 취소',legacy_no_show:'노쇼 · 기존 기록'})[e.action]||e.action;const date=(d,t,end)=>d?d+' '+(t||'')+(end?'–'+end:''):'';const detail=e.action==='rescheduled'?date(e.old_date,e.old_start,e.old_end)+' → '+date(e.new_date,e.new_start,e.new_end):date(e.new_date||e.old_date,e.new_start||e.old_start,e.new_end||e.old_end);const meta=e.actor==='legacy'?'기존 기록 · 상세 변경 시점 미확인':(e.actor==='admin'?'관리자':e.actor==='student'?'회원':'시스템')+(e.created?' · '+new Date(e.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'');el.append(extraCard(title,detail+'\n'+meta))}lessonPager(nav,page,total,n=>displayBookingEvents(el,nav,rows,n),true)}
+function profileHistoryRow(date,info,label,tone=''){
+ const row=make('div','profile-history-row');
+ row.append(make('span','res-date',date),make('span','res-info',info),make('span',tone?'res-status '+tone:'res-status',label));
+ return row;
+}
+function profileLessonTime(day,start,end){
+ if(!day)return '';
+ const year=day.slice(0,4)===today().slice(0,4)?'':day.slice(0,4)+'년 ';
+ return year+studentDateLabel(day)+(start?' '+start+(end?'–'+end:''):'');
+}
+function displayBookingEvents(el,nav,rows,page=1){
+ el.replaceChildren();nav.replaceChildren();
+ const limit=5,total=Math.max(1,Math.ceil(rows.length/limit));
+ page=Math.min(page,total);
+ if(!rows.length)el.append(make('p','tiny','예약 기록이 없습니다.'));
+ const profile=el.id==='bookingEventList';
+ const date=profile?profileLessonTime:(d,t,end)=>d?d+' '+(t||'')+(end?'–'+end:''):'';
+ for(const e of rows.slice((page-1)*limit,page*limit)){
+  const title=({booked:'예약 완료',rescheduled:'예약 변경',cancelled:'예약 취소',no_show:'노쇼',legacy_booked:'기존 예약',legacy_cancelled:'기존 취소',legacy_no_show:'노쇼 · 기존 기록'})[e.action]||e.action;
+  const detail=e.action==='rescheduled'?date(e.old_date,e.old_start,e.old_end)+' → '+date(e.new_date,e.new_start,e.new_end):date(e.new_date||e.old_date,e.new_start||e.old_start,e.new_end||e.old_end);
+  const actor=e.actor==='admin'?'관리자':e.actor==='student'?'회원':'시스템';
+  const meta=e.actor==='legacy'?'기존 기록 · 상세 변경 시점 미확인':actor+(e.created?' · '+new Date(e.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'');
+  if(profile){
+   const tone=e.action==='rescheduled'?'changed':/(cancelled|no_show)$/.test(e.action)?'cancelled':'';
+   el.append(profileHistoryRow(detail,meta,title,tone));
+  }else el.append(extraCard(title,detail+'\n'+meta));
+ }
+ lessonPager(nav,page,total,n=>displayBookingEvents(el,nav,rows,n),true);
+}
+
+// A confirmed booking that has ended is not necessarily a record of attendance.
+let profileLessonGeneration=0;
+function clearProfileLessonHistory(){
+ ++profileLessonGeneration;
+ $('#profileLessonHistory')?.replaceChildren();
+ $('#profileLessonPager')?.replaceChildren();
+}
+async function loadProfileLessonHistory(){
+ clearProfileLessonHistory();
+ const list=$('#profileLessonHistory'),pager=$('#profileLessonPager'),owner=student?.id;
+ if(!list||!pager||!owner||admin)return;
+ const generation=profileLessonGeneration;
+ const active=()=>generation===profileLessonGeneration&&student?.id===owner&&!admin&&currentStudioView==='profile'&&$('#profile').dataset.activePane==='certificates';
+ list.textContent='수강내역을 불러오는 중입니다.';
+ try{
+  const records=local?load().filter(r=>r.student_id===owner):(await api('student/history')).records;
+  if(!active())return;
+  const lessons=records.filter(r=>['paid','demo'].includes(r.status)&&lessonHasEnded(r))
+   .sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
+  if(!lessons.length){list.textContent='종료된 수업이 없습니다.';return;}
+  const limit=5;
+  function render(page){
+   if(!active())return;
+   const rows=lessons.slice((page-1)*limit,page*limit).map(r=>{
+    const info=[r.focus||'영어 수업',r.duration&&r.duration+'분'].filter(Boolean).join(' · ');
+    return profileHistoryRow(profileLessonTime(r.date,r.start,r.end),info,'수업 종료');
+   });
+   list.replaceChildren(...rows);
+   lessonPager(pager,page,Math.ceil(lessons.length/limit),render,true);
+  }
+  render(1);
+ }catch(error){
+  if(active())list.textContent='수강내역을 불러오지 못했습니다. '+error.message;
+ }
+}
 let bookingHistoryOwner=null,bookingHistoryItems=[];
 function bookingEventMonth(e){const t=Number(e.created);return e.actor!=='legacy'&&t>0?boardMonthKey(t):String(e.new_date||e.old_date||'').slice(0,7)}
 function renderStudentBookingEvents(){const month=$('#bookingHistoryMonth').value,status=$('#bookingHistoryStatus').value;let rows=bookingHistoryItems.filter(e=>(month==='recent'||bookingEventMonth(e)===month)&&(status==='all'||String(e.action).replace(/^legacy_/,'')===status));if(month==='recent'&&status==='all')rows=rows.slice(0,5);displayBookingEvents($('#bookingEventList'),$('#bookingEventPager'),rows)}

@@ -8,6 +8,58 @@ const playbackDockPositions=new WeakMap();
 let studyDockQueued=false,studyDockSuppressed=true,studyDockOwner='';
 const offeredStudyDocks=new WeakSet();
 // Shared responsive study layout:
+// Capture before a mouse click or touch moves focus away from the passage.
+// Keep the selection local to this control and consume it only once.
+function bindStudySelection(button,getRoots){
+ let pending='';
+ function read(){
+  const roots=getRoots().filter(root=>root?.isConnected);
+  const field=document.activeElement;
+  if(roots.includes(field)&&field.matches('textarea,input')){
+   return field.value.slice(field.selectionStart,field.selectionEnd).trim();
+  }
+  const selection=window.getSelection();
+  if(!selection?.rangeCount||selection.isCollapsed)return '';
+  const range=selection.getRangeAt(0);
+  return roots.some(root=>root.contains(range.startContainer)&&root.contains(range.endContainer))
+   ?selection.toString().trim():'';
+ }
+ const clear=()=>{pending=''};
+ button.addEventListener('pointerdown',event=>{pending=event.button===0?read():''});
+ button.addEventListener('pointercancel',clear);
+ button.addEventListener('keydown',clear);
+ button.addEventListener('click',()=>setTimeout(clear,0));
+ return ()=>{const text=pending||read();clear();return text};
+}
+function studyCornerHeading(heading,toggle){
+ const row=document.createElement('div');
+ row.className='study-corner-heading';
+ if(heading.parentNode)heading.before(row);
+ row.append(heading,toggle);
+ return row;
+}
+function paintShadowingToggle(button,active){
+ button.setAttribute('aria-pressed',String(active));
+ button.setAttribute('aria-expanded',String(active));
+}
+function bindShadowingToggle(button,getRoots,onOpen,onClose){
+ button.type='button';
+ button.classList.add('study-shadow-toggle');
+ button.dataset.actionIcon='practice';
+ const selectedText=bindStudySelection(button,getRoots);
+ const active=()=>button.getAttribute('aria-pressed')==='true';
+ function close(){
+  if(!active())return;
+  paintShadowingToggle(button,false);
+  onClose();
+ }
+ function open(){
+  if(!active()&&onOpen(selectedText())!==false)paintShadowingToggle(button,true);
+ }
+ paintShadowingToggle(button,false);
+ button.onclick=()=>active()?close():open();
+ return {open,close};
+}
 // View-only typography, independent of saved rich text. Account-scoped local
 // preference is shared by inline reading surfaces; no content or API writes.
 function studyReadingSizeControl(roots,{label='읽기 글자 크기'}={}){
@@ -108,7 +160,7 @@ function syncCompactStudyDock(dock){
  if(!state){
   const follow=dock.querySelector('#readerBackToReading'),followAnchor=follow?document.createComment('study follow control'):null;
   if(follow)follow.before(followAnchor);
-  state={fields:studyAudioFields(settings.parentElement),secondary:studySecondaryFields(dock),follow,followAnchor,compact:false,single:false};
+  state={fields:studyAudioFields(settings.closest('.reader-dock-row')||settings.parentElement),secondary:studySecondaryFields(dock),follow,followAnchor,compact:false,single:false};
   compactStudyFields.set(dock,state);
   // Reuse the same audio fields across layout changes. The document Reader,
   // Journal and PDF docks already have their own anchored settings panels.
@@ -131,6 +183,8 @@ function syncCompactStudyDock(dock){
  if(compact!==state.compact){state.compact=compact;moveStudyFields(state.fields,fields,compact)}
  if(single!==state.single){
   state.single=single;moveStudyFields(state.secondary,fields,single);
+  const preferences=fields.querySelector('.reader-settings-preferences'),floating=fields.querySelector('.study-dock-toggle');
+  if(single&&preferences&&floating)preferences.after(floating);
   if(state.follow){
    if(single)dock.closest('#teacherReaderPage').querySelector('.reader-paper-tools').append(state.follow);
    else state.followAnchor.after(state.follow);
@@ -195,21 +249,23 @@ function makeStudyMini(source){
  }
  for(const el of source.querySelectorAll('.learning-actions button,.reader-transport button,.reader-dock-settings [data-study-secondary],.reader-dock-settings [data-speech-action]')){
   if(el.closest('.diary-recording-actions')||el.matches('.reader-drag-handle,.reader-reset-position,.reader-unpin,.reader-minimize'))continue;
-  // Reader's secondary page jumps remain available in the mini Settings.
-  // Sentence navigation now lives beside the time skips; keep its six primary
-  // actions on one compact row instead of allowing secondary jumps to wrap it.
   proxy(el,source.classList.contains('document-reader-dock')&&el.hasAttribute('data-study-secondary')?settings:actions);
  }
  const speed=[...source.querySelectorAll('select,input[type=range]')].find(el=>/속도|speed/i.test((el.getAttribute('aria-label')||'')+' '+(el.closest('label')?.textContent||'')+' '+el.id));
  if(speed){const label=make('label','','속도');settings.append(label);proxy(speed,label)}
  const voice=source.querySelector(studyVoiceFieldSelector);if(voice){const label=make('label','','음성');settings.append(label);proxy(voice,label)}
  for(const skip of source.querySelectorAll('.diary-seek button'))proxy(skip,actions);
+ // The page controls live on the document toolbar, which can move outside the dock.
+ if(source.classList.contains('document-reader-dock')){
+  const nav=source.closest('#teacherReaderPage')?.querySelector('.reader-page-stepper:not([hidden])');
+  if(nav)for(const control of nav.querySelectorAll('button'))proxy(control,settings);
+ }
  const returnPosition=source.querySelector('.reader-return-position');if(returnPosition)proxy(returnPosition,settings);
  const followPosition=source.querySelector('.reader-follow-position')||(source.classList.contains('document-reader-dock')?source.closest('#teacherReaderPage')?.querySelector('.reader-follow-position'):null);
  if(followPosition&&!pairs.some(([el])=>el===followPosition))proxy(followPosition,actions);
  const seek=source.querySelector('.diary-seek input,.reader-progress input');
  if(seek)proxy(seek,progress);
- const clock=source.querySelector('.diary-seek span,.reader-progress span'),time=make('span','mini-clock');if(clock)progress.append(time);
+ const clock=source.querySelector('.diary-seek span,.reader-progress > span'),time=make('span','mini-clock');if(clock)progress.append(time);
  settingsToggle.hidden=!settings.childElementCount;
  const audio=source.querySelector('audio');let audioButton=null;
  if(audio){audioButton=button('녹음 듣기','secondary',()=>{if(audio.paused){const p=audio.play();p?.catch(()=>{})}else audio.pause();sync()});actions.append(audioButton)}
@@ -384,7 +440,13 @@ function offerStudyDock(dock){
   const settings=studyDockSettings(dock),toggle=button('플로팅 플레이어 켜기','secondary study-dock-toggle',()=>{if(floatingReader===dock&&!studyDockSuppressed)closeStudyDock(dock);else dockReader(dock,true)});
   toggle.setAttribute('aria-pressed','false');studyIcon(toggle,'float');
   if(dock.closest('.journal-lesson,.pdf-study-reading'))prepareSourcePlayback(dock,settings);
-  settings.before(toggle);syncCompactStudyDock(dock);
+  settings.before(toggle);
+  const row=settings.parentElement,size=row.querySelector(':scope > .study-reading-size');
+  if(size&&row.matches('.reader-dock-row')&&!dock.matches('.journal-playback')){
+   const group=make('div','study-dock-end');
+   size.before(group);group.append(size,toggle,settings);
+  }
+  syncCompactStudyDock(dock);
   dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button,.reader-dock-settings [data-speech-action],.reader-dock-settings [data-study-secondary]');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)});
  }
  offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh();

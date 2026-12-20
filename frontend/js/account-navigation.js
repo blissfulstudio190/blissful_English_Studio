@@ -113,7 +113,7 @@ for(const b of document.querySelectorAll('[data-booking-pane]'))b.addEventListen
 let navigationStudent='',navigationChoices={learning:'journey',profile:'history'};
 function navigationPreferences(){
  const owner=student&&!admin&&!student.guest_trial&&!config.review?String(student.id||''):'';
- if(owner!==navigationStudent){navigationStudent=owner;navigationChoices={learning:'journey',profile:'history'}}
+ if(owner!==navigationStudent){window.clearProfileLessonHistory?.();const notifications=$('#profileNotifications');if(notifications)notifications.open=false;navigationStudent=owner;navigationChoices={learning:'journey',profile:'history'}}
  return navigationChoices;
 }
 function rememberNavigationChoice(key,value){const state=navigationPreferences();if(navigationStudent)state[key]=value;}
@@ -123,20 +123,96 @@ function preferredLearningTab(){
  return navigationPreferences().learning;
 }
 function selectProfilePane(pane,refreshHistory=true){
- const profile=$('#profile');if(!['history','certificates','messages','personal','notifications','voice','reservations','bookingHistory'].includes(pane))return;
- rememberNavigationChoice('profile',pane);const previous=profile.dataset.activePane;profile.dataset.activePane=pane;placeReservationCard(pane==='reservations'?'profile':'booking');if(['reservations','bookingHistory'].includes(pane)&&student&&!admin){loadHistory().catch(e=>{$('#bookingEventList').textContent=e.message;$('#upcomingRecords').textContent=e.message;});}
+ const profile=$('#profile');
+ const notifications=pane==='notifications';
+ if(notifications)pane='personal';
+ if(!['history','certificates','messages','personal','voice','reservations','bookingHistory'].includes(pane))return;
+ const previous=profile.dataset.activePane;
+ rememberNavigationChoice('profile',pane);
+ profile.dataset.activePane=pane;
+ closeProfileMenu();
+ placeReservationCard(pane==='reservations'?'profile':'booking');
  const group=['reservations','bookingHistory'].includes(pane)?'reservations':['personal','voice'].includes(pane)?'settings':pane;
- for(const button of profile.querySelectorAll('[data-profile-pane]'))button.setAttribute('aria-pressed',String(button.dataset.profileGroup?button.dataset.profileGroup===group:button.dataset.profilePane===pane));
+ for(const button of profile.querySelectorAll('[data-profile-pane]')){
+  const selected=button.dataset.profileGroup?button.dataset.profileGroup===group:button.dataset.profilePane===pane;
+  button.setAttribute('aria-pressed',String(selected));
+ }
  for(const submenu of profile.querySelectorAll('[data-profile-submenu]'))submenu.hidden=submenu.dataset.profileSubmenu!==group;
- if(previous==='certificates'&&pane!=='certificates'){certificateGeneration++;clearCertificatePreview();}
- if(pane==='certificates')loadCertificates();if(pane==='personal'){syncProfileEmailPassword();studentSocial.profile();}
+ if(group==='reservations'&&student&&!admin){
+  loadHistory().catch(e=>{$('#bookingEventList').textContent=e.message;$('#upcomingRecords').textContent=e.message;});
+ }
+ if(previous==='certificates'&&pane!=='certificates'){
+  certificateGeneration++;clearCertificatePreview();window.clearProfileLessonHistory?.();
+ }
+ if(pane==='certificates'){
+  loadCertificates();
+  if(student&&!admin)loadProfileLessonHistory();
+ }
+ if(pane==='personal'){
+  syncProfileEmailPassword();studentSocial.profile();
+  if(notifications&&student&&!admin&&!student.guest_trial){
+   const details=$('#profileNotifications');
+   details.open=true;
+   requestAnimationFrame(()=>{if(details.open&&profile.dataset.activePane==='personal')details.querySelector('summary').focus()});
+  }
+ }
  if(previous==='voice'&&pane!=='voice')stopProfileVoice();
  if(previous==='messages'&&pane!=='messages')window.clearProfileDirectMessages?.();
  if(pane==='messages'&&student&&!admin&&!student.guest_trial)window.loadProfileDirectMessages?.();
  if(refreshHistory&&pane==='history'&&student&&!admin)loadPasses().catch(e=>{$('#passOrders').textContent=e.message});
 }
-for(const button of document.querySelectorAll('#profile [data-profile-pane]'))button.addEventListener('click',()=>selectProfilePane(button.dataset.profilePane));
-$('#profilePhotoEdit').onclick=()=>{const editor=$('#profilePhotoEditor');editor.hidden=!editor.hidden;$('#profilePhotoEdit').setAttribute('aria-expanded',String(!editor.hidden));};
+
+const profileToggle=$('#profileMenuToggle'),profileMore=$('#profileMoreMenu');
+function closeProfileMenu(returnFocus=false){
+ if(profileToggle.getAttribute('aria-expanded')!=='true')return;
+ profileToggle.setAttribute('aria-expanded','false');
+ if(returnFocus)profileToggle.focus({preventScroll:true});
+}
+profileToggle.addEventListener('click',()=>{
+ profileToggle.setAttribute('aria-expanded',String(profileToggle.getAttribute('aria-expanded')!=='true'));
+});
+profileToggle.addEventListener('keydown',event=>{
+ if(event.key==='ArrowDown'){
+  event.preventDefault();
+  profileToggle.setAttribute('aria-expanded','true');
+  profileMore.querySelector('button').focus();
+ }
+});
+function dismissProfileMenu(event){
+ if(!profileToggle.contains(event.target)&&!profileMore.contains(event.target))closeProfileMenu();
+}
+document.addEventListener('pointerdown',dismissProfileMenu);
+document.addEventListener('focusin',dismissProfileMenu);
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&profileToggle.getAttribute('aria-expanded')==='true'){
+  event.preventDefault();closeProfileMenu(true);
+ }
+});
+// Focus can disappear before the resize event when a menu switches presentation.
+$('#profileMainMenu').addEventListener('focusout',event=>{
+ if(event.relatedTarget||event.target.getClientRects().length||!$('#profileMainMenu').getClientRects().length)return;
+ if(event.target===profileToggle){
+  const destination=profileMore.querySelector('[aria-pressed=true]')||profileMore.querySelector('button');
+  destination.focus({preventScroll:true});
+ }else if(profileMore.contains(event.target))profileToggle.focus({preventScroll:true});
+});
+window.addEventListener('resize',()=>{if(!profileToggle.getClientRects().length)closeProfileMenu()});
+for(const button of document.querySelectorAll('#profile [data-profile-pane]')){
+ button.addEventListener('click',()=>{
+  closeProfileMenu(profileMore.contains(button));
+  selectProfilePane(button.dataset.profilePane);
+ });
+}
+$('#profilePhotoEdit').onclick=()=>{
+ const editor=$('#profilePhotoEditor');
+ editor.hidden=!editor.hidden;
+ $('#profilePhotoEdit').setAttribute('aria-expanded',String(!editor.hidden));
+ if(!editor.hidden){
+  const file=$('#avatarFile');
+  file.focus({preventScroll:true});
+  file.scrollIntoView({block:'nearest',behavior:'instant'});
+ }
+};
 let profileReturn='myLessons';
 function openProfile(from='myLessons'){if(!student)return;$('#withdrawForm').reset();$('#withdrawDetails').open=false;$('#withdrawError').textContent='';profileReturn=from;$('#profileError').textContent='';$('#profileSuccess').classList.add('hidden');view('profile');}
 $('#profileNav').onclick=()=>openProfile();

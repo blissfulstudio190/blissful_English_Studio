@@ -82,7 +82,6 @@
  footer .footer-utility>button#installApp:not([hidden]){color:#40583b!important;font-size:12px!important}
  footer .business-footer dl,footer .business-footer h2,footer .policyLinks a{font-size:12px!important;line-height:1.5}
  footer .policyLinks a{white-space:normal!important}
- #profile #profilePhotoEdit{color:#594578!important;font-size:13px!important;min-height:32px!important}
  #profile .profile-photo-row :is(.tiny,label,input),#profile .profile-details label,#profile #publicIdHint{font-size:13px!important;line-height:1.45}
  #profile .profile-menu .profile-menu-button,#extras .student-management-tabs button{font-size:13px!important;white-space:normal!important;height:auto!important;min-height:44px!important;max-height:none!important;line-height:1.3}
  :is(#accountingPage,#extras,#teacherProfile,#teacherMessagesPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading,
@@ -623,7 +622,7 @@
 #accountingPage .acct-row-amount{font-size:16px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 #accountingPage .acct-order-record{align-items:start}
 #accountingPage .acct-order-record>.acct-entry-actions{max-width:45%}
-#accountingPage .acct-order-history>summary{font-size:15px;padding:5px 0}
+
 @media(max-width:600px){.acct-editable-row{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.acct-editable-row>.acct-entry-actions{grid-column:1/-1;justify-self:end}#accountingPage .acct-order-record{flex-wrap:wrap}#accountingPage .acct-order-record>.acct-entry-actions{max-width:100%;width:100%}#accountingPage :is(#acctPayments,#adminPassOrders)>.acct-row{padding:9px}}
 
 </style>
@@ -737,8 +736,8 @@
 <style id="notification-preference-matrix">
 /* One compact, responsive layout for both teacher and student notification preferences. */
 #profile #notificationCard .student-notice-matrix{display:grid;grid-template-columns:1fr;gap:7px}
-#profile #notificationCard .notice-group{min-width:0;padding:8px;margin:0;border-radius:10px;background:#fff;border:1px solid #e5e1e8;box-shadow:none}
-#profile #notificationCard .notice-group h3{margin:0 0 3px;font:400 14px/1.35 var(--studio-font);color:#51485d}
+#profile #notificationCard .notice-group{min-width:0;padding:0;margin:0;border:0;background:transparent;box-shadow:none}
+#profile #notificationCard .notice-group h3{margin:0 0 3px;padding:6px 8px;background:var(--studio-lavender-surface);font:500 15px/1.35 var(--studio-font);color:#51485d}
 #profile #notificationCard .student-notice-grid{background:transparent}
 .notice-channel-grid{display:grid;grid-template-columns:minmax(0,1.85fr) repeat(3,minmax(0,1fr));gap:0 4px;align-items:stretch;text-align:center;font-size:13px;margin:8px 0}
 .notice-channel-grid>span,.notice-channel-grid>label{display:flex;align-items:center;justify-content:center;min-width:0;min-height:42px;margin:0;padding:3px 1px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
@@ -866,7 +865,10 @@
  #teacherReaderPage .reader-progress input,#teacherReaderPage .reader-toolbar input[type=range]{accent-color:var(--studio-ui-play)}
  #teacherReaderPage .reader-page-list button{color:var(--studio-ui-secondary)}
  #teacherReaderPage .reader-page-list button[aria-current=true]{color:var(--studio-lavender-ink);border-color:var(--studio-ui-accent);border-inline-start:4px solid var(--studio-ui-accent)}
- #teacherReaderPage .reader-view-actions #readerShadowToggle[aria-expanded=true]{background:var(--studio-sage-surface);border-color:var(--studio-ui-play);color:var(--studio-ui-play)}
+ #teacherReaderPage #readerShadowToggle[aria-pressed=true]{
+  background-color:#e9e2f6!important;border-color:#60487d!important;box-shadow:inset 0 0 0 1px #60487d
+ }
+ #teacherReaderPage .reader-hero>#readerShadowToggle{flex:0 0 44px;inline-size:44px!important;block-size:44px!important;align-self:start;margin:0}
  #teacherReaderPage .reader-pdf-selection-band{display:block;z-index:0}
  @media(max-width:760px){
   .reader-control-dock:not(.study-mini-dock){gap:4px;padding:4px 6px}
@@ -948,7 +950,16 @@
 #studentProgress .progress-summary-head>h3{display:flex;align-items:center;gap:5px;margin:0;font-size:17px;line-height:1.3;font-weight:600;min-width:0;white-space:nowrap}
 #studentProgress .progress-summary-head>h3 svg{flex:none}
 #studentProgress .progress-summary-head>select{width:auto;max-width:54%;min-width:0;min-height:40px;font-size:13px;margin:0;flex:0 1 auto}
-#studentProgress #myProgressList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:100%}
+#studentProgress #mistakeProgress{margin-top:8px;padding-top:6px;border-top:1px solid var(--studio-surface-border);min-width:0}
+#studentProgress #mistakeProgress .progress-summary-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 0 5px;font-size:16px}
+#studentProgress #mistakeProgress button{min-height:44px;margin:0;width:auto;padding:5px 8px}
+#studentProgress #mistakeProgress .monthly-progress-metric[data-review=due]{--review-bg:#eee8f7;--review-ink:#523b76}
+#studentProgress #mistakeProgress .monthly-progress-metric[data-review=waiting]{--review-bg:#eaf2fc;--review-ink:#284d78}
+#studentProgress #mistakeProgress .monthly-progress-metric[data-review=completed]{--review-bg:#e6f0e5;--review-ink:#30583c}
+#studentProgress #mistakeProgress .monthly-progress-metric{background:var(--review-bg)}
+#studentProgress #mistakeProgress .monthly-progress-metric>:is(span,strong){color:var(--review-ink)}
+#studentProgress #mistakeProgress .monthly-progress-metric>span{font-size:14px;word-break:keep-all}
+#studentProgress :is(#myProgressList,.mistake-progress-counts){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:100%}
 #studentProgress .monthly-progress-metric{display:grid;gap:2px;justify-items:center;align-content:center;min-width:0;text-align:center;background:var(--studio-surface-subtle,#f1f0f3);border-radius:8px;padding:8px 3px;font-family:"Gowun Dodum","Noto Sans KR",sans-serif}
 #studentProgress .monthly-progress-metric>span{font-size:13px;line-height:1.35;color:var(--studio-ui-muted);overflow-wrap:anywhere}
 #studentProgress .monthly-progress-metric>strong{font-size:23px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;color:var(--studio-ui-ink);overflow-wrap:anywhere}
@@ -1001,11 +1012,11 @@
 #learningTasks [data-task-priority=important]{--task-priority-ink:#805000;--task-priority-surface:#fff1ce}
 #learningTasks .learning-task-flag{position:relative}
 #learningTasks .learning-task-flag>[data-action-icon]{pointer-events:none}
-#learningTasks .learning-task-deadline-control{position:relative;flex:none;margin:0;padding:0;border:0;background:transparent}
+#learningTasks .learning-task-deadline-control{flex:none;margin:0;padding:0;border:0;background:transparent}
 #learningTasks .learning-task-deadline-control.has-date>summary{background:#f0e9fa;border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
 #learningTasks .learning-task-deadline-control[open]>summary{background:#f0e9fa;border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
-#learningTasks .learning-task-deadline-picker:not(.studio-dropdown-panel){position:absolute;z-index:6;inset-inline-end:0;top:100%}
-#learningTasks .learning-task-deadline-picker{display:grid;gap:0;width:236px;max-width:calc(100vw - 56px);min-width:0;padding:var(--studio-menu-inset) var(--studio-menu-item-x);box-sizing:border-box;background:var(--studio-surface);border:1px solid var(--studio-ui-control-border);border-radius:7px}
+#learningTasks .learning-task-deadline-picker:not(.studio-dropdown-panel){position:absolute;z-index:6;inset-inline-end:0;top:calc(100% + 4px)}
+#learningTasks .learning-task-deadline-picker{display:grid;gap:0;width:236px;max-width:100%;min-width:0;padding:var(--studio-menu-inset) var(--studio-menu-item-x);box-sizing:border-box;border-width:1px;border-style:solid;border-radius:7px}
 #learningTasks .learning-task-deadline-picker label{margin:0;font-size:16px;color:var(--studio-ui-ink)}
 #learningTasks .learning-task-deadline-picker .check{min-height:44px}
 #learningTasks .learning-task-deadline-picker :is(input:not([type=checkbox]),select){min-width:0;min-height:44px;width:100%;margin:0}
@@ -1212,9 +1223,28 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
 .pdf-typewriter-status:not(:empty){display:block;background:white;color:#a33131;font-size:12px}
 #teacherReaderPage.reader-highlighting :is(.reader-paper,.reader-original-word,.reader-pdf-overlay){cursor:crosshair;touch-action:none}
 
-.pdf-annotation-editor :is(h2,h3){font-size:16px;margin:0}
-.pdf-annotation-editor textarea{width:100%;min-height:72px;margin:0;box-sizing:border-box}
-.pdf-annotation-editor .message:empty,.pdf-annotation-editor .tiny:empty{display:none}
+/* Sticky notes reserve their own row outside the zoomed, scrollable PDF. */
+.pdf-annotation-editor{display:flex;align-items:center;flex-wrap:wrap;flex:none;gap:6px;box-sizing:border-box;min-width:0;margin:0;padding:6px;background:#fff9df;border-top:1px solid #d6c78d;container:pdf-note / inline-size}
+.pdf-annotation-editor .pdf-note-label{font-size:1rem;color:#634e17;white-space:nowrap;padding-inline:4px}
+.pdf-annotation-editor textarea{flex:1 1 0;min-width:0;min-height:44px;box-sizing:border-box;margin:0;padding:6px 9px;resize:none;font-size:max(16px,1rem);line-height:1.4;color:var(--studio-ui-ink,#24242e);background:white}
+.pdf-annotation-editor button{flex:none;width:auto;margin:0;min-height:44px;min-width:44px}
+:is(#teacherReaderPage,#studentMaterialPreview,body) .pdf-annotation-editor button[data-study-icon]:not([hidden]){min-inline-size:44px!important;min-block-size:44px!important}
+body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotation-editor) .study-mini-dock.reader-dock-active{visibility:hidden}
+#teacherReaderPage #readerStatus[data-notice-state="note-saved"]{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0;margin:0}
+#teacherReaderPage:has(.pdf-annotation-editor) [inert]{opacity:.55}
+.pdf-annotation-editor .pdf-note-status{flex:1 0 100%;overflow-wrap:anywhere;color:#922f39;line-height:1.4}
+.pdf-annotation-editor .pdf-note-status:empty{display:none}
+@container pdf-note (max-width:520px){
+ .pdf-annotation-editor .pdf-note-label{display:none}
+}
+@container pdf-note (max-width:340px){
+ .pdf-annotation-editor textarea{flex-basis:100%}
+ .pdf-annotation-editor .pdf-note-label{display:block;order:1;margin-inline-end:auto}
+ .pdf-annotation-editor button{order:2}
+ .pdf-annotation-editor .pdf-note-status{order:3}
+}
+#teacherReaderPage.reader-focus-mode:not(.hidden):has(.pdf-annotation-editor){height:var(--pdf-note-viewport,100dvh)}
+#teacherReaderPage .reader-pdf-pane:has(+.pdf-annotation-editor){min-height:0}
 @media(max-width:620px){
  .study-tool-group>button,.study-advanced-tools>summary,.pdf-study-toolbar>button{min-height:44px}
  :is(#myLessons,#adminMaterialsPage,#adminAllNotesPage,#studentJournalPage,#dailyBeatitudes,#sevenBeatitudes,#board,#moderator,#extras,dialog) :is(.list-filters,.board-compact-filters,.daily-filters,.reader-annotation-filters) input[type=search]{flex:1 1 160px;min-width:0;max-width:100%}
@@ -1335,7 +1365,6 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  #teacherReaderPage .reader-inline-controls.study-single-row .reader-toolbar{flex-wrap:nowrap;min-width:0;gap:4px}
  #teacherReaderPage .reader-inline-controls.study-single-row .reader-progress{min-width:0;font-size:12px}
  #teacherReaderPage .reader-inline-controls.study-single-row .reader-progress input{min-width:24px}
- #teacherReaderPage .reader-inline-controls.study-single-row #readerPageText,
  .study-single-row .diary-seek>span{position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
  .study-single-row .reader-toolbar .reader-transport,
  .study-single-row .reader-dock-row .learning-actions{flex-wrap:nowrap;gap:3px;flex:none;min-width:0}
@@ -1370,7 +1399,9 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  [data-study-icon="settings"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M10%202h4l.5%202.8%202.2%201.3%202.7-1%202%203.5-2.2%201.8v2.6l2.2%201.8-2%203.5-2.7-1-2.2%201.3L14%2022h-4l-.5-2.8-2.2-1.3-2.7%201-2-3.5%202.2-1.8v-2.6L2.6%208.6l2-3.5%202.7%201%202.2-1.3zM12%209a3%203%200%201%200%200%206%203%203%200%200%200%200-6z%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="float"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h18v16H3zM9%2010h9v7H9z%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="redo"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M15%205l6%206-6%206M21%2011H9a5%205%200%200%200-5%205v3%22%2F%3E%3C%2Fsvg%3E")}
- [data-study-icon="history-position"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M13%203h7v18H9v-4m4-14H9v4m5%205H3m4-4-4%204%204%204m7-4h3%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="history-position"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2.6%203.5v5.3h5.3M3%208.3a9.5%209.5%200%201%201-.1%207.2M9.5%207.8h6.3v9.1l-3.15-2-3.15%202z%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="page-previous"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6.5%205.5V3H21v15h-2.5M3%206.5h14.5V21H3zM14%2013.7H6.5m3.2-3.3-3.3%203.3L9.7%2017%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="page-next"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M17.5%205.5V3H3v15h2.5M21%206.5H6.5V21H21zM10%2013.7h7.5m-3.2-3.3%203.3%203.3-3.3%203.3%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="panel-collapse"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h18v16H3zM9%204v16m7-12-4%204%204%204%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="panel-expand"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h18v16H3zM9%204v16m3-12%204%204-4%204%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="area-preview"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%203h18v18H3zM7%207h10v10H7zm-4%200%204-4m10%2018%204-4%22%2F%3E%3C%2Fsvg%3E")}
@@ -1385,11 +1416,9 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  [data-study-icon="bookmark"],[data-action-icon="bookmark"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%203h12v18l-6-4-6%204z%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="search"],[data-action-icon="search"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M10%203a7%207%200%201%200%200%2014%207%207%200%200%200%200-14zM15%2015l6%206%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="document"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%203h9l3%203v15H6zM14%203v5h4M9%2012h6M9%2016h6%22%2F%3E%3C%2Fsvg%3E")}
- [data-study-icon="text-view"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2.5%2018.5%208%204l5.5%2014.5M4.5%2013.5h7M21.5%2018.5v-7c0-2.2-1.6-3.3-3.7-3.3-1.2%200-2.4.4-3.3%201.1M21.5%2014h-3.3c-2%200-3.2%201.1-3.2%202.6s1.1%202.4%202.7%202.4c2.1%200%203.8-1.6%203.8-3.5%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="text-view"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M1.7%2010.5C3%209.1%206.5%209.2%206.5%2012v5M6.5%2012.9H4c-3.8%200-3.6%204.3-.7%204.3%201.8%200%203.2-1%203.2-2.9M9.6%206v11M9.6%2013.4c0-5.1%205.8-5.1%205.8%200s-5.8%205.1-5.8%200M22.9%2010.6c-2-2.2-5.1-.6-5.1%202.8s3.1%205%205.1%202.8%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="notes-highlights"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%205h15M3%209h10M3%2013h6M3%2017h6M13%2012h8v6h-3l-3%203v-3h-2zM15.5%2015h3%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="annotations"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%205h14v14H5zM8%209h8M8%2013h8M8%2016h5%22%2F%3E%3C%2Fsvg%3E")}
- [data-study-icon="shadowing"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2013v-2a8%208%200%200%201%2016%200v2M4%2012h3v7H4a2%202%200%200%201-2-2v-3a2%202%200%200%201%202-2ZM20%2012h-3v7h3a2%202%200%200%200%202-2v-3a2%202%200%200%200-2-2ZM9%2011l2%202%204-4%22%2F%3E%3C%2Fsvg%3E")}
- [data-study-icon="selection-mic"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%229%22%20y%3D%225%22%20width%3D%226%22%20height%3D%229%22%20rx%3D%223%22%2F%3E%3Cpath%20d%3D%22M6.5%2011.5V13a5.5%205.5%200%200%200%2011%200v-1.5M12%2018.5V21M9%2021h6M3%208V3h5M16%203h5v5M21%2016v5h-3M6%2021H3v-5%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="highlight"],[data-action-icon="highlight"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m4%2016%2011-11%204%204L8%2020H4zM3%2022h12%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="mic"],[data-action-icon="mic"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%204a3%203%200%200%201%206%200v8a3%203%200%200%201-6%200zM5%2010v2a7%207%200%200%200%2014%200v-2M12%2019v3m-4%200h8%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="vocab"],[data-action-icon="vocab"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h8a3%203%200%200%201%203%203v13a3%203%200%200%200-3-3H3zM17%204h4v13h-4M18%208v6m-3-3h6%22%2F%3E%3C%2Fsvg%3E")}
@@ -1404,7 +1433,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  [data-study-icon="plus"],[data-action-icon="plus"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%2012h14m-7-7v14%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="eraser"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m3%2013%2010-10%208%208-9%209H9zM8%208l10%2010M10%2020h11%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="scan"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%203H3v5m13-5h5v5M3%2016v5h5m13-5v5h-5M7%209h10M7%2013h10M7%2017h7%22%2F%3E%3C%2Fsvg%3E")}
- [data-study-icon="image"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h18v16H3zM3%2017l6-6%204%204%203-3%205%205M15%208h1%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="image"],[data-action-icon="image"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h18v16H3zM3%2017l6-6%204%204%203-3%205%205M15%208h1%22%2F%3E%3C%2Fsvg%3E")}
 }
 @media screen and (max-width:760px) and (orientation:portrait){
  :is(main.wrap,dialog) :is(button,summary)[data-study-icon]:not([hidden]){min-block-size:44px!important;min-inline-size:44px!important;inline-size:44px!important}
@@ -1416,7 +1445,8 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  main.wrap{box-sizing:border-box;width:100%;max-width:100%;padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right));min-width:0}
  body>header>nav.header-nav{max-width:100%;min-width:0;flex-wrap:wrap;gap:4px}
  body>header>nav.header-nav button{min-height:44px}
- dialog[open]:not(.note-fullscreen){max-height:calc(100dvh - 12px)!important;max-width:calc(100vw - 12px)!important;overflow:auto;box-sizing:border-box}
+ /* The bell panel is offset from the top and already accounts for that offset. */
+ dialog[open]:not(.note-fullscreen,:where(#siteNoticeDialog)){max-height:calc(100dvh - 12px)!important;max-width:calc(100vw - 12px)!important;overflow:auto;box-sizing:border-box}
  :is(main.wrap,dialog) :is(.teacher-page-heading,.payment-page-heading,.list-filters,.acct-toolbar,.board-actions,.daily-actions){gap:5px;min-width:0;flex-wrap:wrap}
  :is(main.wrap,dialog) :is(.card,.learning-passage,.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){min-width:0;overflow-wrap:anywhere}
  :is(main.wrap,dialog) :is(.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){font-size:16px;line-height:1.65}
@@ -1474,9 +1504,9 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  [data-study-icon="chevron-down"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m5%209%207%207%207-7%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="gauge"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2018a9%209%200%201%201%2016%200H4zm8-3%204-5%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="volume"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%209v6h4l5%204V5L7%209H3zm12%200a4%204%200%200%201%200%206m2-9a8%208%200%200%201%200%2012%22%2F%3E%3C%2Fsvg%3E")}
- [data-study-icon="text-size"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2019l5-13%205%2013M5%2014h6m3-4h7m-3.5%200v9%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="text-size"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2.7%208.2C5%206%2011.4%205.8%2011.4%2010.8V18.8M11.4%2012H7C.2%2012%20.5%2019%205.5%2019c3.3%200%205.9-1.9%205.9-5M15.8%2012c1.4-1.4%205.9-1.6%205.9%201.8v5M21.7%2014.6h-2.9c-4.4%200-4.3%204.4-.9%204.4%202.2%200%203.8-1.2%203.8-3.2%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="voice"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%203a3%203%200%200%201%206%200v9a3%203%200%200%201-6%200zM5%2010v2a7%207%200%200%200%2014%200v-2M12%2019v3m-4%200h8%22%2F%3E%3C%2Fsvg%3E")}
- [data-study-icon="voice-select"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%203a4%204%200%201%201%200%208%204%204%200%200%201%200-8zM2%2021v-2a5%205%200%200%201%205-5h2a5%205%200%200%201%205%205v2M15%208a3%203%200%200%201%200%206M18%205a7%207%200%200%201%200%2012%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="voice-select"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M1.8%2011.1C5.7%209.2%207.1%205%2010%205.6L12%206.5l2-.9c2.9-.6%204.3%203.6%208.2%205.5C20%2014.7%2017.3%2019%2012%2019S4%2014.7%201.8%2011.1ZM2%2011.2C6%2011.8%208.3%209%2012%2010c3.7-1%206%201.8%2010%201.2M2%2011.2c4.1%200%205.4%204%2010%204s5.9-4%2010-4%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="timer"],[data-action-icon="timer"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M10%202h4m-2%200v3m6%202%202-2M12%206a8%208%200%201%200%200%2016%208%208%200%200%200%200-16zm0%204v4l3%202%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="repeat"],[data-action-icon="repeat"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M17%202l4%204-4%204M3%2012V9a3%203%200%200%201%203-3h15M7%2022l-4-4%204-4m14-2v3a3%203%200%200%201-3%203H3%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="repeat-off"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M17%202l4%204-4%204M3%2012V9a3%203%200%200%201%203-3h15M7%2022l-4-4%204-4m14-2v3a3%203%200%200%201-3%203H3M3%203l18%2018%22%2F%3E%3C%2Fsvg%3E")}
@@ -1527,6 +1557,15 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
   width:min(500px,var(--study-panel-max-width,calc(100vw - 16px)));max-width:var(--study-panel-max-width,calc(100vw - 16px));max-height:min(48dvh,280px);overflow:auto;overscroll-behavior:contain
  }
  #teacherReaderPage .reader-settings-panel .reader-settings-preferences{display:flex;flex:1 1 100%;min-width:0;flex-wrap:wrap;align-items:center;gap:4px}
+ /* Fit the document controls to two rows. The font control joins preferences on smaller screens. */
+ #teacherReaderPage .document-reader-dock .reader-dock-settings[open]>.reader-settings-panel{
+  --reader-setting-columns:5;
+  width:calc(var(--reader-setting-columns) * 46px + 2px);padding:1px;gap:2px
+ }
+ #teacherReaderPage .document-reader-dock .reader-settings-panel:has(.reader-settings-preferences #readerFont){--reader-setting-columns:6}
+ #teacherReaderPage .document-reader-dock .reader-settings-panel .reader-settings-preferences{flex:0 0 calc(100% - 46px);gap:2px}
+ #teacherReaderPage .document-reader-dock .reader-settings-panel .reader-sentence-controls{flex:1 0 auto;gap:2px}
+ #teacherReaderPage .reader-settings-panel .reader-voice-quota:not([hidden]){order:1}
  #teacherReaderPage .reader-settings-panel .reader-setting-field{flex:0 0 auto;min-width:0;margin:0;padding:0;border:0;background:transparent}
  #teacherReaderPage .reader-settings-panel .reader-setting-field[open]{flex:1 1 100%;display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:6px}
  #teacherReaderPage .reader-settings-panel .reader-sleep-field[open]{flex:0 1 auto;grid-template-columns:44px minmax(94px,132px)}
@@ -1535,8 +1574,9 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  }
  #teacherReaderPage .reader-setting-field[open]>summary,
  #teacherReaderPage .reader-settings-panel button[aria-pressed=true]{background:var(--studio-sage-surface);border-color:var(--studio-ui-play);color:var(--studio-ui-play)}
- #teacherReaderPage .reader-setting-field>summary:has(.reader-setting-value){padding:3px!important}
- #teacherReaderPage .reader-setting-field>summary .reader-setting-value{display:block;font-size:10px;line-height:1;white-space:nowrap}
+ #teacherReaderPage .reader-setting-field>summary:has(.reader-setting-value:not(:empty)){padding:3px!important}
+ #teacherReaderPage .reader-setting-field>summary .reader-setting-value:empty{display:none}
+ #teacherReaderPage .reader-setting-field>summary .reader-setting-value:not(:empty){display:block;font-size:10px;line-height:1;white-space:nowrap}
  #teacherReaderPage .reader-setting-field>label:not(.speech-word-mode){margin:0;gap:2px;min-width:0;max-width:100%;font-size:12px}
  #teacherReaderPage .reader-setting-field select{min-height:36px;height:36px;width:100%;margin:0;padding:3px 6px}
  #teacherReaderPage .reader-setting-field input[type=range]{height:26px;min-height:0;min-width:0;width:100%;max-width:100%;margin:0}
@@ -1597,7 +1637,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
 /* Standard page shell remains visible in normal mode; focus is explicit. */
 @media screen{
  body:has(#teacherReaderPage.reader-focus-mode:not(.hidden))>header{display:none!important}
- #teacherReaderPage{--reader-control-size:44px;--reader-control-gap:4px;--reader-dock-gap:4px}
+ #teacherReaderPage{--reader-control-size:44px;--reader-control-gap:4px;--reader-dock-gap:4px;--reader-bar-gap:6px}
  #teacherReaderPage:not(.reader-focus-mode) .reader-hero{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
  #teacherReaderPage:not(.reader-focus-mode) .reader-document-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--reader-control-gap);margin:0;padding:0;min-width:0}
  #teacherReaderPage .reader-document-actions>button[data-study-icon]:not([hidden]){height:var(--reader-control-size)!important;min-height:var(--reader-control-size)!important;width:var(--reader-control-size)!important;min-width:var(--reader-control-size)!important;padding:5px!important;border-radius:8px}
@@ -1614,7 +1654,6 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  #teacherReaderPage .reader-body:not(.reader-pages-hidden)>.reader-main{grid-column:3;grid-row:1}
  #teacherReaderPage .reader-body.reader-pages-hidden>.reader-page-toggle{grid-column:1;grid-row:1}
  #teacherReaderPage .reader-body.reader-pages-hidden>.reader-main{grid-column:2;grid-row:1}
- #teacherReaderPage #readerPreviousPosition[data-study-icon]{font-size:13px!important;flex:0 0 auto!important;width:max-content!important;min-width:max-content!important;max-width:none!important;inline-size:max-content!important;min-inline-size:max-content!important;max-inline-size:none!important;display:inline-flex;gap:5px;padding:5px 8px!important;white-space:nowrap;align-items:center}
  #teacherReaderPage:not(.reader-focus-mode) .reader-workspace{padding:4px;margin-top:0}
  #teacherReaderPage:not(.reader-focus-mode) .reader-inline-controls.document-reader-dock{margin:0 0 4px;padding:4px;gap:var(--reader-dock-gap)}
  #teacherReaderPage.reader-wide-header:not(.reader-focus-mode) .reader-hero,
@@ -1711,7 +1750,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  #teacherReaderPage .document-reader-dock.study-single-row .reader-transport button:not([hidden]){
   flex:1 1 44px;width:44px;max-width:44px;min-width:0!important;min-inline-size:0!important;inline-size:44px!important;padding-inline:2px!important
  }
- #teacherReaderPage .document-reader-dock.study-single-row>.reader-toolbar>.reader-dock-settings>summary[data-study-icon]{width:40px!important;inline-size:40px!important;min-width:40px!important;min-inline-size:40px!important}
+ #teacherReaderPage .document-reader-dock.study-single-row>.reader-toolbar>.reader-dock-settings{flex:0 0 var(--reader-control-size)}
  .study-read-dock.study-single-row:not(.study-mini-dock):not(:has(.reader-dock-settings[open]:not(:where(.study-settings-dropdown)))){grid-template-columns:minmax(0,1fr) minmax(120px,1fr);padding-inline:2px;gap:2px}
  .study-read-dock.study-single-row:not(:has(.reader-dock-settings[open]:not(:where(.study-settings-dropdown)))) .reader-dock-row{gap:2px}
  .study-read-dock.study-single-row:not(:has(.reader-dock-settings[open]:not(:where(.study-settings-dropdown)))) .reader-dock-row .learning-actions{flex:1 1 0;gap:2px}
@@ -1884,23 +1923,69 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 <style id="reader-adaptive-toolbar-style">
 @media screen{
  #teacherReaderPage .reader-paper-tools.reader-adaptive-tools{position:relative;display:flex;align-items:center;flex-wrap:nowrap;gap:10px;z-index:5}
+ @media (min-width:761px){
+  #teacherReaderPage .reader-body:has(.reader-paper-tools .reader-page-stepper:not([hidden]))>.reader-page-toggle{margin-top:9px}
+ }
+ #teacherReaderPage .reader-progress #readerProgressText{white-space:nowrap}
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-progress:has(.reader-page-stepper:not([hidden])){flex-wrap:wrap}
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-progress:has(.reader-page-stepper:not([hidden])) input{flex:1 0 48px;min-width:48px}
+ #teacherReaderPage .reader-landscape-toolbar>.reader-progress{container-type:inline-size;container-name:reader-seek}
+ @container reader-seek (width < 92px){
+  #teacherReaderPage .reader-landscape-toolbar #readerProgressText{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
+ }
+ #teacherReaderPage .reader-page-stepper:not([hidden]){display:inline-flex;align-items:center;gap:2px;flex:none}
+ #teacherReaderPage .reader-page-stepper #readerPageText{font:400 1rem/1.2 var(--studio-ui-font);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--studio-ui-ink);padding-inline:2px}
+ #teacherReaderPage .reader-page-stepper button[data-study-icon]:not([hidden]){inline-size:44px!important;min-block-size:44px!important;flex:none}
+ #teacherReaderPage.reader-mobile-collapsed .reader-page-stepper{display:none}
+ #teacherReaderPage .reader-landscape-toolbar.study-single-row:has(.reader-progress .reader-page-stepper:not([hidden]))>.reader-progress{grid-column:1/-1;grid-row:2}
+ @media (max-width:655px){
+  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-file-actions)>.reader-progress{grid-column:1/3;grid-row:2}
+  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-file-actions)>.reader-paper-tools{grid-column:3/-1;grid-row:2}
+ }
+ #teacherReaderPage .reader-paper-tools.reader-adaptive-tools:has(.reader-page-stepper:not([hidden])){flex-wrap:wrap;row-gap:2px}
  #teacherReaderPage .reader-adaptive-tools #readerSourceLabel{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
  #teacherReaderPage .reader-quick-tools:not([hidden]){flex:1 1 0;min-width:0;display:flex;flex-wrap:nowrap;gap:4px;overflow:hidden;align-items:center;padding:2px 0}
  #teacherReaderPage .reader-quick-tools button[data-study-icon]:not([hidden]){box-sizing:border-box;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;flex:0 0 44px;padding:3px!important}
- #teacherReaderPage .reader-view-modes:not([hidden]){display:inline-flex;flex:0 0 auto;flex-wrap:nowrap;align-items:center;gap:4px}
+ #teacherReaderPage .reader-view-modes:not([hidden]){display:inline-flex;flex:0 0 auto;flex-wrap:nowrap;align-items:center;gap:6px}
  #teacherReaderPage .reader-view-modes[hidden]{display:none}
- #teacherReaderPage .reader-quick-tools :is(.reader-view-modes:not([hidden]),#readerShadowToggle):first-child{margin-inline-start:0}
+ #teacherReaderPage .reader-quick-tools .reader-view-modes:not([hidden]):first-child{margin-inline-start:0}
  #teacherReaderPage .reader-quick-tools .reader-view-modes:not([hidden]):not(:first-child){margin-inline-start:6px}
- #teacherReaderPage .reader-quick-tools #readerShadowToggle:not(:first-child):not(.reader-view-modes + #readerShadowToggle){margin-inline-start:6px}
  #teacherReaderPage .reader-mobile-tool-fields :is(.reader-ordered-annotations,.reader-ordered-document){display:flex;flex-wrap:wrap;gap:4px;align-items:center;max-width:100%}
  #teacherReaderPage .reader-mobile-tool-fields .reader-ordered-document{margin-inline-start:6px}
  #teacherReaderPage .reader-mobile-tool-fields :is(.reader-ordered-annotations,.reader-ordered-document):not(:has(>:not([hidden]))){display:none}
- #teacherReaderPage .reader-quick-tools .reader-highlight-tools{flex:0 0 198px;max-width:198px;flex-wrap:nowrap}
+ #teacherReaderPage .reader-quick-tools .reader-highlight-tools{flex:0 0 44px;max-width:44px;flex-wrap:nowrap}
  #teacherReaderPage .reader-quick-tools #readerHighlightColor{box-sizing:border-box;flex-wrap:nowrap;max-width:198px;padding:2px 3px;gap:3px}
- #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields{position:absolute;left:var(--study-panel-left,0px);right:auto;top:var(--study-panel-top,calc(100% + 3px));z-index:10;width:min(100%,550px);max-height:min(45dvh,340px);overflow:auto;display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px;background:var(--studio-toolbar-bg,#fff);border:1px solid var(--studio-reading-border,#ddd);border-radius:8px}
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields{position:absolute;left:var(--study-panel-left,0px);right:auto;top:var(--study-panel-top,calc(100% + 3px));z-index:10;width:min(100%,550px);max-height:min(45dvh,340px);overflow:auto;display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px;background:var(--studio-surface);border:1px solid var(--studio-reading-border,#ddd);border-radius:8px}
  #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools{flex:0 0 auto}
- #teacherReaderPage .reader-adaptive-tools #readerBookmark:not([hidden])+.reader-mobile-tools{margin-inline-start:-6px}
- #teacherReaderPage #readerBookmark:not([hidden]){box-sizing:border-box;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;flex:0 0 44px;padding:3px!important}
+ #teacherReaderPage .reader-file-actions{display:flex;align-items:center;gap:var(--reader-bar-gap);flex:none;margin-inline-start:auto}
+ #teacherReaderPage .reader-file-actions:not(:has(button:not([hidden]))){display:none}
+ /* Keep the end controls aligned even when download and save are hidden. */
+ #teacherReaderPage .reader-paper-tools.reader-adaptive-tools:has(>.reader-mobile-tools){column-gap:var(--reader-bar-gap)}
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools>summary[data-study-icon],
+ #teacherReaderPage .reader-grouped-dock.study-single-row>.reader-toolbar>.reader-dock-settings>summary[data-study-icon]{
+  box-sizing:border-box;margin:0;inline-size:var(--reader-control-size)!important;min-inline-size:var(--reader-control-size)!important;
+  block-size:var(--reader-control-size)!important;min-block-size:var(--reader-control-size)!important
+ }
+ /* Match the workspace and page borders, workspace padding and toolbar inset. */
+ #teacherReaderPage:not(.reader-empty,.reader-mobile-collapsed,.reader-focus-mode) .reader-hero:has(>.reader-grouped-dock){
+  padding-inline-end:calc(1px + 4px + 1px + 3px)
+ }
+ #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-hero>.reader-grouped-dock.study-single-row,
+ #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-hero>.reader-grouped-dock>.reader-document-actions,
+ #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-grouped-dock.study-single-row>.reader-toolbar{
+  column-gap:var(--reader-bar-gap)
+ }
+ @media(orientation:landscape) and (max-height:540px) and (max-width:1100px){
+  #teacherReaderPage:not(.reader-empty,.reader-focus-mode) .reader-hero>.reader-document-actions{padding-inline-end:8px}
+ }
+ @media(max-width:330px){
+  #teacherReaderPage{--reader-bar-gap:4px}
+ }
+ @media(max-width:340px){
+  #teacherReaderPage:not(.reader-empty) .reader-body.reader-pages-hidden>.reader-page-toggle{left:0}
+  #teacherReaderPage:not(.reader-empty) .reader-body.reader-pages-hidden .reader-paper-tools.reader-adaptive-tools{padding-inline-start:43px}
+ }
+ #teacherReaderPage .reader-file-actions button[data-study-icon]:not([hidden]){box-sizing:border-box;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;flex:0 0 44px;padding:3px!important}
  #teacherReaderPage #readerBookmark[aria-pressed=true]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='black'%3E%3Cpath%20d='M6%203h12v18l-6-4-6%204z'/%3E%3C/svg%3E")}
  #teacherReaderPage .reader-voice-quota:not([hidden]){flex:1 1 100%;width:100%;margin:0}
  #teacherReaderPage #readerLibraryPolicy:not([hidden]){margin:4px 0}
@@ -1914,8 +1999,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 <style id="speaking-simulation-style">
 @media screen{
  .speaking-simulation{max-width:850px;margin:0 auto;padding:16px;min-width:0}
+ #speakingSimulationPanel .speaking-simulation{background-color:var(--studio-page-bg)}
  .speaking-heading,.speaking-progress,.speaking-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
- .speaking-heading h2{margin:0}
+ .speaking-heading h2{margin:0;flex:1 1 6em;min-width:0;overflow-wrap:anywhere}
  .speaking-choice,.speaking-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0}
  .speaking-choice button,.speaking-mode button{min-width:0;display:grid;gap:4px;text-align:left;padding:12px;white-space:normal}
  .speaking-choice button[aria-pressed=true],.speaking-mode button[aria-pressed=true]{background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1)}
@@ -1947,7 +2033,10 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #speakingInformation table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}
  #speakingInformation :is(th,td){border-bottom:1px solid #dce0d8;padding:8px 5px}
  .speaking-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
- .speaking-actions button{width:auto;min-height:44px}
+ .speaking-simulation button:is(.primary,.secondary):not([data-speaking-exam],[data-speaking-mode],.speaking-shadowing *){
+  min-width:var(--studio-ui-control);max-width:100%;padding-inline:8px;word-break:keep-all
+ }
+ .speaking-actions button{width:auto}
  .speaking-review-item{border-top:1px solid #dce0d8;padding:10px 0}
  .speaking-review-item summary{cursor:pointer;line-height:1.5}
  .speaking-review-item audio{max-width:100%;width:100%}
@@ -1955,7 +2044,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .speaking-question-heading>div{display:grid;gap:4px;min-width:0}
  #speakingQuestionType{font-size:16px;overflow-wrap:anywhere}
  #speakingQuestionNumber{font-size:23px;font-variant-numeric:tabular-nums}
- .speaking-task{border:1px solid var(--line,#dce0d8);border-radius:12px;min-height:180px;padding:clamp(14px,3vw,28px);display:grid;align-content:center;min-width:0;background:var(--card,#fff)}
+ .speaking-task{border:1px solid var(--line,#dce0d8);border-radius:12px;min-height:180px;padding:clamp(14px,3vw,28px);display:grid;align-content:center;min-width:0;background:var(--studio-reading-surface)}
  .speaking-task .speaking-prompt{margin:0}
  .speaking-interview{display:none}
  .speaking-exam-active[data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{display:grid;justify-items:center;text-align:center;gap:8px;padding:20px 0}
@@ -1972,7 +2061,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .speaking-exam-active .speaking-heading{padding-bottom:12px;border-bottom:1px solid var(--line,#ddd)}
  .speaking-exam-active .speaking-task{min-height:clamp(200px,36vh,340px)}
  .speaking-exam-active #speakingAdjustment .speaking-options{gap:10px;margin:16px 0}
- .speaking-exam-active #speakingAdjustment .speaking-options button{min-height:52px;text-align:left}
+ .speaking-exam-active #speakingAdjustment .speaking-options button{text-align:left}
  #myLessons:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))>.hero,
  #myLessons:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))>#myLessonTabs{display:none!important}
  .speaking-simulation [hidden]{display:none}
@@ -1995,6 +2084,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .speaking-exam-active .speaking-task{min-height:160px}
  .speaking-question-actions{gap:6px}
  .speaking-choice button,.speaking-mode button{padding:9px}
+}
+@media screen and (max-width:365px){
+ .speaking-heading h2{flex-basis:100%}
 }
 
 </style>
@@ -2138,8 +2230,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 <style id="studio-compact-learning-summary">
 @media screen{
  /* Student destinations remain visible: three learning columns on desktop, two on mobile. */
- main.wrap #myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))) #myLessonTabs:not(.hidden):not([hidden]),
- main.wrap #profile #profileMainMenu.profile-menu:not(.hidden):not([hidden]){
+ main.wrap #myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))) #myLessonTabs:not(.hidden):not([hidden]){
   display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:row!important;gap:6px!important;padding:0!important;margin:0 0 6px!important;min-width:0;overflow:visible!important;align-items:stretch
  }
  main.wrap :is(#myLessons,#profile) :is(#myLessonTabs,.profile-menu):not(.hidden,[hidden])>button:not(.hidden):not([hidden]){
@@ -2189,8 +2280,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 
 <style id="studio-learning-visible-tabs">
 @media screen and (min-width:650px){
- main.wrap #myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))) #myLessonTabs:not(.hidden):not([hidden]),
- main.wrap #profile #profileMainMenu.profile-menu:not(.hidden):not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ main.wrap #myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))) #myLessonTabs:not(.hidden):not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
 @media screen and (max-width:600px){
  main.wrap :is(#myLessons,#profile) :is(#myLessonTabs,.profile-menu):not(.hidden,[hidden])>button:not(.hidden):not([hidden]){min-height:48px!important;padding:6px 8px!important;font-size:13px!important}
@@ -2473,12 +2563,15 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 
 <style id="reader-shadow-compact-controls">
 @media screen{
- #teacherReaderPage .reader-shadow-compact{min-width:0;padding:6px;gap:4px}
+ #teacherReaderPage .reader-shadow-compact{min-width:0;padding:0;gap:2px;border:0;margin:0}
+ #teacherReaderPage .reader-shadow-panel:not([hidden]){padding:2px}
+ #teacherReaderPage .reader-shadow-dock>.reader-dock-row>.reader-dock-settings{margin-inline-start:auto}
+ #teacherReaderPage .reader-shadow-dock .reader-dock-row .learning-actions{gap:2px}
  #teacherReaderPage .reader-shadow-compact .learning-feedback:empty,
  #teacherReaderPage .reader-shadow-compact .message:empty{display:none}
- #teacherReaderPage .reader-shadow-dock{position:relative;overflow:visible;padding:4px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+ #teacherReaderPage .reader-shadow-dock{position:relative;overflow:visible;padding:1px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
  #teacherReaderPage .reader-shadow-dock.study-single-row{grid-template-columns:minmax(0,1fr)}
- #teacherReaderPage .reader-shadow-dock>.reader-dock-row{display:flex;grid-column:1/-1;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+ #teacherReaderPage .reader-shadow-dock>.reader-dock-row{display:flex;grid-column:1/-1;flex-wrap:wrap;align-items:center;gap:2px;min-width:0}
  #teacherReaderPage .reader-shadow-dock .shadow-segment-compact:not([hidden]){flex:none;gap:3px;flex-wrap:nowrap;margin:0}
  #teacherReaderPage .reader-shadow-dock .shadow-segment-compact button{min-width:44px;width:44px;min-height:44px;padding:4px;font-size:20px}
  #teacherReaderPage .reader-shadow-dock .shadow-segment-compact .tiny{min-width:42px;text-align:center;white-space:nowrap}
@@ -2488,20 +2581,40 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage .reader-shadow-dock :is(.reader-dock-settings,.reader-dock-settings[open]){flex:0 0 auto;order:0;padding:0;margin:0;border:0;background:transparent;max-height:none;overflow:visible;align-self:center}
  #teacherReaderPage .reader-shadow-dock .reader-dock-settings>summary{min-height:44px;width:44px;border:1px solid var(--studio-ui-control-border);border-radius:8px;background:#fff}
  #teacherReaderPage .reader-shadow-dock .reader-settings-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:6px;width:min(340px,var(--study-panel-max-width,calc(100vw - 16px)));max-width:var(--study-panel-max-width,calc(100vw - 16px));max-height:min(48dvh,300px)}
- #teacherReaderPage .reader-shadow-dock .reader-settings-panel>label:has(select[aria-label="영어 음성"]),#teacherReaderPage .reader-shadow-dock .reader-settings-panel>label.check,#teacherReaderPage .reader-shadow-dock .reader-settings-panel>.reader-shadow-mode-hint{grid-column:1/-1}
+ #teacherReaderPage .reader-shadow-dock .reader-settings-panel>label:has(select[aria-label="영어 음성"]),#teacherReaderPage .reader-shadow-dock .reader-settings-panel>label.check{grid-column:1/-1}
  #teacherReaderPage .reader-shadow-dock .reader-settings-panel label:not(.speech-word-mode){min-width:0;margin:0;font-size:13px;gap:3px}
  #teacherReaderPage .reader-shadow-dock .reader-settings-panel label.check{display:flex;align-items:center;gap:5px}
  #teacherReaderPage .reader-shadow-dock .reader-settings-panel select{width:100%;min-width:0;max-width:100%;height:36px;margin:0}
- #teacherReaderPage .reader-shadow-dock .reader-shadow-mode-hint{margin:0;font-size:12px;color:var(--studio-ui-muted)}
+
  #teacherReaderPage .reader-shadow-dock>.diary-seek{grid-column:1/-1;flex-wrap:nowrap;min-width:0;margin:0;gap:6px}
  #teacherReaderPage .reader-shadow-dock>.diary-seek>span{position:static;inline-size:auto;block-size:auto;clip-path:none;overflow:visible;white-space:nowrap;font-size:12px}
  #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;grid-column:1/-1}
  #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results audio{width:100%;max-width:100%;min-width:0;height:36px;margin:0}
  #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-notice{grid-column:1/-1;margin:0;font-size:12px}
  #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results button{min-height:44px;width:auto;margin:0}
- #teacherReaderPage .reader-shadow-dock button.practice-record:not(:disabled)[data-recording=false]{color:#a32620}
- #teacherReaderPage .reader-shadow-dock button.practice-record:not(:disabled)[data-recording=false]::before{content:"";display:inline-block;width:16px;height:16px;min-width:16px;min-height:16px;background:currentColor;border:0;border-radius:0;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='13' rx='3'/%3E%3Cpath d='M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8'/%3E%3C/svg%3E") center/contain no-repeat}
  @media(max-width:420px){#teacherReaderPage .reader-shadow-dock .learning-actions{flex:1 1 100%;order:2}#teacherReaderPage .reader-shadow-dock .reader-dock-settings{margin-left:auto}#teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results:not([hidden]){grid-template-columns:minmax(0,1fr)}}
+ #teacherReaderPage .reader-shadow-dock .reader-dock-row>.reader-dock-settings{margin-left:auto}
+ #teacherReaderPage .reader-shadow-dock .learning-actions>button:not([hidden]),
+ #teacherReaderPage .reader-shadow-dock .reader-dock-settings>summary{
+  box-sizing:border-box;block-size:44px!important;min-block-size:44px!important
+ }
+ #teacherReaderPage .reader-shadow-compact{container-type:inline-size}
+ @container (max-width:430px){
+  #teacherReaderPage .reader-shadow-dock:has(.shadow-segment-compact:not([hidden])){
+   grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;align-items:center;
+   &>.reader-dock-row,&>.reader-dock-row>.learning-actions{display:contents}
+   & .shadow-segment-compact{grid-area:1/1/2/4;min-width:0;justify-content:space-between;gap:1px}
+   & .shadow-segment-compact button{flex:1 1 44px;min-inline-size:0!important;max-inline-size:44px;padding:0}
+   & .shadow-segment-compact .tiny{flex:none;min-width:0;font-size:13px;padding:0 2px}
+   & .learning-actions>button:not([hidden]),& .reader-dock-settings>summary{
+    inline-size:100%!important;min-inline-size:0!important;max-inline-size:44px!important;padding:0!important;justify-self:center
+   }
+   & .learning-actions>button.speech-skip{grid-row:2}
+   & .reader-dock-settings{grid-area:1/7;min-width:0;inline-size:100%;max-inline-size:44px}
+   &>.diary-seek{grid-area:2/3/3/-1;gap:4px}
+   &>.reader-shadow-recording-results{grid-column:1/-1}
+  }
+ }
 }
 </style>
 
@@ -2578,33 +2691,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 </style>
 
 
-<style id="studio-profile-grouped-navigation">
-@media screen{
- #profile>.profile-grid.card{gap:8px!important}
- #profile>.profile-grid.card>.profile-top-menu{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
- #profile .profile-photo-compact{flex-direction:row;justify-self:start;align-items:center;gap:10px}
- #profile .profile-photo-compact .profile-avatar{width:48px!important;height:48px!important;font-size:20px!important}
- #profile .profile-identity{display:grid;gap:2px;align-items:start;min-width:0}
- #profile .profile-identity>strong{font-size:16px;overflow-wrap:anywhere}
- #profile #profilePhotoEdit{font-size:13px!important;min-height:32px!important;text-align:start;justify-self:start;padding:2px 0!important}
- /* The six profile destinations use the shared responsive learning tab grid. */
- main.wrap #profile .profile-top-menu>.profile-menu{gap:6px!important;margin-bottom:0!important;width:100%;align-items:stretch}
- main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button:not([hidden]){width:100%!important;min-width:0!important;min-height:64px!important;height:auto!important;flex-direction:column!important;gap:5px!important;padding:7px 4px!important;background:#fff!important;border:1px solid var(--studio-surface-border)!important;border-radius:9px!important;color:var(--studio-ui-accent)!important}
- main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button[aria-pressed=true]{background:var(--studio-lavender-surface)!important;border-color:var(--studio-ui-accent)!important;box-shadow:inset 0 0 0 1px var(--studio-ui-accent)!important}
- main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button:hover:not(:disabled){border-color:var(--studio-ui-accent)!important}
- main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button svg{width:20px;height:20px}
- #profile .profile-submenu{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
- #profile .profile-submenu[hidden],#profile .profile-submenu button[hidden]{display:none!important}
- #profile .profile-submenu>button{width:auto;min-height:44px;margin:0;padding:5px 10px;display:inline-flex;align-items:center;gap:6px;white-space:normal;background:transparent;color:var(--studio-ui-ink);border:1px solid var(--studio-surface-border);border-radius:8px}
- #profile .profile-submenu>button[aria-pressed=true]{background:var(--studio-lavender-surface);border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
- #profile .profile-submenu svg{width:18px;height:18px;flex:none}
- #profile .profile-history-notifications #passHistoryCard{padding:12px!important}
-
-}
-@media screen and (max-width:520px){
- main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button:not([hidden]){grid-column:auto;min-height:54px!important}
-}
-</style>
 <style id="studio-header-warm-surfaces">
 @media screen{
  body>header>nav.header-nav{background-color:#FAF7F2!important}
@@ -2716,15 +2802,14 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #notesPanel .scrap-memo{margin:6px 0}
  #notesPanel .scrap-memo-preview{padding:8px 10px;background:var(--studio-lavender-surface,#eee8fa);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
  #notesPanel .scrap-memo textarea{width:100%;min-height:72px}
- #notesPanel .notebook-source-filter{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+ #notesPanel .notebook-source-filter{display:flex;align-items:center;flex-wrap:wrap}
  #notesPanel .notebook-source-filter select{width:auto;max-width:100%}
  .notebook-selection-tools{margin:8px 0}
  .notebook-selection-tools .tiny{flex:1 1 auto}
  #studentJournalPage .diary-save-status{display:block!important;min-height:1.4em;margin:2px 0 4px;text-align:right}
  #studentJournalPage .journal-editor-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0;color:#5b6260}
  #studentJournalPage .journal-lesson{border:0;padding:0;margin:2px 0 4px}
- #studentJournalPage .journal-lesson>summary{min-height:44px;box-sizing:border-box;padding:12px 0;color:var(--studio-sage-ink,#46634e)}
- #studentJournalPage .journal-lesson[open]{padding-bottom:8px}
+ #studentJournalPage .journal-lesson:not([hidden]){padding-bottom:8px}
  #studentJournalPage .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(160px,30vh,300px)}
  #studentJournalPage .journal-word-count{font-variant-numeric:tabular-nums}
  #sevenBeatitudesFeed .diary-feed-post .notebook-selection-tools{border-bottom:1px solid var(--studio-surface-border,#dedbd9);padding-bottom:6px}
@@ -2948,7 +3033,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherProfile .compact-voice-row label,#teacherProfile .teacher-preview-controls label{flex:0 1 360px;min-width:0;max-width:360px;margin:0}
  #teacherProfile .compact-voice-row select,#teacherProfile .teacher-preview-controls select{width:100%;min-width:0}
  #teacherProfile .teacher-settings-group{border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 16px}
- #teacherProfile .teacher-settings-group>details.card{border:0;border-radius:0;box-shadow:none;background:transparent;margin:0!important;padding:12px 0!important;max-width:none}
+ #teacherProfile .teacher-settings-group>details.card{border:0;border-radius:0;box-shadow:none;background:transparent;margin:0!important;max-width:none}
  #teacherProfile .teacher-settings-group>details+details{border-top:1px solid var(--line)}
  #teacherProfile .teacher-settings-group summary{min-height:36px;cursor:pointer;padding:6px 0}
  #teacherProfile .teacher-settings-group summary::-webkit-details-marker{display:none}
@@ -3023,7 +3108,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #notesPanel .notebook-vocab-entry .notebook-entry-actions>button{display:inline-flex!important;flex:0 0 auto!important;width:auto!important;min-width:0!important;max-width:100%!important;min-height:44px!important;height:auto!important;padding:6px 10px!important;margin:0!important;font-size:16px!important;align-items:center;justify-content:center}
  #notesPanel :is(.vocab-writing-panel,.vocab-linked-mistakes)[hidden]{display:none!important}
  #notesPanel :is(.vocab-writing-panel,.vocab-linked-mistakes){display:grid;gap:6px;margin-top:8px;padding:10px;border:1px solid var(--studio-surface-border);border-radius:8px;background:var(--studio-surface-subtle,#f7f5f9);min-width:0}
- #notesPanel .vocab-writing-panel>label{display:grid;gap:4px;font-weight:600}
+ #notesPanel .vocab-writing-panel>.study-corner-heading>label{font-weight:600}
  #notesPanel .vocab-writing-panel textarea{display:block;width:100%!important;min-height:75px;resize:vertical;box-sizing:border-box;margin:0!important;font-size:16px}
  #notesPanel .vocab-writing-result:empty,#notesPanel .vocab-writing-panel>.message:empty{display:none}
  #notesPanel .vocab-writing-result{display:grid;gap:6px;white-space:normal;overflow-wrap:anywhere}
@@ -3054,51 +3139,28 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentProgress .learning-task-row .learning-task-actions{justify-self:end}
  #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button) .journey-calendar-icon{display:none!important}
  #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button){grid-template-columns:minmax(0,1fr)}
- #profile>.profile-grid.card{gap:var(--workspace-section-gap)!important}
- #profile>.profile-grid.card>.profile-top-menu{gap:12px}
- #profile .profile-photo-compact .profile-avatar{width:56px!important;height:56px!important}
- main.wrap #profile #profileMainMenu.profile-menu:not(.hidden,[hidden]){gap:8px!important}
- #profile .profile-submenu,#myLessons #lessonWorkspaceTabs:not(.hidden){gap:8px}
- #profile :is(.profile-history-notifications,#profileReservationSlot,#profileBookingHistorySlot)>:is(.card,#passHistoryCard){padding:var(--workspace-card-padding)!important}
+ #myLessons #lessonWorkspaceTabs:not(.hidden){gap:8px}
  #profile #passHistoryCard .journey-pass-totals{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
- #profile .profile-details:has(.studio-settings-section){display:grid;gap:12px;background:transparent;padding:0}
- #profile .studio-settings-section{padding:16px;border:1px solid var(--studio-surface-border);border-radius:10px;background:white;min-width:0}
- #profile .studio-settings-section h3{margin:0 0 12px;font-size:18px;font-weight:600}
- #profile .studio-settings-section .studio-account-heading{margin-top:16px;padding-top:14px;border-top:1px solid var(--studio-surface-border)}
- #profile :is(.studio-settings-section,#profileCertificates) label{font-size:14px!important}
- #profile :is(.studio-settings-section,#profileCertificates) :is(input:not([type=checkbox]),select){min-height:44px!important;height:auto!important;font-size:14px!important}
  #profile #profileEmailPassword[hidden]{display:none!important}
- #profile .public-id-box .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%}
- #profile .public-id-box.studio-settings-section{display:block!important}
- #profile .public-id-box #savePublicId{display:block;min-height:44px;width:auto!important;margin:10px 0 0 auto!important}
- #profile:not([data-active-pane=personal]) .profile-details>.public-id-box{display:none!important}
  .studio-form-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px}
  .studio-form-actions>:is(p,div){flex:1 1 180px;margin:0}
  .studio-form-actions button{flex:none;width:auto!important;min-height:44px;margin:0 0 0 auto!important}
  #profile :is(#profileSave,#certificatePreview,#notificationSave){width:auto!important;max-width:100%;min-height:44px}
  #profile #profileCertificates .fields>.full{grid-column:1/-1}
- #profile .withdrawal-card{padding:12px 16px!important;margin-top:12px!important}
-  #profile #withdrawDetails{margin-top:0!important}
- #profile #withdrawDetails>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
  .studio-booking-policy{border-top:1px solid var(--studio-surface-border);margin-top:14px;padding-top:8px;font-size:14px;line-height:1.65}
  .studio-booking-policy summary{cursor:pointer;color:var(--studio-ui-muted);min-height:44px;padding-top:9px;box-sizing:border-box}
  .studio-empty-state{display:grid;justify-items:center;text-align:center;gap:12px;padding:20px 12px;color:var(--studio-ui-muted)}
  .studio-empty-state>p{margin:0}
  .studio-empty-state>button{width:auto!important;margin:0!important}
- :is(#profileDirectMessages,#directMessages) .direct-date-separator{text-align:center;color:var(--studio-ui-muted);font-size:12px;padding:8px}
- :is(#profileDirectMessages,#directMessages) .direct-message-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;width:100%;margin:3px 0}
- :is(#profileDirectMessages,#directMessages) .direct-message-row.mine{align-items:flex-end}
- :is(#profileDirectMessages,#directMessages) .direct-message-row>.direct-bubble{width:fit-content;max-width:75%;min-width:0;margin:0!important;padding:8px 12px;border-radius:12px;background:#f0edf5;color:#29272b}
- :is(#profileDirectMessages,#directMessages) .direct-message-row.mine>.direct-bubble{background:#e5ecdf;color:#273326}
- :is(#profileDirectMessages,#directMessages) .direct-bubble>p{white-space:pre-wrap;margin:0!important;overflow-wrap:anywhere}
- :is(#profileDirectMessages,#directMessages) .direct-message-meta{font-size:11px!important;line-height:1.35;white-space:normal;max-width:75%;text-align:start}
- :is(#profileDirectMessages,#directMessages) .direct-message-row.mine>.direct-message-meta{text-align:end}
- #profile>.profile-grid.card>#profileDirectPanel{width:100%;max-width:700px;justify-self:center;margin-inline:auto}
- #profileDirectMessages:has(.direct-message-row){min-height:min(320px,48dvh)}
- #profile #profileDirectPanel #profileDirectRefresh{min-height:40px;height:40px;min-width:40px;width:40px;padding:0!important}
- #profileDirectForm button{width:auto!important;min-width:44px}
- #profileDirectForm textarea{min-height:44px!important}
- #myLessons :is(#lessonNotesPanel>.card,#studentMaterialsPage){border:1px solid var(--studio-surface-border);border-radius:12px;background:white;padding:16px!important;min-width:0}
+ #directMessages .direct-date-separator{text-align:center;color:var(--studio-ui-muted);font-size:12px;padding:8px}
+ #directMessages .direct-message-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;width:100%;margin:3px 0}
+ #directMessages .direct-message-row.mine{align-items:flex-end}
+ #directMessages .direct-message-row>.direct-bubble{width:fit-content;max-width:75%;min-width:0;margin:0!important;padding:8px 12px;border-radius:12px;background:#f0edf5;color:#29272b}
+ #directMessages .direct-message-row.mine>.direct-bubble{background:#e5ecdf;color:#273326}
+ #directMessages .direct-bubble>p{white-space:pre-wrap;margin:0!important;overflow-wrap:anywhere}
+ #directMessages .direct-message-meta{font-size:11px!important;line-height:1.35;white-space:normal;max-width:75%;text-align:start}
+ #directMessages .direct-message-row.mine>.direct-message-meta{text-align:end}
+ #myLessons :is(#lessonNotesPanel>.card,#studentMaterialsPage){border-width:1px;border-style:solid;padding:16px!important;min-width:0}
  #myLessons :is(#lessonNotesPanel .history-heading h2,#studentMaterialsPage .teacher-page-heading h2){font-size:20px!important;font-weight:400!important;font-family:var(--studio-display-font)!important;margin:0!important}
  #myLessons #studentMaterialsPage .teacher-page-heading{margin:0 0 12px;align-items:center;gap:8px}
  #myLessons #studentMaterialsPage .student-material-list{padding:0!important;border:0;box-shadow:none}
@@ -3144,15 +3206,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   font:400 var(--journal-body-size)/1.75 var(--studio-display-font)!important;font-synthesis:none;max-width:none
  }
 }
-@media screen and (max-width:760px){
- #profile #profileDirectPanel #profileDirectRefresh{min-height:44px;height:44px;min-width:44px;width:44px}
-}
-@media screen and (pointer:coarse){
- #profile #profileDirectPanel #profileDirectRefresh{min-height:44px;height:44px;min-width:44px;width:44px}
-}
 @media screen and (max-width:600px){
  :is(#myLessons,#profile,#studentJournalPage,#sevenBeatitudes){--workspace-section-gap:16px;--workspace-card-padding:12px}
- #profile .studio-settings-section .fields{grid-template-columns:minmax(0,1fr)!important}
+ #profile #profileForm .fields{grid-template-columns:minmax(0,1fr)!important}
  #profile .public-id-box .fields{grid-template-columns:repeat(2,minmax(0,1fr))!important}
  #profile #passHistoryCard .journey-pass-cell{min-width:0;padding:8px 3px}
  #studentJournalPage .journal-list:not(.journal-gallery) .journal-row{grid-template-columns:minmax(0,1fr) auto}
@@ -3177,6 +3233,12 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage.reader-mobile-collapsed #readerTransport>button:not(.reader-play,[data-speech-action="stop"]),
  #teacherReaderPage.reader-mobile-collapsed :is(#studentReaderBack,#readerAddMenu,.reader-paper-tools,.reader-page-toggle,.reader-sidebar){display:none!important}
  #teacherReaderPage.reader-mobile-collapsed .reader-hero>.reader-grouped-dock.study-single-row>.reader-progress{grid-column:2;grid-row:1;min-width:0;max-width:100%}
+ @media(max-width:365px){
+  #teacherReaderPage.reader-mobile-collapsed .reader-hero .reader-grouped-dock :is(#readerTransport>button,#readerLibraryOpen,#readerFocusToggle,#readerMobileExpand):not([hidden]){
+   min-inline-size:36px!important;inline-size:36px!important;min-width:36px!important;width:36px!important;flex:0 0 36px
+  }
+  #teacherReaderPage.reader-mobile-collapsed .reader-hero>.reader-grouped-dock.study-single-row{column-gap:2px}
+ }
  #teacherReaderPage.reader-mobile-collapsed .reader-grouped-dock>.reader-document-actions{grid-column:3;grid-row:1;flex-wrap:nowrap;margin:0}
  #teacherReaderPage.reader-mobile-collapsed #readerMobileExpand{grid-column:4;grid-row:1}
  #teacherReaderPage.reader-mobile-collapsed .reader-grouped-dock>.reader-visible-status:not(:empty){grid-column:1/-1;grid-row:2;margin:0}
@@ -3284,7 +3346,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px}
  #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results audio{flex:0 1 320px;width:min(320px,100%);max-width:100%;min-width:0;height:36px}
  #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-notice{font-size:12px;flex:0 1 auto;margin:0}
- #teacherReaderPage .reader-shadow-panel:not([hidden]){padding:4px}
  #teacherReaderPage .reader-shadow-dock{padding:3px}
  #teacherReaderPage .reader-paper::highlight(studio-pronunciation-omitted){text-decoration:underline wavy #ad343c;color:#842d35}
  #teacherReaderPage .reader-paper::highlight(studio-pronunciation-practice){text-decoration:underline dotted #365c91;color:#263c60}
@@ -3321,24 +3382,18 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .study-reading-size{display:inline-flex!important;align-items:center;gap:4px!important;flex:0 0 auto!important;width:auto!important;max-width:100%;min-width:0;margin:0!important;font:500 15px/1.25 system-ui,sans-serif!important;color:var(--studio-reading-navy)!important}
  .study-reading-size select{font-size:15px!important;min-height:44px!important;min-width:64px!important;width:auto!important;padding:4px 5px!important;margin:0!important}
  #studentJournalPage .journal-practice-workspace,#studentJournalPage .journal-practice-source{min-width:0;max-width:100%;width:100%;display:block}
- #studentJournalPage .journal-practice-workspace>.journal-lesson:not([open]){display:none!important}
- #studentJournalPage .journal-practice-toggle{min-height:44px!important;padding:6px 9px!important;font-size:15px!important;font-weight:500!important;margin:0!important}
+ #studentJournalPage .journal-practice-workspace>.journal-lesson[hidden]{display:none!important}
+ #studentJournalPage .journal-practice-toggle{margin:0!important}
  #studentJournalPage .diary-writing-heading h3{flex:1 1 auto;min-width:64px}
  #studentJournalPage .diary-writing-heading .journal-format{order:2}
- #studentJournalPage .diary-writing-heading>.journal-practice-toggle{order:1}
  #studentJournalPage .diary-writing-heading .journal-format[open]{order:3}
- #studentJournalPage .journal-lesson>summary{padding:8px 0!important;min-height:44px;font-size:16px!important;line-height:1.4}
- main.wrap #studentJournalPage .journal-lesson>.journal-switch{margin:0 0 4px!important;display:flex;flex-wrap:wrap;gap:6px!important;align-items:center;justify-content:flex-start}
+ main.wrap #studentJournalPage .journal-lesson>.journal-switch{margin:0 0 4px!important;display:flex;flex-wrap:wrap;gap:6px!important;align-items:center;justify-content:flex-end}
  #studentJournalPage .journal-lesson>.journal-switch>.study-reading-size{margin-left:auto!important}
- @media(max-width:545px){
-  main.wrap #studentJournalPage .journal-lesson>.journal-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
-  main.wrap #studentJournalPage .journal-lesson>.journal-switch>.study-reading-size{margin:0!important;justify-content:center}
- }
  main.wrap #studentJournalPage .journal-lesson .journal-switch>button{min-height:44px!important;font-size:15px!important;padding:6px 10px!important}
  #studentJournalPage .journal-lesson .diary-study-flow{margin:0!important;gap:0!important}
  #studentJournalPage .journal-lesson .diary-study-flow>:is(.diary-reading-section,.diary-shadowing-section){padding:6px!important}
  main.wrap #studentJournalPage .journal-lesson .diary-speech-compact{padding:0!important;gap:0!important;overflow:visible;container:journal-player / inline-size}
- #studentJournalPage .journal-lesson[open] .journal-practice-source{margin:8px 0 0!important}
+ #studentJournalPage .journal-lesson:not([hidden]) .journal-practice-source{margin:8px 0 0!important}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-lesson .journal-practice-source .diary-rich-editor{min-height:0!important;height:auto;padding:12px!important;line-height:1.7!important}
  main.wrap #studentJournalPage .journal-lesson .journal-practice-source .diary-writing-heading{gap:4px!important;margin:0!important;padding:0!important}
  #studentJournalPage .journal-lesson .journal-practice-source .journal-format>summary{min-height:44px}
@@ -3422,12 +3477,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings>summary span{display:none}
   :is(#studentJournalPage .journal-lesson,#studentMaterialPreview .pdf-study-reading) .journal-playback.shadow-control-dock{grid-template-areas:"actions menu" "segment segment" "seek seek";grid-template-columns:minmax(0,1fr) auto}
  }
- main.wrap #studentJournalPage .journal-lesson>.journal-switch>button.journal-practice-focus[data-study-icon]{
-  flex:0 0 auto!important;inline-size:auto!important;min-inline-size:44px!important;max-inline-size:100%!important;
-  width:auto!important;min-width:44px!important;max-width:100%!important;min-height:44px!important;
-  padding:6px 10px!important;gap:6px;font-size:14px!important;line-height:1.25!important;border-radius:8px;white-space:nowrap!important
- }
- #studentJournalPage .journal-practice-focus::before{width:20px;height:20px}
+ #studentJournalPage .journal-practice-focus::before{width:24px;height:24px;margin:0}
  /* Viewport fullscreen works on desktop and iPhone without native fullscreen permission. */
  body:has(#studentJournalPage.practice-focus:not(.hidden)){overflow:hidden}
  main.wrap #studentJournalPage.diary-compact-dialog.practice-focus:not(.hidden){
@@ -3436,7 +3486,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   overflow:auto!important;overscroll-behavior:contain;background:var(--studio-surface,#fff)!important;
  }
  main.wrap #studentJournalPage.practice-focus>:is(.diary-editor-heading,.diary-study-actions,.diary-title-field){display:none!important}
- #studentJournalPage.practice-focus .journal-lesson>summary{display:none!important}
  #studentJournalPage.practice-focus .journal-lesson>.journal-switch{position:sticky;top:0;z-index:13;background:var(--studio-surface,#fff)}
  #studentJournalPage.practice-focus .journal-lesson .reader-control-dock{top:var(--journal-sticky-top,0px)}
  #studentJournalPage.practice-focus .journal-practice-results:not([open]){display:none!important}
@@ -3455,12 +3504,31 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .journal-lesson .reader-control-dock .speech-control-icon[data-playback-state=playing]:not(:disabled),#teacherReaderPage :is(.reader-transport,.shadow-control-dock) .speech-control-icon[data-playback-state=playing]:not(:disabled){background:var(--studio-reading-navy)!important;border-color:var(--studio-reading-navy)!important;color:white!important}
  #studentJournalPage .journal-lesson :is(.diary-record-icon,.speech-control-icon) svg{width:22px!important;height:22px!important}
  #studentJournalPage .journal-lesson .diary-speech-compact :is(label,.tiny,.message),#studentJournalPage .diary-save-status{font-size:14px!important;line-height:1.5}
- #teacherReaderPage .reader-toolbar>.reader-direct-font{position:relative;flex:0 0 auto!important;width:44px!important;min-width:44px}
+ #teacherReaderPage .reader-view-modes>.reader-direct-font[hidden]{display:none!important}
+ #teacherReaderPage .reader-quick-tools:has(.reader-direct-font[open]){overflow:visible}
+ #teacherReaderPage .reader-view-modes>.reader-direct-font>summary .reader-setting-value{display:none}
+ #teacherReaderPage #readerViewModes :is(button:not([hidden]),summary[data-study-icon="text-size"]){box-sizing:border-box;inline-size:44px!important;block-size:44px!important;min-inline-size:44px!important;min-block-size:44px!important;margin:0!important}
+ #teacherReaderPage :is(.reader-toolbar,.reader-view-modes)>.reader-direct-font{position:relative;flex:0 0 auto!important;width:44px!important;min-width:44px}
  #teacherReaderPage .reader-direct-font>summary{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;font-size:0!important;cursor:pointer;color:var(--studio-reading-navy);border:1px solid var(--studio-ui-control-border);border-radius:8px;background:var(--studio-surface,#fff)}
  #teacherReaderPage .reader-direct-font>summary::before{width:20px;height:20px}
  #teacherReaderPage .reader-direct-font>summary .reader-setting-value{display:none}
- #teacherReaderPage .reader-direct-font[open]>.reader-font{position:absolute;z-index:36;top:calc(100% + 4px);right:0;min-width:110px;max-width:calc(100vw - 24px);background:var(--studio-surface,#fff);border:1px solid var(--studio-ui-control-border);border-radius:8px;padding:8px;box-shadow:0 4px 15px #0002}
- #teacherReaderPage .reader-direct-font select{min-height:44px;font-size:15px!important;width:100%}
+ #teacherReaderPage .reader-direct-font>.reader-font,#teacherReaderPage .reader-size-choices{display:none!important}
+ #teacherReaderPage .reader-direct-font[open]>.reader-size-choices{
+  display:block!important;position:absolute;z-index:36;top:calc(100% + 4px);right:0;width:104px;
+  padding:3px;margin:0;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;
+  max-height:min(228px,calc(100dvh - 170px));background:var(--studio-surface,#fff);
+  border:1px solid var(--studio-ui-control-border);border-radius:10px;box-shadow:0 4px 15px #0002
+ }
+ #teacherReaderPage .reader-mobile-tool-fields .reader-direct-font[open]>.reader-size-choices{right:-10px;max-height:min(140px,calc(45dvh - 62px))}
+ #teacherReaderPage .reader-direct-font[open]>.reader-size-choices[popover]{position:fixed;inset:auto;margin:0}
+ #teacherReaderPage .reader-size-choices label{display:flex!important;align-items:center;justify-content:center;gap:5px;cursor:pointer;
+  margin:0!important;padding:0!important;border-radius:6px;min-height:44px;font:16px/1.2 Arial,sans-serif;color:#223653;position:relative}
+ #teacherReaderPage .reader-size-choices input{position:absolute;width:1px!important;height:1px!important;opacity:0}
+ #teacherReaderPage .reader-size-choices label::before{content:"";width:16px}
+ #teacherReaderPage .reader-size-choices label:hover{background:#f3f3f9}
+ #teacherReaderPage .reader-size-choices label:has(:checked){background:#eeeaf8;color:#523f78;font-weight:600}
+ #teacherReaderPage .reader-size-choices label:has(:checked)::before{content:"✓"}
+ #teacherReaderPage .reader-size-choices label:has(:focus-visible){outline:2px solid #65528b;outline-offset:-2px}
  .reader-control-dock .reader-dock-row:has(>.study-reading-size){flex-wrap:wrap!important;min-width:0}
  
  @media(max-width:650px){
@@ -3476,7 +3544,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage:not(.reader-focus-mode) :is(.reader-hero,.reader-grouped-dock,.reader-workspace,.reader-body,.reader-main,.reader-shadow-panel){box-sizing:border-box;min-width:0;max-width:100%}
  #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-hero>.reader-grouped-dock.study-single-row>.reader-toolbar{flex:1 1 100%;flex-wrap:nowrap;min-width:0;width:100%;max-width:100%}
  #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-toolbar>#readerTransport{flex:1 1 0;min-width:0;max-width:100%;flex-wrap:nowrap}
- #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-hero>.reader-grouped-dock.study-single-row{column-gap:4px}
  #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-hero>.reader-grouped-dock.study-single-row>.reader-progress{flex:1 1 28px;min-width:28px}
  #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-grouped-dock>.reader-document-actions{flex-wrap:nowrap}
  #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode,.reader-empty) .reader-body:not(.reader-pages-hidden){grid-template-columns:minmax(0,1fr) 44px}
@@ -3541,6 +3608,15 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage.practice-focus .diary-writing-heading{min-width:0}
  ::highlight(journal-correction){background-color:#f9dfd3;color:#63362f;text-decoration:underline wavy #ab5541}
 }
+ .lesson-practice-heading,#studentJournalPage .journal-practice-heading{display:flex;align-items:center;gap:6px;min-width:0}
+ .lesson-practice-heading>:first-child:not(button),#studentJournalPage .journal-practice-heading>.diary-title-field{flex:1 1 0;min-width:0;overflow-wrap:anywhere;margin:0!important}
+ .lesson-practice-heading>button,#studentJournalPage .journal-practice-heading>button{margin:0 0 0 auto!important;flex:none}
+ #studentJournalPage .journal-practice-heading{flex-wrap:wrap;margin:6px 0}
+ #studentJournalPage.practice-focus>.journal-practice-heading,
+ #studentJournalPage .diary-writing-heading:not(:has(>:not([hidden]))){display:none!important}
+ #studentJournalPage .journal-practice-heading>.journal-format:not([hidden]){display:contents}
+ #studentJournalPage .journal-practice-heading>.journal-format>summary{display:flex;align-items:center;justify-content:center;width:44px!important;height:44px;margin:0!important;font-size:0!important;padding:0!important}
+ #studentJournalPage .journal-practice-heading .diary-rich-toolbar{order:3;flex-basis:100%;min-width:0}
 </style>
 
 <style id="studio-readable-interface-baseline">
@@ -3600,7 +3676,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentProgress .journey-next-when,#todayLearningList .today-learning-label{font-size:17px;font-weight:600;white-space:normal}
  #student :is(.slot,.preview-time,.booking-tab-menu .profile-menu-button),#accountingPage .acct-tabs button{font-size:16px;line-height:1.4}
  #student :is(.slot,.preview-time){min-height:44px}
- #profile #profilePhotoEdit{font-size:15px!important}
  #notesPanel :is(.vocab-mastered-check,.vocab-correction-feedback,.notebook-entry-actions>button){font-size:16px!important;line-height:1.45}
  #notesPanel .notebook-vocab-entry>b{font:400 22px/1.7 Georgia,serif}
  #profile .profile-photo-row :is(label,input,.tiny){font-size:16px!important}
@@ -3677,8 +3752,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   border-radius:8px;background:#fff;color:var(--studio-ui-ink);font:500 16px/1.35 var(--studio-ui-font,Arial,sans-serif)
  }
  #teacherReaderPage #readerAddToggle{color:#574075;border-color:#9481ae}
- #teacherReaderPage:not(.reader-empty) #readerAddToggle{width:44px;padding:0}
- #teacherReaderPage:not(.reader-empty) #readerAddToggle span{display:none}
  #teacherReaderPage #readerAddMenu button{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
  #teacherReaderPage #readerAddMenu svg{flex:none}
  #teacherReaderPage #readerInfoMenu{position:absolute;top:12px;right:12px}
@@ -3820,21 +3893,35 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  :is(#extras,#about) [data-adaptive-nav]>.studio-adaptive-menu button{height:auto!important;max-height:none!important;flex-direction:row}
  #studioHeaderNav .studio-adaptive-menu>[data-overflow-source$="Logout"]:not(:first-child){margin-top:0!important}
  #studioHeaderNav .studio-adaptive-menu>[data-overflow-source$="Logout"]:not(:first-child)::before{inset:0 var(--studio-menu-item-x,5px) auto}
- /* Use the available width after the scrollbar gutter, even with a full notification list. */
- #siteNoticeDialog{padding:var(--studio-menu-inset,1px);border-radius:10px;max-width:calc(100% - 16px)}
- #siteNoticeDialog :is(.notice-heading,.notice-tools){margin:0;padding-inline-start:var(--studio-menu-item-x,5px);gap:var(--studio-menu-icon-gap,4px);row-gap:0}
- #siteNoticeDialog .notice-tools{justify-content:flex-end;gap:0}
+ /* Separate independent actions without adding space between lines inside a notice. */
+ #siteNoticeDialog{padding:4px;border-radius:10px;max-width:calc(100% - 16px)}
+ #siteNoticeDialog[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-menu-gap)}
+ #siteNoticeDialog :is(.notice-heading,.notice-tools,#siteNoticeList,.site-notice-item,.site-notice-actions,#siteNoticePager){
+  margin:0;gap:var(--studio-menu-gap)
+ }
+ #siteNoticeDialog :is(.notice-heading,.notice-tools){padding-inline-start:var(--studio-menu-item-x)}
+ #siteNoticeDialog .notice-tools{justify-content:flex-end;container-type:inline-size}
  #siteNoticeDialog #siteNoticeSummary{flex:1 1 5em;line-height:1.35;word-break:keep-all;text-wrap:balance}
- @media(max-width:360px){#siteNoticeDialog #siteNoticeSummary:has(+#siteNoticeFilter:not([hidden])){flex-basis:100%}}
+ /* Keep both bulk actions beside the filter when space allows. */
+ @container (width < 22rem){
+  #siteNoticeDialog #siteNoticeSummary:has(+#siteNoticeFilter:not([hidden])){flex-basis:100%}
+ }
  #siteNoticeList>p.tiny{margin:0;padding:2px var(--studio-menu-item-x,5px)}
  #siteNoticeDialog :is(.notice-heading,.notice-tools,.site-notice-actions,.journey-pager) button,
  #siteNoticeDialog #siteNoticeFilter{
-  min-height:44px;min-width:44px;padding:2px var(--studio-menu-item-x,5px);margin:0
+  min-height:var(--studio-ui-control);min-width:var(--studio-ui-control);padding:2px var(--studio-menu-item-x);margin:0
  }
+ #siteNoticeDialog :is(.notice-heading,.notice-tools,.site-notice-actions) button{font-size:.875rem;white-space:normal;max-width:100%}
+ #siteNoticePager button[aria-current=page]{border-color:var(--studio-ui-accent);background:var(--studio-lavender-surface);color:var(--studio-lavender-ink)}
  #siteNoticeDialog button[data-action-icon]::before{margin-inline-end:var(--studio-menu-icon-gap,4px)}
- #siteNoticeDialog :is(#siteNoticeList,.site-notice-item,.site-notice-actions,#siteNoticePager){margin:0;gap:0}
+ @supports (grid-template-columns:subgrid){
+  #siteNoticeList{grid-template-columns:minmax(0,1fr) fit-content(42%)}
+  #siteNoticeList>*{grid-column:1/-1}
+  #siteNoticeList .site-notice-item{grid-template-columns:subgrid}
+ }
  #siteNoticeDialog .site-notice-row{min-height:44px;padding:2px var(--studio-menu-item-x,5px);gap:0;align-self:stretch;align-content:center}
- #siteNoticeDialog .notice-line{gap:var(--studio-menu-icon-gap,4px)}
+ #siteNoticeDialog .notice-line{gap:var(--studio-menu-icon-gap);font-size:var(--studio-ui-caption)}
+ #siteNoticeDialog .notice-detail{font-size:.875rem}
  #siteNoticeList .site-notice-row :is(.tiny,.notice-detail){padding-inline-start:calc(8px + var(--studio-menu-icon-gap,4px))}
  body[data-studio-session-role] :is(#siteNoticeDialog,.studio-adaptive-menu,.header-community-menu) :is(button,summary,select):not([hidden]):focus-visible{outline-offset:-2px!important}
  .studio-dropdown-panel>button:focus-visible{outline-offset:-2px}
@@ -3844,17 +3931,17 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   padding:var(--studio-menu-inset);gap:0;color:var(--studio-ui-ink);background:#fff;border:1px solid #c9c3d3;
   border-radius:10px;box-shadow:0 5px 18px #32254924
  }
- :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions){
+ :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,#learningToolsDialog .notebook-mistake-options){
   display:grid;grid-template-columns:minmax(0,1fr);align-content:start;width:max-content
  }
- :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions)>button{
+ :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,#learningToolsDialog .notebook-mistake-options)>button{
   display:flex;align-items:center;justify-content:flex-start;gap:var(--studio-menu-icon-gap);min-height:44px;width:100%;margin:0;
   border:0;background:transparent;text-align:start;padding:2px var(--studio-menu-item-x);font-size:16px;font-weight:500;box-shadow:none
  }
- :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions)>button[data-action-icon]::before{margin:0;flex:none;width:18px;height:18px}
- :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions)>button:is(:hover,:focus-visible){background:#f0edf6}
- :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions)>button.danger{color:#963939}
- :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions)>button.danger:is(:hover,:focus-visible){background:#fceeee}
+ :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,#learningToolsDialog .notebook-mistake-options)>button[data-action-icon]::before{margin:0;flex:none;width:18px;height:18px}
+ :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,#learningToolsDialog .notebook-mistake-options)>button:is(:hover,:focus-visible){background:#f0edf6}
+ :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,#learningToolsDialog .notebook-mistake-options)>button.danger{color:#963939}
+ :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,#learningToolsDialog .notebook-mistake-options)>button.danger:is(:hover,:focus-visible){background:#fceeee}
  #teacherReaderPage .reader-library-management-meta{margin:0;padding:2px var(--studio-menu-item-x);border-top:1px solid #e1dce8;text-align:start}
  #teacherReaderPage .reader-library-current{font-size:14px;white-space:normal}
  /* A tiny type badge or thumbnail is only a supplemental cue: name remains text. */
@@ -3936,7 +4023,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   #teacherReaderPage:not(.reader-focus-mode) .reader-pronunciation-body{max-height:none;overflow:visible}
  }
  @media(max-height:540px) and (orientation:landscape){
-  .speaking-exam-active .speaking-task{min-height:0;padding:10px 12px}
+  .speaking-task,.speaking-exam-active .speaking-task{min-height:0;padding:10px 12px}
   .speaking-exam-active .speaking-heading{padding-bottom:6px}
   #speakingQuestion{margin-top:8px}
   .speaking-clock{padding:6px 8px}
@@ -3976,7 +4063,14 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
  .source-study-player{container-type:inline-size}
  .source-study-player:empty{display:none}
- .source-study-material>.source-study-tools{flex:1 1 100%}
+ .source-study-material>:is(.source-study-tools,.study-corner-heading){flex:1 1 100%}
+ .study-corner-heading{display:flex;align-items:flex-start;gap:6px;min-width:0}
+ .study-corner-heading>:first-child{flex:1 1 0;min-width:0;overflow-wrap:anywhere;align-self:center;margin-block:0}
+ .study-corner-heading>.study-shadow-toggle,.source-study-actions>button.study-shadow-toggle{margin:0 0 0 auto!important}
+ .study-corner-heading>.study-shadow-toggle[hidden],.source-study-actions[hidden]{display:none!important}
+ .study-corner-heading>.lesson-practice-heading{align-self:flex-start}
+ #studentMaterialPreview .study-corner-heading>.material-top-heading{margin:0;gap:4px 6px}
+ #studentMaterialPreview .study-corner-heading>.material-top-heading>button{margin:0;min-height:44px;width:auto;max-width:100%}
  .source-study-player :is(.diary-seek,.reader-dock-row){max-width:100%;min-width:0;flex-wrap:wrap;box-sizing:border-box}
  .source-study-player .diary-seek input[type=range]{min-width:24px;max-width:100%;flex:1 1 0;width:auto!important;box-sizing:border-box;margin-inline:0}
  .source-study-player>.learning-practice{margin:4px 0;padding:4px 0;box-shadow:none;border:0;min-width:0}
@@ -4037,6 +4131,241 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #notesPanel .vocab-entry-heading>.vocab-mastered-check{margin-left:auto}
  #notesPanel .notebook-review-filter>button,.source-study-actions>button{font-size:16px;white-space:normal}
 }
+
+/* One full-colour glyph for practice entry points. Recording keeps its mic. */
+@media screen{
+ :root{--practice-art:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%20transform%3D%22scale%281%20.88%29%22%3E%3Cpath%20d%3D%22M2%2014v-2a10%2010%200%200%201%2020%200v2%22%20stroke%3D%22%23203657%22%20stroke-width%3D%222.45%22%2F%3E%3Cpath%20d%3D%22M.75%2013a2%202%200%200%201%202-2H5a1.5%201.5%200%200%201%201.5%201.5v5A1.5%201.5%200%200%201%205%2019H3.75a3%203%200%200%201-3-3Z%20M23.25%2013a2%202%200%200%200-2-2H19a1.5%201.5%200%200%200-1.5%201.5v5A1.5%201.5%200%200%200%2019%2019h1.25a3%203%200%200%200%203-3Z%22%20fill%3D%22%23203657%22%20stroke%3D%22none%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M7.65%2017.6Q9.8%2014.4%2012%2015.7Q14.2%2014.4%2016.35%2017.6Q15.45%2022.7%2012%2022.7Q8.55%2022.7%207.65%2017.6Z%22%20fill%3D%22%23D63342%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M9.35%2017.9Q12%2016.2%2014.65%2017.9Q12%2024.1%209.35%2017.9Z%22%20fill%3D%22%23701932%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M9.6%2017.8Q12%2016.1%2014.4%2017.8Q12%2018.55%209.6%2017.8%22%20fill%3D%22white%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M18.3%2019.2l1.95-1.15M18.7%2020.95h4.3M17.85%2022.45l1.9.85%22%20stroke%3D%22%23E6AA00%22%20stroke-width%3D%221.38%22%2F%3E%3C%2Fsvg%3E")}
+ :is(button,summary):is([data-study-icon="shadowing"],[data-study-icon="selection-mic"],[data-action-icon="practice"])::before,
+ button.study-practice-toggle::before,
+ .lesson-note-speech>summary:not([data-study-icon])::before{
+  content:"";display:inline-block;background:var(--practice-art) center/contain no-repeat!important;
+  -webkit-mask:none!important;mask:none!important
+ }
+ button.study-practice-toggle::before,
+ .lesson-note-speech>summary:not([data-study-icon])::before,
+ button[data-action-icon="practice"]:not([data-study-icon])::before{
+  width:1.45em;height:1.45em;vertical-align:middle;margin-inline-end:.35em
+ }
+ button.study-practice-toggle:not([hidden]){
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:6px 8px;
+  font-size:16px;font-weight:500;box-sizing:border-box;white-space:nowrap
+ }
+ button.study-practice-toggle::before{flex:none;width:26px;height:26px;margin:0}
+ button.study-practice-toggle[aria-expanded=true]::before{
+  background:none!important;width:10px;height:10px;margin:5px 4px 0;transform:rotate(45deg);
+  border-top:2px solid currentColor;border-left:2px solid currentColor
+ }
+ @media (max-width:760px), (max-height:540px) and (orientation:landscape) and (max-width:960px){
+  button.study-practice-toggle:not([hidden]){width:44px;min-width:44px;padding:0}
+  .study-practice-toggle>span{display:none}
+  button.study-practice-toggle::before{width:32px;height:32px}
+ }
+ button.study-shadow-toggle{position:relative}
+ button.secondary.study-shadow-toggle[aria-pressed=true]{
+  background:#e4d9f6;color:#392750;border:2px solid var(--studio-ui-accent,#624886)
+ }
+ button.study-shadow-toggle[aria-pressed=true]::after{
+  content:"";position:absolute;right:-3px;top:-3px;width:16px;height:16px;border-radius:50%;
+  background:var(--studio-ui-accent,#624886) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8l2.5 2.5L12 5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat
+ }
+ /* Mark selection-only practice separately from whole-page practice. */
+ button[data-study-icon="selection-mic"]::before{outline:1px dashed currentColor;outline-offset:2px;border-radius:4px}
+ /* Only fixed-size controls participate. Keep text controls intrinsically sized. */
+ @layer studioIconSizing{
+  /* Preserve the action name for screen readers and keyboard users. */
+  button:is([data-action-icon="practice"],.journal-practice-focus[data-study-icon]):not([hidden],.hidden,[type="submit"]){
+   display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;
+   width:44px!important;min-width:44px!important;max-width:44px!important;flex:0 0 44px!important;
+   height:44px!important;min-height:44px!important;padding:0!important;gap:0!important;
+   font-size:0!important;line-height:0!important;box-shadow:none!important
+  }
+  button[data-action-icon="practice"]:not([type="submit"])::before{
+   width:32px!important;height:32px!important;margin:0!important;flex:none!important
+  }
+  button.primary[data-action-icon="practice"]:not([type="submit"]){
+   background-color:#fff!important;border:1px solid var(--studio-ui-control-border,#afbcd0)!important
+  }
+ @supports (width:1cqi){
+  :is(html body main,body,dialog) :is(button,summary)[data-study-icon]:not(#readerPreviousPosition,.journal-format>summary,.journal-practice-focus,.journal-playback .study-dock-toggle,:is(.journal-lesson,.pdf-study-reading) .reader-dock-settings>summary):not([hidden]),
+  .learning-actions button.speech-control-icon:not(.speech-control-text),
+  .reader-transport button.speech-control-icon:not(.speech-control-text),
+  .reader-control-dock button.diary-record-icon,header button:is([data-header-icon-only],#studioHeaderMenuToggle){
+   container-type:inline-size;padding:0!important;border-width:1px!important
+  }
+  :is(button,summary)[data-study-icon]:not(#readerPreviousPosition,.journal-format>summary,.journal-practice-focus,.journal-playback .study-dock-toggle,:is(.journal-lesson,.pdf-study-reading) .reader-dock-settings>summary)::before,
+  :is(.learning-actions,.reader-transport) button.speech-control-icon:not(.speech-control-text)>svg,
+  .reader-control-dock button.practice-record.diary-record-icon[data-recording=false]::before,header button:is([data-header-icon-only],#studioHeaderMenuToggle)>svg{
+   width:calc((100cqi + 2px)*8/11)!important;height:calc((100cqi + 2px)*8/11)!important;flex:none
+  }
+ }
+ }
+}
+
+/* Keep state and disabled styling distinct from action colours. */
+@media screen and (forced-colors:none){
+ :root{--action-navy:#203657;--action-save:#08786e;--action-alert:#be3045}
+ @layer studioActionColors{
+  :is(button,summary):not(:disabled,[aria-disabled=true],[aria-pressed=true],[aria-expanded=true],[aria-selected=true],[data-recording=true],[data-playback-state=playing],[data-playback-state=loading]){
+   &:is([data-study-icon="library"],[data-study-icon="image"],[data-study-icon="clipboard"],[data-study-icon="edit"],[data-study-icon="tools"],[data-study-icon="settings"],[data-study-icon="mic"]),
+   &.secondary:is([data-action-icon="library"],[data-action-icon="image"],[data-action-icon="clipboard"],[data-action-icon="edit"])::before{
+    color:var(--action-navy)!important
+   }
+   &[data-study-icon="save"],&.secondary[data-action-icon="save"]::before{color:var(--action-save)!important}
+   &[data-study-icon="trash"],&.secondary[data-action-icon="trash"]::before{color:var(--action-alert)!important}
+  }
+  .reader-control-dock button.practice-record.diary-record-icon[data-recording=false]:not(:disabled){
+   background:#fff!important;border-color:var(--studio-ui-control-border,#afbcd0)!important
+  }
+  button.practice-record[data-recording=false]:not(:disabled){color:var(--action-navy)!important}
+  button.practice-record:not(.diary-record-icon)[data-recording=false]:not(:disabled)::before{background-color:currentColor!important}
+  button:is(.practice-record,[data-study-icon="mic"])[data-recording=true]:not(:disabled){
+   color:var(--action-alert)!important;background:#fff2f4!important;border-color:var(--action-alert)!important
+  }
+  button.practice-record[data-recording=true]::before{background-color:var(--action-alert)!important}
+ }
+}
+
+@media screen{
+ @media(max-width:420px){
+  #teacherReaderPage:not(.reader-mobile-collapsed) .document-reader-dock.study-single-row #readerTransport button:not([hidden]){flex:1 1 44px;min-inline-size:0!important;min-width:0!important;max-width:44px;padding-inline:1px!important}
+ }
+ @media(max-width:380px){
+  /* Keep both time labels inside their controls at 320px. */
+  #teacherReaderPage:not(.reader-mobile-collapsed) .document-reader-dock.study-single-row #readerTransport{gap:2px}
+  #teacherReaderPage:not(.reader-mobile-collapsed) .document-reader-dock.study-single-row #readerTransport button.speech-skip:not([hidden]){
+   min-inline-size:36px!important
+  }
+ }
+ #teacherReaderPage #readerFocusToggle{flex:none;margin:0!important;align-self:center;width:44px!important;inline-size:44px!important;min-height:44px!important}
+ #teacherReaderPage .document-reader-dock>#readerFocusToggle{grid-column:-1;grid-row:1;justify-self:end}
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields{
+  --reader-action-gap:2px;
+  padding:var(--reader-action-gap);gap:var(--reader-action-gap)
+ }
+ #teacherReaderPage .reader-mobile-tools[open]>.reader-mobile-tool-fields>.reader-search-tools,
+ #teacherReaderPage .reader-mobile-tool-fields>.reader-direct-settings{flex:1 1 100%;min-width:0}
+ #teacherReaderPage .reader-reading-settings{flex:1 1 100%;min-width:0;max-width:100%}
+ #teacherReaderPage .reader-direct-settings[hidden]{display:none}
+ #teacherReaderPage #readerReadingMore:not([hidden]){
+  width:44px;min-width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;font-size:0;flex:none
+ }
+ #teacherReaderPage #readerReadingMore::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:-9px 0 currentColor,9px 0 currentColor}
+ #teacherReaderPage #readerReadingMore[aria-expanded=true]{background:var(--studio-sage-surface,#edf5ee);border-color:var(--studio-ui-play,#487457)}
+ #teacherReaderPage .reader-mobile-tool-fields .reader-view-actions{display:flex;flex:1 1 100%;min-width:0;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:2px}
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:where(:has(.reader-text-layout-fields:not([hidden]))){width:min(100%,365px)}
+ /* Align the action grid with both sides of the search row. */
+ @media(max-width:760px),(orientation:landscape) and (max-height:540px) and (max-width:1100px){
+  #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields{
+   /* Include one gap on each outside edge and the two 1px borders. */
+   --reader-grid-width:calc(var(--reader-tool-columns,4) * (var(--reader-control-size) + var(--reader-action-gap)) + var(--reader-action-gap) + 2px);
+   width:min(100%,var(--reader-grid-width));max-height:min(51dvh,378px)
+  }
+  #teacherReaderPage .reader-mobile-tool-fields .reader-view-actions{
+   display:grid;grid-template-columns:repeat(var(--reader-tool-columns,4),var(--reader-control-size));gap:var(--reader-action-gap)
+  }
+  #teacherReaderPage .reader-mobile-tool-fields .reader-view-actions :is(.reader-ordered-annotations,.reader-ordered-document,.reader-view-modes,.reader-pdf-zoom):not([hidden]){display:contents}
+  #teacherReaderPage .reader-mobile-tool-fields #readerReadingMore{grid-column:auto}
+  #teacherReaderPage .reader-mobile-tool-fields .reader-pdf-zoom :is(button,#readerZoomFit){
+   width:var(--reader-control-size);height:var(--reader-control-size);min-width:0;padding-inline:0
+  }
+  #teacherReaderPage .reader-reading-settings .reader-area-tools>button[data-study-icon]:not([hidden]){
+   inline-size:100%!important;max-inline-size:100%!important
+  }
+  @layer studioIconSizing{
+   /* The preview fills two slots, but its symbol still fits one 44px control. */
+   #teacherReaderPage .reader-reading-settings .reader-area-tools>button[data-study-icon]::before{
+    width:32px!important;height:32px!important
+   }
+  }
+ }
+ #teacherReaderPage .reader-direct-settings{container-type:inline-size}
+ #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){display:grid;grid-template-columns:1fr 169px;gap:1px 2px;margin:1px 0 0}
+ #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label{display:grid;grid-template-columns:74px minmax(0,1fr);gap:2px;font-size:14px}
+ #teacherReaderPage .reader-reading-settings .reader-text-layout-fields select{width:100%;min-width:0;min-height:32px;padding:1px 5px;font-size:15px}
+ @container (max-width:358px){
+  #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label{grid-template-columns:minmax(0,1fr);gap:0;line-height:1.25}
+ }
+ /* On short screens use the available width for one tool row and two rows of preferences. */
+ @media(orientation:landscape) and (min-width:500px) and (max-height:540px) and (max-width:1100px){
+  #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields{
+   max-height:min(270px,calc(100dvh - 128px))
+  }
+  #teacherReaderPage .reader-mobile-tool-fields{--reader-tool-columns:8}
+  @container (min-width:334px){
+   #teacherReaderPage .reader-reading-settings:has(.reader-area-tools:not([hidden])){
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--reader-action-gap);align-items:center
+   }
+   #teacherReaderPage .reader-reading-settings .reader-area-tools:not([hidden]){display:contents}
+   #teacherReaderPage .reader-reading-settings .reader-area-tools>:is(button,select){min-width:0;padding-inline:1px}
+   #teacherReaderPage .reader-reading-settings .reader-area-tools~.reader-auto{grid-column:span 2;justify-self:end}
+   #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr));margin:0}
+   #teacherReaderPage .reader-reading-settings .reader-text-layout-fields label{grid-template-columns:minmax(0,1fr);gap:0;line-height:1.15}
+  }
+ }
+ @container (max-width:210px){
+  #teacherReaderPage .reader-reading-settings .reader-text-layout-fields select{padding-inline:1px;font-size:14px}
+  #teacherReaderPage .reader-reading-settings .reader-area-tools:not([hidden]){
+   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center
+  }
+  #teacherReaderPage .reader-reading-settings .reader-area-tools>:is(button,select){
+   min-width:0;padding-inline:1px;font-size:13px;justify-self:stretch
+  }
+ }
+ @container (max-width:180px){
+  #teacherReaderPage .reader-reading-settings .reader-text-layout-fields:not([hidden]){grid-template-columns:minmax(0,1fr)}
+ }
+ #teacherReaderPage .reader-mobile-tool-fields .reader-reading-settings .reader-auto{min-height:30px;font-size:14px;margin:0;gap:5px}
+ #teacherReaderPage .reader-reading-settings .reader-area-tools:not([hidden]){margin-top:1px;gap:2px}
+ #teacherReaderPage .reader-reading-settings .reader-area-tools :is(select,button){min-height:32px;padding-block:1px;margin:0}
+ #teacherReaderPage .reader-reading-settings .reader-area-label{font-size:14px}
+ @media(pointer:coarse){
+  #teacherReaderPage .reader-mobile-tool-fields .reader-reading-settings :is(.reader-auto,.reader-area-tools button,.reader-area-tools select,.reader-text-layout-fields select){min-height:44px}
+ }
+ #teacherReaderPage #readerHighlightColor[hidden]{display:none!important}
+ #teacherReaderPage #readerHighlightToggle{background:var(--reader-mark-color)!important;color:#40374c!important;margin:0!important}
+ #teacherReaderPage #readerHighlightToggle[aria-pressed=true]{outline:2px solid #60487d;outline-offset:-2px}
+ #teacherReaderPage #readerHighlightToggle + #readerHighlightColor:not([hidden]){position:fixed;inset:auto;z-index:100;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;padding:6px;box-sizing:border-box;width:202px;max-width:calc(100vw - 8px);margin:0;background:white;border-radius:10px;box-shadow:0 3px 14px #0002}
+ #teacherReaderPage #readerHighlightToggle + #readerHighlightColor button[data-color]{width:44px!important;inline-size:44px!important;height:44px!important;min-height:44px!important}
+ #readerViewModes button[hidden]{display:none!important}
+ .speaking-actions.speaking-answer-actions{justify-content:flex-end;align-items:center;gap:6px;margin:6px 0}
+ .speaking-answer-actions>button{margin:0!important}
+ .lesson-note-speech .study-read-dock.study-single-row{grid-template-columns:minmax(0,1fr)!important}
+ .lesson-note-speech .study-read-dock.study-single-row>.reader-dock-row{grid-column:1/-1!important}
+ .lesson-note-speech .study-read-dock.study-single-row>.reader-dock-row{display:flex!important;flex-wrap:wrap!important;min-width:0;max-width:100%}
+ .lesson-note-speech .study-read-dock .reader-dock-row>.learning-actions{flex:0 1 auto!important;flex-wrap:wrap!important}
+ #learningToolsDialog .mistake-review-tabs:not([hidden]){display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+ #learningToolsDialog .mistake-review-tabs button{margin:0;padding:5px 10px;width:auto;min-height:44px}
+ #learningToolsDialog .mistake-review-tabs button[aria-pressed=true]{background:var(--studio-ui-accent,#624886);border-color:var(--studio-ui-accent,#624886);color:#fff}
+ #learningToolsDialog .mistake-review-tabs+p:empty{margin:0}
+ #learningToolsDialog .notebook-mistake-actions{display:flex;align-items:center;flex-wrap:nowrap;gap:4px;min-width:0}
+ #learningToolsDialog .notebook-mistake-actions>button{width:auto;min-width:0;padding:4px 7px;min-height:44px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+ #learningToolsDialog .notebook-mistake-menu{flex:none;margin:0 0 0 auto;padding:0;border:0;background:none}
+ #learningToolsDialog .notebook-mistake-menu>summary{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;margin:0;padding:0;cursor:pointer;list-style:none;border-radius:7px;color:var(--studio-ui-accent);font:600 22px/1 var(--studio-font)}
+ #learningToolsDialog .notebook-mistake-menu>summary::-webkit-details-marker{display:none}
+ #learningToolsDialog .notebook-mistake-menu[open]>summary,#learningToolsDialog .notebook-mistake-menu>summary:hover{background:var(--studio-lavender-surface)}
+ @media(max-width:365px){
+  #learningToolsDialog .notebook-mistake-actions>button[data-action-icon]::before{display:none}
+ }
+ .notebook-practice-heading,#notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle){
+  display:flex;flex-wrap:nowrap;align-items:flex-start;gap:6px;min-width:0
+ }
+ .notebook-practice-heading>p{flex:1;min-width:0;overflow-wrap:anywhere;margin:0}
+ #notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle)>b{flex:1 1 0;min-width:0}
+ .notebook-shadow-toggle{margin:0 0 0 auto!important;align-self:flex-start}
+ .notebook-pronounce{cursor:pointer;overflow-wrap:anywhere}
+ .notebook-pronounce:hover{text-decoration:underline;text-underline-offset:3px}
+ .notebook-pronounce:focus-visible{outline:2px solid #645187;outline-offset:2px}
+ .notebook-practice:has(>.source-study-player:empty){display:none}
+ .reader-control-dock .reader-dock-row:has(>.study-dock-end){width:100%;flex-wrap:wrap;box-sizing:border-box}
+ .reader-control-dock .study-dock-end{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex:0 1 auto;min-width:0;max-width:100%;margin-inline-start:auto;flex-wrap:wrap}
+ .reader-control-dock .study-dock-end>:is(.study-reading-size,.study-dock-toggle,.reader-dock-settings){margin:0!important}
+ @media(max-width:600px){
+  #notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle){display:grid;grid-template-columns:minmax(0,1fr) auto}
+  #notesPanel .vocab-entry-heading>.notebook-shadow-toggle{grid-column:2;grid-row:1}
+  #notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle)>.vocab-mastered-check{grid-column:1/-1;grid-row:2;margin:0}
+ }
+}
 </style>
 
 <style id="student-header-destinations">
@@ -4065,7 +4394,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   --header-hover:rgba(238,231,247,.85);
   --header-selected:rgba(238,231,247,.92);
   --header-border:rgba(112,94,130,.25);
-  --header-dropdown:rgba(255,255,255,.97);
+  --header-dropdown:var(--studio-surface);
  }
  body>header :is(#siteNoticeBell,#studioHeaderNav.header-nav #studioHeaderMenuToggle,#studioHeaderNav.header-nav #headerCommunity>summary,#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link){
   appearance:none!important;box-shadow:none!important;border:1px solid var(--header-border)!important;

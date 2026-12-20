@@ -450,7 +450,8 @@ class StudioStructure(unittest.TestCase):
 
     def test_student_message_composer_and_preview_label(self):
         page=load_studio_page()
-        self.assertIn('placeholder="메시지를 입력하세요"',page)
+        composer = page.split('id="profileDirectForm"',1)[1].split('</form>',1)[0]
+        self.assertIn('placeholder="메시지 입력"',composer)
         self.assertIn('aria-label="개인 메시지 내역"',page)
         self.assertIn("renderDirectConversation(list,rows,'student')",page)
         self.assertIn('direct-date-separator',page)
@@ -721,16 +722,22 @@ class StudioStructure(unittest.TestCase):
             self.assertEqual(routes.get(view), route)
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
-        menu=page.split('<nav class="profile-menu"',1)[1].split('</nav>',1)[0]
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','certificates','messages','notifications','personal'])
-        for pane in ('bookingHistory','notifications','voice'):
+        menu=page.split('id="profileMainMenu"',1)[1].split('</nav>',1)[0]
+        primary,overflow=menu.split('id="profileMoreMenu"',1)
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',primary),['history','certificates','reservations'])
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',overflow),['messages','personal'])
+        self.assertIn('aria-controls="profileMoreMenu"',primary)
+        for pane in ('bookingHistory','voice'):
             self.assertIn('data-profile-pane="'+pane+'"',page)
         self.assertIn('data-profile-submenu="reservations"',page)
         self.assertIn('data-profile-submenu="settings"',page)
-        self.assertIn('data-profile-group="notifications" data-profile-pane="notifications"',menu)
-        self.assertIn('id="notificationJump" hidden',menu)
-        settings_menu=page.split('data-profile-submenu="settings"',1)[1].split('</nav>',1)[0]
-        self.assertNotIn('data-profile-pane="notifications"',settings_menu)
+        self.assertNotIn('id="notificationJump"',page)
+        profile=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8')
+        self.assertNotIn('data-profile-pane="notifications"',profile)
+        settings=profile.split('id="profileForm"',1)[1].split('id="withdrawDetails"',1)[0]
+        notifications=settings.split('id="profileNotifications"',1)[1].split('</details>',1)[0]
+        self.assertIn('id="notificationCard"',notifications)
+        self.assertIn('id="notificationForm"',notifications)
         self.assertIn("allowed=!!student&&!admin&&!student.guest_trial",page)
         self.assertIn('id="profilePhotoEdit"',page)
         self.assertIn("String(person?.english_first_name||'').trim()",page)

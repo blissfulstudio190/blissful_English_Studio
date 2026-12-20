@@ -7,7 +7,12 @@ from urllib.request import Request, urlopen
 
 from flask import jsonify, request
 
+from studio_question_routes import register_bank
+from studio_speaking_plan_routes import register_plan
+from studio_speaking_results import register_results
+from studio_speaking_estimate import full_mock, estimate_payload, parse_estimate
 import studio_request_context as context
+from studio_speaking_history import merge_history, valid_history
 from studio_ai_budget import record_openai_usage, warn_provider_quota
 from studio_speaking_feedback import (MAX_TRANSCRIPT, parse_suggestion, reserve_usage,
                                      suggestion_fields, suggestion_payload, validated_recording)
@@ -47,12 +52,13 @@ def transcribe(audio):
 
 def suggest(fields, day):
     model = os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini'
-    payload = suggestion_payload(fields, model)
+    estimate = 'items' in fields
+    payload = estimate_payload(fields, model) if estimate else suggestion_payload(fields, model)
     result = provider_request('https://api.openai.com/v1/responses',
                               json.dumps(payload, ensure_ascii=False).encode(), 'application/json')
     with context.db() as c:
         record_openai_usage(c, day, model, result)
-    return parse_suggestion(result, fields)
+    return parse_estimate(result, fields) if estimate else parse_suggestion(result, fields)
 
 
 def no_store(data):
@@ -62,6 +68,31 @@ def no_store(data):
 
 
 def register_routes(app):
+    register_results(app, context, no_store)
+    register_plan(app, context, no_store)
+    register_bank(app, context, no_store, enabled, provider_request, reserve_usage, record_openai_usage)
+
+    # Both modes share rotation. The session determines ownership; the supplied
+    # account is only a guard against a stale tab following a login change.
+    @app.post('/api/studio/speaking-history')
+    def speaking_history():
+        if context.review_request() or context.auth():
+            return context.error('Unavailable in review mode.', 403)
+        with context.db() as c:
+            student = context.student(c)
+            if not student or student['guest_trial']:
+                return context.error('회원 로그인 후 이용해 주세요.', 403)
+            payload = context.body()
+            if not isinstance(payload, dict) or payload.get('account') != str(student['id']):
+                return context.error('로그인을 다시 확인해 주세요.', 403)
+            exam = payload.get('exam')
+            seed, pending = payload.get('seed', []), payload.get('pending', [])
+            if exam not in ('opic', 'toss') or not valid_history(exam, seed, pending):
+                return context.error('출제 기록 형식을 확인해 주세요.')
+            keys = merge_history(c, student['id'], exam, seed, pending)
+            today = context.now()
+            return no_store({'keys': keys, 'edition': max(0, (today.year - 2027)*12 + today.month)})
+
     @app.route('/api/studio/speaking-feedback', methods=['GET', 'POST'])
     def speaking_feedback():
         if context.review_request():
@@ -81,6 +112,9 @@ def register_routes(app):
                 action = data.get('action')
                 if action == 'transcribe':
                     parameters = validated_recording(data.get('audio'))
+                elif action == 'estimate':
+                    parameters = full_mock(data)
+                    action = 'suggest'  # Use the same account and studio budget.
                 elif action == 'suggest':
                     parameters = suggestion_fields(data)
                 else:

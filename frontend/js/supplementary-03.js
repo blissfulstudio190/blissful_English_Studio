@@ -30,14 +30,20 @@ function saveDraft(){if(owner)drafts.set(owner,teacherComposer.value)}
 function renderDirectConversation(target,rows,self){
  const dayFormat=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric'});
  const timeFormat=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit'});
+ const timestamp=m=>{const n=Number(m.created);return Number.isFinite(n)&&n>0?(n<1e12?n*1000:n):0};
  let lastDay='',lastSender='',lastTime='';const lastMine=rows.reduce((last,m,i)=>m.sender===self?i:last,-1);
  rows.forEach((m,i)=>{
-  const numeric=Number(m.created),stamp=Number.isFinite(numeric)&&numeric>0?new Date(numeric<1e12?numeric*1000:numeric):null;
+  const created=timestamp(m),stamp=created?new Date(created):null;
   const day=stamp?dayFormat.format(stamp):'',time=stamp?timeFormat.format(stamp):orderDate(m),mine=m.sender===self;
   if(day&&day!==lastDay){target.append(make('div','direct-date-separator',day));lastSender='';lastTime='';lastDay=day}
   const item=make('div','direct-message-row'+(mine?' mine':'')),bubble=make('div','direct-bubble'+(mine?' mine':''));
   bubble.append(make('p','',m.text));item.append(bubble);
-  const labels=[];if(lastSender!==m.sender||lastTime!==time)labels.push(time);
+  const labels=[],next=rows[i+1];
+  // In My Profile the time and receipt share the last bubble of each minute.
+  const showTime=self==='student'
+   ? !created||next?.sender!==m.sender||Math.floor(timestamp(next)/60000)!==Math.floor(created/60000)
+   : lastSender!==m.sender||lastTime!==time;
+  if(showTime)labels.push(time);
   if(mine&&i===lastMine)labels.push(m[self==='teacher'?'student_read':'teacher_read']?(self==='teacher'?'Read':'읽음'):(self==='teacher'?'Unread':'읽지 않음'));
   if(labels.length)item.append(make('span','tiny direct-message-meta',labels.join(' · ')));
   target.append(item);lastSender=m.sender;lastTime=time;
@@ -108,42 +114,113 @@ async function open(initialOwner=''){
 }
 // The student conversation lives in My Profile; the teacher directory remains a dialog.
 const panel=$('#profileDirectPanel'),list=$('#profileDirectMessages'),form=$('#profileDirectForm'),note=$('#profileDirectStatus'),refresh=$('#profileDirectRefresh'),send=form.querySelector('button');
-let profileEpoch=0,profileOwner='',profileSending=false;
+let profileEpoch=0,profileOwner='',profileState=null,layoutFrame=0;
 const composer=form.elements.text;
-if(!window.CSS?.supports?.('field-sizing','content')){
- composer.addEventListener('input',()=>{composer.style.height='auto';composer.style.height=Math.min(composer.scrollHeight+2,144)+'px'});
- form.addEventListener('reset',()=>{composer.style.height=''});
-}
+const nativeSizing=window.CSS?.supports?.('field-sizing','content');
 const profileIdentity=()=>{const identity=qaIdentity();return currentStudioView==='profile'&&identity.startsWith('student:')?identity:''};
 const profileValid=(identity,epoch)=>!!identity&&profileIdentity()===identity&&profileOwner===identity&&profileEpoch===epoch;
-function clearProfileMessages(){profileEpoch++;profileOwner='';profileSending=false;panel.hidden=true;form.hidden=true;form.reset();list.replaceChildren();note.textContent='';refresh.disabled=false;send.disabled=false;}
+function rememberProfileScroll(){
+ if(!profileState||!list.clientHeight||!list.children.length)return;
+ profileState.top=list.scrollTop;
+ profileState.follow=list.scrollHeight-list.clientHeight-list.scrollTop<24;
+}
+list.addEventListener('scroll',rememberProfileScroll,{passive:true});
+function fitProfileMessages(){
+ layoutFrame=0;
+ if(!profileOwner||panel.hidden||!panel.getClientRects().length)return;
+ const viewport=window.visualViewport,height=viewport?.height||innerHeight;
+ const editing=document.activeElement===composer;
+ panel.style.setProperty('--chat-input-max',Math.floor(height*.28)+'px');
+ // Some mobile browsers pan a smaller visual viewport without resizing the page.
+ const inset=editing&&(!viewport||viewport.scale===1)?Math.max(0,innerHeight-height):0;
+ panel.style.setProperty('--chat-keyboard-space',inset+'px');
+ if(!nativeSizing&&!form.hidden){
+  composer.style.height='auto';
+  composer.style.height=Math.min(composer.scrollHeight+2,116)+'px';
+ }
+ const fixed=panel.offsetHeight-list.offsetHeight;
+ const top=panel.getBoundingClientRect().top+window.scrollY;
+ const available=height-top-fixed-12;
+ const short=available<Math.min(170,height*.38);
+ const space=Math.max(44,Math.floor(short?height-fixed-24:available));
+ list.style.setProperty('--chat-log-space',space+'px');
+ if(profileState.follow)list.scrollTop=list.scrollHeight;
+ // Reveal the composer only when it is actually clipped. Never reset page scroll on a refresh.
+ const overflow=panel.getBoundingClientRect().bottom-height-(viewport?.offsetTop||0);
+ const otherControl=panel.closest('#profile')?.querySelector('#profilePhotoEditor:not([hidden]),#profileMenuToggle[aria-expanded=true]');
+ if((editing||(short&&!otherControl))&&overflow>0)window.scrollBy({top:Math.ceil(overflow)+8,behavior:'instant'});
+}
+function scheduleProfileLayout(){
+ if(profileOwner&&!layoutFrame)layoutFrame=requestAnimationFrame(fitProfileMessages);
+}
+const profileSize=window.ResizeObserver?new ResizeObserver(scheduleProfileLayout):null;
+function watchProfileLayout(){
+ profileSize?.observe(panel);
+ if(panel.parentElement)profileSize?.observe(panel.parentElement);
+ window.addEventListener('resize',scheduleProfileLayout);
+ window.visualViewport?.addEventListener('resize',scheduleProfileLayout);
+ window.visualViewport?.addEventListener('scroll',scheduleProfileLayout);
+}
+for(const event of ['input','focus','blur'])composer.addEventListener(event,scheduleProfileLayout);
+function clearProfileMessages(keepDraft=false){
+ // Only retain this signed-in student's draft and reading position in memory between tabs.
+ if(!keepDraft||profileState?.owner!==qaIdentity())profileState=null;
+ else if(profileOwner)profileState.draft=composer.value;
+ profileSize?.disconnect();
+ window.removeEventListener('resize',scheduleProfileLayout);
+ window.visualViewport?.removeEventListener('resize',scheduleProfileLayout);
+ window.visualViewport?.removeEventListener('scroll',scheduleProfileLayout);
+ cancelAnimationFrame(layoutFrame);layoutFrame=0;
+ profileEpoch++;profileOwner='';panel.hidden=true;form.hidden=true;form.reset();list.replaceChildren();note.textContent='';refresh.disabled=false;send.disabled=false;
+}
 async function loadProfileMessages(){
  const identity=profileIdentity();if(!identity){clearProfileMessages();return}
- if(profileOwner!==identity){clearProfileMessages();profileOwner=identity}
- const generation=++profileEpoch;panel.hidden=false;refresh.disabled=true;note.textContent='불러오는 중…';
+ if(profileOwner!==identity){
+  clearProfileMessages(true);profileOwner=identity;
+  profileState??={owner:identity,draft:'',follow:true,top:0,sending:false};
+  composer.value=profileState.draft;send.disabled=profileState.sending;
+  watchProfileLayout();
+ }
+ const generation=++profileEpoch;panel.hidden=false;refresh.disabled=true;
+ if(form.hidden)note.textContent='불러오는 중…';
  if(local){form.hidden=true;note.textContent='실제 웹사이트에서 메시지를 이용할 수 있습니다.';refresh.disabled=false;return}
  try{
   const data=await req();if(!profileValid(identity,generation))return;
-  const rows=data.messages||[],follow=list.scrollHeight-list.scrollTop-list.clientHeight<50,previousTop=list.scrollTop;list.replaceChildren();
+  const rows=data.messages||[];
+  if(profileState.sending)profileState.follow=true;
+  else rememberProfileScroll();
+  list.replaceChildren();
   renderDirectConversation(list,rows,'student');
-
   if(!rows.length)list.append(make('p','tiny profile-message-empty','아직 메시지가 없습니다.'));
-  form.hidden=false;list.scrollTop=follow||profileSending?list.scrollHeight:previousTop;note.textContent='';
+  form.hidden=false;note.textContent='';
+  if(!profileState.follow)list.scrollTop=profileState.top;
+  scheduleProfileLayout();
   const ids=rows.filter(m=>m.sender==='teacher'&&!m.student_read).map(m=>m.id);
   if(ids.length){await req('',{action:'read',ids});if(profileValid(identity,generation))syncSiteNotices();}
  }catch(err){if(profileValid(identity,generation))note.textContent=err.message}
- finally{if(profileValid(identity,generation))refresh.disabled=false}
+ finally{if(profileValid(identity,generation))refresh.disabled=profileState.sending}
 }
-refresh.onclick=()=>{if(!profileSending)loadProfileMessages()};
+refresh.onclick=()=>{if(!profileState?.sending)loadProfileMessages()};
 form.onsubmit=async e=>{
- e.preventDefault();const identity=profileIdentity(),generation=profileEpoch,value=form.elements.text.value.trim();if(!profileValid(identity,generation)||profileSending||!value||form.hidden)return;
- profileSending=true;send.disabled=true;refresh.disabled=true;
- try{await req('',{action:'send',text:value});if(profileValid(identity,generation)){form.reset();await loadProfileMessages()}}
- catch(err){if(profileValid(identity,generation))note.textContent=err.message}
- finally{if(profileOwner===identity&&profileIdentity()===identity){profileSending=false;send.disabled=false;refresh.disabled=false}}
+ e.preventDefault();const identity=profileIdentity(),generation=profileEpoch,state=profileState,original=composer.value,value=original.trim();
+ if(!profileValid(identity,generation)||state.sending||!value||form.hidden)return;
+ state.sending=true;send.disabled=true;refresh.disabled=true;
+ try{
+  await req('',{action:'send',text:value});
+  if(profileState!==state)return;
+  if(state.draft===original)state.draft='';
+  if(profileOwner===identity&&profileIdentity()===identity){
+   if(composer.value===original)form.reset();
+   await loadProfileMessages();
+  }
+ }catch(err){if(profileValid(identity,generation))note.textContent=err.message}
+ finally{
+  state.sending=false;
+  if(profileState===state&&profileOwner===identity){send.disabled=false;refresh.disabled=false}
+ }
 };
-window.clearProfileDirectMessages=clearProfileMessages;window.loadProfileDirectMessages=loadProfileMessages;
-for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',clearProfileMessages);
+window.clearProfileDirectMessages=()=>clearProfileMessages(true);window.loadProfileDirectMessages=loadProfileMessages;
+for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',()=>clearProfileMessages());
 window.openDirectMessage=open;
 $('#directTeacherOpen').onclick=()=>open();
 $('#directClose').onclick=()=>d.close();

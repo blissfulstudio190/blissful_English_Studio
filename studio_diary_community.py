@@ -1,4 +1,4 @@
-"""Audience-filtered journal feeds and legacy direct shares, excluding private feedback."""
+"""Audience-filtered journal feeds, excluding private feedback."""
 from studio_diary_social import feed_item, post_key
 import re
 from flask import request
@@ -64,7 +64,7 @@ def visible_post(c, key, today, teacher_owner, *, viewer, owner=None):
 
 
 def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_display_name,
-                             teacher_owner, now, reply, topic_for, image_response, valid_day):
+                             teacher_owner, now, reply, topic_for, valid_day):
 
     @app.get('/api/diary/community')
     def diary_community():
@@ -139,47 +139,3 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
             set_visibility(c,owner,post['day'],'private',False,now)
             c.commit()
         return reply(ok=True)
-
-    @app.get('/api/admin/diary/shared')
-    def teacher_shared_diaries():
-        if not teacher_allowed():
-            return reply(403,error='관리자 로그인 후 이용해 주세요.')
-        with db() as c:
-            schema(c)
-            rows=c.execute("""SELECT d.owner,d.day,d.original,d.corrected,t.shared_at,
-                COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE topic.topic END,'') AS topic_title,
-                image.position AS image_position
-                FROM diary_teacher_sharing t JOIN private_diary d ON d.owner=t.owner AND d.day=t.day
-                JOIN students u ON u.id=d.owner
-                LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
-                LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
-                LEFT JOIN diary_topics topic ON topic.day=substr(d.day,1,10)
-                LEFT JOIN diary_images image ON image.scope='student' AND image.owner=d.owner AND image.day=d.day
-                ORDER BY t.shared_at DESC LIMIT 366""").fetchall()
-            labels=diary_display_names(c, teacher_display_name, teacher_owner)
-            items=[]
-            for row in rows:
-                item=dict(row)
-                owner=item.pop('owner')
-                item['display_name']=labels.get(owner,'Member')
-                position = item.pop('image_position')
-                if position is not None:
-                    item['image_url']='/api/admin/diary/shared/image?post='+post_key(owner,item['day'])
-                    item['image_position']=position
-                item['day']=item['day'][:10]
-                items.append(item)
-            return reply(items=items)
-
-    @app.get('/api/admin/diary/shared/image')
-    def teacher_shared_image():
-        key=request.args.get('post','')
-        if not teacher_allowed() or not re.fullmatch(r'[0-9a-f]{64}',key):
-            return reply(404,error='이미지가 없습니다.')
-        with db() as c:
-            schema(c)
-            rows=c.execute("""SELECT t.owner,t.day FROM diary_teacher_sharing t
-                JOIN private_diary d ON d.owner=t.owner AND d.day=t.day
-                JOIN students u ON u.id=t.owner""")
-            row=next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
-            if not row: return reply(404,error='이미지가 없습니다.')
-            return image_response(c,'student',row['owner'],row['day'])
