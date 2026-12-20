@@ -8,9 +8,9 @@ import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from studio_pass_catalog import BUNDLE_EXPIRY_WEEKS, GRANT_EXPIRY_WEEKS, TRIAL_WEEKS
+
 KST = ZoneInfo('Asia/Seoul')
-GRANT_EXPIRY_WEEKS = {25: 6, 50: 6, 100: 10}
-BUNDLE_EXPIRY_WEEKS = {4: 6, 8: 10}
 
 def install_paid_pass_window(c):
     """Only new payment records activate the cap. Never backfill earlier purchases."""
@@ -30,7 +30,7 @@ def install_paid_pass_window(c):
 
 def expiry_at(n,issued=None,trial=False,quantity=None):
     if n not in GRANT_EXPIRY_WEEKS: return None
-    weeks=3 if trial else BUNDLE_EXPIRY_WEEKS[quantity] if quantity is not None else GRANT_EXPIRY_WEEKS[n]
+    weeks=TRIAL_WEEKS if trial else BUNDLE_EXPIRY_WEEKS[quantity] if quantity is not None else GRANT_EXPIRY_WEEKS[n]
     return (time.time() if issued is None else issued)+weeks*7*86400
 
 def issued_pass_validity(n,amount,quantity,issued=None):
@@ -41,6 +41,16 @@ def issued_pass_validity(n,amount,quantity,issued=None):
 
 def pass_booking_allocations(r):
     return json.loads(r['pass_allocations']) if r['pass_allocations'] else [[r['pass_order'],1]]
+
+def active_pass_bookings(c, order, now):
+    """Upcoming and ongoing lessons can be split across multiple passes."""
+    rows = c.execute("""SELECT * FROM bookings WHERE student_id=?
+        AND status IN ('paid','demo','pending','processing','review')
+        AND (date || 'T' || end)>?""", (order['student_id'], now.strftime('%Y-%m-%dT%H:%M')))
+    for booking in rows:
+        if any(oid == order['id'] for oid, _ in pass_booking_allocations(booking)):
+            yield booking
+
 
 def pass_lesson_start(d,s):
     return datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST).timestamp()

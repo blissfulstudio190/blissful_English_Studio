@@ -13,6 +13,7 @@ from flask import jsonify, request
 import studio_checkout_policy as checkout_policy
 import studio_invoice_queue as queue
 import studio_member_phone as member_phone
+import studio_order_policy as order_policy
 import studio_request_context as context
 import studio_settings as settings
 
@@ -140,17 +141,24 @@ def start_worker():
         threading.Thread(target=_worker, name='card-invoices', daemon=True).start()
 
 
+_INVOICE_ORDERS = f"""SELECT p.id AS order_id, p.duration, p.quantity, p.amount, p.created,
+                              s.id, s.name, s.phone
+    FROM pass_orders p JOIN students s ON s.id=p.student_id
+    WHERE {order_policy.UNPAID_CARD} AND NOT {order_policy.CANCEL_REQUESTED}"""
+
+
+def _can_invoice(c, row):
+    # An earlier invoice can settle between checkout, dispatch, claim and authorization.
+    return row['quantity'] != 1 or not order_policy.trial_purchase_blocker(c, row['id'])
+
+
 def _order(c, order_id):
-    return c.execute("""SELECT p.id AS order_id, p.duration, p.quantity, p.amount, p.created,
-                               s.id, s.name, s.phone
-        FROM pass_orders p JOIN students s ON s.id=p.student_id
-        WHERE p.id=? AND p.status='card_pending' AND p.payment_method='card'
-          AND p.remaining=0 AND p.paymentKey IS NULL
-          AND NOT EXISTS (SELECT 1 FROM accounting_payments a WHERE a.order_id=p.id)""",
-                     (order_id,)).fetchone()
+    row = c.execute(_INVOICE_ORDERS + ' AND p.id=?', (order_id,)).fetchone()
+    if row and _can_invoice(c, row):
+        return row
 
 
-def _eligible(c, job, now):
+def _eligible(c, job, now, *, selected=None):
     row = _order(c, job['order_id'])
     if not row:
         return 'stopped'
@@ -160,20 +168,19 @@ def _eligible(c, job, now):
     expected = _reference(row['order_id'], row, row['duration'], row['quantity'], row['amount'], destination)
     if not hmac.compare_digest(expected, job['binding']) or not _contact(row, destination):
         return 'failed'
+    if selected is not None:
+        selected.append((row, destination))
     return 'valid'
 
 
 def _pending_orders():
     now = time.time()
     with context.db() as c:
-        return c.execute("""SELECT p.id AS order_id, p.duration, p.quantity, p.amount,
-                                   s.id, s.name, s.phone
-            FROM pass_orders p JOIN students s ON s.id=p.student_id
-            WHERE p.created BETWEEN ? AND ? AND p.status='card_pending'
-              AND p.payment_method='card' AND p.remaining=0 AND p.paymentKey IS NULL
-              AND NOT EXISTS (SELECT 1 FROM accounting_payments a WHERE a.order_id=p.id)
-              AND NOT EXISTS (SELECT 1 FROM card_invoice_jobs j WHERE j.order_id=p.id)""",
-                         (now - queue.ORDER_WINDOW, now)).fetchall()
+        rows = c.execute(_INVOICE_ORDERS + """
+            AND p.created BETWEEN ? AND ?
+            AND NOT EXISTS (SELECT 1 FROM card_invoice_jobs j WHERE j.order_id=p.id)""",
+            (now - queue.ORDER_WINDOW, now))
+        return [row for row in rows if _can_invoice(c, row)]
 
 
 def _form(reference, name, phone, duration, quantity, amount, *, test=False, claim=None):
@@ -267,10 +274,7 @@ def _event(event, reference):
         # Capture the exact validated form under the same lock as the single-use claim.
         selected = []
         def validate(conn, job, now):
-            state = _eligible(conn, job, now)
-            if state == 'valid' and event == 'claim':
-                selected.append((_order(conn, job['order_id']), job['recipient_phone']))
-            return state
+            return _eligible(conn, job, now, selected=selected if event == 'claim' else None)
         alerts = []
         result = queue.transition(c, event, reference, claim, time.time(), validate, alerts=alerts)
     _send_alerts(alerts)

@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 UI_CONTROLS = (ROOT / 'frontend/js/ui-controls.js').read_text()
+STUDIO_DATES = (ROOT / 'frontend/js/studio-dates.js').read_text()
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
@@ -1140,7 +1141,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
         let activeLibrary;const local=false,config={review:false};
         function qaIdentity(){return 'teacher'}
         """ + UI_CONTROLS + """
-        function lessonPager(el){el.replaceChildren()}
         function renderRich(el,text){el.classList.add('rich-render');el.textContent=text||''}
         function attachButton(a){return button('Download '+a.name,'secondary',()=>{})}
         function materialReaderButton(a){return button('리더에서 열기','secondary',()=>{})}
@@ -1326,7 +1326,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         dialog = re.search(r'<dialog id="directDialog".*?</dialog>', shell, re.S).group()
-        controller = (ROOT / 'frontend/js/supplementary-03.js').read_text()
+        controller = STUDIO_DATES + (ROOT / 'frontend/js/supplementary-03.js').read_text()
         fixtures = """
         <button id="directTeacherOpen">Open messages</button>
         <button id="studentLogout"></button><button id="teacherLogout"></button>
@@ -1507,6 +1507,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 menu=page.locator('#profileMainMenu')
                 toggle=menu.locator('#profileMenuToggle')
                 popup=menu.locator('#profileMoreMenu')
+                sage='rgb(228, 237, 227)'
+                accent='rgb(82, 108, 90)'
+                expect(page.locator('#profilePhotoEdit > svg')).to_have_css('background-color',accent)
                 buttons=menu.locator('button:visible')
                 primary=['history','certificates','reservations']
                 more=['messages','personal']
@@ -1560,12 +1563,24 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         })'''))
                         toggle.press('ArrowDown')
                         expect(actions.first).to_be_focused()
+                        expect(actions.first).to_have_css('outline-color',accent)
+                        expect(toggle).to_have_css('background-color',sage)
                         page.keyboard.press('Escape')
                         expect(toggle).to_be_focused()
                         expect(popup).to_be_hidden()
                         toggle.click()
                         page.locator('#profile h1').click()
                         expect(popup).to_be_hidden()
+                        # A collapsed overflow menu still represents the selected pane.
+                        toggle.click()
+                        actions.first.click()
+                        expect(popup).to_be_hidden()
+                        expect(toggle).to_have_css('background-color',sage)
+                        toggle.click()
+                        expect(actions.first).to_have_css('background-color',sage)
+                        page.keyboard.press('Escape')
+                        expect(toggle).to_have_css('outline-offset','2px')
+                        page.evaluate("selectProfilePane('history',false)")
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
                 popup.locator('button').first.focus()
                 page.set_viewport_size({'width':390,'height':844})
@@ -1587,6 +1602,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(choose).to_be_in_viewport(ratio=1)
                     self.assertGreaterEqual(choose.bounding_box()['height'],44)
                     expect(choose).to_have_css('font-weight','400')
+                    expect(choose).to_have_css('background-color',accent)
                     self.assertEqual(page.locator('#bookingHistorySection').bounding_box(),before)
                     expect(page.locator('#avatarFile')).to_be_hidden()
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
@@ -1779,7 +1795,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     outside = page.locator('#outsideNav').evaluate('e=>getComputedStyle(e).fontFamily')
                     self.assertNotIn('Studio Georgia Latin', outside)
                     selected = page.locator('#teacherWorkspaceSideNav [aria-current=page]')
-                    self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(233, 224, 242)')
+                    self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(228, 237, 227)')
             finally:
                 browser.close()
 
@@ -1801,7 +1817,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             """ + UI_CONTROLS + """
 
                             const workspace=async()=>({students:[{id:'student',name:'Sample student'},{id:'other',name:'Another student'}]});
-                            const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name,lessonPager=()=>{};
+                            const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name;
                             let attempts=0;
                             async function api(path,data){if(data?.action==='assign'){attempts++;if(attempts===1)throw Error('Request failed');return {assigned:1}}return {page:1,pages:1,items:[{id:'material',title:'Sample material with a long title',filename:'sample.pdf'}]}}
                         """+library+"mountTeacherLibrary(document.querySelector(\'#teacherLibraryPage\'))")
@@ -2110,7 +2126,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for pane in ('new','upcoming'):
                     page.evaluate("pane=>{const el=document.getElementById('student');el.dataset.bookingPane=pane;for(const b of el.querySelectorAll('.booking-tab-menu button'))b.setAttribute('aria-pressed',String(b.dataset.bookingPane===pane))}",pane)
                     self.assertEqual(booking.locator('button[data-booking-pane]:visible').count(),2)
-                    expect(booking.locator(f'button[data-booking-pane={pane}]')).to_have_attribute('aria-pressed','true')
+                    selected_pane=booking.locator(f'button[data-booking-pane={pane}]')
+                    expect(selected_pane).to_have_attribute('aria-pressed','true')
+                    expect(selected_pane).to_have_css('background-color','rgb(228, 237, 227)')
                 page.evaluate("document.getElementById('student').dataset.bookingPane='new'")
                 self.assertEqual(page.locator('#student .date-time-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
                 show('myLessons')
@@ -2131,7 +2149,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(len(set(menu_rows)),1)
                 # Real profile pass rendering: matching color palette and equal ticket geometry.
                 learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
-                painter = learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
+                painter = STUDIO_DATES + learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
                 page.add_script_tag(content="""
                     const passOrders=[{duration:100,status:'paid',amount:1,quantity:4,remaining:1.5,created:3,expires_at:1},
                       {duration:50,status:'paid',amount:1,quantity:4,remaining:4,created:2,expires_at:1},
@@ -2250,6 +2268,41 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_navigation_keeps_tab_selection_in_overflow(self):
+        """A hidden tab keeps its visual and accessible state on the overflow button."""
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        about = (ROOT / 'frontend/pages/studio-introduction.html').read_text()
+        tabs = re.search(r'<div [^>]*class="about-tabbar"[^>]*>.*?</div>', about, re.S).group()
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width': 390, 'height': 800}, reduced_motion='reduce')
+                page.set_content(styles + '<main class="wrap"><section id="about">' + tabs + '</section></main>')
+                nav = page.locator('.about-tabbar')
+                current = nav.locator('button[aria-selected=true]')
+                expect(current).to_have_css('background-color', 'rgb(228, 237, 227)')
+                expect(current).to_have_css('outline-offset', '-2px')
+                # Leave enough room for the trigger alone.
+                nav.evaluate("el => el.style.setProperty('width','60px','important')")
+                page.add_script_tag(content=(ROOT / 'frontend/js/compact-navigation.js').read_text())
+                more = nav.locator('.studio-adaptive-trigger')
+                expect(more).to_have_attribute('data-current-section', '')
+                expect(more).to_have_css('background-color', 'rgb(228, 237, 227)')
+                more.click()
+                selected = nav.locator('.studio-adaptive-menu button[aria-pressed=true]')
+                expect(selected).to_have_text(current.inner_text())
+                expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')
+                expect(selected).not_to_have_attribute('aria-selected', 'true')
+                selected.press('Escape')
+                expect(more).to_be_focused()
+                nav.evaluate("el => el.style.removeProperty('width')")
+                expect(current).to_be_visible()
+                expect(current).to_have_attribute('aria-selected', 'true')
+            finally:
+                browser.close()
+
     def test_learning_navigation_matches_profile_spacing(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
@@ -2266,6 +2319,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     const $ = s => document.querySelector(s);
                     $('#profile').dataset.activePane = 'bookingHistory';
                     $('.profile-submenu[data-profile-submenu="reservations"]').hidden = false;
+                    for (const b of document.querySelectorAll('#profile [data-profile-pane]'))
+                        b.setAttribute('aria-pressed', String(b.dataset.profileGroup === 'reservations' ||
+                                                             b.dataset.profilePane === 'bookingHistory'));
                     $('#profileDisplayName').textContent = 'Alex';
                     $('#journeyPanel').classList.add('hidden');
                     const journal = $('#journeyTab').cloneNode(true);
@@ -2285,6 +2341,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.add_script_tag(content=(ROOT / 'frontend/js/workspace-ui.js').read_text())
                 for width, height in ((1366, 820), (320, 700), (390, 844), (844, 390), (768, 1024)):
                     page.set_viewport_size({'width': width, 'height': height})
+                    for nav in ('#profileMainMenu', '#myLessonTabs'):
+                        selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
+                        expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')
+                        expect(selected).to_have_css('border-top-color', 'rgb(105, 131, 109)')
+                        expect(selected).to_have_css('color', 'rgb(48, 79, 59)')
+                        expect(selected).to_have_css('font-weight', '400')
+                        expect(selected.locator('span')).to_have_css('font-family', re.compile('Studio Georgia Latin.*Gowun Dodum'))
+                        idle = page.locator(nav + ' button:is([aria-pressed=false],[aria-selected=false])').first
+                        expect(idle).to_have_css('background-color', 'rgba(255, 255, 255, 0.72)')
+                        expect(idle).to_have_css('color', 'rgb(63, 71, 65)')
+                    for sub in ('.profile-submenu:not([hidden]) [aria-pressed=true]', '#lessonWorkspaceTabs [aria-selected=true]'):
+                        expect(page.locator(sub)).to_have_css('border-bottom-color', 'rgb(82, 108, 90)')
                     for materials in (False, True):
                         with self.subTest(width=width, materials=materials):
                             result = page.evaluate("""materials => {
@@ -2877,7 +2945,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         nav = re.search(r'<nav aria-label="Main navigation".*?</nav>', source, re.S).group(0)
         footer = re.search(r'<footer.*?</footer>', source, re.S).group(0)
         notices = (ROOT / 'frontend/js/shared-notifications.js').read_text()
-        calendar = (ROOT / 'frontend/js/workspace-ui.js').read_text().split('// Shared text + icon', 1)[0]
+        calendar = STUDIO_DATES + (ROOT / 'frontend/js/workspace-ui.js').read_text().split('// Shared text + icon', 1)[0]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             try:
@@ -2946,6 +3014,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#scrapCard')).to_be_visible()
                     expect(page.locator('#vocabCard')).to_be_hidden()
                     expect(nav.locator('[data-notebook-pane="scrap"]')).to_have_attribute('aria-pressed','true')
+                    expect(nav.locator('[data-notebook-pane="scrap"]')).to_have_css('background-color','rgb(228, 237, 227)')
                     nav.locator('[data-notebook-pane="vocab"]').click()
                     self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                     self.assertEqual(page.locator('.booking-action-dock').evaluate('e=>getComputedStyle(e).position'),'static')
@@ -3122,7 +3191,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             for dest in ('studentLogout',):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgb(255, 255, 255)')
-                            self.assertEqual(surface(toggle)['fill'], 'rgba(238, 231, 247, 0.92)')
+                            self.assertEqual(surface(toggle)['fill'], 'rgba(228, 237, 227, 0.92)')
                             expect(menu.locator('[data-shortcut]')).to_have_count(3)
                             if width<=760:
                                 expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
@@ -3135,7 +3204,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertTrue(menu.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                             page.keyboard.press('Escape')
                             expect(toggle).to_be_focused()
-                            expect(toggle.locator('svg')).to_have_css('color', 'rgb(89, 69, 120)')
+                            expect(toggle.locator('svg')).to_have_css('color', 'rgb(48, 79, 59)')
                             community = nav.locator('#headerCommunity > summary')
                             community.click()
                             expect(nav.locator('#headerCommunity .header-community-menu')).to_be_visible()
@@ -3155,7 +3224,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if width in (390,844):
                             profile = nav.locator('#profileNav')
                             profile.hover()
-                            expect(profile.locator('svg')).to_have_css('color', 'rgb(89, 69, 120)')
+                            expect(profile.locator('svg')).to_have_css('color', 'rgb(48, 79, 59)')
                         if width in (320,1280):
                             profile = nav.locator('#profileNav')
                             page.evaluate("""() => {
@@ -3178,7 +3247,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('box-shadow', 'none')
                             expect(control).to_have_css('opacity','1')
                             face = surface(control)
-                            self.assertEqual(face['border'], ['rgba(112, 94, 130, 0.25)', 'solid', '1px'])
+                            self.assertEqual(face['border'], ['rgba(82, 108, 90, 0.25)', 'solid', '1px'])
                     for width, scale in ((844,2), (1280,2), (1280,1)):
                         page.set_viewport_size(dict(width=width,height=800))
                         page.evaluate("s=>document.documentElement.style.fontSize=(16*s)+'px'", scale)

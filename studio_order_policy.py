@@ -1,0 +1,40 @@
+"""Order checks shared by checkout, invoice delivery and account changes.
+
+The caller holds the transaction. SQL fragments below use pass_orders AS p.
+"""
+
+# A grant (₩0) or verification order (₩1) is never a purchased trial.
+# Historical purchases retain their identity when the catalog price changes.
+TRIAL_PASS = "p.duration=50 AND p.quantity=1 AND p.amount>1"
+
+UNPAID_CARD = """p.status='card_pending' AND p.payment_method IS 'card'
+    AND p.remaining=0 AND p.paymentKey IS NULL AND p.bank_reference IS NULL
+    AND NOT EXISTS (SELECT 1 FROM accounting_payments a WHERE a.order_id=p.id)"""
+
+# This exception only releases checkout. Account changes still have to wait
+# for staff to resolve the original order, even if a replacement was issued.
+CANCEL_REQUESTED = """EXISTS (SELECT 1 FROM pass_order_requests r
+    WHERE r.order_id=p.id AND r.state='pending' AND r.kind='cancel')"""
+RELEASED_CARD = f"({UNPAID_CARD} AND {CANCEL_REQUESTED})"
+
+
+def trial_purchase_blocker(c, owner):
+    """Return the purchased pass kind, including payments awaiting review."""
+    row = c.execute(f"""SELECT CASE WHEN p.quantity=1 THEN 'trial' ELSE 'regular' END
+        FROM pass_orders p WHERE p.student_id=? AND p.amount>1
+          AND (p.quantity IN (4,8) OR ({TRIAL_PASS}))
+          AND (p.status IN ('processing','review','paid','demo','refund_pending','refunded')
+               OR (p.status='card_pending' AND NOT ({UNPAID_CARD})))
+        ORDER BY p.quantity LIMIT 1""", (owner,)).fetchone()
+    return row[0] if row else None
+
+
+def has_pending_payment(c, owner):
+    return c.execute("""SELECT 1 FROM pass_orders WHERE student_id=?
+        AND status IN ('pending','bank_pending','card_pending','processing','review','refund_pending')
+        LIMIT 1""", (owner,)).fetchone() is not None
+
+
+def has_pending_booking(c, owner):
+    return c.execute("""SELECT 1 FROM bookings WHERE student_id=?
+        AND status IN ('pending','processing','review') LIMIT 1""", (owner,)).fetchone() is not None

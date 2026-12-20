@@ -8,6 +8,36 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_pass_catalog_renders_the_checkout_and_every_public_offer(self):
+        import json
+        from studio_pass_catalog import BUNDLE_PRICES, BUNDLE_EXPIRY_WEEKS, GRANT_EXPIRY_WEEKS
+        from studio_public_home import home_assets
+        page=load_studio_page()
+        data=json.loads(re.search(r'<script type="application/json" id="studioPassCatalog">(.*?)</script>',page,re.S)[1])
+        self.assertEqual(data['trialPrice'], BUNDLE_PRICES[50,1])
+        self.assertEqual({int(n):w for n,w in data['grantExpiryWeeks'].items()}, GRANT_EXPIRY_WEEKS)
+        self.assertEqual(data['bundleExpiryWeeks'],{'1':3,'4':6,'8':10})
+        for n in (25,50,100):
+            for q,weeks in BUNDLE_EXPIRY_WEEKS.items():
+                self.assertEqual(data['bundlePrices'][str(n)][str(q)],BUNDLE_PRICES[n,q])
+                self.assertIn(f'{q}회권 {weeks}주',page)
+            self.assertIn(f'<td>{n}분</td><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td>',page)
+        self.assertIn('정규 4회권은 6주, 8회권은 10주',page)
+        self.assertIn('50분 체험 수업 · 24,000원',str(home_assets()))
+        self.assertNotIn('{{pass:',str(home_assets()))
+
+    def test_browser_operations_have_one_implementation(self):
+        page=load_studio_page()
+        for token in ('navigator.clipboard.writeText(', 'function prepareAvatar(', 'function smsPhoneKey(',
+                      'function downloadStudioBlob(', 'function bindStudioDropdown(',
+                      'function seoulDayKey(', 'function studentDateLabel(', 'function seoulTimestamp(',
+                      'function studioTimestampMillis(', 'function seoulDateTimeLabel('):
+            self.assertEqual(page.count(token),1,token)
+        self.assertIn('bindStudioDropdown(settings,panel,{dock})',page)
+        self.assertIn('copyBankValue(order.amount,copyStatus)',page)
+        self.assertIn('prepareAvatar(f.elements.photo.files[0],{quality:.82})',page)
+        self.assertEqual(page.count('StudioAutosave.createQueue('),2)
+
     def test_learning_material_empty_and_mistakes_navigation(self):
         page=(ROOT/'frontend/pages/student-learning.html').read_text()
         notes=page[page.index('class="notebook-navigation"'):page.index('id="scrapCard"')]
@@ -59,7 +89,8 @@ class StudioStructure(unittest.TestCase):
         about=(ROOT/'frontend/pages/studio-introduction.html').read_text()
         self.assertNotIn('class="about-trial-offer"',about)
         self.assertIn('id="aboutTrialStart"',about)
-        trial=(ROOT/'frontend/pages/trial.html').read_text()
+        from studio_pass_catalog import render_pass_values
+        trial=render_pass_values((ROOT/'frontend/pages/trial.html').read_text())
         self.assertIn('회원·비회원 모두 구매 가능',trial)
         self.assertIn('정규 수강권 충전 전 휴대폰 번호당 1회 구매',trial)
         self.assertIn('결제일로부터 3주간 유효',trial)
@@ -156,7 +187,7 @@ class StudioStructure(unittest.TestCase):
         import studio_passes as passes
         names={'expiry_at','issued_pass_validity','pass_booking_allocations','pass_lesson_start',
                'pass_linked_lessons','pass_window','refresh_pass_windows','lesson_end','usable_orders',
-               'allocations_valid','debit_pass','refund_pass'}
+               'allocations_valid','debit_pass','refund_pass','active_pass_bookings'}
         sources = [ROOT/'app.py', *ROOT.glob('studio_*.py')]
         definitions = {}
         imported = set()
@@ -180,7 +211,7 @@ class StudioStructure(unittest.TestCase):
                     remaining REAL,quantity INTEGER,amount INTEGER,status TEXT,created REAL,
                     validity_weeks INTEGER,validity_start_at REAL,expires_at REAL,validity_deadline REAL);
                 CREATE TABLE bookings(id TEXT,student_id TEXT,status TEXT,date TEXT,start TEXT,
-                    duration INTEGER,pass_order TEXT,pass_allocations TEXT);
+                    duration INTEGER,pass_order TEXT,pass_allocations TEXT,end TEXT);
                 INSERT INTO pass_orders VALUES('a','owner',25,0.5,4,100000,'paid',1,6,NULL,NULL,NULL);
                 INSERT INTO pass_orders VALUES('b','owner',25,0.5,4,100000,'paid',2,6,NULL,NULL,NULL);
             """)
@@ -194,6 +225,13 @@ class StudioStructure(unittest.TestCase):
                 self.assertTrue(all(r['validity_start_at']==start for r in orders))
                 self.assertTrue(all(r['expires_at']==start+42*86400 for r in orders))
                 booking={'student_id':'owner','duration':25,'pass_order':'a','pass_allocations':'[["a",0.5],["b",0.5]]'}
+                from datetime import datetime
+                conn.execute("INSERT INTO bookings VALUES('lesson','owner','paid','2030-01-01','12:00',25,'a',?,'12:25')",
+                             (booking['pass_allocations'],))
+                for order in orders:
+                    active=passes.active_pass_bookings(conn,order,datetime(2030,1,1,12,10))
+                    self.assertEqual([r['id'] for r in active],['lesson'])
+                    self.assertFalse(list(passes.active_pass_bookings(conn,order,datetime(2030,1,1,12,25))))
                 passes.refund_pass(conn,booking,0.5)
                 self.assertEqual(conn.execute("SELECT remaining FROM pass_orders WHERE id='a'").fetchone()[0],0.5)
                 conn.rollback()
@@ -454,7 +492,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("fetch('/api/'+path", page)
         self.assertIn("location.origin+'/payment/success'", page)
         self.assertGreater(len(page), len(source))
-        self.assertEqual(page, INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), source))
+        from studio_pass_catalog import render_pass_values
+        expected=INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), source)
+        self.assertEqual(page, render_pass_values(expected))
+        self.assertNotIn('{{pass:',page)
 
     def test_student_message_composer_and_preview_label(self):
         page=load_studio_page()
@@ -532,7 +573,8 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('<section class="hidden" id="cart">',page)
         self.assertIn('id="checkoutExistingBankOrder" hidden',page)
         self.assertIn('function checkoutPendingBankOrder()',page)
-        self.assertIn("passOrdersOwner===student.id?passOrders.find(o=>o.payment_method==='bank'&&o.status==='bank_pending')",page)
+        self.assertIn('passOrdersOwner===student.id?passOrders:[]',page)
+        self.assertIn("studentPassOrders().find(o=>o.payment_method==='bank'&&o.status==='bank_pending')",page)
         self.assertNotIn("button('기존 주문 삭제'",page)
         self.assertIn("if(id==='purchaseHistory'){rememberNavigationChoice('profile','history');",page)
         self.assertIn("api('student/bank-order/delete',{id:order.id})",page)
@@ -601,7 +643,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("selectStudentManagementTab('manual')",page)
         self.assertIn('class="profile-menu-button" data-student-tab="booking"',page)
         self.assertIn('id="compact-student-management-style"',page)
-        self.assertIn('rows.slice(page*5,page*5+5)',page)
+        purchases=page.split('function renderCompactStudentPurchases(',1)[1].split('function resetStudentDirectory(',1)[0]
+        self.assertIn('studioListPage(rows,page,5)',purchases)
+        self.assertIn('for(const r of batch.items)',purchases)
+        self.assertIn("studioPager(pager,batch,paint,'count')",purchases)
         self.assertIn('renderOrders(detail,[r],true)',page)
         self.assertIn('pageStudentCards(history);pageStudentCards(reservations)',page)
         self.assertIn('aria-expanded',page)
@@ -610,7 +655,10 @@ class StudioStructure(unittest.TestCase):
 
     def test_paid_one_won_purchase_receipt(self):
         page=load_studio_page()
-        self.assertIn("if(!teacher&&Number(r.amount)>0&&['demo','paid'].includes(r.status))",page)
+        renderer=page.split('function renderOrders(',1)[1].split('async function openBankIssueOrder(',1)[0]
+        student=renderer.split('if(!teacher){',1)[1].split('return;',1)[0]
+        self.assertIn("if(Number(r.amount)>0&&['demo','paid'].includes(r.status))actions.append(button('영수증 보기'",student)
+        self.assertEqual(renderer.count('viewOrderReceipt(r.id)'),1)
         self.assertIn("'1원 결제 테스트 수강권 ('+r.duration+'분 × '+r.quantity+'회 · 실제 수업 예약 불가)'",page)
         self.assertIn('id="bankTestDuration"',page)
         self.assertIn('<option value="50">50분 × 4회</option>',page)

@@ -1,6 +1,9 @@
 // Purchase and manual receipt presentation/export.
-function orderDate(r){let t=Number(r.created);if(!Number.isFinite(t)||t<=0)return '기록 없음';return new Date(t<1e12?t*1000:t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true})}
-function receiptOrderDate(r){const t=Number(r.created);if(!Number.isFinite(t)||t<=0)return '기록 없음';const date=new Date(t<1e12?t*1000:t);if(!Number.isFinite(date.getTime()))return '기록 없음';const parts=Object.fromEntries(new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date).map(p=>[p.type,p.value]));return `${parts.year}년 ${parts.month}월 ${parts.day}일 ${parts.hour}:${parts.minute}`;}
+function orderDate(r){let t=Number(r.created);if(!Number.isFinite(t)||t<=0)return '기록 없음';return new Date(studioTimestampMillis(t)).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true})}
+function receiptOrderDate(r){
+ const t=studioTimestampMillis(r.created);
+ return (t>0&&seoulDateTimeLabel(t,{padded:true}))||'기록 없음';
+}
 function receiptDisplayNumber(order){if(order.display_number)return order.display_number;const raw=String(order.id||'');const match=raw.match(/^(?:bank|bundle)_([a-f0-9]{32})$/i);return match?'BES-'+match[1].slice(-12).toUpperCase():raw;}
 function receiptPaymentMethod(r){if(r.payment_method==='bank')return '계좌이체';const method=String(r.payment_detail||'').trim();return ({Card:'카드결제','Bank transfer':'계좌이체','Virtual account':'가상계좌','Mobile phone':'휴대폰결제','Easy pay':'간편결제',카드:'카드결제',계좌이체:'계좌이체',가상계좌:'가상계좌',휴대폰:'휴대폰결제',간편결제:'간편결제'})[method]||(method&&method!=='Unknown'?method:'결제수단 기록 없음');}
 // Listed lesson prices are VAT-inclusive. Round the supply value to whole won
@@ -54,7 +57,7 @@ async function viewOrderReceipt(id){
   el.append(canvas);el.classList.add('receipt-rendered');
  }catch(e){if(epoch===receiptPreviewEpoch&&student?.id===owner&&!admin)alert(e.message||'영수증을 불러오지 못했습니다.');console.warn('Receipt preview rendering failed',e);}
 }
-function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Member';const stamp=Number(order?.paid_at||order?.created);const day=Number.isFinite(stamp)&&stamp>0?seoulDayKey(stamp<1e12?stamp*1000:stamp):today();return name+'-'+day+'-receipt.pdf';}
+function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Member';const stamp=Number(order?.paid_at||order?.created);const day=Number.isFinite(stamp)&&stamp>0?seoulDayKey(studioTimestampMillis(stamp)):today();return name+'-'+day+'-receipt.pdf';}
 function buildManualReceipt(r,el,preview=false){
  initReceiptBody(el,'영수증 · Payment Receipt',fmt(r.amount));
  appendReceiptVat(el,r.amount);
@@ -71,7 +74,7 @@ async function downloadReceiptPDF(el,filename,allowed){
  const jpeg=await new Promise((resolve,reject)=>cv.toBlob(b=>b?resolve(b):reject(Error('PDF image export failed')),'image/jpeg',.97));
  const blob=receiptPdfBlob(new Uint8Array(await jpeg.arrayBuffer()),cv.width,cv.height);
  if(!allowed())return;
- const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ downloadStudioBlob(blob,filename,30000);
 }
 async function downloadManualReceipt(r,el,identity){
  return downloadReceiptPDF(el,r.id+'-receipt.pdf',()=>qaIdentity()===identity);
@@ -114,7 +117,7 @@ function openManualReceiptManager(owner){
  head.append(caption,button('닫기','secondary',()=>d.close()));d.append(head);
  const f=make('form'),fields={};
  function field(label,name,type,value,max){const l=make('label','',label),input=make('input');input.type=type;input.name=name;input.value=value||'';input.required=true;if(max)input.maxLength=max;l.append(input);f.append(l);fields[name]=input;return input}
- field('구매자','buyer','text',owner.name||'',100);const paid=field('결제일','paid_on','date',today());paid.max=today();const itemLabel=make('label','','구매 수강권'),itemChoice=make('select');itemChoice.name='item_choice';itemChoice.required=true;itemChoice.append(new Option('수강권 선택',''));const addBundle=(group,name,price)=>{const option=new Option(name+' · '+fmt(price),name);option.dataset.price=String(price);group.append(option)};addBundle(itemChoice,'50분 체험 수업',24000);
+ field('구매자','buyer','text',owner.name||'',100);const paid=field('결제일','paid_on','date',today());paid.max=today();const itemLabel=make('label','','구매 수강권'),itemChoice=make('select');itemChoice.name='item_choice';itemChoice.required=true;itemChoice.append(new Option('수강권 선택',''));const addBundle=(group,name,price)=>{const option=new Option(name+' · '+fmt(price),name);option.dataset.price=String(price);group.append(option)};addBundle(itemChoice,'50분 체험 수업',trialPrice);
  for(const [minutes,quantities] of Object.entries(bundlePrices)){const group=make('optgroup');group.label=minutes+'분 수강권';for(const [quantity,price] of Object.entries(quantities)){addBundle(group,minutes+'분 수강권 × '+quantity+'회',price)}itemChoice.append(group)}
  itemChoice.append(new Option('기타 (직접 입력)','custom'));itemLabel.append(itemChoice);f.append(itemLabel);
  const customItem=field('기타 구매 항목','item','text','',160),customLabel=customItem.parentElement;

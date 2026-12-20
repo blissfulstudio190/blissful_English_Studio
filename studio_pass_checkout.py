@@ -9,6 +9,7 @@ import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
 import studio_member_phone as member_phone
 import studio_order_numbers as order_numbers
+import studio_order_policy as order_policy
 import studio_invoice_queue as invoice_queue
 import studio_request_context as context
 import studio_settings as settings
@@ -18,9 +19,13 @@ from studio_bank_matching import (
 from studio_request_context import body, error, review_request
 
 
+_ORDER_TYPES = {'bank': ('bank_', 'bank_pending'), 'card': ('card_', 'card_pending'),
+                'toss': ('bundle_', 'pending')}
+
+
 def check_purchase_method(x, method):
     bank, card = method == 'bank', method == 'card'
-    if method not in ('toss','bank','card'): return error('결제 방법을 선택해 주세요.')
+    if not isinstance(method, str) or method not in _ORDER_TYPES: return error('결제 방법을 선택해 주세요.')
     if bank and not checkout_policy.bank_enabled(): return error('계좌이체 결제를 이용할 수 없습니다.',503)
     if bank and x.get('order_before_transfer') is not True: return error('페이지를 새로고침하고 주문을 먼저 접수해 주세요.',409)
     if card and not checkout_policy.card_request_enabled(): return error('카드결제 주문 접수를 이용할 수 없습니다.',503)
@@ -45,26 +50,20 @@ def trial_phone_eligibility(c, current):
         if same: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
 
 
-# The original invoice stays in history until staff resolve it. Only an open
-# cancellation on an unpaid card order releases the checkout slot.
-_PENDING_CARD_CANCEL = """p.status='card_pending' AND EXISTS (
-    SELECT 1 FROM pass_order_requests r
-    WHERE r.order_id=p.id AND r.state='pending' AND r.kind='cancel'
-)"""
-
-
 def pending_card_order(c, owner, duration, quantity, amount, requested_phone):
     """Resume the newest matching invoice, including after an older request is declined."""
-    order = c.execute(f"""SELECT p.id,p.created,j.state,j.recipient_phone
+    order = c.execute(f"""SELECT p.id,p.created,j.state,j.recipient_phone,
+               ({order_policy.UNPAID_CARD}) AS unpaid
         FROM pass_orders p LEFT JOIN card_invoice_jobs j ON j.order_id=p.id
         WHERE p.student_id=? AND p.payment_method='card' AND p.status='card_pending'
-          AND p.duration=? AND p.quantity=? AND p.amount=? AND NOT ({_PENDING_CARD_CANCEL})
+          AND p.duration=? AND p.quantity=? AND p.amount=?
+          AND NOT {order_policy.RELEASED_CARD}
         ORDER BY p.created DESC,p.rowid DESC LIMIT 1""",
         (owner, duration, quantity, amount)).fetchone()
     if not order:
         return None
     original = order['recipient_phone']
-    if requested_phone is not None and requested_phone != original:
+    if not order['unpaid'] or (requested_phone is not None and requested_phone != original):
         return error('같은 수강권의 미결제 주문이 있어요. 내 프로필의 구매 내역에서 기존 주문을 확인해 주세요.', 409)
     return jsonify(id=order['id'], amount=amount, status='card_pending', payment_method='card',
                    created=order['created'], request_state=None,
@@ -76,20 +75,26 @@ def trial_order_check(c, current, method, amount):
         denied = trial_phone_eligibility(c, current)
         if denied is not None:
             return denied
-    if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND quantity IN (4,8) AND amount>1 AND status IN ('paid','demo','processing','review','refund_pending','refunded')",(current['id'],)).fetchone(): return error('체험 수강권은 처음 수강할 때 정규 수강권을 구매하기 전에만 이용할 수 있습니다.',409)
-    if c.execute("""SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo')
-                    AND (pass_order IS NULL OR pass_order NOT IN (
-                        SELECT id FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=?))""",
-                 (current['id'], current['id'], amount)).fetchone():
+    owner = current['id']
+    blocker = order_policy.trial_purchase_blocker(c, owner)
+    if blocker == 'regular':
+        return error('체험 수강권은 처음 수강할 때 정규 수강권을 구매하기 전에만 이용할 수 있습니다.',409)
+    if c.execute(f"""SELECT 1 FROM bookings b WHERE b.student_id=? AND b.status IN ('paid','demo')
+                     AND NOT EXISTS (SELECT 1 FROM pass_orders p WHERE p.student_id=b.student_id
+                                     AND p.id=b.pass_order AND {order_policy.TRIAL_PASS})""", (owner,)).fetchone():
         return error('체험 수강권은 처음 수강할 때만 이용할 수 있습니다.',409)
-    existing = c.execute(f"""SELECT p.id,p.status,p.amount,p.customerKey FROM pass_orders p
-        WHERE p.student_id=? AND p.quantity=1 AND p.amount=?
-          AND p.status IN ('pending','bank_pending','card_pending','processing','review','paid','demo','refund_pending','refunded')
-          AND NOT ({_PENDING_CARD_CANCEL}) LIMIT 1""", (current['id'], amount)).fetchone()
-    if existing:
-        c.rollback()
-        if method == "toss" and existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
+    # Check all competing orders before resuming one. A declined cancellation
+    # can leave more than one invoice open, even at the same timestamp.
+    pending_status = _ORDER_TYPES[method][1]
+    pending = c.execute(f"""SELECT p.id,p.status,p.amount,p.customerKey FROM pass_orders p
+        WHERE p.student_id=? AND {order_policy.TRIAL_PASS}
+          AND p.status IN ('pending','bank_pending','card_pending')
+          AND NOT {order_policy.RELEASED_CARD}
+        ORDER BY p.created DESC,p.rowid DESC""", (owner,)).fetchall()
+    if blocker or any(row['status'] != pending_status or row['amount'] != amount for row in pending):
         return error('이미 체험 수강권을 구매했거나 확인 중입니다. 정규 수강권을 선택해 주세요.',409)
+    if pending and method == 'toss':
+        return jsonify(id=pending[0]['id'], amount=amount, status='pending', customerKey=pending[0]['customerKey'])
 
 
 def pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice):
@@ -120,6 +125,10 @@ def place_order(c, current, x, method, n, q, test_pass, depositor):
             recipient = card_invoices.checkout_recipient(x, current['phone'])
         except ValueError:
             return error('청구서 받을 휴대전화 번호를 확인해 주세요.', 422)
+    if q == 1:
+        existing = trial_order_check(c, current, method, amount)
+        if existing is not None:
+            return existing
     pending = None
     if card:
         pending = pending_card_order(c, current['id'], n, q, amount, recipient if 'invoice_phone' in x else None)
@@ -127,17 +136,12 @@ def place_order(c, current, x, method, n, q, test_pass, depositor):
         pending = pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice)
     if pending is not None:
         return pending
-    if q == 1:
-        existing = trial_order_check(c, current, method, amount)
-        if existing is not None:
-            return existing
     return create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice, recipient)
 
 
 def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice, recipient):
     bank, card = method == 'bank', method == 'card'
-    prefix, status = {'bank': ('bank_', 'bank_pending'), 'card': ('card_', 'card_pending'),
-                      'toss': ('bundle_', 'pending')}[method]
+    prefix, status = _ORDER_TYPES[method]
     ident = prefix + secrets.token_hex(16)
     cust = 'customer_' + secrets.token_hex(16) if method == 'toss' else None
     created=context.now().timestamp()

@@ -138,10 +138,9 @@ async function renderTeacherGarden(el,owner,epoch){
  try{
   const d=await teacherStudentLearning(owner,true);
   if(qaIdentity()!=='teacher'||extraOwner!==owner||epoch!==studentDirectoryEpoch||!box.isConnected)return;
-  const {g,art}=gardenView(d.garden,'student:'+owner,'teacherGarden');
+  const {g,show}=gardenView(d.garden,'student:'+owner,'teacherGarden');
   const visual=make('div','garden-teacher-art'),info=make('div'),main=make('div','garden-main');
-  const label=g.n>=43?gardenLabel(g.plant,'teacherGardenMeaning'):null;
-  gardenPicture(visual,art,label,label?g.plant.name+' · '+g.phase:g.phase);
+  const label=show(visual,'teacherGardenMeaning');
   info.append(make('div','garden-name',g.goal),gardenLeaves(g),make('div','tiny',gardenLevel(g)));
   if(label)info.append(label);
   main.append(visual,info);
@@ -247,7 +246,7 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
     open.classList.toggle('selected',r.id===selected);if(r.id===selected)open.setAttribute('aria-current','true');row.append(selection,open);rows.append(row);
    }
    if(!data.items.length)rows.append(make('p','tiny','No matching materials.'));
-   lessonPager(pager,page,data.pages,p=>{page=p;void refresh()},true);
+   studioPager(pager,{page,total:data.pages},p=>{page=p;void refresh()});
   }catch(e){if(valid()&&token===listSeq)message(e.message)}
  }
  async function mutate(data){return api('admin/material-library',data)}

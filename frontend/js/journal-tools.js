@@ -103,24 +103,90 @@ function journalMood(text){
  return 'calm';
 }
 
-// Compare token sequences without changing the editor or its saved markup.
-function journalDiff(node,before,after){
- const tokenize=text=>text.match(/[\p{L}\p{N}]+|\s+|[^\s]/gu)||[];
- const a=tokenize(before),b=tokenize(after),out=node('div','','journal-diff');
+// Align words and punctuation first. Offsets stay in UTF-16 for DOM Range and slice.
+function journalDiff(before,after){
+ const tokens=text=>Array.from(text.matchAll(/[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*|[^\s]/gu),
+  m=>({text:m[0],key:m[0].toLowerCase(),start:m.index,word:/[\p{L}\p{M}\p{N}]/u.test(m[0])}));
+ const a=tokens(before),b=tokens(after),removed=[],added=[];
+ // Prefer case-only edits to word substitutions. Never pair a word with punctuation.
+ const cost=(x,y)=>x.text===y.text?0:x.key===y.key?1:x.word===y.word?3:5;
  const rows=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1));
+ for(let i=0;i<=a.length;i++)rows[i][b.length]=2*(a.length-i);
+ for(let j=0;j<b.length;j++)rows[a.length][j]=2*(b.length-j);
  for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)
-  rows[i][j]=a[i]===b[j]?1+rows[i+1][j+1]:Math.max(rows[i+1][j],rows[i][j+1]);
+  rows[i][j]=Math.min(rows[i+1][j]+2,rows[i][j+1]+2,rows[i+1][j+1]+cost(a[i],b[j]));
+
+ function mark(list,token,start=0,end=token.text.length){
+  if(start<end)list.push({start:token.start+start,end:token.start+end});
+ }
+ function replace(x,y){
+  if(x.text===y.text)return;
+  // Preserve the rest of each word for capitalization and single-letter edits.
+  const left=Array.from(x.text),right=Array.from(y.text);
+  if(x.key===y.key&&left.length===right.length){
+   let p=0,q=0;
+   left.forEach((letter,k)=>{
+    if(letter!==right[k]){mark(removed,x,p,p+letter.length);mark(added,y,q,q+right[k].length)}
+    p+=letter.length;q+=right[k].length;
+   });
+   return;
+  }
+  let start=0,end=0;
+  const n=Math.min(left.length,right.length);
+  while(start<n&&left[start]===right[start])start++;
+  while(end<n-start&&left.at(-1-end)===right.at(-1-end))end++;
+  if(Math.max(left.length,right.length)-start-end===1){
+   const from=left.slice(0,start).join('').length,tail=left.slice(left.length-end).join('').length;
+   mark(removed,x,from,x.text.length-tail);mark(added,y,from,y.text.length-tail);
+  }else{mark(removed,x);mark(added,y)}
+ }
  let i=0,j=0;
- function append(tag,token){
-  if(out.lastElementChild?.localName!==tag)out.append(node(tag));
-  out.lastElementChild.append(token);
- }
  while(i<a.length||j<b.length){
-  if(a[i]===b[j]){append('span',a[i++]);j++}
-  else if(i<a.length&&(j===b.length||rows[i+1][j]>=rows[i][j+1]))append('del',a[i++]);
-  else append('ins',b[j++]);
+  if(i<a.length&&j<b.length&&rows[i][j]===rows[i+1][j+1]+cost(a[i],b[j]))replace(a[i++],b[j++]);
+  else if(i<a.length&&rows[i][j]===rows[i+1][j]+2)mark(removed,a[i++]);
+  else mark(added,b[j++]);
  }
- return out;
+ return {removed,added};
+}
+
+function journalPhraseOffsets(text,phrase){
+ if(!phrase)return [];
+ const offsets=[];const word=c=>!!c&&/[\p{L}\p{N}_]/u.test(c);
+ let offset=0;
+ while((offset=text.indexOf(phrase,offset))!==-1){
+  const end=offset+phrase.length;
+  if(!(word(phrase[0])&&word(text[offset-1]))&&!(word(phrase.at(-1))&&word(text[end])))offsets.push(offset);
+  offset=end;
+ }
+ return offsets;
+}
+
+// A review owns its own comparison. The editor, feedback cards and practice
+// panes reuse the offsets without modifying the stored entry or rich HTML.
+function journalReview({original,corrected,feedback}){
+ feedback=feedback||'';
+ let comparison;
+ const fullDiff=()=>comparison??=journalDiff(original,corrected);
+ const parse=feedback.split(/\n\s*\n/).flatMap(block=>{
+  const [line,...notes]=block.trim().split('\n'),match=line.match(/^\[(필수 교정|표현 제안)\]\s*(.*?)\s*→\s*(.+)$/);
+  if(!match)return [];
+  const before=match[2].replace(/^["“]|["”]$/g,'').trim(),after=match[3].replace(/^["“]|["”]$/g,'').trim();
+  if(!before||!after||before===after)return [];
+  const matches=journalPhraseOffsets(original,before);
+  if(!matches.length||!journalPhraseOffsets(corrected,after).length)return [];
+  const changes=before===original&&after===corrected?fullDiff():journalDiff(before,after);
+  const issue={before,after,changes,notes:notes.join('\n'),priority:match[1]==='필수 교정'};
+  if(matches.length>1&&changes.removed.length){
+   const {removed}=fullDiff();
+   issue.occurrences=new Set();
+   matches.forEach((offset,i)=>{
+    if(removed.some(r=>r.start<offset+before.length&&r.end>offset))issue.occurrences.add(i);
+   });
+  }
+  return [issue];
+ });
+ const required=parse.filter(x=>x.priority).slice(0,3),optional=parse.filter(x=>!x.priority);
+ return {original,corrected,feedback,optional,issues:[...required,...optional],get diff(){return fullDiff()}};
 }
 
 function journalSummary(node,items,month){

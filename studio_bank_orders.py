@@ -6,6 +6,7 @@ from flask import jsonify, request
 
 import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
+from studio_order_policy import UNPAID_CARD
 import studio_pass_checkout as pass_checkout
 import studio_invoice_queue as invoice_queue
 import studio_request_context as context
@@ -79,15 +80,17 @@ def register_routes(app):
             c.execute('BEGIN IMMEDIATE')
             account=context.student(c)
             if not account: return error('로그인해 주세요.',401)
-            row=c.execute("SELECT status,paymentKey,bank_reference FROM pass_orders WHERE id=? AND student_id=? AND payment_method='card'",(ident,account['id'])).fetchone()
+            row=c.execute(f"""SELECT p.status,({UNPAID_CARD}) AS unpaid,j.state AS invoice_state
+                              FROM pass_orders p LEFT JOIN card_invoice_jobs j ON j.order_id=p.id
+                              WHERE p.id=? AND p.student_id=? AND p.payment_method='card'""",
+                          (ident,account['id'])).fetchone()
             if not row: return error('주문을 찾을 수 없습니다.',404)
             if row['status']=='card_cancelled': return jsonify(ok=True,status='card_cancelled')
-            if row['status']!='card_pending' or row['paymentKey'] or row['bank_reference'] or c.execute("SELECT 1 FROM accounting_payments WHERE order_id=?",(ident,)).fetchone():
+            if not row['unpaid']:
                 return error('이미 결제되었거나 처리된 주문입니다.',409)
             # This transaction and the device's one-shot send grant serialize on SQLite.
-            job=c.execute("SELECT state FROM card_invoice_jobs WHERE order_id=?",(ident,)).fetchone()
-            if job:
-                if not invoice_queue.can_cancel(job['state']):
+            if row['invoice_state'] is not None:
+                if not invoice_queue.can_cancel(row['invoice_state']):
                     return error('지금은 주문을 취소할 수 없습니다. 변경은 스튜디오에 문의해 주세요.',409)
                 c.execute("UPDATE card_invoice_jobs SET state='stopped',deadline=0 WHERE order_id=?",(ident,))
             c.execute("UPDATE pass_orders SET status='card_cancelled',remaining=0 WHERE id=?",(ident,))
