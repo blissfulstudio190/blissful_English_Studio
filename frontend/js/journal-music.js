@@ -1,9 +1,9 @@
-// The waveform is the normalized RMS of 76 equal windows from each bundled loop.
+// The waveform is the normalized RMS of 76 equal windows from each recording.
 const journalTracks={
-  spring:{genre:'classical',title:'Spring · Allegro',artist:'Vivaldi · Modena Chamber Orchestra',mood:'비발디 봄',seconds:45,wave:'5cdb8dba8ba962335467658654bdfcbcdbcc7a78234676777778967566654457665754356531'},
-  winter:{genre:'classical',title:'Winter · Largo',artist:'Vivaldi · Modena Chamber Orchestra',mood:'비발디 겨울',seconds:45,wave:'13ce9cccaca9886abbaaadb9bc8897ccbdfcdface98bba7eeacfb8aaa889a68a987ce9aa9773'},
-  variation1:{genre:'classical',title:'Goldberg Variation 1',artist:'Bach · Shelley Katz',mood:'바흐 피아노',seconds:45,wave:'169d88b8b6ba77b8ca6cdc8bc898887ab68a9adfac988acaaad8bb7a8ca788ab97bbc8786631'},
-  variation25:{genre:'classical',title:'Goldberg Variation 25',artist:'Bach · Shelley Katz',mood:'바흐 피아노',seconds:45,wave:'49895c87883535678c8c47554545def6c43223579a959583656aaa84426465757a5b9e7e8541'},
+  spring:{genre:'classical',title:'Spring · Allegro',artist:'Vivaldi · Modena Chamber Orchestra',mood:'비발디 봄',replacement:'springfull',seconds:45,wave:'5cdb8dba8ba962335467658654bdfcbcdbcc7a78234676777778967566654457665754356531'},
+  winter:{genre:'classical',title:'Winter · Largo',artist:'Vivaldi · Modena Chamber Orchestra',mood:'비발디 겨울',replacement:'winterfull',seconds:45,wave:'13ce9cccaca9886abbaaadb9bc8897ccbdfcdface98bba7eeacfb8aaa889a68a987ce9aa9773'},
+  variation1:{genre:'classical',title:'Goldberg Variation 1',artist:'Bach · Shelley Katz',mood:'바흐 피아노',replacement:'variation1full',seconds:45,wave:'169d88b8b6ba77b8ca6cdc8bc898887ab68a9adfac988acaaad8bb7a8ca788ab97bbc8786631'},
+  variation25:{genre:'classical',title:'Goldberg Variation 25',artist:'Bach · Shelley Katz',mood:'바흐 피아노',replacement:'variation25full',seconds:45,wave:'49895c87883535678c8c47554545def6c43223579a959583656aaa84426465757a5b9e7e8541'},
   rain:{genre:'rainy',title:'Window Rain',mood:'빗소리',seconds:21,wave:'ea966a4629c88474330fa96562529c88474451ea966a5529c89474330fa96573629c88474551'},
   acoustic:{genre:'acoustic',title:'Cedar Strings',mood:'어쿠스틱',seconds:17,wave:'fba758353ae99676440eb97573539d99675340fca758353aea9676440eb97573539d99675340'},
   grace:{genre:'worship',title:'Quiet Grace',mood:'묵상',seconds:25,wave:'e9957a362ad88474440fa9556162ac88373440f9957a462ad88474440fa9556262ac88374440'},
@@ -24,6 +24,286 @@ const journalTracks={
   paperboat:{genre:'acoustic',title:'Paper Boat',seconds:21,wave:'fb8c96a97cdab8c9ba6e96b87a86bb78977b74e9aa9a7b8cdaab88c85faca9a7b8bb89a68fa6'},
   cornerseat:{genre:'cafe',title:'Corner Seat',seconds:22,wave:'e797bc9a7cbac6ea645f998bc9a8bb9b7eb9a7f898bc9a8cb869caa77f9a9bd7a8ba7c6ea745'},
   oatmilk:{genre:'cafe',title:'Oat Milk',seconds:24,wave:'e8479988599785c9588f977ab698a9742ca645e988bc797a9786c9677e866ad8a8a9775da535'},
+  springfull:{genre:'classical',title:'Spring · Allegro',artist:'Vivaldi · Modena Chamber Orchestra',mood:'비발디 봄',seconds:214,wave:'cda34afd6344333444463544cec233333346ddcbcafcbcc96355533358feee824789ed934321'},
+  winterfull:{genre:'classical',title:'Winter · Largo',artist:'Vivaldi · Modena Chamber Orchestra',mood:'비발디 겨울',seconds:163,wave:'47756775788779865676a8999b8b986544775676479a769ccc9da989735657fa755544323321'},
+  variation1full:{genre:'classical',title:'Goldberg Variation 1',artist:'Bach · Shelley Katz',mood:'바흐 피아노',seconds:114,wave:'377787889977978ca8ab99a799a9777889b9aa5698d887a866abef9c567a8e868b878bcfd792'},
+  variation25full:{genre:'classical',title:'Goldberg Variation 25',artist:'Bach · Shelley Katz',mood:'바흐 피아노',seconds:410,wave:'222322132223667672373311136323675122213645365444662221232222211258abbfa31110'},
+  usuan1100772:{genre:'happy',title:"Sneaky Snitch",artist:'Kevin MacLeod',source:"Sneaky Snitch.mp3",popular:true,seconds:136,wave:'a87b79a97baaa88b87b88b9a89bbfec767cba789987a88b9ab68b68a88b8b8b9dfdc778cb600'},
+  usuan1400011:{genre:'happy',title:"Monkeys Spinning Monkeys",artist:'Kevin MacLeod',source:"Monkeys Spinning Monkeys.mp3",popular:true,seconds:125,wave:'999caa997899786789acca998899797587766786567babbcabccbceddceeedcddfacdbfddbee'},
+  usuan1100768:{genre:'happy',title:"Fluffing a Duck",artist:'Kevin MacLeod',source:"Fluffing a Duck.mp3",popular:true,seconds:67,wave:'aaabccaa99a9cbbb7aa8899b998a98dafb27a98abac989a9aabb88993bbaa98a99bce6100000'},
+  usuan1300012:{genre:'jazz',title:"Local Forecast - Elevator",artist:'Kevin MacLeod',source:"Local Forecast - Elevator.mp3",popular:true,seconds:189,wave:'a99983354878879697fc9ab7667666769cccec75848597895b68dbceb5372756659585786853'},
+  usuan1100833:{genre:'happy',title:"Pixel Peeker Polka - faster",artist:'Kevin MacLeod',source:"Pixel Peeker Polka - faster.mp3",popular:true,seconds:202,wave:'dcbdabbbbcfecbdcddccddcbccbabdddcdaa7889fecbbdccbedfddceecabcccbdbdbbccbccb6'},
+  usuan1300018:{genre:'happy',title:"Move Forward",artist:'Kevin MacLeod',source:"Move Forward.mp3",popular:true,seconds:69,wave:'dcebacbede9ddacbcdbfdefcfddddefeeedeeab6787878689999a9aaafdcdbddcddefeeedeec'},
+  usuan1100721:{genre:'happy',title:"Spazzmatica Polka",artist:'Kevin MacLeod',source:"Spazzmatica Polka.mp3",popular:true,seconds:96,wave:'fefffefeefeeefeeeedeeeeeefffeeeefdeefdeeeeeeedeeeeeedeeddeeeeeefefeefeeeeeee'},
+  usuan1300017:{genre:'happy',title:"Jaunty Gumption",artist:'Kevin MacLeod',source:"Jaunty Gumption.mp3",popular:true,seconds:118,wave:'69546984569657a676777877c779666a66587656876666886c866bf668f979fb79dc44445454'},
+  usuan1400037:{genre:'acoustic',title:"Carefree",artist:'Kevin MacLeod',source:"Carefree.mp3",popular:true,seconds:205,wave:'bacabbbcbbbac9ccbbbbabbbcccdcecbccdaedccacabcabbacafbbbccadd7a9999aa8a7a8984'},
+  usuan1100844:{genre:'happy',title:"Cipher",artist:'Kevin MacLeod',source:"Cipher2.mp3",popular:true,seconds:231,wave:'2333878bbacfd9cee9ceeabfbaccbbeba8a333333388fcaaedbdeebddcb33232323da58c9200'},
+  usuan1400039:{genre:'soundtrack',title:"Volatile Reaction",artist:'Kevin MacLeod',source:"Volatile Reaction.mp3",popular:true,seconds:165,wave:'888878899ab99bedcedecddeddbacabbacc9bbbcdcb86b9998ab987889aaafecdddedddddd10'},
+  usuan1100737:{genre:'piano',title:"Amazing Plan",artist:'Kevin MacLeod',source:"Amazing Plan.mp3",popular:true,seconds:87,wave:'7a99899797898986879a98689866a666866bb7bb9ac799d859faa7b69757787889aa8989f200'},
+  usuan1200075:{genre:'happy',title:"Who Likes to Party",artist:'Kevin MacLeod',source:"Who Likes to Party.mp3",popular:true,seconds:257,wave:'feedcdddcdedddc89defdddddcecddcedddcc9beeedddddcddddccabdfeddcdccdccdbecccb7'},
+  usuan1100646:{genre:'happy',title:"Investigations",artist:'Kevin MacLeod',source:"Investigations.mp3",popular:true,seconds:93,wave:'d8f9b7a9c9cbbb9c6384c3c47476b5973a4a5a5978779999a68779aabb9997b73b9807500dc0'},
+  usuan1100892:{genre:'acoustic',title:"No Frills Cumbia",artist:'Kevin MacLeod',source:"CumbiaNoFrillsFaster.mp3",popular:true,seconds:206,wave:'49aabdbcecccfeddeedecabaabbbdccddcd9999a9a9a9a99adbaabbba98aba98dccdcddccc00'},
+  usuan1100783:{genre:'soundtrack',title:"Darkest Child",artist:'Kevin MacLeod',source:"Darkest Child.mp3",popular:true,seconds:238,wave:'a9abcaaa999aa9acaddddceeecefdbccfcf96799898998878989899bccdcbcccedddccccb630'},
+  usuan1100731:{genre:'piano',title:"Merry Go",artist:'Kevin MacLeod',source:"Merry Go.mp3",popular:true,seconds:120,wave:'999889988ddbbf979b9867d878bb877a7889aaa998ab868c8548a556a999e879b9877b99e500'},
+  usuan1400006:{genre:'happy',title:"Aurea Carmina",artist:'Kevin MacLeod',source:"Aurea Carmina.mp3",popular:true,seconds:211,wave:'dddddeeeeeee999cbdddeddeeeeedea9acdedddfeeededededeeeeeeea99cccdeeedeeeeeee2'},
+  usuan1300013:{genre:'soundtrack',title:"Hitman",artist:'Kevin MacLeod',source:"Hitman.mp3",popular:true,seconds:200,wave:'a1867cbddc512333433aededfdededaaa7caaa999b9db9cecccdcbacdcccdc76bbdce587c810'},
+  usuan1500076:{genre:'happy',title:"Pixelland",artist:'Kevin MacLeod',source:"Pixelland.mp3",popular:true,seconds:233,wave:'eeeedefeefeffeffeddeecbcbccdefefedecdeeededefeeeefffffeedeeccbbcceeeefeedeec'},
+  usuan1300039:{genre:'rainy',title:"Lost Frontier",artist:'Kevin MacLeod',source:"Lost Frontier.mp3",popular:true,seconds:264,wave:'258534864454568a5457b799a975b9658db98789668674344455653567979f966776779aa643'},
+  usuan1500029:{genre:'soundtrack',title:"Exit the Premises",artist:'Kevin MacLeod',source:"Exit the Premises.mp3",popular:true,seconds:210,wave:'689ccccdddddddddccddddddcdccddeeeeeeeeeeeddddddddddacdededededefffffffefff41'},
+  usuan1100843:{genre:'happy',title:"Wallpaper",artist:'Kevin MacLeod',source:"Wallpaper.mp3",popular:true,seconds:220,wave:'dccececdddddeddddededecedeeedacaddcbbdccddcdececeddddeceddddecfcddddefed8000'},
+  usuan1500014:{genre:'acoustic',title:"Meatball Parade",artist:'Kevin MacLeod',source:"Meatball Parade.mp3",popular:true,seconds:204,wave:'cdddbddddcdcecbdddcfefdefeeddccecbddddfeedeededdccecbdddcfeedeedeeddcecbdddc'},
+  usuan1100885:{genre:'rainy',title:"Oppressive Gloom",artist:'Kevin MacLeod',source:"Oppressive Gloom.mp3",popular:true,seconds:199,wave:'9a89b88b99aa9a98aaaad8bfb9b89b9aa98b9ab9bcaaccade999a9ab8ab9baaa88b99dbadc80'},
+  usuan1600054:{genre:'jazz',title:"Lobby Time",artist:'Kevin MacLeod',source:"Lobby Time.mp3",popular:true,seconds:193,wave:'6dcbdeceaadba9bb79bbadfbbabbcbbb9ccadcfccccdaaaa979ab8b7bdb88babaaccbcdfa200'},
+  usuan1200112:{genre:'happy',title:"New Friendly",artist:'Kevin MacLeod',source:"New Friendly.mp3",popular:true,seconds:169,wave:'55565557afccbceaafcadccccbabbbbbdcddcbcadabbbdfac67a76a988aa8aa98aa87c843100'},
+  usuan1100470:{genre:'piano',title:"Classic Horror 2",artist:'Kevin MacLeod',source:"Classic Horror 2.mp3",popular:true,seconds:75,wave:'5545655456354664445444555554555798864204610056876c85864443444fb9a95217310000'},
+  usuan1100302:{genre:'piano',title:"Breaktime",artist:'Kevin MacLeod',source:"Breaktime.mp3",popular:true,seconds:126,wave:'7dc6af8bcb6ac8ac95998cc939a99b98aa899aaba99b96db9bb87bb7db68a99c978a889bd800'},
+  usuan1200055:{genre:'calm',title:"Satiate",artist:'Kevin MacLeod',source:"Satiate.mp3",popular:true,seconds:192,wave:'7ced8aa8ddbfca7eadacbcbba9a8999ceb98ee99888edcea89d9ebebdbca999a89ef888b9100'},
+  usuan1400038:{genre:'piano',title:"Hyperfun",artist:'Kevin MacLeod',source:"Hyperfun.mp3",popular:true,seconds:233,wave:'acccededcadcccebeccddcbcccbacebcddbbdbbddddeeddeeceddafccbdecedcbbcdbcdcccd0'},
+  usuan1400016:{genre:'happy',title:"The Builder",artist:'Kevin MacLeod',source:"The Builder.mp3",popular:true,seconds:117,wave:'12224aabaabbebdbbab8ab835abcadfccdabcbabbb8359bcabbccbdeaabbc78629bbaaaec900'},
+  usuan1100763:{genre:'happy',title:"Aces High",artist:'Kevin MacLeod',source:"Aces High.mp3",popular:true,seconds:193,wave:'feeedddddccddcdedffefdedeccededddedddcdcddeceeededdfabbecdecdddddddeddb999a0'},
+  usuan1100887:{genre:'soundtrack',title:"Prelude and Action",artist:'Kevin MacLeod',source:"Prelude and Action.mp3",popular:true,seconds:98,wave:'76576665677aa9c9abacb9ccadc8988a87a8797779b86a687889adbccdffb849b56947734510'},
+  usuan1200079:{genre:'happy',title:"Electrodoodle",artist:'Kevin MacLeod',source:"Electrodoodle.mp3",popular:true,seconds:166,wave:'dccdcdcdddcdcddcdcccccccdcddc988899aa9a7cdcdccdccdcddcdaaaaeefeedfeeeeeffeed'},
+  usuan1300035:{genre:'jazz',title:"George Street Shuffle",artist:'Kevin MacLeod',source:"George Street Shuffle.mp3",popular:true,seconds:268,wave:'ccdcddcdcededddddeddcdbddeedecdeeeddcddeededddedccdccceddcceddeeddefffeedc10'},
+  usuan1100428:{genre:'soundtrack',title:"Serpentine Trek",artist:'Kevin MacLeod',source:"Serpentine Trek.mp3",popular:true,seconds:106,wave:'536455465a66556465666666667665557579879854688a88b558c8867b6b8e9a98b7b8fb9900'},
+  usuan1100764:{genre:'happy',title:"Itty Bitty 8 Bit",artist:'Kevin MacLeod',source:"Itty Bitty 8 Bit.mp3",popular:true,seconds:193,wave:'feedeeefeeeeeeeedeefeeeeeffdbdbccbcbdebbbabbbbbbbbbbbbbbbbbbbbbbccbbbbcbdedd'},
+  usuan1400042:{genre:'soundtrack',title:"Come Play with Me",artist:'Kevin MacLeod',source:"Come Play with Me.mp3",popular:true,seconds:131,wave:'2336458434435466530a7dc6a887f9dabf9963a8bd48667f9e8cd88523364574354445655100'},
+  usuan1300037:{genre:'soundtrack',title:"Black Vortex",artist:'Kevin MacLeod',source:"Black Vortex.mp3",popular:true,seconds:169,wave:'2344322455434675447aaa7667778787877776665641bbadcf63432034446877777776666540'},
+  usuan1500042:{genre:'jazz',title:"In Your Arms",artist:'Kevin MacLeod',source:"In Your Arms.mp3",popular:true,seconds:168,wave:'467c96a68569d87b67569b5898756bd5987576876878585a7886a768d97b7867bf87c6764452'},
+  usuan1100806:{genre:'jazz',title:"Airport Lounge",artist:'Kevin MacLeod',source:"Airport Lounge.mp3",popular:true,seconds:307,wave:'dcedccddddecbdccbddddcdbfddcdcdfddcdcddeeddfddeccddfbfcdeecdddcdeddeecedbd20'},
+  usuan1100644:{genre:'happy',title:"Sneaky Adventure",artist:'Kevin MacLeod',source:"Sneaky Adventure.mp3",popular:true,seconds:73,wave:'c916bc927cc24ab9518c9b8b964dd54ebc23ce319bc918f936ac923ac9c9d648cd68ce925910'},
+  usuan1200102:{genre:'happy',title:"Hidden Agenda",artist:'Kevin MacLeod',source:"Hidden Agenda.mp3",popular:true,seconds:135,wave:'cbba8bbd9ac889daecac8bcaa89567875d9c8a9acab9dfa9feceaccecddcdcbcdc9b568a7511'},
+  usuan1100163:{genre:'piano',title:"Meditation Impromptu 01",artist:'Kevin MacLeod',source:"Meditation Impromptu 01.mp3",popular:true,seconds:212,wave:'a5552538b595574397f6aa398886cb3836348696b76c78876678694646d5b5776869c7766a61'},
+  usuan1100326:{genre:'soundtrack',title:"Arcadia",artist:'Kevin MacLeod',source:"Arcadia.mp3",popular:true,seconds:97,wave:'3aef75ed8568883587899eb868d957886756338eeb7bed758bc536423aea577a646778676410'},
+  usuan1100601:{genre:'jazz',title:"Kool Kats",artist:'Kevin MacLeod',source:"Kool Kats.mp3",popular:true,seconds:200,wave:'babbabcabaa9cbcbcbbacbdccceccbdcddfebaaaadbbacabbcbdaccfedeeeedfedeebcbbab30'},
+  usuan1200089:{genre:'jazz',title:"Mining by Moonlight",artist:'Kevin MacLeod',source:"Mining by Moonlight.mp3",popular:true,seconds:203,wave:'cffeedbdbcdeeddfcaabcdcebcbacc888eeffcbebaccddcccdb8bbccccbabdba989899821000'},
+  usuan1100161:{genre:'piano',title:"Meditation Impromptu 03",artist:'Kevin MacLeod',source:"Meditation Impromptu 03.mp3",popular:true,seconds:255,wave:'564347536665ca65a7848657454676746445446757476a66634343645545254f574454633310'},
+  usuan1100328:{genre:'soundtrack',title:"Anxiety",artist:'Kevin MacLeod',source:"Anxiety.mp3",popular:true,seconds:110,wave:'6bba97b968aa98bbac7986baaddeeeccaa87abbba78b879aa89bbab8979aabedfdcda9979710'},
+  usuan1200002:{genre:'happy',title:"Overcast",artist:'Kevin MacLeod',source:"Overcast.mp3",popular:true,seconds:228,wave:'ceeeeeeeeeeddddddaabbbdedededeeecbbbcadedddedeeeeeeffddeddcdeeefeeefeea73100'},
+  usuan1100059:{genre:'happy',title:"Stringed Disco",artist:'Kevin MacLeod',source:"Stringed Disco.mp3",popular:true,seconds:174,wave:'99cbccccccbcccbccbddcbcdccbccccccbcbcccbccbfbcccdccbbcbcbccccccbcccbfcbccdbc'},
+  usuan1500068:{genre:'happy',title:"The Show Must Be Go",artist:'Kevin MacLeod',source:"The Show Must Be Go.mp3",popular:true,seconds:216,wave:'cdbbccddcbcdcdcbdecccbbdb85666cdefeffcdbcddaa8abadcccddb9a7babddbceddebded62'},
+  usuan1100258:{genre:'jazz',title:"Dispersion Relation",artist:'Kevin MacLeod',source:"Dispersion Relation.mp3",popular:true,seconds:244,wave:'587899a899a8989bab8a8a98aa99886888997788a9878688779a89a9b99abbbfbc8aa9bba990'},
+  usuan1100468:{genre:'piano',title:"Dark Walk",artist:'Kevin MacLeod',source:"Dark Walk.mp3",popular:true,seconds:85,wave:'0021111121322212233236664433434245434237c79abd9fcac98cb687843221322111000000'},
+  usuan1100660:{genre:'piano',title:"A Singular Perversion",artist:'Kevin MacLeod',source:"A Singular Perversion.mp3",popular:true,seconds:56,wave:'477ca85677db99ccbdbaacbadb9acecfeadfd9ccbabc98a88caaa7768a7643b8753322110000'},
+  usuan1100337:{genre:'soundtrack',title:"Air Prelude",artist:'Kevin MacLeod',source:"Air Prelude.mp3",popular:true,seconds:341,wave:'897dcabc8a8edbcdca889bdcbcbededd988b98a9cdcd9c99eedecea9998fbcdcdbccb9766650'},
+  usuan1300022:{genre:'happy',title:"Call to Adventure",artist:'Kevin MacLeod',source:"Call to Adventure.mp3",popular:true,seconds:247,wave:'444555755579869aa994446687998cbcc9a9cccccde4233323224445659bbabbceffefeff400'},
+  usuan1200026:{genre:'piano',title:"Danse Morialta",artist:'Kevin MacLeod',source:"Danse Morialta.mp3",popular:true,seconds:236,wave:'6747667668767678886532217b7b858d7dfdabcfbddff2027758767738866878797622210000'},
+  usuan1100516:{genre:'calm',title:"Frost Waltz",artist:'Kevin MacLeod',source:"Frost Waltz.mp3",popular:true,seconds:135,wave:'122332333333233323444354433323333479786958875556679cacbedf9a7889551112121100'},
+  usuan1300019:{genre:'happy',title:"Ambler",artist:'Kevin MacLeod',source:"Ambler.mp3",popular:true,seconds:46,wave:'e8acbebd9bc989de8a7eca99fceacda9bee8a7da8ebe9fcbd9bedddd97878866697775676877'},
+  usuan1100048:{genre:'soundtrack',title:"The Dread",artist:'Kevin MacLeod',source:"The Dread.mp3",popular:true,seconds:197,wave:'252238aaaa9973238aa9b9a6546abfdeec51369cbeceacddeaabcab959876999bb3389656510'},
+  usuan1100884:{genre:'rainy',title:"Crusade",artist:'Kevin MacLeod',source:"Crusade.mp3",popular:true,seconds:198,wave:'5867778797789a9886787789677978787879bdedeedfeedddedcbeceeddddea7779897744440'},
+  usuan1100162:{genre:'piano',title:"Meditation Impromptu 02",artist:'Kevin MacLeod',source:"Meditation Impromptu 02.mp3",popular:true,seconds:249,wave:'8798cab85697cad899cab8999d873cf8a7c8ca8978779645554c566647766864da5c88345641'},
+  usuan1300040:{genre:'piano',title:"Day of Chaos",artist:'Kevin MacLeod',source:"Day of Chaos.mp3",popular:true,seconds:249,wave:'1333533855654443222212227e111112439d1dcc336769fe243115777ab36e87d31132211000'},
+  usuan1100425:{genre:'happy',title:"Bumbly March",artist:'Kevin MacLeod',source:"Bumbly March.mp3",popular:true,seconds:58,wave:'3452543442582533563417cbb987cac88f8bb48c99a9abaa68b69a6aa8587999585754247d00'},
+  usuan1100172:{genre:'piano',title:"Look Busy",artist:'Kevin MacLeod',source:"Look Busy.mp3",popular:true,seconds:107,wave:'24533543543353dddbceaadbaccb98899989a78887cbbbdb9cbacfe8aaabc99aaaa97aae8000'},
+  usuan1500015:{genre:'happy',title:"Marty Gots a Plan",artist:'Kevin MacLeod',source:"Marty Gots a Plan.mp3",popular:true,seconds:168,wave:'542624464665745745b775677687885a999aa977a78fba9b96896984476765eb8aac977b8890'},
+  usuan1100859:{genre:'piano',title:"Calmant",artist:'Kevin MacLeod',source:"Calmant.mp3",popular:true,seconds:204,wave:'5799c75795a944589a7685a645ab8df7a8835776765359a9aa6542376b479856d72117631110'},
+  usuan1100575:{genre:'piano',title:"Aftermath",artist:'Kevin MacLeod',source:"Aftermath.mp3",popular:true,seconds:192,wave:'33444576766a64a446273262369884b7cb8b865677766f8c85654668b59b7874449341000000'},
+  usuan1100762:{genre:'soundtrack',title:"Not As It Seems",artist:'Kevin MacLeod',source:"Not As It Seems.mp3",popular:true,seconds:100,wave:'22224322554436445b988aa888a9b9bababa44344539aa8ba867d9d8d9ca85698a8bcfc20000'},
+  usuan1200091:{genre:'happy',title:"Disco con Tutti",artist:'Kevin MacLeod',source:"Disco con Tutti.mp3",popular:true,seconds:236,wave:'cbcabccddcdbcdddcceddecbbcbdeddebbfbbfbbbbcdbfcdcddecebcbcaddeeedeeeeededee8'},
+  usuan1100578:{genre:'piano',title:"Quinn's Song: A New Man",artist:'Kevin MacLeod',source:"Quinns Song-A New Man.mp3",popular:true,seconds:104,wave:'05795f43866a75888b946447631785a31755854245676654333345343433433432597ae40000'},
+  usuan1300028:{genre:'soundtrack',title:"Exhilarate",artist:'Kevin MacLeod',source:"Exhilarate.mp3",popular:true,seconds:145,wave:'ccddddedddddedddddf9cc9cabababddcededddddedb8dbddcdddeccddcecddddecddddc6200'},
+  usuan1200040:{genre:'happy',title:"RetroFuture Clean",artist:'Kevin MacLeod',source:"RetroFuture Clean.mp3",popular:true,seconds:206,wave:'dbcccbcbbccedcccccdcccccbcceeffdccbdbdcddcccbcdfefdcccdccbcbccccccdcdccbcc50'},
+  usuan1100308:{genre:'happy',title:"Bathed in the Light",artist:'Kevin MacLeod',source:"Bathed in the Light.mp3",popular:true,seconds:166,wave:'2445549c668a58667a7656687776887785667767895967babb9bafa98787698778ab88755530'},
+  usuan1100409:{genre:'piano',title:"Lone Harvest",artist:'Kevin MacLeod',source:"Lone Harvest.mp3",popular:true,seconds:60,wave:'0033211356442233365664455f74753232456579a98a8ca76563333222211121121012111000'},
+  usuan1100856:{genre:'soundtrack',title:"Our Story Begins",artist:'Kevin MacLeod',source:"Our Story Begins.mp3",popular:true,seconds:84,wave:'4758a886549b7a689756548875554566665787977887967788457656655899ba99abcefe1000'},
+  usuan1100349:{genre:'acoustic',title:"Martian Cowboy",artist:'Kevin MacLeod',source:"Martian Cowboy.mp3",popular:true,seconds:178,wave:'8be878abd877bcc989abb979bcba99acdaaaacc9999ba888cebedabfacd9dfbdd9bfacc89200'},
+  usuan1300036:{genre:'happy',title:"Pamgaea",artist:'Kevin MacLeod',source:"Pamgaea.mp3",popular:true,seconds:168,wave:'deedeeeddeeeeeedddcaaaaaaaa9999999997ddeeeededefefeeedddeeeeeeeeedeeeefed510'},
+  usuan1300033:{genre:'piano',title:"Clean Soul",artist:'Kevin MacLeod',source:"Clean Soul.mp3",popular:true,seconds:306,wave:'344444444946486883b4b5c9b96e5b5b6a8454f88a464276b94c6eaacb6baab4a7f7e97d4210'},
+  usuan1100375:{genre:'calm',title:"Chill",artist:'Kevin MacLeod',source:"Chill.mp3",popular:true,seconds:230,wave:'55544a8baa787776688775545a7fda58889687976232223222297aa897777658886644321000'},
+  usuan1100741:{genre:'happy',title:"Pinball Spring",artist:'Kevin MacLeod',source:"Pinball Spring.mp3",popular:true,seconds:235,wave:'9a9a9cdcdec8788a8aaa9ceddeddcdddefefeca99abecded788879a9aabeddeecdddcefeefc0'},
+  usuan1100339:{genre:'jazz',title:"Acid Trumpet",artist:'Kevin MacLeod',source:"AcidJazz.mp3",popular:true,seconds:208,wave:'decdecedefeefcddcdcddcddbeddecdecefdfdddcddcddcdcdecddcecdeddfdecddcddcddcdc'},
+  usuan1100849:{genre:'soundtrack',title:"Gathering Darkness",artist:'Kevin MacLeod',source:"Gathering Darkness.mp3",popular:true,seconds:264,wave:'8ebbacecaec9cbdfdea99a9b9ad888ae977979aa9897788672111168a877895544554a769f30'},
+  usuan1700008:{genre:'happy',title:"March of the Spoons",artist:'Kevin MacLeod',source:"March of the Spoons.mp3",popular:true,seconds:186,wave:'9888ccc9fbccbebccdaaacd786666566aa9abaaacecdccccdbdbbbcaabce8a9a999ab9caba00'},
+  usuan1100261:{genre:'calm',title:"Deliberate Thought",artist:'Kevin MacLeod',source:"Deliberate Thought.mp3",popular:true,seconds:177,wave:'445464565664679f78576566676787778775454545655656789c77556556776787777a665200'},
+  usuan1100385:{genre:'soundtrack',title:"Blue Sizzle",artist:'Kevin MacLeod',source:"Blue Sizzle.mp3",popular:true,seconds:146,wave:'887688788787777766689889a888a8888879a7a97aa89a89fecbcccbbbbbccc988878cbaa920'},
+  usuan1100747:{genre:'rainy',title:"Dark Times",artist:'Kevin MacLeod',source:"Dark Times.mp3",popular:true,seconds:183,wave:'0158687588f4844439b545887445435341543357345653333455726885cb7625766757375611'},
+  usuan1300030:{genre:'soundtrack',title:"Echoes of Time v2",artist:'Kevin MacLeod',source:"Echoes of Time v2.mp3",popular:true,seconds:285,wave:'2234655444346644444579767865868698a8655323778767798889bdbca6125cefdc52111000'},
+  usuan1100757:{genre:'calm',title:"Windswept",artist:'Kevin MacLeod',source:"Windswept.mp3",popular:true,seconds:208,wave:'dccedddcccddbf999994ecddbcf9a8aa8cccbcdfefcefbddded999b7ecbecdcea98aaabdb720'},
+  usuan1300046:{genre:'piano',title:"Dream Culture",artist:'Kevin MacLeod',source:"Dream Culture.mp3",popular:true,seconds:214,wave:'ea86644aadaac9a9eca9bbeedcc4bdbcdaaa9db9ba654549dccd319dfececcfdcee756432310'},
+  usuan1100475:{genre:'happy',title:"Feelin Good",artist:'Kevin MacLeod',source:"Feelin Good.mp3",popular:true,seconds:225,wave:'cdccddbccbeccddbccddebdcaedcdcddbdddccbbfdcdddccbcedccbdcdddccdbcdcc95431100'},
+  usuan1100811:{genre:'soundtrack',title:"Industrial Revolution",artist:'Kevin MacLeod',source:"Industrial Revolution.mp3",popular:true,seconds:145,wave:'1555545467676789899898acaabcfc34456898888955556464557e858aaaabbcb64332147100'},
+  usuan1200084:{genre:'happy',title:"Moon Lounge Omicron Prime",artist:'Kevin MacLeod',source:"Moon Lounge Omicron Prime.mp3",popular:true,seconds:224,wave:'ccccbdcdbdcddeccdfdecdedcccecdfceedccdddceeddffddc9adcfddceedccdedddeeeedc00'},
+  usuan1400024:{genre:'happy',title:"Run Amok",artist:'Kevin MacLeod',source:"Run Amok.mp3",popular:true,seconds:107,wave:'1baccacbaabbb88bca8c99aa787897677aca98dba9bdccbdccbd9999977888668babccfcd100'},
+  usuan1600055:{genre:'bossaNova',title:"BossaBossa",artist:'Kevin MacLeod',source:"BossaBossa.mp3",popular:true,seconds:167,wave:'9a98d99a9ab8bbbb89bebbaf9cbabbaac89ab9ccbcab9acbbb8abcbbbbbbc9dd9bc79899bb20'},
+  usuan1200067:{genre:'happy',title:"8bit Dungeon Boss",artist:'Kevin MacLeod',source:"8bit Dungeon Boss.mp3",popular:true,seconds:172,wave:'9689786899986aabaaf9689676986986bbbaaf9689686999986bbaaaf8689786986986bbbaaf'},
+  usuan1100266:{genre:'calm',title:"Daybreak",artist:'Kevin MacLeod',source:"Daybreak.mp3",popular:true,seconds:200,wave:'644453456764767666545565456d8aaab9dfab897567b58685595333447cb9a5789567455310'},
+  usuan1300029:{genre:'soundtrack',title:"Echoes of Time",artist:'Kevin MacLeod',source:"Echoes of Time.mp3",popular:true,seconds:285,wave:'223456544545665344567a86795497878899765423787778799889bdbca6225cefdb52223200'},
+  usuan1100526:{genre:'soundtrack',title:"Spider Eyes",artist:'Kevin MacLeod',source:"Spider Eyes.mp3",popular:true,seconds:215,wave:'4632173225432249647a544a8443221111221100001211102f3218f834f42111139521100000'},
+  usuan2100027:{genre:'piano',title:"Grand Dark Waltz Trio Vivace",artist:'Kevin MacLeod',source:"Grand Dark Waltz Trio Vivace.mp3",seconds:172,wave:'9bdebfdddbbdccfdcebbccdedcebbcddddcebbcdcdeeebadddcedebbcdccfde9ccdcdfdec710'},
+  usuan1200098:{genre:'classical',title:"Minstrel Guild",artist:'Kevin MacLeod',source:"Minstrel Guild.mp3",seconds:185,wave:'ddcdcdeffdfefeeed8889adeddcdeefeeecddddcfedddfffeeefeec8b8d9ba9a8a7b8b89bc90'},
+  usuan1100211:{genre:'piano',title:"Hand Trolley",artist:'Kevin MacLeod',source:"Hand Trolley.mp3",seconds:95,wave:'8aca88c78999a8999b899a889998998aa77b8cb9bbbdccfb8ac78989a8a8aa88a888999899c0'},
+  usuan1600001:{genre:'happy',title:"Voice Over Under",artist:'Kevin MacLeod',source:"Voice Over Under.mp3",seconds:197,wave:'bbcbcbccdcbbedcddccdddbccbcdcbbdccdcdbcdcefdbdcbacbbcedcdddccdccedeccdccbcda'},
+  usuan2300012:{genre:'happy',title:"Sergio's Magic Dustbin",artist:'Kevin MacLeod',source:"Sergio's Magic Dustbin.mp3",seconds:151,wave:'566554555555556524766556577656666666421047776677667b8bdedeeddefeecdfefeeb100'},
+  usuan1700057:{genre:'calm',title:"Spirit of the Girl",artist:'Kevin MacLeod',source:"Spirit of the Girl.mp3",seconds:413,wave:'bc9dfabadac96dbbce99bcb9995464455555545aecdcd7ca9e878eaabbd8c6e8931000000000'},
+  usuan1100890:{genre:'happy',title:"B-Roll",artist:'Kevin MacLeod',source:"B-Roll (ska).mp3",seconds:61,wave:'2edb85bd7dadefa9cbdbcbe85acac9ddde8cabf6786797889ccc85bc9c9eede8cacd73221000'},
+  usuan1700025:{genre:'happy',title:"Cold Sober",artist:'Kevin MacLeod',source:"Cold Sober.mp3",seconds:201,wave:'cdcbdcbbdccccebbbfdcccccbbdbabab9aaccccbcbbcdeddcdddcfeeedcddcefdccccedde530'},
+  usuan2100011:{genre:'calm',title:"Funky Boxstep",artist:'Kevin MacLeod',source:"Funky Boxstep .mp3",seconds:316,wave:'acddefedeeedddeedccdedcdfccccdcdcdeeddeddefdefecddefcdcdedcdecccdcedcceedb20'},
+  usuan1500051:{genre:'piano',title:"Wagon Wheel",artist:'Kevin MacLeod',source:"Wagon Wheel.mp3",seconds:303,wave:'989a9a979999aa85878abbbacaadd8899a99ab89a9998899a99a47889bbcacabcf6899a999b6'},
+  usuan1100701:{genre:'piano',title:"Fig Leaf Rag",artist:'Kevin MacLeod',source:"Fig Leaf Rag.mp3",seconds:208,wave:'66566668d9666869c9898988987787878565656ba65777966a78a9db7abbd9989edfddecab90'},
+  usuan1200047:{genre:'happy',title:"Brittle Rille",artist:'Kevin MacLeod',source:"Brittle Rille.mp3",seconds:229,wave:'ed9ddbbfdbfddacdc9eecfadbfdcbddacdccdccccdbedcdececdcabeedcedfcecec9ceccb410'},
+  usuan1100589:{genre:'rainy',title:"Long Road Ahead B",artist:'Kevin MacLeod',source:"Long Road Ahead B.mp3",seconds:103,wave:'0ac6b9ba7510458a675652005fc9cfeeabcd78aa846646766459645665547656977956445410'},
+  usuan1700068:{genre:'jazz',title:"Backbay Lounge",artist:'Kevin MacLeod',source:"Backbay Lounge.mp3",seconds:266,wave:'a8bb9bbcaa7b8a8cb9daca9cdbcb9d9cebd9fbdcabba9bcccabbabc8babaac89aba9cbedbb40'},
+  usuan1600048:{genre:'calm',title:"Chill Wave",artist:'Kevin MacLeod',source:"Chill Wave.mp3",seconds:240,wave:'dcedceecedceeeeeeeeddddceedfededcddca333335666667fdefdefdfeefeeeeeecddcce610'},
+  usuan1600053:{genre:'happy',title:"Salty Ditty",artist:'Kevin MacLeod',source:"Salty Ditty.mp3",seconds:128,wave:'ccbcbcbbccddddddddcbbaabbaabdedfcecefcccbcbcbcccddddddddcbaaabbaabdedfcfdefc'},
+  usuan1200010:{genre:'happy',title:"Theme for Harold (var. 3)",artist:'Kevin MacLeod',source:"Theme for Harold var 3.mp3",seconds:76,wave:'cacacbbbdbcacbcbcbbdbdcecebdddceeddeddcdecdceddcccccdfecdcdbbccdcdcecebcceda'},
+  usuan1100256:{genre:'classical',title:"Divertissement - Pizzicato (from the ballet Sylvia)",artist:'Kevin MacLeod',source:"Divertissement.mp3",seconds:95,wave:'111111111111111111111266111221111111111263222212222133332334332112112234bf00'},
+  usuan1100285:{genre:'happy',title:"No Frills Comparsa",artist:'Kevin MacLeod',source:"Comparsa.mp3",seconds:159,wave:'7689eeedddddbbbbddddaabadddcfffffffeeeeadccddcdebbdbdcda9aa9999a9a8bbca86420'},
+  usuan1200076:{genre:'happy',title:"Easy Lemon",artist:'Kevin MacLeod',source:"Easy Lemon.mp3",seconds:126,wave:'9b8a5ba897b5e98aab6baa7aa5e897ca6b9a7bb6e7c6da6c7fb9bd98edbefb986aa6d7b31100'},
+  usuan2000019:{genre:'jazz',title:"On Hold for You",artist:'Kevin MacLeod',source:"On Hold for You.mp3",seconds:218,wave:'8b99a88a99da8a8beaaed9a97bbabdab99a8aa7b99aacfbedbaa9ca9abdedb99a7a9ba9abaa4'},
+  usuan1600017:{genre:'calm',title:"Thunderbird",artist:'Kevin MacLeod',source:"Thunderbird.mp3",seconds:361,wave:'bbbdedaabbffedba76599abdbcbaefabeeb98cb98cdefecbaaec654abbcca9acda4477867320'},
+  usuan1800007:{genre:'happy',title:"Loopster",artist:'Kevin MacLeod',source:"Loopster.mp3",seconds:182,wave:'bebddad9eafaedbcedbedbbfbfcfceecebefbbfbfbeddfbecfedaecceccaececfcdecebefb80'},
+  usuan1100766:{genre:'happy',title:"The Forest and the Trees",artist:'Kevin MacLeod',source:"The Forest and the Trees.mp3",seconds:94,wave:'264475254565534466655955644636476574311354555667788889994524342445799cfda100'},
+  usuan1100175:{genre:'happy',title:"Light Awash",artist:'Kevin MacLeod',source:"Light Awash.mp3",seconds:1760,wave:'3757686aa7fd9bb77878a98977966677877688678aa9a998896de955698587965bee96899dbb'},
+  usuan1200108:{genre:'calm',title:"Space 1990",artist:'Kevin MacLeod',source:"Space 1990.mp3",seconds:266,wave:'fcba89a77688f9998cdb878798b888b865554779a5dc8655548988868568788589a95a555420'},
+  usuan1500075:{genre:'piano',title:"Relaxing Piano Music",artist:'Kevin MacLeod',source:"Relaxing Piano Music.mp3",seconds:1494,wave:'56677a6ae887877b989988d77779879998a888a789aa97d877788678be88bbddeeaffdc77689'},
+  usuan1100301:{genre:'classical',title:"Canon in D Major",artist:'Kevin MacLeod',source:"Canon in D Major.mp3",seconds:355,wave:'888aa888b9bccbcdddccedcedceddebeddcdbcccddddfccbcbcdcbccdffdccdcdcbdcbccb000'},
+  usuan1100818:{genre:'calm',title:"Tabuk",artist:'Kevin MacLeod',source:"Tabuk.mp3",seconds:158,wave:'78997a9a7a9b9aa9a9c9c9abac9d9f887a89a9a9b89ccaab9d9c9ab9b7feedededdeefddd300'},
+  usuan1100112:{genre:'piano',title:"Pilot Error",artist:'Kevin MacLeod',source:"Pilot Error.mp3",seconds:155,wave:'baabddecdcdddcecbdeccdbfddedcdcddbbbbdddddccddddeccdebdceedcfccddcdbbbc60000'},
+  usuan1100566:{genre:'piano',title:"Blue Paint",artist:'Kevin MacLeod',source:"Blue Paint.mp3",seconds:130,wave:'36777a886a64455859546667641498a8851656566522b648a665257757744bafceb462111000'},
+  usuan2100017:{genre:'piano',title:"Devonshire Waltz Allegretto",artist:'Kevin MacLeod',source:"Devonshire Waltz Allegretto.mp3",seconds:313,wave:'78a88a8edabdb9899899bdcadca88a889787987aadc8dc9879779799998998a9899befedeea1'},
+  usuan1100565:{genre:'jazz',title:"Corncob",artist:'Kevin MacLeod',source:"Corncob.mp3",seconds:53,wave:'eedeab9baac9baca9a8bcbaaca9ab9aaa88ab9b9a7c8aaabbaabaaaa88caab9abab9dfbcb800'},
+  usuan1100758:{genre:'calm',title:"Organic Meditations Two",artist:'Kevin MacLeod',source:"Organic Meditations Two.mp3",seconds:955,wave:'99bbfeccdbbcdccdbaaccdcddddcbbaccbbabbbcbbbaabbdcdbbcbbcdccaaaabbbaaaaabaaa8'},
+  usuan1100191:{genre:'piano',title:"It Came Upon a Midnight Clear",artist:'Kevin MacLeod',source:"It Came Upon a Midnight Clear.mp3",seconds:265,wave:'34454544539953253445647654576665364465545444443755455553a89aa8a7afb698874110'},
+  usuan1900005:{genre:'calm',title:"River Flute",artist:'Kevin MacLeod',source:"River Flute.mp3",seconds:1228,wave:'459867656a665446755753679ab68a989735655ac798c974444acbcb89a644cca78683a89f41'},
+  usuan1100792:{genre:'calm',title:"Isolated",artist:'Kevin MacLeod',source:"Isolated.mp3",seconds:64,wave:'9ccd9aab99bacecaeeddceabb7785accdadcbdb9abfabefaa95479a78c977432775433211100'},
+  usuan1100075:{genre:'piano',title:"Silent Night",artist:'Kevin MacLeod',source:"Silent Night.mp3",seconds:131,wave:'1111110233222211322333123222022322133311874ca9aa77bfc556d944ce73247445321100'},
+  usuan1100189:{genre:'piano',title:"Jesu, Joy of Man's Desiring",artist:'Kevin MacLeod',source:"Jesu.mp3",seconds:193,wave:'6645789acbcccaf999998ea675899aa9aa9aa889777765698a8aab9fcaccddccd9dddcdeb850'},
+  usuan1300027:{genre:'calm',title:"Perspectives",artist:'Kevin MacLeod',source:"Perspectives.mp3",seconds:718,wave:'ccebcdfccdeecccfbcaddebdcfccdebdddedfdcfbceeeccdfcbcfbbbdcfccdfbcdfcdcecefa0'},
+  usuan1100520:{genre:'piano',title:"On the Passing of Time",artist:'Kevin MacLeod',source:"On the Passing of Time.mp3",seconds:225,wave:'8531c966a64b426779276a410c999f653db8bc9641959486214a5286428567a4842200000000'},
+  usuan1100001:{genre:'cafe',title:"C-Funk",artist:'Kevin MacLeod',source:"C-Funk.mp3",seconds:170,wave:'99dcbccbcdccbdfccdccdcccdcddedbeccbdcccccccfcbdbcb9a9aa9aaacccdcdedeccd82110'},
+  usuan1100637:{genre:'piano',title:"Thinking of You",artist:'Kevin MacLeod',source:"Thinking of You.mp3",seconds:110,wave:'c778b7579a86685778743a744953ab74beb6ef9cb68aa65ac87ac95989876773546532110000'},
+  usuan1100537:{genre:'piano',title:"Comfortable Mystery 2",artist:'Kevin MacLeod',source:"Comfortable Mystery 2.mp3",seconds:53,wave:'0a9776caaa9ffda7757754233221444321133232332a9768ba86686555644343253210000000'},
+  usuan1900023:{genre:'calm',title:"Celebration",artist:'Kevin MacLeod',source:"Celebration.mp3",seconds:277,wave:'acbaeebbbfcacdebbbfbccbfcbcfccbafcbbedbbbfbacdebbbfbbcbfbcbecccbfcbbedbbbe80'},
+  usuan1100224:{genre:'piano',title:"Friday Morning",artist:'Kevin MacLeod',source:"Friday Morning.mp3",seconds:210,wave:'666739ccac986978638aaa9a996acbabaa557999a8a8a87b6b799d687c85d4bbacbfb7697611'},
+  usuan1100682:{genre:'calm',title:"Eastern Thought",artist:'Kevin MacLeod',source:"Eastern Thought.mp3",seconds:261,wave:'22224534656776566869896978697a986567777775aeedeaa7586687df9745754356baaa5310'},
+  usuan1100024:{genre:'piano',title:"Vision of Persistence",artist:'Kevin MacLeod',source:"Vision of Persistence.mp3",seconds:224,wave:'95779af865468a757ab657ab647893236764588a478756665347a5778746755dba8766420000'},
+  usuan1100610:{genre:'calm',title:"Nile's Blues",artist:'Kevin MacLeod',source:"Niles Blues.mp3",seconds:153,wave:'5cecbdfcddadddfdeedeededecedadeddeadcdeeedeeeeeeeddeccecfebccbdddfdf87bcda82'},
+  usuan1100462:{genre:'jazz',title:"Bass Vibes",artist:'Kevin MacLeod',source:"Bass Vibes.mp3",seconds:169,wave:'ddbaacabc7ddeeddec9dbcaacbbb7dcefcdcc9ebd9cbcd9bdedfcdcdafbcbcd9d8bcecfcdba0'},
+  usuan1100891:{genre:'piano',title:"Angels We Have Heard on High",artist:'Kevin MacLeod',source:"Angels We Have Heard (piano).mp3",seconds:244,wave:'334332364342433432a5366699a677db8c56766ccbfd9f6c66956ba985a96543465744321000'},
+  usuan1700074:{genre:'jazz',title:"Jazz Brunch",artist:'Kevin MacLeod',source:"Jazz Brunch.mp3",seconds:323,wave:'89a9bbecccbcbcddcdcbbabcececddcedfcd98a89acabcbbbcceddbaaabcececdcdddfddc710'},
+  usuan1600052:{genre:'rainy',title:"Gregorian Chant",artist:'Kevin MacLeod',source:"Gregorian Chant.mp3",seconds:194,wave:'299ccb8a97877caca7aa98aba98dc875cba988bfdaaa98bb8c9869bbaaabbb989db9da888543'},
+  usuan1700070:{genre:'jazz',title:"Apero Hour",artist:'Kevin MacLeod',source:"Apero Hour.mp3",seconds:283,wave:'a9a9aeacddcaaabac99abaeddccdcccbc8bbebccadcdceefabdfdbdcbdbabcdcaabccbbbbb60'},
+  usuan1100227:{genre:'piano',title:"Five Card Shuffle",artist:'Kevin MacLeod',source:"Five Card Shuffle.mp3",seconds:135,wave:'cbed9bcdccdcbcdcfbac89ab7bccabbbccccbcd99fc9aeca9b8bae9bdcbcddccbadf99a99d80'},
+  usuan1100479:{genre:'jazz',title:"Backed Vibes (clean)",artist:'Kevin MacLeod',source:"Backed Vibes Clean.mp3",seconds:228,wave:'fcbecbcebbbbebecbedbdc9debcdccbfcbbe9debcdccbfc7eebcebcebcc9eafcbedbcebcdc50'},
+  usuan2100030:{genre:'jazz',title:"Space Jazz",artist:'Kevin MacLeod',source:"Space Jazz.mp3",seconds:369,wave:'cdccddeeeeeefedcdedeeeddedddcbccdddddedcdddeddefeccbdccdddddddddddddeeedddda'},
+  usuan1100861:{genre:'rainy',title:"Taps v2",artist:'Kevin MacLeod',source:"Taps v2.mp3",seconds:54,wave:'347655442100669d988615685686689c88767400129fb8798565532110133635432222200000'},
+  usuan1100006:{genre:'piano',title:"Work is Work",artist:'Kevin MacLeod',source:"Work is Work FX.mp3",seconds:49,wave:'099bedb86aaaafe68b88a895aa99af788bfbc879b9bce66999aaa879a9bea887faacaca50000'},
+  usuan2000014:{genre:'classical',title:"Canon in D for Two Renaissance Harps",artist:'Kevin MacLeod',source:"Canon in D for Two Renaissance Harps.mp3",seconds:339,wave:'2122332433345478babce7fabeeb8b8bb6599ab9a9c8899c9baaa9a745555567885957577910'},
+  usuan1100693:{genre:'calm',title:"Finding Movement",artist:'Kevin MacLeod',source:"Finding Movement.mp3",seconds:116,wave:'12275769b4958798a8678dcabbc8998a97ad87babbbbcefcb985574864ad65b6c7a986482210'},
+  usuan2300009:{genre:'calm',title:"Galactic Rap",artist:'Kevin MacLeod',source:"Galactic Rap.mp3",seconds:142,wave:'fbededdeecbcdeafbacddeddcdccdbeadcecddedcceebebfcedecccdbcccd9ccdcdca2100000'},
+  usuan1100202:{genre:'jazz',title:"Hot Swing",artist:'Kevin MacLeod',source:"Hot Swing.mp3",seconds:50,wave:'004324478a97678677887789862bcbadbeba9baabc9bcc9caabba98978aaaaa9baebafe84000'},
+  usuan1100026:{genre:'jazz',title:"Vegas Glitz",artist:'Kevin MacLeod',source:"Vegas Glitz.mp3",seconds:51,wave:'388888875776799546badbedcbcecec9fc7b886978577748a6548cdafbd8ebfbda9b00000000'},
+  usuan1900042:{genre:'calm',title:"Limit 70",artist:'Kevin MacLeod',source:"Limit 70.mp3",seconds:301,wave:'aaa8babcacddddddedbcccccefeeeefeeeeeeccddceffedefeffeefeca99ababa9ededceeed6'},
+  usuan1900020:{genre:'piano',title:"Verano Sensual",artist:'Kevin MacLeod',source:"Verano Sensual.mp3",seconds:301,wave:'9abacdecddab9bdddcea9a9beecdbab9bceecdab98ecfde8abaceedcd9cabddedeb9a9ceecd8'},
+  usuan1500005:{genre:'piano',title:"Mesmerize",artist:'Kevin MacLeod',source:"Mesmerize.mp3",seconds:424,wave:'4aaebc95679a8d86a5978957ab898a8cb9ecac4a9eb663eb9f73776ab6af9dd67ad878955210'},
+  usuan1100025:{genre:'piano',title:"Village Dawn",artist:'Kevin MacLeod',source:"Village Dawn.mp3",seconds:86,wave:'10100222223212221146767565465577568676557478aac9aaaafcbeaac9cdaca86432111000'},
+  usuan1100064:{genre:'calm',title:"Space X-plorers",artist:'Kevin MacLeod',source:"space explorers.mp3",seconds:102,wave:'2322465334476786544578866653678a97544455a9875566688fe85321112222211111000000'},
+  usuan1100427:{genre:'piano',title:"Water Droplets on the River",artist:'Kevin MacLeod',source:"Water Droplets on the River.mp3",seconds:104,wave:'a68a7b999bacedb7babccb9bd9adaadb7bea89ba8a9efdb97d98badcb947acfe976732211100'},
+  usuan1800011:{genre:'piano',title:"Arroz Con Pollo",artist:'Kevin MacLeod',source:"Arroz Con Pollo.mp3",seconds:162,wave:'eddeeeeeedeeddcdcfeeeeedfdffedecabbbdaccddeeddddefedeceddededfebabbbbacb2000'},
+  usuan1100099:{genre:'piano',title:"Reaching Out",artist:'Kevin MacLeod',source:"Reaching Out.mp3",seconds:61,wave:'b7849633e9f5cb63a986a45189974125eb699b8c8b7b64289dba635957663311321000000000'},
+  usuan1100387:{genre:'calm',title:"Savannah (Sketch)",artist:'Kevin MacLeod',source:"Savannah Sketch.mp3",seconds:204,wave:'677acddffbcdddfeaddcffbcdddeeacddeecccedeeacdcefccddcffaddceedbcecffacdceed1'},
+  usuan1100474:{genre:'cafe',title:"Funkorama",artist:'Kevin MacLeod',source:"Funkorama.mp3",seconds:201,wave:'125bccccdcbeeebfcfcdccccccfddfcebdcdccc6666645bcccbcccfdebfcfcdccccccfddfce0'},
+  usuan2100026:{genre:'piano',title:"Grand Dark Waltz Trio Allegro",artist:'Kevin MacLeod',source:"Grand Dark Waltz Trio Allegro.mp3",seconds:194,wave:'acddbfddcbbddcfeddbbdccedcebccdddddebbcdddeeebbdddcfeeabddccfde9ccdcdfeec610'},
+  usuan1100051:{genre:'classical',title:"Thaxted (Holst)",artist:'Kevin MacLeod',source:"Thaxted.mp3",seconds:152,wave:'3444343443446cbadacdddbcba77898898ba744444444454abcdbdfebcc887899879a8400000'},
+  usuan1700055:{genre:'calm',title:"River Fire",artist:'Kevin MacLeod',source:"River Fire.mp3",seconds:400,wave:'223334263658768584234867979abd8959338996bf958668ba87644689ca6a63333322222110'},
+  usuan1100533:{genre:'classical',title:"Divertimento K131",artist:'Kevin MacLeod',source:"Divertimento K131.mp3",seconds:122,wave:'76ab89898677b6875b556876bda874445569477bb98997599a6796766a779f889684557d8000'},
+  usuan1100153:{genre:'acoustic',title:"Modern Jazz Samba",artist:'Kevin MacLeod',source:"Modern Jazz Samba.mp3",seconds:248,wave:'665aca9bbaaaabbcacaacbccebbb785568abb9acbbcaccbaddcabbbeecccbbfcddfdea632000'},
+  usuan1100492:{genre:'calm',title:"DD Groove",artist:'Kevin MacLeod',source:"DD Groove.mp3",seconds:221,wave:'7c689b48c68a958b57b85aa58c669cbdabbc668f57c569f47c579e47c579d48c68cb69c68830'},
+  usuan1100187:{genre:'piano',title:"Jingle Bells",artist:'Kevin MacLeod',source:"Jingle Bells 3.mp3",seconds:102,wave:'577aaddcbbabadf9cabcd9c9bad9bdddbabcacf9caabdad9bbdaccdcabbbccdababdcbc9bd80'},
+  usuan1100010:{genre:'piano',title:"White",artist:'Kevin MacLeod',source:"White.mp3",seconds:184,wave:'0ecbcc89fddcdacb9bdaddcccdcacaccb7688fcaaba989bbbccbbcace99577ad89aaab883110'},
+  usuan1600064:{genre:'calm',title:"Ascending the Vale",artist:'Kevin MacLeod',source:"Ascending the Vale.mp3",seconds:247,wave:'79b77bb7968ba89b8cd8bdaaa7caa8aaebbcfcba9be98bb79d9a97c998d7ab78ba8978ba8a90'},
+  usuan1100061:{genre:'piano',title:"Stoic Morning",artist:'Kevin MacLeod',source:"Stoic Morning.mp3",seconds:155,wave:'0766634895c66a96a62967a568443445444448bdaaccceab976f98f9aba87ad7dbdaec632100'},
+  usuan1600018:{genre:'calm',title:"Floating Cities",artist:'Kevin MacLeod',source:"Floating Cities.mp3",seconds:184,wave:'9a9ddbbbdbaaabb9aa8999aa9abcecbcdcacddddccbcceddcbcbcaacbcccceefeeeeeedddd40'},
+  usuan1800023:{genre:'piano',title:"Onion Capers",artist:'Kevin MacLeod',source:"Onion Capers.mp3",seconds:134,wave:'79abaa9acabddaccbbbbfcacbdcabbcddddbdddcfcbccbdcbcbbdeac9bdbdfc9ddcb8bbac000'},
+  usuan1900007:{genre:'jazz',title:"Past Sadness",artist:'Kevin MacLeod',source:"Past Sadness.mp3",seconds:213,wave:'edfbdddeeceebdcfecaedfbdddeeceebdcfecaedfbdddeeceeadcfecbedfbddddeceeadcfeca'},
+  usuan1900056:{genre:'jazz',title:"Night in Venice",artist:'Kevin MacLeod',source:"Night in Venice.mp3",seconds:218,wave:'8daceba9dccb9ecedbdcbac99cebcdce8bebcbbdadc9dcccdcfede99bcaddecdda99c7e7db82'},
+  usuan1100382:{genre:'calm',title:"Cherry Blossom",artist:'Kevin MacLeod',source:"Cherry Blossom.mp3",seconds:129,wave:'58655697967988768b98a79b8a97db7ba9eb8abcd9aa8fd9bccdb9aa996886b88a6988867600'},
+  usuan1100021:{genre:'classical',title:"Wagner Bridal Chorus",artist:'Kevin MacLeod',source:"Wagner Bridal Chorus.mp3",seconds:139,wave:'55678998979999987989a9a9989aacc9aaa9babc9aaaccdb9b8a9acbd7b8a9acffbcba87cd20'},
+  usuan1100581:{genre:'calm',title:"Tranquility",artist:'Kevin MacLeod',source:"Tranquility.mp3",seconds:987,wave:'147698a7658966a863466776abbae9549bd79855755446aa999999bf75756537667579556541'},
+  usuan1400020:{genre:'calm',title:"Teller of the Tales",artist:'Kevin MacLeod',source:"Teller of the Tales.mp3",seconds:212,wave:'a7775777b668768569686589cdc8766746889578776697775777b567869758896578cfa81000'},
+  usuan2400001:{genre:'calm',title:"That Zen Moment",artist:'Kevin MacLeod',source:"That Zen Moment.mp3",seconds:601,wave:'475b9ba8ab99ca9fc9979baa979abfebcc8adbbdbeda9a9889b8ccdda8979ffbedceaad88865'},
+  usuan1900040:{genre:'calm',title:"Energizing",artist:'Kevin MacLeod',source:"Energizing.mp3",seconds:133,wave:'4456886565667787566659c8876ad87668a9999bdb8768999997aaaecaccaaaddab9bf710000'},
+  usuan1100317:{genre:'jazz',title:"Awesome Call",artist:'Kevin MacLeod',source:"Awesome Call.mp3",seconds:152,wave:'7798987ba9a89baaeeadda979ba9bcaccebbbadcdfbc9eab99cbc978899bf9cdb9988ba89100'},
+  usuan1200037:{genre:'calm',title:"Music for Funeral Home - Part 11",artist:'Kevin MacLeod',source:"Music for Funeral Home - Part 11.mp3",seconds:453,wave:'89baaade99b998da55888a8aaaa79a88899a98abd897d978888899aa897caa99989798afd990'},
+  usuan1100625:{genre:'classical',title:"Dance of the Sugar Plum Fairy",artist:'Kevin MacLeod',source:"Dance of the Sugar Plum Fairy.mp3",seconds:119,wave:'22322235555686998577677dc9cc98999c79a8e8dbafa999988777a8669bfda77aa859989890'},
+  usuan2100012:{genre:'classical',title:"Valse Gymnopedie",artist:'Kevin MacLeod',source:"Valse Gymnopedie.mp3",seconds:191,wave:'78887c9aabbbf8898887788a7bc75896887a65767a77bbba656796467c986da86898a867a310'},
+  usuan1400010:{genre:'calm',title:"Broken Reality",artist:'Kevin MacLeod',source:"Broken Reality.mp3",seconds:218,wave:'868bbcccbbbcdcbccdccdcdeedeedddfd9a99aaaaaa9a8aabaaabdeddedecdedfceddededc64'},
+  usuan1600015:{genre:'calm',title:"Slow Jam",artist:'Kevin MacLeod',source:"Slow Jam.mp3",seconds:265,wave:'bba9978caaa978bfeeefeeeeeefeecaaa978caa798a9aa998ba2422333aaa7a8994222222000'},
+  usuan1500017:{genre:'jazz',title:"Ultralounge",artist:'Kevin MacLeod',source:"Ultralounge.mp3",seconds:316,wave:'7987cbdac9cbbcacabbab9ccbbacacacbcbbc9daca8a4acbcbcacac98a8d9dabbbcbc9bcbf71'},
+  usuan1500067:{genre:'calm',title:"What Is Love",artist:'Kevin MacLeod',source:"What Is Love.mp3",seconds:207,wave:'accbea9ccdc9eeddeeecdcdfdbaab98aaaa9bbabbbabababa9999a8dbdcacfecfdddebcef610'},
+  usuan1700077:{genre:'jazz',title:"Smooth Lovin",artist:'Kevin MacLeod',source:"Smooth Lovin.mp3",seconds:259,wave:'dcdccecbcbbbbbcbcccbcbcbedcdddceeaeebccabbecdbcbafccddbdadddfdecdefecdcbd910'},
+  usuan1900019:{genre:'calm',title:"Lotus",artist:'Kevin MacLeod',source:"Lotus.mp3",seconds:328,wave:'eeeedededededeedeedeeeedecdeedeeddeeeeeeeedecfdededddeefeeeceefeededeedeedd0'},
+  usuan1600012:{genre:'bossaNova',title:"Casa Bossa Nova",artist:'Kevin MacLeod',source:"Casa Bossa Nova.mp3",seconds:242,wave:'68acda9bcca9bbcaabacba9dabbbbcababdebabcebaaacaa9acc99abaaaab8babcecabbfca60'},
+  usuan1100820:{genre:'classical',title:"Amazing Grace 2011",artist:'Kevin MacLeod',source:"Amazing Grace 2011.mp3",seconds:189,wave:'69979ba9ba97aa9cdcbebbdeb9cdcceebbfccbda9ccbcbd9ea9c8998995cad8c9bd9a7c89520'},
+  usuan1600019:{genre:'calm',title:"Thief in the Night",artist:'Kevin MacLeod',source:"Thief in the Night.mp3",seconds:184,wave:'eddddedcedbeebecbeebebbefbeebdecdecefcdccdfcdbddeedceddecdeceecaeceddbccfc40'},
+  usuan1900026:{genre:'classical',title:"Aquarium",artist:'Kevin MacLeod',source:"Aquarium.mp3",seconds:144,wave:'9cb8cccbcab9be877667bcbcbaacb9bcabacd777666ac9ba8a9983c4ede4c7df8aacdee73000'},
+  usuan1900046:{genre:'calm',title:"Screen Saver",artist:'Kevin MacLeod',source:"Screen Saver.mp3",seconds:182,wave:'28ceedddeeddfdcdeddecbcdcbcdccceccdcbbbccb4653537bbecccdbbeecdeccceccc931000'},
+  usuan2300005:{genre:'jazz',title:"Vibing Over Venus",artist:'Kevin MacLeod',source:"Vibing Over Venus.mp3",seconds:411,wave:'ccbcccbddcddcccccceeddcccbdcddcccdeccccbbdbbbccccefddefedcdcedcccccdcbbbaa96'},
+  usuan1500077:{genre:'calm',title:"Leopard Print Elevator",artist:'Kevin MacLeod',source:"Leopard Print Elevator.mp3",seconds:327,wave:'ddcdceefdeeeecddfceeeedeefceeddddddcededeedeeeffededecddfcddddcddecefeec9410'},
+  usuan1100222:{genre:'cafe',title:"Funky One",artist:'Kevin MacLeod',source:"Funky One.mp3",seconds:180,wave:'fbaabbbaabbbaabbbbaacbbaabbcbaabbbaabbbaabbbbaabbbaabbbbaabbbaabbbaaab986420'},
+  usuan1100614:{genre:'calm',title:"Tranquility Base",artist:'Kevin MacLeod',source:"Tranquility Base.mp3",seconds:1108,wave:'6bbbca9bbb88bbbabbbbaccaabcbabdcbbddbbcdaaddabcaaccacccbddedefdbefdddb8a9740'},
+  usuan1600046:{genre:'calm',title:"Airship Serenity",artist:'Kevin MacLeod',source:"Airship Serenity.mp3",seconds:240,wave:'cedecdcecedfcfdfcbab9ab96b9a8a9aadeeedfefddeddeee855445548bbcaabcbdeeceeed10'},
+  usuan1500010:{genre:'cafe',title:"Your Call",artist:'Kevin MacLeod',source:"Your Call.mp3",seconds:224,wave:'eddedefceedededdeecedefdeedeededeeddedfdeedefdeeefdeedefcedeecdedeededfedded'},
+  usuan1100174:{genre:'jazz',title:"Long Stroll",artist:'Kevin MacLeod',source:"Long Stroll.mp3",seconds:254,wave:'444799a889acbba979bb8988a99a8abb9ba6adb99ad898ad998a9b8bfbcdbbaaaa9acdcfa640'},
+  usuan1100192:{genre:'calm',title:"Ishikari Lore",artist:'Kevin MacLeod',source:"Ishikari Lore.mp3",seconds:164,wave:'a99a988a9a7a9a9988a9adcffdbbdceab99b8979aa9999b997aaa9efeedadbddca99aa79a9a6'},
+  usuan1100779:{genre:'rainy',title:"Grim League",artist:'Kevin MacLeod',source:"Grim League.mp3",seconds:159,wave:'444443443433564564664876865743854853765886996b96b969b7bc9cbe93332234889af200'},
+  usuan2100004:{genre:'calm',title:"Pleasant Porridge",artist:'Kevin MacLeod',source:"Pleasant Porridge.mp3",seconds:171,wave:'cebcbeabfadceadedddebcbddeeabcebdfbb9b8baaabc8baabdfcddfbbdbdcdaaccccd994110'},
+  usuan1100787:{genre:'classical',title:"Gymnopedie No. 1",artist:'Kevin MacLeod',source:"Gymnopedie No 1.mp3",seconds:187,wave:'6565dac9abadab5b7465aba8aeb84b86aa8b53555b89acca7584e8455cfa6bfaa4c7ab977a20'},
+  usuan1100707:{genre:'rainy',title:"Grammophone Taps",artist:'Kevin MacLeod',source:"Grammophone Taps.mp3",seconds:57,wave:'2c6cccba719bcbbbba63da9599769878777507f7dbb9857c8db644207a9edfecefd950000000'},
+  usuan1700069:{genre:'bossaNova',title:"Bossa Antigua",artist:'Kevin MacLeod',source:"Bossa Antigua.mp3",seconds:283,wave:'9b998ba8a989fa99aa8ac899899c8a9987c9b8a98ac898b98b999ca8ab998c89d999c8ae7b63'},
+  usuan1400054:{genre:'acoustic',title:"Life of Riley",artist:'Kevin MacLeod',source:"Life of Riley.mp3",seconds:235,wave:'bbcbddecbdddbbbcdcc887a9698ac8b8789abcceecfbdcbecbaccce9888aaccecdfbdcbfd500'},
+  usuan1100590:{genre:'jazz',title:"Fast Talkin",artist:'Kevin MacLeod',source:"Fast Talkin.mp3",seconds:59,wave:'e8766838977c76a67967958567668766469f8776837987c86987965968638768756557a31000'},
+  usuan1200104:{genre:'jazz',title:"Sidewalk Shade - slower",artist:'Kevin MacLeod',source:"Sidewalk Shade - slower.mp3",seconds:182,wave:'bbb8dde87a9a8a88bdc8b7a89c69acfcccdbcdbabced99da8a6abdcaabbecacdbcdbaacdc210'},
+  usuan2000017:{genre:'classical',title:"Canon In D For 8 Bit Synths",artist:'Kevin MacLeod',source:"Canon In D For 8 Bit Synths.mp3",seconds:194,wave:'eeeedeedeeeeeeeffeffeefeeeeddddeedeeeeeeefeeeeeeeeeedeeeefeeeeefffffeeeeeee7'},
+  usuan1100079:{genre:'classical',title:"Sheep May Safely Graze - BWV 208",artist:'Kevin MacLeod',source:"Sheep May Safely Graze - BWV 208.mp3",seconds:237,wave:'3334444434445977466866a886644343455566645465679c858544443466bbd456756458cf80'},
+  usuan2100028:{genre:'classical',title:"Fox Tale Waltz Part 1",artist:'Kevin MacLeod',source:"Fox Tale Waltz Part 1.mp3",seconds:429,wave:'586655b65687776a6ca76bac9984c8a8ca77d68a68c8b5b97785c9afecedcbd9ca7977759861'},
+  usuan2000016:{genre:'classical',title:"Canon in D for Autoharp",artist:'Kevin MacLeod',source:"Canon in D for Autoharp.mp3",seconds:339,wave:'734544644755646768779676766f9b8596777778869689689887775865766769667676677720'},
+  usuan1400030:{genre:'jazz',title:"On the Ground",artist:'Kevin MacLeod',source:"On the Ground.mp3",seconds:159,wave:'9cddbbdddbeeeceeedceed9dddadddaaaaaabbacbaacbcdb9dedbeeecbdddbefebeeebbddb41'},
+  usuan1100588:{genre:'rainy',title:"Long Road Ahead",artist:'Kevin MacLeod',source:"Long Road Ahead.mp3",seconds:146,wave:'27366530134433310385787565455332433253333333253533235ddfbeccacdeccadcefcbc00'},
+  usuan1700071:{genre:'jazz',title:"Samba Isobel",artist:'Kevin MacLeod',source:"Samba Isobel.mp3",seconds:250,wave:'bcaabbdedcbddbbcbbbcdacbeeedbdcbcabcbdfddbfccc9cbbccabadeecbddcbbbcbbdabbd70'},
+  usuan1100226:{genre:'cafe',title:"Fork and Spoon",artist:'Kevin MacLeod',source:"Fork and Spoon.mp3",seconds:196,wave:'767778787877867789999b9866687787976889776798bb9a987578889a9977666878fa878810'},
+  usuan1200054:{genre:'jazz',title:"Groove Grove",artist:'Kevin MacLeod',source:"Groove Grove.mp3",seconds:205,wave:'998a8aa8a49a7999c8978a79a9c7988a59aab5997a39abb69a32112122217878b9a98b6ff600'},
+  usuan1100801:{genre:'classical',title:"Virtutes Instrumenti",artist:'Kevin MacLeod',source:"Virtutes Instrumenti.mp3",seconds:262,wave:'146232463363455432237442a333435228834542d73275335543974334f57323488332442210'},
+  usuan1100681:{genre:'classical',title:"Consort for Brass",artist:'Kevin MacLeod',source:"Consort for Brass.mp3",seconds:50,wave:'8887b88abeddca9ac8cbbddcdcbcb99aa9a65cdcbcdeedccbceeacceeeaabccabcf931000000'},
+  usuan1700076:{genre:'jazz',title:"Hard Boiled",artist:'Kevin MacLeod',source:"Hard Boiled.mp3",seconds:181,wave:'caa99788a878988797aadddcdcdcbcdccceaed9ca8a788a8789897cbebeddceadc9deface700'},
+  usuan1500074:{genre:'acoustic',title:"Fretless",artist:'Kevin MacLeod',source:"Fretless.mp3",seconds:336,wave:'cacbbbbaccccdaaaacbdccababccdbecfedcdcddbbba899baaaaedeedccccddddeeeeccdde30'},
+  usuan1100607:{genre:'rainy',title:"Lamentation",artist:'Kevin MacLeod',source:"Lamentation.mp3",seconds:197,wave:'74466472777666566854525634b6865299bb7799b87968588596bfac9c89897d8c7888161000'},
+  usuan1500025:{genre:'acoustic',title:"Daily Beetle",artist:'Kevin MacLeod',source:"Daily Beetle.mp3",seconds:316,wave:'8888aaaaabaaccbbbbbcccd9898bbcbcdcccdccdfcbabcbccddaaaccbccccddeddddfddefe00'},
+  usuan1600023:{genre:'acoustic',title:"Carpe Diem",artist:'Kevin MacLeod',source:"Carpe Diem.mp3",seconds:295,wave:'569cccdcffeebfebcccdcdceebfdbcccccdbcdbcbbcbdcedcfebcccdcfeedced764555656540'},
+  usuan1100786:{genre:'classical',title:"Gymnopedie No. 2",artist:'Kevin MacLeod',source:"Gymnopedie No 2.mp3",seconds:159,wave:'4355554644545445998b7f7996445598aa7d56953454486447753259cadab835434443444100'},
+  usuan1100785:{genre:'classical',title:"Gymnopedie No. 3",artist:'Kevin MacLeod',source:"Gymnopedie No 3.mp3",seconds:145,wave:'465787efa965745589a9a45456483479643376beda9a8975564679a564778765774323342100'},
+  usuan1100528:{genre:'cafe',title:"Smooth Move",artist:'Kevin MacLeod',source:"Smooth Move.mp3",seconds:64,wave:'effffeffffeededddeedeeeedddddcddcddddeeffffefeeededddeeeedeeeecddcdcddddddde'},
+  usuan1100123:{genre:'jazz',title:"Opportunity Walks",artist:'Kevin MacLeod',source:"Opportunity Walks.mp3",seconds:161,wave:'1248867867787789bb988879869ba899b998b7bba9ac9c8fa6897868667a7a9bbaba66988a81'},
+  usuan1500039:{genre:'cafe',title:"Pyro Flow",artist:'Kevin MacLeod',source:"Pyro Flow.mp3",seconds:234,wave:'cccdccbbbedddc9cccdbdaccdfcdccaccdacacedecdbcbaaabbb8a9a8b6bdeedecccdcfceb80'},
+  usuan2000004:{genre:'acoustic',title:"Island Meet and Greet",artist:'Kevin MacLeod',source:"Island Meet and Greet.mp3",seconds:216,wave:'bdbbcbaccbbbc8acbaba9babbbaabbbcc8aaaa99accaccabaaaab8bcbcbcadeddfbcfededf10'},
+  usuan1400048:{genre:'acoustic',title:"Electro Cabello",artist:'Kevin MacLeod',source:"Electro Cabello.mp3",seconds:190,wave:'9a9aa9a99a8aa9a9aa8699a9a9a99aa9a9af89a9a9a99a99a9a9ab9b99a9a69a9a99a9aa9a90'},
+  usuan1700073:{genre:'jazz',title:"Crinoline Dreams",artist:'Kevin MacLeod',source:"Crinoline Dreams.mp3",seconds:246,wave:'ccbebedcebdddefeccdffeeceecedccdcdbcdeccdecedddcdfeddfeedcddccdbbdcfbcdcddc0'},
+  usuan1500022:{genre:'jazz',title:"Hep Cats",artist:'Kevin MacLeod',source:"Hep Cats.mp3",seconds:250,wave:'cabbbafcbdcbdbaadbbebbecbdbbceccecbdbadbbbebbcbacbadbbbbaacbaebadbadcccecca0'},
+  usuan1100659:{genre:'rainy',title:"Dopplerette",artist:'Kevin MacLeod',source:"Dopplerette.mp3",seconds:44,wave:'000047775666876647989668778bfc99a8789aa65578766de857bb86bcb64579779973400000'},
+  usuan1100303:{genre:'classical',title:"Brandenburg Concerto No. 4 in G, Movement I (Allegro), BWV 1049",artist:'Kevin MacLeod',source:"Brandenburg No4-1 BWV1049.mp3",seconds:437,wave:'778aa8a9ab8abdc77587489788cca998abcbbaaec588778adcdccbdbaaac889ba8bcbc9bcef4'},
+  usuan1500058:{genre:'jazz',title:"Spy Glass",artist:'Kevin MacLeod',source:"Spy Glass.mp3",seconds:226,wave:'9c39a9bd87bb18b898ca9997d9c87ac3db2da1998a8daa988fabbabd9accdc2bb7ca99aae710'},
+  usuan2000018:{genre:'classical',title:"Canon In D Interstellar Mix",artist:'Kevin MacLeod',source:"Canon In D Interstellar Mix.mp3",seconds:287,wave:'b9aa9cbcdcccbdcddccddcbcaacccdbca9dcbdbeeeeeeccddcdccccdccdbddcdedfeffeefeb0'},
+  usuan1500028:{genre:'cafe',title:"Carnivale Intrigue",artist:'Kevin MacLeod',source:"Carnivale Intrigue.mp3",seconds:199,wave:'edeeeeeffeeeeeeeeeeeededdeeeeeeeeeeeeeeeeeefffeffeeeee594cfeeffeefeffffff940'},
+  usuan1100481:{genre:'rainy',title:"Dissappointment",artist:'Kevin MacLeod',source:"Dissappointment.mp3",seconds:118,wave:'0aba88c898cb96cb9a7ece9cfda8eba8cab88b9aa8a899caa87cac8acb8b89987499dcaa6430'},
+  usuan1100309:{genre:'jazz',title:"Bass Soli",artist:'Kevin MacLeod',source:"Bass Soli.mp3",seconds:65,wave:'99afc768b7598984896b8586648b64c4a57864f8876b89b6776e74a7cb7a7da6321111111000'},
+  usuan1100131:{genre:'jazz',title:"No Good Layabout",artist:'Kevin MacLeod',source:"NoGoodLayabout.mp3",seconds:186,wave:'98698a989886989beb9cc8887a89adcbdee8b8c98bdbfcc98a899b997989fcbcc9a8b88aaa20'},
+  usuan1100128:{genre:'jazz',title:"Off to Osaka",artist:'Kevin MacLeod',source:"Off to Osaka.mp3",seconds:109,wave:'766777677787779c798a98788667787b98aa7ba887898999787877886887c8989bc7df974100'},
+  usuan1100465:{genre:'classical',title:"The Rule",artist:'Kevin MacLeod',source:"The Rule.mp3",seconds:56,wave:'4334434445425544654578566655569b999a9aa78799a978aaaaaaaccbab89b98987abf72100'},
+  usuan1900053:{genre:'rainy',title:"The Ice Giants",artist:'Kevin MacLeod',source:"The Ice Giants.mp3",seconds:44,wave:'553676899834556a79cd8576556656656554776579766768899aa975768ba9cfcef300000000'},
+  usuan2100025:{genre:'classical',title:"Fox Tale Waltz Part 1 Instrumental",artist:'Kevin MacLeod',source:"Fox Tale Waltz Part 1 Instrumental.mp3",seconds:429,wave:'afa6555555576577777777865556777778776555555555555555688aebaf9ceaea7555558760'},
+  usuan1100795:{genre:'jazz',title:"Covert Affair",artist:'Kevin MacLeod',source:"Covert Affair.mp3",seconds:194,wave:'9bbbcaccacccedab9babcbbcbbdcddca99bbccbeda88fec8966bc8acacabcbcbaadbcaaaa320'},
+  usuan1100767:{genre:'cafe',title:"Private Eye",artist:'Kevin MacLeod',source:"Private Eye.mp3",seconds:75,wave:'06aabe9ecb9dcccccadccc999acbbdcfabdbf8a7ab89bcbbebbbdbdadfce9decab6535000000'},
+  usuan1100542:{genre:'cafe',title:"Dirt Rhodes",artist:'Kevin MacLeod',source:"Dirt Rhodes.mp3",seconds:120,wave:'9999889cca99aaacdaba998777877898a9886cfbab99cdb9ba8ca999899b99a9999766611100'},
+  usuan1900030:{genre:'jazz',title:"Study And Relax",artist:'Kevin MacLeod',source:"Study And Relax.mp3",seconds:223,wave:'eecbdccaddfccecdcdbbcabdb8bceccdccccddcbcccc9bacbcb99abedc9fedbbbbbacb9ae600'},
+  usuan1100863:{genre:'jazz',title:"Cool Vibes",artist:'Kevin MacLeod',source:"Cool Vibes.mp3",seconds:218,wave:'dadbd8ccc998b76ac8c8a9a9b997cc8dcc8bd9cae989b9b77958e9b9b78797a9a989a89af100'},
+  usuan1700075:{genre:'jazz',title:"Deuces",artist:'Kevin MacLeod',source:"Deuces.mp3",seconds:190,wave:'9ab9bbfdaabcdbcaaacdcadbbcbedbdda9a9bbedcaccdabaabcdcbcabacceaddb8a9bbfce400'},
+  usuan1100298:{genre:'classical',title:"Cello Suite #1 in G - Prelude",artist:'Kevin MacLeod',source:"Cello Suite 1 in G - Prelude.mp3",seconds:128,wave:'9888acabaadcad8b79989989bc878bc8dfdbaf9766aaac9aa8cbcb9bcba9aebb97adb8821000'},
+  usuan1100689:{genre:'classical',title:"Prelude in C (BWV 846)",artist:'Kevin MacLeod',source:"Prelude in C - BWV 846.mp3",seconds:178,wave:'abb9dbaa9888ababbafc9ccba9cbbab879c9bac989a8ed897888bbddad9acbda9ccb8c997110'},
+  usuan1900047:{genre:'rainy',title:"Night Vigil",artist:'Kevin MacLeod',source:"Night Vigil.mp3",seconds:288,wave:'28754795424587568853ec9dbfdb5adaeaeda846a8b9b7efe9abb8d123335666668765764310'},
+  usuan1600063:{genre:'acoustic',title:"Rainbows",artist:'Kevin MacLeod',source:"Rainbows.mp3",seconds:219,wave:'bcdccdddecdeedbdebedfdcec99989bcdbbdcdfdcececcdbecfdcfb9a98a9dfccedeeddee700'},
+  usuan1100360:{genre:'jazz',title:"Vibe Ace",artist:'Kevin MacLeod',source:"Vibe Ace.mp3",seconds:61,wave:'648798878b88999aaefcaff9cdbfdeeeade9d9ccdbecbe5ecabcceccbdbfaaddbeecc9ecab10'},
+  usuan1100281:{genre:'jazz',title:"Cool Blast",artist:'Kevin MacLeod',source:"Cool Blast.mp3",seconds:76,wave:'55399bab59aa988aaa9ebb9979a897bae8f9ad97aba778889cadaa699a889aacbe8ab97ca620'},
+  usuan1700014:{genre:'jazz',title:"Poppers and Prosecco",artist:'Kevin MacLeod',source:"Poppers and Prosecco.mp3",seconds:193,wave:'ed89ad99dbaba99add8efba9bbacb98bfdbbaac9be6aacab8aab989b9b87cab9ab688aa9c920'},
  };
 
 // Only numeric provider IDs are stored. Render the official Apple player
@@ -51,11 +331,22 @@ async function verifyOpenSong(track){
  if(!openMusicApproved(data.item))throw Error('원본 음원 정보를 확인할 수 없어요.');
  rememberOpenSongs([data.item]);return data.item;
 }
-function openMusicCredit(id,{showTitle=true}={}){
- const song=openSongs.get(id);
+function studioOriginal(song){
+ return 'https://incompetech.com/music/royalty-free/mp3-royaltyfree/'+encodeURIComponent(song.source);
+}
+function hasMusicCredit(id){
+ return isOpenSong(id)||!!journalTracks[id]?.source;
+}
+function musicCredit(id,{showTitle=true}={}){
+ const local=journalTracks[id],song=openSongs.get(id);
  const credit=document.createElement('span');credit.className='music-credit tiny';
- if(!openMusicApproved(song))return credit;
+ if(!local?.source&&!openMusicApproved(song))return credit;
  const link=(url,text)=>{const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=text;return a};
+ if(local?.source){
+  credit.append(link(studioOriginal(local),local.artist),
+   ' · ',link('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0'),' · 구간 편집');
+  return credit;
+ }
  credit.append(document.createTextNode((showTitle?song.title+' · ':'')+song.artist+' · '),
   link(song.license,song.license.includes('/zero/')?'CC0':'CC BY '+song.license.split('/').filter(Boolean).at(-1)),
   document.createTextNode(' · '),link(song.source,'원본'),document.createTextNode(' · 구간 편집'));
@@ -105,7 +396,7 @@ function playJournalClip(audio,clip){
  const song=journalSong(clip.track);
  if(isOpenSong(clip.track)&&!openMusicApproved(song))return Promise.reject(Error('음원을 사용할 수 없어요.'));
  if(!song||isAppleSong(clip.track))return Promise.reject(Error('음원을 사용할 수 없어요.'));
- const src=isOpenSong(clip.track)?song.media:'/static/journal/'+clip.track+'.mp3';
+ const src=isOpenSong(clip.track)?song.media:song.source?studioOriginal(song):'/static/journal/'+clip.track+'.mp3';
  if(audio.dataset.track!==clip.track||audio.dataset.source!==src){audio.dataset.track=clip.track;audio.dataset.source=src;audio.src=src}
  audio.currentTime=clip.start||0;
  return audio.play();
@@ -152,7 +443,8 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
 
  const ids=name=>{
   const stored=preferences.get(name,[]);
-  return Array.isArray(stored)?stored.filter(id=>typeof id==='string'&&journalSong(id)):[];
+  return Array.isArray(stored)?[...new Set(stored.filter(id=>typeof id==='string'&&journalSong(id))
+   .map(id=>journalTracks[id]?.replacement||id))]:[];
  };
  const favorites=new Set(ids('favorites'));
  let recent=ids('recent');
@@ -162,6 +454,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   studio:{label:'Studio',source:'studio'},open:{label:'Open Music',source:'open'},
   favorites:{label:'Favorites',source:'personal'},recent:{label:'Recent',source:'personal'},
   kr:{label:'K-Pop',source:'chart'},us:{label:'Pop',source:'chart'},
+  soundtrack:{label:'Soundtrack',source:'local',ko:'사운드트랙'},
   jazz:{label:'Jazz',source:'genre',ko:'재즈'},
   bossaNova:{label:'Bossa Nova',source:'genre',ko:'보사노바'},
   lofi:{label:'Lo-fi',source:'genre',ko:'로파이'},
@@ -216,11 +509,16 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  }
  function setPlay(button,id){
   const on=!!playing&&playing.track===id&&!audio.paused;
-  button.textContent=on?'Ⅱ':'▶';
+  button.setAttribute('aria-pressed',String(on));
   button.setAttribute('aria-label',journalSong(id).title+(on?' 일시정지':' 미리 듣기'));
  }
  function updatePlay(){
-  for(const row of rows)setPlay(row.listen,row.id);
+  for(const row of rows){
+   setPlay(row.listen,row.id);
+   if(!editing&&row.id===playing?.track&&tracks[row.id]?.source){
+    if(!row.credit){row.credit=musicCredit(row.id);row.row.append(row.credit)}
+   }else if(row.credit){row.credit.remove();row.credit=null}
+  }
   if(selection.track&&!isAppleSong(selection.track))setPlay(attachedPlay,selection.track);
   if(editing&&!isAppleSong(draft.track))setPlay(clipPlay,draft.track);
  }
@@ -252,7 +550,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  }
  audio.ontimeupdate=loopClip;
  function browse(){
-  pause();cancelWave();external.replaceChildren();editing=false;draft={...selection};
+  clipPlay.disabled=false;pause();cancelWave();external.replaceChildren();editing=false;draft={...selection};
   title.textContent='음악 선택';volumeRow.hidden=false;library.hidden=false;editor.hidden=done.hidden=true;
   error.textContent='';
   if(sheet.open){
@@ -263,8 +561,10 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  }
  let lastPick='',libraryTop=0;
  function edit(choice){
+  const replacement=tracks[choice.track]?.replacement;
+  if(replacement)choice=choice.length?{...choice,track:replacement}:{track:replacement,start:0,length:tracks[choice.track].seconds};
   cancelWave();lastPick=choice.track;libraryTop=sheet.scrollTop;
-  if(playing?.track!==choice.track)pause();
+  pause();
   draft=choice;editing=true;
   const apple=isAppleSong(draft.track);
   title.textContent=apple?'음악 선택':'구간 선택';library.hidden=true;editor.hidden=done.hidden=false;
@@ -275,7 +575,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
    sheet.scrollTop=0;done.focus({preventScroll:true});return;
   }
   current.replaceChildren(artwork(draft.track),description(draft.track,journalSong(draft.track).artist||'Blissful Studio'),clipPlay);
-  if(isOpenSong(draft.track))external.replaceChildren(openMusicCredit(draft.track));else external.replaceChildren();
+  if(hasMusicCredit(draft.track))external.replaceChildren(musicCredit(draft.track));else external.replaceChildren();
   paint();updatePlay();sheet.scrollTop=0;clipPlay.focus({preventScroll:true});
  }
  async function choose(id){
@@ -299,6 +599,14 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
    try{await verifyOpenSong(id);if(token!==searchVersion||!sheet.open||!active())return;progress.textContent='';play({track:id,start:0,length:Math.min(10,journalSong(id).seconds)})}catch(err){if(token===searchVersion)progress.textContent=err.message}return;
   }
   play(draft.track===id?draft:isOpenSong(id)?{track:id,start:0,length:Math.min(10,journalSong(id).seconds)}:{track:id});
+ }
+ // Keep search and genre filtering over the full catalog while bounding DOM work.
+ const batchSize=30;
+ let remaining=[];
+ function renderCatalog(ids){
+  remaining=ids.slice(batchSize);
+  renderRows(ids.slice(0,batchSize));
+  more.hidden=!remaining.length;
  }
  function renderRows(ids,append=false){
   if(!append){rows.length=0;list.replaceChildren()}
@@ -331,6 +639,13 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  }
  let openQuery='',nextPage=1;
  async function loadMore(){
+  if(filter!=='open'){
+   const start=rows.length;
+   renderRows(remaining.splice(0,batchSize),true);
+   more.hidden=!remaining.length;
+   rows[start]?.pick.focus();
+   return;
+  }
   const token=searchVersion,page=nextPage;
   const valid=()=>token===searchVersion&&active()&&sheet.open;
   if(more.disabled||filter!=='open'||!valid())return;
@@ -350,7 +665,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   }finally{if(valid())more.disabled=false}
  }
  function refreshLibrary(){
-  clearTimeout(searchTimer);
+  remaining=[];clearTimeout(searchTimer);
   const token=++searchVersion,term=search.value.trim();
   const valid=()=>token===searchVersion&&active()&&sheet.open;
   const categoryId=filter==='all'&&genre.value?genre.value:filter;
@@ -378,10 +693,13 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   const local=personal?[...(filter==='favorites'?favorites:recent)]:Object.keys(tracks).filter(id=>{
    const song=tracks[id];
    const category=categories[song.genre];
-   return (!genre.value||genre.value===song.genre)&&
+   return !song.replacement&&(!genre.value||genre.value===song.genre)&&
     [song.title,song.artist,song.mood,category.label,category.ko,journalMoods[song.genre]].some(text=>normalize(text||'').includes(normalize(term)));
-  }).sort((a,b)=>rank(b)-rank(a));
-  renderRows(featured?[]:local);
+  }).sort((a,b)=>{
+   const popular=Number(!!tracks[b].popular)-Number(!!tracks[a].popular);
+   return source==='studio'?popular:rank(b)-rank(a)||popular;
+  });
+  renderCatalog(featured?[]:local);
   if(personal?!local.some(id=>isOpenSong(id)||isAppleSong(id)&&!appleSongs.has(id)):!params)return;
   empty.hidden=true;progress.textContent='음악 검색 중…';
   searchTimer=setTimeout(async()=>{
@@ -390,12 +708,13 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
     const remote=personal?await resolveJournalSongs(local):await journalCatalog(params);
     if(!valid())return;
     progress.textContent='';
-    if(personal){renderRows(local);return}
+    if(personal){renderCatalog(local);return}
     const matches=remote.map(item=>item.track);
-    renderRows(featured?[...matches.slice(0,8),...local]:[...local,...matches]);
+    const first=featured?0:Math.min(15,local.length);
+    renderCatalog([...local.slice(0,first),...(featured?matches.slice(0,8):matches),...local.slice(first)]);
    }catch(err){
     if(valid()){
-     if(featured)renderRows(local);
+     if(featured)renderCatalog(local);
      empty.hidden=true;progress.textContent=err.message;
     }
    }
@@ -419,7 +738,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   edit.append(artwork(id),description(id,isAppleSong(id)?journalSong(id).artist+' · Apple Music':range(selection)));
   const remove=b('×',()=>commit({}),'music-remove');remove.setAttribute('aria-label','음악 제거');
   setPlay(attachedPlay,id);attachedPlay.hidden=isAppleSong(id);attached.replaceChildren(edit,attachedPlay,remove);
-  if(isOpenSong(id))attached.append(openMusicCredit(id));
+  if(hasMusicCredit(id))attached.append(musicCredit(id));
  }
  function commit(choice){
   pause();selection={...choice};
@@ -444,14 +763,38 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   pause();editing=false;draft={};toggle.setAttribute('aria-expanded','false');
  };
  sheet.onclick=e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close()};
+ const bounds=node('div','','music-bounds');
+ function endpoint(label){
+  const field=node('input'),wrap=node('label',label);
+  field.type='number';field.inputMode='numeric';field.step=1;field.required=true;
+  wrap.append(field);bounds.append(wrap);return field;
+ }
+ const from=endpoint('시작(초)'),to=endpoint('종료(초)');
+ function readBounds(){
+  const start=from.valueAsNumber,end=to.valueAsNumber,total=tracks[draft.track].seconds;
+  const valid=Number.isInteger(start)&&Number.isInteger(end)&&start>=0&&start<end&&end<=total;
+  done.disabled=clipPlay.disabled=!valid;
+  error.textContent=valid?'':'0초부터 '+total+'초 사이에서 종료 시간을 시작 시간보다 늦게 지정해 주세요.';
+  if(!valid){pause();return}
+  draft=start===0&&end===total?{track:draft.track}:{track:draft.track,start,length:end-start};
+  changeRange();
+  for(const button of lengths.children)button.setAttribute('aria-pressed',String(Number(button.dataset.seconds)===(draft.length||0)));
+ }
+ from.oninput=to.oninput=readBounds;
  function changeRange(seek=true){
   const total=journalSong(draft.track).seconds, size=duration(draft), start=journalClipStart(total,size,draft.start||0);
   totalTime.textContent=time(total);
+  bounds.hidden=isOpenSong(draft.track);
+  if(!bounds.hidden){
+   from.min=0;from.max=total-1;to.min=1;to.max=total;
+   from.value=start;to.value=start+size;
+  }
+  error.textContent='';done.disabled=clipPlay.disabled=false;
   slider.max=total-size;slider.value=start;slider.disabled=size===total;
   hint.hidden=slider.disabled;
   slider.setAttribute('aria-valuetext',range(draft));
   interval.textContent=range(draft);
-  windowBox.style.left=start/total*100+'%';windowBox.style.width=size/total*100+'%';
+  windowBox.style.left='min('+start/total*100+'%, calc(100% - 10px))';windowBox.style.width=size/total*100+'%';
   if(seek&&playing?.track===draft.track){playing=draft;audio.currentTime=start}
  }
  slider.oninput=()=>{draft.start=Number(slider.value);changeRange()};
@@ -490,6 +833,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
     else{delete draft.length;delete draft.start}
     paint();
    },'music-length');
+   choice.dataset.seconds=seconds;
    choice.setAttribute('aria-pressed',String((draft.length||0)===seconds));lengths.append(choice);
   }
   const measured=track.wave||waveCache.get(draft.track)||'';
@@ -504,7 +848,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  heading.append(cancel,title,done);wave.append(bars,windowBox,cursor,slider);
  tools.append(search,genre);
  library.append(tools,filters,currentChoice,progress,list,empty,more);
- clipControls.append(current,lengths,wave,timeline,hint,waveform);
+ clipControls.append(current,lengths,wave,timeline,bounds,hint,waveform);
  editor.append(back,clipControls,external);
  sheet.append(heading,library,editor,volumeRow,error,alternative,node('p','공개 게시판에 음악을 함께 올리려면 게시할 때 선택해 주세요.','tiny'));
  panel.append(attached,audio,notice,sheet);
@@ -560,8 +904,8 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
    if(failed)action.textContent='재생 실패';
   }
   post.button.setAttribute('aria-label',post.button.title);
-  if(isOpenSong(post.clip.track)){
-   post.credit?.remove();post.credit=openMusicCredit(post.clip.track,{showTitle:false});post.button.after(post.credit);
+  if(hasMusicCredit(post.clip.track)){
+   post.credit?.remove();post.credit=musicCredit(post.clip.track,{showTitle:false});post.button.after(post.credit);
   }
   post.button.replaceChildren(title,action);
  }
