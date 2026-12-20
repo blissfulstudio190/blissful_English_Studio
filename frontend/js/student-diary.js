@@ -1700,7 +1700,7 @@
   const filters=document.getElementById('sevenBeatitudesFilters'),dateFilter=node('input');
   filters.classList.add('beatitudes-filter-toolbar');filters.setAttribute('role','group');filters.setAttribute('aria-label','게시판 날짜 및 음악');
   dateFilter.type='date';dateFilter.setAttribute('aria-label','일기 날짜 검색');
-  const kstParts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));dateFilter.max=kstParts.year+'-'+kstParts.month+'-'+kstParts.day;
+  dateFilter.max=seoulDayKey();
   const dateField=journalDate(dateFilter,'날짜 검색');
   const resetDate=b('전체 보기',()=>{dateFilter.value='';dateFilter.focus();loadCommunity()});
   resetDate.hidden=true;

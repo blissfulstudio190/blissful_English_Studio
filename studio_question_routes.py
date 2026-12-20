@@ -3,6 +3,7 @@ import json
 import os
 
 from flask import request, render_template, make_response, send_from_directory
+from studio_http import private_response
 import studio_question_bank as library
 from studio_question_rules import bounded
 
@@ -42,8 +43,7 @@ def register_bank(app,context,reply,enabled,provider,reserve,record):
         if not allowed():
             return context.error('관리자 로그인이 필요합니다.',403)
         response=make_response(render_template('question_bank.html'))
-        response.headers['Cache-Control']='private, no-store'
-        return response
+        return private_response(response)
 
     @app.get('/admin/question-bank/<name>')
     def library_script(name):

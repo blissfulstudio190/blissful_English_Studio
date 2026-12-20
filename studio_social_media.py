@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 
 from flask import jsonify, session
 
+from studio_http import private_response
 import studio_request_context as context
 import studio_settings as settings
 from studio_request_context import auth, error, review_request
@@ -72,7 +73,7 @@ def register_routes(app):
             if not video: return error('Not found.',404)
             from flask import send_file
             resp=send_file(BytesIO(video['media']),mimetype='video/mp4',conditional=True,max_age=0)
-            resp.headers['Cache-Control']='private, no-store'; return resp
+            return private_response(resp)
 
     @app.get('/api/studio/content-video/<ident>')
     def studio_content_video(ident):
@@ -86,4 +87,4 @@ def register_routes(app):
             if not video: return error('Not found.',404)
             from flask import send_file
             resp=send_file(BytesIO(video['media']),mimetype='video/mp4',conditional=True,max_age=0)
-            resp.headers['Cache-Control']='private, no-store'; return resp
+            return private_response(resp)

@@ -7,8 +7,9 @@ from datetime import date
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from flask import jsonify, request, session
+from flask import request, session
 
+from studio_http import private_json
 import studio_request_context as context
 import studio_speech_service as speech_service
 from studio_ai_budget import INTRO_END, learning_intro_active
@@ -54,12 +55,6 @@ def reader_upload_payload(x):
     return name, raw, extension, scan_page, save, title, x.get('folder', '')
 
 
-def private_reader_upload_response(**data):
-    response = jsonify(**data)
-    response.headers['Cache-Control'] = 'private, no-store'
-    return response
-
-
 def cached_reader_upload(library_owner, digest, raw_size, scan_page, folder=''):
     with context.db() as c:
         c.execute('BEGIN IMMEDIATE')
@@ -73,7 +68,7 @@ def cached_reader_upload(library_owner, digest, raw_size, scan_page, folder=''):
             cached=json.loads(saved['pages'])
             selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
             if selected:
-                return private_reader_upload_response(
+                return private_json(
                     pages=selected,id=saved['id'],name=saved['name'],folder=saved['folder'],position_page=saved['position_page'],
                     position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']),
                     bookmarks=json.loads(saved['bookmarks']),expires=saved['expires'],
@@ -135,9 +130,7 @@ def register_routes(app):
             docs,all_docs=reader_document_count(c,owner,day)
             monthly = monthly_speech_usage(c, day)
         introductory=learning_intro_active(date.fromisoformat(day))
-        response=jsonify(day=day,introductory_unlimited=introductory,introductory_until=INTRO_END.isoformat() if introductory else None,voice_limit=speech_service.TTS_MONTHLY_TOTAL if introductory else speech_service.TTS_DAILY_STUDENT,voice_remaining=max(0,speech_service.TTS_MONTHLY_TOTAL-monthly) if introductory else max(0,min(speech_service.TTS_DAILY_STUDENT-own,speech_service.TTS_DAILY_TOTAL-total,speech_service.TTS_MONTHLY_TOTAL-monthly)),document_limit=None if introductory else speech_service.READER_DAILY_DOCUMENTS,document_remaining=None if introductory else max(0,min(speech_service.READER_DAILY_DOCUMENTS-docs,speech_service.READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),document_enabled=True)
-        response.headers['Cache-Control']='private, no-store'
-        return response
+        return private_json(day=day,introductory_unlimited=introductory,introductory_until=INTRO_END.isoformat() if introductory else None,voice_limit=speech_service.TTS_MONTHLY_TOTAL if introductory else speech_service.TTS_DAILY_STUDENT,voice_remaining=max(0,speech_service.TTS_MONTHLY_TOTAL-monthly) if introductory else max(0,min(speech_service.TTS_DAILY_STUDENT-own,speech_service.TTS_DAILY_TOTAL-total,speech_service.TTS_MONTHLY_TOTAL-monthly)),document_limit=None if introductory else speech_service.READER_DAILY_DOCUMENTS,document_remaining=None if introductory else max(0,min(speech_service.READER_DAILY_DOCUMENTS-docs,speech_service.READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),document_enabled=True)
 
     @app.post('/api/admin/reader/document')
     @app.post('/api/student/reader/document')
@@ -160,7 +153,7 @@ def register_routes(app):
                 return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
             pages=teacher_reader_document(raw,extension,scan_page)
             saved=persist_reader_upload(library_owner,digest,name,raw,scan_page,pages,title,folder) if save else dict(id=None)
-            return private_reader_upload_response(pages=pages,**saved)
+            return private_json(pages=pages,**saved)
         except StudioActionError as exc:
             return error(str(exc),exc.status)
         except (ValueError,TypeError,KeyError,UnicodeError,ET.ParseError) as exc:

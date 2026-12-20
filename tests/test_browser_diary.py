@@ -7,6 +7,11 @@ from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
 
+def seoul_date_source():
+    source=(ROOT/'frontend/js/booking-and-account.js').read_text()
+    return source[source.index('const bookingSeoulDayFormatter='):source.index('const bookingPrettyDayFormatter=')]
+
+
 def study_source_from(marker):
     source=(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')
     start=source.index(marker)
@@ -3129,7 +3134,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                     page.add_script_tag(content=study_layout_helpers())
                     page.add_script_tag(content=(ROOT/'frontend/js/compact-navigation.js').read_text())
-                    page.add_script_tag(content=(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
+                    page.add_script_tag(content=seoul_date_source()+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
@@ -3882,7 +3887,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=journal_dropdown_script())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                 page.add_script_tag(content=study_layout_helpers())
-                page.add_script_tag(content=(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
+                page.add_script_tag(content=seoul_date_source()+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
                 scoped=(ROOT/'frontend/styles/readability.html').read_text().split('<style id="journal-inline-review-workspace">',1)[1].split('</style>',1)[0]
                 page.add_style_tag(content=scoped)
                 page.get_by_role('button',name='My Journal',exact=True).click()

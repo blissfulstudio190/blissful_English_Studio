@@ -54,7 +54,7 @@ async function viewOrderReceipt(id){
   el.append(canvas);el.classList.add('receipt-rendered');
  }catch(e){if(epoch===receiptPreviewEpoch&&student?.id===owner&&!admin)alert(e.message||'영수증을 불러오지 못했습니다.');console.warn('Receipt preview rendering failed',e);}
 }
-function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Member';const stamp=Number(order?.paid_at||order?.created);let day=today();if(Number.isFinite(stamp)&&stamp>0){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(stamp<1e12?stamp*1000:stamp)).map(x=>[x.type,x.value]));day=p.year+'-'+p.month+'-'+p.day;}return name+'-'+day+'-receipt.pdf';}
+function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Member';const stamp=Number(order?.paid_at||order?.created);const day=Number.isFinite(stamp)&&stamp>0?seoulDayKey(stamp<1e12?stamp*1000:stamp):today();return name+'-'+day+'-receipt.pdf';}
 function buildManualReceipt(r,el,preview=false){
  initReceiptBody(el,'영수증 · Payment Receipt',fmt(r.amount));
  appendReceiptVat(el,r.amount);

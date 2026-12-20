@@ -7,7 +7,8 @@ import uuid
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
-from flask import jsonify, request, Response
+from flask import request, Response
+from studio_http import PRIVATE_CACHE, private_json
 from studio_journal_music import register_music_catalog
 from studio_diary_design import public_card, valid_design, store_design
 from studio_diary_entries import journal_entries
@@ -135,9 +136,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         return TEACHER_DIARY_OWNER if teacher_allowed() else member_id()
 
     def reply(status=200, **data):
-        r = jsonify(**data)
-        r.headers['Cache-Control'] = 'private, no-store'
-        return r, status
+        return private_json(**data), status
 
     register_music_catalog(app, diary_owner, reply)
 
@@ -151,7 +150,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         if not row:
             return reply(404,error='이미지가 없습니다.')
         return Response(row['image'],mimetype='image/jpeg',headers={
-            'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
+            'Cache-Control':PRIVATE_CACHE,'X-Content-Type-Options':'nosniff',
             'Cross-Origin-Resource-Policy':'same-origin'})
 
     @app.get('/api/student/diary/image')

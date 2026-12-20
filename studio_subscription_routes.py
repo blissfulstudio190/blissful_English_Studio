@@ -5,8 +5,9 @@ import secrets
 import time
 from datetime import timedelta
 
-from flask import Response, abort, jsonify, request
+from flask import Response, abort, request
 
+from studio_http import PRIVATE_CACHE, private_json
 import studio_request_context as context
 import studio_settings as settings
 from studio_calendar_feed import render_calendar_feed
@@ -29,15 +30,13 @@ def register_routes(app):
             if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',401)
             if action=='revoke':
                 c.execute('DELETE FROM student_calendar_subscriptions WHERE owner=?',(account['id'],))
-                response=jsonify(path=None)
+                return private_json(path=None)
             else:
                 c.execute('INSERT OR IGNORE INTO student_calendar_subscriptions(owner,nonce) VALUES(?,?)',(account['id'],secrets.token_urlsafe(32)))
                 subscription=c.execute('SELECT nonce,last_fetched FROM student_calendar_subscriptions WHERE owner=?',(account['id'],)).fetchone()
                 nonce=subscription['nonce']
                 path='/calendar/subscription/'+nonce+'.'+calendar_subscription_signature(nonce)+'.ics'
-                response=jsonify(path=path,url=settings.BASE_URL+path,last_fetched=subscription['last_fetched'])
-            response.headers['Cache-Control']='private, no-store'
-            return response
+                return private_json(path=path,url=settings.BASE_URL+path,last_fetched=subscription['last_fetched'])
 
     @app.get('/calendar/subscription/<token>.ics')
     def student_calendar_feed(token):
@@ -54,5 +53,5 @@ def register_routes(app):
             # HEAD checks are not evidence of a calendar actually fetching the feed.
             if request.method=='GET': c.execute('UPDATE student_calendar_subscriptions SET last_fetched=? WHERE nonce=?',(time.time(),nonce))
             response=Response(render_calendar_feed(rows),content_type='text/calendar; charset=utf-8')
-            response.headers.update({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Disposition':'inline; filename="blissful-lessons.ics"'})
+            response.headers.update({'Cache-Control':PRIVATE_CACHE,'Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Disposition':'inline; filename="blissful-lessons.ics"'})
             return response

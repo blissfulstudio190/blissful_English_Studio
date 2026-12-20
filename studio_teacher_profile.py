@@ -6,6 +6,7 @@ from io import BytesIO
 from PIL import Image
 from flask import jsonify, request, session
 
+from studio_http import private_json
 import studio_garden_routes as garden_routes
 import studio_request_context as context
 from studio_items import studio_read, studio_save, studio_text
@@ -64,7 +65,7 @@ def register_routes(app):
                 if not isinstance(value,str) or len(value)>4000: return error('Template is too long.')
                 c.execute("UPDATE teacher_identity SET note_template=? WHERE id=1",(value,))
             row=c.execute("SELECT note_template FROM teacher_identity WHERE id=1").fetchone()
-            response=jsonify(text=row['note_template'] if row else '');response.headers['Cache-Control']='private, no-store';return response
+            return private_json(text=row['note_template'] if row else '')
 
     @app.route('/api/admin/teacher-profile',methods=['GET','POST'])
     def teacher_profile_identity():
