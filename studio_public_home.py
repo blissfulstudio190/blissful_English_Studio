@@ -125,6 +125,12 @@ def home_assets():
     markup = re.sub(r'<div id="siteNoticeBar" hidden>.*?</div>', '', markup, count=1, flags=re.S)
     markup = markup.replace('height="240" src="/static/top-banner.webp" width="2048"',
         'height="205" src="/static/top-banner.webp" width="2048" srcset="/static/top-banner-1024.webp 1024w, /static/top-banner-1536.webp 1536w, /static/top-banner.webp 2048w" sizes="100vw"')
+    # Let the preload scanner select one banner before the homepage CSS arrives.
+    wide_banner = 'media="(min-width:1600px)"'
+    wide_src = '/static/home-banner-1900x140.webp'
+    markup = re.sub(r'<img class="studio-banner-art"[^>]*>',
+        rf'<picture><source {wide_banner} srcset="{wide_src}" width="1900" height="140">\g<0></picture>',
+        markup, count=1)
     markup = markup.replace('<img src="/blissful-footer-wordmark.png"', '<picture><source type="image/webp" srcset="/blissful-footer-wordmark.webp"><img src="/blissful-footer-wordmark.png"')
     markup = markup.replace('width="180" loading="lazy" decoding="async"></button>', 'width="180" height="69" loading="lazy" decoding="async"></picture></button>', 1)
     markup = markup.replace('<body>', '<body data-light-home data-studio-session-role="guest" class="studio-visitor-nav">', 1)
@@ -144,7 +150,8 @@ def home_assets():
     script = fingerprint(script_source)
     full_head = STYLE.sub('', full_head)
     full_head = full_head.replace('as="image" href="/static/top-banner.webp" fetchpriority="high"',
-        'as="image" imagesrcset="/static/top-banner-1024.webp 1024w, /static/top-banner-1536.webp 1536w, /static/top-banner.webp 2048w" imagesizes="100vw" fetchpriority="high"')
+        f'as="image" {wide_banner} href="{wide_src}" fetchpriority="high"><link rel="preload" '
+        'as="image" media="(width < 1600px)" imagesrcset="/static/top-banner-1024.webp 1024w, /static/top-banner-1536.webp 1536w, /static/top-banner.webp 2048w" imagesizes="100vw" fetchpriority="high"')
     full_head = full_head.replace('&amp;family=Nanum+Gothic:wght@400;700', '').replace('Noto+Sans+KR:wght@400;500;600;700', 'Noto+Sans+KR:wght@400..700')
     full_head = full_head.replace('<script src="/analytics-client.js"></script>',
         '<script defer src="/analytics-client.js"></script>')
