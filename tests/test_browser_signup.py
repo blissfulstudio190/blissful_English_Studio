@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from werkzeug.serving import make_server
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 UI_CONTROLS = (Path(__file__).resolve().parents[1] / 'frontend/js/ui-controls.js').read_text()
 
@@ -1376,7 +1376,7 @@ class BrowserSignup(unittest.TestCase):
                 filters.set_content(styles+'<main id="profile"><div class="profile-history-notifications">'+card+
                                     '</main><div id="guestHistorySlot"></div><a id="purchaseHistoryLink"></a><div id="passes"></div>')
                 history_js=js[js.index('let historyPage='):js.index("$('#purchaseHistoryLink').onclick")]
-                filters.add_script_tag(content=helpers+component+"""
+                filters.add_script_tag(content=UI_CONTROLS+helpers+component+"""
                     const $=s=>document.querySelector(s);
                     function renderStudentManualReceipts(){}
                     function renderStudentManualTransactions(){}
@@ -2180,14 +2180,47 @@ class BrowserSignup(unittest.TestCase):
 
 
 class ProfileHistory(unittest.TestCase):
+    def test_compact_orders_and_pager_controls(self):
+        source=(Path(__file__).resolve().parents[1]/'frontend/js/workspace-and-students.js').read_text()
+        orders=source[source.index('function renderCompactStudentPurchases('):source.index('function resetStudentDirectory(')]
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page=browser.new_page(viewport={'width':390,'height':844})
+            page.set_content('<form><div id="orders"></div><div id="pages"></div></form>')
+            page.add_script_tag(content=UI_CONTROLS+orders+"""
+              const orderRequestLabel=()=>'',fmt=String,orderDate=r=>r.id;
+              function renderOrders(host,rows,admin){host.textContent=rows[0].id+' '+admin}
+              renderCompactStudentPurchases(document.querySelector('#orders'),
+                Array.from({length:11},(_,i)=>({id:'row-'+i,created:11-i,status:'paid',amount:i,duration:50,remaining:1,quantity:4})));
+            """)
+            rows=page.locator('.student-compact-order')
+            nav=page.locator('.student-compact-pager')
+            expect(rows).to_have_count(5)
+            expect(nav.locator('button').first).to_be_disabled()
+            nav.locator('button').last.click()
+            expect(rows.first).to_contain_text('row-5')
+            nav.locator('button').last.click()
+            expect(rows).to_have_count(1)
+            expect(nav.locator('button').last).to_be_disabled()
+            rows.get_by_role('button',name='상세').click()
+            expect(rows.locator('.student-compact-order-detail')).to_have_text('row-10 true')
+            nav.locator('button').first.click()
+            expect(nav.locator('span')).to_have_text('2 / 3')
+            for mode,labels in [('english',['‹ Previous','Next ›']),('journal',['이전','다음']),
+                                ('compact',['‹','›']),('count',['‹ 이전','다음 ›'])]:
+                page.evaluate("mode=>studioPager(document.querySelector('#pages'),{page:2,total:3},n=>window.target=n,mode)",mode)
+                buttons=page.locator('#pages button')
+                expect(buttons).to_have_text(labels)
+                buttons.last.click()
+                self.assertEqual(page.evaluate('window.target'),3)
+            expect(page.locator('form button:not([type=button])')).to_have_count(0)
+
     def test_history_filters_paging_and_account_change(self):
         js = Path(__file__).resolve().parents[1] / 'frontend/js'
         source = (js / 'booking-and-account.js').read_text()
         helpers = [STUDIO_DATES, source[source.index('const bookingPrettyDayFormatter='):source.index('function load(){')],
                    UI_CONTROLS,
                    source[source.index('function profileHistoryRow('):source.index('function available(')]]
-        for file, name in [('learning-tools', 'lessonPager'),
-                           ('boards-and-checkout', 'boardMonthKey'),
+        for file, name in [('boards-and-checkout', 'boardMonthKey'),
                            ('workspace-and-students', 'lessonHasEnded')]:
             helpers.append(next(line for line in (js / (file + '.js')).read_text().splitlines()
                                 if line.startswith('function ' + name + '(')))

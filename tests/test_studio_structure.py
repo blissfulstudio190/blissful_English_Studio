@@ -634,7 +634,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("selectStudentManagementTab('manual')",page)
         self.assertIn('class="profile-menu-button" data-student-tab="booking"',page)
         self.assertIn('id="compact-student-management-style"',page)
-        self.assertIn('rows.slice(page*5,page*5+5)',page)
+        purchases=page.split('function renderCompactStudentPurchases(',1)[1].split('function resetStudentDirectory(',1)[0]
+        self.assertIn('studioListPage(rows,page,5)',purchases)
+        self.assertIn('for(const r of batch.items)',purchases)
+        self.assertIn("studioPager(pager,batch,paint,'count')",purchases)
         self.assertIn('renderOrders(detail,[r],true)',page)
         self.assertIn('pageStudentCards(history);pageStudentCards(reservations)',page)
         self.assertIn('aria-expanded',page)

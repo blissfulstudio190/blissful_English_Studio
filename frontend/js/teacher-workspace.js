@@ -247,7 +247,7 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
     open.classList.toggle('selected',r.id===selected);if(r.id===selected)open.setAttribute('aria-current','true');row.append(selection,open);rows.append(row);
    }
    if(!data.items.length)rows.append(make('p','tiny','No matching materials.'));
-   lessonPager(pager,page,data.pages,p=>{page=p;void refresh()},true);
+   studioPager(pager,{page,total:data.pages},p=>{page=p;void refresh()});
   }catch(e){if(valid()&&token===listSeq)message(e.message)}
  }
  async function mutate(data){return api('admin/material-library',data)}

@@ -52,8 +52,9 @@
       const rows=snapshot?.materials||[],id=q.get('id');
       if(id){const item=rows.find(r=>r.id===id);if(!item)return unavailable();return copy({item,annotations:[],student_notes:[]})}
       const query=(q.get('q')||'').toLowerCase().trim(),lesson=q.get('lesson'),filtered=rows.filter(r=>(!lesson||r.lesson_id===lesson)&&[r.title,r.text,r.lesson_date].join(' ').toLowerCase().includes(query));
-      const pages=Math.max(1,Math.ceil(filtered.length/10)),target=filtered.findIndex(r=>r.id===q.get('target')),page=target>=0?Math.floor(target/10)+1:Math.min(pages,Math.max(1,Number(q.get('page'))||1));
-      return copy({items:filtered.slice((page-1)*10,page*10),page,pages,total:filtered.length});
+      const target=filtered.findIndex(r=>r.id===q.get('target'));
+      const {items,page,total:pages}=studioListPage(filtered,target>=0?Math.floor(target/10)+1:q.get('page'),10);
+      return copy({items,page,pages,total:filtered.length});
     }
     case 'learning/overview':return snapshot?copy(snapshot.overview):unavailable();
     case 'student/diary':return copy({items:entries,today,ai_enabled:false});

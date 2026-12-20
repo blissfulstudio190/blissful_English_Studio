@@ -1141,7 +1141,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
         let activeLibrary;const local=false,config={review:false};
         function qaIdentity(){return 'teacher'}
         """ + UI_CONTROLS + """
-        function lessonPager(el){el.replaceChildren()}
         function renderRich(el,text){el.classList.add('rich-render');el.textContent=text||''}
         function attachButton(a){return button('Download '+a.name,'secondary',()=>{})}
         function materialReaderButton(a){return button('리더에서 열기','secondary',()=>{})}
@@ -1802,7 +1801,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             """ + UI_CONTROLS + """
 
                             const workspace=async()=>({students:[{id:'student',name:'Sample student'},{id:'other',name:'Another student'}]});
-                            const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name,lessonPager=()=>{};
+                            const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name;
                             let attempts=0;
                             async function api(path,data){if(data?.action==='assign'){attempts++;if(attempts===1)throw Error('Request failed');return {assigned:1}}return {page:1,pages:1,items:[{id:'material',title:'Sample material with a long title',filename:'sample.pdf'}]}}
                         """+library+"mountTeacherLibrary(document.querySelector(\'#teacherLibraryPage\'))")

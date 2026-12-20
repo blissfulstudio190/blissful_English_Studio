@@ -33,12 +33,11 @@ function profileLessonTime(day,start,end){
 }
 function displayBookingEvents(el,nav,rows,page=1){
  el.replaceChildren();nav.replaceChildren();
- const limit=5,total=Math.max(1,Math.ceil(rows.length/limit));
- page=Math.min(page,total);
+ const batch=studioListPage(rows,page,5);
  if(!rows.length)el.append(make('p','tiny','예약 기록이 없습니다.'));
  const profile=el.id==='bookingEventList';
  const date=profile?profileLessonTime:(d,t,end)=>d?d+' '+(t||'')+(end?'–'+end:''):'';
- for(const e of rows.slice((page-1)*limit,page*limit)){
+ for(const e of batch.items){
   const title=({booked:'예약 완료',rescheduled:'예약 변경',cancelled:'예약 취소',no_show:'노쇼',legacy_booked:'기존 예약',legacy_cancelled:'기존 취소',legacy_no_show:'노쇼 · 기존 기록'})[e.action]||e.action;
   const detail=e.action==='rescheduled'?date(e.old_date,e.old_start,e.old_end)+' → '+date(e.new_date,e.new_start,e.new_end):date(e.new_date||e.old_date,e.new_start||e.old_start,e.new_end||e.old_end);
   const actor=e.actor==='admin'?'관리자':e.actor==='student'?'회원':'시스템';
@@ -48,7 +47,7 @@ function displayBookingEvents(el,nav,rows,page=1){
    el.append(profileHistoryRow(detail,meta,title,tone));
   }else el.append(extraCard(title,detail+'\n'+meta));
  }
- lessonPager(nav,page,total,n=>displayBookingEvents(el,nav,rows,n),true);
+ studioPager(nav,batch,n=>displayBookingEvents(el,nav,rows,n));
 }
 
 // A confirmed booking that has ended is not necessarily a record of attendance.
@@ -74,12 +73,13 @@ async function loadProfileLessonHistory(){
   const limit=5;
   function render(page){
    if(!active())return;
-   const rows=lessons.slice((page-1)*limit,page*limit).map(r=>{
+   const batch=studioListPage(lessons,page,limit);
+   const rows=batch.items.map(r=>{
     const info=[r.focus||'영어 수업',r.duration&&r.duration+'분'].filter(Boolean).join(' · ');
     return profileHistoryRow(profileLessonTime(r.date,r.start,r.end),info,'수업 종료');
    });
    list.replaceChildren(...rows);
-   lessonPager(pager,page,Math.ceil(lessons.length/limit),render,true);
+   studioPager(pager,batch,render);
   }
   render(1);
  }catch(error){
@@ -543,7 +543,14 @@ function renderPurchaseHistory(){
  const filtered=orders.filter(r=>
   (select.value==='all'||historyYear(r)===select.value)&&
   (status.value==='all'||purchaseHistoryGroup(r)===status.value));
- const total=Math.max(1,Math.ceil(filtered.length/5));historyPage=Math.max(1,Math.min(historyPage,total));const start=(historyPage-1)*5;renderOrders($('#passOrders'),filtered.slice(start,start+5));if(!filtered.length&&orders.length)$('#passOrders').textContent='선택한 조건에 맞는 구매 내역이 없습니다.';$('#historyPagination').classList.toggle('hidden',!filtered.length);$('#historyCount').textContent=filtered.length?`총 ${filtered.length}건 · ${start+1}–${Math.min(start+5,filtered.length)}건`:' ';const nav=$('#historyPages');nav.replaceChildren();function add(label,page,disabled=false,current=false){const b=button(label,'secondary'+(current?' active':''),()=>{historyPage=page;renderPurchaseHistory()});b.disabled=disabled||current;if(current)b.setAttribute('aria-current','page');nav.append(b);}if(total>1){add('‹ 이전',historyPage-1,historyPage===1);let pages=[...new Set([1,total,historyPage-1,historyPage,historyPage+1].filter(n=>n>=1&&n<=total))].sort((a,b)=>a-b);let prev=0;for(const n of pages){if(prev&&n-prev>1)nav.append(make('span','tiny','…'));add(String(n),n,false,n===historyPage);prev=n;}add('다음 ›',historyPage+1,historyPage===total);}}
+ const batch=studioListPage(filtered,historyPage,5);
+ historyPage=batch.page;
+ renderOrders($('#passOrders'),batch.items);
+ if(!filtered.length&&orders.length)$('#passOrders').textContent='선택한 조건에 맞는 구매 내역이 없습니다.';
+ $('#historyPagination').classList.toggle('hidden',!filtered.length);
+ $('#historyCount').textContent=filtered.length?'총 '+filtered.length+'건 · '+(batch.start+1)+'–'+batch.end+'건':' ';
+ studioPager($('#historyPages'),batch,page=>{historyPage=page;renderPurchaseHistory()},'history');
+}
 $('#historyStatus').onchange=$('#historyYear').onchange=()=>{historyPage=1;renderPurchaseHistory()};
 $('#purchaseHistoryLink').onclick=()=>view('purchaseHistory');
 // Receipt presentation and export live in booking-receipts.js.

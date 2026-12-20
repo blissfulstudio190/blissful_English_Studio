@@ -149,6 +149,46 @@ function journalDiff(before,after){
  return {removed,added};
 }
 
+function journalPhraseOffsets(text,phrase){
+ if(!phrase)return [];
+ const offsets=[];const word=c=>!!c&&/[\p{L}\p{N}_]/u.test(c);
+ let offset=0;
+ while((offset=text.indexOf(phrase,offset))!==-1){
+  const end=offset+phrase.length;
+  if(!(word(phrase[0])&&word(text[offset-1]))&&!(word(phrase.at(-1))&&word(text[end])))offsets.push(offset);
+  offset=end;
+ }
+ return offsets;
+}
+
+// A review owns its own comparison. The editor, feedback cards and practice
+// panes reuse the offsets without modifying the stored entry or rich HTML.
+function journalReview({original,corrected,feedback}){
+ feedback=feedback||'';
+ let comparison;
+ const fullDiff=()=>comparison??=journalDiff(original,corrected);
+ const parse=feedback.split(/\n\s*\n/).flatMap(block=>{
+  const [line,...notes]=block.trim().split('\n'),match=line.match(/^\[(필수 교정|표현 제안)\]\s*(.*?)\s*→\s*(.+)$/);
+  if(!match)return [];
+  const before=match[2].replace(/^["“]|["”]$/g,'').trim(),after=match[3].replace(/^["“]|["”]$/g,'').trim();
+  if(!before||!after||before===after)return [];
+  const matches=journalPhraseOffsets(original,before);
+  if(!matches.length||!journalPhraseOffsets(corrected,after).length)return [];
+  const changes=before===original&&after===corrected?fullDiff():journalDiff(before,after);
+  const issue={before,after,changes,notes:notes.join('\n'),priority:match[1]==='필수 교정'};
+  if(matches.length>1&&changes.removed.length){
+   const {removed}=fullDiff();
+   issue.occurrences=new Set();
+   matches.forEach((offset,i)=>{
+    if(removed.some(r=>r.start<offset+before.length&&r.end>offset))issue.occurrences.add(i);
+   });
+  }
+  return [issue];
+ });
+ const required=parse.filter(x=>x.priority).slice(0,3),optional=parse.filter(x=>!x.priority);
+ return {original,corrected,feedback,optional,issues:[...required,...optional],get diff(){return fullDiff()}};
+}
+
 function journalSummary(node,items,month){
  const rows=items.filter(x=>x.day.startsWith(month));
  const days=new Set(rows.map(x=>x.day));
