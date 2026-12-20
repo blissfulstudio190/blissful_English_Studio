@@ -21,33 +21,33 @@ def manual_receipt_rows(c, owner, include_voided=False):
 
 def register_routes(app):
     @app.get('/api/admin/manual-receipts')
-    @teacher_required('Teacher login required.')
+    @teacher_required('Admin login required.')
     def admin_manual_receipts():
         owner=request.args.get('owner','')
         with context.db() as c:
             if 'search' in request.args:
-                if review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+                if review_request() or session.get('review_scope'): return error('Admin access required.',403)
                 query=request.args.get('search','').strip()[:100]
                 rows=[] if not query else [dict(r) for r in c.execute("""SELECT r.id,r.student_id,r.buyer,r.paid_on,r.item,r.amount,r.order_number,r.voided_at,s.name AS student_name
                 FROM manual_payment_receipts r JOIN students s ON s.id=r.student_id
                 WHERE instr(lower(COALESCE(r.buyer,'')||' '||COALESCE(r.item,'')||' '||COALESCE(r.order_number,'')||' '||r.id||' '||s.name||' '||r.paid_on||' '||r.amount),lower(?))>0
                 ORDER BY r.issued_at DESC LIMIT 25""",(query,))]
                 response=jsonify(receipts=rows);response.headers['Cache-Control']='private, no-store';return response
-            if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('학생을 찾을 수 없습니다.',404)
+            if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('회원을 찾을 수 없습니다.',404)
             response=jsonify(receipts=manual_receipt_rows(c,owner,True))
             response.headers['Cache-Control']='private, no-store'
             return response
 
     @app.post('/api/admin/manual-receipts')
-    @teacher_required('Teacher login required.')
+    @teacher_required('Admin login required.')
     def admin_issue_manual_receipt():
         try:
             x=body(); action=x.get('action','issue'); owner=x.get('owner')
-            if not isinstance(owner,str) or not owner or len(owner)>200: return error('학생을 확인해 주세요.')
+            if not isinstance(owner,str) or not owner or len(owner)>200: return error('회원을 확인해 주세요.')
             with context.db() as c:
                 c.execute('BEGIN IMMEDIATE')
                 account=c.execute('SELECT name FROM students WHERE id=?',(owner,)).fetchone()
-                if not account: return error('학생을 찾을 수 없습니다.',404)
+                if not account: return error('회원을 찾을 수 없습니다.',404)
                 if action=='void':
                     ident=x.get('id')
                     if not isinstance(ident,str) or c.execute('UPDATE manual_payment_receipts SET voided_at=? WHERE id=? AND student_id=? AND order_id IS NULL AND voided_at IS NULL',(time.time(),ident,owner)).rowcount!=1:

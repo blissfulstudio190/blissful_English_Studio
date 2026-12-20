@@ -7,7 +7,7 @@ import re
 def default_lesson_note_title(name, lesson_date):
     months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
     d = date.fromisoformat(str(lesson_date)[:10])
-    return f'{name or "Student"} · {months[d.month-1]} {d.day}, {d.year}'[:160]
+    return f'{name or "Member"} · {months[d.month-1]} {d.day}, {d.year}'[:160]
 
 GARDEN_LEVELS=('unassessed','A0','A1','A2','B1','B2','C1','C2')
 # Growth points are independent of teacher assessments. Only the flowering and later gates require a level.

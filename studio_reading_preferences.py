@@ -15,7 +15,7 @@ def valid_reading_voice(choice, voices):
 def register_reading_preference_routes(app, *, connect, auth, review_request, student, body, error, voices):
     @app.route('/api/admin/speech-voice',methods=['GET','POST'])
     def admin_speech_voice():
-        if not auth() or review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+        if not auth() or review_request() or session.get('review_scope'): return error('Admin access required.',403)
         with connect() as c:
             if request.method=='POST':
                 choice=body().get('voice')

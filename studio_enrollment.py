@@ -26,8 +26,8 @@ def register_routes(app):
     @app.post('/api/admin/private-student')
     def admin_private_student():
         """Teacher-only placeholder; verified signup claims the same student ID."""
-        if not auth(): return error('Teacher access required.',403)
-        if review_request() or settings.STAGING or settings.REVIEW_MODE: return error('Private profiles require the live teacher workspace.',403)
+        if not auth(): return error('Admin access required.',403)
+        if review_request() or settings.STAGING or settings.REVIEW_MODE: return error('Private profiles require the live admin workspace.',403)
         action='create'
         try:
             x=body(); action=x.get('action','create')
@@ -48,7 +48,7 @@ def register_routes(app):
                 else:
                     ident=studio_text(x,'student_id',100)
                     row=c.execute("SELECT i.student_id FROM student_invitations i JOIN students s ON s.id=i.student_id WHERE i.student_id=? AND i.activated_at IS NULL AND i.delivery_state='private' AND s.verified=0 AND s.email LIKE '%@invite.blissful.invalid'",(ident,)).fetchone()
-                    if not row: return error('가입 전 선생님 전용 프로필만 연결할 수 있습니다.',409)
+                    if not row: return error('가입 전 비공개 프로필만 연결할 수 있습니다.',409)
                 placeholder=ident+'@invite.blissful.invalid'
                 if email:
                     member=c.execute('SELECT * FROM students WHERE email=? COLLATE NOCASE',(email,)).fetchone()
@@ -81,7 +81,7 @@ def register_routes(app):
 
     @app.post('/api/admin/account-invitation')
     def admin_account_invitation():
-        if not auth() or session.get('student_id'): return error('Teacher access required.',403)
+        if not auth() or session.get('student_id'): return error('Admin access required.',403)
         if review_request() or settings.STAGING or settings.REVIEW_MODE or not settings.MAIL_READY: return error('Invitation email requires a public website and configured email delivery.',503)
         if context.throttled('account-invite'): return error('Too many invitations. Please try again later.',429)
         try:
@@ -126,7 +126,7 @@ def register_routes(app):
     @app.post('/api/admin/student-enrollment-status')
     def admin_student_enrollment_status():
         """Reversible teacher-side enrollment classification, not account deletion."""
-        if not auth(): return error('Teacher access required.',403)
+        if not auth(): return error('Admin access required.',403)
         x=body()
         ident=x.get('student_id'); status=x.get('enrollment_status')
         if not isinstance(ident,str) or not ident or not isinstance(status,str) or status not in ('active','inactive','withdrawn'):
@@ -145,7 +145,7 @@ def register_routes(app):
 
     @app.get('/api/admin/activity-log')
     def admin_activity_log():
-        if not auth() or review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+        if not auth() or review_request() or session.get('review_scope'): return error('Admin access required.',403)
         with context.db() as c:
             names=pass_orders.admin_student_display_names(c)
             rows=[dict(created=r['created'],student=names.get(r['student_id'],'Former student'),action='Booking · '+r['action'],detail=(r['new_date'] or r['old_date'] or '')+' '+(r['new_start'] or r['old_start'] or '')) for r in c.execute("SELECT * FROM booking_events WHERE actor='admin' ORDER BY created DESC LIMIT 100")]
@@ -154,7 +154,7 @@ def register_routes(app):
             response=jsonify(items=sorted(rows,key=lambda r:r['created'],reverse=True)[:100]);response.headers['Cache-Control']='private, no-store';return response
 
     @app.post('/api/admin/student-birth-date')
-    @teacher_required('Teacher access required.')
+    @teacher_required('Admin access required.')
     def admin_student_birth_date():
         try:
             x=body(); ident=x.get('student_id'); value=x.get('birth_date')

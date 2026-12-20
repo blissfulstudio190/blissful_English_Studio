@@ -452,12 +452,30 @@ class StudioStructure(unittest.TestCase):
         page=load_studio_page()
         composer = page.split('id="profileDirectForm"',1)[1].split('</form>',1)[0]
         self.assertIn('placeholder="메시지 입력"',composer)
-        self.assertIn('aria-label="Karen과의 개인 메시지"',page)
+        self.assertIn('aria-label="개인 메시지 내역"',page)
         self.assertIn("renderDirectConversation(list,rows,'student')",page)
         self.assertIn('direct-date-separator',page)
         self.assertIn("member_only:'회원만 공개'",page)
         self.assertNotIn("Karen만",(ROOT/"frontend/js/student-diary.js").read_text())
-        self.assertIn('Karen에게 질문하기',page)
+        self.assertIn('id="qaInputLabel">질문하기',page)
+        self.assertNotIn('Karen',page)
+        self.assertNotIn('선생님',page)
+        self.assertNotIn('강사',page)
+        for path in ('authentication','student-profile','student-learning','student-booking',
+                     'pass-purchase','community-board','studio-introduction','teacher-accounting'):
+            content=(ROOT/'frontend/pages'/(path+'.html')).read_text(encoding='utf-8')
+            self.assertNotRegex(content,r'학생|\b(?:Teacher|Student)s?\b',path)
+        self.assertIn('발급 기관 · Issuer',page)
+        self.assertIn('회원 로그인',page)
+        self.assertIn("editable?'My Edits · 내 편집본'",page)
+        self.assertIn("review?'Student Notes · 학생 노트':'My Notes · 내 노트'",page)
+        self.assertNotIn('teacher approval',page)
+        self.assertIn('학생 관리 메뉴',page)
+        for path in ('policies/privacy.txt','policies/terms.txt','static/account-deletion.html',
+                     'studio_site_content.py','studio_search_pages.py','studio_notification_events.py',
+                     'studio_notice_visibility.py','studio_certificates.py'):
+            with self.subTest(path=path):
+                self.assertNotRegex((ROOT/path).read_text(encoding='utf-8'),r'Karen|강사|선생님|학생')
         for path in ('student-profile.html','student-learning.html','pass-purchase.html'):
             self.assertNotIn('선생님',(ROOT/'frontend/pages'/path).read_text(encoding='utf-8'))
         from studio_notice_visibility import CONTENT_NOTIFICATION_TEXT
@@ -480,9 +498,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('<h3>비공개 질문과 답변</h3>', page)
         self.assertNotIn('내 프로필에 저장된 음성 사용', page)
         self.assertNotIn('저장한 표현과 메모는 담당 강사도 확인할 수 있습니다.', page)
-        self.assertIn('이 녹음을 담당 강사에게 공유할까요?', page)
-        self.assertIn('공유한 녹음만 담당 강사가 확인할 수 있습니다.', page)
-        self.assertIn('담당 강사만 열람할 수 있도록 1년간 보관합니다.', page)
+        self.assertIn('이 녹음을 수업 담당자에게 공유할까요?', page)
+        self.assertIn('공유한 녹음만 수업 담당자가 확인할 수 있습니다.', page)
+        self.assertIn('수업 담당자만 열람할 수 있도록 1년간 보관합니다.', page)
         self.assertIn('아직 메시지가 없습니다.',page)
         self.assertNotIn('form.hidden=!rows.length',page)
         self.assertIn('id="certificatePreview" disabled>미리보기</button>',page)

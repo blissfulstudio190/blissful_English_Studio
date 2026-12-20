@@ -417,7 +417,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             c.commit()
             return reply(ok=True)
         if action == 'preview':
-            return reply(display_name=diary_display_names(c,teacher_display_name,TEACHER_DIARY_OWNER).get(owner, 'Student'))
+            return reply(display_name=diary_display_names(c,teacher_display_name,TEACHER_DIARY_OWNER).get(owner, 'Member'))
         if action == 'publish':
             return publish_diary(c, owner, day, data)
         if 'design' in data and not valid_design(data['design']):

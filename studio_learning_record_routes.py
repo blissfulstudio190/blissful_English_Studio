@@ -72,7 +72,7 @@ def register_routes(app):
             if not teacher and not private_member(account):
                 return context.error('Member sign-in required.', 403)
             if teacher and writing:
-                return context.error('Student access required.', 403)
+                return context.error('Member access required.', 403)
             try:
                 return homework_response(c, account, teacher, context.body() if writing else request.args, writing)
             except HomeworkConflict as exc:

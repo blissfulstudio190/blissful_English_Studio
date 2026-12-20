@@ -68,7 +68,7 @@ def renewal_notification_events(c, current, users, active, owner_filter, params,
 
 def change_and_reward_notification_events(c, owner_filter, params, add):
     for r in c.execute("SELECT e.* FROM booking_events e WHERE e.actor='admin' AND e.action IN ('cancelled','rescheduled') AND e.created>=:yesterday AND NOT EXISTS (SELECT 1 FROM booking_events newer WHERE newer.booking_id=e.booking_id AND newer.id>e.id)" + owner_filter, params):
-        title='강사가 예약을 취소했습니다' if r['action']=='cancelled' else '강사가 예약을 변경했습니다'
+        title='스튜디오에서 예약을 취소했습니다' if r['action']=='cancelled' else '스튜디오에서 예약을 변경했습니다'
         detail=f"기존: {r['old_date']} {r['old_start']}"+(f" → 변경: {r['new_date']} {r['new_start']}" if r['action']=='rescheduled' else '')
         add('adminchange:'+str(r['id']),r['student_id'],title,detail,'admin_change_reminder')
     # Positive adjustments from studio_grant are recorded with the reward reason.

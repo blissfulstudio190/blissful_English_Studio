@@ -71,7 +71,7 @@ def review_gift_state(c,owner):
 
 def register_routes(app):
     @app.route('/api/admin/review-gifts',methods=['GET','POST'])
-    @teacher_required('Teacher access required.')
+    @teacher_required('Admin access required.')
     def review_gifts():
         try:
             with context.db() as c:

@@ -14,7 +14,7 @@ from studio_notification_state import NEW_NOTIFICATION_KINDS
 
 # Capture recipients at creation; check opt-in and object access again at dispatch.
 CONTENT_NOTIFICATION_TEXT={
-    'student_board_notice':('학생 게시판에 새 글이 등록되었어요','학생 게시판에서 확인해 주세요.'),
+    'student_board_notice':('회원 게시판에 새 글이 등록되었어요','회원 게시판에서 확인해 주세요.'),
     'beatitudes_notice':('The Beatitudes에 새 글이 등록되었어요','The Beatitudes에서 확인해 주세요.'),
     'lesson_note_notice':('새로운 수업 일지가 등록되었어요','수업 일지에서 확인해 주세요.'),
     'lesson_reply_notice':('수업 일지 질문에 답변이 도착했어요','수업 일지에서 질문과 답변을 확인해 주세요.'),

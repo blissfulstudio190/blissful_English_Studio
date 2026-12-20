@@ -20,7 +20,7 @@ def register_routes(app):
     @app.get('/api/admin/student-preview-options')
     def teacher_student_preview_options():
         if not auth():
-            return error('Teacher login required.',403)
+            return error('Admin login required.',403)
         with db() as c:
             rows = preview_options(c)
         return private_response(jsonify(students=rows))
@@ -28,7 +28,7 @@ def register_routes(app):
     @app.get('/teacher/student-preview')
     def teacher_student_preview():
         if not auth():
-            return error('Teacher login required.',403)
+            return error('Admin login required.',403)
         # No credentials, payment key or session switching. The sandbox cannot
         # access the parent origin or network APIs; snapshot data lives in memory.
         preview_student=dict(id='preview-student',name='Sample Student',english_first_name='Alex',

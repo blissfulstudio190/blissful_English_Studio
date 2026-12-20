@@ -21,7 +21,7 @@ from studio_request_context import error, teacher_required
 def register_routes(app):
     register_learning_record_routes(app)
     @app.get('/api/admin/student-learning')
-    @teacher_required('Teacher access required.')
+    @teacher_required('Admin access required.')
     def admin_student_learning():
         # Read only. Never expose the entire student population's personal notes through workspace().
         owner=request.args.get('owner','')

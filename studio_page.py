@@ -54,7 +54,7 @@ def select_initial_studio_view(page,view):
         page=page.replace('id="studentSubmit"','id="studentSubmit" disabled',1)
         if view=='signupPage':
             page=page.replace('<h1 id="authHeading">로그인</h1>','<h1 id="authHeading">회원가입</h1>',1)
-            page=page.replace('id="authSubtitle">학생 로그인','id="authSubtitle">회원가입 · 이메일 인증',1)
+            page=page.replace('id="authSubtitle">회원 로그인','id="authSubtitle">회원가입 · 이메일 인증',1)
     return page
 
 

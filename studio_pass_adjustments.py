@@ -17,7 +17,7 @@ from studio_request_context import body, error, teacher_required
 
 def register_routes(app):
     @app.post('/api/admin/pass-expiry')
-    @teacher_required('Teacher login required.')
+    @teacher_required('Admin login required.')
     def admin_pass_expiry():
         try:
             x=body(); ident=x.get('id'); value=x.get('expires_on'); reason='Teacher manual expiry update'
@@ -47,7 +47,7 @@ def register_routes(app):
         except (ValueError,TypeError,OverflowError,OSError): return error('만료일 또는 수강권 정보를 확인해 주세요.')
 
     @app.post('/api/admin/pass-refund')
-    @teacher_required('Teacher login required.')
+    @teacher_required('Admin login required.')
     def admin_pass_refund():
         try:
             x=body(); ident=x.get('id'); action=x.get('action'); reason=str(x.get('reason','')).strip()

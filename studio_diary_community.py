@@ -101,7 +101,7 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
             labels=diary_display_names(c, teacher_display_name, teacher_owner)
             items=[]
             for row in rows[:20]:
-                item = feed_item(row, viewer, labels.get(row['owner'], 'Student'))
+                item = feed_item(row, viewer, labels.get(row['owner'], 'Member'))
                 clip = music_clip(row['music_id'], row['music_start'], row['music_length'])
                 if clip:
                     item['music']=clip

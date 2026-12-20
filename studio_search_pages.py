@@ -89,8 +89,8 @@ def seo_apply_head(page,title,description,path,kind='page',post=None):
         entity={'@type':'AboutPage' if kind=='about' else 'CollectionPage' if kind=='archive' else 'WebPage','@id':url+'#page','url':url,'name':title,'description':description,'inLanguage':'ko'}
         graph.append(entity)
         if kind=='about':
-            entity['about']=[{'@id':origin+'/#studio'},{'@id':origin+'/public/about#karen'}]
-            graph.append({'@type':'Person','@id':origin+'/public/about#karen','name':'Karen','url':origin+'/public/about','jobTitle':'영어회화 강사','alumniOf':[{'@type':'CollegeOrUniversity','name':'University of Toronto','alternateName':'토론토대학'},{'@type':'CollegeOrUniversity','name':'University of London','alternateName':'런던대학'}],'hasCredential':{'@type':'EducationalOccupationalCredential','name':'TESOL Certificate'},'knowsAbout':['English Conversation','Business English','OPIc','TOEIC Speaking']})
+            entity['about']=[{'@id':origin+'/#studio'},{'@id':origin+'/public/about#profile'}]
+            graph.append({'@type':'Person','@id':origin+'/public/about#profile','url':origin+'/public/about','alumniOf':[{'@type':'CollegeOrUniversity','name':'University of Toronto','alternateName':'토론토대학'},{'@type':'CollegeOrUniversity','name':'University of London','alternateName':'런던대학'}],'hasCredential':{'@type':'EducationalOccupationalCredential','name':'TESOL Certificate'},'knowsAbout':['English Conversation','Business English','OPIc','TOEIC Speaking']})
         if post:
             article={'@type':'Article','@id':url+'#article','mainEntityOfPage':{'@id':url+'#page'},'headline':post['title'],'description':description,'inLanguage':'ko','datePublished':datetime.fromtimestamp(post['created'],settings.KST).isoformat(),'publisher':{'@type':'Organization','name':'Blissful English Studio','url':origin+'/'}}
             if post.get('updated'): article['dateModified']=datetime.fromtimestamp(post['updated'],settings.KST).isoformat()
@@ -218,7 +218,7 @@ def register_routes(app):
     @app.get('/public/about')
     def seo_about():
         if not seo_enabled(): abort(404)
-        return seo_shared_html('Karen 강사 소개·개인 영어회화 수업 | 블리스풀 스튜디오', '영등포구청역·방배역 대면 및 화상 영어회화 수업. 토론토대학(University of Toronto)·런던대학(University of London) 졸업, TESOL 자격의 Karen. 일상 회화·비즈니스 영어·오픽·토익스피킹 수업 안내.', '/public/about','about')
+        return seo_shared_html('스튜디오 소개·개인 영어회화 수업 | 블리스풀 스튜디오', '영등포구청역·방배역 대면 및 화상 영어회화 수업. 토론토대학(University of Toronto)·런던대학(University of London) 졸업 및 TESOL 자격 보유. 일상 회화·비즈니스 영어·오픽·토익스피킹 수업 안내.', '/public/about','about')
 
     @app.get('/public/<section>')
     def seo_archive(section):

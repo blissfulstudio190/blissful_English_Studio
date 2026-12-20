@@ -17,7 +17,7 @@ def register_routes(app):
         with context.db() as c:
             teacher=auth(); member=context.student(c)
             if not teacher and (not member or member['guest_trial']): return error('Sign in first.',403)
-            if request.method=='POST' and teacher: return error('Only the student can share or remove a recording.',403)
+            if request.method=='POST' and teacher: return error('Only the owner can share or remove a recording.',403)
             if request.method=='POST': c.execute('BEGIN IMMEDIATE')
             item=c.execute("SELECT i.id,i.owner FROM studio_items i JOIN students s ON s.id=i.owner WHERE i.id=? AND i.kind IN ('vocab','scrap')",(item_id,)).fetchone()
             if not item or (not teacher and item['owner']!=member['id']): return error('Learning item not found.',404)
@@ -35,7 +35,7 @@ def register_routes(app):
             except ValueError: return error('Invalid request.')
             if x.get('action')=='delete':
                 c.execute('DELETE FROM student_shared_recordings WHERE item_id=?',(item_id,));c.commit();return jsonify(recording=None)
-            if x.get('action')!='share' or x.get('consent') is not True: return error('Choose to share the recording with your teacher.',403)
+            if x.get('action')!='share' or x.get('consent') is not True: return error('Confirm sharing with your lesson contact.',403)
             if context.throttled('shared_recording'): return error('잠시 후 다시 시도해 주세요.',429)
             try:
                 reference=studio_text(x,'reference',500)
