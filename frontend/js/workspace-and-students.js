@@ -93,7 +93,17 @@ $('#trialBuy').onclick=openTrial;$('#homeTrial').onclick=()=>{if(!hasBookableTri
 
 
 function studentAvatarName(person){return String(person?.english_first_name||'').trim()||String(person?.public_id||person?.username||'').trim()||'Student';}
-function renderAvatar(){window.StudioCompactNavigation?.setAvatar?.(student?.avatar);const el=$('#profileAvatar');$('#profileDisplayName').textContent=student?String(student.english_first_name||student.name||'').trim():'';el.replaceChildren();el.style.backgroundColor='';el.style.color='';if(!student)return;if(student.avatar&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(student.avatar)){const img=make('img');img.src=student.avatar;img.alt='내 프로필 사진';el.append(img)}else fallbackAvatar(el,studentAvatarName(student));$('#avatarFile').value='';$('#avatarStatus').textContent='';$('#avatarRemove').disabled=!student.avatar}
+function renderAvatar(){
+ window.StudioCompactNavigation?.setAvatar?.(student?.avatar);
+ const el=$('#profileAvatar');
+ $('#profileDisplayName').textContent=student?String(student.english_first_name||student.name||'').trim():'';
+ el.replaceChildren();
+ el.style.backgroundColor=el.style.color='';
+ if(!student)return;
+ if(student.avatar&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(student.avatar)){
+  const img=make('img');img.src=student.avatar;img.alt='내 프로필 사진';el.append(img);
+ }else fallbackAvatar(el,studentAvatarName(student));
+}
 async function saveAvatar(photo,owner){
  if(!owner||student?.id!==owner)return;
  if(local){
@@ -102,38 +112,116 @@ async function saveAvatar(photo,owner){
   r.avatar=photo;setLocalStudents(rows);student=safeStudent(r);
  }else{
   const data=await api('student/avatar',{avatar:photo});
-  if(student?.id!==owner||data.student?.id!==owner)return;
+  if(student?.id!==owner)return;
+  if(data.student?.id!==owner)throw Error('다시 로그인해 주세요.');
   student=data.student;
  }
  renderAvatar();
  $('#avatarStatus').textContent=photo?'사진을 저장했습니다.':'사진을 삭제했습니다.';
 }
-async function editAvatar(remove){
- const owner=student?.id,save=$('#avatarSave'),del=$('#avatarRemove');
- if(!owner||save.disabled)return;
- save.disabled=del.disabled=true;
+
+// Preview exactly the centered JPEG sent to the existing avatar endpoint.
+async function prepareAvatar(file){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)
+  throw Error('5MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.');
+ const url=URL.createObjectURL(file);
  try{
-  if(remove){await saveAvatar(null,owner);return;}
-  const file=$('#avatarFile').files[0];
-  if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)throw Error('5MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.');
-  const url=URL.createObjectURL(file);
-  try{
-   const img=new Image();img.src=url;await img.decode();
-   if(student?.id!==owner)return;
-   if(!img.naturalWidth||!img.naturalHeight)throw Error('올바른 사진 파일을 선택해 주세요.');
-   const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
-   const n=Math.min(img.naturalWidth,img.naturalHeight);
-   canvas.getContext('2d').drawImage(img,(img.naturalWidth-n)/2,(img.naturalHeight-n)/2,n,n,0,0,256,256);
-   await saveAvatar(canvas.toDataURL('image/jpeg',.85),owner);
-  }finally{URL.revokeObjectURL(url)}
- }catch(e){
-  if(student?.id===owner)$('#avatarStatus').textContent=e.message;
- }finally{
-  save.disabled=false;del.disabled=!student?.avatar;
- }
+  const img=new Image();img.src=url;await img.decode();
+  const n=Math.min(img.naturalWidth,img.naturalHeight);
+  if(!n)throw Error();
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+  canvas.getContext('2d').drawImage(img,(img.naturalWidth-n)/2,(img.naturalHeight-n)/2,n,n,0,0,256,256);
+  return canvas.toDataURL('image/jpeg',.85);
+ }catch{
+  throw Error('사진을 열 수 없어요. 다른 파일을 선택해 주세요.');
+ }finally{URL.revokeObjectURL(url)}
 }
-$('#avatarSave').onclick=()=>editAvatar(false);
-$('#avatarRemove').onclick=()=>editAvatar(true);
+
+const profilePhotos=(()=>{
+ const trigger=$('#profilePhotoEdit'),editor=$('#profilePhotoEditor'),picker=$('#avatarFile');
+ const choose=$('#avatarChoose'),remove=$('#avatarRemove'),sample=$('#avatarSample');
+ const save=$('#avatarSave'),erase=$('#avatarDelete'),cancel=$('#avatarCancel'),error=$('#avatarError');
+ let owner=null,version=0,saving=false;
+ function show(step){
+  const preview=step==='preview',confirm=step==='confirm';
+  $('#avatarTitle').textContent=preview?'사진 미리보기':confirm?'사진 삭제':'프로필 사진';
+  $('#avatarChooser').hidden=preview||confirm;
+  $('#avatarPreview').hidden=!preview;
+  $('#avatarConfirmation').hidden=!confirm;
+  remove.hidden=!student?.avatar;
+  choose.querySelector('span').textContent=student?.avatar?'사진 변경':'사진 선택';
+  error.textContent='';
+  (preview?save:confirm?cancel:choose).focus({preventScroll:true});
+ }
+ function close(restore=false){
+  if(editor.hidden)return;
+  version++;owner=null;
+  picker.value='';sample.removeAttribute('src');error.textContent='';
+  editor.hidden=true;trigger.setAttribute('aria-expanded','false');
+  if(restore)trigger.focus({preventScroll:true});
+ }
+ function toggle(){
+  if(!editor.hidden)return close(true);
+  if(!student?.id||saving)return;
+  owner=student.id;save.disabled=remove.disabled=false;
+  $('#avatarStatus').textContent='';
+  editor.hidden=false;trigger.setAttribute('aria-expanded','true');
+  show('choose');
+ }
+ function current(id){return id===version&&owner!==null&&student?.id===owner}
+ picker.onchange=async()=>{
+  const file=picker.files[0];
+  if(!file||saving||!current(version))return;
+  picker.value='';
+  const id=++version;
+  save.disabled=remove.disabled=true;error.textContent='';
+  try{
+   const photo=await prepareAvatar(file);
+   if(!current(id))return;
+   sample.src=photo;save.disabled=false;show('preview');
+  }catch(e){
+   if(current(id))error.textContent=e.message;
+  }finally{
+   if(id===version)save.disabled=remove.disabled=false;
+  }
+ };
+ async function submit(photo){
+  if(saving||!current(version))return;
+  const id=version;
+  saving=true;
+  trigger.setAttribute('aria-busy','true');
+  const action=photo?save:erase;
+  const label=action.textContent;
+  action.textContent=photo?'저장 중…':'삭제 중…';
+  for(const button of editor.querySelectorAll('button:not(#avatarClose)'))button.disabled=true;
+  error.textContent='';
+  try{
+   await saveAvatar(photo,owner);
+   if(current(id))close(true);
+  }catch(e){
+   if(current(id))error.textContent=e.message;
+  }finally{
+   saving=false;action.textContent=label;
+   trigger.removeAttribute('aria-busy');
+   for(const button of editor.querySelectorAll('button'))button.disabled=false;
+  }
+ }
+ choose.onclick=$('#avatarReselect').onclick=()=>picker.click();
+ save.onclick=()=>{if(sample.hasAttribute('src'))return submit(sample.src)};
+ remove.onclick=()=>show('confirm');
+ cancel.onclick=()=>show('choose');
+ erase.onclick=()=>submit(null);
+ $('#avatarClose').onclick=()=>close(true);
+ function dismiss(event){
+  if(!editor.hidden&&!editor.contains(event.target)&&!trigger.contains(event.target))close();
+ }
+ document.addEventListener('pointerdown',dismiss);
+ document.addEventListener('focusin',dismiss);
+ document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!editor.hidden){event.preventDefault();close(true)}
+ });
+ return {toggle,close};
+})();
 let reviewPage=1,publishedReviewItems=[],reviewLoadEpoch=0,reviewSubmitBusy=false;
 function renderPublishedReviews(){const el=$('#reviewBoardList'),nav=$('#reviewPager'),total=Math.max(1,Math.ceil(publishedReviewItems.length/5));reviewPage=Math.max(1,Math.min(reviewPage,total));el.replaceChildren();$('#reviewCount').textContent='총 '+publishedReviewItems.length+'개';if(!publishedReviewItems.length)el.append(make('p','tiny','아직 공개된 후기가 없습니다.'));for(const r of publishedReviewItems.slice((reviewPage-1)*5,reviewPage*5)){const card=extraCard('★'.repeat(r.rating),r.text),identity=make('div','tiny',r.anonymous||String(r.owner||'').startsWith('guest_')?'익명 방문자 · 수강 여부 미확인':'수강 인증 회원');card.insertBefore(identity,card.firstChild);if(r.gift_notice)card.append(make('p','tiny',r.gift_notice));el.append(card)}lessonPager(nav,reviewPage,total,p=>{reviewPage=p;renderPublishedReviews()},true)}
 function syncReviewForm(){const blocked=!!config.review||!student||local;$('#reviewWrite').classList.toggle('hidden',!!admin);$('#reviewForm').querySelectorAll('select,textarea,button').forEach(el=>el.disabled=true);$('#reviewForm').classList.add('hidden');$('#reviewOwn').replaceChildren();$('#reviewSummary').textContent='';$('#reviewSummary').classList.add('hidden');$('#reviewModeHint').classList.toggle('hidden',!config.review);$('#reviewIdentityHint').textContent=student?'후기는 이름을 공개하지 않고 수강 인증 회원으로 표시됩니다.':'로그인 후 완료한 수업의 후기를 남겨주세요.';if(blocked)$('#reviewOwn').textContent=local?'실제 서버에서 수업별 후기와 기프티콘 관리를 이용해 주세요.':!student?'로그인이 필요합니다.':'';}
