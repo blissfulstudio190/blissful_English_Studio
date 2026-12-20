@@ -33,7 +33,7 @@
    frame.title='학생 화면';frame.setAttribute('sandbox','allow-scripts');
    const desktop=button('Desktop','secondary',()=>{frame.classList.remove('mobile-preview');desktop.setAttribute('aria-pressed','true');mobile.setAttribute('aria-pressed','false')});
    const mobile=button('Mobile','secondary',()=>{frame.classList.add('mobile-preview');desktop.setAttribute('aria-pressed','false');mobile.setAttribute('aria-pressed','true')});
-   const newTab=make('a','secondary','새 탭');newTab.id='teacherPreviewNewTab';newTab.target='_blank';newTab.rel='noopener noreferrer';
+   const newTab=newTabLink(null,'새 탭');newTab.id='teacherPreviewNewTab';
    desktop.setAttribute('aria-pressed','true');mobile.setAttribute('aria-pressed','false');
    controls.append(desktop,mobile,newTab,button('닫기','secondary',()=>dialog.close()));bar.append(controls);
    dialog.append(bar,make('p','tiny','읽기 전용 · 개인 기록 및 첨부 파일 제외 · 실제 데이터 변경 불가'),frame);

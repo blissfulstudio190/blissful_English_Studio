@@ -94,7 +94,7 @@ function setStudentBookingEvents(owner,rows){const month=$('#bookingHistoryMonth
 $('#bookingHistoryMonth').onchange=$('#bookingHistoryStatus').onchange=renderStudentBookingEvents;
 function available(d,len,rows,lead=5){let [a,b]=hours(d),out=[];for(let t=a;t+len<=b;t+=30){if((studioSchedule.blockedTimes[d]||[]).some(([lo,hi])=>lo<t+len&&hi>t))continue;if(new Date(d+'T'+hm(t)+':00+09:00').getTime()<Date.now()+lead*3600000)continue;if(!rows.some(r=>r.date===d&&['demo','paid','blocked','pending','processing','review'].includes(r.status)&&mins(r.start)<t+len&&mins(r.end)>t))out.push(hm(t))}return out}
 function openBusinessAdminLogin(){if(admin||config.review||publicPage?.review)return;if(!local){location.assign('/admin-login');return;}adminLoginIntent=true;$('#login').classList.remove('hidden');$('#dashboard').classList.add('hidden');$('#loginError').textContent='';view('teacher')}
-function renderBusinessFooter(items){const section=document.getElementById('businessFooter'),list=document.getElementById('businessDetails');list.replaceChildren();if(Array.isArray(items))for(const item of items){if(!item||typeof item.label!=='string'||typeof item.value!=='string'||!item.value.trim())continue;const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');group.dataset.field=item.label;label.textContent=item.label;if(item.label==='상호명'&&item.value.includes('Blissful Studio')){const pos=item.value.indexOf('Blissful Studio'),trigger=document.createElement('button');trigger.type='button';trigger.className='business-name-admin';trigger.textContent='Blissful Studio';trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인');trigger.onclick=openBusinessAdminLogin;value.append(document.createTextNode(item.value.slice(0,pos)),trigger,document.createTextNode(item.value.slice(pos+'Blissful Studio'.length)))}else value.textContent=item.value;group.append(label,value);list.append(group)}section.classList.toggle('hidden',!list.childElementCount)}
+function renderBusinessFooter(items){const section=document.getElementById('businessFooter'),list=document.getElementById('businessDetails');list.replaceChildren();if(Array.isArray(items))for(const item of items){if(!item||typeof item.label!=='string'||typeof item.value!=='string'||!item.value.trim())continue;const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');group.dataset.field=item.label;label.textContent=item.label;if(item.label==='상호명'&&item.value.includes('Blissful Studio')){const pos=item.value.indexOf('Blissful Studio'),trigger=button('Blissful Studio','business-name-admin',openBusinessAdminLogin);trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인');value.append(document.createTextNode(item.value.slice(0,pos)),trigger,document.createTextNode(item.value.slice(pos+'Blissful Studio'.length)))}else value.textContent=item.value;group.append(label,value);list.append(group)}section.classList.toggle('hidden',!list.childElementCount)}
 function acctRow(title,subtitle,amount){const row=make('div','acct-row'),left=make('div');left.append(make('p','acct-row-title',title));if(subtitle)left.append(make('p','tiny',subtitle));row.append(left,make('span','acct-row-amount',amount));return row}
 // An in-page signup or a bootstrap retry can establish a role after the guest HTML arrived.
 const loadStudioScript = (() => {
@@ -185,28 +185,34 @@ function renderCal(){
   const parts=min.split('-').map(Number);year=parts[0];month=parts[1]-1;
  }
  if(!selected||!/^\d{4}-\d{2}-\d{2}$/.test(selected))selected=min;
- const el=$('#calendar'),first=new Date(year,month,1),fragment=document.createDocumentFragment();
- $('#month').textContent=first.toLocaleDateString('en-US',{month:'long',year:'numeric'});
- for(const name of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']){
-  const label=document.createElement('span');label.className='dow';label.textContent=name;fragment.append(label);
- }
- for(let i=0;i<first.getDay();i++)fragment.append(document.createElement('span'));
- const last=new Date(year,month+1,0).getDate(),max=new Date();
+ const max=new Date();
  max.setDate(max.getDate()+90);
- const maxKey=dateKey(max);
- for(let i=1;i<=last;i++){
-  const d=dateKey(new Date(year,month,i)),availability=dateAvailability(d);
-  const b=button(i,'day'+(d===selected?' active':'')+(d===min?' today':''),()=>{
+ renderBookingMonth({
+  grid:$('#calendar'),heading:$('#month'),prev:$('#prev'),next:$('#next'),
+  year,month,chosen:selected,min,max,
+  select(d){
    selected=d;start='';renderCal();renderSlots();summary();
    if(!slotWatchMode)void notifyMissingBookingPass(d,'',duration);
    $('#bookingCalendarMessage').textContent='';$('#bookingCalendarMessage').classList.add('hidden');
-  });
-  b.disabled=d<min||d>maxKey;b.setAttribute('aria-label',pretty(d)+' · '+availability);
-  b.title=availability;markCalendarArea(b,d);fragment.append(b);
- }
- el.replaceChildren(fragment);
- const t=min.split('-').map(Number);$('#prev').disabled=year===t[0]&&month===t[1]-1;
- $('#next').disabled=year*12+month>=max.getFullYear()*12+max.getMonth();
+  }
+ });
+}
+// The member and manual booking forms own their selection and slot actions.
+function renderBookingMonth({grid,heading,prev,next,year,month,chosen,min,max,select}){
+ const maxKey=dateKey(max);
+ heading.textContent=studioMonthTitle(year,month);
+ grid.replaceChildren(studioMonthGrid(year,month,(date,day)=>{
+  const b=button(day,'day',()=>select(date));
+  setStudioCalendarDay(b,date,chosen,min,maxKey);
+  const availability=dateAvailability(date);
+  b.title=availability;
+  b.setAttribute('aria-label',pretty(date)+' · '+availability);
+  markHoliday(b,date);
+  return b;
+ }));
+ const [y,m]=min.split('-').map(Number);
+ prev.disabled=year*12+month<=y*12+m-1;
+ next.disabled=year*12+month>=max.getFullYear()*12+max.getMonth();
 }
 // Booking and teacher scheduling use the same time-cell coverage calculation.
 function paintBookingSlotRange(el,starts,t,duration,preview=false){
@@ -596,7 +602,7 @@ function openAdminCashReceipt(order){
  num.inputMode='numeric';num.autocomplete='off';num.maxLength=40;approval.maxLength=40;approval.autocomplete='off';
  const numLabel=label('휴대폰 번호 또는 현금영수증 카드 번호',num),approvalLabel=label('실제 국세청 승인번호',approval),verifyLabel=make('label','check');verify.type='checkbox';verify.required=true;const verifyText=make('span');verifyLabel.append(verify,verifyText);
  const hint=make('p','tiny'),actions=make('div','board-actions'),save=submitButton('');status.setAttribute('role','status');
- const home=make('a','secondary','현금영수증 발급 (홈택스)');home.href='https://www.hometax.go.kr/';home.target='_blank';home.rel='noopener noreferrer';
+ const home=newTabLink('https://www.hometax.go.kr/','현금영수증 발급 (홈택스)');
  actions.append(save,button('닫기','secondary',()=>d.close()));
  function sync(){const external=mode.value==='record_external',needsNumber=!external&&type.value!=='self';numLabel.hidden=!needsNumber;numLabel.classList.toggle('hidden',!needsNumber);num.disabled=!needsNumber;num.required=needsNumber;if(!needsNumber)num.value='';numLabel.firstChild.textContent=type.value==='corporate'?'사업자등록번호':'휴대폰 번호 또는 현금영수증 카드 번호';approvalLabel.hidden=!external;approvalLabel.classList.toggle('hidden',!external);approval.required=external;approval.disabled=!external;if(!external)approval.value='';verify.checked=false;verifyText.textContent=external?'외부에서 실제 발급 완료 및 승인번호 확인':'실제 입금 확인 및 기존 발급 내역 없음 확인';hint.textContent=external?'외부에서 발급한 영수증을 등록합니다. 이 작업은 국세청에 새로 발급하지 않습니다.':cashReceiptTimingGuide;save.textContent=external?'발급 내역 저장':'발급 요청';home.hidden=!external}
  mode.onchange=type.onchange=sync;sync();
@@ -609,7 +615,7 @@ function openAdminCashReceipt(order){
  d.addEventListener('close',()=>{num.value='';approval.value='';},{once:true});d.append(heading,f);d.showModal();
 }
 function cashReceiptHelp(){const details=make('details','cash-receipt-help'),summary=make('summary','cash-receipt-info','ⓘ');summary.setAttribute('aria-label','현금영수증 발급 안내');summary.title='현금영수증 발급 안내';details.append(summary,make('p','tiny',cashReceiptTimingGuide));return details;}
-function appendCashReceipt(r,left,actions,teacher){const cr=r.cash_receipt;if(!cr){if(!teacher&&student?.bank_test_allowed&&config.cashReceiptEnabled&&Number(r.amount)===1&&r.status==='paid'&&r.payment_method==='bank'&&r.payment_live===1)actions.append(button('현금영수증 발급','secondary',()=>requestTestCashReceipt(r)));return;}const states={waiting_payment:'입금 확인 후 발급',queued:'발급 대기',submitting:'발급 요청 중',PENDING:'국세청 처리 중',ISSUED:'발급 완료',FAILED:'발급 실패 · 확인 필요',uncertain:'발급 확인 필요',CANCELED:'취소 완료',skipped:'발급하지 않음',external_recorded:'외부 발급 내역 등록',external_cancel_required:'외부 취소 확인 필요'};left.append(make('div','tiny','현금영수증 · '+(states[cr.status]||'확인 필요')+(cr.self_issued?' (자진발급)':'')));if(!teacher&&['waiting_payment','queued','submitting','PENDING'].includes(cr.status))left.append(cashReceiptHelp());if(cr.cancel_status)left.append(make('div','tiny','현금영수증 취소 · '+(states[cr.cancel_status]||'확인 필요')));if(teacher){if(cr.approval)left.append(make('div','tiny','국세청 승인번호 · '+cr.approval));if(['FAILED','uncertain','submitting'].includes(cr.status)||['FAILED','uncertain','submitting'].includes(cr.cancel_status)){const link=make('a','secondary','페이싱크에서 확인');link.href='https://paysync.kr/';link.target='_blank';link.rel='noopener noreferrer';actions.append(link);}}else if(['queued','submitting','PENDING'].includes(cr.status)&&!cr.self_issued&&!cr.cancel_status){const pending=button('현금영수증 발급 처리 중','secondary',()=>{});pending.disabled=true;pending.setAttribute('aria-label','현금영수증 발급 처리 중');actions.append(pending);}else if(config.cashReceiptEnabled&&!cr.self_issued&&cr.status==='ISSUED'&&!cr.cancel_status){actions.append(button('현금영수증 보기','secondary',async()=>{try{const out=await api('student/cash-receipt/'+encodeURIComponent(r.id));if(out.url)location.assign(out.url);}catch(e){alert(e.message||'현금영수증을 확인할 수 없습니다.')}}));}}
+function appendCashReceipt(r,left,actions,teacher){const cr=r.cash_receipt;if(!cr){if(!teacher&&student?.bank_test_allowed&&config.cashReceiptEnabled&&Number(r.amount)===1&&r.status==='paid'&&r.payment_method==='bank'&&r.payment_live===1)actions.append(button('현금영수증 발급','secondary',()=>requestTestCashReceipt(r)));return;}const states={waiting_payment:'입금 확인 후 발급',queued:'발급 대기',submitting:'발급 요청 중',PENDING:'국세청 처리 중',ISSUED:'발급 완료',FAILED:'발급 실패 · 확인 필요',uncertain:'발급 확인 필요',CANCELED:'취소 완료',skipped:'발급하지 않음',external_recorded:'외부 발급 내역 등록',external_cancel_required:'외부 취소 확인 필요'};left.append(make('div','tiny','현금영수증 · '+(states[cr.status]||'확인 필요')+(cr.self_issued?' (자진발급)':'')));if(!teacher&&['waiting_payment','queued','submitting','PENDING'].includes(cr.status))left.append(cashReceiptHelp());if(cr.cancel_status)left.append(make('div','tiny','현금영수증 취소 · '+(states[cr.cancel_status]||'확인 필요')));if(teacher){if(cr.approval)left.append(make('div','tiny','국세청 승인번호 · '+cr.approval));if(['FAILED','uncertain','submitting'].includes(cr.status)||['FAILED','uncertain','submitting'].includes(cr.cancel_status)){const link=newTabLink('https://paysync.kr/','페이싱크에서 확인');actions.append(link);}}else if(['queued','submitting','PENDING'].includes(cr.status)&&!cr.self_issued&&!cr.cancel_status){const pending=button('현금영수증 발급 처리 중','secondary',()=>{});pending.disabled=true;pending.setAttribute('aria-label','현금영수증 발급 처리 중');actions.append(pending);}else if(config.cashReceiptEnabled&&!cr.self_issued&&cr.status==='ISSUED'&&!cr.cancel_status){actions.append(button('현금영수증 보기','secondary',async()=>{try{const out=await api('student/cash-receipt/'+encodeURIComponent(r.id));if(out.url)location.assign(out.url);}catch(e){alert(e.message||'현금영수증을 확인할 수 없습니다.')}}));}}
 function invoiceLabel(order){
  const state=order.invoice_state;
  if(!state)return '';

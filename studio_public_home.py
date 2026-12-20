@@ -136,7 +136,12 @@ def home_assets():
     parser.feed(markup)
     full_head = compose_studio_page(ROOT, head)
     styles = '\n'.join(STYLE.findall(full_head))
-    script_source = compose_studio_page(ROOT, '\n;\n'.join(
+    # Share only the text and button factories with the full application.
+    controls = compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/js/ui-controls.js -->')
+    native, separator, _ = controls.partition('// STUDIO_APP_CONTROLS')
+    if not separator:
+        raise ValueError('Missing public control boundary')
+    script_source = native + compose_studio_page(ROOT, '\n;\n'.join(
         '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->'
         for name in ('public-home.js', 'home-calendar.js', 'compact-navigation.js')))
     # The standalone guest page has no secondary workspace tabs.

@@ -325,10 +325,9 @@ function studioOriginal(song){
 }
 function musicCredit(id){
  const local=journalTracks[id];
- const credit=document.createElement('span');credit.className='music-credit tiny';
- const link=(url,text)=>{const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=text;return a};
- credit.append(link(studioOriginal(local),local.artist),
-  ' · ',link('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0'),' · 구간 편집');
+ const credit=make('span','music-credit tiny');
+ credit.append(newTabLink(studioOriginal(local),local.artist,''),
+  ' · ',newTabLink('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0',''),' · 구간 편집');
  return credit;
 }
 function journalSong(id){

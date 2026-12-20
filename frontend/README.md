@@ -5,6 +5,8 @@
 - `frontend/pages/*.html`: page-level markup fragments. Existing section IDs, nesting and order are preserved by the composer. Keep shared dialogs, footer, CSS and script entry points in the shell.
 - `frontend/styles/layers-*.html`: CSS blocks in the original cascade order, including style IDs.
 - `frontend/js/ui-controls.js` supplies the native DOM helpers shared by the ordered scripts. Use `button(text, cls, fn)` for actions and `submitButton(text, cls)` for native form submission. Use `showTemporaryDialog(dialog)` only when its element is discarded on close. Use `studioFormDialog(id, headingId)` to create or reuse a compact form. Each caller handles its own prefill, validation and cleanup on close.
+- The lightweight homepage loads only `make` and `button` from the start of `ui-controls.js`. Keep account and workspace helpers after `STUDIO_APP_CONTROLS`. Use `newTabLink(url, text, cls)` for validated new-tab destinations. Download and same-tab links keep their existing behavior.
+- `frontend/js/home-calendar.js` builds the shared month grid for the home, booking, manual scheduling and teacher calendars. Calendar days use ISO date keys and zero-based months. The home page reuses its initial HTML. Member and manual scheduling share `renderBookingMonth`, while each screen owns its selection and slot requests.
 - `frontend/js/*.js`: feature-grouped sources; the main ordered fragments share the original script scope. Do not reorder without browser regression tests.
 - `studio_page.py`: deterministic page composition and per-process cache. All ordinary, public SEO and review pages use it.
 - Use the Flask server for local preview; opening the template directly with file:// is no longer supported. Restart the local server after source changes.

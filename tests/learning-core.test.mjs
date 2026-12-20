@@ -779,8 +779,11 @@ test('Reader captures the same visible anchor with a single geometry read and sa
   assert.equal(capture(pane,items,jump).node,replacement);
 });
 
+const calendarSource=uiControls.split('// STUDIO_APP_CONTROLS')[0]+
+  readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+
 test('home calendar uses first-available response without making a second slot request', async () => {
-  const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+  const source=calendarSource;
   class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
   const element=()=>({children:[],attrs:{},classList:{contains:()=>true,remove(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
   const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element()]));
@@ -804,7 +807,7 @@ test('home calendar uses first-available response without making a second slot r
 });
 
 test('initial guest home calendar hands off its pending lookup without a duplicate request', async () => {
-  const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+  const source=calendarSource;
   class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
   const element=tag=>({tag,children:[],attrs:{},classList:{contains:()=>false,remove(){},add(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
   const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element(id)]));
@@ -838,7 +841,7 @@ test('initial guest home calendar hands off its pending lookup without a duplica
 });
 
 test('guest handoff upgrades already-rendered slots and keeps the selected date', async () => {
-  const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+  const source=calendarSource;
   class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
   const element=tag=>({tag,children:[],attrs:{},classList:{contains:()=>false,remove(){},add(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
   const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element(id)]));
@@ -868,8 +871,8 @@ test('member booking calendar reuses formatters and reads date availability once
   const els=Object.fromEntries(['calendar','month','prev','next'].map(id=>[id,element()]));
   function DateTimeFormat(...args){counts.formatters++;return new Intl.DateTimeFormat(...args)}
   const ctx=vm.createContext({Date:FixedDate,Intl:{DateTimeFormat},year:2026,month:11,selected:'2026-12-10',document:{createElement:element,createDocumentFragment:element},
-    $:s=>els[s.slice(1)],button:(_label,cls)=>({...element(),className:cls}),dateAvailability:()=>{counts.availability++;return 'Availability'},markCalendarArea(){}});
-  vm.runInContext(dateHelpers+'\n'+renderer+'\nrenderCal();renderCal()',ctx);
+    $:s=>els[s.slice(1)],dateAvailability:()=>{counts.availability++;return 'Availability'},markHoliday(){}});
+  vm.runInContext(calendarSource.split('// Public calendar')[0]+dateHelpers+'\n'+renderer+'\nrenderCal();renderCal()',ctx);
   assert.equal(counts.formatters,2);
   assert.equal(counts.availability,62);
   assert.equal(counts.renders,2);
@@ -1162,7 +1165,7 @@ test('shared PDF pruning preserves active and nearby pages and releases farthest
 });
 
 test('light homepage schedules calendar after paint and uses Korean midnight independently of host timezone',async()=>{
- const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+ const source=calendarSource;
  class FixedDate extends Date {constructor(...args){super(...(args.length?args:['2026-12-31T15:01:00Z']))}}
  const element=tag=>({tag,children:[],attrs:{},classList:{contains:()=>false,remove(){},add(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
  const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element(id)]));

@@ -25,6 +25,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.add_script_tag(content=UI_CONTROLS)
                 page.evaluate("""() => {
                     const result = document.getElementById('result');
+                    const link = newTabLink('https://example.org/', '<em>Lesson</em>');
+                    document.body.append(link);
                     document.getElementById('launch').onclick = () => {
                         const dialog = make('dialog'), form = make('form');
                         const input = make('input');
@@ -41,6 +43,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         showTemporaryDialog(dialog);
                     };
                 }""")
+                link=page.get_by_role('link',name='<em>Lesson</em>',exact=True)
+                expect(link).to_have_attribute('href','https://example.org/')
+                expect(link).to_have_attribute('target','_blank')
+                expect(link).to_have_attribute('rel','noopener noreferrer')
+                expect(link.locator('em')).to_have_count(0)
                 launch = page.locator('#launch')
                 launch.click()
                 expect(page.locator('h2')).to_have_text('<em>Draft</em>')
@@ -1419,7 +1426,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         introduction = (ROOT / 'frontend/pages/studio-introduction.html').read_text()
-        controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
+        controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
@@ -1983,7 +1990,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         pages = ''.join((ROOT / 'frontend/pages' / name).read_text() for name in
                         ('home.html','student-learning.html','student-booking.html',
                          'student-profile.html','checkout.html','teacher-reader.html'))
-        controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
+        controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         prefs = (ROOT / 'frontend/js/preferences-and-pwa.js').read_text()
         prefs = prefs[prefs.index('const notificationKinds='):prefs.index('// Presentation/capability')]
         navigation = (ROOT / 'frontend/js/account-navigation.js').read_text()
@@ -2286,7 +2293,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(current).to_have_css('outline-offset', '-2px')
                 # Leave enough room for the trigger alone.
                 nav.evaluate("el => el.style.setProperty('width','60px','important')")
-                page.add_script_tag(content=(ROOT / 'frontend/js/compact-navigation.js').read_text())
+                page.add_script_tag(content=UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text())
                 more = nav.locator('.studio-adaptive-trigger')
                 expect(more).to_have_attribute('data-current-section', '')
                 expect(more).to_have_css('background-color', 'rgb(228, 237, 227)')
@@ -2944,7 +2951,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         profile = profile.replace('class="hidden" id="teacherProfile"', 'id="teacherProfile"', 1)
         nav = re.search(r'<nav aria-label="Main navigation".*?</nav>', source, re.S).group(0)
         footer = re.search(r'<footer.*?</footer>', source, re.S).group(0)
-        notices = (ROOT / 'frontend/js/shared-notifications.js').read_text()
+        notices = UI_CONTROLS + (ROOT / 'frontend/js/shared-notifications.js').read_text()
         calendar = STUDIO_DATES + (ROOT / 'frontend/js/workspace-ui.js').read_text().split('// Shared text + icon', 1)[0]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
@@ -3278,7 +3285,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         header = re.search(r'<header>.*?</header>', source, re.S).group(0)
         self.assertNotIn('id="guestTrialNav"',header)
         learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
-        controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
+        controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
             ('student', 'studio-member-nav',
              ('studentNav','bookNav','passNav'),
@@ -4226,7 +4233,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles=''.join((ROOT/path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
         markup=(ROOT/'frontend/pages/student-management.html').read_text()
-        navigation=(ROOT/'frontend/js/compact-navigation.js').read_text()
+        navigation=UI_CONTROLS+(ROOT/'frontend/js/compact-navigation.js').read_text()
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:

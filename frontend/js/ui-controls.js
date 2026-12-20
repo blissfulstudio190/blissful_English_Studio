@@ -13,6 +13,16 @@ function button(text,cls,fn){
  if(fn)action.onclick=fn;
  return action;
 }
+
+// STUDIO_APP_CONTROLS
+// Callers choose and validate the destination. Preview links receive their URL later.
+function newTabLink(url,text,cls='secondary'){
+ const link=make('a',cls,text);
+ if(url)link.href=url;
+ link.target='_blank';link.rel='noopener noreferrer';
+ return link;
+}
+
 function submitButton(text,cls='primary'){
  const submit=make('button',cls,text);
  submit.type='submit';
