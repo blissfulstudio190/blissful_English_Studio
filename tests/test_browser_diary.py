@@ -2815,15 +2815,23 @@ class BrowserDiary(unittest.TestCase):
                     self.assertGreaterEqual(row.bounding_box()['height'],44,width)
                     self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
                     before=cards.locator('.diary-feed-body').bounding_box()['y']
+                    frame.evaluate('el=>window.originalAppleFrame=el.contentWindow')
                     row.click()
                     expect(row).to_have_accessible_name('Misty · Ella Fitzgerald · Apple Music 플레이어 펼치기')
                     expect(row.locator('span').first).to_be_visible()
                     expect(frame).to_be_hidden()
+                    self.assertTrue(row.evaluate("""button=>{
+                        const title=button.closest('.diary-feed-heading').querySelector('h3').getBoundingClientRect();
+                        const box=button.getBoundingClientRect();
+                        if(box.top>=title.bottom)return innerWidth<=380 && Math.abs(box.left-title.left)<1;
+                        return Math.abs(box.left-title.right-(innerWidth<=380?32:40))<1;
+                    }"""),width)
                     self.assertAlmostEqual(row.bounding_box()['height'],44,delta=1,msg=width)
                     self.assertTrue(row.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
                     row.click()
                     expect(frame).to_be_visible()
                     expect(frame).to_have_count(1)
+                    self.assertTrue(frame.evaluate('el=>el.contentWindow===window.originalAppleFrame'))
                     self.assertAlmostEqual(cards.locator('.diary-feed-body').bounding_box()['y'],before,delta=1,msg=width)
                     if width==320:
                         # Keep the disclosure reachable with a long song title at 200% text.
@@ -2873,7 +2881,7 @@ class BrowserDiary(unittest.TestCase):
                         const box=button.getBoundingClientRect(),mid=r=>r.top+r.height/2;
                         const [name,icon]=Array.from(button.children,item=>item.getBoundingClientRect());
                         const triangle=getComputedStyle(button.lastElementChild,'::before');
-                        return Math.abs(box.left-title.right-24)<1 && Math.abs(mid(title)-mid(box))<1 &&
+                        return Math.abs(box.left-title.right-(innerWidth<=380?32:40))<1 && Math.abs(mid(title)-mid(box))<1 &&
                             icon.right<=name.left && Math.abs(mid(name)-mid(icon))<1 && icon.width===16 && icon.height===16 &&
                             triangle.borderInlineStartWidth==='11px' && triangle.borderBlockStartWidth==='7px' &&
                             triangle.borderBlockEndWidth==='7px' && box.height>=44 && box.height<=48 && box.width>=44 &&

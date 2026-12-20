@@ -911,19 +911,13 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  }
  // Keep the embed in place when folding. Moving an iframe reloads its document.
  function displayApple(post,expanded){
-  const focused=document.activeElement===post.button;
   if(expanded&&!post.player){
    post.player=applePlayer(post.clip.track);
-   post.button.after(post.player);
+   const heading=post.button.closest('.diary-feed-heading');
+   (heading||post.button).after(post.player);
   }
-  if(post.player){
-   post.player.hidden=!expanded;
-   const title=post.card.querySelector('.diary-feed-heading h3');
-   if(expanded&&title)title.after(post.button);
-   else if(!expanded)post.player.before(post.button);
-  }
+  if(post.player)post.player.hidden=!expanded;
   label(post);
-  if(focused)post.button.focus({preventScroll:true});
  }
  let selectionVersion=0;
  function select(post,explicit=false,immediate=false){
@@ -1034,8 +1028,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
    if(clip&&journalSong(clip.track)){
     post={card,clip,apple:isAppleSong(clip.track),button:b('',()=>listen(post),'feed-music')};
     if(post.apple)post.button.classList.add('feed-apple');
-    const host=post.apple?card:heading;
-    host.append(post.button);label(post,false);
+    heading.append(post.button);label(post,false);
    }
    posts.set(card,post);schedule();
   },
