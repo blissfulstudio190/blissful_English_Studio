@@ -4645,6 +4645,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(launch).to_have_css('font-weight','400')
                     expect(launch.locator('span')).to_have_text('Practice')
                     expect(launch.locator('span')).to_be_visible()
+                    expect(launch.locator('span')).to_have_css('font-family','Georgia, serif')
+                    expect(launch.locator('span')).to_have_css('font-weight','400')
                     self.assertEqual(launch.evaluate("b=>getComputedStyle(b,'::before').display"),'none')
                     self.assertTrue(launch.evaluate("b=>b.matches('button.study-practice-toggle')"))
                     self.assertEqual(launch.get_attribute('aria-controls'), shadow.get_attribute('aria-controls'))
