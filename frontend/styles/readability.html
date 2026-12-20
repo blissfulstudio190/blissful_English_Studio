@@ -358,7 +358,12 @@
  }
  main.wrap #sevenBeatitudes>.hero.journal-heading{flex-direction:row!important;justify-content:flex-start!important;align-items:center!important}
  main.wrap #sevenBeatitudes>.hero.journal-heading .community-page-heading{
-  width:100%;align-items:flex-start!important;justify-content:flex-start!important
+  width:100%;flex-direction:row;align-items:center!important;justify-content:flex-start!important;column-gap:12px!important
+ }
+ main.wrap #sevenBeatitudes>.hero .community-page-heading>h1{flex:0 0 auto;max-width:100%}
+ main.wrap #sevenBeatitudes>.hero .community-page-heading>.community-intro{
+  flex:1 1 9rem;min-width:0;color:#535d52;font:400 max(15px,.9375rem)/1.35 var(--journal-font);
+  word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;text-align:left
  }
  main.wrap #sevenBeatitudes>.hero .community-page-heading>h1>span{font:inherit!important}
  body:has(:is(#studentJournalPage,#sevenBeatitudes):not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important}

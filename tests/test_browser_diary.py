@@ -2489,7 +2489,7 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_feed_moves_one_opt_in_player_between_posts(self):
+    def test_feed_moves_one_player_between_posts_and_remembers_mute(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -2502,23 +2502,28 @@ class BrowserDiary(unittest.TestCase):
                   const players=[];
                   window.Audio=class {
                     constructor(){this.dataset={};this.paused=true;players.push(this)}
-                    play(){this.paused=false;return Promise.resolve()}
+                    play(){
+                      if(window.blockAutoplay)return Promise.reject(new DOMException('Tap to play','NotAllowedError'));
+                      this.paused=false;return Promise.resolve()
+                    }
                     pause(){this.paused=true}
                     load(){}
                     removeAttribute(){}
                   };
                   window.state=()=>players.map(a=>[a.dataset.track,a.currentTime,a.paused]);
                   window.emitTimeUpdate=()=>players[0].ontimeupdate();
-                  window.soundPrefs={enabled:false,volume:40};
+                  window.soundPrefs={volume:40};
                   window.player=journalFeedMusic(feed,b,()=>true,{
                     get:(key,fallback)=>soundPrefs[key]??fallback,set:(key,value)=>{soundPrefs[key]=value}
                   });
+                  player.restore();
                   for(const clip of [{track:'rain',start:3,length:5},null,{track:'spring',start:9,length:10}]){
                     const card=document.createElement('article');feed.append(card);player.add(card,card,clip);
                   }
                 }""")
-                self.assertEqual(page.evaluate('state()'),[[None,None,True]])
-                page.locator('button').first.click()
+                # First visit, no prior sound setting and no tap.
+                page.wait_for_function("state()[0][0]==='rain'&&!state()[0][2]")
+                self.assertIsNone(page.evaluate('soundPrefs.enabled'))
                 self.assertEqual(page.evaluate('state()'),[['rain',3,False]])
                 page.evaluate('scrollTo(0,700)')
                 page.wait_for_function('state()[0][2]')
@@ -2526,10 +2531,19 @@ class BrowserDiary(unittest.TestCase):
                 page.wait_for_function("state()[0][0]==='spring'&&!state()[0][2]")
                 self.assertEqual(page.evaluate('state()'),[['spring',9,False]])
                 page.locator('button').last.click()
+                self.assertFalse(page.evaluate('soundPrefs.enabled'))
+                page.evaluate('player.restore()')
                 page.evaluate('scrollTo(0,0)')
                 page.wait_for_function('scrollY===0')
                 self.assertTrue(page.evaluate('state()[0][2]'))
+                # A denied autoplay must leave a direct song action and no saved mute.
+                page.evaluate("delete soundPrefs.enabled; window.blockAutoplay=true; player.restore()")
+                page.wait_for_function("player.toggle.getAttribute('aria-pressed')==='false'")
+                self.assertIsNone(page.evaluate('soundPrefs.enabled'))
+                self.assertTrue(page.evaluate('state()[0][2]'))
+                page.evaluate('window.blockAutoplay=false')
                 page.locator('button').first.click()
+                self.assertEqual(page.evaluate('state()'),[['rain',3,False]])
                 page.evaluate('player.clear()')
                 # Changing the date discards the post before the browser sends its final timeupdate.
                 page.evaluate('emitTimeUpdate()')
@@ -2541,6 +2555,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("""()=>{
                     const [song,silent]=document.querySelectorAll('article');
                     song.style.height='auto';
+                    song.replaceChildren();silent.replaceChildren();
                     player.add(song,song,{track:'apple:12345678'});
                     player.add(silent,silent,null);
                 }""")
@@ -2548,8 +2563,30 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("""()=>new Promise(done=>requestAnimationFrame(()=>
                     requestAnimationFrame(()=>requestAnimationFrame(done))))""")
                 expect(page.locator('iframe')).to_be_visible()
+                self.assertTrue(page.evaluate('state()[0][2]'))
                 page.evaluate('player.clear()')
                 expect(page.locator('iframe')).to_have_count(0)
+                # In a mixed feed, Apple exposes its own Play even when background clips are muted.
+                page.evaluate("""()=>{
+                    const [song,next]=document.querySelectorAll('article');
+                    song.style.height='700px';song.replaceChildren();next.replaceChildren();
+                    soundPrefs.enabled=false;player.restore();
+                    player.add(song,song,{track:'apple:12345678'});
+                    player.add(next,next,{track:'rain'});scrollTo(0,0);
+                }""")
+                expect(page.locator('iframe')).to_have_count(1)
+                self.assertTrue(page.evaluate('player.toggle.hidden && player.volume.hidden'))
+                page.locator('article').first.locator('button').click()
+                page.evaluate("dispatchEvent(new Event('resize'))")
+                page.wait_for_function("document.querySelector('article button').getAttribute('aria-expanded')==='false'")
+                expect(page.locator('iframe')).to_have_count(0)
+                page.locator('article').first.locator('button').click()
+                expect(page.locator('iframe')).to_have_count(1)
+                page.evaluate('scrollTo(0,700)')
+                expect(page.locator('iframe')).to_have_count(0)
+                self.assertFalse(page.evaluate('soundPrefs.enabled'))
+                self.assertTrue(page.evaluate('state()[0][2]'))
+                page.evaluate('player.clear()')
                 # Open Music uses a verified media URL and the same shared player.
                 page.evaluate("""()=>{
                     const song=document.querySelector('article');
@@ -2607,6 +2644,10 @@ class BrowserDiary(unittest.TestCase):
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
+                    intro=page.locator('#sevenBeatitudes .community-intro')
+                    expect(intro).to_be_visible()
+                    expect(intro).to_have_text('일상 속 감사와 축복을 영어로 나누는 공간')
+                    self.assertTrue(intro.evaluate("el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1"))
                     expect(nav).to_be_visible()
                     expect(nav.locator('button')).to_have_count(3)
                     expect(nav.locator('.journal-back-button')).to_have_count(0)
@@ -3860,13 +3901,16 @@ class BrowserDiary(unittest.TestCase):
                 self.assertLessEqual(post.bounding_box()['width'],760)
                 bounds=post.locator('canvas').bounding_box()
                 self.assertAlmostEqual(bounds['x']+bounds['width']/2,683,delta=12)
-                expect(post.locator('iframe')).to_have_count(0)
                 play=post.locator('.feed-music')
                 expect(play).to_contain_text(song['title'])
-                play.click()
+                # The official player is available without enabling sound or opening a song.
+                expect(guest.locator('.journal-sound')).to_be_hidden()
                 expect(post.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
+                expect(post.locator('iframe')).to_have_attribute('referrerpolicy','no-referrer')
                 play.click()
                 expect(post.locator('iframe')).to_have_count(0)
+                play.click()
+                expect(post.locator('iframe')).to_have_count(1)
 
                 # Real owner opens exactly the published journal from its card.
                 owner_post=page.locator('.diary-feed-post')

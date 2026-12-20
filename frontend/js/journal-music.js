@@ -431,7 +431,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  return {panel,toggle,get selection(){return selection},pause};
 }
 
-// Keep one audio element across posts so a single user gesture enables listening.
+// Follow the visible post with one audio element. The Apple embed owns its own Play action.
 function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallback,set(){}}){
  const audio=new Audio(),posts=new Map();
  audio.preload='none';audio.volume=0.4;const fade=journalAudioFade(audio);
@@ -440,9 +440,19 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  // Clearing a filtered feed can queue one last timeupdate after both tracks are gone.
  const playingClip=()=>current&&audio.dataset.track===current.clip.track?current.clip:null;
  volume.oninput=()=>{if(playingClip()&&!audio.paused){fade.cancel();audio.volume=targetVolume()}};volume.onchange=()=>preferences.set('volume',Number(volume.value));
- let enabled=false,current=null,frame=0;
- const toggle=b('음악 켜기',()=>{if(enabled)mute(true);else if(active()){document.dispatchEvent(new Event('studio:journal-playback'));enable(true);update()}});toggle.classList.add('feed-sound-toggle');toggle.setAttribute('aria-pressed','false');
- function paintSound(){toggle.textContent=enabled?'음악 끄기':'음악 켜기';toggle.setAttribute('aria-pressed',String(enabled));volume.hidden=!enabled}
+ let following=false,enabled=false,current=null,frame=0;
+ const toggle=b('음악 켜기',()=>{
+  if(!active())return;
+  if(enabled){muteClips(true);return}
+  enableClips();update();
+ });
+ toggle.classList.add('feed-sound-toggle');toggle.setAttribute('aria-pressed','false');
+ function paintSound(){
+  toggle.hidden=!!current?.apple;
+  toggle.textContent=enabled?'음악 끄기':'음악 켜기';
+  toggle.setAttribute('aria-pressed',String(enabled));
+  volume.hidden=!enabled||toggle.hidden;
+ }
  const header=document.querySelector('body > header');
  // Start observing before sound is enabled. The initial resize must not
  // immediately override a tap on a second visible post.
@@ -450,63 +460,78 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  resize.observe(feed);
  function label(post,on){
   if(!post?.button)return;
-  post.button.setAttribute('aria-pressed',String(on));
+  post.button.setAttribute(post.apple?'aria-expanded':'aria-pressed',String(on));
   const song=journalSong(post.clip.track);
   const title=document.createElement('span'),action=document.createElement('span');
   title.textContent='♫ '+song.title+(post.apple&&song.artist!=='Apple Music'?' · '+song.artist:'');
-  action.textContent=post.apple?(on?'플레이어 닫기':'Apple Music에서 듣기'):(on?'소리 끄기':'재생');
+  action.textContent=post.apple?(on?'플레이어 닫기':'플레이어 열기'):(on?'소리 끄기':'재생');
   if(isOpenSong(post.clip.track)){post.credit?.remove();post.credit=openMusicCredit(post.clip.track);post.button.after(post.credit)}
   post.button.replaceChildren(title,action);
  }
  let selectionVersion=0;
  function select(post,explicit=false,immediate=false){
-  if(post?.apple&&!explicit&&post!==current)post=null;
+  if(post&&(post.apple?post.closed:!enabled))post=null;
   if(post&&isOpenSong(post.clip.track)&&!openMusicApproved(journalSong(post.clip.track)))post=null;
   if(post===current)return;
   const version=++selectionVersion;fade.cancel();
   const wasPlaying=!audio.paused;
   if(current?.player){current.player.remove();current.player=null}
-  label(current,false);current=post;
+  label(current,false);current=post;paintSound();
   const begin=()=>{
    if(version!==selectionVersion)return;audio.pause();
    if(!post)return;
    label(post,true);
    if(post.apple){post.player=applePlayer(post.clip.track);post.button.after(post.player);return}
+   document.dispatchEvent(new Event('studio:journal-playback'));
    audio.volume=0;
    playJournalClip(audio,post.clip).then(()=>{if(version===selectionVersion)fade.to(targetVolume())}).catch(err=>{
-   if(current!==post||err.name==='AbortError')return;
-   mute();
-   post.button.textContent='♫ '+journalSong(post.clip.track).title+' · 다시 재생';
+    if(version!==selectionVersion)return;
+    // A browser's autoplay decision is temporary. Leave the track's Play action usable.
+    muteClips();
+    if(err.name!=='NotAllowedError'&&err.name!=='AbortError')post.button.lastElementChild.textContent='재생 실패';
    });
   };
-  if(wasPlaying&&!explicit&&!immediate)fade.to(0,begin);else begin();
+  if(wasPlaying&&!post?.apple&&!explicit&&!immediate)fade.to(0,begin);else begin();
  }
- function mute(remember=false){
-  if(remember===true)preferences.set('enabled',false);
-  enabled=false;select(null,false,true);fade.cancel();audio.pause();paintSound();
+ function muteClips(remember=false){
+  if(remember)preferences.set('enabled',false);
+  enabled=false;select(null,false,true);
+  fade.cancel();audio.pause();paintSound();
+ }
+ function suspend(){
+  following=false;muteClips();
   cancelAnimationFrame(frame);frame=0;
   window.removeEventListener('scroll',schedule,true);
   window.removeEventListener('resize',schedule);
  }
- function enable(remember=false){
-  if(remember)preferences.set('enabled',true);
-  if(enabled)return;
-  enabled=true;paintSound();
+ function follow(){
+  if(following)return;
+  following=true;
   window.addEventListener('scroll',schedule,{capture:true,passive:true});
   window.addEventListener('resize',schedule);
+ }
+ function enableClips(){
+  preferences.set('enabled',true);
+  enabled=true;follow();paintSound();
  }
  function listen(post){
   if(!active())return;
   cancelAnimationFrame(frame);frame=0;
-  if(current===post){mute(true);return}
-  document.dispatchEvent(new Event('studio:journal-playback'));enable(true);select(post,true);
+  if(post.apple){
+   post.closed=current===post;
+   if(!post.closed){document.dispatchEvent(new Event('studio:journal-playback'));follow()}
+  }else{
+   if(current===post){muteClips(true);return}
+   enableClips();
+  }
+  select(post,true);
  }
  function schedule(){
-  if(enabled&&!frame)frame=requestAnimationFrame(update);
+  if(following&&posts.size&&!frame)frame=requestAnimationFrame(update);
  }
  function update(){
   frame=0;
-  if(!enabled||!active()||document.hidden){mute();return}
+  if(!following||!active()||document.hidden){suspend();return}
   let best=null,distance=Infinity;
   const topEdge=Math.max(0,header?.getBoundingClientRect().bottom||0);
   const middle=(innerHeight+topEdge)/2;
@@ -528,19 +553,28 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  audio.ontimeupdate=()=>{const clip=playingClip();if(clip)loopJournalClip(audio,clip)};
  audio.onended=()=>{
   const post=current;
-  if(post&&audio.dataset.track===post.clip.track&&enabled&&active()&&!document.hidden)playJournalClip(audio,post.clip).catch(()=>{if(current===post)mute()});
+  if(playingClip()&&enabled&&active()&&!document.hidden){
+   const version=selectionVersion;
+   playJournalClip(audio,post.clip).catch(()=>{if(version===selectionVersion)muteClips()});
+  }
  };
- window.addEventListener('pagehide',mute);
- document.addEventListener('studio:study-playback',mute);
- document.addEventListener('studio:journal-preview',mute);
- document.addEventListener('visibilitychange',()=>{if(document.hidden)mute()});
+ window.addEventListener('pagehide',suspend);
+ document.addEventListener('studio:study-playback',suspend);
+ document.addEventListener('studio:journal-preview',suspend);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()});
  return {
   toggle,volume,
-  restore(){volume.value=preferences.get('volume',40);if(preferences.get('enabled',false)&&active()){enable();schedule()}},
+  restore(){
+   if(!active())return;
+   volume.value=preferences.get('volume',40);
+   enabled=preferences.get('enabled',true);
+   follow();paintSound();schedule();
+  },
   add(card,heading,clip){
    let post=null;
    if(clip&&journalSong(clip.track)){
     post={clip,apple:isAppleSong(clip.track),button:b('',()=>listen(post),'feed-music')};
+    if(post.apple)post.button.classList.add('feed-apple');
     heading.append(post.button);label(post,false);
    }
    posts.set(card,post);schedule();
@@ -554,7 +588,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
    }).catch(()=>{});
   },
   clear(){
-   mute();posts.clear();audio.removeAttribute('src');delete audio.dataset.track;delete audio.dataset.source;audio.load();
+   suspend();posts.clear();audio.removeAttribute('src');delete audio.dataset.track;delete audio.dataset.source;audio.load();
   }
  };
 }

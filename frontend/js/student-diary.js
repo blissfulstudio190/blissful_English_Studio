@@ -1198,7 +1198,7 @@
    }
    #sevenBeatitudesFeed .feed-music span:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
    #sevenBeatitudesFeed .feed-music span:last-child{font-weight:600;text-decoration:underline;text-underline-offset:3px}
-   #sevenBeatitudesFeed .feed-music[aria-pressed=true]{background:#5e4384;color:white}
+   #sevenBeatitudesFeed .feed-music:is([aria-pressed=true],[aria-expanded=true]){background:#5e4384;color:white}
    #sevenBeatitudesFeed .diary-feed-heading {display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
    #sevenBeatitudesFeed .diary-feed-heading h3,#sevenBeatitudesFeed .diary-feed-heading p {margin:0}
    #sevenBeatitudesFeed .diary-feed-heading h3{font-size:18px;line-height:1.4}
@@ -1329,7 +1329,7 @@
      soundtrack.add(card,heading,item.music);
     }
     soundtrack.resolve(data.items);
-    sound.hidden=!feed.querySelector('.feed-music');
+    sound.hidden=!feed.querySelector('.feed-music:not(.feed-apple)');
     if(!feed.children.length)feed.append(node('p',dateFilter.value?'선택한 날짜에 공유된 일기가 없어요.':'아직 공유된 일기가 없어요.','sub'));
     more.hidden=!data.has_more;pageNumber++;status.textContent='';
    }catch(err){if(token===communityEpoch&&identity===qaIdentity())status.textContent=err.message}
