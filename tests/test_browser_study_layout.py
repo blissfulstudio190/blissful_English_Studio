@@ -2302,6 +2302,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         for width,height in [(320,740),(390,844),(1440,900),(1920,900),(844,360)]:
                             page.set_viewport_size({'width':width,'height':height})
                             expect(dock.locator('.reader-dock-settings')).not_to_have_attribute('open','')
+                            if width == 390:
+                                # Reopen after the 320px pass, before the queued toggle event.
+                                # A nonempty inline left value can still be the previous width's.
+                                right, edge = dock.evaluate("""async dock => {
+                                    const trigger = dock.querySelector('.reader-dock-settings > summary');
+                                    trigger.click();
+                                    await Promise.resolve();
+                                    const panel = dock.querySelector('.reader-settings-panel');
+                                    const edges = [panel.getBoundingClientRect().right,
+                                                   trigger.getBoundingClientRect().right];
+                                    trigger.click();
+                                    return edges;
+                                }""")
+                                self.assertGreaterEqual(right, edge - 2)
                             closed_height=dock.bounding_box()['height']
                             bar=dock.bounding_box()
                             pane=page.locator('.reader-paper').bounding_box()

@@ -29,3 +29,10 @@ Blissful's refactoring goal is reliable, low-cost ongoing website maintenance, n
 - Preserve teacher/student and private/public access controls. Keep AI and voice provider secrets server-side; no shared database or user credentials across products.
 - No automatic merge, production deployment, irreversible schema changes or external charges without approval. Ask only for genuine blockers or approval-sensitive decisions.
 - Record completed changes, verification evidence, limitations and the next actionable task in the readiness document or PR.
+
+## Render deployment checks
+- For Blissful, check the `blissful_English` service in `blissfulstudio's workspace` and confirm its connected repository and branch. Keep Render on **After CI Checks Pass**. A merge alone does not authorize a manual deployment.
+- After a merge, inspect the actual merge SHA with `github_fetch_commit_workflow_runs` and **explicitly set `event: "push"`**. The default `pull_request` lookup only covers PR runs. Check the current `main` SHA separately if it advanced. A passing PR or an empty default lookup cannot establish deployment readiness.
+- Match full commit IDs in Render deployment history. If the intended revision is live, verify the affected page. If queued, building or updating, follow the existing deployment through completion. Check for a newer revision before retrying. Never enqueue another deployment merely because the previous version is still visible.
+- While push checks are pending, wait for completion and allow Render to pick up the commit. If checks fail or are missing, inspect the failed job, workflow triggers and Render events. Fix the cause and verify the new push. Do not use a manual deployment to bypass CI.
+- For an explicitly requested redeploy, confirm the reason (for example, a configuration-only change), target SHA and service state again immediately before triggering it. Report the trigger, final live SHA and page verification separately.
