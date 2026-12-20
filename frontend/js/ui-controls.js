@@ -14,6 +14,7 @@ function button(text,cls,fn){
  return action;
 }
 
+// STUDIO_APP_CONTROLS
 // Shared icon-only overflow action for buttons and native disclosure summaries.
 // The same graphic rotates on compact screens; keep the control's original
 // event handlers and a readable accessible name even when there is no text.
@@ -30,7 +31,6 @@ function studioMoreControl(control,label,title=label){
  return control;
 }
 
-// STUDIO_APP_CONTROLS
 // Callers choose and validate the destination. Preview links receive their URL later.
 function newTabLink(url,text,cls='secondary'){
  const link=make('a',cls,text);
