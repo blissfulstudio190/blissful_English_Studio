@@ -314,7 +314,10 @@ test('shared action icons preserve labels and skip existing and authored control
     ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','repeat'], ['문서 이어읽기','book'], ['일기 이어읽기','book'], ['수업 자료 이어읽기','book'], ['일기 이어쓰기','edit'], ['내 학습 검색','search'],
     ['오답노트 · 3','mistakes'], ['Urgent','urgent'], ['Important','star'],
     ['예약 확인','calendar'], ['수강권 충전','ticket'], ['저장','save'], ['삭제','trash'],
-    ['이메일 보내기','mail'], ['Reader','book'], ['Shadowing','mic'], ['결제하기','wallet'],
+    ['이메일 보내기','mail'], ['Reader','book'], ['Shadowing','practice'], ['결제하기','wallet'],
+    ['내 문서함','library'], ['My Library','library'], ['수업 자료','folder'],
+    ['사진 추가','image'], ['사진 삽입','image'], ['텍스트 붙여넣기','clipboard'], ['복사','copy'],
+    ['연습 시작 · Start shadowing','practice'], ['Listen & Practice','practice'], ['쉐도잉','practice'], ['편집','edit'],
     ['+ Add student','plus'], ['My Journal','note'], ['My Notebook','vocab'], ['새 일기','plus'], ['공개 범위 · 게시','send'],
   ];
   const controls = cases.map(([text]) => button(text));
@@ -760,9 +763,9 @@ test('TOEIC Speaking original mock has all 11 tasks and the standard task timers
   assert.equal(questions.filter(q => q.information).length, 3);
   assert.ok(questions.every(q => q.prompt && q.hint));
 });
-test('TOSS cycles through twenty original picture assets, two distinct per session', () => {
+test('TOSS cycles through 100 original picture assets, two distinct per session', () => {
   let history=[], previous=[], all=new Set();
-  for(let run=0;run<10;run++){
+  for(let run=0;run<50;run++){
     const result=speakingExam.buildToss(history,()=>0);
     const pair=Array.from(result.questions.filter(q=>q.picture),q=>q.picture);
     assert.equal(new Set(pair).size,2);
@@ -777,10 +780,11 @@ test('TOSS cycles through twenty original picture assets, two distinct per sessi
     }
     history=result.history;previous=pair;
   }
-  assert.equal(all.size,20);
+  assert.equal(all.size,100);
   const next=speakingExam.buildToss(history,()=>0);
   for(const q of next.questions.filter(q=>q.picture))assert.ok(!previous.includes(q.picture));
-  assert.equal(next.history.length,2);
+  assert.equal(next.history.length,100);
+  assert.deepEqual(Array.from(next.history.slice(-2)),Array.from(history.slice(0,2)));
   assert.equal(speakingExam.buildToss(['unknown','office','office'],()=>0).history.length,3);
   assert.equal(speakingExam.buildToss(null,()=>0).history.length,2);
 });
@@ -840,7 +844,7 @@ test('OPIc survey responses choose relevant topics and self-assessment changes d
   assert.equal(speakingExam.goals.toss.at(-1),'200');
   assert.equal(speakingExam.clock(2400), '40:00');
   assert.equal(speakingExam.clock(0), '00:00');
-  assert.match(speakingExam.taskContext(speakingExam.build('toss')[7]), /9:00 AM/);
+  assert.match(speakingExam.taskContext(speakingExam.buildToss([],()=>0).questions[7]), /9:00 AM/);
 });
 
 test('OPIc second assessment selects the remaining original prompts without replacing the first seven', () => {
@@ -924,7 +928,8 @@ test('new TOSS libraries vary non-photo tasks while keeping one consistent infor
  for(const i of [0,1,4,5,6,7,8,9,10])assert.notEqual(zero[i].prompt,other[i].prompt);
  assert.notEqual(other[0].prompt,other[1].prompt);
  for(const q of other.slice(7,10))assert.equal(speakingExam.taskContext(q),other[7].informationSet.rows.map(row=>row.join(' | ')).join('\n'));
- assert.match(other[7].informationSet.title,/Community center/);
+ assert.match(other[7].informationSet.title,/Animal care/);
+ assert.match(speakingExam.buildToss([],()=>.065).questions[7].informationSet.title,/Community center/);
 });
 
 test('OPIc topic prompts and roleplay scenarios vary without changing test structure',()=>{

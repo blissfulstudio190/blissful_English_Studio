@@ -113,13 +113,6 @@ def ensure_diary_schema(c):
         AFTER DELETE ON diary_sharing BEGIN
         UPDATE diary_designs SET published_card=NULL WHERE owner=OLD.owner AND day=OLD.day;
         END""")
-    c.execute("""CREATE TABLE IF NOT EXISTS diary_teacher_sharing (
-        owner TEXT NOT NULL, day TEXT NOT NULL, shared_at TEXT NOT NULL,
-        PRIMARY KEY(owner,day))""")
-    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_teacher_sharing_entry_deleted
-        AFTER DELETE ON private_diary BEGIN
-        DELETE FROM diary_teacher_sharing WHERE owner=OLD.owner AND day=OLD.day;
-        END""")
     c.execute("""CREATE TABLE IF NOT EXISTS diary_images (
         scope TEXT NOT NULL, owner TEXT NOT NULL, day TEXT NOT NULL,
         image BLOB NOT NULL, position INTEGER NOT NULL DEFAULT -1, PRIMARY KEY(scope,owner,day))""")

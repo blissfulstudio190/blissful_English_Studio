@@ -27,8 +27,7 @@ def journal_entries(c, owner, day=None):
     count_recordings = """(SELECT COUNT(*) FROM diary_recordings a
                            WHERE a.owner=d.owner AND a.day=d.day) AS recording_count,""" if day is None else ''
     query = f"""SELECT d.day, d.original, d.corrected, d.feedback, d.updated,
-        CASE WHEN ts.owner IS NOT NULL THEN 'teacher_only'
-             WHEN {MEMBER_POST} THEN 'member_only'
+        CASE WHEN {MEMBER_POST} THEN 'member_only'
              WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility,
         COALESCE(t.title,'') AS custom_title,
         COALESCE(NULLIF(t.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE topic.topic END,'') AS topic_title,
@@ -36,7 +35,6 @@ def journal_entries(c, owner, day=None):
         style.mood, style.alignment AS align, style.zoom, style.crop_x AS x, style.crop_y AS y,
         {count_recordings} r.before_image, r.after_image, i.position
         FROM private_diary d
-        LEFT JOIN diary_teacher_sharing ts USING(owner,day)
         LEFT JOIN diary_sharing s USING(owner,day)
         LEFT JOIN diary_designs style USING(owner,day)
         LEFT JOIN diary_titles t USING(owner,day)

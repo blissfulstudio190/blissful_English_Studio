@@ -8,6 +8,58 @@ const playbackDockPositions=new WeakMap();
 let studyDockQueued=false,studyDockSuppressed=true,studyDockOwner='';
 const offeredStudyDocks=new WeakSet();
 // Shared responsive study layout:
+// Capture before a mouse click or touch moves focus away from the passage.
+// Keep the selection local to this control and consume it only once.
+function bindStudySelection(button,getRoots){
+ let pending='';
+ function read(){
+  const roots=getRoots().filter(root=>root?.isConnected);
+  const field=document.activeElement;
+  if(roots.includes(field)&&field.matches('textarea,input')){
+   return field.value.slice(field.selectionStart,field.selectionEnd).trim();
+  }
+  const selection=window.getSelection();
+  if(!selection?.rangeCount||selection.isCollapsed)return '';
+  const range=selection.getRangeAt(0);
+  return roots.some(root=>root.contains(range.startContainer)&&root.contains(range.endContainer))
+   ?selection.toString().trim():'';
+ }
+ const clear=()=>{pending=''};
+ button.addEventListener('pointerdown',event=>{pending=event.button===0?read():''});
+ button.addEventListener('pointercancel',clear);
+ button.addEventListener('keydown',clear);
+ button.addEventListener('click',()=>setTimeout(clear,0));
+ return ()=>{const text=pending||read();clear();return text};
+}
+function studyCornerHeading(heading,toggle){
+ const row=document.createElement('div');
+ row.className='study-corner-heading';
+ if(heading.parentNode)heading.before(row);
+ row.append(heading,toggle);
+ return row;
+}
+function paintShadowingToggle(button,active){
+ button.setAttribute('aria-pressed',String(active));
+ button.setAttribute('aria-expanded',String(active));
+}
+function bindShadowingToggle(button,getRoots,onOpen,onClose){
+ button.type='button';
+ button.classList.add('study-shadow-toggle');
+ button.dataset.actionIcon='practice';
+ const selectedText=bindStudySelection(button,getRoots);
+ const active=()=>button.getAttribute('aria-pressed')==='true';
+ function close(){
+  if(!active())return;
+  paintShadowingToggle(button,false);
+  onClose();
+ }
+ function open(){
+  if(!active()&&onOpen(selectedText())!==false)paintShadowingToggle(button,true);
+ }
+ paintShadowingToggle(button,false);
+ button.onclick=()=>active()?close():open();
+ return {open,close};
+}
 // View-only typography, independent of saved rich text. Account-scoped local
 // preference is shared by inline reading surfaces; no content or API writes.
 function studyReadingSizeControl(roots,{label='읽기 글자 크기'}={}){
@@ -108,7 +160,7 @@ function syncCompactStudyDock(dock){
  if(!state){
   const follow=dock.querySelector('#readerBackToReading'),followAnchor=follow?document.createComment('study follow control'):null;
   if(follow)follow.before(followAnchor);
-  state={fields:studyAudioFields(settings.parentElement),secondary:studySecondaryFields(dock),follow,followAnchor,compact:false,single:false};
+  state={fields:studyAudioFields(settings.closest('.reader-dock-row')||settings.parentElement),secondary:studySecondaryFields(dock),follow,followAnchor,compact:false,single:false};
   compactStudyFields.set(dock,state);
   // Reuse the same audio fields across layout changes. The document Reader,
   // Journal and PDF docks already have their own anchored settings panels.
@@ -388,7 +440,13 @@ function offerStudyDock(dock){
   const settings=studyDockSettings(dock),toggle=button('플로팅 플레이어 켜기','secondary study-dock-toggle',()=>{if(floatingReader===dock&&!studyDockSuppressed)closeStudyDock(dock);else dockReader(dock,true)});
   toggle.setAttribute('aria-pressed','false');studyIcon(toggle,'float');
   if(dock.closest('.journal-lesson,.pdf-study-reading'))prepareSourcePlayback(dock,settings);
-  settings.before(toggle);syncCompactStudyDock(dock);
+  settings.before(toggle);
+  const row=settings.parentElement,size=row.querySelector(':scope > .study-reading-size');
+  if(size&&row.matches('.reader-dock-row')&&!dock.matches('.journal-playback')){
+   const group=make('div','study-dock-end');
+   size.before(group);group.append(size,toggle,settings);
+  }
+  syncCompactStudyDock(dock);
   dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button,.reader-dock-settings [data-speech-action],.reader-dock-settings [data-study-secondary]');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)});
  }
  offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh();
