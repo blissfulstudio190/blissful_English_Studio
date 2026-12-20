@@ -1129,7 +1129,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'bob'}).json['items'],[])
 
     def test_journal_inline_media_budget_across_rich_fragments(self):
-        from studio_diary_media import clean_diary_rich
+        from studio_diary_rich import clean_diary_rich
         from PIL import Image
         import base64
         f=BytesIO(); Image.new('RGB',(2,2)).save(f,format='PNG')
