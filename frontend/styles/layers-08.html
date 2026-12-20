@@ -32,7 +32,7 @@ footer .footer-business-row .policyLinks a+a{border-left:1px solid var(--line)}
 footer .policyLinks a,footer .policyLinks a:is(:visited,:hover,:active,:focus-visible){text-decoration:none!important}
 footer .policyLinks a:focus-visible{outline:2px solid #795ca7;outline-offset:2px}
 footer .footer-bottom-row{height:var(--support-row,0);margin:0;text-align:left}
-footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:var(--support-placement,fixed)!important;z-index:45;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));display:inline-flex!important;align-items:center;justify-content:center;gap:5px;width:auto!important;height:44px!important;min-height:var(--studio-ui-control)!important;padding:0 12px!important;margin:var(--support-gap,0)!important;border:1px solid #cbb9e1!important;border-radius:22px!important;background:#e4d8f2!important;color:#604580!important;font-size:12px!important;box-shadow:0 3px 12px #48325f18!important;white-space:nowrap}
+footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:var(--support-placement,fixed)!important;z-index:45;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));display:inline-flex!important;align-items:center;justify-content:center;width:44px!important;min-width:44px!important;height:44px!important;min-height:var(--studio-ui-control)!important;padding:0!important;margin:var(--support-gap,0)!important;border:1px solid #cbb9e1!important;border-radius:22px!important;background:#e4d8f2!important;color:#604580!important;font-size:12px!important;box-shadow:none!important}
 footer .footer-bottom-row>button#contactCenterOpen:hover{background:#d8c6ed!important}
 /* The navigation state class is also present on desktop; reserve the extra space only when the mobile bar can be visible. */
 @media(max-width:780px){body.mobile-menu-active footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){bottom:calc(78px + env(safe-area-inset-bottom,0px))}}
@@ -40,7 +40,7 @@ footer .footer-bottom-row>button#contactCenterOpen:hover{background:#d8c6ed!impo
 body:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
 body.mobile-menu-active:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
 /* Keep a single footer placement rule for all screens with competing controls. */
-body:has(:is(#teacherProfile,#profile,#studentNotePage,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage,#studentJournalPage,#sevenBeatitudes):not(.hidden,[hidden]),#studentMaterialsPage:not(.hidden,[hidden]) .pdf-study) footer{
+body:has(:is(#teacherProfile,#profile,#myLessons,#studentNotePage,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage,#studentJournalPage,#sevenBeatitudes):not(.hidden,[hidden]),#studentMaterialsPage:not(.hidden,[hidden]) .pdf-study) footer{
  --support-placement:static;--support-row:auto;--support-gap:6px 0;padding-bottom:24px
 }
 body.mobile-menu-active:has(:is(#teacherProfile,#profile):not(.hidden,[hidden])) footer{padding-bottom:64px}
@@ -616,7 +616,6 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
  #student #bookingGreeting{font-size:22px}
  #student #bookingPassCard.booking-pass-inline{justify-self:start}
  #studentProgress{padding:9px!important}
- #studentProgress .journey-grid{grid-template-columns:minmax(0,1fr)!important}
  #studentProgress .journey-time-stack{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 </style>

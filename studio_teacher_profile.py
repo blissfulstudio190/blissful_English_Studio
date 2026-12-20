@@ -1,13 +1,12 @@
-import base64
 import json
+from studio_profile_photo import normalize_profile_photo
 import time
-from io import BytesIO
 
-from PIL import Image
 from flask import jsonify, request, session
 
 from studio_http import private_json
 import studio_garden_routes as garden_routes
+from studio_garden_progress import garden_level_progress
 import studio_request_context as context
 from studio_items import studio_read, studio_save, studio_text
 from studio_request_context import auth, body, error, review_request
@@ -28,10 +27,10 @@ def set_student_level(c, owner, data):
     old = previous.get('level','unassessed')
     if level == old and not note:
         raise ValueError('Choose a different level or enter an assessment note.')
-    before = garden_routes.garden_level_progress(c,owner) if not review_request() else None
+    before = garden_level_progress(c,owner) if not review_request() else None
     studio_save(c, 'teacher_level_history', owner, dict(level=level,previous_level=old,text=note))
     if before is not None:
-        garden_routes.queue_garden_growth(c,owner,before,garden_routes.garden_level_progress(c,owner))
+        garden_routes.queue_garden_growth(c,owner,before,garden_level_progress(c,owner))
 
 
 def update_teacher_profile_item(c, owner, action, data):
@@ -86,13 +85,7 @@ def register_routes(app):
                 photo=x['avatar']
                 if photo is not None:
                     try:
-                        prefix='data:image/jpeg;base64,'
-                        if not isinstance(photo,str) or not photo.startswith(prefix) or len(photo)>150000: raise ValueError()
-                        raw=base64.b64decode(photo[len(prefix):],validate=True)
-                        with Image.open(BytesIO(raw)) as im:
-                            if im.format!='JPEG' or im.size!=(256,256): raise ValueError()
-                            dest=BytesIO(); im.convert('RGB').save(dest,format='JPEG',quality=85)
-                        photo=prefix+base64.b64encode(dest.getvalue()).decode('ascii')
+                        photo=normalize_profile_photo(photo)
                     except Exception: return error('Invalid profile photo.')
             c.execute('UPDATE teacher_identity SET username=?,avatar=? WHERE id=1',(username,photo)); c.commit()
             return jsonify(teacher_identity(c))

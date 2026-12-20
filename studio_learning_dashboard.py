@@ -8,7 +8,7 @@ from studio_items import studio_read
 from studio_learning_insights import (
     recent_lesson_note, recent_material_meta, student_insights, teacher_insights,
 )
-from studio_garden_routes import garden_summary
+from studio_garden_progress import garden_progress
 from studio_learning_tasks import learning_tasks
 from studio_homework_tasks import accepted_homework
 from studio_learning_position import latest_reading_position
@@ -30,7 +30,7 @@ def register_routes(app):
             if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
             garden_only=request.args.get('view')=='garden'
             items=[] if garden_only else notebook_items(c, owner)
-            garden = garden_summary(c, owner)
+            garden=garden_progress(c,owner)
             recordings={} if garden_only else {r['item_id']:dict(reference=r['reference'],duration=r['duration'],created=r['created']) for r in c.execute('SELECT r.item_id,r.reference,r.duration,r.created FROM student_shared_recordings r JOIN studio_items i ON i.id=r.item_id WHERE i.owner=?',(owner,))}
             insights=None if garden_only else teacher_insights(c,owner,context.now())
             return private_json(dict(items=items,recordings=recordings,garden=garden,insights=insights))

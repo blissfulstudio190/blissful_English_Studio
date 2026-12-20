@@ -25,6 +25,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.add_script_tag(content=UI_CONTROLS)
                 page.evaluate("""() => {
                     const result = document.getElementById('result');
+                    const link = newTabLink('https://example.org/', '<em>Lesson</em>');
+                    document.body.append(link);
                     document.getElementById('launch').onclick = () => {
                         const dialog = make('dialog'), form = make('form');
                         const input = make('input');
@@ -41,6 +43,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         showTemporaryDialog(dialog);
                     };
                 }""")
+                link=page.get_by_role('link',name='<em>Lesson</em>',exact=True)
+                expect(link).to_have_attribute('href','https://example.org/')
+                expect(link).to_have_attribute('target','_blank')
+                expect(link).to_have_attribute('rel','noopener noreferrer')
+                expect(link.locator('em')).to_have_count(0)
                 launch = page.locator('#launch')
                 launch.click()
                 expect(page.locator('h2')).to_have_text('<em>Draft</em>')
@@ -1419,7 +1426,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         introduction = (ROOT / 'frontend/pages/studio-introduction.html').read_text()
-        controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
+        controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
@@ -1983,7 +1990,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         pages = ''.join((ROOT / 'frontend/pages' / name).read_text() for name in
                         ('home.html','student-learning.html','student-booking.html',
                          'student-profile.html','checkout.html','teacher-reader.html'))
-        controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
+        controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         prefs = (ROOT / 'frontend/js/preferences-and-pwa.js').read_text()
         prefs = prefs[prefs.index('const notificationKinds='):prefs.index('// Presentation/capability')]
         navigation = (ROOT / 'frontend/js/account-navigation.js').read_text()
@@ -2132,13 +2139,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("document.getElementById('student').dataset.bookingPane='new'")
                 self.assertEqual(page.locator('#student .date-time-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
                 show('myLessons')
-                tiles=page.locator('#myLessonTabs > button:not(.studio-adaptive-trigger):visible')
+                tiles=page.locator('#myLessonTabs button:not(#learningMenuToggle):visible')
                 self.assertEqual(tiles.count(),6)
                 expect(page.locator('#myLessonTabs > button[aria-selected="true"]')).to_have_css('box-shadow', 'none')
                 tile_geometry=tiles.evaluate_all("""es=>es.map(e=>({id:e.id,direction:getComputedStyle(e).flexDirection,
                     height:e.getBoundingClientRect().height,border:parseFloat(getComputedStyle(e).borderTopWidth)}))""")
-                self.assertTrue(all(t['direction']=='row' and t['height']>=48 and t['border']>0 for t in tile_geometry),tile_geometry)
-                self.assertEqual(page.locator('#myLessonTabs').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3)
+                self.assertTrue(all(t['direction']=='row' and t['height']>=44 and t['border']>0 for t in tile_geometry),tile_geometry)
+                self.assertEqual(page.locator('#myLessonTabs').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),6)
                 self.assertEqual(page.locator('#myLessons #progressPasses').count(),0)
                 show('profile')
                 page.evaluate("selectProfilePane('history',false)")
@@ -2291,7 +2298,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(current).to_have_css('outline-offset', '-2px')
                 # Leave enough room for the trigger alone.
                 nav.evaluate("el => el.style.setProperty('width','60px','important')")
-                page.add_script_tag(content=(ROOT / 'frontend/js/compact-navigation.js').read_text())
+                page.add_script_tag(content=UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text())
                 more = nav.locator('.studio-adaptive-trigger')
                 expect(more).to_have_attribute('data-current-section', '')
                 expect(more).to_have_css('background-color', 'rgb(228, 237, 227)')
@@ -2333,7 +2340,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     journal.id = 'todayBlessingOpen';
                     journal.querySelector('span').textContent = 'My Journal';
                     $('#journeyTab').after(journal);
-                    for (const el of document.querySelectorAll('#myLessonTabs>button')) {
+                    for (const el of document.querySelectorAll('#myLessonTabs button:not(#learningMenuToggle)')) {
                         el.hidden = false;
                         el.classList.remove('hidden');
                         el.setAttribute('aria-selected', String(el.id === 'lessonNotesOpen'));
@@ -2344,12 +2351,40 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     $('#studentMaterialsList').textContent = 'Listening practice';
                 }""")
                 page.add_script_tag(content=(ROOT / 'frontend/js/workspace-ui.js').read_text())
+                source=(ROOT/'frontend/js/account-navigation.js').read_text()
+                page.add_script_tag(content=source[source.index('function bindStudentMenu('):source.index('const closeProfileMenu=')]+
+                    "bindStudentMenu(document.getElementById('learningMenuToggle'));")
                 for width, height in ((1366, 820), (320, 700), (390, 844), (844, 390), (768, 1024)):
                     page.set_viewport_size({'width': width, 'height': height})
+                    compact=width<=740 or (width<=960 and height<=490)
+                    tabs=page.locator('#myLessonTabs')
+                    self.assertEqual(tabs.locator('button:visible').count(),4 if compact else 6)
+                    self.assertEqual(len(set(tabs.locator('button:visible').evaluate_all('es=>es.map(b=>b.offsetTop)'))),1)
+                    if compact:
+                        menu=tabs.locator('#learningMenuToggle')
+                        expect(menu).to_have_css('background-color','rgb(228, 237, 227)')
+                        menu.press('ArrowDown')
+                        expect(tabs.locator('#lessonNotesOpen')).to_be_focused()
+                        expect(tabs.locator('#learningMoreMenu button:visible')).to_have_count(3)
+                        page.keyboard.press('ArrowDown')
+                        expect(tabs.locator('#studentReaderOpen')).to_be_focused()
+                        page.keyboard.press('Escape')
+                        expect(menu).to_be_focused()
+                        expect(tabs.locator('#learningMoreMenu')).to_be_hidden()
+                        menu.click()
+                        page.keyboard.press('Tab')
+                        expect(tabs.locator('#lessonNotesOpen')).to_be_focused()
+                        page.keyboard.press('Tab')
+                        expect(tabs.locator('#studentReaderOpen')).to_be_focused()
+                        page.keyboard.press('Tab')
+                        expect(tabs.locator('#speakingSimulationTab')).to_be_focused()
+                        page.keyboard.press('Enter')
+                        expect(menu).to_have_attribute('aria-expanded','false')
                     for nav in ('#profileMainMenu', '#myLessonTabs'):
                         selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
                         expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')
-                        expect(selected).to_have_css('border-top-color', 'rgb(105, 131, 109)')
+                        edge=menu if nav=='#myLessonTabs' and compact else selected
+                        expect(edge).to_have_css('border-top-color', 'rgb(105, 131, 109)')
                         expect(selected).to_have_css('color', 'rgb(48, 79, 59)')
                         expect(selected).to_have_css('font-weight', '400')
                         expect(selected.locator('span')).to_have_css('font-family', re.compile('Studio Georgia Latin.*Gowun Dodum'))
@@ -2382,7 +2417,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     edges: Math.abs(nav.left-row.left)<1 && Math.abs(nav.right-row.right)<1,
                                     active: getComputedStyle($('#lessonNotesOpen')).backgroundColor ===
                                         getComputedStyle($('#profileMainMenu [aria-pressed=true]')).backgroundColor,
-                                    fits: [...document.querySelectorAll('#myLessonTabs>button,#lessonWorkspaceTabs>button')]
+                                    fits: [...document.querySelectorAll('#myLessonTabs button,#lessonWorkspaceTabs>button')].filter(b=>b.getClientRects().length)
                                         .every(b => b.clientWidth && b.scrollWidth <= b.clientWidth+1 && b.offsetHeight >= 44),
                                     sameRow: materials || Math.abs(box('#lessonNotesCard h2').y + box('#lessonNotesCard h2').height/2
                                         - box('#lessonNotesYear').y - box('#lessonNotesYear').height/2) < 2
@@ -2949,7 +2984,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         profile = profile.replace('class="hidden" id="teacherProfile"', 'id="teacherProfile"', 1)
         nav = re.search(r'<nav aria-label="Main navigation".*?</nav>', source, re.S).group(0)
         footer = re.search(r'<footer.*?</footer>', source, re.S).group(0)
-        notices = (ROOT / 'frontend/js/shared-notifications.js').read_text()
+        notices = UI_CONTROLS + (ROOT / 'frontend/js/shared-notifications.js').read_text()
         calendar = STUDIO_DATES + (ROOT / 'frontend/js/workspace-ui.js').read_text().split('// Shared text + icon', 1)[0]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
@@ -3283,7 +3318,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         header = re.search(r'<header>.*?</header>', source, re.S).group(0)
         self.assertNotIn('id="guestTrialNav"',header)
         learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
-        controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
+        controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
             ('student', 'studio-member-nav',
              ('studentNav','bookNav','passNav'),
@@ -3338,9 +3373,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             counts.append(result['shown'])
                             tabs=page.locator('#myLessonTabs')
                             expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
-                            tab_counts.append(tabs.locator('button:not(.studio-adaptive-trigger):visible').count())
+                            tab_counts.append(tabs.locator('button:not(#learningMenuToggle,.hidden,[hidden])').count())
                             self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
-                            self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3 if width>=650 else 2)
+                            self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),4 if width<=740 or (width<=960 and height<=490) else 6)
                             expect(tabs.locator('.studio-adaptive-trigger')).to_have_count(0)
                             self.assertTrue(result['fits'],(role,width,result))
                             self.assertTrue(result['oneLine'],(role,width,result))
@@ -4231,7 +4266,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles=''.join((ROOT/path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
         markup=(ROOT/'frontend/pages/student-management.html').read_text()
-        navigation=(ROOT/'frontend/js/compact-navigation.js').read_text()
+        navigation=UI_CONTROLS+(ROOT/'frontend/js/compact-navigation.js').read_text()
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:

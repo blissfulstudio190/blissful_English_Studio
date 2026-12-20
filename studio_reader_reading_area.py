@@ -1,7 +1,7 @@
 """Validate owner-selected PDF reading regions independently of library storage."""
 import json
 
-from studio_pdf_notes import valid_rectangle
+from studio_pdf_notes import normalized_rectangle
 
 def validate_reading_area(value):
     """Read bounds and skip rectangles use normalized original-page coordinates."""
@@ -10,12 +10,7 @@ def validate_reading_area(value):
     bounds=value.get('bounds')
     skips=value.get('skips',[])
     def rectangle(box):
-        if not isinstance(box,dict):
-            raise ValueError('Invalid reading rectangle.')
-        x,y,w,h=(box.get(k) for k in ('x','y','w','h'))
-        if not valid_rectangle(x,y,w,h):
-            raise ValueError('Invalid reading rectangle.')
-        return dict(x=x,y=y,w=w,h=h)
+        return normalized_rectangle(box,'Invalid reading rectangle.')
     if not isinstance(skips,list) or len(skips)>20:
         raise ValueError('Up to 20 excluded areas per page.')
     return dict(bounds=rectangle(bounds) if bounds is not None else None,skips=[rectangle(box) for box in skips])

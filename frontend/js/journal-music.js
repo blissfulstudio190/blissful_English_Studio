@@ -325,10 +325,9 @@ function studioOriginal(song){
 }
 function musicCredit(id){
  const local=journalTracks[id];
- const credit=document.createElement('span');credit.className='music-credit tiny';
- const link=(url,text)=>{const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=text;return a};
- credit.append(link(studioOriginal(local),local.artist),
-  ' · ',link('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0'),' · 구간 편집');
+ const credit=make('span','music-credit tiny');
+ credit.append(newTabLink(studioOriginal(local),local.artist,''),
+  ' · ',newTabLink('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0',''),' · 구간 편집');
  return credit;
 }
 function journalSong(id){
@@ -378,24 +377,31 @@ function showApple(box,id){
  }else box.firstElementChild.title=appleFrameTitle(id);
 }
 
-// The editor and feed render the same attachment. Only their playback policy
-// and the location of the attribution differ. Keep the player and credit nodes
-// mounted while labels, metadata, focus and volume change.
-function mountJournalMusic(controls,credits,id,b,onPlay){
+// Keep one player per attachment. In the editor the name opens the picker,
+// while the feed uses the whole song as a single playback target.
+function mountJournalMusic(controls,credits,id,b,onPlay,onChoose){
  if(isAppleSong(id)){
   const slot=applePlayer();
   slot.classList.add('journal-music-player');
   controls.prepend(slot);
   return {slot};
  }
- const button=b('',onPlay,'journal-song journal-music-player');
- const title=document.createElement('span'),action=document.createElement('span');
+ const button=b('',onPlay,'journal-song'),action=document.createElement('span');
+ const player=onChoose?document.createElement('div'):button;
+ const title=onChoose?b('',onChoose,'journal-song-title'):document.createElement('span');
  title.textContent=journalSong(id).title;
  action.setAttribute('aria-hidden','true');
- button.append(title,action);
- controls.prepend(button);
+ if(onChoose){
+  title.setAttribute('aria-haspopup','dialog');
+  title.title=title.textContent+' · 음악 선택';
+  player.className='journal-song-editor';
+  button.append(action);
+  player.append(button,title);
+ }else button.append(title,action);
+ player.classList.add('journal-music-player');
+ controls.prepend(player);
  if(journalTracks[id].source)credits.append(musicCredit(id));
- return {button,action};
+ return {player,button,action,title};
 }
 
 function journalClipStart(total,length,seconds){
@@ -574,6 +580,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  }
  sheet.setAttribute('aria-label','음악 선택');
  cancel.setAttribute('aria-label','취소');
+ journalMediaLabel(toggle,'music','음악');
  toggle.setAttribute('aria-haspopup','dialog');
  search.type='search';search.maxLength=100;search.placeholder='곡명·가수 검색';search.setAttribute('aria-label','음악 검색');
  slider.type='range';slider.min=0;slider.step=1;slider.setAttribute('aria-label','음악 시작 지점');
@@ -868,12 +875,13 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  let attached={};
  function paintAttached(){
   const id=selection.track;
-  journalMediaLabel(toggle,'music',id?'음악 변경':'음악');
+  // Apple owns all clicks inside its embedded player.
+  toggle.hidden=!!id&&!isAppleSong(id);
   if(attached.track!==id){
-   attached.button?.remove();
+   attached.player?.remove();
    attached.slot?.remove();
    credit.replaceChildren();
-   attached=id?{track:id,...mountJournalMusic(panel,credit,id,b,()=>play(selection))}:{};
+   attached=id?{track:id,...mountJournalMusic(panel,credit,id,b,()=>play(selection),open)}:{};
   }
   if(attached.slot)showApple(attached.slot,sheet.open?null:id);
   if(attached.button){
@@ -888,24 +896,25 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
    preferences.set('recent',recent);
    if(tracks[choice.track]?.genre)preferences.set('preferredGenre',tracks[choice.track].genre);
   }
-  if(sheet.open)sheet.close();paintAttached();changed();
+  sheet.close();paintAttached();changed();
+  (attached.title||toggle).focus({preventScroll:true});
  }
  function open(){
   if(attached.slot)showApple(attached.slot,null);
   suggested=recommend();selectFilter('all');error.textContent=notice.textContent='';
   selectedActions.hidden=!selection.track;
   currentChoice.textContent=selection.track?(isAppleSong(selection.track)?'선택한 곡 · ':'구간 편집 · ')+journalSong(selection.track).title:'';
-  browse();sheet.showModal();list.scrollTop=sheet.scrollTop=0;toggle.setAttribute('aria-expanded','true');
+  browse();sheet.showModal();list.scrollTop=sheet.scrollTop=0;
   loadTrending();
  }
  const selectedActions=node('div','','music-selected-actions');
  const currentChoice=b('',()=>edit({...selection}),'music-current-choice');
- const remove=b('음악 제거',()=>{commit({});toggle.focus({preventScroll:true})},'music-remove');
+ const remove=b('음악 제거',()=>commit({}),'music-remove');
  selectedActions.append(currentChoice,remove);
  sheet.onclose=()=>{
   if(sheet.open)return;
   clearTimeout(searchTimer);searchVersion++;chartRequest++;external.replaceChildren();showVolume(false);
-  pause();editing=false;draft={};toggle.setAttribute('aria-expanded','false');paintAttached();
+  pause();editing=false;draft={};paintAttached();
  };
  sheet.onclick=e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close()};
  const bounds=node('div','','music-bounds');

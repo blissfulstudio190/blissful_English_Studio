@@ -823,23 +823,29 @@
 }
 #learningGarden{margin:0;align-self:stretch}
 :is(#learningGarden,#gardenCollection) [hidden],#gardenCollection[hidden],#learningGarden.hidden{display:none!important}
-.garden-heading,#gardenCounts,.garden-leaves{display:flex;align-items:center;justify-content:space-between;gap:4px 8px}
-.garden-heading,#gardenCounts{flex-wrap:wrap}
+.garden-heading,.garden-leaves{display:flex;align-items:center;justify-content:space-between;gap:4px 8px}
+.garden-heading{flex-wrap:wrap}
 .garden-heading>span:first-child,.garden-name,#gardenStage,.garden-meaning,#gardenSource{
  font-family:var(--studio-display-font,Georgia,serif);font-size:1.125rem;font-weight:400;font-synthesis:none;line-height:1.35
 }
 .garden-heading>span:first-child{font-size:1.35rem}
-#gardenLevel,#gardenCounts,#gardenMasterMessage,#gardenLoadStatus{font-size:max(15px,.9375rem);color:#435845}
+#gardenLevel,#gardenHomework,#gardenMasterMessage,#gardenLoadStatus{font-size:max(15px,.9375rem);color:#435845}
 .garden-main{display:grid;grid-template-columns:min(36%,132px) minmax(0,1fr);align-items:center;gap:8px}
 .garden-main:has(#gardenArt:empty){display:none}
 .garden-current{min-width:0}
 .garden-leaves{max-width:242px;gap:4px;margin:5px 0}
 .garden-leaves>svg{flex:1 1 0;min-width:0;max-width:28px;height:auto;aspect-ratio:30/26}
 .garden-leaves>svg:last-child{aspect-ratio:1;max-width:30px}
-.garden-leaf-wash{opacity:.35}
-.garden-leaves>svg:not(:last-child)>image,.garden-leaves>svg>svg>image{filter:brightness(.78)}
-#gardenCounts{justify-content:space-evenly;gap:3px 10px;margin-top:5px;font-variant-numeric:tabular-nums}
-#gardenCounts>span{white-space:nowrap}
+.garden-leaf-wash{opacity:.28}
+#gardenHomework:empty{display:none}
+#studentProgress :is(#myProgressTitle,#myProgressTitle>span,#myProgressPeriod,#myProgressList .monthly-progress-metric>*),
+:is(#learningGarden,#gardenCollection,.teacher-garden-card) :is(.tiny,#gardenLevel,#gardenHomework,#gardenMasterMessage,#gardenLoadStatus){
+ font-family:Georgia,"Studio Georgia Latin","Studio Georgia Digits","Gowun Dodum",serif!important;
+ font-weight:400!important;font-synthesis:none!important
+}
+#studentProgress #myProgressList .monthly-progress-metric{padding:5px 2px}
+#studentProgress #myProgressList .monthly-progress-metric>span{font-size:max(14px,.875rem)}
+#studentProgress #myProgressList .monthly-progress-metric>strong{font-size:max(19px,1.2rem)}
 #gardenMasterMessage{padding:8px 0;border-top:1px solid #c8d6c2}
 #gardenSource{margin-bottom:4px}
 #gardenToggle{display:flex;align-items:center;justify-content:center;gap:10px;min-height:var(--studio-ui-control);width:100%;background:transparent;color:#365b40;border:0;border-top:1px solid #c8d6c2;border-radius:0;padding:6px 0 0;margin:8px 0 0;font:400 1.0625rem/1.4 var(--studio-display-font,Georgia,serif)}
@@ -857,14 +863,14 @@
 .garden-meaning [lang=ko]{font-family:"Gowun Dodum",sans-serif!important;font-weight:400!important;word-break:keep-all}
 .garden-specimen .garden-label{text-align:center}
 :is(#learningGarden,#gardenCollection,.teacher-garden-card,.note-context-plant) :is(.garden-heading>span:first-child,.garden-name,.garden-meaning,#gardenStage,#gardenToggle,#gardenMore,#gardenSource){
- font-family:var(--studio-display-font,Georgia,serif)!important;font-weight:400!important;font-synthesis:none!important
+ font-family:Georgia,"Studio Georgia Latin","Studio Georgia Digits","Gowun Dodum",serif!important;font-weight:400!important;font-synthesis:none!important
 }
 .garden-picture{position:relative;min-width:0;align-self:center}
 .note-student-context:not(.note-compact-context),#inlineNoteForm .note-student-context-body{flex-wrap:wrap}
 .note-student-context .note-student-meta{flex:1 1 7rem}
 .garden-picture .garden-illustration>svg.garden-watercolor{
  display:block!important;width:100%!important;height:auto!important;max-width:none!important;
- max-height:none!important;aspect-ratio:1;overflow:visible;pointer-events:none
+ max-height:none!important;overflow:visible;pointer-events:none
 }
 .garden-pair>.garden-picture{width:100%;max-width:132px}
 .garden-picture>button.garden-illustration{
@@ -875,7 +881,7 @@
 .garden-picture>button.garden-illustration:focus-visible{outline:2px solid #694788!important;outline-offset:-1px}
 .garden-label>label.garden-name{display:block;margin:0;padding:0;cursor:pointer;line-height:1.35}
 .garden-label>label.garden-name:hover{text-decoration:underline;text-underline-offset:.18em}
-.garden-crown{transform-origin:50% 75.34%;transform-box:view-box}
+.garden-crown{transform-origin:140px 215px;transform-box:view-box}
 @keyframes garden-breeze{
  0%,100%{transform:rotate(0deg)}
  27%{transform:rotate(-3.5deg)}
@@ -1767,7 +1773,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  body>header>nav#studioHeaderNav.header-nav{
   gap:4px!important;padding:4px 6px!important;justify-content:flex-start!important;align-items:center!important;
  }
- body>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session){display:contents!important}
  body>header>nav#studioHeaderNav.header-nav #studioHeaderMenuToggle:not([hidden]){
   display:inline-flex;align-items:center;justify-content:center;gap:5px;order:100;
   box-sizing:border-box;min-height:var(--studio-ui-control);max-width:100%;padding:4px 8px;margin:0;
@@ -2084,19 +2089,19 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  body>header>nav#studioHeaderNav.header-nav #headerCommunity>summary{height:auto!important;box-sizing:border-box}
  body>header>nav#studioHeaderNav.header-nav .header-menu-icon{width:17px;height:17px;flex:0 0 17px}
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
-  :is(#myLessonTabs,.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs):not(.hidden):not([hidden]){
+  :is(.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs):not(.hidden):not([hidden]){
   gap:var(--studio-menu-gap)!important;margin-bottom:var(--student-menu-after,var(--studio-control-gap))!important
  }
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
-  :is(#myLessonTabs,.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)>button:not(.hidden):not([hidden]){
+  :is(.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)>button:not(.hidden):not([hidden]){
   box-sizing:border-box;min-width:0!important;max-width:100%;height:auto!important;
   min-height:var(--studio-menu-height)!important;max-height:none!important;padding:var(--studio-menu-padding)!important;
   margin:0!important;font-size:13px!important;line-height:1.3!important;white-space:normal;overflow-wrap:anywhere
  }
- main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(#myLessonTabs,.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.about-tabbar)>button:not(.hidden):not([hidden]){
+ main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.about-tabbar)>button:not(.hidden):not([hidden]){
   display:flex!important;flex-direction:row!important;justify-content:center;align-items:center;gap:var(--studio-menu-button-gap,6px)!important
  }
- main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(#myLessonTabs,.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.about-tabbar)>button svg{
+ main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.about-tabbar)>button svg{
   inline-size:17px;block-size:17px;flex:none
  }
  /* Filters and secondary heading actions use the same rhythm; keep the
@@ -2147,7 +2152,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  }
 }
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
- main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(#myLessonTabs,.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.about-tabbar)>button:not(.hidden):not([hidden]){
+ main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.about-tabbar)>button:not(.hidden):not([hidden]){
   padding-inline:4px!important;font-size:12px!important
  }
  :is(main.wrap,dialog) :is(.rich-toolbar,.diary-rich-toolbar) :is(button,select):not([hidden]){min-height:var(--studio-ui-control)}
@@ -3585,7 +3590,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
     existing adaptive menu / fixed grid handles wrapping, never shrinking. */
  .studio-adaptive-menu :is(button,summary):not([data-header-icon-only]){font-size:16px!important;line-height:1.4}
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews)
- :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)>button:not([hidden]):not(.hidden):not(.studio-adaptive-trigger){
+ :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)>button:not([hidden]):not(.hidden):not(.studio-adaptive-trigger){
   font-size:15px!important;line-height:1.35!important
  }
  .teacher-workspace-nav-items button{font-size:15px!important;line-height:1.4;white-space:normal}
@@ -3849,7 +3854,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 }
 @media screen and (max-width:760px){
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews)
- :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)>button:not([hidden]):not(.hidden):not(.studio-adaptive-trigger){font-size:14px!important}
+ :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)>button:not([hidden]):not(.hidden):not(.studio-adaptive-trigger){font-size:14px!important}
  #teacherReaderPage .reader-library-row{padding:6px 1px}
  #teacherReaderPage .reader-library-name{font-size:18px}
  #teacherReaderPage .reader-library-tags{display:block}
@@ -4456,14 +4461,14 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 
  dialog:is(.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog) {
   box-sizing:border-box;
-  width:min(var(--studio-dialog-limit,560px),calc(100% - 32px));
-  max-height:calc(min(100%,100dvh) - 32px);
+  width:min(var(--studio-dialog-limit,560px),calc(100% - var(--studio-dialog-gutter,32px)));
+  max-height:calc(min(100%,100dvh) - var(--studio-dialog-height-gutter,32px));
   padding:16px;
   overflow:auto;
   overflow-wrap:anywhere;
  }
  dialog:is(.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog)::backdrop {
-  background:rgb(40 36 53 / 30%);
+  background:var(--studio-dialog-backdrop,rgb(40 36 53 / 30%));
  }
  dialog.studio-compact-dialog > .month {
   display:flex;align-items:center;justify-content:space-between;

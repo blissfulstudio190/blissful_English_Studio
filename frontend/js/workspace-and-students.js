@@ -338,14 +338,13 @@ function locationForDate(d,requested){return restrictedLocation(d)||(requested==
 function locationSelection(value){return {lesson_mode:value==='online'?'online':'in_person',lesson_location:value==='online'?'online':value==='bangbae'?'bangbae':'yeongdeungpo'}}
 function holidayName(d){return studioSchedule.holidays[d]||''}
 function markHoliday(el,d){const name=holidayName(d);if(name){el.classList.add('studio-public-holiday');el.title=(el.title?el.title+' · ':'')+name;const label=el.getAttribute('aria-label');if(label)el.setAttribute('aria-label',label+' · '+name)}}
-function markCalendarArea(b,d){markHoliday(b,d)}
 function areaName(d,requested){return locationForDate(d,requested)==='bangbae'?'방배동':'영등포'}
 function dateAvailability(d){return (restrictedLocation(d)?'영등포':'영등포·방배동')+' 대면 · 온라인 가능 · '+hours(d).map(hm).join('–')}
 function lessonModeLabel(r){return r.lesson_mode==='online'?'온라인 · Google Meet':(r.lesson_location==='bangbae'?'서초':'영등포')+' 대면 수업'}
 function showModeLocation(form,d){const sel=form?.elements.lesson_mode;if(!sel)return;const bangbae=sel.querySelector('option[value="bangbae"]'),restricted=!!restrictedLocation(d);bangbae.disabled=restricted;bangbae.hidden=restricted;if(restricted&&sel.value==='bangbae')sel.value='in_person'}
 function validMeetUrl(url){return /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(url||'')}
-function onlineMeetingStudent(r){const el=make('div','online-meeting');if(validMeetUrl(r.meeting_url)){const a=make('a','secondary','Google Meet 수업 입장');a.href=r.meeting_url;a.target='_blank';a.rel='noopener noreferrer';el.append(a)}else el.append(make('span','tiny','수업 링크 준비 중'));return el}
-function onlineMeetingAdmin(r){const el=make('div','online-meeting');const link=make('a','secondary','Google Meet에서 회의 만들기');link.href='https://meet.google.com/';link.target='_blank';link.rel='noopener noreferrer';el.append(link);if(validMeetUrl(r.meeting_url)){const a=make('a','secondary','수업 입장');a.href=r.meeting_url;a.target='_blank';a.rel='noopener noreferrer';el.append(a)}el.append(button(r.meeting_url?'회의 링크 변경':'회의 링크 등록','secondary',async()=>{const value=prompt('Google Meet 회의 링크를 입력해 주세요. (빈칸: 링크 제거)',r.meeting_url||'');if(value===null)return;try{const url=value.trim();if(url&&!validMeetUrl(url))throw Error('올바른 Google Meet 링크를 입력해 주세요.');if(local){const rows=load(),found=rows.find(x=>x.id===r.id);if(!found)throw Error('예약을 찾을 수 없습니다.');found.meeting_url=url;save(rows)}else await api('admin/meeting-link',{id:r.id,url});r.meeting_url=url;el.replaceWith(onlineMeetingAdmin(r))}catch(e){alert(e.message)}}));return el}
+function onlineMeetingStudent(r){const el=make('div','online-meeting');if(validMeetUrl(r.meeting_url)){const a=newTabLink(r.meeting_url,'Google Meet 수업 입장');el.append(a)}else el.append(make('span','tiny','수업 링크 준비 중'));return el}
+function onlineMeetingAdmin(r){const el=make('div','online-meeting');const link=newTabLink('https://meet.google.com/','Google Meet에서 회의 만들기');el.append(link);if(validMeetUrl(r.meeting_url)){const a=newTabLink(r.meeting_url,'수업 입장');el.append(a)}el.append(button(r.meeting_url?'회의 링크 변경':'회의 링크 등록','secondary',async()=>{const value=prompt('Google Meet 회의 링크를 입력해 주세요. (빈칸: 링크 제거)',r.meeting_url||'');if(value===null)return;try{const url=value.trim();if(url&&!validMeetUrl(url))throw Error('올바른 Google Meet 링크를 입력해 주세요.');if(local){const rows=load(),found=rows.find(x=>x.id===r.id);if(!found)throw Error('예약을 찾을 수 없습니다.');found.meeting_url=url;save(rows)}else await api('admin/meeting-link',{id:r.id,url});r.meeting_url=url;el.replaceWith(onlineMeetingAdmin(r))}catch(e){alert(e.message)}}));return el}
 function adminBookingLine(r){return pretty(r.date)+' · '+labelTime(r.start)+' – '+labelTime(r.end)+' · '+r.duration+' min · '+(r.focus||'English lesson')+' · '+lessonModeLabel(r)}
 let allNotesOwner=null,allNoteRows=[],allNoteBookings=[],allNotesData=null,selectedNoteKey='',inlineNoteTarget=null,allNotesEpoch=0;
 async function openAllStudentNotes(ident,create=false,editBooking=''){
@@ -548,7 +547,43 @@ async function paintTeacherToday(rows){
  }catch(e){if(epoch===todaySummaryEpoch&&admin&&identity===qaIdentity()&&currentStudioView==='teacher')status.textContent=e.message}
 }
 function paintCalendarUpcoming(rows){const el=$('#calendarUpcoming');el.replaceChildren();const upcoming=rows.filter(adminCanChange).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));if(!upcoming.length)el.append(make('p','tiny','예정된 예약이 없습니다.'));for(const r of upcoming){const item=make('div','upcoming-compact');item.append(make('b','',teacherBookingName(r)),make('p','tiny',r.date+' · '+r.start+'–'+r.end),make('p','tiny',lessonModeLabel(r)),button('Lesson notes','secondary',()=>openCalendarNote(r)));el.append(item)}}
-function drawAdminCalendar(){if(!admin)return;let y=adminMonthDate.getFullYear(),m=adminMonthDate.getMonth(),el=$('#adminCalendarGrid');$('#adminMonthLabel').textContent=adminMonthDate.toLocaleDateString('en-US',{month:'long',year:'numeric'});el.replaceChildren();for(let d of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'])el.append(make('div','dow',d));for(let i=0;i<new Date(y,m,1).getDay();i++)el.append(make('div'));for(let d=1;d<=new Date(y,m+1,0).getDate();d++){let date=y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0'),cell=make('div','admin-cal-day'+(date===today()?' current':'')),head=make('div','admin-day-head');const label=make('span','admin-day-area',String(d));head.append(label);head.title=dateAvailability(date);markHoliday(label,date);if(holidayName(date))head.title+=' · '+holidayName(date);head.append(button('+','',()=>{$('#blockForm').elements.date.value=date;$('#blockForm').scrollIntoView({block:'center'})}));cell.append(head);for(const [a,b] of studioSchedule.blockedTimes[date]||[]){const blocked=make('div','admin-cal-event blocked',hm(a)+'–'+hm(b)+' · Blocked');blocked.title='예약 불가 · 특별 일정';cell.append(blocked)}for(let r of adminCalendarRows.filter(r=>r.date===date&&['paid','demo','blocked','pending','processing','review'].includes(r.status)).sort((a,b)=>a.start.localeCompare(b.start))){let isLesson=['paid','demo'].includes(r.status)&&r.student_id,bl=r.status==='blocked',b=button(r.start+' '+(bl?'Blocked':teacherBookingName(r))+(isLesson?' · '+(r.lesson_mode==='online'?'온라인':r.lesson_location==='bangbae'?'서초':'영등포'):''),'admin-cal-event'+(bl?' blocked':''),()=>{if(isLesson)openCalendarNote(r);else{$('#records').scrollIntoView({block:'start'})}});b.title=r.start+'–'+r.end+' · '+(bl?(r.reason||r.status):teacherBookingName(r))+(bl?'':' · '+lessonModeLabel(r));cell.append(b)}el.append(cell)}}
+function drawAdminCalendar(){
+ if(!admin)return;
+ const year=adminMonthDate.getFullYear(),month=adminMonthDate.getMonth(),current=today();
+ $('#adminMonthLabel').textContent=studioMonthTitle(year,month);
+ const events=new Map();
+ for(const row of adminCalendarRows){
+  if(!['paid','demo','blocked','pending','processing','review'].includes(row.status))continue;
+  if(!events.has(row.date))events.set(row.date,[]);
+  events.get(row.date).push(row);
+ }
+ $('#adminCalendarGrid').replaceChildren(studioMonthGrid(year,month,(date,day)=>{
+  const cell=make('div','admin-cal-day'+(date===current?' current':''));
+  const head=make('div','admin-day-head'),label=make('span','admin-day-area',String(day));
+  head.title=dateAvailability(date);markHoliday(label,date);
+  if(holidayName(date))head.title+=' · '+holidayName(date);
+  head.append(label,button('+','',()=>{
+   $('#blockForm').elements.date.value=date;$('#blockForm').scrollIntoView({block:'center'});
+  }));
+  cell.append(head);
+  for(const [a,b] of studioSchedule.blockedTimes[date]||[]){
+   const blocked=make('div','admin-cal-event blocked',hm(a)+'–'+hm(b)+' · Blocked');
+   blocked.title='예약 불가 · 특별 일정';cell.append(blocked);
+  }
+  for(const row of (events.get(date)||[]).sort((a,b)=>a.start.localeCompare(b.start))){
+   const lesson=['paid','demo'].includes(row.status)&&row.student_id,blocked=row.status==='blocked';
+   const name=blocked?'Blocked':teacherBookingName(row);
+   const place=row.lesson_mode==='online'?'온라인':row.lesson_location==='bangbae'?'서초':'영등포';
+   const event=button(row.start+' '+name+(lesson?' · '+place:''),'admin-cal-event'+(blocked?' blocked':''),()=>{
+    if(lesson)openCalendarNote(row);
+    else $('#records').scrollIntoView({block:'start'});
+   });
+   event.title=row.start+'–'+row.end+' · '+(blocked?(row.reason||row.status):name+' · '+lessonModeLabel(row));
+   cell.append(event);
+  }
+  return cell;
+ },'div'));
+}
 // Calendar, directory and date index use the same page and versioned draft.
 async function openCalendarNote(r){
  if(qaIdentity()!=='teacher'||!r?.student_id||!r.id)return;
@@ -589,7 +624,7 @@ function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy(
  const panel=$('#lessonNotesPanel'),journey=$('#journeyPanel'),target=student?.guest_trial?journey:$('#lessonNotesTabPanel');if(panel.parentElement!==target)target.append(panel);
  panel.classList.remove('hidden');
  const group=active==='materials'?'lessons':active;
- for(const [key,tabId,panelId] of myLessonTabsConfig){const selected=group===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;if(selected&&focus)el.focus();}
+ for(const [key,tabId,panelId] of myLessonTabsConfig){const selected=group===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;if(selected&&focus)(el.getClientRects().length?el:$('#learningMenuToggle'))?.focus();}
  for(const [key,tabId,panelId] of lessonWorkspaceTabsConfig){const selected=active===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;}
  window.studioSpeakingSimulation?.sync();
  if(active==='speaking')ensureSpeakingScripts();
@@ -608,7 +643,7 @@ $('#vocabTab').onclick=()=>activateMyLessonTab('vocab');
 $('#speakingSimulationTab').onclick=()=>activateMyLessonTab('speaking');
 function bindLearningTabKeys(root,config,activate){
  root.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)||!canViewMyNotes())return;
-  const tabs=config.filter(([,id])=>!$('#'+id).classList.contains('hidden'));const current=tabs.findIndex(([,id])=>id===e.target.id);if(current<0)return;e.preventDefault();
+  const tabs=config.filter(([,id])=>$('#'+id).getClientRects().length);const current=tabs.findIndex(([,id])=>id===e.target.id);if(current<0)return;e.preventDefault();
   const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(current+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)+tabs.length)%tabs.length;activate(tabs[next]);});
 }
 bindLearningTabKeys($('#myLessonTabs'),myLessonTabsConfig,([tab])=>activateMyLessonTab(tab,true));
@@ -660,7 +695,7 @@ function forgetNoteDraft(f){const s=activeNoteDrafts.get(f);if(!s)return;stopDra
 async function pauseNoteDraft(f){const s=activeNoteDrafts.get(f);if(!s)return;queueNoteDraft(s);stopDraftWatch(s);await flushNoteDraft(s);}
 function resumeNoteDraft(f){const s=activeNoteDrafts.get(f);if(!s||!s.paused)return;watchNoteDraft(s);}
 function beginNoteDraft(f,owner,booking){const active=activeNoteDrafts.get(f),prior=active||[...pendingNoteDrafts].find(s=>s.owner===owner&&s.booking===booking);if(active)detachNoteDraft(f);f.querySelector('.note-draft-panel')?.remove();if(!admin||student||local||config.review||!owner||!booking)return;
- const panel=make('div','note-draft-panel'),status=make('span','tiny','초안 불러오는 중…'),history=make('details','note-draft-history'),summary=make('summary','tiny','수정 기록'),versions=make('select');versions.setAttribute('aria-label','저장된 초안 수정 기록');const restore=button('복원','secondary compact-action',async()=>{if(activeNoteDrafts.get(f)!==s||!versions.value)return;try{stopDraftWatch(s);await flushNoteDraft(s);const latest=await api('admin/lesson-note-draft',{action:'get',owner,booking});const d=await api('admin/lesson-note-draft',{action:'version',owner,booking,version:Number(versions.value)});if(activeNoteDrafts.get(f)!==s)return;s.version=latest.version;applyNoteDraft(s,d.draft);s.last='';watchNoteDraft(s);queueNoteDraft(s);history.open=false;}catch(e){noteDraftStatus(s,e.message);resumeNoteDraft(f);}});restore.type='button';history.append(summary,versions,restore);history.hidden=true;const retry=button('다시 저장','secondary compact-action',()=>flushNoteDraft(s).catch(e=>noteDraftStatus(s,'저장 실패 · '+e.message))),copy=button('복구용 복사','secondary compact-action',async()=>{if(!admin||student||activeNoteDrafts.get(f)!==s)return;const draft=noteDraftSnapshot(f);try{await copyStudioText([draft.title,draft.teaching_materials,draft.hw_previous,draft.text,draft.hw_today].filter(Boolean).join('\n\n'));noteDraftStatus(s,'복사했습니다. 저장 실패 상태라면 편집창을 유지해 주세요.')}catch(e){noteDraftStatus(s,'저장 실패 · 복사할 수 없습니다. 편집창을 유지해 주세요.')}});retry.type=copy.type='button';retry.hidden=copy.hidden=true;panel.append(status,retry,copy,history);f.prepend(panel);
+ const panel=make('div','note-draft-panel'),status=make('span','tiny','초안 불러오는 중…'),history=make('details','note-draft-history'),summary=make('summary','tiny','수정 기록'),versions=make('select');versions.setAttribute('aria-label','저장된 초안 수정 기록');const restore=button('복원','secondary compact-action',async()=>{if(activeNoteDrafts.get(f)!==s||!versions.value)return;try{stopDraftWatch(s);await flushNoteDraft(s);const latest=await api('admin/lesson-note-draft',{action:'get',owner,booking});const d=await api('admin/lesson-note-draft',{action:'version',owner,booking,version:Number(versions.value)});if(activeNoteDrafts.get(f)!==s)return;s.version=latest.version;applyNoteDraft(s,d.draft);s.last='';watchNoteDraft(s);queueNoteDraft(s);history.open=false;}catch(e){noteDraftStatus(s,e.message);resumeNoteDraft(f);}});history.append(summary,versions,restore);history.hidden=true;const retry=button('다시 저장','secondary compact-action',()=>flushNoteDraft(s).catch(e=>noteDraftStatus(s,'저장 실패 · '+e.message))),copy=button('복구용 복사','secondary compact-action',async()=>{if(!admin||student||activeNoteDrafts.get(f)!==s)return;const draft=noteDraftSnapshot(f);try{await copyStudioText([draft.title,draft.teaching_materials,draft.hw_previous,draft.text,draft.hw_today].filter(Boolean).join('\n\n'));noteDraftStatus(s,'복사했습니다. 저장 실패 상태라면 편집창을 유지해 주세요.')}catch(e){noteDraftStatus(s,'저장 실패 · 복사할 수 없습니다. 편집창을 유지해 주세요.')}});retry.hidden=copy.hidden=true;panel.append(status,retry,copy,history);f.prepend(panel);
  const s={form:f,owner,booking,panel,status,history,versions,retry,copy,version:0,last:noteDraftKey(noteDraftSnapshot(f)),pending:null,loaded:false,paused:false};
  s.saves=StudioAutosave.createQueue({
   delay:1800,drain:true,valid:()=>!!admin&&!student,pending:()=>!!s.pending,

@@ -65,7 +65,7 @@ class BankRelayTests(unittest.TestCase):
                        notice_visibility=SimpleNamespace(queue_content_notification=notify),
                        context=SimpleNamespace(db=db, student=self.ns['student']))
         self.ns.update(parse_deposits=bank_relay.parse_deposits, bank_candidates=bank_relay.bank_candidates)
-        names={"reconcile_deposits","bankapi_preview","student_bank_order_cancel_request","student_bank_order_delete","is_live_member_environment"}
+        names={"reconcile_deposits","bankapi_preview","student_bank_order_cancel_request","student_bank_order_delete","is_live_member_environment","owned_bank_order","authenticated_bank_order"}
         functions=[n for module in modules for n in ast.walk(ast.parse((root/module).read_text())) if isinstance(n,ast.FunctionDef) and n.name in names]
         self.assertEqual({n.name for n in functions},names)
         self.assertEqual(len(functions),len(names))

@@ -3,12 +3,13 @@ import re
 import secrets
 import time
 
-from flask import jsonify, request
+from flask import request
+from studio_http import private_json
 
 import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, diary_display_names, visible_post
-from studio_garden_care import appearance, art_seed, care, water_schema
-from studio_garden_routes import garden_level_progress
+from studio_garden_care import appearance, art_seed, care, garden_order, water_schema
+from studio_garden_progress import garden_level_progress
 
 SCOPES = ('private', 'friends', 'members', 'public')
 
@@ -72,7 +73,7 @@ def directory(c, me, labels):
         if state not in ('unavailable','none'):
             people.append(dict(code=row['code'], name=labels.get(row['owner'], '회원'), state=state,
                                unread=row['unread'] if state == 'friends' else 0, visit=permitted(row['audience'],me,row['owner'],state)))
-    return jsonify(code=mine['code'], audience=mine['audience'], people=people)
+    return private_json(code=mine['code'], audience=mine['audience'], people=people)
 
 
 def change(c, me, other, pair, state, action):
@@ -96,7 +97,7 @@ def change(c, me, other, pair, state, action):
                         changed=excluded.changed""",(a,b,me,state,secrets.token_hex(16),now))
     else:
         return context.error('친구 상태가 변경됐어요. 목록을 다시 확인해 주세요.',409)
-    return jsonify(ok=True)
+    return private_json(ok=True)
 
 
 def messages(c, me, pair, data):
@@ -120,7 +121,7 @@ def messages(c, me, pair, data):
     if rows:
         c.execute('UPDATE friend_messages SET seen=1 WHERE thread=? AND sender<>? AND id>=? AND id<?',
                   (thread,me,rows[min(49,len(rows)-1)]['id'],before))
-    return jsonify(more=len(rows)>50, items=[dict(id=r['id'],mine=r['sender']==me,
+    return private_json(more=len(rows)>50, items=[dict(id=r['id'],mine=r['sender']==me,
                    text=r['body'],created=r['created']) for r in reversed(rows[:50])])
 
 
@@ -167,12 +168,13 @@ def handle(c, me, data, today):
         if action == 'water':
             c.execute('DELETE FROM garden_water WHERE owner=? AND day<?',(other,today))
             c.execute('INSERT OR IGNORE INTO garden_water VALUES(?,?,?)',(other,today,me))
-        return jsonify(name=name,seed=art_seed(other),mine=me==other,can_water=bool(me),
-                       **appearance(garden_level_progress(c,other)),**care(c,other,today,me))
+        return private_json(name=name,seed=art_seed(other),mine=me==other,can_water=bool(me),
+                       **appearance(garden_level_progress(c,other,persist=False),garden_order(c,other)),
+                       **care(c,other,today,me))
     if me == other:
         return context.error('내 친구 코드예요.')
     if action in ('author','find'):
-        return jsonify(name=name,code=target['code'],state=state,visit=visit)
+        return private_json(name=name,code=target['code'],state=state,visit=visit)
     if action in ('chat','send'):
         if state != 'friends':
             return context.error('친구끼리만 대화할 수 있어요.',403)
@@ -186,11 +188,10 @@ def register_routes(app):
         data = request.get_json(silent=True)
         if not isinstance(data,dict) or context.review_request():
             return context.error('요청을 확인해 주세요.')
-        me = context.learning_member_id()
         today = context.now().date().isoformat()
         with context.db() as c:
             c.execute('BEGIN IMMEDIATE')
-            schema(c)
+            me = context.learning_member_id(c)
             result = handle(c,me,data,today)
             if not isinstance(result,tuple):
                 c.commit()

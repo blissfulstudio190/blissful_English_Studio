@@ -18,9 +18,10 @@ const $=s=>document.querySelector(s), fmt=n=>'₩'+Number(n).toLocaleString('en-
 const previewStore=(()=>{try{const s=window.localStorage;s.setItem('__studio_probe','1');s.removeItem('__studio_probe');return s}catch{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}}})();
 const bookingPrettyDayFormatter=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric'});
 const dateKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`, today=()=>seoulDayKey(), mins=s=>{let [h,m]=s.split(':').map(Number);return h*60+m}, hm=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`, hours=d=>studioSchedule.overrides[d]?.hours||studioSchedule.weekly[(new Date(d+'T12:00:00').getDay()+6)%7], pretty=d=>{const date=new Date(d+'T12:00:00');return Number.isNaN(date.getTime())?'Invalid Date':bookingPrettyDayFormatter.format(date)}, labelTime=t=>{let [h,m]=t.split(':').map(Number);return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`};
-function load(){try{return JSON.parse(previewStore.getItem('karen-bookings-v1')||'[]')}catch{return []}}function save(a){const old=load();let events=readLocalBookingEvents();for(const r of old){if(r.student_id&&['paid','demo','cancelled','no_show'].includes(r.status)&&!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,student_id:r.student_id,action:r.status==='cancelled'?'legacy_cancelled':r.status==='no_show'?'legacy_no_show':'legacy_booked',actor:'legacy',created:Number(r.created)||0,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}for(const r of a){if(!r.student_id||!['paid','demo','cancelled','no_show'].includes(r.status))continue;const before=old.find(x=>x.id===r.id);let action=!before?(['paid','demo'].includes(r.status)?'booked':r.status):before.status!==r.status&&['cancelled','no_show'].includes(r.status)?r.status:before.date!==r.date||before.start!==r.start?'rescheduled':null;if(action)events.push({id:String(Date.now())+Math.random(),booking_id:r.id,student_id:r.student_id,action,actor:admin?'admin':'student',created:Date.now()/1000,old_date:before?.date,old_start:before?.start,old_end:before?.end,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}previewStore.setItem('blissful-booking-events-v2',JSON.stringify(events));previewStore.setItem('karen-bookings-v1',JSON.stringify(a))}
+function legacyBookingEventFields(r){return {action:r.status==='cancelled'?'legacy_cancelled':r.status==='no_show'?'legacy_no_show':'legacy_booked',actor:'legacy',created:Number(r.created)||0,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration}}
+function load(){try{return JSON.parse(previewStore.getItem('karen-bookings-v1')||'[]')}catch{return []}}function save(a){const old=load();let events=readLocalBookingEvents();for(const r of old){if(r.student_id&&['paid','demo','cancelled','no_show'].includes(r.status)&&!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,student_id:r.student_id,...legacyBookingEventFields(r)})}for(const r of a){if(!r.student_id||!['paid','demo','cancelled','no_show'].includes(r.status))continue;const before=old.find(x=>x.id===r.id);let action=!before?(['paid','demo'].includes(r.status)?'booked':r.status):before.status!==r.status&&['cancelled','no_show'].includes(r.status)?r.status:before.date!==r.date||before.start!==r.start?'rescheduled':null;if(action)events.push({id:String(Date.now())+Math.random(),booking_id:r.id,student_id:r.student_id,action,actor:admin?'admin':'student',created:Date.now()/1000,old_date:before?.date,old_start:before?.start,old_end:before?.end,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}previewStore.setItem('blissful-booking-events-v2',JSON.stringify(events));previewStore.setItem('karen-bookings-v1',JSON.stringify(a))}
 function readLocalBookingEvents(){try{return JSON.parse(previewStore.getItem('blissful-booking-events-v2')||'[]')}catch{return []}}
-function localBookingEvents(owner){const events=readLocalBookingEvents().filter(e=>e.student_id===owner);for(const r of load().filter(r=>r.student_id===owner&&['paid','demo','cancelled','no_show'].includes(r.status))){if(!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,action:r.status==='cancelled'?'legacy_cancelled':r.status==='no_show'?'legacy_no_show':'legacy_booked',actor:'legacy',created:Number(r.created)||0,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}return events.sort((a,b)=>b.created-a.created)}
+function localBookingEvents(owner){const events=readLocalBookingEvents().filter(e=>e.student_id===owner);for(const r of load().filter(r=>r.student_id===owner&&['paid','demo','cancelled','no_show'].includes(r.status))){if(!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,...legacyBookingEventFields(r)})}return events.sort((a,b)=>b.created-a.created)}
 function profileHistoryRow(date,info,label,tone=''){
  const row=make('div','profile-history-row');
  row.append(make('span','res-date',date),make('span','res-info',info),make('span',tone?'res-status '+tone:'res-status',label));
@@ -93,7 +94,7 @@ function setStudentBookingEvents(owner,rows){const month=$('#bookingHistoryMonth
 $('#bookingHistoryMonth').onchange=$('#bookingHistoryStatus').onchange=renderStudentBookingEvents;
 function available(d,len,rows,lead=5){let [a,b]=hours(d),out=[];for(let t=a;t+len<=b;t+=30){if((studioSchedule.blockedTimes[d]||[]).some(([lo,hi])=>lo<t+len&&hi>t))continue;if(new Date(d+'T'+hm(t)+':00+09:00').getTime()<Date.now()+lead*3600000)continue;if(!rows.some(r=>r.date===d&&['demo','paid','blocked','pending','processing','review'].includes(r.status)&&mins(r.start)<t+len&&mins(r.end)>t))out.push(hm(t))}return out}
 function openBusinessAdminLogin(){if(admin||config.review||publicPage?.review)return;if(!local){location.assign('/admin-login');return;}adminLoginIntent=true;$('#login').classList.remove('hidden');$('#dashboard').classList.add('hidden');$('#loginError').textContent='';view('teacher')}
-function renderBusinessFooter(items){const section=document.getElementById('businessFooter'),list=document.getElementById('businessDetails');list.replaceChildren();if(Array.isArray(items))for(const item of items){if(!item||typeof item.label!=='string'||typeof item.value!=='string'||!item.value.trim())continue;const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');group.dataset.field=item.label;label.textContent=item.label;if(item.label==='상호명'&&item.value.includes('Blissful Studio')){const pos=item.value.indexOf('Blissful Studio'),trigger=document.createElement('button');trigger.type='button';trigger.className='business-name-admin';trigger.textContent='Blissful Studio';trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인');trigger.onclick=openBusinessAdminLogin;value.append(document.createTextNode(item.value.slice(0,pos)),trigger,document.createTextNode(item.value.slice(pos+'Blissful Studio'.length)))}else value.textContent=item.value;group.append(label,value);list.append(group)}section.classList.toggle('hidden',!list.childElementCount)}
+function renderBusinessFooter(items){const section=document.getElementById('businessFooter'),list=document.getElementById('businessDetails');list.replaceChildren();if(Array.isArray(items))for(const item of items){if(!item||typeof item.label!=='string'||typeof item.value!=='string'||!item.value.trim())continue;const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');group.dataset.field=item.label;label.textContent=item.label;if(item.label==='상호명'&&item.value.includes('Blissful Studio')){const pos=item.value.indexOf('Blissful Studio'),trigger=button('Blissful Studio','business-name-admin',openBusinessAdminLogin);trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인');value.append(document.createTextNode(item.value.slice(0,pos)),trigger,document.createTextNode(item.value.slice(pos+'Blissful Studio'.length)))}else value.textContent=item.value;group.append(label,value);list.append(group)}section.classList.toggle('hidden',!list.childElementCount)}
 function acctRow(title,subtitle,amount){const row=make('div','acct-row'),left=make('div');left.append(make('p','acct-row-title',title));if(subtitle)left.append(make('p','tiny',subtitle));row.append(left,make('span','acct-row-amount',amount));return row}
 // An in-page signup or a bootstrap retry can establish a role after the guest HTML arrived.
 const loadStudioScript = (() => {
@@ -184,35 +185,57 @@ function renderCal(){
   const parts=min.split('-').map(Number);year=parts[0];month=parts[1]-1;
  }
  if(!selected||!/^\d{4}-\d{2}-\d{2}$/.test(selected))selected=min;
- const el=$('#calendar'),first=new Date(year,month,1),fragment=document.createDocumentFragment();
- $('#month').textContent=first.toLocaleDateString('en-US',{month:'long',year:'numeric'});
- for(const name of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']){
-  const label=document.createElement('span');label.className='dow';label.textContent=name;fragment.append(label);
- }
- for(let i=0;i<first.getDay();i++)fragment.append(document.createElement('span'));
- const last=new Date(year,month+1,0).getDate(),max=new Date();
+ const max=new Date();
  max.setDate(max.getDate()+90);
- const maxKey=dateKey(max);
- for(let i=1;i<=last;i++){
-  const d=dateKey(new Date(year,month,i)),availability=dateAvailability(d);
-  const b=button(i,'day'+(d===selected?' active':'')+(d===min?' today':''),()=>{
+ renderBookingMonth({
+  grid:$('#calendar'),heading:$('#month'),prev:$('#prev'),next:$('#next'),
+  year,month,chosen:selected,min,max,
+  select(d){
    selected=d;start='';renderCal();renderSlots();summary();
    if(!slotWatchMode)void notifyMissingBookingPass(d,'',duration);
    $('#bookingCalendarMessage').textContent='';$('#bookingCalendarMessage').classList.add('hidden');
-  });
-  b.disabled=d<min||d>maxKey;b.setAttribute('aria-label',pretty(d)+' · '+availability);
-  b.title=availability;markCalendarArea(b,d);fragment.append(b);
+  }
+ });
+}
+// The member and manual booking forms own their selection and slot actions.
+function renderBookingMonth({grid,heading,prev,next,year,month,chosen,min,max,select}){
+ const maxKey=dateKey(max);
+ heading.textContent=studioMonthTitle(year,month);
+ grid.replaceChildren(studioMonthGrid(year,month,(date,day)=>{
+  const b=button(day,'day',()=>select(date));
+  setStudioCalendarDay(b,date,chosen,min,maxKey);
+  const availability=dateAvailability(date);
+  b.title=availability;
+  b.setAttribute('aria-label',pretty(date)+' · '+availability);
+  markHoliday(b,date);
+  return b;
+ }));
+ const [y,m]=min.split('-').map(Number);
+ prev.disabled=year*12+month<=y*12+m-1;
+ next.disabled=year*12+month>=max.getFullYear()*12+max.getMonth();
+}
+// Booking and teacher scheduling use the same time-cell coverage calculation.
+function paintBookingSlotRange(el,starts,t,duration,preview=false){
+ const from=t?mins(t):-1,end=t?from+duration:-1;
+ for(const b of el.children){
+  const m=mins(b.dataset.time),covered=!!t&&m>=from&&m<end;
+  b.classList.toggle('range-covered',covered);b.classList.toggle('range-start',covered&&m===from);b.classList.toggle('range-end',covered&&m+30>=end);
+  b.classList.toggle('range-preview',covered&&preview);b.classList.toggle('range-no-credit',covered&&preview);
+  if(starts.has(b.dataset.time))b.setAttribute('aria-pressed',String(!preview&&covered&&m===from));
+  b.style.setProperty('--covered-pct',covered?Math.min(100,(end-m)/30*100)+'%':'0%');
  }
- el.replaceChildren(fragment);
- const t=min.split('-').map(Number);$('#prev').disabled=year===t[0]&&month===t[1]-1;
- $('#next').disabled=year*12+month>=max.getFullYear()*12+max.getMonth();
 }
 let slotWatchMode=false,slotWatchOwner=null,slotWatchChoice=null,slotWatchSaving=false;
 function slotWatchAllowed(){return !!student&&!admin&&!student.guest_trial&&!editing&&!config.review}
 function syncSlotWatch(){const allowed=slotWatchAllowed(),owner=allowed?student.id:null;if(owner!==slotWatchOwner){slotWatchOwner=owner;slotWatchMode=false;slotWatchChoice=null;setStudioNotice($('#slotWatchStatus'));$('#slotWatchEmail').checked=allowed&&notificationValue(student,'slot_notice_email');$('#slotWatchPush').checked=allowed&&notificationValue(student,'slot_notice_push');$('#slotWatchWeb').checked=allowed&&notificationValue(student,'slot_notice_web')}if(!allowed)slotWatchMode=false;$('#slotWatchPanel').hidden=!allowed;$('#slotWatchControls').hidden=!slotWatchMode;$('#slotWatchToggle').textContent=slotWatchMode?'일반 예약으로 돌아가기':'빈자리 알림 신청';$('#slotWatchToggle').setAttribute('aria-pressed',String(slotWatchMode));const saved=allowed&&student.watch_date&&student.watch_start&&(notificationValue(student,'slot_notice_email')||notificationValue(student,'slot_notice_push')||notificationValue(student,'slot_notice_web'));$('#slotWatchSaved').textContent=saved?'등록된 알림: '+student.watch_date+' · '+student.watch_start+' · '+student.watch_duration+'분':'예약이 찬 시간에 빈자리가 생기면 알려 드려요.';$('#slotWatchRemove').hidden=!saved;$('#slotWatchRemove').disabled=slotWatchSaving;if(slotWatchChoice&&(slotWatchChoice.date!==selected||slotWatchChoice.duration!==duration))slotWatchChoice=null;$('#slotWatchChoice').textContent=slotWatchChoice?slotWatchChoice.date+' · '+slotWatchChoice.start+' · '+slotWatchChoice.duration+'분':'시간을 선택해 주세요.';$('#slotWatchSave').disabled=slotWatchSaving||!slotWatchMode||!slotWatchChoice||!($('#slotWatchEmail').checked||$('#slotWatchPush').checked||$('#slotWatchWeb').checked);}
 $('#slotWatchToggle').onclick=()=>{if(!slotWatchAllowed())return;slotWatchMode=!slotWatchMode;slotWatchChoice=null;start='';setStudioNotice($('#slotWatchStatus'));if(slotWatchMode){$('#slotWatchEmail').checked=notificationValue(student,'slot_notice_email');$('#slotWatchPush').checked=notificationValue(student,'slot_notice_push');$('#slotWatchWeb').checked=notificationValue(student,'slot_notice_web')}syncSlotWatch();renderSlots();summary()};
 $('#slotWatchEmail').onchange=$('#slotWatchPush').onchange=$('#slotWatchWeb').onchange=syncSlotWatch;
-async function saveSlotWatch(remove=false){if(!slotWatchAllowed()||slotWatchSaving||(!remove&&(!slotWatchMode||!slotWatchChoice||!($('#slotWatchEmail').checked||$('#slotWatchPush').checked||$('#slotWatchWeb').checked))))return;const owner=student.id,choice=slotWatchChoice,x={scope:'slot',slot_notice_email:!remove&&$('#slotWatchEmail').checked,slot_notice_push:!remove&&$('#slotWatchPush').checked,slot_notice_web:!remove&&$('#slotWatchWeb').checked,watch_date:remove?'':choice.date,watch_start:remove?'':choice.start,watch_duration:remove?'':String(choice.duration)};slotWatchSaving=true;syncSlotWatch();setStudioNotice($('#slotWatchStatus'));try{if(local){const rows=localStudents(),r=rows.find(v=>v.id===owner);if(!r)throw Error('다시 로그인해 주세요.');const {scope,...values}=x;Object.assign(r,values);setLocalStudents(rows);if(student?.id===owner)Object.assign(student,values)}else{const result=await api('student/notification-preferences',x);if(student?.id!==owner)return;Object.assign(student,result.preferences)}if(student?.id!==owner)return;slotWatchMode=false;slotWatchChoice=null;setStudioNotice($('#slotWatchStatus'),remove?'빈자리 알림을 취소했습니다.':'빈자리 알림을 저장했습니다. 자동 예약되지는 않습니다.'+(x.slot_notice_push&&!local?' My Profile에서 이 기기의 휴대폰 알림 연결을 확인해 주세요.':''),'success');renderSlots();summary()}catch(e){if(student?.id===owner)setStudioNotice($('#slotWatchStatus'),e.message,'error')}finally{slotWatchSaving=false;syncSlotWatch()}}
+async function persistMemberNotificationPreferences(owner,x){
+ if(local){const rows=localStudents(),r=rows.find(v=>v.id===owner);if(!r)throw Error('다시 로그인해 주세요.');const {scope,...values}=x;Object.assign(r,values);setLocalStudents(rows);if(student?.id===owner)Object.assign(student,values)}
+ else{const result=await api('student/notification-preferences',x);if(student?.id!==owner)return false;Object.assign(student,result.preferences)}
+ return student?.id===owner;
+}
+async function saveSlotWatch(remove=false){if(!slotWatchAllowed()||slotWatchSaving||(!remove&&(!slotWatchMode||!slotWatchChoice||!($('#slotWatchEmail').checked||$('#slotWatchPush').checked||$('#slotWatchWeb').checked))))return;const owner=student.id,choice=slotWatchChoice,x={scope:'slot',slot_notice_email:!remove&&$('#slotWatchEmail').checked,slot_notice_push:!remove&&$('#slotWatchPush').checked,slot_notice_web:!remove&&$('#slotWatchWeb').checked,watch_date:remove?'':choice.date,watch_start:remove?'':choice.start,watch_duration:remove?'':String(choice.duration)};slotWatchSaving=true;syncSlotWatch();setStudioNotice($('#slotWatchStatus'));try{if(!await persistMemberNotificationPreferences(owner,x))return;if(student?.id!==owner)return;slotWatchMode=false;slotWatchChoice=null;setStudioNotice($('#slotWatchStatus'),remove?'빈자리 알림을 취소했습니다.':'빈자리 알림을 저장했습니다. 자동 예약되지는 않습니다.'+(x.slot_notice_push&&!local?' My Profile에서 이 기기의 휴대폰 알림 연결을 확인해 주세요.':''),'success');renderSlots();summary()}catch(e){if(student?.id===owner)setStudioNotice($('#slotWatchStatus'),e.message,'error')}finally{slotWatchSaving=false;syncSlotWatch()}}
 $('#slotWatchSave').onclick=()=>saveSlotWatch();$('#slotWatchRemove').onclick=()=>saveSlotWatch(true);
 async function renderSlots(){
   syncSlotWatch();
@@ -239,13 +262,7 @@ async function renderSlots(){
     if(start&&!starts.has(start)){start='';summary()}
     const eligible=t=>starts.has(t)&&(!!editing||slotCredit(d,t,len));
     function paint(t,preview=false){
-      const from=t?mins(t):-1,end=t?from+len:-1;
-      for(const b of el.children){const m=mins(b.dataset.time),covered=!!t&&m>=from&&m<end;
-        b.classList.toggle('range-covered',covered);b.classList.toggle('range-start',covered&&m===from);b.classList.toggle('range-end',covered&&m+30>=end);
-        b.classList.toggle('range-preview',covered&&preview);b.classList.toggle('range-no-credit',covered&&preview);
-        if(starts.has(b.dataset.time))b.setAttribute('aria-pressed',String(!preview&&covered&&m===from));
-        b.style.setProperty('--covered-pct',covered?Math.min(100,(end-m)/30*100)+'%':'0%');
-      }
+      paintBookingSlotRange(el,starts,t,len,preview);
       if(!$('#slotHint').classList.contains('pass-required'))$('#slotHint').textContent=list.length?note:'예약 가능한 시간이 없습니다.';
     }
     [...cells].sort().forEach(t=>{
@@ -616,7 +633,7 @@ function openAdminCashReceipt(order){
  num.inputMode='numeric';num.autocomplete='off';num.maxLength=40;approval.maxLength=40;approval.autocomplete='off';
  const numLabel=label('휴대폰 번호 또는 현금영수증 카드 번호',num),approvalLabel=label('실제 국세청 승인번호',approval),verifyLabel=make('label','check');verify.type='checkbox';verify.required=true;const verifyText=make('span');verifyLabel.append(verify,verifyText);
  const hint=make('p','tiny'),actions=make('div','board-actions'),save=submitButton('');status.setAttribute('role','status');
- const home=make('a','secondary','현금영수증 발급 (홈택스)');home.href='https://www.hometax.go.kr/';home.target='_blank';home.rel='noopener noreferrer';
+ const home=newTabLink('https://www.hometax.go.kr/','현금영수증 발급 (홈택스)');
  actions.append(save,button('닫기','secondary',()=>d.close()));
  function sync(){const external=mode.value==='record_external',needsNumber=!external&&type.value!=='self';numLabel.hidden=!needsNumber;numLabel.classList.toggle('hidden',!needsNumber);num.disabled=!needsNumber;num.required=needsNumber;if(!needsNumber)num.value='';numLabel.firstChild.textContent=type.value==='corporate'?'사업자등록번호':'휴대폰 번호 또는 현금영수증 카드 번호';approvalLabel.hidden=!external;approvalLabel.classList.toggle('hidden',!external);approval.required=external;approval.disabled=!external;if(!external)approval.value='';verify.checked=false;verifyText.textContent=external?'외부에서 실제 발급 완료 및 승인번호 확인':'실제 입금 확인 및 기존 발급 내역 없음 확인';hint.textContent=external?'외부에서 발급한 영수증을 등록합니다. 이 작업은 국세청에 새로 발급하지 않습니다.':cashReceiptTimingGuide;save.textContent=external?'발급 내역 저장':'발급 요청';home.hidden=!external}
  mode.onchange=type.onchange=sync;sync();
@@ -629,7 +646,7 @@ function openAdminCashReceipt(order){
  d.addEventListener('close',()=>{num.value='';approval.value='';},{once:true});d.append(heading,f);d.showModal();
 }
 function cashReceiptHelp(){const details=make('details','cash-receipt-help'),summary=make('summary','cash-receipt-info','ⓘ');summary.setAttribute('aria-label','현금영수증 발급 안내');summary.title='현금영수증 발급 안내';details.append(summary,make('p','tiny',cashReceiptTimingGuide));return details;}
-function appendCashReceipt(r,left,actions,teacher){const cr=r.cash_receipt;if(!cr){if(!teacher&&student?.bank_test_allowed&&config.cashReceiptEnabled&&Number(r.amount)===1&&r.status==='paid'&&r.payment_method==='bank'&&r.payment_live===1)actions.append(button('현금영수증 발급','secondary',()=>requestTestCashReceipt(r)));return;}const states={waiting_payment:'입금 확인 후 발급',queued:'발급 대기',submitting:'발급 요청 중',PENDING:'국세청 처리 중',ISSUED:'발급 완료',FAILED:'발급 실패 · 확인 필요',uncertain:'발급 확인 필요',CANCELED:'취소 완료',skipped:'발급하지 않음',external_recorded:'외부 발급 내역 등록',external_cancel_required:'외부 취소 확인 필요'};left.append(make('div','tiny','현금영수증 · '+(states[cr.status]||'확인 필요')+(cr.self_issued?' (자진발급)':'')));if(!teacher&&['waiting_payment','queued','submitting','PENDING'].includes(cr.status))left.append(cashReceiptHelp());if(cr.cancel_status)left.append(make('div','tiny','현금영수증 취소 · '+(states[cr.cancel_status]||'확인 필요')));if(teacher){if(cr.approval)left.append(make('div','tiny','국세청 승인번호 · '+cr.approval));if(['FAILED','uncertain','submitting'].includes(cr.status)||['FAILED','uncertain','submitting'].includes(cr.cancel_status)){const link=make('a','secondary','페이싱크에서 확인');link.href='https://paysync.kr/';link.target='_blank';link.rel='noopener noreferrer';actions.append(link);}}else if(['queued','submitting','PENDING'].includes(cr.status)&&!cr.self_issued&&!cr.cancel_status){const pending=button('현금영수증 발급 처리 중','secondary',()=>{});pending.disabled=true;pending.setAttribute('aria-label','현금영수증 발급 처리 중');actions.append(pending);}else if(config.cashReceiptEnabled&&!cr.self_issued&&cr.status==='ISSUED'&&!cr.cancel_status){actions.append(button('현금영수증 보기','secondary',async()=>{try{const out=await api('student/cash-receipt/'+encodeURIComponent(r.id));if(out.url)location.assign(out.url);}catch(e){alert(e.message||'현금영수증을 확인할 수 없습니다.')}}));}}
+function appendCashReceipt(r,left,actions,teacher){const cr=r.cash_receipt;if(!cr){if(!teacher&&student?.bank_test_allowed&&config.cashReceiptEnabled&&Number(r.amount)===1&&r.status==='paid'&&r.payment_method==='bank'&&r.payment_live===1)actions.append(button('현금영수증 발급','secondary',()=>requestTestCashReceipt(r)));return;}const states={waiting_payment:'입금 확인 후 발급',queued:'발급 대기',submitting:'발급 요청 중',PENDING:'국세청 처리 중',ISSUED:'발급 완료',FAILED:'발급 실패 · 확인 필요',uncertain:'발급 확인 필요',CANCELED:'취소 완료',skipped:'발급하지 않음',external_recorded:'외부 발급 내역 등록',external_cancel_required:'외부 취소 확인 필요'};left.append(make('div','tiny','현금영수증 · '+(states[cr.status]||'확인 필요')+(cr.self_issued?' (자진발급)':'')));if(!teacher&&['waiting_payment','queued','submitting','PENDING'].includes(cr.status))left.append(cashReceiptHelp());if(cr.cancel_status)left.append(make('div','tiny','현금영수증 취소 · '+(states[cr.cancel_status]||'확인 필요')));if(teacher){if(cr.approval)left.append(make('div','tiny','국세청 승인번호 · '+cr.approval));if(['FAILED','uncertain','submitting'].includes(cr.status)||['FAILED','uncertain','submitting'].includes(cr.cancel_status)){const link=newTabLink('https://paysync.kr/','페이싱크에서 확인');actions.append(link);}}else if(['queued','submitting','PENDING'].includes(cr.status)&&!cr.self_issued&&!cr.cancel_status){const pending=button('현금영수증 발급 처리 중','secondary',()=>{});pending.disabled=true;pending.setAttribute('aria-label','현금영수증 발급 처리 중');actions.append(pending);}else if(config.cashReceiptEnabled&&!cr.self_issued&&cr.status==='ISSUED'&&!cr.cancel_status){actions.append(button('현금영수증 보기','secondary',async()=>{try{const out=await api('student/cash-receipt/'+encodeURIComponent(r.id));if(out.url)location.assign(out.url);}catch(e){alert(e.message||'현금영수증을 확인할 수 없습니다.')}}));}}
 function invoiceLabel(order){
  const state=order.invoice_state;
  if(!state)return '';

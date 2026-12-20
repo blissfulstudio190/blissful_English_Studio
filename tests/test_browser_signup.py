@@ -23,6 +23,71 @@ def checkout_rules(js):
 
 
 class BrowserSignup(unittest.TestCase):
+    def test_month_grid_preserves_booking_and_teacher_actions(self):
+        js = Path(__file__).resolve().parents[1] / 'frontend/js'
+        def fragment(file, start, end):
+            source = (js / file).read_text()
+            return source[source.index(start):source.index(end, source.index(start))]
+        booking = fragment('booking-and-account.js', 'function renderCal(){', 'let slotWatchMode=')
+        manual = fragment('rich-text.js', 'function renderManualCalendar(){', 'function renderManualDurations(')
+        holidays = fragment('workspace-and-students.js', 'function holidayName(', 'function areaName(')
+        teacher = fragment('workspace-and-students.js', 'function drawAdminCalendar(){', 'async function openCalendarNote(')
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(timezone_id='America/Toronto')
+            page.clock.set_fixed_time('2028-02-27T16:00:00Z')  # Feb 28 in Seoul
+            page.set_content("""
+                <script type="application/json" id="studioSchedule">{"holidays":{"2028-02-29":"Holiday"}}</script>
+                <b id="homeMonth"></b><button id="homePrev"></button><button id="homeNext"></button>
+                <div id="homeCalendar"></div><div id="homeSlots"></div><p id="homeSlotHint"></p><b id="homeSlotTitle"></b>
+                <b id="month"></b><button id="prev"></button><button id="next"></button>
+                <div id="calendar"></div><p id="bookingCalendarMessage"></p>
+                <form id="manualForm"><input name="date" value="2028-02-28"><b id="manualMonth"></b>
+                <button id="manualPrev"></button><button id="manualNext"></button><div id="manualCalendar"></div></form>
+                <form id="blockForm"><input name="date"></form>
+                <b id="adminMonthLabel"></b><div id="adminCalendarGrid"></div>""")
+            page.add_script_tag(content=UI_CONTROLS + (js / 'home-calendar.js').read_text())
+            page.add_script_tag(content="""
+                const $=s=>document.querySelector(s),today=()=>'2028-02-28',pretty=d=>d;
+                const dateKey=d=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
+                const homeLimit=()=>new Date(2028,4,28),dateAvailability=()=>'Open',slotWatchMode=true;
+                const studioSchedule={holidays:{'2028-02-29':'Holiday'},blockedTimes:{'2028-02-29':[[720,750]]}};
+                const hm=String,teacherBookingName=r=>r.id,lessonModeLabel=()=>'Online';
+                let admin=true,adminMonthDate=new Date(2028,1,1),year=2028,month=1,selected=today(),start='09:00';
+                let manualYear,manualMonth,opened='',refreshes=0;
+                const adminCalendarRows=['11:00','09:00','10:00'].map((start,i)=>({
+                    start,id:start,date:'2028-02-29',status:i===2?'cancelled':'paid',student_id:'sample'
+                }));
+                function openCalendarNote(r){opened=r.id}
+                function refreshManualSlots(){refreshes++}
+                function renderSlots(){} function summary(){}
+                window.studioHomeCalendar.connect({isGuest:()=>false,getSlots:async()=>({slots:[]})});
+                window.studioHomeCalendar.reset();
+            """ + holidays + booking + manual + teacher + """
+                renderCal();renderManualCalendar();drawAdminCalendar();
+            """)
+            for grid in ('homeCalendar','calendar','manualCalendar','adminCalendarGrid'):
+                cells=page.locator('#'+grid+' > *')
+                expect(cells).to_have_count(7+2+29)  # Tuesday start, leap year
+                expect(cells.nth(7)).to_be_empty()
+                expect(cells.nth(8)).to_be_empty()
+                self.assertTrue(cells.last.evaluate('e=>e.matches(".studio-public-holiday") || !!e.querySelector(".studio-public-holiday")'))
+            for grid in ('homeCalendar','calendar','manualCalendar'):
+                days=page.locator('#'+grid+' .day')
+                expect(days.nth(26)).to_be_disabled()
+                expect(days.nth(27)).to_have_attribute('aria-pressed','true')
+                expect(days.last).to_have_attribute('type','button')
+                days.last.click()
+                expect(days.last).to_have_attribute('aria-pressed','true')
+            self.assertEqual(page.evaluate('[selected,start,refreshes]'),['2028-02-29','',1])
+            expect(page.locator('#manualForm input')).to_have_value('2028-02-29')
+            last=page.locator('.admin-cal-day').last
+            expect(last.locator('.admin-cal-event')).to_have_count(3)
+            expect(last.locator('.admin-cal-event.blocked')).to_contain_text('Blocked')
+            last.locator('button.admin-cal-event').first.click()
+            self.assertEqual(page.evaluate('opened'),'09:00')
+            last.get_by_role('button',name='+',exact=True).click()
+            expect(page.locator('#blockForm input')).to_have_value('2028-02-29')
+
     def test_admin_password_manager_only_after_verified_login(self):
         """Exercise real form and navigation; mock the OS/browser credential prompt."""
         import re
@@ -1145,7 +1210,7 @@ class BrowserSignup(unittest.TestCase):
           <section id="guestTrialPage" class="hidden"><input type="tel"></section>
           <section id="account" class="hidden"><input id="otherField" type="text"></section>
         </main>
-        <footer><div class="footer-bottom-row"><button id="contactCenterOpen" type="button">고객센터</button></div></footer>
+        <footer><div class="footer-bottom-row">'''+re.search(r'<button id="contactCenterOpen".*?</button>',load_studio_page())[0]+'''</div></footer>
         '''
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1154,6 +1219,10 @@ class BrowserSignup(unittest.TestCase):
                     page=browser.new_page(viewport={'width':width,'height':640},has_touch=True)
                     page.set_content(styles+markup)
                     contact=page.locator('#contactCenterOpen')
+                    expect(contact).to_have_accessible_name('고객센터')
+                    expect(contact).to_have_text('')
+                    expect(contact.locator('svg')).to_be_visible()
+                    self.assertEqual(contact.evaluate('e=>[e.offsetWidth,e.offsetHeight]'),[44,44])
                     position=lambda:contact.evaluate('(el)=>getComputedStyle(el).position')
                     self.assertEqual(position(),'static')
                     page.locator('#signupName').focus()
@@ -1450,9 +1519,7 @@ class BrowserSignup(unittest.TestCase):
         function expiryLabel(){return '2027-01-31'}
         function orderDate(r){return new Date(r.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true})}
         function appendCashReceipt(){}
-        function make(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e}
-        function button(text,cls,fn){const e=make('button',cls,text);e.onclick=fn;return e}
-        """
+        """ + UI_CONTROLS
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -1487,7 +1554,7 @@ class BrowserSignup(unittest.TestCase):
                 filters.set_content(styles+'<main id="profile"><div class="profile-history-notifications">'+card+
                                     '</main><div id="guestHistorySlot"></div><a id="purchaseHistoryLink"></a><div id="passes"></div>')
                 history_js=js[js.index('let historyPage='):js.index("$('#purchaseHistoryLink').onclick")]
-                filters.add_script_tag(content=UI_CONTROLS+helpers+component+"""
+                filters.add_script_tag(content=helpers+component+"""
                     const $=s=>document.querySelector(s);
                     function renderStudentManualReceipts(){}
                     function renderStudentManualTransactions(){}

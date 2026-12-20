@@ -231,9 +231,9 @@ class BrowserDiary(unittest.TestCase):
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
             <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>My Blessings</h2><span class="community-intro">일상과 생각을 영어로</span></div><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div><button class="secondary journal-writing-focus" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button></div>
-            <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><details class="journal-picker journal-mood"><summary class="journal-media-action">🙂 Mood</summary></details><button class="secondary">사진</button><button class="secondary">음악</button><button class="secondary">다꾸</button></div>
+            <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><details class="journal-picker journal-mood"><summary class="journal-media-action">🙂 Mood</summary></details><button class="secondary">사진</button><button class="secondary">다꾸</button></div>
             <div class="journal-practice-heading"><div class="diary-title-field"><textarea rows="1" aria-label="Title (Topic)"></textarea></div>
-            <div class="journal-music"><button class="journal-song journal-music-player" aria-pressed="false"><span>Last Tram</span><span aria-hidden="true"></span></button></div></div>
+            <div class="journal-music"><div class="journal-song-editor journal-music-player"><button class="journal-song" aria-pressed="false" aria-label="Last Tram 미리 듣기"><span aria-hidden="true"></span></button><button class="journal-song-title" aria-haspopup="dialog">Last Tram</button></div></div></div>
             <div class="journal-practice-workspace"><div class="journal-practice-source"><div class="diary-writing-heading">
             <div class="journal-switch"><button data-version="original">원문</button><button data-version="corrected">교정문</button><button data-version="compare">비교</button></div><h3 hidden>Writing</h3>
             <details class="journal-format study-edit-disclosure"><summary data-study-icon="tools" aria-label="편집 도구">편집</summary><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Georgia</option></select></div></details>
@@ -254,7 +254,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(entry_title).to_have_css('font-weight','400')
                     self.assertTrue(entry_title.evaluate("""el=>{
                         const row=el.closest('.journal-practice-heading'), a=el.getBoundingClientRect(),
-                              b=row.querySelector('.journal-song').getBoundingClientRect();
+                              b=row.querySelector('.journal-music-player').getBoundingClientRect();
                         return b.left>=a.right+7 && b.top<a.bottom && b.height>=44 &&
                             Math.abs(b.right-row.getBoundingClientRect().right)<=1 &&
                             el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1;
@@ -752,7 +752,7 @@ class BrowserDiary(unittest.TestCase):
         body=body[body.index('<div id="journeyPanel"'):body.index('<div id="notesPanel"')]
         tools=(ROOT/'frontend/js/learning-tools.js').read_text()
         art=(ROOT/'frontend/js/garden-art.js').read_text()
-        controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]
+        controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]+tools[tools.index('function practiceMetrics('):tools.index('function progressMetric(')]
         teacher=(ROOT/'frontend/js/teacher-workspace.js').read_text()
         teacher=teacher[teacher.index('async function renderTeacherGarden('):teacher.index('async function openStudentLearning(')]
         with sync_playwright() as p:
@@ -766,7 +766,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     let owner='student:example26',qaIdentity=()=>owner;
-                    function make(tag,cls,text){let e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+                    """+UI_CONTROLS+"""
                     let sample={points:1555,growth_points:55,master_count:15,today:3,level:'C2',counts:{read:1555}};
                     let learningApi=async()=>sample;
                 """+art+controls+';refreshGarden();')
@@ -932,7 +932,7 @@ class BrowserDiary(unittest.TestCase):
                     """+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
                         paintLearningTasks([{id:'one',text:'Read chapter 6',urgent:true},{id:'two',text:'Long task '+ 'word'.repeat(45),important:true},{id:'three',text:'Review vocabulary',done:true}]);
                         StudioLearningInsights.paint({insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{minutes:50,read:1,listen:1,shadow:0},days:[]}}});
-                        progressSnapshot={periods:{week:{days:1,lessons:1,journals:1},all:{days:8,lessons:5,journals:6}}};
+                        progressSnapshot={periods:{week:{days:1,lessons:1,journals:1,read:0,listen:7,shadow:11},all:{days:8,lessons:5,journals:6,read:3,listen:17,shadow:22}}};
                         $('#myProgressOverview').hidden=false;paintProgress();
                     """)
                     result=page.evaluate("""()=>{
@@ -961,9 +961,12 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#myProgressTitle')).to_have_text('My Progress')
                     self.assertEqual(page.locator('#myProgressList').evaluate('e=>getComputedStyle(e).display'),'grid')
                     tiles=page.locator('#myProgressList .monthly-progress-metric').all()
-                    self.assertEqual(len(tiles),3)
-                    tile_boxes=[tile.bounding_box() for tile in tiles]
-                    self.assertLess(max(b['y'] for b in tile_boxes)-min(b['y'] for b in tile_boxes),2)
+                    self.assertEqual(len(tiles),6)
+                    for row in (tiles[:3],tiles[3:]):
+                        tile_boxes=[tile.bounding_box() for tile in row]
+                        self.assertLess(max(b['y'] for b in tile_boxes)-min(b['y'] for b in tile_boxes),2)
+                    self.assertEqual([t.text_content() for t in tiles[3:]],['Reading0회','Listening7회','Shadowing11회'])
+                    expect(page.locator('#learningGarden')).not_to_contain_text('Reading')
                     title_box=page.locator('#myProgressTitle').bounding_box()
                     period_box=page.locator('#myProgressPeriod').bounding_box()
                     self.assertGreaterEqual(period_box['x'],title_box['x']+title_box['width']-1)
@@ -974,6 +977,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#myProgressPeriod').select_option('all')
                     expect(page.locator('.insight-week-report')).not_to_be_visible()
                     expect(page.locator('#myProgressList')).to_contain_text('8일')
+                    expect(page.locator('#myProgressList')).to_contain_text('Shadowing22회')
                     page.locator('#myProgressPeriod').select_option('week')
                     expect(page.locator('.insight-week-report')).to_be_visible()
                     expect(page.locator('#learningGoalActions .insight-week-report')).to_have_count(1)
@@ -1115,7 +1119,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':390,'height':844})
                 page.set_content(styles+'<main id="studioMain" class="wrap">'+tasks+'</main>')
-                navigation=(ROOT/'frontend/js/compact-navigation.js').read_text()
+                navigation=UI_CONTROLS+(ROOT/'frontend/js/compact-navigation.js').read_text()
                 page.add_script_tag(content=navigation.split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0])
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s),today=()=> '2026-12-18';
@@ -1298,7 +1302,7 @@ class BrowserDiary(unittest.TestCase):
                 for role,width in [('teacher',1000),('student:fixture',390)]:
                     page=browser.new_page(viewport={'width':width,'height':820})
                     page.set_content(styles+'<main class="wrap">'+markup+extra+'</main>')
-                    dropdown=(ROOT/'frontend/js/compact-navigation.js').read_text(encoding='utf-8').split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0]
+                    dropdown=UI_CONTROLS+(ROOT/'frontend/js/compact-navigation.js').read_text(encoding='utf-8').split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0]
                     page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                     page.add_script_tag(content=harness+dropdown+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
                     page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
@@ -3150,7 +3154,7 @@ class BrowserDiary(unittest.TestCase):
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
-        script=(ROOT/'frontend/js/shared-notifications.js').read_text(encoding='utf-8')
+        script=UI_CONTROLS+(ROOT/'frontend/js/shared-notifications.js').read_text(encoding='utf-8')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -3189,7 +3193,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':390,'height':700})
                 page.set_content('<style>article{height:700px}</style><main></main>')
-                page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
+                page.add_script_tag(content=UI_CONTROLS+(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                 page.evaluate("""()=>{
                   const feed=document.querySelector('main');
                   const b=(text,fn)=>{const el=document.createElement('button');el.onclick=fn;return el};
@@ -4019,7 +4023,7 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as pw, pw.chromium.launch(headless=True) as browser:
             page=browser.new_page(viewport={'width':320,'height':700})
             page.set_content('<main id="studentJournalPage"></main>')
-            for name in ('journal-tools','journal-audio','journal-music','journal-card'):
+            for name in ('ui-controls','journal-tools','journal-audio','journal-music','journal-card'):
                 page.add_script_tag(content=(ROOT/('frontend/js/'+name+'.js')).read_text())
             page.add_script_tag(content=journal_dropdown_script())
             page.evaluate("""() => {
@@ -4417,7 +4421,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(apple).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 expect(apple).to_have_attribute('title','Apple Music · Pop Test · Demo')
                 expect(heading.locator('.journal-song')).to_have_count(0)
-                page.get_by_role('button',name='음악 변경',exact=True).click()
+                expect(page.get_by_text('음악 변경',exact=True)).to_have_count(0)
+                page.get_by_role('button',name='음악',exact=True).click()
                 expect(apple).to_have_count(0)
                 sheet.locator('.music-current-choice').click()
                 expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
@@ -4507,10 +4512,14 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet.get_by_label('음악 시작 지점')).to_have_value('4')
                 expect(sheet.locator('output').first).to_have_text('0:04 – 0:09')
                 sheet.get_by_role('button',name='완료').click()
-                page.get_by_role('button',name='음악 변경').click()
+                song_title=heading.get_by_role('button',name='Morning Light',exact=True)
+                expect(song_title).to_be_focused()
+                expect(song_title).to_have_attribute('aria-haspopup','dialog')
+                expect(page.get_by_role('button',name='음악',exact=True)).to_have_count(0)
+                song_title.press('Enter')
                 sheet.get_by_role('button',name='Moonlight 선택').click()
                 sheet.get_by_role('button',name='취소').click()
-                page.get_by_role('button',name='음악 변경').click()
+                song_title.click()
                 expect(sheet.locator('.music-filters button')).to_have_text(['All','Apple Music','Studio','Favorites','Recent'])
                 expect(sheet.get_by_text('Studio 음원 보기',exact=True)).to_have_count(0)
                 sheet.get_by_role('button',name='Recent',exact=True).click()
@@ -4521,7 +4530,8 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('errorsForMusic'),[])
                 sheet.get_by_role('button',name='취소').click()
                 attached=page.locator('.journal-practice-heading .journal-song')
-                expect(attached).to_have_text('Morning Light')
+                expect(song_title).to_have_text('Morning Light')
+                expect(song_title).to_be_focused()
                 expect(attached).to_have_accessible_name('Morning Light 미리 듣기')
                 expect(heading.locator('.journal-apple-player')).to_have_count(0)
                 expect(heading.locator('.journal-music-player')).to_have_count(1)
@@ -4583,7 +4593,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(consent).not_to_be_checked()
                 scope.select_option('private')
                 expect(consent).to_be_hidden()
-                page.get_by_role('button',name='음악 변경').click()
+                song_title.click()
                 sheet.get_by_role('button',name='음악 제거').click()
                 expect(attached).to_be_hidden()
                 page.wait_for_function("!items[0].design.track")
@@ -5449,17 +5459,6 @@ class BrowserDiary(unittest.TestCase):
                 return page.locator('.friend-sheet').get_by_role('button',name=name,exact=True)
             code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
             expect(a.get_by_label('정원 공개 범위')).to_have_value('friends')
-            b.evaluate("()=>{navigator.clipboard.writeText=async value=>{window.copied=value}}")
-            btn(b,'내 코드 복사').click()
-            expect(b.locator('.friend-sheet [role=status]')).to_have_text('복사했어요.')
-            self.assertEqual(b.evaluate('window.copied'),code)
-            b.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw Error('denied')}}")
-            for _ in range(2):
-                btn(b,'정원 링크 복사').click()
-            fallback=b.locator('.friend-sheet input[readonly]')
-            expect(fallback).to_have_count(1)
-            expect(fallback).to_have_value(origin+'/?page=home#garden='+code)
-            self.assertTrue(fallback.evaluate('e=>e.selectionStart===0 && e.selectionEnd===e.value.length'))
             a.get_by_placeholder('친구 코드').fill(code)
             btn(a,'찾기').click()
             btn(a,'친구 신청').click()
@@ -5474,6 +5473,19 @@ class BrowserDiary(unittest.TestCase):
             btn(b,'뒤로').click()
             b.get_by_label('정원 공개 범위').select_option('public')
             expect(btn(b,'정원 링크 복사')).to_be_visible()
+            b.evaluate('''Object.defineProperty(navigator, 'clipboard', {value:{
+                writeText:async value=>{window.copied=value}
+            }})''')
+            btn(b,'내 코드 복사').click()
+            expect(b.locator('.friend-sheet [role=status]')).to_have_text('복사했어요.')
+            self.assertEqual(b.evaluate('window.copied'),code)
+            b.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw Error('denied')}}")
+            for _ in range(2):
+                btn(b,'정원 링크 복사').click()
+            fallback=b.locator('.friend-sheet input[readonly]')
+            expect(fallback).to_have_count(1)
+            expect(fallback).to_have_value(origin+'/?page=home#garden='+code)
+            self.assertTrue(fallback.evaluate('e=>e.selectionStart===0 && e.selectionEnd===e.value.length'))
             btn(a,'닫기').click()
             a.evaluate("view('sevenBeatitudes')")
             a.locator('#sevenBeatitudesFilters').get_by_text('친구',exact=True).click(timeout=7000)
@@ -5506,12 +5518,21 @@ class BrowserDiary(unittest.TestCase):
         player=heading.locator('.journal-music > .journal-music-player')
         expect(player).to_have_count(1)
         expect(player).to_be_visible()
+        expect(page.get_by_text('음악 변경',exact=True)).to_have_count(0)
         if player.locator('iframe').count():
             frame=player.locator('iframe')
             compact=page.viewport_size['width']<=360
             self.assertAlmostEqual(frame.bounding_box()['width'],152 if compact else 176,delta=1)
             self.assertAlmostEqual(frame.bounding_box()['height'],83 if compact else 96,delta=1)
             self.assertGreaterEqual(player.bounding_box()['height'],frame.bounding_box()['height'])
+        else:
+            expect(page.get_by_role('button',name='음악',exact=True)).to_have_count(0)
+            play=player.locator('.journal-song').bounding_box()
+            name=player.locator('.journal-song-title')
+            self.assertTrue(name.evaluate('el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1'))
+            title=name.bounding_box()
+            self.assertGreaterEqual(min(play['height'],play['width'],title['height']),44)
+            self.assertLessEqual(play['x']+play['width'],title['x']+1)
         self.assertTrue(player.evaluate("""music=>{
             const row=music.closest('.journal-practice-heading'), box=music.getBoundingClientRect();
             const controls=row.querySelectorAll('textarea,summary,.journal-practice-toggle');
@@ -5697,7 +5718,7 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as pw, pw.chromium.launch(headless=True,args=['--no-sandbox']) as browser:
             page=browser.new_page()
             page.set_content('<main></main>')
-            for file in ('journal-tools','journal-card','journal-audio','journal-music'):
+            for file in ('ui-controls','journal-tools','journal-card','journal-audio','journal-music'):
                 page.add_script_tag(path=ROOT/'frontend/js'/(file+'.js'))
             requests=[]
             def media(route):
@@ -5765,8 +5786,14 @@ class BrowserDiary(unittest.TestCase):
             expect(player).to_have_text('Lobby Time')
             expect(page.locator('iframe')).to_have_count(0)
             expect(credit).to_have_text('Kevin MacLeod')
+            play=player.get_by_role('button',name='Lobby Time 미리 듣기',exact=True)
+            play.click()
+            expect(player.locator('.journal-song')).to_have_attribute('aria-pressed','true')
+            expect(sheet).to_be_hidden()
+            player.get_by_role('button',name='Lobby Time 일시정지',exact=True).click()
+            expect(page.locator('audio')).to_have_js_property('paused',True)
             nodes=[player.element_handle(),credit.element_handle()]
-            change=page.get_by_role('button',name='음악 변경',exact=True)
+            change=page.get_by_role('button',name='Lobby Time',exact=True)
             change.click()
             sheet.locator('.music-cancel').click()
             expect(sheet).to_be_hidden()
@@ -6108,7 +6135,7 @@ class BrowserDiary(unittest.TestCase):
                     const consentStorage=new Map();
                     Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
                 """)
-                page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text(encoding='utf-8'))
+                page.add_script_tag(content=UI_CONTROLS+(ROOT/'frontend/js/study-notices.js').read_text(encoding='utf-8'))
                 for kind in ('listening','shadowing','correction','speaking','speakingPronunciation'):
                     page.evaluate("(kind)=>{window.result=StudioStudyNotices.request(kind,{owner:'student:alice',settings:true})}",kind)
                     expect(page.locator('dialog')).to_be_visible()

@@ -1,7 +1,7 @@
 """Manage teacher-created student records, invitations, and enrollment history."""
+from studio_contact_fields import valid_email_syntax
 import hashlib
 import hmac
-import re
 import secrets
 import sqlite3
 import time
@@ -33,7 +33,7 @@ def register_routes(app):
         try:
             x=body(); action=x.get('action','create')
             email=studio_text(x,'email',200,required=False).lower()
-            if email and (not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or email.endswith('.invalid')):
+            if email and (not valid_email_syntax(email) or email.endswith('.invalid')):
                 return error('올바른 이메일 주소를 입력해 주세요.')
             if email and x.get('confirmed') is not True:
                 return error('학생 본인의 이메일인지 확인해 주세요.')
@@ -87,7 +87,7 @@ def register_routes(app):
         if context.throttled('account-invite'): return error('Too many invitations. Please try again later.',429)
         try:
             x=body(); email=studio_text(x,'email',200).lower()
-            if x.get('confirmed') is not True or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or email.endswith('.invalid'):
+            if x.get('confirmed') is not True or not valid_email_syntax(email) or email.endswith('.invalid'):
                 return error('Confirm a valid recipient email.')
             name=studio_text(x,'name',100,False)
             if any(ch in name for ch in ('\r','\n')): return error('Enter a valid name.')

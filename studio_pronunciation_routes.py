@@ -17,7 +17,7 @@ import studio_speech_service as speech_service
 from studio_ai_budget import learning_intro_active
 from studio_items import studio_text
 from studio_pronunciation import assessment_feedback
-from studio_request_context import auth, body, error, review_request
+from studio_request_context import body, error, review_request
 from studio_web import app
 
 
@@ -117,8 +117,8 @@ def register_routes(app):
     def assess_pronunciation():
         if review_request(): return error('Unavailable in review mode.',403)
         with context.db() as c:
-            teacher=auth(); a=context.student(c)
-            if not teacher and (not a or a['guest_trial']): return error('Member sign-in required.',403)
+            teacher,a=context.teacher_or_member(c)
+            if not teacher and not a: return error('Member sign-in required.',403)
             owner='teacher' if teacher else a['id']
             if request.method=='GET': return jsonify(enabled=bool(speech_service.SPEECH_READY and speech_service.pronunciation_allowed()),processing_location=speech_service.speech_processing_location())
             if not speech_service.SPEECH_READY or not speech_service.pronunciation_allowed(): return error('발음 평가 서비스 준비 중입니다.',503)
@@ -126,7 +126,7 @@ def register_routes(app):
             recording, failure = pronunciation_recording(payload)
             if failure:
                 return failure
-            if payload.get('mode') in ('speaking','speaking-read-aloud') and (teacher or not a or a['guest_trial']): return error('Member sign-in required.',403)
+            if payload.get('mode') in ('speaking','speaking-read-aloud') and (teacher or not a): return error('Member sign-in required.',403)
             claim, failure = reserve_assessment(c, owner, *recording)
             if failure:
                 return failure

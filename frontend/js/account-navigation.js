@@ -162,44 +162,62 @@ function selectProfilePane(pane,refreshHistory=true){
  if(refreshHistory&&pane==='history'&&student&&!admin)loadPasses().catch(e=>{$('#passOrders').textContent=e.message});
 }
 
-const profileToggle=$('#profileMenuToggle'),profileMore=$('#profileMoreMenu');
-function closeProfileMenu(returnFocus=false){
- if(profileToggle.getAttribute('aria-expanded')!=='true')return;
- profileToggle.setAttribute('aria-expanded','false');
- if(returnFocus)profileToggle.focus({preventScroll:true});
-}
-profileToggle.addEventListener('click',()=>{
- profileToggle.setAttribute('aria-expanded',String(profileToggle.getAttribute('aria-expanded')!=='true'));
-});
-profileToggle.addEventListener('keydown',event=>{
- if(event.key==='ArrowDown'){
+// The same destinations stay mounted across desktop and compact layouts.
+function bindStudentMenu(toggle){
+ const more=document.getElementById(toggle.getAttribute('aria-controls')),root=toggle.parentElement;
+ const expanded=()=>toggle.getAttribute('aria-expanded')==='true';
+ const items=()=>Array.from(more.querySelectorAll('button:not(.hidden,[hidden],:disabled)'));
+ function close(returnFocus=false){
+  if(!expanded())return;
+  toggle.setAttribute('aria-expanded','false');
+  if(returnFocus)toggle.focus({preventScroll:true});
+ }
+ function dismiss(event){
+  if(!toggle.contains(event.target)&&!more.contains(event.target))close();
+ }
+ toggle.addEventListener('click',()=>toggle.setAttribute('aria-expanded',String(!expanded())));
+ toggle.addEventListener('keydown',event=>{
+  if(event.key!=='ArrowDown'&&!(expanded()&&event.key==='Tab'&&!event.shiftKey))return;
   event.preventDefault();
-  profileToggle.setAttribute('aria-expanded','true');
-  profileMore.querySelector('button').focus();
- }
-});
-function dismissProfileMenu(event){
- if(!profileToggle.contains(event.target)&&!profileMore.contains(event.target))closeProfileMenu();
+  toggle.setAttribute('aria-expanded','true');
+  items()[0]?.focus();
+ });
+ more.addEventListener('click',event=>{
+  if(event.target.closest('button'))close(more.contains(document.activeElement));
+ },true);
+ more.addEventListener('keydown',event=>{
+  if(!expanded())return;
+  const list=items(),i=list.indexOf(event.target);
+  if(event.key==='Tab'){
+   const next=event.shiftKey?(list[i-1]||toggle):list[i+1];
+   if(next){event.preventDefault();next.focus()}
+   return;
+  }
+  if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+  event.preventDefault();event.stopPropagation();
+  const next=event.key==='Home'?0:event.key==='End'?list.length-1:i+(event.key==='ArrowDown'?1:-1);
+  list[(next+list.length)%list.length]?.focus();
+ });
+ document.addEventListener('pointerdown',dismiss);
+ document.addEventListener('focusin',dismiss);
+ document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&expanded()){event.preventDefault();close(true)}
+ });
+ // A breakpoint can hide the focused control before the resize event.
+ root.addEventListener('focusout',event=>{
+  if(event.relatedTarget||event.target.getClientRects().length||!root.getClientRects().length)return;
+  if(event.target===toggle){
+   const destination=more.querySelector('[aria-pressed=true],[aria-selected=true]')||items()[0];
+   destination?.focus({preventScroll:true});
+  }else if(more.contains(event.target))toggle.focus({preventScroll:true});
+ });
+ window.addEventListener('resize',()=>{if(!toggle.getClientRects().length)close()});
+ return close;
 }
-document.addEventListener('pointerdown',dismissProfileMenu);
-document.addEventListener('focusin',dismissProfileMenu);
-document.addEventListener('keydown',event=>{
- if(event.key==='Escape'&&profileToggle.getAttribute('aria-expanded')==='true'){
-  event.preventDefault();closeProfileMenu(true);
- }
-});
-// Focus can disappear before the resize event when a menu switches presentation.
-$('#profileMainMenu').addEventListener('focusout',event=>{
- if(event.relatedTarget||event.target.getClientRects().length||!$('#profileMainMenu').getClientRects().length)return;
- if(event.target===profileToggle){
-  const destination=profileMore.querySelector('[aria-pressed=true]')||profileMore.querySelector('button');
-  destination.focus({preventScroll:true});
- }else if(profileMore.contains(event.target))profileToggle.focus({preventScroll:true});
-});
-window.addEventListener('resize',()=>{if(!profileToggle.getClientRects().length)closeProfileMenu()});
+const closeProfileMenu=bindStudentMenu($('#profileMenuToggle'));
+if($('#learningMenuToggle'))bindStudentMenu($('#learningMenuToggle'));
 for(const button of document.querySelectorAll('#profile [data-profile-pane]')){
  button.addEventListener('click',()=>{
-  closeProfileMenu(profileMore.contains(button));
   selectProfilePane(button.dataset.profilePane);
  });
 }

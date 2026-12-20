@@ -31,23 +31,23 @@ def studio_wordmark_image():
     return logo
 
 
+def resized_wordmark(width):
+    logo=studio_wordmark_image()
+    height=max(1,round(logo.height*width/logo.width))
+    return logo.resize((width,height),Image.Resampling.LANCZOS)
+
+
 @lru_cache(maxsize=1)
 def studio_footer_wordmark_png():
-    logo=studio_wordmark_image()
-    width=480
-    height=max(1,round(logo.height*width/logo.width))
     out=BytesIO()
-    logo.resize((width,height),Image.Resampling.LANCZOS).save(out,format='PNG',optimize=True)
+    resized_wordmark(480).save(out,format='PNG',optimize=True)
     return out.getvalue()
 
 
 @lru_cache(maxsize=1)
 def studio_footer_wordmark_webp():
-    logo = studio_wordmark_image()
-    width = 360
-    height = max(1, round(logo.height * width / logo.width))
     out = BytesIO()
-    logo.resize((width, height), Image.Resampling.LANCZOS).save(out, format='WEBP', method=6, quality=88)
+    resized_wordmark(360).save(out, format='WEBP', method=6, quality=88)
     return out.getvalue()
 
 

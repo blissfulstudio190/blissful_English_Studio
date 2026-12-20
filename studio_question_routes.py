@@ -1,4 +1,5 @@
 """Admin curation is separate from student reporting, delivery and AI feedback."""
+from studio_ai_response import response_text
 import json
 import os
 
@@ -25,8 +26,7 @@ def draft_prompt(data, provider, record):
              'input':bounded(data,'topic',160) or 'An everyday situation.'}
     response=provider('https://api.openai.com/v1/responses',json.dumps(payload).encode(),'application/json')
     record(model,response)
-    value=''.join(part.get('text','') for row in response.get('output',[]) for part in row.get('content',[])
-                  if part.get('type')=='output_text').strip()
+    value=response_text(response, messages_only=False, missing_text_empty=True).strip()
     if not 10<=len(value)<=1400:
         raise ValueError('Draft unavailable')
     return value

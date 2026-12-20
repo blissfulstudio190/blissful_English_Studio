@@ -4,8 +4,8 @@ For current maintenance goals, regression commands and operating boundaries, use
 
 For current source development, install `requirements.txt` and start `python app.py` against a disposable local database (see the maintenance runbook). The server composes the frontend fragments; opening `static/index.html` directly is not a valid test of the current application. Historical integration and preview instructions below are not current production setup guidance.
 
-## Startup repair
-The missing homepage sign-in element no longer stops initialization. For standalone testing use the separate self-contained repaired preview HTML. Download it and open it in a modern browser; embedded file viewers may block scripts or browser storage. Do not enter real student information. Browser test ran via injected HTML and a test crypto bridge because navigation was blocked by the environment; account creation, trial purchase, booking, history, profile, sign-out and review navigation passed. Live server/payment integration is not verified.
+## Current local preview
+The former self-contained offline demo duplicated old booking, account and dashboard code and is no longer maintained. `preview.html` now points to the current Flask application; use the disposable local database instructions in the runbook. The historical standalone demo remains available in Git history, not as another implementation in the current tree. Never enter real member data in a local preview.
 
 # Blissful English Studio — lesson booking starter
 

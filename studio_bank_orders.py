@@ -15,17 +15,29 @@ from studio_bank_matching import bank_display_name, bank_match_name, bank_name_k
 from studio_request_context import body, error
 
 
+BANK_STATUS_FIELDS=('id','status','bank_auto','bank_depositor','created','amount','duration','quantity','bank_cancel_requested_at')
+
+
+def owned_bank_order(c,ident,owner):
+    return c.execute("SELECT * FROM pass_orders WHERE id=? AND student_id=? AND payment_method='bank'",(ident,owner)).fetchone()
+
+
+def authenticated_bank_order(c,ident):
+    account=context.student(c)
+    if not account: return None,None,error('로그인해 주세요.',401)
+    order=owned_bank_order(c,ident,account['id'])
+    return (account,order,None) if order else (account,None,error('주문을 찾을 수 없습니다.',404))
+
+
 def register_routes(app):
     @app.get('/api/student/bank-order/status')
     def student_bank_order_status():
         ident=request.args.get('id','')
         if not ident or len(ident)>100: return error('주문을 확인해 주세요.')
         with context.db() as c:
-            account=context.student(c)
-            if not account: return error('로그인해 주세요.',401)
-            order=c.execute("SELECT id,status,bank_auto,bank_depositor,created,amount,duration,quantity,bank_cancel_requested_at FROM pass_orders WHERE id=? AND student_id=? AND payment_method='bank'",(ident,account['id'])).fetchone()
-            if not order: return error('주문을 찾을 수 없습니다.',404)
-            response=jsonify(order=dict(order))
+            account,order,problem=authenticated_bank_order(c,ident)
+            if problem: return problem
+            response=jsonify(order={key:order[key] for key in BANK_STATUS_FIELDS})
             response.headers['Cache-Control']='no-store'
             return response
 
@@ -38,10 +50,8 @@ def register_routes(app):
             return error('입금하지 않은 주문인지 확인해 주세요.')
         with context.db(settings.DB) as c:
             c.execute('BEGIN IMMEDIATE')
-            account=context.student(c)
-            if not account: return error('로그인해 주세요.',401)
-            order=c.execute("SELECT status,bank_cancel_requested_at FROM pass_orders WHERE id=? AND student_id=? AND payment_method='bank'",(ident,account['id'])).fetchone()
-            if not order: return error('주문을 찾을 수 없습니다.',404)
+            account,order,problem=authenticated_bank_order(c,ident)
+            if problem: return problem
             if order['status']!='bank_pending': return error('이미 처리된 주문입니다. 충전 내역을 확인해 주세요.',409)
             # A transfer can be in flight even if the student reports no deposit.
             # Keep the order matchable until staff verify the bank ledger.
@@ -59,10 +69,8 @@ def register_routes(app):
             return error('주문을 확인해 주세요.')
         with context.db(settings.DB) as c:
             c.execute('BEGIN IMMEDIATE')
-            account=context.student(c)
-            if not account: return error('로그인해 주세요.',401)
-            order=c.execute("SELECT status,bank_reference FROM pass_orders WHERE id=? AND student_id=? AND payment_method='bank'",(ident,account['id'])).fetchone()
-            if not order: return error('주문을 찾을 수 없습니다.',404)
+            account,order,problem=authenticated_bank_order(c,ident)
+            if problem: return problem
             if order['status']=='bank_rejected': return jsonify(ok=True,status='bank_rejected')
             if order['status']!='bank_pending' or order['bank_reference'] or c.execute("SELECT 1 FROM accounting_payments WHERE order_id=?",(ident,)).fetchone():
                 return error('이미 결제되었거나 처리된 주문은 삭제할 수 없습니다.',409)
@@ -110,10 +118,8 @@ def register_routes(app):
         if len(token)<32: return error('현재 입금 확인 설정을 점검 중입니다.',503)
         with context.db(settings.DB) as c:
             c.execute('BEGIN IMMEDIATE')
-            account=context.student(c)
-            if not account: return error('로그인해 주세요.',401)
-            order=c.execute("SELECT * FROM pass_orders WHERE id=? AND student_id=? AND payment_method='bank'",(ident,account['id'])).fetchone()
-            if not order: return error('주문을 찾을 수 없습니다.',404)
+            account,order,problem=authenticated_bank_order(c,ident)
+            if problem: return problem
             if order['status']!='bank_pending' or order['bank_auto']!=1 or time.time()>order['created']+86400:
                 return error('입금 확인 대기 중인 24시간 이내 주문만 수정할 수 있습니다.',409)
             old=bank_display_name(order['bank_depositor'])

@@ -1,0 +1,35 @@
+<style id="studio-friends-style">
+ .friend-strip,.friend-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+ #learningGarden .friend-strip{grid-column:1/-1;justify-content:flex-end}
+ .friend-strip span,.friend-line>strong{flex:1;overflow-wrap:anywhere}
+ .friend-strip span{font-size:14px;color:#40574a}
+ dialog.friend-sheet{--studio-dialog-limit:440px;--studio-dialog-gutter:20px;--studio-dialog-height-gutter:24px;max-width:calc(100% - 20px);border:1px solid #d6e1d5;border-radius:19px;background:#fffefa;color:#253e35;margin:auto;font:16px/1.5 system-ui,sans-serif}
+ dialog.friend-sheet{--studio-dialog-backdrop:#1a302e55}
+ .friend-sheet :is(input,select),.friend-sheet button,#learningGarden .friend-strip button{margin:0;box-sizing:border-box;min-width:0;width:auto;max-width:100%;border:1px solid #ccdad0;border-radius:12px;padding:7px 11px;background:#fff;color:#234939;font:inherit;font-size:16px;min-height:var(--studio-ui-control);line-height:1.4;white-space:normal;box-shadow:none}
+ .friend-sheet button:hover,#learningGarden .friend-strip button:hover{background:#eaf2eb}
+ .friend-sheet button.primary,#learningGarden .friend-strip button.primary{background:#315f50;color:white}
+ .friend-sheet button:disabled,#learningGarden .friend-strip button:disabled{opacity:.72}
+ .friend-sheet input{flex:1 1 118px}
+ .friend-sheet .friend-line+*,.friend-sheet section>*+*{margin-top:10px}
+ .friend-sheet .friend-top strong{font:400 22px/1.4 var(--studio-display-font)}
+ .friend-sheet .friend-top button{min-width:42px}
+ .friend-sheet .person{padding:10px 0;border-top:1px solid #dae2d8}
+ .friend-sheet .person strong{flex-basis:52px}
+ .friend-sheet section>strong{display:block;margin-top:14px}
+ .friend-sheet .person button{padding-inline:9px}
+ .friend-sheet .person button[aria-label]{min-width:40px}
+ @media(max-width:359px){dialog.friend-sheet{padding:12px}.friend-sheet .person button{padding-inline:7px}}
+ .friend-sheet small{display:block;color:#51655b;font-size:14px}
+ .friend-sheet .garden-visit{text-align:center;padding:12px;background:linear-gradient(#eff5ed,#f9f5e8);border-radius:16px}
+ .garden-visit>svg{width:min(180px,52vw);max-height:36dvh;display:block;margin:auto}
+ .friend-sheet .thread{display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:48dvh;padding:4px}
+ .friend-sheet .bubble{max-width:82%;align-self:flex-start;border-radius:14px 14px 14px 3px;padding:9px 12px;background:#f0ecf6;white-space:pre-wrap}
+ .friend-sheet .mine{align-self:flex-end;border-radius:14px 14px 3px 14px;background:#dfeee3}
+ .friend-sheet time{display:block;font-size:13px;color:#536057}
+ .friend-sheet [role=status]:empty{display:none}
+ .friend-sheet [role=status]{color:#754328;margin-top:8px}
+ .diary-feed-byline[role=button]{cursor:pointer}
+ .diary-feed-byline[role=button]:is(:hover,:focus-visible) strong{text-decoration:underline}
+ @media(max-height:450px){dialog.friend-sheet{padding:10px}.friend-sheet .thread{max-height:35dvh}}
+
+</style>

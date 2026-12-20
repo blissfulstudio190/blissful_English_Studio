@@ -19,3 +19,6 @@ dependency-audit.json
 source-audit.json
 secret-scan.json
 lighthouse*.json
+
+# Runtime-generated shortcut icon cache (canonical assets are tracked separately)
+/static/blissful-home-v3-*.png

@@ -1,4 +1,5 @@
 """Private diaries with explicit member or public sharing."""
+from studio_request_context import optional_post_object
 import json
 import os
 import re
@@ -465,8 +466,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         if not owner:
             return reply(403, error='회원 로그인 후 이용해 주세요.')
         today = now().date().isoformat()
-        data = request.get_json(silent=True) if request.method == 'POST' else {}
-        if not isinstance(data, dict):
+        data = optional_post_object()
+        if data is None:
             return reply(400, error='잘못된 요청입니다.')
         action = data.get('action', 'list')
         day = data.get('day', today)

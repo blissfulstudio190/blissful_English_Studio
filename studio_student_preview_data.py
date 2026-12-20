@@ -1,9 +1,9 @@
 """Owner-scoped student preview projections; no changes, credentials or private content."""
 from studio_request_context import now
 from studio_pass_history import order_rows
-from studio_garden_routes import garden_summary
 from studio_lesson_note_store import attach_note_metadata
 from studio_learning_progress import monthly_progress
+from studio_garden_progress import garden_progress
 
 # Only activated real accounts. Private-only/staged invitations and trial guests
 # cannot be impersonated; no session state or student credentials are used.
@@ -57,7 +57,7 @@ def selected_snapshot(c, owner):
         'SELECT id,date,start,end,duration,amount,focus,status,pass_order,lesson_mode,lesson_location '
         'FROM bookings WHERE student_id=? ORDER BY date DESC,start DESC LIMIT 500',(owner,))]
     current = now(); day = current.date().isoformat()
-    garden = garden_summary(c, owner, day=day)
+    garden = garden_progress(c,owner,day)
     progress = monthly_progress(c,owner,current,[])
     progress['journals'] = None
     return dict(student=profile,notes=notes,materials=materials,orders=orders,records=records,
