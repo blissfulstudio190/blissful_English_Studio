@@ -714,6 +714,12 @@ class BrowserDiary(unittest.TestCase):
                 button.evaluate('b=>b.blur()')
                 button.dispatch_event('pointerup',{'pointerType':'touch'})
                 self.assertEqual(crown.evaluate('e=>getComputedStyle(e).animationName'),'garden-breeze')
+                # A queued cancellation from keyboard focus must not end the new touch motion.
+                crown.evaluate('''e=>e.dispatchEvent(new AnimationEvent('animationcancel',
+                    {bubbles:true,animationName:'garden-breeze'}))''')
+                expect(crown).to_have_css('animation-name','garden-breeze')
+                crown.evaluate("e=>e.getAnimations().find(a=>a.animationName==='garden-breeze').finish()")
+                expect(crown).to_have_css('animation-name','none')
                 page.emulate_media(reduced_motion='reduce')
                 button.dispatch_event('pointerup',{'pointerType':'touch'})
                 button.hover()

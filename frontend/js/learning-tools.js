@@ -37,7 +37,13 @@ function gardenPicture(host,svg,label,description,mature=false){
     picture.classList.add('garden-sway');
    }
   };
-  picture.onanimationend=picture.onanimationcancel=()=>picture.classList.remove('garden-sway');
+  picture.onanimationend=picture.onanimationcancel=event=>{
+   if(event.animationName!=='garden-breeze'||!picture.classList.contains('garden-sway'))return;
+   // Blurring the focused flower can deliver animationcancel after the next touch.
+   // Only clear the touch state when no newer breeze is playing on this crown.
+   if(event.target.getAnimations().some(a=>a.animationName===event.animationName&&a.playState==='running'))return;
+   picture.classList.remove('garden-sway');
+  };
   host.replaceChildren(picture);
  }
  picture.innerHTML=svg;
