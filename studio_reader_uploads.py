@@ -21,13 +21,6 @@ from studio_reader_usage import monthly_speech_usage, reader_document_count, rea
 from studio_request_context import auth, body, error, review_request
 
 
-def reader_student_id():
-    if auth() or review_request() or session.get('review_scope'): return None
-    with context.db() as c:
-        member=context.student(c)
-        return member['id'] if member and not member['guest_trial'] else None
-
-
 def reserve_reader_document(owner):
     day=context.now().date().isoformat()
     with context.db() as c:
@@ -42,7 +35,7 @@ def reserve_reader_document(owner):
 
 def reader_library_owner():
     if review_request() or session.get('review_scope'): return None
-    return 'teacher' if auth() else reader_student_id()
+    return 'teacher' if auth() else context.learning_member_id()
 
 
 def reader_upload_payload(x):
@@ -111,14 +104,14 @@ def persist_reader_upload(library_owner, digest, name, raw, scan_page, pages):
 
 def reader_upload_owner(student_route):
     if student_route:
-        return reader_student_id()
+        return context.learning_member_id()
     return 'teacher' if auth() and not review_request() and not session.get('review_scope') else None
 
 
 def register_routes(app):
     @app.get('/api/student/reader/usage')
     def student_reader_usage():
-        owner=reader_student_id()
+        owner=context.learning_member_id()
         if not owner: return error('Member sign-in required.',403)
         day=context.now().date().isoformat()
         with context.db() as c:

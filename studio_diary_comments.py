@@ -1,6 +1,7 @@
 """Journal discussion with post and comment audience checks."""
 import re
 import uuid
+from studio_diary_social import comment_item
 from flask import request
 from studio_diary_schema import ensure_diary_schema as schema
 from studio_diary_community import visible_post, diary_display_names
@@ -84,9 +85,8 @@ def register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_displ
                 AND (? OR NOT EXISTS(SELECT 1 FROM diary_member_comments mc WHERE mc.comment_id=dc.id))
                 ORDER BY dc.created DESC,dc.id DESC""",
                 (author or '',owner,day,bool(author))):
-                comments.append(dict(id=row['id'],display_name=labels.get(row['author'],'Student'),
-                    text=row['text'],created=row['created'],likes=row['likes'],liked=bool(row['liked']),
-                    can_delete=bool(teacher or author==row['author'])))
+                comments.append(comment_item(row, author, labels.get(row['author'], 'Student'),
+                                             moderator=teacher))
             if len(comments)>3:
                 comments.sort(key=lambda x:x['likes'],reverse=True)
             return reply(comments=comments,can_comment=bool(author))

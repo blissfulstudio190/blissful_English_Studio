@@ -58,7 +58,7 @@ def register_routes(app):
             x=body()
             if x.get('consent') is not True: return error('음성 생성용 문장 전송에 동의해 주세요.',403)
             text=studio_text(x,'text',1200); options=tts_options(x)
-            if not teacher and options[0]=='ana': return error('성인 음성을 선택해 주세요.',400)
+            if not teacher and options[0]=='ana': return error('다른 음성을 선택해 주세요.',400)
             (raw,words,mime), cached=cached_speech(owner,teacher,text,options)
             headers={'Cache-Control':'private, no-store','X-Speech-Cache':'hit' if cached else 'miss'}
             if x.get('word_timing') is True:

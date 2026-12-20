@@ -78,6 +78,46 @@ def dispatch_questions(c, tally, stamp, email):
                          teacher_path='/?page=admin&messages=1', push_content='관리자 로그인 후 개인 메시지에서 확인해 주세요.')
 
 
+def ensure_notification_log(c):
+    c.execute('CREATE TABLE IF NOT EXISTS notification_log(event_key TEXT PRIMARY KEY,claimed REAL NOT NULL,state TEXT NOT NULL)')
+
+
+def record_screen_off(stamp):
+    """Persist before push. Scheduled delivery shares the same per-device claim keys."""
+    prefix = 'system_error:galaxy-off:'
+    key = prefix + str(int(stamp * 1000))
+    detail = '청구서 자동 발송이 지연될 수 있어요. 전용폰 잠금을 풀고 홈 화면을 확인해 주세요.'
+    with context.db(settings.DB) as c:
+        c.execute('BEGIN IMMEDIATE')
+        if c.execute("SELECT 1 FROM teacher_notice_events WHERE id GLOB ? AND created > ? LIMIT 1",
+                     (prefix + '*', stamp - 30)).fetchone():
+            return
+        c.execute("INSERT INTO teacher_notice_events VALUES(?,?,?,?,?)",
+                  (key, 'system_error', '__system__', detail, stamp))
+        c.execute("DELETE FROM teacher_notice_events WHERE id GLOB ? AND created < ?",
+                  (prefix + '*', stamp - 30 * 86400))
+        c.commit()
+        push_system_notice(c, key, detail, stamp)
+
+
+def push_system_notice(c, key, detail, stamp):
+    if not push_delivery.notification_ready() or not teacher_notice_prefs(c).get('system_error_push'):
+        return
+    ensure_notification_log(c)
+    tally = dict(sent=0, failed_or_uncertain=0, claimed=0)
+    deliver_channels(c, tally, 20, stamp, 'teacher-event:' + key, TEACHER_PUSH_OWNER,
+                     None, True, teacher_event_title({'id': key}), detail,
+                     teacher_path='/?page=admin', push_content=detail)
+
+
+def push_invoice_alerts(keys, stamp):
+    # A successful retry may have cleared the event before delivery. Keep order data off lock screens.
+    with context.db(settings.DB) as c:
+        for key in keys:
+            if c.execute("SELECT 1 FROM teacher_notice_events WHERE id=? AND kind='system_error'", (key,)).fetchone():
+                push_system_notice(c, key, '관리자 알림함에서 주문과 발송 상태를 확인해 주세요.', stamp)
+
+
 def dispatch_teacher_events(c, tally, stamp, email):
     prefs = teacher_notice_prefs(c)
     content = '블리스풀 스튜디오에 로그인하여 알림을 확인해 주세요.'
@@ -135,7 +175,7 @@ def register_routes(app):
         health_routes.refresh_operational_alerts(current)
         stamp = current.timestamp()
         with context.db(settings.DB) as c:
-            c.execute('CREATE TABLE IF NOT EXISTS notification_log(event_key TEXT PRIMARY KEY,claimed REAL NOT NULL,state TEXT NOT NULL)')
+            ensure_notification_log(c)
             teacher_email = teacher_question_email()
             dispatch_questions(c, tally, stamp, teacher_email)
             dispatch_teacher_events(c, tally, stamp, teacher_email)

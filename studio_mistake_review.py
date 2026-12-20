@@ -3,7 +3,6 @@ from datetime import timedelta
 
 from flask import jsonify, request
 
-import studio_reader_uploads as reader_uploads
 import studio_request_context as context
 from studio_diary import diary_entry_key, mistake_candidates
 from studio_items import studio_read, studio_save, studio_text
@@ -47,7 +46,7 @@ def mistake_review_day(item):
 def register_routes(app):
     @app.route('/api/learning/mistakes',methods=['GET','POST'])
     def learning_mistakes():
-        owner=reader_uploads.reader_student_id()
+        owner=context.learning_member_id()
         if not owner: return error('Member sign-in required.',403)
         try:
             with context.db() as c:
