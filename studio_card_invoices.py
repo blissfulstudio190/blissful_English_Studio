@@ -159,7 +159,7 @@ def _pending_orders():
 
 
 def _form(reference, name, phone, duration, quantity, amount, *, test=False, claim=None):
-    label = '체험 수강권' if quantity == 1 else '1:1 영어 수강권'
+    label = '체험 수강권' if quantity == 1 else '영어 수강권'
     prefix = '[테스트] ' if test else ''
     return jsonify(orderId=reference, name=name, phone=phone, amount=str(amount),
                    formattedAmount=f'{amount:,}',
