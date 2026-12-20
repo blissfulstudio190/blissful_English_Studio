@@ -2653,7 +2653,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                     with self.subTest(width=width):
                         page.set_viewport_size({'width': width, 'height': 800})
                         label = page.locator("#reviewPerksOpen span")
-                        self.assertGreaterEqual(label.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"), 18)
+                        self.assertGreaterEqual(label.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"), 20)
                         self.assertTrue(page.locator("#reviewPerks").evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
                         card = page.locator('#reviewPerks').bounding_box()
                         cup = page.locator('#reviewPerksOpen svg').bounding_box()
@@ -2668,6 +2668,9 @@ class VocabularyPracticeLayout(unittest.TestCase):
                                                    card['y'] + card['height']/2, delta=1)
                         page.locator('#reviewPerksOpen').click()
                         expect(dialog).to_be_visible()
+                        for text in (label, dialog.locator('#reviewPerksTitle span')):
+                            expect(text).to_have_css('font-family', 'Georgia, serif')
+                            expect(text).to_have_css('font-weight', '400')
                         icon = dialog.locator('.review-perks-coffee-icon')
                         expect(icon).to_be_visible()
                         expect(icon.locator('use')).to_have_attribute('href', '#reviewCoffeeArtwork')
