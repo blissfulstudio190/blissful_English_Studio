@@ -1980,6 +1980,25 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertEqual({x['height'] for x in boxes[:3]}, {44}, boxes)
                             self.assertTrue(all(44 <= x['width'] < 140 for x in boxes[:3]), boxes)
                         self.assertEqual(len({x['y'] for x in boxes[:3]}), 1, boxes)
+                    # At double text size the available space can be too small
+                    # for labels even on a tablet or narrow desktop window.
+                    page.evaluate("document.documentElement.style.fontSize='32px'")
+                    for width in (844, 1280):
+                        page.set_viewport_size(dict(width=width, height=800))
+                        expect(nav.locator('#studentNav')).to_have_accessible_name('My Learning')
+                        edge = 0
+                        for selector in ('#studentNav','#headerCommunity > summary','#bookNav','#passNav',
+                                         '#profileNav','#siteNoticeBell','#studioHeaderMenuToggle'):
+                            control = page.locator(selector)
+                            face = surface(control)
+                            self.assertEqual(face['radius'], '50%', (width, selector))
+                            self.assertAlmostEqual(face['width'], face['height'], delta=.1)
+                            box = control.bounding_box()
+                            self.assertGreaterEqual(box['x'], edge)
+                            edge = box['x'] + box['width']
+                        self.assertLessEqual(edge, width)
+                    page.evaluate("document.documentElement.style.fontSize='16px'")
+                    expect(nav.locator('#studentNav')).to_have_css('border-radius','8px')
                     page.locator('#studioHeaderMenuToggle').click()
                     expect(nav.locator('[data-overflow-source="studentLogout"]')).to_be_visible()
                     page.locator('#passNav').click()
