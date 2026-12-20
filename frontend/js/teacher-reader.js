@@ -274,7 +274,7 @@
  }
  function syncReaderLandscapeBar(){
   const landscape=shallowStudyMedia.matches;
-  if(landscape&&docBar.parentElement!==controls)controls.append(docBar);
+  if(landscape&&docBar.parentElement!==controls)controls.insertBefore(docBar,mobileExpand);
   else if(!landscape&&docBar.parentElement===controls)docBarAnchor.after(docBar);
   controls.classList.toggle('reader-landscape-toolbar',landscape);
  }
@@ -293,10 +293,20 @@
   }
   controls.classList.toggle('reader-grouped-dock',inHeader);
   root.classList.toggle('reader-wide-header',inHeader&&root.clientWidth>=1100);
+  // Keep the gear last in the playback row. Portrait phones put progress
+  // on its own row and hide the toolbar extras when collapsed.
+  const inlineSettings=pages.length>0&&(!compactStudyMedia.matches||shallowStudyMedia.matches);
+  const settingsParent=inlineSettings?controls:toolbar;
+  if(playerDisclosure.parentElement!==settingsParent){
+   const focused=playerDisclosure.contains(document.activeElement)?document.activeElement:null;
+   if(inlineSettings)controls.insertBefore(playerDisclosure,status);
+   else toolbar.append(playerDisclosure);
+   focused?.focus({preventScroll:true});
+  }
   // Keep one real size control, without expanding the compact playback dock.
   const directFont=inHeader&&root.clientWidth>=1280;
   const fontDetails=fontField.details;
-  if(directFont&&fontDetails.parentElement!==toolbar){fontDetails.open=false;playerDisclosure.before(fontDetails);}
+  if(directFont&&fontDetails.parentElement!==toolbar){fontDetails.open=false;toolbar.append(fontDetails);}
   else if(!directFont&&fontDetails.parentElement!==playbackPreferences){fontDetails.open=false;playbackPreferences.prepend(fontDetails);}
   fontDetails.classList.toggle('reader-direct-font',directFont);
  }

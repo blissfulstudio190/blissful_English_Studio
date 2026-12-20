@@ -968,8 +968,9 @@ class BrowserDiary(unittest.TestCase):
                     # Sentence navigation is never hidden in playback settings.
                     sentence_nav=transport
                     expected_icons=['play','stop','10초 뒤로','10초 앞으로','skip-back','skip-forward']
-                    for layout_width in (1440,1024,760,390,320):
+                    for layout_width in (1440,1024,761,760,390,320):
                         page.set_viewport_size({'width':layout_width,'height':900})
+                        page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
                         if layout_width<=760:
                             expand=page.locator('#readerMobileExpand')
                             expect(expand).to_be_visible()
@@ -984,6 +985,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertGreater(controls[4]['x']-controls[3]['right'],controls[5]['x']-controls[4]['right'])
                         settings_button=page.locator('.document-reader-dock .reader-dock-settings>summary')
                         self.assertGreaterEqual(settings_button.bounding_box()['x'],controls[5]['right']-1)
+                        self.assertAlmostEqual(settings_button.bounding_box()['y']+settings_button.bounding_box()['height']/2,controls[5]['y']+controls[5]['height']/2,delta=3,msg=f'width={layout_width}')
                         self.assertTrue(page.locator('.document-reader-dock').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                     page.set_viewport_size({'width':1440,'height':900})
                     expect(sentence_nav.get_by_role('button',name='이전 문장',exact=True)).to_be_visible()
@@ -1013,10 +1015,18 @@ class BrowserDiary(unittest.TestCase):
                     trigger_before=trigger.bounding_box()
                     dock_before=page.locator('.document-reader-dock').bounding_box()
                     reader_geometry="""()=>({scrollY,viewport:innerWidth,root:document.querySelector('#teacherReaderPage').className,rects:Object.fromEntries(['.reader-hero','.document-reader-dock','.reader-toolbar','.reader-dock-settings','.reader-dock-settings>summary','.reader-settings-panel','.reader-workspace','.reader-paper-tools','#readerPaper'].map(selector=>{const el=document.querySelector(selector),r=el.getBoundingClientRect(),s=getComputedStyle(el);return [selector,{x:r.x,y:r.y,w:r.width,h:r.height,display:s.display,position:s.position}]}))})"""
+                    def check_settings_edge():
+                        gear=trigger.bounding_box()
+                        slider=page.locator('#readerProgress').bounding_box()
+                        self.assertGreaterEqual(gear['x'],slider['x']+slider['width']-1)
+                        self.assertAlmostEqual(gear['y']+gear['height']/2,slider['y']+slider['height']/2,delta=3)
+                        dock=page.locator('.document-reader-dock').bounding_box()
+                        self.assertLessEqual(dock['x']+dock['width']-gear['x']-gear['width'],6)
+                    check_settings_edge()
                     geometry_before=page.evaluate(reader_geometry)
                     trigger.click()
                     expect(panel).to_be_visible()
-                    page.wait_for_function("""()=>{const p=document.querySelector('.reader-settings-panel').getBoundingClientRect(),t=document.querySelector('.reader-dock-settings>summary').getBoundingClientRect();return Math.abs(p.left-t.left)<=2&&Math.abs(p.top-t.bottom-3)<=2}""")
+                    page.wait_for_function("""()=>{const p=document.querySelector('.reader-settings-panel').getBoundingClientRect(),t=document.querySelector('.reader-dock-settings>summary').getBoundingClientRect();return Math.abs(p.left-Math.min(t.left,document.documentElement.clientWidth-8-p.width))<=2&&Math.abs(p.top-t.bottom-3)<=2}""")
                     self.assertLessEqual(panel.bounding_box()['width'],500)
                     geometry_after=page.evaluate(reader_geometry)
                     diagnostic=f"Reader settings geometry: before={geometry_before}, after={geometry_after}"
@@ -1056,6 +1066,7 @@ class BrowserDiary(unittest.TestCase):
                     page.get_by_role('button',name='집중 모드',exact=True).click()
                     expect(page.locator('.reader-workspace > .document-reader-dock')).to_have_count(1)
                     expect(page.locator('.reader-hero')).to_be_hidden()
+                    check_settings_edge()
                     page.get_by_role('button',name='집중 모드 종료',exact=True).click()
                     expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
                     page.set_viewport_size({'width':width,'height':820})
@@ -1152,6 +1163,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLessEqual(bar['y']+bar['height'],area['y']+2)
                     self.assertGreaterEqual(bar['x'],-1)
                     self.assertLessEqual(bar['x']+bar['width'],844+1)
+                    check_settings_edge()
                     # Essential transport and progress must fit without inner horizontal scrolling.
                     for selector in ('.reader-inline-controls','.reader-toolbar','#readerTransport'):
                         self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
