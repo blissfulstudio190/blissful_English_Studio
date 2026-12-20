@@ -1581,7 +1581,7 @@
    const owner=qaIdentity(),active=()=>card.isConnected&&currentStudioView==='sevenBeatitudes'&&owner===qaIdentity();
    const input=node('textarea');input.rows=1;input.maxLength=1000;input.setAttribute('aria-label','댓글 작성');
    const send=b('댓글 등록',()=>{if(!input.value.trim()||busy)return;requestComments({action:'add',text:input.value})});
-   if(canParticipate(owner)){const composer=node('div','','diary-comment-composer');composer.style.cssText='display:flex;align-items:center;gap:6px;margin-top:5px';input.style.cssText='flex:1;min-width:0;resize:vertical;margin:0';send.style.whiteSpace='nowrap';composer.append(input,send);section.append(composer)}
+   if(canParticipate(owner)){const composer=node('div','','diary-comment-composer');composer.append(input,send);section.append(composer)}
    function render(){
     list.replaceChildren();
     for(const comment of (expanded?comments:comments.slice(0,3))){
@@ -1621,9 +1621,7 @@
   window.addEventListener('resize',()=>closeActions(true));
   function postOptions(buttons){
    const root=node('div','','diary-feed-actions'),panel=node('div','','post-options');
-   const trigger=b('',()=>panel.hidden?open():closeActions(true),'post-more');
-   trigger.append(node('span','','post-dots'));
-   trigger.setAttribute('aria-label','게시글 더보기');trigger.title='게시글 더보기';
+   const trigger=studioMoreControl(b('',()=>panel.hidden?open():closeActions(true),'post-more'),'게시글 더보기');
    panel.id='favbread-options-'+(++actionsId);panel.hidden=true;
    trigger.setAttribute('aria-controls',panel.id);
    trigger.setAttribute('aria-expanded','false');
