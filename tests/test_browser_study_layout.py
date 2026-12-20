@@ -1840,8 +1840,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('border-bottom-style', 'solid')
                             expect(control).to_have_css('border-bottom-width', '1px')
                         logo = page.locator('#homeNav').bounding_box()
-                        self.assertLessEqual(logo['x'], 16)
                         if width <= 760:
+                            self.assertAlmostEqual(logo['x'] + logo['width']/2, width/2, delta=1)
                             expect(page.locator('#studentMessageShortcut')).to_have_accessible_name('개인 메시지')
                             boxes.insert(1, page.locator('#headerCommunity > summary').bounding_box())
                             boxes.insert(4, page.locator('#studentMessageShortcut').bounding_box())
@@ -1849,6 +1849,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
                             self.assertAlmostEqual(boxes[0]['x'],width-boxes[-1]['x']-44,delta=1)
                         else:
+                            self.assertLessEqual(logo['x'], 16)
                             expect(page.locator('#studentMessageShortcut')).to_be_hidden()
                             self.assertAlmostEqual(boxes[0]['x'], logo['x'] + logo['width'] + 8, delta=1)
                             self.assertLessEqual(width - boxes[-1]['x'] - boxes[-1]['width'], 36)
