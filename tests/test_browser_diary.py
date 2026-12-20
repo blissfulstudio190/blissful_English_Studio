@@ -4927,17 +4927,19 @@ class BrowserDiary(unittest.TestCase):
                 def check_practice(scope):
                     bar=scope.locator('.source-study-actions').first
                     shadow=bar.get_by_role('button',name='Shadowing',exact=True)
+                    player=scope.locator('#'+shadow.get_attribute('aria-controls'))
+                    expect(player).to_have_count(1)
                     expect(bar.get_by_role('button',name='Practice',exact=True)).to_have_count(0)
                     expect(shadow).to_have_attribute('aria-expanded','false')
                     self.assert_shadow_alignment(shadow)
                     shadow.click()
                     expect(shadow).to_have_attribute('aria-expanded','true')
-                    expect(scope.locator('.shadow-inline')).to_have_count(1)
-                    scope.locator('.reader-dock-settings>summary').click()
-                    scope.locator('.study-mode-switch').click()
-                    expect(scope.locator('.read-inline')).to_have_count(1)
+                    expect(player.locator('.shadow-inline')).to_have_count(1)
+                    player.locator('.reader-dock-settings>summary').click()
+                    player.locator('.study-mode-switch').click()
+                    expect(player.locator('.read-inline')).to_have_count(1)
                     shadow.click()
-                    expect(scope.locator('.source-study-player')).to_be_empty()
+                    expect(player).to_be_empty()
                 check_practice(first)
                 def select_words(target, words):
                     target.evaluate('''(root,words)=>{
