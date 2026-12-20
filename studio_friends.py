@@ -7,7 +7,7 @@ from flask import jsonify, request
 
 import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, diary_display_names, visible_post
-from studio_garden_care import appearance, art_seed, care, water_schema
+from studio_garden_care import appearance, art_seed, care, garden_order, water_schema
 from studio_garden_routes import garden_level_progress
 
 SCOPES = ('private', 'friends', 'members', 'public')
@@ -168,7 +168,7 @@ def handle(c, me, data, today):
             c.execute('DELETE FROM garden_water WHERE owner=? AND day<?',(other,today))
             c.execute('INSERT OR IGNORE INTO garden_water VALUES(?,?,?)',(other,today,me))
         return jsonify(name=name,seed=art_seed(other),mine=me==other,can_water=bool(me),
-                       **appearance(garden_level_progress(c,other)),**care(c,other,today,me))
+                       **appearance(garden_level_progress(c,other),garden_order(c,other)),**care(c,other,today,me))
     if me == other:
         return context.error('내 친구 코드예요.')
     if action in ('author','find'):

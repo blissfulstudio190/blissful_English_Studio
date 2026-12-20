@@ -5,6 +5,7 @@ from studio_items import studio_read
 from studio_lesson_note_store import attach_note_metadata
 from studio_learning_progress import monthly_progress
 from studio_learning_rules import garden_growth_state
+from studio_garden_care import garden_order
 from studio_garden_routes import GARDEN_LIMIT
 
 # Only activated real accounts. Private-only/staged invitations and trial guests
@@ -68,6 +69,6 @@ def selected_snapshot(c, owner):
     progress = monthly_progress(c,owner,current,[])
     progress['journals'] = None
     return dict(student=profile,notes=notes,materials=materials,orders=orders,records=records,
-                garden=dict(growth,points=sum(counts.values()),counts=counts,today=used,limit=GARDEN_LIMIT),
+                garden=dict(growth,points=sum(counts.values()),counts=counts,today=used,limit=GARDEN_LIMIT,variety_order=garden_order(c,owner)),
                 overview=dict(day=day,month=day[:7],progress=progress,tasks=[],insights=None,
                               recent_note=None,recent_material=None))
