@@ -80,15 +80,12 @@
 #profile .profile-photo-row label{font-size:11px;margin:3px 0;line-height:1.25}
 #profile .profile-photo-row input{width:100%;min-width:0;font-size:11px;padding:4px;margin:2px 0}
 #profile .profile-photo-row .board-actions{margin:4px 0 0;gap:4px;justify-content:center}
-#profile .profile-photo-row button,#profile #notificationJump{font-size:12px;padding:6px 10px;min-height:30px}
+#profile .profile-photo-row button{font-size:12px;padding:6px 10px;min-height:30px}
 #profile .profile-grid .profile-details{min-width:0;display:flex;flex-direction:column;gap:7px}
-#profile .profile-details .public-id-box{margin:0;padding:0;gap:4px}
 #profile .profile-details label{font-size:12px;line-height:1.35;margin:0}
 #profile .profile-details input{padding:7px 9px;margin:3px 0 0;min-height:34px}
 #profile .profile-details .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px}
 #profile .profile-details .fields .full{grid-column:auto}
-#profile #publicIdHint{margin:3px 0;font-size:11px}
-#profile #profileSave{margin-top:7px!important;padding:7px 13px;min-height:33px}
 #profile #profileSpeechSettings{margin:0;padding:9px;gap:6px;min-width:0;flex-wrap:wrap}
 #profile #profileSpeechSettings h3{margin:0;font-size:13px}
 #profile #profileSpeechSettings .message:empty{display:none}
@@ -149,21 +146,41 @@
 @media(max-width:640px){#profile>.profile-grid.card{grid-template-columns:minmax(0,1fr)!important;gap:8px!important}#profile>.profile-grid.card>.profile-photo-column{grid-column:1;grid-row:2}#profile>.profile-grid.card>.profile-details{grid-column:1!important;grid-row:3!important}#profile #profileSpeechSettings:not([hidden]){grid-template-columns:minmax(0,1fr)}#profile #profileSpeechSettings>h3{grid-column:1/-1;grid-row:1}#profile #profileSpeechSettings>.compact-voice-row{grid-column:1;grid-row:2}#profile #profileVoiceStatus{grid-row:3}#profile #profileVoiceAudio:not([hidden]){grid-row:4}}
 </style><style id="profile-private-message-layout">
 #profile #profileDirectPanel[hidden],#profile #profileDirectForm[hidden]{display:none!important}
-#profile #profileDirectPanel{min-width:0;max-width:100%;justify-self:stretch;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #e2d9ed;border-radius:12px;background:#fff}
-#profile .profile-direct-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#profile .profile-direct-head h3{display:flex;align-items:center;gap:6px;margin:0;font-weight:400;font-size:15px;color:#66517e}
-#profile .profile-direct-head button{padding:3px 9px;min-height:44px;min-width:44px}
-#profileDirectMessages{display:flex;flex-direction:column;gap:7px;max-height:clamp(180px,48dvh,420px);overflow:auto;overscroll-behavior:contain;padding:4px;min-width:0;border-top:1px solid var(--studio-surface-border,#dedbd9)}
-#profileDirectMessages:empty{min-height:52px}
-#profileDirectMessages:has(>.profile-message-empty:only-child){min-height:106px;justify-content:center;align-items:center;text-align:center}
-#profileDirectMessages .profile-message-empty{margin:0;color:var(--muted)}
-#profileDirectMessages .direct-bubble{max-width:90%;min-width:0}
-#profileDirectForm{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;margin:0;min-width:0}
-#profileDirectForm textarea{box-sizing:border-box;min-width:0;width:100%;min-height:44px;max-height:144px;field-sizing:content;overflow:auto;resize:vertical;font:inherit;padding:9px;border:1px solid #e1d7ed;border-radius:7px}
-#profile #profileDirectForm button{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto!important;min-width:0;min-height:44px;margin:0;padding:7px 12px;white-space:nowrap}
-#profileDirectForm .profile-send-icon{width:16px;height:16px;flex:none}
+#profile>.profile-grid.card>#profileDirectPanel{min-width:0;width:100%;justify-self:stretch;margin:0 0 var(--chat-keyboard-space,0);padding:0;border:0;background:transparent}
+#profile .profile-direct-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-left:9px;background:#eeeaf3;border-radius:7px}
+#profile .profile-direct-head h3{display:flex;align-items:center;gap:6px;margin:0;font-weight:600;font-size:15px;color:#605078}
+#profile .profile-direct-head svg{width:18px;height:18px;flex:none}
+#profile #profileDirectRefresh{display:grid;place-items:center;width:44px;min-width:44px;min-height:44px;margin:0;padding:0;border:0;border-radius:8px;color:#4c485b;background:transparent;box-shadow:none}
+#profile #profileDirectRefresh:hover{background:#e4ddef}
+/* The log alone scrolls. A short exchange uses only its content height. */
+#profileDirectMessages{box-sizing:border-box;min-width:0;max-height:var(--chat-log-space,48dvh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:8px 3px 0}
+#profileDirectMessages:empty{padding:0}
+#profileDirectMessages .profile-message-empty{margin:0;padding:12px 0;text-align:center;color:var(--muted)}
+#profileDirectMessages .direct-date-separator{text-align:center;color:#555565;font-size:13px;line-height:1.45;padding-bottom:8px}
+#profileDirectMessages .direct-message-row+.direct-date-separator{padding-top:12px}
+#profileDirectMessages .direct-message-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+#profileDirectMessages .direct-message-row.mine{align-items:flex-end}
+#profileDirectMessages .direct-message-row+.direct-message-row{margin-top:6px}
+#profileDirectMessages .direct-message-row.mine+.direct-message-row:not(.mine),#profileDirectMessages .direct-message-row:not(.mine)+.direct-message-row.mine{margin-top:12px}
+#profileDirectMessages .direct-bubble{min-width:0;max-width:75%;padding:6px 12px;border-radius:12px;background:#eae5f3;color:#29272b;overflow-wrap:anywhere}
+#profileDirectMessages .direct-bubble.mine{background:#e1ebde;color:#273326}
+#profileDirectMessages .direct-bubble>p{white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
+#profileDirectMessages .direct-message-meta{font-size:13px;line-height:1.35;color:#4d5260;white-space:normal;overflow-wrap:anywhere}
+#profile #profileDirectForm{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px;margin:12px 0 0;padding:0 0 3px;min-width:0}
+#profile #profileDirectForm textarea{box-sizing:border-box;min-width:0;width:100%;min-height:44px;max-height:min(116px,28dvh,var(--chat-input-max,116px));field-sizing:content;overflow:auto;resize:none;font:inherit;font-size:16px;line-height:1.5;padding:9px;margin:0;background:var(--studio-surface);border:1px solid #b7adca;border-radius:7px;color:#292437}
+#profile #profileDirectForm textarea::placeholder{color:#696372}
+#profile #profileDirectForm textarea:focus{border-color:var(--studio-ui-focus)}
+#profile #profileDirectForm button{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto!important;min-width:44px;min-height:44px;margin:0;padding:4px 10px;border-radius:8px;white-space:nowrap;color:white;background:#655084;font-weight:600}
+#profile #profileDirectForm button:hover:not(:disabled){background:#52406e}
+#profileDirectForm .profile-send-icon{width:17px;height:17px;flex:none}
 #profileDirectStatus{margin:0;overflow-wrap:anywhere}
 #profileDirectStatus:empty{display:none}
+@media(max-height:490px){
+ #profileDirectMessages{padding-top:3px}
+ #profileDirectMessages .direct-date-separator{padding-bottom:3px}
+ #profileDirectMessages .direct-bubble{padding-block:5px}
+ #profile #profileDirectForm{margin-top:7px;padding-bottom:0}
+}
 </style><style id="teacher-profile-system-layout">
 #teacherProfile .teacher-profile-settings-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;align-items:start;margin:8px 0 14px}
 #teacherProfile .teacher-profile-settings-grid>#teacherQaPrefs{max-width:none;margin:0!important;min-width:0}
@@ -184,7 +201,7 @@
 @media(max-width:760px){#teacherReaderPage .reader-document-actions{justify-content:flex-start}}
 @media(max-width:620px){#teacherReaderPage .reader-page-title{flex-basis:100%}#teacherReaderPage .reader-document-actions>button{min-height:44px}}
 #teacherReaderPage [hidden]{display:none!important}
-#teacherReaderPage .reader-workspace{padding:12px;background:#fff}
+#teacherReaderPage .reader-workspace{padding:12px}
 #teacherReaderPage .reader-toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:8px 14px;min-width:0;padding-bottom:9px;border-bottom:1px solid #e7deed}
 #teacherReaderPage .reader-toolbar>.reader-field{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 34px;align-items:center;gap:3px;box-sizing:border-box;min-width:0;max-width:100%;margin:0;padding:0;border:0;color:#374151;font-size:13px;line-height:1.35;white-space:nowrap;overflow-wrap:normal}
 #teacherReaderPage .reader-toolbar>.reader-voice{flex:2 1 200px;max-width:280px}
@@ -207,7 +224,7 @@
 #teacherReaderPage .reader-page-list button[aria-current=true]{background:#e2d5ef;border-color:#ac95c6}
 #teacherReaderPage .reader-auto{display:flex;align-items:center;gap:5px;font-size:var(--studio-ui-caption,13px);margin:0}
 #teacherReaderPage .reader-auto input{width:auto;margin:0}
-#teacherReaderPage .reader-main{min-width:0;background:#fff;border:1px solid #d1d5db;border-radius:8px;overflow:hidden}
+#teacherReaderPage .reader-main{min-width:0;border:1px solid #d1d5db;border-radius:8px;overflow:hidden}
 #teacherReaderPage .reader-paper-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 15px;border-bottom:1px solid #ece7db;font-size:var(--studio-ui-caption,13px);color:var(--studio-ui-muted,#4b5563)}
 #teacherReaderPage .reader-paper{height:clamp(270px,55vh,680px);overflow:auto;padding:20px clamp(12px,4vw,46px);font-family:var(--studio-font);font-size:22px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;color:#302b35;scrollbar-width:thin}
 #teacherReaderPage .reader-paper span[data-offset]{cursor:pointer}
