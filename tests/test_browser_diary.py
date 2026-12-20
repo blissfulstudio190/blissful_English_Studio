@@ -2951,9 +2951,14 @@ class BrowserDiary(unittest.TestCase):
                     const api=async(path,payload)=>({pages:[{page:1,text:'Practice this transcript.',source:'text'}]});""")
                     reader=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
                     page.add_script_tag(content=reader[reader.index('function openLearningFile('):reader.index('function showStudentMaterial(')])
+                    page.add_script_tag(content=study_layout_helpers()+reader[reader.index('let passagePlayerId='):reader.index('function notebookPractice(')])
                     page.add_script_tag(content=helpers)
                     page.evaluate("""showTeacherMaterial({id:'material-a',title:'Transcript',text:'',attachment:{name:'sample.txt',data:'dGVzdA=='}})""")
+                    expect(page.locator('.source-study-player')).to_be_empty()
+                    page.get_by_role('button',name='Practice',exact=True).click()
                     expect(page.get_by_text('Reader: Practice this transcript.')).to_be_visible()
+                    page.get_by_role('button',name='Shadowing',exact=True).click()
+                    expect(page.locator('.read-inline')).to_have_count(0)
                     expect(page.get_by_text('Shadowing: Practice this transcript.')).to_be_visible()
                     page.get_by_role('button',name='리더에서 열기').click()
                     self.assertEqual(page.evaluate('importedName'),'sample.txt')
@@ -4633,6 +4638,26 @@ class BrowserDiary(unittest.TestCase):
                 expect(first.locator('.vocab-entry-heading>b')).to_be_visible()
                 expect(first.locator('.vocab-entry-heading>b')).to_have_css('font-size','22px')
                 expect(first.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
+                def check_practice(scope):
+                    bar=scope.locator('.source-study-actions').first
+                    launch=bar.get_by_role('button',name='Practice',exact=True)
+                    shadow=bar.get_by_role('button',name='Shadowing',exact=True)
+                    expect(launch).to_have_attribute('aria-expanded','false')
+                    expect(launch).to_have_css('font-weight','400')
+                    expect(launch.locator('span')).to_have_text('Practice')
+                    self.assertTrue(launch.evaluate("b=>b.matches('button.study-practice-toggle')"))
+                    self.assertEqual(launch.get_attribute('aria-controls'), shadow.get_attribute('aria-controls'))
+                    self.assert_shadow_alignment(shadow)
+                    self.assertTrue(bar.evaluate('''row=>{
+                        const [a,b]=[...row.children].map(e=>e.getBoundingClientRect());
+                        return Math.abs(a.y-b.y)<2 && a.right+7<=b.left && a.height>=44;
+                    }'''))
+                    launch.click()
+                    expect(launch).to_have_attribute('aria-expanded','true')
+                    expect(scope.locator('.read-inline')).to_have_count(1)
+                    launch.click()
+                    expect(scope.locator('.read-inline')).to_have_count(0)
+                check_practice(first)
                 def select_words(target, words):
                     target.evaluate('''(root,words)=>{
                         const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
@@ -4668,6 +4693,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(scrap.locator('.community-text-preview')).to_have_count(1)
                 scrap.get_by_role('button',name='더 보기',exact=True).click()
                 expect(scrap.locator('.community-text-preview')).to_have_count(0)
+                check_practice(scrap)
                 select_words(scrap.locator('.board-content'), 'moment of gratitude')
                 scrap_shadow=scrap.get_by_role('button',name='Shadowing',exact=True)
                 scrap_shadow.click()
@@ -4690,6 +4716,7 @@ class BrowserDiary(unittest.TestCase):
                 mistake=page.locator('.notebook-mistake-row').first
                 expect(mistake.locator('.mistake-after .mistake-expression')).to_have_css('font-size','22px')
                 expect(mistake.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
+                check_practice(mistake)
                 mistake.locator('.mistake-after .mistake-expression').press('Enter')
                 consent=page.locator('dialog.azure-reading-consent[open]')
                 expect(consent.get_by_role('button',name='동의하고 듣기')).to_be_visible()
@@ -4815,9 +4842,11 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("openMaterials()")
                 expect(page.locator('#studentMaterialsList .material-month-heading')).to_have_count(2)
                 expect(page.locator('#studentMaterialPreview .material-reading-text')).to_be_visible()
-                self.assertTrue(page.locator('#studentMaterialPreview').evaluate("e=>e.querySelector('.source-study-material').compareDocumentPosition(e.querySelector('.material-reading-text'))&Node.DOCUMENT_POSITION_FOLLOWING"))
+                self.assertTrue(page.locator('#studentMaterialPreview').evaluate("e=>e.querySelector('.source-study-material').compareDocumentPosition(e.querySelector('.material-reading-text'))&Node.DOCUMENT_POSITION_PRECEDING"))
                 material=page.locator('#studentMaterialPreview')
                 expect(material.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
+                expect(material.locator('.source-study-player')).to_be_empty()
+                material.get_by_role('button',name='Practice',exact=True).click()
                 expect(material.locator('.read-inline')).to_be_visible()
                 select_words(material.locator('.material-reading-text'), 'a good day')
                 shadow=material.get_by_role('button',name='Shadowing',exact=True)
@@ -4854,6 +4883,8 @@ class BrowserDiary(unittest.TestCase):
                     })''',ext)
                     attachment=material.locator('.source-study-material').last
                     expect(material.locator('.material-reading-text').last).to_have_text('Start with a quiet morning.')
+                    expect(attachment.locator('.source-study-player')).to_be_empty()
+                    attachment.get_by_role('button',name='Practice',exact=True).click()
                     expect(attachment.locator('.read-inline')).to_be_visible()
                     expect(attachment.locator('.shadow-inline')).to_have_count(0)
                     select_words(material.locator('.material-reading-text').last,'a quiet morning')
@@ -4864,7 +4895,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assert_shadow_alignment(toggle)
                     expect(attachment.locator('.read-inline')).to_have_count(0)
                     if ext=='txt':
-                        expect(material.locator('.source-study-material').first.locator('.read-inline')).to_be_visible()
+                        expect(material.locator('.source-study-material').first.locator('.source-study-player')).to_be_empty()
                     toggle.click()
                     expect(toggle).to_have_attribute('aria-pressed','false')
                     expect(attachment.locator('.read-inline')).to_be_visible()
@@ -4889,8 +4920,15 @@ class BrowserDiary(unittest.TestCase):
                 toggle.click()
                 expect(note.locator('.read-inline')).to_be_visible()
                 launch.click()
-                expect(toggle).to_be_hidden()
+                expect(toggle).to_be_visible()
+                expect(toggle).to_have_attribute('aria-pressed','false')
                 expect(note.locator('.source-study-player')).to_be_empty()
+                page.evaluate('''()=>{
+                    const target=document.createElement('div');
+                    target.id='my-notes-test';document.querySelector('#lesson-test').after(target);
+                    paintMaterialStudentNotes(target,[{created:1,expression:'My Notes',meaning:'This is my note.'}]);
+                }''')
+                check_practice(page.locator('#my-notes-test'))
                 page.evaluate("view('studentJournalPage')")
                 editor=page.get_by_role('textbox',name='영어 일기',exact=True)
                 expect(editor).to_be_visible()
@@ -4921,7 +4959,11 @@ class BrowserDiary(unittest.TestCase):
                 post=page.locator('#sevenBeatitudesFeed .diary-feed-post').first
                 expect(post).to_be_visible()
                 expect(post.locator('.community-text-preview')).to_have_count(1)
-                post.get_by_role('button',name='Reader',exact=True).click()
+                expect(post.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
+                expect(post.locator('.notebook-selection-tools')).to_be_hidden()
+                expect(post.locator('.diary-feed-tools>.notebook-bookmark + .diary-feed-actions')).to_be_visible()
+                expect(post.locator('.study-text-expand')).to_have_css('border-top-width','0px')
+                post.get_by_role('button',name='Practice',exact=True).click()
                 expect(post.locator('.community-text-preview')).to_have_count(0)
                 expect(post.locator('.source-study-player .read-inline')).to_be_visible()
                 post.get_by_role('button',name='Shadowing',exact=True).click()
@@ -4929,6 +4971,12 @@ class BrowserDiary(unittest.TestCase):
                 self.assert_shadow_alignment(post.get_by_role('button',name='Shadowing',exact=True))
                 post.get_by_role('button',name='접기',exact=True).click()
                 expect(post.locator('.source-study-player')).to_be_empty()
+                select_words(post.locator('.journal-shared-text'),'Today')
+                post.get_by_role('button',name='단어장에 추가',exact=True).click()
+                expect(page.locator('.notebook-save-dialog input')).to_have_value('Today')
+                page.locator('.notebook-save-dialog').get_by_role('button',name='취소').click()
+                page.evaluate('getSelection().removeAllRanges()')
+                expect(post.locator('.notebook-selection-tools')).to_be_hidden()
                 capture('board-mobile','#sevenBeatitudesFeed')
                 page.set_viewport_size({'width':1366,'height':900});capture('board-desktop','#sevenBeatitudesFeed')
                 page.evaluate("view('teacherReaderPage')")

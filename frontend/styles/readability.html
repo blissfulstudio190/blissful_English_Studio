@@ -2103,7 +2103,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #speakingInformation table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}
  #speakingInformation :is(th,td){border-bottom:1px solid #dce0d8;padding:8px 5px}
  .speaking-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
- .speaking-simulation button:is(.primary,.secondary):not([data-speaking-exam],[data-speaking-mode],.speaking-shadowing *){
+ .speaking-simulation button:is(.primary,.secondary):not([data-speaking-exam],[data-speaking-mode],.source-study-player *){
   min-width:var(--studio-ui-control);max-width:100%;padding-inline:8px;word-break:keep-all
  }
  .speaking-actions button{width:auto}
@@ -2880,7 +2880,15 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .journal-lesson:not([hidden]){padding-bottom:8px}
  #studentJournalPage .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(160px,30vh,300px)}
  #studentJournalPage .journal-word-count{font-variant-numeric:tabular-nums}
- #sevenBeatitudesFeed .diary-feed-post .notebook-selection-tools{border-bottom:1px solid var(--studio-surface-border,#dedbd9);padding-bottom:6px}
+ .notebook-selection-tools[hidden]{display:none!important}
+ button.notebook-bookmark[data-study-icon]{margin:0 0 0 auto!important;flex:none;background:transparent;border:0;box-shadow:none}
+ button.notebook-bookmark[data-study-icon]:hover{background:var(--studio-lavender-surface)}
+ #sevenBeatitudesFeed .diary-feed-tools .notebook-bookmark{margin-top:calc(-1 * var(--extra))!important}
+ #sevenBeatitudesFeed .notebook-bookmark+.diary-feed-actions{--control-gap:21px;width:44px}
+ #sevenBeatitudesFeed .notebook-bookmark+.diary-feed-actions .post-more{width:44px!important}
+ #sevenBeatitudesFeed .diary-feed-tools:has(.notebook-bookmark){max-width:100%;flex-wrap:wrap}
+ #sevenBeatitudesFeed .diary-feed-tools:has(.notebook-bookmark) .feed-music{margin-right:6px}
+
  #studentMaterialsList .material-month-heading{font-size:13px;font-weight:600;color:#59636c;padding:8px 4px 4px}
  #studentMaterialsList .material-file-type{font-size:12px;color:#59636c}
  #studentMaterialsList .teacher-list-row[aria-current=true]{border-color:var(--studio-ui-accent,#9781c1);background:var(--studio-lavender-surface,#eee8fa)}
@@ -3176,7 +3184,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #notesPanel .notebook-vocab-entry .notebook-entry-actions>button{display:inline-flex!important;flex:0 0 auto!important;width:auto!important;min-width:0!important;max-width:100%!important;min-height:44px!important;height:auto!important;padding:6px 10px!important;margin:0!important;font-size:16px!important;align-items:center;justify-content:center}
  #notesPanel :is(.vocab-writing-panel,.vocab-linked-mistakes)[hidden]{display:none!important}
  #notesPanel :is(.vocab-writing-panel,.vocab-linked-mistakes){display:grid;gap:6px;margin-top:8px;padding:10px;border:1px solid var(--studio-surface-border);border-radius:8px;background:var(--studio-surface-subtle,#f7f5f9);min-width:0}
- #notesPanel .vocab-writing-panel>.study-corner-heading>label{font-weight:600}
+ #notesPanel .vocab-writing-panel>label{font-weight:600}
  #notesPanel .vocab-writing-panel textarea{display:block;width:100%!important;min-height:75px;resize:vertical;box-sizing:border-box;margin:0!important;font-size:16px}
  #notesPanel .vocab-writing-result:empty,#notesPanel .vocab-writing-panel>.message:empty{display:none}
  #notesPanel .vocab-writing-result{display:grid;gap:6px;white-space:normal;overflow-wrap:anywhere}
@@ -3675,9 +3683,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage.practice-focus .diary-writing-heading{min-width:0}
  ::highlight(journal-correction){background-color:#f9dfd3;color:#63362f;text-decoration:underline wavy #ab5541}
 }
- .lesson-practice-heading,#studentJournalPage .journal-practice-heading{display:flex;align-items:center;gap:6px;min-width:0}
- .lesson-practice-heading>:first-child:not(button),#studentJournalPage .journal-practice-heading>.diary-title-field{flex:1 1 0;min-width:0;overflow-wrap:anywhere;margin:0!important}
- .lesson-practice-heading>button{margin:0 0 0 auto!important;flex:none}
+ #studentJournalPage .journal-practice-heading{display:flex;align-items:center;gap:6px;min-width:0}
+ #studentJournalPage .journal-practice-heading>.diary-title-field{flex:1 1 0;min-width:0;overflow-wrap:anywhere;margin:0!important}
  #studentJournalPage .journal-practice-heading{flex-wrap:wrap;margin:6px 0}
  #studentJournalPage.practice-focus>.journal-practice-heading,
  #studentJournalPage .diary-writing-heading:not(:has(>:not([hidden]))){display:none!important}
@@ -4137,8 +4144,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   .speaking-interview strong{font-size:18px}
  }
 
- .source-study-actions,.source-study-material,.notebook-review-filter{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
- .source-study-actions>button,.source-study-material>button,.study-text-expand{flex:0 0 auto;width:auto!important;min-height:44px;max-width:100%;margin:0!important}
+ .source-study-actions,.notebook-review-filter{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+ .source-study-actions>button,.study-text-expand{flex:0 0 auto;width:auto!important;min-height:44px;max-width:100%;margin:0!important}
  .source-study-actions>button[aria-expanded=true]{background:var(--studio-lavender-surface,#eee8fa);border-color:var(--studio-ui-accent,#9781c1);color:var(--studio-lavender-ink,#463360)}
  .reader-control-dock .reader-dock-settings.study-settings-dropdown[open]{
   flex:0 1 auto;order:0;padding:0;border:0;background:transparent;max-height:none;overflow:visible
@@ -4167,14 +4174,14 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
  .source-study-player{container-type:inline-size}
  .source-study-player:empty{display:none}
- .source-study-material>:is(.source-study-tools,.study-corner-heading){flex:1 1 100%}
- .study-corner-heading{display:flex;align-items:flex-start;gap:6px;min-width:0}
- .study-corner-heading>:first-child{flex:1 1 0;min-width:0;overflow-wrap:anywhere;align-self:center;margin-block:0}
- .study-corner-heading>.study-shadow-toggle,.source-study-actions>button.study-shadow-toggle{margin:0 0 0 auto!important}
- .study-corner-heading>.study-shadow-toggle[hidden],.source-study-actions[hidden]{display:none!important}
- .study-corner-heading>.lesson-practice-heading{align-self:flex-start}
- #studentMaterialPreview .study-corner-heading>.material-top-heading{margin:0;gap:4px 6px}
- #studentMaterialPreview .study-corner-heading>.material-top-heading>button{margin:0;min-height:44px;width:auto;max-width:100%}
+ .source-study-actions{justify-content:space-between;margin-block:4px;min-width:0}
+ .source-study-actions>button.study-shadow-toggle{margin-inline-start:auto!important}
+ :is(main.wrap,dialog) button.study-text-expand{
+  display:inline-flex;align-items:center;justify-content:center;min-width:44px;
+  padding:0 2px;background:transparent;border:0;box-shadow:none;color:#564573;
+  font-family:'Gowun Dodum',sans-serif!important;font-weight:400!important;font-size:max(16px,1rem);text-decoration:underline;text-underline-offset:4px
+ }
+ :is(main.wrap,dialog) button.study-text-expand::before{display:none}
  .source-study-player :is(.diary-seek,.reader-dock-row){max-width:100%;min-width:0;flex-wrap:wrap;box-sizing:border-box}
  .source-study-player .diary-seek input[type=range]{min-width:24px;max-width:100%;flex:1 1 0;width:auto!important;box-sizing:border-box;margin-inline:0}
  .source-study-player>.learning-practice{margin:4px 0;padding:4px 0;box-shadow:none;border:0;min-width:0}
@@ -4253,19 +4260,20 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  /* Keep the colour artwork on the separate Practice launcher. */
  :root{--practice-art:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%20transform%3D%22scale%281%20.88%29%22%3E%3Cpath%20d%3D%22M2%2014v-2a10%2010%200%200%201%2020%200v2%22%20stroke%3D%22%23203657%22%20stroke-width%3D%222.45%22%2F%3E%3Cpath%20d%3D%22M.75%2013a2%202%200%200%201%202-2H5a1.5%201.5%200%200%201%201.5%201.5v5A1.5%201.5%200%200%201%205%2019H3.75a3%203%200%200%201-3-3Z%20M23.25%2013a2%202%200%200%200-2-2H19a1.5%201.5%200%200%200-1.5%201.5v5A1.5%201.5%200%200%200%2019%2019h1.25a3%203%200%200%200%203-3Z%22%20fill%3D%22%23203657%22%20stroke%3D%22none%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M7.65%2017.6Q9.8%2014.4%2012%2015.7Q14.2%2014.4%2016.35%2017.6Q15.45%2022.7%2012%2022.7Q8.55%2022.7%207.65%2017.6Z%22%20fill%3D%22%23D63342%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M9.35%2017.9Q12%2016.2%2014.65%2017.9Q12%2024.1%209.35%2017.9Z%22%20fill%3D%22%23701932%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M9.6%2017.8Q12%2016.1%2014.4%2017.8Q12%2018.55%209.6%2017.8%22%20fill%3D%22white%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M18.3%2019.2l1.95-1.15M18.7%2020.95h4.3M17.85%2022.45l1.9.85%22%20stroke%3D%22%23E6AA00%22%20stroke-width%3D%221.38%22%2F%3E%3C%2Fsvg%3E")}
  button[type="submit"][data-action-icon="practice"]::before,
- button.study-practice-toggle::before,
- .lesson-note-speech>summary:not([data-study-icon])::before{
+ button.study-practice-toggle::before{
   content:"";display:inline-block;background:var(--practice-art) center/contain no-repeat!important;
   -webkit-mask:none!important;mask:none!important
  }
  button.study-practice-toggle::before,
- .lesson-note-speech>summary:not([data-study-icon])::before,
  button[data-action-icon="practice"]:not([data-study-icon])::before{
   width:1.45em;height:1.45em;vertical-align:middle;margin-inline-end:.35em
  }
+ :is(main.wrap,dialog) button.study-practice-toggle:not([hidden]){
+  font-family:Georgia,serif!important;font-weight:400!important;line-height:1.3
+ }
  button.study-practice-toggle:not([hidden]){
   display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:6px 8px;
-  font-size:16px;font-weight:500;box-sizing:border-box;white-space:nowrap
+  font-size:16px;box-sizing:border-box;white-space:nowrap
  }
  button.study-practice-toggle::before{flex:none;width:26px;height:26px;margin:0}
  button.study-practice-toggle[aria-expanded=true]::before{
@@ -4273,8 +4281,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   border-top:2px solid currentColor;border-left:2px solid currentColor
  }
  @media (max-width:760px), (max-height:540px) and (orientation:landscape) and (max-width:960px){
-  button.study-practice-toggle:not([hidden]){width:44px;min-width:44px;padding:0}
-  #studentJournalPage.diary-compact-dialog .diary-study-actions button.study-practice-toggle:not([hidden]){width:44px!important;padding:0!important}
+  button.study-practice-toggle:not([hidden]){width:44px!important;min-width:44px;padding:0!important}
   .study-practice-toggle>span{display:none}
   button.study-practice-toggle::before{width:32px;height:32px}
  }
@@ -4283,8 +4290,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   background:#e4d9f6;color:#392750;border:2px solid var(--studio-ui-accent,#624886)
  }
  button.study-shadow-toggle[aria-pressed=true]::after{
-  content:"";position:absolute;right:-3px;top:-3px;width:16px;height:16px;border-radius:50%;
-  background:var(--studio-ui-accent,#624886) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8l2.5 2.5L12 5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat
+  content:"";position:absolute;inset:1px;border:1px solid currentColor;border-radius:inherit;pointer-events:none
  }
  /* Keep the selection outline outside the masked glyph. */
  button[data-study-icon="selection-mic"]{position:relative}
@@ -4294,7 +4300,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  /* Only fixed-size controls participate. Keep text controls intrinsically sized. */
  @layer studioIconSizing{
   /* Preserve the action name for screen readers and keyboard users. */
-  button:is([data-action-icon="practice"],.journal-practice-focus[data-study-icon]):not([hidden],.hidden,[type="submit"]){
+  button:is([data-action-icon="practice"],.journal-practice-focus[data-study-icon],.notebook-bookmark[data-study-icon]):not([hidden],.hidden,[type="submit"]){
    display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;
    width:44px!important;min-width:44px!important;max-width:44px!important;flex:0 0 44px!important;
    height:44px!important;min-height:44px!important;padding:0!important;gap:0!important;
@@ -4449,6 +4455,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage #readerHighlightToggle + #readerHighlightColor:not([hidden]){position:fixed;inset:auto;z-index:100;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;padding:6px;box-sizing:border-box;width:202px;max-width:calc(100vw - 8px);margin:0;background:white;border-radius:10px;box-shadow:0 3px 14px #0002}
  #teacherReaderPage #readerHighlightToggle + #readerHighlightColor button[data-color]{width:44px!important;inline-size:44px!important;height:44px!important;min-height:44px!important}
  #readerViewModes button[hidden]{display:none!important}
+ .speaking-passage-heading{display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
  .speaking-actions.speaking-answer-actions{justify-content:flex-end;align-items:center;gap:6px;margin:6px 0}
  .speaking-answer-actions>button{margin:0!important}
  .lesson-note-speech .study-read-dock.study-single-row{grid-template-columns:minmax(0,1fr)!important}
@@ -4468,24 +4475,14 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  @media(max-width:365px){
   #learningToolsDialog .notebook-mistake-actions>button[data-action-icon]::before{display:none}
  }
- .notebook-practice-heading,#notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle){
-  display:flex;flex-wrap:nowrap;align-items:flex-start;gap:6px;min-width:0
- }
- .notebook-practice-heading>p{flex:1;min-width:0;overflow-wrap:anywhere;margin:0}
- #notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle)>b{flex:1 1 0;min-width:0}
- .notebook-shadow-toggle{margin:0 0 0 auto!important;align-self:flex-start}
+ .notebook-practice-heading>p{overflow-wrap:anywhere;margin:0}
  .notebook-pronounce{cursor:pointer;overflow-wrap:anywhere}
  .notebook-pronounce:hover{text-decoration:underline;text-underline-offset:3px}
  .notebook-pronounce:focus-visible{outline:2px solid #645187;outline-offset:2px}
- .notebook-practice:has(>.source-study-player:empty){display:none}
  .reader-control-dock .reader-dock-row:has(>.study-dock-end){width:100%;flex-wrap:wrap;box-sizing:border-box}
  .reader-control-dock .study-dock-end{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex:0 1 auto;min-width:0;max-width:100%;margin-inline-start:auto;flex-wrap:wrap}
  .reader-control-dock .study-dock-end>:is(.study-reading-size,.study-dock-toggle,.reader-dock-settings){margin:0!important}
- @media(max-width:600px){
-  #notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle){display:grid;grid-template-columns:minmax(0,1fr) auto}
-  #notesPanel .vocab-entry-heading>.notebook-shadow-toggle{grid-column:2;grid-row:1}
-  #notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle)>.vocab-mastered-check{grid-column:1/-1;grid-row:2;margin:0}
- }
+
 }
 </style>
 

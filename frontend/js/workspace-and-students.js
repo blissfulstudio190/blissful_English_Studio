@@ -662,41 +662,12 @@ function speakingStudentPorts(view,owner,valid){
   if(String(student?.id)!==String(owner)||!window.studioSpeakingSimulation)throw Error('연습 화면을 불러오지 못했습니다.');
   window.studioSpeakingSimulation.launch(options);
  };
+ const passages=speakingPassages(check);
  return view.bridge(owner,check,{
   refresh:()=>{if(check())void refreshLearningOverview();},
   practice:(exam,task,r,minutes)=>run({exam,task,r,minutes}),
   retry:(r,i,a)=>run({exam:r.exam,r,i,a}),
-  stop:()=>window.speakingStopVoice?.(),
-  shadow:text=>{if(check()){window.speakingStopVoice?.();openPractice('Shadowing',text,[],false,true,null,null,true);}},
-  save:(text,b)=>{if(check())openScrapSaveDialog(text,()=>{b.textContent='저장 완료';b.disabled=true;});},
-  listen:async(text,b)=>{
-   const stopping=b.textContent==='중지';window.speakingStopVoice?.();
-   if(!check()||stopping)return;
-   for(const other of document.querySelectorAll('audio'))other.pause();
-   const voice=defaultReadingVoice(),controller=new AbortController();
-   let audio,url,timer;
-   const current=()=>!controller.signal.aborted&&check()&&b.isConnected&&!!b.getClientRects().length;
-   function stop(){
-    if(controller.signal.aborted)return;
-    controller.abort();clearInterval(timer);audio?.pause();if(url)URL.revokeObjectURL(url);
-    if(voice.startsWith('device:'))window.speechSynthesis?.cancel();
-    b.textContent='듣기';window.speakingStopVoice=null;
-   }
-   window.speakingStopVoice=stop;
-   try{
-    if(voice.startsWith('device:')&&window.speechSynthesis){
-     const speech=new SpeechSynthesisUtterance(text);speech.lang='en-US';
-     speech.voice=preferredDeviceVoice(voice,'en-US')||null;speech.onend=speech.onerror=stop;
-     speechSynthesis.speak(speech);
-    }else{
-     if(!await requestStudyNotice('listening',{preferRemember:true,current})||!current()){stop();return;}
-     const reply=await requestAzureSpeech(text,voice.replace(/^azure:/,''),{signal:controller.signal});
-     const blob=await reply.blob();if(!current()){stop();return;}
-     url=URL.createObjectURL(blob);audio=new Audio(url);audio.onended=audio.onerror=stop;
-     await audio.play();
-    }
-    if(current()){b.textContent='중지';timer=setInterval(()=>{if(!current())stop();},240);}else stop();
-   }catch(e){stop();if(e.name!=='AbortError')throw e;}
-  }
+  stop:passages.stop,
+  passage:passages.mount
  });
 }
