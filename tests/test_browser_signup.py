@@ -1342,7 +1342,7 @@ class BrowserSignup(unittest.TestCase):
                           priceArea:price.right-actions.right,offset:summary.right-price.right,alignment:actions.left-summary.left,
                           verticalOverlap:Math.min(summary.bottom,actions.bottom)-Math.max(summary.top,actions.top),
                           hgap:price.left-actions.right,vgap:actions.top-box('.purchase-summary').bottom,
-                          centerOffset:(buttons[0].left+buttons[1].right-summary.left-summary.right)/2,
+                          rightOffset:price.right-buttons[1].right,
                           buttonGap:buttons[1].left-buttons[0].right,buttons:buttons.map(b=>[b.left,b.width,b.height])};
                     })""")
                     a,b=sizes
@@ -1362,7 +1362,7 @@ class BrowserSignup(unittest.TestCase):
                         else:
                             self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
                             self.assertAlmostEqual(r['vgap'],10,delta=1,msg=r)
-                            self.assertAlmostEqual(r['centerOffset'],0,delta=1,msg=r)
+                            self.assertAlmostEqual(r['rightOffset'],0,delta=1,msg=r)
                         if r['w']>256*scale/100:
                             self.assertAlmostEqual(r['buttonGap'],8,delta=1,msg=r)
                     if width==1366 and scale==100 and card_width==756:
@@ -1385,7 +1385,7 @@ class BrowserSignup(unittest.TestCase):
                     if a['w']<528*scale/100:
                         offset=history.get_by_text('환불 내역 보기',exact=True).evaluate('''b=>{
                             const a=b.parentElement.getBoundingClientRect(),r=b.getBoundingClientRect();
-                            return (r.left+r.right-a.left-a.right)/2;
+                            return a.right-r.right;
                         }''')
                         self.assertAlmostEqual(offset,0,delta=1)
                     self.assertEqual(edges[0][2],0)

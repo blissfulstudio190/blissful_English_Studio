@@ -884,7 +884,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #passHistoryCard .topup-history-row:is([data-order-status=bank_rejected],[data-order-status=card_cancelled]) .pill{color:#58616a;background:#f2f2f2}
 #passHistoryCard .topup-history-row[data-order-status=refunded] .pill{background:#e3eaf5;color:#385b86}
 #passHistoryCard .topup-history-row>.history-actions{
- display:grid;grid-template-columns:repeat(2,minmax(0,var(--purchase-action-width)));justify-content:center;grid-auto-rows:1fr;gap:8px;align-items:stretch;min-width:0;margin:0
+ display:grid;grid-template-columns:repeat(2,minmax(0,var(--purchase-action-width)));justify-content:end;grid-auto-rows:1fr;gap:8px;align-items:stretch;min-width:0;margin:0
 }
 #passHistoryCard .topup-history-row>.history-actions:has(>:only-child){grid-template-columns:minmax(0,var(--purchase-action-width))}
 #passHistoryCard .topup-history-row>.history-actions :is(button,a){
@@ -895,7 +895,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 @container purchase-history (width < 33rem){
  #passHistoryCard .topup-history-row{padding-block:10px;row-gap:10px}
  #passHistoryCard .topup-history-row>.history-actions button.link{border:1px solid #dedbe5;color:#625d70}
- #passHistoryCard .topup-history-row>.history-actions>:last-child:nth-child(odd){grid-column:1/-1;justify-self:center;max-width:var(--purchase-action-width)}
+ #passHistoryCard .topup-history-row>.history-actions>:last-child:nth-child(odd){grid-column:1/-1;justify-self:end;max-width:var(--purchase-action-width)}
 }
 @container purchase-history (min-width:33rem){
  /* Keep the amount and status on the same right edge regardless of action count. */
