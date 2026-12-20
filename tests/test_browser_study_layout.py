@@ -3750,6 +3750,8 @@ class VocabularyPracticeLayout(unittest.TestCase):
 
     def test_vocab_writing_and_progress_periods(self):
         source = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
+        toggles = runtime[runtime.index('function bindStudySelection('):runtime.index('function studyReadingSizeControl(')]
         writing = source[source.index('function attachVocabWriting('):
                          source.index("let vocabularyReviewFilter='all'")]
         progress = source[source.index('const progressPeriods='):
@@ -3787,10 +3789,16 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         }
                         return structuredClone({practice,ai_enabled:true,candidates,mistakes,saved:mistakes.length});
                     }
-                    const requestStudyNotice=async()=>true,openPractice=(title,text)=>spoken=text;
+                    let allowed=true,disposed=0;
+                    const requestStudyNotice=async()=>true;
+                    function openPractice(title,text,examples,parallel,shadow,host,share,inline,day,options){
+                        if(!host?.isConnected||!shadow||!inline||!options.isCurrent())throw Error('Invalid inline practice');
+                        spoken=text;host.append(make('div','learning-practice',text));
+                    }
+                    function disposeInlineStudy(host){if(host.querySelector('.learning-practice'))disposed++}
                     const openMyMistakes=async()=>{};
-                """ + writing + progress + """
-                    attachVocabWriting($('#entry'),$('#actions'),{id:'test'},()=>true);
+                """ + toggles + writing + progress + """
+                    attachVocabWriting($('#entry'),$('#actions'),{id:'test'},()=>allowed);
                     progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{
                         week:{days:3,lessons:2,journals:1},months_1:{days:6,lessons:3,journals:2},months_3:{days:9,lessons:4,journals:3},months_6:{days:12,lessons:6,journals:4},months_12:{days:16,lessons:8,journals:6},all:{days:20,lessons:10,journals:8},month:{days:4,lessons:2,journals:1}}};
                     paintProgress();
@@ -3801,14 +3809,52 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page.get_by_role('button',name='영작하기',exact=True).click()
                 field=page.locator('.vocab-writing-panel textarea')
                 expect(field).to_be_enabled()
+                draft=page.locator('.vocab-writing-panel>.notebook-entry-actions .study-shadow-toggle')
+                expect(draft).to_be_disabled()
+                field.fill('I make progress.')
+                page.evaluate('allowed=false')
+                draft.click()
+                expect(draft).to_have_attribute('aria-pressed','false')
+                self.assertEqual(page.evaluate('spoken'),'')
+                page.evaluate('allowed=true')
+                field.evaluate('e=>{e.focus();e.setSelectionRange(2,6)}')
+                draft.click()
+                expect(draft).to_have_attribute('aria-pressed','true')
+                expect(page.locator('.vocab-writing-panel>.source-study-player')).to_have_text('make')
+                field.fill('I make progress!')
+                expect(draft).to_have_attribute('aria-expanded','false')
+                expect(page.locator('#entry .learning-practice')).to_have_count(0)
+                self.assertEqual(page.evaluate('disposed'),1)
                 field.fill('I make progress.')
                 page.get_by_role('button',name='AI Correction',exact=True).click()
                 expect(page.locator('.vocab-writing-result')).to_contain_text('I made progress.')
+                corrected=page.locator('.vocab-writing-result').get_by_role('button',name='Shadowing')
+                page.locator('.vocab-corrected-text').evaluate('e=>getSelection().setBaseAndExtent(e.firstChild,2,e.firstChild,6)')
+                corrected.click()
+                expect(page.locator('.vocab-writing-result .source-study-player')).to_have_text('made')
                 page.locator('.vocab-writing-result input[type=checkbox]').check()
                 page.get_by_role('button',name='선택한 오답 저장').click()
                 expect(page.locator('.vocab-linked-mistakes')).to_contain_text('연결된 오답 1개')
-                page.locator('.vocab-writing-result').get_by_role('button',name='Shadowing').click()
+                self.assertEqual(page.evaluate('disposed'),2)
+                corrected.click()
                 self.assertEqual(page.evaluate('spoken'),'I made progress.')
+                linked=page.locator('.vocab-linked-row .study-shadow-toggle')
+                linked.click()
+                expect(corrected).to_have_attribute('aria-pressed','false')
+                expect(linked).to_have_attribute('aria-pressed','true')
+                expect(page.locator('.vocab-linked-row .source-study-player')).to_have_text('I made progress.')
+                page.get_by_role('button',name='오답노트',exact=True).click()
+                expect(linked).to_have_attribute('aria-expanded','false')
+                draft.click()
+                expect(page.locator('.vocab-writing-panel>.source-study-player')).to_have_text('I make progress.')
+                draft.click()
+                expect(draft).to_have_attribute('aria-pressed','false')
+                corrected.click()
+                page.get_by_role('button',name='영작하기',exact=True).click()
+                expect(page.locator('#entry .learning-practice')).to_have_count(0)
+                self.assertEqual(page.evaluate('disposed'),6)
+                self.assertEqual(page.evaluate('calls'),['read','read','correct','save_mistakes'])
+                page.get_by_role('button',name='영작하기',exact=True).click()
                 expect(page.locator('#myProgressPeriod')).to_have_value('week')
                 expect(page.locator('#myProgressList')).to_contain_text('3일')
                 for period, days in [('months_1',6),('months_3',9),('months_6',12),('months_12',16),('all',20),('week',3)]:

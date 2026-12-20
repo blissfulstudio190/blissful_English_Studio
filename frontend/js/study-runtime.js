@@ -31,6 +31,28 @@ function bindStudySelection(button,getRoots){
  button.addEventListener('click',()=>setTimeout(clear,0));
  return ()=>{const text=pending||read();clear();return text};
 }
+function paintShadowingToggle(button,active){
+ button.setAttribute('aria-pressed',String(active));
+ button.setAttribute('aria-expanded',String(active));
+}
+function bindShadowingToggle(button,getRoots,onOpen,onClose){
+ button.type='button';
+ button.classList.add('study-shadow-toggle');
+ button.dataset.actionIcon='practice';
+ const selectedText=bindStudySelection(button,getRoots);
+ const active=()=>button.getAttribute('aria-pressed')==='true';
+ function close(){
+  if(!active())return;
+  paintShadowingToggle(button,false);
+  onClose();
+ }
+ function open(){
+  if(!active()&&onOpen(selectedText())!==false)paintShadowingToggle(button,true);
+ }
+ paintShadowingToggle(button,false);
+ button.onclick=()=>active()?close():open();
+ return {open,close};
+}
 // View-only typography, independent of saved rich text. Account-scoped local
 // preference is shared by inline reading surfaces; no content or API writes.
 function studyReadingSizeControl(roots,{label='읽기 글자 크기'}={}){

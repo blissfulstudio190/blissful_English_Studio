@@ -4202,7 +4202,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(vocab_shadow).to_have_attribute('aria-pressed','true')
                 first.get_by_role('button',name='Shadowing',exact=True).click()
                 expect(vocab_shadow).to_have_attribute('aria-pressed','false')
-                expect(first.locator('.source-study-player')).to_be_empty()
+                expect(first.locator('.notebook-practice .source-study-player')).to_be_empty()
                 page.set_viewport_size({'width':1366,'height':900})
                 geometry('#notesPanel')
                 page.set_viewport_size({'width':390,'height':844});capture('notebook-mobile','#notesPanel')
@@ -4298,6 +4298,30 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('#studentMaterialsList .teacher-list-row').first.click()
                 expect(page.locator('#studentMaterialsPage')).to_have_class(re.compile(r'learning-list-collapsed'))
                 capture('materials-mobile','#studentMaterialsPage')
+                page.route('**/api/learning/position?kind=material&id=sample-*',lambda route:route.fulfill(json={'position':None}))
+                page.route('**/studio/materials/sample-docx/docx-preview*',lambda route:route.fulfill(
+                    json={'blocks':[{'kind':'paragraph','text':'Start with a quiet morning.'}]}))
+                for ext in ('txt','docx'):
+                    page.evaluate('''ext=>showStudentMaterial({
+                        id:'sample-'+ext,title:'Sample',text:ext==='txt'?'Lesson introduction.':'',
+                        attachment:{name:'Sample.'+ext,data:btoa('Start with a quiet morning.')}
+                    })''',ext)
+                    attachment=material.locator('.source-study-material').last
+                    expect(material.locator('.material-reading-text').last).to_have_text('Start with a quiet morning.')
+                    expect(attachment.locator('.read-inline')).to_be_visible()
+                    expect(attachment.locator('.shadow-inline')).to_have_count(0)
+                    select_words(material.locator('.material-reading-text').last,'a quiet morning')
+                    toggle=attachment.get_by_role('button',name='Shadowing',exact=True)
+                    toggle.click()
+                    expect(toggle).to_have_attribute('aria-pressed','true')
+                    expect(attachment.locator('.shadow-inline .learning-passage')).to_have_text('a quiet morning')
+                    expect(attachment.locator('.read-inline')).to_have_count(0)
+                    if ext=='txt':
+                        expect(material.locator('.source-study-material').first.locator('.read-inline')).to_be_visible()
+                    toggle.click()
+                    expect(toggle).to_have_attribute('aria-pressed','false')
+                    expect(attachment.locator('.read-inline')).to_be_visible()
+                    expect(attachment.locator('.shadow-inline')).to_have_count(0)
                 page.set_viewport_size({'width':1366,'height':900})
                 page.evaluate('''()=>{
                     const host=document.createElement('article'),body=document.createElement('div');
