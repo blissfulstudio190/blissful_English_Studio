@@ -1897,7 +1897,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             boxes.pop(-2)  # The mobile menu contains notifications.
                             boxes.insert(1, page.locator('#headerCommunity > summary').bounding_box())
                             boxes.insert(-1, page.locator('#profileNav').bounding_box())
-                            self.assertLessEqual(boxes[-1]['x']+boxes[-1]['width'],logo['x'])
+                            self.assertAlmostEqual(boxes[0]['x'],logo['x']+logo['width']+6,delta=1)
                             self.assertAlmostEqual(logo['y']+logo['height']/2,boxes[0]['y']+boxes[0]['height']/2,delta=2)
                             row_width = nav.bounding_box()['width']
                             target = min(44,row_width/6)
@@ -2012,7 +2012,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     expect(page.locator('#'+dest)).to_be_visible()
                                 self.assertTrue('studentLogout' in result['over'] and 'profileNav' not in result['over'])
                                 if width<=760:
-                                    self.assertLessEqual(menu['x']+menu['width'],logo['x'])
+                                    self.assertAlmostEqual(menu['x'],logo['x']+logo['width']+6,delta=1)
                                     self.assertAlmostEqual(menu['y']+menu['height']/2,logo['y']+logo['height']/2,delta=2)
                                 else:
                                     self.assertAlmostEqual(logo['y']+logo['height']/2,menu['y']+menu['height']/2,delta=3)
