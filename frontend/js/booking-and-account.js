@@ -403,7 +403,7 @@ function syncCardDelivery(card){
  $('#invoiceDelivery').hidden=!auto;
  const instructions=$('#invoiceInstructions');
  instructions.hidden=!auto;
- if(auto&&!instructions.childNodes.length)showCardInstructions(instructions);
+ if(auto&&!instructions.childNodes.length)instructions.textContent='카카오톡 또는 문자로 받은 청구서에서 결제해 주세요.';
  const manual=!choice.value;
  choice.hidden=!saved;choice.disabled=!auto||!saved||bundleBusy;
  label.htmlFor=saved?'invoiceRecipient':'invoicePhone';
@@ -987,7 +987,6 @@ function renderCheckout(){
  if(student&&!student.guest_trial&&cartItem?.q===1&&!student.phone_verified&&!config.review){cartItem=null;clearStoredCart()}
  itemLine($('#orderItem'),cartItem);
  $('#orderTotal').textContent=fmt(cartItem?itemPrice(cartItem):0);
- $('#orderCustomer').textContent=student?student.name+' · '+(student.guest_trial?student.phone:student.email):'';
  $('#checkoutTest').classList.toggle('hidden',!config.test);
  syncPaymentAvailability();
 }

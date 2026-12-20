@@ -749,7 +749,11 @@ class BrowserSignup(unittest.TestCase):
                 self.assertNotIn('blissful_English',page.locator('#cardCheckoutGuide').inner_text())
                 self.assertIn('010-****-0123',page.locator('#invoiceRecipient').inner_text())
                 self.assertEqual(page.locator('#checkoutPay').inner_text(),'주문하기')
-                self.assertIn('카카오톡이나 문자로 받으신 결제선생 청구서',page.locator('#invoiceInstructions').inner_text())
+                self.assertEqual(page.locator('#invoiceInstructions').inner_text(),'카카오톡 또는 문자로 받은 청구서에서 결제해 주세요.')
+                self.assertEqual(page.locator('#checkout #orderCustomer, #checkout .rule, #checkout .checkout-payment h2').count(),0)
+                self.assertNotIn('sample@example.test',page.locator('#checkout').inner_text())
+                self.assertEqual(page.locator('#checkout .check a').all_inner_texts(),['이용약관','환불규정'])
+                self.assertEqual(page.locator('#checkout .check span').evaluate('e=>getComputedStyle(e).fontWeight'),'400')
                 for scale in (100,130):
                     page.evaluate("n=>document.documentElement.style.fontSize=n+'%'",scale)
                     for expanded in (False,True):
@@ -759,10 +763,12 @@ class BrowserSignup(unittest.TestCase):
                             '#paymentChoice','#cardCheckoutGuide')]
                         self.assertAlmostEqual(details['width'],cta['width'],delta=1)
                         self.assertAlmostEqual(details['x'],cta['x'],delta=1)
-                        self.assertGreaterEqual(cta['height'],44)
+                        self.assertGreaterEqual(cta['height'],52)
+                        self.assertGreaterEqual(method['height'],48)
                         self.assertAlmostEqual(cta['y']-total['y']-total['height'],6,delta=1)
                         self.assertGreaterEqual(details['y'],guide['y']+guide['height']-1)
-                        if width>=900:
+                        if method['width'] < details['width']-1:
+                            self.assertAlmostEqual(method['width'],guide['width'],delta=1)
                             self.assertGreaterEqual(guide['x'],method['x']+method['width']-1)
                         else:
                             self.assertGreaterEqual(guide['y'],method['y']+method['height']-1)
@@ -794,11 +800,16 @@ class BrowserSignup(unittest.TestCase):
                         self.assertTrue(page.locator('#checkout .checkout-payment').evaluate(
                             'e=>e.scrollWidth<=e.clientWidth+1'),(w,h,zoom))
                         boxes=[page.locator(i).bounding_box() for i in ('#paymentChoice','#invoiceRecipient','#invoicePhone')]
-                        self.assertTrue(all(x['height']>=44 for x in boxes))
+                        self.assertTrue(all(x['height']>=48 for x in boxes))
                         self.assertAlmostEqual(boxes[1]['width'],boxes[2]['width'],delta=1)
                         self.assertGreaterEqual(boxes[2]['y'],boxes[1]['y']+boxes[1]['height'])
-                        if w>=900:
+                        self.assertGreaterEqual(page.locator('#checkoutPay').bounding_box()['height'],52)
+                        self.assertEqual(page.locator('#orderTotal').evaluate('e=>getComputedStyle(e).fontWeight'),'700')
+                        if w>=844 and zoom==100:
                             self.assertAlmostEqual(boxes[0]['y'],boxes[1]['y'],delta=1)
+                            self.assertAlmostEqual(boxes[0]['width'],boxes[1]['width'],delta=1)
+                        elif w<=390:
+                            self.assertGreaterEqual(boxes[1]['y'],boxes[0]['y']+boxes[0]['height'])
                 page.evaluate("document.documentElement.style.fontSize='';renderCheckout()")
                 self.assertEqual(field.input_value(),'010-0000-9876')
                 page.evaluate("$('#checkoutPay').onclick()")
