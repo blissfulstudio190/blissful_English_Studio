@@ -3934,6 +3934,8 @@ class BrowserDiary(unittest.TestCase):
                 editor.fill('Today, I took a moment to appreciate the small things in life. '*8)
                 page.get_by_label('공개 범위',exact=True).select_option('private')
                 page.get_by_role('button',name='저장',exact=True).click()
+                # Navigation is guarded while the manual save is still in flight.
+                expect(page.locator('#studentJournalPage .diary-save-status')).to_have_text('저장되었습니다.')
                 capture('journal-desktop','#studentJournalPage')
                 # Cursor bookmark restoration is session-local and never saves text separately.
                 editor.evaluate("""e=>{e.focus();const r=document.createRange();r.setStart(e.firstChild,10);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);e.dispatchEvent(new KeyboardEvent('keyup'))}""")
