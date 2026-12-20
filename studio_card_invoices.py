@@ -60,10 +60,13 @@ def _notify(path, reference):
             with connection.getresponse() as response:
                 if not 200 <= response.status < 300:
                     _LOG.warning('MacroDroid rejected a card alert (HTTP %s).', response.status)
+                    return False
+                return True
         finally:
             connection.close()
     except (OSError, http.client.HTTPException, ValueError):
         _LOG.warning('MacroDroid card alert failed. Check pending card orders manually.')
+        return False
 
 
 _wake = threading.Event()
@@ -97,12 +100,27 @@ def prepare_alert(c, order_id, student, duration, quantity, amount, created, rec
     return lambda: _notify(path, reference)
 
 
+def _send_alerts(keys):
+    if not keys:
+        return
+    try:
+        from studio_notification_dispatch import push_invoice_alerts
+        push_invoice_alerts(keys, time.time())
+    except Exception:
+        _LOG.warning('Immediate invoice push unavailable. Scheduled dispatch will check stored notices.')
+
+
 def _tick():
     if not (_queue_enabled() and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE):
         return
     config = _device()
     if config:
-        return queue.dispatch(settings.DB, time.time(), _eligible, lambda delivery: _notify(config[0], delivery))
+        alerts = []
+        try:
+            return queue.dispatch(settings.DB, time.time(), _eligible,
+                                  lambda delivery: _notify(config[0], delivery), alerts=alerts)
+        finally:
+            _send_alerts(alerts)
 
 
 def _worker():
@@ -253,7 +271,9 @@ def _event(event, reference):
             if state == 'valid' and event == 'claim':
                 selected.append((_order(conn, job['order_id']), job['recipient_phone']))
             return state
-        result = queue.transition(c, event, reference, claim, time.time(), validate)
+        alerts = []
+        result = queue.transition(c, event, reference, claim, time.time(), validate, alerts=alerts)
+    _send_alerts(alerts)
     if not result:
         return context.error('Invoice unavailable.', 409)
     if event == 'claim':
