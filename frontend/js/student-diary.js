@@ -1084,8 +1084,10 @@
  .journal-music .music-discovery input[type=search]{flex:1 1 11.5em;min-width:0;margin:0;min-height:44px}
  .journal-music .music-discovery select{flex:1 1 9em;width:auto;min-width:0;max-width:100%;min-height:44px;margin:0}
  .journal-music .music-sheet [hidden]{display:none!important}
- .journal-music .music-sheet .music-filters button{flex:1 1 auto;min-height:44px;max-width:100%;white-space:normal;padding:5px 9px}
- @media(max-width:460px){.journal-music .music-sheet .music-filters button{flex-basis:26%}}
+ .journal-music .music-library{container-type:inline-size}
+ .journal-music .music-sheet .music-filters button{flex:1 1 auto;min-width:44px;min-height:44px;max-width:100%;white-space:normal;padding:5px 9px;font-size:max(14px,.875rem)}
+ @container (max-width:17rem){.journal-music .music-sheet .music-filters button{flex-basis:40%}}
+ @media(max-width:360px){.journal-music .music-sheet .music-filters button{padding-inline:5px}}
  .journal-music .music-sheet .music-list{max-height:none;overflow:visible;container-type:inline-size}
  @container (max-width:16rem){.journal-track .music-cover{display:none}}
  .journal-music .music-sheet .music-more{width:100%;min-height:44px;margin:6px 0}
