@@ -793,19 +793,23 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   function fit(){
    const rect=summary.getBoundingClientRect(),gap=6,edge=8;
    if(!rect.width||rect.bottom<=0||rect.top>=innerHeight){closeLibraryMenu();return}
-   const below=innerHeight-rect.bottom-gap-edge,above=rect.top-gap-edge;
+   // Convert viewport rectangles to the same CSS units as the fixed panel.
+   const scale=rect.width/summary.offsetWidth;
+   const width=document.documentElement.clientWidth/scale,height=innerHeight/scale;
+   const left=rect.left/scale,top=rect.top/scale,bottom=rect.bottom/scale;
+   panel.style.maxWidth=Math.max(0,width-2*edge)+'px';
+   const below=height-bottom-gap-edge,above=top-gap-edge,needed=panel.scrollHeight+2;
    // Shallow landscape can fit the whole menu next to the trigger.
-   const height=panel.scrollHeight+2;
-   if(Math.max(above,below)<height&&rect.left>panel.offsetWidth+edge+gap){
-    panel.style.maxHeight=(innerHeight-2*edge)+'px';
-    panel.style.left=(rect.left-gap-panel.offsetWidth)+'px';
-    panel.style.top=Math.max(edge,Math.min(rect.top,innerHeight-edge-panel.offsetHeight))+'px';
+   if(Math.max(above,below)<needed&&left>panel.offsetWidth+edge+gap){
+    panel.style.maxHeight=(height-2*edge)+'px';
+    panel.style.left=(left-gap-panel.offsetWidth)+'px';
+    panel.style.top=Math.max(edge,Math.min(top,height-edge-panel.offsetHeight))+'px';
     return;
    }
-   const flip=below<height&&above>below;
+   const flip=below<needed&&above>below;
    panel.style.maxHeight=Math.max(0,flip?above:below)+'px';
-   panel.style.top=(flip?rect.top-gap-panel.offsetHeight:rect.bottom+gap)+'px';
-   panel.style.left=Math.max(edge,Math.min(rect.right,document.documentElement.clientWidth-edge)-panel.offsetWidth)+'px';
+   panel.style.top=(flip?top-gap-panel.offsetHeight:bottom+gap)+'px';
+   panel.style.left=Math.max(edge,Math.min(rect.right/scale,width-edge)-panel.offsetWidth)+'px';
   }
   function dismiss(event){if(!menu.contains(event.target))closeLibraryMenu()}
   document.addEventListener('pointerdown',dismiss,{signal,capture:true});

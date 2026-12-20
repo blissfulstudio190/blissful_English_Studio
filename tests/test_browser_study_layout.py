@@ -542,10 +542,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             try:
-                for width, height in ((1440, 900), (320, 740), (844, 390)):
-                    with self.subTest(width=width):
+                for width, height, zoom in ((1440, 900, 1), (320, 740, 1), (844, 390, 1), (1440, 1100, 2)):
+                    with self.subTest(width=width, zoom=zoom):
                         page = self.open_reader_page(browser, items)
                         page.set_viewport_size(dict(width=width, height=height))
+                        if zoom != 1:
+                            page.evaluate("zoom => document.body.style.zoom = zoom", zoom)
                         triggers = page.locator('.reader-library-menu > summary')
                         expect(triggers).to_have_count(2)
                         panel = page.locator('.reader-library-menu-actions').first
