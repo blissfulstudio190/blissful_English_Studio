@@ -181,7 +181,10 @@ class BrowserDiary(unittest.TestCase):
             <div class="journal-practice-workspace"><div class="journal-practice-source"><div class="diary-writing-heading">
             <div class="journal-switch"><button data-version="original">원문</button><button data-version="corrected">교정문</button><button data-version="compare">비교</button></div><h3 hidden>Writing</h3>
             <details class="journal-format study-edit-disclosure"><summary data-study-icon="tools" aria-label="편집 도구">편집</summary><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Georgia</option></select></div></details>
-            <button class="secondary journal-practice-toggle study-practice-toggle" aria-label="Practice"><span>Practice</span></button></div><div class="diary-rich-wrap"><div class="diary-rich-editor" contenteditable="true" aria-label="영어 일기"></div></div></div></div>
+            </div><div class="diary-rich-wrap"><div class="diary-rich-editor" contenteditable="true" aria-label="영어 일기"></div></div></div></div>
+            <div class="board-actions diary-study-actions"><div class="journal-editor-meta"><div class="journal-correction-actions">
+            <button class="secondary diary-ai-correction">AI 다듬기</button>
+            <button class="secondary journal-practice-toggle study-practice-toggle" aria-label="Practice"><span>Practice</span></button></div></div></div>
             <div class="journal-music"><dialog class="music-sheet"><div class="music-heading"><button class="music-cancel">취소</button><h3>음악 선택</h3><button class="music-confirm" hidden>완료</button></div><input type="search" placeholder="Search songs or artists"><div class="music-filters"></div></dialog></div></section></main>"""
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -4011,10 +4014,12 @@ class BrowserDiary(unittest.TestCase):
                 expect(heading.locator('summary')).to_be_visible()
                 self.assertTrue(heading.evaluate('''el=>{
                     const h=el.querySelector('.diary-title-field textarea').getBoundingClientRect(),
-                          t=el.querySelector('.journal-practice-toggle').getBoundingClientRect();
+                          t=el.querySelector('.journal-format summary').getBoundingClientRect();
                     return Math.abs((h.top+h.bottom)-(t.top+t.bottom))<=6
                        && h.right<=t.left && Math.abs(el.getBoundingClientRect().right-t.right)<2;
                 }'''))
+                expect(heading.locator('.journal-practice-toggle')).to_have_count(0)
+                expect(page.locator('.journal-correction-actions .journal-practice-toggle')).to_be_visible()
                 expect(page.locator('#studentJournalPage > .journal-media-tools')).to_be_visible()
                 expect(page.locator('.diary-editor-heading .diary-date-row input[type=date]')).to_be_visible()
                 expect(page.locator('.journal-media-tools').get_by_label('자유 주제')).to_be_visible()
@@ -4034,6 +4039,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(editor.evaluate("e=>e.style.getPropertyValue('--study-reading-size')"),'96px')
                 read_size.select_option('22')
                 page.locator('.journal-practice-toggle').click()
+                expect(heading.locator('.journal-format summary')).to_be_visible()
                 expect(page.locator('.journal-practice-workspace>.journal-practice-source .diary-rich-editor').first).to_be_visible()
                 self.assertFalse(editor.evaluate("e=>e.classList.contains('studio-readable-source')"))
                 expect(editor).to_have_css('font-size','18px')
@@ -5025,6 +5031,13 @@ class BrowserDiary(unittest.TestCase):
                     self.assertGreaterEqual(add['left'],date['right'],(width,geometry))
                     for field in (focus,date):
                         self.assertLess(abs(field['top']-add['top']),1,(width,geometry))
+                    self.assertTrue(page.locator('.journal-correction-actions').evaluate("""row=>{
+                        const ai=row.querySelector('.diary-ai-correction:not([hidden])').getBoundingClientRect();
+                        const practice=row.querySelector('.journal-practice-toggle').getBoundingClientRect();
+                        return Math.abs(practice.left-ai.right-8)<1 && Math.abs(practice.top-ai.top)<1
+                            && Math.min(practice.width,practice.height,ai.height)>=44
+                            && practice.right<=innerWidth && row.scrollWidth<=row.clientWidth+1;
+                    }"""),width)
                     self.assertTrue(page.locator('.diary-study-actions').evaluate("""row=>{
                         const boxes=[...row.querySelectorAll('.journal-save-controls :is(button,select)')].map(e=>e.getBoundingClientRect());
                         return boxes.every(r=>r.height>=44&&Math.abs(r.top-boxes[0].top)<1)
@@ -5052,9 +5065,11 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_contain_text('I took the long way home.')
                 self.assertTrue(editor.evaluate("e=>e.clientHeight>=e.scrollHeight-1"))
                 # Practice moves the same decorated document. Writing focus must restore it.
-                practice=page.locator('.journal-practice-heading .journal-practice-toggle')
+                page.set_viewport_size(dict(width=390,height=720))
+                practice=page.locator('.journal-correction-actions .journal-practice-toggle')
                 practice.click()
                 expect(practice).to_have_attribute('aria-expanded','true')
+                expect(page.locator('.journal-lesson>.journal-switch')).to_be_in_viewport(ratio=1)
                 self.assertTrue(paper.evaluate("e=>e.classList.contains('journal-reading-mode')"))
                 page.locator('.journal-lesson .study-shadow-toggle').click()
                 expect(page.locator('.diary-shadowing-section .diary-rich-wrap')).to_be_visible()
@@ -5065,6 +5080,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(sticker).to_be_visible()
                 button('집중 모드 끝내기').click()
                 expect(practice).to_have_attribute('aria-expanded','false')
+                page.set_viewport_size(dict(width=1366,height=850))
                 expect(paper).to_have_attribute('data-journal-layout','letter')
                 button('다꾸').click()
                 expect(button('Vintage Letter')).to_have_attribute('aria-pressed','true')

@@ -757,11 +757,12 @@
     if(typeof suspendInlineStudy==='function')suspendInlineStudy();
    }else mountStudy(version!=='original');
    placePracticeSource();
+   if(!lesson.hidden)playerModes.scrollIntoView({block:'nearest'});
   },'secondary journal-practice-toggle study-practice-toggle');
   practiceToggle.append(node('span','Practice'));practiceToggle.title='Practice';
   practiceToggle.setAttribute('aria-label','Practice');practiceToggle.setAttribute('aria-controls',lesson.id);
   const titleRow=node('div','','journal-practice-heading');
-  titleRow.append(titleLine,picture.formatting,practiceToggle);
+  titleRow.append(titleLine,picture.formatting);
   function placePracticeSource(){
    picture.setReadingMode(!lesson.hidden);
    const active=!lesson.hidden?studyActions.querySelector('[data-practice="'+practice+'"]'):null;
@@ -769,7 +770,7 @@
    practiceToggle.hidden=dialog.classList.contains('writing-focus');
    practiceToggle.setAttribute('aria-expanded',String(!lesson.hidden));
    if(!lesson.hidden&&picture.formatting.parentElement!==picture.heading)picture.heading.append(picture.formatting);
-   if(lesson.hidden&&picture.formatting.parentElement!==titleRow)practiceToggle.before(picture.formatting);
+   if(lesson.hidden&&picture.formatting.parentElement!==titleRow)titleRow.append(picture.formatting);
    syncPracticeHeader();
    if(active){
     const dock=active.querySelector('.reader-control-dock');
@@ -809,7 +810,7 @@
   const cancelTimer=()=>autoTimer.cancel();cancelAutosave=cancelTimer;
   function setBusy(flag){
    busy=flag;
-   for(const group of [actions,lesson,practiceToggle,visLabel])group.inert=flag;
+   for(const group of [actions,lesson,visLabel])group.inert=flag;
    for(const field of [publish,scopeOptions,correct,savedCorrection,checkCorrection,titleField,decorations.music.attachedPlay,input,date,newButton,free,focus,...versions.children])field.disabled=flag;
    decorations.music.attachedApple.inert=flag;picture.disable(flag);decorations.disable(flag);
   }
@@ -1018,7 +1019,7 @@
   const footer=node('div','','journal-save-controls');footer.append(del,scopeOptions,publish);
   actions.append(editorMeta,footer);
   const correctionActions=node('div','','journal-correction-actions');
-  correctionActions.append(checkCorrection,correct,savedCorrection);
+  correctionActions.append(checkCorrection,correct,savedCorrection,practiceToggle);
   editorMeta.append(retryDraft,correctionActions);
   dialog.append(picture.media,picture.message,titleRow,decorations.music.panel,workspace);
   picture.heading.prepend(versions);
@@ -1468,7 +1469,7 @@
  #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-editor-meta{min-width:0;flex:1 1 auto;justify-content:flex-start;gap:6px 10px;margin:0}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .diary-save-status{margin:0;min-height:0;text-align:left;overflow-wrap:anywhere}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .diary-save-status:empty{display:none!important}
- #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions{display:flex;align-items:center;gap:4px;margin-inline-start:auto}
+ #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions{display:flex;align-items:center;gap:8px;margin-inline-start:auto}
  #studentJournalPage.diary-compact-dialog .journal-correction-actions:not(:has(button:not([hidden]))){display:none}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta button[data-study-icon=refresh]{min-width:44px!important;padding:0!important}
  #studentJournalPage.diary-compact-dialog .journal-save-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;justify-content:flex-end}
