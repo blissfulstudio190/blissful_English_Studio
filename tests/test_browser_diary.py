@@ -3703,10 +3703,16 @@ class BrowserDiary(unittest.TestCase):
                 expect(search).to_be_visible()
                 search.fill('기쁨 2026-12-15')
                 expect(page.locator('.journal-row')).to_have_count(1)
-                search.fill('')
-                page.get_by_role('button',name='달력',exact=True).click()
-                page.get_by_role('button',name='2026-12-15 · 2편').click()
+                search.fill('2026-12-15')
                 expect(page.locator('.journal-row')).to_have_count(2)
+                month=page.get_by_label('일기 작성 연월',exact=True)
+                month.select_option('2026-12')
+                page.locator('.journal-modes [data-mode="list"]').click()
+                expect(month).to_have_value('2026-12')
+                expect(search).to_have_value('2026-12-15')
+                expect(page.locator('.journal-row')).to_have_count(2)
+                month.select_option('')
+                search.fill('')
                 page.evaluate("Object.assign(items.find(i=>i.custom_title==='A happy moment'),{corrected:'I have another book.',feedback:'Use have.'})")
                 # Reload the mock server response, just as when returning after a correction.
                 page.evaluate("studentJournal.close(); view('studentJournalPage')")
@@ -4016,19 +4022,18 @@ class BrowserDiary(unittest.TestCase):
                             expect(scope).to_have_value('private')
                         if i==1:
                             page.set_viewport_size(dict(width=320,height=740))
-                            for mode in ('gallery','calendar','list'):
-                                page.locator('.journal-modes [data-mode="'+mode+'"]').click()
+                            modes=page.get_by_role('group',name='일기 보기 방식',exact=True)
+                            expect(modes.get_by_role('button')).to_have_text(['목록','갤러리'])
+                            expect(page.locator('#studentJournalPage :is(.journal-calendar,[data-mode="calendar"])')).to_have_count(0)
+                            for mode in ('gallery','list'):
+                                toggle=modes.locator('[data-mode="'+mode+'"]')
+                                toggle.click()
+                                expect(toggle).to_have_attribute('aria-pressed','true')
                                 topic=page.locator('.journal-entry-topic')
                                 expect(topic).to_have_text('Morning')
                                 expect(topic).to_have_css('font-size','23px')
                                 expect(topic).to_have_css('font-weight','400')
                                 expect(page.locator('.journal-preview')).to_have_css('font-size','18px')
-                                if mode=='calendar':
-                                    day=page.get_by_role('button',name='2026-12-18 · 1편')
-                                    self.assertTrue(day.evaluate("""e=>[e.firstChild,e.querySelector('small')].every(node=>{
-                                        const range=document.createRange();range.selectNodeContents(node);
-                                        return range.getClientRects().length===1 && e.scrollWidth<=e.clientWidth+1;
-                                    })"""))
                                 if mode=='gallery':
                                     page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
                                     expect(topic).to_have_css('font-size','46px')
