@@ -2316,7 +2316,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
   height:auto!important;max-height:none!important;align-items:stretch!important;justify-content:flex-end!important;
   & :is(.nav-left,.nav-right,.header-student-session)>button.link[data-compact-primary]:not(.hidden):not([hidden]){
-   flex:0 0 auto!important;width:140px!important;min-width:0!important;height:auto!important;align-self:stretch!important;
+   flex:0 0 auto!important;width:max-content!important;min-width:0!important;height:auto!important;align-self:stretch!important;
    & .header-menu-label{min-width:0;flex:0 1 auto;white-space:normal!important;overflow-wrap:anywhere!important;word-break:keep-all;text-align:center}
   }
  }
@@ -3747,7 +3747,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
     }
    }
    & #headerCommunity:not([hidden]):not(.hidden){
-    width:140px!important;min-width:0!important;flex:0 0 auto!important;order:0!important;align-self:stretch!important;
+    width:max-content!important;min-width:0!important;flex:0 0 auto!important;order:0!important;align-self:stretch!important;
     &>summary{box-sizing:border-box;height:100%!important;justify-content:center!important}
    }
    & #studioHeaderMenuToggle:not([data-adaptive-unused]){
@@ -3772,6 +3772,19 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   }
  }
  }
+@media screen and (min-width:761px){
+ body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+  --studio-header-gap:4px;
+  & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]):not(.hidden):not([hidden]),
+  & #headerCommunity:not(.hidden):not([hidden])>summary{
+   padding-inline:5px!important;gap:4px!important
+  }
+  & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]):not(.hidden):not([hidden]),
+  & #headerCommunity:not(.hidden):not([hidden]){
+   width:max-content!important;min-width:44px!important
+  }
+ }
+}
 @media screen and (max-width:760px), screen and (max-width:960px) and (max-height:500px) and (pointer:coarse){
  body:not([data-studio-session-role="teacher"])>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav){
   --logo-size:clamp(78px,25vw,126px);
