@@ -236,6 +236,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  sync(typeof currentStudioView==='string'?currentStudioView:'account');
 })();
 
+// STUDIO_WORKSPACE_TABS
 // Reuse the measured strip for larger secondary workspace menus. The three
 // journal destinations use a fixed equal-width grid and never overflow.
 (()=>{
