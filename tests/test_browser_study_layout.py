@@ -595,6 +595,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertEqual(controls.evaluate_all(rects), before)
                         expect(triggers.first).to_have_attribute('aria-expanded', 'true')
                         expect(panel).to_be_in_viewport(ratio=0.99)
+                        expect(panel).to_have_css('padding', '1px')
+                        expect(panel).to_have_css('row-gap', '0px')
+                        expect(panel.get_by_role('button').first).to_have_css('padding-left', '5px')
                         expect(panel.locator('.reader-library-management-meta')).to_contain_text('만료일')
                         buttons = panel.get_by_role('button')
                         expect(buttons).to_have_count(5)
@@ -1271,7 +1274,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     before = page.evaluate(geometry)
                     trigger.click()
                     expect(panel).to_be_visible()
+                    expect(panel).to_have_css('padding', '1px')
+                    expect(panel).to_have_css('row-gap', '0px')
+                    expect(panel.get_by_role('button').first).to_have_css('padding-left', '5px')
                     expect(panel).to_have_css('position', 'fixed')
+                    expect(panel.get_by_role('button').first).to_have_css('display', 'flex')
                     self.assertEqual(page.evaluate(geometry), before, width)
                     self.assertTrue(panel.evaluate("""e => {
                         const r = e.getBoundingClientRect();
@@ -1373,6 +1380,60 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(page.locator('.teacher-library-actions')).not_to_be_visible()
                         self.assertTrue(page.locator('#teacherLibraryPage').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                         page.close()
+            finally:
+                browser.close()
+
+    def test_header_dropdown_spacing_preserves_notification_targets(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        student = {'id': 'demo', 'name': 'Sample', 'enrollment_status': 'active'}
+        notices = [dict(id=str(i), title='수업 시작 알림', detail='Lesson Notes', read=True,
+                        created=1797731000) for i in range(7)]
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path == '/api/student/me':
+                return route.fulfill(json=dict(student=student, teacher=False))
+            if path == '/api/studio/notification-center':
+                return route.fulfill(json=dict(items=notices, unread=0))
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], records=[], slots=[], orders=[], voices=[]))
+            return route.abort()
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(service_workers='block')
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=passes')
+                expect(page.locator('body')).to_have_attribute('data-studio-session-role', 'student')
+                for width in (320, 1440):
+                    page.set_viewport_size({'width': width, 'height': 844})
+                    for trigger, panel in (('#studioHeaderMenuToggle', '#studioHeaderNav .studio-adaptive-menu'),
+                                           ('#headerCommunity>summary', '#headerCommunity .header-community-menu'),
+                                           ('#siteNoticeBell', '#siteNoticeDialog')):
+                        with self.subTest(width=width, panel=panel):
+                            page.locator(trigger).click()
+                            menu = page.locator(panel)
+                            expect(menu).to_be_visible()
+                            expect(menu).to_have_css('padding', '1px')
+                            if panel == '#siteNoticeDialog':
+                                expect(menu.locator('.site-notice-item')).to_have_count(6)
+                                expect(menu.locator('#siteNoticeList')).to_have_css('gap', '0px')
+                            else:
+                                expect(menu).to_have_css('gap', '0px')
+                            self.assertTrue(menu.evaluate("""menu => {
+                                const box = menu.getBoundingClientRect();
+                                const items = [...menu.querySelectorAll('button,summary,select')].filter(b => b.offsetHeight);
+                                return box.left >= 0 && box.right <= innerWidth && menu.scrollWidth <= menu.clientWidth + 1
+                                    && items.length > 0 && items.every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44);
+                            }"""))
+                            page.keyboard.press('Escape')
+                            expect(menu).to_be_hidden()
             finally:
                 browser.close()
 
@@ -3292,9 +3353,15 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         before = (row.bounding_box(), trigger.bounding_box())
                         trigger.click()
                         self.assertEqual((row.bounding_box(), trigger.bounding_box()), before)
+                        expect(menu).to_have_css('padding', '1px')
+                        expect(menu).to_have_css('row-gap', '0px')
+                        expect(menu.get_by_role('button').first).to_have_css('padding-left', '5px')
                         expect(menu).to_be_in_viewport(ratio=0.99)
                         for label in ('영작하기', 'AI Correction', '오답노트', '표현 편집', '삭제'):
-                            menu.get_by_text(label, exact=True).click(trial=True)
+                            item = menu.get_by_text(label, exact=True)
+                            item.click(trial=True)
+                            self.assertNotEqual(item.evaluate('e=>getComputedStyle(e).color'),
+                                                menu.evaluate('e=>getComputedStyle(e).backgroundColor'), label)
                         page.keyboard.press('Escape')
                         expect(menu).to_be_hidden()
                         expect(trigger).to_be_focused()

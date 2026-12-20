@@ -702,7 +702,9 @@ class BrowserDiary(unittest.TestCase):
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
                 page=browser.new_page(viewport={'width':390,'height':844})
-                page.set_content(styles+'<main class="wrap">'+tasks+'</main>')
+                page.set_content(styles+'<main id="studioMain" class="wrap">'+tasks+'</main>')
+                navigation=(ROOT/'frontend/js/compact-navigation.js').read_text()
+                page.add_script_tag(content=navigation.split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0])
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s),today=()=> '2026-12-18';
                     function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
@@ -727,10 +729,21 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('[data-task-tone="expired"]')).to_have_count(0)
                 expect(page.locator('#learningTaskCount')).to_have_text('1 / 4 Completed')
 
-                page.locator('#learningTaskDeadlineControl>summary').click()
-                expect(page.locator('#learningTaskDeadline')).to_be_visible()
-                page.locator('#learningTaskDeadline').fill('2026-12-22')
-                page.locator('#learningTaskDeadlineControl>summary').click()
+                trigger=page.locator('#learningTaskDeadlineControl>summary')
+                picker=page.locator('.learning-task-deadline-picker')
+                for width,height in ((320,740),(667,375),(390,844)):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    trigger.click()
+                    expect(picker).to_be_in_viewport(ratio=0.99)
+                    expect(picker).to_have_css('row-gap','0px')
+                    expect(picker.locator('label.check').first).to_have_css('margin-top','0px')
+                    expect(page.locator('#learningTaskCategory')).to_have_css('padding-left','5px')
+                    expect(page.locator('#learningTaskDeadline')).to_be_visible()
+                    page.locator('#learningTaskDeadline').fill('2026-12-22')
+                    page.keyboard.press('Escape')
+                    expect(picker).to_be_hidden()
+                    expect(trigger).to_be_focused()
+                expect(page.locator('#learningTaskDeadline')).to_have_value('2026-12-22')
                 row=page.locator('[data-task-tone="urgent"]')
                 row.get_by_role('button',name='마감일 변경').click()
                 expect(page.locator('#learningTaskDeadlineDialog')).to_be_visible()

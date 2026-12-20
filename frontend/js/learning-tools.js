@@ -558,7 +558,6 @@ async function changeLearningTask(data){
  const current=()=>identity===qaIdentity()&&seq===learningOverviewSequence&&currentStudioView==='myLessons';
  try{const r=await api('learning/tasks',data);if(!current())return false;paintLearningTasks(r.items);status.textContent='';return true}catch(e){if(current())status.textContent=e.message;return false}finally{learningTaskBusy=false}
 }
-$('#learningTaskDeadlineControl').addEventListener('keydown',e=>{const control=$('#learningTaskDeadlineControl');if(e.key==='Escape'&&control.open){e.preventDefault();control.open=false;control.querySelector('summary').focus()}});
 for(const suffix of ['', 'Edit'])for(const key of ['Category','Repeat'])$('#learningTask'+key+suffix).addEventListener('change',()=>syncTaskOptions(suffix));
 for(const suffix of ['', 'Edit'])syncTaskOptions(suffix);
 $('#learningTaskDeadline').onchange=()=>{$('#learningTaskDeadlineControl').classList.toggle('has-date',!!$('#learningTaskDeadline').value)};
@@ -1208,7 +1207,7 @@ function attachVocabWriting(entry,actions,r,allowed){
   show();if(await ensure()&&current())field.focus()
  });
  writing.setAttribute('aria-expanded','false');
- const correction=button('AI Correction','primary',async()=>{if(!current()||busy)return;show();await submit('correct')});
+ const correction=button('AI Correction','secondary',async()=>{if(!current()||busy)return;show();await submit('correct')});
  const mistakes=button('오답노트','secondary',async()=>{
   if(!current())return;
   linked.hidden=!linked.hidden;mistakes.setAttribute('aria-expanded',String(!linked.hidden));if(linked.hidden)return;

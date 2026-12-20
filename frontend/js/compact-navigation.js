@@ -248,7 +248,7 @@ function bindStudioDropdown(details,panel,{align='end',enabled=()=>true}={}){
  function fit(){
   if(!events)return;
   if(!details.open||!enabled()){cleanup();return}
-  const rect=summary.getBoundingClientRect(),gap=3,edge=6;
+  const rect=summary.getBoundingClientRect(),gap=2,edge=6;
   if(!rect.width||rect.bottom<=0||rect.top>=innerHeight){close();return}
   // Viewport rectangles include CSS zoom. Fixed coordinates use the panel's CSS units.
   const scale=rect.width/summary.offsetWidth;
@@ -296,6 +296,10 @@ function bindStudioDropdown(details,panel,{align='end',enabled=()=>true}={}){
  return close;
 }
 
+// Static menus use the same positioning as controls created on demand.
+for(const panel of document.querySelectorAll('details > [data-studio-dropdown]')){
+ bindStudioDropdown(panel.parentElement,panel);
+}
 // End shared disclosure helper
 // Reuse the measured strip for larger secondary workspace menus. The three
 // journal destinations use a fixed equal-width grid and never overflow.
