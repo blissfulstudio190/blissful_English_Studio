@@ -123,8 +123,16 @@ def home_assets():
     for nav_id in private_nav:
         markup = re.sub(r'<button\b(?=[^>]*\bid="'+nav_id+r'")[^>]*>.*?</button>', '', markup, count=1, flags=re.S)
     markup = re.sub(r'<div id="siteNoticeBar" hidden>.*?</div>', '', markup, count=1, flags=re.S)
+    # Match the homepage CSS so a phone downloads only the wordmark, even sideways.
+    compact_src = '/blissful-footer-wordmark.webp'
     markup = markup.replace('height="240" src="/static/top-banner.webp" width="2048"',
-        'height="205" src="/static/top-banner.webp" width="2048" srcset="/static/top-banner-1024.webp 1024w, /static/top-banner-1536.webp 1536w, /static/top-banner.webp 2048w" sizes="100vw"')
+        f'height="137" src="{compact_src}" width="360"')
+    wide_banner = 'media="(width > 1100px), (width > 780px) and (height > 540px)"'
+    compact_banner = 'media="(max-width:780px), (max-width:1100px) and (max-height:540px)"'
+    wide_src = '/static/home-banner-1900x140.webp'
+    markup = re.sub(r'<img class="studio-banner-art"[^>]*>',
+        rf'<picture><source {wide_banner} srcset="{wide_src}" width="1900" height="140">\g<0></picture>',
+        markup, count=1)
     markup = markup.replace('<img src="/blissful-footer-wordmark.png"', '<picture><source type="image/webp" srcset="/blissful-footer-wordmark.webp"><img src="/blissful-footer-wordmark.png"')
     markup = markup.replace('width="180" loading="lazy" decoding="async"></button>', 'width="180" height="69" loading="lazy" decoding="async"></picture></button>', 1)
     markup = markup.replace('<body>', '<body data-light-home data-studio-session-role="guest" class="studio-visitor-nav">', 1)
@@ -137,6 +145,8 @@ def home_assets():
     script_source = compose_studio_page(ROOT, '\n;\n'.join(
         '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->'
         for name in ('public-home.js', 'home-calendar.js', 'compact-navigation.js')))
+    # The standalone guest page has no secondary workspace tabs.
+    script_source = script_source.partition('// STUDIO_WORKSPACE_TABS')[0]
     # Include every possible class token referenced by the guest code, even
     # tokens also used as ordinary JS variables. Dynamic classes are retained.
     classes = parser.classes | set(re.findall(r'[a-zA-Z_][\w-]*', script_source))
@@ -144,7 +154,8 @@ def home_assets():
     script = fingerprint(script_source)
     full_head = STYLE.sub('', full_head)
     full_head = full_head.replace('as="image" href="/static/top-banner.webp" fetchpriority="high"',
-        'as="image" imagesrcset="/static/top-banner-1024.webp 1024w, /static/top-banner-1536.webp 1536w, /static/top-banner.webp 2048w" imagesizes="100vw" fetchpriority="high"')
+        f'as="image" {wide_banner} href="{wide_src}" fetchpriority="high"><link rel="preload" '
+        f'as="image" {compact_banner} href="{compact_src}" fetchpriority="high"')
     full_head = full_head.replace('&amp;family=Nanum+Gothic:wght@400;700', '').replace('Noto+Sans+KR:wght@400;500;600;700', 'Noto+Sans+KR:wght@400..700')
     full_head = full_head.replace('<script src="/analytics-client.js"></script>',
         '<script defer src="/analytics-client.js"></script>')

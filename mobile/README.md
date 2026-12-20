@@ -87,3 +87,9 @@ Reader now also offers private cross-device bookmarks, embedded PDF table of con
 - Outstanding: original-layout offline PDF viewing, conflict-safe offline-to-server checkpoints, native queue playback through WebView suspension, full-site dark theme, signed device QA and production provider monitoring verification. No deployment/merge was performed.
 
 - Reader now supports page-coordinate Sticky Notes and Typewriter text (private overlay data; original PDF bytes remain unchanged), with the previous range-linked notes kept only as legacy records. Text and Word documents can be edited as a new, simple DOCX study copy with font, font size, foreground and highlight color; complex source objects/layout are not reproduced. Lesson material and note attachments and body text offer entry points to the same Reader, and selection actions can save vocabulary without leaving playback. Verification is recorded in the PR.
+
+### Favbread Instagram sharing
+
+On a public Favbread post choose **⋯ → Instagram 공유**. A rebuilt Android app passes the rendered JPEGs to the Instagram package via ACTION_SEND or ACTION_SEND_MULTIPLE. Its FileProvider grants temporary read access only to the generated cache files. Old exports are cleaned after one hour or on a subsequent export if the process exits. No gallery or media permission is required. On iOS the app presents the system activity sheet for the same images. The user selects Instagram and confirms the actual post. The installed Instagram version determines accepted formats, destinations and multi-image support.
+
+This local Expo module requires a new native build. Expo Go and earlier clients can use Web Share only where supported. On real hardware check a short post with a photo, multiple pages, cancellation, a device without Instagram, member-only posts and account switching. Use synthetic content and discard the draft in Instagram.

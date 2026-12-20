@@ -488,7 +488,9 @@ test('journal audio fades reach the intended volume and cancel stale transitions
  });
  const audio={volume:0};const fade=journalAudioFade(audio);
  const advance=ms=>{now+=ms;const pending=[...frames];frames.clear();for(const [,fn] of pending)fn(now)};
- fade.to(0.8);advance(150);assert.equal(audio.volume,0.4);advance(150);assert.equal(audio.volume,0.8);
+ // The first animation frame can predate performance.now() at play resolution.
+ fade.to(0.8);advance(-2);assert.equal(audio.volume,0);
+ advance(152);assert.equal(audio.volume,0.4);advance(150);assert.equal(audio.volume,0.8);
  let stale=false;fade.to(0,()=>stale=true);advance(100);fade.to(0.5);advance(300);
  assert.equal(audio.volume,0.5);assert.equal(stale,false);
 });

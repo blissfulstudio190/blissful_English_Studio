@@ -169,6 +169,9 @@
 }
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  :root{--studio-page-gutter:12px}
+ /* Keep the same usable width across student routes, even with classic scrollbars. */
+ html:has(body[data-studio-session-role="student"]){scrollbar-gutter:stable}
+ body[data-studio-session-role="student"]{--studio-page-booking:var(--studio-page-standard)}
  main.wrap{padding-inline:var(--studio-page-gutter)}
  #guestTrialPage>.guest-trial-form,#authPage:has(#newName:not(.hidden))>.auth-page{max-width:100%}
 }

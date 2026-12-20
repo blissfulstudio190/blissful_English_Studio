@@ -73,3 +73,26 @@ test('native config declares platform capabilities rather than storing credentia
  assert.equal(config.android.allowBackup,false);
  assert.equal(config.plugins.find(p=>Array.isArray(p)&&p[0]==='expo-audio')[1].enableBackgroundPlayback,true);
 });
+
+test('post images are bounded and require the active Favbread session', async()=>{
+ const {postShareAllowed}=require('../bridge.cjs');
+ const e=environment();
+ e.context.currentStudioView='sevenBeatitudes';
+ e.receive({type:'init',postShare:true});
+ assert.equal(e.bridge.canSharePost(),true);
+ const shared=e.bridge.sharePost(['/9j/AA==','/9j/AA==']);
+ const post=e.outgoing.at(-1);
+ assert.equal(post.type,'share-post');
+ assert.ok(readBridgeMessage(JSON.stringify(post),origin,origin,capability));
+ assert.equal(postShareAllowed({...state,tab:'favbread'},post),true);
+ assert.equal(postShareAllowed(state,post),false);
+ assert.equal(postShareAllowed({...state,tab:'favbread',owner:'student:bob'},post),false);
+ assert.equal(postShareAllowed({...state,tab:'favbread',hideTabs:true},post),false);
+ for(const images of [[],Array(11).fill('/9j/AA=='),['data:text/html,hi'],['/9j/@@=='],[null]]){
+  assert.equal(readBridgeMessage(message({...post,images}),origin,origin,capability),null);
+ }
+ e.receive({type:'post-share-result',id:post.id,result:'opened'});
+ assert.equal(await shared,'opened');
+ e.context.currentStudioView='teacherReaderPage';
+ assert.equal(await e.bridge.sharePost(['/9j/AA==']),'failed');
+});

@@ -4,6 +4,7 @@ import {
   StyleSheet, Text, View,
 } from 'react-native';
 import Constants from 'expo-constants';
+import { requireOptionalNativeModule } from 'expo';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import navigation from './navigation.cjs';
@@ -18,6 +19,7 @@ const { APP_USER_AGENT, classifyNavigation, studioOrigin } = navigation;
 const origin = studioOrigin(Constants.expoConfig?.extra?.studioOrigin);
 const home = origin + '/';
 const { readBridgeMessage, routeMessage } = bridge;
+const postShare = requireOptionalNativeModule('FavbreadShare');
 const colours = { background: '#f6f0fc', ink: '#352b48', accent: '#53416e', muted: '#62576f' };
 
 function Action({ label, onPress, primary = false }) {
@@ -51,6 +53,7 @@ function Studio() {
   const [keyboard,setKeyboard]=useState(false);
   const [webState,setWebState]=useState(null);
   const identity=useRef(null), capability=useRef(''), authBusy=useRef(false), operationBusy=useRef(false);
+  const sharingPost=useRef(false);
   const vaultQueue=useRef(Promise.resolve());
   const nativeState=useRef(null), pushRequests=useRef(new Map()), pushRenewed=useRef(''), pushDetachAttempt=useRef('');
   const setLock=value=>{lockedRef.current=value;setLocked(value)};
@@ -170,7 +173,7 @@ function Studio() {
   function initializeBridge(){
     if(capability.current)audio.current.discard();
     capability.current=Array.from(Crypto.getRandomBytes(32),b=>b.toString(16).padStart(2,'0')).join('');
-    send({type:'init',background:prefsRef.current.background});
+    send({type:'init',background:prefsRef.current.background,postShare:!!postShare});
   }
   function onMessage({nativeEvent}){
     const x=readBridgeMessage(nativeEvent.data,nativeEvent.url,origin,capability.current);
@@ -185,6 +188,17 @@ function Studio() {
       return;
     }
     const owner=identity.current;
+    if(x.type==='share-post'){
+      const session=capability.current;
+      const finish=result=>{
+        if(session===capability.current && owner===identity.current)send({type:'post-share-result',id:x.id,result});
+      };
+      if(!postShare||sharingPost.current||AppState.currentState!=='active'||lockedRef.current||
+         !bridge.postShareAllowed(nativeState.current,x)){finish('failed');return}
+      sharingPost.current=true;
+      void postShare.share(x.images).then(finish,()=>finish('failed')).finally(()=>{sharingPost.current=false});
+      return;
+    }
     if(!owner||!nativeState.current?.reader)return;
     if(x.type==='offline-remove'&&x.owner===owner){void vaultWork(async()=>{const cached=await readOffline();if(cached?.owner===await ownerHash(owner)){const updated=await deleteOfflineDocument(cached.owner,x.id);setOffline(v=>v?.owner===cached.owner?updated:v)}}).catch(()=>{});return}
     if(x.type==='audio-command'){audio.current.command(x);return}

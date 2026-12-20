@@ -4299,6 +4299,10 @@ class LaunchReadiness(unittest.TestCase):
         guest = self.studio.app.test_client()
         html = guest.get('/').get_data(as_text=True)
         self.assertLess(len(html.encode()), 60_000)
+        wide = '(width > 1100px), (width > 780px) and (height > 540px)'
+        self.assertIn(f'media="{wide}" srcset="/static/home-banner-1900x140.webp"', html)
+        self.assertIn(f'media="{wide}" href="/static/home-banner-1900x140.webp"', html)
+        self.assertIn('media="(max-width:780px), (max-width:1100px) and (max-height:540px)" href="/blissful-footer-wordmark.webp"', html)
         self.assertIn('id="homeCalendar"', html)
         self.assertIn('id="guestTrialOpen"', html)
         for unused in ('id="teacherReaderPage"', 'id="myLessons"', 'id="accountingPage"', 'id="studentJournalPage"', 'id="studioCore"'):
@@ -4314,7 +4318,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertLess(len(asset.data),budget)
             self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest(),match[1])
             self.assertEqual(guest.get('/studio-assets/home-'+('0'*64)+'.'+ext).status_code,404)
-        for path in ('/static/top-banner-1024.webp','/static/top-banner-1536.webp','/blissful-footer-wordmark.webp'):
+        for path in ('/static/home-banner-1900x140.webp','/static/top-banner-1024.webp','/static/top-banner-1536.webp','/blissful-footer-wordmark.webp'):
             asset=guest.get(path)
             self.assertEqual(asset.status_code,200)
             self.assertEqual(asset.mimetype,'image/webp')

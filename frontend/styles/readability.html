@@ -110,18 +110,24 @@
  .music-volume{display:flex;align-items:center;gap:10px;font-size:14px;white-space:nowrap}
  .music-volume input{flex:1;min-width:55px}
  .music-volume output{width:4ch}
- .journal-music>.music-row:not([hidden]){background:#f3f1f8;border-radius:16px;margin:8px 0;padding:4px 8px}
- .journal-music>.music-row .music-cover{border-radius:50%}
  .journal-templates{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-bottom:10px}
  .journal-templates .journal-template{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:5px;padding:4px;background:white;border:2px solid #e7e5ec;border-radius:12px;color:#372f48;font-size:13px;line-height:1.3}
  .journal-template[aria-pressed=true]{border-color:#64458f;background:#f0eafa}
- .journal-template img,.journal-gallery img{width:100%;min-width:0;border-radius:8px;object-fit:cover;aspect-ratio:1}
- .journal-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
- .journal-calendar button{padding:3px;min-height:45px;font-size:14px}
- .journal-calendar small{display:block;font-size:11px}
- .journal-gallery{grid-template-columns:repeat(auto-fill,minmax(min(146px,45%),1fr))}
- .journal-gallery .journal-row{grid-template-columns:minmax(0,1fr)}
- .journal-gallery .journal-copy{width:100%}
+ .journal-template img{width:100%;min-width:0;border-radius:8px;object-fit:cover;aspect-ratio:1}
+ #studentJournalPage .journal-gallery{grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:14px;align-items:start}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-gallery .journal-row{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start;padding:14px!important;
+  background:#fff;border:1px solid var(--studio-surface-border,#d1d5db);border-radius:10px;font-weight:400;white-space:normal
+ }
+ #studentJournalPage .journal-original-meta{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;justify-content:space-between}
+ #studentJournalPage .journal-gallery .journal-copy{width:100%;gap:8px}
+ #studentJournalPage .journal-gallery .journal-original{
+  display:block;overflow:visible;white-space:pre-wrap;text-align:left;overflow-wrap:anywhere;word-break:normal;-webkit-line-clamp:unset
+ }
+ #studentJournalPage .journal-original-part{display:block}
+ #studentJournalPage .journal-original-part :is(p,div){margin:0}
+ #studentJournalPage .journal-original img{display:block;width:auto;max-width:100%;height:auto;max-height:20rem;object-fit:contain;margin:6px auto;border-radius:6px}
+ #studentJournalPage .journal-gallery .journal-row:is(:hover,:focus-visible){border-color:#8269a1}
  .journal-diff{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;padding:10px 0}
  .journal-diff del{background:#ffe5e5;color:#893638}
  .journal-diff del+ins{margin-inline-start:.25em}
@@ -130,7 +136,7 @@
  .journal-lesson{margin-top:14px}
  .diary-save-status{margin-right:auto}
  #studentJournalPage .journal-crop[hidden],#studentJournalPage [hidden]{display:none}
- main.wrap #studentJournalPage.writing-focus>:not(.month,.diary-title-field,.journal-practice-workspace,.diary-rich-wrap,.diary-study-actions),
+ main.wrap #studentJournalPage.writing-focus>:not(.month,.diary-title-field,.journal-music,.journal-practice-workspace,.diary-rich-wrap,.diary-study-actions),
  #studentJournalPage.writing-focus .month>:not([aria-pressed]),#studentJournalPage.writing-focus .journal-more,
  body:has(#studentJournalPage.writing-focus:not(.hidden))>:is(header,footer,#mobileNav,#contactCenterOpen){display:none!important}
  main.wrap #studentJournalPage.diary-compact-dialog.writing-focus{max-width:760px}
@@ -358,7 +364,12 @@
  }
  main.wrap #sevenBeatitudes>.hero.journal-heading{flex-direction:row!important;justify-content:flex-start!important;align-items:center!important}
  main.wrap #sevenBeatitudes>.hero.journal-heading .community-page-heading{
-  width:100%;align-items:flex-start!important;justify-content:flex-start!important
+  width:100%;flex-direction:row;align-items:center!important;justify-content:flex-start!important;column-gap:12px!important
+ }
+ main.wrap #sevenBeatitudes>.hero .community-page-heading>h1{flex:0 0 auto;max-width:100%}
+ main.wrap #sevenBeatitudes>.hero .community-page-heading>.community-intro{
+  flex:1 1 9rem;min-width:0;color:#535d52;font:400 max(15px,.9375rem)/1.35 var(--journal-font);
+  word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;text-align:left
  }
  main.wrap #sevenBeatitudes>.hero .community-page-heading>h1>span{font:inherit!important}
  body:has(:is(#studentJournalPage,#sevenBeatitudes):not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important}
@@ -376,6 +387,8 @@
   margin-bottom:var(--journal-section-space)!important;background:transparent;border:0
  }
  main.wrap #sevenBeatitudes .journal-sound{margin-left:auto!important}
+ /* Keep the same row break when the first tap reveals the volume slider. */
+ main.wrap #sevenBeatitudes .journal-sound:has(>button:not([hidden])){flex:1 1 9.75rem;justify-content:flex-end}
  main.wrap #sevenBeatitudes #sevenBeatitudesBoard .journal-sound[hidden]{display:none!important}
  main.wrap #studentJournalPage .journal-archive-tools{margin-bottom:var(--journal-section-space)!important}
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) :is(.journal-heading-actions,.journal-archive-tools,.beatitudes-filter-toolbar) :is(input:not([type=range]),select,button):not([hidden]){
@@ -442,7 +455,6 @@
  main.wrap #studentJournalPage.diary-compact-dialog .journal-heading .journal-date-picker{flex:1 1 8rem}
  main.wrap #studentJournalPage .journal-heading-actions>:is(.journal-date-picker,select){flex:1 1 9rem}
  main.wrap #studentJournalPage .journal-search{flex-basis:100%}
- main.wrap #sevenBeatitudes .journal-sound{justify-content:flex-end}
  /* Give an enlarged date its own line without leaving a row for just the focus icon. */
  @container journal-heading (width < 12rem){
   main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-editor-heading>.diary-date-row{display:contents!important}
@@ -456,10 +468,12 @@
  main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools{gap:4px!important}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>button{padding-inline:4px!important}
  main.wrap #studentJournalPage .journal-modes{width:100%}
- main.wrap #studentJournalPage .journal-modes>button{flex:1 1 0}
+ main.wrap #studentJournalPage .journal-archive-tools .journal-modes>button:not([hidden]){flex:1 1 0;padding-inline:0!important}
  main.wrap #sevenBeatitudes .journal-date-picker{flex:1 1 9rem}
- main.wrap #sevenBeatitudes .journal-sound:has(input:not([hidden])){flex-basis:100%}
- main.wrap #sevenBeatitudes .journal-sound input{flex:1;max-width:100%}
+ main.wrap #sevenBeatitudes .journal-date-picker:has(+button[hidden]){flex-basis:7.25rem}
+ main.wrap #sevenBeatitudes #sevenBeatitudesBoard .journal-date-picker:has(+button[hidden]) input:focus{padding-inline:3px!important}
+ main.wrap #sevenBeatitudes #sevenBeatitudesBoard .feed-sound-toggle{padding-inline:6px!important}
+ main.wrap #sevenBeatitudes .journal-sound input{flex:1 1 0;min-width:0;margin-inline:0;max-width:100%}
 }
 </style>
 
@@ -1761,11 +1775,93 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes) .community-page-heading .community-intro{margin:0!important}
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes,#reviews) .admin-community-tabs:not([hidden]){gap:5px;margin-bottom:8px}
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes,#reviews) .admin-community-tabs>button{min-height:44px!important;padding:4px 6px!important;font-size:13px!important}
- #sevenBeatitudesFeed .diary-feed-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
- #sevenBeatitudesFeed .diary-feed-top>.diary-feed-heading{flex:1;min-width:0;overflow-wrap:anywhere}
- #sevenBeatitudesFeed .diary-feed-actions{display:flex;flex:none;gap:4px;align-items:center}
- #sevenBeatitudesFeed .diary-feed-actions>button{flex:none;width:auto!important;min-width:44px;min-height:44px!important;padding:4px 8px!important;font-size:13px!important;margin:0!important}
- #sevenBeatitudesFeed .diary-feed-delete{color:#a12635;border-color:#d3a0a5}
+ /* Extend the sage header to the card edge while keeping its text aligned with the writing. */
+ #sevenBeatitudesFeed .diary-feed-post{
+  --post-inset:16px;padding:0 var(--post-inset) var(--post-inset)!important
+ }
+ #sevenBeatitudesFeed .diary-feed-heading{
+  display:flow-root;margin-inline:calc(-1 * var(--post-inset));padding:var(--post-inset) var(--post-inset) 14px;
+  background:#eff4ec;border-bottom:1px solid #d6e0d1;
+  border-radius:calc(var(--studio-card-radius,10px) - 1px) calc(var(--studio-card-radius,10px) - 1px) 0 0
+ }
+ #sevenBeatitudesFeed .diary-feed-heading h3{margin:0;text-wrap:pretty;color:#292832}
+ #sevenBeatitudesFeed .diary-feed-author{
+  float:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px;
+  max-width:min(46%,260px);margin:3px 0 0 8px;text-align:right;overflow-wrap:anywhere
+ }
+ #sevenBeatitudesFeed .diary-feed-byline{display:flex;align-items:center;gap:6px;max-width:100%}
+ #sevenBeatitudesFeed .diary-feed-avatar{
+  display:grid;place-items:center;flex:0 0 24px;height:24px;border-radius:50%;
+  background:#ece7f4;color:var(--studio-lavender-ink,#463360);
+  font:500 14px/1 var(--studio-ui-font,Arial,sans-serif)
+ }
+ #sevenBeatitudesFeed .diary-feed-identity strong{min-width:0;font:500 max(16px,1rem)/1.3 var(--studio-ui-font,Arial,sans-serif)}
+ #sevenBeatitudesFeed .diary-feed-identity :is(.diary-feed-date,.diary-feed-visibility){
+  font:400 max(14px,.875rem)/1.3 var(--studio-ui-font,Arial,sans-serif);color:#505a68
+ }
+ #sevenBeatitudesFeed .diary-feed-body{
+  --post-line:calc(var(--journal-body-size) * 1.75);
+  display:flow-root;container:post-body / inline-size;max-inline-size:100%;padding-top:14px;margin-bottom:8px
+ }
+ #sevenBeatitudesFeed .diary-feed-body .journal-shared-text{max-width:none;margin:0}
+ #sevenBeatitudesFeed .journal-shared-text.community-text-preview{
+  display:block;overflow:clip;max-height:calc(6 * var(--post-line))
+ }
+ #sevenBeatitudesFeed .diary-feed-body :is(.journal-shared-text img,.music-credit,.journal-card-disclosure,.community-delete-error){clear:right}
+ #sevenBeatitudesFeed .diary-feed-tools{
+  --dots:2.5px;--control-gap:6px;
+  --hit:max(44px,var(--post-line));--extra:calc(var(--hit) - var(--post-line));
+  float:right;display:flex;align-items:flex-start;justify-content:flex-end;
+  width:max-content;max-width:calc(100% - 68px);margin-left:12px
+ }
+ /* Extend the touch area upwards into the space below the divider. */
+ #sevenBeatitudesFeed .diary-feed-tools :is(.feed-music,.post-more){
+  box-sizing:border-box;min-height:var(--hit);margin:calc(-1 * var(--extra)) 0 0;
+  padding:var(--extra) 0 0!important
+ }
+ #sevenBeatitudesFeed .diary-feed-tools .feed-music{
+  flex:0 1 auto;max-width:100%;justify-content:flex-end;font-size:max(14px,.875rem)
+ }
+ #sevenBeatitudesFeed .diary-feed-tools .feed-music[aria-pressed] span:last-child:empty{width:10px;height:10px}
+ #sevenBeatitudesFeed .diary-feed-tools .feed-music[aria-pressed=false] span:last-child:empty::before{
+  border-block-width:5px;border-inline-start-width:8px;margin:0
+ }
+ #sevenBeatitudesFeed .diary-feed-tools .feed-music[aria-pressed=true] span:last-child:empty::before{width:9px;height:9px}
+ #sevenBeatitudesFeed .diary-feed-actions{position:relative;flex:none;width:calc(var(--control-gap) + var(--dots))}
+ #sevenBeatitudesFeed .diary-feed-actions .post-more{
+  display:grid;align-items:center;justify-items:start;justify-content:stretch;width:24px!important;max-width:none;
+  background:transparent;border:0;border-radius:6px;box-shadow:none;color:#4c435a
+ }
+ #sevenBeatitudesFeed .diary-feed-actions:only-child{--control-gap:26px}
+ #sevenBeatitudesFeed .diary-feed-actions:only-child .post-more{width:44px!important}
+ #sevenBeatitudesFeed .post-dots{
+  margin-left:var(--control-gap);width:var(--dots);height:var(--dots);border-radius:50%;
+  background:currentColor;box-shadow:0 -5px currentColor,0 5px currentColor
+ }
+ #sevenBeatitudesFeed .post-more:is(:hover,[aria-expanded=true]){background:#f0edf5;color:#513970}
+ #sevenBeatitudesFeed .post-options{
+  position:absolute;z-index:15;right:0;top:calc(100% + 4px);width:max-content;min-width:132px;max-width:calc(100vw - 64px);
+  padding:4px;border:1px solid #ded9e4;border-radius:12px;background:#fff;box-shadow:0 5px 18px #29223120;
+  max-height:calc(50dvh - 28px);overflow:auto;box-sizing:border-box
+ }
+ #sevenBeatitudesFeed .post-options[hidden]{display:none!important}
+ #sevenBeatitudesFeed .post-options.above{top:auto;bottom:calc(100% + 4px)}
+ #sevenBeatitudesFeed .post-options button{
+  display:block;width:100%!important;min-height:44px;padding:8px 14px!important;margin:0;text-align:left;
+  background:transparent;border:0;border-radius:8px;box-shadow:none;color:#302b3b;font:400 max(16px,1rem)/1.4 var(--studio-ui-font,Arial,sans-serif)
+ }
+ #sevenBeatitudesFeed .post-options button:is(:hover,:focus-visible){background:#f1eff6}
+ #sevenBeatitudesFeed .diary-feed-actions button:focus-visible{outline:2px solid #68528a;outline-offset:-2px}
+ #sevenBeatitudesFeed .post-options .diary-feed-delete{color:#a12635}
+ /* Scale the entire 320 × 175 Apple document without cropping the playback button. */
+ #sevenBeatitudesFeed .diary-feed-tools .journal-apple-player{
+  flex:none;width:152px;height:84px;margin:0 0 5px;background:#f7f7f9;border-radius:8px
+ }
+ #sevenBeatitudesFeed .diary-feed-tools .journal-apple-player iframe{zoom:.475}
+ @container post-body (max-width:315px){
+  #sevenBeatitudesFeed .diary-feed-tools .journal-apple-player{width:133px;height:73px}
+  #sevenBeatitudesFeed .diary-feed-tools .journal-apple-player iframe{zoom:.415}
+ }
  .community-delete-error{flex:1 0 100%;min-width:0;max-width:100%;margin:4px 0;color:#a12635;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
  .community-delete-error:empty{display:none}
  main.wrap #studentJournalPage .journal-switch{gap:4px!important;padding:2px 0 5px!important}
@@ -2008,7 +2104,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 @media screen{
  main.wrap #studentJournalPage .diary-topic-box[hidden]{display:none!important}
  main.wrap #studentJournalPage .diary-title-field{gap:3px!important;margin:4px 0!important;font-size:14px!important;line-height:1.25}
- main.wrap #studentJournalPage .diary-title-field input{min-height:38px!important;padding:6px 8px!important;margin:2px 0 0!important}
+ main.wrap #studentJournalPage .diary-title-field textarea{min-height:38px!important;padding:6px 8px!important;margin:2px 0 0!important}
  main.wrap #studentJournalPage .diary-writing-heading{gap:4px!important;margin:4px 0!important}
  main.wrap #studentJournalPage .diary-writing-heading .journal-format summary{min-height:36px!important;min-width:36px!important;padding:3px!important}
 }
@@ -2140,7 +2236,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 /* A measured, single-line navigation strip with a detached visual overflow panel. */
 @media screen{
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
-  position:relative!important;display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;overflow:visible!important;gap:var(--studio-header-gap)!important;min-width:0;max-width:100%;box-sizing:border-box
+  position:relative!important;display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;overflow:visible!important;gap:var(--studio-action-gap,var(--studio-header-gap))!important;min-width:0;max-width:100%;box-sizing:border-box
  }
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) :is(.nav-left,.nav-right,.header-student-session)>button.link:not([hidden]):not(.hidden),
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #headerCommunity:not([hidden]):not(.hidden){
@@ -2152,7 +2248,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   background:var(--studio-surface,#fff)!important;border:1px solid var(--studio-surface-border,#dedbd9)!important;border-radius:9px!important;box-shadow:none!important
  }
  main.wrap :is(#myLessons,#profile) :is(#myLessonTabs,.profile-menu):not(.hidden)>button:is([aria-selected=true],[aria-pressed=true]):not(.hidden):not([hidden]){
-  background:var(--studio-lavender-surface,#eee8fa)!important;color:var(--studio-lavender-ink,#463360)!important;border-color:var(--studio-ui-accent)!important;font-weight:600!important;box-shadow:inset 0 -2px var(--studio-ui-accent)!important
+  background:var(--studio-lavender-surface,#eee8fa)!important;color:var(--studio-lavender-ink,#463360)!important;border-color:var(--studio-ui-accent)!important;font-weight:600!important;
  }
  main.wrap :is(#myLessons,#profile) :is(#myLessonTabs,.profile-menu):not(.hidden)>button:not([aria-selected=true],[aria-pressed=true]):not(.hidden):not([hidden]):hover{
   background:var(--studio-surface-subtle,#f1f0f3)!important;border-color:var(--studio-ui-accent)!important
@@ -2248,6 +2344,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   position:relative;flex:0 0 var(--studio-header-height)!important;width:var(--studio-header-height)!important;
   min-width:var(--studio-header-height)!important;max-width:var(--studio-header-height)!important;padding:0!important;gap:0!important
  }
+ /* Only the two utility controls use a circular surface. */
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav #studioHeaderMenuToggle:not([hidden]),
+ body[data-studio-session-role]>header #siteNoticeBell{border-radius:50%!important}
  #studioHeaderNav .header-menu-caret{flex:none;width:.44rem;height:.44rem;margin:-.2rem .1rem 0;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
  #studioHeaderNav details[open]>summary .header-menu-caret{transform:rotate(225deg);margin-top:.2rem}
  /* The same links appear in the two disclosures. Keep the labels readable
@@ -2289,6 +2388,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 </style>
 
 <style id="studio-compact-member-header">
+@media screen and (min-width:961px) and (pointer:fine){
+ body>header{--studio-compact-logo-width:130px;--studio-compact-logo-height:50px}
+}
 @media screen{
  /* The artwork switches between public and member layouts immediately. */
  body>header>.global-banner{transition:none!important}
@@ -2298,7 +2400,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header>#siteNoticeBar{position:static;grid-column:3;grid-row:2;align-self:center}
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header>.global-banner{
-  grid-column:1;grid-row:2;justify-self:start;width:clamp(90px,12vw,160px)!important;height:48px!important;min-height:0!important;max-height:none!important;position:relative;inset:auto;margin:0;padding:0;background-color:transparent!important
+  grid-column:1;grid-row:2;justify-self:start;width:clamp(var(--studio-compact-logo-width,90px),12vw,160px)!important;height:var(--studio-compact-logo-height,48px)!important;min-height:0!important;max-height:none!important;position:relative;inset:auto;margin:0;padding:0;background-color:transparent!important
  }
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header>.global-banner img.studio-banner-art{display:none!important}
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header>.global-banner img.studio-compact-wordmark{
@@ -2311,48 +2413,18 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 @media screen and (max-width:500px){
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header{gap:0 4px;padding:4px var(--studio-page-gutter,12px);min-height:60px}
 }
-@media screen and (max-width:340px){
- body[data-studio-session-role="student"]>header:has(nav#studioHeaderNav.header-nav[data-adaptive-nav]){padding-inline:4px!important}
- body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){padding-inline:0!important}
-}
-/* Keep student banner actions fixed. Use one fixed size per layout. */
 @media screen{
- body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
-  height:auto!important;max-height:none!important;align-items:stretch!important;justify-content:flex-end!important;
-  & :is(.nav-left,.nav-right,.header-student-session)>button.link[data-compact-primary]:not(.hidden):not([hidden]){
-   flex:0 0 auto!important;width:140px!important;min-width:0!important;height:auto!important;align-self:stretch!important;
-   & .header-menu-label{min-width:0;flex:0 1 auto;white-space:normal!important;overflow-wrap:anywhere!important;word-break:keep-all;text-align:center}
-  }
+ /* Student navigation uses the viewport edges independently of the active page width. */
+ body:not([data-studio-session-role="teacher"])>header{
+  --studio-home-align:flex-start;--studio-home-inset:12px;--studio-nav-pad:10px;
+  --studio-action-gap:12px;--studio-tool-gap:6px;
  }
  body[data-studio-session-role="student"]:not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header{
-  --student-tool-space:max(50px,calc(1.3rem + 16px));
-  &>nav#studioHeaderNav{grid-column:2/-1}
-  &>#siteNoticeBar{justify-self:end;margin-right:var(--student-tool-space);position:relative;inset:auto;z-index:2}
-  & #siteNoticeBell{width:44px;height:44px}
-  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([data-adaptive-unused]){
-   margin-left:var(--student-tool-space)!important
-  }
- }
-}
-@media screen and (max-width:760px){
- body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
-  flex-wrap:nowrap!important;justify-content:center!important;
-  & :is(.nav-left,.nav-right,.header-student-session)>button.link[data-compact-primary]:not(.hidden):not([hidden]){
-   width:96px!important;min-height:56px!important;flex-direction:column!important;gap:3px!important;padding:4px 0!important;
-   & .header-menu-label{display:grid;place-items:center;flex:1 1 auto}
-   &#studentNav .header-menu-label{font-family:'Studio Georgia Latin','Gowun Dodum',Georgia,'Times New Roman',serif!important;letter-spacing:-.04em!important}
-  }
-  @media (max-width:380px){
-   & #studioHeaderMenuToggle:not([data-adaptive-unused]){position:absolute;left:6px;bottom:calc(100% + 4px);margin:0!important}
-  }
- }
- body[data-studio-session-role="student"]:not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header{
-  grid-template-rows:auto var(--student-tool-space) auto;padding-bottom:8px;
-  &>.global-banner{width:132px!important}
-  &>nav#studioHeaderNav{grid-column:1/-1;grid-row:3}
-  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([data-adaptive-unused]){
-   position:absolute;left:auto;right:0;bottom:calc(100% + 3px);margin:0!important
-  }
+  /* Center the taller desktop wordmark in the existing button row. */
+  grid-template-columns:var(--studio-compact-logo-width,116px) minmax(0,1fr);grid-template-rows:44px;
+  gap:var(--studio-action-gap);padding:var(--studio-nav-pad) var(--studio-home-inset);
+  &>.global-banner{grid-row:1;width:100%!important;height:var(--studio-compact-logo-height,44px)!important}
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]{grid-area:1/2;padding:0!important;border:0!important}
  }
 }
 </style>
@@ -2555,15 +2627,56 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner{grid-column:1;grid-row:2;z-index:0;box-sizing:border-box;height:clamp(85px,10vw,240px)!important;padding:0!important;background:#faf5ee!important;pointer-events:auto}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-compact-wordmark{display:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-banner-art{display:block!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{grid-column:1;grid-row:3;align-self:start;position:relative;z-index:2;width:100%!important;max-width:none!important;justify-content:center!important;margin:0!important;padding:2px var(--studio-header-gutter)!important;background:#faf5ee!important;border:0!important;box-shadow:none!important}
+ /* On the homepage use the original 1900 x 140 artwork in three regions.
+    The contact block (last 500px) stays at native size, including room for
+    the notification bell. Only the empty painted strips expand horizontally. */
+ .home-banner-edges{display:none}
+ @media(max-width:780px), (max-width:1100px) and (max-height:540px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{content:url("/blissful-footer-wordmark.webp");object-fit:contain!important;box-sizing:border-box;padding:6px 0!important}
+ }
+ @media(orientation:landscape) and (max-width:1100px) and (max-height:540px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{min-height:0!important;height:clamp(64px,17.5vh,72px)!important}
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{min-height:0!important;padding:4px 0!important}
+ }
+ @media(width > 1100px), (width > 780px) and (height > 540px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{
+   --home-art:url("/static/home-banner-1900x140.webp");
+   --home-height:clamp(104px,calc(100vw * 140 / 1900),120px);
+   --logo-height:calc(var(--home-height) + 8px);
+   display:grid!important;align-items:center;height:var(--home-height)!important;
+   grid-template:100% / minmax(0,1fr) calc(var(--logo-height) * 320 / 140) minmax(500px,1fr);
+  }
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav>:is(.home-banner-edges,picture){display:contents}
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{
+   grid-area:1/2;min-width:0;object-fit:cover!important;object-position:center!important;
+   height:var(--logo-height)!important;transform:translateY(5%);clip-path:inset(0 0 9%);
+  }
+  body:not([data-light-home]):has(#account:not(.hidden,[hidden]))>header>#homeNav>img.studio-banner-art{content:var(--home-art)}
+  .home-banner-edges::before,.home-banner-edges::after{
+   content:"";pointer-events:none;border-image-source:var(--home-art);
+  }
+  .home-banner-edges::before{
+   grid-area:1/1;height:100%;border-image-slice:0 1110 0 520 fill;
+   --left-art:calc(var(--home-height) * 520 / 140);
+   border-image-width:0 0 0 var(--left-art);
+   mask-image:linear-gradient(to right,black var(--left-art),transparent);
+  }
+  .home-banner-edges::after{
+   grid-area:1/3;height:140px;border-image-slice:0 500 0 1110 fill;border-image-width:0 500px 0 0;
+   mask-image:linear-gradient(to left,black 500px,transparent);
+  }
+ }
+ /* Drop the slogan before shrinking the logo or contact text. */
+ @media(780px < width < 1160px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{grid-template-columns:144px 1fr 500px}
+  .home-banner-edges::before{border-image:none;background:var(--home-art) left center/auto 100% no-repeat;mask-image:linear-gradient(to right,black 90%,transparent)}
+ }
+ @media(780px < width < 990px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{grid-template-columns:0 1fr 500px}
+ }
+ body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{grid-column:1;grid-row:3;align-self:start;position:relative;z-index:2;width:100%!important;max-width:none!important;justify-content:var(--studio-home-align,center)!important;margin:0!important;padding:var(--studio-nav-pad,2px) var(--studio-home-inset,var(--studio-header-gutter))!important;gap:var(--studio-action-gap,var(--studio-header-gap))!important;background:#faf5ee!important;border:0!important;box-shadow:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session){display:contents!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav #headerCommunity{background:transparent!important;box-shadow:none!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link,
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(#headerCommunity>summary,#studioHeaderMenuToggle){background:rgba(255,255,255,.94)!important;border-color:rgba(112,94,130,.28)!important;backdrop-filter:blur(2px);color:var(--studio-ui-ink)!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:is(:hover,:focus-visible,[aria-current="page"],[aria-pressed="true"]),
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(#headerCommunity>summary,#studioHeaderMenuToggle):is(:hover,:focus-visible,[aria-current="page"],[aria-pressed="true"]),
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav #headerCommunity[open]>summary{background:rgba(238,231,247,.92)!important;color:var(--studio-ui-ink)!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.header-community-menu,.studio-adaptive-menu){background:rgba(255,255,255,.94)!important;backdrop-filter:blur(4px);border-color:rgba(112,94,130,.28)!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav .header-community-menu>button.link:not(:is(:hover,:focus-visible,[aria-current="page"])){background:transparent!important;color:var(--studio-ui-ink)!important}
 }
 @media screen and (max-width:700px){
@@ -2619,11 +2732,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .journal-lesson[open]{padding-bottom:8px}
  #studentJournalPage .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(160px,30vh,300px)}
  #studentJournalPage .journal-word-count{font-variant-numeric:tabular-nums}
- #sevenBeatitudesFeed .diary-feed-author{display:flex;align-items:center;gap:9px;margin:0 0 6px;min-width:0}
- #sevenBeatitudesFeed .diary-feed-avatar{display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:50%;background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);font-weight:650}
- #sevenBeatitudesFeed .diary-feed-identity{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
- #sevenBeatitudesFeed .diary-feed-identity strong{font-size:14px}
- #sevenBeatitudesFeed .community-text-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
  #sevenBeatitudesFeed .diary-feed-post .notebook-selection-tools{border-bottom:1px solid var(--studio-surface-border,#dedbd9);padding-bottom:6px}
  #studentMaterialsList .material-month-heading{font-size:13px;font-weight:600;color:#59636c;padding:8px 4px 4px}
  #studentMaterialsList .material-file-type{font-size:12px;color:#59636c}
@@ -2994,8 +3102,13 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>.check{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:0 4px}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>.check>input{width:16px;height:16px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--studio-ui-accent)}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field{margin:4px 0 2px!important}
- main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field input{font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important;font-size:22px!important;min-height:44px!important;padding:8px 4px!important;border:0!important;border-bottom:1px solid var(--studio-surface-border)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
- main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field input:focus{outline:2px solid var(--studio-ui-accent);outline-offset:2px}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea,
+ #studentJournalPage :is(.journal-entry-topic,.journal-preview-heading>strong),
+ #sevenBeatitudesFeed :is(.diary-feed-heading h3,.diary-feed-heading h3 a){
+  font:400 max(23px,1.4375rem)/1.35 var(--studio-display-font)!important;font-synthesis:none;overflow-wrap:anywhere
+ }
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea{min-height:44px!important;padding:8px 4px!important;border:0!important;border-bottom:1px solid var(--studio-surface-border)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea:focus{outline:2px solid var(--studio-ui-accent);outline-offset:2px}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading{align-items:center;justify-content:space-between;gap:6px!important;margin:0!important}
  #studentJournalPage .diary-writing-heading h3{font-size:15px!important}
  main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(260px,42dvh,460px);padding:16px 18px!important}
@@ -3003,22 +3116,19 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading .journal-format>summary{min-height:44px!important}
  #studentJournalPage .journal-list:not(.journal-gallery) .journal-row{display:grid!important;grid-template-columns:minmax(80px,auto) minmax(0,1fr) auto;gap:4px 12px;padding:12px 0!important;margin:0!important;border:0!important;border-bottom:1px solid var(--studio-surface-border)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
  #studentJournalPage .journal-entry-date{font-size:max(15px,.9375rem)!important;color:var(--studio-ui-muted);font-variant-numeric:tabular-nums}
- #studentJournalPage .journal-entry-topic{font-family:var(--studio-display-font)!important;font-size:max(20px,1.25rem)!important;font-weight:400!important;font-synthesis:none;white-space:normal!important;overflow-wrap:anywhere}
+ #studentJournalPage .journal-entry-topic{white-space:normal!important}
  #studentJournalPage .journal-row .journal-preview{
-  font:400 max(18px,1.125rem)/1.55 var(--studio-display-font)!important;font-synthesis:none;color:#394552
+  font:400 var(--journal-body-size)/1.55 var(--studio-display-font)!important;font-synthesis:none;color:#394552
  }
  #studentJournalPage .journal-visibility{font:400 max(15px,.9375rem)/1.5 "Gowun Dodum",sans-serif!important;white-space:normal}
  #sevenBeatitudes #sevenBeatitudesBoard{padding:0!important;border:0!important;box-shadow:none!important;background:transparent}
  #sevenBeatitudes #sevenBeatitudesFeed{gap:12px}
- #sevenBeatitudesFeed .diary-feed-post{padding:16px!important}
  main.wrap #sevenBeatitudes #sevenBeatitudesFeed .diary-comment-composer :is(textarea,button){
   min-height:var(--journal-control)!important;box-sizing:border-box;font:400 var(--journal-ui)/1.4 var(--journal-font)!important
  }
- #sevenBeatitudesFeed :is(.journal-shared-text,.journal-shared-text p,.diary-feed-heading h3,.diary-feed-heading h3 a){
-  font:400 max(18px,1.125rem)/1.75 var(--studio-display-font)!important;font-synthesis:none;max-width:none
+ :is(#studentJournalPage .journal-audience-content,#sevenBeatitudesFeed) :is(.journal-shared-text,.journal-shared-text p){
+  font:400 var(--journal-body-size)/1.75 var(--studio-display-font)!important;font-synthesis:none;max-width:none
  }
- #sevenBeatitudesFeed .diary-feed-heading h3,#sevenBeatitudesFeed .diary-feed-heading h3 a{font-size:max(21px,1.3125rem)!important;line-height:1.35!important}
- #sevenBeatitudesFeed .diary-feed-actions>button{padding:6px 9px!important;min-height:44px!important}
 }
 @media screen and (max-width:760px){
  #profile #profileDirectPanel #profileDirectRefresh{min-height:44px;height:44px;min-width:44px;width:44px}
@@ -3319,7 +3429,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage.practice-focus .diary-saved-recordings{display:none!important}
  #studentJournalPage .journal-practice-workspace .journal-practice-source .diary-rich-editor:not(.studio-readable-source){line-height:1.7!important}
  /* Georgia display typography is regular, not bold. */
- main.wrap #studentJournalPage.diary-compact-dialog :is(.journal-entry-topic,.diary-title-field input),
  #myLessons :is(#lessonNotesPanel .history-heading h2,#studentMaterialsPage .teacher-page-heading h2){font-weight:400!important;font-synthesis:none!important}
  :is(#studentJournalPage,#sevenBeatitudes) :is(.journal-entry-date,.journal-visibility,.journal-word-count,.journal-current-visibility){font-size:14px!important;color:var(--studio-ui-muted)!important}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>:is(input,select,button,.check){font-size:15px!important}
@@ -3384,6 +3493,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 
 <style id="journal-inline-review-workspace">
 @media screen {
+ :is(#studentJournalPage,#sevenBeatitudesFeed){--journal-body-size:max(18px,1.125rem)}
  #studentJournalPage .journal-practice-source>.diary-writing-heading{display:flex!important;align-items:center;justify-content:flex-end;gap:6px!important;margin:0 0 5px!important;flex-wrap:wrap;min-width:0;max-width:100%;box-sizing:border-box}
  #studentJournalPage .journal-practice-source>.diary-writing-heading>[hidden]{display:none!important}
  #studentJournalPage .journal-practice-source .diary-writing-heading h3{margin-right:auto!important;font-weight:400}
@@ -3398,7 +3508,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .diary-rich-toolbar select{max-width:145px}
  #studentJournalPage .diary-rich-toolbar .diary-color-tool{gap:3px!important}
  #studentJournalPage .diary-rich-toolbar input[type=color]{min-height:44px!important;width:30px!important}
- #studentJournalPage .diary-rich-editor{font-family:Georgia,"Gowun Dodum",serif!important;font-size:var(--study-reading-size,22px)!important;font-weight:400!important;line-height:1.7!important;font-synthesis:none}
+ #studentJournalPage .diary-rich-editor{font-family:Georgia,"Gowun Dodum",serif!important;font-size:var(--study-reading-size,var(--journal-body-size))!important;font-weight:400!important;line-height:1.7!important;font-synthesis:none}
  #studentJournalPage .journal-editor-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  #studentJournalPage .journal-editor-meta .diary-ai-correction{min-height:44px;margin-left:auto;color:#624886;background:#f2edf7;border:1px solid #bdaece;font-size:15px}
  #studentJournalPage .journal-editor-meta .diary-ai-correction:disabled{opacity:.65;cursor:not-allowed}
@@ -3642,9 +3752,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .mistake-expression{font:400 22px/1.7 Georgia,serif;margin:2px 0}
  #learningToolsDialog .mistake-expression{font-family:Georgia,serif!important;font-weight:400!important;font-synthesis:none}
  .mistake-learning-point{font:400 18px/1.65 "Gowun Dodum",system-ui,sans-serif;overflow-wrap:anywhere}
- #sevenBeatitudesFeed .diary-feed-post{padding:12px!important}
  #sevenBeatitudesFeed :is(.diary-feed-heading,.diary-feed-body,.diary-comment-copy){min-width:0;overflow-wrap:anywhere}
- #sevenBeatitudesFeed .diary-feed-heading h3{font-family:var(--studio-display-font);font-weight:400;line-height:1.45;margin:6px 0}
  #sevenBeatitudesFeed .diary-comment-composer{flex-wrap:wrap;gap:6px}
  #sevenBeatitudesFeed .diary-comment-composer textarea{flex:1 1 140px!important;min-width:0;min-height:44px}
  #sevenBeatitudesFeed .diary-comment-composer button{flex:0 0 auto;min-height:44px;max-width:100%}
@@ -3661,7 +3769,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #notesPanel .vocab-entry-heading>b{flex:1 0 100%}
  #notesPanel .vocab-entry-heading>.vocab-mastered-check{margin-left:auto}
  #notesPanel .notebook-review-filter>button,.source-study-actions>button{font-size:16px;white-space:normal}
- #sevenBeatitudesFeed .diary-feed-post{padding:10px!important}
 }
 
 /* One full-colour glyph for practice entry points. Recording keeps its mic. */
@@ -3779,6 +3886,162 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   #notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle){display:grid;grid-template-columns:minmax(0,1fr) auto}
   #notesPanel .vocab-entry-heading>.notebook-shadow-toggle{grid-column:2;grid-row:1}
   #notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle)>.vocab-mastered-check{grid-column:1/-1;grid-row:2;margin:0}
+ }
+}
+</style>
+
+<style id="student-header-destinations">
+@media screen{
+ body:not([data-studio-session-role="student"],[data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav{
+  --studio-header-width:8rem;
+  & .header-student-session>button#headerStudentSignIn.link:not(.hidden):not([hidden]){
+   margin-left:auto!important;order:101!important;--studio-header-width:6rem
+  }
+ }
+ body[data-studio-session-role="student"] #studioHeaderNav .studio-adaptive-menu{
+  width:min(176px,calc(100vw - 24px));padding:3px;gap:0;box-shadow:none
+ }
+ @media(max-width:760px), (max-width:960px) and (max-height:500px){
+  body:not([data-studio-session-role="student"],[data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav{
+   & :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]),& #headerCommunity:not(.hidden):not([hidden]),& #headerCommunity>summary{
+    --studio-header-width:44px!important;width:44px!important;min-width:44px!important;flex:0 0 44px!important;position:relative;padding:0!important;
+    &>.header-menu-label{position:absolute!important;inset:50% auto auto 50%;width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%)}
+    &>.header-menu-caret{display:none}
+   }
+  }
+ }
+ /* Only surfaces are translucent. Labels, icons and portraits retain full contrast. */
+ body>header{
+  --header-surface:rgba(255,255,255,.80);
+  --header-hover:rgba(238,231,247,.85);
+  --header-selected:rgba(238,231,247,.92);
+  --header-border:rgba(112,94,130,.25);
+  --header-dropdown:rgba(255,255,255,.97);
+ }
+ body>header :is(#siteNoticeBell,#studioHeaderNav.header-nav #studioHeaderMenuToggle,#studioHeaderNav.header-nav #headerCommunity>summary,#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link){
+  appearance:none!important;box-shadow:none!important;border:1px solid var(--header-border)!important;
+  --header-fill:var(--header-surface);background:var(--header-fill)!important;
+  -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+  &:is(:hover,:focus-visible){--header-fill:var(--header-hover);color:var(--studio-lavender-ink)!important}
+  &:is([aria-current="page"],[aria-pressed="true"],[aria-expanded="true"],[data-current-section],#headerCommunity[open]>summary,#headerCommunity:has([aria-current="page"])>summary){
+   --header-fill:var(--header-selected);background:var(--header-fill)!important;border-color:var(--header-border)!important
+  }
+ }
+ body>header>nav#studioHeaderNav.header-nav :is(.header-community-menu,.studio-adaptive-menu){
+  background:var(--header-dropdown)!important;border-color:var(--header-border)!important;
+  -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)
+ }
+ body[data-studio-session-role]>header :is(#siteNoticeBell,#studioHeaderMenuToggle,#headerCommunity>summary,button.link):focus-visible{
+  outline:2px solid var(--studio-ui-accent,#67538a)!important;outline-offset:2px
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] #headerCommunity>.header-community-menu>button.link:not([hidden]):not(.hidden){
+  border:0!important;box-shadow:none!important;min-height:44px!important;text-align:left;justify-content:flex-start!important
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] #headerCommunity>.header-community-menu>button.link:is(:hover,:focus-visible){
+  background:var(--studio-lavender-surface)!important
+ }
+ #studioHeaderNav #headerCommunity>.header-community-menu{overflow:auto;box-sizing:border-box;max-width:calc(100vw - 12px)}
+ body[data-studio-session-role="student"]>header{
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+   & #studentNav{order:-1!important}
+   & #profileNav[data-compact-primary]{
+    & img:not([hidden]){border-radius:50%;width:32px;height:32px;object-fit:cover}
+    & img:not([hidden])~svg{display:none!important}
+   }
+   & #headerCommunity:not([hidden]):not(.hidden){
+    width:max-content!important;min-width:0!important;flex:0 0 auto!important;order:0!important;align-self:stretch!important;
+    &>summary{box-sizing:border-box;height:100%!important;justify-content:center!important}
+   }
+   & #studioHeaderMenuToggle:not([data-adaptive-unused]){
+    position:relative;padding:0!important;overflow:visible!important;
+   }
+  }
+ }
+ /* Before initialization the bell still lives outside the navigation. */
+ body[data-studio-session-role="student"]:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden]))>header>#siteNoticeBar{
+  position:relative!important;inset:auto!important;grid-column:1;grid-row:3;justify-self:end;align-self:center;z-index:3;margin:0 var(--studio-home-inset) 0 0!important
+ }
+ body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+  container:student-actions / inline-size;
+  & #siteNoticeBar:not([hidden]){
+   order:99;position:static!important;flex:0 0 44px;min-width:0;height:44px;
+   margin:0 calc(var(--studio-tool-gap) - var(--studio-action-gap)) 0 auto!important;
+   padding:0!important;background:transparent!important;border:0!important
+  }
+  & #siteNoticeBell{width:100%!important;height:44px!important;min-height:44px!important;min-width:0!important}
+  &:not(:has(#siteNoticeBar:not([hidden]))) #studioHeaderMenuToggle:not([data-adaptive-unused]){margin-left:auto!important}
+ }
+}
+@media screen and (min-width:761px){
+ body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+  --studio-header-gap:4px;
+  & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]):not(.hidden):not([hidden]),
+  & #headerCommunity:not(.hidden):not([hidden])>summary{
+   padding-inline:5px!important;gap:4px!important
+  }
+  & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]):not(.hidden):not([hidden]),
+  & #headerCommunity:not(.hidden):not([hidden]){
+   width:max-content!important;min-width:44px!important
+  }
+ }
+}
+@media screen and (max-width:760px), screen and (max-width:960px) and (max-height:500px){
+ body:not([data-studio-session-role="teacher"])>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav){
+  --logo-size:clamp(70px,22vw,116px);--studio-icon-row:1;
+  display:grid!important;grid-template-columns:var(--logo-size) minmax(0,1fr)!important;grid-template-rows:auto!important;
+  padding:var(--studio-nav-pad) var(--studio-home-inset)!important;gap:var(--studio-action-gap)!important;align-items:center;
+  &>#homeNav.global-banner{
+   grid-area:1/1!important;position:relative!important;width:100%!important;height:44px!important;min-height:0!important;margin:0!important;padding:0!important;display:block!important
+  }
+  &>#homeNav.global-banner :is(.studio-banner-art,.home-banner-edges){display:none!important}
+  &>#homeNav.global-banner img.studio-compact-wordmark{
+   display:block!important;position:absolute!important;inset:0!important;transform:none!important;width:100%!important;height:100%!important;min-height:0!important;object-fit:contain!important;object-position:left center;margin:0!important;padding:0!important
+  }
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+   grid-area:1/2!important;position:relative!important;align-self:center!important;align-items:center!important;justify-content:flex-start!important;
+   width:100%!important;padding:0!important;margin:0!important;
+   & #headerStudentSignIn:not([hidden]):not(.hidden){margin-left:auto!important}
+  }
+ }
+}
+/* Reserve five action gaps and the smaller bell/menu gap before sizing the
+   seven student controls. Keep icon labels available to assistive technology. */
+@media screen{
+ body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+  @container student-actions (width < max(730px,46rem)) or style(--studio-icon-row:1){
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity,#studioHeaderMenuToggle,#siteNoticeBar):not([hidden]):not(.hidden){
+    --action-width:min(44px, (100% - 5 * var(--studio-action-gap) - var(--studio-tool-gap)) / 7);
+    box-sizing:border-box;flex:0 0 var(--action-width)!important;width:var(--action-width)!important;
+    min-width:0!important;max-width:none!important;height:44px!important;min-height:44px!important;
+    position:relative!important;inset:auto!important;padding:0!important;align-self:center!important
+   }
+   & #headerCommunity>summary{width:100%!important;min-width:0!important;height:44px!important;min-height:44px!important;padding:0!important}
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary)>.header-menu-label{
+    position:absolute!important;width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%)!important
+   }
+   & #headerCommunity>summary .header-menu-caret{display:none!important}
+   & #profileNav[data-compact-primary] img:not([hidden]){width:min(32px,100%);height:auto;aspect-ratio:1}
+   /* The small painted buttons remain square while the target keeps its full height.
+      Extend each side only to the midpoint of the adjacent gap. */
+   @media (max-width:540px){
+    & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary,#studioHeaderMenuToggle,#siteNoticeBell){
+     isolation:isolate;position:relative;overflow:visible!important;
+     background:transparent!important;border-color:transparent!important;
+     -webkit-backdrop-filter:none;backdrop-filter:none;
+     &::before{
+      content:"";position:absolute;pointer-events:none;z-index:-1;inset:-1px;margin:auto;
+      width:calc(100% + 2px);height:auto;aspect-ratio:1;box-sizing:border-box;
+      border:1px solid var(--header-border);border-radius:inherit;background:var(--header-fill)
+     }
+     &::after{content:"";position:absolute;inset:-1px -7px}
+    }
+    & #siteNoticeBell:not([hidden])::after{right:-4px}
+    & #studioHeaderMenuToggle:not([hidden])::after{left:-4px;right:-1px}
+   }
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary,#studioHeaderMenuToggle,#siteNoticeBell)>svg{
+    width:min(100%,22px)!important;height:22px!important;flex:0 0 auto!important
+   }
+  }
  }
 }
 </style>
