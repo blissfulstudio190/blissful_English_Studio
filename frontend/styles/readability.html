@@ -2316,13 +2316,17 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
   height:auto!important;max-height:none!important;align-items:stretch!important;justify-content:flex-end!important;
   & :is(.nav-left,.nav-right,.header-student-session)>button.link[data-compact-primary]:not(.hidden):not([hidden]){
-   flex:0 0 auto!important;width:140px!important;min-width:0!important;height:auto!important;align-self:stretch!important;
+   flex:0 0 auto!important;width:max-content!important;min-width:0!important;height:auto!important;align-self:stretch!important;
    & .header-menu-label{min-width:0;flex:0 1 auto;white-space:normal!important;overflow-wrap:anywhere!important;word-break:keep-all;text-align:center}
   }
  }
  body[data-studio-session-role="student"]:not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header{
+  padding-inline:12px;
   --student-tool-space:max(50px,calc(1.3rem + 16px));
-  &>nav#studioHeaderNav{grid-column:2/-1}
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+   grid-column:2/-1;justify-content:flex-start!important;
+   & #profileNav[data-compact-primary]{margin-right:auto!important}
+  }
   &>#siteNoticeBar{justify-self:end;margin-right:var(--student-tool-space);position:relative;inset:auto;z-index:2}
   & #siteNoticeBell{width:44px;height:44px}
   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([data-adaptive-unused]){
@@ -2330,25 +2334,25 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   }
  }
 }
-@media screen and (max-width:760px){
+@media screen and (max-width:760px), screen and (max-width:960px) and (max-height:500px) and (pointer:coarse){
  body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
   flex-wrap:nowrap!important;justify-content:center!important;
   & :is(.nav-left,.nav-right,.header-student-session)>button.link[data-compact-primary]:not(.hidden):not([hidden]){
-   width:96px!important;min-height:56px!important;flex-direction:column!important;gap:3px!important;padding:4px 0!important;
-   & .header-menu-label{display:grid;place-items:center;flex:1 1 auto}
-   &#studentNav .header-menu-label{font-family:'Studio Georgia Latin','Gowun Dodum',Georgia,'Times New Roman',serif!important;letter-spacing:-.04em!important}
+   position:relative;width:44px!important;min-height:44px!important;padding:4px 0!important;justify-content:center!important;align-items:center!important;
+   /* Keep the current role-specific label as the accessible name. */
+   & .header-menu-label{
+    position:absolute!important;inset:auto!important;width:1px!important;height:1px!important;min-width:0!important;
+    overflow:hidden!important;clip-path:inset(50%);white-space:nowrap!important;padding:0!important;margin:0!important
+   }
+   & .header-menu-icon{width:32px!important;height:32px!important;flex:0 0 32px!important}
   }
-  @media (max-width:380px){
-   & #studioHeaderMenuToggle:not([data-adaptive-unused]){position:absolute;left:6px;bottom:calc(100% + 4px);margin:0!important}
+  & :is(#headerCommunity>summary,#studioHeaderMenuToggle) .header-menu-icon{
+   width:32px!important;height:32px!important;flex:0 0 32px!important
   }
  }
  body[data-studio-session-role="student"]:not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header{
-  grid-template-rows:auto var(--student-tool-space) auto;padding-bottom:8px;
-  &>.global-banner{width:132px!important}
-  &>nav#studioHeaderNav{grid-column:1/-1;grid-row:3}
-  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([data-adaptive-unused]){
-   position:absolute;left:auto;right:0;bottom:calc(100% + 3px);margin:0!important
-  }
+  grid-template-rows:auto 50px auto;padding:4px 0 6px!important;
+  &>.global-banner{width:132px!important;grid-column:1/-1;justify-self:center;margin-inline:0}
  }
 }
 </style>
@@ -2553,26 +2557,56 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner{grid-column:1;grid-row:2;z-index:0;box-sizing:border-box;height:clamp(85px,10vw,240px)!important;padding:0!important;background:#faf5ee!important;pointer-events:auto}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-compact-wordmark{display:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-banner-art{display:block!important}
- /* Home only. Preserve the full artwork on tablets and the original logo on phones. */
- body:has(#account:not(.hidden,[hidden]))>header>#homeNav{max-height:140px!important}
- body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{object-fit:contain!important}
- @media(max-width:780px){
-  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{content:url("/blissful-footer-wordmark.webp");box-sizing:border-box;padding:6px 0!important}
+ /* On the homepage use the original 1900 x 140 artwork in three regions.
+    The contact block (last 500px) stays at native size, including room for
+    the notification bell. Only the empty painted strips expand horizontally. */
+ .home-banner-edges{display:none}
+ @media(max-width:780px), (max-width:1100px) and (max-height:540px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{content:url("/blissful-footer-wordmark.webp");object-fit:contain!important;box-sizing:border-box;padding:6px 0!important}
  }
- body[data-light-home]>header>#homeNav>picture{display:block;height:100%}
- @media(min-width:1600px){
-  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{height:min(140px,calc(100vw * 140 / 1900))!important}
-  body:not([data-light-home]):has(#account:not(.hidden,[hidden]))>header>#homeNav>img.studio-banner-art{content:url("/static/home-banner-1900x140.webp")}
+ @media(orientation:landscape) and (max-width:1100px) and (max-height:540px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{min-height:0!important;height:clamp(64px,17.5vh,72px)!important}
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{min-height:0!important;padding:4px 0!important}
  }
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{grid-column:1;grid-row:3;align-self:start;position:relative;z-index:2;width:100%!important;max-width:none!important;justify-content:center!important;margin:0!important;padding:2px var(--studio-header-gutter)!important;background:#faf5ee!important;border:0!important;box-shadow:none!important}
+ @media(width > 1100px), (width > 780px) and (height > 540px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{
+   --home-art:url("/static/home-banner-1900x140.webp");
+   --home-height:clamp(104px,calc(100vw * 140 / 1900),120px);
+   --logo-height:calc(var(--home-height) + 8px);
+   display:grid!important;align-items:center;height:var(--home-height)!important;
+   grid-template:100% / minmax(0,1fr) calc(var(--logo-height) * 320 / 140) minmax(500px,1fr);
+  }
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav>:is(.home-banner-edges,picture){display:contents}
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{
+   grid-area:1/2;min-width:0;object-fit:cover!important;object-position:center!important;
+   height:var(--logo-height)!important;transform:translateY(5%);clip-path:inset(0 0 9%);
+  }
+  body:not([data-light-home]):has(#account:not(.hidden,[hidden]))>header>#homeNav>img.studio-banner-art{content:var(--home-art)}
+  .home-banner-edges::before,.home-banner-edges::after{
+   content:"";pointer-events:none;border-image-source:var(--home-art);
+  }
+  .home-banner-edges::before{
+   grid-area:1/1;height:100%;border-image-slice:0 1110 0 520 fill;
+   --left-art:calc(var(--home-height) * 520 / 140);
+   border-image-width:0 0 0 var(--left-art);
+   mask-image:linear-gradient(to right,black var(--left-art),transparent);
+  }
+  .home-banner-edges::after{
+   grid-area:1/3;height:140px;border-image-slice:0 500 0 1110 fill;border-image-width:0 500px 0 0;
+   mask-image:linear-gradient(to left,black 500px,transparent);
+  }
+ }
+ /* Drop the slogan before shrinking the logo or contact text. */
+ @media(780px < width < 1160px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{grid-template-columns:144px 1fr 500px}
+  .home-banner-edges::before{border-image:none;background:var(--home-art) left center/auto 100% no-repeat;mask-image:linear-gradient(to right,black 90%,transparent)}
+ }
+ @media(780px < width < 990px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{grid-template-columns:0 1fr 500px}
+ }
+ body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{grid-column:1;grid-row:3;align-self:start;position:relative;z-index:2;width:100%!important;max-width:none!important;justify-content:var(--studio-home-align,center)!important;margin:0!important;padding:2px var(--studio-home-inset,var(--studio-header-gutter))!important;background:#faf5ee!important;border:0!important;box-shadow:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session){display:contents!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav #headerCommunity{background:transparent!important;box-shadow:none!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link,
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(#headerCommunity>summary,#studioHeaderMenuToggle){background:rgba(255,255,255,.94)!important;border-color:rgba(112,94,130,.28)!important;backdrop-filter:blur(2px);color:var(--studio-ui-ink)!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:is(:hover,:focus-visible,[aria-current="page"],[aria-pressed="true"]),
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(#headerCommunity>summary,#studioHeaderMenuToggle):is(:hover,:focus-visible,[aria-current="page"],[aria-pressed="true"]),
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav #headerCommunity[open]>summary{background:rgba(238,231,247,.92)!important;color:var(--studio-ui-ink)!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.header-community-menu,.studio-adaptive-menu){background:rgba(255,255,255,.94)!important;backdrop-filter:blur(4px);border-color:rgba(112,94,130,.28)!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav .header-community-menu>button.link:not(:is(:hover,:focus-visible,[aria-current="page"])){background:transparent!important;color:var(--studio-ui-ink)!important}
 }
 @media screen and (max-width:700px){
@@ -3643,5 +3677,153 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #notesPanel .vocab-entry-heading>.vocab-mastered-check{margin-left:auto}
  #notesPanel .notebook-review-filter>button,.source-study-actions>button{font-size:16px;white-space:normal}
  #sevenBeatitudesFeed .diary-feed-post{padding:10px!important}
+}
+</style>
+
+<style id="student-header-destinations">
+@media screen and (min-width:761px){
+ body:not([data-studio-session-role="teacher"])>header{--studio-home-align:flex-start;--studio-home-inset:12px}
+}
+@media screen{
+ body:not([data-studio-session-role="student"],[data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav{
+  --studio-header-width:8rem;
+  & .header-student-session>button#headerStudentSignIn.link:not(.hidden):not([hidden]){
+   margin-left:auto!important;order:101!important;--studio-header-width:6rem
+  }
+ }
+ body[data-studio-session-role="student"] #studioHeaderNav .studio-adaptive-menu{
+  width:min(176px,calc(100vw - 24px));padding:3px;gap:0;box-shadow:none
+ }
+ @media(max-width:760px){
+  body:not([data-studio-session-role="student"],[data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav{
+   & :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]),& #headerCommunity:not(.hidden):not([hidden]),& #headerCommunity>summary{
+    --studio-header-width:44px!important;width:44px!important;min-width:44px!important;flex:0 0 44px!important;position:relative;padding:0!important;
+    &>.header-menu-label{position:absolute!important;inset:50% auto auto 50%;width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%)}
+    &>.header-menu-caret{display:none}
+   }
+  }
+ }
+ /* Only surfaces are translucent. Labels, icons and portraits retain full contrast. */
+ body>header{
+  --header-surface:rgba(255,255,255,.80);
+  --header-hover:rgba(238,231,247,.85);
+  --header-selected:rgba(238,231,247,.92);
+  --header-border:rgba(112,94,130,.25);
+  --header-dropdown:rgba(255,255,255,.97);
+ }
+ body>header :is(#siteNoticeBell,#studioHeaderNav.header-nav #studioHeaderMenuToggle,#studioHeaderNav.header-nav #headerCommunity>summary,#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link){
+  appearance:none!important;box-shadow:none!important;border:1px solid var(--header-border)!important;
+  background:var(--header-surface)!important;
+  -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+  &:is(:hover,:focus-visible){background:var(--header-hover)!important}
+  &:is([aria-current="page"],[aria-pressed="true"],[aria-expanded="true"],[data-current-section],#headerCommunity[open]>summary,#headerCommunity:has([aria-current="page"])>summary){
+   background:var(--header-selected)!important;border-color:var(--header-border)!important
+  }
+ }
+ body>header>nav#studioHeaderNav.header-nav :is(.header-community-menu,.studio-adaptive-menu){
+  background:var(--header-dropdown)!important;border-color:var(--header-border)!important;
+  -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)
+ }
+ body[data-studio-session-role]>header :is(#siteNoticeBell,#studioHeaderMenuToggle,#headerCommunity>summary,button.link):focus-visible{
+  outline:2px solid var(--studio-ui-accent,#67538a)!important;outline-offset:2px
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] #headerCommunity>.header-community-menu>button.link:not([hidden]):not(.hidden){
+  border:0!important;box-shadow:none!important;min-height:44px!important;text-align:left;justify-content:flex-start!important
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] #headerCommunity>.header-community-menu>button.link:is(:hover,:focus-visible){
+  background:var(--studio-lavender-surface)!important
+ }
+ #studioHeaderNav #headerCommunity>.header-community-menu{overflow:auto;box-sizing:border-box;max-width:calc(100vw - 12px)}
+ body[data-studio-session-role="student"]>header{
+  --student-edge:12px;
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+   & #studentNav{order:-1!important}
+   & #profileNav[data-compact-primary]{
+    & img:not([hidden]){border-radius:50%;width:32px;height:32px;object-fit:cover}
+    & img:not([hidden])~svg{display:none!important}
+    @media(min-width:761px) and (max-width:1000px){
+     width:44px!important;padding-inline:0!important;
+     & .header-menu-label{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%)}
+    }
+   }
+   & #headerCommunity:not([hidden]):not(.hidden){
+    width:max-content!important;min-width:0!important;flex:0 0 auto!important;order:0!important;align-self:stretch!important;
+    &>summary{box-sizing:border-box;height:100%!important;justify-content:center!important}
+   }
+   & #studioHeaderMenuToggle:not([data-adaptive-unused]){
+    border-radius:50%!important;position:relative;padding:0!important;overflow:visible!important;
+   }
+  }
+  @media(max-width:1000px){
+   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #headerCommunity:not([hidden]):not(.hidden){
+    width:44px!important;height:44px!important;align-self:center!important;
+    &>summary{width:44px!important;height:44px!important;border-radius:50%!important;padding:0!important}
+    &>summary :is(.header-menu-label,.header-menu-caret){display:none!important}
+   }
+  }
+ }
+ body[data-studio-session-role="student"]:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden]))>header{
+  --student-tool-space:max(50px,calc(1.3rem + 16px));
+  &>#siteNoticeBar{position:relative!important;inset:auto!important;grid-column:1;grid-row:3;justify-self:end;align-self:center;z-index:3;margin:0 calc(var(--student-edge) + var(--student-tool-space)) 0 0!important}
+  & #siteNoticeBell{width:44px;height:44px}
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+   justify-content:var(--studio-home-align,center)!important;
+   & #studioHeaderMenuToggle:not([data-adaptive-unused]){position:absolute;left:auto;right:var(--student-edge);bottom:auto;margin:0!important;align-self:center}
+  }
+ }
+ }
+@media screen and (min-width:761px){
+ body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+  --studio-header-gap:4px;
+  & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]):not(.hidden):not([hidden]),
+  & #headerCommunity:not(.hidden):not([hidden])>summary{
+   padding-inline:5px!important;gap:4px!important
+  }
+  & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]):not(.hidden):not([hidden]),
+  & #headerCommunity:not(.hidden):not([hidden]){
+   width:max-content!important;min-width:44px!important
+  }
+ }
+}
+@media screen and (max-width:760px), screen and (max-width:960px) and (max-height:500px) and (pointer:coarse){
+ body:not([data-studio-session-role="teacher"])>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav){
+  --logo-size:clamp(78px,25vw,126px);
+  display:grid!important;grid-template-columns:var(--logo-size) minmax(0,1fr)!important;grid-template-rows:auto!important;
+  padding:4px 6px!important;gap:6px!important;align-items:center;min-height:52px!important;
+  &>#homeNav.global-banner{
+   grid-area:1/1!important;position:relative!important;width:100%!important;height:46px!important;min-height:0!important;margin:0!important;padding:0!important;display:block!important
+  }
+  &>#homeNav.global-banner :is(.studio-banner-art,.home-banner-edges){display:none!important}
+  &>#homeNav.global-banner img.studio-compact-wordmark{
+   display:block!important;position:absolute!important;inset:0!important;transform:none!important;width:100%!important;height:100%!important;min-height:0!important;object-fit:contain!important;margin:0!important;padding:0!important
+  }
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+   grid-area:1/2!important;position:relative;align-self:center!important;align-items:center!important;justify-content:flex-start!important;
+   width:100%!important;padding:0!important;margin:0!important;gap:clamp(0px,calc((100% - 308px) / 6),6px)!important;
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity,#studioHeaderMenuToggle,#aboutNav,#headerStudentSignIn):not([hidden]):not(.hidden){
+    box-sizing:border-box;flex:0 0 44px!important;width:44px!important;height:44px!important;min-width:0!important;max-width:calc(100% / 7)!important;position:relative!important;inset:auto!important;margin:0!important;padding:0!important;align-self:center!important
+   }
+   & #headerCommunity>summary{width:100%!important;min-width:0!important;height:44px!important;padding:0!important;border-radius:9px!important}
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary,#aboutNav,#headerStudentSignIn)>.header-menu-label{
+    position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important
+   }
+   & #headerCommunity>summary .header-menu-caret{display:none!important}
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary,#studioHeaderMenuToggle,#aboutNav,#headerStudentSignIn)>svg{
+    width:22px!important;height:22px!important;flex:0 0 22px!important
+   }
+   & #bookNav{order:0!important}
+   & #passNav{order:1!important}
+   & #profileNav{order:2!important}
+   & #siteNoticeBar:not([hidden]){
+    order:3;position:static!important;inset:auto!important;flex:0 0 44px;min-width:0;max-width:calc(100% / 7);height:44px;
+    margin:0 0 0 auto!important;padding:0!important;border:0;background:transparent
+   }
+   & #siteNoticeBell{width:100%!important;min-width:0!important;height:44px!important;padding:0!important}
+   & #siteNoticeBell>svg{width:22px!important;height:22px!important;flex:none}
+   & #studioHeaderMenuToggle{order:4!important}
+   &:not(:has(#siteNoticeBar:not([hidden]))) #studioHeaderMenuToggle:not([hidden]):not(.hidden){margin-left:auto!important}
+   & #headerStudentSignIn:not([hidden]):not(.hidden){margin-left:auto!important}
+  }
+ }
 }
 </style>
