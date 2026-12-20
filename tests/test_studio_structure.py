@@ -32,6 +32,9 @@ class StudioStructure(unittest.TestCase):
                       'function downloadStudioBlob(', 'function bindStudioDropdown(',
                       'function seoulDayKey(', 'function studentDateLabel(', 'function seoulTimestamp(',
                       'function studioTimestampMillis(', 'function seoulDateTimeLabel(',
+                      'function seoulLessonMillis(', 'function lessonHasEnded(', 'function isConfirmedLesson(',
+                      'function isUpcomingLesson(', 'function isCompletedLesson(', 'function compareLessonStart(',
+                      "api('admin/records')", 'function collectPostMedia(',
                       'function studioMonthGrid(', 'function renderBookingMonth(', 'function setStudioCalendarDay(',
                       'function newTabLink(', "target='_blank'", "rel='noopener noreferrer'",
                       "['Sun','Mon','Tue','Wed','Thu','Fri','Sat']"):

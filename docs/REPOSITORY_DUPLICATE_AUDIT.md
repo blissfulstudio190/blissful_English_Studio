@@ -27,7 +27,19 @@ The byte scan covers all tracked files (including assets and the generated depen
 
 ## Remaining matches and why they are retained
 
-The first scan identified one group of four identical files, ten Python clone pairs at 50 tokens, and 65 JS clone pairs at 60 tokens (including the historical standalone preview). The final byte inventory has zero identical tracked file groups. The final source-only token inventory has zero JS pairs at 60 tokens and one Python pair at 50 tokens: separate material endpoints share a review/role guard and retain different resource contracts. Both call the shared role resolver instead of maintaining separate authorization logic.
+The first scan identified one group of four identical files, ten Python clone pairs at 50 tokens, and 65 JS clone pairs at 60 tokens (including the historical standalone preview). At #444 the byte scan showed zero identical groups. The source scan found zero JavaScript pairs at 60 tokens and one Python pair at 50 tokens in two material endpoints.
+
+The follow-up to #448 and #447 moves that last matched guard into `studio_request_context.learning_resource`. It checks the review scope and the teacher or member session before reading a resource. Each view continues to check ownership and permitted operations. TTS releases the database before speech synthesis. User history, teacher schedules and lesson notes share Seoul lesson times and common statuses. The teacher view retains its own no-show, cancellation and blocked-time rules.
+
+Run the source-only measurements separately from the complete inventory above.
+
+```bash
+python scripts/audit-duplicates.py --kind bytes
+python scripts/audit-duplicates.py --kind js --scope source --min-tokens 60
+python scripts/audit-duplicates.py --kind py --scope source --min-tokens 50
+```
+
+The follow-up scanned 601 tracked files. It found zero identical file groups, zero JavaScript pairs across 79 sources and zero Python pairs across 218 sources at these thresholds. No inputs were skipped in these two source scans. Shorter repetitions and equivalent behavior expressed in different code still require review.
 
 The CSS candidates are predominantly long shared selectors repeated across independent responsive breakpoints, later cascade layers, font-face unicode ranges and state-specific declarations. These are not interchangeable implementations; flattening them can alter specificity, keyboard focus, font fallback or mobile/desktop behavior. The remaining HTML matches are separate navigation/notification field instances with distinct IDs/names and bindings. Repeated test fixture setup, explicit expected values and independent assertions are intentionally visible rather than importing the production implementation as its own test oracle. CI path filters for pull requests and main pushes are independently scoped; both must trigger the same required checks. Generated lock metadata is not hand-edited. These are tracked audit candidates, not an assertion that every possible semantic duplicate is absent.
 
