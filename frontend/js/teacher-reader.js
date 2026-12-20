@@ -303,12 +303,18 @@
    else toolbar.append(playerDisclosure);
    focused?.focus({preventScroll:true});
   }
-  // Keep one real size control, without expanding the compact playback dock.
-  const directFont=inHeader&&root.clientWidth>=1280;
-  const fontDetails=fontField.details;
-  if(directFont&&fontDetails.parentElement!==toolbar){fontDetails.open=false;toolbar.append(fontDetails);}
-  else if(!directFont&&fontDetails.parentElement!==playbackPreferences){fontDetails.open=false;playbackPreferences.prepend(fontDetails);}
-  fontDetails.classList.toggle('reader-direct-font',directFont);
+  syncFontPlacement(inHeader);
+ }
+ function syncFontPlacement(inHeader=root.classList.contains('reader-grouped-dock')){
+  const modes=$r('readerViewModes'),details=fontField.details;
+  const paired=!modes.hidden;
+  const target=paired?modes:inHeader&&root.clientWidth>=1280?toolbar:playbackPreferences;
+  if(details.parentElement!==target){
+   details.open=false;
+   if(target===playbackPreferences)target.prepend(details);
+   else target.append(details);
+  }
+  details.classList.toggle('reader-direct-font',target!==playbackPreferences);
  }
  function syncMobileControls(){
   const mobile=compactStudyMedia.matches&&!shallowStudyMedia.matches&&studyLayoutMode(root)!=='focus'&&pages.length>0;
@@ -1112,8 +1118,9 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   pdfToggle.hidden=enabled&&pdfVisible;textToggle.hidden=enabled&&!pdfVisible;
   pdfToggle.setAttribute('aria-pressed',String(enabled&&pdfVisible));textToggle.setAttribute('aria-pressed',String(enabled&&!pdfVisible));
   pdfPane.hidden=!enabled||!pdfVisible;const isPdf=enabled&&/\.pdf$/i.test(file.name);zoomGroup.hidden=!isPdf||!pdfVisible;pdfPane.classList.toggle('reader-pdf-document',isPdf);paper.classList.toggle('reader-original-alternative',enabled&&pdfVisible);
-  fontField.details.hidden=isPdf&&pdfVisible;
+  fontField.details.hidden=enabled&&pdfVisible;
   if(fontField.details.hidden)fontField.details.open=false;
+  syncFontPlacement();
   if(!enabled){resetOriginalDocument();return}
   if(!pdfVisible)return;
   if(documentId!==pdfKey){resetOriginalDocument();pdfKey=documentId;const key=pdfKey,observer=new IntersectionObserver(entries=>{if(originalObserver!==observer)return;for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);queueOriginal(entry.target,key)}},{root:pdfPane,rootMargin:'240px'});originalObserver=observer;for(const n of physicalPages.keys()){const figure=make('figure','reader-pdf-sheet'+(isPdf?'':' reader-word-sheet')),content=make('div','reader-original-content');figure.dataset.page=String(n);if(isPdf)content.classList.add('reader-pdf-placeholder');content.append(make('p','tiny','원본 불러오는 중…'));figure.append(content);pdfImages.append(figure);originalObserver.observe(figure)}}
@@ -1244,6 +1251,9 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  const undoEdit=button('실행 취소','secondary',()=>void replayEdit(false)),redoEdit=button('다시 실행','secondary',()=>void replayEdit(true));
  pdfEditIcon(undoEdit,'undo');pdfEditIcon(redoEdit,'redo');undoEdit.hidden=redoEdit.hidden=true;
+ fontField.details.addEventListener('toggle',()=>{
+  if(fontField.details.open&&!documentTools.contains(fontField.details))documentTools.open=false;
+ });
  const quickStrip=make('div','reader-quick-tools');quickStrip.hidden=true;bookmarkButton.before(quickStrip);
  const annotationTools=make('div','reader-ordered-annotations study-tool-group'),documentGroup=make('div','reader-ordered-document study-tool-group');
  annotationTools.setAttribute('role','group');annotationTools.setAttribute('aria-label','주석');
@@ -1255,7 +1265,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  bookmarkButton.before(fileActions);
  fileActions.append(bookmarkButton,downloadDocument,saveDocument);
  viewActions.prepend(annotationTools,documentGroup);
- quickToolbar=createStudyToolOverflow({host:quickStrip,enabled:()=>pages.length>0&&!compactStudyMedia.matches,items:[{node:annotationTools.firstElementChild,width:198},{node:sticky,width:44},{node:typewriter,width:44},{node:undoEdit,width:44},{node:redoEdit,width:44},{node:savedAnnotations,width:44},{node:viewModes,width:44,gapBefore:10},{node:shadowToggle,width:44,gapBefore:()=>viewModes.hidden?10:4}]});
+ quickToolbar=createStudyToolOverflow({host:quickStrip,enabled:()=>pages.length>0&&!compactStudyMedia.matches,items:[{node:annotationTools.firstElementChild,width:198},{node:sticky,width:44},{node:typewriter,width:44},{node:undoEdit,width:44},{node:redoEdit,width:44},{node:savedAnnotations,width:44},{node:viewModes,width:()=>fontField.details.hidden?44:94,gapBefore:10},{node:shadowToggle,width:44,gapBefore:()=>viewModes.hidden?10:4}]});
  function paintEditHistory(){
   undoEdit.disabled=!!annotationBusy||!documentId||!editUndo.length;
   redoEdit.disabled=!!annotationBusy||!documentId||!editRedo.length;
