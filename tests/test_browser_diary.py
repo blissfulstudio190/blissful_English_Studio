@@ -4380,9 +4380,43 @@ class BrowserDiary(unittest.TestCase):
                 expect(mistake).to_have_count(0)
                 self.assertEqual(prompts,['confirm','confirm'])
                 self.assertEqual([(item['action'],item['id']) for item in writes],[('delete','sample-mistake')])
+                page.locator('#learningToolsClose').click()
+                # A returning card belongs to both lists, but to just one progress category.
+                today=studio.now().date().isoformat()
+                with studio.db() as c:
+                    for stage,next_review in ((1,today),(2,'2099-01-01'),(3,'')):
+                        for index in range(stage):
+                            studio.studio_save(c,'mistake','learner',dict(
+                                before=f'I was late {stage}-{index}.',after=f'I arrived late {stage}-{index}.',
+                                explanation='시제를 확인하세요.',source_day='2020-12-18',source_kind='vocab',
+                                next_review=next_review,review_stage=stage,archived=True,mastered=stage==3),
+                                f'archived-{stage}-{index}')
+                page.evaluate("view('myLessons',false,{learningTab:'journey'})")
+                progress=page.locator('#myProgressOverview #mistakeProgress')
+                metrics=progress.locator('.monthly-progress-metric')
+                expect(progress).to_be_visible()
+                expect(metrics.locator('span')).to_have_text(['오늘 복습','다음 복습','복습 완료'])
+                self.assertEqual(metrics.evaluate_all("items=>items.map(el=>getComputedStyle(el).backgroundColor)"),
+                                 ['rgb(238, 232, 247)','rgb(234, 242, 252)','rgb(230, 240, 229)'])
+                for period in ('week','all','week'):
+                    page.locator('#myProgressPeriod').select_option(period)
+                    expect(metrics.locator('strong')).to_have_text(['1개','2개','3개'])
+                progress.get_by_role('button',name='오답노트',exact=True).click()
+                review=tabs.get_by_role('button',name='복습 1',exact=True)
+                saved=tabs.get_by_role('button',name='Archive 6',exact=True)
+                returning=page.locator('.notebook-mistake-row').filter(has_text='I arrived late 1-0.')
+                expect(review).to_have_attribute('aria-pressed','true')
+                expect(page.locator('.notebook-mistake-row')).to_have_count(1)
+                expect(returning).to_be_visible()
+                saved.click()
+                expect(saved).to_have_attribute('aria-pressed','true')
+                expect(returning).to_be_visible()
+                review.click()
+                expect(review).to_have_attribute('aria-pressed','true')
+                expect(returning).to_be_visible()
+                self.assertEqual(len(writes),1)
                 page.remove_listener('request',observe_mistakes)
                 page.locator('#learningToolsClose').click()
-                page.evaluate("view('myLessons',false,{learningTab:'journey'})")
                 expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(3)
                 expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(2)
                 geometry('#learningTasks')

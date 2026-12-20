@@ -461,7 +461,7 @@ function paintSpeechPlaybackButton(control,state,{play='읽어주기',resume='�
  const caption=control.querySelector('.speech-control-label');if(caption)caption.textContent=state==='loading'?'음성 준비 중':label;
 }
 let learningOverviewSequence=0;
-function clearLearningOverview(){learningOverviewSequence++;progressSnapshot=null;for(const id of ['continueReader','continueJournal'])$('#'+id).hidden=true;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskDeadline').value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=$('#learningTaskAuto').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#myProgressList').replaceChildren();$('#learningOverviewStatus').textContent=''}
+function clearLearningOverview(){learningOverviewSequence++;progressSnapshot=null;for(const id of ['continueReader','continueJournal'])$('#'+id).hidden=true;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskDeadline').value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=$('#learningTaskAuto').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#myProgressList').replaceChildren();$('#mistakeProgress')?.remove();$('#learningOverviewStatus').textContent=''}
 const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Writing'};
 function homeworkAcceptControl(noteId, accepted=false){
  const host=make('div','homework-accept-control'),status=make('span','tiny'),identity=qaIdentity();
@@ -589,6 +589,19 @@ function paintProgress(){
  if(details)details.hidden=progressPeriod!=='week'||!details.childElementCount;
 }
 $('#myProgressPeriod')?.addEventListener('change',()=>{const selected=$('#myProgressPeriod').value;if(progressPeriods.includes(selected)){progressPeriod=selected;paintProgress()}});
+// A snapshot of the current review queue, independent of the period filter.
+function paintMistakeProgress(snapshot){
+ const progress=$('#myProgressOverview');
+ if(!progress||!snapshot||window.studioStudentPreview)return;
+ const box=make('section'),header=make('div','progress-summary-head'),metrics=make('div','mistake-progress-counts');
+ box.id='mistakeProgress';
+ header.append(make('strong','','오답 복습 · 오늘 기준'),button('오답노트','secondary',()=>void openMyMistakes()));
+ for(const [key,label] of [['due','오늘 복습'],['waiting','다음 복습'],['completed','복습 완료']]){
+  const row=make('div','monthly-progress-metric');row.dataset.review=key;
+  row.append(make('span','',label),make('strong','',snapshot[key]+'개'));metrics.append(row);
+ }
+ box.append(header,metrics);progress.append(box);
+}
 async function refreshLearningOverview(){
  clearLearningOverview();const seq=learningOverviewSequence,identity=qaIdentity();
  if(!canUseVocabulary()||local||(window.studioStudentPreview&&!window.studioSelectedStudentPreview))return;
@@ -608,7 +621,7 @@ async function refreshLearningOverview(){
 
   if(!list.children.length)list.append(make('p','tiny','오늘 표시할 학습 항목이 아직 없어요.'));
   if(progressOwner!==identity){progressOwner=identity;progressPeriod='week'}
-  progressSnapshot={periods:d.progress_periods||{month:d.progress},day:d.day,month:d.month};paintProgress();
+  progressSnapshot={periods:d.progress_periods||{month:d.progress},day:d.day,month:d.month};paintProgress();paintMistakeProgress(d.mistake_progress);
   $('#todayLearning').hidden=false;$('#myProgressOverview').hidden=false;status.textContent='';
  }catch(e){if(current())status.textContent=e.message}
 }
@@ -632,14 +645,14 @@ async function openMyMistakes(onlyId=''){
   const sequence=++request;
   try{
    const data=await api('learning/mistakes');if(!current()||sequence!==request)return;
-   // The server supplies the account's review date. Keep scheduled cards in
-   // Archive between successful reviews, and completed cards there indefinitely.
-   const archived=r=>!!r.mastered||(Number(r.review_stage)>0&&r.next_review>data.today);
+   // Archive is a view of the original records. A due item can appear in both lists.
    const items=onlyId?data.items.filter(x=>x.id===onlyId):data.items;
-   if(archive===null)archive=!!onlyId&&items.some(archived);
-   const results=items.filter(r=>archived(r)===archive);
-   const count=items.filter(archived).length;
-   reviewButton.textContent='복습 '+(items.length-count);
+   const due=r=>!r.mastered&&r.next_review<=data.today;
+   const active=items.filter(r=>!r.archived||due(r));
+   const saved=items.filter(r=>r.archived);
+   if(archive===null)archive=!!onlyId&&!active.length&&!!saved.length;
+   const results=archive?saved:active,count=saved.length;
+   reviewButton.textContent='복습 '+active.length;
    archiveButton.textContent='Archive '+count;
    reviewButton.setAttribute('aria-pressed',String(!archive));
    archiveButton.setAttribute('aria-pressed',String(archive));
@@ -648,7 +661,7 @@ async function openMyMistakes(onlyId=''){
    status.textContent='';
    for(const r of results.sort((a,b)=>Number(!!a.mastered)-Number(!!b.mastered)||String(a.next_review).localeCompare(String(b.next_review)))){
     const row=make('section','card notebook-mistake-row'),header=make('div','notebook-practice-heading');
-    header.append(make('p','tiny',(r.source_kind==='vocab'?'영작 연습':'My Blessings')+' · '+r.source_day+' · '+(r.mastered?'복습 완료':'다음 복습 '+r.next_review)));
+    header.append(make('p','tiny',(r.source_kind==='vocab'?'영작 연습':'My Blessings')+' · '+r.source_day+' · '+(r.mastered?'복습 완료':(r.review_stage+1)+'/3 · '+(due(r)?'오늘 복습':'다음 복습 '+r.next_review))));
     row.append(header);
     for(const [kind,label,value] of [['before','Before',r.before],['after','After',r.after]]){
      const block=make('div','mistake-'+kind);
@@ -672,7 +685,7 @@ async function openMyMistakes(onlyId=''){
       finally{actions.removeAttribute('aria-busy')}
      });
     }
-    if(!r.mastered&&r.next_review<=data.today){
+    if(due(r)){
      for(const [label,remembered] of [['다시 연습',false],['기억했어요',true]]){
       actions.append(action(label,async()=>{
        await api('learning/mistakes',{action:'review',id:r.id,remembered});
