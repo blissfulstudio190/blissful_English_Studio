@@ -2518,7 +2518,7 @@ class BrowserDiary(unittest.TestCase):
                   });
                   player.restore();
                   for(const clip of [{track:'rain',start:3,length:5},null,{track:'spring',start:9,length:10}]){
-                    const card=document.createElement('article');feed.append(card);player.add(card,card,clip);
+                    const card=document.createElement('article');feed.append(card);player.add(card,clip);
                   }
                 }""")
                 # First visit, no prior sound setting and no tap.
@@ -2551,13 +2551,14 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 # Expanding the first player leaves a different post at the centre.
                 # Resizing the feed must not close the player the reader just chose.
-                page.route('https://embed.music.apple.com/**',lambda route:route.abort())
+                page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
+                    content_type='text/html',body='<button onclick="this.textContent=\'Pause\'">Play</button>'))
                 page.evaluate("""()=>{
                     const [song,silent]=document.querySelectorAll('article');
                     song.style.height='auto';
                     song.replaceChildren();silent.replaceChildren();
-                    player.add(song,song,{track:'apple:12345678'});
-                    player.add(silent,silent,null);
+                    player.add(song,{track:'apple:12345678'});
+                    player.add(silent,null);
                 }""")
                 page.locator('article').first.locator('button').last.click()
                 page.evaluate("""()=>new Promise(done=>requestAnimationFrame(()=>
@@ -2566,26 +2567,42 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 page.evaluate('player.clear()')
                 expect(page.locator('iframe')).to_have_count(0)
-                # In a mixed feed, Apple exposes its own Play even when background clips are muted.
+                # Scrolling to an Apple post never expands it or changes the mute preference.
                 page.evaluate("""()=>{
                     const [song,next]=document.querySelectorAll('article');
-                    song.style.height='700px';song.replaceChildren();next.replaceChildren();
+                    song.style.height='1200px';song.replaceChildren();next.replaceChildren();
                     soundPrefs.enabled=false;player.restore();
-                    player.add(song,song,{track:'apple:12345678'});
-                    player.add(next,next,{track:'rain'});scrollTo(0,0);
+                    player.add(song,{track:'apple:12345678'});
+                    player.add(next,{track:'rain'});scrollTo(0,0);
                 }""")
-                expect(page.locator('iframe')).to_have_count(1)
-                self.assertTrue(page.evaluate('player.toggle.hidden && player.volume.hidden'))
-                page.locator('article').first.locator('button').click()
-                page.evaluate("dispatchEvent(new Event('resize'))")
-                page.wait_for_function("document.querySelector('article button').getAttribute('aria-expanded')==='false'")
+                page.wait_for_function('player.toggle.hidden && player.volume.hidden')
+                song=page.locator('article').first.locator('button')
+                expect(song).to_have_attribute('aria-expanded','false')
                 expect(page.locator('iframe')).to_have_count(0)
-                page.locator('article').first.locator('button').click()
+                song.click()
+                frame=page.frame_locator('iframe')
+                frame.get_by_role('button',name='Play').click()
+                song.click()
+                page.evaluate("dispatchEvent(new Event('resize'))")
+                expect(song).to_have_attribute('aria-expanded','false')
+                expect(page.locator('iframe')).to_be_hidden()
+                song.click()
+                expect(frame.get_by_role('button',name='Pause')).to_be_visible()
+                song.click()
+                # Keep the same frame while reading past the music row, even when
+                # the next post reaches the centre. Destroy it on leaving the card.
+                page.evaluate('scrollTo(0,1000)')
+                page.wait_for_function('scrollY===1000')
+                page.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
                 expect(page.locator('iframe')).to_have_count(1)
-                page.evaluate('scrollTo(0,700)')
+                page.evaluate('scrollTo(0,1210)')
                 expect(page.locator('iframe')).to_have_count(0)
                 self.assertFalse(page.evaluate('soundPrefs.enabled'))
                 self.assertTrue(page.evaluate('state()[0][2]'))
+                page.evaluate('scrollTo(0,0)')
+                page.wait_for_function('player.toggle.hidden && scrollY===0')
+                expect(page.locator('iframe')).to_have_count(0)
+                expect(song).to_have_attribute('aria-expanded','false')
                 page.evaluate('player.clear()')
                 # Open Music uses a verified media URL and the same shared player.
                 page.evaluate("""()=>{
@@ -2596,7 +2613,7 @@ class BrowserDiary(unittest.TestCase):
                       media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg',
                       source:'https://commons.wikimedia.org/wiki/File:Song.ogg',
                       license:'https://creativecommons.org/licenses/by/4.0/',seconds:45}]);
-                    player.add(song,song,{track,start:12,length:10});
+                    player.add(song,{track,start:12,length:10});
                     document.body.prepend(player.toggle);
                     scrollTo(0,0);
                 }""")
@@ -2753,6 +2770,31 @@ class BrowserDiary(unittest.TestCase):
                     expect(cards).to_have_count(1)
                     expect(cards.first).to_contain_text('Other public text')
                     self.assertEqual(page.evaluate('window.communityDeletes'),['mine','mine'])
+                    # The music row must have the full available space even on
+                    # an author's post with edit and delete next to the heading.
+                    page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
+                        content_type='text/html',body='<button>Play</button>'))
+                    page.evaluate("""async()=>{
+                        const track='apple:12345678';
+                        window.communityRows=[{...communityRows[0],can_delete:true,edit_entry_id:'entry',
+                            music:{track},topic_title:'A quiet morning'}];
+                        window.fetch=async url=>({ok:true,json:async()=>({comments:[],has_more:false,
+                            items:url.includes('/music?')?[{track,title:'Misty',artist:'Ella Fitzgerald'}]:communityRows})});
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    row=cards.locator('.feed-music')
+                    expect(row).to_contain_text('Misty · Ella Fitzgerald')
+                    expect(row).to_have_attribute('aria-expanded','false')
+                    expect(cards.locator('iframe')).to_have_count(0)
+                    self.assertAlmostEqual(row.bounding_box()['height'],44,delta=1,msg=width)
+                    self.assertTrue(row.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
+                    before=cards.locator('.diary-feed-body').bounding_box()['y']
+                    row.click()
+                    expect(cards.locator('iframe')).to_be_visible()
+                    self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
+                    row.click()
+                    expect(cards.locator('iframe')).to_be_hidden()
+                    self.assertAlmostEqual(cards.locator('.diary-feed-body').bounding_box()['y'],before,delta=1,msg=width)
                     page.close()
             finally:
                 browser.close()
@@ -3903,13 +3945,17 @@ class BrowserDiary(unittest.TestCase):
                 self.assertAlmostEqual(bounds['x']+bounds['width']/2,683,delta=12)
                 play=post.locator('.feed-music')
                 expect(play).to_contain_text(song['title'])
-                # The official player is available without enabling sound or opening a song.
+                # The official player loads only on request, without enabling feed sound.
                 expect(guest.locator('.journal-sound')).to_be_hidden()
+                expect(play).to_have_attribute('aria-expanded','false')
+                expect(post.locator('iframe')).to_have_count(0)
+                play.click()
                 expect(post.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 expect(post.locator('iframe')).to_have_attribute('referrerpolicy','no-referrer')
                 play.click()
-                expect(post.locator('iframe')).to_have_count(0)
+                expect(post.locator('iframe')).to_be_hidden()
                 play.click()
+                expect(post.locator('iframe')).to_be_visible()
                 expect(post.locator('iframe')).to_have_count(1)
 
                 # Real owner opens exactly the published journal from its card.

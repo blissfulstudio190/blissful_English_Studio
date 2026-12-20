@@ -72,7 +72,7 @@ Journal publishing supports posts with text, an optional photo and an optional s
 
 Favbread attempts playback of Studio and verified Open Music clips on entry unless the current account on this browser has muted them. One audio element follows the visible post. A silent post pauses playback. If the browser blocks autoplay, the song's own play button starts playback directly. Only explicit sound changes update the saved setting. Starting study audio, hiding the tab or leaving the feed stops playback.
 
-The active Apple Music post shows the official player directly. It sends the numeric song ID to Apple with no referrer and requires the player's own Play control. Opening or closing it leaves the background clip preference unchanged. Apple-only feeds omit the unrelated clip controls. No Apple media is copied into the local player.
+Music stays in a compact row when a post scrolls into view. Only an explicit tap on an Apple Music row loads the official player, using the numeric song ID with no referrer. The listener starts playback inside Apple's frame. Folding the row keeps that same frame mounted. Leaving the post removes the frame, even when folded. Returning shows the collapsed row again. These actions leave the background clip preference unchanged. Apple-only feeds omit the unrelated clip controls. No Apple media is copied into the local player.
 
 The four recordings below were published by Musopen. The Wikimedia Commons source pages identify the recordings as public domain. The compositions are also public domain. The local excerpts are normalized and faded out.
 

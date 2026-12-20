@@ -62,16 +62,19 @@ async function resolveJournalSongs(ids){
   (async()=>{for(let n=0;n<open.length;n+=25){const batch=open.slice(n,n+25);const songs=await openMusicCatalog({ids:batch.join(',')});const found=new Set(songs.map(song=>song.track));batch.filter(id=>!found.has(id)).forEach(id=>openSongs.delete(id))}})()
  ]);
 }
-function applePlayer(id){
+function applePlayer(id,{showLink=true}={}){
  if(!isAppleSong(id))throw Error('음악 번호를 확인해 주세요.');
- const box=document.createElement('div'),frame=document.createElement('iframe'),link=document.createElement('a');
+ const box=document.createElement('div'),frame=document.createElement('iframe');
  box.className='journal-apple-player';
  frame.title='Apple Music · '+journalSong(id).title;
  frame.src='https://embed.music.apple.com/us/song/'+id.slice(6);
  frame.allow='encrypted-media';frame.referrerPolicy='no-referrer';frame.height='175';
+ box.append(frame);
+ if(!showLink)return box;
+ const link=document.createElement('a');
  link.href='https://music.apple.com/us/song/'+id.slice(6);
  link.target='_blank';link.rel='noopener noreferrer';link.textContent='Apple Music에서 열기 ↗';
- box.append(frame,link);return box;
+ box.append(link);return box;
 }
 
 function journalClipStart(total,length,seconds){
@@ -460,17 +463,25 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  resize.observe(feed);
  function label(post,on){
   if(!post?.button)return;
-  post.button.setAttribute(post.apple?'aria-expanded':'aria-pressed',String(on));
   const song=journalSong(post.clip.track);
   const title=document.createElement('span'),action=document.createElement('span');
   title.textContent='♫ '+song.title+(post.apple&&song.artist!=='Apple Music'?' · '+song.artist:'');
-  action.textContent=post.apple?(on?'플레이어 닫기':'플레이어 열기'):(on?'소리 끄기':'재생');
+  if(post.apple){
+   const expanded=!!post.player&&!post.player.hidden;
+   post.button.setAttribute('aria-expanded',String(expanded));
+   post.button.title=expanded?'Apple Music 플레이어 접기':'Apple Music 플레이어 펼치기';
+   post.button.setAttribute('aria-label',title.textContent+' · '+post.button.title);
+   action.setAttribute('aria-hidden','true');
+  }else{
+   post.button.setAttribute('aria-pressed',String(on));
+   action.textContent=on?'소리 끄기':'재생';
+  }
   if(isOpenSong(post.clip.track)){post.credit?.remove();post.credit=openMusicCredit(post.clip.track);post.button.after(post.credit)}
   post.button.replaceChildren(title,action);
  }
  let selectionVersion=0;
  function select(post,explicit=false,immediate=false){
-  if(post&&(post.apple?post.closed:!enabled))post=null;
+  if(post&&!post.apple&&!enabled)post=null;
   if(post&&isOpenSong(post.clip.track)&&!openMusicApproved(journalSong(post.clip.track)))post=null;
   if(post===current)return;
   const version=++selectionVersion;fade.cancel();
@@ -479,9 +490,8 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   label(current,false);current=post;paintSound();
   const begin=()=>{
    if(version!==selectionVersion)return;audio.pause();
-   if(!post)return;
+   if(!post||post.apple)return;
    label(post,true);
-   if(post.apple){post.player=applePlayer(post.clip.track);post.button.after(post.player);return}
    document.dispatchEvent(new Event('studio:journal-playback'));
    audio.volume=0;
    playJournalClip(audio,post.clip).then(()=>{if(version===selectionVersion)fade.to(targetVolume())}).catch(err=>{
@@ -518,13 +528,19 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   if(!active())return;
   cancelAnimationFrame(frame);frame=0;
   if(post.apple){
-   post.closed=current===post;
-   if(!post.closed){document.dispatchEvent(new Event('studio:journal-playback'));follow()}
-  }else{
-   if(current===post){muteClips(true);return}
-   enableClips();
+   follow();select(post,true);
+   // Disclosure and playback are independent. Only a user action opens
+   // Apple's player, and folding it must not reload a song in progress.
+   if(post.player)post.player.hidden=!post.player.hidden;
+   else{
+    document.dispatchEvent(new Event('studio:journal-playback'));
+    post.player=applePlayer(post.clip.track,{showLink:false});
+    post.button.after(post.player);
+   }
+   label(post);return;
   }
-  select(post,true);
+  if(current===post){muteClips(true);return}
+  enableClips();select(post,true);
  }
  function schedule(){
   if(following&&posts.size&&!frame)frame=requestAnimationFrame(update);
@@ -532,23 +548,23 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  function update(){
   frame=0;
   if(!following||!active()||document.hidden){suspend();return}
-  let best=null,distance=Infinity;
+  let best=null,distance=Infinity,currentVisible=false;
   const topEdge=Math.max(0,header?.getBoundingClientRect().bottom||0);
   const middle=(innerHeight+topEdge)/2;
   for(const [card,post] of posts){
    const {top,bottom}=card.getBoundingClientRect();
    if(bottom<=topEdge||top>=innerHeight||bottom<=top)continue;
-   // Opening the embed changes the height of the feed. Keep a visible player
-   // open even if a neighbouring post is closer to the viewport centre.
-   if(post===current&&post?.player){
-    const player=post.player.getBoundingClientRect();
-    if(player.bottom>topEdge&&player.top<innerHeight)return;
+   if(post&&post===current){
+    // A manually started Apple player belongs to the whole post, including
+    // while folded or while its music row is above the viewport.
+    if(post.player)return;
+    currentVisible=true;
    }
    const gap=Math.max(top-middle,middle-bottom,0);
    if(gap<distance){best=post;distance=gap}
   }
   // A silent post wins the same way as a musical post.
-  select(best);
+  select(best,false,!currentVisible);
  }
  audio.ontimeupdate=()=>{const clip=playingClip();if(clip)loopJournalClip(audio,clip)};
  audio.onended=()=>{
@@ -570,12 +586,12 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
    enabled=preferences.get('enabled',true);
    follow();paintSound();schedule();
   },
-  add(card,heading,clip){
+  add(card,clip){
    let post=null;
    if(clip&&journalSong(clip.track)){
     post={clip,apple:isAppleSong(clip.track),button:b('',()=>listen(post),'feed-music')};
     if(post.apple)post.button.classList.add('feed-apple');
-    heading.append(post.button);label(post,false);
+    card.append(post.button);label(post,false);
    }
    posts.set(card,post);schedule();
   },
