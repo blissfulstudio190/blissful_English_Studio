@@ -516,7 +516,7 @@ function appendOrderRequest(r,left,actions,teacher,pill){
   }
   return;
  }
- if(r.request_state==='declined'&&['paid','card_pending'].includes(r.status)){
+ if(teacher&&r.request_state==='declined'&&['paid','card_pending'].includes(r.status)){
   left.append(make('p','order-request-note',(r.request_kind==='cancel'?'취소':'환불')+' 요청이 거절됐어요.'));
  }
  if(teacher||local||admin||!student||config.review)return;
@@ -525,22 +525,76 @@ function appendOrderRequest(r,left,actions,teacher,pill){
  if(r.status==='paid'&&r.payment_live===1&&Number(r.amount)>1)
   actions.append(button('환불 요청','secondary',e=>requestOrderChange(r,'refund',e.currentTarget)));
 }
-function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.length){el.textContent='아직 구매한 수강권이 없습니다.';return}orders.slice().sort((a,b)=>Number(b.created)-Number(a.created)).forEach(r=>{let row=make('div','admin-row'+(teacher?'':' topup-history-row')),left=make('div',teacher?'':'topup-history-info'),b=make('b',teacher?'':'topup-history-title',(teacher?(r.student_display_name||r.name||r.email||'Student')+' · ':'')+r.duration+'분 × '+r.quantity+'회'),meta=make('div',teacher?'tiny':'topup-history-price',(Number(r.amount)===0?'결제금액 미기록':fmt(r.amount))+(teacher?' · '+r.remaining+'/'+r.quantity+' remaining':'')),date=make('div','history-date',(teacher?'':(r.paid_at?'결제일 · ':'주문일 · '))+orderDate(r.paid_at?{created:r.paid_at}:r)),actions=make('div','history-actions'),pill=make('span','pill',({bank_pending:'입금 확인 대기 중',bank_rejected:'입금 신청 취소',card_pending:'카드결제 대기',card_cancelled:'카드결제 신청 취소',refund_pending:'환불 처리 중',refunded:'환불 완료',revoked:'회수 완료'})[r.status]||(r.amount===0?'수동 발행 / 조정':r.status==='demo'?'테스트 · 결제 없음':r.status==='paid'?(config.test?'테스트 결제 완료':'결제 완료'):r.status));left.append(b,meta,date);
+function purchaseTimestamp(r){
+ const t=Number(r.created);
+ if(!Number.isFinite(t)||t<=0)return '기록 없음';
+ return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t<1e12?t*1000:t));
+}
+function purchaseRow(title,amount,date,pill,actions,status){
+ const row=make('div','admin-row topup-history-row'),summary=make('div','purchase-summary');
+ row.dataset.orderStatus=status||'';
+ title.className='topup-history-title';
+ amount.className='topup-history-price';
+ date.className='history-date';
+ summary.append(title,amount,date,pill);
+ row.append(summary);
+ if(actions.childElementCount)row.append(actions);
+ return row;
+}
+function showRefundHistory(r){
+ const dialog=make('dialog','purchase-refund');
+ dialog.setAttribute('aria-label','환불 내역');
+ dialog.append(make('h2','','환불 내역'),make('p','',r.duration+'분 × '+r.quantity+'회'),
+  make('p','','주문일 · '+orderDate(r)),make('p','','결제 금액 · '+fmt(r.amount)),
+  make('p','','환불 금액 · '+(r.refunded_amount==null?'기록 없음':fmt(r.refunded_amount))),
+  button('닫기','secondary',()=>dialog.close()));
+ dialog.onclose=()=>dialog.remove();
+ document.body.append(dialog);
+ dialog.showModal();
+}
+function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.length){el.textContent='아직 구매한 수강권이 없습니다.';return}orders.slice().sort((a,b)=>Number(b.created)-Number(a.created)).forEach(r=>{
+ const left=make('div'),b=make('b',teacher?'':'topup-history-title',(teacher?(r.student_display_name||r.name||r.email||'Student')+' · ':'')+r.duration+'분 × '+r.quantity+'회'),meta=make('div',teacher?'tiny':'topup-history-price',(Number(r.amount)===0?'결제금액 미기록':fmt(r.amount))+(teacher?' · '+r.remaining+'/'+r.quantity+' remaining':'')),date=make('div','history-date',teacher?orderDate(r.paid_at?{created:r.paid_at}:r):purchaseTimestamp(r)),actions=make('div','history-actions'),pill=make('span','pill',({bank_pending:'입금 확인 대기 중',bank_rejected:'입금 신청 취소',card_pending:'카드결제 대기',card_cancelled:'카드결제 취소',refund_pending:'환불 처리 중',refunded:'환불 완료',revoked:'회수 완료'})[r.status]||(r.amount===0?'수동 발행 / 조정':r.status==='demo'?'테스트 · 결제 없음':r.status==='paid'?(config.test?'테스트 결제 완료':'결제 완료'):r.status));
+ if(teacher)left.append(b,meta,date);
  if(teacher&&r.invoice_state){
   const time=r.invoice_sent_at?new Date(r.invoice_sent_at*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}):'';
   left.append(make('div','tiny',[invoiceLabel(r),time].filter(Boolean).join(' · ')));
  }
- if(Number(r.amount)===1)left.append(make('div','tiny','1원 테스트 수강권 · 실제 예약 불가'));else if(!teacher&&(r.status==='demo'||r.payment_live===0))left.append(make('div','tiny','테스트 영수증 · 정식 결제 증빙 아님'));if(r.status==='refunded')left.append(make('div','tiny','환불 금액 · '+fmt(r.refunded_amount||0)));if(teacher)left.append(make('div','tiny','주문번호 · '+receiptDisplayNumber(r)));if(['paid','demo'].includes(r.status))left.append(make('div','tiny',(expiryMillis(r)<Date.now()?'만료 · ':'유효기간 · ')+expiryLabel(r)));if(!teacher&&r.payment_method==='bank'&&r.status==='bank_pending'){const open=button(r.bank_cancel_requested_at?'주문 취소 요청 중':'입금 확인 대기 중','secondary bank-pending-link',()=>{rememberBankOrder(r,{n:r.duration,q:r.quantity});view('orderReceived')});open.setAttribute('aria-label',open.textContent+' · 입금 안내 및 확인 상태 보기');open.title='입금 안내 및 확인 상태 보기';actions.append(open);if(!local)actions.append(button('주문 취소','link',()=>deletePendingBankOrder(r)));}else actions.append(pill);if(r.payment_method==='card'){left.append(make('div','tiny','카드결제 · 결제선생'));if(!teacher&&r.status==='card_pending'&&!orderRequestLabel(r)){actions.append(button('주문 보기','secondary',()=>{rememberBankOrder(r,{n:r.duration,q:r.quantity});view('orderReceived')}));if(canCancelCardOrder(r))actions.append(button('주문 취소','link',()=>deleteCardOrder(r)));}}
- if(!teacher&&Number(r.amount)>0&&['demo','paid'].includes(r.status))actions.append(button('영수증 보기','secondary',()=>viewOrderReceipt(r.id)));
+ if(!teacher){
+  const bank=r.payment_method==='bank'&&r.status==='bank_pending';
+  const card=r.payment_method==='card'&&r.status==='card_pending';
+  if(bank&&!r.bank_cancel_requested_at)pill.textContent='입금 확인 대기';
+  if(bank&&r.bank_cancel_requested_at)pill.textContent='주문 취소 요청 중';
+  if((bank||card)&&!orderRequestLabel(r)){
+   actions.append(button('주문 보기','secondary',()=>{rememberBankOrder(r,{n:r.duration,q:r.quantity});view('orderReceived')}));
+   if(bank&&!local&&!r.bank_cancel_requested_at)actions.append(button('주문 취소','link',()=>deletePendingBankOrder(r)));
+   if(card&&canCancelCardOrder(r))actions.append(button('주문 취소','link',()=>deleteCardOrder(r)));
+  }
+  if(!teacher&&Number(r.amount)>0&&['demo','paid'].includes(r.status))actions.append(button('영수증 보기','secondary',()=>viewOrderReceipt(r.id)));
+  if(r.status==='refunded')actions.append(button('환불 내역 보기','secondary',()=>showRefundHistory(r)));
+  appendOrderRequest(r,left,actions,teacher,pill);
+  if(r.request_state==='declined'&&['paid','card_pending'].includes(r.status))
+   pill.textContent+=' · '+(r.request_kind==='cancel'?'취소':'환불')+' 요청 거절';
+  if(Number(r.amount)===1)pill.textContent+=' · 예약 불가 테스트';
+  else if(r.payment_live===0&&r.status==='paid')pill.textContent='테스트 결제 · 증빙 불가';
+  if(['paid','demo'].includes(r.status))appendCashReceipt(r,left,actions,false);
+  el.append(purchaseRow(b,meta,date,pill,actions,r.status));
+  return;
+ }
+ if(Number(r.amount)===1)left.append(make('div','tiny','1원 테스트 수강권 · 실제 예약 불가'));
+ if(r.status==='refunded')left.append(make('div','tiny','환불 금액 · '+fmt(r.refunded_amount||0)));
+ left.append(make('div','tiny','주문번호 · '+receiptDisplayNumber(r)));
+ if(['paid','demo'].includes(r.status))left.append(make('div','tiny',(expiryMillis(r)<Date.now()?'만료 · ':'유효기간 · ')+expiryLabel(r)));
+ actions.append(pill);
+ if(r.payment_method==='card')left.append(make('div','tiny','카드결제 · 결제선생'));
  appendOrderRequest(r,left,actions,teacher,pill);
- if(teacher&&r.status==='bank_pending'&&r.bank_cancel_requested_at)left.append(make('div','tiny','학생이 주문 취소를 요청했습니다. 입금 내역 확인 후 주문 취소를 처리해 주세요.'));appendCashReceipt(r,left,actions,teacher);if(r.payment_method==='bank'){left.append(make('div','tiny','계좌이체 · 입금자 '+(r.bank_depositor||'')));if(r.status==='bank_pending'&&!teacher){left.append(make('div','tiny',r.bank_cancel_requested_at?'취소 요청을 확인하고 있습니다. 추가 입금하지 마세요.':Number(r.bank_auto)===1?'주문 접수 후 24시간 이내 입금해 주세요. 입금 확인은 일반적으로 5~10분 이내에 완료됩니다.':'기존 주문입니다. 중복 입금하지 마시고 고객센터에 문의해 주세요.'));}}if(teacher&&admin&&!student){if(['paid','demo'].includes(r.status)&&Number(r.amount)!==1)actions.append(button('유효기간 변경','secondary',()=>openPassExpiry(r)));if(r.status==='paid'&&r.payment_method==='bank'&&Number(r.amount)>0&&Number(r.payment_live)===1&&(!r.cash_receipt||r.cash_receipt.status==='skipped'))actions.append(button('현금영수증 수동 발행','secondary',()=>openAdminCashReceipt(r)));if(['paid','demo'].includes(r.status)&&r.amount>0)actions.append(button('환불 처리 시작','secondary',()=>openPassRefund(r,'hold')));if(['paid','demo'].includes(r.status)&&r.amount===0&&r.remaining>0)actions.append(button('미사용 수강권 회수','secondary',()=>openPassRefund(r,'revoke')));if(r.status==='refund_pending')actions.append(button('환불 완료 기록','secondary',()=>openPassRefund(r,'complete')),button('보류 해제','secondary',()=>openPassRefund(r,'release')))}if(teacher){row.append(left,actions);}else{
- const detail=make('details','purchase-detail'),summary=make('summary','purchase-summary'),identity=make('span','purchase-identity'),payment=make('span','purchase-payment');
- row.dataset.orderStatus=r.status||'';identity.append(b,date);payment.append(meta);
- if(pill.parentElement===actions)payment.append(pill);else payment.append(make('span','pill',pill.textContent));
- summary.append(identity,payment);detail.append(summary);
- // Preserve all financial warnings, identifiers, expiry and receipt metadata.
- detail.append(left);row.append(detail);if(actions.childElementCount)row.append(actions);
- }el.append(row)})}
+ if(r.status==='bank_pending'&&r.bank_cancel_requested_at)left.append(make('div','tiny','학생이 주문 취소를 요청했습니다. 입금 내역 확인 후 주문 취소를 처리해 주세요.'));
+ appendCashReceipt(r,left,actions,teacher);
+ if(r.payment_method==='bank')left.append(make('div','tiny','계좌이체 · 입금자 '+(r.bank_depositor||'')));
+ if(teacher&&admin&&!student){if(['paid','demo'].includes(r.status)&&Number(r.amount)!==1)actions.append(button('유효기간 변경','secondary',()=>openPassExpiry(r)));if(r.status==='paid'&&r.payment_method==='bank'&&Number(r.amount)>0&&Number(r.payment_live)===1&&(!r.cash_receipt||r.cash_receipt.status==='skipped'))actions.append(button('현금영수증 수동 발행','secondary',()=>openAdminCashReceipt(r)));if(['paid','demo'].includes(r.status)&&r.amount>0)actions.append(button('환불 처리 시작','secondary',()=>openPassRefund(r,'hold')));if(['paid','demo'].includes(r.status)&&r.amount===0&&r.remaining>0)actions.append(button('미사용 수강권 회수','secondary',()=>openPassRefund(r,'revoke')));if(r.status==='refund_pending')actions.append(button('환불 완료 기록','secondary',()=>openPassRefund(r,'complete')),button('보류 해제','secondary',()=>openPassRefund(r,'release')))}
+ const row=make('div','admin-row');
+ row.append(left,actions);
+ el.append(row);
+})}
 function bankIssueDialog(){
  let d=$('#bankIssueDialog');if(d)return d;
  d=make('dialog');d.id='bankIssueDialog';d.setAttribute('aria-labelledby','bankIssueHeading');d.style.maxWidth='480px';

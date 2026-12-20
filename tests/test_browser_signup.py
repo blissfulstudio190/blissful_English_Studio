@@ -1257,34 +1257,34 @@ class BrowserSignup(unittest.TestCase):
                     history=page.locator('#passHistoryCard')
                     self.assertEqual(history.locator('button').all_text_contents(),
                                      ['주문 보기','취소 요청','영수증 보기','환불 요청'])
-                    for opened in (False,True):
-                        history.locator('details').evaluate_all('(els,v)=>els.forEach(e=>e.open=v)',opened)
-                        sizes=history.evaluate("""card=>Array.from(card.querySelectorAll('.topup-history-row'),row=>{
-                            const box=s=>row.querySelector(s).getBoundingClientRect();
-                            const summary=box('summary'),price=box('.topup-history-price'),actions=box('.history-actions');
-                            const buttons=Array.from(row.querySelectorAll('button'),b=>b.getBoundingClientRect());
-                            return {w:card.clientWidth,h:row.getBoundingClientRect().height,
-                              inside:[card,row,...row.querySelectorAll('summary,button,.purchase-payment,.history-actions')]
-                                   .every(e=>e.scrollWidth<=e.clientWidth+1),
-                              offset:summary.right-price.right,alignment:actions.left-summary.left,
-                              hgap:actions.left-summary.right,vgap:actions.top-box('details').bottom,
-                              buttonGap:buttons[1].left-buttons[0].right,buttons:buttons.map(b=>[b.left,b.width,b.height])};
-                        })""")
-                        a,b=sizes
-                        self.assertEqual(a['buttons'],b['buttons'],(width,scale,opened,sizes))
-                        for r in sizes:
-                            self.assertTrue(r['inside'],(width,scale,opened,r))
-                            if r['w']>=400:
-                                self.assertLessEqual(r['offset'],28,r)
-                            if r['w']>=688*scale/100:
-                                self.assertAlmostEqual(r['hgap'],16,delta=1,msg=r)
-                                if not opened:
-                                    self.assertLessEqual(r['h'],88,r)
-                            else:
-                                self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
-                                self.assertAlmostEqual(r['vgap'],8,delta=1,msg=r)
-                            if r['w']>256*scale/100:
-                                self.assertAlmostEqual(r['buttonGap'],8,delta=1,msg=r)
+                    self.assertEqual(history.locator('details,summary').count(),0)
+                    self.assertEqual(history.locator('.purchase-summary').count(),2)
+                    self.assertNotIn('결제선생',history.inner_text())
+                    sizes=history.evaluate("""card=>Array.from(card.querySelectorAll('.topup-history-row'),row=>{
+                        const box=s=>row.querySelector(s).getBoundingClientRect();
+                        const summary=box('.purchase-summary'),price=box('.topup-history-price'),actions=box('.history-actions');
+                        const buttons=Array.from(row.querySelectorAll('button'),b=>b.getBoundingClientRect());
+                        return {w:card.clientWidth,h:row.getBoundingClientRect().height,
+                          inside:[card,row,...row.querySelectorAll('.purchase-summary,button,.pill,.history-actions')]
+                               .every(e=>e.scrollWidth<=e.clientWidth+1),
+                          offset:summary.right-price.right,alignment:actions.left-summary.left,
+                          hgap:actions.left-summary.right,vgap:actions.top-box('.purchase-summary').bottom,
+                          buttonGap:buttons[1].left-buttons[0].right,buttons:buttons.map(b=>[b.left,b.width,b.height])};
+                    })""")
+                    a,b=sizes
+                    self.assertEqual(a['buttons'],b['buttons'],(width,scale,sizes))
+                    for r in sizes:
+                        self.assertTrue(r['inside'],(width,scale,r))
+                        if r['w']>=400:
+                            self.assertLessEqual(r['offset'],28,r)
+                        if r['w']>=688*scale/100:
+                            self.assertAlmostEqual(r['hgap'],16,delta=1,msg=r)
+                            self.assertLessEqual(r['h'],88,r)
+                        else:
+                            self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
+                            self.assertAlmostEqual(r['vgap'],8,delta=1,msg=r)
+                        if r['w']>256*scale/100:
+                            self.assertAlmostEqual(r['buttonGap'],8,delta=1,msg=r)
                     if width==1366 and scale==100 and card_width==756:
                         self.assertGreaterEqual(a['w'],688,a)
                 page.evaluate("document.querySelector('#passHistoryCard').removeAttribute('style');document.documentElement.style.fontSize=''")
