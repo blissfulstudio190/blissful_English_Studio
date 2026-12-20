@@ -230,7 +230,14 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         if error:
             status, message = error
             return reply(status, error=message)
+        rich_presentation = data.get('rich_presentation', False)
+        if type(rich_presentation) is not bool or (rich_presentation and (
+                visibility not in FEED_SCOPES or data.get('manual_review') is not True)):
+            return reply(400,error='공개할 일기 서식을 확인해 주세요.')
         set_visibility(c, owner, day, visibility, clip is not None, now, card)
+        c.execute('DELETE FROM diary_rich_publications WHERE owner=? AND day=?', (owner,day))
+        if rich_presentation:
+            c.execute('INSERT INTO diary_rich_publications VALUES(?,?)', (owner,day))
         if visibility in FEED_SCOPES:
             if data.get('manual_review') is True:
                 c.execute('INSERT OR IGNORE INTO diary_manual_publications VALUES(?,?)', (owner,day))

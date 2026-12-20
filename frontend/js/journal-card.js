@@ -36,14 +36,15 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
  mood.add(new Option('기분 선택',''));
  for(const [id,label] of Object.entries(journalMoods))mood.add(new Option(label,id));
  mood.value=initial?.mood||'';mood.onchange=changed;
- const layouts={plain:'기본',auto:'자동',signature:'Signature',paper:'Paper',botanical:'Botanical',letter:'Letter',handwritten:'손글씨',editorial:'매거진',minimal:'미니멀',scrapbook:'스크랩북'};
+ const layouts={plain:'기본',botanical:'Botanical',letter:'Vintage Letter',cafe:'Cozy Café',lavender:'Lavender',scrapbook:'Memories',daydream:'Daydream',auto:'자동',signature:'Signature',paper:'Paper',handwritten:'손글씨',editorial:'매거진',minimal:'미니멀'};
  const gallery=node('div','','journal-templates');
  gallery.setAttribute('role','group');gallery.setAttribute('aria-label','디자인');
  let layout=initial?.layout||'plain';
  function buildTemplates(){
   for(const [id,label] of Object.entries(layouts)){
    const tile=b('',()=>{layout=id;changed()},'journal-template');
-   const thumb=journalThumbnail(node,{original:'A quiet morning\nA page of my own.',day,design:{layout:id}});
+   const thumb=node('div','','journal-template-paper');thumb.dataset.journalLayout=id;thumb.setAttribute('aria-hidden','true');
+   thumb.append(node('span','A quiet morning'),node('span','A page of my own.'));
    tile.dataset.layout=id;tile.append(thumb,node('span',label));gallery.append(tile);
   }
  }
@@ -127,29 +128,31 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
   startTouch=null;
  });
  actions.append(previous,count,next,download,copy,share);
- const toggle=b('꾸미기',()=>{
+ const toggle=b('템플릿',()=>{
   if(!gallery.childElementCount)buildTemplates();
   panel.hidden=!panel.hidden;
   toggle.setAttribute('aria-expanded',String(!panel.hidden));refresh();
  });
- journalMediaLabel(toggle,'design','꾸미기');
+ journalMediaLabel(toggle,'design','템플릿');
  toggle.setAttribute('aria-expanded','false');
  panel.hidden=true;
- panel.append(gallery,presets,controls,crop,canvas,actions,instructions,message,
+ const exportDetails=node('details','','journal-card-export');
+ exportDetails.append(node('summary','카드 내보내기'),presets,controls,crop,canvas,actions,instructions,message,
   node('p','현재 카드 한 장만 음악 없이 공유해요. 캡션 복사를 누르면 선택한 본문 전체가 복사돼요. 일기 공개 범위는 그대로예요.','tiny'));
+ exportDetails.addEventListener('toggle',refresh);panel.append(gallery,exportDetails);
 
  function refresh(){
   clearTimeout(timer);
   for(const tile of gallery.children)tile.setAttribute('aria-pressed',String(tile.dataset.layout===layout));
   generation++;file=null;instructions.hidden=true;download.disabled=copy.disabled=share.disabled=true;
   actions.hidden=canvas.hidden=true;
-  if(!panel.hidden)timer=setTimeout(()=>{if(active()&&!panel.hidden)render(0)},120);
+  if(!panel.hidden&&exportDetails.open)timer=setTimeout(()=>{if(active()&&!panel.hidden&&exportDetails.open)render(0)},120);
   else canvas.width=0;
  }
  async function render(index){
   clearTimeout(timer);
   const token=++generation, state=read(), style=design();
-  const stale=()=>token!==generation||!active()||panel.hidden;
+  const stale=()=>token!==generation||!active()||panel.hidden||!exportDetails.open;
   file=null;instructions.hidden=true;download.disabled=copy.disabled=share.disabled=true;share.hidden=true;
   canvas.hidden=true;actions.hidden=true;
   version.options[1].disabled=!state.corrected;
@@ -234,7 +237,8 @@ function drawJournalCard(canvas,{text,title,day,image,style},index,scale=1){
   paper:['#fff9eb','#453b2f',''], botanical:['#e2efe0','#214638','❧'],
   letter:['#fbe6e0','#693c45','✉'],
   handwritten:['#fff8eb','#574335','✎'],editorial:['#f9f7f2','#27272a',''],minimal:['#fff','#222',''],
-  scrapbook:['#f6e6cf','#514338','✿'],
+  scrapbook:['#f6e6cf','#514338','✿'], cafe:['#f3e5d6','#553929','☕'],
+  lavender:['#f4eef9','#554369','❀'], daydream:['#e7f3fb','#345a76','☁'],
   auto:/night|dream|밤|꿈/i.test(text)?['#253c4e','#fff8e4','☾']:
    /rain|sad|비가|슬프/i.test(text)?['#eae4f5','#413657','☂']:
    /sea|water|바다/i.test(text)?['#dfeff1','#255359','≈']:
