@@ -892,12 +892,12 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
  min-height:44px;margin:0;padding:7px 4px;line-height:1.4;font-size:max(15px,.9375rem);font-weight:400;
  border-radius:9px;text-align:center;word-break:keep-all;overflow-wrap:anywhere;white-space:normal;text-wrap:balance
 }
-@container purchase-history (width < 33rem){
+@container purchase-history (width < 32rem){
  #passHistoryCard .topup-history-row{padding-block:10px;row-gap:10px}
  #passHistoryCard .topup-history-row>.history-actions button.link{border:1px solid #dedbe5;color:#625d70}
  #passHistoryCard .topup-history-row>.history-actions>:last-child:nth-child(odd){grid-column:1/-1;justify-self:end;max-width:var(--purchase-action-width)}
 }
-@container purchase-history (min-width:33rem){
+@container purchase-history (min-width:32rem){
  /* Keep the amount and status on the same right edge regardless of action count. */
  #passHistoryCard .topup-history-row{grid-template-columns:minmax(0,1fr) auto 7rem;column-gap:12px}
  #passHistoryCard .purchase-summary{grid-area:1/1/2/-1;grid-template-columns:subgrid;column-gap:12px}

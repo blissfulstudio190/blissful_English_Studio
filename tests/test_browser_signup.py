@@ -1313,6 +1313,7 @@ class BrowserSignup(unittest.TestCase):
                 # Exercise the paired orders together, including a profile card narrower
                 # than the viewport. Button layout follows the card, not the device width.
                 for width,height,card_width,scale in ((1366,900,756,100),(1366,900,600,100),(1280,800,536,100),
+                                                    (1280,800,511,100),(1280,800,512,100),
                                                     (844,390,710,100),(390,844,350,100),
                                                     (320,730,272,100),(390,844,350,130),
                                                     (1366,900,756,130)):
@@ -1354,7 +1355,7 @@ class BrowserSignup(unittest.TestCase):
                                 self.assertAlmostEqual(button_width,112,delta=1,msg=r)
                                 self.assertEqual(button_height,44,r)
                         self.assertAlmostEqual(r['offset'],0,delta=1,msg=r)
-                        if r['w']>=528*scale/100:
+                        if r['w']>=512*scale/100:
                             self.assertGreaterEqual(r['verticalOverlap'],44,msg=r)
                             self.assertGreaterEqual(r['hgap'],11,msg=r)
                             self.assertAlmostEqual(r['priceArea'],7*16*scale/100+12,delta=1,msg=r)
@@ -1382,7 +1383,7 @@ class BrowserSignup(unittest.TestCase):
                     }''')
                     self.assertEqual(history.locator('button').all_text_contents(),
                                      ['환불 내역 보기','주문 취소','주문 보기','주문 취소','주문 보기'])
-                    if a['w']<528*scale/100:
+                    if a['w']<512*scale/100:
                         offset=history.get_by_text('환불 내역 보기',exact=True).evaluate('''b=>{
                             const a=b.parentElement.getBoundingClientRect(),r=b.getBoundingClientRect();
                             return a.right-r.right;
