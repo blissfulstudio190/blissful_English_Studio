@@ -92,13 +92,18 @@ function renderStudentManualTransactions(){
  host.replaceChildren();const rows=student&&!admin&&passOrdersOwner===student.id?studentManualTransactions:[];
  host.hidden=!rows.length;if(!rows.length)return;
  host.append(make('h3','','수동 등록 결제 및 환불 내역'));
- for(const r of rows)host.append(acctRow(r.day+' · '+r.description,r.method+' · '+(r.kind==='refund'?'환불':'결제'),fmt(r.kind==='refund'?-r.amount:r.amount)));
+ for(const r of rows)host.append(purchaseRow(make('b','',r.description),make('span','',fmt(r.kind==='refund'?-r.amount:r.amount)),
+  make('span','',r.day),make('span','pill',r.method+' · '+(r.kind==='refund'?'환불':'결제')),make('div','history-actions'),r.kind));
 }
 function renderStudentManualReceipts(){
  let host=$('#studentManualReceipts');if(!host){host=make('section');host.id='studentManualReceipts';$('#passHistoryCard').append(host)}
  host.replaceChildren();const rows=student&&!admin&&passOrdersOwner===student.id?manualPaymentReceipts:[];host.hidden=!rows.length;if(!rows.length)return;
  host.append(make('h3','','별도 발행 영수증'));
- for(const r of rows){const row=make('div','admin-row'),info=make('div');info.append(make('b','',r.item),make('p','tiny',r.paid_on+' · '+fmt(r.amount)));row.append(info,button('영수증 보기','secondary',()=>viewManualReceipt(r)));host.append(row)}
+ for(const r of rows){
+  const actions=make('div','history-actions');
+  actions.append(button('영수증 보기','secondary',()=>viewManualReceipt(r)));
+  host.append(purchaseRow(make('b','',r.item),make('span','',fmt(r.amount)),make('span','',r.paid_on),make('span','pill','영수증 발행'),actions,'receipt'));
+ }
 }
 function openManualReceiptManager(owner){
  if(!admin||student||local||config.review||!owner?.id)return;
