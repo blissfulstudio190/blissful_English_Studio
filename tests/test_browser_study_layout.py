@@ -1443,6 +1443,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         navigation = (ROOT / 'frontend/js/account-navigation.js').read_text()
         navigation = navigation[navigation.index('function selectProfilePane('):
                                 navigation.index("let profileReturn=")]
+        photos = (ROOT / 'frontend/js/workspace-and-students.js').read_text()
+        photos = photos[photos.index('function studentAvatarName('):photos.index('let reviewPage=')]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
@@ -1451,12 +1453,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                  + '<main class="wrap" id="studioMain">' + profile + '</main></body>')
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
-                    let student=null,admin=false;
+                    let student={id:'fixture'},admin=false;
+                    async function loadHistory(){}
                     function rememberNavigationChoice(){} function placeReservationCard(){}
                     $('#profile').classList.remove('hidden');
                     $('#profileAvatar').textContent='A';
                     $('#profileDisplayName').textContent='Alex';
-                """ + navigation + "selectProfilePane('history',false);")
+                """ + navigation + photos + "selectProfilePane('history',false);")
                 menu=page.locator('#profileMainMenu')
                 toggle=menu.locator('#profileMenuToggle')
                 popup=menu.locator('#profileMoreMenu')
@@ -1532,14 +1535,111 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         document.querySelector("#bookingEventList").style.height="900px";
                     }''')
                     photo=page.locator('#profilePhotoEdit')
+                    before=page.locator('#bookingHistorySection').bounding_box()
                     photo.click()
-                    file=page.locator('#avatarFile')
+                    choose=page.locator('#avatarChoose')
                     expect(photo).to_have_attribute('aria-expanded','true')
-                    expect(file).to_be_focused()
-                    expect(file).to_be_in_viewport(ratio=1)
-                    self.assertGreaterEqual(file.bounding_box()['height'],44)
+                    expect(choose).to_be_focused()
+                    expect(choose).to_be_in_viewport(ratio=1)
+                    self.assertGreaterEqual(choose.bounding_box()['height'],44)
+                    expect(choose).to_have_css('font-weight','400')
+                    self.assertEqual(page.locator('#bookingHistorySection').bounding_box(),before)
+                    expect(page.locator('#avatarFile')).to_be_hidden()
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
                     photo.click()
-                    expect(file).to_be_hidden()
+                    expect(choose).to_be_hidden()
+            finally:
+                browser.close()
+
+    def test_profile_photo_preview_commit_and_confirmed_removal(self):
+        from base64 import b64decode
+        from io import BytesIO
+        from urllib.parse import urlsplit
+        from PIL import Image
+        from studio_page import load_studio_page
+
+        person = dict(id='photo-example', name='Alex')
+        writes = []
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if path == '/api/student/avatar':
+                photo = route.request.post_data_json['avatar']
+                writes.append(photo)
+                if len(writes) == 1:
+                    return route.fulfill(status=409, json={'error': '사진 저장 실패'})
+                person['avatar'] = photo
+                return route.fulfill(json=dict(student=person))
+            if path == '/api/student/me':
+                return route.fulfill(json=dict(student=person))
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], orders=[], records=[], events=[], slots=[], voices=[]))
+            return route.abort()
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport=dict(width=390,height=844), service_workers='block')
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=profile')
+                trigger = page.locator('#profilePhotoEdit')
+                editor = page.locator('#profilePhotoEditor')
+                picker = page.locator('#avatarFile')
+                save = page.locator('#avatarSave')
+                remove = page.locator('#avatarRemove')
+                history = page.locator('#passHistoryCard')
+                expect(history).to_be_visible()
+                before = history.bounding_box()
+                trigger.click()
+                expect(editor).to_be_visible()
+                self.assertEqual(history.bounding_box(), before)
+                self.assertNotIn('공개', editor.text_content())
+                expect(picker).to_be_hidden()
+                expect(save).to_be_hidden()
+                expect(remove).to_be_hidden()
+                picker.set_input_files(dict(name='bad.png', mimeType='image/png', buffer=b'broken'))
+                expect(page.locator('#avatarError')).to_contain_text('열 수 없어요')
+                expect(save).to_be_hidden()
+                buf = BytesIO()
+                Image.new('RGB', (350, 200), 'teal').save(buf, 'PNG')
+                photo = dict(name='example.png', mimeType='image/png', buffer=buf.getvalue())
+                picker.set_input_files(photo)
+                expect(save).to_be_focused()
+                expect(page.locator('#avatarSample')).to_be_visible()
+                expect(trigger.locator('img')).to_have_count(0)
+                page.keyboard.press('Escape')
+                expect(trigger).to_be_focused()
+                expect(editor).to_be_hidden()
+                self.assertIsNone(page.locator('#avatarSample').get_attribute('src'))
+                trigger.click()
+                picker.set_input_files(photo)
+                expect(save).to_be_visible()
+                self.assertEqual(writes, [])
+                save.click()
+                expect(page.locator('#avatarError')).to_contain_text('사진 저장 실패')
+                expect(save).to_be_enabled()
+                save.click()
+                expect(editor).to_be_hidden()
+                expect(trigger.locator('img')).to_be_visible()
+                self.assertEqual(len(writes), 2)
+                self.assertEqual(writes[0], writes[1])
+                with Image.open(BytesIO(b64decode(writes[1].split(',',1)[1]))) as saved:
+                    self.assertEqual((saved.format, saved.size), ('JPEG',(256,256)))
+                trigger.click()
+                remove.click()
+                expect(page.locator('#avatarCancel')).to_be_focused()
+                page.locator('#avatarCancel').click()
+                self.assertEqual(len(writes), 2)
+                remove.click()
+                page.locator('#avatarDelete').click()
+                expect(editor).to_be_hidden()
+                self.assertEqual(writes[2:], [None])
+                expect(trigger.locator('img')).to_have_count(0)
+                trigger.click()
+                expect(remove).to_be_hidden()
+                page.locator('#profile h1').click()
+                expect(editor).to_be_hidden()
             finally:
                 browser.close()
 
@@ -1759,6 +1859,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                                          b.top - a.bottom, a.top - b.bottom) >= 5.9));
                                     }"""))
                                     row = menu.locator('.site-notice-item').first
+                                    expect(menu.locator('#siteNoticeTitle')).to_be_focused()
+                                    expect(row.locator('.site-notice-row')).to_have_css('row-gap', '5px')
+                                    expect(row.locator('.notice-title')).to_have_css('font-weight', '400')
+                                    for selector, size, color in (
+                                        ('.notice-title', '20px', 'rgb(57, 39, 85)'),
+                                        ('.notice-detail', '17px', 'rgb(64, 75, 87)'),
+                                        ('.notice-time', '15px', 'rgb(96, 102, 110)'),
+                                    ):
+                                        expect(row.locator(selector)).to_have_css('font-size', size)
+                                        expect(row.locator(selector)).to_have_css('color', color)
                                     remove = row.get_by_role('button', name='수업 시작 알림 삭제', exact=True)
                                     expect(remove).to_have_text('')
                                     expect(remove.locator('[data-action-icon="close"]')).to_be_visible()
@@ -1776,8 +1886,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     if width == 320:
                                         page.evaluate("document.documentElement.style.fontSize = '200%'")
                                         try:
-                                            self.assertTrue(row.evaluate("""r => [...r.querySelectorAll('*'),r].every(
-                                                e => !e.clientWidth || e.scrollWidth <= e.clientWidth + 1)"""))
+                                            self.assertTrue(row.evaluate("""r => {
+                                                const title = r.querySelector('.notice-title').getBoundingClientRect();
+                                                const time = r.querySelector('time').getBoundingClientRect();
+                                                return title.top >= time.bottom && [...r.querySelectorAll('*'),r].every(
+                                                    e => !e.clientWidth || e.scrollWidth <= e.clientWidth + 1);
+                                            }"""))
                                         finally:
                                             page.evaluate("document.documentElement.style.removeProperty('font-size')")
                                     if width == 390:

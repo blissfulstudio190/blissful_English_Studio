@@ -237,6 +237,40 @@ class DiaryTests(unittest.TestCase):
                                    music=clip,updated=row['updated']).status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
 
+    def test_genre_charts_preserve_order_and_filter_regional_songs(self):
+        import studio_journal_music as music
+        self.addCleanup(music._cache.clear)
+        self.addCleanup(music._calls.clear)
+        headers={'X-Test-Member':'alice'}
+        route='/api/diary/music?'
+        self.assertEqual(self.client.get(route+'genre=jazz').status_code,403)
+        def entry(key,name):
+            return {'id':{'attributes':{'im:id':key}},'im:name':{'label':name},
+                    'im:artist':{'label':'Singer'},'link':[{'href':'https://example.org/preview'}]}
+        entries=[entry('71234','Z'),entry('71234','Duplicate'),entry('bad','Invalid'),entry('51234','A')]
+        def regional(key,genre):
+            return dict(kind='songs',id=key,name='Song',artistName='Artist',genres=[dict(genreId=genre)])
+        regional_rows=[regional('11111','11'),regional('22222','51'),regional('33333','14')]
+        def response(data):
+            return BytesIO(json.dumps(dict(feed=data)).encode())
+        with patch('studio_journal_music.urlopen',side_effect=[response(dict(entry=entries)),
+                response(dict(results=regional_rows)),response(dict(results=regional_rows))]) as provider:
+            music._cache.clear()
+            for _ in range(2):
+                data=self.client.get(route+'q=Jazz&genre=jazz',headers=headers).json
+                self.assertTrue(data['ranked'])
+                self.assertEqual([s['title'] for s in data['items']],['Z','A'])
+                self.assertNotIn('preview',str(data))
+            provider.assert_called_once()
+            self.assertTrue(provider.call_args.args[0].full_url.endswith('/genre=11/json'))
+            for region,track in [('kr','apple:22222'),('us','apple:33333')]:
+                data=self.client.get(route+f'chart={region}&genre={region}',headers=headers).json
+                self.assertEqual([s['track'] for s in data['items']],[track])
+        with patch('studio_journal_music._catalog',return_value=[]) as catalog:
+            data=self.client.get(route+'q=Jazz',headers=headers).json
+            self.assertFalse(data['ranked'])
+            self.assertIn('search?term=Jazz',catalog.call_args.args[0])
+
     def test_trending_requires_author_and_does_not_call_provider_on_read(self):
         route = '/api/diary/music?chart=trending'
         with patch('studio_diary_trending.fetch_json') as fetch:
@@ -377,6 +411,7 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(r['license'],'https://creativecommons.org/licenses/by/4.0/')
             if r['spotify_streams_2026_08_25']:
                 streams.append(int(r['spotify_streams_2026_08_25']))
+                self.assertIn('streams:'+str(streams[-1])+',',script.split('  '+key+':{',1)[1].splitlines()[0])
         self.assertEqual(len(streams),101)
         self.assertEqual(streams,sorted(streams,reverse=True))
         clip=dict(track='usuan1100772',start=64,length=54)

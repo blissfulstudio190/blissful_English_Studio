@@ -3067,12 +3067,15 @@ class BrowserDiary(unittest.TestCase):
                 expect(credit).not_to_contain_text('Sneaky Snitch')
                 expect(credit.get_by_role('link',name='Kevin MacLeod')).to_have_attribute(
                     'href','https://incompetech.com/music/royalty-free/mp3-royaltyfree/Sneaky%20Snitch.mp3')
+                credit_link=credit.get_by_role('link',name='Kevin MacLeod').element_handle()
                 page.evaluate("document.dispatchEvent(new Event('studio:study-playback'))")
                 self.assertTrue(page.evaluate('state()[0][2]'))
+                self.assertTrue(credit_link.evaluate('link=>link.isConnected'))
                 expect(page.get_by_role('button',name='음악 켜기',exact=True)).to_be_visible()
                 # An interruption silences playback without deleting the user's preference.
                 page.evaluate("player.volume.value=75;player.volume.onchange();player.restore()")
                 page.wait_for_function("!state()[0][2]")
+                self.assertTrue(credit_link.evaluate('link=>link.isConnected'))
                 self.assertEqual(page.evaluate('soundPrefs.volume'),75)
                 page.get_by_role('button',name='음악 끄기',exact=True).click()
                 page.evaluate('player.restore()')
@@ -4973,6 +4976,7 @@ class BrowserDiary(unittest.TestCase):
             def btn(page,name):
                 return page.locator('.friend-sheet').get_by_role('button',name=name,exact=True)
             code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
+            expect(a.get_by_label('정원 공개 범위')).to_have_value('friends')
             a.get_by_placeholder('친구 코드').fill(code)
             btn(a,'찾기').click()
             btn(a,'친구 신청').click()
@@ -5166,6 +5170,70 @@ class BrowserDiary(unittest.TestCase):
                                 modal.get_by_role('button',name='취소').click()
                     page.close()
 
+    def test_music_genre_order_preview_and_source_recovery(self):
+        """Exercise real audio decoding and clicks without contacting any providers."""
+        with sync_playwright() as pw, pw.chromium.launch(headless=True,args=['--no-sandbox']) as browser:
+            page=browser.new_page()
+            page.set_content('<main></main>')
+            for file in ('journal-tools','journal-card','journal-audio','journal-music'):
+                page.add_script_tag(path=ROOT/'frontend/js'/(file+'.js'))
+            requests=[]
+            def media(route):
+                requests.append(route.request.url)
+                if 'wikimedia.org' in route.request.url:
+                    return route.fulfill(status=503,body='unavailable')
+                route.fulfill(path=ROOT/'static/journal/lasttram.mp3',content_type='audio/mpeg')
+            page.route('**/*.mp3',media)
+            page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
+                content_type='text/html',body='<button>Play</button>'))
+            page.evaluate("""()=>{
+                const node=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
+                const b=(t,f,c)=>Object.assign(node('button',t,c),{onclick:f});
+                window.studioJsonRequest=async url=>{
+                    if(url.includes('trending'))return {items:[]};
+                    if(url.includes('genre=piano'))return new Promise(done=>window.late=done);
+                    if(url.includes('genre=classical'))throw Error('offline');
+                    return {ranked:true,items:['Z','A'].map((title,i)=>({title,artist:'Test',track:'apple:'+(8100+i)}))};
+                };
+                const prefs={recent:['blueink','usuan1600054']};
+                window.picker=journalMusic(node,b,{track:'apple:8100'},()=>{},()=>true,()=>'jazz',
+                    {get:(key,fallback)=>prefs[key]??fallback,set:(key,value)=>prefs[key]=value});
+                document.querySelector('main').append(picker.toggle,picker.panel);
+                picker.toggle.click();
+            }""")
+            sheet=page.locator('.music-sheet')
+            genre=sheet.get_by_label('음악 장르')
+            genre.select_option('piano')
+            page.wait_for_function('!!window.late')
+            genre.select_option('jazz')
+            titles=sheet.locator('.music-list .music-copy strong')
+            expect(titles.first).to_have_text('Z')
+            page.evaluate('late({items:[]})')
+            self.assertEqual(titles.all_text_contents()[:4],['Z','A','Local Forecast - Elevator','Lobby Time'])
+            note=sheet.locator('.music-note').first
+            note.click()
+            expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/8100')
+            expect(note).to_have_attribute('aria-expanded','true')
+            first=sheet.locator('.music-list .music-play').first
+            first.click()
+            expect(sheet.locator('iframe')).to_have_count(0)
+            expect(first).to_have_attribute('aria-pressed','true')
+            page.wait_for_function("()=>{const a=document.querySelector('audio');return a.currentTime>0.1&&a.volume>0}")
+            self.assertEqual(len(requests),2)
+            self.assertIn('Local_Forecast_-_Elevator_%28ISRC_USUAN1300012%29.mp3',requests[0])
+            self.assertIn('Local%20Forecast%20-%20Elevator.mp3',requests[1])
+            first.click()
+            expect(page.locator('audio')).to_have_js_property('paused',True)
+            genre.select_option('classical')
+            expect(titles.first).to_be_visible()
+            expect(sheet.get_by_role('status')).to_have_text('offline')
+            sheet.get_by_role('button',name='Studio',exact=True).click()
+            genre.select_option('jazz')
+            expect(titles.first).to_have_text('Local Forecast - Elevator')
+            sheet.get_by_role('button',name='Recent',exact=True).click()
+            expect(titles).to_have_text(['Blue Ink','Lobby Time'])
+            self.assertEqual(page.evaluate('picker.selection'),{'track':'apple:8100'})
+
     def test_public_journal_with_apple_music_and_card(self):
         import time
         song=dict(track='apple:12345678',title='Fly Me to the Moon',artist='Frank Sinatra',art='')
@@ -5221,6 +5289,18 @@ class BrowserDiary(unittest.TestCase):
                 with page.expect_response(lambda r:'/api/diary/music?' in r.url and 'q=Jazz' in r.url and r.ok):
                     sheet.get_by_label('음악 장르').select_option(label='Jazz')
                 expect(sheet.get_by_label('음악 장르')).to_have_value('jazz')
+                expect(sheet.locator('.journal-track').first).to_contain_text(song['title'])
+                for width,height in ((320,640),(844,390),(1366,850)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    self.assertTrue(sheet.locator('.journal-track').first.evaluate("""row=>{
+                        const box=selector=>row.querySelector(selector).getBoundingClientRect();
+                        const note=box('.music-note'),star=box('.music-star'),text=box('.music-copy'),pick=box('.music-pick-action');
+                        return [note,star].every(b=>b.width>=44 && b.height>=44) &&
+                            note.right<=text.left && text.right<=star.left && star.right<=pick.left &&
+                            Math.abs(star.top+star.height/2-note.top-note.height/2)<1 &&
+                            row.scrollWidth<=row.clientWidth+1;
+                    }"""),width)
+                page.set_viewport_size({'width':390,'height':850})
                 sheet.get_by_role('button',name=song['title']+' 선택',exact=True).click()
                 for width in (320,460,1366):
                     page.set_viewport_size({'width':width,'height':850})

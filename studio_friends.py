@@ -16,7 +16,7 @@ SCOPES = ('private', 'friends', 'members', 'public')
 def schema(c):
     water_schema(c)
     c.execute("""CREATE TABLE IF NOT EXISTS friend_profiles(
-        owner TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, audience TEXT DEFAULT 'private')""")
+        owner TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, audience TEXT NOT NULL DEFAULT 'friends')""")
     c.execute("""CREATE TABLE IF NOT EXISTS friend_pairs(
         a TEXT, b TEXT, sender TEXT, state TEXT, thread TEXT UNIQUE, changed REAL,
         PRIMARY KEY(a,b))""")
@@ -38,8 +38,8 @@ def profile(c, owner):
     current = c.execute('SELECT * FROM friend_profiles WHERE owner=?',(owner,)).fetchone()
     if current:
         return current
-    c.execute('INSERT INTO friend_profiles(owner,code) VALUES(?,?)',
-              (owner, secrets.token_hex(8)))
+    c.execute('INSERT INTO friend_profiles(owner,code,audience) VALUES(?,?,?)',
+              (owner, secrets.token_hex(8), 'friends'))
     return c.execute('SELECT * FROM friend_profiles WHERE owner=?', (owner,)).fetchone()
 
 

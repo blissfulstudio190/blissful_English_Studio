@@ -1299,13 +1299,15 @@
  .music-trend-header time{font-size:max(13px,.82rem);color:#70687b}
  .music-section-title{display:block;padding:10px 0 4px}
  .music-trend-header{flex-wrap:wrap}
- .music-sheet .music-note{display:grid;place-items:center;flex:0 0 26px;color:#64498a;font-size:22px}
+ .journal-music .music-sheet .music-note{display:grid;place-items:center;color:#64498a;font-size:22px;border:0;border-radius:50%;padding:0;background:#f4f2f7;box-shadow:none}
+ .journal-music .music-sheet .music-note[aria-expanded=true]{color:white;background:#604886}
  .journal-music .music-sheet .music-more{width:100%;min-height:44px;margin:6px 0}
- .journal-music .music-sheet .journal-track{gap:4px;padding:2px 0;border-bottom:1px solid #ece9ef;position:relative}
- .journal-music .music-sheet .journal-track :is(.music-play,.music-star){flex:none;width:44px;min-height:44px;margin:0}
- .journal-music .music-sheet .journal-track .music-star{position:absolute;right:48px;top:50%;transform:translateY(-50%);color:#71677d}
+ .journal-music .music-sheet .journal-track{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px;padding:2px 0;border-bottom:1px solid #ece9ef;position:relative}
+ .journal-music .journal-track :is(.music-credit,.journal-apple-player){grid-column:1/-1}
+ .journal-music .music-sheet .journal-track :is(.music-play,.music-note,.music-star){width:44px;min-height:44px;margin:0}
+ .journal-music .music-sheet .journal-track .music-star{position:relative;grid-area:1/2;justify-self:end;right:48px;color:#71677d}
  .journal-music .music-sheet .journal-track .music-star[aria-pressed=true]{color:#c2831b}
- .journal-music .journal-track .music-pick{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:48px;min-height:54px;margin:0;padding:5px 0 5px 4px;white-space:normal}
+ .journal-music .journal-track .music-pick{grid-area:1/2;display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:48px;min-height:54px;margin:0;padding:5px 0 5px 4px;white-space:normal}
  .journal-music .music-pick .music-copy strong{display:block;overflow:visible;font-weight:400}
  .journal-music .music-pick-action{color:#664a89;text-align:center;font-size:max(14px,.89rem);word-break:keep-all}
  .journal-music .music-pick-action::after{content:' ›'}
@@ -1379,6 +1381,9 @@
  .journal-music .music-play{flex:none;width:40px;height:40px;border-radius:50%;padding:0;background:#f4f2f7;border:0;color:#392758}
  .journal-music .music-play::before{content:'';display:inline-block;width:14px;height:16px;background:currentColor;clip-path:polygon(8% 0,100% 50%,8% 100%);vertical-align:middle}
  .journal-music .music-play[aria-pressed=true]::before{clip-path:polygon(0 0,35% 0,35% 100%,65% 100%,65% 0,100% 0,100% 100%,0 100%)}
+ .journal-music .music-play[aria-busy=true]::before{box-sizing:border-box;width:18px;height:18px;clip-path:none;background:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%}
+ @media(prefers-reduced-motion:no-preference){.journal-music .music-play[aria-busy=true]::before{animation:music-loading .75s linear infinite}}
+ @keyframes music-loading{to{transform:rotate(360deg)}}
  .music-selected-actions:not([hidden]){display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;margin:6px 0}
  .music-sheet .music-selected-actions .music-current-choice{flex:1 1 10em;min-width:0;min-height:44px;margin:0;overflow-wrap:anywhere}
  .journal-music .music-remove{flex:0 0 auto;min-height:44px;margin:0;padding:4px 10px;font-size:15px;background:transparent;color:#84433f;border:1px solid #d9c4c2;border-radius:10px}

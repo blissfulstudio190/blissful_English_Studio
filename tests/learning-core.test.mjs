@@ -468,6 +468,34 @@ test('music clip pointer keeps the grab position and clamps start at both track 
  assert.equal(journalClipStart(15,15,10),0);
 });
 
+test('Studio retry preserves the clip start and never revives canceled audio',async()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-music.js',import.meta.url),'utf8');
+ const play=vm.runInNewContext(code+'\n;playJournalClip',{setTimeout,clearTimeout});
+ const clip={track:'usuan1300012',start:17,length:5};
+ const calls=[];
+ let fail;
+ const audio={dataset:{},play(){
+  calls.push([this.src,this.currentTime]);
+  return new Promise((resolve,reject)=>{fail=reject;if(calls.length===2)resolve()});
+ }};
+ const started=play(audio,clip,()=>true);
+ audio.currentTime=0;
+ fail(Error('Offline'));
+ await started;
+ assert.equal(calls.length,2);
+ assert.match(calls[0][0],/^https:\/\/upload\.wikimedia\.org\//);
+ assert.match(calls[1][0],/^https:\/\/incompetech\.com\//);
+ assert.deepEqual(calls.map(c=>c[1]),[17,17]);
+ const old=play(audio,clip,()=>false);
+ fail(Error('Superseded'));
+ await assert.rejects(old,/Superseded/);
+ assert.equal(calls.length,3);
+ const denied=play(audio,clip,()=>true);
+ fail(Object.assign(Error('Denied'),{name:'NotAllowedError'}));
+ await assert.rejects(denied,/Denied/);
+ assert.equal(calls.length,4);
+});
+
 test('journal sound preferences stay scoped to the current owner',()=>{
  const code=readFileSync(new URL('../frontend/js/journal-audio.js',import.meta.url),'utf8');
  const data=new Map();

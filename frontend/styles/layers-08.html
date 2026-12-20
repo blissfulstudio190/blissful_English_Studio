@@ -266,11 +266,9 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 <style id="profile-horizontal-menu">
 /* Supersede the legacy multi-column profile layout for every selected pane. */
 #profile>.profile-grid.card{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none!important;grid-auto-rows:auto!important;grid-auto-flow:row!important;gap:8px!important;align-items:start!important}
-#profile>.profile-grid.card>:is(.hero,.profile-top-menu,.profile-photo-editor,.profile-details,#profileDirectPanel){grid-column:1/-1!important;grid-row:auto!important;width:100%;min-width:0;box-sizing:border-box}
+#profile>.profile-grid.card>:is(.hero,.profile-top-menu,.profile-details,#profileDirectPanel){grid-column:1/-1!important;grid-row:auto!important;width:100%;min-width:0;box-sizing:border-box}
 #profile>.profile-grid.card{display:grid!important}
 #profile>.profile-grid.card>*{grid-column:1/-1!important;grid-row:auto!important;min-width:0}
-#profilePhotoEditor[hidden]{display:none!important}
-#profile .profile-photo-editor{padding:10px;border:1px solid #e4dcec;border-radius:10px}
 #profile:not([data-active-pane=personal]):not([data-active-pane=voice]) .profile-details,
 #profile:not([data-active-pane=personal]) .profile-details>:is(.public-id-box,#profileForm),
 #profile:not([data-active-pane=personal]) .withdrawal-card,
@@ -480,7 +478,6 @@ body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCom
 @media(max-width:479px){body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav{--studio-nav-item-basis:calc((100% - 6px) / 2)}body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCommunity>.header-community-menu{left:auto;right:0}}
 
 #profile>.profile-grid.card{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
-#profile #profilePhotoEditor{background:var(--studio-lavender-surface);border-radius:8px;padding:10px}
 #profile[data-active-pane]:not([data-active-pane=reservations]) #profileReservationSlot,#profile[data-active-pane]:not([data-active-pane=bookingHistory]) #profileBookingHistorySlot,#profileReservationSlot:empty{display:none!important}
 #profile #profileBookingHistorySlot>.card,#profile #profileReservationSlot>.card{margin:0}
 #profile .profile-history-notifications{margin:0}

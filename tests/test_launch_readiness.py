@@ -57,12 +57,13 @@ class LaunchReadiness(unittest.TestCase):
             response=self.post(client,'/api/friends',dict(action=action,code=code,**extra))
             self.assertEqual(response.status_code,status,response.data)
             return response.json
-        one=call(a,'list')['code']
+        first=call(a,'list')
+        self.assertEqual(first['audience'],'friends')
+        one=first['code']
         two=call(b,'list')['code']
         call(guest,'list',status=403)
         call(b,'visit',one,403)
         call(b,'water',one,403)
-        call(a,'scope',audience='friends')
         call(a,'request',two)
         call(a,'accept',two,409)
         call(b,'send',one,403,text='Not yet')
@@ -77,6 +78,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(call(b,'water',one)['drops'],1)
         self.assertEqual(call(a,'water',one)['drops'],2)
         call(a,'scope',audience='private')
+        self.assertEqual(call(a,'list')['audience'],'private')
         call(b,'visit',one,403)
         call(b,'water',one,403)
         call(a,'remove',two)
