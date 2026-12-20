@@ -41,6 +41,8 @@ def install(c):
     c.execute("CREATE INDEX IF NOT EXISTS card_invoice_pending ON card_invoice_jobs(state,created)")
     c.execute("""CREATE TRIGGER IF NOT EXISTS clear_deleted_card_invoice AFTER DELETE ON pass_orders
                  BEGIN DELETE FROM card_invoice_jobs WHERE order_id=OLD.id; END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS clear_invoice_delay_on_delete AFTER DELETE ON card_invoice_jobs
+                 BEGIN DELETE FROM teacher_notice_events WHERE id='system_error:invoice:retry:'||OLD.order_id; END""")
     c.execute("""CREATE TABLE IF NOT EXISTS card_invoice_capacity(
         id INTEGER PRIMARY KEY CHECK(id=1), low INTEGER NOT NULL)""")
 
@@ -50,13 +52,23 @@ def enqueue(c, order_id, binding, created, recipient_phone):
               (order_id, binding, created, recipient_phone))
 
 
-def _alert(c, job, category, message, now):
+def _alert(c, job, category, message, now, alerts=None):
     order = c.execute('SELECT display_number FROM pass_orders WHERE id=?', (job['order_id'],)).fetchone()
     number = order and order['display_number']
     detail = f'{number} · {message}' if number else message
     key = f"system_error:invoice:{category}:{job['order_id']}"
-    c.execute('INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)',
+    inserted = c.execute('INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)',
               (key, 'system_error', '', detail, now))
+    if inserted.rowcount and alerts is not None:
+        alerts.append(key)
+
+
+def _delayed(c, job, now, alerts):
+    _alert(c, job, 'retry', '청구서 자동 발송이 지연되고 있어요. 자동으로 다시 시도하니 수동 발송은 잠시 기다려 주세요.', now, alerts)
+
+
+def _clear_delay(c, job):
+    c.execute("DELETE FROM teacher_notice_events WHERE id=?", ('system_error:invoice:retry:'+job['order_id'],))
 
 
 def _capacity(c, job, low, now):
@@ -66,22 +78,25 @@ def _capacity(c, job, low, now):
     c.execute("INSERT OR REPLACE INTO card_invoice_capacity VALUES(1,?)", (int(low),))
 
 
-def _finish(c, job, state, now):
+def _finish(c, job, state, now, alerts=None):
+    _clear_delay(c, job)
     c.execute("UPDATE card_invoice_jobs SET state=?, deadline=0 WHERE order_id=?", (state, job['order_id']))
     if state == 'review':
-        _alert(c, job, state, '청구서 발송 여부가 불확실합니다. 재발송 전에 결제선생 발송 내역을 확인해 주세요.', now)
+        _alert(c, job, state, '청구서 발송 여부가 불확실합니다. 재발송 전에 결제선생 발송 내역을 확인해 주세요.', now, alerts)
     elif state == 'failed':
-        _alert(c, job, state, '청구서 자동 발송을 완료하지 못했습니다. 주문과 갤럭시를 확인해 주세요.', now)
+        _alert(c, job, state, '청구서 자동 발송을 완료하지 못했습니다. 주문과 갤럭시를 확인해 주세요.', now, alerts)
 
 
-def _next(c, now, eligible):
+def _next(c, now, eligible, alerts=None):
     active = c.execute(f"SELECT * FROM card_invoice_jobs WHERE state IN {_ACTIVE}").fetchone()
     if active:
         if active['deadline'] > now:
             return
         if active['state'] == 'sending':
-            _finish(c, active, 'review', now)
+            _finish(c, active, 'review', now, alerts)
         else:
+            if now < active['created'] + ORDER_WINDOW and eligible(c, active, now) == 'valid':
+                _delayed(c, active, now, alerts)
             # During backoff the phone is free. Revoke stale device credentials and
             # use the queued deadline as the next eligible time across restarts.
             interval = _RETRY_SECONDS[min(active['attempts'], len(_RETRY_SECONDS)) - 1]
@@ -95,7 +110,7 @@ def _next(c, now, eligible):
                              ORDER BY created<=? DESC, max(created,deadline),rowid""", (now, now-ORDER_WINDOW)):
         state = eligible(c, job, now)
         if state != 'valid':
-            _finish(c, job, state, now)
+            _finish(c, job, state, now, alerts)
             continue
         # Rotate the opaque webhook value. Delayed alerts cannot claim the next attempt.
         delivery = secrets.token_hex(16)
@@ -104,7 +119,7 @@ def _next(c, now, eligible):
         return delivery
 
 
-def dispatch(database, now, eligible, notify):
+def dispatch(database, now, eligible, notify, *, alerts=None):
     with context.db(database) as c:
         # Avoid taking a write lock on every idle tick.
         if not c.execute(f"""SELECT 1 FROM card_invoice_jobs WHERE deadline<=?
@@ -116,14 +131,22 @@ def dispatch(database, now, eligible, notify):
         last = c.execute("SELECT MAX(sent_at) FROM card_invoice_jobs WHERE sent_at IS NOT NULL").fetchone()[0]
         if last is not None and last + _AFTER_SENT > now:
             return last + _AFTER_SENT - now
-        delivery = _next(c, now, eligible)
+        delivery = _next(c, now, eligible, alerts)
         c.commit()
     if delivery:
         # HTTP failure may still mean delivered. Let the lease expire before retrying.
-        notify(delivery)
+        if notify(delivery) is False:
+            # A claim or cancellation may have won the race while the network call ran.
+            with context.db(database) as c:
+                c.execute('BEGIN IMMEDIATE')
+                job = c.execute("SELECT * FROM card_invoice_jobs WHERE delivery=? AND state='offered'",
+                                (delivery,)).fetchone()
+                if job and eligible(c, job, now) == 'valid':
+                    _delayed(c, job, now, alerts)
+                c.commit()
 
 
-def transition(c, event, delivery, claim, now, eligible):
+def transition(c, event, delivery, claim, now, eligible, *, alerts=None):
     """Reject duplicate claims and grants. A late success can resolve 'review'."""
     c.execute('BEGIN IMMEDIATE')
     job = c.execute("SELECT * FROM card_invoice_jobs WHERE delivery=?", (delivery,)).fetchone()
@@ -141,6 +164,7 @@ def transition(c, event, delivery, claim, now, eligible):
             return True
         if state not in ('sending', 'review'):
             return
+        _clear_delay(c, job)
         c.execute("UPDATE card_invoice_jobs SET state='sent',sent_at=?,deadline=0 WHERE order_id=?",
                   (now, job['order_id']))
         c.execute("DELETE FROM teacher_notice_events WHERE id=?", ('system_error:invoice:review:'+job['order_id'],))
@@ -150,7 +174,7 @@ def transition(c, event, delivery, claim, now, eligible):
         return
     status = eligible(c, job, now)
     if status != 'valid':
-        _finish(c, job, status, now)
+        _finish(c, job, status, now, alerts)
         c.commit()
         return
     if event == 'claim':
