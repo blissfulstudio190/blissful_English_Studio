@@ -21,10 +21,12 @@ class ActionIcons(unittest.TestCase):
               <main class="wrap"><div id="teacherReaderPage">
                 <div class="reader-document-actions">
                   <button class="secondary" data-study-icon="shadowing" aria-label="Practice">Shadowing</button>
+                  <button class="secondary" data-study-icon="selection-mic">선택 구간 쉐도잉</button>
                   <button class="secondary" data-study-icon="library" aria-label="My Library">내 문서함</button>
                   <button data-study-icon="mic" aria-label="Record">녹음</button>
                 </div>
-              </div><button id="dynamic">Shadowing</button></main>""")
+              </div><button id="dynamic">Shadowing</button>
+              <button class="secondary study-practice-toggle"><span>Practice</span></button></main>""")
             page.add_script_tag(content=script)
             for width, height in [(390, 844), (844, 390), (1440, 900)]:
                 page.set_viewport_size(dict(width=width, height=height))
@@ -41,7 +43,40 @@ class ActionIcons(unittest.TestCase):
                         self.assertEqual(x, y)
             dynamic = page.locator('#dynamic')
             self.assertEqual(dynamic.get_attribute('data-action-icon'), 'practice')
-            self.assertIn('E6AA00', dynamic.evaluate("b => getComputedStyle(b,'::before').backgroundImage"))
+            shadowing = page.locator('[data-study-icon="shadowing"], [data-study-icon="selection-mic"], #dynamic')
+            for pressed in ('false', 'true', 'false'):
+                icons = shadowing.evaluate_all("""(buttons, pressed) => buttons.map(button => {
+                    button.setAttribute('aria-pressed', pressed);
+                    const icon = getComputedStyle(button, '::before');
+                    return [icon.maskImage, icon.backgroundImage, icon.backgroundColor];
+                })""", pressed)
+                self.assertEqual(len(icons), 3)
+                self.assertEqual(len({mask for mask, _, _ in icons}), 1)
+                for mask, image, ink in icons:
+                    self.assertIn('svg', mask)
+                    self.assertEqual(image, 'none')
+                    self.assertEqual(ink, 'rgb(64, 64, 64)')
+            # At 32px the closed lips have a fine seam, without an open mouth.
+            seam = dynamic.evaluate("""async button => {
+                const icon = new Image();
+                icon.src = getComputedStyle(button, '::before').maskImage.slice(5, -2);
+                await icon.decode();
+                const ctx = document.createElement('canvas').getContext('2d');
+                ctx.drawImage(icon, 0, 0, 32, 32);
+                const column = ctx.getImageData(16, 23, 1, 5).data;
+                return [3, 7, 11, 15, 19].reduce((gap, i) => gap + 1 - column[i] / 255, 0);
+            }""")
+            self.assertGreater(seam, 0.4)
+            self.assertLess(seam, 2)
+            selection = page.locator('[data-study-icon="selection-mic"]')
+            self.assertEqual(selection.evaluate("b => getComputedStyle(b,'::after').borderStyle"), 'dashed')
+            page.emulate_media(forced_colors='active')
+            self.assertTrue(shadowing.evaluate_all("""buttons => buttons.every(button =>
+                getComputedStyle(button, '::before').backgroundColor !== getComputedStyle(button).backgroundColor
+            )"""))
+            page.emulate_media(forced_colors='none')
+            practice = page.locator('.study-practice-toggle')
+            self.assertIn('E6AA00', practice.evaluate("b => getComputedStyle(b,'::before').backgroundImage"))
             dynamic.evaluate("b => b.textContent = '내 문서함'")
             self.assertEqual(dynamic.get_attribute('data-action-icon'), 'library')
             mic = page.locator('[data-study-icon="mic"]')
