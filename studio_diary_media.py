@@ -1,21 +1,7 @@
-"""Safe diary rich text and private presentation metadata."""
+"""Private journal presentation persistence and legacy photo placement."""
 
-from studio_markup import RichCleaner
 from studio_diary_images import set_image, stored_image_position
 
-
-class DiaryRichCleaner(RichCleaner):
-    tags=RichCleaner.tags-{'img'}
-
-def clean_diary_rich(value):
-    if not isinstance(value,list) or len(value)!=2 or any(not isinstance(v,str) or len(v)>32000 for v in value):
-        raise ValueError('일기 서식이 너무 길거나 올바르지 않아요.')
-    cleaned=[]
-    for v in value:
-        parser=DiaryRichCleaner()
-        parser.feed(v)
-        cleaned.append(parser.result())
-    return cleaned
 
 def diary_rich(c,owner,day):
     row=c.execute('SELECT before_image,after_image FROM diary_rich_text WHERE owner=? AND day=?',(owner,day)).fetchone()

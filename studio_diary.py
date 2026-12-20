@@ -13,7 +13,8 @@ from studio_diary_design import public_card, valid_design, store_design
 from studio_diary_entries import journal_entries
 from studio_diary_sharing import FEED_SCOPES, set_visibility, unpublish
 from studio_journal_tracks import music_clip, valid_music
-from studio_diary_media import clean_diary_rich, save_presentation
+from studio_diary_media import save_presentation
+from studio_diary_rich import clean_diary_rich, valid_rich_publication, set_rich_publication
 from studio_diary_images import image_from_payload, image_position
 from studio_diary_community import TEACHER_DIARY_OWNER, diary_display_names, visible_post, register_diary_community
 from studio_diary_search import record_search_publication
@@ -102,14 +103,14 @@ def publication_media_error(c, owner, day, visibility, card, clip):
     if card is None and clip is None:
         return None
     if card is not None and (visibility not in FEED_SCOPES or card != public_card(card)):
-        return 400, '공개할 카드 디자인을 확인해 주세요.'
+        return 400, '공개할 일기 디자인을 확인해 주세요.'
     if clip is not None and (visibility not in FEED_SCOPES or not valid_music(clip)):
         return 400, '공개할 음악을 확인해 주세요.'
     stored = c.execute("""SELECT layout,font,ratio,photo,alignment AS align,zoom,
         crop_x AS x,crop_y AS y,track,clip_start,clip_length FROM diary_designs
         WHERE owner=? AND day=?""", (owner, day)).fetchone()
     if card is not None and (not stored or card != public_card(dict(stored))):
-        return 409, '카드 디자인이 변경되었습니다. 다시 열어 확인해 주세요.'
+        return 409, '일기 디자인이 변경되었습니다. 다시 열어 확인해 주세요.'
     if clip is not None and (not stored or clip != music_clip(stored['track'], stored['clip_start'], stored['clip_length'])):
         return 409, '음악이 변경되었습니다. 다시 열어 확인해 주세요.'
     return None
@@ -228,7 +229,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         if error:
             status, message = error
             return reply(status, error=message)
+        rich_presentation = data.get('rich_presentation', False)
+        if not valid_rich_publication(rich_presentation, visibility in FEED_SCOPES, data.get('manual_review')):
+            return reply(400,error='공개할 일기 서식을 확인해 주세요.')
         set_visibility(c, owner, day, visibility, clip is not None, now, card)
+        set_rich_publication(c, owner, day, rich_presentation)
         if visibility in FEED_SCOPES:
             if data.get('manual_review') is True:
                 c.execute('INSERT OR IGNORE INTO diary_manual_publications VALUES(?,?)', (owner,day))
@@ -421,10 +426,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         if action == 'publish':
             return publish_diary(c, owner, day, data)
         if 'design' in data and not valid_design(data['design']):
-            return reply(400, error='카드 디자인을 확인해 주세요.')
+            return reply(400, error='일기 디자인을 확인해 주세요.')
         if action == 'design':
             if 'design' not in data:
-                return reply(400, error='카드 디자인을 선택해 주세요.')
+                return reply(400, error='일기 디자인을 선택해 주세요.')
             if not c.execute('SELECT 1 FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone():
                 return reply(404, error='일기를 먼저 저장해 주세요.')
             store_design(c, owner, day, data['design'])

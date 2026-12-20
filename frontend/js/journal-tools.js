@@ -13,7 +13,29 @@ function journalPreferences(){
   }
  };
 }
-const journalMoods={happy:'기쁨',calm:'평온',rainy:'비 오는 날',acoustic:'포근함',worship:'감사'};
+// Preserve search terms for older entries. Only English labels appear in the picker.
+const journalMoods={
+ happy:'😊 Happy',
+ excited:'🤩 Excited',
+ proud:'🏆 Proud',
+ worship:'🙏 Grateful',
+ hopeful:'🌱 Hopeful',
+ inspired:'💡 Inspired',
+ calm:'😌 Calm',
+ acoustic:'☕ Cozy',
+ relaxed:'🏝️ Relaxed',
+ curious:'🧐 Curious',
+ thoughtful:'💭 Reflective',
+ nostalgic:'📷 Nostalgic',
+ tired:'😴 Tired',
+ anxious:'😟 Anxious',
+ stressed:'😣 Stressed',
+ sad:'😢 Sad',
+ lonely:'🌙 Lonely',
+ angry:'😠 Angry',
+ rainy:'🌧️ Rainy',
+};
+const journalMoodAliases={happy:'기쁨',calm:'평온',rainy:'비 오는 날',acoustic:'포근함',worship:'감사'};
 function journalMood(text){
  for(const [key,pattern] of [
   ['worship',/pray|bless|thank|grateful|worship|감사|기도/i],
@@ -51,12 +73,6 @@ function journalSummary(node,items,month){
  return node('p',month+'  ·  '+days.size+'일 작성  ·  '+rows.length+'편  ·  '+words.toLocaleString()+'단어','tiny');
 }
 
-function journalDownload(file){
- const link=document.createElement('a');
- link.href=URL.createObjectURL(file);link.download=file.name;
- link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-}
-
 // The private archive and editor share the two original fragments around an optional photo.
 function journalOriginalParts(item){
  const lines=String(item?.original||'').split('\n');
@@ -68,17 +84,16 @@ function journalOriginalParts(item){
 }
 function fillJournalPart(el,part){
  if(typeof part.html!=='string'||!part.html){el.textContent=part.plain;return}
- const fragment=richFragment(part.html);
- // Only the separately stored journal photo belongs in this document.
- fragment.querySelectorAll('img').forEach(img=>img.remove());
+ const fragment=richFragment(part.html,true);
  el.replaceChildren(fragment);
 }
 function journalOriginal(node,item){
  const page=node('span','','journal-preview journal-original rich-render');
+ if(item.design?.layout)page.dataset.journalLayout=item.design.layout;
  const {front,tail}=journalOriginalParts(item);
  const append=part=>{
   if(!part.html&&!part.plain)return;
-  const text=node('span','','journal-original-part');text.lang='en';
+  const text=node('span','','journal-original-part journal-rich-fragment');text.lang='en';
   fillJournalPart(text,part);page.append(text);
  };
  if(tail||!item.image_url)append(front);
@@ -87,15 +102,4 @@ function journalOriginal(node,item){
   page.append(photo);append(tail||front);
  }
  return page;
-}
-
-function journalThumbnail(node,item){
- const image=node('img');
- image.alt='';image.loading='lazy';
- if(item.image_url){image.src=item.image_url;return image}
- const canvas=node('canvas');
- drawJournalCard(canvas,{text:item.corrected||item.original,title:item.custom_title,day:item.day,
-  style:{layout:'plain',font:'serif',...item.design}},0,0.24);
- image.src=canvas.toDataURL();
- return image;
 }

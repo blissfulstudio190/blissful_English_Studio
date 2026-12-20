@@ -1,5 +1,7 @@
 """Initialize journal persistence and owner-scoped cleanup triggers."""
 
+from studio_diary_rich import ensure_rich_publication_schema
+
 
 def ensure_diary_schema(c):
     c.execute("""CREATE TABLE IF NOT EXISTS private_diary (
@@ -113,6 +115,7 @@ def ensure_diary_schema(c):
         AFTER DELETE ON diary_sharing BEGIN
         UPDATE diary_designs SET published_card=NULL WHERE owner=OLD.owner AND day=OLD.day;
         END""")
+    ensure_rich_publication_schema(c)
     c.execute("""CREATE TABLE IF NOT EXISTS diary_images (
         scope TEXT NOT NULL, owner TEXT NOT NULL, day TEXT NOT NULL,
         image BLOB NOT NULL, position INTEGER NOT NULL DEFAULT -1, PRIMARY KEY(scope,owner,day))""")

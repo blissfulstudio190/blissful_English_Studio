@@ -5,7 +5,7 @@ import json
 from studio_journal_tracks import music_clip, valid_music
 
 OPTIONS = {
-    'layout': ('plain', 'auto', 'signature', 'paper', 'botanical', 'letter', 'handwritten', 'editorial', 'minimal', 'scrapbook'),
+    'layout': ('plain', 'auto', 'signature', 'paper', 'botanical', 'letter', 'handwritten', 'editorial', 'minimal', 'scrapbook', 'cafe', 'lavender', 'daydream'),
     'font': ('serif', 'sans-serif', 'monospace'),
     'ratio': ('square', 'portrait', 'post'),
     'photo': ('fit', 'fill'),
@@ -13,7 +13,12 @@ OPTIONS = {
 
 
 EXTRAS = {
-    'mood': ('happy', 'calm', 'rainy', 'acoustic', 'worship'),
+    'mood': (
+        'happy', 'excited', 'proud', 'worship', 'hopeful', 'inspired',
+        'calm', 'acoustic', 'relaxed', 'curious', 'thoughtful', 'nostalgic',
+        'tired', 'anxious', 'stressed', 'sad', 'lonely', 'angry',
+        'rainy',
+    ),
     'align': ('left', 'center', 'right'),
     'zoom': range(100, 201), 'x': range(101), 'y': range(101),
 }
