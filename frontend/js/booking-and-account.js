@@ -281,7 +281,7 @@ async function loadPasses(onlyBankOrder=false){
   const next=result.orders.find(o=>o.id===watched);
   if(!next)return;
   const late=next.status==='bank_pending'&&Number(next.bank_auto)===1&&Number(next.created)>0&&Date.now()/1000>Number(next.created)+86400;
-  const keys=['status','invoice_auto','invoice_sent','invoice_phone_last4','can_cancel_card','watch_payment','request_state','request_kind','bank_depositor','bank_auto','created','amount','duration','quantity','paid_at','bank_cancel_requested_at'];
+  const keys=['status','invoice_auto','invoice_phone_last4','can_cancel_card','watch_payment','request_state','request_kind','bank_depositor','bank_auto','created','amount','duration','quantity','paid_at','bank_cancel_requested_at'];
   if(previous&&keys.every(k=>previous[k]===next[k])&&$('#orderReceived')?.dataset.bankOrderLate===String(late))return;
  }
  detectPaymentApprovals(result.orders,id);
@@ -385,7 +385,7 @@ function syncPaymentAvailability(){
 }
 $('#paymentChoice').onchange=syncPaymentAvailability;
 function showCardInstructions(element){
- element.replaceChildren(make('span','','카카오톡이나 문자로 받은 '),make('strong','','결제선생 청구서'),make('span','','에서 카드로 결제해 주세요.'));
+ element.replaceChildren(make('span','','카카오톡이나 문자로 받으신 '),make('strong','','결제선생 청구서'),make('span','','에서 카드로 결제해 주세요.'));
 }
 function syncCardDelivery(card){
  const auto=card&&config.cardInvoiceAuto===true;
@@ -772,7 +772,7 @@ async function checkStudentSession(){if(local||publicPage||!student||sessionChec
 
 let receivedBankOrder=null;
 function rememberBankOrder(r,item){
- receivedBankOrder={owner:student.id,id:r.id,duration:item.n,quantity:item.q,amount:r.amount,status:r.status,created:r.created||Date.now()/1000,payment_method:r.payment_method||'bank',invoice_auto:r.invoice_auto,invoice_sent:r.invoice_sent,watch_payment:r.watch_payment,invoice_phone_last4:r.invoice_phone_last4,can_cancel_card:r.can_cancel_card,request_state:r.request_state,request_kind:r.request_kind,bank_auto:r.bank_auto,bank_depositor:r.bank_depositor,bank_cancel_requested_at:r.bank_cancel_requested_at};
+ receivedBankOrder={owner:student.id,id:r.id,duration:item.n,quantity:item.q,amount:r.amount,status:r.status,created:r.created||Date.now()/1000,payment_method:r.payment_method||'bank',invoice_auto:r.invoice_auto,watch_payment:r.watch_payment,invoice_phone_last4:r.invoice_phone_last4,can_cancel_card:r.can_cancel_card,request_state:r.request_state,request_kind:r.request_kind,bank_auto:r.bank_auto,bank_depositor:r.bank_depositor,bank_cancel_requested_at:r.bank_cancel_requested_at};
  try{sessionStorage.setItem(sessionStorageKey('bank-order-received'),JSON.stringify({owner:student.id,id:r.id,payment_method:r.payment_method||'bank'}))}catch{}
 }
 function receivedBankReference(){
@@ -865,20 +865,19 @@ function renderCardOrderReceived(section,card,order){
   const instructions=make('p','card-instructions');
   if(!order.invoice_auto){
    guide.append(make('p','','카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 주문하신 수강권을 알려 주세요.'));
+  }else{
+   guide.append(make('p','','청구서가 곧 도착할 거예요.'));
   }
-  if(order.invoice_sent===true)guide.append(make('p','invoice-sent','청구서가 발송되었습니다.'));
-  if(order.invoice_phone_last4)guide.append(make('p','invoice-destination','수신 번호 · 010-****-'+order.invoice_phone_last4));
   showCardInstructions(instructions);
   guide.append(instructions);
+  if(order.invoice_phone_last4)guide.append(make('p','invoice-destination','수신 번호 · 010-****-'+order.invoice_phone_last4));
   card.append(guide);
  }
  appendOrderNavigation(card);
  section.append(card);
 }
 async function deleteCardOrder(order){
- if(!student||admin||local||!canCancelCardOrder(order)||!confirm(order.invoice_auto
-  ?'주문을 취소할까요? 취소하면 청구서가 발송되지 않아요.'
-  :'카드결제 주문을 취소할까요?'))return;
+ if(!student||admin||local||!canCancelCardOrder(order)||!confirm('카드결제 주문을 취소할까요?'))return;
  const owner=student.id;
  try{
   await api('student/card-order/delete',{id:order.id});

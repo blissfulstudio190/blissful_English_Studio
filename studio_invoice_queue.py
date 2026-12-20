@@ -23,7 +23,7 @@ def student_checkout_fields(state, recipient_last4=None):
     """Students need payment instructions and controls, never device progress."""
     if not state:
         return {}
-    return {'invoice_auto': True, 'invoice_sent': state == 'sent', 'can_cancel_card': can_cancel(state),
+    return {'invoice_auto': True, 'can_cancel_card': can_cancel(state),
             **({'invoice_phone_last4': recipient_last4} if recipient_last4 else {}),
             'watch_payment': state in ('queued', 'offered', 'claimed', 'sending')}
 

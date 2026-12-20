@@ -2844,7 +2844,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(q.row(a['id'])['state'], 'queued')
             self.assertNotIn('invoice_state',a)
             self.assertTrue(a['invoice_auto'] and a['can_cancel_card'])
-            self.assertIs(a['invoice_sent'],False)
+            self.assertNotIn('invoice_sent',a)
             self.assertEqual(q.buy().json['id'], a['id'])
             b = q.buy(100,8).json
             with ThreadPoolExecutor(3) as pool:
@@ -2887,8 +2887,8 @@ class LaunchReadiness(unittest.TestCase):
             member = self.member('galaxy_fixture')
             own = next(x for x in member.get('/api/student/passes').json['orders'] if x['id']==a['id'])
             self.assertFalse(own['can_cancel_card'])
-            self.assertIs(own['invoice_sent'],True)
-            self.assertIs(repeated['invoice_sent'],True)
+            self.assertNotIn('invoice_sent',own)
+            self.assertNotIn('invoice_sent',repeated)
             self.assertFalse({'claim','binding','delivery','invoice_attempts','invoice_state','invoice_sent_at'} & set(own))
             self.assertNotIn(claim,str(orders))
             self.assertNotIn(ref,str(orders))

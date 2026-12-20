@@ -749,7 +749,7 @@ class BrowserSignup(unittest.TestCase):
                 self.assertNotIn('blissful_English',page.locator('#cardCheckoutGuide').inner_text())
                 self.assertIn('010-****-0123',page.locator('#invoiceRecipient').inner_text())
                 self.assertEqual(page.locator('#checkoutPay').inner_text(),'주문하기')
-                self.assertIn('카카오톡이나 문자로 받은 결제선생 청구서',page.locator('#invoiceInstructions').inner_text())
+                self.assertIn('카카오톡이나 문자로 받으신 결제선생 청구서',page.locator('#invoiceInstructions').inner_text())
                 for scale in (100,130):
                     page.evaluate("n=>document.documentElement.style.fontSize=n+'%'",scale)
                     for expanded in (False,True):
@@ -1258,7 +1258,7 @@ class BrowserSignup(unittest.TestCase):
                     for state in ('queued','offered','claimed','sending','review','sent','failed','stopped'):
                         page.evaluate("""state=>{
                             const r={id:'sample',payment_method:'card',status:'card_pending',amount:370000,
-                              quantity:8,duration:50,invoice_auto:true,invoice_phone_last4:'9876',invoice_sent:state==='sent',
+                              quantity:8,duration:50,invoice_auto:true,invoice_phone_last4:'9876',
                               can_cancel_card:['queued','offered','claimed','failed','stopped'].includes(state)};
                             const el=document.getElementById('orderReceived');el.replaceChildren();
                             renderCardOrderReceived(el,make('div','card bank-received-card'),r);
@@ -1267,10 +1267,8 @@ class BrowserSignup(unittest.TestCase):
                         for selector in ('#orderReceived','#purchaseHistory'):
                             section=page.locator(selector)
                             eligible=selector=='#purchaseHistory' and state in ('queued','offered','claimed','failed','stopped')
-                            notice='청구서가 발송되었습니다.'
-                            sent=selector=='#orderReceived' and state=='sent'
-                            self.assertEqual(section.text_content().count(notice),int(sent))
-                            self.assertNotRegex(section.text_content().replace(notice,''),r'발송|확인 필요|확인 중|실패|결과 확인|관리자|청구서 대기')
+                            self.assertEqual(section.text_content().count('청구서가 곧 도착할 거예요.'),int(selector=='#orderReceived'))
+                            self.assertNotRegex(section.text_content(),r'발송|확인 필요|확인 중|실패|결과 확인|관리자|청구서 대기')
                             self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(eligible))
                             self.assertEqual(section.get_by_text('취소 요청',exact=True).count(),
                                              int(selector=='#purchaseHistory' and not eligible))
@@ -1298,7 +1296,7 @@ class BrowserSignup(unittest.TestCase):
                         self.assertNotIn('계좌이체',guide.inner_text())
                         self.assertNotIn('중복 결제',guide.inner_text())
                         self.assertEqual(guide.locator('.invoice-destination').text_content(),'수신 번호 · 010-****-9876')
-                        self.assertEqual(guide.locator('.card-instructions').text_content(),'카카오톡이나 문자로 받은 결제선생 청구서에서 카드로 결제해 주세요.')
+                        self.assertEqual(guide.locator('.card-instructions').text_content(),'카카오톡이나 문자로 받으신 결제선생 청구서에서 카드로 결제해 주세요.')
                         if width==1366 and state in ('claimed','sending','sent','review'):
                             message=page.evaluate("""() => {
                                 let question;
@@ -1306,7 +1304,7 @@ class BrowserSignup(unittest.TestCase):
                                 document.querySelector('#passHistoryCard button:last-child').click();
                                 return question;
                             }""")
-                            self.assertEqual(message, '주문을 취소할까요? 취소하면 청구서가 발송되지 않아요.' if state=='claimed'
+                            self.assertEqual(message, '카드결제 주문을 취소할까요?' if state=='claimed'
                                              else '50분 × 8회 · ₩370,000\n아직 결제하지 않은 주문의 취소를 요청할까요?')
                         self.assertIn('카드결제 대기',page.locator('#purchaseHistory').inner_text())
                         label=page.evaluate('state=>invoiceLabel({invoice_state:state})',state)
