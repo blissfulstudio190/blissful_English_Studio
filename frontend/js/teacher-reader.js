@@ -1613,4 +1613,3 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  async function openSaved(id,targetPage){if(!visible()||local||window.studioStudentPreview)return;const identity=qaIdentity();try{const items=await currentLibraryItems(identity);if(!items)return;const doc=items.find(d=>d.id===id);if(doc){await libraryAction('open',doc);if(id===documentId&&Number.isInteger(targetPage)){const index=pages.findIndex(p=>p.page===targetPage);if(index>=0&&index!==pageIndex)jumpToPage(index)}}else report('문서를 찾을 수 없어요.')}catch(e){if(identity===qaIdentity()&&visible())report(e.message)}}
  window.teacherReader={open,resumeLatest,openSaved,importFile,loadPolicy,stop(){resetReaderFileDrop();closeNotePopover();void savePosition();closeShadow();stop();cancelOriginalRequests();stopReaderTimers()},clear,syncIdentity};
 })();
-

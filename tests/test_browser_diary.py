@@ -4182,4 +4182,3 @@ class BrowserDiary(unittest.TestCase):
                     page.close()
             finally:
                 browser.close()
-
