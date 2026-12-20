@@ -1986,22 +1986,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 </style>
 
 <style id="studio-tight-navigation-and-journal">
-/* Use content-sized actions even when legacy session rules assign flex growth.
-   The disclosure stays icon-only, while aria-label/title describe its state. */
+/* Before the adaptive strip mounts, keep the primary destinations available. */
 @media screen{
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(#studentLogout,#teacherLogout,#headerStudentSignIn).link:not(.hidden):not([hidden]){
-  flex:0 0 auto!important;width:auto!important;min-width:0!important;max-width:100%!important;
-  margin:0!important;align-self:center!important
- }
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]),
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav #headerCommunity>summary{
-  min-height:36px!important;padding:4px 8px!important;font-size:12px!important;gap:4px!important;white-space:nowrap!important
- }
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]),
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav #headerCommunity:not(.hidden):not([hidden]){flex:0 1 auto!important;width:auto!important;max-width:100%!important;min-width:0!important;margin:0!important}
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav #studioHeaderMenuToggle{
-  flex:0 0 36px!important;width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;padding:0!important
- }
  main.wrap #studentJournalPage .diary-topic-box[hidden]{display:none!important}
  main.wrap #studentJournalPage .diary-title-field{gap:3px!important;margin:4px 0!important;font-size:14px!important;line-height:1.25}
  main.wrap #studentJournalPage .diary-title-field input{min-height:38px!important;padding:6px 8px!important;margin:2px 0 0!important}
@@ -2020,9 +2006,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav:not([data-adaptive-nav]):has(#studioHeaderMenuToggle:not([hidden])[aria-expanded="false"]) button[data-compact-primary].link:not(.hidden):not([hidden]){
   flex:0 1 auto!important;padding:4px 5px!important;gap:3px!important;font-size:11px!important
  }
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav #studioHeaderMenuToggle{
-  flex-basis:36px!important;width:36px!important;min-width:36px!important;min-height:44px!important
- }
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav:not([data-adaptive-nav]):has(#studioHeaderMenuToggle:not([hidden])[aria-expanded="false"]) button[data-compact-primary].link:not(.hidden):not([hidden]){min-height:44px!important}
 }
 @media screen and (max-width:380px){
@@ -2035,20 +2018,10 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 
 <style id="studio-icon-only-header-actions">
 @media screen{
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav button.link[data-header-icon-only]:not(.hidden):not([hidden]){
-  position:relative!important;flex:0 0 36px!important;width:36px!important;min-width:36px!important;max-width:36px!important;
-  height:36px!important;min-height:36px!important;padding:0!important;gap:0!important;align-items:center!important;justify-content:center!important
- }
  /* Keep real text for assistive technology and the sign-out pending state. */
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav button.link[data-header-icon-only] .header-menu-label{
   position:absolute!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;
   width:1px!important;height:1px!important;overflow:hidden!important;white-space:nowrap!important;padding:0!important;margin:0!important;border:0!important
- }
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav button.link[data-header-icon-only] .header-menu-icon{width:18px;height:18px;flex:0 0 18px}
-}
-@media screen and (max-width:600px){
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav button.link[data-header-icon-only]:not(.hidden):not([hidden]){
-  height:44px!important;min-height:44px!important
  }
 }
 </style>
@@ -2149,11 +2122,11 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 /* A measured, single-line navigation strip with a detached visual overflow panel. */
 @media screen{
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
-  position:relative!important;display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;overflow:visible!important;gap:4px!important;min-width:0;max-width:100%;box-sizing:border-box
+  position:relative!important;display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;overflow:visible!important;gap:var(--studio-header-gap)!important;min-width:0;max-width:100%;box-sizing:border-box
  }
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) :is(.nav-left,.nav-right,.header-student-session)>button.link:not([hidden]):not(.hidden),
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #headerCommunity:not([hidden]):not(.hidden){
-  display:inline-flex!important;flex:0 0 auto!important;width:max-content!important;min-width:0!important;max-width:none!important;flex-direction:row!important;justify-content:center!important;align-items:center!important;white-space:nowrap!important;gap:4px!important;padding:4px 7px!important;font-size:12px!important
+  display:inline-flex!important;flex:0 0 auto!important;flex-direction:row!important;justify-content:center!important;align-items:center!important
  }
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #headerCommunity:not([hidden]):not(.hidden){display:block!important;padding:0!important}
  /* Dashboard destinations have outlined surfaces and a distinct selected state. */
@@ -2166,11 +2139,12 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap :is(#myLessons,#profile) :is(#myLessonTabs,.profile-menu):not(.hidden)>button:not([aria-selected=true],[aria-pressed=true]):not(.hidden):not([hidden]):hover{
   background:var(--studio-surface-subtle,#f1f0f3)!important;border-color:var(--studio-ui-accent)!important
  }
- body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) .header-menu-label{white-space:nowrap!important;overflow-wrap:normal!important}
+ body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav] :is(.nav-left,.nav-right,.header-student-session)>button.link>.header-menu-label,
+ #studioHeaderNav #headerCommunity>summary>.header-menu-label{flex:none;white-space:nowrap!important;overflow-wrap:normal!important}
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) :is(.nav-left,.nav-right,.header-student-session)>button.link[data-adaptive-overflow]:not([hidden]):not(.hidden),
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #headerCommunity[data-adaptive-overflow]:not([hidden]):not(.hidden){display:none!important}
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([data-adaptive-unused]){
-  display:inline-flex!important;align-items:center!important;justify-content:center!important;order:100;flex:0 0 auto!important;width:36px!important;min-width:36px!important;max-width:36px!important;height:44px!important;min-height:44px!important;padding:3px!important;margin:0!important
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;order:100;margin:0!important
  }
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle[data-adaptive-unused]{display:none!important}
  .studio-adaptive-menu:not([hidden]){position:absolute;inset-inline-end:4px;top:100%;z-index:1000;display:grid!important;gap:3px;background:var(--studio-surface,#fff);border:1px solid var(--studio-surface-border,#ccc);border-radius:8px;box-shadow:0 6px 20px #0002;padding:6px;min-width:160px;max-width:calc(100vw - 20px);max-height:60dvh;overflow:auto}
@@ -2181,7 +2155,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .studio-adaptive-menu details>div{position:static!important;box-shadow:none!important}
 }
 @media screen and (max-width:760px),(pointer:coarse){
- body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([data-adaptive-unused]){min-height:44px!important;height:44px!important;min-width:44px!important;width:44px!important;max-width:44px!important}
  .studio-adaptive-menu :is(button,summary){min-height:44px!important}
 }
 </style>
@@ -2216,13 +2189,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 @media screen and (max-width:760px),(pointer:coarse){#todayLearningList .today-learning-row button{min-height:44px!important}}
 </style>
 
-<style id="studio-responsive-touch-navigation">
-@media screen and (max-width:900px),(pointer:coarse){
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]),
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav #headerCommunity>summary{min-height:44px!important}
-}
-</style>
-
 <style id="studio-keyboard-skip">
 @media screen{
  .studio-skip-link:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -2233,26 +2199,56 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 
 <style id="studio-approved-header-alignment">
 @media screen{
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]),
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav #headerCommunity:not(.hidden):not([hidden]){
-  box-sizing:border-box;height:var(--studio-menu-height)!important;min-height:var(--studio-menu-height)!important;align-self:center!important
+ /* Use the same dimensions during overflow measurement and after placement.
+    Keep the header compact even on wide pages, and allow longer staff labels. */
+ #studioHeaderNav{
+  --studio-header-height:max(var(--studio-menu-height),calc(1.3rem + 10px));
+  --studio-header-width:8.5rem;
+  --studio-header-gap:var(--studio-menu-gap);
+  --studio-header-gutter:12px;
+  --studio-header-icon:1.125rem
  }
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]),
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav #headerCommunity>summary{box-sizing:border-box;padding:var(--studio-menu-padding)!important;white-space:nowrap!important;line-height:1.2!important}
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav #headerCommunity>summary{min-height:0!important;height:100%!important;display:flex;align-items:center;justify-content:center}
- /* The measured strip must never squeeze a label into a fixed-width legacy button.
-    Overflow destinations move to the existing menu instead. */
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(button.link,#headerCommunity>summary,.header-community>summary,.header-menu-label){
+  font-family:var(--studio-ui-font)!important;font-size:1rem!important;font-weight:500!important;line-height:1.3!important;letter-spacing:normal
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(.header-menu-icon,#studioHeaderMenuToggle>svg){
+  width:var(--studio-header-icon)!important;height:var(--studio-header-icon)!important;flex:0 0 var(--studio-header-icon)!important
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]),
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(#headerCommunity>summary,#studioHeaderMenuToggle){
+  box-sizing:border-box;align-items:center!important;justify-content:center!important;align-self:center!important;
+  height:var(--studio-header-height)!important;min-height:var(--studio-header-height)!important;margin:0!important;
+  padding:4px 2px!important;gap:var(--studio-header-gap)!important;white-space:nowrap!important;border-radius:8px!important
+ }
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] :is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]):not(.hidden):not([hidden]),
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] #headerCommunity:not(.hidden):not([hidden]){
-  flex:0 0 auto!important;width:max-content!important;min-width:max-content!important;max-width:none!important;inline-size:max-content!important;min-inline-size:max-content!important;max-inline-size:none!important
+  flex:0 0 auto!important;width:var(--studio-header-width)!important;min-width:max-content!important;max-width:none!important;
+  height:var(--studio-header-height)!important;min-height:var(--studio-header-height)!important
  }
- body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] :is(button.link:not([data-header-icon-only]),#headerCommunity>summary)>.header-menu-label{
-  flex:0 0 auto!important;width:max-content!important;min-width:max-content!important;max-width:none!important;white-space:nowrap!important;overflow-wrap:normal!important;text-overflow:clip!important
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav #headerCommunity>summary{display:flex;width:100%!important}
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(button.link[data-header-icon-only],#studioHeaderMenuToggle):not(.hidden):not([hidden]){
+  position:relative;flex:0 0 var(--studio-header-height)!important;width:var(--studio-header-height)!important;
+  min-width:var(--studio-header-height)!important;max-width:var(--studio-header-height)!important;padding:0!important;gap:0!important
  }
-
+ #studioHeaderNav .header-menu-caret{flex:none;width:.44rem;height:.44rem;margin:-.2rem .1rem 0;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+ #studioHeaderNav details[open]>summary .header-menu-caret{transform:rotate(225deg);margin-top:.2rem}
+ /* The same links appear in the two disclosures. Keep the labels readable
+    and allow wrapping when enlarged, including nested Community links. */
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(.studio-adaptive-menu,.header-community-menu) :is(button.link,summary):not([hidden]):not(.hidden){
+  width:100%!important;min-height:var(--studio-header-height)!important;height:auto!important;justify-content:flex-start!important;padding:5px 8px!important;gap:6px!important
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] :is(.studio-adaptive-menu,.header-community-menu) .header-menu-label{
+  min-width:0!important;white-space:normal!important;overflow-wrap:anywhere!important;text-align:start!important
+ }
+ #studioHeaderNav .studio-adaptive-menu{grid-template-columns:minmax(0,1fr);width:min(14rem,calc(100vw - 80px));min-width:0}
+ #studioHeaderNav .header-community-menu{max-height:55dvh;overflow:auto}
+ #studioHeaderNav .studio-adaptive-menu .header-community-menu{min-width:0;width:100%;max-height:none;overflow:visible}
+}
+@media screen and (max-width:920px){
+ #studioHeaderNav{--studio-header-gap:4px;--studio-header-gutter:6px}
+ body[data-studio-session-role="student"] #studioHeaderNav{--studio-header-width:7.375rem}
 }
 </style>
-
 
 <style id="studio-compact-member-header">
 @media screen{
@@ -2481,7 +2477,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner{grid-column:1;grid-row:2;z-index:0;box-sizing:border-box;height:clamp(85px,10vw,240px)!important;padding:0!important;background:#faf5ee!important;pointer-events:auto}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-compact-wordmark{display:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-banner-art{display:block!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{grid-column:1;grid-row:3;align-self:start;position:relative;z-index:2;width:100%!important;max-width:none!important;justify-content:center!important;margin:0!important;padding:2px 12px!important;background:#faf5ee!important;border:0!important;box-shadow:none!important}
+ body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{grid-column:1;grid-row:3;align-self:start;position:relative;z-index:2;width:100%!important;max-width:none!important;justify-content:center!important;margin:0!important;padding:2px var(--studio-header-gutter)!important;background:#faf5ee!important;border:0!important;box-shadow:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session){display:contents!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav #headerCommunity{background:transparent!important;box-shadow:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link,
@@ -3392,9 +3388,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
  /* Full-size learner and teacher navigation; at the smallest widths the
     existing adaptive menu / fixed grid handles wrapping, never shrinking. */
- body>header>nav#studioHeaderNav.header-nav :is(button.link,#headerCommunity>summary):not([data-header-icon-only]):not([hidden]){
-  font-size:15px!important;line-height:1.35
- }
  .studio-adaptive-menu :is(button,summary):not([data-header-icon-only]){font-size:16px!important;line-height:1.4}
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews)
  :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)>button:not([hidden]):not(.hidden):not(.studio-adaptive-trigger){
