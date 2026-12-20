@@ -6264,6 +6264,7 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     def test_mobile_learning_and_community_readability(self):
+        from studio_page import compose_studio_page
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
@@ -6272,7 +6273,7 @@ class BrowserDiary(unittest.TestCase):
         materials=(ROOT/'frontend/pages/student-learning.html').read_text().replace('class="hidden" id="myLessons"','id="myLessons"',1).replace('id="lessonWorkspace" class="hidden"','id="lessonWorkspace"',1).replace('class="hidden" id="studentMaterialsPage"','id="studentMaterialsPage"',1)
         notes=(ROOT/'frontend/pages/teacher-lesson-notes.html').read_text().replace('class="hidden" id="adminAllNotesPage"','id="adminAllNotesPage"',1)
         teacher_materials=(ROOT/'frontend/pages/teacher-materials.html').read_text().replace('class="hidden" id="adminMaterialsPage"','id="adminMaterialsPage"',1)
-        daily=(ROOT/'frontend/pages/daily-beatitudes.html').read_text().replace('class="hidden" id="dailyBeatitudes"','id="dailyBeatitudes"',1)
+        daily=compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/pages/daily-beatitudes.html -->').replace('class="hidden" id="dailyBeatitudes"','id="dailyBeatitudes"',1)
         seven=(ROOT/'frontend/pages/seven-beatitudes.html').read_text().replace('class="hidden" id="sevenBeatitudes"','id="sevenBeatitudes"',1)
         journal='<section id="studentJournalPage" class="diary-compact-dialog"><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Arial</option></select><label><input type="color"></label></div><div class="diary-rich-editor" contenteditable="true">My journal</div><div class="diary-study-actions"><button>저장</button><button>삭제</button></div></section>'
         popup='<dialog id="dailyPostPopup"><div class="daily-popup-header">Post</div><div id="dailyPostPopupBody"><article class="daily-post popup-has-comments"><div class="daily-popup-text-pane"><p class="daily-text">'+('Long post. '*800)+'</p></div><div class="daily-popup-comments"><textarea aria-label="Comment"></textarea><button>댓글 등록</button></div></article></div></dialog>'

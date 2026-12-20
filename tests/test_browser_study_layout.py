@@ -3459,12 +3459,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 browser.close()
 
     def test_mobile_community_and_journal_spacing(self):
+        from studio_page import compose_studio_page
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
         diary = (ROOT / 'frontend/js/student-diary.js').read_text()
         styles += ''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
-        daily = (ROOT / 'frontend/pages/daily-beatitudes.html').read_text().replace(
+        daily = compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/pages/daily-beatitudes.html -->').replace(
             'class="hidden" id="dailyBeatitudes"', 'id="dailyBeatitudes"',1)
         daily = daily.replace('<h2>게시글</h2>',
             '<h2>게시글</h2><div id="dailyTopActions"><button>＋ 새 게시글 작성</button></div>',1)
@@ -3477,13 +3478,27 @@ class ResponsiveStudyLayout(unittest.TestCase):
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             try:
-                for width,height in ((320,740),(390,844),(844,360)):
+                for width,height in ((320,740),(390,844),(844,360),(1280,800)):
                     page = browser.new_page(viewport={'width':width,'height':height})
                     page.set_content(styles+'<main class="wrap">'+daily+archive+'</main>')
+                    caption = page.locator('#dailyBeatitudes .community-intro')
+                    expect(caption).to_have_text('영어로 만나는 더 넓은 바다')
+                    expect(caption).to_be_visible()
+                    expect(page.locator('#dailyBeatitudes .community-title-icon path')).to_have_count(1)
+                    self.assertTrue(caption.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    if width >= 390:
+                        # At ordinary text size the concise caption fits its available column.
+                        self.assertLessEqual(caption.evaluate('e=>e.getBoundingClientRect().height'),
+                            caption.evaluate('e=>parseFloat(getComputedStyle(e).lineHeight)')*2+2)
+                    for font_size in (16, 32):
+                        page.locator('html').evaluate('(e,size)=>e.style.fontSize=size+"px"',font_size)
+                        self.assertTrue(caption.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    page.locator('html').evaluate('e=>e.style.removeProperty("font-size")')
                     for selector in ('.daily-filters','.journal-heading-actions','#dailyFeed > .month'):
                         self.assertTrue(page.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+2'),(width,selector))
                     search = page.locator('#dailySearch')
-                    self.assertGreaterEqual(search.bounding_box()['width'],page.locator('#dailyCategory').bounding_box()['width']*1.8)
+                    if width <= 844:
+                        self.assertGreaterEqual(search.bounding_box()['width'],page.locator('#dailyCategory').bounding_box()['width']*1.8)
                     for button in page.locator('.journal-heading-actions > button').all():
                         self.assertGreaterEqual(button.bounding_box()['height'],44)
                     ys=[element.bounding_box()['y'] for element in page.locator('.journal-heading-actions > *').all()]

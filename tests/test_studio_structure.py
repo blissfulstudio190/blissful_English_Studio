@@ -457,9 +457,21 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="about-price-action-spacing"',page)
         self.assertIn('<div class="about-price-actions"><button class="secondary" id="aboutTrialStart" type="button">체험수업 신청하기</button><button class="primary" id="aboutStart" type="button">회원가입</button></div>',page)
 
+    def test_toofish_brand_uses_single_caption_and_icon_shape(self):
+        page = load_studio_page()
+        daily = page.split('id="dailyBeatitudes">', 1)[1].split('id="dailyFeed"', 1)[0]
+        self.assertIn('<p class="community-intro">영어로 만나는 더 넓은 바다</p>', daily)
+        self.assertEqual(page.count('영어로 만나는 더 넓은 바다'), 1)
+        self.assertNotIn('일상에 스며드는 영어의 즐거움', page)
+        shape = (ROOT / 'frontend/shared/toofish-icon-shape.html').read_text()
+        self.assertEqual(daily.count(shape), 1)
+        self.assertEqual(page.count(shape), 2)
+        self.assertEqual((ROOT / 'frontend/pages/daily-beatitudes.html').read_text().count('STUDIO_INCLUDE:frontend/shared/toofish-icon-shape.html'), 1)
+        self.assertEqual((ROOT / 'static/index.html').read_text().count('STUDIO_INCLUDE:frontend/shared/toofish-icon-shape.html'), 1)
+
     def test_community_brand_refresh(self):
         page=load_studio_page()
-        for label in ('Toofish','Favbread','일상에 스며드는 영어의 즐거움','배움을 나누고 성장을 기록하는 공간','함께한 시간, 마음에 남은 이야기'):
+        for label in ('Toofish','Favbread','영어로 만나는 더 넓은 바다','배움을 나누고 성장을 기록하는 공간','함께한 시간, 마음에 남은 이야기'):
             self.assertIn(label,page)
         self.assertIn('id="community-brand-refresh"',page)
         self.assertNotIn('data-admin-community="board"',page)
