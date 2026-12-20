@@ -60,8 +60,8 @@ def register_routes(app):
     def material_docx_preview(material_id):
         if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
         with context.db() as c:
-            teacher=auth(); a=context.student(c)
-            if not teacher and (not a or a['guest_trial']): return error('Sign in first.',403)
+            teacher,a=context.teacher_or_member(c)
+            if not teacher and not a: return error('Sign in first.',403)
             row=c.execute("SELECT owner,payload FROM studio_items WHERE id=? AND kind='lesson_material'",(material_id,)).fetchone()
             if not row or (not teacher and row['owner']!=a['id']): return error('Material not found.',404)
             attachment=json.loads(row['payload']).get('attachment') or {}

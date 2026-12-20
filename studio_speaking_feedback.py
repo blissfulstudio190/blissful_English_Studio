@@ -1,4 +1,5 @@
 """Bounded, provider-neutral speaking-feedback contracts; no credentials or web state."""
+from studio_ai_response import response_text
 import base64
 import json
 import wave
@@ -172,8 +173,7 @@ def parse_suggestion(result, fields):
     if not isinstance(result, dict) or result.get('status') != 'completed':
         raise ValueError('Incomplete speaking feedback')
     try:
-        output = ''.join(part['text'] for item in result['output'] if item.get('type') == 'message'
-                         for part in item.get('content', []) if part.get('type') == 'output_text')
+        output = response_text(result, require_output=True)
         parsed = json.loads(output)
         corrected, answer, points = parsed['corrected_answer'], parsed['suggested_answer'], parsed['feedback']
     except (TypeError, KeyError, AttributeError) as exc:

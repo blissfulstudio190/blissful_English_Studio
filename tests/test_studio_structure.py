@@ -486,7 +486,13 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("location.origin+'/payment/success'", page)
         self.assertGreater(len(page), len(source))
         from studio_pass_catalog import render_pass_values
-        expected=INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), source)
+        expected=source
+        # Independent expansion checks nested reusable markup without substituting
+        # the production composer for the test's reference implementation.
+        for _ in range(8):
+            if not INCLUDE.search(expected): break
+            expected=INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), expected)
+        self.assertNotIn('STUDIO_INCLUDE:',expected)
         self.assertEqual(page, render_pass_values(expected))
         self.assertNotIn('{{pass:',page)
 

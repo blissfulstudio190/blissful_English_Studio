@@ -19,18 +19,24 @@ def compose_studio_page(root: Path, template=None) -> str:
         template = (root / 'static' / 'index.html').read_text(encoding='utf-8')
     source_root = (root / 'frontend').resolve()
 
-    def fragment(match):
-        relative = match.group(1)
-        path = (root / relative).resolve()
-        if not path.is_relative_to(source_root) or path.suffix not in ALLOWED_SUFFIXES:
-            raise ValueError(f'Invalid studio fragment: {relative}')
-        try:
-            source = path.read_text(encoding='utf-8')
-            return render_pass_values(source) if '{{pass:' in source else source
-        except OSError as exc:
-            raise ValueError(f'Unable to load studio fragment: {relative}') from exc
+    def expand(source, stack=()):
+        def fragment(match):
+            relative = match.group(1)
+            path = (root / relative).resolve()
+            if not path.is_relative_to(source_root) or path.suffix not in ALLOWED_SUFFIXES:
+                raise ValueError(f'Invalid studio fragment: {relative}')
+            if path in stack:
+                raise ValueError(f'Cyclic studio fragment: {relative}')
+            try:
+                content = path.read_text(encoding='utf-8')
+                if '{{pass:' in content:
+                    content = render_pass_values(content)
+                return expand(content, (*stack, path))
+            except OSError as exc:
+                raise ValueError(f'Unable to load studio fragment: {relative}') from exc
+        return INCLUDE.sub(fragment, source)
 
-    page = INCLUDE.sub(fragment, template)
+    page = expand(template)
     if 'STUDIO_INCLUDE:' in page:
         raise ValueError('Unresolved studio fragment')
     return page

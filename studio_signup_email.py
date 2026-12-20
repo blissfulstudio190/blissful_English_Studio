@@ -1,4 +1,5 @@
 import hashlib
+from studio_contact_fields import valid_email_syntax
 import hmac
 import re
 import secrets
@@ -26,7 +27,7 @@ def register_routes(app):
     def signup_email():
         if context.throttled('signup-mail'): return error('Too many attempts. Try again in five minutes.',429)
         email=str(body().get('email','')).strip().lower()
-        if len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('Enter a valid email address.')
+        if len(email)>200 or not valid_email_syntax(email): return error('Enter a valid email address.')
         token=secrets.token_urlsafe(32); digest=account_mail.signup_digest(token); t=time.time()
         code=f'{secrets.randbelow(1000000):06d}'
         with context.db() as c:
@@ -66,7 +67,7 @@ def register_routes(app):
         x=body(); token=x.get('token'); code=x.get('code'); email=str(x.get('email','')).strip().lower()
         by_code=token is None
         if by_code:
-            if not isinstance(code,str) or not re.fullmatch(r'[0-9]{6}',code) or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email):
+            if not isinstance(code,str) or not re.fullmatch(r'[0-9]{6}',code) or len(email)>200 or not valid_email_syntax(email):
                 return error('이메일과 6자리 인증번호를 확인해 주세요.')
         elif not isinstance(token,str) or not 30<=len(token)<=100 or code is not None:
             return error('유효하지 않은 인증 링크입니다.')

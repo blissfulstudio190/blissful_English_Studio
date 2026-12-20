@@ -7,7 +7,7 @@ import studio_lesson_reviews as lesson_reviews
 import studio_notice_visibility as notice_visibility
 import studio_request_context as context
 import studio_settings as settings
-from studio_request_context import parse_date
+from studio_request_context import booking_start, parse_date
 
 
 def booking_notification_events(c, current, stamp, owner_filter, params, add):
@@ -16,7 +16,7 @@ def booking_notification_events(c, current, stamp, owner_filter, params, add):
                                  WHERE booking_id=bookings.id AND action='rescheduled') AS moved
                   FROM bookings WHERE status='paid' AND date BETWEEN :today AND :until"""
     for r in c.execute(bookings + owner_filter, params):
-        starts=datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=settings.KST); left=(starts-current).total_seconds()
+        starts=booking_start(r); left=(starts-current).total_seconds()
         if left<=0: continue
         detail=f"{r['date']} {r['start']}–{r['end']}, {r['duration']}분"
         if stamp-86400<=r['created']<=stamp and not r['moved']: add('booking:'+r['id'],r['student_id'],'예약이 완료됐어요!',detail+'\n예약 내역은 홈페이지에서 확인해 주세요.')

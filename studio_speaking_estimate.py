@@ -1,4 +1,5 @@
 """Optional transcript-only practice range, separate from individual corrections."""
+from studio_ai_response import response_text
 import json
 from studio_speaking_results import TASKS, RANGES, checked
 
@@ -48,6 +49,5 @@ def estimate_payload(fields, model):
 
 
 def parse_estimate(result, fields):
-    content = ''.join(part['text'] for item in result.get('output', [])
-                      for part in item.get('content', []) if part.get('type') == 'output_text')
+    content = response_text(result, messages_only=False)
     return {'band': checked(json.loads(content).get('band'), RANGES[fields['exam']] + ['insufficient'])}

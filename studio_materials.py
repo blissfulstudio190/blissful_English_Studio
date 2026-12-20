@@ -8,7 +8,7 @@ import studio_request_context as context
 from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
 from studio_lesson_note_store import saved_note
 from studio_markup import clean_rich
-from studio_request_context import auth, body, error, review_request
+from studio_request_context import body, error, review_request
 
 
 def material_lesson_link(c, owner, lesson_id, old):
@@ -113,8 +113,8 @@ def register_routes(app):
         if review_request() or session.get('review_scope'):
             return error('Unavailable in review mode.',403)
         with context.db() as c:
-            teacher=auth(); a=context.student(c)
-            if not teacher and (not a or a['guest_trial']):
+            teacher,a=context.teacher_or_member(c)
+            if not teacher and not a:
                 return error('Sign in first.',403)
             try:
                 x=body() if request.method=='POST' else request.args

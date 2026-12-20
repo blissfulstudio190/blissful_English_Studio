@@ -4789,6 +4789,17 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('<section id="authPage">',login)
         self.assertIn('<h1 id="authHeading">로그인</h1>',login)
 
+    def test_legacy_banner_urls_reuse_canonical_asset(self):
+        client=self.studio.app.test_client()
+        responses=[client.get('/static/'+name) for name in ('banner-wide.webp','banner-crop.webp','studio-banner.webp')]
+        try:
+            self.assertTrue(all(r.status_code==200 for r in responses))
+            self.assertTrue(all(r.mimetype=='image/webp' for r in responses))
+            self.assertEqual(responses[0].data,responses[1].data)
+            self.assertEqual(responses[0].data,responses[2].data)
+        finally:
+            for response in responses: response.close()
+
     def test_home_calendar_server_current_month(self):
         from datetime import datetime
         s=self.studio

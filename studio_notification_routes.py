@@ -4,6 +4,7 @@ import secrets
 import time
 
 from flask import jsonify, request
+from studio_request_context import teacher_or_member
 from studio_notification_state import (
     TEACHER_CHANNELS, TEACHER_NOTICE_LABELS, TEACHER_PREF_KEYS, TEACHER_PUSH_OWNER,
     WATCH_FIELDS, dismiss_notices, mark_visible_notices, member_scope_keys, merge_member_preferences,
@@ -123,9 +124,8 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
     def site_notification_center():
         if review_request(): return error('Unavailable in review mode.',403)
         with db() as c:
-            teacher = auth()
-            a = None if teacher else student(c)
-            if not teacher and (not a or a['guest_trial']): return error('Member sign-in required.',403)
+            teacher,a=teacher_or_member(c,auth_check=auth,member_lookup=student)
+            if not teacher and not a: return error('Member sign-in required.',403)
             owner='__teacher__' if teacher else a['id']
             if request.method=='POST': c.execute('BEGIN IMMEDIATE')
             if not teacher and request.method=='GET':

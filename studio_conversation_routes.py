@@ -11,7 +11,7 @@ from studio_conversations import (
 )
 from studio_items import StudioActionError, studio_read, studio_save, studio_text
 from studio_lesson_note_store import attach_note_metadata
-from studio_request_context import auth, body, error, review_request, teacher_required
+from studio_request_context import body, error, review_request, teacher_required
 
 
 def register_routes(app):
@@ -21,8 +21,8 @@ def register_routes(app):
         if review_request(): return error('Unavailable in review mode.',403)
         try:
             with context.db() as c:
-                teacher=auth(); a=context.student(c)
-                if not teacher and (not a or a['guest_trial']): return error('Member sign-in required.',403)
+                teacher,a=context.teacher_or_member(c)
+                if not teacher and not a: return error('Member sign-in required.',403)
                 if request.method=='POST': c.execute('BEGIN IMMEDIATE')
                 x=body() if request.method=='POST' else request.args
                 owner=studio_text(x,'owner',100,False) if teacher else a['id']
@@ -64,8 +64,8 @@ def register_routes(app):
             x=body() if request.method=='POST' else {'note_id':request.args.get('note_id','')}
             ident=studio_text(x,'note_id',100)
             with context.db() as c:
-                teacher=auth(); a=context.student(c)
-                if not teacher and (not a or a['guest_trial']): return error('Member sign-in required.',403)
+                teacher,a=context.teacher_or_member(c)
+                if not teacher and not a: return error('Member sign-in required.',403)
                 if request.method=='POST': c.execute('BEGIN IMMEDIATE')
                 row=c.execute("SELECT * FROM studio_items WHERE id=? AND kind='note'",(ident,)).fetchone()
                 if not row or (not teacher and row['owner']!=a['id']): return error('Lesson note not found.',404)

@@ -1,9 +1,7 @@
-import base64
 import json
+from studio_profile_photo import normalize_profile_photo
 import time
-from io import BytesIO
 
-from PIL import Image
 from flask import jsonify, request, session
 
 from studio_http import private_json
@@ -87,13 +85,7 @@ def register_routes(app):
                 photo=x['avatar']
                 if photo is not None:
                     try:
-                        prefix='data:image/jpeg;base64,'
-                        if not isinstance(photo,str) or not photo.startswith(prefix) or len(photo)>150000: raise ValueError()
-                        raw=base64.b64decode(photo[len(prefix):],validate=True)
-                        with Image.open(BytesIO(raw)) as im:
-                            if im.format!='JPEG' or im.size!=(256,256): raise ValueError()
-                            dest=BytesIO(); im.convert('RGB').save(dest,format='JPEG',quality=85)
-                        photo=prefix+base64.b64encode(dest.getvalue()).decode('ascii')
+                        photo=normalize_profile_photo(photo)
                     except Exception: return error('Invalid profile photo.')
             c.execute('UPDATE teacher_identity SET username=?,avatar=? WHERE id=1',(username,photo)); c.commit()
             return jsonify(teacher_identity(c))

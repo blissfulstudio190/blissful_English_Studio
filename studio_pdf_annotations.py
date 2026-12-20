@@ -36,13 +36,15 @@ def wrapped_text(text, width, height, size, unicode_text):
     """Fit the requested text into the normalized annotation rectangle."""
     size=max(3,min(size, height/1.2))
     factor = 1 if unicode_text else .62
-    cols=max(1,int(width/(size*factor)))
-    lines=[line for part in text.split('\n') for line in (textwrap.wrap(part,width=cols,replace_whitespace=False,drop_whitespace=False) or [''])]
+    def wrap(size):
+        cols=max(1,int(width/(size*factor)))
+        return [line for part in text.split('\n') for line in (textwrap.wrap(part,width=cols,replace_whitespace=False,drop_whitespace=False) or [''])]
+
+    lines=wrap(size)
     # Shrink to keep all typed text visible in the saved non-overlapping rectangle.
     while size>3 and len(lines)*size*1.2>height:
         size=max(3,size-.5)
-        cols=max(1,int(width/(size*factor)))
-        lines=[line for part in text.split('\n') for line in (textwrap.wrap(part,width=cols,replace_whitespace=False,drop_whitespace=False) or [''])]
+        lines=wrap(size)
     return size, lines
 
 

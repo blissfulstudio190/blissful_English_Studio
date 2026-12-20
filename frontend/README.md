@@ -1,6 +1,7 @@
 # Studio source structure
 
 - `static/index.html`: shared HTML shell and ordered include markers.
+- `frontend/shared/*.html`: reusable identical markup (icons and option lists), expanded by the same composer with path and cycle validation.
 - `frontend/pages/*.html`: page-level markup fragments. Existing section IDs, nesting and order are preserved by the composer. Keep shared dialogs, footer, CSS and script entry points in the shell.
 - `frontend/styles/layers-*.html`: CSS blocks in the original cascade order, including style IDs.
 - `frontend/js/ui-controls.js` supplies the native DOM helpers shared by the ordered scripts. Use `button(text, cls, fn)` for actions and `submitButton(text, cls)` for native form submission. Use `showTemporaryDialog(dialog)` only when its element is discarded on close. Use `studioFormDialog(id, headingId)` to create or reuse a compact form. Each caller handles its own prefill, validation and cleanup on close.

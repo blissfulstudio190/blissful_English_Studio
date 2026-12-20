@@ -5,7 +5,7 @@ import re
 from io import BytesIO
 from urllib.request import Request, urlopen
 
-from flask import jsonify, session
+from flask import jsonify, session, send_file
 
 from studio_http import private_response
 import studio_request_context as context
@@ -54,6 +54,13 @@ def regular_store_video(c,page,ident,raw):
     else: c.execute('DELETE FROM studio_post_videos WHERE post_id=?',(key,))
 
 
+def stored_video_response(c, key):
+    """Serve media only after the calling route enforces its visibility policy."""
+    video=c.execute('SELECT media FROM studio_post_videos WHERE post_id=?',(key,)).fetchone()
+    if not video: return error('Not found.',404)
+    return private_response(send_file(BytesIO(video['media']),mimetype='video/mp4',conditional=True,max_age=0))
+
+
 def register_routes(app):
     @app.get('/api/social-share/config')
     def social_share_config():
@@ -69,11 +76,7 @@ def register_routes(app):
             if not row: return error('Not found.',404)
             account=context.student(c)
             if not (auth() or row['visibility']=='public' or (row['visibility']=='members' and account and not account['guest_trial'])): return error('Not found.',404)
-            video=c.execute('SELECT media FROM studio_post_videos WHERE post_id=?',('board:'+ident,)).fetchone()
-            if not video: return error('Not found.',404)
-            from flask import send_file
-            resp=send_file(BytesIO(video['media']),mimetype='video/mp4',conditional=True,max_age=0)
-            return private_response(resp)
+            return stored_video_response(c,'board:'+ident)
 
     @app.get('/api/studio/content-video/<ident>')
     def studio_content_video(ident):
@@ -83,8 +86,4 @@ def register_routes(app):
             if not row: return error('Not found.',404)
             payload=json.loads(row['payload'])
             if not payload.get('studio_video') or not (auth() or payload.get('published') is True): return error('Not found.',404)
-            video=c.execute('SELECT media FROM studio_post_videos WHERE post_id=?',(ident,)).fetchone()
-            if not video: return error('Not found.',404)
-            from flask import send_file
-            resp=send_file(BytesIO(video['media']),mimetype='video/mp4',conditional=True,max_age=0)
-            return private_response(resp)
+            return stored_video_response(c,ident)
