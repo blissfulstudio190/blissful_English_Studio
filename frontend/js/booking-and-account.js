@@ -458,7 +458,7 @@ function invoiceLabel(order,teacher=false){
  if(state==='sent')return '청구서 발송 완료';
  if(state==='stopped')return '청구서 발송 중단';
  if(state==='review'||state==='failed')return teacher?(state==='review'?'청구서 발송 확인 필요':'청구서 발송 실패'):'청구서 확인 중';
- return state==='sending'?'청구서 발송 중':'청구서 발송 준비 중';
+ return '청구서 발송중';
 }
 function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.length){el.textContent='아직 구매한 수강권이 없습니다.';return}orders.slice().sort((a,b)=>Number(b.created)-Number(a.created)).forEach(r=>{let row=make('div','admin-row'+(teacher?'':' topup-history-row')),left=make('div',teacher?'':'topup-history-info'),b=make('b',teacher?'':'topup-history-title',(teacher?(r.student_display_name||r.name||r.email||'Student')+' · ':'')+r.duration+'분 × '+r.quantity+'회'),meta=make('div',teacher?'tiny':'topup-history-price',(Number(r.amount)===0?'결제금액 미기록':fmt(r.amount))+(teacher?' · '+r.remaining+'/'+r.quantity+' remaining':'')),date=make('div','history-date',(teacher?'':(r.paid_at?'결제일 · ':'주문일 · '))+orderDate(r.paid_at?{created:r.paid_at}:r)),actions=make('div','history-actions'),pill=make('span','pill',({bank_pending:'입금 확인 대기 중',bank_rejected:'입금 신청 취소',card_pending:r.invoice_state?'카드결제 대기':'카드결제 청구서 대기',card_cancelled:'카드결제 신청 취소',refund_pending:'환불 처리 중',refunded:'환불 완료',revoked:'회수 완료'})[r.status]||(r.amount===0?'수동 발행 / 조정':r.status==='demo'?'테스트 · 결제 없음':r.status==='paid'?(config.test?'테스트 결제 완료':'결제 완료'):r.status));left.append(b,meta,date);
  if(r.invoice_state){
@@ -702,7 +702,6 @@ function renderCardOrderReceived(section,card,order){
       ['failed','review','stopped'].includes(order.invoice_state)?'청구서 발송을 확인하고 있어요. 다시 주문하지 않아도 됩니다.':'등록한 휴대전화 번호로 결제선생 청구서를 보내드려요.')
    : '카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 주문하신 수강권을 알려 주세요. 결제선생 모바일 청구서를 카카오톡 알림톡 또는 문자(SMS)로 보내드립니다.';
   guide.append(make('h2','',invoiceLabel(order)||'카드결제 청구서 안내'),make('p','',instructions));
-  guide.append(make('p','tiny','계좌이체는 필요하지 않습니다. 이미 결제하셨다면 중복 결제하지 마세요.'));
   card.append(guide);
   if(cancel)card.append(button('주문 취소','link bank-cancel-request',()=>deleteCardOrder(order)));
  }

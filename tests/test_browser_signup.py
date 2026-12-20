@@ -1168,7 +1168,7 @@ class BrowserSignup(unittest.TestCase):
                 page.add_script_tag(content=helpers+component)
                 for width,height in ((1366,900),(390,844),(844,390),(320,730)):
                     page.set_viewport_size({'width':width,'height':height})
-                    for state in ('queued','claimed','sending','review','sent','failed'):
+                    for state in ('queued','offered','claimed','sending','review','sent','failed'):
                         page.evaluate("""state=>{
                             const r={id:'sample',payment_method:'card',status:'card_pending',amount:370000,
                               quantity:8,duration:50,invoice_state:state};
@@ -1178,9 +1178,14 @@ class BrowserSignup(unittest.TestCase):
                         }""",state)
                         for selector in ('#orderReceived','#purchaseHistory'):
                             section=page.locator(selector)
-                            self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(state in ('queued','claimed','failed')))
+                            self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(state in ('queued','offered','claimed','failed')))
                             self.assertNotIn('blissful_English',section.inner_text())
                         self.assertTrue(page.locator('.bank-received-card').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        guide=page.locator('#orderReceived .bank-card-payment-guide')
+                        self.assertNotIn('계좌이체',guide.inner_text())
+                        self.assertNotIn('중복 결제',guide.inner_text())
+                        if state in ('queued','offered','claimed','sending'):
+                            self.assertEqual(guide.locator('h2').inner_text(),'청구서 발송중')
                         if state=='sent':
                             self.assertIn('청구서 발송 완료',page.locator('#orderReceived').inner_text())
                             self.assertIn('카드결제 대기',page.locator('#purchaseHistory').inner_text())
