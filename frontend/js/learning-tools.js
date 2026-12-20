@@ -767,6 +767,9 @@ function paintProgress(){
  if(details)details.hidden=progressPeriod!=='week'||!details.childElementCount;
 }
 $('#myProgressPeriod')?.addEventListener('change',()=>{const selected=$('#myProgressPeriod').value;if(progressPeriods.includes(selected)){progressPeriod=selected;paintProgress()}});
+const mistakeReviewStageNames=Object.freeze(['Review','Reinforce','Retain','Remembered']);
+function mistakeReviewStageLabel(index){return `${index+1}. ${mistakeReviewStageNames[index]}`}
+function mistakeReviewStageName(item){const index=item.mastered?mistakeReviewStageNames.length-1:Number(item.review_stage);return mistakeReviewStageLabel(mistakeReviewStageNames[index]?index:0)}
 // A snapshot of the current review queue, independent of the period filter.
 function paintMistakeProgress(snapshot){
  const progress=$('#myProgressOverview');
@@ -774,7 +777,7 @@ function paintMistakeProgress(snapshot){
  const box=make('section'),header=make('div','progress-summary-head'),metrics=make('div','mistake-progress-counts');
  box.id='mistakeProgress';
  header.append(make('strong','','오답 복습 · 오늘 기준'),button('오답노트','secondary',()=>void openMyMistakes()));
- for(const [key,label] of [['due','오늘 복습'],['waiting','다음 복습'],['completed','복습 완료']]){
+ for(const [key,label] of [['due','오늘 복습'],['waiting','다음 복습'],['completed',mistakeReviewStageNames.at(-1)]]){
   const row=progressMetric(label,snapshot[key]+'개');
   row.dataset.review=key;
   metrics.append(row);
@@ -812,7 +815,8 @@ async function openMyMistakes(onlyId=''){
  let archive=null,request=0,stage='all';
  const stageFilter=make('select');
  stageFilter.setAttribute('aria-label','복습 단계');
- for(const [value,label] of [['all','전체 단계'],['0','1단계'],['1','2단계'],['2','3단계'],['completed','복습 완료']])stageFilter.add(new Option(label,value));
+ const stageOptions=[['all','All Steps'],...mistakeReviewStageNames.map((name,index)=>[index===mistakeReviewStageNames.length-1?'completed':String(index),mistakeReviewStageLabel(index)])];
+ for(const [value,label] of stageOptions)stageFilter.add(new Option(label,value));
  stageFilter.onchange=()=>{stage=stageFilter.value;void paint()};
  const reviewButton=button('복습','secondary',()=>switchList(false));
  const archiveButton=button('Archive','secondary',()=>switchList(true));
@@ -846,7 +850,7 @@ async function openMyMistakes(onlyId=''){
    status.textContent='';
    for(const r of results.sort((a,b)=>Number(!!a.mastered)-Number(!!b.mastered)||String(a.next_review).localeCompare(String(b.next_review)))){
     const row=make('section','card notebook-mistake-row'),header=make('div','notebook-practice-heading');
-    header.append(make('p','tiny',(r.source_kind==='vocab'?'영작 연습':'My Blessings')+' · '+r.source_day+' · '+(r.mastered?'복습 완료':(r.review_stage+1)+'/3 · '+(due(r)?'오늘 복습':'다음 복습 '+r.next_review))));
+    header.append(make('p','tiny',(r.source_kind==='vocab'?'영작 연습':'My Blessings')+' · '+r.source_day+' · '+(mistakeReviewStageName(r)+(r.mastered?'':' · '+(due(r)?'오늘 복습':'다음 복습 '+r.next_review)))));
     row.append(header);
     for(const [kind,label,value] of [['before','Before',r.before],['after','After',r.after]]){
      const block=make('div','mistake-'+kind);
