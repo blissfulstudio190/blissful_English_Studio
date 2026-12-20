@@ -1,9 +1,11 @@
 /* Original practice questions, not official or reproduced exam items. */
 const StudioSpeakingExam = (() => {
- const {topicSets,related,comparisonPool,opinionPool,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures}=StudioSpeakingQuestionBank;
+ const {topicSets,unexpected,related,comparisonPool,opinionPool,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures}=StudioSpeakingQuestionBank;
  // A stable slot identifies the individual prompt within a linked exam group.
  let edits=new Map(),blocked=new Set(),difficulty=new Map(),aliases=new Map();
  const extraLists={'opic:related':related,'toss:read':readPassages,'toss:opinion':opinions};
+ const intro='To begin, please introduce yourself.';
+ const clusters={...topicSets,...unexpected};
  const groupKey=q=>q.bankKey||'opic:intro';
  function decorate(items){
   const slots=new Map();
@@ -11,7 +13,7 @@ const StudioSpeakingExam = (() => {
    const group=groupKey(q),offset=slots.get(group)||0;
    q.itemId=group+'#'+offset;slots.set(group,offset+1);
    const edit=edits.get(q.itemId);
-   if(edit?.prompt)q.prompt=edit.prompt;
+   if(edit?.prompt&&group!=='opic:intro')q.prompt=edit.prompt;
    if(edit?.hint)q.hint=edit.hint;
    if(edit?.example&&q.picture)q.pictureExample=edit.example;
   }
@@ -35,23 +37,13 @@ const StudioSpeakingExam = (() => {
    }
   }
   add(opicFirst({topics:[],level})[0]);
-  for(const [topic,variants] of Object.entries(topicSets)){
+  for(const [topic,variants] of Object.entries(clusters)){
    variants.forEach((_,i)=>decorate(topicCluster(topic,level,i)).forEach(add));
   }
-  const count=Math.max(scenarios.length,related.length,comparisonPool.length,opinionPool.length);
-  for(let i=0;i<count;i++){
-   const band=i<9?Math.floor(i/3):level<3?0:level>=5?2:1;
-   const variant=kind=>Array(3).fill({i,key:'opic:'+kind+':'+(i<9?band+':'+i%3:'shared:'+i)});
-   const second=opicSecond({level:i<9?[2,3,5][band]:level,topics:['home','home','home'],scenarioIndex:i%scenarios.length,
-    scenario:scenarios[i%scenarios.length],extraVariant:i%related.length,comparisonVariants:variant('comparison'),opinionVariants:variant('opinion')}).slice(-5);
-   if(i<scenarios.length){
-    const role=opicSecond({level,topics:['home','home','home'],scenarioIndex:i,scenario:scenarios[i],extraVariant:0,comparisonVariants:variant('comparison'),opinionVariants:variant('opinion')}).slice(-5);
-    add(role[0]);add(role[1]);
-   }
-   if(i<related.length)add(second[2]);
-   if(i<comparisonPool.length)add(second[3]);
-   if(i<opinionPool.length)add(second[4]);
-  }
+  scenarios.forEach((scenario,i)=>decorate(rolePlay(i,level,true)).forEach(add));
+  // Retain independent prompts for targeted practice and archived retries.
+  related.forEach((_,i)=>add(decorate([experience(i)])[0]));
+  comparisonPool.forEach((_,i)=>decorate(discussion(i,i<9?[2,3,5][Math.floor(i/3)]:level)).forEach(add));
   return [...groups.values()].flat();
  }
  function signature(text){
@@ -75,6 +67,7 @@ const StudioSpeakingExam = (() => {
 
   for(const entry of settings.changes||[]){
    const key=entry.id.split('#')[0],cut=key.lastIndexOf(':'),list=extraLists[key.slice(0,cut)],i=Number(key.slice(cut+1));
+   if(key==='opic:intro'&&(entry.disabled||entry.equivalent))continue;
    if(list&&i>=500&&i<1000&&entry.prompt){
     if(!baseLengths.has(list))baseLengths.set(list,list.length);
     list[i]=entry.prompt;
@@ -127,6 +120,14 @@ const StudioSpeakingExam = (() => {
   {title:'평소 어떤 운동을 하나요?',multiple:true,options:[option('걷기 또는 조깅','exercise'),option('헬스 또는 스포츠','exercise'),option('수영','swimming'),option('야외 활동','parks'),option('운동하지 않음',null)]},
   {title:'휴가나 쉬는 날에는 무엇을 하나요?',multiple:true,options:[option('국내 여행','travel'),option('해외 여행','travel'),option('친구나 가족 방문','friends'),option('집에서 휴식','staycation'),option('해당 없음',null)]}
  ];
+ function validSurvey(answers){
+  return Array.isArray(answers)&&answers.length===survey.length&&survey.every((group,i)=>{
+   const row=answers[i];
+   return Array.isArray(row)&&row.length>0&&row.length<=group.options.length&&
+    new Set(row).size===row.length&&row.every(index=>Number.isInteger(index)&&group.options[index]&&
+     (row.length===1||(group.multiple&&group.options[index].topic!==null)));
+  });
+ }
  const assessment=[
   '익숙한 단어나 매우 짧은 표현으로 기본적인 의미를 전달할 수 있다.',
   '간단한 질문에 짧은 문장으로 답할 수 있지만 긴 설명은 어렵다.',
@@ -156,19 +157,32 @@ const StudioSpeakingExam = (() => {
   const band=tossBands.find(([maximum])=>Number(value)<=maximum);
   return value+'점 '+band[1]+' · '+band[2];
  }
+ const topicKey=topic=>'opic:topic:'+topic+':';
  function surveyTopics(answers,random=Math.random,history=[]){
   const selected=new Set();
-  survey.forEach((group,i)=>{for(const idx of answers[i]||[]){const topic=group.options[idx]?.topic;if(topic)selected.add(topic)}});
-  const pool=[...selected];for(const fallback of ['home','friends','staycation'])if(pool.length<3&&!pool.includes(fallback))pool.push(fallback);
-  for(let i=pool.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
-  // Keep the shuffle for ties. Use untouched clusters across all survey choices first.
-  const exposure=new Map(pool.map(topic=>{
-   const prefix='opic:topic:'+topic+':';
-   const seen=recentKeys(history).filter(key=>key.startsWith(prefix));
-   return [topic,{count:new Set(seen).size,last:history.lastIndexOf(seen.at(-1))}];
-  }));
-  pool.sort((a,b)=>exposure.get(a).count-exposure.get(b).count||exposure.get(a).last-exposure.get(b).last);
-  return pool.slice(0,3);
+  survey.forEach((group,i)=>{
+   for(const index of answers[i]||[]){
+    const topic=group.options[index]?.topic;
+    if(topic)selected.add(topic);
+   }
+  });
+  // A targeted retry can bypass the survey. Never infer work, study or hobbies.
+  if(!selected.size)selected.add('home');
+  const seen=recentKeys(history);
+  function ranked(topics){
+   const choices=topics.map(topic=>{
+    const prefix=topicKey(topic),keys=clusters[topic].map((_,i)=>prefix+i).filter(available);
+    const ages=keys.map(k=>seen.lastIndexOf(k));
+    return {topic,count:ages.filter(n=>n>=0).length,last:Math.max(...ages),tie:random()};
+   }).filter(row=>row.last!==-Infinity);
+   return choices.sort((a,b)=>a.count-b.count||a.last-b.last||a.tie-b.tie).map(row=>row.topic);
+  }
+  const chosen=ranked([...selected]).slice(0,2);
+  const surprise=ranked(Object.keys(unexpected).filter(topic=>!selected.has(topic)));
+  // A sparse survey can yield two unexpected sets. The last is always outside the survey.
+  const topics=chosen.concat(surprise.slice(0,3-chosen.length));
+  if(topics.length!==3)throw Error('사용 가능한 돌발 주제가 부족합니다.');
+  return topics;
  }
  const q = (type,prompt,prep,answer,extra={})=>({type,prompt,prep,answer,...extra});
  const pick=(items,random)=>items[Math.max(0,Math.min(items.length-1,Math.floor(random()*items.length)))];
@@ -197,24 +211,31 @@ const StudioSpeakingExam = (() => {
    q('Express an opinion',opinions[opinion],45,60,{bankKey:'toss:opinion:'+opinion,hint:'State your position, give reasons with examples, and conclude.'})
   ]);
  }
- const difficultyLevel=level=>Math.min(6,Math.max(1,Number(level)||3));
+ const difficultyLevel=level=>Math.min(6,Math.max(1,Number.isFinite(Number(level))?Number(level):3));
  const opicItem=(type,prompt,hint,bankKey)=>q(type,prompt,0,0,{hint,...(bankKey?{bankKey}:{})});
- const opicPlan=(answers=[],level=3,random=Math.random,history=[])=>{
-  const selected=surveyTopics(answers,random,history);
-  const variant=(prefix,items)=>freshIndex(items,prefix,history,random,[],Math.ceil(difficultyLevel(level)/2));
-  // The first nine entries preserve legacy keys and difficulty bands.
-  const bands=(kind,pool)=>[0,1,2].map(band=>{
-   const keys=pool.map((_,i)=>i<9?'opic:'+kind+':'+band+':'+i%3:'opic:'+kind+':shared:'+i);
-   const candidates=keys.map((key,i)=>({key,i,age:history.lastIndexOf(key)})).filter(x=>available(x.key)&&(x.i>=9||Math.floor(x.i/3)===band));
-   if(!candidates.length)throw Error('사용 가능한 비교 또는 의견 문항이 없습니다.');
-   const oldest=Math.min(...candidates.map(x=>x.age));
-   return pick(candidates.filter(x=>x.age===oldest),random);
+ // Keep the established identifiers for the three level bands and the common pool.
+ const discussionKey=(kind,i)=>'opic:'+kind+':'+(i<9?Math.floor(i/3)+':'+i%3:'shared:'+i);
+ function discussionIndex(band,history,random){
+  const choices=[];
+  comparisonPool.forEach((_,i)=>{
+   if(i<9&&Math.floor(i/3)!==band)return;
+   const keys=['comparison','opinion'].map(kind=>discussionKey(kind,i));
+   if(keys.every(available))choices.push({i,age:Math.max(...keys.map(k=>history.lastIndexOf(k)))});
   });
-  const scenarioIndex=variant('opic:role:',scenarios);
-  return {topics:selected,level:difficultyLevel(level),variants:selected.map(topic=>variant('opic:topic:'+topic+':',topicSets[topic])),scenario:scenarios[scenarioIndex],scenarioIndex,extraVariant:variant('opic:related:',related),comparisonVariants:bands('comparison',comparisonPool),opinionVariants:bands('opinion',opinionPool)};
- };
+  if(!choices.length)throw Error('사용 가능한 비교 또는 의견 문항이 없습니다.');
+  const oldest=Math.min(...choices.map(c=>c.age));
+  return pick(choices.filter(c=>c.age===oldest),random).i;
+ }
+ function opicPlan(answers=[],level=3,random=Math.random,history=[]){
+  level=difficultyLevel(level);
+  const topics=surveyTopics(answers,random,history);
+  const variant=(prefix,items)=>freshIndex(items,prefix,history,random,[],Math.ceil(level/2));
+  return {topics,level,variants:topics.map(topic=>variant(topicKey(topic),clusters[topic])),
+   scenarioIndex:variant('opic:role:',scenarios),
+   discussions:[0,1,2].map(band=>discussionIndex(band,history,random))};
+ }
  function topicCluster(topic,level,variant=0){
-  const prompts=topicSets[topic][variant],bankKey='opic:topic:'+topic+':'+variant;
+  const prompts=clusters[topic][variant],bankKey=topicKey(topic)+variant;
   const extension=[' Give a short answer.',' Include one simple detail.','',' Explain why it was important to you.',' Explain how you dealt with any difficulty.',' Explain what you learned and how it changed your perspective.'][level-1];
   return [
    opicItem('Description',prompts[0],'Explain the setting and give specific details.',bankKey),
@@ -223,22 +244,48 @@ const StudioSpeakingExam = (() => {
   ];
  }
  function opicFirst(plan){
-  return decorate([opicItem('Introduction','To begin, please introduce yourself.','Introduce yourself naturally; add a few details.'),
+  return decorate([opicItem('Introduction',intro,'Introduce yourself naturally; add a few details.'),
    ...plan.topics.slice(0,2).flatMap((topic,i)=>topicCluster(topic,plan.level,plan.variants?.[i]))]);
  }
+ function rolePlay(i,level,withExperience){
+  const [place,service,reservation,,details,problem]=scenarios[i],key='opic:role:'+i;
+  const instruction=level<=2?'Explain the problem and ask for another option.':level>=5?
+   'Explain the situation, suggest two alternatives and work out a solution that suits both sides.':
+   'Explain the situation and offer two possible solutions.';
+  const items=[
+   opicItem('Role-play: ask questions','Imagine you are calling '+place+' to ask about '+service+'. Ask three or four questions.','Ask about '+details+'.',key),
+   opicItem('Role-play: solve a problem','You booked '+reservation+'. '+problem+' Call back. '+instruction,'Explain the problem and suggest alternatives.',key)
+  ];
+  if(withExperience)items.push(opicItem('Related experience','Now think about a time you or someone you know had a problem with '+service+'. What happened, and how was it resolved?','Describe the situation, your response and the result.',key));
+  return items;
+ }
+ function experience(i){
+  return opicItem('Related experience',related[i],'Describe the problem, action and outcome.','opic:related:'+i);
+ }
+ function discussion(i,level){
+  const challenge=level>=5?' Consider a different viewpoint and support your answer with evidence.':level<=2?' Give one simple example.':'';
+  return [
+   opicItem('Comparison',comparisonPool[i]+challenge,'Compare two time periods with examples.',discussionKey('comparison',i)),
+   opicItem('Opinion',opinionPool[i]+challenge,'Give a position supported by concrete examples.',discussionKey('opinion',i))
+  ];
+ }
  function opicSecond(plan,adjustment=0){
-  const level=difficultyLevel(plan.level+adjustment),advanced=level>=5,beginner=level<=2,band=beginner?0:advanced?2:1;
-  const [place,service,reservation,provider,details,problem]=plan.scenario||scenarios[0],roleKey='opic:role:'+(plan.scenarioIndex??0);
-  const compare=plan.comparisonVariants?.[band]??0,opinion=plan.opinionVariants?.[band]??0;
-  const challenge=advanced?' Consider a different viewpoint and support your answer with evidence.':beginner?' Give one simple example.':'';
+  const level=difficultyLevel(plan.level+adjustment),full=level>2;
   return decorate([
-   ...(beginner?[]:topicCluster(plan.topics[2],level,plan.variants?.[2])),
-   opicItem('Role-play: ask questions','Imagine you are calling '+place+' to ask about '+service+'. Ask three or four questions.','Ask about '+details+'.',roleKey),
-   opicItem('Role-play: solve a problem','You booked '+reservation+'. '+problem+(beginner?' Explain the problem and ask for help.':advanced?' Explain the situation, propose alternatives and negotiate a solution that works for both sides.':' Explain the situation and offer two possible solutions.'),'Explain the problem, apologize politely and suggest options.',roleKey),
-   opicItem('Related experience',related[plan.extraVariant??0],'Describe the problem, action and outcome.','opic:related:'+(plan.extraVariant??0)),
-   opicItem('Comparison',comparisonPool[compare.i]+challenge,'Compare two time periods with examples.',compare.key),
-   opicItem('Opinion',opinionPool[opinion.i]+challenge,'Give a position supported by concrete examples.',opinion.key)
+   ...topicCluster(plan.topics[2],level,plan.variants[2]),
+   ...rolePlay(plan.scenarioIndex,level,full),
+   ...(full?discussion(plan.discussions[level>=5?2:1],level):[])
   ]);
+ }
+ // Short mocks end at Q12. All task types remain reachable from focused practice.
+ function practicePool(plan,items,history,random=Math.random){
+  const result=[...items];
+  if(plan.level<=2)result.push(...decorate(discussion(plan.discussions[0],plan.level)));
+  if(related.some((_,i)=>available('opic:related:'+i))){
+   const i=freshIndex(related,'opic:related:',history,random);
+   result.push(...decorate([experience(i)]));
+  }
+  return result;
  }
  function build(exam,answers,level,random){if(exam==='toss')return buildToss([],random).questions;const plan=opicPlan(answers,level,random);return [...opicFirst(plan),...opicSecond(plan)];}
  // Keep each original photograph and its observed facts together. No extra
@@ -264,8 +311,24 @@ const StudioSpeakingExam = (() => {
    const times=[[45,45],[45,45],[45,30],[45,30],[3,15],[3,15],[3,30],[3,15],[3,15],[3,30],[45,60]];
    return items.length===11&&items.every((q,i)=>q.type===types[i]&&q.prep===times[i][0]&&q.answer===times[i][1])&&Object.hasOwn(pictures,items[2].picture)&&Object.hasOwn(pictures,items[3].picture)&&items[2].picture!==items[3].picture&&items[7].reading===45&&items[9].repeat===2&&items.slice(7,10).every(q=>q.informationSet===items[7].informationSet);
   }
-  const expected=difficultyLevel(level)<=2?12:15;
-  return items.length===expected&&items[0].type==='Introduction'&&items.slice(1,7).every((q,i)=>q.type===['Description','Routine','Past experience'][i%3])&&items.every(q=>q.prep===0&&q.answer===0)&&items.slice(-5).every((q,i)=>q.type===['Role-play: ask questions','Role-play: solve a problem','Related experience','Comparison','Opinion'][i]);
+  const length=difficultyLevel(level)<=2?12:15;
+  if(items.length!==length||items[0].type!=='Introduction'||items[0].prompt!==intro||
+     !items.every(q=>q.prep===0&&q.answer===0))return false;
+  const topics=new Set();
+  for(const start of [1,4,7]){
+   const key=items[start].bankKey,topic=key?.split(':')[2];
+   if(!key?.startsWith('opic:topic:')||!Object.hasOwn(clusters,topic)||topics.has(topic)||
+      (start===7&&!Object.hasOwn(unexpected,topic)))return false;
+   topics.add(topic);
+   if(!['Description','Routine','Past experience'].every((type,i)=>
+    items[start+i].type===type&&items[start+i].bankKey===key))return false;
+  }
+  const role=items[10].bankKey;
+  if(!role?.startsWith('opic:role:')||items[11].bankKey!==role||
+     items[10].type!=='Role-play: ask questions'||items[11].type!=='Role-play: solve a problem')return false;
+  return length===12||(items[12].type==='Related experience'&&items[12].bankKey===role&&
+   items[13].type==='Comparison'&&items[14].type==='Opinion'&&
+   items[13].bankKey?.replace(':comparison:',':opinion:')===items[14].bankKey);
  }
  function weakTaskTrends(sessions){
   const totals=new Map();
@@ -326,5 +389,5 @@ const StudioSpeakingExam = (() => {
   }
   return chosen.length?chosen:weighted[0];
  }
- return Object.freeze({configure,catalog,recall,similar,available,quickPractice,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
+ return Object.freeze({configure,catalog,recall,similar,available,quickPractice,practicePool,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,validSurvey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
 })();

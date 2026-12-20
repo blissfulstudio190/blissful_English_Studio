@@ -151,9 +151,9 @@ const topics = {
   ['Compare how people in your community spend their free time now with how they did several years ago. Why has this changed?','Compare how people in your community obtain information now and in the past. Explain what drove the changes.','Compare attitudes toward work-life balance across generations. Describe changes and their effects.']
  ];
  const opinionTopics=[
-  ['What is one thing you like to do with your phone? Explain why.','What is one activity you enjoy doing with friends? Explain why.','Which place in your neighborhood is useful to you? Explain why.'],
-  ['What is one everyday service that has become easier to use because of technology? Why?','Which is more useful for a busy person: shopping online or in a local store? Explain.','What is one change that could improve public spaces in your area? Give reasons.'],
-  ['Many everyday services are becoming digital. Discuss the benefits and challenges this creates for different groups of people.','Discuss the advantages and disadvantages of flexible work hours for workers and employers.','Should cities invest more in shared public spaces? Discuss benefits, costs and possible alternatives.']
+  ['What activity from your childhood would you recommend to a child today? Why?','What is the best way to start the morning? Explain why.','What makes a place worth visiting again? Give an example.'],
+  ['Do you think people have enough free time today? Why or why not?','Which way of staying in touch with friends works best for you? Why?','Which is more useful for a busy person: shopping online or in a local store? Explain.'],
+  ['Should cities provide more places for people to spend their free time? Explain the benefits and costs.','What can communities do to help people find reliable information? Discuss the challenges.','Discuss the advantages and disadvantages of flexible work hours for workers and employers.']
  ];
  // Stable order: append new material so existing history remains valid.
  const subjects=[
@@ -201,6 +201,73 @@ const topics = {
    'Tell me about '+['an unexpected change','a problem you solved','a pleasant surprise','a decision you made','a funny incident','a first experience','a memorable conversation'][j%7]+' involving '+subject+'. What happened?'
   ])
  ]]));
+ // These topics have no survey option. Each variant is a complete three-question set.
+ const unexpected={
+  weather:[
+   ['What is the weather like where you live at this time of year?', 'How do you normally prepare for a rainy day?', 'Tell me about a time the weather forced you to change your plans.'],
+   ['Describe the hottest season in your country. What does a typical day feel like?', 'How do people in your area keep cool when it gets very hot?', 'Think of a particularly hot day you remember. What happened that day?']
+  ],
+  recycling:[
+   ['Describe the recycling area near your home. What can people leave there?', 'How do you sort and prepare things for recycling?', 'Tell me about a time you were unsure how to recycle something. What did you do?'],
+   ['What kinds of packaging do people throw away in your area?', 'What do people around you do to cut down on waste?', 'Tell me about something you reused instead of throwing it away. How did that work out?']
+  ],
+  transit:[
+   ['What kinds of public transportation are available in your area?', 'Walk me through a trip you often take by bus or train.', 'Tell me about a time you missed a bus or train, or had to find another route.'],
+   ['Describe a bus stop or station you know well. What is nearby?', 'How do people usually pay for public transportation where you live?', 'Tell me about the first time you went somewhere new on public transportation.']
+  ],
+  banking:[
+   ['Describe a bank branch you know. What services can people use there?', 'What do you normally do when you need to take out cash?', 'Tell me about a visit to a bank or an ATM that you remember well.'],
+   ['What kinds of banking services can people use on their phones?', 'How do people around you usually send money to each other?', 'Tell me about a time you learned to use a new way of paying for something.']
+  ],
+  appointments:[
+   ['What kinds of places in your town require an appointment?', 'How do you usually make an appointment and keep track of it?', 'Describe a time you had to reschedule an appointment. What happened?'],
+   ['Describe a waiting room you have visited. What was it like?', 'What do you usually do while waiting for your turn?', 'Tell me about a time you had to wait much longer than you expected.']
+  ],
+  technology:[
+   ['Describe an electronic device that people often carry. What does it do?', 'How do you usually look after your electronic devices?', 'Tell me about a time a device stopped working when you needed it.'],
+   ['What is the internet connection like in your neighborhood?', 'How do you normally get online when you are away from home?', 'Tell me about a time you lost your internet connection. What did you do next?']
+  ],
+  holidays:[
+   ['Tell me about a major holiday in your country. What makes it special?', 'What do people usually do to get ready for that holiday?', 'Think of one celebration of that holiday that stands out. What happened?'],
+   ['Describe a traditional holiday dish in your country. What is it like?', 'How do people usually share holiday food with others?', 'Tell me about a holiday meal you remember from childhood. Who was there?']
+  ],
+  geography:[
+   ['Describe the landscape of your country. What would a visitor notice?', 'How do people get around the different regions of your country?', 'Tell me about a time you saw a landscape that was very different from what you expected.'],
+   ['What natural features are close to your town? Describe one in detail.', 'How do people in your area spend time near that natural feature?', 'Tell me about a memorable visit to a river, mountain or coast.']
+  ],
+  deliveries:[
+   ['What delivery services are available where you live?', 'What do you usually do when you are expecting a package?', 'Tell me about a delivery that arrived late or went to the wrong place.'],
+   ['Describe a post office or parcel pickup point in your area.', 'How do you normally prepare a package to send to someone?', 'Tell me about a time you sent or received something special in the mail.']
+  ],
+  clothing:[
+   ['What kinds of clothes are popular in your area right now?', 'How do you decide what to wear on an ordinary day?', 'Tell me about an outfit you wore for a special occasion. How did you feel?'],
+   ['Describe a piece of clothing that has lasted a long time.', 'How do you take care of clothes you want to keep in good condition?', 'Tell me about a time you had to repair or replace something you wore.']
+  ],
+  phones:[
+   ['Describe the phone you use most often. Which features stand out?', 'How do you manage calls and messages during a busy day?', 'Tell me about a time you missed an important call or message.'],
+   ['What kinds of phone apps are especially useful in your area?', 'How do you usually decide whether to install a new app?', 'Tell me about a time a phone app helped you solve a problem.']
+  ],
+  gatherings:[
+   ['Describe a typical community event in your area. Where does it take place?', 'How do people usually hear about local events?', 'Tell me about a local event that turned out differently from what you expected.'],
+   ['What kinds of festivals take place in your country? Describe one.', 'What do visitors usually do when they arrive at a festival?', 'Tell me about an interesting moment at a festival you attended or watched.']
+  ],
+  publicservices:[
+   ['Describe a public building in your area. What can people do there?', 'How do people find information about the local services they need?', 'Tell me about a time you asked for help at a public office or service desk.'],
+   ['What kinds of information are posted in public spaces where you live?', 'How do you usually check for changes to local services?', 'Describe a time a public announcement affected your plans.']
+  ],
+  streettraffic:[
+   ['What is traffic like in your town during the busiest part of the day?', 'How do people in your area usually avoid heavy traffic?', 'Tell me about a time traffic made you late. How did you handle it?'],
+   ['Describe a busy intersection or street near you. What is around it?', 'How do people usually cross busy streets safely in your area?', 'Tell me about a time a street was closed and you had to take a different route.']
+  ],
+  news:[
+   ['What sources of news are popular where you live?', 'How do you usually find out what is happening in your area?', 'Tell me about a news story that changed something you did that day.'],
+   ['Describe a news program or website you know. What does it cover?', 'How do you check whether a story you hear is accurate?', 'Tell me about a time you heard two different versions of the same story.']
+  ],
+  repairs:[
+   ['Describe a local repair service. What kinds of things can people get fixed there?', 'How do you usually decide whether to fix something or replace it?', 'Tell me about a time a repair took longer than you expected.'],
+   ['What tools do people near you keep for simple repairs?', 'What steps do you take before trying to fix something yourself?', 'Tell me about a time you or someone you know fixed a broken item.']
+  ]
+ };
  const bookings=[
   ['a bakery','a custom cake pickup'],['a museum','a guided visit'],['a theater','a matinee performance'],['a clinic','a checkup'],['a salon','a haircut'],['a bike shop','a bicycle rental'],['a marina','a sunset cruise'],['a gallery','a private viewing'],['a studio','a portrait session'],['a library','a meeting room'],['a restaurant','a group dinner'],['a florist','a flower delivery'],['a moving company','a furniture pickup'],['a garage','an oil change'],['a campsite','a tent site'],['a music school','a violin lesson'],['a bowling alley','a bowling lane'],['a gym','a personal training session'],['a pool','a diving lesson'],['a rental agency','a moving van'],['a pet salon','a grooming session'],['a dance school','a salsa lesson'],['a vineyard','a vineyard tour'],['a ski resort','a snowboarding lesson'],['a planetarium','a star show'],['a pottery studio','a wheel throwing class']
  ];
@@ -438,7 +505,7 @@ Animal care|Feeding routines|Dog training|Grooming basics`.split('\n').map(row=>
    scenarios.push([place,item,item,place.slice(2),'available dates, group size and fees',problem]);
    related.push('Tell me about a time you had to deal with '+incident+'. How did you handle it?');
    comparisonPool.push('Compare '+change+' today with what you remember from ten years ago. What led to the changes?');
-   opinionPool.push('What do people in your community think about '+policy+'? Give your own view and explain it.');
+   opinionPool.push('Thinking about '+change+', how might '+policy+' affect people in your community? Give your own view and explain it.');
    const venues=['Main hall','Community room','East wing','Studio B'];
    events.split('|').forEach((event,i)=>{
     const room=venues[i],at=clock(540+i*30),end=clock(645+i*30);
@@ -457,5 +524,5 @@ Animal care|Feeding routines|Dog training|Grooming basics`.split('\n').map(row=>
   }
  }
  Object.freeze(pictures);
- return Object.freeze({releaseThrough,topicSets,related,comparisonPool,opinionPool,topics,alternateTopics,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures,comparisons,opinionTopics});
+ return Object.freeze({releaseThrough,topicSets,unexpected,related,comparisonPool,opinionPool,topics,alternateTopics,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures,comparisons,opinionTopics});
 })();

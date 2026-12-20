@@ -1139,6 +1139,49 @@ test('recent speaking task groups rotate without breaking mock timing or linked 
  }
  const malformed=speakingExam.buildToss([],()=>0).questions;malformed[0].answer=60;assert.equal(speakingExam.validateMock('toss',malformed),false);
 });
+test('OPIc full mocks pin the introduction, a non-survey Q8–10 and a connected role-play even after adjustment',()=>{
+ const sparse=[[3],[3],[0],[5],[4],[4],[4]];
+ const broad=[[0],[1],[0],[0,1,2,3,4],[0,1,2,3],[0,1,2,3],[0,1,2,3]];
+ const choices=new Set(speakingExam.survey.flatMap(group=>group.options.map(row=>row.topic)));
+ assert.ok(speakingExam.validSurvey(sparse)&&speakingExam.validSurvey(broad));
+ for(const row of [[],[1,1],[3,4],[-1],[true],[5]])assert.ok(!speakingExam.validSurvey([...sparse.slice(0,6),row]));
+ speakingExam.configure({changes:[{id:'opic:intro#0',prompt:'Describe your house.'},
+  {id:'opic:topic:weather:0#1',disabled:true},{id:'opic:role:0#2',disabled:true}]});
+ try{
+  for(const answers of [sparse,broad])for(let level=1;level<=6;level++){
+   const plan=speakingExam.opicPlan(answers,level,()=>0);
+   const first=speakingExam.opicFirst(plan);
+   assert.equal(first[0].prompt,'To begin, please introduce yourself.');
+   assert.equal(first[0].itemId,'opic:intro#0');
+   assert.ok(choices.has(plan.topics[0]));
+   assert.equal(choices.has(plan.topics[2]),false);
+   for(const delta of [-1,0,1]){
+    const items=[...first,...speakingExam.opicSecond(plan,delta)];
+    assert.ok(speakingExam.validateMock('opic',items,level+delta));
+    assert.equal(items.length,level+delta<=2?12:15);
+    assert.ok(items.every(q=>speakingExam.available(q.bankKey)));
+    for(const n of [1,4,7]){
+     const group=items.slice(n,n+3);
+     assert.equal(new Set(group.map(q=>q.bankKey)).size,1);
+     assert.deepEqual(group.map(q=>q.type),['Description','Routine','Past experience']);
+    }
+    assert.notEqual(items[7].bankKey,'opic:topic:weather:0');
+    assert.equal(items[10].bankKey,items[11].bankKey);
+    assert.match(items[10].prompt,/three or four questions/);
+    assert.match(items[11].prompt,/option|solutions|alternatives/);
+    if(items.length===15){
+     assert.equal(items[12].bankKey,items[10].bankKey);
+     assert.equal(items[12].type,'Related experience');
+     assert.equal(items[13].bankKey.replace(':comparison:',':opinion:'),items[14].bankKey);
+    }
+    const broken=[...items];broken[8]=items[2];
+    assert.ok(!speakingExam.validateMock('opic',broken,level+delta));
+    assert.ok(!speakingExam.validateMock('opic',[{...first[0],prompt:'Describe your house.'},...items.slice(1)],level+delta));
+   }
+  }
+ }finally{speakingExam.configure({});}
+});
+
 test('weak task trends require repeated observed issues across sessions',()=>{
  const sessions=[{items:[{type:'Description',categories:['grammar']},{type:'Description',categories:[]},{type:'Opinion',categories:['detail']}]},{items:[{type:'Description',categories:['detail']},{type:'Opinion',categories:[]}]}];
  const trends=speakingExam.weakTaskTrends(sessions);

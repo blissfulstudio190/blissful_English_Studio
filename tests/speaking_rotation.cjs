@@ -43,8 +43,8 @@ for(let level=1;level<=6;level++){
   }
  }
 }
-console.log('900 OPIc / 550 TOEIC Speaking. Rotation checks passed.');
-// Six survey choices cover 90 distinct clusters across 30 full mocks.
+console.log('Original bank and rotation checks passed.');
+// Six survey choices plus surprise topics cover 90 distinct clusters across 30 full mocks.
 const answers=[[0],[0],[0],[0,1,2],[],[],[]],taken=[];
 for(let i=0;i<30;i++){
  const plan=exam.opicPlan(answers,4,Math.random,taken);
@@ -74,8 +74,12 @@ for(let month=0;month<=6;month++){
 console.log('Six monthly editions, complete task groups and text integrity passed.');
 exam.configure({edition:6});
 const all=exam.catalog();
-assert.equal(all.length,1948);
-assert.equal(unique(all.map(q=>q.itemId)),1948);
+// Original catalog plus 32 new triplets and the third slot in 38 scenarios.
+const expectedSize=1948+32*3+38;
+assert.equal(all.length,expectedSize);
+assert.equal(all.filter(q=>q.itemId.startsWith('opic:role:')&&q.type==='Related experience').length,38);
+assert.equal(all.filter(q=>Object.hasOwn(bank.unexpected,q.bankKey?.split(':')[2])).length,96);
+assert.equal(unique(all.map(q=>q.itemId)),expectedSize);
 assert.ok(all.every(q=>q.prompt&&q.hint&&exam.available(q.bankKey)&&!q.prompt.includes('undefined')));
 assert.ok(exam.similar('Describe your favorite film.','Tell me about your favourite movie.'));
 assert.ok(!exam.similar('Describe your favorite movie.','Describe your favorite book.'));
@@ -90,4 +94,4 @@ assert.equal(exam.recall(['toss:info:1#1']).length,3);
 assert.equal(exam.recall(['toss:read:500#0'])[0].prompt.startsWith('This theater'),true);
 assert.equal(exam.available('toss:opinion:1'),false);
 exam.configure({edition:6});
-assert.equal(exam.catalog().length,1948);
+assert.equal(exam.catalog().length,expectedSize);

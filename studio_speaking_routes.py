@@ -5,7 +5,7 @@ import secrets
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from flask import request
+from flask import request, session
 
 from studio_http import private_json
 from studio_question_routes import register_bank
@@ -13,6 +13,7 @@ from studio_speaking_plan_routes import register_plan
 from studio_speaking_results import register_results
 from studio_speaking_estimate import full_mock, estimate_payload, parse_estimate
 import studio_request_context as context
+from studio_speaking_survey import survey_snapshot
 from studio_speaking_history import merge_history, valid_history
 from studio_ai_budget import record_openai_usage, warn_provider_quota
 from studio_speaking_feedback import (MAX_TRANSCRIPT, parse_suggestion, reserve_usage,
@@ -66,6 +67,27 @@ def register_routes(app):
     register_results(app, context, private_json)
     register_plan(app, context, private_json)
     register_bank(app, context, private_json, enabled, provider_request, reserve_usage, record_openai_usage)
+
+    @app.route('/api/studio/opic-survey', methods=['GET', 'POST'])
+    def opic_survey():
+        if context.review_request() or context.auth() or session.get('instructor') or session.get('review_scope'):
+            return context.error('회원 로그인 후 이용해 주세요.', 403)
+        with context.db() as c:
+            member = context.student(c)
+            if not member or member['guest_trial']:
+                return context.error('회원 로그인 후 이용해 주세요.', 403)
+            owner = str(member['id'])
+            update = None
+            if request.method == 'POST':
+                update = context.body()
+                if not isinstance(update, dict) or update.get('account') != owner:
+                    return context.error('로그인을 다시 확인해 주세요.', 403)
+            try:
+                return private_json(survey_snapshot(c, owner, update))
+            except ValueError:
+                return context.error('설문 응답을 확인해 주세요.')
+            except RuntimeError:
+                return context.error('다른 창에서 설문이 변경되었어요.', 409)
 
     # Both modes share rotation. The session determines ownership; the supplied
     # account is only a guard against a stale tab following a login change.

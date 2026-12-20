@@ -14,8 +14,7 @@ def identifier(value):
     group,_,slot = value.partition('#')
     if slot not in ('0','1','2') or (group!='opic:intro' and not HISTORY_KEY.fullmatch(group)):
         raise ValueError('Invalid question')
-    limit = 3 if group.startswith(('opic:topic:', 'toss:response:', 'toss:info:')) else (
-        2 if group.startswith('opic:role:') else 1)
+    limit = 3 if group.startswith(('opic:topic:', 'opic:role:', 'toss:response:', 'toss:info:')) else 1
     if int(slot) >= limit:
         raise ValueError('Invalid position')
     return value
@@ -43,7 +42,7 @@ def fields_for(data, key):
         if equivalent.split(':')[:2]!=key.split(':')[:2] or equivalent.split('#')[0]==key.split('#')[0]:
             raise ValueError('Invalid duplicate')
     disabled=data.get('disabled') is True
-    if key.startswith('opic:intro') and (disabled or equivalent):
+    if key.startswith('opic:intro') and (disabled or equivalent or data.get('prompt')):
         raise ValueError('Introduction required')
     # Keep an explicit allowlist. The review form and the draft response also
     # carry transient fields that have no place in the public student library.
