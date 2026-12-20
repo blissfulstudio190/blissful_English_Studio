@@ -2203,7 +2203,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
     Keep the header compact even on wide pages, and allow longer staff labels. */
  #studioHeaderNav{
   --studio-header-height:max(var(--studio-menu-height),calc(1.3rem + 10px));
-  --studio-header-width:8.5rem;
+  --studio-header-width:8.75rem;
   --studio-header-gap:var(--studio-menu-gap);
   --studio-header-gutter:12px;
   --studio-header-icon:1.125rem
@@ -2244,9 +2244,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studioHeaderNav .header-community-menu{max-height:55dvh;overflow:auto}
  #studioHeaderNav .studio-adaptive-menu .header-community-menu{min-width:0;width:100%;max-height:none;overflow:visible}
 }
-@media screen and (max-width:920px){
+@media screen and (max-width:960px){
  #studioHeaderNav{--studio-header-gap:4px;--studio-header-gutter:6px}
- body[data-studio-session-role="student"] #studioHeaderNav{--studio-header-width:7.375rem}
+ body[data-studio-session-role="student"] #studioHeaderNav{--studio-header-width:8.25rem}
 }
 </style>
 
