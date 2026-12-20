@@ -75,6 +75,10 @@ The owner can set a mood and adjust the card alignment, crop, and zoom. Older ro
 
 Journal publishing supports posts with text, an optional photo and an optional song. PNG and device sharing use only the selected still card. SNS sharing opens the device share sheet for Instagram, Facebook or other installed image targets. If file sharing is unavailable, save the PNG and upload it in the target app. Copy caption uses the existing clipboard helper for the entire selected original or corrected text on explicit request. These actions do not publish the entry or export its music.
 
+### Favbread post sharing
+
+The More button on fully public posts offers Instagram sharing. Members-only posts keep their existing visibility. Edit and delete depend on the original ownership rules. The share action uses the posted title, date, display name, text, design and optional photo to create 1080 × 1350 JPEGs on the device. It excludes comments, recordings, music and private drafts. The export is all-or-nothing for up to ten pages within the bridge size limit. Web Share passes only files to the system chooser. No automatic download, publication or clipboard access occurs. See the mobile README for the native Instagram handoff.
+
 ### Public feed music
 
 Favbread attempts playback of Studio and verified Open Music clips on entry unless the current account on this browser has muted them. One audio element follows the visible post. A silent post pauses playback. If the browser blocks autoplay, the song's own play button starts playback directly. Only explicit sound changes update the saved setting. Starting study audio, hiding the tab or leaving the feed stops playback.

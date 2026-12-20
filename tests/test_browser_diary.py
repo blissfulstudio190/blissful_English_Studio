@@ -2812,6 +2812,63 @@ class BrowserDiary(unittest.TestCase):
                     expect(cards).to_have_count(1)
                     expect(cards.first).to_contain_text('Other public text')
                     self.assertEqual(page.evaluate('window.communityDeletes'),['mine','mine'])
+                    # Full-public images are shared from the post itself. Test doubles
+                    # record files locally, without opening a real share destination.
+                    page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
+                    page.evaluate("""async()=>{
+                        const track='apple:12345678';
+                        window.shareCalls=[];
+                        Object.defineProperties(navigator,{
+                          canShare:{configurable:true,value:({files})=>files.every(f=>f.type==='image/jpeg')},
+                          share:{configurable:true,value:async data=>{shareCalls.push(data)}}
+                        });
+                        window.communityRows=[{...communityRows[0],visibility:'public',can_delete:true,edit_entry_id:'entry',
+                            topic_title:'A quiet morning',corrected:'The first morning of winter. '.repeat(40),
+                            original:'PRIVATE ENTRY',music:{track},card_design:{layout:'paper',font:'serif'},
+                            image_url:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='}];
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    options=cards.get_by_role('button',name='게시글 더보기')
+                    options.click()
+                    share=cards.get_by_role('button',name='Instagram 공유')
+                    expect(share).to_be_visible()
+                    self.assertEqual(cards.locator('.post-options button').all_text_contents(),['Instagram 공유','수정','삭제'])
+                    if width==375:
+                        share.click()
+                        page.wait_for_function('shareCalls.length===1')
+                        self.assertTrue(page.evaluate("""async()=>{
+                            const message=shareCalls[0];
+                            if(Object.keys(message).join()!=='files'||message.files.length<2)return false;
+                            for(const file of message.files){
+                                const image=await createImageBitmap(file);
+                                const valid=image.width===1080&&image.height===1350&&file.type==='image/jpeg';
+                                image.close();if(!valid)return false;
+                            }
+                            return true;
+                        }"""))
+                        expect(options).to_have_attribute('aria-expanded','false')
+                        page.evaluate("""()=>window.StudioNativeBridge={canSharePost:()=>true,
+                            sharePost:async images=>{window.nativeImages=images;return 'opened'}}""")
+                        options.click()
+                        share.click()
+                        self.assertTrue(page.evaluate("nativeImages.length===shareCalls[0].files.length&&nativeImages.every(s=>s.startsWith('/9j/'))"))
+                        self.assertEqual(page.evaluate('shareCalls.length'),1)
+                        page.evaluate('delete window.StudioNativeBridge')
+                    else:
+                        page.keyboard.press('Escape')
+                    page.evaluate("""async()=>{
+                        Object.assign(communityRows[0],{can_delete:false,edit_entry_id:null});
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    options.click()
+                    expect(share).to_be_visible()
+                    expect(cards.locator('.diary-feed-delete,.diary-feed-edit')).to_have_count(0)
+                    page.evaluate("""async()=>{
+                        window.communityRows=[{post_key:'member',visibility:'member_only',day:'2026-12-15',
+                            corrected:'Members only',display_name:'Jamie',can_delete:true,edit_entry_id:'entry'}];
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    expect(cards.locator('.diary-feed-share')).to_have_count(0)
                     # The full title row sits below the author, music and any More button.
                     def check_music_position(button):
                         self.assertTrue(button.evaluate("""el=>{
@@ -2830,7 +2887,7 @@ class BrowserDiary(unittest.TestCase):
                         content_type='text/html',body='<button>Play</button>'))
                     page.evaluate("""async()=>{
                         const track='apple:12345678';
-                        window.communityRows=[{...communityRows[0],can_delete:true,edit_entry_id:'entry',
+                        window.communityRows=[{...communityRows[0],visibility:'member_only',can_delete:true,edit_entry_id:'entry',
                             music:{track},topic_title:'A quiet morning'}];
                         window.fetch=async url=>({ok:true,json:async()=>({comments:[],has_more:false,
                             items:url.includes('/music?')?[{track,title:'Misty',artist:'Ella Fitzgerald'}]:communityRows})});
@@ -2885,7 +2942,7 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("""async()=>{
                         document.documentElement.style.removeProperty('font-size');
                         HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException('Blocked','NotAllowedError'));
-                        communityRows[0].can_delete=true;communityRows[0].topic_title='Morning';
+                        communityRows[0].visibility='public';communityRows[0].can_delete=true;communityRows[0].topic_title='Morning';
                         communityRows[0].music={track:'lasttram'};
                         communityRows[0].search_path='/public/journal/'+'a'.repeat(64);
                         await studioSevenBeatitudes.load();
@@ -2938,7 +2995,7 @@ class BrowserDiary(unittest.TestCase):
                             source:'https://commons.wikimedia.org/wiki/File:Song.ogg',
                             license:'https://creativecommons.org/licenses/by/4.0/'};
                         communityRows[0]={...communityRows[0],topic_title:'Morning',search_path:null,
-                            can_delete:false,music:{track}};
+                            visibility:'member_only',can_delete:false,music:{track}};
                         window.fetch=async url=>({ok:true,json:async()=>({comments:[],has_more:false,
                             items:url.includes('/open-music?')?[item]:communityRows})});
                         await studioSevenBeatitudes.load();

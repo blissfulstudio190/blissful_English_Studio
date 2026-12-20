@@ -1365,6 +1365,8 @@
    panel.append(...buttons);root.append(trigger,panel);
    function open(last=false){
     closeActions();
+    const photo=root.closest('article')?.querySelector('.journal-shared-text img');
+    if(photo&&panel.querySelector('.diary-feed-share'))photo.loading='eager';
     openedActions={root,trigger,panel};
     panel.hidden=false;trigger.setAttribute('aria-expanded','true');
     const r=trigger.getBoundingClientRect();
@@ -1389,6 +1391,16 @@
   function publicPostActions(card,item,feedback){
    const identity=qaIdentity(),active=()=>card.isConnected&&identity===qaIdentity()&&currentStudioView==='sevenBeatitudes';
    const buttons=[];
+   if(item.visibility==='public'){
+    const share=b('Instagram 공유',async()=>{
+     if(share.disabled||!active())return;
+     share.disabled=true;
+     try{await shareFavbreadPost(item,card,active,feedback)}
+     finally{share.disabled=false}
+    },'diary-feed-share');
+    buttons.push(share);
+   }
+   if(!item.can_delete)return postOptions(buttons);
    if(item.edit_entry_id){
     const edit=b('수정',()=>{
      if(active()&&eligible())view('studentJournalPage',false,{journalPane:'community-entry:'+item.edit_entry_id});
@@ -1431,7 +1443,7 @@
      const top=node('div','','diary-feed-top');
      top.append(author);heading.append(top,headingTitle);card.append(heading);
      soundtrack.add(card,item.music,top);
-     if(item.can_delete){
+     if(item.can_delete||item.visibility==='public'){
       const feedback=node('p','','community-delete-error');feedback.setAttribute('role','alert');
       top.append(publicPostActions(card,item,feedback));card.append(feedback);
      }

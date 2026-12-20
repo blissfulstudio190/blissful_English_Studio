@@ -286,3 +286,64 @@ function drawJournalCard(canvas,{text,title,day,image,style},index,scale=1){
  canvas.setAttribute('aria-label',day+' · '+visible.join('\n'));
  return pages;
 }
+
+// Render from the published projection only. Keep the Web Share call in the
+// user's click task when the photograph is already available.
+function favbreadImages(item,image){
+ const style={layout:'signature',font:'serif',...item.card_design,ratio:'post'};
+ const projection={text:String(item.corrected||'').replace(/\n{3,}/g,'\n\n'),
+  title:item.topic_title||'Daily Beatitude',day:item.day,style,image};
+ const canvas=document.createElement('canvas'),images=[];
+ let pages=1,total=0;
+ try{
+  for(let index=0;index<pages;index++){
+   pages=drawJournalCard(canvas,projection,index);
+   if(pages>10)throw new RangeError();
+   const ctx=canvas.getContext('2d');
+   ctx.textAlign='left';ctx.font='28px sans-serif';
+   ctx.fillText('Favbread · '+(item.display_name||'Student'),80,canvas.height-55,660);
+   const data=canvas.toDataURL('image/jpeg',.92).split(',')[1];
+   if(!data?.startsWith('/9j/'))throw Error();
+   total+=data.length;
+   if(total>5500000)throw new RangeError();
+   images.push(data);
+  }
+  return images;
+ }finally{canvas.width=canvas.height=0}
+}
+
+async function shareFavbreadPost(item,card,active,feedback){
+ if(item.visibility!=='public'||!active())return;
+ const notify=text=>{if(active())feedback.textContent=text};
+ const bridge=window.StudioNativeBridge;
+ const native=bridge?.canSharePost?.();
+ const unavailable='이 기기에서는 이미지 공유를 지원하지 않아요. 휴대폰의 Safari나 Chrome에서 열어 주세요.';
+ if(!native&&(!navigator.share||!navigator.canShare)){notify(unavailable);return}
+ notify('');
+ try{
+  const photo=card.querySelector('.journal-shared-text img');
+  if(item.image_url&&!photo)throw Error();
+  if(photo&&!photo.complete){
+   photo.loading='eager';await photo.decode();
+   if(!active()||document.hidden)return;
+  }
+  if(photo&&!photo.naturalWidth)throw Error();
+  const images=favbreadImages(item,photo);
+  if(!active()||document.hidden)return;
+  if(native){
+   const result=await bridge.sharePost(images);
+   if(result==='unavailable')notify('Instagram 앱을 설치하거나 최신 버전으로 업데이트해 주세요.');
+   else if(!['opened','cancelled'].includes(result))throw Error();
+   return;
+  }
+  const files=images.map((data,i)=>new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],
+   'Favbread-'+String(i+1).padStart(2,'0')+'.jpg',{type:'image/jpeg'}));
+  if(!navigator.canShare({files})){notify(unavailable);return}
+  await navigator.share({files});
+ }catch(error){
+  if(error.name==='AbortError')return;
+  if(error.name==='NotAllowedError')notify('이미지 공유 권한을 확인한 뒤 다시 눌러 주세요.');
+  else if(error instanceof RangeError)notify('이미지 10장 또는 전송 용량을 초과해 공유할 수 없어요.');
+  else notify('게시글 이미지를 공유하지 못했어요. 잠시 후 다시 시도해 주세요.');
+ }
+}
