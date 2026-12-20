@@ -1795,7 +1795,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     outside = page.locator('#outsideNav').evaluate('e=>getComputedStyle(e).fontFamily')
                     self.assertNotIn('Studio Georgia Latin', outside)
                     selected = page.locator('#teacherWorkspaceSideNav [aria-current=page]')
-                    self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(233, 224, 242)')
+                    self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(228, 237, 227)')
             finally:
                 browser.close()
 
@@ -2126,7 +2126,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for pane in ('new','upcoming'):
                     page.evaluate("pane=>{const el=document.getElementById('student');el.dataset.bookingPane=pane;for(const b of el.querySelectorAll('.booking-tab-menu button'))b.setAttribute('aria-pressed',String(b.dataset.bookingPane===pane))}",pane)
                     self.assertEqual(booking.locator('button[data-booking-pane]:visible').count(),2)
-                    expect(booking.locator(f'button[data-booking-pane={pane}]')).to_have_attribute('aria-pressed','true')
+                    selected_pane=booking.locator(f'button[data-booking-pane={pane}]')
+                    expect(selected_pane).to_have_attribute('aria-pressed','true')
+                    expect(selected_pane).to_have_css('background-color','rgb(228, 237, 227)')
                 page.evaluate("document.getElementById('student').dataset.bookingPane='new'")
                 self.assertEqual(page.locator('#student .date-time-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
                 show('myLessons')
@@ -2263,6 +2265,41 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_viewport_size({'width':1920,'height':1000})
                 show('teacherReaderPage')
                 self.assertGreater(page.locator('#teacherReaderPage').bounding_box()['width'],1440)
+            finally:
+                browser.close()
+
+    def test_navigation_keeps_tab_selection_in_overflow(self):
+        """A hidden tab keeps its visual and accessible state on the overflow button."""
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        about = (ROOT / 'frontend/pages/studio-introduction.html').read_text()
+        tabs = re.search(r'<div [^>]*class="about-tabbar"[^>]*>.*?</div>', about, re.S).group()
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width': 390, 'height': 800}, reduced_motion='reduce')
+                page.set_content(styles + '<main class="wrap"><section id="about">' + tabs + '</section></main>')
+                nav = page.locator('.about-tabbar')
+                current = nav.locator('button[aria-selected=true]')
+                expect(current).to_have_css('background-color', 'rgb(228, 237, 227)')
+                expect(current).to_have_css('outline-offset', '-2px')
+                # Leave enough room for the trigger alone.
+                nav.evaluate("el => el.style.setProperty('width','60px','important')")
+                page.add_script_tag(content=(ROOT / 'frontend/js/compact-navigation.js').read_text())
+                more = nav.locator('.studio-adaptive-trigger')
+                expect(more).to_have_attribute('data-current-section', '')
+                expect(more).to_have_css('background-color', 'rgb(228, 237, 227)')
+                more.click()
+                selected = nav.locator('.studio-adaptive-menu button[aria-pressed=true]')
+                expect(selected).to_have_text(current.inner_text())
+                expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')
+                expect(selected).not_to_have_attribute('aria-selected', 'true')
+                selected.press('Escape')
+                expect(more).to_be_focused()
+                nav.evaluate("el => el.style.removeProperty('width')")
+                expect(current).to_be_visible()
+                expect(current).to_have_attribute('aria-selected', 'true')
             finally:
                 browser.close()
 
@@ -2977,6 +3014,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#scrapCard')).to_be_visible()
                     expect(page.locator('#vocabCard')).to_be_hidden()
                     expect(nav.locator('[data-notebook-pane="scrap"]')).to_have_attribute('aria-pressed','true')
+                    expect(nav.locator('[data-notebook-pane="scrap"]')).to_have_css('background-color','rgb(228, 237, 227)')
                     nav.locator('[data-notebook-pane="vocab"]').click()
                     self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                     self.assertEqual(page.locator('.booking-action-dock').evaluate('e=>getComputedStyle(e).position'),'static')
@@ -3153,7 +3191,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             for dest in ('studentLogout',):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgb(255, 255, 255)')
-                            self.assertEqual(surface(toggle)['fill'], 'rgba(238, 231, 247, 0.92)')
+                            self.assertEqual(surface(toggle)['fill'], 'rgba(228, 237, 227, 0.92)')
                             expect(menu.locator('[data-shortcut]')).to_have_count(3)
                             if width<=760:
                                 expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
@@ -3166,7 +3204,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertTrue(menu.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                             page.keyboard.press('Escape')
                             expect(toggle).to_be_focused()
-                            expect(toggle.locator('svg')).to_have_css('color', 'rgb(89, 69, 120)')
+                            expect(toggle.locator('svg')).to_have_css('color', 'rgb(48, 79, 59)')
                             community = nav.locator('#headerCommunity > summary')
                             community.click()
                             expect(nav.locator('#headerCommunity .header-community-menu')).to_be_visible()
@@ -3186,7 +3224,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if width in (390,844):
                             profile = nav.locator('#profileNav')
                             profile.hover()
-                            expect(profile.locator('svg')).to_have_css('color', 'rgb(89, 69, 120)')
+                            expect(profile.locator('svg')).to_have_css('color', 'rgb(48, 79, 59)')
                         if width in (320,1280):
                             profile = nav.locator('#profileNav')
                             page.evaluate("""() => {
@@ -3209,7 +3247,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('box-shadow', 'none')
                             expect(control).to_have_css('opacity','1')
                             face = surface(control)
-                            self.assertEqual(face['border'], ['rgba(112, 94, 130, 0.25)', 'solid', '1px'])
+                            self.assertEqual(face['border'], ['rgba(82, 108, 90, 0.25)', 'solid', '1px'])
                     for width, scale in ((844,2), (1280,2), (1280,1)):
                         page.set_viewport_size(dict(width=width,height=800))
                         page.evaluate("s=>document.documentElement.style.fontSize=(16*s)+'px'", scale)

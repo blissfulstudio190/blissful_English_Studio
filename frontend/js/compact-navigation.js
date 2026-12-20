@@ -11,12 +11,17 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  function cloneDestination(source){
   const copy=source.cloneNode(true);
   for(const node of [copy,...copy.querySelectorAll('[id]')])node.removeAttribute('id');
-  copy.removeAttribute('data-adaptive-overflow');copy.removeAttribute('data-compact-primary');copy.removeAttribute('data-header-icon-only');copy.removeAttribute('role');copy.removeAttribute('aria-selected');copy.removeAttribute('tabindex');
+  copy.removeAttribute('data-adaptive-overflow');copy.removeAttribute('data-compact-primary');copy.removeAttribute('data-header-icon-only');copy.removeAttribute('role');copy.removeAttribute('tabindex');
   copy.classList.add('studio-adaptive-item');copy.dataset.overflowSource=source.id||source.textContent.trim();
   const sourceButtons=source.matches('button')?[source]:[...source.querySelectorAll('button')];
   const copyButtons=copy.matches('button')?[copy]:[...copy.querySelectorAll('button')];
   copyButtons.forEach((button,i)=>{
-   button.removeAttribute('tabindex');button.removeAttribute('data-header-icon-only');button.removeAttribute('role');button.removeAttribute('aria-selected');button.type='button';
+   // Overflow buttons no longer belong to a tablist. Retain their selected state.
+   if(button.hasAttribute('aria-selected')){
+    button.setAttribute('aria-pressed',button.getAttribute('aria-selected'));
+    button.removeAttribute('aria-selected');
+   }
+   button.removeAttribute('tabindex');button.removeAttribute('data-header-icon-only');button.removeAttribute('role');button.type='button';
    button.addEventListener('click',e=>{e.stopPropagation();close();const original=sourceButtons[i];original?.click();schedule();requestAnimationFrame(()=>{if(original?.getClientRects().length&&root.isConnected)original.focus({preventScroll:true})})});
   });
   if(copy.matches('details'))copy.removeAttribute('open');

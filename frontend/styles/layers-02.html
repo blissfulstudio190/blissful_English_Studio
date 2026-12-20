@@ -15,8 +15,8 @@ body>header>.global-banner img,body:has(#account:not(.hidden))>header>.global-ba
 body>header>.header-nav{position:relative;inset:auto;display:flex;justify-content:space-between;width:100%;max-width:none;margin:0;box-sizing:border-box;background:#f8f4fb;border-bottom:1px solid var(--line);pointer-events:auto}
 .header-nav>.nav-left,.header-nav>.nav-right{display:flex;gap:5px;flex-wrap:wrap;align-items:center;pointer-events:auto}
 .header-nav>.nav-left{justify-content:flex-start;flex:0 0 auto}.header-nav>.nav-right{justify-content:flex-end;flex:0 1 auto;margin-left:auto}
-body>header>.header-nav button.link{background:#fff;border:1px solid var(--line);box-shadow:none;pointer-events:auto}
-body>header>.header-nav button.link:hover,body>header>.header-nav button.link:focus-visible{background:var(--purple);color:white;border-color:var(--purple)}
+body>header>.header-nav button.link{pointer-events:auto}
+
 @media(min-width:761px) and (max-height:820px){#account .welcome-layout{gap:10px}#authPage .auth-page{margin-top:0}}
 @media(max-width:1100px){body>header>.header-nav{flex-wrap:wrap;gap:4px}.header-nav>.nav-right{flex:1 1 0}.header-nav>.nav-left,.header-nav>.nav-right{gap:4px}}
 @media(max-width:600px){body>header>.header-nav{display:flex;flex-wrap:wrap;}.header-nav>.nav-left,.header-nav>.nav-right{display:flex;flex-wrap:wrap}.header-nav>.nav-left{flex:1 0 100%}.header-nav>.nav-right{flex:1 0 100%;justify-content:flex-end}.header-nav button.link{width:calc((100vw - 24px)/3)!important}}
@@ -85,10 +85,8 @@ body>header>.header-nav{flex-wrap:wrap;overflow:visible}body>header>.header-nav 
 #about .teacher-copy h2{font-size:21px;}
 #about .teacher-credentials{margin:9px 0 0;gap:5px}
 #about .about-information{padding:15px 18px;margin-bottom:12px;scroll-margin-top:95px}
-#about .about-tabbar{border:1px solid var(--line);border-radius:11px;margin-bottom:13px}
-#about .about-tabbar button{border:1px solid transparent;border-radius:8px;background:transparent;padding:8px 6px;color:var(--purple);font-weight:400;min-width:0;font-size:14px}
-#about .about-tabbar button[aria-selected="true"]{background:#fff;color:#563579;border-color:#e2d3ed;box-shadow:0 1px 4px #4932660c}
-#about .about-tabbar button:hover{color:#563579;background:#fff9}
+#about .about-tabbar{border:1px solid var(--studio-nav-line);border-radius:11px;margin-bottom:13px}
+#about .about-tabbar button{border-radius:8px;padding:8px 6px;min-width:0;font-size:14px}
 #about .about-panel{margin:0;min-width:0;scroll-margin-top:95px}
 #about .about-panel h2{font-size:17px}#about .about-panel>p{font-size:14px;line-height:1.6;margin:6px 0;color:var(--muted)}
 #about .about-price{margin:8px 0 4px;}

@@ -3346,7 +3346,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertFalse(geometry['overflow'],width)
                     self.assertEqual(geometry['borders'],['0px']*3,width)
                     self.assertEqual(geometry['backgrounds'][:2],['rgba(0, 0, 0, 0)']*2,width)
-                    self.assertEqual(geometry['backgrounds'][2],'rgb(227, 235, 221)',width)
+                    self.assertEqual(geometry['backgrounds'][2],'rgb(228, 237, 227)',width)
 
                     expect(nav.get_by_role('button',name='Favbread 공유 일기장')).to_have_attribute('aria-current','page')
                     nav.get_by_role('button',name='7 Days of Beatitudes 내 일기장').click()

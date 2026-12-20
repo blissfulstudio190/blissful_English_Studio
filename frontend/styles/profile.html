@@ -1,6 +1,7 @@
 <style id="profile-navigation-and-records">
 @media screen {
  #profile .profile-top-menu {
+  --studio-ui-focus:var(--studio-nav-accent);
   display:grid;grid-template-columns:auto fit-content(18%) minmax(0,1fr);align-items:center;
   gap:var(--studio-menu-gap) var(--studio-control-gap);position:relative;z-index:3;isolation:isolate
  }
@@ -16,7 +17,7 @@
  #profileAvatar img{width:100%;height:100%;object-fit:cover}
  #profile #profilePhotoEdit>svg {
   position:absolute;right:-1px;bottom:-1px;width:21px;height:21px;padding:2px;
-  border:1px solid var(--studio-ivory);border-radius:50%;background:var(--student-nav-accent);color:var(--studio-surface)
+  border:1px solid var(--studio-ivory);border-radius:50%;background:var(--studio-nav-accent);color:var(--studio-surface)
  }
  #profileMainMenu {
   position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
@@ -24,13 +25,13 @@
  }
  #profile #profileMainMenu #profileMenuToggle{display:none}
  #profileMoreMenu{display:contents}
- #profile #profilePhotoEdit:is(:hover,[aria-expanded=true]){outline:2px solid var(--student-nav-edge);outline-offset:2px}
+ #profile #profilePhotoEdit:is(:hover,[aria-expanded=true]){outline:2px solid var(--studio-nav-edge);outline-offset:2px}
  /* Anchor to the avatar row, including when a second navigation row is visible. */
  #profile #profilePhotoEditor{
   grid-area:1/1/2/-1;position:absolute;top:calc(100% + 12px);left:0;z-index:2;
   box-sizing:border-box;width:min(324px,100%);min-width:0;margin:0;padding:5px 14px 11px;
-  border:1px solid var(--student-nav-line);border-radius:13px;background:var(--studio-surface);box-shadow:none;
-  color:var(--student-nav-ink);word-break:keep-all;overflow-wrap:anywhere;text-align:left
+  border:1px solid var(--studio-nav-line);border-radius:13px;background:var(--studio-surface);box-shadow:none;
+  color:var(--studio-nav-ink);word-break:keep-all;overflow-wrap:anywhere;text-align:left
  }
  #profile #profilePhotoEditor[hidden],#profile #profilePhotoEditor [hidden]{display:none!important}
  #profile #profilePhotoEditor::before{
@@ -42,14 +43,14 @@
  #profile #avatarTitle{margin:0;font-size:1.1875rem;line-height:1.4;color:inherit}
  #profile #profilePhotoEditor button{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--studio-ui-control);
-  width:auto;margin:0;padding:4px 12px;border:1px solid var(--student-nav-line);border-radius:var(--studio-control-radius);box-shadow:none;
-  background:var(--studio-surface);color:var(--student-nav-strong);font-size:1.0625rem;line-height:1.4;white-space:normal
+  width:auto;margin:0;padding:4px 12px;border:1px solid var(--studio-nav-line);border-radius:var(--studio-control-radius);box-shadow:none;
+  background:var(--studio-surface);color:var(--studio-nav-strong);font-size:1.0625rem;line-height:1.4;white-space:normal
  }
  #profile #profilePhotoEditor button::before{display:none!important}
- #profile #profilePhotoEditor button:hover{background:var(--student-nav-hover)}
+ #profile #profilePhotoEditor button:hover{background:var(--studio-nav-hover)}
  #profile #profilePhotoEditor button:disabled{opacity:.6;cursor:wait}
- #profile #profilePhotoEditor .avatar-primary{background:var(--student-nav-accent);border-color:transparent;color:var(--studio-surface)}
- #profile #profilePhotoEditor .avatar-primary:hover{background:var(--student-nav-strong)}
+ #profile #profilePhotoEditor .avatar-primary{background:var(--studio-nav-accent);border-color:transparent;color:var(--studio-surface)}
+ #profile #profilePhotoEditor .avatar-primary:hover{background:var(--studio-nav-strong)}
  #profile #profilePhotoEditor .avatar-danger{color:#954041;border-color:#e1c8cb}
  #profile #profilePhotoEditor .avatar-danger:hover{background:#fcf0ef}
  #profile #profilePhotoEditor #avatarClose{flex:0 0 44px;padding:0;margin-right:-9px;border:none;color:var(--studio-ui-muted)}
@@ -83,7 +84,7 @@
  #profileMoreMenu {
   display:none;position:absolute;inset-inline-end:0;top:calc(100% + 2px);z-index:1;
   width:max-content;max-width:100%;max-height:calc(100dvh - 12px);overflow:auto;
-  padding:0;margin:0;border:1px solid var(--student-nav-line);border-radius:8px;background:var(--studio-surface);
+  padding:0;margin:0;border:1px solid var(--studio-nav-line);border-radius:8px;background:var(--studio-surface);
   box-shadow:none
  }
  #profileMenuToggle[aria-expanded=true]+#profileMoreMenu{display:grid;gap:0}
