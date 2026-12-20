@@ -1218,15 +1218,19 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member, path, dict(review, remembered=1)).status_code, 400)
             self.assertEqual(self.post(member, path, review).status_code, 200)
             self.assertEqual(self.post(member, path, review).status_code, 409)
-            check(1, 1, True, 4, 'waiting')
+            check(1, 1, True, 8, 'waiting')
             with self.studio.db() as c:
                 self.assertEqual(save_mistakes(c, 'student_a', day, candidates, source_vocab_id='student_a-vocab'), 0)
-            check(4, 1, True, 4, 'due')
+            check(7, 1, True, 8, 'waiting')
+            self.assertEqual(self.post(member, path, review).status_code, 409)
+            check(8, 1, True, 8, 'due')
             self.assertEqual(self.post(member, path, review).status_code, 200)
-            check(4, 2, True, 11, 'waiting')
-            check(11, 2, True, 11, 'due')
+            check(8, 2, True, 29, 'waiting')
+            check(28, 2, True, 29, 'waiting')
+            self.assertEqual(self.post(member, path, review).status_code, 409)
+            check(29, 2, True, 29, 'due')
             self.assertEqual(self.post(member, path, review).status_code, 200)
-            check(11, 3, True, None, 'completed')
+            check(29, 3, True, None, 'completed')
             check(45, 3, True, None, 'completed')
             self.assertEqual(self.post(member, path, dict(review, remembered=False)).status_code, 409)
         finally:
@@ -1277,6 +1281,7 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM studio_items WHERE id LIKE 'legacy-mistake-%'")
 
     def test_garden_completion_passes_seed_to_next_plant_and_retains_history(self):
+        from studio_student_preview_data import selected_snapshot
         owner='garden_fixture'
         studio=self.studio
         path='/api/studio/garden'
@@ -1297,10 +1302,25 @@ class LaunchReadiness(unittest.TestCase):
             growth=self.post(client,path,{'activity':'shadow','item_hash':'b'*64}).json
             self.assertEqual((growth['master_count'],growth['growth_points']),(1,1))
             self.assertEqual(client.get(path).json['master_count'],1)
+            self.assertEqual(growth['counts'],{'read':99,'listen':1,'shadow':1})
+            self.assertEqual((growth['today'],growth['limit']),(2,12))
+            # A snapshot may predate the latest cycle. Staff reads must project it without saving it.
+            cycle_sql='SELECT completed FROM learning_garden_cycles WHERE owner=?'
+            with studio.db() as c:
+                self.assertEqual(c.execute(cycle_sql,(owner,)).fetchone()[0],1)
+                c.execute('UPDATE learning_garden_cycles SET completed=0 WHERE owner=?',(owner,))
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
-            self.assertEqual(self.teacher().get(teacher_path).json['garden']['master_count'],1)
+            teacher_garden=self.teacher().get(teacher_path).json['garden']
+            private_fields={'awarded','wilt','watered','drops'}
+            expected={key:value for key,value in growth.items() if key not in private_fields}
+            self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))
             with studio.db() as c:
+                self.assertEqual(selected_snapshot(c,owner)['garden'],expected)
+                self.assertEqual(c.execute(cycle_sql,(owner,)).fetchone()[0],0)
+            self.assertEqual(client.get(path).json['master_count'],1)
+            with studio.db() as c:
+                self.assertEqual(c.execute(cycle_sql,(owner,)).fetchone()[0],1)
                 rows=c.execute("SELECT object_id FROM content_notification_events WHERE kind='garden_growth_notice' AND student_id=?",(owner,))
                 self.assertEqual([r[0] for r in rows],['0-100'])
         finally:
@@ -3096,6 +3116,14 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(result.status_code,200,result.json)
                     self.assertEqual(result.json['cash_receipt']['status'],'queued')
                     self.assertEqual(self.post(student,'/api/student/test-cash-receipt',receipt).status_code,409)
+                # Both pass lists load the same public receipt summary without a lookup per row.
+                with patch.object(s.cash_receipts,'summary',side_effect=AssertionError('Per-order receipt query')):
+                    for client,path in ((student,'/api/student/passes'),(teacher,'/api/admin/passes')):
+                        rows=client.get(path).json['orders']
+                        order=next(row for row in rows if row['id']==ident)
+                        self.assertEqual(order['cash_receipt'],result.json['cash_receipt'])
+                        self.assertNotIn(receipt['cash_receipt_identifier'],str(order))
+                        self.assertFalse({'identifier','provider_id','cancel_id'} & order['cash_receipt'].keys())
                 # Exercise the real worker using a simulated PaySync response, never issue a live receipt in CI.
                 calls=[]
                 def provider(path,payload=None):
@@ -3416,7 +3444,11 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member,resolve,decision).status_code,403)
             self.assertEqual(self.post(teacher,resolve,decision).status_code,409)
             self.assertEqual(q.event('sent',ref,claim).status_code,200)
-            self.assertEqual(q.buy().json['request_state'],'pending')
+            replacement=q.buy().json
+            self.assertNotEqual(replacement['id'],ident)
+            self.assertIsNone(replacement.get('request_state'))
+            self.assertEqual(q.buy().json['id'],replacement['id'])
+            self.assertEqual(history()['request_state'],'pending')
             self.assertEqual(history()['status'],'card_pending')
             self.assertNotIn('invoice_state',history())
             self.assertEqual(len(alerts(teacher)),1)
@@ -3430,8 +3462,161 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(history()['status'],'card_cancelled')
             self.assertEqual(history()['request_state'],'completed')
             self.assertEqual(q.row(ident)['state'],'sent')
+            self.assertEqual(q.row(replacement['id'])['state'],'queued')
+            self.assertEqual(q.buy().json['id'],replacement['id'])
             self.assertFalse(alerts(teacher))
             self.assertEqual(self.post(member,endpoint,data).status_code,409)
+
+    def test_card_reorder_retries_create_one_new_invoice_and_keep_the_original(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with self.galaxy_queue() as q:
+            member=self.member('galaxy_fixture')
+            old=q.buy(invoice_phone='01000000001').json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            q.event('authorize',ref,claim)
+            q.event('sent',ref,claim)
+            request=self.post(member,'/api/student/order-request',dict(id=old,kind='cancel'))
+            self.assertEqual(request.status_code,200)
+
+            def reorder(_):
+                data=dict(duration=50,quantity=4,method='card',accept=True,
+                          policy_version=self.studio.POLICY_VERSION,invoice_phone='01000000002')
+                return self.post(self.member('galaxy_fixture'),'/api/passes/purchase',data)
+
+            with ThreadPoolExecutor(2) as pool:
+                responses=list(pool.map(reorder,range(2)))
+            self.assertEqual([r.status_code for r in responses],[200,200])
+            new=responses[0].json['id']
+            self.assertNotEqual(old,new)
+            self.assertEqual(responses[1].json['id'],new)
+            orders={o['id']:o for o in member.get('/api/student/passes').json['orders']}
+            self.assertEqual(set(orders),{old,new})
+            self.assertEqual(orders[old]['request_state'],'pending')
+            self.assertIsNone(orders[new]['request_state'])
+            self.assertNotEqual(orders[old]['display_number'],orders[new]['display_number'])
+            self.assertEqual([orders[i]['invoice_phone_last4'] for i in (old,new)],['0001','0002'])
+            self.assertEqual([orders[i]['remaining'] for i in (old,new)],[0,0])
+            self.assertEqual(member.get('/api/admin/passes').status_code,401)
+            other=self.member('student_b').get('/api/student/passes').json['orders']
+            self.assertFalse({old,new} & {r['id'] for r in other})
+            teacher=self.teacher()
+            staff={o['id']:o for o in teacher.get('/api/admin/passes').json['orders']}
+            self.assertEqual(staff[old]['request_id'],request.json['request_id'])
+            self.assertIsNone(staff[new]['request_id'])
+            self.assertEqual([staff[i]['invoice_state'] for i in (old,new)],['sent','queued'])
+            for ident in (old,new):
+                self.assertIsNone(orders[ident]['cash_receipt'])
+                self.assertFalse({'student_id','name','email','username','request_id','bank_reference',
+                                  'invoice_state','invoice_sent_at','invoice_attempts'} & orders[ident].keys())
+                for key in ('request_kind','request_state','status','display_number','invoice_phone_last4'):
+                    self.assertEqual(orders[ident][key],staff[ident][key])
+            self.assertEqual(q.buy(invoice_phone='01000000001').status_code,409)
+            self.assertEqual(q.row(old)['state'],'sent')
+            self.assertEqual(q.row(new)['state'],'queued')
+            decision=dict(id=old,request_id=request.json['request_id'],action='decline')
+            self.assertEqual(self.post(teacher,'/api/admin/order-request',decision).status_code,200)
+            self.assertEqual(q.buy(invoice_phone='01000000002').json['id'],new)
+            # A fresh request after a decline must replace the old state without duplicating either order.
+            latest=self.post(member,'/api/student/order-request',dict(id=old,kind='cancel')).json['request_id']
+            self.assertNotEqual(latest,decision['request_id'])
+            for client,path in ((member,'/api/student/passes'),(teacher,'/api/admin/passes')):
+                rows=[o for o in client.get(path).json['orders'] if o['id'] in (old,new)]
+                self.assertEqual([(o['id'],o['request_state']) for o in rows],[(new,None),(old,'pending')])
+                if client is teacher:
+                    self.assertEqual(rows[1]['request_id'],latest)
+            second=q.tick(5)
+            self.assertNotEqual(second,ref)
+            self.assertEqual(q.event('claim',second).json['phone'],'01000000002')
+
+    def test_card_trial_reorder_only_while_unpaid_and_cancellation_pending(self):
+        with self.galaxy_queue() as q:
+            member=self.member('galaxy_fixture')
+            old=q.buy(50,1).json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            q.event('authorize',ref,claim)
+            q.event('sent',ref,claim)
+            self.assertEqual(q.buy(50,1).json['id'],old)
+            request=self.post(member,'/api/student/order-request',dict(id=old,kind='cancel'))
+            self.assertEqual(request.status_code,200)
+            new=q.buy(50,1).json['id']
+            self.assertNotEqual(old,new)
+            self.assertEqual(q.buy(50,1).json['id'],new)
+            # An old invoice may settle before its cancellation is resolved.
+            with self.studio.db() as c:
+                c.execute("UPDATE pass_orders SET status='paid',remaining=1 WHERE id=?",(old,))
+            self.assertEqual(q.buy(50,1).status_code,409)
+            sends=q.connection.return_value.request.call_count
+            q.tick(5)
+            self.assertEqual(q.connection.return_value.request.call_count,sends)
+            self.assertEqual(q.row(new)['state'],'stopped')
+            self.assertEqual(q.row(old)['state'],'sent')
+            q.cancel(new)
+            self.assertEqual(q.buy(50,1).status_code,409)
+
+    def test_trial_invoice_rechecks_payment_before_authorization(self):
+        with self.galaxy_queue() as q:
+            ident=q.buy(50,1).json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            with self.studio.db() as c:
+                c.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created)
+                             VALUES('earlier_trial','galaxy_fixture',50,1,0,22000,'paid',?)""",(time.time()-86400,))
+            self.assertEqual(q.event('authorize',ref,claim).status_code,409)
+            self.assertEqual(q.row(ident)['state'],'stopped')
+            q.cancel(ident)
+            self.assertEqual(q.buy(50,1).status_code,409)
+            # Trial restrictions do not block a regular order.
+            self.assertEqual(q.buy(50,4).status_code,200)
+
+    def test_trial_checkout_only_resumes_matching_active_method_and_price(self):
+        with self.galaxy_queue() as q, patch('studio_checkout_policy.bank_enabled',return_value=True), \
+                patch('studio_checkout_policy.checkout_enabled',return_value=True):
+            member=self.member('galaxy_fixture')
+            old=q.buy(50,1).json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            q.event('authorize',ref,claim)
+            q.event('sent',ref,claim)
+            request=self.post(member,'/api/student/order-request',dict(id=old,kind='cancel'))
+            self.assertEqual(request.status_code,200)
+            bank=dict(method='bank',depositor='Test',order_before_transfer=True)
+            replacement=q.buy(50,1,**bank).json
+            self.assertNotEqual(old,replacement['id'])
+            self.assertEqual(q.buy(50,1,**bank).json['id'],replacement['id'])
+            self.assertEqual(q.buy(50,1).status_code,409)
+            self.assertEqual(q.buy(50,1,method='toss').status_code,409)
+            with self.studio.db() as c:
+                c.execute("UPDATE pass_orders SET status='bank_rejected' WHERE id=?",(replacement['id'],))
+            toss=q.buy(50,1,method='toss').json
+            self.assertEqual(q.buy(50,1,method='toss').json['id'],toss['id'])
+            with patch.dict('studio_settings.BUNDLE_PRICES',{(50,1):toss['amount']+1000}):
+                self.assertEqual(q.buy(50,1,method='toss').status_code,409)
+            # Once staff decline the original request, a second outstanding
+            # payment method must not be resumed in preference to the other.
+            decision=dict(id=old,request_id=request.json['request_id'],action='decline')
+            self.assertEqual(self.post(self.teacher(),'/api/admin/order-request',decision).status_code,200)
+            self.assertEqual(q.buy(50,1,method='toss').status_code,409)
+            self.assertEqual(q.buy(50,1).status_code,409)
+            self.assertEqual(len(member.get('/api/student/passes').json['orders']),3)
+
+    def test_card_cancel_request_with_new_payment_evidence_cannot_release_checkout(self):
+        with self.galaxy_queue() as q:
+            member=self.member('galaxy_fixture')
+            ident=q.buy().json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            q.event('authorize',ref,claim)
+            q.event('sent',ref,claim)
+            request=self.post(member,'/api/student/order-request',dict(id=ident,kind='cancel'))
+            self.assertEqual(request.status_code,200)
+            with self.studio.db() as c:
+                c.execute("UPDATE pass_orders SET paymentKey='simulated' WHERE id=?",(ident,))
+            decision=dict(id=ident,request_id=request.json['request_id'],action='cancel',verified=True)
+            self.assertEqual(self.post(self.teacher(),'/api/admin/order-request',decision).status_code,409)
+            self.assertEqual(q.buy().status_code,409)
+            self.assertEqual(len(member.get('/api/student/passes').json['orders']),1)
 
     def test_refund_request_never_changes_pass_and_respects_payment_evidence(self):
         with self.galaxy_queue() as q:

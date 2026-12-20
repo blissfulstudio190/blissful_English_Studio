@@ -3,10 +3,10 @@
 The Flask route owns authentication, production-mode checks and the private
 response headers. All queries here receive an already authenticated owner.
 """
-import json
 import unicodedata
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
+from studio_passes import pass_booking_allocations
 
 
 KST = ZoneInfo('Asia/Seoul')
@@ -114,8 +114,7 @@ def certificate_options(args):
 
 
 def allocation_share(row, eligible_ids):
-    allocations = (json.loads(row['pass_allocations']) if row['pass_allocations']
-                   else [[row['pass_order'], 1]])
+    allocations = pass_booking_allocations(row)
     if not isinstance(allocations, list):
         raise ValueError()
     return sum(float(part[1]) for part in allocations

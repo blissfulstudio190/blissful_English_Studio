@@ -1,4 +1,3 @@
-import json
 import time
 from datetime import date, datetime
 
@@ -8,10 +7,9 @@ import studio_order_requests as order_requests
 import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
 import studio_notice_visibility as notice_visibility
-import studio_pass_orders as pass_orders
 import studio_request_context as context
 import studio_settings as settings
-from studio_passes import lesson_end
+from studio_passes import active_pass_bookings, lesson_end
 from studio_request_context import body, error, teacher_required
 
 
@@ -35,9 +33,8 @@ def register_routes(app):
                 paid=c.execute('SELECT paid_at FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()
                 if new_expiry<(paid['paid_at'] if paid and paid['paid_at'] is not None else order['created']):
                     return error('결제일 또는 지급일 이전으로 변경할 수 없습니다.',409)
-                for booking in c.execute("SELECT * FROM bookings WHERE student_id=? AND status IN ('paid','demo','pending','processing','review') AND (date || 'T' || end)>?",(order['student_id'],context.now().strftime('%Y-%m-%dT%H:%M'))):
-                    allocations=json.loads(booking['pass_allocations']) if booking['pass_allocations'] else [[booking['pass_order'],1]]
-                    if any(oid==ident for oid,_ in allocations) and lesson_end(booking['date'],booking['start'],booking['duration'])>new_expiry:
+                for booking in active_pass_bookings(c, order, context.now()):
+                    if lesson_end(booking['date'],booking['start'],booking['duration'])>new_expiry:
                         return error('이 수강권에 연결된 예정·진행 중 수업보다 이전으로 변경할 수 없습니다.',409)
                 if order['expires_at']!=new_expiry:
                     c.execute('UPDATE pass_orders SET expires_at=?,validity_weeks=NULL WHERE id=?',(new_expiry,ident))
@@ -60,7 +57,7 @@ def register_routes(app):
                 amount=0; reference=''; prior=r['status']; remaining=r['remaining']
                 if action in ('hold','revoke'):
                     if prior not in ('paid','demo'): return error('이미 처리되었거나 결제 상태가 확정되지 않은 수강권입니다.',409)
-                    if pass_orders.pass_has_active_booking(c,r): return error('이 수강권에 연결된 예정·진행 중 예약을 먼저 정리해 주세요.',409)
+                    if any(active_pass_bookings(c, r, context.now())): return error('이 수강권에 연결된 예정·진행 중 예약을 먼저 정리해 주세요.',409)
                     if action=='hold':
                         if r['amount']<=0: return error('결제금액이 기록되지 않은 수강권은 회수 기능을 사용해 주세요. 실제 수납 금액의 환불은 별도로 처리해 주세요.',409)
                         if prior=='paid' and not r['paymentKey'] and not (r['payment_method']=='bank' and r['bank_reference']): return error('원 결제 정보를 먼저 확인해 주세요.',409)

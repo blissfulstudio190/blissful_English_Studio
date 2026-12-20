@@ -732,7 +732,7 @@ $('#learningTaskForm').onsubmit=async e=>{
   field.value='';urgent.checked=important.checked=false;deadline.value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=$('#learningTaskAuto').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');
  }
 };
-const progressPeriods=['week','months_1','months_3','months_6','months_12','all','month'];
+const progressPeriods=['week','today','months_1','months_3','months_6','months_12','all','month'];
 let progressOwner='',progressPeriod='week',progressSnapshot=null;
 function practiceMetrics(counts,missing=null){
  return [['Reading',counts.read??missing],['Listening',counts.listen??missing],['Shadowing',counts.shadow??missing]];
@@ -761,6 +761,9 @@ function paintProgress(){
  if(details)details.hidden=progressPeriod!=='week'||!details.childElementCount;
 }
 $('#myProgressPeriod')?.addEventListener('change',()=>{const selected=$('#myProgressPeriod').value;if(progressPeriods.includes(selected)){progressPeriod=selected;paintProgress()}});
+const mistakeReviewStageNames=Object.freeze(['Review','Reinforce','Retain','Remembered']);
+function mistakeReviewStageLabel(index){return `${'①②③④'[index]} ${mistakeReviewStageNames[index]}`}
+function mistakeReviewStageName(item){const index=item.mastered?mistakeReviewStageNames.length-1:Number(item.review_stage);return mistakeReviewStageLabel(mistakeReviewStageNames[index]?index:0)}
 // A snapshot of the current review queue, independent of the period filter.
 function paintMistakeProgress(snapshot){
  const progress=$('#myProgressOverview');
@@ -768,7 +771,7 @@ function paintMistakeProgress(snapshot){
  const box=make('section'),header=make('div','progress-summary-head'),metrics=make('div','mistake-progress-counts');
  box.id='mistakeProgress';
  header.append(make('strong','','오답 복습 · 오늘 기준'),button('오답노트','secondary',()=>void openMyMistakes()));
- for(const [key,label] of [['due','오늘 복습'],['waiting','다음 복습'],['completed','복습 완료']]){
+ for(const [key,label] of [['due','오늘 복습'],['waiting','다음 복습'],['completed',mistakeReviewStageNames.at(-1)]]){
   const row=progressMetric(label,snapshot[key]+'개');
   row.dataset.review=key;
   metrics.append(row);
@@ -803,28 +806,35 @@ async function openMyMistakes(onlyId=''){
  const identity=qaIdentity(),epoch=learningOpen('오답노트','practice'),host=learningBody;
  const current=()=>epoch===learningEpoch&&identity===qaIdentity();
  const status=make('p','tiny','불러오는 중…'),list=make('div'),filters=make('div','mistake-review-tabs');
- let archive=null,request=0;
+ let archive=null,request=0,stage='all';
+ const stageFilter=make('select');
+ stageFilter.setAttribute('aria-label','복습 단계');
+ const stageOptions=[['all','All Steps'],...mistakeReviewStageNames.map((name,index)=>[index===mistakeReviewStageNames.length-1?'completed':String(index),mistakeReviewStageLabel(index)])];
+ for(const [value,label] of stageOptions)stageFilter.add(new Option(label,value));
+ stageFilter.onchange=()=>{stage=stageFilter.value;void paint()};
  const reviewButton=button('복습','secondary',()=>switchList(false));
  const archiveButton=button('Archive','secondary',()=>switchList(true));
  filters.setAttribute('role','group');filters.setAttribute('aria-label','오답노트 목록');
- filters.append(reviewButton,archiveButton);filters.hidden=true;
+ filters.append(reviewButton,archiveButton,stageFilter);filters.hidden=true;
  status.setAttribute('role','status');host.append(filters,status,list);
  function switchList(next){
-  if(!current()||archive===next)return;
-  archive=next;
+  if(!current()||(archive===next&&!onlyId))return;
+  onlyId='';archive=next;stage='all';stageFilter.value=stage;
   void paint();
  }
  async function paint(){
   const sequence=++request;
   try{
    const data=await api('learning/mistakes');if(!current()||sequence!==request)return;
-   // Archive is a view of the original records. A due item can appear in both lists.
+   // Archive includes every saved item; selecting a stage also shows scheduled, not-yet-due items.
    const items=onlyId?data.items.filter(x=>x.id===onlyId):data.items;
    const due=r=>!r.mastered&&r.next_review<=data.today;
-   const active=items.filter(r=>!r.archived||due(r));
-   const saved=items.filter(r=>r.archived);
-   if(archive===null)archive=!!onlyId&&!active.length&&!!saved.length;
-   const results=archive?saved:active,count=saved.length;
+   const active=items.filter(r=>!r.mastered&&(!r.archived||due(r)));
+   if(archive===null)archive=!!onlyId&&!active.length&&!!items.length;
+   stageFilter.querySelector('[value=completed]').disabled=!archive;
+   stageFilter.querySelector('[value=completed]').hidden=!archive;
+   const pool=archive?items:stage==='all'?active:items.filter(r=>!r.mastered);
+   const results=pool.filter(r=>stage==='all'||(stage==='completed'?r.mastered:!r.mastered&&String(r.review_stage)===stage)),count=items.length;
    reviewButton.textContent='복습 '+active.length;
    archiveButton.textContent='Archive '+count;
    reviewButton.setAttribute('aria-pressed',String(!archive));
@@ -834,7 +844,7 @@ async function openMyMistakes(onlyId=''){
    status.textContent='';
    for(const r of results.sort((a,b)=>Number(!!a.mastered)-Number(!!b.mastered)||String(a.next_review).localeCompare(String(b.next_review)))){
     const row=make('section','card notebook-mistake-row'),header=make('div','notebook-practice-heading');
-    header.append(make('p','tiny',(r.source_kind==='vocab'?'영작 연습':'My Blessings')+' · '+r.source_day+' · '+(r.mastered?'복습 완료':(r.review_stage+1)+'/3 · '+(due(r)?'오늘 복습':'다음 복습 '+r.next_review))));
+    header.append(make('p','tiny',(['vocab','mistake'].includes(r.source_kind)?'영작 연습':'My Blessings')+' · '+r.source_day+' · '+(mistakeReviewStageName(r)+(r.mastered?'':' · '+(due(r)?'오늘 복습':'다음 복습 '+r.next_review)))));
     row.append(header);
     for(const [kind,label,value] of [['before','Before',r.before],['after','After',r.after]]){
      const block=make('div','mistake-'+kind);
@@ -844,8 +854,7 @@ async function openMyMistakes(onlyId=''){
     const answer=row.querySelector('.mistake-after .mistake-expression');
     const practice=notebookPractice('오답노트',answer);
     const actions=make('div','board-actions notebook-mistake-actions');
-    const menu=make('details','notebook-mistake-menu'),summary=make('summary','','⋯'),options=make('div','notebook-mistake-options');
-    summary.setAttribute('aria-label','오답노트 더보기');summary.title='더보기';
+    const menu=make('details','notebook-mistake-menu'),summary=studioMoreControl(make('summary'),'오답노트 더보기','더보기'),options=make('div','notebook-mistake-options');
     menu.append(summary,options);
     const closeMenu=bindStudioDropdown(menu,options);
     function action(label,callback,style='secondary'){
@@ -878,12 +887,13 @@ async function openMyMistakes(onlyId=''){
      if(currentStudioView==='myLessons')void refreshLearningOverview();
     },'danger'));
     actions.append(menu);
-    row.append(practice,studioFeedbackNote(r.explanation,'mistake-learning-point'),actions);
-    list.append(row);
+    row.append(practice,studioFeedbackNote(r.explanation,'mistake-learning-point'));
+    attachExpressionWriting(row,practice.querySelector('.source-study-actions'),r,current,{kind:'mistake',practice});
+    row.append(actions);list.append(row);
    }
-   if(!results.length)list.append(make('p','tiny',archive?'아직 보관한 표현이 없어요.':count?'복습할 표현이 없어요. 기억한 표현은 Archive에서 볼 수 있어요.':'아직 저장된 복습 항목이 없어요. 일기 또는 영작 연습에서 교정 항목을 저장할 수 있어요.'));
+   if(!results.length)list.append(make('p','tiny',stage!=='all'?'이 단계의 복습 항목이 없어요.':count?'복습할 표현이 없어요. 전체 기록은 Archive에서 볼 수 있어요.':'아직 저장된 복습 항목이 없어요. 일기 또는 영작 연습에서 교정 항목을 저장할 수 있어요.'));
    pageStudentCards(list,5);
-   list.querySelector('.student-compact-pager')?.addEventListener('click',()=>{for(const row of list.querySelectorAll('.notebook-mistake-row[hidden]'))row.querySelector('.source-study-tools')?.closePractice?.()});
+   list.querySelector('.student-compact-pager')?.addEventListener('click',()=>{for(const row of list.querySelectorAll('.notebook-mistake-row[hidden]'))row.querySelectorAll('.source-study-tools').forEach(tools=>tools.closePractice?.())});
   }catch(e){if(current()&&sequence===request)status.textContent=e.message}
  }
  await paint();
@@ -1583,22 +1593,22 @@ for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('cl
 $('#quickPracticeForm').onsubmit=e=>{e.preventDefault();if(!canUseVocabulary())return;const text=$('#quickPracticeText').value.trim();if(text)openPractice('따라 말하기 연습',text)};
 /* One owner-scoped writing controller per visible expression. No network
    requests or paid correction until the learner explicitly opens a control. */
-function attachVocabWriting(entry,actions,r,allowed){
+function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=null,linkedActions=actions}={}){
  if(local||window.studioStudentPreview)return;
  const identity=qaIdentity(),current=()=>entry.isConnected&&allowed()&&identity===qaIdentity();
  const panel=make('section','vocab-writing-panel'),linked=make('section','vocab-linked-mistakes');
  panel.hidden=linked.hidden=true;
  const status=make('p','message'),field=make('textarea'),result=make('div','vocab-writing-result');
  status.setAttribute('role','status');field.maxLength=500;field.rows=3;field.placeholder='이 표현을 사용해 영어 문장을 만들어 보세요.';
- const label=make('label','','My Sentence');field.id='vocab-sentence-'+r.id;label.htmlFor=field.id;
- const controls=make('div','notebook-entry-actions');
+ const label=make('label','','My Sentence');field.id='expression-sentence-'+kind+'-'+r.id;panel.id=field.id+'-panel';label.htmlFor=field.id;
+ const controls=make('div','notebook-entry-actions expression-writing-controls');
  let data=null,loadPromise=null,busy=false,conflict=false;
- const path='learning/vocab-practice',read=()=>api(path+'?'+new URLSearchParams({id:r.id}));
- const write=(action,fields={})=>api(path,{id:r.id,action,revision:data.practice.revision,...fields});
+ const path='learning/vocab-practice',read=()=>api(path+'?'+new URLSearchParams({id:r.id,kind}));
+ const write=(action,fields={})=>api(path,{id:r.id,kind,action,revision:data.practice.revision,...fields});
  const show=()=>{panel.hidden=false;writing.setAttribute('aria-expanded','true')};
  const linkedStatus=make('p','tiny');linkedStatus.setAttribute('role','status');
  const linkedList=make('div','vocab-linked-list');linked.append(linkedStatus,linkedList);
- const group=passagePracticeGroup();
+ const group=passagePracticeGroup(()=>practice?.closePractice?.());
  function writingPractice(source,title){
   return passagePractice(title,[source],{
    group,isCurrent:()=>current()&&entry.contains(source)&&!source.closest('[hidden]')
@@ -1612,6 +1622,7 @@ function attachVocabWriting(entry,actions,r,allowed){
   if(data&&!data.ai_enabled)correction.title='현재 AI 교정 기능을 이용할 수 없습니다.';
  }
  function paintLinked(items){
+  if(kind!=='vocab')return;
   group.stop(linked);
   linkedList.replaceChildren();linkedStatus.textContent=items.length?'연결된 오답 '+items.length+'개':'연결된 오답 없음';
   for(const item of items){
@@ -1690,10 +1701,10 @@ function attachVocabWriting(entry,actions,r,allowed){
  const writing=button('영작하기','secondary',async()=>{
   if(!current())return;
   if(!panel.hidden){group.stop(panel);panel.hidden=true;writing.setAttribute('aria-expanded','false');return}
-  show();if(await ensure()&&current())field.focus()
+  practice?.closePractice?.();show();if(await ensure()&&current())field.focus()
  });
- writing.setAttribute('aria-expanded','false');
- const correction=button('AI Correction','secondary',async()=>{if(!current()||busy)return;show();await submit('correct')});
+ writing.setAttribute('aria-expanded','false');writing.setAttribute('aria-controls',panel.id);
+ const correction=button('AI Correction','secondary',async()=>{if(!current()||busy)return;await submit('correct')});
  const mistakes=button('오답노트','secondary',async()=>{
   if(!current())return;
   linked.hidden=!linked.hidden;mistakes.setAttribute('aria-expanded',String(!linked.hidden));
@@ -1707,8 +1718,10 @@ function attachVocabWriting(entry,actions,r,allowed){
  const draftTools=writingPractice(field,'My Sentence');
  field.oninput=()=>{paintResult();updateControls();status.textContent=''};
  draftTools.setDisabled(true);save.disabled=true;
- controls.append(save);panel.append(label,field,draftTools,controls,status,result);entry.append(panel,linked);
- actions.append(writing,correction,mistakes);
+ controls.append(save,correction);panel.append(label,field,draftTools,controls,status,result);entry.append(panel);
+ if(kind==='vocab'){entry.append(linked);linkedActions.append(mistakes)}
+ actions.classList.add('expression-writing-actions');
+ const shadow=actions.querySelector('.study-shadow-toggle');if(shadow)shadow.before(writing);else actions.append(writing);
 }
 
 const notebookPageSize=10;
@@ -1758,7 +1771,7 @@ function renderVocabulary(){
      if(vocabularyReviewFilter!=='all')renderVocabulary();else $('#vocabCount').textContent=filtered.length+'개 · '+vocabItems.filter(x=>!x.mastered).length+' To Review';
      if(currentStudioView==='myLessons'&&!local)void refreshLearningOverview();
     }catch(e){review.checked=!!r.mastered;setStudioNotice($('#vocabStatus'),e.message,'error')}finally{review.disabled=false}};
-   actions.append(management);attachVocabWriting(entry,managementActions,r,allowed);
+   actions.append(management);attachExpressionWriting(entry,pronunciation.querySelector('.source-study-actions'),r,allowed,{practice:pronunciation,linkedActions:managementActions});
   }
   const closeMenu=bindStudioDropdown(management,managementActions,{align:'start'});
   managementActions.addEventListener('click',e=>{if(e.target.closest('button'))closeMenu(true)},{capture:true});
@@ -1825,7 +1838,7 @@ function renderProgressPasses(){
  if(!durations.length){e.append(make('p','tiny','보유 수강권이 없습니다.'));return}
  const fmtCount=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
  // This summary lists usable bundles only; completed or expired purchases remain in charge history.
- const orders=passOrders.filter(r=>durations.includes(Number(r.duration))&&activePass(r)&&Number(r.remaining)>0&&Number(r.quantity)>0).sort((a,b)=>Number(a.duration)-Number(b.duration)||expiryMillis(a)-expiryMillis(b)||Number(a.created)-Number(b.created));
+ const orders=studentPassOrders().filter(r=>durations.includes(Number(r.duration))&&activePass(r)&&Number(r.remaining)>0&&Number(r.quantity)>0).sort((a,b)=>Number(a.duration)-Number(b.duration)||expiryMillis(a)-expiryMillis(b)||Number(a.created)-Number(b.created));
  const remainingOf=r=>activePass(r)?Math.min(Number(r.quantity),Math.max(0,Number(r.remaining))):0;
  // Show totals only when the bundles alone would not express the complete balance.
  const sameBalance=orders.length===1&&durations.length===1&&Number(orders[0].duration)===durations[0]&&Math.abs(Number(balance(durations[0]))-remainingOf(orders[0]))<1e-8;
@@ -1855,7 +1868,7 @@ function paginateLessonNotes(){
  if(notesOwner!==student?.id){notesOwner=student?.id;notesPage=1;select.value='recent';$('#lessonNoteSearch').value=''}
  const old=select.value||'recent',monthOf=r=>/^\d{4}-(0[1-9]|1[0-2])-/.test(r.dataset.lessonDate||'')?r.dataset.lessonDate.slice(0,7):'unknown';
  const months=[...new Set(rows.map(monthOf))].sort((a,b)=>a==='unknown'?1:b==='unknown'?-1:b.localeCompare(a));
- select.replaceChildren(new Option('최신 6개','recent'));for(const m of months){const label=m==='unknown'?'날짜 미기록':new Intl.DateTimeFormat('ko-KR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z'));select.add(new Option(label,m))}select.value=months.includes(old)?old:'recent';
+ select.replaceChildren(new Option('최신 6개','recent'));for(const m of months){const label=m==='unknown'?'날짜 미기록':studioMonthLabel(m);select.add(new Option(label,m))}select.value=months.includes(old)?old:'recent';
  const query=$('#lessonNoteSearch').value.trim(),matched=rows.filter(r=>(select.value==='recent'||monthOf(r)===select.value)&&matchesSearch(query,r.dataset.lessonDate,r.querySelector('div')?.textContent,lessonSearchOwner===student?.id?lessonSearchIndex.get(r.dataset.bookingId):'')),filtered=select.value==='recent'&&!query?matched.slice(0,6):matched,batch=studioListPage(filtered,notesPage,6);
  notesPage=batch.page;const start=batch.start,visible=new Set(batch.items);
  $('#lessonNotesCount').textContent=select.value==='recent'&&!query&&rows.length?`최근 ${filtered.length}건 · 전체 ${rows.length}건`:filtered.length?`총 ${filtered.length}건 · ${start+1}–${batch.end}건`:'총 0건';

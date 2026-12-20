@@ -10,7 +10,8 @@ from studio_items import studio_read, studio_save, studio_text
 from studio_request_context import body, error
 
 
-MISTAKE_REVIEW_INTERVALS = (1, 3, 7)
+# Days from each successful review; existing scheduled dates remain unchanged.
+MISTAKE_REVIEW_INTERVALS = (1, 7, 21)
 
 
 def _next_review(today, stage):
@@ -42,25 +43,29 @@ def mistake_progress(items, day):
     return counts
 
 
-def save_mistakes(c,owner,day,candidates,keys=None,*,source_vocab_id=None):
+def save_mistakes(c,owner,day,candidates,keys=None,*,source_vocab_id=None,source_mistake_id=None):
+    source_kind = 'vocab' if source_vocab_id else 'mistake' if source_mistake_id else None
+    source_id = source_vocab_id or source_mistake_id
+    link_field = f'source_{source_kind}_ids' if source_kind else None
     existing={r['key']:r for r in studio_read(c,'mistake',owner) if r.get('key')}
     chosen=([r for r in candidates if r['priority']][:2] if not keys else [r for r in candidates if r['key'] in keys])
     saved=0
     for r in chosen:
         if r['key'] in existing:
-            if source_vocab_id:
-                old = existing[r['key']]
-                links = list(dict.fromkeys([*(old.get('source_vocab_ids') or []), source_vocab_id]))[-300:]
+            old = existing[r['key']]
+            if source_id and old['id'] != source_id:
+                links = list(dict.fromkeys([*(old.get(link_field) or []), source_id]))[-300:]
                 payload = {k:v for k,v in old.items() if k not in ('id','kind','owner','created')}
-                payload['source_vocab_ids'] = links
+                payload[link_field] = links
                 studio_save(c,'mistake',owner,payload,old['id'])
-                old['source_vocab_ids'] = links
+                old[link_field] = links
             continue
         if len(existing)>=300: break
         payload=dict(r,source_day=day[:10],review_stage=0,next_review=_next_review(context.now().date(), 0),
                      mastered=False,archived=False)
-        if source_vocab_id:
-            payload.update(source_kind='vocab',source_vocab_ids=[source_vocab_id])
+        if source_id:
+            payload.update(source_kind=source_kind)
+            payload[link_field] = [source_id]
         ident=studio_save(c,'mistake',owner,payload)
         existing[r['key']]=dict(payload,id=ident);saved+=1
     return saved

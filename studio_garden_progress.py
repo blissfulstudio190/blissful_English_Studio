@@ -25,12 +25,12 @@ def garden_level_progress(c, owner, *, total=None, persist=True):
 
 
 def garden_progress(c, owner, day=None, *, persist=False):
-    counts = {r['activity']: r['n'] for r in c.execute(
-        'SELECT activity,COUNT(*) n FROM learning_garden WHERE owner=? GROUP BY activity', (owner,))}
+    rows = c.execute('''SELECT activity, COUNT(*) AS n, SUM(day=?) AS today
+                        FROM learning_garden WHERE owner=? GROUP BY activity''', (day, owner)).fetchall()
+    counts = {row['activity']: row['n'] for row in rows}
     total = sum(counts.values())
     result = garden_level_progress(c, owner, total=total, persist=persist)
     result.update(points=total, counts=counts, variety_order=garden_order(c, owner))
     if day is not None:
-        result.update(today=c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=? AND day=?',
-                                      (owner, day)).fetchone()[0], limit=GARDEN_LIMIT)
+        result.update(today=sum(row['today'] or 0 for row in rows), limit=GARDEN_LIMIT)
     return result

@@ -1,0 +1,70 @@
+"""Pass history projections. Only the teacher query selects member or operational details."""
+import studio_invoice_queue as invoice_queue
+from studio_cash_receipts import SUMMARY_FIELDS
+
+
+_COLUMNS = """
+    p.id, p.display_number, p.duration, p.quantity, p.remaining, p.amount, p.status,
+    p.created, p.expires_at, p.validity_weeks, p.validity_start_at, p.payment_method,
+    p.bank_depositor, p.bank_auto, p.bank_cancel_requested_at,
+    pr.kind AS request_kind, pr.state AS request_state,
+    j.state AS invoice_state, substr(j.recipient_phone, -4) AS invoice_phone_last4,
+    a.paid_at, a.method AS payment_detail, a.live AS payment_live,
+    refund.amount AS refunded_amount"""
+
+# Requests and refunds may have multiple events. Select only the latest applicable
+# row so each order appears once, including when the same pass is ordered again.
+_ORDERS = """
+    FROM pass_orders p
+    LEFT JOIN card_invoice_jobs j ON j.order_id = p.id
+    LEFT JOIN accounting_payments a ON a.order_id = p.id
+    LEFT JOIN pass_order_requests pr ON pr.id = (
+        SELECT MAX(id) FROM pass_order_requests WHERE order_id = p.id)
+    LEFT JOIN pass_refund_events refund ON refund.id = (
+        SELECT MAX(id) FROM pass_refund_events WHERE order_id = p.id AND action = 'complete')"""
+
+_RECEIPT_COLUMNS = ', '.join(f'b.{key} AS receipt_{key}' for key in SUMMARY_FIELDS)
+_RECEIPT_JOIN = 'LEFT JOIN bank_cash_receipts b ON b.order_id = p.id'
+
+
+def _with_receipt(row):
+    order = dict(row)
+    receipt = {key: order.pop('receipt_' + key) for key in SUMMARY_FIELDS}
+    # Receipt status is NOT NULL. A NULL from the outer join means no receipt.
+    order['cash_receipt'] = receipt if receipt['status'] is not None else None
+    return order
+
+
+def order_rows(c, ident, *, include_receipts=False):
+    """Owner-only history. Certificates and student previews omit cash receipts."""
+    columns, source = _COLUMNS, _ORDERS
+    if include_receipts:
+        columns += ', ' + _RECEIPT_COLUMNS
+        source += ' ' + _RECEIPT_JOIN
+    rows = c.execute(f"""SELECT {columns} {source}
+        WHERE p.student_id = ? ORDER BY p.created DESC, p.rowid DESC""", (ident,))
+    orders = []
+    for row in rows:
+        order = _with_receipt(row) if include_receipts else dict(row)
+        state = order.pop('invoice_state')
+        last4 = order.pop('invoice_phone_last4')
+        if order['status'] == 'card_pending':
+            order.update(invoice_queue.student_checkout_fields(state, last4))
+        orders.append(order)
+    return orders
+
+
+def admin_order_rows(c):
+    """Teacher history with the request identifiers and delivery state for staff actions."""
+    rows = c.execute(f"""SELECT {_COLUMNS}, {_RECEIPT_COLUMNS},
+        p.student_id, p.bank_reference, pr.id AS request_id,
+        j.sent_at AS invoice_sent_at, j.attempts AS invoice_attempts,
+        s.name, COALESCE(s.guest_contact_email, s.email) AS email, s.username,
+        refund.created AS refunded_at,
+        (SELECT prior_status FROM pass_refund_events WHERE order_id = p.id
+            AND action = 'hold' ORDER BY id DESC LIMIT 1) AS refund_origin
+        {_ORDERS}
+        JOIN students s ON s.id = p.student_id
+        {_RECEIPT_JOIN}
+        ORDER BY p.created DESC, p.rowid DESC""")
+    return [_with_receipt(row) for row in rows]

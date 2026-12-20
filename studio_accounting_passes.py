@@ -1,8 +1,8 @@
 """Allocate paid lesson value and report remaining, booked and expired passes."""
-import json
 from decimal import Decimal
 
 from studio_accounting_validation import won
+from studio_passes import pass_booking_allocations
 
 def prepare_passes(orders):
     pending = 0
@@ -18,7 +18,7 @@ def prepare_passes(orders):
 
 
 def allocate_lesson(booking, by_id, ended):
-    try: alloc=json.loads(booking['pass_allocations']) if booking['pass_allocations'] else [[booking['pass_order'],1]]
+    try: alloc=pass_booking_allocations(booking)
     except (TypeError,ValueError): return Decimal(0)
     booking_value=Decimal(0)
     for oid,fraction in alloc:

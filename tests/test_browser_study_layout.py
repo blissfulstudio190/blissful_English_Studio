@@ -648,6 +648,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             page.evaluate("zoom => document.body.style.zoom = zoom", zoom)
                         triggers = page.locator('.reader-library-menu > summary')
                         expect(triggers).to_have_count(2)
+                        for trigger in triggers.all():
+                            expect(trigger).to_have_attribute('data-studio-more','')
+                            expect(trigger.locator('svg.studio-more-icon circle')).to_have_count(3)
+                            expected_rotation = 'matrix(0, 1, -1, 0, 0, 0)' if width <= 760 or height <= 540 else 'none'
+                            expect(trigger.locator('svg.studio-more-icon')).to_have_css('transform',expected_rotation)
                         panel = page.locator('.reader-library-menu > .reader-library-menu-actions').first
                         controls = page.locator('.reader-library-row, .reader-library-document, .reader-library-menu > summary')
                         rects = 'els => els.map(el => el.getBoundingClientRect().toJSON())'
@@ -1391,6 +1396,60 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_studio_introduction_justifies_all_mobile_tabs(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        about = (ROOT / 'frontend/pages/studio-introduction.html').read_text()
+        about = re.sub(r'<!-- STUDIO_INCLUDE:(frontend/shared/[^ ]+) -->',
+                       lambda match: (ROOT / match[1]).read_text(), about)
+        learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        tab_actions = learning[learning.index('function selectAboutTab('):
+                               learning.index('function showAboutPart(')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':390,'height':844}, reduced_motion='reduce')
+                page.set_content(styles + '<body data-studio-session-role="guest"><main class="wrap">'
+                                 + about + '</main></body>')
+                page.locator('#about').evaluate('e=>e.classList.remove("hidden")')
+                page.add_script_tag(content=UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text() + tab_actions)
+                nav = page.locator('.about-tabbar')
+                tabs = nav.locator('button[role=tab]')
+                for width,height in ((390,844),(320,640),(430,932),(844,390),(200,640),(1440,900)):
+                    with self.subTest(width=width,height=height):
+                        page.set_viewport_size({'width':width,'height':height})
+                        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                        self.assertEqual(tabs.count(),4)
+                        expect(nav.locator('.studio-adaptive-trigger')).to_be_hidden()
+                        self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        expected = (['수강권 안내','찾아오시는 길','자주 묻는 질문','수업 안내']
+                                    if width==1440 else ['수강권','위치','질문','수업'])
+                        self.assertEqual([tab.inner_text() for tab in tabs.all()],expected)
+                        boxes = [tab.bounding_box() for tab in tabs.all()]
+                        for tab,box in zip(tabs.all(),boxes):
+                            self.assertIsNotNone(box)
+                            self.assertAlmostEqual(box['width'],boxes[0]['width'],delta=1)
+                            self.assertAlmostEqual(box['height'],boxes[0]['height'],delta=1)
+                            self.assertGreaterEqual(box['height'],44)
+                            expect(tab.locator('svg')).to_be_visible()
+                            self.assertTrue(tab.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        if width == 200:
+                            self.assertAlmostEqual(boxes[0]['y'],boxes[1]['y'],delta=1)
+                            self.assertGreater(boxes[2]['y'],boxes[0]['y'])
+                        else:
+                            for box in boxes:
+                                self.assertAlmostEqual(box['y'],boxes[0]['y'],delta=1)
+                        for tab in tabs.all():
+                            tab.click()
+                            expect(tab).to_have_attribute('aria-selected','true')
+                            expect(page.locator('#'+tab.get_attribute('aria-controls'))).to_be_visible()
+                        tabs.last.press('Home')
+                        expect(tabs.first).to_be_focused()
+                        expect(page.locator('#studioPrices')).to_be_visible()
+            finally:
+                browser.close()
+
     def test_studio_introduction_has_a_wider_responsive_shell(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
@@ -2126,18 +2185,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(len(set(menu_rows)),1)
                 # Real profile pass rendering: matching color palette and equal ticket geometry.
                 learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
-                painter = STUDIO_DATES + learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
+                booking = (ROOT / 'frontend/js/booking-and-account.js').read_text()
+                painter = STUDIO_DATES + booking[booking.index('function studentPassOrders('):booking.index('function receivedOrderById(')]
+                painter += learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
                 page.add_script_tag(content="""
                     const passOrders=[{duration:100,status:'paid',amount:1,quantity:4,remaining:1.5,created:3,expires_at:1},
                       {duration:50,status:'paid',amount:1,quantity:4,remaining:4,created:2,expires_at:1},
                       {duration:25,status:'paid',amount:1,quantity:4,remaining:2,created:1,expires_at:1},
                       {duration:25,status:'paid',amount:1,quantity:4,remaining:0,created:0,expires_at:1}];
                     """ + UI_CONTROLS + """
-                    function balance(n){return passOrders.find(r=>r.duration===n).remaining}
+                    const passOrdersOwner=student.id;
+                    function balance(n){return studentPassOrders().find(r=>r.duration===n)?.remaining||0}
                     function activePass(){return true}
                     function expiryMillis(){return Date.now()+86400000}
                 """ + painter)
-                page.evaluate("renderProgressPasses()")
+                page.evaluate("student.id='another';renderProgressPasses()")
+                expect(page.locator('#progressPasses .journey-bundle')).to_have_count(0)
+                page.evaluate("student.id=passOrdersOwner;renderProgressPasses()")
                 pass_blocks=page.locator('#progressPasses .pass-block')
                 self.assertEqual(pass_blocks.count(),12)
                 expect(page.locator('#progressPasses .journey-bundle')).to_have_count(3)
@@ -2242,6 +2306,99 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_viewport_size({'width':1920,'height':1000})
                 show('teacherReaderPage')
                 self.assertGreater(page.locator('#teacherReaderPage').bounding_box()['width'],1440)
+            finally:
+                browser.close()
+
+    def test_mobile_overflow_controls_share_vertical_icon_and_touch_target(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        markup = """<main class="wrap"><section id="about"><div class="about-tabbar" style="width:100px">
+          <button aria-selected="true">Long A</button><button>Long destination B</button><button>Long destination C</button>
+        </div></section><section id="teacherReaderPage"><div class="reader-library-row">
+          <button class="reader-library-document">Example.pdf</button><button class="reader-library-star">☆</button>
+          <details class="reader-library-menu"><summary id="libraryMore"></summary><button>Rename</button></details>
+        </div><button id="readerReadingMore" class="secondary"></button></section></main>
+        <dialog open id="learningToolsDialog"><div class="notebook-mistake-actions"><button>Practice</button>
+          <details class="notebook-mistake-menu"><summary id="mistakeMore"></summary><button>Edit</button></details></div></dialog>
+        <dialog open class="friend-sheet" id="studioFriendsDialog"><div class="person friend-line">
+          <strong>Example</strong><button id="friendMore"></button></div></dialog>"""
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':390,'height':844}, reduced_motion='reduce')
+                page.set_content(styles+markup)
+                # Use the production helper for the populated native controls and
+                # the actual adaptive-navigation controller for the secondary tabs.
+                page.add_script_tag(content=UI_CONTROLS+"""
+                  for(const id of ['libraryMore','readerReadingMore','mistakeMore','friendMore'])
+                    studioMoreControl(document.getElementById(id),id+' options');
+                  document.getElementById('friendMore').onclick=e=>e.currentTarget.dataset.clicked='yes';
+                """+(ROOT/'frontend/js/compact-navigation.js').read_text())
+                for width,height,compact in ((320,640,True),(390,844,True),(844,390,True),(1440,900,False)):
+                    with self.subTest(width=width,height=height):
+                        page.set_viewport_size({'width':width,'height':height})
+                        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                        controls = page.locator('[data-studio-more]:visible')
+                        expect(controls).to_have_count(5)
+                        for control in controls.all():
+                            icon = control.locator('svg.studio-more-icon')
+                            expect(icon).to_have_count(1)
+                            expect(icon.locator('circle')).to_have_count(3)
+                            expect(icon).to_have_attribute('aria-hidden','true')
+                            self.assertTrue(control.get_attribute('aria-label'))
+                            self.assertEqual(control.inner_text(),'')
+                            self.assertEqual(icon.evaluate('e=>getComputedStyle(e).transform'),
+                                             'matrix(0, 1, -1, 0, 0, 0)' if compact else 'none')
+                            if compact:
+                                size = control.bounding_box()
+                                self.assertAlmostEqual(size['width'],44,delta=1)
+                                self.assertAlmostEqual(size['height'],44,delta=1)
+                                self.assertAlmostEqual(icon.bounding_box()['width'],15,delta=1)
+                        for control_id in ('libraryMore','mistakeMore'):
+                            control = page.locator('#'+control_id)
+                            control.evaluate('e=>e.click()')
+                            self.assertTrue(control.evaluate('e=>e.parentElement.open'))
+                            control.evaluate('e=>e.click()')
+                            self.assertFalse(control.evaluate('e=>e.parentElement.open'))
+                        page.locator('#friendMore').evaluate('e=>e.click()')
+                        expect(page.locator('#friendMore')).to_have_attribute('data-clicked','yes')
+                        more = page.locator('.studio-adaptive-trigger')
+                        more.evaluate('e=>e.click()')
+                        expect(page.locator('.studio-adaptive-menu')).to_be_visible()
+                        more.evaluate('e=>e.click()')
+                        expect(page.locator('.studio-adaptive-menu')).to_be_hidden()
+            finally:
+                browser.close()
+
+    def test_friend_management_uses_real_shared_more_action(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':320,'height':640}, reduced_motion='reduce')
+                page.set_content(styles+'<main class="wrap"><div id="learningGarden"></div></main>')
+                page.add_script_tag(content=UI_CONTROLS+"""
+                  function qaIdentity(){return 'example'}
+                  function setStudioNotice(node,text=''){node.textContent=text}
+                  async function studioJsonRequest(){return {code:'example',audience:'private',people:[
+                    {name:'Example Friend',code:'example-friend',state:'friends',visit:true}
+                  ]}}
+                """+(ROOT/'frontend/js/friends.js').read_text())
+                page.evaluate('studioFriends.open()')
+                row = page.locator('.friend-sheet .person')
+                more = row.get_by_role('button',name='Example Friend 관리')
+                expect(more).to_be_visible()
+                expect(more.locator('svg.studio-more-icon')).to_have_css('transform','matrix(0, 1, -1, 0, 0, 0)')
+                self.assertAlmostEqual(more.bounding_box()['width'],44,delta=1)
+                self.assertAlmostEqual(more.bounding_box()['height'],44,delta=1)
+                more.click()
+                expect(more).to_have_count(0)
+                expect(row.get_by_role('button',name='친구 해제')).to_be_visible()
+                expect(row.get_by_role('button',name='차단',exact=True)).to_be_visible()
+                self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
             finally:
                 browser.close()
 
@@ -4347,7 +4504,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         expect(menu).to_have_css('row-gap', '0px')
                         expect(menu.get_by_role('button').first).to_have_css('padding-left', '5px')
                         expect(menu).to_be_in_viewport(ratio=0.99)
-                        for label in ('영작하기', 'AI Correction', '오답노트', '표현 편집', '삭제'):
+                        for label in ('오답노트', '표현 편집', '삭제'):
                             item = menu.get_by_text(label, exact=True)
                             item.click(trial=True)
                             self.assertNotEqual(item.evaluate('e=>getComputedStyle(e).color'),
@@ -4359,9 +4516,11 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         expect(menu).to_be_visible()
                         page.mouse.click(3, height // 2)
                         expect(menu).to_be_hidden()
-                        trigger.click()
-                        menu.get_by_text('영작하기', exact=True).click()
+                        writing=page.locator('.notebook-vocab-entry .expression-writing-actions').get_by_role('button',name='영작하기',exact=True)
+                        expect(writing).to_be_visible()
+                        writing.click()
                         expect(menu).to_be_hidden()
+                        expect(page.locator('.vocab-writing-panel').get_by_role('button',name='AI Correction',exact=True)).to_be_visible()
                         draft = page.locator('.vocab-writing-panel textarea')
                         draft.fill('Learning takes time.')
                         trigger.click()
@@ -4380,7 +4539,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
         runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
         toggles = runtime[runtime.index('function bindStudySelection('):runtime.index('function studyReadingSizeControl(')]
         toggles+=source[source.index('let passagePlayerId='):source.index('function notebookPractice(')]
-        writing = source[source.index('function attachVocabWriting('):
+        writing = source[source.index('function attachExpressionWriting('):
                          source.index("let vocabularyReviewFilter='all'")]
         progress = source[source.index('const progressPeriods='):
                           source.index('async function refreshLearningOverview()')]
@@ -4425,7 +4584,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                     function disposeInlineStudy(host){if(host.querySelector('.learning-practice'))disposed++}
                     const openMyMistakes=async()=>{};
                 """ + toggles + writing + progress + """
-                    attachVocabWriting($('#entry'),$('#actions'),{id:'test'},()=>allowed);
+                    attachExpressionWriting($('#entry'),$('#actions'),{id:'test'},()=>allowed);
                     progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{
                         week:{days:3,lessons:2,journals:1},months_1:{days:6,lessons:3,journals:2},months_3:{days:9,lessons:4,journals:3},months_6:{days:12,lessons:6,journals:4},months_12:{days:16,lessons:8,journals:6},all:{days:20,lessons:10,journals:8},month:{days:4,lessons:2,journals:1}}};
                     paintProgress();

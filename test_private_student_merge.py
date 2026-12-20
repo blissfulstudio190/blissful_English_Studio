@@ -7,6 +7,8 @@ import sqlite3
 from types import SimpleNamespace
 import unittest
 
+import studio_order_policy as order_policy
+
 
 def merge_function():
     tree = ast.parse((Path(__file__).resolve().parent / 'studio_member_merge.py').read_text(encoding='utf-8'))
@@ -16,7 +18,7 @@ def merge_function():
                 for r in c.execute('SELECT * FROM studio_items WHERE kind=? AND (? IS NULL OR owner=?)',(kind,owner,owner))]
     def studio_save(c, kind, owner, payload, ident):
         c.execute('UPDATE studio_items SET payload=? WHERE id=? AND owner=? AND kind=?',(json.dumps(payload),ident,owner,kind))
-    ns = dict(studio_read=studio_read,studio_save=studio_save,app=SimpleNamespace(logger=logging.getLogger(__name__)))
+    ns = dict(order_policy=order_policy,studio_read=studio_read,studio_save=studio_save,app=SimpleNamespace(logger=logging.getLogger(__name__)))
     exec(compile(ast.Module(body=[node],type_ignores=[]),'<merge>','exec'),ns)
     return ns['merge_private_student_records']
 
@@ -70,6 +72,14 @@ class PrivateStudentMergeTests(unittest.TestCase):
         with self.assertRaises(ValueError), self.c:
             self.apply()
         self.assertEqual(self.c.execute('SELECT student_id FROM pass_orders WHERE id="old-pass"').fetchone()[0],'private')
+
+    def test_unsettled_card_and_booking_keep_their_original_owner(self):
+        for table, ident, status in [('pass_orders','old-pass','card_pending'),
+                                     ('bookings','old-booking','review')]:
+            with self.subTest(status=status), self.assertRaises(ValueError), self.c:
+                self.c.execute(f'UPDATE {table} SET status=? WHERE id=?', (status,ident))
+                self.apply()
+            self.assertEqual(self.c.execute(f'SELECT student_id FROM {table} WHERE id=?',(ident,)).fetchone()[0],'private')
 
     def test_unhandled_records_roll_back_everything(self):
         self.c.execute('CREATE TABLE future_records(owner TEXT)')

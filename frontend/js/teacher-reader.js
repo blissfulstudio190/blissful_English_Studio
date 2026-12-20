@@ -281,10 +281,9 @@
  // Move the existing controls, not copies, to keep a single settings state.
  const documentTools=make('details','reader-mobile-tools'),documentToolFields=make('div','reader-mobile-tool-fields');
  documentTools.append(studyIcon(make('summary','','문서 도구'),'tools','문서 도구'),documentToolFields);documentTools.hidden=true;
- const readingMore=button('…','secondary',()=>setReadingOptions(advancedFields.hidden));
+ const readingMore=studioMoreControl(button('','secondary',()=>setReadingOptions(advancedFields.hidden)),'읽기 설정');
  readingMore.id='readerReadingMore';advancedFields.id='readerReadingOptions';
  readingMore.setAttribute('aria-controls',advancedFields.id);
- readingMore.setAttribute('aria-label','읽기 설정');readingMore.title='읽기 설정';
  function setReadingOptions(open){
   advancedFields.hidden=!open;
   readingMore.setAttribute('aria-expanded',String(open));
@@ -1017,8 +1016,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  function closeLibraryMenu(){const menu=libraryList.querySelector('.reader-library-menu[open]');if(menu)menu.open=false}
  function documentManagement(r){
-  const menu=make('details','reader-library-menu'),summary=make('summary','','⋯'),actions=make('div','reader-library-menu-actions');
-  summary.setAttribute('aria-label',r.name+' 관리');summary.title='문서 관리';
+  const menu=make('details','reader-library-menu'),summary=studioMoreControl(make('summary'),r.name+' 관리','문서 관리'),actions=make('div','reader-library-menu-actions');
   menu.append(summary,actions);
   const closeMenu=bindStudioDropdown(menu,actions);
   function item(label,callback,kind='secondary'){
@@ -1089,7 +1087,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   syncFilterState();libraryList.replaceChildren(...rows.map(libraryRow));watchLibraryThumbnails();
   if(restoreLibrarySelection&&library.open){restoreLibrarySelection=false;const identity=qaIdentity(),selected=[...libraryList.children].find(row=>row.dataset.libraryId===libraryReturnId);if(selected)requestAnimationFrame(()=>{if(identity===qaIdentity()&&library.open&&selected.isConnected){selected.scrollIntoView({block:'nearest'});selected.querySelector('.reader-library-document')?.focus({preventScroll:true})}})}
 
-  if(!rows.length)libraryList.append(make('p','tiny reader-library-empty',activeFolder&&!libraryRows.some(r=>r.folder===activeFolder)?'＋ 추가로 새 문서를 넣거나 전체 문서에서 ⋯ → 폴더로 이동을 선택하세요.':libraryRows.length?'조건에 맞는 문서가 없습니다.':'＋ 추가에서 문서를 열어 보세요.'));
+  if(!rows.length)libraryList.append(make('p','tiny reader-library-empty',activeFolder&&!libraryRows.some(r=>r.folder===activeFolder)?'＋ 추가로 새 문서를 넣거나 전체 문서에서 문서 관리 → 폴더로 이동을 선택하세요.':libraryRows.length?'조건에 맞는 문서가 없습니다.':'＋ 추가에서 문서를 열어 보세요.'));
  }
  $r('readerLibraryOpen').onclick=async()=>{
   if(!visible()||returningToLibrary)return;
