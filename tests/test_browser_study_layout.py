@@ -1097,6 +1097,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     const journal=document.createElement('button');journal.id='todayBlessingOpen';journal.innerText='My Journal';
                     document.getElementById('journeyTab').after(journal);
                 }""")
+                # The signed-in homepage keeps the bell inside the short logo row.
+                page.set_viewport_size({'width':844,'height':390})
+                notice = page.locator('#siteNoticeBar')
+                notice.evaluate('e=>e.hidden=false')
+                bell = page.locator('#siteNoticeBell').bounding_box()
+                row = banner.bounding_box()
+                self.assertAlmostEqual(row['height'],68.25,delta=.1)
+                self.assertGreaterEqual(bell['y'],row['y'])
+                self.assertLessEqual(bell['y']+bell['height'],row['y']+row['height'])
+                self.assertGreater(bell['x'],row['x']+row['width']/2+100)
+                notice.evaluate('e=>e.hidden=true')
+                page.set_viewport_size({'width':1920,'height':1000})
                 page.add_script_tag(content=controller)
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
