@@ -31,38 +31,42 @@ function bindStudySelection(button,getRoots){
  button.addEventListener('click',()=>setTimeout(clear,0));
  return ()=>{const text=pending||read();clear();return text};
 }
-// One launcher for the journal editor and read-only passages. A direct
-// Shadowing launch closes back to the text. From Practice it resumes reading.
-function studyPracticeControls(panel,getRoots,render,expanded=false){
- function control(label,css){
-  const el=button(label,'secondary '+css);
-  el.title=label;el.setAttribute('aria-label',label);el.setAttribute('aria-controls',panel.id);
-  return el;
- }
- const listen=control('Practice','study-practice-toggle'),shadow=control('Shadowing','study-shadow-toggle');
- listen.replaceChildren(make('span','',listen.title));
- shadow.dataset.actionIcon='practice';
- const selection=bindStudySelection(shadow,getRoots);
- let mode=expanded?'Reader':'',returnToReading=false;
+// Shared passage launcher: one entry for listening, recording and feedback.
+// Continuous Reader playback remains an alternate mode in playback settings.
+function studyPracticeControls(panel,getRoots,render,{expanded=false,shadowing=true}={}){
+ const label=shadowing?'Shadowing':'Reader';
+ const launcher=button(label,'secondary '+(shadowing?'study-shadow-toggle':'study-practice-toggle'));
+ launcher.title=label;launcher.setAttribute('aria-label',label);launcher.setAttribute('aria-controls',panel.id);
+ if(shadowing)launcher.dataset.actionIcon='practice';else launcher.replaceChildren(make('span','',label));
+ const selection=bindStudySelection(launcher,getRoots);
+ let mode=expanded?'Reader':'';
  function paint(){
-  listen.setAttribute('aria-expanded',String(mode==='Reader'||returnToReading));
-  shadow.setAttribute('aria-pressed',String(mode==='Shadowing'));
-  shadow.setAttribute('aria-expanded',String(mode==='Shadowing'));
+  launcher.setAttribute('aria-expanded',String(!!mode));
+  if(shadowing)launcher.setAttribute('aria-pressed',String(!!mode));
  }
- function change(next){
+ function change(next,selected){
   if(mode===next)return;
   const previous=mode;
   mode=next;
-  if(render(next,next==='Shadowing'?selection():'',previous)===false){mode=previous;return}
-  returnToReading=next==='Shadowing'&&previous==='Reader';
+  if(render(next,next==='Shadowing'?(selected??selection()):'',previous)===false){mode=previous;return}
   paint();
  }
- const close=()=>change('');
- const startShadowing=()=>change('Shadowing');
- listen.onclick=()=>mode==='Reader'||returnToReading?close():change('Reader');
- shadow.onclick=()=>mode!=='Shadowing'?startShadowing():returnToReading?change('Reader'):close();
+ const close=()=>change(''),startReading=()=>change('Reader'),startShadowing=selected=>change(shadowing?'Shadowing':'Reader',selected);
+ launcher.onclick=()=>mode?close():startShadowing();
  paint();
- return {listen,shadow,close,startShadowing,get mode(){return mode}};
+ return {launcher,close,startReading,startShadowing,bindSelection:button=>bindStudySelection(button,getRoots),get mode(){return mode}};
+}
+function mountStudyModeAction(panel,controls,mode){
+ const settings=panel.querySelector('.reader-dock-settings');
+ if(!settings)return;
+ const next=mode==='Reader'?'Shadowing':'Reader';
+ const action=button(next,'secondary study-mode-switch',()=>{
+  settings.open=false;
+  if(next==='Reader')controls.startReading();else controls.startShadowing(readSelection());
+  if(!action.isConnected||!action.offsetParent)controls.launcher.focus({preventScroll:true});
+ });
+ const readSelection=controls.bindSelection(action);
+ studySettingsHost(settings).append(action);
 }
 // View-only typography, independent of saved rich text. Account-scoped local
 // preference is shared by inline reading surfaces; no content or API writes.

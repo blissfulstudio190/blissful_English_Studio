@@ -4133,7 +4133,10 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('Hello',' '.join(w['text'] for w in d.json['words']))
             saved={'revision':d.json['revision'],'marks':[0],'notes':[{'x':0.1,'y':0.2,'text':'Test note'}]}
             self.assertEqual(self.post(self.member('student_b'),route,saved).status_code,404)
+            self.assertFalse(a.get('/api/studio/materials?id='+ident).json['item']['legacy_pdf_annotations'])
             self.assertEqual(self.post(a,route,saved).status_code,200)
+            self.assertTrue(a.get('/api/studio/materials?id='+ident).json['item']['legacy_pdf_annotations'])
+            self.assertEqual(self.member('student_b').get('/api/studio/materials?id='+ident).status_code,404)
             self.assertEqual(a.get(route).json['notes'],[dict(n,kind='note') for n in saved['notes']])
             self.assertEqual(a.get(route).json['marks'],[0])
             self.assertEqual(self.member('student_b').get(route+'&export=1').status_code,404)

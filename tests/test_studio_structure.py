@@ -475,7 +475,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('openReadAloud(p.title,p.content)',board)
         self.assertIn('studyPracticeControls(lesson,',page)
         self.assertIn('studyPracticeControls(tools,',page)
-        self.assertEqual(page.count("control('Practice','study-practice-toggle')"),1)
+        self.assertEqual(page.count("function studyPracticeControls("),1)
+        self.assertIn("const {launcher,close}=controls",page)
+        self.assertNotIn('data-vocab-review=',page)
 
     def test_composed_page(self):
         source = (ROOT / 'static/index.html').read_text(encoding='utf-8')

@@ -108,7 +108,7 @@
     activateMyLessonTab('vocab');
     selectNotebookPane(r.kind);
     if(r.kind==='scrap')$('#scrapSource').value='all';
-    else{vocabularyReviewFilter='all';vocabularyRecall='off'}
+    else{vocabularyRecall='off'}
     $('#'+r.kind+'Month').value='all';
     const field=$('#'+r.kind+'Search');
     field.value=r.title;

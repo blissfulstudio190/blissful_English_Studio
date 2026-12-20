@@ -2734,7 +2734,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #notesPanel .notebook-add-disclosure[open]{padding-bottom:12px}
  #notesPanel .notebook-review-filter{margin:8px 0}
  #notesPanel .notebook-vocab-entry{margin:0;padding:12px 4px;border:0;border-bottom:1px solid var(--studio-surface-border,#dedbd9);border-radius:0;background:transparent;box-shadow:none}
- #notesPanel .notebook-vocab-entry.vocab-mastered> b{color:#385a83}
  #notesPanel .notebook-source-line{margin:3px 0;color:var(--studio-sage-ink,#46634e)}
  #notesPanel .notebook-source-line button,.notebook-selection-tools button{min-height:var(--studio-ui-control);max-width:100%;margin:0}
  #notesPanel .saved-post{background:#fff;border:1px solid var(--studio-surface-border,#dedbd9);border-radius:11px;padding:12px;margin:8px 0}
@@ -3041,10 +3040,10 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 </style>
 <style id="studio-expression-writing-and-periods">
 @media screen{
- #notesPanel .vocab-entry-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:4px 8px;flex-wrap:wrap}
+ #notesPanel .vocab-entry-heading{display:flex;align-items:center;gap:4px;flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+ #notesPanel .vocab-pronunciation>.source-study-actions{flex-wrap:nowrap;align-items:flex-start}
+ .study-mode-switch{white-space:nowrap;min-height:var(--studio-ui-control);width:auto!important}
  #notesPanel .vocab-entry-heading>b{flex:1 1 6ch;min-width:0;overflow-wrap:anywhere}
- #notesPanel .vocab-mastered-check{display:inline-flex;align-items:center;gap:5px;flex:none;min-height:var(--studio-ui-control);margin:0 0 0 auto;color:var(--studio-ui-muted);font-size:16px;cursor:pointer;white-space:nowrap}
- #notesPanel .vocab-mastered-check>input{width:18px;height:18px;flex:none;accent-color:var(--studio-ui-accent);margin:0}
  #notesPanel .notebook-vocab-entry .notebook-entry-actions{display:flex!important;flex-wrap:wrap!important;align-items:center;gap:6px}
  #notesPanel .notebook-vocab-entry .notebook-entry-actions>button{display:inline-flex!important;flex:0 0 auto!important;width:auto!important;min-width:0!important;max-width:100%!important;min-height:var(--studio-ui-control)!important;height:auto!important;padding:6px 10px!important;margin:0!important;font-size:16px!important;align-items:center;justify-content:center}
  #notesPanel :is(.vocab-writing-panel,.vocab-linked-mistakes)[hidden]{display:none!important}
@@ -3622,7 +3621,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress .journey-next-when,#todayLearningList .today-learning-label{font-size:17px;font-weight:600;white-space:normal}
  #student :is(.slot,.preview-time,.booking-tab-menu .profile-menu-button),#accountingPage .acct-tabs button{font-size:16px;line-height:1.4}
  #student :is(.slot,.preview-time){min-height:var(--studio-ui-control)}
- #notesPanel :is(.vocab-mastered-check,.vocab-correction-feedback,.notebook-entry-actions>button){font-size:16px!important;line-height:1.45}
+ #notesPanel :is(.vocab-correction-feedback,.notebook-entry-actions>button){font-size:16px!important;line-height:1.45}
  #notesPanel .notebook-vocab-entry>b{font:400 22px/1.7 Georgia,serif}
  #profile .profile-photo-row :is(label,input,.tiny){font-size:16px!important}
  #studentJournalPage .journal-editor-meta .diary-save-status{font-size:16px!important}
@@ -4023,8 +4022,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #notesPanel .notebook-vocab-entry>.extra-text:empty{display:none}
  .notebook-source-line .notebook-origin-link{width:auto!important;padding:0 2px;background:transparent;border:0;box-shadow:none;color:var(--studio-ui-ink);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
  .notebook-origin-separator{flex:none;color:var(--studio-ui-muted)}
- #notesPanel .vocab-mastered .vocab-entry-heading>b{color:#385a83}
- #notesPanel :is(#vocabRecallControls,.vocab-entry-heading>b,.vocab-pronunciation,.extra-text)[hidden]{display:none!important}
+ #notesPanel :is(#vocabRecallControls,.vocab-entry-heading>b,.vocab-pronunciation,.extra-text,.study-shadow-toggle)[hidden]{display:none!important}
  #notesPanel .vocab-management{flex:0 1 auto;max-width:100%;min-width:0;margin:0}
  #notesPanel .vocab-expression-editor:not([hidden]){display:grid;grid-template-columns:1fr auto;gap:6px;margin-top:6px;justify-items:end}
  #notesPanel .vocab-expression-editor :is(input,textarea){grid-column:1/-1;width:100%;min-width:0;margin:0}
@@ -4088,15 +4086,13 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   font-size:var(--studio-ui-control-font);box-sizing:border-box;white-space:nowrap
  }
  button.study-practice-toggle::before{flex:none;width:26px;height:26px;margin:0}
- /* When both actions are available, distinguish Practice from the adjacent headphones. */
- button.study-practice-toggle[aria-expanded=false]:has(+.study-shadow-toggle)::before{display:none}
  button.study-practice-toggle[aria-expanded=true]::before{
   background:none!important;mask:none;-webkit-mask:none;width:10px;height:10px;margin:5px 4px 0;transform:rotate(45deg);
   border-top:2px solid currentColor;border-left:2px solid currentColor
  }
  @media (max-width:760px), (max-height:540px) and (orientation:landscape) and (max-width:960px){
   @layer studioIconSizing{
-   button.study-practice-toggle:not([hidden]):not(:has(+.study-shadow-toggle)){
+   button.study-practice-toggle:not([hidden]){
     width:var(--studio-ui-control)!important;min-width:var(--studio-ui-control)!important;height:var(--studio-ui-control)!important;padding:0!important;
     &>span{display:none}
     &::before{width:32px;height:32px}
@@ -4564,4 +4560,15 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   #learningToolsDialog[data-mode=search] .insight-search-results { overflow:visible }
  }
 }
+</style>
+
+<style id="lesson-document-actions">
+.lesson-attachment-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.lesson-attachment-actions .lesson-document-open{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.lesson-attachment-actions button{min-height:44px}
+#studentMaterialsPage:not(.learning-list-collapsed) .material-detail-title{display:none}
+#studentMaterialsPage:not(.learning-list-collapsed) .material-top-heading:not(:has(>:not(.material-detail-title))){padding:0;border:0;margin:0}
+#studentMaterialsPage .material-title-group>summary{cursor:pointer;min-height:44px}
+#studentMaterialsPage .material-title-group>button{padding-inline-start:16px}
+
 </style>
