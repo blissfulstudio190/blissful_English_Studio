@@ -505,6 +505,154 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.close()
             finally:browser.close()
 
+    def open_reader_page(self, browser, items, on_api=None):
+        """Exercise the full student Reader route with synthetic documents only."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        data = {
+            '/api/config': {},
+            '/api/student/me': dict(student=dict(id='student-example', name='Example', enrollment_status='active')),
+            '/api/reader/library': dict(items=items, limit=30, expiring=[]),
+        }
+
+        def serve(route):
+            request = route.request
+            path = urlsplit(request.url).path
+            if request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if not path.startswith('/api/'):
+                return route.abort()
+            result = on_api(path, request) if on_api else None
+            if result is None:
+                result = data.get(path, dict(items=[], records=[], voices=[], slots=[]))
+            return route.fulfill(json=result)
+
+        page = browser.new_page(service_workers='block')
+        page.set_default_timeout(6000)
+        page.route('**/*', serve)
+        page.goto('https://studio.test/?page=reader')
+        expect(page.locator('#readerLibrary')).to_be_visible()
+        return page
+
+    def test_reader_library_menu_preserves_rows(self):
+        now = int(time.time())
+        items = [dict(id=name, name=name, filename=name, size=42, accessed=now-i, expires=now+864000)
+                 for i, name in enumerate(('Lesson.pdf', 'Story.txt'))]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for width, height in ((1440, 900), (320, 740), (844, 390)):
+                    with self.subTest(width=width):
+                        page = self.open_reader_page(browser, items)
+                        page.set_viewport_size(dict(width=width, height=height))
+                        triggers = page.locator('.reader-library-menu > summary')
+                        expect(triggers).to_have_count(2)
+                        panel = page.locator('.reader-library-menu-actions').first
+                        controls = page.locator('.reader-library-row, .reader-library-document, .reader-library-menu > summary')
+                        rects = 'els => els.map(el => el.getBoundingClientRect().toJSON())'
+                        triggers.first.scroll_into_view_if_needed()
+                        before = controls.evaluate_all(rects)
+                        triggers.first.click()
+                        expect(panel).to_be_visible()
+                        self.assertEqual(controls.evaluate_all(rects), before)
+                        expect(triggers.first).to_have_attribute('aria-expanded', 'true')
+                        expect(panel).to_be_in_viewport(ratio=0.99)
+                        expect(panel.locator('.reader-library-management-meta')).to_contain_text('만료일')
+                        buttons = panel.get_by_role('button')
+                        expect(buttons).to_have_count(5)
+                        for button in buttons.all():
+                            self.assertGreaterEqual(button.bounding_box()['height'], 44)
+                            button.click(trial=True)
+                        buttons.first.press('Escape')
+                        expect(panel).to_be_hidden()
+                        expect(triggers.first).to_be_focused()
+                        expect(triggers.first).to_have_attribute('aria-expanded', 'false')
+                        triggers.first.press('Enter')
+                        expect(panel).to_be_visible()
+                        triggers.last.press('Enter')
+                        expect(panel).to_be_hidden()
+                        expect(page.locator('.reader-library-menu[open]')).to_have_count(1)
+                        page.locator('.reader-page-title').click()
+                        expect(page.locator('.reader-library-menu[open]')).to_have_count(0)
+                        page.close()
+            finally:
+                browser.close()
+
+    def test_reader_title_before_save_in_sidebar_and_in_library(self):
+        import base64
+        items, writes = [], []
+        text = 'Hello, everyone! Welcome to my class.'
+        pages = [dict(page=1, source='text', text=text)]
+
+        def on_api(path, request):
+            if request.method != 'POST':
+                return
+            if path == '/api/student/reader/document':
+                data = request.post_data_json
+                writes.append(data)
+                items.append(dict(id='example', name=data['title'], filename=data['name'],
+                                  accessed=int(time.time()), size=len(text)))
+                return dict(items[0], pages=pages)
+            if path == '/api/reader/library':
+                data = request.post_data_json
+                if data['action'] == 'rename':
+                    writes.append(data)
+                    items[0]['name'] = data['name']
+                if data['action'] == 'open':
+                    return dict(items[0], pages=pages)
+                return dict(ok=True)
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = self.open_reader_page(browser, items, on_api)
+                page.locator('#readerPasteToggle').click()
+                page.locator('#readerPasteTitle').fill('  My first lesson  ')
+                page.locator('#readerText').fill(text)
+                page.locator('#readerLoadText').click()
+                title = page.locator('#readerTitle')
+                field = page.locator('#readerTitleInput')
+                expect(title).to_have_text('My first lesson')
+                expect(page.locator('#readerPasteTitle')).to_have_value('')
+                page.locator('#readerEditTitle').click()
+                field.fill('   ')
+                field.press('Enter')
+                expect(page.locator('#readerTitleError')).to_be_visible()
+                field.fill('수업 / Day 1')
+                field.press('Enter')
+                expect(title).to_have_text('수업 / Day 1')
+                self.assertFalse(writes)
+                page.get_by_role('button', name='Library에 저장', exact=True).click()
+                expect(page.locator('#readerStatus')).to_contain_text('저장되었습니다')
+                self.assertEqual(writes[0]['title'], '수업 / Day 1')
+                self.assertEqual(base64.b64decode(writes[0]['data']).decode(), text)
+                page.locator('#readerProgress').evaluate("""el => {
+                    el.value = 500; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change'));
+                }""")
+                progress = page.locator('#readerProgress').input_value()
+                self.assertNotEqual(progress, '0')
+                page.locator('#readerEditTitle').click()
+                field.fill('Review')
+                field.press('Enter')
+                expect(title).to_have_text('Review')
+                expect(page.locator('#readerProgress')).to_have_value(progress)
+                page.locator('#readerLibraryOpen').click()
+                expect(page.locator('.reader-library-name')).to_have_text('Review')
+                page.set_viewport_size(dict(width=390, height=844))
+                page.locator('.reader-library-menu summary').click()
+                page.get_by_role('button', name='제목 변경', exact=True).click()
+                field.fill('서울의 겨울')
+                field.press('Enter')
+                expect(page.locator('.reader-library-name')).to_have_text('서울의 겨울')
+                page.locator('#readerLibrarySearch').fill('겨울')
+                page.locator('.reader-library-document').click()
+                expect(title).to_have_text('서울의 겨울')
+                expect(page.locator('#readerPaper')).to_have_text(text)
+                self.assertEqual([d['id'] for d in writes[1:]], ['example', 'example'])
+            finally:
+                browser.close()
+
     def test_teacher_lesson_note_picker_date_and_student_views(self):
         shell=(ROOT/'static/index.html').read_text()
         styles=''.join((ROOT/path).read_text() for path in re.findall(

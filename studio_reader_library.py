@@ -58,7 +58,13 @@ def reader_library_has_capacity(c,owner,incoming_bytes):
     limit=reader_library_limit(owner,c)
     return 0<incoming_bytes<=READER_FILE_MAX and count<limit and size+incoming_bytes<=limit*READER_FILE_MAX
 
-def reader_library_store(c,owner,name,raw,pages,stamp):
+def reader_document_title(value):
+    """Display titles may contain punctuation or slashes and are never file paths."""
+    if not isinstance(value, str) or not value.strip() or len(value) > 255:
+        raise ValueError('문서 제목은 1~255자로 입력해 주세요.')
+    return value.strip()
+
+def reader_library_store(c,owner,name,raw,pages,stamp,*,title=None):
     digest=hashlib.sha256(raw).hexdigest()
     old=c.execute("SELECT id FROM reader_library WHERE owner=? AND digest=?",(owner,digest)).fetchone()
     if old: return old['id']
@@ -66,7 +72,7 @@ def reader_library_store(c,owner,name,raw,pages,stamp):
         raise ValueError('Saved documents limit reached. Delete an old document first.')
     ident=secrets.token_hex(16)
     c.execute("INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed,expires) VALUES(?,?,?,?,?,?,?,?,?,?)",
-        (ident,owner,name,name,digest,raw,json.dumps(pages,ensure_ascii=False),stamp,stamp,None if owner=='teacher' else stamp+READER_RETENTION_SECONDS))
+        (ident,owner,title or name,name,digest,raw,json.dumps(pages,ensure_ascii=False),stamp,stamp,None if owner=='teacher' else stamp+READER_RETENTION_SECONDS))
     return ident
 
 def organize_reader_document(c,key,folder,tags):

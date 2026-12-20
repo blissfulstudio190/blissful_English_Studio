@@ -14,7 +14,7 @@ from studio_documents import (
 from studio_reader_edits import EDIT_ACTIONS, apply_reader_edit
 from studio_reader_thumbnails import ReaderThumbnailCache
 from studio_reader_bookmarks import update_bookmarks
-from studio_reader_library import organize_reader_document
+from studio_reader_library import organize_reader_document, reader_document_title
 from studio_reader_reading_area import change_reading_area
 from studio_reader_edit import save_study_copy
 from studio_documents import pdf_document_outline
@@ -68,10 +68,8 @@ def update_library_metadata(c, key, action, x, stamp):
     if action == 'delete':
         c.execute('DELETE FROM reader_library WHERE id=? AND owner=?', key)
     elif action == 'rename':
-        name = x.get('name')
-        if not isinstance(name, str) or not name.strip() or len(name) > 255:
-            raise ValueError('Enter a document name.')
-        c.execute('UPDATE reader_library SET name=? WHERE id=? AND owner=?', (name.strip(), *key))
+        name = reader_document_title(x.get('name'))
+        c.execute('UPDATE reader_library SET name=? WHERE id=? AND owner=?', (name, *key))
     elif action == 'organize':
         organize_reader_document(c,key,x.get('folder',''),x.get('tags',[]))
     elif action == 'favorite':

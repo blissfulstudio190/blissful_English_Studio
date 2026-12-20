@@ -17,6 +17,7 @@ from studio_documents import (
     teacher_reader_document,
 )
 from studio_items import StudioActionError
+from studio_reader_library import reader_document_title
 from studio_reader_usage import monthly_speech_usage, reader_document_count, reader_usage
 from studio_request_context import auth, body, error, review_request
 
@@ -48,7 +49,9 @@ def reader_upload_payload(x):
     raw=base64.b64decode(data,validate=True)
     if not raw or len(raw)>READER_FILE_MAX or extension not in ('.pdf','.docx','.txt'):
         raise ValueError('Choose a PDF, DOCX or TXT file of at most 2 MB.')
-    return name, raw, extension, scan_page, x.get('save') is True
+    save = x.get('save') is True
+    title = reader_document_title(x['title']) if save and extension == '.txt' and 'title' in x else None
+    return name, raw, extension, scan_page, save, title
 
 
 def private_reader_upload_response(**data):
@@ -88,18 +91,23 @@ def update_reader_scan(c, library_owner, digest, scan_page, pages):
     return existing['id']
 
 
-def persist_reader_upload(library_owner, digest, name, raw, scan_page, pages):
+def persist_reader_upload(library_owner, digest, name, raw, scan_page, pages, title):
     with context.db() as c:
         c.execute('BEGIN IMMEDIATE')
         if library_owner!='teacher' and not c.execute('SELECT 1 FROM students WHERE id=?',(library_owner,)).fetchone():
             raise StudioActionError('Sign in first.',403)
         reader_library_prune(c,time.time())
         if scan_page is None:
-            ident=reader_library_store(c,library_owner,Path(name).name,raw,pages,time.time())
+            ident=reader_library_store(c,library_owner,Path(name).name,raw,pages,time.time(),title=title)
         else:
             ident=update_reader_scan(c,library_owner,digest,scan_page,pages)
+        saved = dict(id=ident)
+        if title is not None:
+            # A concurrent save may already own this content under a different title.
+            saved['name'] = c.execute('SELECT name FROM reader_library WHERE owner=? AND id=?',
+                                      (library_owner,ident)).fetchone()['name']
         c.commit()
-        return ident
+        return saved
 
 
 def reader_upload_owner(student_route):
@@ -133,7 +141,7 @@ def register_routes(app):
         if context.throttled('student-reader-document' if student_route else 'teacher-reader-document'):
             return error('Too many document requests. Try again shortly.',429)
         try:
-            name, raw, extension, scan_page, save = reader_upload_payload(body())
+            name, raw, extension, scan_page, save, title = reader_upload_payload(body())
             library_owner=owner
             digest=hashlib.sha256(raw).hexdigest()
             if save:
@@ -143,8 +151,8 @@ def register_routes(app):
             if student_route and not reserve_reader_document(owner):
                 return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
             pages=teacher_reader_document(raw,extension,scan_page)
-            ident=persist_reader_upload(library_owner,digest,name,raw,scan_page,pages) if save else None
-            return private_reader_upload_response(pages=pages,id=ident)
+            saved=persist_reader_upload(library_owner,digest,name,raw,scan_page,pages,title) if save else dict(id=None)
+            return private_reader_upload_response(pages=pages,**saved)
         except StudioActionError as exc:
             return error(str(exc),exc.status)
         except (ValueError,TypeError,KeyError,UnicodeError,ET.ParseError) as exc:

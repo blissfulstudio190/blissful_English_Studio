@@ -2187,6 +2187,51 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('no-store',response.headers['Cache-Control'])
         self.assertEqual(self.post(self.teacher(),'/api/admin/reader/document',dict(payload,name='lesson.exe')).status_code,400)
 
+    def test_reader_paste_title_is_private_and_preserved_on_duplicate_save(self):
+        import base64
+        member=self.member()
+        upload='/api/student/reader/document'
+        library='/api/reader/library'
+        payload=dict(name='lesson.txt',title='  연습 / Day 1  ',save=True,
+                     data=base64.b64encode(b'Hello from the Reader').decode())
+        response=self.post(member,upload,payload)
+        self.assertEqual(response.status_code,200,response.json)
+        ident=response.json['id']
+        try:
+            self.assertEqual(response.json['name'],'연습 / Day 1')
+            opened=self.post(member,library,dict(action='open',id=ident)).json
+            self.assertEqual((opened['name'],opened['filename'],opened['data']),
+                             ('연습 / Day 1','lesson.txt',payload['data']))
+            rename=dict(action='rename',id=ident,name='  복습  ')
+            self.assertEqual(self.post(self.member('student_b'),library,rename).status_code,404)
+            self.assertEqual(self.post(member,library,rename).status_code,200)
+            mark=dict(action='annotate',id=ident,page=1,start=0,end=5,color='green')
+            notes=self.post(member,library,mark).json['annotations']
+            self.assertEqual(self.post(member,library,dict(action='position',id=ident,page=0,offset=6)).status_code,200)
+            duplicate=self.post(member,upload,dict(payload,title='Different title')).json
+            self.assertEqual((duplicate['id'],duplicate['name']),(ident,'복습'))
+            self.assertEqual(duplicate['annotations'],notes)
+            self.assertEqual(duplicate['position_offset'],6)
+        finally:
+            self.post(member,library,dict(action='delete',id=ident))
+
+    def test_reader_invalid_title_rejected_before_saving_and_ordinary_upload_unchanged(self):
+        teacher=self.teacher()
+        upload='/api/admin/reader/document'
+        library='/api/reader/library'
+        payload=dict(name='ordinary.txt',save=True,data='VGVzdCBwYXN0ZQ==')
+        for title in ('  ', 'a'*256, 123):
+            self.assertEqual(self.post(teacher,upload,dict(payload,title=title)).status_code,400)
+        response=self.post(teacher,upload,payload)
+        self.assertEqual(response.status_code,200,response.json)
+        ident=response.json['id']
+        try:
+            self.assertNotIn('name',response.json)
+            opened=self.post(teacher,library,dict(action='open',id=ident)).json
+            self.assertEqual((opened['name'],opened['filename']),('ordinary.txt','ordinary.txt'))
+        finally:
+            self.post(teacher,library,dict(action='delete',id=ident))
+
     def test_teacher_reader_docx_paragraph_order(self):
         import io
         from zipfile import ZipFile
