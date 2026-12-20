@@ -41,6 +41,9 @@ def install(c):
     c.execute("CREATE INDEX IF NOT EXISTS card_invoice_pending ON card_invoice_jobs(state,created)")
     c.execute("""CREATE TRIGGER IF NOT EXISTS clear_deleted_card_invoice AFTER DELETE ON pass_orders
                  BEGIN DELETE FROM card_invoice_jobs WHERE order_id=OLD.id; END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS clear_invoice_delay_on_close AFTER UPDATE OF status ON pass_orders
+                 WHEN OLD.status='card_pending' AND NEW.status!='card_pending'
+                 BEGIN DELETE FROM teacher_notice_events WHERE id='system_error:invoice:retry:'||OLD.id; END""")
     c.execute("""CREATE TRIGGER IF NOT EXISTS clear_invoice_delay_on_delete AFTER DELETE ON card_invoice_jobs
                  BEGIN DELETE FROM teacher_notice_events WHERE id='system_error:invoice:retry:'||OLD.order_id; END""")
     c.execute("""CREATE TABLE IF NOT EXISTS card_invoice_capacity(
