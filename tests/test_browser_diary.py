@@ -234,7 +234,8 @@ class BrowserDiary(unittest.TestCase):
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
             <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>My Blessings</h2><span class="community-intro">일상과 생각을 영어로</span></div><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div><button class="secondary journal-writing-focus" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button></div>
             <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><details class="journal-picker journal-mood"><summary class="journal-media-action">🙂 Mood</summary></details><button class="secondary">사진</button><button class="secondary">음악</button><button class="secondary">다꾸</button></div>
-            <div class="diary-title-field journal-song-line"><textarea rows="1" aria-label="Title (Topic)"></textarea><button class="journal-song" aria-pressed="false"><span>Last Tram</span><span aria-hidden="true"></span></button></div>
+            <div class="journal-practice-heading"><div class="diary-title-field"><textarea rows="1" aria-label="Title (Topic)"></textarea></div>
+            <div class="journal-music"><button class="journal-song journal-music-player" aria-pressed="false"><span>Last Tram</span><span aria-hidden="true"></span></button></div></div>
             <div class="journal-practice-workspace"><div class="journal-practice-source"><div class="diary-writing-heading">
             <div class="journal-switch"><button data-version="original">원문</button><button data-version="corrected">교정문</button><button data-version="compare">비교</button></div><h3 hidden>Writing</h3>
             <details class="journal-format study-edit-disclosure"><summary data-study-icon="tools" aria-label="편집 도구">편집</summary><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Georgia</option></select></div></details>
@@ -254,9 +255,10 @@ class BrowserDiary(unittest.TestCase):
                     expect(entry_title).to_have_css('font-size','23px')
                     expect(entry_title).to_have_css('font-weight','400')
                     self.assertTrue(entry_title.evaluate("""el=>{
-                        const a=el.getBoundingClientRect(),b=el.nextElementSibling.getBoundingClientRect();
+                        const row=el.closest('.journal-practice-heading'), a=el.getBoundingClientRect(),
+                              b=row.querySelector('.journal-song').getBoundingClientRect();
                         return b.left>=a.right+7 && b.top<a.bottom && b.height>=44 &&
-                            b.right<=el.parentElement.getBoundingClientRect().right+1 &&
+                            Math.abs(b.right-row.getBoundingClientRect().right)<=1 &&
                             el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1;
                     }"""),width)
                     expect(page.locator('.diary-rich-editor')).to_have_css('font-size','18px')
@@ -4130,6 +4132,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=study_layout_helpers())
                 page.add_script_tag(content=seoul_date_source()+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
                 scoped=(ROOT/'frontend/styles/readability.html').read_text().split('<style id="journal-inline-review-workspace">',1)[1].split('</style>',1)[0]
+                page.add_style_tag(content=(ROOT/'frontend/styles/journal-music.html').read_text().split('>',1)[1].split('</style>',1)[0])
                 page.add_style_tag(content=scoped)
                 page.get_by_role('button',name='My Journal',exact=True).click()
                 expect(page.locator('section#studentJournalPage')).to_be_visible()
@@ -4407,11 +4410,14 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 expect(sheet.get_by_label('음악 시작 지점')).to_be_hidden()
                 sheet.get_by_role('button',name='완료').click()
-                apple=page.locator('.diary-title-field .journal-apple-player iframe')
+                apple=page.locator('.journal-practice-heading .journal-music > .journal-apple-player iframe')
                 expect(sheet).to_be_hidden()
+                # Native dialog close events clear the temporary player asynchronously.
+                expect(sheet.locator('iframe')).to_have_count(0)
                 expect(apple).to_be_visible()
                 expect(apple).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 expect(apple).to_have_attribute('title','Apple Music · Pop Test · Demo')
+                expect(heading.locator('.journal-song')).to_have_count(0)
                 page.get_by_role('button',name='음악 변경',exact=True).click()
                 expect(apple).to_have_count(0)
                 sheet.locator('.music-current-choice').click()
@@ -4515,9 +4521,11 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet.get_by_role('button',name='Pop Test 선택')).to_be_visible()
                 self.assertEqual(page.evaluate('errorsForMusic'),[])
                 sheet.get_by_role('button',name='취소').click()
-                attached=page.locator('.diary-title-field .journal-song')
+                attached=page.locator('.journal-practice-heading .journal-song')
                 expect(attached).to_have_text('Morning Light')
                 expect(attached).to_have_accessible_name('Morning Light 미리 듣기')
+                expect(heading.locator('.journal-apple-player')).to_have_count(0)
+                expect(heading.locator('.journal-music-player')).to_have_count(1)
                 expect(page.locator('.journal-music > .music-row')).to_have_count(0)
                 expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
                 page.get_by_role('button',name='다꾸',exact=True).click()
@@ -5417,6 +5425,28 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-original .journal-sticker-resize')).to_have_count(0)
                 self.assertEqual(errors,[])
 
+    def assert_editor_music_right(self,page):
+        heading=page.locator('#studentJournalPage .journal-practice-heading')
+        player=heading.locator('.journal-music > .journal-music-player')
+        expect(player).to_have_count(1)
+        expect(player).to_be_visible()
+        if player.locator('iframe').count():
+            frame=player.locator('iframe')
+            compact=page.viewport_size['width']<=360
+            self.assertAlmostEqual(frame.bounding_box()['width'],152 if compact else 176,delta=1)
+            self.assertAlmostEqual(frame.bounding_box()['height'],83 if compact else 96,delta=1)
+            self.assertGreaterEqual(player.bounding_box()['height'],frame.bounding_box()['height'])
+        self.assertTrue(player.evaluate("""music=>{
+            const row=music.closest('.journal-practice-heading'), box=music.getBoundingClientRect();
+            const controls=row.querySelectorAll('textarea,summary,.journal-practice-toggle');
+            return Math.abs(box.right-row.getBoundingClientRect().right)<=1 &&
+                box.height>=44 && row.scrollWidth<=row.clientWidth+1 &&
+                [...controls].every(el=>{
+                    const r=el.getBoundingClientRect();
+                    return !r.width || r.right<=box.left || r.bottom<=box.top;
+                });
+        }"""),page.viewport_size)
+
     def test_journal_tabs_and_titles_match_in_the_running_app(self):
         import time
         with self.studio_server() as (studio,origin), sync_playwright() as pw:
@@ -5438,7 +5468,8 @@ class BrowserDiary(unittest.TestCase):
                     page.goto(origin,wait_until='domcontentloaded')
                     page.wait_for_function("id=>!!window.studentJournal && qaIdentity()===id",arg='teacher' if teacher else 'student:writer')
                     page.route('**/api/student/diary',lambda r:r.fulfill(json=dict(
-                        today='2026-12-19',ai_enabled=False,items=[dict(day='2026-12-18',original='A calm morning.',
+                        today='2026-12-18',ai_enabled=False,items=[dict(day='2026-12-18',original='A calm morning.',
+                        design=dict(track='usuan1600054'),
                         topic_title='Morning',visibility='private',corrected='')])))
                     page.route('**/api/diary/community/comments?*',lambda r:r.fulfill(json=dict(comments=[])))
                     page.route('**/api/diary/community?*',lambda r:r.fulfill(json=dict(
@@ -5527,11 +5558,26 @@ class BrowserDiary(unittest.TestCase):
                             self.assertEqual(position,geometry.setdefault(w,position),(teacher,i,w,layout))
                             if i and w>760:
                                 self.assertAlmostEqual(layout['content'],geometry.setdefault(('body',w),layout['content']),delta=1)
+                            if i==0:
+                                self.assert_editor_music_right(page)
+                                credit=page.locator('.journal-song-credit')
+                                expect(credit).to_contain_text('Kevin MacLeod')
+                                expect(credit).to_have_css('text-align','end')
+                                if w in (1366,390):
+                                    song=page.locator('.journal-practice-heading .journal-song')
+                                    before=song.bounding_box()
+                                    tools=page.locator('.journal-practice-heading summary')
+                                    tools.click()
+                                    self.assert_editor_music_right(page)
+                                    self.assertAlmostEqual(song.bounding_box()['y'],before['y'],delta=1)
+                                    self.assertLess(credit.bounding_box()['y'],page.locator('.diary-rich-toolbar').bounding_box()['y'])
+                                    tools.click()
                             if i==0 and w in (1366,844,390):
                                 focus=page.locator('.diary-editor-heading button[aria-pressed]')
                                 focus.click()
                                 expect(page.locator('body>header')).to_be_hidden()
                                 expect(title).to_be_hidden()
+                                self.assert_editor_music_right(page)
                                 expect(page.locator('.diary-editor-heading .community-intro')).to_be_hidden()
                                 editor=page.locator('#studentJournalPage .diary-rich-editor').first
                                 self.assertGreaterEqual(editor.bounding_box()['height'],max(260,h*.6)-1)
@@ -5548,6 +5594,7 @@ class BrowserDiary(unittest.TestCase):
                         }""")
                         self.assertEqual(overflow,[],(teacher,i,overflow))
                         if i==0:
+                            self.assert_editor_music_right(page)
                             self.assertTrue(page.locator('.journal-date-picker>span:visible').evaluate("""e=>{
                                 const text=document.createRange();text.selectNodeContents(e);
                                 return text.getClientRects().length===1;
@@ -5632,6 +5679,28 @@ class BrowserDiary(unittest.TestCase):
             sheet.get_by_role('button',name='Recent',exact=True).click()
             expect(titles).to_have_text(['Blue Ink','Lobby Time'])
             self.assertEqual(page.evaluate('picker.selection'),{'track':'apple:8100'})
+            # Replacing an Apple attachment must leave exactly one control. Reopening
+            # and canceling the picker must preserve the existing credit and button.
+            sheet.get_by_role('button',name='Lobby Time 선택',exact=True).click()
+            sheet.locator('.music-confirm').click()
+            player=page.locator('.journal-music > .journal-music-player')
+            credit=page.locator('.journal-song-credit a').first
+            expect(player).to_have_count(1)
+            expect(player).to_have_text('Lobby Time')
+            expect(page.locator('iframe')).to_have_count(0)
+            expect(credit).to_have_text('Kevin MacLeod')
+            nodes=[player.element_handle(),credit.element_handle()]
+            change=page.get_by_role('button',name='음악 변경',exact=True)
+            change.click()
+            sheet.locator('.music-cancel').click()
+            expect(sheet).to_be_hidden()
+            self.assertTrue(all(el.evaluate('e=>e.isConnected') for el in nodes))
+            change.click()
+            sheet.locator('.music-remove').click()
+            expect(player).to_have_count(0)
+            expect(credit).to_have_count(0)
+            expect(page.get_by_role('button',name='음악',exact=True)).to_be_focused()
+            self.assertEqual(page.evaluate('picker.selection'),{})
 
     def test_public_journal_with_apple_music_and_card(self):
         import time
@@ -5709,6 +5778,9 @@ class BrowserDiary(unittest.TestCase):
                             return b.scrollWidth<=b.clientWidth+1 && r.getClientRects().length===1;
                         })"""),width)
                 sheet.locator('.music-confirm').click()
+                for width in (320,390,844,1366):
+                    page.set_viewport_size(dict(width=width,height=850))
+                    self.assert_editor_music_right(page)
                 button('Mood').click()
                 button('Cozy').click()
                 scope=page.get_by_label('공개 범위',exact=True)
