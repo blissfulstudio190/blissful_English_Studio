@@ -1892,7 +1892,7 @@ class BrowserSignup(unittest.TestCase):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
         source=source.replace('// Receipt presentation and export live in booking-receipts.js.',(ROOT/'frontend/js/booking-receipts.js').read_text(encoding='utf-8'))
-        receipt=STUDIO_DATES
+        receipt=STUDIO_DATES+source[source.index('function studentPassOrders('):source.index('function receivedOrderById(')]
         receipt+='function receiptOrderDate('+source.split('function receiptOrderDate(',1)[1].split('function requestTestCashReceipt(',1)[0]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1904,11 +1904,17 @@ class BrowserSignup(unittest.TestCase):
                     window.make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e;};
                     window.student={id:1,name:'테스트 학생',english_first_name:'Test',english_last_name:'Student'};
                     window.admin=false;window.config={business:[{label:'상호명',value:'Example Studio'},{label:'사업자등록번호',value:'000-00-00000'}]};
+                    window.passOrdersOwner=1;
                     window.passOrders=[{id:'example-order',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4,payment_method:'bank',created:1797292800}];
                     window.local=true;window.fmt=n=>'₩'+n.toLocaleString('en-US');window.today=()=> '2026-12-15';
                 }""")
                 page.add_script_tag(path=ROOT / 'frontend/js/studio-browser.js')
                 page.add_script_tag(content=receipt)
+                # A previous member's order can still be cached briefly during a session change.
+                page.evaluate("student.id=2;local=false")
+                page.evaluate("viewOrderReceipt('example-order')")
+                self.assertFalse(page.locator('#receiptPreviewDialog').evaluate('el=>el.open'))
+                page.evaluate("student.id=1;local=true")
                 page.evaluate("viewOrderReceipt('example-order')")
                 self.assertEqual(page.locator('#receiptPreviewBody .receipt-notice').text_content(),'위 금액을 정히 영수하였습니다.')
                 preview=page.locator('#receiptPreviewBody canvas')

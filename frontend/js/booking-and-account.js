@@ -272,16 +272,19 @@ const expiryLabel=r=>seoulDateTimeLabel(expiryMillis(r))||
  (r.validity_weeks?'첫 수업일부터 '+r.validity_weeks+'주 (미개시)':'유효기간 정보 없음');
 function allOrders(){try{return JSON.parse(previewStore.getItem('blissful-pass-orders-v1')||'[]')}catch{return []}}
 function saveOrders(r){previewStore.setItem('blissful-pass-orders-v1',JSON.stringify(r))}
-function balance(n){return passOrders.filter(r=>Number(r.duration)===Number(n)&&activePass(r)).reduce((a,r)=>a+Number(r.remaining),0)}
+function balance(n){return studentPassOrders().filter(r=>Number(r.duration)===Number(n)&&activePass(r)).reduce((a,r)=>a+Number(r.remaining),0)}
 let passOrdersOwner=null,passLoadSequence=0,passAppliedSequence=0,manualPaymentReceipts=[],studentManualTransactions=[];
 function studentPassOrders(){
  if(!student||admin)return [];
- if(local)return allOrders().filter(o=>o.student_id===student.id);
+ if(local&&passOrdersOwner!==student.id)return allOrders().filter(o=>o.student_id===student.id);
  return passOrdersOwner===student.id?passOrders:[];
+}
+function studentOrderById(id){
+ return studentPassOrders().find(order=>order.id===id);
 }
 function receivedOrderById(id){
  if(!id||!student||admin)return null;
- return studentPassOrders().find(o=>o.id===id)||
+ return studentOrderById(id)||
   (receivedBankOrder?.owner===student.id&&receivedBankOrder.id===id?receivedBankOrder:null);
 }
 function bankOrderLate(order){
@@ -343,9 +346,9 @@ function noticePaymentApprovals(rows){
  syncPaymentNoticeOwner();const owner=student.id;
  for(const row of rows){
   if(row.read||!String(row.id).startsWith('content:payment_notice:')||Number(row.created)<paymentNoticeSessionStart-10)continue;
-  const orderId=String(row.id).split(':')[2],order=studentPassOrders().find(o=>o.id===orderId);
+  const orderId=String(row.id).split(':')[2],order=studentOrderById(orderId);
   if(order)queuePaymentApproval(order,owner);
-  else if(orderId)void loadPasses().then(()=>{if(student?.id!==owner)return;const found=studentPassOrders().find(o=>o.id===orderId);if(found)queuePaymentApproval(found,owner)}).catch(()=>{});
+  else if(orderId)void loadPasses().then(()=>{if(student?.id!==owner)return;const found=studentOrderById(orderId);if(found)queuePaymentApproval(found,owner)}).catch(()=>{});
  }
 }
 async function loadPasses(onlyBankOrder=false){
@@ -375,7 +378,7 @@ function weeklyDate(d,i){let x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDat
 function weeklyCount(){return !editing&&$('#weeklyRepeat').checked?Number($('#weeklyCount').value)||1:1}
 let weeklyAvailability={key:'',state:'idle',days:{}};
 function weeklyKey(){return student&&!editing&&selected&&start?student.id+'|'+selected+'|'+start+'|'+duration:''}
-function weeklyPlan(){if(!weeklyKey())return [];const limit=dateKey(homeLimit()),orders=passOrders.filter(r=>Number(r.duration)===duration&&activePass(r)&&Number(r.remaining)>0).map(r=>({...r,remaining:Number(r.remaining),expiry:expiryMillis(r)})).sort((a,b)=>a.expiry-b.expiry||a.created-b.created);let count=Math.min(13,Math.floor(orders.reduce((a,o)=>a+o.remaining,0))),days=[];for(let i=0;i<count;i++){let d=weeklyDate(selected,i);if(d>limit){days.push({d,status:'90일 예약 기간 초과'});break}let until=new Date(d+'T'+start+':00+09:00').getTime()+duration*60000,os=orders.filter(o=>projectedPassExpiry(o,until-duration*60000)>=until&&o.remaining>0);if(os.reduce((a,o)=>a+o.remaining,0)<1){days.push({d,status:'유효기간 초과'});break}let left=1;for(let o of os){let take=Math.min(left,o.remaining);if(o.validity_weeks&&(!o.validity_start_at||o.validity_start_at*1000>Date.now())){o.expires_at=projectedPassExpiry(o,until-duration*60000)/1000;o.validity_start_at=o.expires_at-o.validity_weeks*7*86400;}o.remaining-=take;left-=take;if(!left)break}days.push({d,status:'eligible'})}return days}
+function weeklyPlan(){if(!weeklyKey())return [];const limit=dateKey(homeLimit()),orders=studentPassOrders().filter(r=>Number(r.duration)===duration&&activePass(r)&&Number(r.remaining)>0).map(r=>({...r,remaining:Number(r.remaining),expiry:expiryMillis(r)})).sort((a,b)=>a.expiry-b.expiry||a.created-b.created);let count=Math.min(13,Math.floor(orders.reduce((a,o)=>a+o.remaining,0))),days=[];for(let i=0;i<count;i++){let d=weeklyDate(selected,i);if(d>limit){days.push({d,status:'90일 예약 기간 초과'});break}let until=new Date(d+'T'+start+':00+09:00').getTime()+duration*60000,os=orders.filter(o=>projectedPassExpiry(o,until-duration*60000)>=until&&o.remaining>0);if(os.reduce((a,o)=>a+o.remaining,0)<1){days.push({d,status:'유효기간 초과'});break}let left=1;for(let o of os){let take=Math.min(left,o.remaining);if(o.validity_weeks&&(!o.validity_start_at||o.validity_start_at*1000>Date.now())){o.expires_at=projectedPassExpiry(o,until-duration*60000)/1000;o.validity_start_at=o.expires_at-o.validity_weeks*7*86400;}o.remaining-=take;left-=take;if(!left)break}days.push({d,status:'eligible'})}return days}
 function ensureWeeklyAvailability(plan){const key=weeklyKey();if(!key){weeklyAvailability={key:'',state:'idle',days:{}};return;}const dates=plan.filter(x=>x.status==='eligible').map(x=>x.d);const signature=key+'|'+dates.join(',');if(weeklyAvailability.key===signature)return;const state={key:signature,state:'loading',days:{}};weeklyAvailability=state;const time=start,n=duration; if(local){for(let d of dates)state.days[d]=available(d,n,load()).includes(time);state.state='ready';return}Promise.all(dates.map(async d=>[d,(await api('slots?date='+d+'&duration='+n)).slots.includes(time)])).then(rows=>{if(weeklyAvailability!==state)return;state.days=Object.fromEntries(rows);state.state='ready';summary()}).catch(()=>{if(weeklyAvailability!==state)return;state.state='error';summary()})}
 function weeklyMax(){let plan=weeklyPlan();if(!plan.length){if(!weeklyKey())weeklyAvailability={key:'',state:'idle',days:{}};return 0;}ensureWeeklyAvailability(plan);let max=0;for(let x of plan){if(x.status!=='eligible'||(weeklyAvailability.state==='ready'&&!weeklyAvailability.days[x.d]))break; if(weeklyAvailability.state!=='ready'&&max>=1)break;max++}return max}
 function syncWeekly(){let box=$('#weeklyBooking'),check=$('#weeklyRepeat'),sel=$('#weeklyCount'),plan=weeklyPlan(),max=weeklyMax(),prev=Number(sel.value)||2;box.classList.toggle('hidden',!!editing);if(editing||max<2)check.checked=false;check.disabled=!!editing||max<2||busy;sel.replaceChildren();for(let i=2;i<=max;i++){let opt=make('option','',i+'회');opt.value=i;sel.append(opt)}if(max>=2)sel.value=String(Math.min(max,Math.max(2,prev)));sel.disabled=busy;let remaining=Math.floor(balance(duration));const hint=$('#weeklyLimitHint');hint.textContent=!student||editing?'':remaining<2?'잔여 수강권 '+balance(duration)+'회 · 반복 예약은 2회 이상부터 가능합니다.':!selected||!start?'날짜와 시간을 먼저 선택해 주세요.':weeklyAvailability.state==='loading'?'반복 예약 가능 날짜 확인 중…':weeklyAvailability.state==='error'?'반복 예약 가능 날짜를 확인하지 못했습니다. 날짜를 다시 선택해 주세요.':'잔여 수강권 '+balance(duration)+'회 · 최대 '+max+'회 예약 가능 (첫 수업 포함)';$('#weeklyOptions').classList.toggle('hidden',!check.checked);const list=$('#weeklyDates');list.replaceChildren();if(check.checked){plan.slice(0,weeklyCount()).forEach(x=>list.append(make('span','weekly-available',studentDateLabel(x.d)+' '+start+' · 예약 가능')))}let issues=$('#weeklyIssues');issues.replaceChildren();if(student&&!editing&&start&&selected&&remaining>=2)for(let x of plan){let reason=x.status==='eligible'?(weeklyAvailability.state==='ready'&&weeklyAvailability.days[x.d]===false?'예약 불가 (이미 예약되었거나 운영시간 제한)':''):x.status;if(reason)issues.append(make('p','tiny weekly-unavailable',x.d+' '+start+' · '+reason))}return weeklyCount()}
@@ -413,8 +416,8 @@ function canChange(r){return !!r.pass_order&&['demo','paid'].includes(r.status)&
 function resetEdit(){editing=null;$('#bookingForm').elements.lesson_mode.value='in_person';if(!lessonDurations().includes(duration))duration=50;start='';$('#editNotice').classList.add('hidden');renderDur();summary()}
 $('#bookingForm').onsubmit=async e=>{e.preventDefault();if(slotWatchMode||!student||!lessonDurations().includes(duration)||!start||busy)return;if(!editing&&!slotCredit(selected,start,duration)){$('#error').textContent='수강권을 먼저 구매해 주세요';purchasePassNotice();return;}let count=weeklyCount();if(!editing&&count>weeklyMax()){$('#error').textContent='잔여 수강권 또는 유효기간을 확인해 주세요. 예약은 진행되지 않았습니다.';if(balance(duration)<count||weeklyPlan().some(x=>x.status==='유효기간 초과'))shortagePassNotice();summary();return;}busy=true;summary();$('#error').textContent='';let details=Object.fromEntries(new FormData(e.target));Object.assign(details,locationSelection(details.lesson_mode));let payload={lesson_mode:details.lesson_mode,lesson_location:details.lesson_location,repeat_count:count,focus:details.focus==='기타 (직접입력)'?String(details.customFocus||'').trim():details.focus,date:selected,start,duration};try{let wasEdit=!!editing,confirmedStart=start;if(editing){if(local){let rows=load(),r=rows.find(r=>r.id===editing.id&&r.student_id===student.id);if(!r||!canChange(r))throw Error('Changes require at least 48 hours’ notice.');if(!available(selected,duration,rows.filter(x=>x.id!==r.id)).includes(start))throw Error('이미 예약되었거나 이용할 수 없는 시간입니다.');if(r.lesson_mode!==details.lesson_mode||r.date!==selected||r.start!==start)r.meeting_url='';Object.assign(r,{date:selected,start,end:hm(mins(start)+duration),lesson_mode:details.lesson_mode,lesson_location:details.lesson_mode==='online'?'online':locationForDate(selected,details.lesson_location)});save(rows)}else await api('student/change',{id:editing.id,action:'reschedule',date:selected,start,lesson_mode:details.lesson_mode,lesson_location:details.lesson_location});resetEdit()}else if(local){let rows=load(),orders=allOrders();for(let i=0;i<count;i++){let d=weeklyDate(selected,i);if(!available(d,duration,rows).includes(start))throw Error(d+' '+start+' 예약이 불가능합니다. 예약은 진행되지 않았습니다.');let alloc=localDebit(orders,student.id,duration,new Date(d+'T'+start+':00+09:00').getTime()+duration*60000);rows.push({id:crypto.randomUUID(),...payload,date:d,lesson_location:payload.lesson_mode==='online'?'online':locationForDate(d,payload.lesson_location),name:student.name,email:student.email,phone:student.phone,student_id:student.id,end:hm(mins(start)+duration),amount:0,status:'demo',pass_order:alloc[0][0],pass_allocations:alloc})}saveOrders(orders);save(rows)}else {const booked=await api('book',payload);if(!config.review&&!config.test&&booked.status==='paid'){const region=payload.lesson_mode==='online'?'online':locationForDate(payload.date,payload.lesson_location);const info={duration:payload.duration,lesson_count:booked.count,lesson_mode:payload.lesson_mode,lesson_location:region};window.blissfulAnalytics?.send('lesson_booked',info);if(booked.trial_count>0)window.blissfulAnalytics?.send('trial_booked',{...info,lesson_count:booked.trial_count});}}$('#receipt').classList.add('hidden');$('#weeklyRepeat').checked=false;start='';e.target.reset();syncCustomFocus();showBookingSuccess(payload,count,wasEdit);try{await loadPasses();await loadHistory();renderSlots()}catch(refreshError){if(!$('#bookingSuccessDialog').hidden)$('#bookingSuccessRefresh').hidden=false;}}catch(err){$('#error').textContent=err.message;if(/수강권이 부족하거나 수업일에 유효하지 않습니다|You need one full matching pass to book/i.test(err.message))purchasePassNotice();renderSlots()}finally{busy=false;summary()}};
 function lessonDurations(){if(student?.guest_trial&&!editing)return [50];if(editing)return [Number(editing.duration)];return [25,50,100]}
-function slotCredit(d,t,n){return passOrders.filter(r=>Number(r.duration)===Number(n)&&activePass(r)&&projectedPassExpiry(r,new Date(d+'T'+t+':00+09:00').getTime())>=new Date(d+'T'+t+':00+09:00').getTime()+n*60000).reduce((a,r)=>a+Number(r.remaining),0)>=1}
-function renderBalances(el){el.replaceChildren();let durations=[...new Set([25,50,100,...passOrders.filter(r=>activePass(r)&&Number(r.remaining)>0).map(r=>Number(r.duration))])].filter(n=>Number.isFinite(n)&&n>0).sort((a,b)=>a-b);for(let n of durations){let count=balance(n),chip=make('span','booking-pass-chip pass-'+n+(count<1?' no-credit':''));chip.append(make('span','booking-pass-duration',n+'분'),make('span','booking-pass-quantity',String(count)+'회'));chip.setAttribute('aria-label',n+'분 잔여 수강권 '+count+'회');el.append(chip)}}
+function slotCredit(d,t,n){return studentPassOrders().filter(r=>Number(r.duration)===Number(n)&&activePass(r)&&projectedPassExpiry(r,new Date(d+'T'+t+':00+09:00').getTime())>=new Date(d+'T'+t+':00+09:00').getTime()+n*60000).reduce((a,r)=>a+Number(r.remaining),0)>=1}
+function renderBalances(el){el.replaceChildren();let durations=[...new Set([25,50,100,...studentPassOrders().filter(r=>activePass(r)&&Number(r.remaining)>0).map(r=>Number(r.duration))])].filter(n=>Number.isFinite(n)&&n>0).sort((a,b)=>a-b);for(let n of durations){let count=balance(n),chip=make('span','booking-pass-chip pass-'+n+(count<1?' no-credit':''));chip.append(make('span','booking-pass-duration',n+'분'),make('span','booking-pass-quantity',String(count)+'회'));chip.setAttribute('aria-label',n+'분 잔여 수강권 '+count+'회');el.append(chip)}}
 function tossEnabled(){return !local&&config.checkoutEnabled===true&&!config.demo&&!!config.clientKey}
 function bankEnabled(){return !local&&config.bankTransferEnabled===true&&!config.review&&!!config.bankAccount}
 function bankAutoEnabled(){return bankEnabled()&&config.bankAutoEnabled===true}
@@ -693,7 +696,7 @@ function cardReorderButton(order,style){
  const owner=student.id;
  return button('다시 주문',style,()=>{
   if(student?.id!==owner)return;
-  const item=cardReorderItem(studentPassOrders().find(o=>o.id===order.id)||order);
+  const item=cardReorderItem(studentOrderById(order.id)||order);
   if(item)beginPassCheckout(item);
  });
 }
@@ -998,7 +1001,7 @@ function editBankDepositor(order){
  const f=make('form'),label=make('label','','실제 통장에 표시되는 입금자명'),input=make('input'),status=make('p','message');input.value=order.bank_depositor||'';input.maxLength=60;input.required=true;input.autocomplete='off';label.append(input);status.setAttribute('role','status');
  const actions=make('div','board-actions'),save=submitButton('저장');
  actions.append(save,button('취소','secondary',()=>d.close()));f.append(label,make('p','tiny','이미 입금했다면 실제 입금 내역의 이름을 입력해 주세요. 다시 송금하지 않아도 됩니다.'),actions,status);d.append(heading,f);
- f.onsubmit=async e=>{e.preventDefault();if(student?.id!==owner||admin)return;save.disabled=true;status.textContent='';try{const result=await api('student/bank-order/depositor',{id:order.id,depositor:input.value.trim()});if(student?.id!==owner||admin){d.close();return;}if(receivedBankOrder?.id===order.id)receivedBankOrder.bank_depositor=result.depositor;const cached=studentPassOrders().find(o=>o.id===order.id);if(cached)cached.bank_depositor=result.depositor;d.close();if(currentStudioView==='orderReceived')renderBankOrderReceived();try{await loadPasses()}catch(_){}}catch(e){status.textContent=e.message||'수정하지 못했습니다.'}finally{save.disabled=false}};
+ f.onsubmit=async e=>{e.preventDefault();if(student?.id!==owner||admin)return;save.disabled=true;status.textContent='';try{const result=await api('student/bank-order/depositor',{id:order.id,depositor:input.value.trim()});if(student?.id!==owner||admin){d.close();return;}if(receivedBankOrder?.id===order.id)receivedBankOrder.bank_depositor=result.depositor;const cached=studentOrderById(order.id);if(cached)cached.bank_depositor=result.depositor;d.close();if(currentStudioView==='orderReceived')renderBankOrderReceived();try{await loadPasses()}catch(_){}}catch(e){status.textContent=e.message||'수정하지 못했습니다.'}finally{save.disabled=false}};
  d.showModal();
 }
 let bankCancelBusy=false;
@@ -1010,7 +1013,7 @@ async function deletePendingBankOrder(order){
  try{
   await api('student/bank-order/delete',{id:order.id});
   if(student?.id!==owner||admin)return;
-  const cached=studentPassOrders().find(o=>o.id===order.id);
+  const cached=studentOrderById(order.id);
   if(cached)cached.status='bank_rejected';
   if(receivedBankOrder?.owner===owner&&receivedBankOrder.id===order.id)receivedBankOrder.status='bank_rejected';
   setStudioNotice($('#checkoutError'));
@@ -1117,7 +1120,7 @@ function renderBankOrderReceived(){
 
  if(pending&&!cancelRequested&&Number(order.bank_auto)===1&&!late&&!local){const editRow=make('div','receipt-line bank-depositor-edit');editRow.append(make('span','','입금자명'),make('b','',order.bank_depositor||'—'),button('입금자명 수정','secondary bank-depositor-action',()=>editBankDepositor(order)));(card.querySelector('.bank-received-details')||card).append(editRow);}
  if(pending&&!cancelRequested&&Number(order.bank_auto)===1&&!late&&bankAutoEnabled()){card.append(make('p','tiny bank-received-note','주문 접수 후 24시간 이내에 지정된 입금자명과 금액으로 입금해 주세요. 중복 입금하지 마세요.'));}
- if(pending&&!cancelRequested&&passOrdersOwner===student?.id&&passOrders.some(prior=>prior.id!==order.id&&prior.status==='bank_rejected'&&Number(prior.amount)===Number(order.amount)&&Number(prior.created)<Number(order.created)&&Number(prior.created)+86400>Number(order.created)))card.append(make('p','tiny bank-received-note','같은 금액의 취소 주문이 있어 입금 자동 확인이 지연될 수 있습니다. 이미 입금하셨다면 다시 입금하지 마시고 고객센터에 문의해 주세요.'));
+ if(pending&&!cancelRequested&&studentPassOrders().some(prior=>prior.id!==order.id&&prior.status==='bank_rejected'&&Number(prior.amount)===Number(order.amount)&&Number(prior.created)<Number(order.created)&&Number(prior.created)+86400>Number(order.created)))card.append(make('p','tiny bank-received-note','같은 금액의 취소 주문이 있어 입금 자동 확인이 지연될 수 있습니다. 이미 입금하셨다면 다시 입금하지 마시고 고객센터에 문의해 주세요.'));
  if(pending&&Number(order.bank_auto)===1){card.append(make('p','tiny bank-received-auto-note','입금이 확인되면 이 화면이 자동으로 갱신됩니다. 새로고침하지 않으셔도 됩니다.'));}
  if(order){const summary=make('div','bank-received-summary');for(const [label,value] of [['주문 수강권',Number(order.amount)===1?'1원 테스트 수강권 ('+order.duration+'분 × '+order.quantity+'회)':order.duration+'분 × '+order.quantity+'회'],['결제 금액',fmt(order.amount)],['주문 상태',pending?(cancelRequested?'주문 취소 요청 중':'입금 확인 중'):paid?'결제 완료':order.status==='bank_rejected'?'입금 신청 취소':'충전 내역 확인']]){const line=make('div','receipt-line bank-received-row');line.append(make('span','',label),make('b','',value));summary.append(line);}card.append(summary);}
  if(paid&&Number(order.amount)!==1){const book=button('수업 예약하기','primary',()=>view('student'));book.style.cssText='width:100%;margin-bottom:10px';card.append(book);}if(paid&&Number(order.amount)>0){const receipt=button('영수증 보기','secondary',()=>viewOrderReceipt(order.id));receipt.style.cssText='width:100%;margin-bottom:8px';card.append(receipt);}
@@ -1160,7 +1163,7 @@ async function pollStudentPaymentHistory(){
  if(local||!student||admin||document.hidden||studentPaymentWatchBusy||bankOrderPollBusy||passOrdersOwner!==student.id)return;
  const owner=student.id;
  if(studentPaymentWatchOwner!==owner){studentPaymentWatchOwner=owner;studentPaymentWatchRetryAt=0;studentPaymentWatchFailures=0;}
- if(Date.now()<studentPaymentWatchRetryAt||!passOrders.some(pendingStudentPayment))return;
+ if(Date.now()<studentPaymentWatchRetryAt||!studentPassOrders().some(pendingStudentPayment))return;
  studentPaymentWatchBusy=true;
  try{await loadPasses('watch');if(student?.id===owner){studentPaymentWatchFailures=0;studentPaymentWatchRetryAt=0;}}
  catch(_){if(student?.id===owner){studentPaymentWatchFailures++;studentPaymentWatchRetryAt=Date.now()+Math.min(30000,5000*Math.pow(2,Math.min(3,studentPaymentWatchFailures)));}}

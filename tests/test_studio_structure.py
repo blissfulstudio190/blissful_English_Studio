@@ -565,6 +565,12 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('발급 가능한 수강권이 없습니다.',page)
         self.assertIn('본 서류는 출석 여부를 증명하지 않습니다.',page)
 
+    def test_order_lookups_use_the_active_account(self):
+        page = load_studio_page()
+        self.assertEqual(page.count('function studentPassOrders('), 1)
+        self.assertEqual(page.count('function studentOrderById('), 1)
+        self.assertNotRegex(page, r'\bpassOrders\.(?:find|filter|some)\(')
+
     def test_bank_payment_confirmation_layout(self):
         page=load_studio_page()
         self.assertNotIn('id="cartBankGuide"',page)

@@ -1713,7 +1713,7 @@ function renderProgressPasses(){
  if(!durations.length){e.append(make('p','tiny','보유 수강권이 없습니다.'));return}
  const fmtCount=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
  // This summary lists usable bundles only; completed or expired purchases remain in charge history.
- const orders=passOrders.filter(r=>durations.includes(Number(r.duration))&&activePass(r)&&Number(r.remaining)>0&&Number(r.quantity)>0).sort((a,b)=>Number(a.duration)-Number(b.duration)||expiryMillis(a)-expiryMillis(b)||Number(a.created)-Number(b.created));
+ const orders=studentPassOrders().filter(r=>durations.includes(Number(r.duration))&&activePass(r)&&Number(r.remaining)>0&&Number(r.quantity)>0).sort((a,b)=>Number(a.duration)-Number(b.duration)||expiryMillis(a)-expiryMillis(b)||Number(a.created)-Number(b.created));
  const remainingOf=r=>activePass(r)?Math.min(Number(r.quantity),Math.max(0,Number(r.remaining))):0;
  // Show totals only when the bundles alone would not express the complete balance.
  const sameBalance=orders.length===1&&durations.length===1&&Number(orders[0].duration)===durations[0]&&Math.abs(Number(balance(durations[0]))-remainingOf(orders[0]))<1e-8;

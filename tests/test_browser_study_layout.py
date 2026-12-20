@@ -2149,18 +2149,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(len(set(menu_rows)),1)
                 # Real profile pass rendering: matching color palette and equal ticket geometry.
                 learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
-                painter = STUDIO_DATES + learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
+                booking = (ROOT / 'frontend/js/booking-and-account.js').read_text()
+                painter = STUDIO_DATES + booking[booking.index('function studentPassOrders('):booking.index('function receivedOrderById(')]
+                painter += learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
                 page.add_script_tag(content="""
                     const passOrders=[{duration:100,status:'paid',amount:1,quantity:4,remaining:1.5,created:3,expires_at:1},
                       {duration:50,status:'paid',amount:1,quantity:4,remaining:4,created:2,expires_at:1},
                       {duration:25,status:'paid',amount:1,quantity:4,remaining:2,created:1,expires_at:1},
                       {duration:25,status:'paid',amount:1,quantity:4,remaining:0,created:0,expires_at:1}];
                     """ + UI_CONTROLS + """
-                    function balance(n){return passOrders.find(r=>r.duration===n).remaining}
+                    const passOrdersOwner=student.id;
+                    function balance(n){return studentPassOrders().find(r=>r.duration===n)?.remaining||0}
                     function activePass(){return true}
                     function expiryMillis(){return Date.now()+86400000}
                 """ + painter)
-                page.evaluate("renderProgressPasses()")
+                page.evaluate("student.id='another';renderProgressPasses()")
+                expect(page.locator('#progressPasses .journey-bundle')).to_have_count(0)
+                page.evaluate("student.id=passOrdersOwner;renderProgressPasses()")
                 pass_blocks=page.locator('#progressPasses .pass-block')
                 self.assertEqual(pass_blocks.count(),12)
                 expect(page.locator('#progressPasses .journey-bundle')).to_have_count(3)

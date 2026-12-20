@@ -90,7 +90,7 @@ function centerNotice(message){
  const el=$('#guestLoginNotice');el.textContent=text;el.classList.remove('hidden');clearTimeout(guestPassTimer);guestPassTimer=setTimeout(()=>el.classList.add('hidden'),6000);
 }
 function shortagePassNotice(){if(!student||editing)return;centerNotice('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.')}
-function purchasePassNotice(){if(!student||editing)return;if(passOrders.some(r=>['paid','demo'].includes(r.status))){shortagePassNotice();return;}centerNotice('즐거운 영어의 시작, 수강권을 준비해 주세요.')}
+function purchasePassNotice(){if(!student||editing)return;if(studentPassOrders().some(r=>['paid','demo'].includes(r.status))){shortagePassNotice();return;}centerNotice('즐거운 영어의 시작, 수강권을 준비해 주세요.')}
 async function notifyMissingBookingPass(d,t,n){
  if(!student||admin||editing)return false;
  const owner=student.id,viewAtRequest=currentStudioView;
