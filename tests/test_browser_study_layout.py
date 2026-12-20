@@ -1787,11 +1787,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             labels = [b for b in row if b['text']]
                             self.assertTrue(labels, row)
                             self.assertEqual([b['id'] for b in labels], ['studentNav','bookNav','passNav'], row)
-                            self.assertEqual({round(b['w']) for b in labels}, {140}, row)
+                            self.assertEqual({round(b['w']) for b in labels}, {96 if width<=760 else 140}, row)
                             self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
-                            self.assertEqual(len({b['y'] for b in labels}), 2 if width<=390 else 1, row)
+                            self.assertEqual(len({b['y'] for b in labels}), 1, row)
                             if scale == 1:
-                                self.assertEqual({b['h'] for b in labels}, {44}, row)
+                                self.assertEqual({b['h'] for b in labels}, {56 if width<=760 else 44}, row)
                             self.assertTrue(all(b['h']>=44 and b['icon']==18*scale and b['centered'] and
                                                 b['fits'] and (b['text'] or b['w']==b['h']) for b in row), row)
                             self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
@@ -1824,7 +1824,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertTrue(box['x']>=other['x']+other['width'] or
                                                 box['y']+box['height']<=other['y'] or
                                                 box['y']>=other['y']+other['height'], (width,boxes))
-                        self.assertEqual({(x['width'],x['height']) for x in boxes[:3]}, {(140,44)}, boxes)
+                        self.assertEqual({(x['width'],x['height']) for x in boxes[:3]}, {(96,56) if width<=760 else (140,44)}, boxes)
+                        self.assertEqual(len({x['y'] for x in boxes[:3]}), 1, boxes)
                     page.locator('#studioHeaderMenuToggle').click()
                     expect(nav.locator('[data-overflow-source="studentLogout"]')).to_be_visible()
                     page.locator('#passNav').click()
@@ -1899,7 +1900,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3 if width>=650 else 2)
                             expect(tabs.locator('.studio-adaptive-trigger')).to_have_count(0)
                             self.assertTrue(result['fits'],(role,width,result))
-                            self.assertEqual(result['oneLine'],role!='student' or width>390,(role,width,result))
+                            self.assertTrue(result['oneLine'],(role,width,result))
                             if role=='teacher' and width<=390:
                                 self.assertLessEqual(result['shown'],1,(role,width,result))
                             if role=='student':
