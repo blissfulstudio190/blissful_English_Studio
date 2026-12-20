@@ -2394,7 +2394,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                      button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1;
                         if (button.matches('[data-action-icon="practice"]')) {
                             const icon=getComputedStyle(button, '::before');
-                            return [button.textContent, fits, rect.height, rect.width === 44 && parseFloat(icon.width) >= 20 && icon.backgroundImage !== 'none'];
+                            return [button.textContent, fits, rect.height, rect.width === 44 && parseFloat(icon.width) >= 20 && icon.maskImage !== 'none' && icon.backgroundColor === 'rgb(64, 64, 64)'];
                         }
                         return [button.textContent, fits, rect.height, style.fontSize === '16px' &&
                                 style.paddingLeft === '8px' && style.paddingRight === '8px'];

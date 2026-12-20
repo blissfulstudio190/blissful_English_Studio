@@ -107,7 +107,14 @@ function showNoteStudentContext(f,data,owner){
  const person=data?.students?.find(s=>s.id===owner);if(!person)return;
  const compact=f.id==='inlineNoteForm';let box=f.querySelector('.note-student-context');if(!box){box=make(compact?'details':'section','note-student-context'+(compact?' note-compact-context':''));f.prepend(box)}
  const seq=String(++noteContextSerial);box.dataset.seq=seq;const meta=make('div','note-student-meta'),level=currentStudentLevel(data,owner),art=make('div','note-context-plant');meta.append(make('h3','',teacherStudentName(person,data.students)),make('p','tiny','Date of Birth · '+studentBirthAge(person.birth_date)));const line=make('div','level-summary');line.append(make('span','tiny','Level'),levelChip(level),make('span','tiny',levelName(level)));meta.append(line,make('p','tiny','Private'));art.textContent='Loading plant…';if(compact){const summary=make('summary','','Student profile · '+teacherStudentName(person,data.students)),body=make('div','note-student-context-body');body.append(meta,art);box.replaceChildren(summary,body);box.open=false}else box.replaceChildren(meta,art);
- teacherStudentLearning(owner,true).then(d=>{if(!admin||student||box.dataset.seq!==seq||!box.isConnected)return;const g=d.garden,state=StudioGardenArt.growth(g.level,g.growth_points,g.master_count,g.locked_level);let svg=StudioGardenArt.plant(state.stage,state.n,state.master,'student:'+owner);svg=svg.replace(/id="(garden[\w-]+)"/g,(_,id)=>'id="note'+seq+id+'"').replace(/url\(#(garden[\w-]+)\)/g,(_,id)=>'url(#note'+seq+id+')');const image=make('div');image.innerHTML=svg;art.replaceChildren(image,make('p','tiny',state.phase+' · '+state.n+'/100'))}).catch(()=>{if(box.dataset.seq===seq&&box.isConnected)art.textContent='Could not load plant.'});
+ teacherStudentLearning(owner,true).then(d=>{
+  if(!admin||student||box.dataset.seq!==seq||!box.isConnected)return;
+  const {g,art:svg}=gardenView(d.garden,'student:'+owner,'noteGarden'+seq);
+  const image=make('div');
+  const label=g.n>=43?gardenLabel(g.plant,'noteGardenMeaning'+seq):null;
+  gardenPicture(image,svg,label,label?g.plant.name+' · '+g.phase:g.phase);
+  art.replaceChildren(image,label||make('p','tiny',g.phase));
+ }).catch(()=>{if(box.dataset.seq===seq&&box.isConnected)art.textContent='Could not load plant.'});
 }
 function clearNoteStudentContexts(){document.querySelectorAll('.note-student-context').forEach(x=>{x.dataset.seq='';x.remove()});}
 // Optional assignment metadata and context are shared across every note editor.

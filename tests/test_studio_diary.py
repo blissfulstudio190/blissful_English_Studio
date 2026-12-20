@@ -519,6 +519,38 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(first()['corrected'], 'Older.')
         self.assertEqual(first()['music'], clip)
 
+    def test_reviewed_mood_uses_the_post_audience_and_saved_snapshot(self):
+        card = dict(layout='botanical', font='serif', ratio='square', photo='fit')
+        design = dict(card, mood='acoustic')
+        entry = self.post(action='save', original='Cozy morning', design=design).json['item']
+        feed = '/api/diary/community'
+        member = {'X-Test-Member': 'bob'}
+
+        def publish(scope, appearance):
+            return self.post(action='publish', visibility=scope, share_consent=True,
+                             updated=entry['updated'], card_design=appearance,
+                             rich_presentation=True, manual_review=True)
+
+        self.assertEqual(self.client.get(feed, headers=member).json['items'], [])
+        # Older editors never showed mood in their preview.
+        self.assertEqual(publish('public', card).status_code, 200)
+        self.assertNotIn('mood', self.client.get(feed).json['items'][0]['card_design'])
+        self.assertEqual(publish('member_only', design).status_code, 200)
+        self.assertEqual(self.client.get(feed).json['items'], [])
+        self.assertEqual(self.client.get(feed, headers=member).json['items'][0]['card_design'], design)
+        self.assertEqual(publish('public', design).status_code, 200)
+        self.assertEqual(self.client.get(feed).json['items'][0]['card_design'], design)
+        self.assertEqual(publish('public', dict(card, mood='invalid')).status_code, 400)
+        self.assertEqual(publish('public', dict(design, track='morning')).status_code, 400)
+        self.assertEqual(self.post(action='design', design=dict(card, mood='angry')).status_code, 200)
+        self.assertEqual(publish('public', design).status_code, 409)
+        self.assertEqual(self.client.get(feed).json['items'][0]['card_design'], design)
+        self.assertEqual(self.post(action='design', design=card).status_code, 200)
+        self.assertEqual(publish('public', card).status_code, 200)
+        self.assertNotIn('mood', self.client.get(feed).json['items'][0]['card_design'])
+        self.assertEqual(self.publish(visibility='private').status_code, 200)
+        self.assertEqual(self.client.get(feed, headers=member).json['items'], [])
+
     def test_private_moods_round_trip_and_clear(self):
         self.post(action='save',original='A walk by the river.')
         appearance=dict(layout='botanical',font='serif',ratio='square',photo='fit')

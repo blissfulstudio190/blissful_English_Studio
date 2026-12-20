@@ -130,7 +130,28 @@ function editTeacherMaterial(r=null){if(qaIdentity()!=='teacher'||!materialPageO
 $('#adminMaterialsBack').onclick=()=>{if(leaveMaterialEditor())returnToSelectedStudent(materialPageOwner)};$('#adminMaterialsSearch').oninput=()=>{materialPageEpoch++;materialDetailEpoch++;materialListPage=1;if(!materialEditing)materialPageSelected='';clearTimeout(materialSearchTimer);materialSearchTimer=setTimeout(()=>refreshTeacherMaterials(),250)};$('#adminNewMaterial').onclick=()=>editTeacherMaterial();$('#materialCancel').onclick=()=>{if(leaveMaterialEditor())paintTeacherMaterials()};
 $('#materialNoteForm').onsubmit=async e=>{e.preventDefault();const f=e.target,owner=materialPageOwner,id=f.dataset.materialId,b=$('#materialSave'),status=$('#materialSaveStatus'),version=materialEditVersion;if(qaIdentity()!=='teacher'||!owner||!materialEditing||materialSaveBusy)return;materialSaveBusy=true;const inputs=[...f.querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]),ed=f.querySelector('.rich-editor'),editable=ed?.contentEditable;for(const [el] of inputs)el.disabled=true;if(ed)ed.contentEditable='false';unlockMaterialForm=()=>{for(const [el,disabled] of inputs)el.disabled=disabled;if(ed)ed.contentEditable=editable;unlockMaterialForm=()=>{}};const current=()=>qaIdentity()==='teacher'&&owner===materialPageOwner&&version===materialEditVersion&&materialEditing&&id===f.dataset.materialId;try{setStudioNotice(status,'저장 중…');const x={owner,id,lesson_id:f.elements.lesson_id.value,title:f.elements.title.value.trim(),text:f.elements.text.value,rich:richValue(f),attachment:await readAttachment(f.elements.attachment),remove_attachment:f.elements.remove_attachment.checked};if(!current())return;const d=await learningApi('materials',x);if(!current())return;materialEditing=false;materialDraftBaseline=null;materialPageSelected=d.id;$('#adminMaterialsSearch').value='';await refreshTeacherMaterials(true)}catch(err){if(current())setStudioNotice(status,err.message,'error')}finally{if(version===materialEditVersion){materialSaveBusy=false;unlockMaterialForm()}}};
 async function teacherStudentLearning(owner,gardenOnly=false){if(qaIdentity()!=='teacher')throw Error('Admin access required.');if(local){const items=extraRows().filter(r=>r.owner===owner&&['vocab','scrap'].includes(r.kind));return {items,garden:{points:0,growth_points:0,master_count:0,level:currentStudentLevel(extraData,owner),counts:{}}}}return api('admin/student-learning?owner='+encodeURIComponent(owner)+(gardenOnly?'&view=garden':''))}
-async function renderTeacherGarden(el,owner,epoch){const box=make('div','card teacher-garden-card');box.append(make('p','tiny','Loading learning garden…'));el.append(box);try{const d=await teacherStudentLearning(owner,true);if(qaIdentity()!=='teacher'||extraOwner!==owner||epoch!==studentDirectoryEpoch||!box.isConnected)return;const g=d.garden,state=StudioGardenArt.growth(g.level,g.growth_points,g.master_count,g.locked_level),art=make('div'),txt=make('div');art.innerHTML=StudioGardenArt.plant(state.stage,state.n,state.master,'student:'+owner);txt.append(make('h3','','My Learning Garden'),make('p','',state.phase+' · '+g.points+' pts'),make('p','tiny',(g.level||'')+' · 성장 '+state.n+'/100'+(state.lockedLevel?' · '+state.lockedLevel+' 필요':'')),make('p','tiny','읽기 '+(g.counts?.read||0)+' · 듣기 '+(g.counts?.listen||0)+' · 따라 읽기 '+(g.counts?.shadow||0)+' · Master '+(g.master_count||0)));box.replaceChildren(art,txt)}catch(err){if(box.isConnected)box.textContent=err.message}}
+async function renderTeacherGarden(el,owner,epoch){
+ const box=make('div','card teacher-garden-card');
+ box.lang='en';
+ box.textContent='Loading Garden…';
+ el.append(box);
+ try{
+  const d=await teacherStudentLearning(owner,true);
+  if(qaIdentity()!=='teacher'||extraOwner!==owner||epoch!==studentDirectoryEpoch||!box.isConnected)return;
+  const {g,art}=gardenView(d.garden,'student:'+owner,'teacherGarden');
+  const visual=make('div','garden-teacher-art'),info=make('div'),main=make('div','garden-main');
+  const label=g.n>=43?gardenLabel(g.plant,'teacherGardenMeaning'):null;
+  gardenPicture(visual,art,label,label?g.plant.name+' · '+g.phase:g.phase);
+  info.append(make('div','garden-name',g.goal),gardenLeaves(g),make('div','tiny',gardenLevel(g)));
+  if(label)info.append(label);
+  main.append(visual,info);
+  const heading=make('div','garden-heading'),counts=make('div','tiny');
+  heading.append(make('span','','Garden'),make('span','tiny','Completed · '+g.cycle));
+  counts.textContent=gardenCounts(d.garden).map(item=>item.textContent).join(' · ');
+  box.replaceChildren(heading,main,counts);
+ }catch(err){if(box.isConnected)box.textContent=err.message}
+}
+
 async function openStudentLearning(owner,el){if(qaIdentity()!=='teacher'||extraOwner!==owner)return;let box=el.querySelector('.student-learning-review');if(!box){box=make('div','card student-learning-review');el.append(box)}box.textContent='Loading…';try{const d=await teacherStudentLearning(owner);if(qaIdentity()!=='teacher'||extraOwner!==owner||!box.isConnected)return;box.replaceChildren(make('h2','','Student Notes & Scraps'));window.StudioLearningInsights?.teacherSummary(box,d,owner);const notes=d.items.filter(r=>r.kind==='vocab'),scraps=d.items.filter(r=>r.kind==='scrap');const cols=make('div','student-learning-columns'),left=make('section'),right=make('section');left.append(make('h3','','Student Notes · '+notes.length));right.append(make('h3','','Scraps · '+scraps.length));cols.append(left,right);box.append(cols);
  function recording(parent,n){const r=d.recordings?.[n.id];if(!r)return;const shared=make('div','shared-recording-box');sharedRecordingPlayer(shared,n.id,r);parent.append(shared)}
  if(!notes.length)left.append(make('p','tiny','아직 작성한 노트가 없습니다.'));for(const n of notes){const item=extraCard(n.expression,n.meaning);item.prepend(make('p','tiny','Student Note'+(n.material_id?' · 수업 자료':'')+' · '+qaTimestamp(n.created)));recording(item,n);left.append(item)}

@@ -420,7 +420,10 @@
     const date=node('time',item.day,'journal-entry-date');date.dateTime=item.day;
     const topic=node('span',item.topic_title||journalTitles.diary,'journal-topic journal-entry-topic');topic.title=topic.textContent;left.append(topic,mode==='gallery'?journalOriginal(node,item):node('span',item.original,'journal-preview'));
     const vis=node('span',visibilityLabel(item.visibility),'journal-visibility');
-    if(item.design?.mood)left.append(node('span',journalMoods[item.design.mood],'tiny'));
+    if(mode!=='gallery'){
+     const mood=journalMoodBadge(item.design?.mood);
+     if(mood)left.append(mood);
+    }
     if(mode==='gallery'){
      const meta=node('span','','journal-original-meta');meta.append(date,vis);row.append(meta,left);
     }else row.append(date,left,vis);
@@ -532,7 +535,7 @@
   includeMusic.addEventListener('click',()=>includeMusic.focus({preventScroll:true}));
   includeMusic.onchange=()=>{consentedClip=includeMusic.checked?JSON.stringify(decorations.music.selection):'';updatePublishAction()};
   const audience=node('details','','journal-audience'),previewContent=node('div','','journal-audience-content'),privacy=node('p','','tiny');
-  audience.append(node('summary','공개 미리보기'),previewContent);audience.addEventListener('toggle',()=>{if(audience.open&&!previewContent.childElementCount)paintPreview()});
+  audience.append(node('summary','공개 미리보기'),previewContent);audience.addEventListener('toggle',()=>{if(audience.open)paintPreview()});
   const publishError=node('p','','message');
   publishError.setAttribute('role','alert');
   settings.append(visibilityNote,musicConsent,privacy);
@@ -541,7 +544,7 @@
   function sharedDesign(){
    if(scope==='private')return;
    const design=decorations.dirty?decorations.design():row?.design;if(!design)return;
-   const fields=['layout','font','ratio','photo','align','zoom','x','y'];
+   const fields=['layout','font','ratio','photo','align','zoom','x','y','mood'];
    return Object.fromEntries(fields.filter(key=>key in design).map(key=>[key,design[key]]));
   }
   function updatePublishAction(){
@@ -565,11 +568,11 @@
     musicLabel.replaceChildren(node('strong','음악도 함께 공개'),node('span',track.title));
     includeMusic.setAttribute('aria-label','음악도 함께 공개 · '+track.title);
    }
-   const shared='글, 사진, 스티커, 테두리와 표시 이름';
+   const shared=sharedDesign()?.mood?'글, 사진, 스티커, 테두리, 기분과 표시 이름':'글, 사진, 스티커, 테두리와 표시 이름';
    const audienceText=scope==='member_only'?'로그인한 회원만':'비회원도';
    visibilityNote.textContent=scope==='private'?'':shared+'은 '+audienceText+' 볼 수 있어요.';
    privacy.hidden=audience.hidden=scope==='private';
-   privacy.textContent='기분, 녹음과 학습 피드백은 공유되지 않아요.';
+   privacy.textContent='녹음과 학습 피드백은 공유되지 않아요.';
    visLabel.hidden=scope==='private';
    if(audience.open&&!audience.hidden)paintPreview();
   }
@@ -578,9 +581,12 @@
    previewContent.replaceChildren();
    if(!displayName){void loadDisplayName();return}
    const meta=node('div','','journal-preview-heading');
-   meta.append(node('strong',titleField.value.trim()||row?.topic_title||journalTitles.diary),node('span',displayName+' · '+day,'tiny'));
+   const design=sharedDesign();
+   const title=node('strong',titleField.value.trim()||row?.topic_title||journalTitles.diary);
+   appendJournalMood(title,design);
+   meta.append(title,node('span',displayName+' · '+day,'tiny'));
    previewContent.append(meta);
-   renderSharedEntry(previewContent,{...row,original:picture.text,corrected:picture.text,image_url:picture.legacyImage?.src,image_position:picture.position,card_design:sharedDesign(),journal_rich:picture.rich});
+   renderSharedEntry(previewContent,{...row,original:picture.text,corrected:picture.text,image_url:picture.legacyImage?.src,image_position:picture.position,card_design:design,journal_rich:picture.rich});
   }
   const picture=diaryRichPicture(input,row,()=>changed(),()=>current(e));
   const decorations=journalDecorations({node,b,picker:picture.picker,initial:row?.design,changed,active:()=>current(e),
@@ -751,11 +757,12 @@
     if(typeof suspendInlineStudy==='function')suspendInlineStudy();
    }else mountStudy(version!=='original');
    placePracticeSource();
+   if(!lesson.hidden)playerModes.scrollIntoView({block:'nearest'});
   },'secondary journal-practice-toggle study-practice-toggle');
   practiceToggle.append(node('span','Practice'));practiceToggle.title='Practice';
   practiceToggle.setAttribute('aria-label','Practice');practiceToggle.setAttribute('aria-controls',lesson.id);
   const titleRow=node('div','','journal-practice-heading');
-  titleRow.append(titleLine,picture.formatting,practiceToggle);
+  titleRow.append(titleLine,picture.formatting);
   function placePracticeSource(){
    picture.setReadingMode(!lesson.hidden);
    const active=!lesson.hidden?studyActions.querySelector('[data-practice="'+practice+'"]'):null;
@@ -763,7 +770,7 @@
    practiceToggle.hidden=dialog.classList.contains('writing-focus');
    practiceToggle.setAttribute('aria-expanded',String(!lesson.hidden));
    if(!lesson.hidden&&picture.formatting.parentElement!==picture.heading)picture.heading.append(picture.formatting);
-   if(lesson.hidden&&picture.formatting.parentElement!==titleRow)practiceToggle.before(picture.formatting);
+   if(lesson.hidden&&picture.formatting.parentElement!==titleRow)titleRow.append(picture.formatting);
    syncPracticeHeader();
    if(active){
     const dock=active.querySelector('.reader-control-dock');
@@ -803,7 +810,7 @@
   const cancelTimer=()=>autoTimer.cancel();cancelAutosave=cancelTimer;
   function setBusy(flag){
    busy=flag;
-   for(const group of [actions,lesson,practiceToggle,visLabel])group.inert=flag;
+   for(const group of [actions,lesson,visLabel])group.inert=flag;
    for(const field of [publish,scopeOptions,correct,savedCorrection,checkCorrection,titleField,decorations.music.attachedPlay,input,date,newButton,free,focus,...versions.children])field.disabled=flag;
    decorations.music.attachedApple.inert=flag;picture.disable(flag);decorations.disable(flag);
   }
@@ -1012,7 +1019,7 @@
   const footer=node('div','','journal-save-controls');footer.append(del,scopeOptions,publish);
   actions.append(editorMeta,footer);
   const correctionActions=node('div','','journal-correction-actions');
-  correctionActions.append(checkCorrection,correct,savedCorrection);
+  correctionActions.append(checkCorrection,correct,savedCorrection,practiceToggle);
   editorMeta.append(retryDraft,correctionActions);
   dialog.append(picture.media,picture.message,titleRow,decorations.music.panel,workspace);
   picture.heading.prepend(versions);
@@ -1462,7 +1469,7 @@
  #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-editor-meta{min-width:0;flex:1 1 auto;justify-content:flex-start;gap:6px 10px;margin:0}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .diary-save-status{margin:0;min-height:0;text-align:left;overflow-wrap:anywhere}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .diary-save-status:empty{display:none!important}
- #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions{display:flex;align-items:center;gap:4px;margin-inline-start:auto}
+ #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions{display:flex;align-items:center;gap:8px;margin-inline-start:auto}
  #studentJournalPage.diary-compact-dialog .journal-correction-actions:not(:has(button:not([hidden]))){display:none}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta button[data-study-icon=refresh]{min-width:44px!important;padding:0!important}
  #studentJournalPage.diary-compact-dialog .journal-save-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;justify-content:flex-end}
@@ -1575,9 +1582,24 @@
  .journal-decor-tabs{border-bottom:1px solid #ded9e6}
  #studentJournalPage .journal-picker [hidden]{display:none!important}
  #studentJournalPage .journal-mood>summary.journal-media-action{cursor:pointer;border:1px solid #d2ceda;border-radius:7px;background:#fff;padding-inline:7px;gap:6px}
+ #studentJournalPage .journal-mood>summary.journal-has-mood{
+  background:#f1ecf8;color:#5e477c;border-color:#c9bbdb;box-shadow:none
+ }
+ .journal-mood-icon{display:block;flex:none;width:22px;height:22px}
+ #studentJournalPage .journal-media-tools .journal-mood-icon{width:22px;height:22px}
+ .journal-mood-badge{
+  display:inline-flex;align-items:center;gap:6px;width:fit-content;max-width:100%;min-width:0;justify-self:start;
+  padding:3px 8px;border:1px solid rgba(79,65,98,.22);border-radius:8px;box-shadow:none;
+  background:rgba(255,255,255,.75);color:#362f41;font:400 15px/1.35 var(--studio-ui-font,sans-serif);
+  box-sizing:border-box;vertical-align:middle;overflow-wrap:anywhere
+ }
+ .journal-original>.journal-mood-badge{margin-block-end:6px}
+ :is(.diary-feed-heading,.journal-preview-heading) .journal-mood-badge{margin-inline-start:3px;vertical-align:middle}
+ .journal-preview-heading>strong{max-width:100%;overflow-wrap:anywhere}
  #studentJournalPage .journal-mood>summary::after{content:"";width:6px;height:6px;margin:0 2px 3px 1px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.6px 1.6px 0}
  #studentJournalPage .journal-mood-panel.studio-dropdown-panel{width:min(46rem,calc(100% - 16px))}
  .journal-mood-options{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0}
+ #studentJournalPage .journal-mood-options button{gap:6px}
  @media(max-width:750px){.journal-mood-options{grid-template-columns:repeat(3,minmax(0,1fr))}}
  @media(max-width:385px){.journal-mood-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
  #studentJournalPage .journal-picker button{
@@ -1588,6 +1610,10 @@
  #studentJournalPage .journal-picker button:focus-visible{outline-offset:-2px}
  #studentJournalPage .journal-picker button:is(:hover,:focus-visible){background:#f5f3f8}
  #studentJournalPage .journal-picker button[aria-pressed=true]{background:#eee9f6;color:#493766;box-shadow:inset 3px 0 #795e97}
+ #studentJournalPage .journal-mood-options button[aria-pressed=true]{
+  background:#f1ecf8;color:#5e477c;box-shadow:none;outline:1px solid #c9bbdb;outline-offset:-1px
+ }
+ #studentJournalPage .journal-mood-options button[aria-pressed=true]:focus-visible{outline:2px solid #624886;outline-offset:-2px}
  #studentJournalPage .journal-border-sample[data-journal-layout]{
   flex:none;width:26px;height:26px;border-radius:var(--journal-radius,4px);background-color:var(--journal-paper);
   background-size:85% auto;background-image:var(--journal-art)
@@ -1849,6 +1875,7 @@
      date.dateTime=dateLabel;
      author.append(byline,date);
      if(item.visibility==='member_only')author.append(node('span',visibilityLabel(item.visibility),'diary-feed-visibility'));
+     appendJournalMood(headingTitle,item.card_design);
      heading.append(author,headingTitle);
      const body=node('div','','diary-feed-body'),tools=node('div','','diary-feed-tools');
      card.append(heading,body);

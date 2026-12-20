@@ -45,7 +45,8 @@ function journalMoodPicker(node,b,initial,changed){
  panel.append(choices);
  let value=Object.hasOwn(journalMoods,initial)?initial:'';
  function refresh(){
-  picker.trigger.textContent=journalMoods[value]||'🙂 Mood';
+  journalMoodLabel(picker.trigger,value);
+  picker.trigger.classList.toggle('journal-has-mood',!!value);
   picker.trigger.setAttribute('aria-label',value?'Mood · '+journalMoods[value]:'Mood');
   for(const button of choices.children){
    button.setAttribute('aria-pressed',String(button.value===value));
@@ -53,11 +54,12 @@ function journalMoodPicker(node,b,initial,changed){
    button.hidden=button.value==='rainy'&&value!=='rainy';
   }
  }
- for(const [id,label] of Object.entries(journalMoods)){
-  const button=b(label,()=>{
+ for(const id of Object.keys(journalMoods)){
+  const button=b('',()=>{
    value=value===id?'':id;
    picker.close(true);refresh();changed();
   });
+  journalMoodLabel(button,id);
   button.value=id;choices.append(button);
  }
  refresh();
