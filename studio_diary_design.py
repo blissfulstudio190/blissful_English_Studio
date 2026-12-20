@@ -26,11 +26,13 @@ EXTRAS = {
 CARD_FIELDS = (*OPTIONS, 'align', 'zoom', 'x', 'y')
 
 
-def public_card(design):
-    """Only the card appearance belongs in the public snapshot."""
+def public_card(design, *, include_mood=False):
+    """Whitelist reviewed presentation fields. Never infer a mood from a private draft."""
     if not isinstance(design, dict):
         return None
     card = {key: design[key] for key in CARD_FIELDS if key in design and design[key] is not None}
+    if include_mood and design.get('mood') is not None:
+        card['mood'] = design['mood']
     return card if valid_design(card) else None
 
 
@@ -41,7 +43,7 @@ def read_published_card(snapshot):
         design = json.loads(snapshot)
     except (TypeError, ValueError):
         return None
-    return public_card(design)
+    return public_card(design, include_mood=True)
 
 
 def valid_design(value):
