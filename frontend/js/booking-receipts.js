@@ -108,7 +108,10 @@ function renderStudentManualReceipts(){
 function openManualReceiptManager(owner){
  if(!admin||student||local||config.review||!owner?.id)return;
  let d=$('#manualReceiptDialog');if(!d){d=make('dialog');d.id='manualReceiptDialog';d.setAttribute('aria-labelledby','manualReceiptHeading');document.body.append(d)}
- d.replaceChildren();const head=make('div','month'),heading=make('h2','','영수증 발행 및 보관 내역');heading.id='manualReceiptHeading';head.append(heading,button('닫기','secondary',()=>d.close()));d.append(head,make('p','tiny','수납 확인용 영수증입니다. 수강권을 지급하거나 매출을 중복 기록하지 않으며 국세청 현금영수증은 별도입니다.'));
+ d.replaceChildren();const head=make('div','month'),heading=make('h2','','영수증 발행 및 보관 내역');heading.id='manualReceiptHeading';
+ const caption=make('div','studio-heading-caption');
+ caption.append(heading,make('p','tiny','수납 확인용 영수증입니다. 수강권을 지급하거나 매출을 중복 기록하지 않으며 국세청 현금영수증은 별도입니다.'));
+ head.append(caption,button('닫기','secondary',()=>d.close()));d.append(head);
  const f=make('form'),fields={};
  function field(label,name,type,value,max){const l=make('label','',label),input=make('input');input.type=type;input.name=name;input.value=value||'';input.required=true;if(max)input.maxLength=max;l.append(input);f.append(l);fields[name]=input;return input}
  field('구매자','buyer','text',owner.name||'',100);const paid=field('결제일','paid_on','date',today());paid.max=today();const itemLabel=make('label','','구매 수강권'),itemChoice=make('select');itemChoice.name='item_choice';itemChoice.required=true;itemChoice.append(new Option('수강권 선택',''));const addBundle=(group,name,price)=>{const option=new Option(name+' · '+fmt(price),name);option.dataset.price=String(price);group.append(option)};addBundle(itemChoice,'50분 체험 수업',24000);

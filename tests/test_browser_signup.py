@@ -132,7 +132,7 @@ class BrowserSignup(unittest.TestCase):
         source=load_studio_page()
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
         teacher=re.search(r'<details id="teacherQaPrefs"[\s\S]*?</details>',source).group(0)
-        student=re.search(r'<section class="card" id="notificationCard"[\s\S]*?</form></section>',source).group(0)
+        student=re.search(r'<details[^>]+id="profileNotifications"[\s\S]*?</details>',source).group(0)
         runtime=(ROOT/'frontend/js/messages-and-startup.js').read_text(encoding='utf-8')
         runtime=runtime[runtime.index('const teacherNoticeKinds='):runtime.index('function openTeacherMessageLink()')]
         shared=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
@@ -153,10 +153,14 @@ class BrowserSignup(unittest.TestCase):
             try:
                 for width in (320,430,900):
                     page=browser.new_page(viewport={'width':width,'height':850})
-                    # Reproduce the real profile state when the notifications tab is selected.
-                    # Removing the hidden attribute alone does not override the inactive-pane CSS.
-                    page.set_content(styles+'<main class="wrap"><section id="teacherProfile">'+teacher+'</section><section id="profile" data-active-pane="notifications">'+student+'</section></main>')
-                    page.evaluate("document.querySelector('#teacherQaPrefs').open=true;document.querySelector('#notificationCard').hidden=false")
+                    # Eligible students reach the channel grid inside Settings → Personal information.
+                    page.set_content(styles+'<main class="wrap"><section id="teacherProfile">'+teacher+'</section><section id="profile" data-active-pane="personal">'+student+'</section></main>')
+                    page.evaluate("""() => {
+                        document.querySelector('#teacherQaPrefs').open=true;
+                        document.querySelector('#profileNotifications').hidden=false;
+                        document.querySelector('#notificationCard').hidden=false;
+                    }""")
+                    page.locator('#profileNotifications summary').click()
                     self.assertTrue(page.locator('#teacherQaPrefs').is_visible())
                     self.assertTrue(page.locator('#notificationCard').is_visible())
                     self.assertEqual(page.locator('#teacherQaPrefs .notice-channel-grid').count(),1)
@@ -437,6 +441,30 @@ class BrowserSignup(unittest.TestCase):
                     page.set_content(html,wait_until='domcontentloaded')
                     page.add_script_tag(content=icons)
                     page.evaluate('document.querySelectorAll("details").forEach(d=>d.open=true)')
+                    def background(selector):
+                        return page.locator(selector).first.evaluate('e=>getComputedStyle(e).backgroundColor')
+                    self.assertEqual(background('body'),'rgb(252, 251, 249)')
+                    self.assertEqual(background('.speaking-simulation'),background('body'))
+                    self.assertEqual(background('.speaking-clock'),'rgb(242, 244, 239)')
+                    for selector in ('.speaking-task','#profileDirectForm textarea','#learningTasks .learning-task-deadline-picker',
+                                     '#learningTaskDeadlineDialog','#reviewPerksDialog','#noteQuestionDialog','#readerPaper'):
+                        self.assertEqual(background(selector),'rgb(255, 255, 255)',(width,selector))
+                    # The last shared stylesheet must not restore nested white cards.
+                    for selector, token in (
+                        ('#lessonNotesCard', '--studio-ivory'),
+                        ('#studentMaterialsPage', '--studio-ivory'),
+                        ('#scrapCard .notebook-source-filter', '--studio-filter-bg'),
+                    ):
+                        color, expected=page.locator(selector).first.evaluate('''(el,token)=>{
+                            const probe=document.createElement('span');
+                            probe.style.backgroundColor='var('+token+')';
+                            el.append(probe);
+                            const colors=[getComputedStyle(el).backgroundColor,getComputedStyle(probe).backgroundColor];
+                            probe.remove();
+                            return colors;
+                        }''',token)
+                        self.assertEqual(color,expected,(width,selector))
+                        self.assertNotIn(color,('rgba(0, 0, 0, 0)','rgb(255, 255, 255)'))
                     result=page.evaluate("""()=>{
                         const sections=[...document.querySelector('main.wrap').children].filter(e=>e.tagName==='SECTION'&&e.id),issues=[];
                         let checked=0;
@@ -449,7 +477,14 @@ class BrowserSignup(unittest.TestCase):
                                 const r=e.getBoundingClientRect();
                                 if(r.width<2||r.height<2)continue;
                                 if(r.left<-1||r.right>innerWidth+1||(e.tagName==='BUTTON'&&e.clientWidth>0&&e.scrollWidth>e.clientWidth+3))issues.push([s.id,e.id||e.textContent.trim().slice(0,40)]);
-                                if(e.matches('#profilePhotoEdit,#aboutTrialStart,.acct-tabs button')){
+                                if(e.id==='profilePhotoEdit'){
+                                    const icon=e.querySelector(':scope > svg')?.getBoundingClientRect();
+                                    if(e.getAttribute('aria-label')!=='사진 변경'||e.title||e.innerText.trim()||
+                                        r.width<44||r.height<44||!icon||icon.width<1||icon.height<1||
+                                        icon.left<r.left-1||icon.top<r.top-1||icon.right>r.right+1||icon.bottom>r.bottom+1)
+                                        issues.push([s.id,e.id,'photo action']);
+                                }
+                                if(e.matches('#aboutTrialStart,.acct-tabs button')){
                                     const range=document.createRange();
                                     range.selectNodeContents(e);
                                     const lines=[...range.getClientRects()].filter(r=>r.width>0);
@@ -468,15 +503,14 @@ class BrowserSignup(unittest.TestCase):
     def test_responsive_workspace_usability(self):
         import re
         from studio_page import load_studio_page
-        styles = ''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>', load_studio_page()))
+        source = load_studio_page()
+        styles = ''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>', source))
+        profile = (Path(__file__).resolve().parents[1]/'frontend/pages/student-profile.html').read_text()
+        profile = profile.replace('class="hidden" id="profile"', 'id="profile" data-active-pane="history"', 1)
         self.assertIn('id="studio-workspace-usability-refinement"', styles, 'Workspace CSS must be loaded before measuring layout')
         markup = '''
           <main class="wrap">
-            <section id="profile"><div class="profile-menu">
-              <button class="profile-menu-button"><span>구매내역 확인</span></button>
-              <button class="profile-menu-button"><span>개인정보</span></button>
-              <button class="profile-menu-button"><span>알림 설정</span></button>
-            </div></section>
+            ''' + profile + '''
             <section id="myLessons"><div id="myLessonTabs" role="tablist">
               <button role="tab" aria-selected="true"><span>학습 현황</span></button>
               <button role="tab" aria-selected="false"><span>수업 일지</span></button>
@@ -504,10 +538,10 @@ class BrowserSignup(unittest.TestCase):
                 for width in (320, 390, 768, 1366):
                     page = browser.new_page(viewport={'width': width, 'height': 800})
                     page.set_content(styles + markup)
-                    for selector in ('.profile-menu', '#myLessonTabs', '.student-sort-bar', '.journal-row'):
+                    for selector in ('#profileMainMenu', '#myLessonTabs', '.student-sort-bar', '.journal-row'):
                         self.assertTrue(page.locator(selector).evaluate(
                             'e=>e.scrollWidth<=e.clientWidth+1'), (width, selector))
-                    for selector in ('.profile-menu-button', '#myLessonTabs button'):
+                    for selector in ('#profileMainMenu button:visible', '#myLessonTabs button'):
                         for button in page.locator(selector).all():
                             self.assertGreaterEqual(button.bounding_box()['height'], 44 if width<=900 else 36, (width, selector, button.inner_text()))
                             if width>=768:
@@ -546,7 +580,7 @@ class BrowserSignup(unittest.TestCase):
                 ''')
                 for signed_in in (False,True):
                     page.evaluate("(v)=>document.body.classList.toggle('studio-member-nav',v)",signed_in)
-                    for width,expected in ((390,'28px'),(1366,'36px')):
+                    for width,expected in ((390,'24px'),(700,'24px'),(701,'28px'),(1366,'28px')):
                         page.set_viewport_size({'width':width,'height':800})
                         for selector in ('#bookingGreeting','.pass-page-title','#historyGreeting','.profile-page-title'):
                             self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).fontSize'),expected,selector)
@@ -573,7 +607,7 @@ class BrowserSignup(unittest.TestCase):
                         title=page.locator('#'+ident+' .payment-page-heading')
                         self.assertEqual(title.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)',ident)
                         self.assertEqual(title.evaluate('e=>getComputedStyle(e).position'),'static',ident)
-                        self.assertEqual(title.locator('h1').evaluate('e=>getComputedStyle(e).fontSize'),'28px' if width<=700 else '36px',ident)
+                        self.assertEqual(title.locator('h1').evaluate('e=>getComputedStyle(e).fontSize'),'24px' if width<=700 else '28px',ident)
                         self.assertLessEqual(page.locator('#'+ident).evaluate('e=>e.scrollWidth-e.clientWidth'),1,ident)
             finally:
                 browser.close()
@@ -606,7 +640,7 @@ class BrowserSignup(unittest.TestCase):
                         self.assertLessEqual(box['x']+box['width'],width+1,name)
                         if name == 'teacher-profile':
                             heading = section.locator('h1')
-                            self.assertGreaterEqual(float(heading.evaluate('(el)=>parseFloat(getComputedStyle(el).fontSize)')),25)
+                            self.assertEqual(heading.evaluate('el=>getComputedStyle(el).fontSize'),'24px' if width<=700 else '28px')
                             self.assertLessEqual(page.locator('#teacherProfileSpeechVoice').bounding_box()['width'],361)
                         if name == 'teacher-messages' and width > 760:
                             self.assertGreaterEqual(page.locator('.teacher-split').bounding_box()['height'],520)
@@ -885,54 +919,110 @@ class BrowserSignup(unittest.TestCase):
             'class="hidden" id="profile"', 'id="profile"',1)
         navigation=(root/'frontend/js/account-navigation.js').read_text()
         navigation=navigation[navigation.index('function selectProfilePane('):navigation.index("$('#profilePhotoEdit').onclick")]
-        harness="""const $=s=>document.querySelector(s);let student=null,admin=false,certificateGeneration=0;
-        function rememberNavigationChoice(){} function placeReservationCard(){} function loadCertificates(){}
-        function clearCertificatePreview(){} function stopProfileVoice(){}
+        dialog=re.search(r'<dialog id="directDialog".*?</dialog>',load_studio_page(),re.S).group()
+        controller=(root/'frontend/js/supplementary-03.js').read_text()
+        controls='<button id="directTeacherOpen" hidden></button><button id="studentLogout" hidden></button><button id="teacherLogout" hidden></button>'
+        harness="""
+        const $=s=>document.querySelector(s),student={id:'demo'},admin=false,local=false;
+        const qaIdentity=()=>'student:'+student.id,currentStudioView='profile';
+        function rememberNavigationChoice(){} function placeReservationCard(){}
+        function make(tag,cls,text){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
+        const samples=[
+            {sender:'student',text:'Hello!',created:1766100000},
+            {sender:'student',text:'How are you?',created:1766100010,teacher_read:true},
+            {sender:'teacher',text:'Nice to meet you.',created:1766100100,student_read:true}
+        ];
+        let rows=[],sendError=false;
+        async function api(path,data) {
+            if(path!=='studio/direct-messages')throw Error('Unexpected request');
+            if(data?.action==='send'&&sendError)throw Error('Test delivery failure');
+            if(data?.action==='send')rows.push({sender:'student',text:data.text,created:1766110000});
+            return {messages:rows};
+        }
         """
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
                 page=browser.new_page()
-                page.set_content(styles+'<main class="wrap">'+profile+'</main>')
-                page.add_script_tag(content=harness+navigation+"selectProfilePane('messages');")
-                page.evaluate("""() => {
-                    document.querySelector('#profileDirectPanel').hidden=false;
-                    document.querySelector('#profileDirectForm').hidden=false;
-                    document.querySelector('#profileDirectMessages').innerHTML='<p class="tiny profile-message-empty">아직 메시지가 없습니다.</p>';
-                    // Mirror renderNotificationSettings for an eligible, signed-in student.
-                    document.querySelector('#notificationJump').hidden=false;
-                    document.querySelector('#notificationCard').hidden=false;
-                }""")
-                for width,height in ((320,740),(390,844),(844,360),(1920,900)):
-                    page.set_viewport_size({'width':width,'height':height})
-                    panel=page.locator('#profileDirectPanel').bounding_box()
-                    profile_box=page.locator('#profile').bounding_box()
-                    main=page.locator('main.wrap').bounding_box()
-                    self.assertLessEqual(panel['width'],700)
-                    self.assertAlmostEqual(profile_box['x']+profile_box['width']/2,main['x']+main['width']/2,delta=1)
-                    self.assertAlmostEqual(panel['x']+panel['width']/2,profile_box['x']+profile_box['width']/2,delta=1)
-                    self.assertAlmostEqual(panel['width'],min(700,profile_box['width']),delta=1)
-                    menu=page.locator('#profile .profile-menu')
-                    self.assertEqual(menu.evaluate('e=>getComputedStyle(e).display'),'grid')
-                    self.assertEqual(menu.locator('button[aria-pressed=true]').get_attribute('data-profile-pane'),'messages')
-                    self.assertEqual(menu.locator('button:visible').count(),6)
-                    for tile in menu.locator('button').all():
-                        self.assertGreaterEqual(tile.bounding_box()['height'],44)
-                    self.assertLess(page.locator('#profileDirectMessages').bounding_box()['height'],140)
-                    if width>=1366:
-                        self.assertAlmostEqual(panel['width'],700,delta=1)
-                    form=page.locator('#profileDirectForm').bounding_box()
-                    field=page.locator('#profileDirectForm textarea').bounding_box()
-                    send=page.locator('#profileDirectForm button').bounding_box()
-                    self.assertGreater(field['width'],send['width'])
-                    self.assertGreaterEqual(send['height'],44)
-                    self.assertLessEqual(field['x']+field['width'],send['x'])
-                    self.assertLessEqual(send['x']+send['width'],form['x']+form['width']+1)
-                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
-                page.locator('#notificationJump').click()
-                self.assertTrue(page.locator('#notificationJump').is_visible())
-                self.assertEqual(page.locator('#profile .profile-menu button[aria-pressed=true]').get_attribute('data-profile-group'),'notifications')
-                self.assertTrue(page.locator('#notificationCard').is_visible())
+                page.set_content(styles+'<main class="wrap">'+profile+'</main>'+controls+dialog)
+                page.add_script_tag(content=harness+navigation+'\n'+controller)
+                page.evaluate("selectProfilePane('messages')")
+                log=page.locator('#profileDirectMessages')
+                field=page.locator('#profileDirectForm textarea')
+                send=page.locator('#profileDirectForm button')
+                def settle():
+                    page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+                for width,height in ((320,740),(390,844),(844,360),(1330,618),(1920,900)):
+                    with self.subTest(width=width,height=height):
+                        page.set_viewport_size({'width':width,'height':height})
+                        page.evaluate("window.scrollTo(0,0); rows=[]; loadProfileDirectMessages()")
+                        settle()
+                        self.assertTrue(log.locator('.profile-message-empty').is_visible())
+                        self.assertLess(log.bounding_box()['height'],140)
+                        page.evaluate("rows=samples.slice(); loadProfileDirectMessages()")
+                        settle()
+                        panel=page.locator('#profileDirectPanel').bounding_box()
+                        profile_box=page.locator('#profile').bounding_box()
+                        main=page.locator('main.wrap').bounding_box()
+                        self.assertLessEqual(panel['width'],790)
+                        self.assertAlmostEqual(profile_box['x']+profile_box['width']/2,main['x']+main['width']/2,delta=1)
+                        self.assertAlmostEqual(panel['x'],profile_box['x'],delta=1)
+                        self.assertAlmostEqual(panel['width'],profile_box['width'],delta=1)
+                        if width>=1366:
+                            self.assertAlmostEqual(panel['width'],790,delta=1)
+                        self.assertEqual(page.locator('#profileMainMenu [data-profile-pane][aria-pressed=true]').get_attribute('data-profile-pane'),'messages')
+                        self.assertEqual(log.locator('.direct-date-separator').count(),1)
+                        outgoing=log.locator('.direct-message-row.mine')
+                        self.assertEqual(outgoing.count(),2)
+                        self.assertEqual(outgoing.first.locator('.direct-message-meta').count(),0)
+                        self.assertRegex(outgoing.last.locator('.direct-message-meta').inner_text(),r'\d+:\d{2} · 읽음')
+                        self.assertLess(log.bounding_box()['height'],275)
+                        form=page.locator('#profileDirectForm').bounding_box()
+                        editor=field.bounding_box()
+                        button=send.bounding_box()
+                        self.assertGreater(editor['width'],button['width'])
+                        self.assertGreaterEqual(button['height'],44)
+                        self.assertGreaterEqual(editor['height'],44)
+                        self.assertLessEqual(editor['x']+editor['width'],button['x'])
+                        self.assertLessEqual(button['x']+button['width'],form['x']+form['width']+1)
+                        self.assertLessEqual(button['y']+button['height'],height+1)
+                        if height>=618:
+                            self.assertEqual(page.evaluate('window.scrollY'),0)
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                page.set_viewport_size({'width':390,'height':844})
+                page.evaluate("rows=Array.from({length:25},(_,i)=>({...samples[2],text:'Message '+i}));loadProfileDirectMessages()")
+                settle()
+                self.assertTrue(log.evaluate('e=>e.scrollHeight>e.clientHeight'))
+                self.assertLessEqual(send.bounding_box()['y']+send.bounding_box()['height'],845)
+                field.fill('Draft reply')
+                log.evaluate('e=>e.scrollTop=48')
+                settle()
+                y=send.bounding_box()['y']
+                page.evaluate('loadProfileDirectMessages()')
+                settle()
+                self.assertAlmostEqual(log.evaluate('e=>e.scrollTop'),48,delta=1)
+                self.assertEqual(field.input_value(),'Draft reply')
+                self.assertAlmostEqual(send.bounding_box()['y'],y,delta=1)
+                page.evaluate('sendError=true')
+                send.click()
+                settle()
+                self.assertIn('Test delivery failure',page.locator('#profileDirectStatus').inner_text())
+                self.assertEqual(field.input_value(),'Draft reply')
+                self.assertTrue(send.is_enabled())
+                page.evaluate('sendError=false')
+                send.click()
+                settle()
+                self.assertEqual(field.input_value(),'')
+                self.assertEqual(log.locator('.direct-bubble').last.inner_text(),'Draft reply')
+                self.assertTrue(log.evaluate('e=>e.scrollHeight-e.clientHeight-e.scrollTop<2'))
+                field.fill('Private draft')
+                page.evaluate("selectProfilePane('history',false);selectProfilePane('messages')")
+                settle()
+                self.assertEqual(field.input_value(),'Private draft')
+                page.evaluate("student.id='other'; rows=[]; loadProfileDirectMessages()")
+                settle()
+                self.assertEqual(field.input_value(),'')
+                self.assertEqual(log.locator('.direct-bubble').count(),0)
             finally:
                 browser.close()
 
@@ -946,7 +1036,11 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(styles+'''
                     <main class="wrap">
-                      <section id="account"><div class="hero"><h1 id="homeTitle">예약 가능 시간</h1></div></section>
+                      <section id="account"><div class="hero home-availability-hero"><h1 id="homeCalendarTitle">예약 가능 시간</h1></div></section>
+                      <section id="authPage"><div class="auth-page"><div id="studentAuthCard" class="card"><h1 id="authHeading">로그인</h1></div></div></section>
+                      <section id="orderReceived"><div class="bank-received-card"><h1 id="statusTitle">주문 접수</h1></div></section>
+                      <section id="teacherReaderPage"><div class="reader-hero"><h1 id="readerTitle" class="reader-page-title">Reader</h1></div></section>
+                      <section id="adminAllNotesPage" class="choosing-note-materials"><div class="teacher-library"><div class="teacher-page-heading"><h2 id="teacherLibraryTitle">자료실</h2></div></div></section>
                       <section id="passes"><div id="passPurchaseCard"><div class="pass-purchase-heading"><h1 id="passTitle">수강권 충전</h1></div><label id="formLabel">수업 시간</label><button id="action" class="primary">충전하기</button></div></section>
                       <section id="studentMaterialsPage"><div class="teacher-page-heading"><h2 id="materialsTitle">수업 자료</h2></div><div class="card"><h2 id="cardHeading">자료 목록</h2></div></section>
                       <section id="teacherMessagesPage"><div class="teacher-page-heading"><h2 id="messagesTitle">개인 메시지</h2></div></section>
@@ -958,7 +1052,9 @@ class BrowserSignup(unittest.TestCase):
                 css=lambda selector,prop:page.locator(selector).evaluate('(el,prop)=>getComputedStyle(el)[prop]',prop)
                 for width in (390,1366):
                     page.set_viewport_size({'width':width,'height':800})
-                    for selector in ('#homeTitle','#passTitle','#materialsTitle','#messagesTitle','#reviewTitle','#englishTitle','#journalTitle'):
+                    for selector in ('#homeCalendarTitle','#passTitle','#materialsTitle','#messagesTitle','#reviewTitle',
+                                     '#englishTitle','#journalTitle','#authHeading','#statusTitle','#readerTitle','#teacherLibraryTitle'):
+                        self.assertEqual(css(selector,'fontSize'),'24px' if width<=700 else '28px',selector)
                         self.assertIn('Gowun Dodum',css(selector,'fontFamily'),selector)
                         self.assertIn('Studio Georgia Latin',css(selector,'fontFamily'),selector)
                         self.assertEqual(css(selector,'fontWeight'),'400',selector)
@@ -2024,6 +2120,68 @@ class BrowserSignup(unittest.TestCase):
                     server.shutdown()
                     thread.join(timeout=5)
                     server.server_close()
+
+
+class ProfileHistory(unittest.TestCase):
+    def test_history_filters_paging_and_account_change(self):
+        js = Path(__file__).resolve().parents[1] / 'frontend/js'
+        source = (js / 'booking-and-account.js').read_text()
+        helpers = [source[source.index('const bookingSeoulDayFormatter='):source.index('function load(){')],
+                   source[source.index('function button('):source.index('function renderDur(')],
+                   source[source.index('function profileHistoryRow('):source.index('function available(')]]
+        for file, name in [('booking-and-account', 'make'), ('learning-tools', 'lessonPager'),
+                           ('learning-tools', 'studentDateLabel'), ('boards-and-checkout', 'boardMonthKey'),
+                           ('workspace-and-students', 'lessonHasEnded')]:
+            helpers.append(next(line for line in (js / (file + '.js')).read_text().splitlines()
+                                if line.startswith('function ' + name + '(')))
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(timezone_id='America/Toronto')
+            page.set_content("""
+                <div id="profile" data-active-pane="certificates">
+                  <div id="profileLessonHistory"></div><div id="profileLessonPager"></div>
+                  <select id="bookingHistoryMonth"></select>
+                  <select id="bookingHistoryStatus"><option value="all">전체</option>
+                    <option value="rescheduled">변경</option></select>
+                  <div id="bookingEventList"></div><div id="bookingEventPager"></div>
+                </div>""")
+            page.add_script_tag(content="""
+                const $=s=>document.querySelector(s), local=false, admin=false, currentStudioView='profile';
+                let student={id:'a'}, finish;
+                const api=path=>new Promise(resolve=>{if(path==='student/history')finish=resolve});
+                const booking={date:'2022-10-04',start:'13:00',end:'13:50',status:'paid',duration:50};
+                const eventRow={new_date:booking.date,new_start:booking.start,new_end:booking.end,
+                    actor:'admin',action:'booked',created:Date.parse('2022-09-30T15:30:00Z')/1000};
+            """ + '\n'.join(helpers))
+            page.evaluate("""() => setStudentBookingEvents('a', [
+                ...Array(5).fill(eventRow),{...eventRow,action:'rescheduled',
+                    old_date:'2022-10-01',old_start:'11:00',old_end:'11:50'}])""")
+            events = page.locator('#bookingEventList')
+            self.assertEqual(events.locator('.profile-history-row').count(), 5)
+            page.select_option('#bookingHistoryMonth', '2022-10')
+            page.locator('#bookingEventPager button[aria-label="다음 페이지"]').click()
+            self.assertEqual(events.locator('.changed').inner_text(), '예약 변경')
+            page.select_option('#bookingHistoryStatus', 'rescheduled')
+            self.assertIn('11:00–11:50 →', events.inner_text())
+            self.assertIn('13:00–13:50', events.inner_text())
+            self.assertIn('관리자 · 2022. 10. 1.', events.inner_text())
+            page.evaluate("""async () => {
+                const stale=loadProfileLessonHistory(), first=finish;
+                student={id:'b'};
+                const current=loadProfileLessonHistory();
+                finish({records:[...Array(6).fill(booking), {...booking,status:'no_show'},
+                    {...booking,status:'cancelled'},{...booking,date:'2999-01-01'}]});
+                await current;
+                first({records:[{...booking,focus:'stale'}]});await stale;
+            }""")
+            lessons = page.locator('#profileLessonHistory')
+            self.assertEqual(lessons.locator('.profile-history-row').count(), 5)
+            self.assertNotIn('stale', lessons.inner_text())
+            page.locator('#profileLessonPager button[aria-label="다음 페이지"]').click()
+            self.assertEqual(lessons.locator('.res-status').all_inner_texts(), ['수업 종료'])
+            page.evaluate('clearProfileLessonHistory()')
+            self.assertEqual(lessons.inner_text(), '')
+            self.assertEqual(page.locator('#profileLessonPager button').count(), 0)
+
 
 if __name__=='__main__':
     unittest.main()

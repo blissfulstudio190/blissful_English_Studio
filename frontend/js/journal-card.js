@@ -1,8 +1,10 @@
 // Use the existing button factory and keep text labels for narrow screens and assistive tech.
 function journalMediaLabel(button,kind,label){
+ button.classList.add('journal-media-action');
  const paths={
   photo:'M3 5Q3 3 5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19ZM3 17L9 11L14 16L17 13L21 17M16 7a1.5 1.5 0 1 0 .01 0',
   music:'M9 17V6L20 3V15M9 10L20 7M9 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0M20 15a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
+  sticker:'M20 13V8a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5v8a5 5 0 0 0 5 5h5l7-8h-4a3 3 0 0 0-3 3v5M8 9v.3M14 9v.3M8 12q2 2 4 1',
   design:'M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2V8M16 5H22'
  };
  const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
@@ -10,9 +12,19 @@ function journalMediaLabel(button,kind,label){
  path.setAttribute('d',paths[kind]);icon.append(path);button.replaceChildren(icon,document.createTextNode(label));
 }
 
+// Both pickers use the studio disclosure so that opening them never moves the writing.
+function journalDropdown(node,kind,label,panel){
+ const menu=node('details','','journal-picker'),trigger=node('summary');
+ trigger.setAttribute('role','button');
+ journalMediaLabel(trigger,kind,label);
+ menu.append(trigger,panel);
+ const close=bindStudioDropdown(menu,panel);
+ return {menu,trigger,close};
+}
+
 // A private projection of the editor. The same canvas is previewed and exported.
 function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
- const panel=node('div','','journal-card-panel'), controls=node('div','','fields'), canvas=node('canvas');
+ const panel=node('details','','journal-card-panel journal-card-export'), controls=node('div','','journal-export-fields'), canvas=node('canvas');
  const message=node('p','','tiny'), actions=node('div','','board-actions'), count=node('span','','tiny');
  message.setAttribute('role','status');
  canvas.style.cssText='width:100%;max-width:440px;height:auto';
@@ -30,26 +42,29 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
   field.append(input);controls.append(field);
   return input;
  }
- const version=select('카드 본문',{original:'Before Edit',corrected:'After Edit'});
+ const version=select('내보낼 글',{original:'Before Edit',corrected:'After Edit'});
  const preferences=journalPreferences();
  const mood=node('select');mood.setAttribute('aria-label','오늘의 기분');
  mood.add(new Option('기분 선택',''));
  for(const [id,label] of Object.entries(journalMoods))mood.add(new Option(label,id));
  mood.value=initial?.mood||'';mood.onchange=changed;
  const layouts={plain:'기본',botanical:'Botanical',letter:'Vintage Letter',cafe:'Cozy Café',lavender:'Lavender',scrapbook:'Memories',daydream:'Daydream',auto:'자동',signature:'Signature',paper:'Paper',handwritten:'손글씨',editorial:'매거진',minimal:'미니멀'};
- const gallery=node('div','','journal-templates');
- gallery.setAttribute('role','group');gallery.setAttribute('aria-label','디자인');
- let layout=initial?.layout||'plain';
- function buildTemplates(){
-  for(const [id,label] of Object.entries(layouts)){
-   const tile=b('',()=>{layout=id;changed()},'journal-template');
-   const thumb=node('div','','journal-template-paper');thumb.dataset.journalLayout=id;thumb.setAttribute('aria-hidden','true');
-   thumb.append(node('span','A quiet morning'),node('span','A page of my own.'));
-   tile.dataset.layout=id;tile.append(thumb,node('span',label));gallery.append(tile);
-  }
+ const borders=node('div','','journal-borders'),list=node('div','','journal-border-list');
+ borders.setAttribute('role','group');borders.setAttribute('aria-label','테두리');
+ borders.append(node('strong','테두리'),list);
+ const {menu:toggle,close}=journalDropdown(node,'design','다꾸',borders);
+ let layout=Object.hasOwn(layouts,initial?.layout)?initial.layout:'plain';
+ for(const [id,label] of Object.entries(layouts)){
+  const option=b('',()=>{
+   close(true);
+   if(layout!==id){layout=id;changed()}
+  },'journal-border-option');
+  const sample=node('span','','journal-border-sample');
+  sample.dataset.journalLayout=id;sample.setAttribute('aria-hidden','true');
+  option.dataset.layout=id;option.append(sample,node('span',label));list.append(option);
  }
- select('카드 글꼴',{serif:'명조','sans-serif':'고딕',monospace:'타자기'},'font');
- select('카드 비율',{square:'정사각형',post:'피드 4:5',portrait:'스토리 9:16'},'ratio');
+ select('이미지 글꼴',{serif:'명조','sans-serif':'고딕',monospace:'타자기'},'font');
+ select('이미지 비율',{square:'정사각형',post:'피드 4:5',portrait:'스토리 9:16'},'ratio');
  select('정렬',{auto:'디자인 기본',left:'왼쪽',center:'가운데',right:'오른쪽'},'align');
  const photo=select('사진 배치',{fit:'전체 보기',fill:'채우기'},'photo');
  const crop=node('div','','fields journal-crop');
@@ -71,14 +86,12 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
   if(read().image&&photo.value==='fill')for(const [key,input] of Object.entries(sliders))value[key]=Number(input.value);
   return {...value,...music.selection};
  }
- const presets=node('div','','board-actions'),savedStyles=preferences.get('styles',[]);
+ // Previously saved device presets remain usable for image exports.
+ const savedStyles=preferences.get('styles',[]);
  const styles=Array.isArray(savedStyles)?savedStyles.filter(v=>v&&Object.hasOwn(layouts,v.layout)).slice(0,6):[];
+ const presets=node('div','','board-actions');
  function paintPresets(){
-  presets.replaceChildren(b('★ 현재 디자인 저장',()=>{
-   const item=appearance();
-   if(!styles.some(v=>JSON.stringify(v)===JSON.stringify(item)))styles.unshift(item);
-   styles.splice(6);storePresets();
-  }));
+  presets.replaceChildren();presets.hidden=!styles.length;
   styles.forEach((item,i)=>{
    const use=b(layouts[item.layout]+' '+(i+1),()=>{
     layout=item.layout;
@@ -88,17 +101,17 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
     }
     changed();
    });
-   const remove=b('×',()=>{styles.splice(i,1);storePresets()});
+   const remove=b('×',()=>{
+    const rest=styles.filter((_,j)=>i!==j);
+    if(!preferences.set('styles',rest)){message.textContent='브라우저 저장소를 사용할 수 없어요.';return}
+    styles.splice(i,1);paintPresets();
+   });
    remove.setAttribute('aria-label','디자인 '+(i+1)+' 삭제');presets.append(use,remove);
   });
  }
- function storePresets(){
-  const ok=preferences.set('styles',styles);paintPresets();
-  message.textContent=ok?'이 기기에 디자인을 저장했어요.':'브라우저 저장소를 사용할 수 없어요.';
- }
- paintPresets();
+ if(styles.length)paintPresets();
  let saved=JSON.stringify(design()), page=0, generation=0, file=null, timer;
- const previous=b('이전 카드',()=>render(page-1)), next=b('다음 카드',()=>render(page+1));
+ const previous=b('이전 이미지',()=>render(page-1)), next=b('다음 이미지',()=>render(page+1));
  const download=b('PNG 저장',()=>{
   if(!file||!active())return;
   journalDownload(file);
@@ -128,31 +141,25 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
   startTouch=null;
  });
  actions.append(previous,count,next,download,copy,share);
- const toggle=b('다꾸',()=>{
-  if(!gallery.childElementCount)buildTemplates();
-  panel.hidden=!panel.hidden;
-  toggle.setAttribute('aria-expanded',String(!panel.hidden));refresh();
- });
- journalMediaLabel(toggle,'design','다꾸');
- toggle.setAttribute('aria-expanded','false');
- panel.hidden=true;
- const exportDetails=node('details','','journal-card-export');
- exportDetails.append(node('summary','카드 내보내기'),presets,controls,crop,canvas,actions,instructions,message,
-  node('p','현재 카드 한 장만 음악 없이 공유해요. 캡션 복사를 누르면 선택한 본문 전체가 복사돼요. 일기 공개 범위는 그대로예요.','tiny'));
- exportDetails.addEventListener('toggle',refresh);panel.append(gallery,exportDetails);
+ panel.append(node('summary','이미지 내보내기'),...(styles.length?[presets]:[]),controls,crop,canvas,actions,instructions,message,
+  node('p','한 번에 한 장씩 내보내요. 스티커와 음악, 자유 배치한 위치는 포함되지 않아요.','tiny'));
+ panel.addEventListener('toggle',refresh);
 
  function refresh(){
   clearTimeout(timer);
-  for(const tile of gallery.children)tile.setAttribute('aria-pressed',String(tile.dataset.layout===layout));
+  if(list.dataset.selected!==layout){
+   list.dataset.selected=layout;
+   for(const option of list.children)option.setAttribute('aria-pressed',String(option.dataset.layout===layout));
+  }
   generation++;file=null;instructions.hidden=true;download.disabled=copy.disabled=share.disabled=true;
   actions.hidden=canvas.hidden=true;
-  if(!panel.hidden&&exportDetails.open)timer=setTimeout(()=>{if(active()&&!panel.hidden&&exportDetails.open)render(0)},120);
-  else canvas.width=0;
+  if(panel.open)timer=setTimeout(()=>{if(active()&&panel.open)render(0)},120);
+  else if(canvas.width)canvas.width=0;
  }
  async function render(index){
   clearTimeout(timer);
   const token=++generation, state=read(), style=design();
-  const stale=()=>token!==generation||!active()||panel.hidden||!exportDetails.open;
+  const stale=()=>token!==generation||!active()||!panel.open;
   file=null;instructions.hidden=true;download.disabled=copy.disabled=share.disabled=true;share.hidden=true;
   canvas.hidden=true;actions.hidden=true;
   version.options[1].disabled=!state.corrected;
@@ -183,14 +190,17 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
    instructions.textContent=supported?'SNS 공유를 누르고 Instagram이나 Facebook을 선택하세요. 앱이 보이지 않으면 PNG로 저장해 주세요.':manual;
    instructions.hidden=false;
   }catch{
-   if(!stale())message.textContent='카드를 만들 수 없어요. 사진을 확인하거나 다시 시도해 주세요.';
+   if(!stale())message.textContent='이미지를 만들 수 없어요. 사진을 확인하거나 다시 시도해 주세요.';
   }
  }
- return {panel,toggle,mood,music,design,refresh,get dirty(){return saved!==JSON.stringify(design())},
+ refresh();
+ return {panel,toggle,mood,music,design,refresh,get layout(){return layout},get dirty(){return saved!==JSON.stringify(design())},
   acknowledge(value){saved=JSON.stringify(value)},
   disable(flag){
    panel.inert=music.panel.inert=flag;
-   mood.disabled=toggle.disabled=music.toggle.disabled=flag;
+   if(flag)close();
+   toggle.inert=flag;
+   mood.disabled=music.toggle.disabled=flag;
   }};
 }
 

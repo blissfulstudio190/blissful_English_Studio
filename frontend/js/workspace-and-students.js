@@ -94,9 +94,46 @@ $('#trialBuy').onclick=openTrial;$('#homeTrial').onclick=()=>{if(!hasBookableTri
 
 function studentAvatarName(person){return String(person?.english_first_name||'').trim()||String(person?.public_id||person?.username||'').trim()||'Student';}
 function renderAvatar(){window.StudioCompactNavigation?.setAvatar?.(student?.avatar);const el=$('#profileAvatar');$('#profileDisplayName').textContent=student?String(student.english_first_name||student.name||'').trim():'';el.replaceChildren();el.style.backgroundColor='';el.style.color='';if(!student)return;if(student.avatar&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(student.avatar)){const img=make('img');img.src=student.avatar;img.alt='내 프로필 사진';el.append(img)}else fallbackAvatar(el,studentAvatarName(student));$('#avatarFile').value='';$('#avatarStatus').textContent='';$('#avatarRemove').disabled=!student.avatar}
-async function saveAvatar(photo){if(!student)throw Error('먼저 로그인해 주세요.');if(local){const rows=localStudents(),r=rows.find(x=>x.id===student.id);if(!r)throw Error('다시 로그인해 주세요.');r.avatar=photo;setLocalStudents(rows);student=safeStudent(r)}else student=(await api('student/avatar',{avatar:photo})).student;renderAvatar();$('#avatarStatus').textContent=photo?'사진을 저장했습니다.':'사진을 삭제했습니다.'}
-$('#avatarSave').onclick=async()=>{let b=$('#avatarSave');b.disabled=true;try{const file=$('#avatarFile').files[0];if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)throw Error('5MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(!img.naturalWidth||!img.naturalHeight)throw Error('올바른 사진 파일을 선택해 주세요.');const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const n=Math.min(img.naturalWidth,img.naturalHeight);canvas.getContext('2d').drawImage(img,(img.naturalWidth-n)/2,(img.naturalHeight-n)/2,n,n,0,0,256,256);await saveAvatar(canvas.toDataURL('image/jpeg',.85))}finally{URL.revokeObjectURL(url)}}catch(e){$('#avatarStatus').textContent=e.message}finally{b.disabled=false}};
-$('#avatarRemove').onclick=async()=>{try{await saveAvatar(null)}catch(e){$('#avatarStatus').textContent=e.message}};
+async function saveAvatar(photo,owner){
+ if(!owner||student?.id!==owner)return;
+ if(local){
+  const rows=localStudents(),r=rows.find(x=>x.id===owner);
+  if(!r)throw Error('다시 로그인해 주세요.');
+  r.avatar=photo;setLocalStudents(rows);student=safeStudent(r);
+ }else{
+  const data=await api('student/avatar',{avatar:photo});
+  if(student?.id!==owner||data.student?.id!==owner)return;
+  student=data.student;
+ }
+ renderAvatar();
+ $('#avatarStatus').textContent=photo?'사진을 저장했습니다.':'사진을 삭제했습니다.';
+}
+async function editAvatar(remove){
+ const owner=student?.id,save=$('#avatarSave'),del=$('#avatarRemove');
+ if(!owner||save.disabled)return;
+ save.disabled=del.disabled=true;
+ try{
+  if(remove){await saveAvatar(null,owner);return;}
+  const file=$('#avatarFile').files[0];
+  if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)throw Error('5MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.');
+  const url=URL.createObjectURL(file);
+  try{
+   const img=new Image();img.src=url;await img.decode();
+   if(student?.id!==owner)return;
+   if(!img.naturalWidth||!img.naturalHeight)throw Error('올바른 사진 파일을 선택해 주세요.');
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+   const n=Math.min(img.naturalWidth,img.naturalHeight);
+   canvas.getContext('2d').drawImage(img,(img.naturalWidth-n)/2,(img.naturalHeight-n)/2,n,n,0,0,256,256);
+   await saveAvatar(canvas.toDataURL('image/jpeg',.85),owner);
+  }finally{URL.revokeObjectURL(url)}
+ }catch(e){
+  if(student?.id===owner)$('#avatarStatus').textContent=e.message;
+ }finally{
+  save.disabled=false;del.disabled=!student?.avatar;
+ }
+}
+$('#avatarSave').onclick=()=>editAvatar(false);
+$('#avatarRemove').onclick=()=>editAvatar(true);
 let reviewPage=1,publishedReviewItems=[],reviewLoadEpoch=0,reviewSubmitBusy=false;
 function renderPublishedReviews(){const el=$('#reviewBoardList'),nav=$('#reviewPager'),total=Math.max(1,Math.ceil(publishedReviewItems.length/5));reviewPage=Math.max(1,Math.min(reviewPage,total));el.replaceChildren();$('#reviewCount').textContent='총 '+publishedReviewItems.length+'개';if(!publishedReviewItems.length)el.append(make('p','tiny','아직 공개된 후기가 없습니다.'));for(const r of publishedReviewItems.slice((reviewPage-1)*5,reviewPage*5)){const card=extraCard('★'.repeat(r.rating),r.text),identity=make('div','tiny',r.anonymous||String(r.owner||'').startsWith('guest_')?'익명 방문자 · 수강 여부 미확인':'수강 확인 학생');card.insertBefore(identity,card.firstChild);if(r.gift_notice)card.append(make('p','tiny',r.gift_notice));el.append(card)}lessonPager(nav,reviewPage,total,p=>{reviewPage=p;renderPublishedReviews()},true)}
 function syncReviewForm(){const blocked=!!config.review||!student||local;$('#reviewWrite').classList.toggle('hidden',!!admin);$('#reviewForm').querySelectorAll('select,textarea,button').forEach(el=>el.disabled=true);$('#reviewForm').classList.add('hidden');$('#reviewOwn').replaceChildren();$('#reviewSummary').textContent='';$('#reviewSummary').classList.add('hidden');$('#reviewModeHint').classList.toggle('hidden',!config.review);$('#reviewIdentityHint').textContent=student?'후기는 이름을 공개하지 않고 수강 확인 학생으로 표시됩니다.':'수강생 로그인 후 완료한 수업의 후기를 남겨주세요.';if(blocked)$('#reviewOwn').textContent=local?'실제 서버에서 수업별 후기와 기프티콘 관리를 이용해 주세요.':!student?'로그인이 필요합니다.':'';}
@@ -405,9 +442,10 @@ window.addEventListener('beforeunload',e=>{if([...pendingNoteDrafts].some(s=>s.p
 function openPrivateStudentDialog(owner=null){
     if(!admin||student||local)return;
     const d=document.createElement('dialog'), f=document.createElement('form');
-    d.setAttribute('aria-label',owner?'Link account':'Add student');
-    f.append(make('h2','',owner?'Link account':'Add student'));
-    f.append(make('p','tiny',owner?'가입 전에는 이메일을 연결하고, 이미 가입한 회원은 본인 확인 후 기존 기록을 병합할 수 있습니다.':'학생은 로그인할 수 없으며 선생님만 기록을 관리합니다. 초대 이메일은 보내지 않습니다.'));
+    const title=owner?'Link account':'Add student',heading=make('div','studio-heading-caption');
+    d.setAttribute('aria-label',title);
+    heading.append(make('h2','',title),make('p','tiny',owner?'가입 전에는 이메일을 연결하고, 이미 가입한 회원은 본인 확인 후 기존 기록을 병합할 수 있습니다.':'학생은 로그인할 수 없으며 선생님만 기록을 관리합니다. 초대 이메일은 보내지 않습니다.'));
+    f.append(heading);
     function field(label,name,type,value,required=false){const l=make('label','',label),i=document.createElement('input');i.name=name;i.type=type;i.value=value||'';i.required=required;i.maxLength=name==='name'?100:name==='phone'?40:200;l.append(i);f.append(l);return i;}
     const name=owner?null:field('Name','name','text','',true);
     const email=field(owner?'Student email (optional)':'Signup email (optional)','email','email',owner?.email);

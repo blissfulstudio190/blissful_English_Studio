@@ -73,6 +73,7 @@ function fillJournalPart(el,part){
 }
 function journalOriginal(node,item){
  const page=node('span','','journal-preview journal-original rich-render');
+ if(item.design?.layout)page.dataset.journalLayout=item.design.layout;
  const {front,tail}=journalOriginalParts(item);
  const append=part=>{
   if(!part.html&&!part.plain)return;
@@ -85,15 +86,4 @@ function journalOriginal(node,item){
   page.append(photo);append(tail||front);
  }
  return page;
-}
-
-function journalThumbnail(node,item){
- const image=node('img');
- image.alt='';image.loading='lazy';
- if(item.image_url){image.src=item.image_url;return image}
- const canvas=node('canvas');
- drawJournalCard(canvas,{text:item.corrected||item.original,title:item.custom_title,day:item.day,
-  style:{layout:'plain',font:'serif',...item.design}},0,0.24);
- image.src=canvas.toDataURL();
- return image;
 }

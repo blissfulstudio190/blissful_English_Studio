@@ -236,31 +236,25 @@ class DiaryTests(unittest.TestCase):
                                    music=clip,updated=row['updated']).status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
 
-    def test_open_music_pages_stay_private_and_filtered(self):
-        from urllib.parse import parse_qs, urlsplit
-        route='/api/diary/open-music?q=bossa+nova&page='
-        headers={'X-Test-Member':'alice'}
-        row=dict(id='12345678-1234-4321-8765-123456789abc',source='wikimedia_audio',
-                 category='music',title='Instrumental',license='cc0',duration=24000,
-                 license_url='https://creativecommons.org/publicdomain/zero/1.0/',
-                 foreign_landing_url='https://commons.wikimedia.org/wiki/File:Song.ogg',
-                 url='https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg')
-        with patch('studio_open_music_provider._fetch') as fetch:
-            self.assertEqual(self.client.get(route+'2').status_code,403)
-            for invalid in ('','0','-1','1.2','oops','99999999999999'):
-                self.assertEqual(self.client.get(route+invalid,headers=headers).status_code,400)
-            fetch.assert_not_called()
-            fetch.return_value=dict(page_count=3,results=[dict(row,license='by-nc'),dict(row,mature=True)])
-            self.assertEqual(self.client.get(route+'2',headers=headers).json,dict(items=[],has_more=True))
-            params=parse_qs(urlsplit(fetch.call_args.args[0]).query)
-            self.assertEqual(params['page'],['2'])
-            self.assertEqual(params['q'],['bossa nova'])
-            self.assertEqual(params['license'],['cc0,by'])
-            fetch.return_value=dict(page_count=3,results=[row])
-            last=self.client.get(route+'3',headers=headers).json
-            self.assertFalse(last['has_more'])
-            self.assertEqual([item['title'] for item in last['items']],['Instrumental'])
-            self.assertNotIn('media',last['items'][0])
+    def test_retired_music_catalog_is_unavailable_and_cannot_be_attached(self):
+        from studio_journal_tracks import music_clip, valid_music
+        route = '/api/diary/open-music'
+        track = 'open:12345678-1234-4321-8765-123456789abc'
+        clip = dict(track=track, start=10, length=15)
+        for headers in ({}, {'X-Test-Member': 'alice'}):
+            self.assertEqual(self.client.get(route+'?q=jazz', headers=headers).status_code, 404)
+            self.assertEqual(self.client.get(route+'?ids='+track, headers=headers).status_code, 404)
+            self.assertEqual(self.client.post(route+'/verify', json={'track':track}, headers=headers).status_code, 404)
+        self.assertFalse(valid_music(clip))
+        self.assertIsNone(music_clip(track, 10, 15))
+        design = dict(layout='paper', font='serif', ratio='square', photo='fit', **clip)
+        self.assertEqual(self.post(action='save', original='Hello.', design=design).status_code, 400)
+        row = self.post(action='save', original='Hello.').json['item']
+        self.assertEqual(self.post(action='design', design=design).status_code, 400)
+        self.assertEqual(self.post(action='publish', visibility='public', share_consent=True,
+                                   music=clip, updated=row['updated']).status_code, 400)
+        self.assertEqual(self.client.get('/api/diary/community').json['items'], [])
+        self.assertFalse(any('diary_open_music' in sql for sql in self.sql))
 
     def test_studio_tracks_match_assets_and_can_be_shared_as_clips(self):
         from pathlib import Path
@@ -320,48 +314,6 @@ class DiaryTests(unittest.TestCase):
         saved=self.post(action='save',original='Music',design=dict(layout='paper',font='serif',ratio='square',photo='fit',**clip)).json['item']
         self.assertEqual(self.post(action='publish',visibility='public',share_consent=True,music=clip,updated=saved['updated']).status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
-
-    def test_open_music_verifies_original_license_before_save_and_public_playback(self):
-        route='/api/diary/open-music'
-        headers={'X-Test-Member':'alice'}
-        track='open:12345678-1234-4321-8765-123456789abc'
-        media='https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg'
-        license_url='https://creativecommons.org/licenses/by/4.0/'
-        row=dict(id=track[5:],source='wikimedia_audio',category='music',title='A song',
-                 creator='Original artist',license='by',license_url=license_url,duration=45000,
-                 foreign_landing_url='https://commons.wikimedia.org/wiki/File:Song.ogg',url=media)
-        info={'query':{'pages':[{'imageinfo':[{'url':media,'mime':'audio/ogg','extmetadata':{
-            'LicenseUrl':{'value':license_url},'Artist':{'value':'<b>Original artist</b>'}}}]}]}}
-        clip=dict(track=track,start=10,length=15)
-        design=dict(layout='paper',font='serif',ratio='square',photo='fit',**clip)
-        self.assertEqual(self.client.get(route+'?q=jazz').status_code,403)
-        self.assertEqual(self.client.get(route+'?ids=https://example.org').status_code,400)
-        self.assertEqual(self.post(action='save',original='Hello.',design=design).status_code,400)
-        with patch('studio_open_music_provider._fetch',return_value={'results':[row,dict(row,license='by-nc'),dict(row,url='https://evil.example/x')]}):
-            candidates=self.client.get(route+'?q=jazz',headers=headers).json['items']
-        self.assertEqual(len(candidates),1)
-        self.assertNotIn('media',candidates[0])
-        self.assertEqual(self.client.get(route+'?ids='+track).json['items'],[])
-        with patch('studio_open_music_provider._fetch',side_effect=[row,info]):
-            result=self.client.post(route+'/verify',json={'track':track},headers=headers)
-        self.assertEqual(result.status_code,200)
-        item=result.json['item']
-        self.assertEqual(item['media'],media)
-        self.assertEqual(item['artist'],'Original artist')
-        self.assertEqual(item['license'],license_url)
-        self.assertEqual(self.post(action='save',original='Hello.',design=dict(design,start=40)).status_code,400)
-        stored=self.post(action='save',original='Hello.',design=design).json['item']
-        self.assertEqual(stored['design'],design)
-        self.assertEqual(self.post(action='publish',visibility='public',share_consent=True,
-                                   music=clip,updated=stored['updated']).status_code,200)
-        self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
-        self.assertEqual(self.client.get(route+'?ids='+track).json['items'],[item])
-        wrong=json.loads(json.dumps(info))
-        wrong['query']['pages'][0]['imageinfo'][0]['extmetadata']['LicenseUrl']['value']='https://creativecommons.org/licenses/by-nc/4.0/'
-        with patch('studio_open_music_provider._fetch',side_effect=[row,wrong]):
-            self.assertEqual(self.client.post(route+'/verify',json={'track':track},headers=headers).status_code,422)
-        self.assertEqual(self.client.get(route+'?ids='+track).json['items'],[])
-        self.assertEqual(self.post(action='design',design=design).status_code,400)
 
     def test_public_music_requires_current_clip_consent_and_never_exposes_design(self):
         clip = dict(track='winter', start=20, length=15)

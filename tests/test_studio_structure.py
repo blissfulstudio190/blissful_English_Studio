@@ -430,7 +430,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="community-brand-refresh"',page)
         self.assertNotIn('data-admin-community="board"',page)
         self.assertIn('id="boardNav" type="button" hidden',page)
-        self.assertIn("const journalTitles=Object.freeze({diary:'Counting My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'})",page)
+        self.assertIn("const journalTitles=Object.freeze({diary:'My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'})",page)
         daily=page.split('function dailyPostCard(',1)[1].split('function openDailyPostPopup(',1)[0]
         self.assertNotIn('readAloudButton(',daily)
         self.assertIn('controls.append(readAloudButton(p.title,p.content))',page)
@@ -450,7 +450,8 @@ class StudioStructure(unittest.TestCase):
 
     def test_student_message_composer_and_preview_label(self):
         page=load_studio_page()
-        self.assertIn('placeholder="Karen에게 메시지를 보내세요"',page)
+        composer = page.split('id="profileDirectForm"',1)[1].split('</form>',1)[0]
+        self.assertIn('placeholder="메시지 입력"',composer)
         self.assertIn('aria-label="Karen과의 개인 메시지"',page)
         self.assertIn("renderDirectConversation(list,rows,'student')",page)
         self.assertIn('direct-date-separator',page)
@@ -703,16 +704,22 @@ class StudioStructure(unittest.TestCase):
             self.assertEqual(routes.get(view), route)
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
-        menu=page.split('<nav class="profile-menu"',1)[1].split('</nav>',1)[0]
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','certificates','messages','notifications','personal'])
-        for pane in ('bookingHistory','notifications','voice'):
+        menu=page.split('id="profileMainMenu"',1)[1].split('</nav>',1)[0]
+        primary,overflow=menu.split('id="profileMoreMenu"',1)
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',primary),['history','certificates','reservations'])
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',overflow),['messages','personal'])
+        self.assertIn('aria-controls="profileMoreMenu"',primary)
+        for pane in ('bookingHistory','voice'):
             self.assertIn('data-profile-pane="'+pane+'"',page)
         self.assertIn('data-profile-submenu="reservations"',page)
         self.assertIn('data-profile-submenu="settings"',page)
-        self.assertIn('data-profile-group="notifications" data-profile-pane="notifications"',menu)
-        self.assertIn('id="notificationJump" hidden',menu)
-        settings_menu=page.split('data-profile-submenu="settings"',1)[1].split('</nav>',1)[0]
-        self.assertNotIn('data-profile-pane="notifications"',settings_menu)
+        self.assertNotIn('id="notificationJump"',page)
+        profile=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8')
+        self.assertNotIn('data-profile-pane="notifications"',profile)
+        settings=profile.split('id="profileForm"',1)[1].split('id="withdrawDetails"',1)[0]
+        notifications=settings.split('id="profileNotifications"',1)[1].split('</details>',1)[0]
+        self.assertIn('id="notificationCard"',notifications)
+        self.assertIn('id="notificationForm"',notifications)
         self.assertIn("allowed=!!student&&!admin&&!student.guest_trial",page)
         self.assertIn('id="profilePhotoEdit"',page)
         self.assertIn("String(person?.english_first_name||'').trim()",page)
@@ -996,7 +1003,7 @@ class StudioStructure(unittest.TestCase):
         css=page.split('<style id="home-compact-footer-visibility">',1)[1].split('</style>',1)[0]
         self.assertIn('body:has(#account:not(.hidden)) main.wrap{padding-top:clamp(12px,1.4vh,18px)!important;padding-bottom:2px!important}',css)
         self.assertIn('#account>.hero.home-availability-hero{margin-bottom:7px}',css)
-        self.assertIn('#account>.hero.home-availability-hero #homeCalendarTitle{font-size:clamp(23px,2.25vw,32px)!important',css)
+        self.assertIn('#account>.hero.home-availability-hero #homeCalendarTitle{margin:1px 0 3px!important}',css)
         refined=page.split('<style id="homepage-refined-trial-typography">',1)[1].split('</style>',1)[0]
         self.assertIn('min-height:44px',refined)
         self.assertIn('#account #guestIntro #guestTrialOpen:not(.hidden)',refined)

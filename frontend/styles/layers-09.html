@@ -2,6 +2,8 @@
 /* Shared screen-only surfaces: preserve display modes, typography, status/pass colors and print. */
 :root{
  --studio-surface:#fff;
+ --studio-filter-bg:#e9f0eb;
+ --studio-filter-border:#b9c9bf;
  --studio-surface-border:#cbd0d7;
  --studio-sage-surface:#f3f6f0;
  --studio-sage-border:#bacbb0;
@@ -38,7 +40,7 @@
  }
  :is(main,dialog) .learning-practice.shadow-inline .learning-selected-passage{background-color:var(--studio-surface);border-color:var(--studio-surface-border)}
  :is(main,dialog) :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar,.beatitudes-filter-toolbar){
-  background-color:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:8px;padding:7px 9px;gap:8px;margin-block:4px;
+  background-color:var(--studio-filter-bg);border:1px solid var(--studio-filter-border);border-radius:8px;padding:7px 9px;gap:8px;margin-block:4px;
  }
  :is(main,dialog) .reader-toolbar{background-color:#f8f9fa;border:1px solid var(--studio-surface-border);border-radius:8px;padding:7px 9px;gap:8px;margin-block:4px}
  #teacherReaderPage .reader-workspace .reader-main{border-color:var(--studio-surface-border)}
@@ -230,10 +232,6 @@
  #teacherReaderPage .reader-library-menu{margin:0;align-self:center}
  #teacherReaderPage .reader-library-menu>summary{display:grid;place-items:center;list-style:none;min-width:40px;min-height:40px;border:1px solid var(--studio-surface-border);border-radius:8px;font-size:21px;cursor:pointer}
  #teacherReaderPage .reader-library-menu>summary::-webkit-details-marker{display:none}
- #teacherReaderPage .reader-library-menu[open]{grid-column:1/-1;justify-self:stretch}
- #teacherReaderPage .reader-library-menu[open]>summary{width:40px;margin-left:auto}
- #teacherReaderPage .reader-library-menu-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;padding-top:6px}
- #teacherReaderPage .reader-library-menu-actions button{width:auto;margin:0;min-height:40px}
  #teacherReaderPage .reader-library-empty{padding:14px 4px;color:#545963}
  #teacherReaderPage #readerHighlightColor{display:flex;align-items:center;gap:4px;min-width:0;max-width:none;min-height:40px;margin:0;padding:2px 4px;border:1px solid var(--studio-surface-border);border-radius:8px}
  #teacherReaderPage .reader-highlight-palette button[data-color]{display:grid;place-items:center;width:36px;height:36px;min-width:36px;margin:0;padding:5px;background:var(--reader-mark-color);border:1px solid #92939a;color:#40374c;box-shadow:none}
@@ -271,7 +269,7 @@
  #teacherReaderPage .reader-footer{margin:3px 0 0}
  #teacherReaderPage.reader-focus-mode:not(.hidden){position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;gap:0;overflow:hidden;background:#f8f8f5;padding:5px;box-sizing:border-box;width:auto;max-width:none;margin:0}
  body:has(#teacherReaderPage.reader-focus-mode:not(.hidden)){overflow:hidden}
- #teacherReaderPage.reader-focus-mode :is(.reader-hero,.reader-footer,#readerPastePanel,#readerLibrary){display:none}
+ #teacherReaderPage.reader-focus-mode :is(.reader-hero,.reader-footer,#readerLibrary){display:none}
  #teacherReaderPage.reader-focus-mode .reader-workspace{display:flex;flex-direction:column;flex:1;min-height:0;margin:0;padding:4px;overflow:hidden}
  #teacherReaderPage.reader-focus-mode .reader-inline-controls{display:flex;flex-wrap:wrap;align-items:center;flex:none;gap:4px 8px;margin:0 0 4px;padding:4px}
  #teacherReaderPage.reader-focus-mode .reader-toolbar{flex:1 1 740px;align-items:center;min-width:0;padding:0;border:0;background:transparent}

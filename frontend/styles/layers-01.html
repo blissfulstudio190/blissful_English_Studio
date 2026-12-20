@@ -125,19 +125,12 @@ main.wrap > section .hero h1,
 #student>.hero h1.student-welcome, #myLessons>.hero h1.student-welcome, #profile .hero h1,
 main.wrap > section .hero h1.student-welcome,
 main.wrap .welcome-layout>#memberIntro:not(.hidden) h1 {
-  font: normal 400 36px/1.15 var(--studio-font);
+  line-height:1.15;
   letter-spacing: -1px;
   color: var(--ink);
   margin: 6px 0 10px;
   overflow-wrap: anywhere;
 }
-@media (max-width:780px) {
-  main.wrap > section .hero h1,
-#student>.hero h1.student-welcome, #myLessons>.hero h1.student-welcome, #profile .hero h1,
-  main.wrap > section .hero h1.student-welcome,
-  main.wrap .welcome-layout>#memberIntro:not(.hidden) h1 {font-size:28px;}
-}
-
 /* The banner itself is the home control, behind independent navigation. */
 body>header{grid-template-rows:minmax(0,1fr) auto;}
 body>header>.global-banner{z-index:0;pointer-events:auto;min-width:0;appearance:none;background:transparent;overflow:hidden;cursor:pointer;}
@@ -326,7 +319,7 @@ body>header>#viewToggle,body>header>.header-nav button.link{font:650 13px/1.55 v
 /* Compact authentication and viewport-aware guest calendar. */
 #authPage .auth-page{max-width:490px;margin:8px auto 12px}
 #authPage #studentAuthCard{padding:16px 22px;margin-bottom:4px}
-#authPage #authHeading{font-size:32px;line-height:1.15;margin:0 0 2px;letter-spacing:-.7px}
+#authPage #authHeading{line-height:1.15;margin:0 0 2px;letter-spacing:-.7px}
 #authPage #authSubtitle{margin:0 0 9px;font-size:12px}
 #authPage .fields{gap:7px 10px}
 #authPage .fields label{font-size:12px;line-height:1.35}
@@ -372,7 +365,7 @@ button.link:not(:disabled):is(:hover,:focus-visible){background-color:#ede2f6;co
 button.global-banner:hover::after,button.global-banner:focus-visible::after{background-color:rgba(35,20,50,.15)}
 @media(min-width:761px) and (max-height:820px){body:has(#account:not(.hidden))>header,body:has(#authPage:not(.hidden))>header{max-height:142px;min-height:0}body:has(#account:not(.hidden)) main.wrap,body:has(#authPage:not(.hidden)) main.wrap{padding-top:8px}}
 @media(min-width:761px){#authPage #newName,#authPage #newPhone{grid-column:auto}#account .home-calendar-grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}#account .home-times{border-top:0;border-left:1px solid var(--line);padding:0 0 0 12px}}
-@media(max-width:760px){#account #guestAccessCard{padding:10px}#account #guestIntro h2{font-size:18px;margin:0 0 3px}#account #guestIntro h2 span{display:inline;font-size:18px;margin-left:4px}#account #guestIntro .sub{margin:4px 0;font-size:11px}#account #guestIntro #heroRegister,#account #guestIntro #heroSignIn{display:inline-block;width:calc(50% - 4px)!important;min-width:0;padding:7px 4px;margin:4px 0 0!important;font-size:11px}#account .home-calendar-head .eyebrow{display:none}#authPage #studentAuthCard{padding:12px 14px}#authPage .auth-page{margin:3px auto 8px}#authPage #authHeading{font-size:28px}body:has(#account:not(.hidden)) main.wrap,body:has(#authPage:not(.hidden)) main.wrap{padding-top:6px}}
+@media(max-width:760px){#account #guestAccessCard{padding:10px}#account #guestIntro h2{font-size:18px;margin:0 0 3px}#account #guestIntro h2 span{display:inline;font-size:18px;margin-left:4px}#account #guestIntro .sub{margin:4px 0;font-size:11px}#account #guestIntro #heroRegister,#account #guestIntro #heroSignIn{display:inline-block;width:calc(50% - 4px)!important;min-width:0;padding:7px 4px;margin:4px 0 0!important;font-size:11px}#account .home-calendar-head .eyebrow{display:none}#authPage #studentAuthCard{padding:12px 14px}#authPage .auth-page{margin:3px auto 8px}body:has(#account:not(.hidden)) main.wrap,body:has(#authPage:not(.hidden)) main.wrap{padding-top:6px}}
 
 
 body:has(#account:not(.hidden)) #demo:not(.hidden),body:has(#authPage:not(.hidden)) #demo:not(.hidden){font-size:11px;line-height:1.35;padding:6px 10px;margin-bottom:7px}
@@ -440,7 +433,6 @@ main.wrap > section .hero h1.student-welcome,
 #passes .hero h1,
 main.wrap .welcome-layout>#memberIntro:not(.hidden) h1 {
   font-family: var(--studio-font) !important;
-  font-size:36px !important;
   font-weight:400 !important;
   line-height:1.15 !important;
   letter-spacing:-1px;
@@ -450,14 +442,7 @@ main.wrap > section .hero .sub,
 #student #bookingCalendarMessage {
   font-family:var(--studio-font);
 }
-@media(max-width:780px){
-main.wrap > section .hero h1,
-main.wrap > section .hero h1.student-welcome,
-#student>.hero #bookingGreeting,
-#myLessons>.hero #historyGreeting,
-#profile .hero h1,#passes .hero h1,
-main.wrap .welcome-layout>#memberIntro:not(.hidden) h1 {font-size:28px !important;}
-}
+
 
 
 /* Larger booking time labels and prominent checkout validation. */
@@ -519,9 +504,6 @@ body>header{aspect-ratio:10/1}
 
 
 @media(max-width:420px){#student .lesson-choice-row{gap:7px;grid-template-columns:1fr}#student .lesson-choice-row .choice b{font-size:16px}}
-/* One shared heading size and weight for the tab titles, including the booking greeting. */
-main.wrap>section .hero h1,main.wrap>section .hero h1.student-welcome,#student>.hero #bookingGreeting,#myLessons>.hero #historyGreeting,#profile .hero h1,#passes .hero h1,#teacherReaderPage .reader-page-title{font-family:var(--studio-font) !important;font-size:36px!important;font-weight:400!important;line-height:1.15!important}
-@media(max-width:700px){main.wrap>section .hero h1,main.wrap>section .hero h1.student-welcome,#student>.hero #bookingGreeting,#myLessons>.hero #historyGreeting,#profile .hero h1,#passes .hero h1,#teacherReaderPage .reader-page-title{font-size:28px!important}}
 /* Preserve artwork geometry on every page, regardless of banner box dimensions. */
 body>header>.global-banner img{object-fit:cover!important;object-position:center!important}
 </style><style>

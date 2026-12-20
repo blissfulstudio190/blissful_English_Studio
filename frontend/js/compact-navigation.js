@@ -225,6 +225,80 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 })();
 
 // STUDIO_WORKSPACE_TABS
+// Keep native disclosure semantics and mount only the open panel above its row.
+let activeStudioDropdown=null;
+function bindStudioDropdown(details,panel,{align='end',enabled=()=>true}={}){
+ const summary=details.querySelector(':scope > summary');
+ let events=null;
+ function cleanup(){
+  if(!events)return;
+  events.abort();events=null;
+  if(activeStudioDropdown===close)activeStudioDropdown=null;
+  if(panel.hidePopover&&panel.matches(':popover-open'))panel.hidePopover();
+  panel.removeAttribute('popover');
+  panel.classList.remove('studio-dropdown-panel');
+  for(const prop of ['top','left','max-width','max-height'])panel.style.removeProperty(prop);
+ }
+ function close(restore=false){
+  details.open=false;cleanup();
+  if(restore)summary.focus({preventScroll:true});
+ }
+ function fit(){
+  if(!events)return;
+  if(!details.open||!enabled()){cleanup();return}
+  const rect=summary.getBoundingClientRect(),gap=2,edge=6;
+  if(!rect.width||rect.bottom<=0||rect.top>=innerHeight){close();return}
+  // Viewport rectangles include CSS zoom. Fixed coordinates use the panel's CSS units.
+  const scale=rect.width/summary.offsetWidth;
+  const width=document.documentElement.clientWidth/scale,height=innerHeight/scale;
+  const left=rect.left/scale,top=rect.top/scale,bottom=rect.bottom/scale;
+  panel.style.maxWidth=Math.max(0,width-2*edge)+'px';
+  const below=height-bottom-gap-edge,above=top-gap-edge,needed=panel.scrollHeight+2;
+  const side=panel.offsetWidth+gap;
+  if(Math.max(above,below)<needed&&(left>=side+edge||width-rect.right/scale>=side+edge)){
+   panel.style.maxHeight=Math.max(0,height-2*edge)+'px';
+   panel.style.left=(left>=side+edge?left-side:rect.right/scale+gap)+'px';
+   panel.style.top=Math.max(edge,Math.min(top,height-edge-panel.offsetHeight))+'px';
+  }else{
+   const flip=below<needed&&above>below;
+   panel.style.maxHeight=Math.max(0,flip?above:below)+'px';
+   panel.style.top=(flip?top-gap-panel.offsetHeight:bottom+gap)+'px';
+   const start=align==='start'?left:rect.right/scale-panel.offsetWidth;
+   panel.style.left=Math.max(edge,Math.min(start,width-edge-panel.offsetWidth))+'px';
+  }
+ }
+ function sync(){
+  summary.setAttribute('aria-expanded',String(details.open));
+  if(!details.open||!details.isConnected||!enabled()){cleanup();return}
+  if(events){fit();return}
+  activeStudioDropdown?.();activeStudioDropdown=close;
+  events=new AbortController();
+  const {signal}=events;
+  panel.classList.add('studio-dropdown-panel');
+  if(panel.showPopover){panel.setAttribute('popover','manual');panel.showPopover()}
+  function dismiss(event){if(!details.contains(event.target))close()}
+  document.addEventListener('pointerdown',dismiss,{signal,capture:true});
+  document.addEventListener('focusin',dismiss,{signal,capture:true});
+  document.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();close(true)}
+  },{signal});
+  window.addEventListener('resize',fit,{signal,passive:true});
+  document.addEventListener('scroll',event=>{if(!panel.contains(event.target))fit()},{signal,capture:true,passive:true});
+  const observer=new ResizeObserver(fit);
+  observer.observe(panel);observer.observe(summary);
+  signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+  fit();
+ }
+ new MutationObserver(sync).observe(details,{attributes:true,attributeFilter:['open']});
+ sync();
+ return close;
+}
+
+// Static menus use the same positioning as controls created on demand.
+for(const panel of document.querySelectorAll('details > [data-studio-dropdown]')){
+ bindStudioDropdown(panel.parentElement,panel);
+}
+// End shared disclosure helper
 // Reuse the measured strip for larger secondary workspace menus. The three
 // journal destinations use a fixed equal-width grid and never overflow.
 (()=>{
