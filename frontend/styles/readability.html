@@ -3376,7 +3376,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .diary-writing-heading h3{flex:1 1 auto;min-width:64px}
  #studentJournalPage .diary-writing-heading .journal-format{order:2}
  #studentJournalPage .diary-writing-heading .journal-format[open]{order:3}
- main.wrap #studentJournalPage .journal-lesson>.journal-switch{margin:0 0 4px!important;display:flex;flex-wrap:wrap;gap:6px!important;align-items:center;justify-content:flex-end}
+ main.wrap #studentJournalPage .journal-lesson>.journal-switch{scroll-margin-top:var(--journal-sticky-top,64px);margin:0 0 4px!important;display:flex;flex-wrap:wrap;gap:6px!important;align-items:center;justify-content:flex-end}
  #studentJournalPage .journal-lesson>.journal-switch>.study-reading-size{margin-left:auto!important}
  main.wrap #studentJournalPage .journal-lesson .journal-switch>button{min-height:44px!important;font-size:15px!important;padding:6px 10px!important}
  #studentJournalPage .journal-lesson .diary-study-flow{margin:0!important;gap:0!important}
@@ -3599,11 +3599,11 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 }
  .lesson-practice-heading,#studentJournalPage .journal-practice-heading{display:flex;align-items:center;gap:6px;min-width:0}
  .lesson-practice-heading>:first-child:not(button),#studentJournalPage .journal-practice-heading>.diary-title-field{flex:1 1 0;min-width:0;overflow-wrap:anywhere;margin:0!important}
- .lesson-practice-heading>button,#studentJournalPage .journal-practice-heading>button{margin:0 0 0 auto!important;flex:none}
+ .lesson-practice-heading>button{margin:0 0 0 auto!important;flex:none}
  #studentJournalPage .journal-practice-heading{flex-wrap:wrap;margin:6px 0}
  #studentJournalPage.practice-focus>.journal-practice-heading,
  #studentJournalPage .diary-writing-heading:not(:has(>:not([hidden]))){display:none!important}
- #studentJournalPage .journal-practice-heading>.journal-format:not([hidden]){display:contents}
+ #studentJournalPage .journal-practice-heading>.journal-format[open]:not([hidden]){display:contents}
  #studentJournalPage .journal-practice-heading>.journal-format>summary{display:flex;align-items:center;justify-content:center;width:44px!important;height:44px;margin:0!important;font-size:0!important;padding:0!important}
  #studentJournalPage .journal-practice-heading .diary-rich-toolbar{order:3;flex-basis:100%;min-width:0}
 </style>
@@ -4183,6 +4183,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
  @media (max-width:760px), (max-height:540px) and (orientation:landscape) and (max-width:960px){
   button.study-practice-toggle:not([hidden]){width:44px;min-width:44px;padding:0}
+  #studentJournalPage.diary-compact-dialog .diary-study-actions button.study-practice-toggle:not([hidden]){width:44px!important;padding:0!important}
   .study-practice-toggle>span{display:none}
   button.study-practice-toggle::before{width:32px;height:32px}
  }
