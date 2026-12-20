@@ -465,12 +465,14 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   if(!post?.button)return;
   const song=journalSong(post.clip.track);
   const title=document.createElement('span'),action=document.createElement('span');
-  title.textContent='♫ '+song.title+(post.apple&&song.artist!=='Apple Music'?' · '+song.artist:'');
+  const name=song.title+(post.apple&&song.artist&&song.artist!=='Apple Music'?' · '+song.artist:'');
+  title.textContent='♫ '+name;
   if(post.apple){
    const expanded=!!post.player&&!post.player.hidden;
    post.button.setAttribute('aria-expanded',String(expanded));
-   post.button.title=expanded?'Apple Music 플레이어 접기':'Apple Music 플레이어 펼치기';
-   post.button.setAttribute('aria-label',title.textContent+' · '+post.button.title);
+   action.textContent=expanded?'접기':'Play';
+   post.button.title=expanded?'Apple Music 플레이어 접기':'Apple Music Play 버튼 보기';
+   post.button.setAttribute('aria-label',name==='Apple Music'?post.button.title:name+' · '+post.button.title);
    action.setAttribute('aria-hidden','true');
   }else{
    post.button.setAttribute('aria-pressed',String(on));
