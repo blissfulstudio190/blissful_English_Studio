@@ -29,7 +29,9 @@ class StudioStructure(unittest.TestCase):
     def test_browser_operations_have_one_implementation(self):
         page=load_studio_page()
         for token in ('navigator.clipboard.writeText(', 'function prepareAvatar(', 'function smsPhoneKey(',
-                      'function downloadStudioBlob(', 'function bindStudioDropdown('):
+                      'function downloadStudioBlob(', 'function bindStudioDropdown(',
+                      'function seoulDayKey(', 'function studentDateLabel(', 'function seoulTimestamp(',
+                      'function studioTimestampMillis(', 'function seoulDateTimeLabel('):
             self.assertEqual(page.count(token),1,token)
         self.assertIn('bindStudioDropdown(settings,panel,{dock})',page)
         self.assertIn('copyBankValue(order.amount,copyStatus)',page)

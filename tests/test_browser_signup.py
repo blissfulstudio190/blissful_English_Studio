@@ -11,6 +11,9 @@ from playwright.sync_api import sync_playwright
 UI_CONTROLS = (Path(__file__).resolve().parents[1] / 'frontend/js/ui-controls.js').read_text()
 
 
+STUDIO_DATES = (Path(__file__).resolve().parents[1] / 'frontend/js/studio-dates.js').read_text()
+
+
 class BrowserSignup(unittest.TestCase):
     def test_admin_password_manager_only_after_verified_login(self):
         """Exercise real form and navigation; mock the OS/browser credential prompt."""
@@ -361,7 +364,7 @@ class BrowserSignup(unittest.TestCase):
 
     def test_pass_expiry_session_recovery_without_reason(self):
         source=(Path(__file__).resolve().parents[1]/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
-        helper=source[source.index('const bookingSeoulDayFormatter='):source.index('const bookingPrettyDayFormatter=')]
+        helper=STUDIO_DATES
         helper+=source[source.index('function passExpiryDate(r)'):source.index('let refundTarget=null')]
         harness="""let admin=true,student=null,config={},local=false,currentStudioView='';
         const $=s=>document.querySelector(s);
@@ -924,7 +927,7 @@ class BrowserSignup(unittest.TestCase):
         navigation=(root/'frontend/js/account-navigation.js').read_text()
         navigation=navigation[navigation.index('function selectProfilePane('):navigation.index("$('#profilePhotoEdit').onclick")]
         dialog=re.search(r'<dialog id="directDialog".*?</dialog>',load_studio_page(),re.S).group()
-        controller=(root/'frontend/js/supplementary-03.js').read_text()
+        controller=STUDIO_DATES+(root/'frontend/js/supplementary-03.js').read_text()
         controls='<button id="directTeacherOpen" hidden></button><button id="studentLogout" hidden></button><button id="teacherLogout" hidden></button>'
         harness="""
         const $=s=>document.querySelector(s),student={id:'demo'},admin=false,local=false;
@@ -1247,7 +1250,7 @@ class BrowserSignup(unittest.TestCase):
         success=booking[booking.index('let bookingSuccessOwner=null;'):booking.index('function showReceipt(text)')]
         learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
         feature=learning[learning.index('function openJourneyReservations()'):learning.index('function renderStudentProgress')]
-        labels=learning[learning.index('function studentDateLabel(d)'):learning.index('function studentBookingLimit(days)')]
+        labels=STUDIO_DATES+learning[learning.index('function studentTimeRange('):learning.index('function studentBookingLimit(days)')]
         stub="""
         const $=s=>document.querySelector(s);
         function make(tag,cls='',text=''){let el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
@@ -1350,7 +1353,7 @@ class BrowserSignup(unittest.TestCase):
         component=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
         component+=js[js.index('function invoiceLabel('):js.index('async function openBankIssueOrder(')]
         component+=js[js.index('function canCancelCardOrder('):js.index('function renderBankOrderReceived(')]
-        helpers="""let student={id:'s'},admin=false,receivedBankOrder=null;
+        helpers=STUDIO_DATES+"""let student={id:'s'},admin=false,receivedBankOrder=null;
         const local=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
         function receiptDisplayNumber(r){return r.id}
         function expiryMillis(){return Date.now()+10000}
@@ -1766,7 +1769,7 @@ class BrowserSignup(unittest.TestCase):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
         source=source.replace('// Receipt presentation and export live in booking-receipts.js.',(ROOT/'frontend/js/booking-receipts.js').read_text(encoding='utf-8'))
-        receipt=source[source.index('const bookingSeoulDayFormatter='):source.index('const bookingPrettyDayFormatter=')]
+        receipt=STUDIO_DATES
         receipt+='function receiptOrderDate('+source.split('function receiptOrderDate(',1)[1].split('function requestTestCashReceipt(',1)[0]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -2180,11 +2183,11 @@ class ProfileHistory(unittest.TestCase):
     def test_history_filters_paging_and_account_change(self):
         js = Path(__file__).resolve().parents[1] / 'frontend/js'
         source = (js / 'booking-and-account.js').read_text()
-        helpers = [source[source.index('const bookingSeoulDayFormatter='):source.index('function load(){')],
+        helpers = [STUDIO_DATES, source[source.index('const bookingPrettyDayFormatter='):source.index('function load(){')],
                    UI_CONTROLS,
                    source[source.index('function profileHistoryRow('):source.index('function available(')]]
         for file, name in [('learning-tools', 'lessonPager'),
-                           ('learning-tools', 'studentDateLabel'), ('boards-and-checkout', 'boardMonthKey'),
+                           ('boards-and-checkout', 'boardMonthKey'),
                            ('workspace-and-students', 'lessonHasEnded')]:
             helpers.append(next(line for line in (js / (file + '.js')).read_text().splitlines()
                                 if line.startswith('function ' + name + '(')))

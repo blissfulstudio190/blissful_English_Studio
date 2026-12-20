@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+const studioDates = readFileSync(new URL('../frontend/js/studio-dates.js', import.meta.url),'utf8');
 const source = readFileSync(new URL('../frontend/js/speech-engine.js', import.meta.url), 'utf8');
 const engine = vm.runInNewContext(source + '\n;StudioSpeechEngine', { setInterval, clearInterval });
 
@@ -793,7 +794,7 @@ test('guest handoff upgrades already-rendered slots and keeps the selected date'
 
 test('member booking calendar reuses formatters and reads date availability once per cell', () => {
   const source=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
-  const dateHelpers=source.slice(source.indexOf('const bookingSeoulDayFormatter='),source.indexOf('function load(){'));
+  const dateHelpers=studioDates+source.slice(source.indexOf('const bookingPrettyDayFormatter='),source.indexOf('function load(){'));
   const renderer=source.slice(source.indexOf('function renderCal(){'),source.indexOf('let slotWatchMode='));
   class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
   const counts={formatters:0,availability:0,renders:0};
@@ -1425,12 +1426,46 @@ test('device backward boundary can delegate before the first utterance while pau
  player.start('Saved position.');player.pause();player.skip(-10);assert.deepEqual(boundary,[-10]);assert.equal(player.state,'paused');assert.equal(queued.length,1);player.stop();
 });
 
+test('member directory uses the Seoul date at a birthday boundary',()=>{
+  const directory=readFileSync(new URL('../frontend/js/workspace-and-students.js',import.meta.url),'utf8');
+  const joined=directory.split('\n').find(line=>line.startsWith('function studentJoinedDate('));
+  const age=directory.slice(directory.indexOf('function studentBirthAge(')).split('\nfunction ')[0];
+  class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-31T15:01:00Z']))} }
+  const api=vm.runInNewContext(studioDates+joined+'\n'+age+'\n({studentBirthAge,studentJoinedDate})',{Date:FixedDate});
+  const ms=Date.parse('2026-12-31T15:01:00Z');
+  assert.equal(api.studentJoinedDate(ms),'2027-01-01');
+  assert.equal(api.studentJoinedDate(ms/1000),'2027-01-01');
+  assert.equal(api.studentBirthAge('2000-01-01'),'2000-01-01 (27세)');
+  assert.equal(api.studentBirthAge('2000-01-02'),'2000-01-02 (26세)');
+  assert.equal(api.studentBirthAge('2001-02-29'),'—');
+});
+
+test('pass expiry and receipts use the same Seoul minute for seconds and milliseconds', () => {
+  const read=name=>readFileSync(new URL('../frontend/js/'+name+'.js',import.meta.url),'utf8');
+  const booking=read('booking-and-account'),learning=read('learning-tools'),receipts=read('booking-receipts');
+  const code=studioDates+booking.slice(booking.indexOf('const expiryMillis='),booking.indexOf('function allOrders('))
+    +learning.slice(learning.indexOf('const progressExpiryLabel='),learning.indexOf('function renderProgressPasses('))
+    +receipts.slice(receipts.indexOf('function receiptOrderDate('),receipts.indexOf('function receiptDisplayNumber('));
+  const {expiryLabel,progressExpiryLabel,receiptOrderDate,studentDateLabel,seoulTimestamp}=vm.runInNewContext(
+    code+'\n({expiryLabel,progressExpiryLabel,receiptOrderDate,studentDateLabel,seoulTimestamp})');
+  const ms=Date.parse('2026-12-31T15:04:00Z');
+  for(const t of [ms,ms/1000,String(ms/1000)]){
+    assert.equal(expiryLabel({expires_at:t}),'2027년 1월 1일 00:04');
+    assert.equal(progressExpiryLabel({expires_at:t}),'유효기간: 2027년 1월 1일 00:04');
+    assert.equal(receiptOrderDate({created:t}),'2027년 01월 01일 00:04');
+  }
+  assert.equal(expiryLabel({expires_at:null,validity_weeks:6}),'첫 수업일부터 6주 (미개시)');
+  assert.equal(progressExpiryLabel({expires_at:null}),'유효기간 정보 없음');
+  assert.equal(receiptOrderDate({created:0}),'기록 없음');
+  assert.equal(receiptOrderDate({created:'unknown'}),'기록 없음');
+  assert.match(studentDateLabel('2027-01-01'),/1월 1일/);
+  assert.equal(seoulTimestamp(ms/1000),new Date(ms).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}));
+});
+
 test('Seoul day and board month change together at Korean midnight', () => {
-  const core=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
   const board=readFileSync(new URL('../frontend/js/boards-and-checkout.js',import.meta.url),'utf8');
-  const fmt=core.slice(core.indexOf('const bookingSeoulDayFormatter='),core.indexOf('const bookingPrettyDayFormatter='));
   const month=board.split('\n').find(line=>line.startsWith('function boardMonthKey('));
-  const {seoulDayKey,boardMonthKey}=vm.runInNewContext(fmt+month+'\n({seoulDayKey,boardMonthKey})');
+  const {seoulDayKey,boardMonthKey}=vm.runInNewContext(studioDates+month+'\n({seoulDayKey,boardMonthKey})');
   for(const [utc,key] of [['2026-12-31T14:59:59Z','2026-12-31'],['2026-12-31T15:00:00Z','2027-01-01'],['2028-02-28T15:00:00Z','2028-02-29']]){
     const ms=Date.parse(utc);
     assert.equal(seoulDayKey(ms),key);
