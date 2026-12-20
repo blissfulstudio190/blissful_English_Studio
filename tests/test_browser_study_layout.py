@@ -1772,27 +1772,34 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             return controls.map(el=>{
                                 const b=el.getBoundingClientRect(), icon=el.querySelector('svg').getBoundingClientRect();
                                 const label=el.hasAttribute('data-header-icon-only')?null:el.querySelector('.header-menu-label');
-                                const r=label?.getBoundingClientRect();
-                                return {id:el.id||'community',w:b.width,h:b.height,y:b.top,icon:icon.width,
+                                const clipped=label && getComputedStyle(label).clipPath==='inset(50%)';
+                                const r=clipped?null:label?.getBoundingClientRect();
+                                return {clipped,id:el.id||'community',w:b.width,h:b.height,y:b.top,icon:icon.width,
                                     text:label?getComputedStyle(label).fontSize:null,
                                     fits:el.scrollWidth<=el.clientWidth+1 && (!r || ((r.left>=icon.right || r.top>=icon.bottom) && r.left>=b.left && r.right<=b.right && r.top>=b.top && r.bottom<=b.bottom)),
-                                    centered:label && r.top>=icon.bottom ? Math.abs(icon.x+icon.width/2-b.x-b.width/2)<1 : Math.abs(icon.y+icon.height/2-b.y-b.height/2)<1};
+                                    centered:r && r.top>=icon.bottom ? Math.abs(icon.x+icon.width/2-b.x-b.width/2)<1 : Math.abs(icon.y+icon.height/2-b.y-b.height/2)<1};
                             });
                         }""")
                         with self.subTest(engine=engine, width=width, scale=scale):
                             if os.environ.get('STUDY_SCREENSHOTS') and width in (987,790,390):
                                 path = Path(os.environ['STUDY_SCREENSHOTS']) / f'header-{engine}-{width}-{scale}.png'
                                 nav.screenshot(path=str(path), animations='disabled')
-                            check_display_labels(nav)
+                            if width > 760:
+                                check_display_labels(nav)
+                            else:
+                                for key, name in [('studentNav','My Learning'),('bookNav','수업 예약'),('passNav','수강권 충전')]:
+                                    expect(nav.locator('#'+key)).to_have_accessible_name(name)
                             labels = [b for b in row if b['text']]
                             self.assertTrue(labels, row)
                             self.assertEqual([b['id'] for b in labels], ['studentNav','bookNav','passNav'], row)
                             self.assertEqual({round(b['w']) for b in labels}, {96 if width<=760 else 140}, row)
-                            self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
+                            self.assertEqual({b['clipped'] for b in labels}, {width<=760}, row)
+                            if width>760:
+                                self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
                             self.assertEqual(len({b['y'] for b in labels}), 1, row)
                             if scale == 1:
                                 self.assertEqual({b['h'] for b in labels}, {56 if width<=760 else 44}, row)
-                            self.assertTrue(all(b['h']>=44 and b['icon']==18*scale and b['centered'] and
+                            self.assertTrue(all(b['h']>=44 and b['icon']==(32 if width<=760 else 18*scale) and b['centered'] and
                                                 b['fits'] and (b['text'] or b['w']==b['h']) for b in row), row)
                             self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                         if width in (390,987):
