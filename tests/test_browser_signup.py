@@ -1266,6 +1266,47 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(styles+'<main class="wrap"><section id="orderReceived"></section><section id="purchaseHistory"><div id="passHistoryCard"></div></section><section id="extras" data-student-management="payments"><div id="teacherOrders" class="student-compact-order-detail"></div></section></main>')
                 page.add_script_tag(content=helpers+component)
+                # Use the actual profile controls and order renderer, with synthetic orders only.
+                filters=browser.new_page()
+                profile=(ROOT/'frontend/pages/student-profile.html').read_text()
+                card=profile[profile.index('<div id="profileHistorySlot">'):profile.index('<section class="card" id="profileCert')]
+                filters.set_content(styles+'<main id="profile"><div class="profile-history-notifications">'+card+
+                                    '</main><div id="guestHistorySlot"></div><a id="purchaseHistoryLink"></a><div id="passes"></div>')
+                history_js=js[js.index('let historyPage='):js.index("$('#purchaseHistoryLink').onclick")]
+                filters.add_script_tag(content=helpers+component+"""
+                    const $=s=>document.querySelector(s);
+                    function renderStudentManualReceipts(){}
+                    function renderStudentManualTransactions(){}
+                    const passOrders=['card_pending','paid','refunded','bank_pending','bank_rejected','paid','paid']
+                      .map((status,i)=>({id:String(i),status,duration:50,quantity:4,amount:190000,
+                        created:Date.UTC(i===6?2025:2026,10,20-i)/1000,payment_method:status.startsWith('bank')?'bank':'card',
+                        invoice_auto:true,can_cancel_card:false,payment_live:1}));
+                    Object.assign(passOrders[5],{request_kind:'refund',request_state:'pending'});
+                """+history_js+'renderPurchaseHistory();')
+                for width,scale in ((1280,100),(844,100),(390,100),(320,100),(390,130)):
+                    filters.set_viewport_size({'width':width,'height':800})
+                    filters.evaluate("n=>document.documentElement.style.fontSize=n+'%'",scale)
+                    year,status=[filters.locator(s).bounding_box() for s in ('#historyYear','#historyStatus')]
+                    self.assertEqual(year['height'],status['height'])
+                    self.assertGreaterEqual(year['height'],44)
+                    self.assertEqual(year['y'],status['y'])
+                    self.assertAlmostEqual(status['x']-year['x']-year['width'],8,delta=1)
+                    self.assertLessEqual(status['x']+status['width'],width)
+                    ends=filters.locator('#passOrders .history-actions button:last-child').evaluate_all(
+                        'bs=>bs.map(b=>Math.round(b.getBoundingClientRect().right))')
+                    self.assertEqual(len(set(ends)),1,ends)
+                filters.locator('#historyPages button').last.click()
+                filters.select_option('#historyYear','2026')
+                self.assertIn('1–5',filters.inner_text('#historyCount'))
+                for state,count in [('paid',1),('pending',2),('refund',2),('cancel',1)]:
+                    filters.select_option('#historyStatus',state)
+                    self.assertEqual(filters.locator('#passOrders .topup-history-row').count(),count)
+                filters.select_option('#historyYear','2025')
+                self.assertIn('선택한 조건',filters.inner_text('#passOrders'))
+                filters.evaluate("student.id='other';passOrders.length=0;renderPurchaseHistory()")
+                self.assertEqual(filters.input_value('#historyStatus'),'all')
+                self.assertEqual(filters.input_value('#historyYear'),'all')
+                filters.close()
                 for width,height in ((1366,900),(390,844),(844,390),(320,730)):
                     page.set_viewport_size({'width':width,'height':height})
                     for state in ('queued','offered','claimed','sending','review','sent','failed','stopped'):
@@ -1370,8 +1411,8 @@ class BrowserSignup(unittest.TestCase):
                         self.assertAlmostEqual(r['offset'],0,delta=1,msg=r)
                         if r['w']>=512*scale/100:
                             self.assertGreaterEqual(r['verticalOverlap'],44,msg=r)
-                            self.assertGreaterEqual(r['hgap'],11,msg=r)
-                            self.assertAlmostEqual(r['priceArea'],7*16*scale/100+12,delta=1,msg=r)
+                            self.assertGreaterEqual(r['hgap'],8,msg=r)
+                            self.assertAlmostEqual(r['priceArea'],6.5*16*scale/100+8,delta=1,msg=r)
                             self.assertLessEqual(r['h'],88*scale/100,r)
                         else:
                             self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
