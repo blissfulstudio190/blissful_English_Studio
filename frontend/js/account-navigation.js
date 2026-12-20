@@ -177,7 +177,7 @@ function bindStudentMenu(toggle){
  }
  toggle.addEventListener('click',()=>toggle.setAttribute('aria-expanded',String(!expanded())));
  toggle.addEventListener('keydown',event=>{
-  if(event.key!=='ArrowDown')return;
+  if(event.key!=='ArrowDown'&&!(expanded()&&event.key==='Tab'&&!event.shiftKey))return;
   event.preventDefault();
   toggle.setAttribute('aria-expanded','true');
   items()[0]?.focus();
@@ -186,9 +186,15 @@ function bindStudentMenu(toggle){
   if(event.target.closest('button'))close(more.contains(document.activeElement));
  },true);
  more.addEventListener('keydown',event=>{
-  if(!expanded()||!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
-  event.preventDefault();event.stopPropagation();
+  if(!expanded())return;
   const list=items(),i=list.indexOf(event.target);
+  if(event.key==='Tab'){
+   const next=event.shiftKey?(list[i-1]||toggle):list[i+1];
+   if(next){event.preventDefault();next.focus()}
+   return;
+  }
+  if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+  event.preventDefault();event.stopPropagation();
   const next=event.key==='Home'?0:event.key==='End'?list.length-1:i+(event.key==='ArrowDown'?1:-1);
   list[(next+list.length)%list.length]?.focus();
  });

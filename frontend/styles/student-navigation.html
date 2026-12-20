@@ -11,6 +11,8 @@
  }
  #myLessons>.hero{display:flow-root;margin-bottom:var(--studio-control-gap)}
  #myLessons #myLessonTabs:not(.hidden,[hidden]){
+  --student-tab-padding:2px;
+  --studio-menu-button-gap:3px;
   display:grid;position:relative;z-index:3;grid-template-columns:repeat(6,minmax(0,1fr));
   gap:var(--student-tab-gap);margin:0 0 var(--student-menu-after,var(--studio-control-gap));min-width:0
  }
@@ -47,6 +49,9 @@
  :is(#profile #profileMainMenu #profileMenuToggle,#myLessons #myLessonTabs #learningMenuToggle){display:none}
  :is(#profileMoreMenu,#learningMoreMenu){display:contents}
 }
+@media screen and (min-width:741px) and (max-width:799px){
+ #myLessons #myLessonTabs:not(.hidden,[hidden]){grid-template-columns:repeat(6,auto)}
+}
 @media screen and (max-width:740px),screen and (max-width:960px) and (max-height:490px),
  screen and (max-width:960px) and (orientation:landscape) and (pointer:coarse) {
  #myLessons #myLessonTabs:not(.hidden,[hidden]){grid-template-columns:auto auto auto max-content}
@@ -69,8 +74,11 @@
  #myLessons #myLessonTabs>button:not(#learningMenuToggle) svg{display:none}
  #myLessons #myLessonTabs>button{padding-inline:2px}
 }
+@media screen and (max-width:374px){
+ #myLessons #myLessonTabs:not(.hidden,[hidden]){grid-template-columns:auto auto auto 44px}
+ #myLessons #myLessonTabs #learningMenuToggle{flex-direction:column-reverse}
+}
 @media screen and (max-width:350px){
  #myLessons #myLessonTabs:not(.hidden,[hidden]){grid-template-columns:1.1fr .9fr 1.08fr 44px}
- #myLessons #myLessonTabs #learningMenuToggle{flex-direction:column-reverse}
 }
 </style>
