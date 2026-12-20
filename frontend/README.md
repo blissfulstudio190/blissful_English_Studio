@@ -72,7 +72,7 @@ Journal publishing supports posts with text, an optional photo and an optional s
 
 Favbread attempts playback of Studio and verified Open Music clips on entry unless the current account on this browser has muted them. One audio element follows the visible post. A silent post pauses playback. If the browser blocks autoplay, the song's own play button starts playback directly. Only explicit sound changes update the saved setting. Starting study audio, hiding the tab or leaving the feed stops playback.
 
-Studio and Open Music show one song row with a 44px play or stop icon. Open Music keeps the artist, license, original link and clip credit below it.
+Studio and Open Music share a 44px-high button beside the post title. Its 24px play or stop icon and song name wrap together below the title when needed. The title link remains independent. Open Music keeps the artist, license, original link and clip credit on a separate line.
 
 The active Apple Music post displays one compact official player immediately. The editor and feed both display the complete song frame, scaled to a maximum of 272 × 147 CSS pixels. Apple controls the internal layout. The collapsed button shows the title and keeps the artist in its accessible name. This connects to Apple using the numeric song ID and no referrer. It does not start Apple audio. Only the native Play button starts playback. Folding keeps the same frame mounted until the post exits the viewport. Explicit folds persist when scrolling back through the same feed. Other posts show just the song row. These actions leave the background clip preference unchanged. Apple-only feeds omit the unrelated clip controls. No Apple media is copied into the local player.
 

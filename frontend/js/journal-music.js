@@ -685,12 +685,13 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
    enabled=preferences.get('enabled',true);
    follow();paintSound();schedule();
   },
-  add(card,clip){
+  add(card,clip,heading=card){
    let post=null;
    if(clip&&journalSong(clip.track)){
     post={card,clip,apple:isAppleSong(clip.track),button:b('',()=>listen(post),'feed-music')};
     if(post.apple)post.button.classList.add('feed-apple');
-    card.append(post.button);label(post,false);
+    const host=post.apple?card:heading;
+    host.append(post.button);label(post,false);
    }
    posts.set(card,post);schedule();
   },

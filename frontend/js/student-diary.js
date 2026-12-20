@@ -1212,25 +1212,26 @@
    #sevenBeatitudesFeed {display:flex;flex-direction:column;gap:10px}
    #sevenBeatitudesFeed .diary-feed-post {margin:0;padding:12px 15px;min-width:0;overflow-wrap:anywhere}
    #sevenBeatitudesFeed .feed-music{
-    display:flex;align-items:center;gap:10px;box-sizing:border-box;
-    width:fit-content;max-width:100%;min-height:52px;margin:0;padding:4px 5px 4px 14px;border:0;border-radius:12px;
-    font-size:max(16px,1rem);line-height:1.35;background:#f1edf7;color:#4c3467;text-align:left;white-space:normal
+    display:flex;align-items:center;gap:6px;box-sizing:border-box;
+    width:fit-content;max-width:100%;min-width:44px;min-height:44px;margin:0;padding:0 4px 0 0;border:0;border-radius:6px;
+    font-size:max(16px,1rem);font-weight:400!important;line-height:1.35;background:transparent;color:#5d457c;box-shadow:none;text-align:left;white-space:normal
    }
    #sevenBeatitudesFeed .feed-music span:first-child{
     display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis
    }
    #sevenBeatitudesFeed .feed-music span:last-child{display:grid;place-items:center;flex:none}
    #sevenBeatitudesFeed .feed-music[aria-pressed] span:last-child:empty{
-    width:44px;height:44px;border-radius:50%;background:#5e4384;color:white
+    order:-1;width:24px;height:24px
    }
    #sevenBeatitudesFeed .feed-music[aria-pressed=false] span:last-child:empty::before{
-    content:'';margin-inline-start:3px;border-block:8px solid transparent;border-inline-start:13px solid currentColor
+    content:'';margin-inline-start:2px;border-block:10px solid transparent;border-inline-start:16px solid currentColor
    }
    #sevenBeatitudesFeed .feed-music[aria-pressed=true] span:last-child:empty::before{
-    content:'';width:14px;height:14px;border-radius:2px;background:currentColor
+    content:'';width:16px;height:16px;border-radius:2px;background:currentColor
    }
+   #sevenBeatitudesFeed .feed-music[aria-pressed]:hover span:first-child{text-decoration:underline;text-underline-offset:3px}
    #sevenBeatitudesFeed .feed-music:focus-visible{outline:3px solid #624886;outline-offset:2px}
-   #sevenBeatitudesFeed .feed-apple{gap:10px;padding:5px 12px;min-height:44px}
+   #sevenBeatitudesFeed .feed-apple{gap:10px;padding:5px 12px;border-radius:12px;background:#f1edf7;color:#4c3467}
    #sevenBeatitudesFeed .feed-apple span:last-child::after{
     content:'';width:8px;height:8px;margin:-4px 1px 0 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)
    }
@@ -1246,9 +1247,11 @@
    #sevenBeatitudesFeed .diary-feed-post .diary-feed-heading:has(>.feed-apple){
     display:grid;grid-template-columns:minmax(0,max-content) 44px;align-items:center;column-gap:4px;row-gap:0;margin-bottom:0
    }
-   #sevenBeatitudesFeed .diary-feed-heading>.diary-feed-author{grid-column:1/-1}
+   #sevenBeatitudesFeed .diary-feed-heading:has(>.feed-music[aria-pressed]){
+    flex-flow:row wrap;align-items:center;gap:0 10px
+   }
+   #sevenBeatitudesFeed .diary-feed-heading>:is(.diary-feed-author,.diary-feed-top){grid-column:1/-1;flex-basis:100%}
    #sevenBeatitudesFeed .diary-feed-heading h3,#sevenBeatitudesFeed .diary-feed-heading p {margin:0}
-   #sevenBeatitudesFeed .diary-feed-heading h3{font-size:18px;line-height:1.4}
    #sevenBeatitudesFeed .diary-feed-body {line-height:1.75;margin:8px 0;max-inline-size:100%}
    #sevenBeatitudesFeed .journal-shared-text{max-width:68ch;font-family:Georgia,'Noto Sans KR',serif;font-size:clamp(17px,2vw,19px);line-height:1.8;color:#24262f}
    #sevenBeatitudesFeed .journal-shared-text p+p{margin-top:.65em}
@@ -1355,14 +1358,16 @@
      if(item.visibility!=='member_only'&&typeof item.search_path==='string'&&/^\/public\/journal\/[0-9a-f]{64}$/.test(item.search_path)){
       const link=node('a',headingTitle.textContent);link.href=item.search_path;link.style.color='inherit';headingTitle.replaceChildren(link);
      }
-     const author=node('div','','diary-feed-author'),avatar=node('span',name.trim().slice(0,1).toUpperCase()||'B','diary-feed-avatar');avatar.setAttribute('aria-hidden','true');const identityLine=node('span','','diary-feed-identity');identityLine.append(node('strong',name),node('span',item.visibility==='member_only'?dateLabel+' · '+visibilityLabel(item.visibility):dateLabel,'tiny'));author.append(avatar,identityLine);heading.append(author,headingTitle);
+     const author=node('div','','diary-feed-author'),avatar=node('span',name.trim().slice(0,1).toUpperCase()||'B','diary-feed-avatar');avatar.setAttribute('aria-hidden','true');const identityLine=node('span','','diary-feed-identity');identityLine.append(node('strong',name),node('span',item.visibility==='member_only'?dateLabel+' · '+visibilityLabel(item.visibility):dateLabel,'tiny'));author.append(avatar,identityLine);
      const body=node('div','','diary-feed-body');
      renderSharedEntry(body,item);
+     card.append(heading);
      if(item.can_delete){
       const top=node('div','','diary-feed-top'),feedback=node('p','','community-delete-error');feedback.setAttribute('role','alert');
-      top.append(heading,publicPostActions(card,item,feedback));card.append(top,feedback);
-     }else card.append(heading);
-     soundtrack.add(card,item.music);
+      top.append(author,publicPostActions(card,item,feedback));heading.append(top);card.append(feedback);
+     }else heading.append(author);
+     heading.append(headingTitle);
+     soundtrack.add(card,item.music,heading);
      card.append(body);
      const reading=body.querySelector('.journal-shared-text');
      let postStudy;

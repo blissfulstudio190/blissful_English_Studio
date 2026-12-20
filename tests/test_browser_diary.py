@@ -2842,26 +2842,76 @@ class BrowserDiary(unittest.TestCase):
                         row.press('Space')
                         expect(row).to_have_attribute('aria-expanded','false')
                         expect(cards.locator('iframe')).to_be_hidden()
-                    # A single, keyboard-operable song row keeps its action next to its title.
+                    # Keep the journal title separate from the playback action and the owner's controls.
                     page.evaluate("""async()=>{
+                        document.documentElement.style.removeProperty('font-size');
                         HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException('Blocked','NotAllowedError'));
+                        communityRows[0].topic_title='Morning';
+                        communityRows[0].music={track:'lasttram'};
+                        communityRows[0].search_path='/public/journal/'+'a'.repeat(64);
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    expect(row).to_have_accessible_name('Last Tram · 재생')
+                    title=cards.get_by_role('heading',name='Morning',exact=True)
+                    expect(title.get_by_role('link')).to_have_count(1)
+                    expect(title).to_have_css('font-size','21px')
+                    expect(title.get_by_role('link')).to_have_css('font-size','21px')
+                    expect(row).to_have_css('font-weight','400')
+                    self.assertTrue(row.evaluate("""button=>{
+                        const title=button.closest('article').querySelector('h3').getBoundingClientRect();
+                        const box=button.getBoundingClientRect(),mid=r=>r.top+r.height/2;
+                        const [name,icon]=Array.from(button.children,item=>item.getBoundingClientRect());
+                        return box.left>=title.right+6 && box.left<=title.right+16 && Math.abs(mid(title)-mid(box))<1 &&
+                            icon.right<=name.left && Math.abs(mid(name)-mid(icon))<1 && icon.width>=22 && icon.width<=24 &&
+                            icon.height>=22 && icon.height<=24 && box.height>=44 && box.height<=48 && box.width>=44 &&
+                            getComputedStyle(button).backgroundColor==='rgba(0, 0, 0, 0)' &&
+                            getComputedStyle(button.lastElementChild,'::before').content!=='none' &&
+                            button.scrollWidth<=button.clientWidth+1;
+                    }"""),width)
+                    self.assertLessEqual(cards.locator('.diary-feed-actions').bounding_box()['y']+44,row.bounding_box()['y']+1)
+                    # At larger text sizes the whole control wraps, leaving the linked title uncut.
+                    page.evaluate("""async()=>{
+                        document.documentElement.style.setProperty('font-size','200%','important');
+                        communityRows[0].topic_title='A quiet morning by the window on the last day of winter';
                         communityRows[0].music={track:'starlit'};
                         await studioSevenBeatitudes.load();
                     }""")
                     expect(row).to_have_text('Starlit Courtyard')
                     expect(row).to_have_accessible_name('Starlit Courtyard · 재생')
                     self.assertTrue(row.evaluate("""button=>{
-                        const [name,action]=Array.from(button.children,item=>item.getBoundingClientRect());
-                        return name.right<=action.left && Math.abs(name.y+name.height/2-action.y-action.height/2)<1 &&
-                            action.width>=44 && action.height>=44 && button.offsetHeight>=52 && button.offsetHeight<=60 &&
-                            button.scrollWidth<=button.clientWidth+1 &&
-                            getComputedStyle(button.lastElementChild,'::before').content!=='none';
+                        const title=button.closest('article').querySelector('h3'),t=title.getBoundingClientRect();
+                        const b=button.getBoundingClientRect();
+                        return b.top>=t.bottom && Math.abs(t.left-b.left)<1 && b.height>=44 &&
+                            title.scrollWidth<=title.clientWidth+1 && button.scrollWidth<=button.clientWidth+1;
                     }"""),width)
                     self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
                     page.evaluate("()=>{HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException('Bad file','NotSupportedError'))}")
                     row.press('Enter')
                     expect(row).to_have_accessible_name('Starlit Courtyard · 재생 실패')
                     expect(row.locator('span').last).to_have_text('재생 실패')
+                    # Credits stay below the Open Music control, separate from the play action.
+                    page.evaluate("""async()=>{
+                        document.documentElement.style.removeProperty('font-size');
+                        HTMLMediaElement.prototype.play=()=>Promise.resolve();
+                        const track='open:12345678-1234-4321-8765-123456789abc';
+                        const item={track,title:'Jazz',artist:'Artist',verified:true,seconds:45,
+                            media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg',
+                            source:'https://commons.wikimedia.org/wiki/File:Song.ogg',
+                            license:'https://creativecommons.org/licenses/by/4.0/'};
+                        communityRows[0]={...communityRows[0],topic_title:'Morning',search_path:null,
+                            can_delete:false,music:{track}};
+                        window.fetch=async url=>({ok:true,json:async()=>({comments:[],has_more:false,
+                            items:url.includes('/open-music?')?[item]:communityRows})});
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    expect(row).to_have_text('Jazz')
+                    expect(title).to_have_css('font-size','21px')
+                    credit=cards.locator('.music-credit')
+                    expect(credit.get_by_role('link',name='원본')).to_be_visible()
+                    box=row.bounding_box()
+                    self.assertLessEqual(title.bounding_box()['x']+title.bounding_box()['width'],box['x'])
+                    self.assertGreaterEqual(credit.bounding_box()['y'],box['y']+box['height']-1)
+                    self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
                     page.close()
             finally:
                 browser.close()
