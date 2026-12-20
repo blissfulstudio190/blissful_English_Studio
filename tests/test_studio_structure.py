@@ -178,11 +178,11 @@ class StudioStructure(unittest.TestCase):
             conn.executescript("""
                 CREATE TABLE pass_orders(id TEXT PRIMARY KEY,student_id TEXT,duration INTEGER,
                     remaining REAL,quantity INTEGER,amount INTEGER,status TEXT,created REAL,
-                    validity_weeks INTEGER,validity_start_at REAL,expires_at REAL);
+                    validity_weeks INTEGER,validity_start_at REAL,expires_at REAL,validity_deadline REAL);
                 CREATE TABLE bookings(id TEXT,student_id TEXT,status TEXT,date TEXT,start TEXT,
                     duration INTEGER,pass_order TEXT,pass_allocations TEXT);
-                INSERT INTO pass_orders VALUES('a','owner',25,0.5,4,100000,'paid',1,6,NULL,NULL);
-                INSERT INTO pass_orders VALUES('b','owner',25,0.5,4,100000,'paid',2,6,NULL,NULL);
+                INSERT INTO pass_orders VALUES('a','owner',25,0.5,4,100000,'paid',1,6,NULL,NULL,NULL);
+                INSERT INTO pass_orders VALUES('b','owner',25,0.5,4,100000,'paid',2,6,NULL,NULL,NULL);
             """)
             start=passes.pass_lesson_start('2030-01-01','12:00')
             with patch.object(passes.time,'time',return_value=start-86400):

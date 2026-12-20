@@ -403,7 +403,7 @@ function syncCardDelivery(card){
  $('#invoiceDelivery').hidden=!auto;
  const instructions=$('#invoiceInstructions');
  instructions.hidden=!auto;
- if(auto&&!instructions.childNodes.length)showCardInstructions(instructions);
+ if(auto&&!instructions.childNodes.length)instructions.textContent='카카오톡 또는 문자로 받은 청구서에서 결제해 주세요.';
  const manual=!choice.value;
  choice.hidden=!saved;choice.disabled=!auto||!saved||bundleBusy;
  label.htmlFor=saved?'invoiceRecipient':'invoicePhone';
@@ -619,7 +619,7 @@ function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.l
  if(Number(r.amount)===1)left.append(make('div','tiny','1원 테스트 수강권 · 실제 예약 불가'));
  if(r.status==='refunded')left.append(make('div','tiny','환불 금액 · '+fmt(r.refunded_amount||0)));
  left.append(make('div','tiny','주문번호 · '+receiptDisplayNumber(r)));
- if(['paid','demo'].includes(r.status))left.append(make('div','tiny',(expiryMillis(r)<Date.now()?'만료 · ':'유효기간 · ')+expiryLabel(r)));
+ if(['paid','demo'].includes(r.status))left.append(make('div','tiny',(expiryMillis(r)<Date.now()?'만료 · ':r.validity_weeks&&r.validity_start_at*1000>Date.now()?'예상 만료 · ':'유효기간 · ')+expiryLabel(r)));
  actions.append(pill);
  if(r.payment_method==='card')left.append(make('div','tiny','카드결제 · 결제선생'));
  appendOrderRequest(r,left,actions,teacher,pill);
@@ -709,7 +709,10 @@ $('#passRefundClose').onclick=()=>$('#passRefundDialog').close();$('#passRefundF
 $('#cashReceiptType').onchange=()=>{const choice=$('#cashReceiptType'),kind=choice.value;$('#cashReceiptSelection').textContent=choice.selectedOptions[0]?.textContent||'신청하지 않음';$('#cashReceiptNumberLabel').classList.toggle('hidden',kind==='none');$('#cashReceiptNumberText').textContent=kind==='corporate'?'사업자등록번호':'휴대폰 번호 또는 현금영수증 카드 번호';$('#cashReceiptNumber').value='';};
 function resetCashReceiptChoice(){$('#cashReceiptType').value='none';$('#cashReceiptType').onchange();$('#cashReceiptFields').open=false;}
 function bundleDurationMinutes(){return $('#bundleDuration').value==='trial'?50:Number($('#bundleDuration').value)}
-function bundleTotal(){let trial=$('#bundleDuration').value==='trial',quantity=$('#bundleQuantity');if(trial)quantity.value='1';else if(![4,8].includes(+quantity.value))quantity.value='4';let q=+quantity.value,n=bundleDurationMinutes();$('#bundleTotal').textContent=fmt(itemPrice({n,q}));$('#bundleValidity').textContent='부가세 포함 · '+(trial?'결제 완료일':'실제 첫 수업일')+'로부터 '+bundleExpiryWeeks[q]+'주간 유효';renderBundleOptions()}
+function bundleValidityText(q){
+ return q===1?'결제 완료일부터 '+bundleExpiryWeeks[q]+'주':'첫 수업부터 '+bundleExpiryWeeks[q]+'주 · 결제 7일 후 자동 시작';
+}
+function bundleTotal(){let trial=$('#bundleDuration').value==='trial',quantity=$('#bundleQuantity');if(trial)quantity.value='1';else if(![4,8].includes(+quantity.value))quantity.value='4';let q=+quantity.value,n=bundleDurationMinutes();$('#bundleTotal').textContent=fmt(itemPrice({n,q}));$('#bundleValidity').textContent='부가세 포함 · '+bundleValidityText(q);renderBundleOptions()}
 function renderDurationChoices(){
  const select=$('#bundleDuration'),host=$('#bundleDurationChoices'),options=[...select.options];
  const signature=JSON.stringify(options.map(o=>[o.value,o.textContent]));
@@ -980,14 +983,13 @@ function itemLine(target,item){
  desc.append(make('div','visual-pass-eyebrow',trial?'체험 수업':'수강권'),make('h3','',itemName(item)));
  top.append(desc,make('b','visual-pass-price',fmt(itemPrice(item))));
  const blocks=visualPassBlocks(n,q,trial);
- const details=make('div','visual-pass-meta');details.append(make('span','','수강권 '+q+'회'),make('span','',item.bankTest?'실제 수업 예약 불가':'유효기간 '+bundleExpiryWeeks[q]+'주'),make('span','','수량 1세트'));
+ const details=make('div','visual-pass-meta');details.append(make('span','','수강권 '+q+'회'),make('span','',item.bankTest?'실제 수업 예약 불가':bundleValidityText(q)),make('span','','수량 1세트'));
  row.append(top,blocks,details);target.append(row);
 }
 function renderCheckout(){
  if(student&&!student.guest_trial&&cartItem?.q===1&&!student.phone_verified&&!config.review){cartItem=null;clearStoredCart()}
  itemLine($('#orderItem'),cartItem);
  $('#orderTotal').textContent=fmt(cartItem?itemPrice(cartItem):0);
- $('#orderCustomer').textContent=student?student.name+' · '+(student.guest_trial?student.phone:student.email):'';
  $('#checkoutTest').classList.toggle('hidden',!config.test);
  syncPaymentAvailability();
 }
