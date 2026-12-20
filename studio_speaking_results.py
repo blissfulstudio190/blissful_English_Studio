@@ -31,7 +31,9 @@ def number(value, maximum):
 
 
 def exercise(row, exam):
-    from studio_question_bank import identifier
+    from studio_question_rules import identifier
+    # Older clients only submit task categories. Keep those summaries readable
+    # without inventing a prompt or attributing them to the difficulty sample.
     if 'id' not in row:
         return {}
     key = identifier(row['id'])

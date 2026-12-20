@@ -4,19 +4,7 @@ import re
 import time
 
 from studio_speaking_results import ensure_table
-from studio_speaking_history import HISTORY_KEY
-
-NEW = ('opic:related', 'toss:read', 'toss:opinion')
-REASONS = ('wording', 'facts', 'duplicate', 'image', 'level')
-
-
-def identifier(value):
-    if not isinstance(value,str) or len(value)>80:
-        raise ValueError('Invalid question')
-    group,_,slot = value.partition('#')
-    if slot not in ('0','1','2') or (group!='opic:intro' and not HISTORY_KEY.fullmatch(group)):
-        raise ValueError('Invalid question')
-    return value
+from studio_question_rules import identifier, fields_for, NEW, REASONS
 
 
 def tables(db):
@@ -42,12 +30,16 @@ def aggregates(db):
           AND json_extract(t.value,'$.id') IS NOT NULL
           AND json_extract(t.value,'$.assessed')=1
     ) SELECT item, count(*), sum(needs_work) FROM attempts WHERE rn=1 GROUP BY item""")
+    # Zero means insufficient evidence. Ten distinct students are required
+    # before manual curation can fall back to an empirical difficulty band.
     return {key:dict(count=n,needs=bad,level=(3 if bad/n>=.6 else 1 if bad/n<=.2 else 2) if n>=10 else 0)
             for key,n,bad in rows if key}
 
 
 def bank(db, today, admin=False):
     tables(db)
+    # Student clients get inferred levels after the sample threshold, never
+    # individual attempts, class sizes, report authors or unresolved reports.
     stats = aggregates(db)
     changes = [dict(json.loads(fields),id=key,version=version) for key,fields,version in
                db.execute('SELECT id,fields,version FROM mock_questions ORDER BY id')]
@@ -67,6 +59,7 @@ def report(db, owner, data):
     if reason not in REASONS:
         raise ValueError('Invalid reason')
     tables(db)
+    # A second report by the same learner replaces the first reason.
     with db:
         db.execute('BEGIN IMMEDIATE')
         count=db.execute('SELECT count(*) FROM mock_reports WHERE owner=? AND created>?',
@@ -76,35 +69,11 @@ def report(db, owner, data):
         db.execute('INSERT OR REPLACE INTO mock_reports VALUES (?,?,?,?)',(key,owner,reason,int(time.time())))
 
 
-def bounded(data,key,limit):
-    value=data.get(key,'')
-    if not isinstance(value,str) or len(value)>limit:
-        raise ValueError('Invalid material')
-    return value.strip()
-
-
-def fields_for(data, key):
-    if data.get('reviewed') is not True:
-        raise ValueError('Review required')
-    difficulty=data.get('difficulty',0)
-    if type(difficulty) is not int or difficulty not in range(4):
-        raise ValueError('Invalid difficulty')
-    equivalent=data.get('equivalent')
-    if equivalent:
-        identifier(equivalent)
-        if equivalent.split(':')[:2]!=key.split(':')[:2] or equivalent.split('#')[0]==key.split('#')[0]:
-            raise ValueError('Invalid duplicate')
-    disabled=data.get('disabled') is True
-    if key.startswith('opic:intro') and (disabled or equivalent):
-        raise ValueError('Introduction required')
-    return dict(prompt=bounded(data,'prompt',1400),hint=bounded(data,'hint',600),
-                example=bounded(data,'example',1200),difficulty=difficulty,disabled=disabled,
-                equivalent=equivalent or '',reviewed=True)
-
-
 def new_key(db,kind):
     if kind not in NEW:
         raise ValueError('Invalid pool')
+    # Lower indices are reserved for the bundled editions. Keep disabled
+    # IDs allocated so previously saved retries never point to a different task.
     used={r[0] for r in db.execute('SELECT id FROM mock_questions WHERE id LIKE ?', (kind+':%',))}
     return next((f'{kind}:{i}#0' for i in range(500,1000) if f'{kind}:{i}#0' not in used),None)
 
@@ -114,6 +83,8 @@ def change(db,data):
     with db:
         db.execute('BEGIN IMMEDIATE')
         key=identifier(new_key(db,data['new']) if data.get('new') else data.get('id'))
+        # Revision comparison and report resolution share one SQLite write
+        # lock to prevent stale edits overwriting a different review.
         current=db.execute('SELECT version FROM mock_questions WHERE id=?',(key,)).fetchone()
         version=current[0] if current else 0
         if data.get('version',0)!=version:

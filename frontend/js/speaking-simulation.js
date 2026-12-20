@@ -83,6 +83,7 @@
  function cleanup(){
   reportPanel?.remove();reportPanel=null;
   ++session;clearOverallTimer();releaseCapture();
+  libraryRequest=null;focusSelect?.remove();focusSelect=null;
   for(const result of results)if(result?.url)URL.revokeObjectURL(result.url);
   questions=[];results=[];index=0;owner='';shownKeys=new Set();trendSession='';answers=[];level=0;goal='';surveyIndex=0;deadline=0;expired=false;plan=null;adjusted=false;listens=[];autoTranscribe=false;voiceApproved=null;voicePending=null;voiceCache=new Map();pronunciationCapability=null;
   ui.AutoTranscribe.checked=true;ui.AutoTranscribe.disabled=false;ui.BeginExam.disabled=false;ui.SampleListen.disabled=false;ui.SampleMic.disabled=false;ui.OrientationBack.disabled=false;
@@ -132,13 +133,18 @@
   opic:['Introduction','Description','Routine','Past experience','Role-play: ask questions','Role-play: solve a problem','Related experience','Comparison','Opinion'],
   toss:['Read aloud','Describe a picture','Respond to questions','Use provided information','Express an opinion']
  };
- let focusSelect=null,libraryRequest,edition=0,lastLibrary={};
+ let focusSelect=null,libraryRequest,edition=null,lastLibrary={};
  async function fetchLibrary(token){
   try{
    const result=await api('studio/speaking-results?practice=1');
    if(!current(token)||result.account!==owner)return [];
-   if(result.library)lastLibrary=result.library;
-   return result.rows.filter(r=>r.exam===exam).flatMap(r=>r.tasks).filter(t=>t.id&&(!t.recorded||t.issues.length));
+   if(result.library){lastLibrary=result.library;edition=result.library.edition;}
+   const latest=new Map();
+   for(const r of result.rows.filter(r=>r.exam===exam)){
+    for(const t of r.tasks)if(t.id&&!latest.has(t.id))latest.set(t.id,t);
+   }
+   const priority=t=>!t.recorded?3:t.issues.some(k=>['task','transcript_match'].includes(k))?2:t.issues.length;
+   return [...latest.values()].filter(priority).sort((a,b)=>priority(b)-priority(a));
   }catch{return [];}
  }
  function prepareFocus(){
@@ -162,7 +168,11 @@
    if(select!==focusSelect||phase!=='orientation'||!ownsSession()||!rows.length)return;
    select.retries=rows;
    select.add(new Option('Try Again · 이전에 어려웠던 문항','retry'));
-   for(const t of rows)if(!weak.includes(t.task))weak.push(t.task);
+   if(!weak.length){
+    const scores=new Map();
+    for(const t of rows)scores.set(t.task,(scores.get(t.task)||0)+1);
+    weak.push(...[...scores].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([task])=>task));
+   }
    if(!select.querySelector('[value="weak"]'))select.add(new Option('취약 유형 집중 연습','weak'));
   });
  }
@@ -299,7 +309,7 @@
     if(!ready())return;
     phase='error';status('사진을 불러오지 못했습니다. 다시 시도하거나 건너뛰세요.');
     ui.Skip.hidden=false;ui.Advance.hidden=false;ui.Advance.disabled=false;ui.Advance.textContent='사진 다시 받기';
-    ui.Advance.onclick=()=>{ui.Advance.onclick=advanceDefault;renderQuestion();};
+    ui.Advance.onclick=()=>{if(current(token)&&question()===q){ui.Advance.onclick=advanceDefault;renderQuestion();}};
    };
    ui.Picture.src=picture.src;
   }else ui.Picture.removeAttribute('src');

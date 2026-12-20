@@ -432,7 +432,10 @@ Animal care|Feeding routines|Dog training|Grooming basics`.split('\n').map(row=>
     'Recall a memorable experience involving '+subject+'. What happened first, and how did it end?'
    ]));
    const [place,item,incident,change,policy]=role.split('|');
-   scenarios.push([place,item,item,place.slice(2),'available dates, group size and fees','You have just learned about '+incident+'.']);
+   const problem=['The school has no skis in your size.','You bought the tasting as a gift, but the voucher arrived after the event.',
+    'Your road lesson overlaps with a class you must attend.','The demonstration has moved indoors, and there are too few seats for your group.',
+    'A relative uses a wheelchair, and the studio is upstairs with no elevator.','The beach has closed, and you have already paid for the board.'][released-1];
+   scenarios.push([place,item,item,place.slice(2),'available dates, group size and fees',problem]);
    related.push('Tell me about a time you had to deal with '+incident+'. How did you handle it?');
    comparisonPool.push('Compare '+change+' today with what you remember from ten years ago. What led to the changes?');
    opinionPool.push('What do people in your community think about '+policy+'? Give your own view and explain it.');
