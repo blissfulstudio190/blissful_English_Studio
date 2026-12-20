@@ -161,11 +161,17 @@ function mountLessonNoteSpeech(parent,n,label,body){
     const liveSource=[...body.querySelectorAll('[data-lesson-speech]')];
     const text=liveSource.map(root=>root.innerText||root.textContent).filter(Boolean).join('\n\n').trim();
     if(!text)return;
-    const section=make('details','lesson-note-speech');section.append(make('summary','','Listen & Practice'));
-    const tools=make('div');section.append(tools);body.before(section);
-    section.addEventListener('toggle',()=>{
-        if(!section.open){disposeInlineStudy(tools);tools.replaceChildren();return}
-        if(!section.isConnected||!canUseVocabulary()||tools.childElementCount)return;
+    const heading=parent.querySelector(':scope > .lesson-auto-heading')||parent.querySelector(':scope > .tiny');
+    const row=make('div','lesson-practice-heading'),toggle=make('button','secondary','Listen & Practice');
+    toggle.type='button';toggle.dataset.actionIcon='practice';toggle.title='Listen & Practice';
+    toggle.setAttribute('aria-expanded','false');
+    if(heading){heading.before(row);row.append(heading)}else body.before(row);
+    row.append(toggle);
+    const tools=make('div','lesson-note-speech');tools.hidden=true;body.before(tools);
+    toggle.addEventListener('click',()=>{
+        if(!toggle.isConnected||!canUseVocabulary())return;
+        tools.hidden=!tools.hidden;toggle.setAttribute('aria-expanded',String(!tools.hidden));
+        if(tools.hidden){disposeInlineStudy(tools);tools.replaceChildren();return}
         openReadAloud(label,text,tools,null,{seek:true,liveSource});
         const english=scrapEnglish(text);
         if(english)openPractice(label,english,[],false,true,tools,null,false,null,{seek:true});

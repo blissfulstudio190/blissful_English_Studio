@@ -108,7 +108,7 @@ function syncCompactStudyDock(dock){
  if(!state){
   const follow=dock.querySelector('#readerBackToReading'),followAnchor=follow?document.createComment('study follow control'):null;
   if(follow)follow.before(followAnchor);
-  state={fields:studyAudioFields(settings.parentElement),secondary:studySecondaryFields(dock),follow,followAnchor,compact:false,single:false};
+  state={fields:studyAudioFields(settings.closest('.reader-dock-row')||settings.parentElement),secondary:studySecondaryFields(dock),follow,followAnchor,compact:false,single:false};
   compactStudyFields.set(dock,state);
  }
  const mode=studyLayoutMode(dock);
@@ -374,7 +374,13 @@ function offerStudyDock(dock){
   const settings=studyDockSettings(dock),toggle=button('플로팅 플레이어 켜기','secondary study-dock-toggle',()=>{if(floatingReader===dock&&!studyDockSuppressed)closeStudyDock(dock);else dockReader(dock,true)});
   toggle.setAttribute('aria-pressed','false');studyIcon(toggle,'float');
   if(dock.closest('.journal-lesson,.pdf-study-reading'))prepareSourcePlayback(dock,settings);
-  settings.before(toggle);syncCompactStudyDock(dock);
+  settings.before(toggle);
+  const row=settings.parentElement,size=row.querySelector(':scope > .study-reading-size');
+  if(size&&row.matches('.reader-dock-row')&&!dock.matches('.journal-playback')){
+   const group=make('div','study-dock-end');
+   size.before(group);group.append(size,toggle,settings);
+  }
+  syncCompactStudyDock(dock);
   dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button,.reader-dock-settings [data-speech-action],.reader-dock-settings [data-study-secondary]');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)});
  }
  offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh();

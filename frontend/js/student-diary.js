@@ -194,7 +194,7 @@
   const formatting=node('details','','journal-format');
   formatting.append(node('summary','Aa  글자 서식'),bar);
   const heading=node('div','','diary-writing-heading');
-  heading.append(node('h3','Writing'),formatting);
+  heading.append(formatting);
   root.append(front,tail,file,input);studyEditingDisclosure(formatting);formatting.querySelector('summary').textContent='편집';paint();
   return {root,heading,formatting,media,choose,message,get image(){return preview.querySelector('img')},get readingRoots(){return [front,tail]},bookmark:()=>selection.bookmark?.(),restoreBookmark:mark=>{if(!selection.restoreBookmark?.(mark))return false;return selection.restore()},get value(){return value},get position(){return source?(legacy?row.image_position:0):-1},get text(){return text()},get rich(){return format()},get formatDirty(){return JSON.stringify(format())!==acknowledged},get hasImage(){return !!source},acknowledge(sent,rich){if(value===sent)value=undefined;if(rich)acknowledged=JSON.stringify(rich)},disable(flag){disabled=flag;for(const ed of [front,tail])ed.contentEditable=String(!flag);for(const el of [...bar.querySelectorAll('button,input,select'),...gallery.querySelectorAll('button')])el.disabled=flag;choose.disabled=remove.disabled=file.disabled=flag;if(flag)generation++}};
  }
@@ -464,7 +464,7 @@
    if(typeof suspendInlineStudy==='function')suspendInlineStudy();
    mountStudy(id!=='original');placePracticeSource();refreshReview();
   }
-  for(const [id,label] of [['original','원문'],['corrected','교정문'],['compare','비교']]){
+  for(const [id,label] of [['original','내가 쓴 글'],['corrected','다듬은 글'],['compare','달라진 부분']]){
    const button=b(label,()=>switchVersion(id));
    button.dataset.version=id;versions.append(button);
   }
@@ -597,12 +597,15 @@
    }
   };
   const practiceToggle=b('Listen & Practice',()=>{lesson.hidden=false;lesson.open=true;mountStudy(version!=='original');placePracticeSource();lesson.querySelector('summary').focus({preventScroll:true})},'secondary journal-practice-toggle');
-  practiceToggle.dataset.actionIcon='book';practiceToggle.setAttribute('aria-expanded','false');
-  picture.heading.append(practiceToggle);
+  practiceToggle.dataset.actionIcon='practice';practiceToggle.setAttribute('aria-expanded','false');
+  const titleRow=node('div','','journal-practice-heading');
+  titleRow.append(titleLabel,picture.formatting,practiceToggle);
   function placePracticeSource(){
    const active=lesson.open?studyActions.querySelector('[data-practice="'+practice+'"]'):null;
    const hideToggle=lesson.open||dialog.classList.contains('writing-focus');if(lesson.hidden===lesson.open)lesson.hidden=!lesson.open;if(practiceToggle.hidden!==hideToggle)practiceToggle.hidden=hideToggle;if(practiceToggle.getAttribute('aria-expanded')!==String(lesson.open))practiceToggle.setAttribute('aria-expanded',String(lesson.open));
    if(!lesson.open&&dialog.classList.contains('practice-focus')){setPracticeFullscreen(false);practiceToggle.hidden=false}
+   if(lesson.open&&picture.formatting.parentElement!==picture.heading)picture.heading.append(picture.formatting);
+   if(!lesson.open&&picture.formatting.parentElement!==titleRow)practiceToggle.before(picture.formatting);
    syncPracticeHeader();
    if(active){
     const dock=active.querySelector('.reader-control-dock');
@@ -738,7 +741,7 @@
    const text=picture.text;
    return aiAvailable&&!picture.root.hidden&&!!text.trim()&&text.length<=JOURNAL_MAX_CHARS&&(!row?.corrected||text!==row.original);
   }
-  const correct=b('AI 교정',()=>run(async()=>{
+  const correct=b('AI 다듬기',()=>run(async()=>{
    if(!canCorrect())return;
    // Serialize correction behind autosave and use the saved owner-scoped entry.
    if((dirty||!row)&&!await persist())return;
@@ -746,7 +749,7 @@
    if(!row?.corrected){
     const consent=await StudioStudyNotices.request('correction',{owner:identity,current:()=>current(e)});
     if(!consent||!current(e))return;
-    setStudioNotice(status,'AI 교정 중…','info');
+    setStudioNotice(status,'다듬는 중…','info');
     // A temporary 503 does not revoke the server's availability flag.
     const result=await call({action:'correct',day,entry_id:entryId,consent:true,manual_review:true,updated:row.updated});
     if(!current(e))return;
@@ -754,25 +757,25 @@
     row={...row,corrected:result.corrected,feedback:result.feedback};rememberEntry(row);
    }
    showCorrection();card.refresh();switchVersion('original');
-   setStudioNotice(status,'AI 교정이 완료되었습니다.','success');
+   setStudioNotice(status,'글을 다듬었어요.','success');
   }),'secondary diary-ai-correction');
-  const savedCorrection=b('교정 결과 보기',()=>{
+  const savedCorrection=b('다듬은 글',()=>{
    if(busy||!row?.corrected||picture.text!==row.original)return;
    switchVersion('corrected');
    corrected.scrollIntoView({block:'center'});
   },'secondary diary-ai-correction');
-  const checkCorrection=b('AI 교정 상태 다시 확인',()=>run(async()=>{
+  const checkCorrection=b('AI 다듬기 상태 다시 확인',()=>run(async()=>{
    const data=await call();
    if(!current(e))return;
    aiAvailable=data.ai_enabled===true;
-   setStudioNotice(status,aiAvailable?'AI 교정을 사용할 수 있어요.':'현재 AI 교정을 사용할 수 없어요.',aiAvailable?'info':'error');
+   setStudioNotice(status,aiAvailable?'AI 다듬기를 사용할 수 있어요.':'현재 AI 다듬기를 사용할 수 없어요.',aiAvailable?'info':'error');
   }));
   function paintCorrection(){
    const saved=!!row?.corrected&&picture.text===row.original;
-   savedCorrection.hidden=!saved;
+   savedCorrection.hidden=!saved||!versions.hidden;
    correct.hidden=saved;
    correct.disabled=!canCorrect();
-   correct.title=!aiAvailable?'현재 AI 교정을 사용할 수 없어요.':'';
+   correct.title=!aiAvailable?'현재 AI 다듬기를 사용할 수 없어요.':'';
    checkCorrection.hidden=aiAvailable||saved||!picture.text.trim()||!!window.studioStudentPreview;
   }
   let mountedText=null,mountedMode='',recordingsSection=null;
@@ -815,7 +818,7 @@
    visibilityState.textContent='현재: '+visibilityLabel(row?.visibility);
    retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;
    publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;versions.hidden=!row?.corrected||draftChanged();
-   picture.heading.querySelector('h3').hidden=!versions.hidden;if(versions.hidden)version='original';picture.formatting.hidden=version!=='original';
+   if(versions.hidden)version='original';picture.formatting.hidden=version!=='original';
    picture.root.hidden=version!=='original';corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';paintCorrection();
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===version));
    feedback.hidden=!review;refreshReview();mountStudy(version!=='original');placePracticeSource();del.hidden=!row;
@@ -829,7 +832,7 @@
   const footer=node('div','','journal-save-controls');footer.append(scopeOptions,publish);
   actions.append(del,retryDraft,footer);
   editorMeta.append(checkCorrection,correct,savedCorrection);
-  dialog.append(picture.media,picture.message,card.music.panel,card.panel,titleLabel,workspace,editorMeta,feedback);
+  dialog.append(picture.media,picture.message,card.music.panel,card.panel,titleRow,workspace,editorMeta,feedback);
   picture.heading.prepend(versions);
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
   dialog.append(visLabel,actions,status);

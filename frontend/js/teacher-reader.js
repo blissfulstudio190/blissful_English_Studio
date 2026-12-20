@@ -1108,8 +1108,10 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function paintPdf(){
   paintDocumentTools();
   const enabled=!!documentId&&!!file&&/\.(pdf|docx)$/i.test(file.name)&&!!page();layoutFields.hidden=enabled&&pdfVisible;
-  viewModes.hidden=!enabled;pdfToggle.setAttribute('aria-pressed',String(enabled&&pdfVisible));textToggle.setAttribute('aria-pressed',String(enabled&&!pdfVisible));
+  viewModes.hidden=!enabled;pdfToggle.hidden=enabled&&pdfVisible;pdfToggle.setAttribute('aria-pressed',String(enabled&&pdfVisible));textToggle.setAttribute('aria-pressed',String(enabled&&!pdfVisible));
   pdfPane.hidden=!enabled||!pdfVisible;const isPdf=enabled&&/\.pdf$/i.test(file.name);zoomGroup.hidden=!isPdf||!pdfVisible;pdfPane.classList.toggle('reader-pdf-document',isPdf);paper.classList.toggle('reader-original-alternative',enabled&&pdfVisible);
+  fontField.details.hidden=isPdf&&pdfVisible;
+  if(fontField.details.hidden)fontField.details.open=false;
   if(!enabled){resetOriginalDocument();return}
   if(!pdfVisible)return;
   if(documentId!==pdfKey){resetOriginalDocument();pdfKey=documentId;const key=pdfKey,observer=new IntersectionObserver(entries=>{if(originalObserver!==observer)return;for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);queueOriginal(entry.target,key)}},{root:pdfPane,rootMargin:'240px'});originalObserver=observer;for(const n of physicalPages.keys()){const figure=make('figure','reader-pdf-sheet'+(isPdf?'':' reader-word-sheet')),content=make('div','reader-original-content');figure.dataset.page=String(n);if(isPdf)content.classList.add('reader-pdf-placeholder');content.append(make('p','tiny','원본 불러오는 중…'));figure.append(content);pdfImages.append(figure);originalObserver.observe(figure)}}
@@ -1498,7 +1500,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   const entries=selectedEntries||pdfSelectionEntries();if(entries.length)originalRange(entries);
  });
  function selectPdfView(original){if(pdfVisible===original)return;closeNotePopover();pdfVisible=original;paintPdf();resumeOriginalRequests()}
- pdfToggle.onclick=()=>selectPdfView(true);textToggle.onclick=()=>selectPdfView(false);
+ pdfToggle.onclick=()=>{selectPdfView(true);textToggle.focus({preventScroll:true})};textToggle.onclick=()=>selectPdfView(false);
  function paintAnnotations(repaint=true){
   savedAnnotations.disabled=!documentId;if(!documentId)setAnnotationsOpen(false);if(repaint){paintOriginalAnnotations();paintOriginalMarks()}if(annotationPanel.hidden)return;annotationList.replaceChildren();
   const q=annotationSearch.value.trim().toLowerCase(),filter=annotationFilter.value;

@@ -310,8 +310,9 @@
  }
  function addAnalysis(item,q,i,result,token,enabled,{screen='review',locked=()=>false,changed=()=>{}}={}){
   const audio=make('audio');audio.controls=true;audio.preload='metadata';audio.src=result.url;audio.setAttribute('aria-label',(i+1)+'번 답변 녹음');audio.onplay=()=>{for(const other of panel.querySelectorAll('audio'))if(other!==audio)other.pause();};
-  const actions=make('div','board-actions speaking-actions'),transcribe=make('button','secondary','텍스트 변환'),suggest=make('button','primary','AI 추천 답변'),transcriptLabel=make('label','','My answer');
-  transcribe.type=suggest.type='button';const transcript=make('textarea');transcript.rows=4;transcript.maxLength=12000;transcript.value=result.transcript||'';transcript.placeholder='음성을 변환하거나 본인의 답변을 입력하세요.';transcriptLabel.append(transcript);
+  const actions=make('div','board-actions speaking-actions'),transcribe=make('button','secondary','텍스트 변환'),suggest=make('button','primary','AI 다듬기'),transcriptLabel=make('label','','My answer');
+  transcribe.type=suggest.type='button';const transcript=make('textarea');transcript.rows=4;transcript.maxLength=12000;transcript.value=result.transcript||'';transcript.placeholder='음성을 변환하거나 본인의 답변을 입력하세요.';transcript.id='speaking-answer-'+screen+'-'+i;
+  transcriptLabel.htmlFor=transcript.id;
   const feedback=make('div','speaking-ai-feedback'),message=make('p','tiny');message.setAttribute('role','status');let busy=false;
   const pronunciation=isPractice()?make('button','secondary','발음 피드백'):null,pronunciationFeedback=make('div','speaking-pronunciation-feedback'),pronunciationMessage=make('p','tiny');
   pronunciationMessage.setAttribute('role','status');let pronunciationEnabled=false;
@@ -435,9 +436,10 @@
    finally{busy=false;if(still())paint();}
   }
   transcribe.onclick=()=>void run('transcribe');suggest.onclick=()=>void run('suggest');
-  actions.append(transcribe,suggest,practiceButton);item.append(audio,transcriptLabel,actions,practiceHost,message,feedback);
+  actions.classList.add('speaking-answer-actions');
+  actions.append(transcribe,suggest,practiceButton);item.append(audio,transcriptLabel,transcript,actions,practiceHost,message,feedback);
   if(pronunciation){
-   actions.append(pronunciation);item.append(pronunciationMessage,pronunciationFeedback);
+   practiceButton.before(pronunciation);item.append(pronunciationMessage,pronunciationFeedback);
    pronunciation.title=data.readAloud(q)?'낭독 원문 기준 발음 평가 · 최대 30초':'자유 답변 발음 평가 · 최대 30초';pronunciation.onclick=()=>void assessPronunciation();
    renderPronunciation();
    pronunciationAvailable().then(available=>{if(!still())return;pronunciationEnabled=available;if(!available&&!result.pronunciation)pronunciationMessage.textContent='발음 평가 서비스가 아직 활성화되지 않았습니다.';paint();});

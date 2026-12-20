@@ -2422,11 +2422,11 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage .reader-shadow-dock :is(.reader-dock-settings,.reader-dock-settings[open]){flex:0 0 auto;order:0;padding:0;margin:0;border:0;background:transparent;max-height:none;overflow:visible;align-self:center}
  #teacherReaderPage .reader-shadow-dock .reader-dock-settings>summary{min-height:44px;width:44px;border:1px solid var(--studio-ui-control-border);border-radius:8px;background:#fff}
  #teacherReaderPage .reader-shadow-dock .reader-settings-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:6px;width:min(340px,var(--study-panel-max-width,calc(100vw - 16px)));max-width:var(--study-panel-max-width,calc(100vw - 16px));max-height:min(48dvh,300px)}
- #teacherReaderPage .reader-shadow-dock .reader-settings-panel>label:has(select[aria-label="영어 음성"]),#teacherReaderPage .reader-shadow-dock .reader-settings-panel>label.check,#teacherReaderPage .reader-shadow-dock .reader-settings-panel>.reader-shadow-mode-hint{grid-column:1/-1}
+ #teacherReaderPage .reader-shadow-dock .reader-settings-panel>label:has(select[aria-label="영어 음성"]),#teacherReaderPage .reader-shadow-dock .reader-settings-panel>label.check{grid-column:1/-1}
  #teacherReaderPage .reader-shadow-dock .reader-settings-panel label:not(.speech-word-mode){min-width:0;margin:0;font-size:13px;gap:3px}
  #teacherReaderPage .reader-shadow-dock .reader-settings-panel label.check{display:flex;align-items:center;gap:5px}
  #teacherReaderPage .reader-shadow-dock .reader-settings-panel select{width:100%;min-width:0;max-width:100%;height:36px;margin:0}
- #teacherReaderPage .reader-shadow-dock .reader-shadow-mode-hint{margin:0;font-size:12px;color:var(--studio-ui-muted)}
+
  #teacherReaderPage .reader-shadow-dock>.diary-seek{grid-column:1/-1;flex-wrap:nowrap;min-width:0;margin:0;gap:6px}
  #teacherReaderPage .reader-shadow-dock>.diary-seek>span{position:static;inline-size:auto;block-size:auto;clip-path:none;overflow:visible;white-space:nowrap;font-size:12px}
  #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;grid-column:1/-1}
@@ -3417,6 +3417,15 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage.practice-focus .diary-writing-heading{min-width:0}
  ::highlight(journal-correction){background-color:#f9dfd3;color:#63362f;text-decoration:underline wavy #ab5541}
 }
+ .lesson-practice-heading,#studentJournalPage .journal-practice-heading{display:flex;align-items:center;gap:6px;min-width:0}
+ .lesson-practice-heading>:first-child:not(button),#studentJournalPage .journal-practice-heading>.diary-title-field{flex:1 1 0;min-width:0;overflow-wrap:anywhere;margin:0!important}
+ .lesson-practice-heading>button,#studentJournalPage .journal-practice-heading>button{margin:0 0 0 auto!important;flex:none}
+ #studentJournalPage .journal-practice-heading{flex-wrap:wrap;margin:6px 0}
+ #studentJournalPage.practice-focus>.journal-practice-heading,
+ #studentJournalPage .diary-writing-heading:not(:has(>:not([hidden]))){display:none!important}
+ #studentJournalPage .journal-practice-heading>.journal-format:not([hidden]){display:contents}
+ #studentJournalPage .journal-practice-heading>.journal-format>summary{display:flex;align-items:center;justify-content:center;width:44px!important;height:44px;margin:0!important;font-size:0!important;padding:0!important}
+ #studentJournalPage .journal-practice-heading .diary-rich-toolbar{order:3;flex-basis:100%;min-width:0}
 </style>
 
 <style id="studio-readable-interface-baseline">
@@ -3702,6 +3711,34 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
    color:var(--action-alert)!important;background:#fff2f4!important;border-color:var(--action-alert)!important
   }
   button.practice-record[data-recording=true]::before{background-color:var(--action-alert)!important}
+ }
+}
+
+@media screen{
+ #readerViewModes #readerPdfToggle[hidden]{display:none!important}
+ .speaking-actions.speaking-answer-actions{justify-content:flex-end;align-items:center;gap:6px;margin:6px 0}
+ .speaking-answer-actions>button{margin:0!important}
+ .lesson-note-speech .study-read-dock.study-single-row{grid-template-columns:minmax(0,1fr)!important}
+ .lesson-note-speech .study-read-dock.study-single-row>.reader-dock-row{grid-column:1/-1!important}
+ .lesson-note-speech .study-read-dock.study-single-row>.reader-dock-row{display:flex!important;flex-wrap:wrap!important;min-width:0;max-width:100%}
+ .lesson-note-speech .study-read-dock .reader-dock-row>.learning-actions{flex:0 1 auto!important;flex-wrap:wrap!important}
+ .notebook-practice-heading,#notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle){
+  display:flex;flex-wrap:nowrap;align-items:flex-start;gap:6px;min-width:0
+ }
+ .notebook-practice-heading>p{flex:1;min-width:0;overflow-wrap:anywhere;margin:0}
+ #notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle)>b{flex:1 1 0;min-width:0}
+ .notebook-shadow-toggle{margin:0 0 0 auto!important;align-self:flex-start}
+ .notebook-pronounce{cursor:pointer;overflow-wrap:anywhere}
+ .notebook-pronounce:hover{text-decoration:underline;text-underline-offset:3px}
+ .notebook-pronounce:focus-visible{outline:2px solid #645187;outline-offset:2px}
+ .notebook-practice:has(>.source-study-player:empty){display:none}
+ .reader-control-dock .reader-dock-row:has(>.study-dock-end){width:100%;flex-wrap:wrap;box-sizing:border-box}
+ .reader-control-dock .study-dock-end{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex:0 1 auto;min-width:0;max-width:100%;margin-inline-start:auto;flex-wrap:wrap}
+ .reader-control-dock .study-dock-end>:is(.study-reading-size,.study-dock-toggle,.reader-dock-settings){margin:0!important}
+ @media(max-width:600px){
+  #notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle){display:grid;grid-template-columns:minmax(0,1fr) auto}
+  #notesPanel .vocab-entry-heading>.notebook-shadow-toggle{grid-column:2;grid-row:1}
+  #notesPanel .vocab-entry-heading:has(.notebook-shadow-toggle)>.vocab-mastered-check{grid-column:1/-1;grid-row:2;margin:0}
  }
 }
 </style>
