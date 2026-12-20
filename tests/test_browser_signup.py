@@ -1178,9 +1178,26 @@ class BrowserSignup(unittest.TestCase):
                         }""",state)
                         for selector in ('#orderReceived','#purchaseHistory'):
                             section=page.locator(selector)
-                            self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(state in ('queued','offered','claimed','failed')))
+                            eligible=selector=='#purchaseHistory' and state in ('queued','offered','claimed','failed')
+                            self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(eligible))
                             self.assertNotIn('blissful_English',section.inner_text())
                         self.assertTrue(page.locator('.bank-received-card').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        buttons=page.locator('#orderReceived .order-navigation button')
+                        self.assertEqual(buttons.all_text_contents(),['구매 내역 확인','홈으로 돌아가기'])
+                        for scale in (100,130):
+                            page.evaluate("n=>document.documentElement.style.fontSize=n+'%'",scale)
+                            boxes=buttons.evaluate_all('''buttons=>buttons.map(el=>{
+                              const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+                              return [r.x,r.width,r.height,s.fontSize,s.lineHeight,s.fontWeight,s.borderRadius,
+                                      r.top,r.bottom,el.scrollWidth<=el.clientWidth+1,el.scrollHeight<=el.clientHeight+1];
+                            })''')
+                            first,last=boxes
+                            self.assertEqual(first[:7],last[:7],(width,state,scale,boxes))
+                            self.assertGreaterEqual(first[2],44)
+                            self.assertGreaterEqual(float(first[3][:-2]),16)
+                            self.assertAlmostEqual(last[7]-first[8],10,delta=0.5)
+                            self.assertTrue(all(first[9:]+last[9:]))
+                        page.evaluate("document.documentElement.style.fontSize=''")
                         guide=page.locator('#orderReceived .bank-card-payment-guide')
                         self.assertNotIn('계좌이체',guide.inner_text())
                         self.assertNotIn('중복 결제',guide.inner_text())

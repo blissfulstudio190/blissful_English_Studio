@@ -350,11 +350,11 @@ function renderCheckoutExistingBankOrder(){
  const order=bankSelected()&&cartItem?checkoutPendingBankOrder():null;
  box.hidden=!order;box.replaceChildren();if(!order)return;
  const requested=!!order.bank_cancel_requested_at;
- box.append(make('h3','','기존 주문 확인 및 변경'),make('p','','기존 주문: '+itemName({n:order.duration,q:order.quantity,bankTest:Number(order.amount)===1})+' · '+fmt(order.amount)));
- box.append(make('p','tiny',requested?'기존 취소 요청이 있습니다. 주문 삭제를 누르면 즉시 취소됩니다. 이미 결제하셨다면 고객센터로 문의해 주세요.':'기존 주문을 바로 삭제하고 새 주문을 접수할 수 있습니다. 같은 금액과 입금자명으로도 재주문할 수 있습니다. 선택한 수강권은 유지됩니다.'));
+ box.append(make('h3','','기존 주문 확인'),make('p','','기존 주문: '+itemName({n:order.duration,q:order.quantity,bankTest:Number(order.amount)===1})+' · '+fmt(order.amount)));
+ if(requested)box.append(make('p','tiny','주문 취소 요청을 확인하고 있습니다.'));
  const actions=make('div','checkout-existing-actions');
  actions.append(button('기존 주문 보기','secondary',()=>{rememberBankOrder(order,{n:order.duration,q:order.quantity});view('orderReceived')}));
- if(!local){const change=button('기존 주문 삭제','secondary',async()=>{change.disabled=true;await deletePendingBankOrder(order);if(currentStudioView==='checkout')renderCheckoutExistingBankOrder();});change.disabled=bundleBusy||bankCancelBusy;actions.append(change);}
+ actions.append(button('구매 내역 확인','secondary',()=>view('purchaseHistory')));
  const refresh=button('상태 새로고침','link',async()=>{refresh.disabled=true;try{await loadPasses()}catch(e){setStudioNotice($('#checkoutError'),e.message||'주문 상태를 확인하지 못했습니다.','error')}finally{refresh.disabled=false;}});actions.append(refresh);box.append(actions);
 }
 function syncPaymentAvailability(){
@@ -465,7 +465,7 @@ function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.l
   const time=teacher&&r.invoice_sent_at?new Date(r.invoice_sent_at*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}):'';
   left.append(make('div','tiny',[invoiceLabel(r,teacher),time].filter(Boolean).join(' · ')));
  }
- if(Number(r.amount)===1)left.append(make('div','tiny','1원 테스트 수강권 · 실제 예약 불가'));else if(!teacher&&(r.status==='demo'||r.payment_live===0))left.append(make('div','tiny','테스트 영수증 · 정식 결제 증빙 아님'));if(r.status==='refunded')left.append(make('div','tiny','환불 금액 · '+fmt(r.refunded_amount||0)));if(teacher)left.append(make('div','tiny','주문번호 · '+receiptDisplayNumber(r)));if(['paid','demo'].includes(r.status))left.append(make('div','tiny',(expiryMillis(r)<Date.now()?'만료 · ':'유효기간 · ')+expiryLabel(r)));if(!teacher&&r.payment_method==='bank'&&r.status==='bank_pending'){const open=button(r.bank_cancel_requested_at?'주문 취소 요청 중':'입금 확인 대기 중','secondary bank-pending-link',()=>{rememberBankOrder(r,{n:r.duration,q:r.quantity});view('orderReceived')});open.setAttribute('aria-label',open.textContent+' · 입금 안내 및 확인 상태 보기');open.title='입금 안내 및 확인 상태 보기';actions.append(open);if(!local)actions.append(button('주문 신청 삭제','link',()=>deletePendingBankOrder(r)));}else actions.append(pill);if(r.payment_method==='card'){left.append(make('div','tiny','카드결제 · 결제선생'));if(!teacher&&r.status==='card_pending'){actions.append(button('카드결제 주문 보기','secondary',()=>{rememberBankOrder(r,{n:r.duration,q:r.quantity});view('orderReceived')}));if(canCancelCardOrder(r))actions.append(button('주문 취소','link',()=>deleteCardOrder(r)));}}if(teacher&&r.status==='bank_pending'&&r.bank_cancel_requested_at)left.append(make('div','tiny','학생이 주문 취소를 요청했습니다. 입금 내역 확인 후 주문 취소를 처리해 주세요.'));appendCashReceipt(r,left,actions,teacher);if(r.payment_method==='bank'){left.append(make('div','tiny','계좌이체 · 입금자 '+(r.bank_depositor||'')));if(r.status==='bank_pending'&&!teacher){left.append(make('div','tiny',r.bank_cancel_requested_at?'취소 요청을 확인하고 있습니다. 추가 입금하지 마세요.':Number(r.bank_auto)===1?'주문 접수 후 24시간 이내 입금해 주세요. 입금 확인은 일반적으로 5~10분 이내에 완료됩니다.':'기존 주문입니다. 중복 입금하지 마시고 고객센터에 문의해 주세요.'));}}if(teacher&&admin&&!student){if(['paid','demo'].includes(r.status)&&Number(r.amount)!==1)actions.append(button('유효기간 변경','secondary',()=>openPassExpiry(r)));if(r.status==='paid'&&r.payment_method==='bank'&&Number(r.amount)>0&&Number(r.payment_live)===1&&(!r.cash_receipt||r.cash_receipt.status==='skipped'))actions.append(button('현금영수증 수동 발행','secondary',()=>openAdminCashReceipt(r)));if(['paid','demo'].includes(r.status)&&r.amount>0)actions.append(button('환불 처리 시작','secondary',()=>openPassRefund(r,'hold')));if(['paid','demo'].includes(r.status)&&r.amount===0&&r.remaining>0)actions.append(button('미사용 수강권 회수','secondary',()=>openPassRefund(r,'revoke')));if(r.status==='refund_pending')actions.append(button('환불 완료 기록','secondary',()=>openPassRefund(r,'complete')),button('보류 해제','secondary',()=>openPassRefund(r,'release')))}if(!teacher&&Number(r.amount)>0&&['demo','paid'].includes(r.status))actions.append(button('영수증 보기','secondary',()=>viewOrderReceipt(r.id)));if(teacher){row.append(left,actions);}else{
+ if(Number(r.amount)===1)left.append(make('div','tiny','1원 테스트 수강권 · 실제 예약 불가'));else if(!teacher&&(r.status==='demo'||r.payment_live===0))left.append(make('div','tiny','테스트 영수증 · 정식 결제 증빙 아님'));if(r.status==='refunded')left.append(make('div','tiny','환불 금액 · '+fmt(r.refunded_amount||0)));if(teacher)left.append(make('div','tiny','주문번호 · '+receiptDisplayNumber(r)));if(['paid','demo'].includes(r.status))left.append(make('div','tiny',(expiryMillis(r)<Date.now()?'만료 · ':'유효기간 · ')+expiryLabel(r)));if(!teacher&&r.payment_method==='bank'&&r.status==='bank_pending'){const open=button(r.bank_cancel_requested_at?'주문 취소 요청 중':'입금 확인 대기 중','secondary bank-pending-link',()=>{rememberBankOrder(r,{n:r.duration,q:r.quantity});view('orderReceived')});open.setAttribute('aria-label',open.textContent+' · 입금 안내 및 확인 상태 보기');open.title='입금 안내 및 확인 상태 보기';actions.append(open);if(!local)actions.append(button('주문 취소','link',()=>deletePendingBankOrder(r)));}else actions.append(pill);if(r.payment_method==='card'){left.append(make('div','tiny','카드결제 · 결제선생'));if(!teacher&&r.status==='card_pending'){actions.append(button('카드결제 주문 보기','secondary',()=>{rememberBankOrder(r,{n:r.duration,q:r.quantity});view('orderReceived')}));if(canCancelCardOrder(r))actions.append(button('주문 취소','link',()=>deleteCardOrder(r)));}}if(teacher&&r.status==='bank_pending'&&r.bank_cancel_requested_at)left.append(make('div','tiny','학생이 주문 취소를 요청했습니다. 입금 내역 확인 후 주문 취소를 처리해 주세요.'));appendCashReceipt(r,left,actions,teacher);if(r.payment_method==='bank'){left.append(make('div','tiny','계좌이체 · 입금자 '+(r.bank_depositor||'')));if(r.status==='bank_pending'&&!teacher){left.append(make('div','tiny',r.bank_cancel_requested_at?'취소 요청을 확인하고 있습니다. 추가 입금하지 마세요.':Number(r.bank_auto)===1?'주문 접수 후 24시간 이내 입금해 주세요. 입금 확인은 일반적으로 5~10분 이내에 완료됩니다.':'기존 주문입니다. 중복 입금하지 마시고 고객센터에 문의해 주세요.'));}}if(teacher&&admin&&!student){if(['paid','demo'].includes(r.status)&&Number(r.amount)!==1)actions.append(button('유효기간 변경','secondary',()=>openPassExpiry(r)));if(r.status==='paid'&&r.payment_method==='bank'&&Number(r.amount)>0&&Number(r.payment_live)===1&&(!r.cash_receipt||r.cash_receipt.status==='skipped'))actions.append(button('현금영수증 수동 발행','secondary',()=>openAdminCashReceipt(r)));if(['paid','demo'].includes(r.status)&&r.amount>0)actions.append(button('환불 처리 시작','secondary',()=>openPassRefund(r,'hold')));if(['paid','demo'].includes(r.status)&&r.amount===0&&r.remaining>0)actions.append(button('미사용 수강권 회수','secondary',()=>openPassRefund(r,'revoke')));if(r.status==='refund_pending')actions.append(button('환불 완료 기록','secondary',()=>openPassRefund(r,'complete')),button('보류 해제','secondary',()=>openPassRefund(r,'release')))}if(!teacher&&Number(r.amount)>0&&['demo','paid'].includes(r.status))actions.append(button('영수증 보기','secondary',()=>viewOrderReceipt(r.id)));if(teacher){row.append(left,actions);}else{
  const detail=make('details','purchase-detail'),summary=make('summary','purchase-summary'),identity=make('span','purchase-identity'),payment=make('span','purchase-payment');
  row.dataset.orderStatus=r.status||'';identity.append(b,date);payment.append(meta);
  if(pill.parentElement===actions)payment.append(pill);else payment.append(make('span','pill',pill.textContent));
@@ -643,7 +643,7 @@ let bankCancelBusy=false;
 async function deletePendingBankOrder(order){
  const owner=student?.id;
  if(!owner||admin||local||bundleBusy||bankCancelBusy||order.status!=='bank_pending')return;
- if(!confirm('기존 주문 신청을 삭제하시겠습니까? 이미 송금하거나 카드결제를 하셨다면 고객센터에 문의해 주세요. 삭제한 주문에는 입금하지 마세요.'))return;
+ if(!confirm('계좌이체 주문을 취소할까요? 이미 입금했다면 고객센터에 문의해 주세요.'))return;
  bankCancelBusy=true;
  try{
   await api('student/bank-order/delete',{id:order.id});
@@ -653,7 +653,7 @@ async function deletePendingBankOrder(order){
   if(receivedBankOrder?.owner===owner&&receivedBankOrder.id===order.id)receivedBankOrder.status='bank_rejected';
   setStudioNotice($('#checkoutError'));
   await loadPasses();
- }catch(e){alert(e.message||'주문 삭제 상태를 확인해 주세요.');if(student?.id===owner&&!admin)try{await loadPasses()}catch(_){}}
+ }catch(e){alert(e.message||'주문 취소 상태를 확인해 주세요.');if(student?.id===owner&&!admin)try{await loadPasses()}catch(_){}}
  finally{
   bankCancelBusy=false;
   if(student?.id===owner&&!admin){
@@ -690,8 +690,14 @@ function makeBankGrowthIndicator(){
 function canCancelCardOrder(order){
  return order.status==='card_pending'&&(!order.invoice_state||['queued','offered','claimed','failed','stopped'].includes(order.invoice_state));
 }
+function appendOrderNavigation(card,paid=false){
+ const actions=make('div','order-navigation');
+ actions.append(button('구매 내역 확인',paid?'secondary':'primary',()=>view('purchaseHistory')),
+                button('홈으로 돌아가기','secondary',()=>view('account')));
+ card.append(actions);
+}
 function renderCardOrderReceived(section,card,order){
- const pending=order.status==='card_pending',cancel=canCancelCardOrder(order);
+ const pending=order.status==='card_pending';
  section.dataset.bankOrderLate='false';
  const title=pending?'카드결제 주문 접수 완료':order.status==='card_cancelled'?'주문 취소 완료':'카드결제 주문 내역';
  card.append(make('h1','',title),make('p','sub',order.duration+'분 × '+order.quantity+'회 · '+fmt(order.amount)));
@@ -703,9 +709,8 @@ function renderCardOrderReceived(section,card,order){
    : '카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 주문하신 수강권을 알려 주세요. 결제선생 모바일 청구서를 카카오톡 알림톡 또는 문자(SMS)로 보내드립니다.';
   guide.append(make('h2','',invoiceLabel(order)||'카드결제 청구서 안내'),make('p','',instructions));
   card.append(guide);
-  if(cancel)card.append(button('주문 취소','link bank-cancel-request',()=>deleteCardOrder(order)));
  }
- card.append(button('충전 내역 확인','primary',()=>view('purchaseHistory')),button('홈으로 돌아가기','secondary',()=>view('account')));
+ appendOrderNavigation(card);
  section.append(card);
 }
 async function deleteCardOrder(order){
@@ -738,10 +743,9 @@ function renderBankOrderReceived(){
  if(pending&&!cancelRequested&&passOrdersOwner===student?.id&&passOrders.some(prior=>prior.id!==order.id&&prior.status==='bank_rejected'&&Number(prior.amount)===Number(order.amount)&&Number(prior.created)<Number(order.created)&&Number(prior.created)+86400>Number(order.created)))card.append(make('p','tiny bank-received-note','같은 금액의 취소 주문이 있어 입금 자동 확인이 지연될 수 있습니다. 이미 입금하셨다면 다시 입금하지 마시고 고객센터에 문의해 주세요.'));
  if(pending&&Number(order.bank_auto)===1){card.append(make('p','tiny bank-received-auto-note','입금이 확인되면 이 화면이 자동으로 갱신됩니다. 새로고침하지 않으셔도 됩니다.'));}
  if(order){const summary=make('div','bank-received-summary');for(const [label,value] of [['주문 수강권',Number(order.amount)===1?'1원 테스트 수강권 ('+order.duration+'분 × '+order.quantity+'회)':order.duration+'분 × '+order.quantity+'회'],['결제 금액',fmt(order.amount)],['주문 상태',pending?(cancelRequested?'주문 취소 요청 중':'입금 확인 중'):paid?'결제 완료':order.status==='bank_rejected'?'입금 신청 취소':'충전 내역 확인']]){const line=make('div','receipt-line bank-received-row');line.append(make('span','',label),make('b','',value));summary.append(line);}card.append(summary);}
- if(paid&&Number(order.amount)!==1){const book=button('수업 예약하기','primary',()=>view('student'));book.style.cssText='width:100%;margin-bottom:10px';card.append(book);}if(paid&&Number(order.amount)>0){const receipt=button('영수증 보기','secondary',()=>viewOrderReceipt(order.id));receipt.style.cssText='width:100%;margin-bottom:8px';card.append(receipt);}const history=button('충전 내역 확인',paid?'secondary':'primary',()=>view('purchaseHistory'));history.style.width='100%';card.append(history);
-
- if(pending&&!local){const cancel=button('주문 신청 삭제','link bank-cancel-request',()=>deletePendingBankOrder(order));cancel.disabled=bankCancelBusy;card.append(cancel);}
- const home=button('홈으로 돌아가기','secondary',()=>view('account'));home.style.cssText='margin-top:10px;width:100%';card.append(home);section.append(card);
+ if(paid&&Number(order.amount)!==1){const book=button('수업 예약하기','primary',()=>view('student'));book.style.cssText='width:100%;margin-bottom:10px';card.append(book);}if(paid&&Number(order.amount)>0){const receipt=button('영수증 보기','secondary',()=>viewOrderReceipt(order.id));receipt.style.cssText='width:100%;margin-bottom:8px';card.append(receipt);}
+ appendOrderNavigation(card,paid);
+ section.append(card);
 }
 let bankOrderPollBusy=false;
 let bankOrderPollFailures=0,bankOrderPollRetryAt=0;
