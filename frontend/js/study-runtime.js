@@ -292,6 +292,14 @@ function anchorStudyDisclosure(details,panel,{viewport=false}={}){
   panel.style.setProperty('--study-panel-top',top+'px');
  }
  function schedule(){if(details.open&&!queued){queued=true;requestAnimationFrame(place)}}
+ // Native toggle is queued and may be coalesced across a quick close/reopen.
+ // Re-anchor playback settings before the first paint at the new viewport size.
+ if(viewport){
+  new MutationObserver(()=>{
+   if(details.open)place();
+   else for(const key of ['left','top','max-width'])panel.style.removeProperty('--study-panel-'+key);
+  }).observe(details,{attributes:true,attributeFilter:['open']});
+ }
  details.addEventListener('toggle',place,true);
  if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(schedule);observer.observe(panel);observer.observe(details.querySelector(':scope > summary'));}
  window.addEventListener('resize',schedule,{passive:true});
