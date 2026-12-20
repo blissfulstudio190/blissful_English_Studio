@@ -413,6 +413,14 @@ test('shared action icons preserve labels and skip existing and authored control
   assert.ok(!observedOptions.attributeFilter.includes('data-action-icon'));
 });
 
+test('mistake review names keep one shared four-R sequence for the filter and item', () => {
+  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const script=source.slice(source.indexOf('const mistakeReviewStageNames='),source.indexOf('// A snapshot of the current review queue'));
+  const label=vm.runInNewContext(script+';mistakeReviewStageName');
+  assert.deepEqual([0,1,2,3].map(stage=>label({review_stage:stage,mastered:stage===3})),['① Review','② Reinforce','③ Retain','④ Remembered']);
+  assert.equal(label({review_stage:0,mastered:true}),'④ Remembered');
+});
+
 test('progress selector uses rolling periods, gates weekly details and retains legacy privacy', () => {
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
   const script=source.slice(source.indexOf('const progressPeriods='),source.indexOf('async function refreshLearningOverview()'));
@@ -432,6 +440,13 @@ test('progress selector uses rolling periods, gates weekly details and retains l
     assert.equal(host.children.length,6);
     assert.deepEqual(host.children.slice(3).map(t=>t.children[1].textContent),[index+'회',(index+3)+'회',(index+4)+'회']);
   }
+  selector.options.push({value:'today'});
+  api.setSnapshot({...periods,today:{days:1,lessons:0,journals:2,read:1,listen:3,shadow:0}});
+  api.choose('today');
+  assert.equal(selector.value,'today');
+  assert.equal(host.children[0].children[1].textContent,'1일');
+  assert.deepEqual(host.children.slice(3).map(t=>t.children[1].textContent),['1회','3회','0회']);
+  assert.equal(details.hidden,true);
   api.setSnapshot({month:{days:1,lessons:0,journals:null}});
   assert.equal(selector.value,'month');
   assert.equal(host.children[2].children[1].textContent,'비공개');

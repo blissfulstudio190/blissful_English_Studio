@@ -4504,7 +4504,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         expect(menu).to_have_css('row-gap', '0px')
                         expect(menu.get_by_role('button').first).to_have_css('padding-left', '5px')
                         expect(menu).to_be_in_viewport(ratio=0.99)
-                        for label in ('영작하기', 'AI Correction', '오답노트', '표현 편집', '삭제'):
+                        for label in ('오답노트', '표현 편집', '삭제'):
                             item = menu.get_by_text(label, exact=True)
                             item.click(trial=True)
                             self.assertNotEqual(item.evaluate('e=>getComputedStyle(e).color'),
@@ -4516,9 +4516,11 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         expect(menu).to_be_visible()
                         page.mouse.click(3, height // 2)
                         expect(menu).to_be_hidden()
-                        trigger.click()
-                        menu.get_by_text('영작하기', exact=True).click()
+                        writing=page.locator('.notebook-vocab-entry .expression-writing-actions').get_by_role('button',name='영작하기',exact=True)
+                        expect(writing).to_be_visible()
+                        writing.click()
                         expect(menu).to_be_hidden()
+                        expect(page.locator('.vocab-writing-panel').get_by_role('button',name='AI Correction',exact=True)).to_be_visible()
                         draft = page.locator('.vocab-writing-panel textarea')
                         draft.fill('Learning takes time.')
                         trigger.click()
@@ -4537,7 +4539,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
         runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
         toggles = runtime[runtime.index('function bindStudySelection('):runtime.index('function studyReadingSizeControl(')]
         toggles+=source[source.index('let passagePlayerId='):source.index('function notebookPractice(')]
-        writing = source[source.index('function attachVocabWriting('):
+        writing = source[source.index('function attachExpressionWriting('):
                          source.index("let vocabularyReviewFilter='all'")]
         progress = source[source.index('const progressPeriods='):
                           source.index('async function refreshLearningOverview()')]
@@ -4582,7 +4584,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                     function disposeInlineStudy(host){if(host.querySelector('.learning-practice'))disposed++}
                     const openMyMistakes=async()=>{};
                 """ + toggles + writing + progress + """
-                    attachVocabWriting($('#entry'),$('#actions'),{id:'test'},()=>allowed);
+                    attachExpressionWriting($('#entry'),$('#actions'),{id:'test'},()=>allowed);
                     progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{
                         week:{days:3,lessons:2,journals:1},months_1:{days:6,lessons:3,journals:2},months_3:{days:9,lessons:4,journals:3},months_6:{days:12,lessons:6,journals:4},months_12:{days:16,lessons:8,journals:6},all:{days:20,lessons:10,journals:8},month:{days:4,lessons:2,journals:1}}};
                     paintProgress();
