@@ -34,6 +34,8 @@ def teacher_question_email():
 def teacher_event_title(event):
     if event['id'].startswith('system_error:galaxy-off:'):
         return '결제선생 전용폰 화면 꺼짐'
+    if event['id'].startswith('system_error:invoice:retry:'):
+        return '청구서 발송 지연 · 자동 재시도 중'
     if event['id'].startswith('system_error:invoice:points:'):
         return '쌤포인트 잔여량 확인'
     if event['id'].startswith('system_error:invoice:'):
