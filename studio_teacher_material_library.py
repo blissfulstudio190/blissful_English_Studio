@@ -169,7 +169,7 @@ def mutate(c, data):
 
 def register_routes(app):
     @app.route('/api/admin/material-library', methods=['GET','POST'])
-    @context.teacher_required('Teacher access required.')
+    @context.teacher_required('Admin access required.')
     def teacher_material_library():
         if context.review_request():
             return context.error('Unavailable in review mode.', 403)

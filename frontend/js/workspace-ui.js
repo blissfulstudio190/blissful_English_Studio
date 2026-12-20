@@ -58,7 +58,7 @@
   ['left',/^(?:back|뒤로|이전|돌아가기|홈으로 돌아가기|‹ (?:my learning|나의 학습|student management|back to student list · 학생 목록)|← 홈으로)$/i],
   ['right',/^(?:next|다음|계속하기|열기|더 보기)$/i],
   ['filter',/^(?:filter|필터)$/i],['exit',/^(?:log out|로그아웃)$/i],
-  ['user',/^(?:로그인|학생 로그인|회원가입|teacher profile|student records|invited students|학생 화면 보기|account withdrawals)$/i],
+  ['user',/^(?:로그인|회원 로그인|회원가입|teacher profile|student records|invited students|학생 화면 보기|account withdrawals)$/i],
   ['bell',/^(?:빈자리 알림 (?:신청|저장)|이 기기 연결|이 기기 휴대폰 알림 연결)$/i],
   ['message',/^(?:favbread(?:\s*공개 게시판)?|게시판에서 보기|댓글 더 보기)$/i],
   ['report',/^(?:reports|overview|미리보기|수강후기)$/i],

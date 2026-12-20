@@ -137,7 +137,7 @@ def _add_storage_checks(c, tables, add, stamp, latest_backup, backup_configured,
     if exists('reader_library') and exists('reader_library_policy'):
         documents,raw_bytes,text_bytes=c.execute("SELECT COUNT(*),COALESCE(SUM(length(raw)),0),COALESCE(SUM(length(CAST(pages AS BLOB))),0) FROM reader_library").fetchone()
         limits=c.execute('SELECT student_limit,teacher_limit FROM reader_library_policy WHERE id=1').fetchone()
-        add('reader_storage','Reader document storage','ok',f'{documents:,} documents · {raw_bytes/1048576:.1f} MB files + {text_bytes/1048576:.1f} MB extracted data · student limit {limits[0]} / teacher {limits[1]} (excludes database overhead and backups)')
+        add('reader_storage','Reader document storage','ok',f'{documents:,} documents · {raw_bytes/1048576:.1f} MB files + {text_bytes/1048576:.1f} MB extracted data · member limit {limits[0]} / admin {limits[1]} (excludes database overhead and backups)')
 
 
 def _add_bank_check(add, stamp, bank_sync, bank_auto_enabled):

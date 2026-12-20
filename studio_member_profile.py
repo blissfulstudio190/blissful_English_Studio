@@ -57,7 +57,7 @@ def register_routes(app):
 
     @app.get('/api/admin/withdrawn-students')
     def admin_withdrawn_students():
-        if not auth() or session.get('student_id') or review_request(): return error('Teacher access required.',403)
+        if not auth() or session.get('student_id') or review_request(): return error('Admin access required.',403)
         try: page=max(1,min(100000,int(request.args.get('page','1'))))
         except (ValueError,TypeError): return error('Invalid page.')
         with context.db() as c:

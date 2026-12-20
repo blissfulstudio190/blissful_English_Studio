@@ -56,7 +56,7 @@ def register_routes(app):
             return jsonify(posts=posts)
 
     @app.get('/api/admin/daily-beatitudes')
-    @teacher_required('Teacher access required.')
+    @teacher_required('Admin access required.')
     def daily_admin():
         with context.db() as c:
             posts = [daily_public_fields(row) for row in studio_read(c, 'daily_marketing', 'public_marketing')]
@@ -64,7 +64,7 @@ def register_routes(app):
             return jsonify(posts=posts)
 
     @app.post('/api/admin/daily-beatitudes/save')
-    @teacher_required('Teacher access required.')
+    @teacher_required('Admin access required.')
     def daily_save():
         request.max_content_length=34*1024*1024
         try:
@@ -93,7 +93,7 @@ def register_routes(app):
         except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
     @app.post('/api/admin/daily-beatitudes/delete')
-    @teacher_required('Teacher access required.')
+    @teacher_required('Admin access required.')
     def daily_delete():
         try: ident=studio_text(body(),'id',100)
         except (ValueError,TypeError) as e: return error(str(e))

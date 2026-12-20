@@ -166,7 +166,7 @@ def certificate_payload(c, account, current, orders, args, business_details):
     include_attendance, detail = certificate_options(args)
     common = dict(name=account['name'], issued=today,
                   issuer=[item for item in business_details() if item['label'] != '대표자명'],
-                  instructor='Karen', course='영어 (English)', subject_detail=detail,
+                  instructor='', course='영어 (English)', subject_detail=detail,
                   start=start, end=end, duration=order['duration'], quantity=order['quantity'],
                   order=ident, include_attendance=include_attendance)
     if period:

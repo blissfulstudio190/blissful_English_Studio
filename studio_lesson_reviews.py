@@ -65,7 +65,7 @@ def register_routes(app):
 
     @app.post('/api/studio/reviews')
     def anonymous_review():
-        return error('수업을 완료한 학생 계정으로 로그인한 후 후기를 작성해 주세요.',403)
+        return error('수업을 완료한 계정으로 로그인한 후 후기를 작성해 주세요.',403)
 
     @app.route('/api/studio/lesson-reviews',methods=['GET','POST'])
     def lesson_reviews():
@@ -73,7 +73,7 @@ def register_routes(app):
         try:
             with context.db() as c:
                 a=context.student(c)
-                if not a or auth(): return error('수강생 로그인 후 이용해 주세요.',401)
+                if not a or auth(): return error('로그인 후 이용해 주세요.',401)
                 owner=a['id']
                 if request.method=='POST':
                     if context.throttled('lesson_review'): return error('잠시 후 다시 시도해 주세요.',429)

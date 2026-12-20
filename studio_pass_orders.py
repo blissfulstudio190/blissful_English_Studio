@@ -32,7 +32,7 @@ def admin_student_display_names(c):
     for r in rows: counts[normalized(r['name'])]+=1
     result={}
     for r in rows:
-        name=r['name'] or 'Student'; dob=r['birth_date'] or ''
+        name=r['name'] or 'Member'; dob=r['birth_date'] or ''
         result[r['id']]=name+(' ('+(dob if re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',dob) else 'DOB not provided')+')' if counts[normalized(r['name'])]>1 else '')
     return result
 
@@ -56,7 +56,7 @@ def register_routes(app):
             context.expire(c);names=admin_student_display_names(c);return jsonify(records=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute('SELECT id,date,start,end,duration,amount,name,email,phone,focus,reason,status,pass_order,student_id,lesson_mode,lesson_location,meeting_url FROM bookings ORDER BY date,start')])
 
     @app.get('/api/admin/passes')
-    @teacher_required('Teacher login required.', status=401)
+    @teacher_required('Admin login required.', status=401)
     def admin_passes():
         with context.db() as c:
             names=admin_student_display_names(c)
