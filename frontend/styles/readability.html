@@ -380,7 +380,6 @@
   width:100%;justify-content:flex-start!important
  }
  main.wrap #sevenBeatitudes>.hero .community-page-heading>h1>span{font:inherit!important}
- body:has(:is(#studentJournalPage,#sevenBeatitudes):not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important}
  main.wrap #sevenBeatitudes #sevenBeatitudesBoard{width:100%;min-width:0;max-width:100%;margin:0}
  /* The standalone public board retains its narrower reading width. */
  main.wrap #sevenBeatitudes:not(:has(.blessing-community-navigation:not([hidden])))>:is(.journal-heading,#sevenBeatitudesBoard){
@@ -1247,7 +1246,6 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  @media(max-width:600px){
   #studentMaterialPreview .pdf-study{margin-inline:-8px}
  }
- body:has(#studentMaterialsPage:not(.hidden) .pdf-study) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
  #studentMaterialPreview .pdf-study-toolbar,#studentMaterialPreview .pdf-study-toolbar .study-tool-group{gap:4px}
  #studentMaterialPreview .pdf-study-reading .learning-actions>button:not([hidden]){min-height:44px!important}
  #studentMaterialPreview .pdf-study-toolbar button:not([hidden]){min-block-size:44px!important}
@@ -1780,7 +1778,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 }
 /* Empty-reader presentation remains mobile-specific. */
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
- body:has(#teacherReaderPage:not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
  #teacherReaderPage .reader-body:not(.reader-pages-hidden)>.reader-main{grid-column:1/-1;grid-row:2}
  #teacherReaderPage .reader-body.reader-pages-hidden{grid-template-columns:minmax(0,1fr) auto}
  #teacherReaderPage .reader-body.reader-pages-hidden>.reader-page-toggle{grid-column:2;grid-row:1}

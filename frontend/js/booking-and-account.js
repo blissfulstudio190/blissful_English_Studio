@@ -506,7 +506,7 @@ async function copyBankValue(value){const status=$('#bankCopyStatus');try{await 
 $('#copyBankAccount').onclick=()=>{if(bankEnabled())copyBankValue(config.bankAccount.account)};$('#copyBankAmount').onclick=()=>{if(cartItem&&bankSelected())copyBankValue(itemPrice(cartItem))};
 function renderPasses(){const pending=passOrdersOwner===student?.id&&student?passOrders.find(o=>o.payment_method==='bank'&&o.status==='bank_pending'&&Number(o.bank_auto)===1):null;const resume=$('#resumeBankOrder');if(resume){resume.hidden=!pending;resume.onclick=pending?()=>{rememberBankOrder(pending,{n:pending.duration,q:pending.quantity});view('orderReceived')}:null;}const test=$('#buyBankTestPass'),testOptions=$('#bankTestPassOptions');if(test&&testOptions){testOptions.hidden=!student?.bank_test_allowed||!!student?.guest_trial||!!admin;test.disabled=!bankEnabled()||bundleBusy;}syncPaymentAvailability();syncTrialAvailability();renderBalances($('#passBalances'));renderPurchaseHistory();bundleTotal()}
 
-let historyPage=1,historyOwner=null,guestHistoryIntent=false;
+let historyPage=1,historyOwner=null;
 function historyYear(r){let t=Number(r.created);if(!Number.isFinite(t)||t<=0)return 'unknown';return new Intl.DateTimeFormat('en',{timeZone:'Asia/Seoul',year:'numeric'}).format(new Date(t<1e12?t*1000:t));}
 function placePurchaseHistory(){const guest=!!student?.guest_trial,slot=$(guest?'#guestHistorySlot':'#profileHistorySlot'),card=$('#passHistoryCard');if(card.parentElement!==slot)slot.append(card);$('#guestHistorySlot').classList.toggle('hidden',!guest);$('#purchaseHistoryLink').classList.toggle('hidden',guest);$('#passes').classList.toggle('guest-history-mode',guest);}
 function purchaseHistoryGroup(order){

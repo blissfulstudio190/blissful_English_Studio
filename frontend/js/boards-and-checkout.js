@@ -78,10 +78,8 @@ function centerNotice(message){
  }
  const el=$('#guestLoginNotice');el.textContent=text;el.classList.remove('hidden');clearTimeout(guestPassTimer);guestPassTimer=setTimeout(()=>el.classList.add('hidden'),6000);
 }
-function guestPassNotice(){if(student||admin)return;centerNotice('반가워요! 로그인해주세요.')}
 function shortagePassNotice(){if(!student||editing)return;centerNotice('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.')}
 function purchasePassNotice(){if(!student||editing)return;if(passOrders.some(r=>['paid','demo'].includes(r.status))){shortagePassNotice();return;}centerNotice('즐거운 영어의 시작, 수강권을 준비해 주세요.')}
-function guestCalendarNotice(){guestPassNotice()}
 async function notifyMissingBookingPass(d,t,n){
  if(!student||admin||editing)return false;
  const owner=student.id,viewAtRequest=currentStudioView;
@@ -95,15 +93,23 @@ function renderHomeCalendar(){
  const reusedInitialCalendar=window.studioHomeCalendar.connect({
   isGuest:()=>!student&&!admin,
   onSelect:d=>{homeDate=d},
-  onGuestNotice:guestCalendarNotice,
   onMemberSlot:async(d,t)=>{if(!student||admin)return;await notifyMissingBookingPass(d,t,homeDuration)},
   getSlots:async(d,findFirst)=>local?{date:d,slots:available(d,homeDuration,load())}:await api('slots?date='+d+'&duration='+homeDuration+(findFirst?'&first_available=1':'')),
   dateLabel:dateAvailability
  });
- $('#homeBook').textContent=admin?'관리 화면으로 이동':'예약하러 가기';
+ const book=$('#homeBook');
+ book.textContent=admin?'관리 화면으로 이동':'예약하러 가기';
+ if(admin||student){
+  book.removeAttribute('aria-haspopup');
+  book.removeAttribute('aria-controls');
+  if($('#guestBookingChoice').open)$('#guestBookingChoice').close();
+ }else{
+  book.setAttribute('aria-haspopup','dialog');
+  book.setAttribute('aria-controls','guestBookingChoice');
+ }
  if(!reusedInitialCalendar)window.studioHomeCalendar.reset();
 }
-$('#homeBook').onclick=()=>{if(admin){view('teacher');return}if(!student){guestPassNotice();return}resetEdit();duration=homeDuration;selected=homeDate;start='';let t=selected.split('-').map(Number);year=t[0];month=t[1]-1;view('student');void notifyMissingBookingPass(selected,'',duration)};
+$('#homeBook').onclick=()=>{if(admin){view('teacher');return}if(!student){window.studioHomeCalendar.requestBooking();return}resetEdit();duration=homeDuration;selected=homeDate;start='';let t=selected.split('-').map(Number);year=t[0];month=t[1]-1;view('student');void notifyMissingBookingPass(selected,'',duration)};
 let recoveryPurpose='reset',recoveryToken='';
 function openRecovery(purpose,token=''){recoveryPurpose=purpose;recoveryToken=token;let f=$('#recoveryForm');f.reset();$('#recoveryError').textContent='';$('#recoveryTitle').textContent=token?(purpose==='reset'?'새 비밀번호 설정':'이메일 인증'):(purpose==='reset'?'비밀번호 찾기':'인증메일 재발송');$('#recoveryHint').textContent=token?(purpose==='reset'?'새 비밀번호를 8자 이상 입력해 주세요.':'일회용 링크를 이용해 이메일을 인증해 주세요.'):'가입하신 이메일 주소를 입력해 주세요. 발송 가능한 계정이면 안전한 인증 링크를 보내드립니다.';$('#recoveryEmailLabel').classList.toggle('hidden',!!token);f.elements.email.required=!token;$('#recoveryPasswordLabel').classList.toggle('hidden',!(token&&purpose==='reset'));f.elements.password.required=!!token&&purpose==='reset';f.elements.email.value=$('#studentForm').elements.email.value;$('#resendVerification').classList.toggle('hidden',!!token||purpose!=='reset');if(!$('#recoveryDialog').open)$('#recoveryDialog').showModal()}
 $('#forgotPassword').onclick=()=>openRecovery('reset');$('#resendVerification').onclick=()=>{let email=$('#recoveryForm').elements.email.value;openRecovery('verify');$('#recoveryForm').elements.email.value=email};$('#recoveryClose').onclick=()=>$('#recoveryDialog').close();
@@ -113,8 +119,7 @@ function openSignupLinkPage(){
  // A signup link must never depend on rendering booking or optional workspace widgets.
  try{view('signupPage')}catch(e){
   console.error('Signup navigation failed',e);
-  const sections=['student','teacher','account','myLessons','profile','board','dailyBeatitudes','extras','reviews','moderator','dailyModerator','passes','about','authPage','checkout','orderReceived','guestTrialPage','teacherNotesPage','teacherLibraryPage','adminAllNotesPage','adminMaterialsPage','teacherProfile','teacherMessagesPage','accountingPage','studentMaterialsPage','studentNotePage','teacherReaderPage'];
-  for(const id of sections)document.getElementById(id)?.classList.toggle('hidden',id!=='authPage');
+  displayStudioSection('authPage');
   currentStudioView='signupPage';mode(true);resetPageScroll();
  }
 }

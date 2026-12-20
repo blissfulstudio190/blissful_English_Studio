@@ -74,21 +74,94 @@ function hasBookableTrial(){if(!student||admin)return false;const rows=local?all
 function regularPurchased(){return passOrders.some(o=>[4,8].includes(+o.quantity)&&+o.amount>0&&['paid','demo','bank_pending','processing','review','refund_pending','refunded'].includes(o.status))}
 function syncTrialAvailability(){const used=trialAlreadyPurchased()||regularPurchased(),durationSelect=$('#bundleDuration'),quantitySelect=$('#bundleQuantity');const guest=!!student?.guest_trial;const needsPhone=!!student&&!guest&&!student.phone_verified&&!config.review;$('#memberPhoneTools').classList.toggle('hidden',!needsPhone);if(needsPhone&&!$('#memberPhone').value)$('#memberPhone').value=student.phone||'';durationSelect.disabled=guest;$('#passPurchaseCard').classList.toggle('hidden',guest&&used);let option=durationSelect.querySelector('option[value="trial"]'),qOption=quantitySelect.querySelector('option[value="1"]');if(!student||used){if(durationSelect.value==='trial')durationSelect.value='50';if(quantitySelect.value==='1')quantitySelect.value='4';if(option)option.remove();if(qOption)qOption.remove()}else{if(!option){option=make('option','','체험 수업 · 50분');option.value='trial';durationSelect.append(option)}if(!qOption){qOption=make('option','','Trial lesson · 체험 수업 (50 min, 첫 수강 전용)');qOption.value='1';quantitySelect.prepend(qOption)}}if(guest&&!used){durationSelect.value='trial';quantitySelect.value='1'}const eligible=hasBookableTrial();$('#homeTrial').classList.toggle('hidden',!eligible);$('#homeTrial').disabled=!eligible;$('#trialBuy').classList.add('hidden');if(guest){$('#bookNav').classList.toggle('hidden',!eligible);$('#bookNav').hidden=!eligible;}}
 async function openTrial(){if(admin)return;if(!student){$('#guestTrialOpen').click();return}window.blissfulAnalytics?.send('trial_interest');await openPassManager();if(!trialAlreadyPurchased()&&!regularPurchased()){$('#bundleDuration').value='trial';bundleTotal()}}
-function setGuestHistoryMode(enabled){
- guestHistoryIntent=enabled;const f=$('#guestTrialForm').elements,verify=enabled||config.guestTrialPhoneVerificationRequired===true;
- $('#guestTrialTitle').textContent=enabled?'비회원 충전 내역 확인 / Purchase History':'비회원 체험 수업 / Trial Lesson';
- $('#guestTrialIntro').textContent=enabled?'이전에 문자 인증으로 구매한 경우 같은 번호로 인증해 주세요. 미인증 상태로 구매한 기록은 고객센터에 문의해 주세요.':'회원가입 없이 '+(verify?'휴대폰 인증 후 신청하세요.':'신청하세요.');
- $('#guestTrialEmailField').classList.toggle('hidden',enabled);$('#guestTrialFocusField').classList.toggle('hidden',enabled);
- for(const k of ['email','focus']){f[k].required=k==='email'&&!enabled;f[k].disabled=enabled}
- $('#guestSmsSend').classList.toggle('hidden',!verify);$('#guestTrialCodeField').classList.toggle('hidden',!verify);f.code.required=verify;f.code.disabled=!verify;$('#guestTrialHelp').textContent=verify?'휴대폰 인증번호는 5분 동안 유효합니다.':'기존 구매내역 조회는 본인 확인 또는 고객센터 문의가 필요합니다.';
- $('#guestSmsVerify').textContent=enabled?'인증하고 충전 내역 확인하기':verify?'인증하고 체험 수업 신청하기':'체험 수업 신청하기';
- $('#guestHistoryPrompt').textContent=enabled?'새로운 체험 수업을 신청하시나요?':'이미 체험 수업을 구매하셨나요?';$('#guestHistoryOpen').textContent=enabled?'체험수업 신청하기':'비회원 충전 내역 확인';
- $('#guestSmsStatus').textContent=enabled&&!local&&!config.guestTrialSmsRecovery?'문자 인증 조회가 준비 중입니다. 고객센터로 문의해 주세요.':'';
+// Recovery uses the same phone verification as a purchase but never starts checkout.
+const guestForm=$('#guestTrialForm');
+let guestLookup='';
+function setGuestTrialMode(lookup){
+ guestLookup=lookup;
+ const recover=!!lookup,booking=lookup==='booking';
+ const fields=guestForm.elements,verify=recover||config.guestTrialPhoneVerificationRequired===true;
+ const title=booking?'체험 예약 확인':'비회원 충전 내역 확인';
+ $('#guestTrialTitle').textContent=recover?title:'비회원 체험 수업 / Trial Lesson';
+ $('#guestTrialIntro').textContent=recover
+  ?'체험 수업 신청 시 인증한 휴대폰 번호로 확인해 주세요.'
+  :verify?'회원가입 없이 휴대폰 인증 후 신청하세요.':'회원가입 없이 신청하세요.';
+ $('#guestTrialPage .guest-trial-offer-summary').hidden=recover;
+ for(const key of ['email','focus']){
+  const field=fields.namedItem(key);
+  field.closest('label').classList.toggle('hidden',recover);
+  field.required=key==='email'&&!recover;
+  field.disabled=recover;
+ }
+ $('#guestSmsSend').classList.toggle('hidden',!verify);
+ $('#guestTrialCodeField').classList.toggle('hidden',!verify);
+ fields.code.required=verify;
+ fields.code.disabled=!verify;
+ $('#guestTrialHelp').textContent=verify?'휴대폰 인증번호는 5분 동안 유효합니다.':'기존 구매내역 조회는 본인 확인 또는 고객센터 문의가 필요합니다.';
+ $('#guestSmsVerify').textContent=recover?(booking?'인증하고 예약 확인하기':'인증하고 충전 내역 확인하기')
+  :verify?'인증하고 체험 수업 신청하기':'체험 수업 신청하기';
+ $('#guestHistoryPrompt').textContent=recover?'새로운 체험 수업을 신청하시나요?':'이미 체험 수업을 구매하셨나요?';
+ $('#guestHistoryOpen').textContent=recover?'체험 수업 신청하기':'비회원 충전 내역 확인';
+ $('#guestSmsStatus').textContent=local?'':recover
+  ?(config.guestTrialSmsRecovery?'':'문자 인증 조회는 고객센터로 문의해 주세요.')
+  :(config.guestTrialEnabled?'':'체험 수업 신청은 고객센터로 문의해 주세요.');
 }
-$('#guestTrialOpen').onclick=()=>{if(student||admin)return;if(!publicPage)window.blissfulAnalytics?.send('trial_interest');setGuestHistoryMode(false);view('guestTrialPage');$('#guestSmsStatus').textContent=(!local&&!config.guestTrialEnabled)?'체험 수업 신청은 고객센터로 문의해 주세요.':'';};$('#guestTrialBack').onclick=()=>view('account');
-const guestForm=$('#guestTrialForm');function guestFields(){const f=guestForm.elements;return {name:f.name.value.trim(),email:f.email.value.trim(),phone:f.phone.value.trim(),focus:f.focus.value.trim(),code:f.code.value.trim(),consent:f.consent.checked,policy_version:config.policyVersion}};
-$('#guestSmsSend').onclick=()=>{const status=$('#guestSmsStatus');if(!guestHistoryIntent&&!config.guestTrialPhoneVerificationRequired)return;if(local||!config.guestTrialSmsRecovery){status.textContent='문자 인증 조회는 고객센터로 문의해 주세요.';return}const x=guestFields();if(!x.phone||!x.consent){status.textContent='휴대폰 번호를 입력하고 약관에 동의해 주세요.';return}return sendSmsWithCountdown('guestSms',x,{focus:guestForm.elements.code})};
-guestForm.onsubmit=async e=>{e.preventDefault();const b=$('#guestSmsVerify'),status=$('#guestSmsStatus'),recover=guestHistoryIntent,verify=recover||config.guestTrialPhoneVerificationRequired===true;if(local){status.textContent='미리보기에서는 실제 신청 및 결제를 진행하지 않습니다.';return}if(recover?!config.guestTrialSmsRecovery:!config.guestTrialEnabled){status.textContent='고객센터로 문의해 주세요.';return}b.disabled=true;try{student=(await api(verify?'guest-trial/verify':'guest-trial/start',{...guestFields(),application:!recover})).student;if(student&&!recover&&!config.review)window.blissfulAnalytics?.send('generate_lead');smsFinish('guestSms');passOrders=[];await loadPasses();guestForm.reset();if(recover){guestHistoryIntent=false;markSessionSigned(true);view('passes')}else{markSessionSigned(true);beginPassCheckout({n:50,q:1})}}catch(e){status.textContent=e.message}finally{b.disabled=false}};
+function openGuestTrial(lookup=''){
+ if(student||admin)return;
+ if(!lookup&&!publicPage)window.blissfulAnalytics?.send('trial_interest');
+ view('guestTrialPage',false,{lookup});
+}
+for(const id of ['guestTrialOpen','mobileTrialShortcut','aboutTrialStart']){
+ $('#'+id).onclick=()=>openGuestTrial();
+}
+$('#guestRecover').onclick=()=>openGuestTrial('booking');
+$('#guestHistoryOpen').onclick=()=>openGuestTrial(guestLookup?'':'passes');
+$('#guestTrialBack').onclick=()=>view('account');
+function guestFields(){
+ const f=guestForm.elements;
+ const fields={name:f.name.value.trim(),phone:f.phone.value.trim(),code:f.code.value.trim(),
+  consent:f.consent.checked,policy_version:config.policyVersion};
+ if(!guestLookup){
+  fields.email=f.email.value.trim();
+  fields.focus=f.namedItem('focus').value.trim();
+ }
+ return fields;
+}
+$('#guestSmsSend').onclick=()=>{
+ const status=$('#guestSmsStatus');
+ if(!guestLookup&&!config.guestTrialPhoneVerificationRequired)return;
+ if(local||!config.guestTrialSmsRecovery){status.textContent='문자 인증 조회는 고객센터로 문의해 주세요.';return}
+ const x=guestFields();
+ if(!x.phone||!x.consent){status.textContent='휴대폰 번호를 입력하고 약관에 동의해 주세요.';return}
+ return sendSmsWithCountdown('guestSms',x,{focus:guestForm.elements.code});
+};
+guestForm.onsubmit=async e=>{
+ e.preventDefault();
+ const b=$('#guestSmsVerify'),status=$('#guestSmsStatus'),lookup=guestLookup;
+ const verify=!!lookup||config.guestTrialPhoneVerificationRequired===true;
+ if(b.disabled||student||admin)return;
+ if(local){status.textContent='미리보기에서는 실제 신청 및 결제를 진행하지 않습니다.';return}
+ if(lookup?!config.guestTrialSmsRecovery:!config.guestTrialEnabled){status.textContent='고객센터로 문의해 주세요.';return}
+ b.disabled=true;
+ $('#guestHistoryOpen').disabled=true;
+ try{
+  const result=await api(verify?'guest-trial/verify':'guest-trial/start',{...guestFields(),application:!lookup});
+  student=result.student;
+  smsFinish('guestSms');
+  passOrders=[];
+  guestForm.reset();
+  markSessionSigned(true);
+  if(lookup){
+   if(lookup==='booking')view('student',true,{bookingPane:'upcoming'});
+   else view('passes',true);
+   return;
+  }
+  if(!config.review)window.blissfulAnalytics?.send('generate_lead');
+  await loadPasses();
+  beginPassCheckout({n:50,q:1});
+ }catch(e){status.textContent=e.message}
+ finally{b.disabled=false;$('#guestHistoryOpen').disabled=false}
+};
 $('#trialBuy').onclick=openTrial;$('#homeTrial').onclick=()=>{if(!hasBookableTrial()){syncTrialAvailability();return}resetEdit();duration=50;selected=homeDate;start='';let t=selected.split('-').map(Number);year=t[0];month=t[1]-1;renderDur();renderCal();view('student')};
 
 

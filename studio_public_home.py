@@ -1,11 +1,10 @@
 """Compose the guest homepage from existing shell fragments, without private screens."""
 from functools import lru_cache
-import gzip
-import hashlib
 import re
 from html.parser import HTMLParser
 from urllib.parse import quote
 
+from studio_assets import fingerprint
 from studio_page import ROOT, compose_studio_page, public_page_shell
 
 STYLE = re.compile(r'<style\b[^>]*>(.*?)</style>', re.S)
@@ -99,11 +98,6 @@ def home_css(css, ids, classes=None):
             parts.append(css[cursor:m.end()])
             cursor = m.end()
     return ''.join(parts)+css[cursor:]
-
-
-def fingerprint(body):
-    raw = body.encode('utf-8')
-    return hashlib.sha256(raw).hexdigest(), raw, gzip.compress(raw, compresslevel=5, mtime=0)
 
 
 @lru_cache(maxsize=1)
