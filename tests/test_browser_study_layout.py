@@ -1823,6 +1823,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#studentNav')).to_be_visible()
                     expect(page.locator('#account')).to_be_visible()
 
+                    def surface(control):
+                        # Compact headers paint a circle inside the full-height hit area.
+                        return control.evaluate("""async el => {
+                            await Promise.allSettled(el.getAnimations().filter(a=>a.transitionProperty).map(a=>a.finished));
+                            const before = getComputedStyle(el, '::before');
+                            const s = before.content === 'none' ? getComputedStyle(el) : before;
+                            return {radius:s.borderRadius, width:parseFloat(s.width), height:parseFloat(s.height),
+                                    fill:s.backgroundColor, border:[s.borderTopColor,s.borderBottomStyle,s.borderBottomWidth]};
+                        }""")
+
                     def check_display_labels(container):
                         styles = container.locator('.header-menu-label:visible').evaluate_all("""labels =>
                             labels.map(label => {
@@ -1895,7 +1905,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             for dest in ('studentLogout',):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgba(255, 255, 255, 0.97)')
-                            expect(toggle).to_have_css('background-color','rgba(238, 231, 247, 0.92)')
+                            self.assertEqual(surface(toggle)['fill'], 'rgba(238, 231, 247, 0.92)')
                             expect(menu.locator('[data-shortcut]')).to_have_count(3)
                             if width<=760:
                                 expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
@@ -1918,18 +1928,27 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#profile')).to_be_visible()
                     page.locator('#passNav').click()
                     expect(page.locator('#passes')).to_be_visible()
-                    for width,height in [(320,740),(390,844),(526,740),(761,390),(844,390),(1280,800),(1920,1080)]:
+                    for width,height in [(320,740),(390,844),(526,740),(760,740),(761,390),(844,390),(1000,800),(1001,800),(1280,800),(1920,1080)]:
                         page.set_viewport_size(dict(width=width,height=height))
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         boxes = [page.locator('#'+k).bounding_box() for k in
                                  ('studentNav','bookNav','passNav','siteNoticeBell','studioHeaderMenuToggle')]
-                        for selector in ('#siteNoticeBell','#studioHeaderMenuToggle','#studentNav','#bookNav','#passNav','#headerCommunity > summary'):
+                        for selector in ('#siteNoticeBell','#studioHeaderMenuToggle','#studentNav','#bookNav','#passNav','#profileNav','#headerCommunity > summary'):
                             control = page.locator(selector)
                             expect(control).to_have_css('box-shadow', 'none')
                             expect(control).to_have_css('opacity','1')
-                            expect(control).to_have_css('border-top-color','rgba(112, 94, 130, 0.25)')
-                            expect(control).to_have_css('border-bottom-style', 'solid')
-                            expect(control).to_have_css('border-bottom-width', '1px')
+                            face = surface(control)
+                            self.assertEqual(face['border'], ['rgba(112, 94, 130, 0.25)', 'solid', '1px'])
+                            icon_only = (width <= 760 or selector in ('#siteNoticeBell','#studioHeaderMenuToggle')
+                                         or (width <= 1000 and selector in ('#profileNav','#headerCommunity > summary')))
+                            self.assertEqual(face['radius'], '50%' if icon_only else '8px', (width, selector))
+                            if icon_only:
+                                self.assertAlmostEqual(face['width'], face['height'], delta=.1)
+                                self.assertGreaterEqual(face['width'], 26)
+                        if width in (390, 844):
+                            profile = nav.locator('#profileNav')
+                            profile.hover()
+                            expect(profile.locator('svg')).to_have_css('color', 'rgb(89, 69, 120)')
                         logo = page.locator('#homeNav').bounding_box()
                         if width <= 760:
                             boxes.insert(1, page.locator('#headerCommunity > summary').bounding_box())
