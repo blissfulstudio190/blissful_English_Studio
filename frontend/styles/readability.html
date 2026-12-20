@@ -1422,7 +1422,8 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  main.wrap{box-sizing:border-box;width:100%;max-width:100%;padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right));min-width:0}
  body>header>nav.header-nav{max-width:100%;min-width:0;flex-wrap:wrap;gap:4px}
  body>header>nav.header-nav button{min-height:44px}
- dialog[open]:not(.note-fullscreen){max-height:calc(100dvh - 12px)!important;max-width:calc(100vw - 12px)!important;overflow:auto;box-sizing:border-box}
+ /* The bell panel is offset from the top and already accounts for that offset. */
+ dialog[open]:not(.note-fullscreen,:where(#siteNoticeDialog)){max-height:calc(100dvh - 12px)!important;max-width:calc(100vw - 12px)!important;overflow:auto;box-sizing:border-box}
  :is(main.wrap,dialog) :is(.teacher-page-heading,.payment-page-heading,.list-filters,.acct-toolbar,.board-actions,.daily-actions){gap:5px;min-width:0;flex-wrap:wrap}
  :is(main.wrap,dialog) :is(.card,.learning-passage,.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){min-width:0;overflow-wrap:anywhere}
  :is(main.wrap,dialog) :is(.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){font-size:16px;line-height:1.65}
@@ -3810,21 +3811,35 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  :is(#extras,#about) [data-adaptive-nav]>.studio-adaptive-menu button{height:auto!important;max-height:none!important;flex-direction:row}
  #studioHeaderNav .studio-adaptive-menu>[data-overflow-source$="Logout"]:not(:first-child){margin-top:0!important}
  #studioHeaderNav .studio-adaptive-menu>[data-overflow-source$="Logout"]:not(:first-child)::before{inset:0 var(--studio-menu-item-x,5px) auto}
- /* Use the available width after the scrollbar gutter, even with a full notification list. */
- #siteNoticeDialog{padding:var(--studio-menu-inset,1px);border-radius:10px;max-width:calc(100% - 16px)}
- #siteNoticeDialog :is(.notice-heading,.notice-tools){margin:0;padding-inline-start:var(--studio-menu-item-x,5px);gap:var(--studio-menu-icon-gap,4px);row-gap:0}
- #siteNoticeDialog .notice-tools{justify-content:flex-end;gap:0}
+ /* Separate independent actions without adding space between lines inside a notice. */
+ #siteNoticeDialog{padding:4px;border-radius:10px;max-width:calc(100% - 16px)}
+ #siteNoticeDialog[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-menu-gap)}
+ #siteNoticeDialog :is(.notice-heading,.notice-tools,#siteNoticeList,.site-notice-item,.site-notice-actions,#siteNoticePager){
+  margin:0;gap:var(--studio-menu-gap)
+ }
+ #siteNoticeDialog :is(.notice-heading,.notice-tools){padding-inline-start:var(--studio-menu-item-x)}
+ #siteNoticeDialog .notice-tools{justify-content:flex-end;container-type:inline-size}
  #siteNoticeDialog #siteNoticeSummary{flex:1 1 5em;line-height:1.35;word-break:keep-all;text-wrap:balance}
- @media(max-width:360px){#siteNoticeDialog #siteNoticeSummary:has(+#siteNoticeFilter:not([hidden])){flex-basis:100%}}
+ /* Keep both bulk actions beside the filter when space allows. */
+ @container (width < 22rem){
+  #siteNoticeDialog #siteNoticeSummary:has(+#siteNoticeFilter:not([hidden])){flex-basis:100%}
+ }
  #siteNoticeList>p.tiny{margin:0;padding:2px var(--studio-menu-item-x,5px)}
  #siteNoticeDialog :is(.notice-heading,.notice-tools,.site-notice-actions,.journey-pager) button,
  #siteNoticeDialog #siteNoticeFilter{
-  min-height:44px;min-width:44px;padding:2px var(--studio-menu-item-x,5px);margin:0
+  min-height:var(--studio-ui-control);min-width:var(--studio-ui-control);padding:2px var(--studio-menu-item-x);margin:0
  }
+ #siteNoticeDialog :is(.notice-heading,.notice-tools,.site-notice-actions) button{font-size:.875rem;white-space:normal;max-width:100%}
+ #siteNoticePager button[aria-current=page]{border-color:var(--studio-ui-accent);background:var(--studio-lavender-surface);color:var(--studio-lavender-ink)}
  #siteNoticeDialog button[data-action-icon]::before{margin-inline-end:var(--studio-menu-icon-gap,4px)}
- #siteNoticeDialog :is(#siteNoticeList,.site-notice-item,.site-notice-actions,#siteNoticePager){margin:0;gap:0}
+ @supports (grid-template-columns:subgrid){
+  #siteNoticeList{grid-template-columns:minmax(0,1fr) fit-content(42%)}
+  #siteNoticeList>*{grid-column:1/-1}
+  #siteNoticeList .site-notice-item{grid-template-columns:subgrid}
+ }
  #siteNoticeDialog .site-notice-row{min-height:44px;padding:2px var(--studio-menu-item-x,5px);gap:0;align-self:stretch;align-content:center}
- #siteNoticeDialog .notice-line{gap:var(--studio-menu-icon-gap,4px)}
+ #siteNoticeDialog .notice-line{gap:var(--studio-menu-icon-gap);font-size:var(--studio-ui-caption)}
+ #siteNoticeDialog .notice-detail{font-size:.875rem}
  #siteNoticeList .site-notice-row :is(.tiny,.notice-detail){padding-inline-start:calc(8px + var(--studio-menu-icon-gap,4px))}
  body[data-studio-session-role] :is(#siteNoticeDialog,.studio-adaptive-menu,.header-community-menu) :is(button,summary,select):not([hidden]):focus-visible{outline-offset:-2px!important}
  .studio-dropdown-panel>button:focus-visible{outline-offset:-2px}
