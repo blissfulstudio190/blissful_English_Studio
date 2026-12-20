@@ -27,7 +27,7 @@ class BrowserDiary(unittest.TestCase):
         diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
-            <div class="journal-heading month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div></div>
+            <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>My Blessings</h2><span class="community-intro">영어로 하루를 기록하는 공간</span></div><button class="secondary" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div></div>
             <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
             <div class="diary-title-field journal-song-line"><textarea rows="1" aria-label="Title (Topic)"></textarea><button class="journal-song" aria-pressed="false"><span>Last Tram</span><span aria-hidden="true"></span></button></div>
             <div class="journal-practice-workspace"><div class="journal-practice-source"><div class="diary-writing-heading">
@@ -110,7 +110,7 @@ class BrowserDiary(unittest.TestCase):
         diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
-        <div class="diary-editor-heading">Counting My Blessings</div>
+        <div class="diary-editor-heading">My Blessings</div>
         <div class="journal-practice-workspace"><details class="journal-lesson" open><summary>Listen &amp; Practice</summary>
         <div class="journal-switch">
         <button aria-pressed="true">Reader</button><button aria-pressed="false">Shadowing</button>
@@ -396,7 +396,9 @@ class BrowserDiary(unittest.TestCase):
                 for width,height in ((320,800),(390,844),(768,1024),(1366,900)):
                     page=browser.new_page(viewport={'width':width,'height':height})
                     page.set_content(styles+"""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
-                    <div class="diary-editor-heading"><h2>Counting My Blessings</h2></div>
+                    <div class="journal-heading month diary-editor-heading"><div class="community-page-heading">
+                      <h2>My Blessings</h2><span class="community-intro">영어로 하루를 기록하는 공간</span>
+                    </div></div>
                     <div class="journal-practice-workspace"><details class="journal-lesson" open><summary>Listen &amp; Practice</summary>
                     <div class="journal-switch"><button>Reader</button><button>Shadowing</button></div>
                     <div class="diary-study-flow"><section class="diary-reading-section">
@@ -405,6 +407,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content="""const qaIdentity=()=>'student:fixture';const storage=new Map();Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});"""+helper+"""const root=document.querySelector('.diary-rich-editor');const size=studyReadingSizeControl(()=>[root]);document.querySelector('.journal-switch').append(size.element);size.refresh();""")
                     title=page.locator('.diary-editor-heading h2')
                     self.assertEqual(title.evaluate("e=>getComputedStyle(e).fontWeight"),'400')
+                    expect(title).to_have_css('font-size','24px' if width<=700 else '28px')
                     editor=page.locator('.diary-rich-editor')
                     self.assertEqual(editor.evaluate("e=>getComputedStyle(e).fontSize"),'22px')
                     self.assertLess(editor.bounding_box()['height'],100)
@@ -2659,6 +2662,29 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_board_descriptions_stay_beside_page_titles(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        boards=('daily-beatitudes','seven-beatitudes','reviews','community-board')
+        pages=''.join((ROOT/'frontend/pages'/f'{name}.html').read_text().replace('class="hidden"','',1) for name in boards)
+        with sync_playwright() as pw, pw.chromium.launch(headless=True) as browser:
+            page=browser.new_page()
+            page.set_content(styles+'<main class="wrap">'+pages+'</main>')
+            headings=page.locator('.community-page-heading')
+            expect(headings).to_have_count(len(boards))
+            for width in (320,390,844,1366):
+                page.set_viewport_size(dict(width=width,height=800))
+                for scale in ('100%','200%'):
+                    page.evaluate("size=>document.documentElement.style.setProperty('font-size',size,'important')",scale)
+                    errors=headings.evaluate_all("""rows=>rows.filter(row=>{
+                        const title=row.querySelector('h1'),caption=row.querySelector('.community-intro');
+                        const a=title.getBoundingClientRect(),b=caption.getBoundingClientRect();
+                        return !a.width || !b.width || b.left<a.right+7 || a.top>=b.bottom || b.top>=a.bottom ||
+                            [row,title,caption].some(e=>e.scrollWidth>e.clientWidth+1 || e.scrollHeight>e.clientHeight+1);
+                    }).map(row=>row.textContent)""")
+                    self.assertEqual(errors,[],(width,scale))
+
     def test_beatitudes_filter_controls_align(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -2717,10 +2743,10 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(geometry['backgrounds'][:2],['rgba(0, 0, 0, 0)']*2,width)
                     self.assertEqual(geometry['backgrounds'][2],'rgb(227, 235, 221)',width)
 
-                    expect(nav.get_by_role('button',name='Favbread 나눔 게시판')).to_have_attribute('aria-current','page')
+                    expect(nav.get_by_role('button',name='Favbread 공유 일기장')).to_have_attribute('aria-current','page')
                     nav.get_by_role('button',name='7 Days of Beatitudes 내 일기장').click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'archive'}})
-                    nav.get_by_role('button',name='Counting My Blessings 일기 쓰기',exact=True).click()
+                    nav.get_by_role('button',name='My Blessings 일기 쓰기',exact=True).click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'diary'}})
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(false)")
                     expect(nav).to_be_hidden()
@@ -3497,7 +3523,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.locator('dialog[aria-label="My Journal"]').count(),0)
                 editor=page.get_by_role('textbox',name='영어 일기')
                 expect(editor).to_be_visible()
-                expect(page.locator('#studentJournalPage').get_by_role('heading',name='Counting My Blessings',exact=True)).to_be_visible()
+                expect(page.locator('#studentJournalPage').get_by_role('heading',name='My Blessings',exact=True)).to_be_visible()
                 expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
                 heading=page.locator('.diary-writing-heading')
                 expect(heading.get_by_role('heading',name='Writing')).to_be_visible()
@@ -4222,10 +4248,13 @@ class BrowserDiary(unittest.TestCase):
                         expect(tabs.locator('button').nth(i)).to_have_attribute('aria-current','page')
                         expect(page.locator('.journal-back-button,.journal-menu,.journal-search-toggle')).to_have_count(0)
                         if i==0:
+                            expect(title).to_have_text('My Blessings')
+                            expect(page.locator('.diary-editor-heading .community-intro')).to_have_text('영어로 하루를 기록하는 공간')
                             scope=page.get_by_label('공개 범위',exact=True)
                             self.assertEqual(scope.locator('option').all_text_contents(),['나만 보기','회원만 공개','전체 공개'])
                             expect(scope).to_have_value('private')
                         if i==1:
+                            expect(page.locator('.journal-archive-heading .community-intro')).to_have_text('일기 모음')
                             page.set_viewport_size(dict(width=320,height=740))
                             modes=page.get_by_role('group',name='일기 보기 방식',exact=True)
                             expect(modes.get_by_role('button')).to_have_text(['목록','갤러리'])
@@ -4262,8 +4291,13 @@ class BrowserDiary(unittest.TestCase):
                             }""")
                             self.assertEqual(style[2],'400')
                             self.assertEqual((style,widths),measurements.setdefault(w,(style,widths)),(teacher,i,w))
-                            if w==1366:
-                                self.assertEqual(style[1],'34px')
+                            self.assertEqual(style[1],'24px' if w<=700 else '28px')
+                            self.assertTrue(title.evaluate('''el=>{
+                                const caption=el.parentElement.querySelector('.community-intro');
+                                const a=el.getBoundingClientRect(),b=caption.getBoundingClientRect();
+                                return b.left>=a.right+7 && b.top<a.bottom && a.top<b.bottom &&
+                                    caption.scrollWidth<=caption.clientWidth+1;
+                            }'''),(teacher,i,w))
                             layout=title.evaluate("""el=>{
                               const root=el.closest('section'),box=e=>e.getBoundingClientRect();
                               const nav=box(root.querySelector('.blessing-subnav'));
@@ -4284,6 +4318,18 @@ class BrowserDiary(unittest.TestCase):
                             self.assertEqual(position,geometry.setdefault(w,position),(teacher,i,w,layout))
                             if i and w>760:
                                 self.assertAlmostEqual(layout['content'],geometry.setdefault(('body',w),layout['content']),delta=1)
+                            if i==0 and w in (1366,844,390):
+                                focus=page.locator('.diary-editor-heading button[aria-pressed]')
+                                focus.click()
+                                expect(page.locator('body>header')).to_be_hidden()
+                                expect(title).to_be_hidden()
+                                expect(page.locator('.diary-editor-heading .community-intro')).to_be_hidden()
+                                editor=page.locator('#studentJournalPage .diary-rich-editor').first
+                                self.assertGreaterEqual(editor.bounding_box()['height'],max(260,h*.6)-1)
+                                focus.click()
+                                expect(page.locator('body>header')).to_be_visible()
+                                expect(title).to_be_visible()
+                                expect(page.locator('.diary-editor-heading .community-intro')).to_be_visible()
                         # At 320px, larger type must wrap without hiding tab labels or splitting the ISO date.
                         page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
                         overflow=tabs.evaluate("""nav=>{

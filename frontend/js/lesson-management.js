@@ -87,6 +87,11 @@ function resetNoteWritingLayout(editing=false,newNote=false){
 }
 function installNoteWritingLayout(){
  const page=$('#adminAllNotesPage'),f=$('#inlineNoteForm');
+ // A long student name or enlarged text can wrap above the sticky formatting toolbar.
+ const heading=page.querySelector(':scope > .teacher-page-heading');
+ if(heading&&typeof ResizeObserver==='function'){
+  new ResizeObserver(()=>f.style.setProperty('--note-heading-height',heading.offsetHeight+'px')).observe(heading);
+ }
  studyIcon(page.querySelector('[data-inline-focus]'),'maximize');
  page.querySelector('[data-inline-focus]').onclick=()=>setNoteWritingFocus(!page.classList.contains('note-editor-focus'));
  page.querySelector('[data-note-workspace-toggle]').onclick=()=>setNoteWorkspaceCollapsed(!page.classList.contains('note-nav-collapsed'));
