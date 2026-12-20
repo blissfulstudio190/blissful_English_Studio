@@ -16,8 +16,8 @@ def register_routes(app):
         if not context.is_live_member_environment():
             return error('정식 운영에서만 증빙서류를 발급할 수 있습니다.',403)
         with context.db(settings.DB) as c:
-            account=context.student(c)
-            if not account or account['guest_trial']:
+            account=context.active_member(c)
+            if not account:
                 return error('회원 로그인 후 이용해 주세요.',401)
             try:
                 payload = certificate_payload(c, account, context.now(), booking_slots.order_rows(c, account['id']),

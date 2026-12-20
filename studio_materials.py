@@ -1,14 +1,14 @@
 import json
 import time
 
-from flask import jsonify, request, session
+from flask import jsonify, request
 
 import studio_notice_visibility as notice_visibility
 import studio_request_context as context
 from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
 from studio_lesson_note_store import saved_note
 from studio_markup import clean_rich
-from studio_request_context import body, error, review_request
+from studio_request_context import body, error
 
 
 def material_lesson_link(c, owner, lesson_id, old):
@@ -109,27 +109,22 @@ def learning_material_list(c, owner, teacher, args):
 
 def register_routes(app):
     @app.route('/api/studio/materials',methods=['GET','POST'])
-    def learning_materials():
-        if review_request() or session.get('review_scope'):
-            return error('Unavailable in review mode.',403)
-        with context.db() as c:
-            teacher,a=context.teacher_or_member(c)
-            if not teacher and not a:
-                return error('Sign in first.',403)
-            try:
-                x=body() if request.method=='POST' else request.args
-                owner=x.get('owner') if teacher else a['id']
-                if not isinstance(owner,str) or not c.execute("SELECT 1 FROM students WHERE id=? AND substr(id,1,11)<>'trialguest_'",(owner,)).fetchone():
-                    return error('Student not found.',404)
-                if request.method=='POST':
-                    if not teacher:
-                        return error('Admin access required.',403)
-                    return save_learning_material(c, owner, x)
-                ident=x.get('id','')
-                if ident:
-                    return learning_material_detail(c, owner, ident, teacher)
-                return learning_material_list(c, owner, teacher, x)
-            except StudioActionError as exc:
-                return error(str(exc), exc.status)
-            except (ValueError,TypeError,KeyError):
-                return error('제목, 수업 지문 또는 첨부 파일을 확인해 주세요.')
+    @context.learning_resource
+    def learning_materials(c, teacher, member):
+        try:
+            x=body() if request.method=='POST' else request.args
+            owner=x.get('owner') if teacher else member['id']
+            if not isinstance(owner,str) or not c.execute("SELECT 1 FROM students WHERE id=? AND substr(id,1,11)<>'trialguest_'",(owner,)).fetchone():
+                return error('Student not found.',404)
+            if request.method=='POST':
+                if not teacher:
+                    return error('Admin access required.',403)
+                return save_learning_material(c, owner, x)
+            ident=x.get('id','')
+            if ident:
+                return learning_material_detail(c, owner, ident, teacher)
+            return learning_material_list(c, owner, teacher, x)
+        except StudioActionError as exc:
+            return error(str(exc), exc.status)
+        except (ValueError,TypeError,KeyError):
+            return error('제목, 수업 지문 또는 첨부 파일을 확인해 주세요.')

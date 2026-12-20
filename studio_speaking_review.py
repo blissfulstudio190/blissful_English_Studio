@@ -5,6 +5,7 @@ import json
 from flask import request, send_file, session
 
 from studio_http import private_response
+from studio_request_context import active_member
 import studio_instructors as accounts
 
 
@@ -18,8 +19,8 @@ def permitted(db, context, owner):
         return bool(login and accounts.lead(db) == login and db.execute(
             'SELECT 1 FROM instructor_roster WHERE login=? AND owner=?',
             (login, owner)).fetchone())
-    student = context.student(db)
-    return bool(student and not student['guest_trial'] and str(student['id']) == owner)
+    student = active_member(db, member_lookup=context.student)
+    return bool(student and str(student['id']) == owner)
 
 
 def playback(db, key, position):

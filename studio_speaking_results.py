@@ -2,6 +2,7 @@
 import json
 import re
 
+from studio_request_context import active_member
 import studio_speaking_archive as archive
 from studio_speaking_review import register_review
 
@@ -138,8 +139,8 @@ def register_results(app, context, reply):
         with context.db() as c:
             if request.method == 'GET' and context.auth():
                 return reply({'rows': list_results(c, request.args.get('owner', ''))})
-            student = context.student(c)
-            if not student or student['guest_trial'] or context.auth():
+            student = active_member(c, member_lookup=context.student)
+            if not student or context.auth():
                 return context.error('회원 로그인이 필요합니다.', 403)
             owner = str(student['id'])
             if request.method == 'GET':

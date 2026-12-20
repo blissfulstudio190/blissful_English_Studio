@@ -50,3 +50,27 @@ function seoulConversationTime(created,shortDate=false){
  conversationShortFormatter??=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
  return (shortDate?conversationShortFormatter:conversationTimeFormatter).format(millis);
 }
+
+// Classify scheduled lessons in Seoul time. Each view decides how to display
+// cancellations, no-shows, blocked time and independent historical notes.
+function seoulLessonMillis(day,time){
+ return new Date(day+'T'+time+':00+09:00').getTime();
+}
+function lessonHasEnded(row, now=Date.now()){
+ return seoulLessonMillis(row.date,row.end)<=now;
+}
+function isConfirmedLesson(row){
+ return row.status==='paid'||row.status==='demo';
+}
+function isCompletedLesson(row){
+ return isConfirmedLesson(row)&&lessonHasEnded(row);
+}
+function isUpcomingLesson(row){
+ return (isConfirmedLesson(row)||['pending','processing','review'].includes(row.status))&&!lessonHasEnded(row);
+}
+function compareLessonStart(a,b){
+ return (a.date+a.start).localeCompare(b.date+b.start);
+}
+function latestLessonFirst(a,b){
+ return compareLessonStart(b,a);
+}

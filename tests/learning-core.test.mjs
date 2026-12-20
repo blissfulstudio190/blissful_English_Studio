@@ -1686,3 +1686,47 @@ test('friend and lesson conversation times use shared Seoul formatting',()=>{
  assert.match(seoulConversationTime(ms,true),/1월 1일/);
  assert.equal(seoulConversationTime('invalid'),'');
 });
+
+test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=>{
+ const now=Date.parse('2026-12-21T01:00:00Z');
+ class Clock extends Date{static now(){return now}}
+ const bookings=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+ const policies=['canCancel','canChange'].map(name=>bookings.split('\n').find(line=>line.startsWith('function '+name+'(')));
+ const lesson=vm.runInNewContext([studioDates,...policies,
+  '({isUpcomingLesson,isCompletedLesson,compareLessonStart,latestLessonFirst,seoulLessonMillis,canCancel,canChange})'
+ ].join('\n'),{Date:Clock});
+ const row={date:'2026-12-21',start:'09:10',end:'10:00',pass_order:'test'};
+ assert.equal(lesson.seoulLessonMillis(row.date,row.end),now);
+ for(const status of ['paid','demo','processing','review','pending','cancelled','no_show','blocked','failed']){
+  const ended={...row,status},open={...ended,end:'10:01'};
+  assert.equal(lesson.isUpcomingLesson(ended),false);
+  assert.equal(lesson.isCompletedLesson(ended),['paid','demo'].includes(status));
+  assert.equal(lesson.isUpcomingLesson(open),['paid','demo','processing','review','pending'].includes(status));
+  assert.equal(lesson.isCompletedLesson(open),false);
+ }
+ const paid={...row,status:'paid',date:'2026-12-23',start:'10:00'};
+ assert.equal(lesson.canChange(paid),true);
+ assert.equal(lesson.canChange({...paid,start:'09:59'}),false);
+ assert.equal(lesson.canCancel({...paid,date:row.date}),false);
+ assert.equal(lesson.canCancel({...paid,pass_order:null}),false);
+ assert.equal(lesson.canCancel({...paid,status:'pending'}),false);
+ const later={...paid,start:'10:30'};
+ assert.deepEqual([paid,later,row].sort(lesson.compareLessonStart),[row,paid,later]);
+ assert.deepEqual([paid,row,later].sort(lesson.latestLessonFirst),[later,paid,row]);
+});
+
+test('board and daily editors recheck publishing rights after reading media',async()=>{
+ const script=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
+ const source=script.slice(script.indexOf('async function collectPostMedia('),script.indexOf('async function collectRegularVideo('));
+ let access=true;
+ const collect=vm.runInNewContext(source+'\ncollectPostMedia',{
+  richValue:f=>f.markup,readAttachment:async input=>input,
+  collectRegularVideo:async(f,post)=>{post.post_video=f.video;access=f.allowed},
+  canManagePosts:()=>access,
+ });
+ for(const allowed of [false,true]){
+  const draft={};
+  assert.equal(await collect({markup:'text',elements:{attachment:'a'},video:'v',allowed},draft),allowed);
+  assert.deepEqual(draft,{rich:'text',attachment:'a',post_video:'v'});
+ }
+});

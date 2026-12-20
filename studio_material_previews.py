@@ -1,7 +1,7 @@
 import base64
 import json
 
-from flask import jsonify, request, session
+from flask import jsonify, request
 
 from studio_http import private_json
 import studio_request_context as context
@@ -13,7 +13,7 @@ from studio_material_pdf import (
     update_pdf_study,
 )
 from studio_pdf_layout import pdf_page_layout
-from studio_request_context import auth, body, error, review_request
+from studio_request_context import auth, body, error
 from studio_web import app
 
 
@@ -36,11 +36,11 @@ def register_routes(app):
     # Private PDF study viewer. PDFium is serialized within each worker; no external file upload.
     @app.route('/api/studio/materials/<material_id>/pdf-study',methods=['GET','POST'])
     def material_pdf_study(material_id):
-        if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
+        if context.in_review_scope(): return error('Unavailable in review mode.',403)
         exporting = request.method=='GET' and request.args.get('export')=='1'
         with context.db() as c:
-            member=context.student(c)
-            if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)
+            member=context.active_member(c)
+            if not member or auth(): return error('Member sign-in required.',403)
             try:
                 document=load_material_pdf(c,member['id'],material_id,int(request.args.get('page','1')))
             except LookupError as exc: return error(str(exc),404)
@@ -57,19 +57,16 @@ def register_routes(app):
         return render_material_pdf(document,saved,entries if exporting else None)
 
     @app.get('/api/studio/materials/<material_id>/docx-preview')
-    def material_docx_preview(material_id):
-        if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
-        with context.db() as c:
-            teacher,a=context.teacher_or_member(c)
-            if not teacher and not a: return error('Sign in first.',403)
-            row=c.execute("SELECT owner,payload FROM studio_items WHERE id=? AND kind='lesson_material'",(material_id,)).fetchone()
-            if not row or (not teacher and row['owner']!=a['id']): return error('Material not found.',404)
-            attachment=json.loads(row['payload']).get('attachment') or {}
-            if not str(attachment.get('name','')).lower().endswith('.docx'): return error('Word document not found.',404)
-            try:
-                raw = base64.b64decode(attachment['data'], validate=True)
-                if len(raw) > READER_FILE_MAX:
-                    raise ValueError('Too large')
-                return private_json(blocks=preview_blocks(raw))
-            except Exception:
-                return error('Word 문서를 미리 볼 수 없습니다. 원본을 다운로드해 주세요.',422)
+    @context.learning_resource
+    def material_docx_preview(c, teacher, member, material_id):
+        row=c.execute("SELECT owner,payload FROM studio_items WHERE id=? AND kind='lesson_material'",(material_id,)).fetchone()
+        if not row or (not teacher and row['owner']!=member['id']): return error('Material not found.',404)
+        attachment=json.loads(row['payload']).get('attachment') or {}
+        if not str(attachment.get('name','')).lower().endswith('.docx'): return error('Word document not found.',404)
+        try:
+            raw = base64.b64decode(attachment['data'], validate=True)
+            if len(raw) > READER_FILE_MAX:
+                raise ValueError('Too large')
+            return private_json(blocks=preview_blocks(raw))
+        except Exception:
+            return error('Word 문서를 미리 볼 수 없습니다. 원본을 다운로드해 주세요.',422)

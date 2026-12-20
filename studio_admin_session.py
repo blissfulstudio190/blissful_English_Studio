@@ -6,8 +6,8 @@ from flask import jsonify, request, session
 
 import studio_request_context as context
 import studio_settings as settings
-from studio_native_push import detach_native_push
-from studio_notification_state import TEACHER_PUSH_OWNER, push_endpoint_valid
+from studio_session_push import detach_session_push
+from studio_notification_state import TEACHER_PUSH_OWNER
 from studio_request_context import auth, body, error, review_request
 
 
@@ -33,20 +33,9 @@ def register_routes(app):
                 app.logger.warning('Admin switch: student remember-token revocation unavailable.')
                 return error('계정 전환을 확인하지 못했습니다. 다시 시도해 주세요.',503)
         native_installation=session.get('native_push_installation')
-        if switching and native_installation:
-            try:
-                with context.db(timeout=0.5) as c: detach_native_push(c,owner,native_installation)
-            except sqlite3.Error:
-                app.logger.warning('Admin switch: optional native push cleanup failed.')
         session.clear()
         session['teacher']=True; session.permanent=True
-        endpoint=x.get('push_endpoint')
-        if switching and push_endpoint_valid(endpoint):
-            try:
-                with context.db(timeout=0.5) as c:
-                    c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',(owner,endpoint))
-            except sqlite3.Error:
-                app.logger.warning('Admin switch: optional push subscription cleanup failed.')
+        detach_session_push(owner, native_installation, x.get('push_endpoint'), action='Admin switch')
         response = jsonify(ok=True,switched_student=switching)
         # Keep this browser excluded even after signing out or testing as a student.
         response.set_cookie('blissful_analytics_excluded','1',max_age=31536000,secure=True,samesite='Lax')
@@ -58,18 +47,8 @@ def register_routes(app):
         was_teacher=auth()
         native_installation=session.pop('native_push_installation',None)
         session.pop('teacher',None)
-        if was_teacher and native_installation:
-            try:
-                with context.db(timeout=0.5) as c: detach_native_push(c,TEACHER_PUSH_OWNER,native_installation)
-            except sqlite3.Error:
-                app.logger.warning('Admin logout: optional native push cleanup failed.')
-        x=request.get_json(silent=True)
-        endpoint=x.get('push_endpoint') if isinstance(x,dict) else None
-        if was_teacher and isinstance(endpoint,str) and 0<len(endpoint)<=4096:
-            try:
-                with context.db() as c:
-                    c.execute('PRAGMA busy_timeout=1000')
-                    c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',(TEACHER_PUSH_OWNER,endpoint))
-            except sqlite3.Error:
-                app.logger.warning('Admin logout: optional push subscription cleanup failed.')
+        if was_teacher:
+            payload=request.get_json(silent=True)
+            endpoint=payload.get('push_endpoint') if isinstance(payload,dict) else None
+            detach_session_push(TEACHER_PUSH_OWNER, native_installation, endpoint, action='Admin logout')
         return jsonify(ok=True)

@@ -2,14 +2,14 @@
 import base64
 import wave
 
-from flask import Response, jsonify, request, session
+from flask import Response, jsonify, request
 
 from studio_http import PRIVATE_CACHE
 import studio_request_context as context
 import studio_settings as settings
 import studio_speech_service as speech_service
 from studio_items import StudioActionError, studio_text
-from studio_request_context import auth, body, error, review_request
+from studio_request_context import body, error
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_speech_config import billable_speech_chars, tts_options
 from studio_web import app
@@ -46,10 +46,11 @@ def cached_speech(owner, teacher, text, options):
 def register_routes(app):
     @app.route('/api/studio/tts',methods=['GET','POST'])
     def studio_tts():
-        if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
+        if context.in_review_scope(): return error('Unavailable in review mode.',403)
+        # Release the connection before generating speech.
         with context.db() as c:
-            member=context.student(c); teacher=auth()
-            if not teacher and (not member or member['guest_trial']): return error('Sign in first.',403)
+            teacher, member = context.teacher_or_member(c)
+            if not teacher and not member: return error('Sign in first.',403)
             owner='teacher' if teacher else member['id']
         if request.method=='GET': return jsonify(enabled=bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),processing_location=speech_service.speech_processing_location())
         if not speech_service.tts_public_allowed():

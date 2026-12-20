@@ -2295,10 +2295,8 @@ class ProfileHistory(unittest.TestCase):
         helpers = [STUDIO_DATES, source[source.index('const bookingPrettyDayFormatter='):source.index('function load(){')],
                    UI_CONTROLS,
                    source[source.index('function profileHistoryRow('):source.index('function available(')]]
-        for file, name in [('boards-and-checkout', 'boardMonthKey'),
-                           ('workspace-and-students', 'lessonHasEnded')]:
-            helpers.append(next(line for line in (js / (file + '.js')).read_text().splitlines()
-                                if line.startswith('function ' + name + '(')))
+        helpers.append(next(line for line in (js / 'boards-and-checkout.js').read_text().splitlines()
+                            if line.startswith('function boardMonthKey(')))
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page = browser.new_page(timezone_id='America/Toronto')
             page.set_content("""

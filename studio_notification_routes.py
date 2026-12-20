@@ -4,7 +4,7 @@ import secrets
 import time
 
 from flask import jsonify, request
-from studio_request_context import teacher_or_member
+from studio_request_context import active_member, teacher_or_member
 from studio_notification_state import (
     TEACHER_CHANNELS, TEACHER_NOTICE_LABELS, TEACHER_PREF_KEYS, TEACHER_PUSH_OWNER,
     WATCH_FIELDS, dismiss_notices, mark_visible_notices, member_scope_keys, merge_member_preferences,
@@ -26,8 +26,8 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
         if any(type(x.get(key)) is not bool for key in keys if not key.endswith('_web') or key in x): return error('알림 설정을 확인해 주세요. 페이지를 새로고침한 후 다시 시도해 주세요.')
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
-            a=student(c)
-            if not a or a['guest_trial'] or review_request(): return error('회원 로그인 후 이용해 주세요.',403)
+            a=active_member(c, member_lookup=student)
+            if not a or review_request(): return error('회원 로그인 후 이용해 주세요.',403)
             prefs=merge_member_preferences(a,x,keys)
             watch=(None,None,None,None)
             if scope=='profile':
@@ -60,8 +60,8 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
         if not push_ready(): return error('휴대폰 알림 발송이 아직 설정되지 않았습니다.',503)
         if not valid_push_subscription(endpoint,keys): return error('지원되는 브라우저의 휴대폰 알림 연결 정보가 필요합니다.')
         with db() as c:
-            a=student(c)
-            if not a or a['guest_trial'] or review_request(): return error('회원 로그인 후 이용해 주세요.',403)
+            a=active_member(c, member_lookup=student)
+            if not a or review_request(): return error('회원 로그인 후 이용해 주세요.',403)
             if throttled('push-subscription'): return error('잠시 후 다시 시도해 주세요.',429)
             problem = register_device(c, a['id'], endpoint, keys, '연결할 수 있는 기기 수를 초과했습니다.')
             if problem is not None: return problem
