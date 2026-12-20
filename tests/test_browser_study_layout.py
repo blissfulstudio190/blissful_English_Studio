@@ -491,7 +491,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertEqual(launch.locator('span').is_visible(), width == 1440)
                         self.assertTrue(launch.evaluate('''b=>{
                             const icon=getComputedStyle(b,'::before');
-                            return icon.backgroundImage.includes('svg') && parseFloat(icon.width)>=22 &&
+                            return icon.maskImage.includes('svg') && icon.backgroundImage === 'none' &&
+                                   icon.backgroundColor === 'rgb(64, 64, 64)' && parseFloat(icon.width)>=22 &&
                                    b.offsetHeight>=44 && b.offsetWidth>=44 && b.getBoundingClientRect().right<=innerWidth;
                         }'''))
                     launch.click()
