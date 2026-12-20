@@ -97,15 +97,17 @@ def student(c):
     return _validated_student(c, r)
 
 
-def learning_member_id():
+def learning_member_id(c=None):
     """Resolve an active member without loading a booking or billing profile."""
     if auth() or review_request() or session.get('review_scope') or not session.get('student_id'):
         return None
-    with db() as c:
-        row = c.execute("""SELECT id,email,session_version,verified FROM students
-            WHERE id=? AND substr(id,1,11)<>'trialguest_'""", (session['student_id'],)).fetchone()
-        member = _validated_student(c, row)
-        return member['id'] if member else None
+    if c is None:
+        with db() as connection:
+            return learning_member_id(connection)
+    row = c.execute("""SELECT id,email,session_version,verified FROM students
+        WHERE id=? AND substr(id,1,11)<>'trialguest_'""", (session['student_id'],)).fetchone()
+    member = _validated_student(c, row)
+    return member['id'] if member else None
 
 
 def _validated_student(c, r):

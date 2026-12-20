@@ -1609,3 +1609,14 @@ test('an edit reverting to the initial value while saving is not lost on leave',
  await first;assert.equal(await leaving,true);
  assert.deepEqual(seen,['edited','original']);editor.dispose();
 });
+
+test('friend and lesson conversation times use shared Seoul formatting',()=>{
+ const source=readFileSync(new URL('../frontend/js/studio-dates.js',import.meta.url),'utf8');
+ const {seoulConversationDay,seoulConversationTime}=vm.runInNewContext(
+  source+'\n;({seoulConversationDay,seoulConversationTime})');
+ const ms=Date.parse('2026-12-31T15:01:00Z');
+ assert.equal(seoulConversationTime(ms/1000),seoulConversationTime(ms));
+ assert.match(seoulConversationDay(ms),/2027년 1월 1일/);
+ assert.match(seoulConversationTime(ms,true),/1월 1일/);
+ assert.equal(seoulConversationTime('invalid'),'');
+});

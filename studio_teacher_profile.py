@@ -8,6 +8,7 @@ from flask import jsonify, request, session
 
 from studio_http import private_json
 import studio_garden_routes as garden_routes
+from studio_garden_progress import garden_level_progress
 import studio_request_context as context
 from studio_items import studio_read, studio_save, studio_text
 from studio_request_context import auth, body, error, review_request
@@ -28,10 +29,10 @@ def set_student_level(c, owner, data):
     old = previous.get('level','unassessed')
     if level == old and not note:
         raise ValueError('Choose a different level or enter an assessment note.')
-    before = garden_routes.garden_level_progress(c,owner) if not review_request() else None
+    before = garden_level_progress(c,owner) if not review_request() else None
     studio_save(c, 'teacher_level_history', owner, dict(level=level,previous_level=old,text=note))
     if before is not None:
-        garden_routes.queue_garden_growth(c,owner,before,garden_routes.garden_level_progress(c,owner))
+        garden_routes.queue_garden_growth(c,owner,before,garden_level_progress(c,owner))
 
 
 def update_teacher_profile_item(c, owner, action, data):
