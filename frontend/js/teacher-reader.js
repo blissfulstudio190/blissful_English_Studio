@@ -262,6 +262,21 @@
  // Move the existing controls, not copies, to keep a single settings state.
  const documentTools=make('details','reader-mobile-tools'),documentToolFields=make('div','reader-mobile-tool-fields');
  documentTools.append(studyIcon(make('summary','','문서 도구'),'tools','문서 도구'),documentToolFields);documentTools.hidden=true;
+ const readingMore=button('…','secondary',()=>setReadingOptions(advancedFields.hidden));
+ readingMore.id='readerReadingMore';advancedFields.id='readerReadingOptions';
+ readingMore.setAttribute('aria-controls',advancedFields.id);
+ readingMore.setAttribute('aria-label','읽기 설정');readingMore.title='읽기 설정';
+ function setReadingOptions(open){
+  advancedFields.hidden=!open;
+  readingMore.setAttribute('aria-expanded',String(open));
+ }
+ documentTools.addEventListener('toggle',()=>{
+  if(!documentTools.open)setReadingOptions(false);
+ });
+ documentTools.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||advancedFields.hidden||!(advancedFields.contains(event.target)||event.target===readingMore))return;
+  event.preventDefault();event.stopPropagation();setReadingOptions(false);readingMore.focus();
+ });
  anchorStudyDisclosure(documentTools,documentToolFields);
  const docBar=root.querySelector('.reader-paper-tools'),docBarAnchor=document.createComment('reader document toolbar');docBar.before(docBarAnchor);
  const viewActions=root.querySelector('.reader-view-actions'),selectionActions=$r('readerSelectionActions');viewActions.before(bookmarkButton,documentTools);
@@ -277,6 +292,7 @@
  function syncReaderToolPlacement(compact){
   // Keep the actual control nodes and move them only on a mode change.
   if(compact!==documentTools.hidden)return;
+  setReadingOptions(!compact);readingMore.hidden=!compact;
   if(compact){
    advancedLayout.open=false;advancedLayout.hidden=true;documentToolFields.append(searchTools,viewActions,advancedFields);
   }else{
@@ -1611,7 +1627,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  fileActions.setAttribute('role','group');fileActions.setAttribute('aria-label','책갈피 및 파일');
  bookmarkButton.before(fileActions);
  fileActions.append(bookmarkButton,downloadDocument,saveDocument);
- viewActions.prepend(annotationTools,documentGroup);
+ viewActions.prepend(annotationTools,documentGroup);viewActions.append(readingMore);
  quickToolbar=createStudyToolOverflow({host:quickStrip,enabled:()=>pages.length>0&&!compactStudyMedia.matches,items:[...editTools.map(node=>({node,width:44})),{node:viewModes,width:()=>fontField.details.hidden?44:94,gapBefore:10},{node:shadowToggle,width:44,gapBefore:()=>viewModes.hidden?10:4}]});
  function paintEditHistory(){
   undoEdit.disabled=!!annotationBusy||!documentId||!editUndo.length;
