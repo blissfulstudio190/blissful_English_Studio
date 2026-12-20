@@ -1035,14 +1035,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page = browser.new_page(viewport={'width':1920,'height':1000})
                 page.set_content(styles + '<body class="studio-visitor-nav" data-studio-session-role="guest">'
                                  + header + '<main class="wrap" id="studioMain">' + pages + '</main></body>')
-                # Public navigation is centered in one compact ivory row beneath the intact artwork.
+                # Public desktop navigation starts at the left edge of the ivory row beneath the intact artwork.
                 nav = page.locator('#studioHeaderNav')
                 banner = page.locator('#homeNav')
                 nb,bb=nav.bounding_box(),banner.bounding_box()
                 self.assertAlmostEqual(nb['y'],bb['y']+bb['height'],delta=2)
                 self.assertLessEqual(nb['height'],48)
                 self.assertEqual(nav.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(250, 245, 238)')
-                self.assertEqual(nav.evaluate('e=>getComputedStyle(e).justifyContent'),'center')
+                self.assertEqual(nav.evaluate('e=>getComputedStyle(e).justifyContent'),'flex-start')
                 for selector in ('#aboutNav','#headerCommunity>summary','#headerStudentSignIn'):
                     self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.94)')
                 self.assertEqual(page.locator('#headerCommunity').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
@@ -1785,6 +1785,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 path = Path(os.environ['STUDY_SCREENSHOTS']) / f'header-{engine}-{width}-{scale}.png'
                                 nav.screenshot(path=str(path), animations='disabled')
                             if width > 760:
+                                self.assertAlmostEqual(page.locator('#studentNav').bounding_box()['x'],12,delta=1)
                                 check_display_labels(nav)
                             else:
                                 for key, name in [('studentNav','My Learning'),('bookNav','수업 예약'),('passNav','수강권 충전')]:
