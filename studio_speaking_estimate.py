@@ -11,9 +11,13 @@ def full_mock(data):
         raise ValueError('Missing answers')
     types = TASKS[exam]
     counts = (2, 2, 3, 3, 1) if exam == 'toss' else None
-    expected = ([task for task, n in zip(types, counts) for _ in range(n)] if counts else
-                [types[0], *(types[1:4] * (2 if len(rows) == 12 else 3)), *types[4:]])
-    if [row.get('task') for row in rows if isinstance(row, dict)] != expected:
+    if counts:
+        sequences = [[task for task, n in zip(types, counts) for _ in range(n)]]
+    else:
+        full = [types[0], *(types[1:4] * 3), *types[4:]]
+        # Accept the old short form from tabs opened before the Q8–10 change.
+        sequences = [full, full[:12], [types[0], *(types[1:4] * 2), *types[4:]]]
+    if not all(isinstance(row, dict) for row in rows) or [row.get('task') for row in rows] not in sequences:
         raise ValueError('Full mock required')
     inputs = []
     for row in rows:

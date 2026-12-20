@@ -37,12 +37,17 @@
       <div id="speakingLibrary"></div>
       <label id="speakingTossGoalRow" hidden>목표 점수<select id="speakingTossGoal" aria-label="TOEIC Speaking 목표 점수"></select></label>
       <p class="tiny">자체 제작 연습 문제이며 공식 시험 및 점수가 아닙니다. 저장한 녹음과 답변은 본인과 원본 열람 권한이 있는 수업 담당자만 확인할 수 있습니다.</p>
-      <button type="button" class="primary" id="speakingStart">설문조사 시작</button>
+      <div class="speaking-actions">
+        <button type="button" class="primary" id="speakingStart">설문조사 시작</button>
+        <button type="button" class="secondary" id="speakingSurveyEdit" hidden>설문 수정</button>
+        <button type="button" class="secondary" id="speakingSurveyNew" hidden>새 설문</button>
+      </div>
     </div>
     <div id="speakingSurvey" hidden>
       <div class="speaking-progress"><h3>Background Survey</h3><span id="speakingSurveyCount"></span></div>
       <progress id="speakingSurveyProgress" value="1" max="7" aria-label="설문 진행"></progress>
       <fieldset class="speaking-fieldset"><legend id="speakingSurveyTitle"></legend><div id="speakingSurveyOptions" class="speaking-options"></div></fieldset>
+      <label class="check" id="speakingSurveySaveRow" hidden><input type="checkbox" id="speakingSurveySave" checked>다음에도 쓸 수 있게 내 계정에 설문 응답 저장</label>
       <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingSurveyBack">이전</button><button type="button" class="primary" id="speakingSurveyNext">다음</button></div>
     </div>
     <div id="speakingAssessment" hidden>

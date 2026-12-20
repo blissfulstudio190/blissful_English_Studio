@@ -2012,6 +2012,12 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   min-width:var(--studio-ui-control);max-width:100%;padding-inline:8px;word-break:keep-all
  }
  .speaking-actions button{width:auto}
+ #speakingSetup>.speaking-actions{margin:8px 0 0}
+ #speakingSimulationPanel :is(#speakingTitle,#speakingSetup button,#speakingSetup button strong,#speakingSetup button span,#speakingSurvey button,#speakingAssessment button){
+  /* Bridge the shared legacy button and heading weights in layers-08. */
+  font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important
+ }
+ #speakingSetup :is(.speaking-choice,.speaking-mode) button{overflow-wrap:anywhere;word-break:keep-all}
  .speaking-review-item{border-top:1px solid #dce0d8;padding:10px 0}
  .speaking-review-item summary{cursor:pointer;line-height:1.5}
  .speaking-review-item audio{max-width:100%;width:100%}

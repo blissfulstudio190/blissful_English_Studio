@@ -29,6 +29,7 @@
   $('photo').hidden=$('sample').hidden=!pic;
   if(pic)$('photo').src=pic.src;
   $('example').value=pic?.example||'';
+  $('prompt').readOnly=id==='opic:intro#0';
   $('prompt').value=q?.prompt||'';$('hint').value=q?.hint||'';
   $('difficulty').value=entry?.difficulty||0;
   $('disabled').checked=!!entry?.disabled;$('equivalent').value=entry?.equivalent||'';
@@ -93,6 +94,7 @@
    change.difficulty=Number($('difficulty').value);
    if(!change.prompt)throw Error('문제를 입력하세요.');
    if(selected)for(const key of ['prompt','hint','example'])if($(key).value===(key==='example'?exam.pictureDetails(selected)?.example:selected[key]))change[key]=entry?.[key]||'';
+   if(id==='opic:intro#0')change.prompt='';
    validate(change);load(await request(change));say('저장했습니다.');
   });
  };
