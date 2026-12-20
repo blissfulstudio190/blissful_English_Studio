@@ -2745,6 +2745,86 @@ class LaunchReadiness(unittest.TestCase):
                     c.execute("DELETE FROM teacher_notice_events WHERE id LIKE 'system_error:invoice:%'")
                     c.execute('DELETE FROM card_invoice_capacity')
 
+    def test_galaxy_test_phone_is_device_only_and_cannot_send(self):
+        ref = 'TEST50x8'
+        with self.galaxy_queue() as q, patch.dict(os.environ, MACRODROID_QUEUE_ENABLED='0'):
+            for bad in ('', '010', '010-00x0-0000', '010000000000'):
+                with patch.dict(os.environ, MACRODROID_TEST_PHONE=bad):
+                    result = q.event('claim', ref)
+                    self.assertEqual(result.status_code, 503)
+                    self.assertNotIn('phone', result.json)
+            for phone in ('01000000009', '010-0000-0009', '+82 10 0000 0009'):
+                with patch.dict(os.environ, MACRODROID_TEST_PHONE=phone):
+                    result = q.event('claim', ref)
+                    self.assertEqual(result.status_code, 200)
+                    self.assertIn('no-store', result.headers['Cache-Control'])
+                    self.assertEqual(result.json, dict(orderId=ref, name='테스트', phone='01000000009',
+                        amount='370000', formattedAmount='370,000', item='[테스트] 1:1 영어 수강권 50분 × 8회', test=True))
+                    self.assertEqual(q.legacy(ref).json['phone'], '010')
+                    self.assertEqual(q.event('claim', ref, Authorization='Bearer invalid').status_code, 401)
+                    self.assertEqual(q.event('claim', ref, **{'X-Webhook-Order-Id':'different'}).status_code, 409)
+                    for operation in ('authorize', 'sent', 'low', 'sufficient'):
+                        self.assertEqual(q.event(operation, ref).status_code, 400)
+            q.connection.assert_not_called()
+            with self.studio.db() as c:
+                self.assertIsNone(c.execute("SELECT 1 FROM pass_orders WHERE student_id='galaxy_fixture'").fetchone())
+                self.assertIsNone(c.execute('SELECT 1 FROM card_invoice_jobs').fetchone())
+
+    def test_galaxy_same_bundle_simultaneous_students_are_isolated(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        import studio_card_invoices as invoices
+        other = 'galaxy_second'
+        with self.galaxy_queue() as q, patch.dict(os.environ, MACRODROID_TEST_PHONE='01000000009'):
+            with self.studio.db() as c:
+                c.execute('''INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
+                             VALUES(?,?,?,?,?,?,?,?)''', (other, '동시 주문', 'second@example.invalid',
+                             '+821000000001', 'unused', time.time(), 1, self.studio.POLICY_VERSION))
+            try:
+                barrier = Barrier(2, timeout=10)
+                def buy(owner):
+                    client = self.member(owner)
+                    barrier.wait()
+                    response = self.post(client, '/api/passes/purchase',
+                        dict(duration=50, quantity=8, method='card', accept=True, policy_version=self.studio.POLICY_VERSION))
+                    response.get_data()
+                    response.close()
+                    self.assertEqual(response.status_code, 200)
+                    return response.json['id']
+
+                with ThreadPoolExecutor(2) as pool:
+                    orders = list(pool.map(buy, ['galaxy_fixture', other]))
+                    self.assertNotEqual(*orders)
+                    list(pool.map(lambda _: invoices._tick(), range(2)))
+                expected = dict(zip(orders, [('모의 주문','01000000000'),('동시 주문','01000000001')]))
+                with self.studio.db() as c:
+                    first, second = [r[0] for r in c.execute(
+                        'SELECT order_id FROM card_invoice_jobs WHERE order_id IN (?,?) ORDER BY created,rowid', orders)]
+                self.assertEqual(q.connection.call_count, 1)
+                self.assertEqual(q.row(second)['state'], 'queued')
+                ref = q.tick()
+                form = q.event('claim', ref).json
+                self.assertEqual((form['name'], form['phone']), expected[first])
+                claim = form['claim']
+                self.assertEqual(q.event('authorize', ref, claim).status_code, 200)
+                q.tick()
+                self.assertEqual(q.connection.call_count, 1)
+                self.assertEqual(q.event('sent', ref, claim).status_code, 200)
+                next_ref = q.tick()
+                self.assertNotEqual(ref, next_ref)
+                second_form = q.event('claim', next_ref).json
+                self.assertEqual((second_form['name'], second_form['phone']), expected[second])
+                self.assertEqual(q.event('authorize', next_ref, claim).status_code, 409)
+                self.assertEqual(q.connection.call_count, 2)
+                with self.studio.db() as c:
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM pass_orders WHERE id IN (?,?) AND status='card_pending'",
+                                               orders).fetchone()[0], 2)
+            finally:
+                with self.studio.db() as c:
+                    c.execute('DELETE FROM purchase_consents WHERE order_id IN (SELECT id FROM pass_orders WHERE student_id=?)', (other,))
+                    c.execute('DELETE FROM pass_orders WHERE student_id=?', (other,))
+                    c.execute('DELETE FROM students WHERE id=?', (other,))
+
     def test_galaxy_queue_serial_and_independent_from_payment(self):
         from concurrent.futures import ThreadPoolExecutor
         import studio_card_invoices as invoices
@@ -2764,7 +2844,8 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(q.event('claim',ref,Authorization='Bearer invalid').status_code,401)
             self.assertEqual(q.event('claim',ref,**{'X-Webhook-Order-Id':'stale'}).status_code,409)
             self.assertEqual(q.event('claim',ref,**{'X-Booking-Request':'0'}).status_code,403)
-            self.assertTrue(q.event('claim','TEST100x8').json['test'])
+            with patch.dict(os.environ, MACRODROID_TEST_PHONE='01000000009'):
+                self.assertTrue(q.event('claim','TEST100x8').json['test'])
             self.assertEqual(q.event('authorize','TEST100x8').status_code,400)
             form = q.event('claim',ref).json
             self.assertEqual(form['formattedAmount'],'190,000')

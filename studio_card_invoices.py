@@ -155,12 +155,22 @@ def _form(reference, name, phone, duration, quantity, amount, *, test=False, cla
                    **({'claim':claim} if claim else {}))
 
 
-def _rehearsal(reference):
-    # Keep the original rehearsal and allow each bundle to be checked on a phone
-    # without a checkout, a DB read or a dialable number.
+def _local_phone(value):
+    return '0' + member_phone.trial_phone(value)[3:]
+
+
+def _rehearsal(reference, *, device_claim):
+    # Only the authenticated input-test macro needs a dialable number. Never
+    # accept an override from the request or grant a lease for a rehearsal.
     for (duration, quantity), amount in settings.BUNDLE_PRICES.items():
         if reference == f'TEST{duration}x{quantity}' or (reference == 'TEST003' and (duration, quantity) == (50, 4)):
-            return _form(reference, '테스트', '010', duration, quantity, amount, test=True)
+            phone = '010'  # Legacy GET remains a non-dialable data sample.
+            if device_claim:
+                try:
+                    phone = _local_phone(os.environ.get('MACRODROID_TEST_PHONE', ''))
+                except ValueError:
+                    return context.error('테스트 전용 휴대전화 번호를 확인해 주세요.', 503)
+            return _form(reference, '테스트', phone, duration, quantity, amount, test=True)
     return context.error('Invalid test reference.', 400)
 
 
@@ -190,7 +200,7 @@ def _handle(event):
     if event and webhook is None:
         return context.error('Missing webhook reference.', 400)
     if reference.startswith('TEST') and event in (None, 'claim'):
-        return _rehearsal(reference)
+        return _rehearsal(reference, device_claim=event == 'claim')
     if not re.fullmatch('[0-9a-f]{32}', reference):
         return context.error('Invalid order reference.', 400)
     if event:
@@ -239,7 +249,7 @@ def _contact(row):
         return
     name = row['name'].strip()
     try:
-        phone = '0' + member_phone.trial_phone(row['phone'])[3:]
+        phone = _local_phone(row['phone'])
     except ValueError:
         return
     if name and name.isprintable():
