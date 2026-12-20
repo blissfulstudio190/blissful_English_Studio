@@ -1,0 +1,148 @@
+<style id="record-surfaces">
+:root{--studio-filter-bg:#e9f0eb;--studio-filter-border:#b9c9bf}
+:is(#profile,#myLessons,#accountingPage,#teacherProfile),body:has(main.wrap>#profile:not(.hidden,[hidden])){--studio-ivory:#fbfaf7}
+/* Student lists share a quiet background and a distinct filter surface.
+   Leave the material preview, study players and authored content alone. */
+@media screen {
+  #myLessons :is(#scrapCard.card, #lessonNotesCard.card, #studentMaterialsPage) {
+    background: var(--studio-ivory, #fbfaf7);
+    border-color: transparent;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  #myLessons #scrapCard {
+    padding: 0 !important;
+  }
+  #myLessons :is(#scrapMonth, #scrapSource, #lessonNotesYear, #learningTaskCategory, #learningTaskCategoryEdit) {
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+  }
+  #myLessons :is(#scrapMonth, #scrapSource, #scrapSearch, #lessonNotesYear, #lessonNoteSearch,
+      #studentMaterialsSearch, #learningTaskCategory, #learningTaskCategoryEdit, #learningTaskDeadline, #learningTaskDeadlineEdit) {
+    margin: 0;
+    min-height: 44px;
+    padding: 5px 8px;
+    border-color: var(--studio-filter-border, #b9c9bf);
+    color: #26382e;
+  }
+  #myLessons :is(#lessonNoteSearch, #studentMaterialsSearch) {
+    background: var(--studio-filter-bg, #e9f0eb);
+  }
+  #scrapCard :is(.list-filters, .notebook-source-filter),
+  #lessonNotesCard .history-heading {
+    --studio-filter-control-height: 44px;
+    margin: 0;
+    padding: 6px 8px;
+    background: var(--studio-filter-bg, #e9f0eb);
+    border: 0;
+    border-radius: 8px;
+    box-shadow: none;
+  }
+  #scrapCard .list-filters { border-radius: 8px 8px 0 0; }
+  #scrapCard .notebook-source-filter { border-radius: 0 0 8px 8px; padding-top: 0; gap: 6px; }
+  @media (min-width: 700px) {
+    #notesPanel #scrapCard:not([hidden], .hidden) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+    #scrapCard > :not(.list-filters, .notebook-source-filter) { grid-column: 1 / -1; min-width: 0; }
+    #scrapCard .list-filters { border-radius: 8px 0 0 8px; }
+    #scrapCard .notebook-source-filter { border-radius: 0 8px 8px 0; padding: 6px 8px 6px 0; }
+  }
+  #scrapCard .list-filters label, #lessonNotesCard .search-filter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  #myLessons #scrapSearch, #myLessons #lessonNoteSearch { flex: 1; min-width: 0; }
+  #scrapCard #scrapList > .saved-post, #studentMaterialsList .teacher-list-row[aria-current=false] {
+    margin: 0;
+    background: transparent;
+    border: 1px solid transparent;
+    border-bottom-color: var(--studio-surface-border, #dddfe1);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  #scrapCard #scrapList > .saved-post { padding: 12px 4px; }
+  #scrapCard .scrap-memo > summary { width: fit-content; padding-block: 8px; min-height: 44px; cursor: pointer; }
+  #myLessons #studentMaterialsPage .student-material-list { background: transparent; }
+  #studentMaterialsList .material-month-heading { margin: 6px 0 0; color: #344f42; }
+  #studentMaterialsList .teacher-list-row[aria-current=false]:hover,
+  #studentRecords .lesson-note-link:not(:disabled) {
+    background: var(--studio-lavender-surface, #eee8f5);
+    color: var(--studio-lavender-ink, #463360);
+  }
+  #myLessons #studentRecords > .admin-row { gap: 6px; border-color: var(--studio-surface-border, #dddfe1); }
+  #studentRecords .lesson-hw-side { background: var(--studio-filter-bg, #e9f0eb); border: 0; border-radius: 6px; }
+
+  /* Anchor to the whole entry row so the picker fits even at 320px. */
+  #learningTaskForm { position: relative; }
+  #learningTasks #learningTaskDeadlineControl { position: static; }
+  #learningTasks .learning-task-deadline-picker, #learningTaskDeadlineDialog {
+    background: var(--studio-filter-bg, #e9f0eb);
+    border-color: var(--studio-filter-border, #b9c9bf);
+  }
+  #learningTasks .learning-task-deadline-picker {
+    top: calc(100% + 4px);
+    max-width: 100%;
+    padding: 8px;
+    box-shadow: 0 4px 14px #28392e1a;
+  }
+  #learningTaskDeadlineDialog { padding: 12px; }
+  #learningTaskDeadlineDialog .board-actions { margin-top: 4px; }
+  #learningTaskDeadlineDialog .board-actions button { width: auto; padding-inline: 8px; min-height: 44px; }
+  #learningTasks :is(.learning-task-deadline-picker, #learningTaskDeadlineEditForm) {
+    gap: 4px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #learningTasks :is(.learning-task-deadline-picker, #learningTaskDeadlineEditForm) label {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 6px;
+    margin: 0;
+  }
+  #learningTasks :is(.learning-task-deadline-picker, #learningTaskDeadlineEditForm) .check {
+    flex-wrap: nowrap;
+    min-height: 44px;
+  }
+}
+@media screen {
+ #accountingPage{--studio-filter-control-height:var(--studio-ui-control)}
+ /* Keep totals, payment states and the student preview warning distinct. */
+ #accountingPage :is(.acct-panel,#acctDialog,#acctCorrectionDialog),
+ #teacherProfile :is(#teacherProfileSpeechSettings,.teacher-settings-group,.teacher-profile-settings-grid details.card){
+  background-color:var(--studio-ivory);border-color:var(--studio-surface-border);box-shadow:none
+ }
+ #accountingPage .acct-control-grid>section{background:var(--studio-lavender-surface);border:0}
+ #accountingPage .acct-control-grid>section+section{background:var(--studio-filter-bg)}
+ #accountingPage :is(.acct-toolbar,.acct-order-history>.acct-inline,.acct-ledger-section>.acct-inline){
+  background:var(--studio-filter-bg);border:0;border-radius:8px;padding:6px 8px;gap:8px
+ }
+ #accountingPage :is(.acct-toolbar,.acct-order-history,.acct-ledger-section) :is(input,select):enabled{
+  background-color:#fdfefb;border-color:var(--studio-filter-border);min-height:var(--studio-ui-control);padding:5px 8px
+ }
+ #accountingPage :is(#acctPayments,#adminPassOrders)>.acct-row{
+  padding:10px 4px;margin:0;border:0;border-bottom:1px solid var(--studio-surface-border);border-radius:0;background:transparent
+ }
+ #accountingPage .acct-order-top{flex-wrap:wrap;row-gap:4px}
+ #accountingPage .acct-form-grid>label{min-width:0}
+ #accountingPage #acctReserveRate{min-height:var(--studio-ui-control)}
+ #accountingPage .acct-form-grid :is(input:not([type=checkbox]),select):enabled,
+ #teacherProfile :is(.teacher-settings-group,#teacherProfileSpeechSettings) :is(input:not([type=checkbox],[type=radio]),select,textarea):enabled{
+  background-color:var(--studio-lavender-surface);border:0;border-bottom:1px solid #91869e;border-radius:5px 5px 0 0;
+  padding:5px 8px;min-height:var(--studio-ui-control);min-width:0;max-width:100%;box-sizing:border-box
+ }
+ #teacherProfile .teacher-settings-group>details.card{padding:2px 0!important}
+ #teacherProfile .teacher-settings-group>details[open].card{padding-bottom:12px!important}
+ #teacherProfile .teacher-settings-group>details+details{border-top:1px solid var(--studio-surface-border)}
+ #teacherProfile .compact-voice-row :is(select,button){min-height:var(--studio-ui-control)!important;font-size:var(--studio-ui-control-font)!important}
+ #teacherProfile details.card>summary,#accountingPage .acct-note>summary{
+  min-height:var(--studio-ui-control);padding:8px 0;box-sizing:border-box;line-height:1.6;font-size:var(--studio-ui-control-font);color:#4e386d
+ }
+ @media(max-width:520px){
+  #accountingPage .acct-form-grid{grid-template-columns:minmax(0,1fr)}
+  #accountingPage .acct-inline:has(#acctOrderSearch)>label{flex-basis:130px}
+ }
+}
+</style>

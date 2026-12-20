@@ -933,31 +933,110 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_profile_menu_is_three_by_two_on_desktop_and_two_by_three_on_mobile(self):
+    def test_profile_navigation_photo_alignment_and_compact_mobile_dropdown(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         profile = (ROOT / 'frontend/pages/student-profile.html').read_text()
+        navigation = (ROOT / 'frontend/js/account-navigation.js').read_text()
+        navigation = navigation[navigation.index('function selectProfilePane('):
+                                navigation.index("let profileReturn=")]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':1280,'height':900})
                 page.set_content(styles + '<body class="studio-member-nav" data-studio-session-role="student">'
                                  + '<main class="wrap" id="studioMain">' + profile + '</main></body>')
-                page.evaluate("""() => {
-                    document.getElementById('profile').classList.remove('hidden');
-                    document.getElementById('notificationJump').hidden=false;
-                }""")
+                page.add_script_tag(content="""
+                    const $=s=>document.querySelector(s);
+                    let student=null,admin=false;
+                    function rememberNavigationChoice(){} function placeReservationCard(){}
+                    $('#profile').classList.remove('hidden');
+                    $('#profileAvatar').textContent='A';
+                    $('#profileDisplayName').textContent='Alex';
+                """ + navigation + "selectProfilePane('history',false);")
                 menu=page.locator('#profileMainMenu')
-                buttons=menu.locator(':scope > button:visible')
-                for width,columns in ((1920,3),(1280,3),(820,3),(650,3),(649,2),(390,2)):
-                    with self.subTest(width=width):
-                        page.set_viewport_size({'width':width,'height':900})
-                        expect(buttons).to_have_count(6)
-                        self.assertEqual(menu.evaluate('e=>getComputedStyle(e).display'),'grid')
-                        self.assertEqual(menu.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),columns)
-                        ys=buttons.evaluate_all('es=>es.map(e=>Math.round(e.getBoundingClientRect().top))')
-                        self.assertEqual([ys.count(y) for y in sorted(set(ys))],[columns]*(6//columns))
+                toggle=menu.locator('#profileMenuToggle')
+                popup=menu.locator('#profileMoreMenu')
+                buttons=menu.locator('button:visible')
+                primary=['history','certificates','reservations']
+                more=['messages','personal']
+                for width,height,mobile in ((1920,900,False),(820,900,False),(740,900,True),
+                                            (390,844,True),(320,640,True),(844,390,True),(1280,900,False)):
+                    with self.subTest(width=width,height=height):
+                        page.set_viewport_size({'width':width,'height':height})
+                        expect(buttons).to_have_count(4 if mobile else 5)
+                        panes=menu.locator('button[data-profile-pane]:visible')
+                        self.assertEqual(panes.evaluate_all('es=>es.map(e=>e.dataset.profilePane)'),primary if mobile else primary+more)
+                        self.assertEqual(buttons.all_inner_texts(),['구매내역','수강내역','예약']+(['메뉴'] if mobile else ['메시지','설정']))
+                        photo=page.locator('#profileAvatar').bounding_box()
+                        edge=photo['x']+photo['width']
+                        for index,button in enumerate(buttons.all()):
+                            box=button.bounding_box()
+                            self.assertAlmostEqual(box['y']+box['height']/2,photo['y']+photo['height']/2,delta=2)
+                            self.assertGreaterEqual(box['height'],44)
+                            self.assertGreaterEqual(box['x'],edge-1)
+                            if index:
+                                self.assertAlmostEqual(box['x']-edge,4,delta=1)
+                            edge=box['x']+box['width']
+                            self.assertTrue(button.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        self.assertLessEqual(edge,width)
+                        if not mobile:
+                            expect(toggle).to_be_hidden()
+                            continue
+                        expect(toggle).to_have_attribute('aria-expanded','false')
+                        before=page.locator('#passHistoryCard').bounding_box()
+                        toggle.click()
+                        expect(toggle).to_have_attribute('aria-expanded','true')
+                        expect(popup).to_be_visible()
+                        self.assertEqual(page.locator('#passHistoryCard').bounding_box(),before)
+                        box=toggle.bounding_box()
+                        flyout=popup.bounding_box()
+                        self.assertAlmostEqual(flyout['x']+flyout['width'],box['x']+box['width'],delta=1)
+                        self.assertGreaterEqual(flyout['y'],box['y']+box['height']-1)
+                        self.assertLessEqual(flyout['y']-box['y']-box['height'],4)
+                        self.assertGreaterEqual(flyout['x'],0)
+                        self.assertLessEqual(flyout['y']+flyout['height'],height)
+                        actions=popup.locator('button:visible')
+                        self.assertEqual(actions.evaluate_all('es=>es.map(e=>e.dataset.profilePane)'),more)
+                        self.assertEqual(actions.all_inner_texts(),['메시지','설정'])
+                        rows=[b.bounding_box() for b in actions.all()]
+                        self.assertTrue(all(row['height']>=44 for row in rows))
+                        self.assertAlmostEqual(rows[1]['y'],rows[0]['y']+rows[0]['height'],delta=1)
+                        self.assertLessEqual(flyout['height']-sum(row['height'] for row in rows),2)
+                        self.assertTrue(actions.evaluate_all('''buttons=>buttons.every(button=>{
+                            const style=getComputedStyle(button);
+                            return parseFloat(style.paddingLeft)<=8&&parseFloat(style.paddingRight)<=8;
+                        })'''))
+                        toggle.press('ArrowDown')
+                        expect(actions.first).to_be_focused()
+                        page.keyboard.press('Escape')
+                        expect(toggle).to_be_focused()
+                        expect(popup).to_be_hidden()
+                        toggle.click()
+                        page.locator('#profile h1').click()
+                        expect(popup).to_be_hidden()
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                popup.locator('button').first.focus()
+                page.set_viewport_size({'width':390,'height':844})
+                expect(toggle).to_be_focused()
+                page.set_viewport_size({'width':1280,'height':900})
+                expect(popup.locator('button').first).to_be_focused()
+                for width,height in ((320,640),(844,390)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    page.evaluate('''() => {
+                        selectProfilePane("bookingHistory");
+                        document.querySelector("#bookingEventList").style.height="900px";
+                    }''')
+                    photo=page.locator('#profilePhotoEdit')
+                    photo.click()
+                    file=page.locator('#avatarFile')
+                    expect(photo).to_have_attribute('aria-expanded','true')
+                    expect(file).to_be_focused()
+                    expect(file).to_be_in_viewport(ratio=1)
+                    self.assertGreaterEqual(file.bounding_box()['height'],44)
+                    photo.click()
+                    expect(file).to_be_hidden()
             finally:
                 browser.close()
 
@@ -1153,7 +1232,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     let student={id:'fictional',guest_trial:false},admin=false,local=false,
                         config={review:false,notificationsEnabled:false,pushEnabled:false};
                     function rememberNavigationChoice(){}
-                    function placeReservationCard(){}
+                    function placeReservationCard(){} function syncProfileEmailPassword(){}
+                    const studentSocial={profile(){}};
                 """ + prefs + select_pane)
                 page.add_script_tag(path=ROOT / "frontend/js/shared-notifications.js")
                 page.evaluate("renderNotificationSettings()")
@@ -1208,14 +1288,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.locator('#myLessons #progressPasses').count(),0)
                 show('profile')
                 page.evaluate("selectProfilePane('history',false)")
-                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).display'),'grid')
-                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3)
-                menu_buttons=page.locator('#profile .profile-menu > button:visible')
-                expect(menu_buttons).to_have_count(6)
+                menu_buttons=page.locator('#profileMainMenu button[data-profile-pane]:visible')
+                expect(menu_buttons).to_have_count(5)
                 expect(page.locator('#profileMainMenu > button[aria-pressed="true"]')).to_have_css('box-shadow', 'none')
                 menu_rows=menu_buttons.evaluate_all("es=>es.map(e=>Math.round(e.getBoundingClientRect().top))")
-                self.assertEqual(len(set(menu_rows)),2)
-                self.assertEqual([menu_rows.count(y) for y in sorted(set(menu_rows))],[3,3])
+                self.assertEqual(len(set(menu_rows)),1)
                 # Real profile pass rendering: matching color palette and equal ticket geometry.
                 learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
                 painter = learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
@@ -1255,15 +1332,31 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.locator('#journeyPanel').evaluate("e=>getComputedStyle(e).animationName"),'none')
                 page.emulate_media(reduced_motion='no-preference')
                 show('profile')
-                page.locator('#notificationJump').click()
-                expect(page.locator('#notificationJump')).to_have_attribute('aria-pressed','true')
+                settings=page.locator('#profileMainMenu [data-profile-pane=personal]')
+                notifications=page.locator('#profileNotifications')
+                settings.click()
+                expect(settings).to_have_attribute('aria-pressed','true')
+                expect(notifications).to_be_visible()
+                expect(page.locator('#notificationCard')).to_be_hidden()
+                notifications.locator('summary').click()
                 expect(page.locator('#notificationCard')).to_be_visible()
                 notice_box=page.locator('#notificationCard').bounding_box()
                 profile_box=page.locator('#profile').bounding_box()
                 self.assertAlmostEqual(notice_box['width'],profile_box['width'],delta=2)
+                for selector in ('#savePublicId','#profileSave'):
+                    self.assertGreaterEqual(page.locator(selector).bounding_box()['height'],44)
                 page.set_viewport_size({'width':390,'height':844})
                 page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
-                expect(page.locator('#notificationJump')).to_be_visible()
+                expect(notifications).to_be_visible()
+                expect(page.locator('#notificationCard')).to_be_visible()
+                personal_box=page.locator('#profileForm').bounding_box()
+                notice_box=notifications.bounding_box()
+                self.assertGreaterEqual(notice_box['y'],personal_box['y']+personal_box['height']-1)
+                self.assertGreaterEqual(page.locator('#withdrawDetails').bounding_box()['y'],notice_box['y']+notice_box['height']-1)
+                notifications.locator('summary').click()
+                page.evaluate("selectProfilePane('notifications')")
+                expect(page.locator('#profile')).to_have_attribute('data-active-pane','personal')
+                expect(page.locator('#notificationCard')).to_be_visible()
                 for id in ('myLessons','student','profile','checkout'):
                     show(id)
                     box=page.locator('#'+id).bounding_box()
@@ -1274,8 +1367,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(page.locator('#student .booking-tab-menu .studio-adaptive-trigger')).to_have_count(0)
                         self.assertEqual(page.locator('#student .booking-tab-menu button[data-booking-pane]:visible').count(),2)
                 show('profile')
-                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
-                page.evaluate("selectProfilePane('messages'); document.getElementById('profileDirectPanel').hidden=false; document.getElementById('profileDirectForm').hidden=false")
+                page.locator('#profileMenuToggle').click()
+                page.locator('#profileMoreMenu [data-profile-pane=messages]').click()
+                expect(page.locator('#profileMoreMenu')).to_be_hidden()
+                expect(page.locator('#profile')).to_have_attribute('data-active-pane','messages')
+                page.evaluate("document.getElementById('profileDirectPanel').hidden=false; document.getElementById('profileDirectForm').hidden=false")
                 for width in (390,1920):
                     page.set_viewport_size({'width':width,'height':900})
                     panel=page.locator('#profileDirectPanel').bounding_box()
@@ -1286,7 +1382,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreaterEqual(send['height'],44)
                     self.assertLessEqual(send['x']+send['width'],panel['x']+panel['width'])
                     profile_box=page.locator('#profile').bounding_box()
-                    self.assertAlmostEqual(panel['width'],min(700,profile_box['width']),delta=2)
+                    self.assertAlmostEqual(panel['width'],profile_box['width'],delta=2)
                     self.assertAlmostEqual(panel['x']+panel['width']/2,profile_box['x']+profile_box['width']/2,delta=2)
                     page.locator('#profileDirectMessages').evaluate('''e=>{e.innerHTML='<div class="direct-message-row"><div class="direct-bubble"><p>Hello!</p></div><span class="direct-message-meta">9:00</span></div><div class="direct-message-row mine"><div class="direct-bubble mine"><p>A short reply.</p></div><span class="direct-message-meta">9:01 · 읽음</span></div>'}''')
                     for mine in (False,True):
@@ -1297,9 +1393,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertLessEqual(bubble['width'],bounds['width']*.75+1)
                         self.assertGreaterEqual(meta['y'],bubble['y']+bubble['height']-1)
                         self.assertAlmostEqual(bubble['x']+bubble['width'] if mine else bubble['x'],bounds['x']+bounds['width'] if mine else bounds['x'],delta=2)
-                    self.assertGreaterEqual(page.locator('#profileDirectMessages').bounding_box()['height'],319)
-                page.evaluate("student.guest_trial=true; renderNotificationSettings()")
-                expect(page.locator('#notificationJump')).to_be_hidden()
+                    self.assertLess(page.locator('#profileDirectMessages').bounding_box()['height'],200)
+                page.evaluate("selectProfilePane('notifications'); student.guest_trial=true; renderNotificationSettings()")
+                expect(notifications).to_be_hidden()
                 expect(page.locator('#notificationCard')).to_be_hidden()
                 page.set_viewport_size({'width':1920,'height':1000})
                 show('teacherReaderPage')
