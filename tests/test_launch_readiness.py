@@ -4314,7 +4314,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertLess(len(asset.data),budget)
             self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest(),match[1])
             self.assertEqual(guest.get('/studio-assets/home-'+('0'*64)+'.'+ext).status_code,404)
-        for path in ('/static/top-banner-1024.webp','/static/top-banner-1536.webp','/blissful-footer-wordmark.webp'):
+        for path in ('/static/home-banner-1900x140.webp','/static/top-banner-1024.webp','/static/top-banner-1536.webp','/blissful-footer-wordmark.webp'):
             asset=guest.get(path)
             self.assertEqual(asset.status_code,200)
             self.assertEqual(asset.mimetype,'image/webp')
