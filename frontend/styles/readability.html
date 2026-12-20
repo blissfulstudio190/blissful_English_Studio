@@ -1220,9 +1220,28 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
 .pdf-typewriter-status:not(:empty){display:block;background:white;color:#a33131;font-size:12px}
 #teacherReaderPage.reader-highlighting :is(.reader-paper,.reader-original-word,.reader-pdf-overlay){cursor:crosshair;touch-action:none}
 
-.pdf-annotation-editor :is(h2,h3){font-size:16px;margin:0}
-.pdf-annotation-editor textarea{width:100%;min-height:72px;margin:0;box-sizing:border-box}
-.pdf-annotation-editor .message:empty,.pdf-annotation-editor .tiny:empty{display:none}
+/* Sticky notes reserve their own row outside the zoomed, scrollable PDF. */
+.pdf-annotation-editor{display:flex;align-items:center;flex-wrap:wrap;flex:none;gap:6px;box-sizing:border-box;min-width:0;margin:0;padding:6px;background:#fff9df;border-top:1px solid #d6c78d;container:pdf-note / inline-size}
+.pdf-annotation-editor .pdf-note-label{font-size:1rem;color:#634e17;white-space:nowrap;padding-inline:4px}
+.pdf-annotation-editor textarea{flex:1 1 0;min-width:0;min-height:44px;box-sizing:border-box;margin:0;padding:6px 9px;resize:none;font-size:max(16px,1rem);line-height:1.4;color:var(--studio-ui-ink,#24242e);background:white}
+.pdf-annotation-editor button{flex:none;width:auto;margin:0;min-height:44px;min-width:44px}
+:is(#teacherReaderPage,#studentMaterialPreview,body) .pdf-annotation-editor button[data-study-icon]:not([hidden]){min-inline-size:44px!important;min-block-size:44px!important}
+body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotation-editor) .study-mini-dock.reader-dock-active{visibility:hidden}
+#teacherReaderPage #readerStatus[data-notice-state="note-saved"]{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0;margin:0}
+#teacherReaderPage:has(.pdf-annotation-editor) [inert]{opacity:.55}
+.pdf-annotation-editor .pdf-note-status{flex:1 0 100%;overflow-wrap:anywhere;color:#922f39;line-height:1.4}
+.pdf-annotation-editor .pdf-note-status:empty{display:none}
+@container pdf-note (max-width:520px){
+ .pdf-annotation-editor .pdf-note-label{display:none}
+}
+@container pdf-note (max-width:340px){
+ .pdf-annotation-editor textarea{flex-basis:100%}
+ .pdf-annotation-editor .pdf-note-label{display:block;order:1;margin-inline-end:auto}
+ .pdf-annotation-editor button{order:2}
+ .pdf-annotation-editor .pdf-note-status{order:3}
+}
+#teacherReaderPage.reader-focus-mode:not(.hidden):has(.pdf-annotation-editor){height:var(--pdf-note-viewport,100dvh)}
+#teacherReaderPage .reader-pdf-pane:has(+.pdf-annotation-editor){min-height:0}
 @media(max-width:620px){
  .study-tool-group>button,.study-advanced-tools>summary,.pdf-study-toolbar>button{min-height:44px}
  :is(#myLessons,#adminMaterialsPage,#adminAllNotesPage,#studentJournalPage,#dailyBeatitudes,#sevenBeatitudes,#board,#moderator,#extras,dialog) :is(.list-filters,.board-compact-filters,.daily-filters,.reader-annotation-filters) input[type=search]{flex:1 1 160px;min-width:0;max-width:100%}
