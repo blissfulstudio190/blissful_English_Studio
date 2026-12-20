@@ -1541,7 +1541,49 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('DELETE FROM pass_expiry_events WHERE order_id=?',(ident,))
                 c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
 
-    def test_new_pass_validity_begins_at_first_lesson(self):
+    def test_paid_window_cannot_slide_past_day_seven(self):
+        import studio_passes as passes
+        s=self.studio
+        day=86400
+        paid=passes.pass_lesson_start('2032-05-01','12:00')
+        with s.db() as c, patch.object(passes.time,'time',return_value=paid):
+            c.execute('BEGIN')
+            try:
+                for q,weeks in ((4,6),(8,10)):
+                    ident=f'window-{q}'
+                    def order():
+                        return c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
+                    c.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,validity_weeks)
+                                 VALUES(?,?,25,?,?,100000,'paid',?,?)""",(ident,ident,q,q,paid-day,weeks))
+                    self.assertIsNone(order()['validity_deadline'])
+                    c.execute("INSERT INTO accounting_payments VALUES(?,?,'Card',1)",(ident,paid))
+                    deadline=paid+7*day
+                    expiry=deadline+weeks*7*day
+                    self.assertEqual((order()['validity_start_at'],order()['expires_at']),(deadline,expiry))
+                    for start in (paid+day,deadline-1,deadline,deadline+1,paid+12*day):
+                        anchor,until,valid=passes.pass_window(c,order(),start)
+                        self.assertEqual((anchor,until,valid),(min(start,deadline),min(start,deadline)+weeks*7*day,True))
+                    self.assertTrue(passes.usable_orders(c,ident,25,'paid',expiry))
+                    self.assertFalse(passes.usable_orders(c,ident,25,'paid',expiry+1))
+                    passes.debit_pass(c,ident,25,'paid',paid+day+1500)
+                    self.assertEqual(order()['validity_start_at'],paid+day)
+                    c.execute("""INSERT INTO bookings(id,student_id,date,start,end,duration,status,pass_order)
+                                 VALUES(?,?,'2032-05-02','12:00','12:25',25,'paid',?)""",(ident,ident,ident))
+                    booking=c.execute('SELECT * FROM bookings WHERE id=?',(ident,)).fetchone()
+                    c.execute("UPDATE bookings SET date='2032-05-12' WHERE id=?",(ident,))
+                    passes.refresh_pass_windows(c,booking)
+                    self.assertEqual(order()['validity_start_at'],deadline)
+                    c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
+                    passes.refresh_pass_windows(c,booking)
+                    self.assertEqual((order()['validity_start_at'],order()['expires_at']),(deadline,expiry))
+                    c.execute("INSERT OR IGNORE INTO accounting_payments VALUES(?,?,'Card',1)",(ident,paid+day))
+                    self.assertEqual(order()['expires_at'],expiry)
+                    with patch.object(passes.time,'time',return_value=expiry+1):
+                        self.assertFalse(passes.usable_orders(c,ident,25,'paid'))
+            finally:
+                c.rollback()
+
+    def test_legacy_pass_validity_begins_at_first_lesson(self):
         from datetime import timedelta
         s=self.studio
         ident='first-lesson-validity-regression'
@@ -3481,7 +3523,10 @@ class LaunchReadiness(unittest.TestCase):
                 with s.db() as c:
                     row=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
                     self.assertEqual((row['status'],row['remaining']),('paid',4))
-                    self.assertIsNone(row['expires_at'])
+                    paid_at=c.execute('SELECT paid_at FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()[0]
+                    self.assertEqual(row['validity_deadline'],paid_at+7*86400)
+                    self.assertEqual(row['validity_start_at'],row['validity_deadline'])
+                    self.assertEqual(row['expires_at'],paid_at+49*86400)
                     self.assertEqual(row['validity_weeks'],6)
                     self.assertEqual(c.execute('SELECT method,live FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()['live'],1)
                     self.assertEqual(len(s.usable_orders(c,'student_a',25,'paid')),1)
