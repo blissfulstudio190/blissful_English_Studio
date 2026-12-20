@@ -90,7 +90,7 @@ def register_routes(app):
             return error('Backup failed.',503)
 
     @app.get('/api/admin/system-status')
-    @teacher_required('Teacher login required.')
+    @teacher_required('Admin login required.')
     def admin_system_status():
         try:
             with context.db(settings.DB) as c:
@@ -119,7 +119,7 @@ def register_routes(app):
     @app.post('/api/admin/database/restore-check')
     def admin_database_restore_check():
         # Restore into an isolated temporary database. Never overwrite the live database.
-        if not auth() or not settings.ADMIN: return error('Teacher login required.',403)
+        if not auth() or not settings.ADMIN: return error('Admin login required.',403)
         if context.throttled('restore-check'): return error('Try again later.',429)
         try:
             x=body(); password=x.get('password'); name=x.get('name')

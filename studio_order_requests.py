@@ -79,7 +79,7 @@ def register_routes(app):
             return jsonify(ok=True, request_id=active['id'])
 
     @app.post('/api/admin/order-request')
-    @teacher_required('Teacher login required.')
+    @teacher_required('Admin login required.')
     def resolve_order_request():
         if not context.is_live_member_environment():
             return error('정식 주문에서만 처리할 수 있습니다.',403)

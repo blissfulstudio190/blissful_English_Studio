@@ -113,12 +113,12 @@ from studio_media_budget import reader_payload
 def register_reader_library_routes(app, *, db, auth, review_request, body, error, reader_library_owner):
     @app.route('/api/admin/reader/policy',methods=['GET','POST'])
     def admin_reader_library_policy():
-        if not auth() or review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+        if not auth() or review_request() or session.get('review_scope'): return error('Admin access required.',403)
         with db() as c:
             if request.method=='POST':
                 x=body(); student_limit=x.get('student_limit'); teacher_limit=x.get('teacher_limit')
                 if type(student_limit) is not int or type(teacher_limit) is not int or not 1<=student_limit<=100 or not 1<=teacher_limit<=500:
-                    return error('학생 1–100개, 선생님 1–500개 범위로 설정해 주세요.')
+                    return error('회원 1–100개, 관리자 1–500개 범위로 설정해 주세요.')
                 c.execute('UPDATE reader_library_policy SET student_limit=?,teacher_limit=? WHERE id=1',(student_limit,teacher_limit)); c.commit()
             response=jsonify(**reader_library_policy(c));response.headers['Cache-Control']='private, no-store';return response
 

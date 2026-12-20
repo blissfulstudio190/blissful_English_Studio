@@ -200,7 +200,7 @@ function favbreadImages(item,image){
    if(pages>10)throw new RangeError();
    const ctx=canvas.getContext('2d');
    ctx.textAlign='left';ctx.font='28px sans-serif';
-   ctx.fillText('Favbread · '+(item.display_name||'Student'),80,canvas.height-55,660);
+   ctx.fillText('Favbread · '+(item.display_name||'회원'),80,canvas.height-55,660);
    const data=canvas.toDataURL('image/jpeg',.92).split(',')[1];
    if(!data?.startsWith('/9j/'))throw Error();
    total+=data.length;

@@ -13,7 +13,7 @@ def record_payment_adjustment(c, data, action, current):
     payment = accounting.adjustable_payment(c, ident, current)
     if payment is None:
         return False
-    reason = accounting.field(data, 'reason', 500, False) or 'Teacher accounting adjustment'
+    reason = accounting.field(data, 'reason', 500, False) or 'Manual accounting adjustment'
     if action == 'adjust_payment':
         day = accounting.field(data, 'day', 10, True)
         if date.fromisoformat(day).isoformat() != day or day > current.date().isoformat():
@@ -41,7 +41,7 @@ def validated_entry(c, data, current):
     entry = accounting.entry(data, current.date())
     if entry['student_id'] and not c.execute(
             'SELECT 1 FROM students WHERE id=?', (entry['student_id'],)).fetchone():
-        raise LedgerActionError('Student not found.', 404)
+        raise LedgerActionError('Member not found.', 404)
     return entry
 
 
@@ -118,7 +118,7 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
         if not auth(): return error('Admin login required.',403)
         owner=request.args.get('owner','')
         with connect() as c:
-            if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
+            if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Member not found.',404)
             c.execute('BEGIN')
             return jsonify(accounting.student_transactions(c,owner,now()))
 

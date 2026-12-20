@@ -123,7 +123,7 @@ def register_routes(app):
                     return error('Student not found.',404)
                 if request.method=='POST':
                     if not teacher:
-                        return error('Teacher access required.',403)
+                        return error('Admin access required.',403)
                     return save_learning_material(c, owner, x)
                 ident=x.get('id','')
                 if ident:

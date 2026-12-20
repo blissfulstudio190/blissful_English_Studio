@@ -51,7 +51,7 @@ def register_routes(app):
         except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
     @app.get('/api/studio/note-inbox')
-    @teacher_required('Teacher sign-in required.')
+    @teacher_required('Admin sign-in required.')
     def note_inbox():
         with context.db() as c:
             threads=question_threads(c, pass_orders.admin_student_display_names(c))

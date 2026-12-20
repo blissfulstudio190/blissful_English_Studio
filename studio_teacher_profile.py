@@ -57,7 +57,7 @@ def update_teacher_profile_item(c, owner, action, data):
 def register_routes(app):
     @app.route('/api/admin/note-template',methods=['GET','POST'])
     def admin_note_template():
-        if not auth() or review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+        if not auth() or review_request() or session.get('review_scope'): return error('Admin access required.',403)
         with context.db() as c:
             if request.method=='POST':
                 value=body().get('text')
@@ -68,7 +68,7 @@ def register_routes(app):
 
     @app.route('/api/admin/teacher-profile',methods=['GET','POST'])
     def teacher_profile_identity():
-        if not auth() or session.get('student_id'): return error('Teacher access required.',403)
+        if not auth() or session.get('student_id'): return error('Admin access required.',403)
         with context.db() as c:
             if request.method=='GET': return jsonify(teacher_identity(c))
             if context.throttled('teacher-identity'): return error('잠시 후 다시 시도해 주세요.',429)

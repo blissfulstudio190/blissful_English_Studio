@@ -15,7 +15,7 @@ function stop(){if(frame)frame.remove();frame=null;ready=false;queue=[];lastView
 function cookieExcluded(){try{return document.cookie.split(';').some(c=>c.trim()===exclusionCookie+'=1');}catch(_){return false;}}
 function internalTraffic(){return automatedTest||teacherSession||browserExcluded||cookieExcluded();}
 function updateSettings(){
-    if(settings)settings.textContent='방문 통계 설정 · '+(teacherSession?'선생님 접속 제외':automatedTest?'자동화 테스트 제외':internalTraffic()?'이 브라우저 제외':consent==='yes'?'허용':consent==='no'?'사용 안 함':'선택');
+    if(settings)settings.textContent='방문 통계 설정 · '+(teacherSession?'관리자 접속 제외':automatedTest?'자동화 테스트 제외':internalTraffic()?'이 브라우저 제외':consent==='yes'?'허용':consent==='no'?'사용 안 함':'선택');
     if(internalButton){
         internalButton.textContent=internalTraffic()?'이 브라우저 통계 제외 해제':'이 브라우저 통계 제외 (테스트용)';
         internalButton.disabled=teacherSession||automatedTest;
@@ -82,7 +82,7 @@ function page(){
 }
 function setConsent(v){consent=v;try{localStorage.setItem(storageKey,v)}catch(_){}if(v!=='yes'){stop();for(const c of document.cookie.split(';')){const n=c.split('=')[0].trim();if(/^_ga(?:_[A-Za-z0-9]+)?$/.test(n))document.cookie=n+'=; Max-Age=0; Path=/; Secure; SameSite=Lax';}}else page();if(panel)panel.hidden=true;updateSettings();}
 function mount(){if(!document.body||settings)return;const host=document.querySelector('footer')||document.body;settings=document.createElement('button');settings.type='button';settings.textContent='방문 통계 설정';settings.style.cssText='background:transparent;border:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;padding:6px;';host.append(settings);panel=document.createElement('div');panel.hidden=true;panel.setAttribute('role','region');panel.setAttribute('aria-label','선택 방문 통계');panel.style.cssText='position:fixed;bottom:72px;left:50%;transform:translateX(-50%);z-index:9000;width:min(520px,calc(100% - 24px));padding:14px;background:#fff;color:#352b48;border:1px solid #e8dff2;border-radius:12px;box-shadow:0 4px 24px #352b4820;font:14px/1.55 Georgia,"Gowun Dodum",sans-serif;text-align:left;';const text=document.createElement('p');text.textContent='선택 방문 통계: Google Analytics로 방문 경로, 화면 유형, 활동 시간 및 예약·구매 통계를 측정합니다. 학습 내용은 전송하지 않습니다. 허용하지 않아도 수업과 예약을 이용할 수 있어요.';const link=document.createElement('a');link.href='/policy/privacy';link.textContent='개인정보 처리방침';link.style.cssText='display:block;color:#795ca7;margin:5px 0;';panel.append(text,link);for(const [v,label] of [['yes','통계 허용'],['no','사용 안 함']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:8px 12px;margin:4px 6px 0 0;border:1px solid #e8dff2;border-radius:8px;background:'+(v==='yes'?'#795ca7':'#fff')+';color:'+(v==='yes'?'#fff':'#352b48')+';font:inherit;cursor:pointer;';b.onclick=()=>setConsent(v);panel.append(b);}const internalHelp=document.createElement('p');
-internalHelp.textContent='선생님 및 개발 테스트는 방문 통계에서 제외됩니다. 테스트에 사용하는 브라우저도 직접 제외할 수 있어요. 로그아웃해도 이 브라우저의 제외 설정은 유지됩니다.';
+internalHelp.textContent='관리자 및 개발 테스트는 방문 통계에서 제외됩니다. 테스트에 사용하는 브라우저도 직접 제외할 수 있어요. 로그아웃해도 이 브라우저의 제외 설정은 유지됩니다.';
 internalButton=document.createElement('button');internalButton.type='button';
 internalButton.style.cssText='padding:8px 12px;margin:4px 6px 0 0;border:1px solid #e8dff2;border-radius:8px;background:#fff;color:#352b48;font:inherit;cursor:pointer;';
 internalButton.onclick=()=>{if(!teacherSession&&!automatedTest){setBrowserExcluded(!internalTraffic());panel.hidden=true;}};

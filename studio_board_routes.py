@@ -144,7 +144,7 @@ def register_routes(app):
         return jsonify(ok=True)
 
     @app.post('/api/admin/board/save')
-    @teacher_required('Teacher access required.')
+    @teacher_required('Admin access required.')
     def board_save():
         request.max_content_length=34*1024*1024
         try: x=body(); video=social_media.regular_video_input(x)
@@ -176,7 +176,7 @@ def register_routes(app):
         return jsonify(ok=True,id=ident)
 
     @app.post('/api/admin/board/delete')
-    @teacher_required('Teacher access required.')
+    @teacher_required('Admin access required.')
     def board_delete():
         try: x=body()
         except ValueError as e: return error(str(e))

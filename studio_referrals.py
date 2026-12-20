@@ -31,10 +31,10 @@ def submit_referral(c, owner, data):
 def reward_referral(c, owner, data):
     ident = data.get('id')
     if not isinstance(ident, str):
-        raise ValueError('The referred student must finish a lesson from a regular purchased bundle.')
+        raise ValueError('The referred member must finish a lesson from a regular purchased bundle.')
     row = c.execute("SELECT payload FROM studio_items WHERE kind='referral' AND owner=? AND id=?", (owner,ident)).fetchone()
     referral = json.loads(row['payload']) if row else {}
     if referral.get('state') != 'pending' or not teacher_bookings.studio_completed(c,owner,regular=True):
-        raise ValueError('The referred student must finish a lesson from a regular purchased bundle.')
+        raise ValueError('The referred member must finish a lesson from a regular purchased bundle.')
     teacher_bookings.studio_grant(c, referral['referrer'], 50, 1, 'Referral reward')
     studio_save(c, 'referral', owner, dict(referrer=referral['referrer'],state='approved'), data['id'])

@@ -85,7 +85,7 @@ def register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_displ
                 AND (? OR NOT EXISTS(SELECT 1 FROM diary_member_comments mc WHERE mc.comment_id=dc.id))
                 ORDER BY dc.created DESC,dc.id DESC""",
                 (author or '',owner,day,bool(author))):
-                comments.append(comment_item(row, author, labels.get(row['author'], 'Student'),
+                comments.append(comment_item(row, author, labels.get(row['author'], 'Member'),
                                              moderator=teacher))
             if len(comments)>3:
                 comments.sort(key=lambda x:x['likes'],reverse=True)

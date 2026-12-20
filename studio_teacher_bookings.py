@@ -50,14 +50,14 @@ def teacher_manual_booking(c, owner, target, data):
     c.execute("""INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,
                  student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
               ('lesson_'+secrets.token_hex(16), str(day), start, hm(minute+duration), duration, 0, target['name'],
-               target['email'], target['phone'], 'Teacher booking', status, time.time(), owner,
+               target['email'], target['phone'], 'Studio booking', status, time.time(), owner,
                allocations[0][0] if allocations else None, json.dumps(allocations), mode, location))
 
 
 def teacher_pass_adjustment(c, owner, data):
     duration = int(data.get('duration',0))
     delta = int(data.get('delta',0))
-    reason = studio_text(data, 'reason', 200, required=False) or 'Teacher pass adjustment'
+    reason = studio_text(data, 'reason', 200, required=False) or 'Manual pass adjustment'
     if duration not in settings.PRICES or delta == 0 or abs(delta) > 100:
         raise ValueError('Invalid adjustment.')
     if delta > 0:
@@ -78,7 +78,7 @@ def teacher_pass_adjustment(c, owner, data):
 
 def register_routes(app):
     @app.get('/api/admin/manual-slots')
-    @teacher_required('Teacher access required.')
+    @teacher_required('Admin access required.')
     def admin_manual_slots():
         try:
             d=parse_date(request.args.get('date','')); n=int(request.args.get('duration','0')); owner=request.args.get('owner','')

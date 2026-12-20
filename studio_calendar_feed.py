@@ -4,7 +4,7 @@ from io import StringIO
 import hashlib
 
 CALENDAR_HEADER = '\r\n'.join((
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Blissful English Studio//Student calendar//EN',
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Blissful English Studio//Personal calendar//EN',
     'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Blissful English Studio', 'X-WR-TIMEZONE:Asia/Seoul',
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H', 'BEGIN:VTIMEZONE', 'TZID:Asia/Seoul',
     'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0900', 'TZOFFSETTO:+0900', 'TZNAME:KST',

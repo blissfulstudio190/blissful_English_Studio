@@ -74,7 +74,7 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
                     pushReady=push_ready(), devices=devices)
 
     def teacher_session_required():
-        return jsonify(error='선생님 로그인 후 이용해 주세요.', code='teacher_session_required'), 403
+        return jsonify(error='관리자 로그인 후 이용해 주세요.', code='teacher_session_required'), 403
 
     @app.route('/api/admin/question-notifications',methods=['GET','POST'])
     def teacher_question_notifications():
@@ -150,7 +150,7 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
                     if type(read) is not bool:
                         return error('Invalid read status.')
                     if not read and not teacher:
-                        return error('Teacher access required.', 403)
+                        return error('Admin access required.', 403)
                     mark_visible_notices(c, owner, teacher, site_notice_rows(c, teacher, owner), ids, read)
                 c.commit()
             rows = site_notice_rows(c, teacher, owner)
