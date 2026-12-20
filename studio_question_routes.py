@@ -56,11 +56,11 @@ def register_bank(app,context,reply,enabled,provider,reserve,record):
         # Unlike editor writes, student reports need an owner match so that
         # switching accounts in a second tab cannot misattribute a report.
         if context.auth() or context.review_request():
-            return context.error('학생 계정이 필요합니다.',403)
+            return context.error('회원 계정이 필요합니다.',403)
         with context.db() as db:
             student=context.student(db)
             if not student or student['guest_trial']:
-                return context.error('학생 로그인이 필요합니다.',403)
+                return context.error('회원 로그인이 필요합니다.',403)
             try:
                 data=context.body()
                 if str(student['id'])!=data.get('account'):

@@ -140,7 +140,7 @@ def register_results(app, context, reply):
                 return reply({'rows': list_results(c, request.args.get('owner', ''))})
             student = context.student(c)
             if not student or student['guest_trial'] or context.auth():
-                return context.error('학생 로그인이 필요합니다.', 403)
+                return context.error('회원 로그인이 필요합니다.', 403)
             owner = str(student['id'])
             if request.method == 'GET':
                 from studio_question_bank import bank
