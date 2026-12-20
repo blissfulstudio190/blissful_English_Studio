@@ -33,7 +33,7 @@ class BrowserDiary(unittest.TestCase):
             <div class="journal-practice-workspace"><div class="journal-practice-source"><div class="diary-writing-heading">
             <div class="journal-switch"><button data-version="original">원문</button><button data-version="corrected">교정문</button><button data-version="compare">비교</button></div><h3 hidden>Writing</h3>
             <details class="journal-format study-edit-disclosure"><summary data-study-icon="tools" aria-label="편집 도구">편집</summary><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Georgia</option></select></div></details>
-            <button class="secondary journal-practice-toggle" data-action-icon="book">Listen &amp; Practice</button></div><div class="diary-rich-wrap"><div class="diary-rich-editor" contenteditable="true" aria-label="영어 일기"></div></div></div></div>
+            <button class="secondary journal-practice-toggle" data-action-icon="practice">Listen &amp; Practice</button></div><div class="diary-rich-wrap"><div class="diary-rich-editor" contenteditable="true" aria-label="영어 일기"></div></div></div></div>
             <div class="journal-music"><dialog class="music-sheet"><div class="music-heading"><button class="music-cancel">취소</button><h3>음악 선택</h3><button class="music-confirm" hidden>완료</button></div><input type="search" placeholder="Search songs or artists"><div class="music-filters"></div></dialog></div></section></main>"""
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -581,8 +581,8 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(len(actions),2)
                     controls=page.locator('.learning-action-row button:visible').all()
                     self.assertEqual([b.evaluate('e=>getComputedStyle(e).fontWeight') for b in controls],['500']*len(controls))
-                    self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['book','edit','repeat','search'])
-                    self.assertTrue(all(b.evaluate("e=>getComputedStyle(e,'::before').content !== 'none' && getComputedStyle(e,'::before').maskImage !== 'none'") for b in controls))
+                    self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['practice','edit','repeat','search'])
+                    self.assertTrue(all(b.evaluate("e=>getComputedStyle(e,'::before').content !== 'none' && (e.dataset.actionIcon === 'practice' ? getComputedStyle(e,'::before').backgroundImage.includes('E6AA00') : getComputedStyle(e,'::before').maskImage !== 'none')") for b in controls))
                     boxes=[b.bounding_box() for b in controls]
                     self.assertTrue(all(b['height']>=44 for b in boxes),(width,boxes))
                     self.assertLessEqual(max(b['height'] for b in boxes)-min(b['height'] for b in boxes),2)
