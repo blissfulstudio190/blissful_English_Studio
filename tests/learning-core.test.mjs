@@ -659,7 +659,7 @@ test('visible speech offsets use compact UTF-16 runs, including repeated words',
 
 test('JSON transport cancels stale layout reads without normalising abort into an error',async()=>{
  const source=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
- const transport=source.slice(source.indexOf('async function studioJsonRequest('),source.indexOf('function button('));
+ const transport=source.slice(source.indexOf('async function studioJsonRequest('),source.indexOf('function renderDur('));
  let requests=0;
  const api=vm.runInNewContext(transport+'\n;studioJsonRequest',{
   window:{},AbortController,DOMException,setTimeout,clearTimeout,student:null,

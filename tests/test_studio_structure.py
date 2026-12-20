@@ -1031,7 +1031,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('#account>.hero.home-availability-hero{margin-bottom:7px}',css)
         self.assertIn('#account>.hero.home-availability-hero #homeCalendarTitle{margin:1px 0 3px!important}',css)
         refined=page.split('<style id="homepage-refined-trial-typography">',1)[1].split('</style>',1)[0]
-        self.assertIn('min-height:44px',refined)
+        tokens=page.split('<style id="studio-design-tokens">',1)[1].split('</style>',1)[0]
+        self.assertIn('--studio-ui-control:44px;',tokens)
+        self.assertIn('min-height:var(--studio-ui-control)',refined)
         self.assertIn('#account #guestIntro #guestTrialOpen:not(.hidden)',refined)
         self.assertIn('footer .footer-home-brand{margin:0 auto!important;min-height:0}',css)
         self.assertIn('height:clamp(28px,3.8vh,34px)!important',css)

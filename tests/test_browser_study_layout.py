@@ -10,7 +10,55 @@ from playwright.sync_api import sync_playwright, expect
 ROOT = Path(__file__).resolve().parents[1]
 
 
+UI_CONTROLS = (ROOT / 'frontend/js/ui-controls.js').read_text()
+
+
 class ResponsiveStudyLayout(unittest.TestCase):
+
+    def test_shared_native_controls_preserve_form_intent_and_modal_focus(self):
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page()
+                page.set_content('<button id="launch">Edit</button><output id="result"></output>')
+                page.add_script_tag(content=UI_CONTROLS)
+                page.evaluate("""() => {
+                    const result = document.getElementById('result');
+                    document.getElementById('launch').onclick = () => {
+                        const dialog = make('dialog'), form = make('form');
+                        const input = make('input');
+                        input.required = true;
+                        const submit = submitButton('Save');
+                        form.append(make('h2', '', '<em>Draft</em>'), input,
+                            button('Preview', 'secondary', () => result.value = 'preview'), submit);
+                        form.onsubmit = e => {
+                            e.preventDefault();
+                            result.value = e.submitter === submit ? input.value : 'wrong submitter';
+                            dialog.close();
+                        };
+                        dialog.append(form);
+                        showTemporaryDialog(dialog);
+                    };
+                }""")
+                launch = page.locator('#launch')
+                launch.click()
+                expect(page.locator('h2')).to_have_text('<em>Draft</em>')
+                expect(page.locator('em')).to_have_count(0)
+                page.get_by_role('button', name='Save').click()
+                expect(page.locator('input')).to_be_focused()
+                page.locator('input').fill('saved')
+                page.get_by_role('button', name='Preview').click()
+                expect(page.locator('#result')).to_have_text('preview')
+                page.locator('input').press('Enter')
+                expect(page.locator('#result')).to_have_text('saved')
+                expect(page.locator('dialog')).to_have_count(0)
+                expect(launch).to_be_focused()
+                launch.click()
+                page.keyboard.press('Escape')
+                expect(page.locator('dialog')).to_have_count(0)
+                expect(launch).to_be_focused()
+            finally:
+                browser.close()
 
     def test_page_and_section_descriptions_stay_beside_their_headings(self):
         shell = (ROOT / 'static/index.html').read_text()
@@ -1010,8 +1058,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         const local=false,admin=true,student=null;
         function qaIdentity(){return 'teacher'}
         function today(){return '2026-12-19'}
-        function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
-        function button(text,cls,fn){const b=make('button',cls,text);b.type='button';b.onclick=fn;return b}
+        """ + UI_CONTROLS + """
         function matchesSearch(q,...values){return values.join(' ').toLowerCase().includes(q.toLowerCase())}
         function teacherStudentName(s){return s.name}
         const data={students:[{id:'a',name:'Student A'},{id:'b',name:'Student B'}],items:[
@@ -1092,8 +1139,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         harness = """
         let activeLibrary;const local=false,config={review:false};
         function qaIdentity(){return 'teacher'}
-        function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
-        function button(text,cls,fn){const b=make('button',cls,text);b.type='button';b.onclick=fn;return b}
+        """ + UI_CONTROLS + """
         function lessonPager(el){el.replaceChildren()}
         function renderRich(el,text){el.classList.add('rich-render');el.textContent=text||''}
         function attachButton(a){return button('Download '+a.name,'secondary',()=>{})}
@@ -1211,8 +1257,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                  + markup.replace('class="hidden"', '') + '</main><footer>Footer</footer></body>')
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
-                    function make(tag,cls='',text=''){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
-                    function button(label,cls,action){const b=make('button',cls,label);b.type='button';b.onclick=action;return b}
+                    """ + UI_CONTROLS + """
                     function studyIcon(){}
                     function wrapStudyEditingToolbar(){}
                     const page=$('#adminAllNotesPage'),toggle=button('Hide notes','secondary',()=>setLearningListCollapsed(page,!page.classList.contains('learning-list-collapsed')));
@@ -1291,8 +1336,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         """
         stub = """
         const $=selector=>document.querySelector(selector);
-        const make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
-        const button=(text,cls,click)=>{const b=make('button',cls,text);b.type='button';b.onclick=click;return b};
+        """ + UI_CONTROLS + """
         const qaIdentity=()=>window.testRole||'teacher',local=false,orderDate=()=>'',syncSiteNotices=()=>{};
         const currentStudioView='teacherMessagesPage',openProfile=()=>{},selectProfilePane=()=>{};
         const people=[{id:'a',name:'Sample A',username:'sample-a',unread:2},{id:'b',name:'Sample B',username:'sample-b',unread:0}];
@@ -1754,8 +1798,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.set_content(styles+'<main class="wrap" id="studioMain"><section class="teacher-library" id="teacherLibraryPage"></section></main>')
                         page.add_script_tag(content="""
                             let activeLibrary;const qaIdentity=()=> 'teacher',local=false,config={},materialPageOwner='different';
-                            const make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
-                            const button=(label,cls,callback)=>{const el=make('button',cls,label);el.type='button';el.onclick=callback;return el};
+                            """ + UI_CONTROLS + """
 
                             const workspace=async()=>({students:[{id:'student',name:'Sample student'},{id:'other',name:'Another student'}]});
                             const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name,lessonPager=()=>{};
@@ -1796,7 +1839,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         html = load_studio_page()
         student = {'id': 'demo', 'name': 'Sample', 'enrollment_status': 'active'}
         teacher = False
-        notices = [dict(id=str(i), title='수업 시작 알림', detail='Lesson Notes', read=True,
+        notices = [dict(id=str(i), title='수업 시작 알림', detail='20:00–20:50, 50분\n예약 내역은 홈페이지에서 확인해 주세요.', read=True,
                         created=1797731000) for i in range(13)]
 
         dismissed = []
@@ -1828,6 +1871,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('body')).to_have_attribute('data-studio-session-role', role)
                     for width, height in ((320, 844), (390, 844), (844, 390), (1440, 900)):
                         page.set_viewport_size({'width': width, 'height': height})
+                        if teacher and width == 1440:
+                            # The general 8px control gap must not override compact teacher navigation.
+                            expect(page.locator('#studioHeaderNav')).to_have_css('column-gap', '6px')
                         panels = [('#siteNoticeBell', '#siteNoticeDialog')]
                         if not teacher and width in (320, 1440):
                             panels.extend([('#studioHeaderMenuToggle', '#studioHeaderNav .studio-adaptive-menu'),
@@ -1862,6 +1908,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     expect(menu.locator('#siteNoticeTitle')).to_be_focused()
                                     expect(row.locator('.site-notice-row')).to_have_css('row-gap', '5px')
                                     expect(row.locator('.notice-title')).to_have_css('font-weight', '400')
+                                    expect(row.locator('.notice-detail')).to_have_css('white-space', 'pre-line')
+                                    if width == 1440:
+                                        # Hover should paint the entire card only once, including the area below X.
+                                        row.locator('.site-notice-row').hover()
+                                        expect(row).to_have_css('background-color', 'rgb(248, 246, 251)')
+                                        expect(row.locator('.site-notice-row')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
                                     for selector, size, color in (
                                         ('.notice-title', '20px', 'rgb(57, 39, 85)'),
                                         ('.notice-detail', '17px', 'rgb(64, 75, 87)'),
@@ -2085,7 +2137,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                       {duration:50,status:'paid',amount:1,quantity:4,remaining:4,created:2,expires_at:1},
                       {duration:25,status:'paid',amount:1,quantity:4,remaining:2,created:1,expires_at:1},
                       {duration:25,status:'paid',amount:1,quantity:4,remaining:0,created:0,expires_at:1}];
-                    function make(tag,cls='',txt=''){const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el}
+                    """ + UI_CONTROLS + """
                     function balance(n){return passOrders.find(r=>r.duration===n).remaining}
                     function activePass(){return true}
                     function expiryMillis(){return Date.now()+86400000}
@@ -2261,7 +2313,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
         selection_tools=learning[learning.index('const notebookSources='):learning.index('function showStudentMaterial(')]
         fixture = """
         const canUseVocabulary=()=>true;
-        function button(text,cls,fn){const el=make('button',cls,text);el.type='button';el.onclick=fn;return el}
         function openVocabularySaveDialog(){}
         function openScrapSaveDialog(text){window.saved=text}
         function setStudioNotice(){}
@@ -2303,7 +2354,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             pause(){}
             removeAttribute(){}
           };
-          function make(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
+          """ + UI_CONTROLS + """
           function suspendInlineStudy(){}
           function activateMyLessonTab(tab,focus=false){
             const speaking=tab==='speaking';
@@ -3261,7 +3312,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
     def test_pdf_typewriter_edits_in_original_page_and_highlighter_buttons_are_distinct(self):
         source=(ROOT/'frontend/js/study-source.js').read_text()
         styles=''.join((ROOT/'frontend/styles'/name).read_text() for name in
-                       ('layers-09.html','readability.html'))
+                       ('design-tokens.html','layers-09.html','readability.html'))
         markup=(ROOT/'frontend/pages/teacher-reader.html').read_text()
         palette=re.search(r'<fieldset id="readerHighlightColor".*?</fieldset>',markup,re.S).group(0)
         with sync_playwright() as p:
@@ -3272,8 +3323,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 style="position:relative;width:320px;height:440px;border:1px solid #ddd"><span>Original document</span></div>
                 <button id="outside">Outside</button>"""+palette+'</main>')
                 page.add_script_tag(content="""
-                  function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
-                  function button(text,cls,click){const b=make('button',cls,text);b.type='button';b.onclick=click;return b}
+                  """ + UI_CONTROLS + """
                   const saved=[];const surface=document.querySelector('#surface');surface.pdfAspect=320/440;
                   function edit(note){openPdfAnnotationEditor({note,surface,words:()=>[],otherNotes:()=>[],isCurrent:()=>true,onSave:async n=>{saved.push(n);return true}})}
                 """+source)
@@ -3605,8 +3655,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         playback = learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')]
         fixture = """const qaIdentity=()=> 'student:fixture';
         const inlineStudyPanels=new Map();let activeInlineStudy=null,activePractice=null;
-        const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
-        const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
+        """ + UI_CONTROLS + """
         """
         artifacts = Path(os.environ.get('STUDY_SCREENSHOTS', '/tmp/study-screenshots'))
         artifacts.mkdir(parents=True, exist_ok=True)
@@ -3697,8 +3746,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         runtime = 'let floatingReader=null;' + runtime.split('let floatingReader=null;', 1)[1]
         fixture = """const qaIdentity=()=> 'student:fixture';
         const inlineStudyPanels=new Map();let activeInlineStudy=null,activePractice=null;
-        const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
-        const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
+        """ + UI_CONTROLS + """
         """
         with sync_playwright() as p:
             for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
@@ -3817,8 +3865,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_content(styles + '<main class="wrap">' + section + '</main>')
                 page.add_script_tag(content="""
                     const $=selector=>document.querySelector(selector);
-                    function make(tag,cls='',text=''){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
-                    function button(text,cls,click){const el=make('button',cls,text);el.type='button';el.onclick=click;return el}
+                    """ + UI_CONTROLS + """
                     let tasks=[{id:'one',text:'Practice English',urgent:true,important:true,done:false}];
                     async function changeLearningTask(data){
                         if(data.action==='delete')tasks=tasks.filter(t=>t.id!==data.id);
@@ -3890,8 +3937,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                  '<form id="dailyAdminForm"><input name="id"></form><dialog id="dailyPostPopup"></dialog>')
                 page.add_script_tag(content="""
                     const $=selector=>document.querySelector(selector);
-                    function make(tag,cls='',text=''){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
-                    function button(text,cls,click){const el=make('button',cls,text);el.type='button';el.onclick=click;return el}
+                    """ + UI_CONTROLS + """
                     let local=false,dailyPopupId=null,failed=true,requests=[],reloads=[];
                     const communityOwner=()=> 'teacher',canManagePosts=()=>true;
                     async function api(path,data){requests.push(data.id);if(failed)throw Error('삭제 요청 실패');return {ok:true}}
@@ -4192,8 +4238,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     const local=false, qaIdentity=()=> 'student',canUseVocabulary=()=>allowed;
-                    function make(tag,cls='',txt=''){const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el}
-                    function button(text,cls,fn){const el=make('button',cls,text);el.onclick=fn;return el}
+                    """ + UI_CONTROLS + """
                     let calls=[],practice={original:'',corrected:'',feedback:'',revision:0},candidates=[],mistakes=[],spoken='';
                     async function api(path,data){
                         calls.push(data?.action||'read');

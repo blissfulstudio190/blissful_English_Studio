@@ -35,13 +35,13 @@ function bindStudySelection(button,getRoots){
 // Shadowing launch closes back to the text. From Practice it resumes reading.
 function studyPracticeControls(panel,getRoots,render,expanded=false){
  function control(label,css){
-  const el=document.createElement('button');el.type='button';el.className='secondary '+css;
+  const el=button(label,'secondary '+css);
   el.title=label;el.setAttribute('aria-label',label);el.setAttribute('aria-controls',panel.id);
   return el;
  }
  const listen=control('Practice','study-practice-toggle'),shadow=control('Shadowing','study-shadow-toggle');
- const label=document.createElement('span');label.textContent=listen.title;listen.append(label);
- shadow.textContent=shadow.title;shadow.dataset.actionIcon='practice';
+ listen.replaceChildren(make('span','',listen.title));
+ shadow.dataset.actionIcon='practice';
  const selection=bindStudySelection(shadow,getRoots);
  let mode=expanded?'Reader':'',returnToReading=false;
  function paint(){
