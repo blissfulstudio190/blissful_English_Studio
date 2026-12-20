@@ -1035,6 +1035,104 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM studio_items WHERE id='review-test'")
                 c.execute("UPDATE reader_library_policy SET student_limit=30,teacher_limit=200 WHERE id=1")
 
+    @patch('studio_request_context.now')
+    def test_mistake_archive_and_three_review_dates(self, clock):
+        from datetime import datetime, timedelta
+        from studio_mistake_review import save_mistakes
+
+        path = '/api/learning/mistakes'
+        member, other = self.member(), self.member('student_b')
+        start = datetime.fromisoformat('2026-12-19T10:00:00+09:00')
+        clock.return_value = start
+        day = start.date().isoformat()
+        candidates = [dict(key='archive-test', before='I go', after='I went', priority=True)]
+
+        def check(offset, stage, archived, next_offset, bucket):
+            clock.return_value = start + timedelta(days=offset)
+            item, = member.get(path).json['items']
+            self.assertIs(item['archived'], archived)
+            self.assertIs(item['mastered'], stage == 3)
+            self.assertEqual(item['review_stage'], stage)
+            date = (start + timedelta(days=next_offset)).date().isoformat() if next_offset else ''
+            self.assertEqual(item['next_review'], date)
+            overview = member.get('/api/learning/overview').json
+            counts = dict(due=0, waiting=0, completed=0)
+            counts[bucket] = 1
+            self.assertEqual(overview['mistake_progress'], counts)
+            self.assertEqual(overview['mistakes_due'], counts['due'])
+            return item['id']
+
+        try:
+            with self.studio.db() as c:
+                self.assertEqual(save_mistakes(c, 'student_a', day, candidates), 1)
+            ident = check(0, 0, False, 1, 'waiting')
+            review = dict(action='review', id=ident, remembered=True)
+            self.assertEqual(self.post(member, path, review).status_code, 409)
+            self.assertEqual(other.get(path).json['items'], [])
+            self.assertEqual(other.get('/api/learning/overview').json['mistake_progress'], dict(due=0, waiting=0, completed=0))
+            check(1, 0, False, 1, 'due')
+            self.assertEqual(self.post(other, path, review).status_code, 404)
+            self.assertEqual(self.post(member, path, dict(review, remembered=1)).status_code, 400)
+            self.assertEqual(self.post(member, path, review).status_code, 200)
+            self.assertEqual(self.post(member, path, review).status_code, 409)
+            check(1, 1, True, 4, 'waiting')
+            with self.studio.db() as c:
+                self.assertEqual(save_mistakes(c, 'student_a', day, candidates, source_vocab_id='student_a-vocab'), 0)
+            check(4, 1, True, 4, 'due')
+            self.assertEqual(self.post(member, path, review).status_code, 200)
+            check(4, 2, True, 11, 'waiting')
+            check(11, 2, True, 11, 'due')
+            self.assertEqual(self.post(member, path, review).status_code, 200)
+            check(11, 3, True, None, 'completed')
+            check(45, 3, True, None, 'completed')
+            self.assertEqual(self.post(member, path, dict(review, remembered=False)).status_code, 409)
+        finally:
+            with self.studio.db() as c:
+                c.execute("""DELETE FROM studio_items WHERE owner='student_a' AND kind='mistake'
+                             AND json_extract(payload,'$.key')='archive-test'""")
+
+    def test_legacy_mistakes_keep_dates_and_archive_after_retry(self):
+        from datetime import timedelta
+
+        path = '/api/learning/mistakes'
+        member = self.member()
+        today = self.studio.now().date()
+        tomorrow = (today + timedelta(days=1)).isoformat()
+        dates = [today.isoformat(), today.isoformat(), tomorrow, today.isoformat(), tomorrow, tomorrow]
+
+        def stored():
+            with self.studio.db() as c:
+                return dict(c.execute("SELECT id,payload FROM studio_items WHERE id LIKE 'legacy-mistake-%'"))
+
+        try:
+            with self.studio.db() as c:
+                for stage, date in enumerate(dates):
+                    payload = dict(review_stage=stage, next_review=date, mastered=stage == 5)
+                    self.studio.studio_save(c, 'mistake', 'student_a', payload, f'legacy-mistake-{stage}')
+            before = stored()
+            items = {item['id']: item for item in member.get(path).json['items']}
+            for stage, date in enumerate(dates):
+                item = items[f'legacy-mistake-{stage}']
+                self.assertIs(item['archived'], stage > 0)
+                self.assertIs(item['mastered'], stage >= 3)
+                self.assertEqual(item['review_stage'], min(stage, 3))
+                self.assertEqual(item['next_review'], date if stage < 3 else '')
+            overview = member.get('/api/learning/overview').json
+            self.assertEqual(overview['mistake_progress'], dict(due=2, waiting=1, completed=3))
+            self.assertEqual(overview['mistakes_due'], 2)
+            self.assertEqual(stored(), before)
+            for stage, expected in enumerate((200, 200, 409, 409, 409, 409)):
+                data = dict(action='review', id=f'legacy-mistake-{stage}', remembered=False)
+                self.assertEqual(self.post(member, path, data).status_code, expected)
+            items = {item['id']: item for item in member.get(path).json['items']}
+            for stage in (0, 1):
+                item = items[f'legacy-mistake-{stage}']
+                self.assertIs(item['archived'], stage == 1)
+                self.assertEqual((item['review_stage'], item['next_review']), (0, tomorrow))
+        finally:
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id LIKE 'legacy-mistake-%'")
+
     def test_homework_is_private_until_completed_and_grows_garden_once(self):
         studio = self.studio
         member, other, teacher = self.member(), self.member('student_b'), self.teacher()

@@ -205,7 +205,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_display_name,
                             TEACHER_DIARY_OWNER, now, reply)
     register_diary_community(app, db, diary_owner, teacher_allowed, teacher_display_name,
-                             TEACHER_DIARY_OWNER, now, reply, topic_for, image_response, valid_day)
+                             TEACHER_DIARY_OWNER, now, reply, topic_for, valid_day)
 
 
     register_diary_recordings(app, db, diary_owner, now, reply, diary_entry_key)

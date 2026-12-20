@@ -593,7 +593,8 @@ function createStudyToolOverflow({host,items,enabled}){
  function paint(){
   scheduled=false;const active=enabled();host.hidden=!active;
   let remaining=active?host.clientWidth:0,previous=null,overflowed=false;
-  for(const {node,width,gapBefore,anchor} of entries){
+  for(const {node,width:measure,gapBefore,anchor} of entries){
+   const width=typeof measure==='function'?measure():measure;
    const gap=previous?(typeof gapBefore==='function'?gapBefore():gapBefore):0;
    const fits=active&&!overflowed&&!node.hidden&&remaining>=width+gap;
    if(fits){
