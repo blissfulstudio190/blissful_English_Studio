@@ -1269,7 +1269,7 @@ class BrowserSignup(unittest.TestCase):
                 for width in (1250,900,390,320):
                     page=browser.new_page(viewport={'width':width,'height':800})
                     page.set_content(styles+'''<main><div id="extraTeacher"><div class="card" id="adminStudentDirectory" style="width:100%;max-width:1100px;box-sizing:border-box">
-                    <div class="withdraw-tabs"><button aria-pressed="true">Active Students</button><button>Withdrawn Students</button></div>
+                    <div class="withdraw-tabs"><button aria-pressed="true">Account</button><button>Withdrawals</button></div>
                     <div class="student-directory-heading"><h2>Students</h2><button>+ Add student</button><button>+ Invite student</button><button id="invitedStudentsView">Invited Students (0)</button><span id="adminStudentCount">1 student</span></div>
                     <div class="student-directory-labels"><span>Student name</span><span>Level</span><span>Phone</span><span>Email</span><span>Date of Birth (Age)</span><span>Joined</span><span></span></div>
                     <div id="adminStudentList" class="admin-student-list"><div class="student-directory-row">
@@ -2512,6 +2512,14 @@ class GuestBooking(unittest.TestCase):
                     c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,phone_verified)
                                  VALUES(?,?,?,?,?,?,?,?)""",('trialguest_demo','테스트','sample@example.invalid',stored_phone,'unused',1,1,1))
                     c.execute('INSERT INTO trial_guest_phones VALUES(?,?)',(stored_phone,'trialguest_demo'))
+                    from time import time
+                    history_phone='01000000243'
+                    history_stored=trial_phone(history_phone)
+                    c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,phone_verified)
+                                 VALUES(?,?,?,?,?,?,?,?)""",('trialguest_history','Sample','history@example.invalid',history_stored,'unused',1,1,1))
+                    c.execute('INSERT INTO trial_guest_phones VALUES(?,?)',(history_stored,'trialguest_history'))
+                    c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES(?,?,?,?,?,?,?,?)',
+                              ('trial-history-order','trialguest_history',50,1,1,24000,'paid',time()))
                 server=make_server('127.0.0.1',0,studio.app,threaded=True)
                 thread=threading.Thread(target=server.serve_forever,daemon=True)
                 thread.start()
@@ -2601,6 +2609,36 @@ class GuestBooking(unittest.TestCase):
                         self.assertNotIn('lookup=',page.url)
                         self.assertEqual(page.locator('#contactCenterOpen').evaluate('el=>getComputedStyle(el).position'),'static')
                         self.assertEqual(errors,[])
+                        # A new guest session recovers the existing purchase rather than
+                        # starting another checkout. This uses the same card as members.
+                        history=browser.new_page(viewport={'width':390,'height':844},service_workers='block')
+                        history.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                        history.goto(origin+'/?page=trial')
+                        link=history.locator('#guestHistoryOpen')
+                        expect(link).to_be_visible()
+                        for width,height in ((320,680),(390,844),(844,390),(1440,900)):
+                            history.set_viewport_size(dict(width=width,height=height))
+                            self.assertTrue(link.evaluate('el=>{const r=el.getBoundingClientRect();return r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1}'))
+                        history.set_viewport_size(dict(width=390,height=844))
+                        link.click()
+                        history.wait_for_url('**/?page=trial&lookup=passes')
+                        form=history.locator('#guestTrialForm')
+                        form.locator('[name=name]').fill('Sample')
+                        form.locator('[name=phone]').fill(history_phone)
+                        form.locator('[name=consent]').check()
+                        history.locator('#guestSmsSend').click()
+                        history.locator('#guestSmsStatus').get_by_text('인증번호를 발송했습니다.',exact=False).wait_for()
+                        form.locator('[name=code]').fill(codes[-1])
+                        with history.expect_request('**/api/guest-trial/verify') as verified:
+                            history.locator('#guestSmsVerify').click()
+                        self.assertFalse(verified.value.post_data_json['application'])
+                        expect(history.locator('#guestHistorySlot > #passHistoryCard')).to_be_visible()
+                        expect(history.locator('#passOrders')).to_contain_text('50분 × 1회')
+                        expect(history.locator('#passOrders')).to_contain_text('24,000')
+                        expect(history.locator('#checkout')).not_to_be_visible()
+                        self.assertEqual(history.locator('#passHistoryCard').count(),1)
+                        if os.environ.get('STUDY_SCREENSHOTS'):
+                            history.locator('#guestHistorySlot').screenshot(path=str(Path(os.environ['STUDY_SCREENSHOTS'])/'compact-trial-history.png'))
                         browser.close()
                 finally:
                     server.shutdown()

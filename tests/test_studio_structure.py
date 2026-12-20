@@ -57,7 +57,8 @@ class StudioStructure(unittest.TestCase):
         tabs=page[page.index('id="myLessonTabs"'):page.index('id="journeyPanel"')]
         order=['journeyTab','vocabTab','lessonNotesOpen','studentReaderOpen','speakingSimulationTab']
         self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)
-        self.assertIn('<span>My Notebook</span>',tabs)
+        self.assertIn('<span data-compact-label="Notebook">My Notebook</span>',tabs)
+        self.assertIn('aria-label="My Notebook"',tabs)
         self.assertIn('<span>Overview</span>',tabs)
         self.assertIn('<span>My Lessons</span>',tabs)
         self.assertNotIn('id="learningInboxOpen"',tabs)

@@ -933,7 +933,8 @@ function renderDurationChoices(){
  if(host.dataset.options!==signature){
   host.replaceChildren();
   for(const option of options){
-   const choice=button(option.textContent,'secondary bundle-duration-choice',()=>{select.value=option.value;bundleTotal()});
+   const choice=button(option.value==='trial'?'체험 50분':option.textContent,'secondary bundle-duration-choice',()=>{select.value=option.value;bundleTotal()});
+   if(option.value==='trial')choice.setAttribute('aria-label',option.textContent);
    choice.dataset.duration=option.value;host.append(choice);
   }
   host.dataset.options=signature;
