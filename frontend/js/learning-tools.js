@@ -738,7 +738,7 @@ $('#learningTaskForm').onsubmit=async e=>{
   field.value='';urgent.checked=important.checked=false;deadline.value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=$('#learningTaskAuto').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');
  }
 };
-const progressPeriods=['week','months_1','months_3','months_6','months_12','all','month'];
+const progressPeriods=['week','today','months_1','months_3','months_6','months_12','all','month'];
 let progressOwner='',progressPeriod='week',progressSnapshot=null;
 function practiceMetrics(counts,missing=null){
  return [['Reading',counts.read??missing],['Listening',counts.listen??missing],['Shadowing',counts.shadow??missing]];
@@ -809,28 +809,34 @@ async function openMyMistakes(onlyId=''){
  const identity=qaIdentity(),epoch=learningOpen('오답노트','practice'),host=learningBody;
  const current=()=>epoch===learningEpoch&&identity===qaIdentity();
  const status=make('p','tiny','불러오는 중…'),list=make('div'),filters=make('div','mistake-review-tabs');
- let archive=null,request=0;
+ let archive=null,request=0,stage='all';
+ const stageFilter=make('select');
+ stageFilter.setAttribute('aria-label','복습 단계');
+ for(const [value,label] of [['all','전체 단계'],['0','1단계'],['1','2단계'],['2','3단계'],['completed','복습 완료']])stageFilter.add(new Option(label,value));
+ stageFilter.onchange=()=>{stage=stageFilter.value;void paint()};
  const reviewButton=button('복습','secondary',()=>switchList(false));
  const archiveButton=button('Archive','secondary',()=>switchList(true));
  filters.setAttribute('role','group');filters.setAttribute('aria-label','오답노트 목록');
- filters.append(reviewButton,archiveButton);filters.hidden=true;
+ filters.append(reviewButton,archiveButton,stageFilter);filters.hidden=true;
  status.setAttribute('role','status');host.append(filters,status,list);
  function switchList(next){
   if(!current()||archive===next)return;
-  archive=next;
+  archive=next;stage='all';stageFilter.value=stage;
   void paint();
  }
  async function paint(){
   const sequence=++request;
   try{
    const data=await api('learning/mistakes');if(!current()||sequence!==request)return;
-   // Archive is a view of the original records. A due item can appear in both lists.
+   // Archive includes every saved item; selecting a stage also shows scheduled, not-yet-due items.
    const items=onlyId?data.items.filter(x=>x.id===onlyId):data.items;
    const due=r=>!r.mastered&&r.next_review<=data.today;
-   const active=items.filter(r=>!r.archived||due(r));
-   const saved=items.filter(r=>r.archived);
-   if(archive===null)archive=!!onlyId&&!active.length&&!!saved.length;
-   const results=archive?saved:active,count=saved.length;
+   const active=items.filter(r=>!r.mastered&&(!r.archived||due(r)));
+   if(archive===null)archive=!!onlyId&&!active.length&&!!items.length;
+   stageFilter.querySelector('[value=completed]').disabled=!archive;
+   stageFilter.querySelector('[value=completed]').hidden=!archive;
+   const pool=archive?items:stage==='all'?active:items.filter(r=>!r.mastered);
+   const results=pool.filter(r=>stage==='all'||(stage==='completed'?r.mastered:!r.mastered&&String(r.review_stage)===stage)),count=items.length;
    reviewButton.textContent='복습 '+active.length;
    archiveButton.textContent='Archive '+count;
    reviewButton.setAttribute('aria-pressed',String(!archive));
@@ -887,7 +893,7 @@ async function openMyMistakes(onlyId=''){
     row.append(practice,studioFeedbackNote(r.explanation,'mistake-learning-point'),actions);
     list.append(row);
    }
-   if(!results.length)list.append(make('p','tiny',archive?'아직 보관한 표현이 없어요.':count?'복습할 표현이 없어요. 기억한 표현은 Archive에서 볼 수 있어요.':'아직 저장된 복습 항목이 없어요. 일기 또는 영작 연습에서 교정 항목을 저장할 수 있어요.'));
+   if(!results.length)list.append(make('p','tiny',stage!=='all'?'이 단계의 복습 항목이 없어요.':count?'복습할 표현이 없어요. 전체 기록은 Archive에서 볼 수 있어요.':'아직 저장된 복습 항목이 없어요. 일기 또는 영작 연습에서 교정 항목을 저장할 수 있어요.'));
    pageStudentCards(list,5);
    list.querySelector('.student-compact-pager')?.addEventListener('click',()=>{for(const row of list.querySelectorAll('.notebook-mistake-row[hidden]'))row.querySelector('.source-study-tools')?.closePractice?.()});
   }catch(e){if(current()&&sequence===request)status.textContent=e.message}
