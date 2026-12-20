@@ -1680,7 +1680,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   // Controls whose enabled state is managed independently (quota, playback,
   // saving) keep that state while the original and zoom remain interactive.
   for(const control of [sticky,typewriter,textToggle,$r('readerLibraryOpen')])control.disabled=editing;
-  for(const control of [areaTools,addMenu,shadowToggle,$r('readerHighlightColor'),$r('readerOcr'),saveDocument,downloadDocument])control.inert=editing;
+  for(const control of [areaTools,addMenu,shadowToggle,highlightButton,palette,$r('readerOcr'),saveDocument,downloadDocument])control.inert=editing;
   savedAnnotations.disabled=!documentId||editing;
   paintEditHistory();paintButtons();
  }
