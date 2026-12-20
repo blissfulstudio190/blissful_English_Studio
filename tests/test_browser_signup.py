@@ -8,6 +8,9 @@ from unittest.mock import patch
 from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
+UI_CONTROLS = (Path(__file__).resolve().parents[1] / 'frontend/js/ui-controls.js').read_text()
+
+
 class BrowserSignup(unittest.TestCase):
     def test_admin_password_manager_only_after_verified_login(self):
         """Exercise real form and navigation; mock the OS/browser credential prompt."""
@@ -358,11 +361,11 @@ class BrowserSignup(unittest.TestCase):
 
     def test_pass_expiry_session_recovery_without_reason(self):
         source=(Path(__file__).resolve().parents[1]/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
-        helper=source[source.index('function passExpiryDate(r)'):source.index('let refundTarget=null')]
+        helper=source[source.index('const bookingSeoulDayFormatter='):source.index('const bookingPrettyDayFormatter=')]
+        helper+=source[source.index('function passExpiryDate(r)'):source.index('let refundTarget=null')]
         harness="""let admin=true,student=null,config={},local=false,currentStudioView='';
         const $=s=>document.querySelector(s);
-        function make(tag,cls='',text=''){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;}
-        function button(text,cls,fn){const e=make('button',cls,text);e.type='button';e.onclick=fn;return e;}
+        """ + UI_CONTROLS + """
         const expiryMillis=r=>r.expires_at*1000,expiryLabel=r=>'existing';
         async function refresh(){} async function loadExtras(){} function centerNotice(){}
         window.calls=[];window.mode='normal';window.attempts=0;
@@ -1721,7 +1724,8 @@ class BrowserSignup(unittest.TestCase):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
         source=source.replace('// Receipt presentation and export live in booking-receipts.js.',(ROOT/'frontend/js/booking-receipts.js').read_text(encoding='utf-8'))
-        receipt='function receiptOrderDate('+source.split('function receiptOrderDate(',1)[1].split('function requestTestCashReceipt(',1)[0]
+        receipt=source[source.index('const bookingSeoulDayFormatter='):source.index('const bookingPrettyDayFormatter=')]
+        receipt+='function receiptOrderDate('+source.split('function receiptOrderDate(',1)[1].split('function requestTestCashReceipt(',1)[0]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -1934,7 +1938,14 @@ class BrowserSignup(unittest.TestCase):
                     cell.click()
                     page.wait_for_function("window.initialCalendarCell?.isConnected && window.initialCalendarCell.getAttribute('aria-pressed')==='true'")
                     page.locator('#homeBook').click()
-                    self.assertIn('로그인 후 이용할 수 있어요.',page.locator('#guestPassMessage').inner_text())
+                    choice=page.locator('#guestBookingChoice')
+                    self.assertTrue(choice.is_visible())
+                    self.assertEqual(choice.locator('#guestBookingTrial').inner_text(),'체험 수업 신청')
+                    self.assertEqual(choice.locator('#guestBookingLogin').inner_text(),'로그인')
+                    self.assertFalse(page.locator('#guestPassMessage').is_visible())
+                    page.keyboard.press('Escape')
+                    self.assertFalse(choice.is_visible())
+                    self.assertTrue(page.locator('#homeBook').evaluate('el=>el===document.activeElement'))
                     for width in (320, 390, 844):
                         page.set_viewport_size({'width':width,'height':850})
                         self.assertTrue(page.locator('#homeCalendar').is_visible())
@@ -2127,9 +2138,9 @@ class ProfileHistory(unittest.TestCase):
         js = Path(__file__).resolve().parents[1] / 'frontend/js'
         source = (js / 'booking-and-account.js').read_text()
         helpers = [source[source.index('const bookingSeoulDayFormatter='):source.index('function load(){')],
-                   source[source.index('function button('):source.index('function renderDur(')],
+                   UI_CONTROLS,
                    source[source.index('function profileHistoryRow('):source.index('function available(')]]
-        for file, name in [('booking-and-account', 'make'), ('learning-tools', 'lessonPager'),
+        for file, name in [('learning-tools', 'lessonPager'),
                            ('learning-tools', 'studentDateLabel'), ('boards-and-checkout', 'boardMonthKey'),
                            ('workspace-and-students', 'lessonHasEnded')]:
             helpers.append(next(line for line in (js / (file + '.js')).read_text().splitlines()
@@ -2182,6 +2193,124 @@ class ProfileHistory(unittest.TestCase):
             self.assertEqual(lessons.inner_text(), '')
             self.assertEqual(page.locator('#profileLessonPager button').count(), 0)
 
+
+class GuestBooking(unittest.TestCase):
+    def test_trial_booking_choice_and_verified_reservations(self):
+        """Test both home shells against a real isolated Flask session, without sending texts."""
+        from datetime import date, timedelta
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+                'BOOKING_DB':str(Path(tmp)/'booking.sqlite3'), 'PUBLIC_DEPLOYMENT':'0',
+                'STAGING_MODE':'0','RENDER':'false','REVIEW_MODE':'0',
+                'SESSION_SECRET':'synthetic-browser-session-secret-for-trial'}):
+            import app as studio
+            import studio_settings as settings
+            database=str(Path(tmp)/'guest.sqlite3')
+            studio.init_schema(database)
+            codes=[]
+            phone='01000000242'
+            from studio_member_phone import trial_phone
+            stored_phone=trial_phone(phone)
+            with patch.multiple(settings, DB=database, PUBLIC=True, STAGING=False, REVIEW_MODE=False,
+                                GUEST_TRIAL_ENABLED=True, GUEST_TRIAL_NO_SMS_ENABLED=False), \
+                    patch('studio_sms_delivery.send_solapi_sms',side_effect=lambda number,code:codes.append(code) or True):
+                with studio.db() as c:
+                    c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,phone_verified)
+                                 VALUES(?,?,?,?,?,?,?,?)""",('trialguest_demo','테스트','sample@example.invalid',stored_phone,'unused',1,1,1))
+                    c.execute('INSERT INTO trial_guest_phones VALUES(?,?)',(stored_phone,'trialguest_demo'))
+                server=make_server('127.0.0.1',0,studio.app,threaded=True)
+                thread=threading.Thread(target=server.serve_forever,daemon=True)
+                thread.start()
+                origin=f'http://127.0.0.1:{server.server_port}'
+                try:
+                    with sync_playwright() as p:
+                        browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+                        page=browser.new_page(viewport={'width':320,'height':680},has_touch=True,service_workers='block')
+                        page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                        page.route('**/api/slots?*',lambda r:r.fulfill(json={'slots':['20:00','20:30','21:00']}))
+                        tomorrow=(date.today()+timedelta(days=2)).isoformat()
+                        page.route('**/api/student/history',lambda r:r.fulfill(json={'records':[dict(
+                            id='example',student_id='trialguest_demo',date=tomorrow,start='20:00',end='20:50',
+                            duration=50,status='paid',focus='Trial conversation',amount=24000)],'events':[]}))
+                        errors=[]
+                        page.on('pageerror',lambda e:errors.append(str(e)))
+                        page.goto(origin+'/')
+                        choice=page.locator('#guestBookingChoice')
+                        slots=page.locator('#homeSlots button')
+                        slots.last.wait_for()
+                        for width,height in [(320,680),(360,640),(390,844),(844,390)]:
+                            page.set_viewport_size(dict(width=width,height=height))
+                            self.assertEqual(page.locator('#contactCenterOpen').evaluate('el=>getComputedStyle(el).position'),'static')
+                            self.assertTrue(page.locator('#contactCenterOpen').evaluate(
+                                "el=>el.getBoundingClientRect().top>=document.querySelector('#account').getBoundingClientRect().bottom"))
+                            target=slots.first if width==360 else slots.last
+                            target.scroll_into_view_if_needed()
+                            box=target.bounding_box()
+                            page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+                            choice.wait_for()
+                            self.assertTrue(choice.evaluate("""el=>{
+                                const [a,b]=[...el.querySelectorAll('.booking-choice-actions button')].map(b=>b.getBoundingClientRect());
+                                const r=el.getBoundingClientRect();
+                                return r.left>=0 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1 &&
+                                    a.height>=44 && b.height>=44 && Math.abs(a.height-b.height)<1 &&
+                                    Math.abs(a.width-b.width)<1 && Math.abs(a.top-b.top)<1 && b.left-a.right>=7;
+                            }"""),width)
+                            page.locator('#guestBookingClose').click()
+                            self.assertFalse(choice.is_visible())
+                        page.set_viewport_size(dict(width=390,height=844))
+                        page.locator('#homeBook').click()
+                        page.locator('#guestBookingTrial').click()
+                        page.locator('#guestTrialEmailField').wait_for()
+                        self.assertTrue(page.locator('#guestTrialFocusField').is_visible())
+                        page.locator('#guestHistoryOpen').click()
+                        self.assertIn('lookup=passes',page.url)
+                        self.assertIn('충전 내역',page.locator('#guestTrialTitle').inner_text())
+                        page.go_back()
+                        page.locator('#guestTrialEmailField').wait_for()
+                        page.locator('#guestTrialBack').click()
+                        page.locator('#homeBook').click()
+                        page.locator('#guestBookingLogin').click()
+                        page.locator('#authPage').wait_for()
+                        self.assertIn('page=login',page.url)
+                        page.go_back()
+                        page.locator('#guestRecover').click()
+                        page.locator('#guestTrialTitle').wait_for()
+                        self.assertEqual(page.locator('#guestTrialTitle').inner_text(),'체험 예약 확인')
+                        page.goto(origin+'/')
+                        page.locator('#guestRecover').click()
+                        page.wait_for_url('**/?page=trial&lookup=booking')
+                        page.reload()
+                        page.locator('#guestTrialTitle').wait_for()
+                        self.assertEqual(page.locator('#guestTrialTitle').inner_text(),'체험 예약 확인')
+                        for selector in ['#guestTrialEmailField','#guestTrialFocusField','.guest-trial-offer-summary']:
+                            self.assertFalse(page.locator(selector).is_visible())
+                        form=page.locator('#guestTrialForm')
+                        form.locator('[name=name]').fill('테스트')
+                        form.locator('[name=phone]').fill(phone)
+                        form.locator('[name=consent]').check()
+                        page.locator('#guestSmsSend').click()
+                        page.locator('#guestSmsStatus').get_by_text('인증번호를 발송했습니다.',exact=False).wait_for()
+                        wrong='000000' if codes[-1]!='000000' else '111111'
+                        form.locator('[name=code]').fill(wrong)
+                        page.locator('#guestSmsVerify').click()
+                        page.locator('#guestSmsStatus').get_by_text('인증번호가 올바르지 않습니다.',exact=False).wait_for()
+                        self.assertTrue(form.is_visible())
+                        form.locator('[name=code]').fill(codes[-1])
+                        with page.expect_request('**/api/guest-trial/verify') as verification:
+                            page.locator('#guestSmsVerify').click()
+                        payload=verification.value.post_data_json
+                        self.assertFalse(payload['application'])
+                        self.assertNotIn('email',payload)
+                        self.assertNotIn('focus',payload)
+                        page.locator('#student[data-booking-pane=upcoming] #upcomingRecords [data-booking-id=example]').wait_for()
+                        self.assertFalse(page.locator('#checkout').is_visible())
+                        self.assertNotIn('lookup=',page.url)
+                        self.assertEqual(page.locator('#contactCenterOpen').evaluate('el=>getComputedStyle(el).position'),'static')
+                        self.assertEqual(errors,[])
+                        browser.close()
+                finally:
+                    server.shutdown()
+                    thread.join()
+                    server.server_close()
 
 if __name__=='__main__':
     unittest.main()

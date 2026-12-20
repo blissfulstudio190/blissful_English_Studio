@@ -14,28 +14,85 @@ function journalPreferences(){
  };
 }
 // Preserve search terms for older entries. Only English labels appear in the picker.
-const journalMoods={
- happy:'😊 Happy',
- excited:'🤩 Excited',
- proud:'🏆 Proud',
- worship:'🙏 Grateful',
- hopeful:'🌱 Hopeful',
- inspired:'💡 Inspired',
- calm:'😌 Calm',
- acoustic:'☕ Cozy',
- relaxed:'🏝️ Relaxed',
- curious:'🧐 Curious',
- thoughtful:'💭 Reflective',
- nostalgic:'📷 Nostalgic',
- tired:'😴 Tired',
- anxious:'😟 Anxious',
- stressed:'😣 Stressed',
- sad:'😢 Sad',
- lonely:'🌙 Lonely',
- angry:'😠 Angry',
- rainy:'🌧️ Rainy',
-};
+const journalMoods=Object.freeze({
+ happy:'Happy',
+ excited:'Excited',
+ proud:'Proud',
+ worship:'Grateful',
+ hopeful:'Hopeful',
+ inspired:'Inspired',
+ calm:'Calm',
+ acoustic:'Cozy',
+ relaxed:'Relaxed',
+ curious:'Curious',
+ thoughtful:'Reflective',
+ nostalgic:'Nostalgic',
+ tired:'Tired',
+ anxious:'Anxious',
+ stressed:'Stressed',
+ sad:'Sad',
+ lonely:'Lonely',
+ angry:'Angry',
+ rainy:'Rainy',
+});
 const journalMoodAliases={happy:'기쁨',calm:'평온',rainy:'비 오는 날',acoustic:'포근함',worship:'감사'};
+
+// Artwork is static. Never interpolate diary content into SVG markup.
+const journalMoodIcons=(()=>{
+ const path=d=>'<path d="'+d+'"/>';
+ const circle=(x,y,r)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'"/>';
+ const dot=(x,y,r=1.45)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="currentColor" stroke="none"/>';
+ const face=features=>circle(16,16,12.1)+features;
+ const pair=dot(10.9,14)+dot(21.1,14);
+ return Object.freeze({
+  happy: circle(16,16,7)+path('M16 2v3M16 27v3M2 16h3M27 16h3M6.1 6.1l2.15 2.15M23.75 23.75l2.15 2.15M6.1 25.9l2.15-2.15M23.75 8.25l2.15-2.15'),
+  excited: face(path('M8.6 14.7q2.3-4.8 4.6 0M18.8 14.7q2.3-4.8 4.6 0M11.3 18.1h9.4c-.7 6.1-8.7 6.1-9.4 0Z')),
+  proud: face(path('M8.9 13.3q2 1.8 4 .15M19.1 13.45q2 1.65 4-.15M12 18.4q4.9 3.8 9-1.1')),
+  worship: path('M16 27.5C13.9 25.8 3.1 18.5 3.1 11.7C3.1 4.3 11.7 2.7 16 9.2C20.3 2.7 28.9 4.3 28.9 11.7C28.9 18.5 18.1 25.8 16 27.5Z'),
+  hopeful: '<g transform="scale(1.333333)" stroke-width="1.55">'+path('M12 21v-9m0 4C6 16 3 12 3 7c5 0 9 3 9 9Z')+path('M12 12c0-5 3-9 8-9 0 5-3 9-8 9Zm0 7c0-4 3-7 8-7 0 4-3 7-8 7Z')+'</g>',
+  inspired: path('M14 5C15 12 17.2 15.2 24.5 16.5C17.5 17.7 15.2 20.8 14 28C12.9 20.8 10.1 17.6 3.5 16.5C10.2 15.2 12.9 12 14 5ZM24.6 3v6.6M21.3 6.3h6.6'),
+  calm: path('M3 14q3.25-3.8 6.5 0t6.5 0t6.5 0t6.5 0M3 21q3.25-3.8 6.5 0t6.5 0t6.5 0t6.5 0'),
+  acoustic: '<g stroke-width="1.5">'+path('M6 12h17v8a5 5 0 0 1-5 5h-7a5 5 0 0 1-5-5Z M23 13h2a4 4 0 0 1 0 8h-2 M3 28h24 M10 8q-2-3 0-5 M16 8q-2-3 0-5')+'</g>',
+  relaxed: path('M7 24C4.2 9.2 16.2 6.7 28 3.8C27.4 16.6 24.3 26.7 7 24ZM3.5 28l16-15.7'),
+  curious: face(pair+path('M18.5 10.4Q21 8.4 23.2 10.3')+circle(16,20.6,2.4)),
+  thoughtful: path('M3 14.6h26M8.2 14.6a7.8 7.8 0 0 1 15.6 0M8 20h16M12 25h8'),
+  nostalgic: face(path('M8.7 14.3q2-4.1 4.2 0M19.1 14.3q2.2-4.1 4.2 0M13.1 19.5q3.3 3.1 6.7-.5M9.9 17.5l-.9 2')),
+  tired: face(path('M8.7 14.2q2.2 2.6 4.3 0M19 14.2q2.1 2.6 4.3 0')+'<ellipse cx="16" cy="20.7" rx="1.9" ry="2.55"/>'),
+  anxious: face(pair+path('M11.7 20.6q2.1-3.3 4.3-.6t4.3-.6M8.4 11.2l3-1.5M23.6 11.2l-3-1.5')),
+  stressed: path('M18.7 2.5L5.2 18.4h9L12.6 29.5l14.2-16.7h-9Z'),
+  sad: path('M8.3 19.3a5.35 5.35 0 0 1-.4-10.7A8.4 8.4 0 0 1 24 10.3a4.5 4.5 0 0 1-.15 9Z M10.9 23.6l-1.5 3.7M17.2 23.6l-1.5 3.7M23.5 23.6L22 27.3'),
+  lonely: path('M17.9 3.6C4.3 3.7-.6 19 9.1 26.1C15.8 31 26.8 27 28.3 18.4C16.8 23.3 9.6 10 17.9 3.6Z')+dot(24.2,9.2,1.3),
+  angry: face(path('M8.5 11.4l4.6 2.2M23.5 11.4l-4.6 2.2M12 21Q16 16.2 20 21')+dot(11.2,14.7,1.1)+dot(20.8,14.7,1.1)),
+ });
+})();
+
+function journalMoodLabel(target,id){
+ const key=Object.hasOwn(journalMoods,id)?id:'';
+ const art=journalMoodIcons[key==='rainy'?'sad':key||'happy'];
+ const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ icon.setAttribute('viewBox','0 0 32 32');
+ icon.setAttribute('class','journal-mood-icon');
+ icon.setAttribute('aria-hidden','true');
+ icon.setAttribute('width','22');
+ icon.setAttribute('height','22');
+ icon.innerHTML='<g fill="none" stroke="currentColor" stroke-width="1.82" stroke-linecap="round" stroke-linejoin="round">'+art+'</g>';
+ target.replaceChildren(icon,document.createTextNode(journalMoods[key]||'Mood'));
+}
+
+function journalMoodBadge(id){
+ if(!Object.hasOwn(journalMoods,id))return null;
+ const badge=document.createElement('span');
+ badge.className='journal-mood-badge';
+ badge.lang='en';
+ journalMoodLabel(badge,id);
+ return badge;
+}
+// Keep post metadata out of Reader, vocabulary selection and the title link.
+function appendJournalMood(title,design){
+ const badge=journalMoodBadge(design?.mood);
+ if(badge)title.append(' ',badge);
+}
+
 function journalMood(text){
  for(const [key,pattern] of [
   ['worship',/pray|bless|thank|grateful|worship|감사|기도/i],
@@ -116,6 +173,8 @@ function fillJournalPart(el,part){
 function journalOriginal(node,item){
  const page=node('span','','journal-preview journal-original rich-render');
  if(item.design?.layout)page.dataset.journalLayout=item.design.layout;
+ const mood=journalMoodBadge(item.design?.mood);
+ if(mood)page.append(mood);
  const {front,tail}=journalOriginalParts(item);
  const append=part=>{
   if(!part.html&&!part.plain)return;

@@ -1,5 +1,6 @@
-from flask import jsonify, request
+from flask import request
 
+from studio_http import private_json
 import studio_booking_slots as booking_slots
 import studio_request_context as context
 import studio_settings as settings
@@ -23,6 +24,4 @@ def register_routes(app):
                                               request.args, site_content.public_business_details)
             except CertificateError as exc:
                 return error(str(exc), exc.status)
-            response = jsonify(**payload)
-            response.headers['Cache-Control'] = 'private, no-store'
-            return response
+            return private_json(**payload)

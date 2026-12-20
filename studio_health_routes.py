@@ -7,6 +7,7 @@ from pathlib import Path
 
 from flask import jsonify, request
 
+from studio_http import private_json
 import studio_calendar_sync as calendar_sync
 import studio_checkout_policy as checkout_policy
 import studio_database_backups as database_backups
@@ -75,8 +76,7 @@ def register_routes(app):
         if context.throttled('automatic-backup'): return error('Too many requests.',429)
         try:
             if request.method=='GET':
-                response=jsonify(database_backups.daily_backup_status(context.now()))
-                response.headers['Cache-Control']='private, no-store';return response
+                return private_json(database_backups.daily_backup_status(context.now()))
             try:
                 cache=SpeechCache(settings.DB,settings.SESSION_KEY or app.secret_key)
                 with cache.lock(): cache.prune()
@@ -110,9 +110,7 @@ def register_routes(app):
             with context.db(settings.DB) as c:
                 checks=collect_health_checks(c,context.now(),latest,dict(bank_sync) if bank_sync else None,warning)
                 journal_mode=c.execute('PRAGMA journal_mode').fetchone()[0]
-            response=jsonify(database_journal_mode=journal_mode,checks=checks,checked_at=time.time(),bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=checkout_policy.bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,incident_count=incident_count,integrity=integrity,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=database_backups.backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
-            response.headers['Cache-Control']='private, no-store'
-            return response
+            return private_json(database_journal_mode=journal_mode,checks=checks,checked_at=time.time(),bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=checkout_policy.bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,incident_count=incident_count,integrity=integrity,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=database_backups.backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
         except (sqlite3.Error,OSError,ValueError):
             return error('System status unavailable.',503)
 

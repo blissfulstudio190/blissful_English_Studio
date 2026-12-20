@@ -88,6 +88,23 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(feedback.call_args.args[0]['transcript'], 'I go park.')
             self.assertEqual(len(response.json['feedback']), 1)
 
+    def test_shared_private_http_responses(self):
+        from flask import Response
+        from studio_http import private_json, private_response
+        with self.studio.app.app_context():
+            for response in [private_json({'items': []}), private_json(items=[])]:
+                self.assertEqual(response.get_json(), {'items': []})
+                self.assertEqual(response.headers['Cache-Control'], 'private, no-store')
+            stream=Response(iter([b'first', b'second']), status=206, mimetype='audio/wav',
+                            headers={'Content-Range': 'bytes 0-10/20', 'Vary': 'Cookie'})
+            self.assertIs(private_response(stream), stream)
+            self.assertTrue(stream.is_streamed)
+            self.assertEqual(stream.status_code, 206)
+            self.assertEqual(stream.headers['Content-Range'], 'bytes 0-10/20')
+            self.assertEqual(stream.headers['Vary'], 'Cookie')
+            self.assertEqual(stream.headers['Cache-Control'], 'private, no-store')
+            self.assertEqual(stream.get_data(), b'firstsecond')
+
     def test_teacher_student_preview_bootstraps_only_the_sample_account(self):
         import json
         import re
@@ -1132,6 +1149,41 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with self.studio.db() as c:
                 c.execute("DELETE FROM studio_items WHERE id LIKE 'legacy-mistake-%'")
+
+    def test_garden_completion_passes_seed_to_next_plant_and_retains_history(self):
+        owner='garden_fixture'
+        studio=self.studio
+        path='/api/studio/garden'
+        try:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          (owner,owner,owner+'@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'teacher_level_history',owner,{'level':'C2'})
+                c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                              [(owner,'2025-01-%02d'%(i//12+1),'read',format(i,'064x'),time.time()) for i in range(99)])
+            client=self.member(owner)
+            self.assertEqual(client.get(path).json['growth_points'],99)
+            activity={'activity':'listen','item_hash':'a'*64}
+            seed=self.post(client,path,activity).json
+            self.assertTrue(seed['awarded'])
+            self.assertEqual((seed['points'],seed['master_count'],seed['growth_points']),(100,1,0))
+            self.assertFalse(self.post(client,path,activity).json['awarded'])
+            growth=self.post(client,path,{'activity':'shadow','item_hash':'b'*64}).json
+            self.assertEqual((growth['master_count'],growth['growth_points']),(1,1))
+            self.assertEqual(client.get(path).json['master_count'],1)
+            teacher_path='/api/admin/student-learning?view=garden&owner='+owner
+            self.assertEqual(self.teacher().get(teacher_path).json['garden']['master_count'],1)
+            self.assertIn(self.member().get(teacher_path).status_code,(401,403))
+            with studio.db() as c:
+                rows=c.execute("SELECT object_id FROM content_notification_events WHERE kind='garden_growth_notice' AND student_id=?",(owner,))
+                self.assertEqual([r[0] for r in rows],['0-100'])
+        finally:
+            with studio.db() as c:
+                c.execute('DELETE FROM content_notification_events WHERE student_id=?',(owner,))
+                for table in ('learning_garden','learning_garden_cycles','studio_items'):
+                    c.execute('DELETE FROM '+table+' WHERE owner=?',(owner,))
+                c.execute('DELETE FROM students WHERE id=?',(owner,))
+
 
     def test_homework_is_private_until_completed_and_grows_garden_once(self):
         studio = self.studio

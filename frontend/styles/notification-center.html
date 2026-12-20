@@ -1,0 +1,84 @@
+<style id="studio-notification-center">
+@media screen{
+ /* The open and dismiss buttons share a card, but keep separate hit targets. */
+ #siteNoticeDialog{
+  position:fixed;inset:56px 12px auto auto;margin:0;padding:4px;box-sizing:border-box;
+  width:min(480px,calc(100% - 16px));max-width:calc(100% - 16px);max-height:calc(100dvh - 66px);overflow:auto;
+  background:var(--studio-surface);color:var(--studio-ui-ink);border:1px solid #dfd2ec;
+  border-radius:var(--studio-card-radius);box-shadow:0 14px 45px #352b4826
+ }
+ @media (max-width:600px){#siteNoticeDialog{inset:44px 8px auto auto}}
+ #siteNoticeDialog[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-menu-gap)}
+ #siteNoticeDialog :is(.notice-heading,.notice-tools,#siteNoticeList,.site-notice-item,#siteNoticePager){
+  margin:0;gap:var(--studio-menu-gap)
+ }
+ #siteNoticeDialog :is(.notice-heading,.notice-tools){
+  display:flex;align-items:center;justify-content:space-between;padding-inline-start:10px
+ }
+ #siteNoticeDialog .notice-tools{flex-wrap:wrap;justify-content:flex-end;container-type:inline-size}
+ #siteNoticeDialog #siteNoticeSummary{flex:1 1 5em;font-size:1rem;line-height:1.35;word-break:keep-all;text-wrap:balance}
+ /* Keep both bulk actions beside the filter when space allows. */
+ @container (width < 25rem){
+  #siteNoticeDialog #siteNoticeSummary:has(+#siteNoticeFilter:not([hidden])){flex-basis:100%}
+ }
+ #siteNoticeList>p.tiny{margin:0;padding:2px var(--studio-menu-item-x,5px)}
+ #siteNoticeDialog :is(.notice-heading,.notice-tools,.journey-pager) button,
+ #siteNoticeDialog #siteNoticeFilter{
+  min-height:var(--studio-ui-control);min-width:var(--studio-ui-control);padding:2px var(--studio-menu-item-x);margin:0
+ }
+ #siteNoticeDialog :is(.notice-heading,.notice-tools) button{flex:0 0 auto;width:auto;line-height:1.2;font-size:1rem;white-space:normal;max-width:100%}
+ #siteNoticeDialog :is(#siteNoticeTitle,button.secondary){
+  font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important
+ }
+ #siteNoticeDialog #siteNoticeTitle{min-width:0;margin:0;line-height:1.3;font-size:1.375rem}
+ #siteNoticeDialog #siteNoticeTitle:focus{outline:none}
+ #siteNoticeDialog::backdrop{background:#493c5d0c}
+ #siteNoticeFilter[hidden]{display:none!important}
+ #siteNoticeDialog #siteNoticeFilter{width:auto;font-size:1rem;max-width:100%}
+ #siteNoticeStatus:empty{display:none}
+ #siteNoticeDialog #siteNoticePager:empty{display:none}
+ #siteNoticePager button[aria-current=page]{border-color:var(--studio-ui-accent);background:var(--studio-lavender-surface);color:var(--studio-lavender-ink)}
+ #siteNoticeDialog button[data-action-icon]::before{margin-inline-end:var(--studio-menu-icon-gap,4px)}
+ #siteNoticeList{display:grid;grid-template-columns:minmax(0,1fr);container-type:inline-size}
+ #siteNoticeList .site-notice-item{
+  display:grid;grid-template-columns:minmax(0,1fr) var(--studio-ui-control);align-items:start;
+  background:var(--studio-surface);border:1px solid #dedbe4;border-radius:var(--studio-card-radius)
+ }
+ #siteNoticeList .site-notice-item.unread{background:#f5f1fa;border-color:#c6b6db}
+ #siteNoticeList .site-notice-item:has(.site-notice-row:hover){background:#f8f6fb}
+ #siteNoticeList .site-notice-row{
+  display:grid;align-content:start;gap:5px;min-width:0;min-height:var(--studio-ui-control);margin:0;padding:9px 0 9px 10px;
+  grid-template-columns:minmax(0,1fr);width:100%;height:auto;align-self:stretch;
+  line-height:1.4;text-align:left;white-space:normal;text-wrap:wrap;overflow-wrap:anywhere;
+  background:transparent;border:0;border-radius:inherit;color:var(--studio-ui-muted)
+ }
+ #siteNoticeList .notice-line{display:flow-root;line-height:1.35;font-size:1.25rem;color:#392755}
+ #siteNoticeList .notice-title{--studio-font:var(--studio-display-font)}
+ #siteNoticeList .unread .notice-title::before{
+  content:"";display:inline-block;width:7px;height:7px;margin-right:6px;vertical-align:.15em;border-radius:50%;background:var(--studio-ui-accent)
+ }
+ #siteNoticeList .notice-time{
+  float:right;margin-inline-start:8px;font:400 .9375rem/1.8 var(--studio-ui-font);font-variant-numeric:tabular-nums;
+  text-align:right;color:#60666e;white-space:normal;word-break:normal
+ }
+ #siteNoticeList .site-notice-row :is(.tiny,.notice-detail){
+  display:block;min-width:0;margin:0;padding:0;font-size:1.0625rem;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty
+ }
+ #siteNoticeList .notice-detail{white-space:pre-line}
+ #siteNoticeList .site-notice-row .notice-detail:empty{display:none}
+ /* Keep a useful line length at large text sizes. */
+ @container (width < 16.5rem){
+  #siteNoticeList .notice-time{float:none;display:block;margin:0 0 4px;text-wrap:balance;line-height:1.35}
+  #siteNoticeList .site-notice-row{padding-top:3px}
+ }
+ #siteNoticeList .site-notice-actions{display:grid;gap:var(--studio-menu-gap)}
+ #siteNoticeDialog button.site-notice-icon{
+  display:grid;place-items:center;width:var(--studio-ui-control);height:var(--studio-ui-control);padding:0;
+  color:#545b65;background:transparent;border:0;border-radius:8px
+ }
+ #siteNoticeDialog .site-notice-icon [data-action-icon]::before{display:block;width:24px;height:24px;margin:0}
+ #siteNoticeDialog button.site-notice-icon:is(:hover,:focus-visible):enabled{background:#eeecf2;color:var(--studio-ui-ink)}
+ #siteNoticeDialog .site-notice-icon:disabled{color:var(--studio-ui-disabled)}
+ #siteNoticeDialog .site-notice-icon:focus-visible{outline:2px solid var(--studio-ui-focus)}
+}
+</style>

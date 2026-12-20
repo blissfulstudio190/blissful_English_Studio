@@ -432,8 +432,16 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="boardNav" type="button" hidden',page)
         self.assertIn("const journalTitles=Object.freeze({diary:'My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'})",page)
         daily=page.split('function dailyPostCard(',1)[1].split('function openDailyPostPopup(',1)[0]
-        self.assertNotIn('readAloudButton(',daily)
-        self.assertIn('controls.append(readAloudButton(p.title,p.content))',page)
+        self.assertNotIn('readAloudButton(',page)
+        self.assertIn("if(open&&p.content?.trim()&&(canUseVocabulary()||qaIdentity()==='teacher'))",daily)
+        self.assertIn('card.append(passagePractice(p.title,[body]))',daily)
+        board=page.split('function renderBoardPage(',1)[1].split("$('#boardNav').onclick",1)[0]
+        self.assertIn('passagePractice(p.title,[content]',board)
+        self.assertIn('reader?.closePractice()',board)
+        self.assertIn('openReadAloud(p.title,p.content)',board)
+        self.assertIn('studyPracticeControls(lesson,',page)
+        self.assertIn('studyPracticeControls(tools,',page)
+        self.assertEqual(page.count("control('Practice','study-practice-toggle')"),1)
 
     def test_composed_page(self):
         source = (ROOT / 'static/index.html').read_text(encoding='utf-8')
@@ -869,7 +877,8 @@ class StudioStructure(unittest.TestCase):
         self.assertLess(footer.index('id="businessFooter"'),footer.index('class="policyLinks"'))
         self.assertLess(footer.index('class="policyLinks"'),footer.index('id="contactCenterOpen"'))
         self.assertIn('<span>고객센터</span>',footer)
-        self.assertIn('position:fixed!important;z-index:45',page)
+        self.assertIn('position:var(--support-placement,fixed)!important;z-index:45',page)
+        self.assertIn('--support-placement:static;--support-row:auto',page)
         self.assertIn("trigger.className='business-name-admin'",page)
         self.assertIn("trigger.textContent='Blissful Studio'",page)
         self.assertIn("trigger.onclick=openBusinessAdminLogin",page)
@@ -1008,9 +1017,14 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("}else reset();",page)
         self.assertIn("heading.textContent=monthLabel(month);grid.replaceChildren(fragment)",page)
 
-    def test_home_calendar_guest_date_notice_preserves_slot_preview(self):
+    def test_guest_date_browsing_preserves_slot_preview_before_booking_choice(self):
         page=load_studio_page()
-        self.assertIn("b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};",page)
+        self.assertEqual(page.count('b.onclick=()=>selectDate(b,d)'),2)
+        select=page.split('function selectDate(button,d){',1)[1].split('}',1)[0]
+        self.assertIn('if(button.disabled)return;',select)
+        self.assertIn('chosen=d;',select)
+        self.assertIn('render();',select)
+        self.assertNotIn('requestBooking()',select)
         self.assertIn("function reset(){chosen=today();month=monthStart(chosen);render(true)}",page)
         self.assertIn("&first_available=1",page)
         self.assertIn("const times=result?.slots",page)
@@ -1023,12 +1037,15 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('#account>.hero.home-availability-hero{margin-bottom:7px}',css)
         self.assertIn('#account>.hero.home-availability-hero #homeCalendarTitle{margin:1px 0 3px!important}',css)
         refined=page.split('<style id="homepage-refined-trial-typography">',1)[1].split('</style>',1)[0]
-        self.assertIn('min-height:44px',refined)
+        tokens=page.split('<style id="studio-design-tokens">',1)[1].split('</style>',1)[0]
+        self.assertIn('--studio-ui-control:44px;',tokens)
+        self.assertIn('min-height:var(--studio-ui-control)',refined)
         self.assertIn('#account #guestIntro #guestTrialOpen:not(.hidden)',refined)
         self.assertIn('footer .footer-home-brand{margin:0 auto!important;min-height:0}',css)
         self.assertIn('height:clamp(28px,3.8vh,34px)!important',css)
         self.assertIn('footer .footer-business-row{margin-top:3px;padding-top:4px}',css)
-        self.assertIn('padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))',css)
+        self.assertIn('padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))',css)
+        self.assertIn('padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))',css)
         self.assertNotIn('overflow:hidden',css)
         self.assertNotIn('position:fixed',css)
 
@@ -1083,7 +1100,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("if(missing)purchasePassNotice()",page)
         self.assertIn('즐거운 영어의 시작, 수강권을 준비해 주세요.',page)
         self.assertIn('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.',page)
-        self.assertIn("b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};",page)
+        self.assertIn('if(guest())requestBooking();else callbacks.onMemberSlot?.(slotDate,t)',page)
+        self.assertIn('if(!student){window.studioHomeCalendar.requestBooking();return}',page)
         self.assertIn('await openPassManager();if(student&&!admin&&!editing)purchasePassNotice()',page)
 
     def test_english_names_replace_signup_username_and_have_no_period(self):

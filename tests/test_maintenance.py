@@ -197,6 +197,17 @@ class NotificationPolicyTests(unittest.TestCase):
 
 
 class PageCompositionTests(unittest.TestCase):
+    def test_home_and_role_assets_keep_content_and_cached_versions_in_sync(self):
+        import gzip
+        import hashlib
+        from studio_assets import public_scripts
+        from studio_public_home import home_assets
+        _, css, script = home_assets()
+        for digest, raw, compressed in (css, script, *public_scripts().values()):
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), digest)
+            self.assertEqual(gzip.decompress(compressed), raw)
+            self.assertEqual(compressed[4:8], bytes(4))
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

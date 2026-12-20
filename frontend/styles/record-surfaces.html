@@ -19,7 +19,7 @@
   #myLessons :is(#scrapMonth, #scrapSource, #scrapSearch, #lessonNotesYear, #lessonNoteSearch,
       #studentMaterialsSearch, #learningTaskCategory, #learningTaskCategoryEdit, #learningTaskDeadline, #learningTaskDeadlineEdit) {
     margin: 0;
-    min-height: 44px;
+    min-height: var(--studio-ui-control);
     padding: 5px 8px;
     border-color: var(--studio-filter-border, #b9c9bf);
     color: #26382e;
@@ -29,12 +29,12 @@
   }
   #scrapCard :is(.list-filters, .notebook-source-filter),
   #lessonNotesCard .history-heading {
-    --studio-filter-control-height: 44px;
+    --studio-filter-control-height: var(--studio-ui-control);
     margin: 0;
     padding: 6px 8px;
     background: var(--studio-filter-bg, #e9f0eb);
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--studio-control-radius);
     box-shadow: none;
   }
   #scrapCard .list-filters { border-radius: 8px 8px 0 0; }
@@ -61,7 +61,7 @@
     box-shadow: none;
   }
   #scrapCard #scrapList > .saved-post { padding: 12px 4px; }
-  #scrapCard .scrap-memo > summary { width: fit-content; padding-block: 8px; min-height: 44px; cursor: pointer; }
+  #scrapCard .scrap-memo > summary { width: fit-content; padding-block: 8px; min-height: var(--studio-ui-control); cursor: pointer; }
   #myLessons #studentMaterialsPage .student-material-list { background: transparent; }
   #studentMaterialsList .material-month-heading { margin: 6px 0 0; color: #344f42; }
   #studentMaterialsList .teacher-list-row[aria-current=false]:hover,
@@ -84,7 +84,7 @@
   }
   #learningTaskDeadlineDialog { padding: 12px; }
   #learningTaskDeadlineDialog .board-actions { margin-top: 4px; }
-  #learningTaskDeadlineDialog .board-actions button { width: auto; padding-inline: 8px; min-height: 44px; }
+  #learningTaskDeadlineDialog .board-actions button { width: auto; padding-inline: 8px; min-height: var(--studio-ui-control); }
   #learningTaskDeadlineEditForm { gap: 4px; }
   #learningTasks :is(.learning-task-deadline-picker, #learningTaskDeadlineEditForm) {
     grid-template-columns: minmax(0, 1fr);
@@ -99,7 +99,7 @@
   }
   #learningTasks :is(.learning-task-deadline-picker, #learningTaskDeadlineEditForm) .check {
     flex-wrap: nowrap;
-    min-height: 44px;
+    min-height: var(--studio-ui-control);
   }
 }
 @media screen {
@@ -113,7 +113,7 @@
  #accountingPage .acct-control-grid>section{background:var(--studio-lavender-surface);border:0}
  #accountingPage .acct-control-grid>section+section{background:var(--studio-filter-bg)}
  #accountingPage :is(.acct-toolbar,.acct-order-history>.acct-inline,.acct-ledger-section>.acct-inline){
-  background:var(--studio-filter-bg);border:0;border-radius:8px;padding:6px 8px;gap:8px
+  background:var(--studio-filter-bg);border:0;border-radius:var(--studio-control-radius);padding:6px 8px;gap:var(--studio-control-gap)
  }
  #accountingPage :is(.acct-toolbar,.acct-order-history,.acct-ledger-section) :is(input,select):enabled{
   background-color:var(--studio-surface);border-color:var(--studio-filter-border);min-height:var(--studio-ui-control);padding:5px 8px

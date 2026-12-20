@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from flask import jsonify, request
 
+from studio_http import private_response
 import studio_request_context as context
 from studio_diary import diary_entry_key, mistake_candidates
 from studio_items import studio_read, studio_save, studio_text
@@ -121,6 +122,5 @@ def register_routes(app):
                         c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='mistake'",(ident,owner));response=jsonify(ok=True)
                     else: raise ValueError('Invalid action.')
                 c.commit()
-                response.headers['Cache-Control']='private, no-store'
-                return response
+                return private_response(response)
         except (ValueError,TypeError): return error('복습 항목을 확인해 주세요.',400)

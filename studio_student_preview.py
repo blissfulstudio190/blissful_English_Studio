@@ -2,14 +2,15 @@ from pathlib import Path
 
 from flask import Response, jsonify, request
 
+from studio_http import private_response
 import studio_settings as settings
 import studio_site_content as site_content
 from studio_request_context import auth, db, error
 from studio_student_preview_data import preview_options, selected_snapshot
 
 
-def private_response(response):
-    response.headers['Cache-Control'] = 'private, no-store'
+def preview_response(response):
+    private_response(response)
     response.headers['Referrer-Policy'] = 'no-referrer'
     response.headers['X-Robots-Tag'] = 'noindex, nofollow'
     return response
@@ -23,7 +24,7 @@ def register_routes(app):
             return error('Admin login required.',403)
         with db() as c:
             rows = preview_options(c)
-        return private_response(jsonify(students=rows))
+        return preview_response(jsonify(students=rows))
 
     @app.get('/teacher/student-preview')
     def teacher_student_preview():
@@ -58,4 +59,4 @@ def register_routes(app):
         page=page.replace('</head>',boot+'</head>',1)
         response=Response(page,mimetype='text/html')
         response.headers['Content-Security-Policy']="sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src blob: data:; connect-src 'none'; form-action 'none'; frame-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'self'"
-        return private_response(response)
+        return preview_response(response)

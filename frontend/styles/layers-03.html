@@ -1,13 +1,11 @@
 <style id="korean-typography-final">
 /* English letters use Georgia; Korean, digits and controls use Gowun Dodum. */
 body, input, select, textarea, option {font-family:var(--studio-font);}
-button, input[type="button"], input[type="submit"], input[type="reset"], [role="button"], [role="tab"] {font-family:var(--studio-font) !important;}
 #about .teacher-intro, #about .teacher-copy h2, #about .studio-about-copy, #about .studio-about-copy p, #about .teacher-bio, #about .teacher-bio p, #about .teacher-copy .teacher-name {font-family:var(--studio-font) !important;}
 
 /* Side-by-side studio introduction */
 
 #about .teacher-intro .teacher-layout > .teacher-portrait{min-width:0;}
-#about .teacher-intro .teacher-layout > .teacher-portrait img{display:block;width:100%;height:auto;object-fit:contain}
 #about .teacher-intro .teacher-copy{display:flex;align-items:stretch;}
 @media(max-width:520px){#about .teacher-intro .teacher-layout{grid-template-columns:minmax(0,1fr);gap:14px}#about .teacher-intro .teacher-layout > .teacher-portrait{max-width:320px}}
 </style>
@@ -118,7 +116,6 @@ main.wrap #about #aboutInformation .about-tabbar[data-adaptive-nav]:not([data-ad
  body>header>.header-nav>.nav-left,body>header>.header-nav>.nav-right{
   display:contents;
  }
- body>header>.header-nav>.nav-right>button.link:nth-child(1 of :not(.hidden):not([hidden])){margin-left:auto;}
  body>header>.header-nav button.link:not(.hidden):not([hidden]){
   flex:0 1 auto!important;min-width:0;width:clamp(78px,10vw,146px)!important;
   height:38px;min-height:38px;padding:2px 4px!important;

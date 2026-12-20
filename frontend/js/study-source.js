@@ -784,7 +784,7 @@ function openPdfAnnotationEditor({note,surface,words,otherNotes,isCurrent,onOpen
  text.maxLength=1000;text.rows=2;text.required=true;text.value=note.text||'';
  text.setAttribute('aria-label','Sticky Note 내용');text.placeholder=label.textContent;
  status.setAttribute('role','status');
- const save=make('button','primary','저장');save.type='submit';
+ const save=submitButton('저장');
  const cancel=studyIcon(button('닫기','secondary',()=>close()),'close');
  form.append(label,text,save,cancel);
  let busy=false,closed=false;

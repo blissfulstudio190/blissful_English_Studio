@@ -1,5 +1,6 @@
 from flask import request
 
+from studio_http import private_json
 import studio_mistake_review as mistake_review
 import studio_request_context as context
 from studio_documents import reader_library_expiring
@@ -12,7 +13,7 @@ from studio_learning_tasks import learning_tasks
 from studio_homework_tasks import accepted_homework
 from studio_learning_position import latest_reading_position
 from studio_student_homework import homework_record, homework_status
-from studio_learning_record_routes import private_json, register_routes as register_learning_record_routes
+from studio_learning_record_routes import register_routes as register_learning_record_routes
 from studio_learning_progress import journal_summary, progress_periods
 from studio_notebook import notebook_items
 from studio_request_context import error, teacher_required
