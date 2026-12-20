@@ -41,6 +41,11 @@ class BrowserDiary(unittest.TestCase):
                 for width,height in ((320,800),(390,800),(667,375),(768,800),(844,390),(1024,768),(1440,800),(1920,1080)):
                     page=browser.new_page(viewport={'width':width,'height':height})
                     page.set_content(styles+markup)
+                    entry_title=page.get_by_role('textbox',name='Title (Topic)')
+                    entry_title.fill('A quiet morning')
+                    expect(entry_title).to_have_css('font-size','23px')
+                    expect(entry_title).to_have_css('font-weight','400')
+                    expect(page.locator('.diary-rich-editor')).to_have_css('font-size','18px')
                     result=page.evaluate("""width=>{
                         const errors=[],box=e=>e.getBoundingClientRect(),mid=r=>(r.top+r.bottom)/2;
                         const checkbox=document.querySelector('.journal-media-tools input[type=checkbox]');
@@ -2857,8 +2862,11 @@ class BrowserDiary(unittest.TestCase):
                     expect(row).to_have_accessible_name('Last Tram · 재생')
                     title=cards.get_by_role('heading',name='Morning',exact=True)
                     expect(title.get_by_role('link')).to_have_count(1)
-                    expect(title).to_have_css('font-size','21px')
-                    expect(title.get_by_role('link')).to_have_css('font-size','21px')
+                    expect(title).to_have_css('font-size','23px')
+                    expect(title.get_by_role('link')).to_have_css('font-size','23px')
+                    expect(title.get_by_role('link')).to_have_css('font-weight','400')
+                    expect(cards.locator('.journal-shared-text p')).to_have_css('font-size','18px')
+                    expect(row.locator('span').first).to_have_css('font-size','16px')
                     expect(row).to_have_css('font-weight','400')
                     self.assertTrue(row.evaluate("""button=>{
                         const title=button.closest('article').querySelector('h3').getBoundingClientRect();
@@ -2881,6 +2889,8 @@ class BrowserDiary(unittest.TestCase):
                         await studioSevenBeatitudes.load();
                     }""")
                     expect(row).to_have_text('Starlit Courtyard')
+                    expect(cards.locator('.diary-feed-heading h3')).to_have_css('font-size','46px')
+                    expect(cards.locator('.journal-shared-text p')).to_have_css('font-size','36px')
                     expect(row).to_have_accessible_name('Starlit Courtyard · 재생')
                     self.assertTrue(row.evaluate("""button=>{
                         const title=button.closest('article').querySelector('h3'),t=title.getBoundingClientRect();
@@ -2909,7 +2919,7 @@ class BrowserDiary(unittest.TestCase):
                         await studioSevenBeatitudes.load();
                     }""")
                     expect(row).to_have_text('Jazz')
-                    expect(title).to_have_css('font-size','21px')
+                    expect(title).to_have_css('font-size','23px')
                     credit=cards.locator('.music-credit')
                     expect(credit.get_by_role('link',name='원본')).to_be_visible()
                     box=row.bounding_box()
@@ -3323,6 +3333,8 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('.journal-lesson>summary').click()
                 expect(page.locator('.journal-practice-workspace>.journal-practice-source .diary-rich-editor').first).to_be_visible()
                 self.assertFalse(editor.evaluate("e=>e.classList.contains('studio-readable-source')"))
+                expect(editor).to_have_css('font-size','18px')
+                expect(page.get_by_label('글자 크기',exact=True).locator('option:checked')).to_have_text('기본 18px')
                 page.get_by_role('button',name='Listen & Practice').click()
                 expect(modes).to_be_visible()
                 modes.get_by_text('Shadowing').click()
@@ -3992,6 +4004,27 @@ class BrowserDiary(unittest.TestCase):
                             scope=page.get_by_label('공개 범위',exact=True)
                             self.assertEqual(scope.locator('option').all_text_contents(),['나만 보기','회원만 공개','전체 공개'])
                             expect(scope).to_have_value('private')
+                        if i==1:
+                            page.set_viewport_size(dict(width=320,height=740))
+                            for mode in ('gallery','calendar','list'):
+                                page.locator('.journal-modes [data-mode="'+mode+'"]').click()
+                                topic=page.locator('.journal-entry-topic')
+                                expect(topic).to_have_text('Morning')
+                                expect(topic).to_have_css('font-size','23px')
+                                expect(topic).to_have_css('font-weight','400')
+                                expect(page.locator('.journal-preview')).to_have_css('font-size','18px')
+                                if mode=='calendar':
+                                    day=page.get_by_role('button',name='2026-12-18 · 1편')
+                                    self.assertTrue(day.evaluate("""e=>[e.firstChild,e.querySelector('small')].every(node=>{
+                                        const range=document.createRange();range.selectNodeContents(node);
+                                        return range.getClientRects().length===1 && e.scrollWidth<=e.clientWidth+1;
+                                    })"""))
+                                if mode=='gallery':
+                                    page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
+                                    expect(topic).to_have_css('font-size','46px')
+                                    gallery=page.locator('.journal-gallery')
+                                    self.assertTrue(gallery.evaluate("e=>e.querySelector('.journal-row').offsetWidth>=e.clientWidth-1"))
+                                    page.evaluate("document.documentElement.style.removeProperty('font-size')")
                         if i==2:
                             expect(page.locator('#sevenBeatitudes .journal-back-button')).to_have_count(0)
                             expect(page.locator('#sevenBeatitudes .admin-community-tabs')).to_be_hidden()

@@ -146,7 +146,7 @@
   }
   function tool(label,aria,fn){const btn=b(label,fn);btn.title=aria;btn.setAttribute('aria-label',aria);btn.onmousedown=e=>{saveSelection();e.preventDefault()};bar.append(btn);return btn}
   const fontGroup=node('div','','study-tool-group');bar.append(fontGroup);const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of richFonts.slice(0,7))font.add(new Option(name,name));font.value='Georgia';font.onmousedown=saveSelection;font.onchange=()=>command('fontName',font.value);fontGroup.append(font);
-  const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';size.add(new Option('기본 22px','default'));size.options[0].disabled=true;richSizes.forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='default';size.onmousedown=saveSelection;size.onchange=()=>{if(size.value!=='default')command('fontSize',size.value)};fontGroup.append(size);
+  const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';size.add(new Option('기본 18px','default'));size.options[0].disabled=true;richSizes.forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='default';size.onmousedown=saveSelection;size.onchange=()=>{if(size.value!=='default')command('fontSize',size.value)};fontGroup.append(size);
   const formatGroup=node('div','','study-tool-group');bar.append(formatGroup);
   formatGroup.append(tool('B','굵게',()=>command('bold')),tool('I','기울임',()=>command('italic')),tool('U','밑줄',()=>command('underline')));
   const [boldButton,italicButton,underlineButton]=formatGroup.children;boldButton.style.fontWeight='bold';italicButton.style.fontStyle='italic';underlineButton.style.textDecoration='underline';
@@ -1113,6 +1113,8 @@
  .music-copy strong{color:#211e2a;font-size:max(16px,1rem);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  .journal-music :is(.music-play,.music-remove){flex:none;width:40px;height:40px;border-radius:50%;padding:0;background:#f4f2f7;border:0;color:#392758}
  .journal-music .music-play::before{content:'';display:inline-block;width:14px;height:16px;background:currentColor;clip-path:polygon(8% 0,100% 50%,8% 100%);vertical-align:middle}
+ .journal-music>.music-row :is(.music-play,.music-remove){width:44px;height:44px}
+ .journal-music>.music-row .music-play[aria-pressed=false]::before{width:11px;height:14px;clip-path:polygon(0 0,100% 50%,0 100%)}
  .journal-music .music-play[aria-pressed=true]::before{clip-path:polygon(0 0,35% 0,35% 100%,65% 100%,65% 0,100% 0,100% 100%,0 100%)}
  .journal-music .music-remove{font-size:22px}
  .music-clip{text-align:center}

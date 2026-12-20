@@ -56,6 +56,7 @@ The existing shared speech engine, profile voice defaults and draggable mini-doc
 - Verification: offline learning contracts, launch readiness, structure and maintenance tests passed locally; system Chromium is unavailable in this environment, so browser regression tests must run in CI. The measured repository mean MI remains above the PR 313 enforced floor but below the preceding head; no quality gate was changed.
 
 ### Journal and community labels
+- Individual titles use regular 23px type in Counting My Blessings, all three 7 Days of Beatitudes views, the sharing preview and Favbread. The default body is 18px, and song labels are 16px. Keep authored formatting and the separate Listen & Practice size preference (22px by default). These sizes do not change page or navigation headings.
 - Counting My Blessings is the shared teacher/student journal editor; 7 Days of Beatitudes is the personal archive; Favbread is the public diary feed. Stable entry IDs, privacy, policy, and audio behavior are unchanged. The ordinary student board is retired from navigation and its public URLs redirect to Favbread. Toofish and reviews remain. The legacy board schema and shared API contracts are not dropped in this UI-only retirement: the guest board was empty when inspected, but private/archived rows were not independently counted. No production database migration, disposal, or Favbread-style journal editor redesign is included.
 
 ### Optional journal media
