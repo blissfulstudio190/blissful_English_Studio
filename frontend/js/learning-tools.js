@@ -1743,7 +1743,7 @@ function paginateLessonNotes(){
  if(notesOwner!==student?.id){notesOwner=student?.id;notesPage=1;select.value='recent';$('#lessonNoteSearch').value=''}
  const old=select.value||'recent',monthOf=r=>/^\d{4}-(0[1-9]|1[0-2])-/.test(r.dataset.lessonDate||'')?r.dataset.lessonDate.slice(0,7):'unknown';
  const months=[...new Set(rows.map(monthOf))].sort((a,b)=>a==='unknown'?1:b==='unknown'?-1:b.localeCompare(a));
- select.replaceChildren(new Option('최신 6개','recent'));for(const m of months){const label=m==='unknown'?'날짜 미기록':new Intl.DateTimeFormat('ko-KR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z'));select.add(new Option(label,m))}select.value=months.includes(old)?old:'recent';
+ select.replaceChildren(new Option('최신 6개','recent'));for(const m of months){const label=m==='unknown'?'날짜 미기록':studioMonthLabel(m);select.add(new Option(label,m))}select.value=months.includes(old)?old:'recent';
  const query=$('#lessonNoteSearch').value.trim(),matched=rows.filter(r=>(select.value==='recent'||monthOf(r)===select.value)&&matchesSearch(query,r.dataset.lessonDate,r.querySelector('div')?.textContent,lessonSearchOwner===student?.id?lessonSearchIndex.get(r.dataset.bookingId):'')),filtered=select.value==='recent'&&!query?matched.slice(0,6):matched,batch=studioListPage(filtered,notesPage,6);
  notesPage=batch.page;const start=batch.start,visible=new Set(batch.items);
  $('#lessonNotesCount').textContent=select.value==='recent'&&!query&&rows.length?`최근 ${filtered.length}건 · 전체 ${rows.length}건`:filtered.length?`총 ${filtered.length}건 · ${start+1}–${batch.end}건`:'총 0건';

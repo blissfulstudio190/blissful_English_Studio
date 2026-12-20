@@ -1540,6 +1540,37 @@ test('Seoul day and board month change together at Korean midnight', () => {
   assert.equal(boardMonthKey('bad-date'),'');
 });
 
+test('Studio month filters keep the selected calendar key in Korean and English',()=>{
+  const board=readFileSync(new URL('../frontend/js/boards-and-checkout.js',import.meta.url),'utf8');
+  const sync=board.slice(board.indexOf('function boardMonthKey('),board.indexOf('function syncBoardMonths('));
+  const {syncMonthOptions,studioMonthLabel}=vm.runInNewContext(studioDates+sync+'\n({syncMonthOptions,studioMonthLabel})',
+    {Option:function(text,value){Object.assign(this,{text,value})}});
+  const select={value:'2026-12',replaceChildren(first){this.options=[first]},add(option){this.options.push(option)}};
+  const midnight=Date.parse('2026-12-31T15:00:00Z')/1000;
+  syncMonthOptions(select,[midnight-1,midnight,midnight+1].map(created=>({created})));
+  assert.deepEqual(select.options.map(o=>o.value),['all','2027-01','2026-12']);
+  assert.deepEqual(select.options.slice(1).map(o=>o.text),['January 2027','December 2026']);
+  assert.equal(select.value,'2026-12');
+  assert.equal(studioMonthLabel('2027-01'),'2027년 1월');
+  assert.equal(studioMonthLabel('2026-12'),'2026년 12월');
+  assert.equal(studioMonthLabel('2026-13'),'Invalid Date');
+});
+
+test('notifications share the pass and receipt clock but retain their own year and accessibility labels',()=>{
+  const messages=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
+  const notice=messages.slice(messages.indexOf('function siteNoticeTime('),messages.indexOf('function paintSiteNotices('));
+  const {siteNoticeTime,seoulDateTimeLabel}=vm.runInNewContext(studioDates+notice+'\n({siteNoticeTime,seoulDateTimeLabel})',
+    {make:()=>({}),today:()=>'2027-01-01'});
+  const midnight=Date.parse('2026-12-31T15:00:00Z');
+  const current=siteNoticeTime(midnight/1000);
+  assert.equal(current.dateTime,new Date(midnight).toISOString());
+  assert.equal(current.title,'2027.01.01 00:00');
+  assert.equal(current.textContent,'01.01 00:00');
+  assert.equal(siteNoticeTime(midnight/1000-1).textContent,'2026.12.31 23:59');
+  assert.equal(siteNoticeTime('invalid').dateTime,undefined);
+  assert.equal(seoulDateTimeLabel(midnight,{padded:true}),'2027년 01월 01일 00:00');
+});
+
 test('journal feedback marks only edited words, letters and punctuation at UTF-16 offsets',()=>{
  const code=readFileSync(new URL('../frontend/js/journal-tools.js',import.meta.url),'utf8');
  const diff=vm.runInNewContext(code+'\n;journalDiff');

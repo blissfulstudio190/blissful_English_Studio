@@ -309,13 +309,10 @@ function siteNoticeIcon(icon,label,action){
  control.append(glyph);
  return control;
 }
-const siteNoticeClock=new Intl.DateTimeFormat('ko-KR',{
- timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
-});
 function siteNoticeTime(created){
  const date=new Date(Number(created)*1000),time=make('time','notice-time');
  if(!Number.isFinite(date.getTime()))return time;
- const {year,month,day,hour,minute}=Object.fromEntries(siteNoticeClock.formatToParts(date).map(p=>[p.type,p.value]));
+ const {year,month,day,hour,minute}=seoulMinuteParts(date);
  const stamp=month+'.'+day+' '+hour+':'+minute;
  time.dateTime=date.toISOString();
  time.title=year+'.'+stamp;
