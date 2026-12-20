@@ -441,12 +441,19 @@ class BrowserSignup(unittest.TestCase):
                     page.set_content(html,wait_until='domcontentloaded')
                     page.add_script_tag(content=icons)
                     page.evaluate('document.querySelectorAll("details").forEach(d=>d.open=true)')
+                    def background(selector):
+                        return page.locator(selector).first.evaluate('e=>getComputedStyle(e).backgroundColor')
+                    self.assertEqual(background('body'),'rgb(252, 251, 249)')
+                    self.assertEqual(background('.speaking-simulation'),background('body'))
+                    self.assertEqual(background('.speaking-clock'),'rgb(242, 244, 239)')
+                    for selector in ('.speaking-task','#profileDirectForm textarea','#learningTasks .learning-task-deadline-picker',
+                                     '#learningTaskDeadlineDialog','#reviewPerksDialog','#readerPaper'):
+                        self.assertEqual(background(selector),'rgb(255, 255, 255)',(width,selector))
                     # The last shared stylesheet must not restore nested white cards.
                     for selector, token in (
                         ('#lessonNotesCard', '--studio-ivory'),
                         ('#studentMaterialsPage', '--studio-ivory'),
                         ('#scrapCard .notebook-source-filter', '--studio-filter-bg'),
-                        ('#learningTasks .learning-task-deadline-picker', '--studio-filter-bg'),
                     ):
                         color, expected=page.locator(selector).first.evaluate('''(el,token)=>{
                             const probe=document.createElement('span');

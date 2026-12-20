@@ -513,7 +513,7 @@ body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCom
 #reviews #reviewPerks{padding:0!important;min-height:0!important;flex:initial}
 #reviewPerks #reviewPerksOpen{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:58px;background:transparent;border:0;padding:8px 16px;color:#435d40;font-size:1.25rem;line-height:1.35;max-width:100%;overflow-wrap:anywhere;box-shadow:none}
 #reviewPerks .review-coffee-art{position:static!important;width:40px!important;height:40px!important;flex:none;float:none;margin:0}
-#reviewPerksDialog{box-sizing:border-box;width:min(480px,calc(100vw - 24px));padding:clamp(16px,4vw,24px);background:#fafbf7;color:#3d5140;border:1px solid #d5ded0;border-radius:16px;box-shadow:0 12px 40px rgba(38,55,37,.16);font-family:"Gowun Dodum",sans-serif;overflow-wrap:anywhere}
+#reviewPerksDialog{box-sizing:border-box;width:min(480px,calc(100vw - 24px));padding:clamp(16px,4vw,24px);background:var(--studio-surface);color:#3d5140;border:1px solid #d5ded0;border-radius:16px;box-shadow:0 12px 40px rgba(38,55,37,.16);font-family:"Gowun Dodum",sans-serif;overflow-wrap:anywhere}
 #reviewPerksDialog .review-perks-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
 #reviewPerksDialog h2{display:flex;align-items:center;gap:8px;min-width:0;font-size:clamp(22px,5vw,28px);line-height:1.2;color:#486345;margin:0;letter-spacing:0}
 #reviewPerks #reviewPerksOpen,#reviewPerksDialog #reviewPerksTitle,#reviewPerksOpen>span,#reviewPerksTitle>span{font-family:Georgia,serif!important;font-weight:400!important;font-synthesis:none!important}
@@ -1089,7 +1089,7 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 
 <style id="studio-neutral-reading-surfaces">
 /* Neutral content canvas; keep navigation, pass colors, alerts and selection states distinct. */
-:root{--studio-page-bg:#fafafa;--studio-reading-surface:#fff;--studio-notice-bg:#f3f4f6;--studio-toolbar-bg:#f8f9fa;--studio-reader-bg:#f3f6f0;--studio-reading-ink:#1f2937;--studio-reading-border:#d1d5db;--studio-reading-accent:#79649f}
+:root{--studio-page-bg:var(--studio-ivory);--studio-reading-surface:var(--studio-surface);--studio-notice-bg:#f3f4f6;--studio-toolbar-bg:#f8f9fa;--studio-reader-bg:#f3f6f0;--studio-reading-ink:#1f2937;--studio-reading-border:#d1d5db;--studio-reading-accent:#79649f}
 @media screen{
  body{background-color:var(--studio-page-bg);--paper:var(--studio-page-bg)}
 }
@@ -1100,7 +1100,7 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 #myLessons .lesson-note-inline{background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border);color:var(--studio-reading-ink)}
 :is(#studentMaterialsPage,#adminAllNotesPage,#adminMaterialsPage) :is(.student-material-preview,.teacher-detail-pane,.teacher-list-pane,.student-material-list){background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border)}
 :is(#learningToolsDialog,#noteQuestionDialog,dialog.expandable-note-dialog){background-color:var(--studio-reading-surface);color:var(--studio-reading-ink)}
-#teacherReaderPage .reader-workspace{background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border)}
+#teacherReaderPage :is(.reader-workspace,.reader-main){background-color:var(--studio-page-bg);border-color:var(--studio-reading-border)}
 #teacherReaderPage :is(.reader-toolbar,.reader-paper-tools){background-color:var(--studio-toolbar-bg);border-color:var(--studio-reading-border)}
 #teacherReaderPage .reader-paper{background-color:var(--studio-reader-bg);color:var(--studio-reading-ink)}
 :is(main,dialog) .learning-selected-passage{background-color:var(--studio-reader-bg);color:var(--studio-reading-ink);border-color:#c5d6ba}

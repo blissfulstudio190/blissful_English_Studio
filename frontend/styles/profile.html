@@ -1,6 +1,5 @@
 <style id="profile-navigation-and-records">
 @media screen {
- body:has(main.wrap>#profile:not(.hidden,[hidden])){background:var(--studio-ivory)}
  #profile .profile-top-menu {
   display:grid;grid-template-columns:auto fit-content(18%) minmax(0,1fr);align-items:center;
   gap:6px 8px;position:relative;z-index:3;isolation:isolate
@@ -63,7 +62,7 @@
  #profileMoreMenu {
   display:none;position:absolute;inset-inline-end:0;top:calc(100% + 2px);z-index:1;
   width:max-content;max-width:100%;max-height:calc(100dvh - 12px);overflow:auto;
-  padding:0;margin:0;border:1px solid #ccc3d8;border-radius:8px;background:#fffeff;
+  padding:0;margin:0;border:1px solid #ccc3d8;border-radius:8px;background:var(--studio-surface);
   box-shadow:0 4px 14px #2c1b4c1a
  }
  #profileMenuToggle[aria-expanded=true]+#profileMoreMenu{display:grid;gap:0}
@@ -99,7 +98,7 @@
  }
  #profile :is(.booking-history-filters,.purchase-filters) select{
   min-width:0;min-height:44px;width:auto;max-width:100%;margin:0;padding:4px 6px;
-  border:1px solid var(--studio-filter-border);border-radius:7px;color:#26382e;background-color:#fdfefb
+  border:1px solid var(--studio-filter-border);border-radius:7px;color:#26382e;background-color:var(--studio-surface)
  }
  #profile .profile-history-row {
   display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;
@@ -125,9 +124,14 @@
  #profile :is(.studio-settings-section,#profileCertificates,#withdrawForm) :is(input:not([type=checkbox]),select,textarea) {
   box-sizing:border-box;min-width:0;max-width:100%;min-height:44px;margin:3px 0 0;padding:6px 9px;
   font-size:16px;border:0;border-bottom:1px solid #9488a4;border-radius:5px 5px 0 0;
-  background:#f0edf4;color:#22212a
+  background:var(--profile-field-bg,#f0edf4);color:#22212a
  }
- #profile .profile-details #profileForm input{background:#eaf0eb;border-bottom-color:#8e9c91}
+ #profile #profileForm{--profile-field-bg:#eaf0eb}
+ #profile #profileForm input:not(:focus){border-bottom-color:#8e9c91}
+ #profile :is(.studio-settings-section,#profileCertificates,#withdrawForm) select:enabled{--profile-field-bg:var(--studio-surface)}
+ #profile :is(.studio-settings-section,#profileCertificates,#withdrawForm) :is(input:not([type=checkbox]),select,textarea):focus:not([aria-invalid=true]){
+  --profile-field-bg:var(--studio-surface);border-color:var(--studio-ui-focus);outline:2px solid var(--studio-ui-focus);outline-offset:1px
+ }
  #profile .profile-public-actions{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px;flex-wrap:wrap}
  #profile #publicIdHint{margin:0;overflow-wrap:anywhere;color:var(--studio-ui-muted)}
  #profile :is(#profileSave,#savePublicId,#notificationSave,#pushConnect,#certificatePreview){

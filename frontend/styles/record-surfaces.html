@@ -1,11 +1,9 @@
 <style id="record-surfaces">
-:root{--studio-filter-bg:#e9f0eb;--studio-filter-border:#b9c9bf}
-:is(#profile,#myLessons,#accountingPage,#teacherProfile),body:has(main.wrap>#profile:not(.hidden,[hidden])){--studio-ivory:#fbfaf7}
 /* Student lists share a quiet background and a distinct filter surface.
    Leave the material preview, study players and authored content alone. */
 @media screen {
   #myLessons :is(#scrapCard.card, #lessonNotesCard.card, #studentMaterialsPage) {
-    background: var(--studio-ivory, #fbfaf7);
+    background: var(--studio-page-bg);
     border-color: transparent;
     border-radius: 0;
     box-shadow: none;
@@ -78,7 +76,7 @@
   #learningTaskForm { position: relative; }
   #learningTasks #learningTaskDeadlineControl { position: static; }
   #learningTasks .learning-task-deadline-picker, #learningTaskDeadlineDialog {
-    background: var(--studio-filter-bg, #e9f0eb);
+    background: var(--studio-surface);
     border-color: var(--studio-filter-border, #b9c9bf);
   }
   #learningTasks .learning-task-deadline-picker {
@@ -110,9 +108,10 @@
 @media screen {
  #accountingPage{--studio-filter-control-height:var(--studio-ui-control)}
  /* Keep totals, payment states and the student preview warning distinct. */
- #accountingPage :is(.acct-panel,#acctDialog,#acctCorrectionDialog),
+ #accountingPage :is(#acctDialog,#acctCorrectionDialog){background-color:var(--studio-surface)}
+ #accountingPage .acct-panel,
  #teacherProfile :is(#teacherProfileSpeechSettings,.teacher-settings-group,.teacher-profile-settings-grid details.card){
-  background-color:var(--studio-ivory);border-color:var(--studio-surface-border);box-shadow:none
+  background-color:var(--studio-page-bg);border-color:var(--studio-surface-border);box-shadow:none
  }
  #accountingPage .acct-control-grid>section{background:var(--studio-lavender-surface);border:0}
  #accountingPage .acct-control-grid>section+section{background:var(--studio-filter-bg)}
@@ -120,7 +119,7 @@
   background:var(--studio-filter-bg);border:0;border-radius:8px;padding:6px 8px;gap:8px
  }
  #accountingPage :is(.acct-toolbar,.acct-order-history,.acct-ledger-section) :is(input,select):enabled{
-  background-color:#fdfefb;border-color:var(--studio-filter-border);min-height:var(--studio-ui-control);padding:5px 8px
+  background-color:var(--studio-surface);border-color:var(--studio-filter-border);min-height:var(--studio-ui-control);padding:5px 8px
  }
  #accountingPage :is(#acctPayments,#adminPassOrders)>.acct-row{
   padding:10px 4px;margin:0;border:0;border-bottom:1px solid var(--studio-surface-border);border-radius:0;background:transparent
@@ -133,6 +132,10 @@
   background-color:var(--studio-lavender-surface);border:0;border-bottom:1px solid #91869e;border-radius:5px 5px 0 0;
   padding:5px 8px;min-height:var(--studio-ui-control);min-width:0;max-width:100%;box-sizing:border-box
  }
+ :is(#accountingPage .acct-form-grid,#teacherProfile .teacher-settings-group,#teacherProfile #teacherProfileSpeechSettings) :is(select:enabled,input:enabled:focus,textarea:enabled:focus){
+  background-color:var(--studio-surface)
+ }
+ #myLessons :is(#lessonNoteSearch,#studentMaterialsSearch):focus{background-color:var(--studio-surface)}
  #teacherProfile .teacher-settings-group>details.card{padding:2px 0!important}
  #teacherProfile .teacher-settings-group>details[open].card{padding-bottom:12px!important}
  #teacherProfile .teacher-settings-group>details+details{border-top:1px solid var(--studio-surface-border)}

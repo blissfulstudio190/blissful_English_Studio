@@ -167,9 +167,9 @@
 #profileDirectMessages .direct-bubble>p{white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
 #profileDirectMessages .direct-message-meta{font-size:13px;line-height:1.35;color:#4d5260;white-space:normal;overflow-wrap:anywhere}
 #profile #profileDirectForm{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px;margin:12px 0 0;padding:0 0 3px;min-width:0}
-#profile #profileDirectForm textarea{box-sizing:border-box;min-width:0;width:100%;min-height:44px;max-height:min(116px,28dvh,var(--chat-input-max,116px));field-sizing:content;overflow:auto;resize:none;font:inherit;font-size:16px;line-height:1.5;padding:9px;margin:0;background:#f4f1f8;border:1px solid #b7adca;border-radius:7px;color:#292437}
+#profile #profileDirectForm textarea{box-sizing:border-box;min-width:0;width:100%;min-height:44px;max-height:min(116px,28dvh,var(--chat-input-max,116px));field-sizing:content;overflow:auto;resize:none;font:inherit;font-size:16px;line-height:1.5;padding:9px;margin:0;background:var(--studio-surface);border:1px solid #b7adca;border-radius:7px;color:#292437}
 #profile #profileDirectForm textarea::placeholder{color:#696372}
-#profile #profileDirectForm textarea:focus{background:#fcfaff}
+#profile #profileDirectForm textarea:focus{border-color:var(--studio-ui-focus)}
 #profile #profileDirectForm button{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto!important;min-width:44px;min-height:44px;margin:0;padding:4px 10px;border-radius:8px;white-space:nowrap;color:white;background:#655084;font-weight:600}
 #profile #profileDirectForm button:hover:not(:disabled){background:#52406e}
 #profileDirectForm .profile-send-icon{width:17px;height:17px;flex:none}
@@ -201,7 +201,7 @@
 @media(max-width:760px){#teacherReaderPage .reader-document-actions{justify-content:flex-start}}
 @media(max-width:620px){#teacherReaderPage .reader-page-title{flex-basis:100%}#teacherReaderPage .reader-document-actions>button{min-height:44px}}
 #teacherReaderPage [hidden]{display:none!important}
-#teacherReaderPage .reader-workspace{padding:12px;background:#fff}
+#teacherReaderPage .reader-workspace{padding:12px}
 #teacherReaderPage .reader-toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:8px 14px;min-width:0;padding-bottom:9px;border-bottom:1px solid #e7deed}
 #teacherReaderPage .reader-toolbar>.reader-field{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 34px;align-items:center;gap:3px;box-sizing:border-box;min-width:0;max-width:100%;margin:0;padding:0;border:0;color:#374151;font-size:13px;line-height:1.35;white-space:nowrap;overflow-wrap:normal}
 #teacherReaderPage .reader-toolbar>.reader-voice{flex:2 1 200px;max-width:280px}
@@ -225,7 +225,7 @@
 #teacherReaderPage .reader-page-list button[aria-current=true]{background:#e2d5ef;border-color:#ac95c6}
 #teacherReaderPage .reader-auto{display:flex;align-items:center;gap:5px;font-size:var(--studio-ui-caption,13px);margin:0}
 #teacherReaderPage .reader-auto input{width:auto;margin:0}
-#teacherReaderPage .reader-main{min-width:0;background:#fff;border:1px solid #d1d5db;border-radius:8px;overflow:hidden}
+#teacherReaderPage .reader-main{min-width:0;border:1px solid #d1d5db;border-radius:8px;overflow:hidden}
 #teacherReaderPage .reader-paper-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 15px;border-bottom:1px solid #ece7db;font-size:var(--studio-ui-caption,13px);color:var(--studio-ui-muted,#4b5563)}
 #teacherReaderPage .reader-paper{height:clamp(270px,55vh,680px);overflow:auto;padding:20px clamp(12px,4vw,46px);font-family:var(--studio-font);font-size:22px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;color:#302b35;scrollbar-width:thin}
 #teacherReaderPage .reader-paper span[data-offset]{cursor:pointer}

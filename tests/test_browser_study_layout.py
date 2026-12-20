@@ -989,6 +989,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         toggle.click()
                         expect(toggle).to_have_attribute('aria-expanded','true')
                         expect(popup).to_be_visible()
+                        expect(popup).to_have_css('background-color','rgb(255, 255, 255)')
                         self.assertEqual(page.locator('#passHistoryCard').bounding_box(),before)
                         box=toggle.bounding_box()
                         flyout=popup.bounding_box()
@@ -1167,7 +1168,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 login = page.locator('#headerStudentSignIn').bounding_box()
                 self.assertAlmostEqual(login['x'] + login['width'], nb['x'] + nb['width'] - 12, delta=1)
                 self.assertEqual(page.locator('#headerCommunity').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
-                self.assertEqual(page.locator('#headerCommunity .header-community-menu').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.97)')
+                self.assertEqual(page.locator('#headerCommunity .header-community-menu').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(255, 255, 255)')
                 self.assertNotEqual(page.locator('#homeNav .studio-banner-art').evaluate('e=>getComputedStyle(e).display'),'none')
                 self.assertEqual(page.locator('#homeNav .studio-compact-wordmark').evaluate('e=>getComputedStyle(e).display'),'none')
                 self.assertAlmostEqual(page.locator('#account').bounding_box()['width'],1280,delta=2)
@@ -1336,6 +1337,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 notifications=page.locator('#profileNotifications')
                 settings.click()
                 expect(settings).to_have_attribute('aria-pressed','true')
+                for selector,rest in (('#profileEnglishFirst','rgb(240, 237, 244)'),
+                                      ('#profileForm input[name=name]','rgb(234, 240, 235)')):
+                    field=page.locator(selector)
+                    expect(field).to_have_css('background-color',rest)
+                    before=field.bounding_box()
+                    field.focus()
+                    expect(field).to_have_css('background-color','rgb(255, 255, 255)')
+                    expect(field).to_have_css('outline-color','rgb(113, 85, 154)')
+                    self.assertEqual(field.bounding_box()['height'],before['height'])
+                    field.blur()
+                    expect(field).to_have_css('background-color',rest)
                 expect(notifications).to_be_visible()
                 expect(page.locator('#notificationCard')).to_be_hidden()
                 notifications.locator('summary').click()
@@ -2057,7 +2069,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             menu = nav.locator('.studio-adaptive-menu')
                             for dest in ('studentLogout',):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
-                            expect(menu).to_have_css('background-color','rgba(255, 255, 255, 0.97)')
+                            expect(menu).to_have_css('background-color','rgb(255, 255, 255)')
                             self.assertEqual(surface(toggle)['fill'], 'rgba(238, 231, 247, 0.92)')
                             expect(menu.locator('[data-shortcut]')).to_have_count(3)
                             if width<=760:
