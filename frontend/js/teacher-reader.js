@@ -258,13 +258,18 @@
  readingSettings.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&readingSettings.open){event.preventDefault();event.stopPropagation();readingSettings.open=false;readingSummary.focus()}
  });
- document.addEventListener('click',event=>{
-  if(readingSettings.open&&!readingSettings.contains(event.target)&&!areaMode)readingSettings.open=false;
- },true);
+
  // Move the existing controls, not copies, to keep a single settings state.
  const documentTools=make('details','reader-mobile-tools'),documentToolFields=make('div','reader-mobile-tool-fields');
  documentTools.append(studyIcon(make('summary','','문서 도구'),'tools','문서 도구'),documentToolFields);documentTools.hidden=true;
  documentTools.addEventListener('toggle',()=>{if(!documentTools.open)readingSettings.open=false});
+ // Keep the drawing panel open through pointerup. Let tool clicks land before the panel reflows.
+ document.addEventListener('pointerdown',event=>{
+  if(readingSettings.open&&!documentTools.contains(event.target)&&!areaMode)readingSettings.open=false;
+ },true);
+ documentTools.addEventListener('click',event=>{
+  if(readingSettings.open&&!readingSettings.contains(event.target))readingSettings.open=false;
+ },true);
  anchorStudyDisclosure(documentTools,documentToolFields);
  const docBar=root.querySelector('.reader-paper-tools'),docBarAnchor=document.createComment('reader document toolbar');docBar.before(docBarAnchor);
  const viewActions=root.querySelector('.reader-view-actions'),selectionActions=$r('readerSelectionActions');viewActions.before(bookmarkButton,documentTools);
