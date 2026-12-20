@@ -1251,9 +1251,55 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  const undoEdit=button('실행 취소','secondary',()=>void replayEdit(false)),redoEdit=button('다시 실행','secondary',()=>void replayEdit(true));
  pdfEditIcon(undoEdit,'undo');pdfEditIcon(redoEdit,'redo');undoEdit.hidden=redoEdit.hidden=true;
- fontField.details.addEventListener('toggle',()=>{
-  if(fontField.details.open&&!documentTools.contains(fontField.details))documentTools.open=false;
+ // Use the existing preference and size options for a single-step disclosure.
+ const sizeDetails=fontField.details,sizeSummary=sizeDetails.querySelector('summary');
+ const sizeChoices=make('div','reader-size-choices');
+ sizeChoices.setAttribute('role','group');sizeChoices.setAttribute('aria-label','글자 크기');
+ sizeDetails.append(sizeChoices);
+ for(const option of fontSize.options){
+  const item=make('label'),radio=make('input');
+  radio.type='radio';radio.name='reader-text-size';radio.value=option.value;
+  item.append(radio,make('span','',option.textContent));sizeChoices.append(item);
+  radio.onclick=()=>{
+   fontSize.value=radio.value;applyPreferences();sizeDetails.open=false;sizeSummary.focus({preventScroll:true});
+  };
+ }
+ function closeFontChoices(){sizeDetails.open=false}
+ sizeDetails.addEventListener('toggle',()=>{
+  if(!sizeDetails.open){
+   if(sizeChoices.hasAttribute('popover'))sizeChoices.hidePopover();
+   return;
+  }
+  if(!documentTools.contains(sizeDetails))documentTools.open=false;
+  if(!sizeDetails.classList.contains('reader-direct-font'))return;
+  const current=sizeChoices.querySelectorAll('input')[fontSize.selectedIndex];
+  if(!current)return;
+  current.checked=true;
+  // Keep the trigger still when its toolbar is inside a scrollable tools panel.
+  const anchor=sizeSummary.getBoundingClientRect(),available=innerHeight-anchor.bottom-12;
+  if(sizeChoices.showPopover&&available>=140){
+   sizeChoices.popover='manual';
+   sizeChoices.style.left=Math.max(8,Math.min(innerWidth-112,anchor.right-94))+'px';
+   sizeChoices.style.top=anchor.bottom+4+'px';
+   sizeChoices.style.maxHeight=(Math.min(5,Math.floor((available-8)/44))*44+8)+'px';
+   sizeChoices.showPopover();
+  }else{
+   sizeChoices.removeAttribute('popover');sizeChoices.removeAttribute('style');
+  }
+  sizeChoices.scrollTop=current.parentElement.offsetTop-(sizeChoices.clientHeight-current.parentElement.offsetHeight)/2;
+  if(documentToolFields.contains(sizeDetails)&&!sizeChoices.hasAttribute('popover')){
+   const extra=sizeChoices.getBoundingClientRect().bottom-documentToolFields.getBoundingClientRect().bottom+5;
+   if(extra>0)documentToolFields.scrollTop+=extra;
+  }
  });
+ window.addEventListener('resize',closeFontChoices);
+ documentToolFields.addEventListener('scroll',()=>{if(sizeChoices.hasAttribute('popover'))closeFontChoices()});
+ documentTools.addEventListener('toggle',()=>{if(!documentTools.open&&documentTools.contains(sizeDetails))closeFontChoices()});
+ document.addEventListener('pointerdown',event=>{if(sizeDetails.open&&!sizeDetails.contains(event.target))closeFontChoices()},true);
+ sizeDetails.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&sizeDetails.open){event.preventDefault();event.stopPropagation();closeFontChoices();sizeSummary.focus({preventScroll:true})}
+ });
+ sizeDetails.addEventListener('focusout',event=>{if(event.relatedTarget&&!sizeDetails.contains(event.relatedTarget))closeFontChoices()});
  const quickStrip=make('div','reader-quick-tools');quickStrip.hidden=true;bookmarkButton.before(quickStrip);
  const annotationTools=make('div','reader-ordered-annotations study-tool-group'),documentGroup=make('div','reader-ordered-document study-tool-group');
  annotationTools.setAttribute('role','group');annotationTools.setAttribute('aria-label','주석');

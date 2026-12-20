@@ -3340,9 +3340,23 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage .reader-direct-font>summary{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;font-size:0!important;cursor:pointer;color:var(--studio-reading-navy);border:1px solid var(--studio-ui-control-border);border-radius:8px;background:var(--studio-surface,#fff)}
  #teacherReaderPage .reader-direct-font>summary::before{width:20px;height:20px}
  #teacherReaderPage .reader-direct-font>summary .reader-setting-value{display:none}
- #teacherReaderPage .reader-direct-font[open]>.reader-font{position:absolute;z-index:36;top:calc(100% + 4px);right:0;min-width:110px;max-width:calc(100vw - 24px);background:var(--studio-surface,#fff);border:1px solid var(--studio-ui-control-border);border-radius:8px;padding:8px;box-shadow:0 4px 15px #0002}
- #teacherReaderPage .reader-mobile-tool-fields .reader-direct-font[open]>.reader-font{top:auto;bottom:calc(100% + 4px);right:-14px;box-sizing:border-box;width:110px}
- #teacherReaderPage .reader-direct-font select{min-height:44px;font-size:15px!important;width:100%}
+ #teacherReaderPage .reader-direct-font>.reader-font,#teacherReaderPage .reader-size-choices{display:none!important}
+ #teacherReaderPage .reader-direct-font[open]>.reader-size-choices{
+  display:block!important;position:absolute;z-index:36;top:calc(100% + 4px);right:0;width:104px;
+  padding:3px;margin:0;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;
+  max-height:min(228px,calc(100dvh - 170px));background:var(--studio-surface,#fff);
+  border:1px solid var(--studio-ui-control-border);border-radius:10px;box-shadow:0 4px 15px #0002
+ }
+ #teacherReaderPage .reader-mobile-tool-fields .reader-direct-font[open]>.reader-size-choices{right:-10px;max-height:min(140px,calc(45dvh - 62px))}
+ #teacherReaderPage .reader-direct-font[open]>.reader-size-choices[popover]{position:fixed;inset:auto;margin:0}
+ #teacherReaderPage .reader-size-choices label{display:flex!important;align-items:center;justify-content:center;gap:5px;cursor:pointer;
+  margin:0!important;padding:0!important;border-radius:6px;min-height:44px;font:16px/1.2 Arial,sans-serif;color:#223653;position:relative}
+ #teacherReaderPage .reader-size-choices input{position:absolute;width:1px!important;height:1px!important;opacity:0}
+ #teacherReaderPage .reader-size-choices label::before{content:"";width:16px}
+ #teacherReaderPage .reader-size-choices label:hover{background:#f3f3f9}
+ #teacherReaderPage .reader-size-choices label:has(:checked){background:#eeeaf8;color:#523f78;font-weight:600}
+ #teacherReaderPage .reader-size-choices label:has(:checked)::before{content:"✓"}
+ #teacherReaderPage .reader-size-choices label:has(:focus-visible){outline:2px solid #65528b;outline-offset:-2px}
  .reader-control-dock .reader-dock-row:has(>.study-reading-size){flex-wrap:wrap!important;min-width:0}
  
  @media(max-width:650px){
