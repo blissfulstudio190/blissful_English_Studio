@@ -98,6 +98,69 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
 
+    def test_friend_discovery_requires_consent_and_never_exposes_private_profile(self):
+        keys = ('discovery-a', 'discovery-b', 'discovery-c')
+        a,b,c = (self.member(key) for key in keys)
+        with self.studio.db() as db:
+            for key, first, last in zip(keys, ('Alice','May','May'), ('Green','Brown','Stone')):
+                db.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,
+                    policy_version,english_first_name,english_last_name,birth_date)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                    (key,'Private Korean name',key+'@example.invalid','01012345678','unused',
+                     time.time(),1,self.studio.POLICY_VERSION,first,last,'1990-01-01'))
+        def call(client, action, status=200, **data):
+            r=self.post(client,'/api/friends',dict(action=action,**data))
+            self.assertEqual(r.status_code,status,r.data)
+            return r
+        try:
+            own=call(a,'list').json
+            other=call(b,'list').json
+            third=call(c,'list').json
+            self.assertFalse(other['discoverable'])
+            def results(query):
+                response=call(a,'search',query=query)
+                self.assertIn('no-store',response.headers['Cache-Control'])
+                return response.json['people']
+            self.assertEqual(results('May'),[])
+            self.assertEqual(results(other['code'].upper())[0]['code'],other['code'])
+            call(b,'discoverability',status=400,enabled='true')
+            call(b,'discoverability',enabled=True)
+            self.assertTrue(call(b,'list').json['discoverable'])
+            self.assertFalse(call(c,'list').json['discoverable'])
+            match=results('  mAy  ')
+            self.assertEqual(len(match),1)
+            self.assertEqual(set(match[0]),{'name','code','state','visit'})
+            self.assertEqual(match[0]['name'],'May B')
+            self.assertEqual(match[0]['code'],other['code'])
+            self.assertEqual(results('May B'),match)
+            for private in ('Private Korean name', '1990-01-01','01012345678','discovery-b@example.invalid','Ma'):
+                self.assertEqual(results(private),[])
+            call(a,'discoverability',enabled=True)
+            self.assertEqual(results('Alice'),[])
+            self.assertEqual(results(own['code']),[])
+            call(c,'discoverability',enabled=True)
+            self.assertEqual({p['code'] for p in results('May')},{other['code'],third['code']})
+            call(a,'request',code=other['code'])
+            self.assertEqual(results('May B')[0]['state'],'sent')
+            call(b,'accept',code=own['code'])
+            self.assertEqual(results('May B')[0]['state'],'friends')
+            call(b,'block',code=own['code'])
+            self.assertEqual(results('May B'),[])
+            self.assertEqual(results(other['code']),[])
+            self.assertEqual(call(b,'search',query='Alice').json['people'],[])
+            call(b,'unblock',code=own['code'])
+            call(b,'discoverability',enabled=False)
+            self.assertEqual(results('May B'),[])
+            self.assertEqual(results(other['code'])[0]['code'],other['code'])
+            for client in (self.studio.app.test_client(),self.teacher()):
+                call(client,'search',status=403,query='May')
+                call(client,'discoverability',status=403,enabled=True)
+            for query in ('','a','x'*81,None,123):
+                call(a,'search',status=400,query=query)
+        finally:
+            with self.studio.db() as db:
+                db.executemany('DELETE FROM students WHERE id=?',[(key,) for key in keys])
+
     def test_garden_projection_shared_and_public_visit_read_only(self):
         from studio_garden_progress import garden_progress
         from studio_garden_care import appearance

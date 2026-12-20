@@ -5502,7 +5502,9 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(errors,[])
 
     def test_friend_garden_and_conversation(self):
+        import os
         import time
+        preview_path=os.environ.get('FRIEND_DISCOVERY_PREVIEW')
         with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
             def member(key):
                 with studio.db() as c:
@@ -5526,7 +5528,27 @@ class BrowserDiary(unittest.TestCase):
                 return page.locator('.friend-sheet').get_by_role('button',name=name,exact=True)
             code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
             expect(a.get_by_label('정원 공개 범위')).to_have_value('friends')
-            a.get_by_placeholder('친구 코드').fill(code)
+            field=a.get_by_placeholder('영어 이름 또는 친구 코드')
+            field.fill('May')
+            btn(a,'찾기').click()
+            expect(a.locator('.friend-results')).to_contain_text('검색 결과가 없어요')
+            disclosure=b.get_by_role('button',name='이름 검색 허용')
+            expect(disclosure).to_have_attribute('aria-pressed','false')
+            disclosure.click()
+            expect(disclosure).to_have_attribute('aria-pressed','true')
+            field.fill('  mAY  ')
+            field.press('Enter')
+            expect(a.locator('.friend-results .person')).to_contain_text('May')
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                a.set_viewport_size(dict(width=width,height=height))
+                expect(btn(a,'친구 신청')).to_be_visible()
+                for row in a.locator('.friend-sheet .friend-search,.friend-sheet .friend-results .person').all():
+                    self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                self.assertGreaterEqual(btn(a,'찾기').bounding_box()['height'],44)
+            if preview_path:
+                a.set_viewport_size(dict(width=390,height=844))
+                a.locator('.friend-sheet').screenshot(path=preview_path)
+            field.fill(code)
             btn(a,'찾기').click()
             btn(a,'친구 신청').click()
             expect(btn(a,'신청 취소')).to_be_visible()

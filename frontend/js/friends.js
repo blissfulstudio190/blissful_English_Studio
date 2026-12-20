@@ -93,14 +93,43 @@ window.studioFriends=(()=>{
   const sharing=line(asyncButton('View my garden',()=>visit(code)),copy('내 코드 복사',code));
   if(d.audience!=='private')sharing.append(copy('정원 링크 복사',location.origin+'/?page=home#garden='+code));
   body.append(sharing);
-  const input=make('input');input.placeholder='친구 코드';input.setAttribute('aria-label',input.placeholder);input.maxLength=32;
-  const find=asyncButton('찾기',()=>load('친구 찾기','find',{code:input.value.trim().toLowerCase()},p=>body.append(person(p)),open));
-  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)find.click()};body.append(line(input,find));
-  if(!d.people.length)body.append(make('small','','공유 일기장에서 이름을 누르거나 친구 코드로 신청해 보세요.'));
+  const {form:searchForm}=searchField('',searchScreen);
+  const discover=asyncButton(d.discoverable?'이름 검색: 허용':'이름 검색: 비공개',async()=>{
+   const id=epoch,r=await rpc('discoverability',{enabled:discover.getAttribute('aria-pressed')!=='true'});
+   if(valid(id)){discover.setAttribute('aria-pressed',String(r.discoverable));discover.textContent=r.discoverable?'이름 검색: 허용':'이름 검색: 비공개';setStudioNotice(status,r.discoverable?'이름으로 나를 찾을 수 있어요.':'이름 검색을 비공개로 설정했어요.','success')}
+  });
+  discover.setAttribute('aria-pressed',String(!!d.discoverable));discover.setAttribute('aria-label','이름 검색 허용');
+  body.prepend(searchForm,line(discover,make('small','','영어 표시 이름만 검색')));
+  if(!d.people.length)body.append(make('small','','영어 이름이나 친구 코드로 친구를 찾아보세요.'));
   for(const [state,label] of Object.entries({received:'받은 신청',friends:'내 친구',sent:'보낸 신청',blocked:'차단 목록'})){
    const people=d.people.filter(p=>p.state===state);if(!people.length)continue;
    body.append(make('strong','',label+' '+people.length),...people.map(person))
   }
+ }
+ function searchField(query,onSearch){
+  const form=make('form','friend-search friend-line'),input=make('input'),find=submitButton('찾기','primary');
+  input.type='search';input.placeholder='영어 이름 또는 친구 코드';input.setAttribute('aria-label',input.placeholder);
+  input.value=query;input.maxLength=80;input.required=true;input.minLength=2;input.autocomplete='off';
+  form.append(input,find);form.onsubmit=e=>{e.preventDefault();if(form.reportValidity())onSearch(input.value.trim())};
+  return {form,input,find}
+ }
+ function searchScreen(query){
+  const id=screen('친구 찾기',open),results=make('div','friend-results');
+  const {form,input,find}=searchField(query,search);body.append(form,results);
+  let request=0;
+  async function search(){
+   const current=++request;find.disabled=true;input.readOnly=true;results.replaceChildren();setStudioNotice(status,'찾는 중…');
+   try{
+    const r=await rpc('search',{query:input.value.trim()});
+    if(!valid(id)||current!==request)return;
+    setStudioNotice(status);
+    if(!r.people.length)results.append(make('small','','검색 결과가 없어요. 영어 이름이나 친구 코드를 확인해 주세요.'));
+    else results.append(...r.people.map(person));
+    if(r.more)results.append(make('small','','같은 이름의 회원이 많아요. 영어 표시 이름 전체 또는 친구 코드로 찾아보세요.'));
+   }catch(e){if(valid(id)&&current===request)setStudioNotice(status,e.message,'error')}
+   finally{if(valid(id)&&current===request){find.disabled=false;input.readOnly=false}}
+  }
+  search();input.focus()
  }
  function author(row,post,name){
   row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',name+' 친구 및 정원');

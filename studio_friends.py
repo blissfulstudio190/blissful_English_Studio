@@ -12,12 +12,16 @@ from studio_garden_care import appearance, art_seed, care, garden_order, water_s
 from studio_garden_progress import garden_level_progress
 
 SCOPES = ('private', 'friends', 'members', 'public')
+SEARCH_LIMIT = 20
 
 
 def schema(c):
     water_schema(c)
     c.execute("""CREATE TABLE IF NOT EXISTS friend_profiles(
         owner TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, audience TEXT NOT NULL DEFAULT 'friends')""")
+    # Existing members are never enrolled in name discovery automatically.
+    if 'discoverable' not in {r['name'] for r in c.execute('PRAGMA table_info(friend_profiles)')}:
+        c.execute('ALTER TABLE friend_profiles ADD COLUMN discoverable INTEGER NOT NULL DEFAULT 0 CHECK(discoverable IN (0,1))')
     c.execute("""CREATE TABLE IF NOT EXISTS friend_pairs(
         a TEXT, b TEXT, sender TEXT, state TEXT, thread TEXT UNIQUE, changed REAL,
         PRIMARY KEY(a,b))""")
@@ -61,6 +65,13 @@ def permitted(scope, me, owner, state):
             or (scope == 'friends' and state == 'friends'))
 
 
+def person_view(target, labels, me, state):
+    """The shared minimal friend projection excludes private profile fields."""
+    other = target['owner']
+    return dict(name=labels.get(other, '회원'), code=target['code'], state=state,
+                visit=permitted(target['audience'], me, other, state))
+
+
 def directory(c, me, labels):
     mine = profile(c, me)
     people = []
@@ -71,9 +82,49 @@ def directory(c, me, labels):
         WHERE f.a=? OR f.b=? ORDER BY unread DESC,changed DESC""", (me, me, me, me)):
         state = relation(row, me)
         if state not in ('unavailable','none'):
-            people.append(dict(code=row['code'], name=labels.get(row['owner'], '회원'), state=state,
-                               unread=row['unread'] if state == 'friends' else 0, visit=permitted(row['audience'],me,row['owner'],state)))
-    return private_json(code=mine['code'], audience=mine['audience'], people=people)
+            people.append(dict(**person_view(row, labels, me, state),
+                               unread=row['unread'] if state == 'friends' else 0))
+    return private_json(code=mine['code'], audience=mine['audience'], people=people,
+                        discoverable=bool(mine['discoverable']))
+
+
+def person(c, me, target, labels):
+    other = target['owner']
+    pair = c.execute('SELECT * FROM friend_pairs WHERE a=? AND b=?',
+                     tuple(sorted((me, other)))).fetchone()
+    state = relation(pair, me)
+    if me == other or state in ('blocked', 'unavailable'):
+        return None
+    return person_view(target, labels, me, state)
+
+
+def search(c, me, query, labels):
+    if not isinstance(query, str) or not 2 <= len(query.strip()) <= 80:
+        return context.error('영어 이름 또는 친구 코드를 입력해 주세요.')
+    term = ' '.join(query.split()).casefold()
+    if re.fullmatch('[a-f0-9]{16}', term):
+        # Codes remain explicit invitations, independent of name discovery.
+        target = c.execute('SELECT * FROM friend_profiles WHERE code=?', (term,)).fetchone()
+        candidates = [target] if target else []
+    else:
+        # Only explicitly opted-in members with an existing shared English name.
+        # Exact name matching avoids a browsable membership directory.
+        candidates = c.execute("""SELECT p.*,s.english_first_name FROM friend_profiles p
+            JOIN students s ON s.id=p.owner
+            WHERE p.discoverable=1 AND p.owner<>? AND s.verified=1
+              AND substr(s.id,1,11)<>'trialguest_' AND s.email NOT LIKE '%@invite.blissful.invalid'
+              AND s.enrollment_status<>'withdrawn'
+            ORDER BY p.code""", (me,)).fetchall()
+        candidates = [r for r in candidates if r['owner'] in labels and
+                      term in (' '.join((r['english_first_name'] or '').split()).casefold(),
+                               ' '.join(labels[r['owner']].split()).casefold())]
+    people = []
+    for target in candidates:
+        result = person(c, me, target, labels)
+        if result:
+            people.append(result)
+    people.sort(key=lambda p: (p['name'].casefold(), p['code']))
+    return private_json(people=people[:SEARCH_LIMIT], more=len(people)>SEARCH_LIMIT)
 
 
 def change(c, me, other, pair, state, action):
@@ -132,9 +183,20 @@ def handle(c, me, data, today):
     if not me and action != 'visit':
         return context.error('로그인 후 이용해 주세요.',403)
     labels = (diary_display_names(c, lambda _: '', TEACHER_DIARY_OWNER)
-              if action in ('list','scope','visit','water','author','find') else {})
+              if action in ('list','scope','discoverability','search','visit','water','author','find') else {})
     if action == 'list':
         return directory(c,me,labels)
+    if action == 'search':
+        return search(c, me, data.get('query'), labels)
+    if action == 'discoverability':
+        enabled = data.get('enabled')
+        if type(enabled) is not bool:
+            return context.error('이름 검색 설정을 확인해 주세요.')
+        if enabled and not labels.get(me):
+            return context.error('My Profile에서 영어 이름을 먼저 등록해 주세요.')
+        profile(c, me)
+        c.execute('UPDATE friend_profiles SET discoverable=? WHERE owner=?', (int(enabled), me))
+        return private_json(discoverable=enabled)
     if action == 'scope':
         if data.get('audience') not in SCOPES:
             return context.error('공개 범위를 확인해 주세요.')
@@ -174,7 +236,7 @@ def handle(c, me, data, today):
     if me == other:
         return context.error('내 친구 코드예요.')
     if action in ('author','find'):
-        return private_json(name=name,code=target['code'],state=state,visit=visit)
+        return private_json(**person_view(target, labels, me, state))
     if action in ('chat','send'):
         if state != 'friends':
             return context.error('친구끼리만 대화할 수 있어요.',403)
