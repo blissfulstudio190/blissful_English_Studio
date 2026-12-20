@@ -432,7 +432,7 @@
   const card=journalCard({node,b,day,maxChars:JOURNAL_MAX_CHARS,initial:row?.design,changed,active:()=>current(e),
    read:()=>({original:picture.root.hidden?row.original:picture.text,corrected:picture.root.hidden||picture.text===row?.original?row.corrected:'',
     title:titleField.value.trim(),image:picture.image})});
-  titleLine.append(card.music.attachedPlay);
+  titleLine.append(card.music.attachedPlay,card.music.attachedApple);
   const mediaTools=node('div','','journal-media-tools');
   mediaTools.setAttribute('role','group');mediaTools.setAttribute('aria-label','일기 첨부 및 꾸미기');
   mediaTools.append(freeLabel,card.mood,picture.choose,card.music.toggle,card.toggle);header.after(mediaTools);
@@ -633,7 +633,7 @@
    busy=flag;
    for(const group of [actions,lesson,visLabel])group.inert=flag;
    for(const field of [publish,scopeOptions,correct,savedCorrection,checkCorrection,titleField,card.music.attachedPlay,input,date,newButton,free,focus,...versions.children])field.disabled=flag;
-   picture.disable(flag);card.disable(flag);
+   card.music.attachedApple.inert=flag;picture.disable(flag);card.disable(flag);
   }
   async function run(fn){
    if(busy||!current(e))return;
@@ -1067,6 +1067,17 @@
  /* Keep the whole 175px Apple document visible at a compact size. */
  .journal-apple-player{width:min(100%,272px);margin:0 auto}
  .journal-apple-player iframe{display:block;width:100%;zoom:.84;border:0;border-radius:12px}
+ :is(.diary-feed-top,.journal-song-line)>.journal-apple-player{
+  flex:none;box-sizing:border-box;width:176px;max-width:100%;height:97px;margin:0;background:#f7f7f9;border-radius:8px
+ }
+ :is(.diary-feed-top,.journal-song-line)>.journal-apple-player iframe{zoom:.55}
+ @media(max-width:360px){
+  :is(.diary-feed-top,.journal-song-line)>.journal-apple-player{width:152px;height:84px}
+  :is(.diary-feed-top,.journal-song-line)>.journal-apple-player iframe{zoom:.475}
+ }
+ #studentJournalPage.diary-compact-dialog .diary-title-field:has(>.journal-apple-player:not([hidden])){
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px!important
+ }
  .music-sheet .music-discovery{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
  .journal-music .music-discovery input[type=search]{flex:1 1 11.5em;min-width:0;margin:0;min-height:44px}
  .journal-music .music-discovery select{flex:1 1 9em;width:auto;min-width:0;max-width:100%;min-height:44px;margin:0}
@@ -1209,10 +1220,10 @@
     display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis
    }
    :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song span:last-child{display:grid;place-items:center;flex:none;max-width:100%;overflow-wrap:anywhere}
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song:is([aria-pressed],[aria-haspopup=dialog]) span:last-child:empty{
+   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[aria-pressed] span:last-child:empty{
     order:-1;width:16px;height:16px
    }
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song:is([aria-pressed=false],[aria-haspopup=dialog]) span:last-child:empty::before{
+   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[aria-pressed=false] span:last-child:empty::before{
     content:'';margin-inline-start:2px;border-block:7px solid transparent;border-inline-start:11px solid currentColor
    }
    :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[aria-pressed=true] span:last-child:empty::before{
@@ -1258,11 +1269,9 @@
   const style=node('style',`
    #sevenBeatitudesFeed {display:flex;flex-direction:column;gap:10px}
    #sevenBeatitudesFeed .diary-feed-post {margin:0;padding:12px 15px;min-width:0;overflow-wrap:anywhere}
-   #sevenBeatitudesFeed .journal-apple-popup{
-    position:fixed;inset:auto;box-sizing:border-box;margin:0;padding:0;border:0;width:min(256px,100vw - 16px);max-height:calc(100dvh - 16px);
-    background:#f6f5f7;border-radius:11px;box-shadow:0 3px 18px #20173238
-   }
-   #sevenBeatitudesFeed .journal-apple-popup iframe{zoom:.8}
+   #sevenBeatitudesFeed .diary-feed-top:has(>.journal-apple-player) .diary-feed-author{flex-wrap:wrap;gap:4px 8px}
+   #sevenBeatitudesFeed .journal-song-line:has(>.journal-apple-player){display:flow-root}
+   #sevenBeatitudesFeed .journal-song-line>.journal-apple-player{float:right;margin-inline-start:8px}
    #sevenBeatitudesFeed .diary-feed-heading{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
    #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-heading{margin-bottom:5px}
    #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-body{margin-top:6px}
@@ -1398,7 +1407,7 @@
      addComments(card,item);feed.append(card);
     }
     soundtrack.resolve(data.items);
-    sound.hidden=!feed.querySelector('.feed-music:not(.feed-apple)');
+    sound.hidden=!feed.querySelector('.feed-music');
     if(!feed.children.length)feed.append(node('p',dateFilter.value?'선택한 날짜에 공유된 일기가 없어요.':'아직 공유된 일기가 없어요.','sub'));
     more.hidden=!data.has_more;pageNumber++;status.textContent='';
    }catch(err){if(token===communityEpoch&&identity===qaIdentity())status.textContent=err.message}
