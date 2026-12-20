@@ -1039,11 +1039,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 nav = page.locator('#studioHeaderNav')
                 banner = page.locator('#homeNav')
                 nb,bb=nav.bounding_box(),banner.bounding_box()
-                self.assertEqual(bb['height'], 140)
-                expect(banner.locator('.home-banner-edges')).to_be_visible()
+                self.assertEqual(bb['height'], 120)
                 art = banner.locator('.studio-banner-art')
                 self.assertIn('home-banner-1900x140.webp', art.evaluate('e=>getComputedStyle(e).content'))
-                self.assertEqual(art.evaluate('e=>getComputedStyle(e).objectFit'), 'contain')
+                self.assertEqual(art.evaluate('e=>getComputedStyle(e).objectFit'), 'cover')
                 self.assertAlmostEqual(nb['y'],bb['y']+bb['height'],delta=2)
                 self.assertLessEqual(nb['height'],48)
                 self.assertEqual(nav.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(250, 245, 238)')
@@ -1058,13 +1057,26 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 home_width=page.locator('#account .home-calendar').bounding_box()['width']
                 welcome_width=page.locator('#account #guestAccessCard').bounding_box()['width']
                 self.assertAlmostEqual(home_width/(home_width+welcome_width),.72,delta=.02)
+                # Keep the original contact block at native scale and stop shrinking
+                # the studio mark before the two sides can overlap it.
+                for width, height in [(2560,120),(1520,112),(1280,104),(1160,104),(990,104),(844,104),(781,104)]:
+                    page.set_viewport_size({'width':width,'height':850})
+                    self.assertEqual(banner.bounding_box()['height'],height)
+                    self.assertEqual(banner.bounding_box()['width'],width)
+                    self.assertGreaterEqual(art.evaluate('e=>e.clientHeight'),112)
+                    contact=banner.locator('.home-banner-edges').evaluate("""e=>{
+                        const s=getComputedStyle(e,'::after');
+                        return [parseFloat(s.width),s.height,parseFloat(s.borderImageWidth.split(' ')[1])];
+                    }""")
+                    self.assertGreaterEqual(contact[0],500)
+                    self.assertEqual(contact[1:],['140px',500])
+                    self.assertAlmostEqual(nav.bounding_box()['y'],banner.bounding_box()['y']+height,delta=1)
                 page.set_viewport_size({'width':390,'height':844})
                 self.assertIn('blissful-footer-wordmark.webp', art.evaluate('e=>getComputedStyle(e).content'))
                 self.assertEqual(art.evaluate('e=>getComputedStyle(e).objectFit'), 'contain')
                 page.set_viewport_size({'width':1344,'height':900})
                 self.assertIn('home-banner-1900x140.webp', art.evaluate('e=>getComputedStyle(e).content'))
-                self.assertAlmostEqual(banner.bounding_box()['height'],1344*140/1900,delta=1)
-                expect(banner.locator('.home-banner-edges')).to_be_hidden()
+                self.assertEqual(banner.bounding_box()['height'],104)
                 account_box=page.locator('#account').bounding_box()
                 self.assertAlmostEqual(account_box['width'],1344*.88,delta=2)
                 self.assertAlmostEqual(account_box['x'],(1344-account_box['width'])/2,delta=2)
