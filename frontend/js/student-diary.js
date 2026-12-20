@@ -34,6 +34,13 @@
  function newJournal(day=today){editor(day,newEntryKey(day))}
  function rememberEntry(row){items=items.filter(x=>entryKey(x)!==entryKey(row));items.push(row)}
  const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el};
+ function journalCaptionedHeading(title,caption){
+  const heading=node('h3',title);
+  if(!caption)return heading;
+  const row=node('div','','studio-heading-caption');
+  row.append(heading,node('p',caption,'tiny'));
+  return row;
+ }
  const b=(text,fn,cls='secondary')=>{const el=node('button',text,cls);el.type='button';el.onclick=fn;return el};
  function stop(){rememberCursor();rememberCursor=()=>{};window.CSS?.highlights?.delete('journal-correction');practiceHeaderObserver?.disconnect();practiceHeaderObserver=null;dialog.onkeydown=null;dialog.classList.remove('writing-focus','practice-focus');cancelAutosave();cancelAutosave=()=>{};leaveEditor=null;if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
  function clear(){epoch++;stop();dialog.replaceChildren();items=[];aiAvailable=false;dirty=false}
@@ -357,7 +364,7 @@
   }
   free.onchange=()=>{showPrompt();changed()};
   studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true}).then(({topic:t})=>{
-   if(!current(e))return;prompt=t?.topic||'';hasTopic=Boolean(t);showPrompt();if(!t){topicBox.replaceChildren();return}topicBox.replaceChildren(node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));const example=node('div');renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');topicBox.append(example);
+   if(!current(e))return;prompt=t?.topic||'';hasTopic=Boolean(t);showPrompt();if(!t){topicBox.replaceChildren();return}topicBox.replaceChildren(journalCaptionedHeading(t.topic,t.hint));const example=node('div');renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');topicBox.append(example);
   }).catch(()=>{if(current(e)){hasTopic=false;showPrompt()}});
   const titleField=node('input');titleField.type='text';titleField.maxLength=200;titleField.value=row?.custom_title||'';titleField.setAttribute('aria-label','Title (Topic)');const titleLabel=node('label','','diary-title-field');titleLabel.append(titleField);showPrompt();
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
@@ -457,7 +464,7 @@
    if(id==='compare'&&!comparison.childElementCount){
     const originalPane=node('section','','journal-compare-original'),changedPane=node('section','','journal-compare-changes');
     originalPane.append(node('h3','Before Edit'),node('p',row.original,'journal-compare-text'));
-    changedPane.append(node('h3','After Edit · 변경 사항'),node('p','삭제한 표현은 취소선, 추가한 표현은 밑줄로 표시해요.','tiny'),journalDiff(node,row.original,row.corrected));
+    changedPane.append(journalCaptionedHeading('After Edit · 변경 사항','삭제한 표현은 취소선, 추가한 표현은 밑줄로 표시해요.'),journalDiff(node,row.original,row.corrected));
     comparison.replaceChildren(originalPane,changedPane);
    }
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===id));
@@ -798,7 +805,7 @@
      toolbar.append(controls);panel.append(toolbar);section.append(panel);
     }
     const results=node('div','','learning-actions diary-recording-actions');for(const label of ['녹음 저장','발음 피드백']){const control=b(label,()=>{});control.disabled=true;results.append(control)}shadow.firstChild.append(results);
-    const feedback=node('div','','learning-feedback');feedback.append(node('h3','Feedback'),node('p','일기를 작성하면 듣기와 녹음 연습을 할 수 있어요.','tiny'));shadow.firstChild.append(feedback);attachRecordings(shadow);finishMount();
+    const feedback=node('div','','learning-feedback');feedback.append(journalCaptionedHeading('Feedback','일기를 작성하면 듣기와 녹음 연습을 할 수 있어요.'));shadow.firstChild.append(feedback);attachRecordings(shadow);finishMount();
     return;
    }
    const liveSource=version==='compare'?[...comparison.querySelectorAll('.journal-diff > :not(del)')]:
@@ -1298,7 +1305,7 @@
    try{
     const data=await studioJsonRequest('diary/community?page='+pageNumber+(dateFilter.value?'&day='+encodeURIComponent(dateFilter.value):''),undefined,undefined,{noStore:true,failureMessage:'게시판을 불러오지 못했습니다.'});
     if(token!==communityEpoch||identity!==qaIdentity()||currentStudioView!=='sevenBeatitudes')return;
-    if(data.topic){topic.replaceChildren(node('p',dateFilter.value?'Blessing · '+dateFilter.value:"Today's Blessing",'tiny'),node('h3',data.topic.topic));if(data.topic.hint)topic.append(node('p',data.topic.hint,'tiny'));const example=node('div');renderIllustrated(example,data.topic.example,data.topic.image_url,data.topic.image_position,'주제 사진');topic.append(example);topic.hidden=false}
+    if(data.topic){topic.replaceChildren(node('p',dateFilter.value?'Blessing · '+dateFilter.value:"Today's Blessing",'tiny'),journalCaptionedHeading(data.topic.topic,data.topic.hint));const example=node('div');renderIllustrated(example,data.topic.example,data.topic.image_url,data.topic.image_position,'주제 사진');topic.append(example);topic.hidden=false}
     for(const item of data.items){
      if(seenPosts.has(item.post_key))continue;seenPosts.add(item.post_key);
      const card=node('article','','card diary-feed-post'),heading=node('div','','diary-feed-heading');

@@ -28,7 +28,7 @@
 // name, existing SVG controls, and application-specific event handlers.
 (()=>{
  const groups=[
-  ['folder',/^폴더 · 태그 수정$/],
+  ['folder',/^폴더로 이동$/],
   ['mistakes',/^(?:오답노트|my mistakes)(?:\s*·\s*\d+)?$/i],
   ['repeat',/^단어장 복습(?:\s*·\s*\d+)?$/i],
   ['vocab',/^(?:단어장(?: 복습|에 추가)?|나의 단어장|my notebook|saved expressions|뜻 확인)(?:\s*·\s*\d+)?$/i],

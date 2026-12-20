@@ -874,7 +874,8 @@ class BrowserDiary(unittest.TestCase):
                 for role,width in [('teacher',1000),('student:fixture',390)]:
                     page=browser.new_page(viewport={'width':width,'height':820})
                     page.set_content(styles+'<main class="wrap">'+markup+extra+'</main>')
-                    page.add_script_tag(content=harness+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
+                    dropdown=(ROOT/'frontend/js/compact-navigation.js').read_text(encoding='utf-8').split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0]
+                    page.add_script_tag(content=harness+dropdown+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
                     page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
                     toggle=page.locator('#readerShadowToggle')
                     expect(toggle).to_be_disabled()
@@ -1868,8 +1869,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerLibraryPolicy')).to_contain_text('비공개')
                     expect(page.locator('#readerLibraryPolicy')).to_contain_text('180일간' if role.startswith('student:') else '무기한')
                     expect(page.locator('.reader-library-name').first).to_contain_text('Reading.pdf')
-                    expect(page.locator('.reader-library-open-label').first).to_have_text('이어서 읽기')
-                    expect(page.locator('.reader-library-open-label').last).to_have_text('읽기')
+                    expect(page.locator('.reader-library-open-label')).to_have_count(0)
+                    self.assertIn('마지막 위치에서 열기', page.locator('.reader-library-document').first.get_attribute('aria-label'))
+                    self.assertIn('문서 열기', page.locator('.reader-library-document').last.get_attribute('aria-label'))
                     self.assertGreaterEqual(page.locator('.reader-library-name').first.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)'),18)
                     self.assertGreaterEqual(page.locator('.reader-library-meta').first.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)'),16)
                     self.assertEqual(page.locator('#readerLibraryList').evaluate('e=>getComputedStyle(e).overflowY'),'visible')
@@ -3996,6 +3998,51 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(result['cleared'],'')
             finally:
                 browser.close()
+
+    def test_dynamic_captions_wrap_and_reset_on_shared_dialog_reuse(self):
+        import re
+        shell=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
+        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        dialog=tools[tools.index('function learningOpen('):tools.index('function learningField(')]
+        notices=tools[tools.index('function setStudioSummaryCaption('):tools.index('// Account-scoped playback speed.')]
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page=browser.new_page()
+            page.set_content(styles+"""
+                <main class="wrap"><section id="teacherProfile"><div class="teacher-settings-group">
+                  <details id="teacherStudyNoticeCard"><summary>학습 팝업 설정</summary><div id="teacherStudyNoticeSettings"></div></details>
+                  <div id="teacherProfileSpeechSettings"></div>
+                </div></section></main>
+                <dialog id="learningToolsDialog" aria-labelledby="learningToolsTitle"><div class="month">
+                  <h2 id="learningToolsTitle"></h2><button id="learningToolsClose">닫기</button></div><div id="learningToolsBody"></div></dialog>""")
+            page.add_script_tag(content="""
+                const $=s=>document.querySelector(s),learningDialog=$('#learningToolsDialog'),learningBody=$('#learningToolsBody');
+                const make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
+                let learningEpoch=0,learningMode='',owner='teacher';
+                const studyNoticeOwner=()=>owner,StudioStudyNotices={policies:{}};
+                function stopPractice(){} function disposeInlineStudy(){}
+            """+dialog+notices)
+            def check_pair(row):
+                expect(row).to_be_visible()
+                for width in (320,390,667,1440):
+                    page.set_viewport_size(dict(width=width,height=760))
+                    self.assertTrue(row.evaluate("""e=>{
+                        const [a,b]=[...e.children].map(x=>x.getBoundingClientRect());
+                        return b.left>a.right && b.top<a.bottom && b.bottom>a.top && e.scrollWidth<=e.clientWidth+1;
+                    }"""),width)
+            page.evaluate("for(let i=0;i<2;i++)renderStudyNoticeSettings($('#teacherProfileSpeechSettings'))")
+            summary=page.locator('#teacherStudyNoticeCard>summary')
+            expect(summary.locator('.tiny')).to_have_count(1)
+            expect(summary.locator('.tiny')).to_be_hidden()
+            summary.click()
+            check_pair(summary.locator('.studio-heading-caption'))
+            page.evaluate("owner='';renderStudyNoticeSettings($('#teacherProfileSpeechSettings'))")
+            expect(summary.locator('.tiny')).to_be_hidden()
+            page.evaluate("learningOpen('고객센터','contact','등록된 이메일로 답변을 보내드리며, 이곳에서도 확인하실 수 있습니다.')")
+            check_pair(page.locator('#learningToolsDialog .studio-heading-caption'))
+            page.evaluate("learningOpen('오답노트','practice')")
+            expect(page.get_by_role('dialog',name='오답노트',exact=True)).to_be_visible()
+            expect(page.locator('#learningToolsDialog .studio-heading-caption')).to_have_count(0)
 
     def test_learning_notices_are_optional_and_account_scoped(self):
         with sync_playwright() as p:

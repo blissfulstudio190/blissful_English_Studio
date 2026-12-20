@@ -455,7 +455,9 @@
     const list=make('ul','speaking-focus-list');for(const {category,count,note} of summary){const item=make('li','speaking-focus-item');item.append(make('strong','speaking-focus-category',data.categoryLabels[category]+' · '+count+'문항'));if(note)item.append(make('div','speaking-focus-note',note));list.append(item);}ui.FocusSummary.append(list);
    }
    if(trends.length){
-    ui.FocusSummary.append(make('h4','','반복 취약 유형'),make('p','tiny','최근 이 브라우저에서 분석한 모의고사 기준 · 공식 등급 아님'));
+    const heading=make('div','studio-heading-caption');
+    heading.append(make('h4','','반복 취약 유형'),make('p','tiny','최근 이 브라우저에서 분석한 모의고사 기준 · 공식 등급 아님'));
+    ui.FocusSummary.append(heading);
     const list=make('ul');for(const row of trends)list.append(make('li','',row.type+' · '+row.issues+'/'+row.assessed+' 분석 문항에서 개선점 확인'));ui.FocusSummary.append(list);
    }
   }
