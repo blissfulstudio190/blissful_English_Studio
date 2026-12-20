@@ -7,6 +7,7 @@ import studio_request_context as context
 import studio_settings as settings
 from studio_garden_progress import GARDEN_LIMIT, garden_progress, garden_level_progress
 from studio_garden_care import care
+from studio_friends import profile
 from studio_http import private_json
 from studio_request_context import body, error, review_request
 
@@ -69,5 +70,6 @@ def register_routes(app):
                 awarded=award_garden_activity(c,owner,day,activity,item)
             progress=garden_progress(c,owner,day,persist=True)
             progress.update(care(c,owner,day,owner))
+            progress['garden_name']=profile(c,owner)['garden_name']
             c.commit()
             return private_json(awarded=awarded,**progress)

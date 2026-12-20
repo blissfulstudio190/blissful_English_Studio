@@ -98,6 +98,126 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
 
+    def test_garden_name_migration_backfills_without_replacing_legacy_tokens(self):
+        import sqlite3
+        from studio_friends import schema
+        with sqlite3.connect(':memory:') as db:
+            db.row_factory=sqlite3.Row
+            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, birth_date TEXT)')
+            db.executemany('INSERT INTO students VALUES(?,?,?,?)',[('one','Jane','Yoon','1990-05-09'),('two','John','Yu','1990-05-09')])
+            db.execute("CREATE TABLE friend_profiles(owner TEXT PRIMARY KEY,code TEXT UNIQUE NOT NULL,audience TEXT NOT NULL DEFAULT 'friends')")
+            db.executemany('INSERT INTO friend_profiles VALUES(?,?,?)',[
+                ('one','a'*16,'private'),('two','b'*16,'public')])
+            schema(db)
+            rows=db.execute('SELECT * FROM friend_profiles ORDER BY owner').fetchall()
+            self.assertEqual([(r['code'],r['audience'],r['discoverable']) for r in rows],
+                             [('a'*16,'private',0),('b'*16,'public',0)])
+            names=[r['garden_name'] for r in rows]
+            self.assertEqual(names,['JY-Garden','JY-Garden-09'])
+            schema(db)
+            self.assertEqual([r['garden_name'] for r in db.execute('SELECT * FROM friend_profiles ORDER BY owner')],names)
+
+    def test_garden_default_name_initials_md_ymd_and_further_collisions(self):
+        import sqlite3
+        from studio_friends import schema, profile, birthday_suffixes
+        with sqlite3.connect(':memory:') as db:
+            db.row_factory=sqlite3.Row
+            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, birth_date TEXT)')
+            rows=[('a','Jane','Yoon','1990-05-09'),('b','Jack','Yu','1990-05-09'),
+                  ('c','James','Young','1990-05-09'),('d','Jen','Yoon','1990-05-09'),
+                  ('e','Jo','Yoon','1995-05-09'),('f','Jade','Yoon',None),
+                  ('g','Jun',None,'1990-05-09'),('h','June','Yoon','1990-12-25'),
+                  ('i','Jay','Yoon','1990-12-25')]
+            db.executemany('INSERT INTO students VALUES(?,?,?,?)',rows)
+            schema(db)
+            names={row[0]:profile(db,row[0])['garden_name'] for row in rows if row[0] not in ('f','g')}
+            self.assertEqual(names,{'a':'JY-Garden','b':'JY-Garden-09','c':'JY-Garden-009',
+                'd':'JY-Garden-0091','e':'JY-Garden-509','h':'JY-Garden-15','i':'JY-Garden-015'})
+            self.assertRegex(profile(db,'f')['garden_name'],r'^JY-Garden-[0-9]{2,4}$')
+            self.assertRegex(profile(db,'g')['garden_name'],r'^Garden-[A-F0-9]{6}$')
+            self.assertEqual(birthday_suffixes('1995-07-21'),('01','501'))
+            self.assertEqual(birthday_suffixes('1987-11-30'),('10','710'))
+            db.execute("UPDATE students SET english_first_name='Changed', birth_date='2001-01-01' WHERE id='a'")
+            self.assertEqual(profile(db,'a')['garden_name'],'JY-Garden')
+            schema(db)
+            self.assertEqual(profile(db,'c')['garden_name'],'JY-Garden-009')
+
+    def test_friend_discovery_requires_consent_and_never_exposes_private_profile(self):
+        keys = ('discovery-a', 'discovery-b', 'discovery-c')
+        a,b,c = (self.member(key) for key in keys)
+        with self.studio.db() as db:
+            for key, first, last in zip(keys, ('Alice','May','May'), ('Green','Brown','Stone')):
+                db.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,
+                    policy_version,english_first_name,english_last_name,birth_date)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                    (key,'Private Korean name',key+'@example.invalid','01012345678','unused',
+                     time.time(),1,self.studio.POLICY_VERSION,first,last,'1990-01-01'))
+        def call(client, action, status=200, **data):
+            r=self.post(client,'/api/friends',dict(action=action,**data))
+            self.assertEqual(r.status_code,status,r.data)
+            return r
+        try:
+            own=call(a,'list').json
+            other=call(b,'list').json
+            third=call(c,'list').json
+            self.assertEqual((own['garden_name'], other['garden_name'], third['garden_name']),('AG-Garden','MB-Garden','MS-Garden'))
+            self.assertEqual(len({own['garden_name'],other['garden_name'],third['garden_name']}),3)
+            self.assertEqual(call(b,'list').json['garden_name'],other['garden_name'])
+            self.assertFalse(other['discoverable'])
+            def results(query):
+                response=call(a,'search',query=query)
+                self.assertIn('no-store',response.headers['Cache-Control'])
+                return response.json['people']
+            self.assertEqual(results(other['garden_name']),[])
+            self.assertEqual(results(other['code'].upper()),[])
+            call(b,'discoverability',status=400,enabled='true')
+            renamed=call(b,'rename',name='May Garden').json
+            self.assertEqual(renamed['code'],other['code'])
+            self.assertEqual(renamed['garden_name'],'May Garden')
+            self.assertEqual(results('May Garden'),[])
+            call(c,'rename',status=409,name='  ｍＡＹ  garden ')
+            call(b,'discoverability',enabled=True)
+            self.assertTrue(call(b,'list').json['discoverable'])
+            match=results('  mAy  Garden ')
+            self.assertEqual(len(match),1)
+            self.assertEqual(set(match[0]),{'name','code','state','visit'})
+            self.assertEqual(match[0]['name'],'May Garden')
+            self.assertEqual(match[0]['code'],other['code'])
+            self.assertEqual(results(other['garden_name']),[])
+            for private in ('Private Korean name', '1990-01-01','01012345678','May','May B','Ma',other['code']):
+                self.assertEqual(results(private),[])
+            call(a,'discoverability',enabled=True)
+            self.assertEqual(results(own['garden_name']),[])
+            call(c,'rename',name='나의 정원')
+            call(c,'discoverability',enabled=True)
+            self.assertEqual(results('나의 정원')[0]['code'],third['code'])
+            call(a,'request',code=other['code'])
+            self.assertEqual(results('May Garden')[0]['state'],'sent')
+            call(b,'accept',code=own['code'])
+            call(b,'rename',name='새 정원 27')
+            self.assertEqual(results('May Garden'),[])
+            self.assertEqual(results('새 정원 27')[0]['state'],'friends')
+            self.assertEqual(call(a,'list').json['people'][0]['name'],'새 정원 27')
+            self.assertEqual(b.get('/api/studio/garden').json['garden_name'],'새 정원 27')
+            call(a,'send',code=other['code'],text='Still friends')
+            self.assertEqual(call(b,'chat',code=own['code']).json['items'][0]['text'],'Still friends')
+            call(b,'block',code=own['code'])
+            self.assertEqual(results('새 정원 27'),[])
+            self.assertEqual(call(b,'search',query=own['garden_name']).json['people'],[])
+            call(b,'unblock',code=own['code'])
+            call(b,'discoverability',enabled=False)
+            self.assertEqual(results('새 정원 27'),[])
+            for client in (self.studio.app.test_client(),self.teacher()):
+                call(client,'search',status=403,query='새 정원 27')
+                call(client,'rename',status=403,name='new name')
+                call(client,'discoverability',status=403,enabled=True)
+            for query in ('','a','x'*33,None,123,'<script>','abc@example.com'):
+                call(a,'search',status=400,query=query)
+                call(a,'rename',status=400,name=query)
+        finally:
+            with self.studio.db() as db:
+                db.executemany('DELETE FROM students WHERE id=?',[(key,) for key in keys])
+
     def test_garden_projection_shared_and_public_visit_read_only(self):
         from studio_garden_progress import garden_progress
         from studio_garden_care import appearance
@@ -1311,7 +1431,8 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('UPDATE learning_garden_cycles SET completed=0 WHERE owner=?',(owner,))
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
             teacher_garden=self.teacher().get(teacher_path).json['garden']
-            private_fields={'awarded','wilt','watered','drops'}
+            self.assertRegex(growth['garden_name'],r'^Garden-[A-F0-9]{6}$')
+            private_fields={'awarded','wilt','watered','drops','garden_name'}
             expected={key:value for key,value in growth.items() if key not in private_fields}
             self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))

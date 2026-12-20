@@ -5502,12 +5502,14 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(errors,[])
 
     def test_friend_garden_and_conversation(self):
+        import os
         import time
+        preview_path=os.environ.get('FRIEND_DISCOVERY_PREVIEW')
         with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
             def member(key):
                 with studio.db() as c:
-                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name) VALUES(?,?,?,?,?,?,?,?,?)',
-                              (key,key,key+'@example.org','','unused',time.time(),1,studio.POLICY_VERSION,key))
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                              (key,key,key+'@example.org','','unused',time.time(),1,studio.POLICY_VERSION,key,'Brown' if key=='May' else 'Green'))
                 client=studio.app.test_client()
                 with client.session_transaction() as sess:
                     sess.update(student_id=key,student_version=0,review_scope=False)
@@ -5526,7 +5528,45 @@ class BrowserDiary(unittest.TestCase):
                 return page.locator('.friend-sheet').get_by_role('button',name=name,exact=True)
             code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
             expect(a.get_by_label('정원 공개 범위')).to_have_value('friends')
-            a.get_by_placeholder('친구 코드').fill(code)
+            field=a.get_by_placeholder('정원 이름',exact=True)
+            name=b.get_by_label('내 정원 이름',exact=True)
+            expect(name).to_have_value('MB-Garden')
+            expect(b.locator('#learningGarden .garden-heading>span')).to_have_text('MB-Garden')
+            name.fill('May Garden')
+            btn(b,'저장').click()
+            expect(name).to_have_value('May Garden')
+            expect(b.locator('#learningGarden .garden-heading>span')).to_have_text('May Garden')
+            field.fill('May Garden')
+            btn(a,'찾기').click()
+            expect(a.locator('.friend-results')).to_contain_text('검색 결과가 없어요')
+            disclosure=b.get_by_role('button',name='정원 이름 검색 허용')
+            expect(disclosure).to_have_attribute('aria-pressed','false')
+            disclosure.click()
+            expect(disclosure).to_have_attribute('aria-pressed','true')
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                b.set_viewport_size(dict(width=width,height=height))
+                expect(name).to_be_visible()
+                for row in b.locator('.friend-sheet .friend-name-form,.friend-sheet .friend-search,.friend-sheet .friend-line').all():
+                    self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                if preview_path and width in (390,1366):
+                    label='Settings_Mobile' if width==390 else 'Settings_PC'
+                    b.screenshot(path=str(Path(preview_path).with_name('Blissful_Garden_Name_'+label+'.png')))
+            field.fill('  mAY  Garden ')
+            field.press('Enter')
+            expect(a.locator('.friend-results .person')).to_contain_text('May')
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                a.set_viewport_size(dict(width=width,height=height))
+                expect(btn(a,'친구 신청')).to_be_visible()
+                for row in a.locator('.friend-sheet .friend-search,.friend-sheet .friend-results .person').all():
+                    self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                self.assertGreaterEqual(btn(a,'찾기').bounding_box()['height'],44)
+            if preview_path:
+                a.set_viewport_size(dict(width=390,height=844))
+                a.locator('.friend-sheet').screenshot(path=preview_path)
+            field.fill(code)
+            btn(a,'찾기').click()
+            expect(a.locator('.friend-results')).to_contain_text('검색 결과가 없어요')
+            field.fill('May Garden')
             btn(a,'찾기').click()
             btn(a,'친구 신청').click()
             expect(btn(a,'신청 취소')).to_be_visible()
@@ -5539,25 +5579,25 @@ class BrowserDiary(unittest.TestCase):
             expect(b.locator('.friend-sheet .bubble')).to_contain_text('Hi Alice!')
             btn(b,'뒤로').click()
             b.get_by_label('정원 공개 범위').select_option('public')
-            expect(btn(b,'정원 링크 복사')).to_be_visible()
-            btn(b,'View my garden').click()
-            expect(b.locator('#friendTitle')).to_have_text('My garden')
+            expect(btn(b,'링크 복사')).to_be_visible()
+            btn(b,'내 정원').click()
+            expect(b.locator('#friendTitle')).to_have_text('May Garden')
             explanation=b.locator('.garden-care-note')
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 b.set_viewport_size(dict(width=width,height=height))
                 expect(explanation).to_have_css('text-align','center')
                 self.assertTrue(explanation.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
             btn(b,'뒤로').click()
-            expect(btn(b,'정원 링크 복사')).to_be_visible()
+            expect(btn(b,'링크 복사')).to_be_visible()
             b.evaluate('''Object.defineProperty(navigator, 'clipboard', {value:{
                 writeText:async value=>{window.copied=value}
             }})''')
-            btn(b,'내 코드 복사').click()
+            btn(b,'이름 복사').click()
             expect(b.locator('.friend-sheet [role=status]')).to_have_text('복사했어요.')
-            self.assertEqual(b.evaluate('window.copied'),code)
+            self.assertEqual(b.evaluate('window.copied'),'May Garden')
             b.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw Error('denied')}}")
             for _ in range(2):
-                btn(b,'정원 링크 복사').click()
+                btn(b,'링크 복사').click()
             fallback=b.locator('.friend-sheet input[readonly]')
             expect(fallback).to_have_count(1)
             expect(fallback).to_have_value(origin+'/?page=home#garden='+code)
