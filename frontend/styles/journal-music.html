@@ -3,17 +3,34 @@
     offscreen frame is unloaded. The picker has its own larger preview. */
  .journal-apple-player{--apple-scale:.84;width:min(100%,272px);margin:0 auto}
  .journal-apple-player iframe{display:block;width:100%;zoom:var(--apple-scale);border:0;border-radius:12px}
- .journal-apple-player.journal-music-player{
+ :is(.journal-apple-player.journal-music-player,.journal-apple-attachment>.journal-apple-player){
   --apple-scale:.475;flex:none;box-sizing:border-box;max-width:100%;margin:0;
   width:calc(320px * var(--apple-scale));aspect-ratio:320/175;height:round(up,175px * var(--apple-scale),1px);
   background:#f7f7f9;border-radius:8px
  }
  @media (width > 360px){
-  .journal-music>.journal-apple-player.journal-music-player{--apple-scale:.55}
+  .journal-apple-attachment>.journal-apple-player{--apple-scale:.55}
  }
  @container post-body (max-width:315px){
   .diary-feed-tools>.journal-apple-player.journal-music-player{--apple-scale:.415}
  }
+
+ /* Editable Apple attachments use a single song-title disclosure. The player
+    has no footprint while closed, and keeps the existing inline size when open. */
+ #studentJournalPage .journal-apple-attachment{
+  display:flex;flex-direction:column;align-items:flex-end;flex:0 1 auto;min-width:0;max-width:100%
+ }
+ #studentJournalPage .journal-apple-toggle{
+  display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:44px;max-width:100%;min-height:var(--studio-ui-control,44px);
+  margin:0;padding:0 4px;border:0;border-radius:6px;background:none;color:#51475d;box-shadow:none;
+  font-size:max(16px,1rem);font-weight:400!important;line-height:1.35;text-align:right;white-space:normal;overflow-wrap:anywhere
+ }
+ #studentJournalPage .journal-apple-toggle::after{
+  content:'';flex:none;width:8px;height:8px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg);margin:0 3px 4px
+ }
+ #studentJournalPage .journal-apple-toggle[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:0}
+ #studentJournalPage .journal-apple-toggle:focus-visible{outline:3px solid #624886;outline-offset:2px}
+ .journal-apple-attachment>.journal-apple-player[hidden]{display:none!important}
 
  /* Shared Studio button, playback state and recording attribution. */
  #studentJournalPage .journal-song-editor,
