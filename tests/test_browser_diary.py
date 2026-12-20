@@ -27,7 +27,7 @@ class BrowserDiary(unittest.TestCase):
         diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
-            <div class="journal-heading month diary-editor-heading"><h2>My Blessings</h2><button class="secondary" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div></div>
+            <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>My Blessings</h2><span class="community-intro">영어로 하루를 기록하는 공간</span></div><button class="secondary" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div></div>
             <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
             <div class="diary-title-field journal-song-line"><textarea rows="1" aria-label="Title (Topic)"></textarea><button class="journal-song" aria-pressed="false"><span>Last Tram</span><span aria-hidden="true"></span></button></div>
             <div class="journal-practice-workspace"><div class="journal-practice-source"><div class="diary-writing-heading">
@@ -2740,7 +2740,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(geometry['backgrounds'][:2],['rgba(0, 0, 0, 0)']*2,width)
                     self.assertEqual(geometry['backgrounds'][2],'rgb(227, 235, 221)',width)
 
-                    expect(nav.get_by_role('button',name='Favbread 나눔 게시판')).to_have_attribute('aria-current','page')
+                    expect(nav.get_by_role('button',name='Favbread 함께 읽는 일기')).to_have_attribute('aria-current','page')
                     nav.get_by_role('button',name='7 Days of Beatitudes 내 일기장').click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'archive'}})
                     nav.get_by_role('button',name='My Blessings 일기 쓰기',exact=True).click()
@@ -4246,7 +4246,7 @@ class BrowserDiary(unittest.TestCase):
                         expect(page.locator('.journal-back-button,.journal-menu,.journal-search-toggle')).to_have_count(0)
                         if i==0:
                             expect(title).to_have_text('My Blessings')
-                            expect(page.locator('.diary-editor-heading .community-intro')).to_have_count(0)
+                            expect(page.locator('.diary-editor-heading .community-intro')).to_have_text('영어로 하루를 기록하는 공간')
                             scope=page.get_by_label('공개 범위',exact=True)
                             self.assertEqual(scope.locator('option').all_text_contents(),['나만 보기','회원만 공개','전체 공개'])
                             expect(scope).to_have_value('private')
@@ -4289,13 +4289,12 @@ class BrowserDiary(unittest.TestCase):
                             self.assertEqual(style[2],'400')
                             self.assertEqual((style,widths),measurements.setdefault(w,(style,widths)),(teacher,i,w))
                             self.assertEqual(style[1],'24px' if w<=700 else '28px')
-                            if i:
-                                self.assertTrue(title.evaluate('''el=>{
-                                    const caption=el.parentElement.querySelector('.community-intro');
-                                    const a=el.getBoundingClientRect(),b=caption.getBoundingClientRect();
-                                    return b.left>=a.right+7 && b.top<a.bottom && a.top<b.bottom &&
-                                        caption.scrollWidth<=caption.clientWidth+1;
-                                }'''),(teacher,i,w))
+                            self.assertTrue(title.evaluate('''el=>{
+                                const caption=el.parentElement.querySelector('.community-intro');
+                                const a=el.getBoundingClientRect(),b=caption.getBoundingClientRect();
+                                return b.left>=a.right+7 && b.top<a.bottom && a.top<b.bottom &&
+                                    caption.scrollWidth<=caption.clientWidth+1;
+                            }'''),(teacher,i,w))
                             layout=title.evaluate("""el=>{
                               const root=el.closest('section'),box=e=>e.getBoundingClientRect();
                               const nav=box(root.querySelector('.blessing-subnav'));
