@@ -662,6 +662,118 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_garden_hover_plain_pot_meanings_and_collection(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        body=(ROOT/'frontend/pages/student-learning.html').read_text()
+        body=body[body.index('<div id="journeyPanel"'):body.index('<div id="notesPanel"')]
+        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':1366,'height':900})
+                page.route('https://garden.test/static/garden/*',lambda r:r.fulfill(
+                    path=ROOT/'static/garden'/r.request.url.split('/')[-1],content_type='image/webp'))
+                page.set_content('<base href="https://garden.test/">'+styles+
+                                 '<main class="wrap"><section id="myLessons">'+body+'</section></main>')
+                page.add_script_tag(content="""
+                    const $=s=>document.querySelector(s);
+                    let owner='student:example26',qaIdentity=()=>owner;
+                    function make(tag,cls,text){let e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+                    let sample={points:1555,growth_points:55,master_count:15,today:3,level:'C2',counts:{read:1555}};
+                    let learningApi=async()=>sample;
+                """+art+controls+';refreshGarden();')
+                expect(page.locator('#gardenBloom .garden-name')).to_have_text('Dandelion')
+                expect(page.locator('#gardenProgress .garden-leaves>svg')).to_have_count(6)
+                expect(page.locator('#gardenCurrentMeaning')).to_be_hidden()
+                button=page.locator('#gardenArt button')
+                expect(page.locator('.garden-mark,.garden-favicon,[href*="blissful-bookmark"]')).to_have_count(0)
+                pot=page.locator('#gardenArt .garden-pot')
+                crown=page.locator('#gardenArt .garden-crown')
+                bounds=pot.bounding_box()
+                button.hover()
+                self.assertEqual(crown.evaluate('e=>getComputedStyle(e).animationName'),'garden-breeze')
+                crown.evaluate('e=>{const a=e.getAnimations()[0];a.pause();a.currentTime=380}')
+                self.assertNotEqual(crown.evaluate('e=>getComputedStyle(e).transform'),'none')
+                self.assertEqual(bounds,pot.bounding_box())
+                page.locator('#gardenBloom .garden-name').click()
+                expect(page.locator('#gardenCurrentMeaning')).to_be_visible()
+                expect(page.locator('#gardenCurrentMeaning')).to_have_text('Wishes / 소원')
+                page.evaluate("refreshGarden()")
+                expect(button).to_have_attribute('aria-expanded','true')
+                button.press('Enter')
+                expect(page.locator('#gardenCurrentMeaning')).to_be_hidden()
+                page.mouse.move(0,0)
+                button.evaluate('b=>b.blur()')
+                button.dispatch_event('pointerup',{'pointerType':'touch'})
+                self.assertEqual(crown.evaluate('e=>getComputedStyle(e).animationName'),'garden-breeze')
+                page.emulate_media(reduced_motion='reduce')
+                button.dispatch_event('pointerup',{'pointerType':'touch'})
+                button.hover()
+                self.assertEqual(crown.evaluate('e=>getComputedStyle(e).animationName'),'none')
+                page.locator('#gardenToggle').click()
+                controls=page.locator('#gardenList .garden-specimen').first.locator('button')
+                expect(controls).to_have_count(2)
+                self.assertNotEqual(controls.first.get_attribute('id'),controls.last.get_attribute('id'))
+                page.locator('#gardenList .garden-name').first.click()
+                expect(controls.last).to_have_attribute('aria-expanded','true')
+                expect(page.locator('#gardenList .garden-meaning:visible')).to_have_count(1)
+                for width,height,size in ((1366,900,16),(320,800,16),(390,844,16),(844,390,16),(390,844,32)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    page.evaluate("size=>document.documentElement.style.setProperty('font-size',size+'px','important')",size)
+                    for part in ('#learningGarden','#gardenCollection'):
+                        self.assertTrue(page.locator(part).evaluate("""e=>e.scrollWidth<=e.clientWidth+1 &&
+                            [...e.querySelectorAll('button.garden-illustration')].every(b=>{
+                                const {width,height}=b.getBoundingClientRect();return width>=44 && height>=44;
+                            })"""),(part,width,size))
+                controls.last.click()
+                expect(page.locator('#gardenList .garden-meaning:visible')).to_have_count(0)
+                for count in (12,15):
+                    page.locator('#gardenMore').click()
+                    expect(page.locator('#gardenList .garden-specimen')).to_have_count(count)
+                expect(page.locator('#gardenMore')).to_be_hidden()
+                page.evaluate("Object.assign(sample,{points:1600,growth_points:0,master_count:16});refreshGarden()")
+                expect(page.locator('#gardenSource')).to_contain_text('Dandelion')
+                expect(page.locator('#gardenList .garden-name').first).to_have_text('Dandelion')
+                expect(page.locator('#gardenBloom')).to_be_empty()
+                expect(page.locator('#gardenArt button')).to_have_count(0)
+                page.evaluate("window.pending=undefined;learningApi=()=>new Promise(r=>window.pending=r);void refreshGarden()")
+                page.evaluate("owner='student:other';learningApi=async()=>{throw Error()};refreshGarden()")
+                page.evaluate("window.pending(sample)")
+                expect(page.locator('#gardenList')).to_be_empty()
+                expect(page.locator('#gardenRetry')).to_be_visible()
+                page.evaluate("learningApi=async()=>({...sample,points:0,master_count:0})")
+                page.locator('#gardenRetry').click()
+                expect(page.locator('#gardenLoadStatus')).to_be_hidden()
+                expect(page.locator('#gardenToggle')).to_be_hidden()
+
+                # The same illustration in the compact note editor needs enough width
+                # for the name and short bilingual meaning, even on phones.
+                page.set_viewport_size({'width':390,'height':844})
+                page.evaluate("""()=>{
+                    document.documentElement.style.setProperty('font-size','16px','important');
+                    $('#myLessons').hidden=true;
+                    const form=make('form'),row=make('div','note-student-context-body');
+                    form.id='inlineNoteForm';
+                    const box=make('div','note-context-plant'),image=make('div');
+                    const plant=StudioGardenArt.variety('student:example26',15);
+                    const label=gardenLabel(plant,'noteGardenMeaning1');
+                    gardenPicture(image,StudioGardenArt.plant(3,55,15,'student:example26'),label,plant.name);
+                    box.append(image,label);
+                    row.append(make('div','note-student-meta','Test profile'),box);
+                    form.append(row);$('main.wrap').append(form);
+                }""")
+                page.locator('.note-context-plant button').click()
+                for selector in ('.garden-name','.garden-meaning'):
+                    self.assertTrue(page.locator('.note-context-plant '+selector).evaluate(
+                        "e=>e.clientHeight<=Math.ceil(parseFloat(getComputedStyle(e).lineHeight))+1"),selector)
+            finally:
+                browser.close()
+
+
     def test_learning_dashboard_width_and_responsive_columns(self):
         import re
         from studio_page import load_studio_page
