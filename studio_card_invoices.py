@@ -18,7 +18,6 @@ import studio_settings as settings
 
 
 _HOST = 'trigger.macrodroid.com'
-_WINDOW = 30 * 60
 _LOG = logging.getLogger(__name__)
 
 
@@ -41,9 +40,12 @@ def _device():
     return path[1], token
 
 
-def _reference(order_id, student, duration, quantity, amount):
-    # Bind the alias to this order and contact without storing another copy of either.
+def _reference(order_id, student, duration, quantity, amount, recipient_phone=None):
+    # Keep the existing profile integrity check as well as the delivery destination.
+    # Older jobs and the notification-only flow retain their original binding.
     fields = [order_id, student['id'], student['name'], student['phone'], duration, quantity, amount]
+    if recipient_phone is not None:
+        fields.append(recipient_phone)
     message = b'macrodroid-card-v1\0' + json.dumps(fields).encode()
     return hmac.digest(settings.SESSION_KEY.encode(), message, 'sha256').hex()[:32]
 
@@ -75,14 +77,22 @@ def automatic():
     return _queue_enabled() and bool(_configuration())
 
 
-def prepare_alert(c, order_id, student, duration, quantity, amount, created):
+def checkout_recipient(data, profile_phone):
+    # Only the automatic card flow can promise delivery to an alternate number.
+    phone = data.get('invoice_phone', profile_phone)
+    if not isinstance(phone, str) or len(phone) > 32:
+        raise ValueError('청구서 받을 휴대전화 번호를 확인해 주세요.')
+    return _local_phone(phone)
+
+
+def prepare_alert(c, order_id, student, duration, quantity, amount, created, recipient_phone):
     config = _configuration()
     if not config:
         return
     path, _ = config
-    reference = _reference(order_id, student, duration, quantity, amount)
+    reference = _reference(order_id, student, duration, quantity, amount, recipient_phone)
     if _queue_enabled():
-        queue.enqueue(c, order_id, reference, created)
+        queue.enqueue(c, order_id, reference, created, recipient_phone)
         return _wake.set
     return lambda: _notify(path, reference)
 
@@ -92,17 +102,18 @@ def _tick():
         return
     config = _device()
     if config:
-        queue.dispatch(settings.DB, time.time(), _eligible, lambda delivery: _notify(config[0], delivery))
+        return queue.dispatch(settings.DB, time.time(), _eligible, lambda delivery: _notify(config[0], delivery))
 
 
 def _worker():
     while True:
         _wake.clear()
+        pause = None
         try:
-            _tick()
+            pause = _tick()
         except Exception:
             _LOG.warning('Invoice dispatch deferred. Check the queue and database.')
-        _wake.wait(5)
+        _wake.wait(min(5, pause) if pause else 5)
 
 
 def start_worker():
@@ -125,10 +136,11 @@ def _eligible(c, job, now):
     row = _order(c, job['order_id'])
     if not row:
         return 'stopped'
-    if not now - _WINDOW <= row['created'] <= now:
+    if not now - queue.ORDER_WINDOW < row['created'] <= now:
         return 'failed'
-    expected = _reference(row['order_id'], row, row['duration'], row['quantity'], row['amount'])
-    if not hmac.compare_digest(expected, job['binding']) or not _contact(row):
+    destination = job['recipient_phone']
+    expected = _reference(row['order_id'], row, row['duration'], row['quantity'], row['amount'], destination)
+    if not hmac.compare_digest(expected, job['binding']) or not _contact(row, destination):
         return 'failed'
     return 'valid'
 
@@ -143,7 +155,7 @@ def _pending_orders():
               AND p.payment_method='card' AND p.remaining=0 AND p.paymentKey IS NULL
               AND NOT EXISTS (SELECT 1 FROM accounting_payments a WHERE a.order_id=p.id)
               AND NOT EXISTS (SELECT 1 FROM card_invoice_jobs j WHERE j.order_id=p.id)""",
-                         (now - _WINDOW, now)).fetchall()
+                         (now - queue.ORDER_WINDOW, now)).fetchall()
 
 
 def _form(reference, name, phone, duration, quantity, amount, *, test=False, claim=None):
@@ -228,13 +240,14 @@ def _event(event, reference):
         def validate(conn, job, now):
             state = _eligible(conn, job, now)
             if state == 'valid' and event == 'claim':
-                selected.append(_order(conn, job['order_id']))
+                selected.append((_order(conn, job['order_id']), job['recipient_phone']))
             return state
         result = queue.transition(c, event, reference, claim, time.time(), validate)
     if not result:
         return context.error('Invoice unavailable.', 409)
     if event == 'claim':
-        return _verified_form(reference, selected[0], claim=result)
+        row, destination = selected[0]
+        return _verified_form(reference, row, claim=result, recipient_phone=destination)
     if event == 'authorize':
         # Exact one-time challenge echo. An old HTTP 200 alone never enables a tap.
         return reference, 200, {'Content-Type':'text/plain'}
@@ -244,22 +257,22 @@ def _event(event, reference):
     return jsonify(ok=True)
 
 
-def _contact(row):
+def _contact(row, recipient_phone=None):
     if settings.BUNDLE_PRICES.get((row['duration'], row['quantity'])) != row['amount']:
         return
     name = row['name'].strip()
     try:
-        phone = _local_phone(row['phone'])
+        phone = _local_phone(row['phone'] if recipient_phone is None else recipient_phone)
     except ValueError:
         return
     if name and name.isprintable():
         return name, phone
 
 
-def _verified_form(reference, row, claim=None):
+def _verified_form(reference, row, claim=None, recipient_phone=None):
     if settings.BUNDLE_PRICES.get((row['duration'], row['quantity'])) != row['amount']:
         return context.error('Order unavailable.', 404)
-    contact = _contact(row)
+    contact = _contact(row, recipient_phone)
     if not contact:
         return context.error('이름과 휴대폰 번호를 확인해 주세요.', 422)
     return _form(reference, *contact, row['duration'], row['quantity'], row['amount'], claim=claim)
