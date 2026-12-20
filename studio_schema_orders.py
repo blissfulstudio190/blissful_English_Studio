@@ -1,6 +1,9 @@
 """Pass, payment, receipt and refund schema steps."""
 
 
+import studio_invoice_queue as invoice_queue
+
+
 def pass_orders(c, new_order_display_number):
     """Migrate pass fields and preserve historical order references."""
     c.execute('CREATE TABLE IF NOT EXISTS purchase_consents(order_id TEXT PRIMARY KEY, policy_version TEXT NOT NULL, accepted_at REAL NOT NULL)')
@@ -8,6 +11,7 @@ def pass_orders(c, new_order_display_number):
     if 'pass_order' not in booking_columns:
         c.execute('ALTER TABLE bookings ADD COLUMN pass_order TEXT')
     c.execute("""CREATE TABLE IF NOT EXISTS pass_orders(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,duration INTEGER NOT NULL,quantity INTEGER NOT NULL,remaining INTEGER NOT NULL DEFAULT 0,amount INTEGER NOT NULL,status TEXT NOT NULL,customerKey TEXT,paymentKey TEXT,created REAL NOT NULL)""")
+    invoice_queue.install(c)
     if 'pass_allocations' not in booking_columns:
         c.execute('ALTER TABLE bookings ADD COLUMN pass_allocations TEXT')
     # A single source-column scan is sufficient: every missing column is added

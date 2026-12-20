@@ -83,6 +83,12 @@ def register_routes(app):
             if row['status']=='card_cancelled': return jsonify(ok=True,status='card_cancelled')
             if row['status']!='card_pending' or c.execute("SELECT 1 FROM accounting_payments WHERE order_id=?",(ident,)).fetchone():
                 return error('이미 결제되었거나 처리된 주문입니다.',409)
+            # This transaction and the device's one-shot send grant serialize on SQLite.
+            job=c.execute("SELECT state FROM card_invoice_jobs WHERE order_id=?",(ident,)).fetchone()
+            if job:
+                if job['state'] not in ('queued','offered','claimed','failed','stopped'):
+                    return error('청구서 발송이 시작되어 주문을 취소할 수 없습니다. 변경은 스튜디오에 문의해 주세요.',409)
+                c.execute("UPDATE card_invoice_jobs SET state='stopped',deadline=0 WHERE order_id=?",(ident,))
             c.execute("UPDATE pass_orders SET status='card_cancelled',remaining=0 WHERE id=?",(ident,))
             c.commit()
         return jsonify(ok=True,status='card_cancelled')

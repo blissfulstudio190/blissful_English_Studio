@@ -77,7 +77,15 @@ def place_order(c, current, x, method, n, q, test_pass, depositor):
     receipt_choice=cash_receipts.choice(x,amount) if bank and checkout_policy.cash_receipts_enabled() else None
     if card:
         existing_card=c.execute("SELECT id,created FROM pass_orders WHERE student_id=? AND status='card_pending' AND payment_method='card' AND duration=? AND quantity=? AND amount=?",(current['id'],n,q,amount)).fetchone()
-        if existing_card: return jsonify(id=existing_card['id'],amount=amount,status='card_pending',payment_method='card',created=existing_card['created'])
+        if existing_card:
+            job = c.execute('SELECT state FROM card_invoice_jobs WHERE order_id=?', (existing_card['id'],)).fetchone()
+            return jsonify(id=existing_card['id'], amount=amount, status='card_pending', payment_method='card',
+                           created=existing_card['created'], invoice_state=job['state'] if job else None)
+        if card_invoices.automatic():
+            try:
+                member_phone.trial_phone(current['phone'])
+            except ValueError:
+                return error('내 프로필에서 휴대전화 번호를 확인해 주세요.', 422)
     if bank:
         pending = pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice)
         if pending is not None:
@@ -103,11 +111,18 @@ def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choic
     if bank:
         c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=?,bank_auto=? WHERE id=?",(depositor,1,ident))
         cash_receipts.remember(c,ident,receipt_choice)
-    if card: c.execute("UPDATE pass_orders SET payment_method='card' WHERE id=?",(ident,))
-    c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,settings.POLICY_VERSION,time.time()));c.commit()
-    response = jsonify(id=ident,amount=amount,status=status,customerKey=cust,payment_method=method,created=created,**({'bankAccount':settings.BANK_ACCOUNT,'bank_auto':1,'bank_depositor':depositor} if bank else {}))
+    on_close = None
     if card:
-        card_invoices.schedule_alert(response, ident, current, n, q, amount)
+        c.execute("UPDATE pass_orders SET payment_method='card' WHERE id=?",(ident,))
+        on_close = card_invoices.prepare_alert(c, ident, current, n, q, amount, created)
+    c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,settings.POLICY_VERSION,time.time()));c.commit()
+    extra = {'bankAccount': settings.BANK_ACCOUNT, 'bank_auto': 1} if bank else {}
+    if card and on_close and card_invoices.automatic():
+        extra['invoice_state'] = 'queued'
+    response = jsonify(id=ident, amount=amount, status=status, customerKey=cust, payment_method=method,
+                       created=created, **extra)
+    if on_close:
+        response.call_on_close(on_close)
     return response
 
 
@@ -168,3 +183,5 @@ def purchase():
 def register_routes(app):
     app.post('/api/passes/purchase')(purchase)
     app.get('/api/macrodroid/invoice')(card_invoices.invoice_details)
+    app.post('/api/macrodroid/invoice/<event>')(card_invoices.device_event)
+    card_invoices.start_worker()

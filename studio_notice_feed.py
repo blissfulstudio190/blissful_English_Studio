@@ -13,7 +13,7 @@ from studio_conversations import lesson_question_rows
 from studio_documents import READER_WARNING_SECONDS, reader_library_expiring
 from studio_items import studio_read
 from studio_notification_state import (
-    NOTIFICATION_KINDS, TEACHER_NOTICE_LABELS, dismissed_notice_ids, teacher_notice_prefs,
+    NOTIFICATION_KINDS, teacher_event_title, dismissed_notice_ids, teacher_notice_prefs,
 )
 
 
@@ -111,7 +111,7 @@ def append_teacher_events(c, rows, names, reads):
         if event['kind'] not in ('cancellation','system_error') and event['owner'] not in names: continue
         key='teacher:'+event['id']; detail=' · '.join(v for v in (('시스템' if event['kind']=='system_error' else names.get(event['owner'],'이전 수강생')),event['detail']) if v)
         if event['id'].startswith('purchase:bank-request:'): continue
-        rows.append(dict(id=key,title='AI 서비스 비용 알림' if event['id'].startswith('system_error:ai-budget:') else TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_health' if event['kind']=='system_error' else 'teacher_calendar' if event['kind'] in ('booking','cancellation') else 'teacher_students',note_id=''))
+        rows.append(dict(id=key,title=teacher_event_title(event),detail=detail,created=event['created'],read=key in reads,target='teacher_students' if event['id'].startswith('system_error:invoice:') else 'teacher_health' if event['kind']=='system_error' else 'teacher_calendar' if event['kind'] in ('booking','cancellation') else 'teacher_students',note_id=''))
 
 
 def notification_preference(key):

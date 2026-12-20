@@ -635,6 +635,7 @@ class BrowserSignup(unittest.TestCase):
         restoration=js[js.index('function validCheckoutSelection('):js.index('async function checkStudentSession(')]
         cash_receipt=js[js.index("$('#cashReceiptType').onchange="):js.index('function bundleDurationMinutes()')]
         payment_sync=js[js.index('function syncPaymentAvailability()'):js.index('async function copyBankValue(')]
+        payment_sync+='\n'+next(line for line in (root/'frontend/js/sms-verification.js').read_text().splitlines() if line.startswith('function smsPhoneKey('))
         flow_harness="""
         let student={id:7,name:'Sample',email:'sample@example.test',phone_verified:true,bank_test_allowed:true}, config={review:false,test:false,cashReceiptEnabled:true,bankAccount:{bank:"Test",account:"000",holder:"Sample"}},cartItem=null,bundleBusy=false;
         let lastView='',stored=null,supportsCard=true,supportsBank=true;
@@ -738,6 +739,15 @@ class BrowserSignup(unittest.TestCase):
                 self.assertEqual(page.locator('#paymentChoice').input_value(),'card')
                 self.assertFalse(page.locator('#cashReceiptFields').evaluate('e=>e.open'))
                 self.assertEqual(page.locator('#cashReceiptSelection').inner_text(),'신청하지 않음')
+                page.evaluate("config.cardInvoiceAuto=true;student.phone='+821000000123';syncPaymentAvailability()")
+                self.assertNotIn('blissful_English',page.locator('#cardCheckoutGuide').inner_text())
+                self.assertIn('010-****-0123',page.locator('#invoiceRecipient').inner_text())
+                self.assertEqual(page.locator('#checkoutPay').inner_text(),'청구서 받기')
+                self.assertTrue(page.locator('#checkoutPay').is_enabled())
+                page.evaluate("student.phone='';syncPaymentAvailability()")
+                self.assertTrue(page.locator('#checkoutPay').is_disabled())
+                page.evaluate("config.cardInvoiceAuto=false;syncPaymentAvailability()")
+                self.assertIn('blissful_English',page.locator('#cardCheckoutGuide').inner_text())
                 self.assertTrue(page.locator('#cardCheckoutGuide').is_visible())
                 self.assertFalse(page.locator('#cashReceiptFields').is_visible())
                 page.locator('#paymentChoice').select_option('bank')
@@ -1134,6 +1144,46 @@ class BrowserSignup(unittest.TestCase):
                         else:
                             self.assertGreaterEqual(copy['y'], image['y'] + image['height'])
                         self.assertLessEqual(copy['x'] + copy['width'], width + 1)
+            finally:
+                browser.close()
+
+    def test_card_invoice_cancellation_surfaces(self):
+        import re
+        from studio_page import ROOT, load_studio_page
+        js=(ROOT/'frontend/js/booking-and-account.js').read_text()
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        component=js[js.index('function invoiceLabel('):js.index('function bankIssueDialog(')]
+        component+=js[js.index('function canCancelCardOrder('):js.index('async function deleteCardOrder(')]
+        helpers="""const student={},local=false,admin=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
+        function orderDate(){return '2026년 12월 20일'}
+        function appendCashReceipt(){}
+        function make(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e}
+        function button(text,cls,fn){const e=make('button',cls,text);e.onclick=fn;return e}
+        """
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content(styles+'<main class="wrap"><section id="orderReceived"></section><section id="purchaseHistory"></section></main>')
+                page.add_script_tag(content=helpers+component)
+                for width,height in ((1366,900),(390,844),(844,390),(320,730)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    for state in ('queued','claimed','sending','review','sent','failed'):
+                        page.evaluate("""state=>{
+                            const r={id:'sample',payment_method:'card',status:'card_pending',amount:370000,
+                              quantity:8,duration:50,invoice_state:state};
+                            const el=document.getElementById('orderReceived');el.replaceChildren();
+                            renderCardOrderReceived(el,make('div','card bank-received-card'),r);
+                            renderOrders(document.getElementById('purchaseHistory'),[r]);
+                        }""",state)
+                        for selector in ('#orderReceived','#purchaseHistory'):
+                            section=page.locator(selector)
+                            self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(state in ('queued','claimed','failed')))
+                            self.assertNotIn('blissful_English',section.inner_text())
+                        self.assertTrue(page.locator('.bank-received-card').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        if state=='sent':
+                            self.assertIn('청구서 발송 완료',page.locator('#orderReceived').inner_text())
+                            self.assertIn('카드결제 대기',page.locator('#purchaseHistory').inner_text())
             finally:
                 browser.close()
 
