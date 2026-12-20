@@ -67,8 +67,6 @@ def schedule_alert(response, order_id, student, duration, quantity, amount):
 
 
 def _pending_orders():
-    # The phone currently shares one orderId across notifications. Fail closed
-    # when two fresh orders could compete for the same tap. Never pick the latest.
     now = time.time()
     with context.db() as c:
         return c.execute("""SELECT p.id AS order_id, p.duration, p.quantity, p.amount,
@@ -76,8 +74,8 @@ def _pending_orders():
             FROM pass_orders p JOIN students s ON s.id=p.student_id
             WHERE p.created BETWEEN ? AND ? AND p.status='card_pending'
               AND p.payment_method='card' AND p.remaining=0 AND p.paymentKey IS NULL
-              AND NOT EXISTS (SELECT 1 FROM accounting_payments a WHERE a.order_id=p.id)
-            LIMIT 2""", (now - _WINDOW, now)).fetchall()
+              AND NOT EXISTS (SELECT 1 FROM accounting_payments a WHERE a.order_id=p.id)""",
+                         (now - _WINDOW, now)).fetchall()
 
 
 def _form(reference, name, phone, duration, quantity, amount, *, test=False):
@@ -105,22 +103,29 @@ def invoice_details():
     if not hmac.compare_digest(auth.encode(), ('Bearer ' + config[1]).encode()):
         return context.error('Unauthorized.', 401)
     reference = request.headers.get('X-Order-Id', '')
+    # The direct macro sends both the trigger value and its local snapshot.
+    # Never silently substitute another order if they differ.
+    webhook = request.headers.get('X-Webhook-Order-Id')
+    if webhook is not None and webhook != reference:
+        return context.error('주문번호가 일치하지 않습니다.', 409)
     if reference.startswith('TEST'):
         return _rehearsal(reference)
     if not re.fullmatch('[0-9a-f]{32}', reference):
         return context.error('Invalid order reference.', 400)
     orders = _pending_orders()
-    if len(orders) > 1:
+    # Legacy notification taps still use a single shared order variable.
+    if webhook is None and len(orders) > 1:
         return context.error('주문이 여러 건입니다. 관리자 화면에서 개별 확인해 주세요.', 409)
-    if not orders:
-        return context.error('Order unavailable.', 404)
-    return _verified_form(reference, orders[0])
+    for row in orders:
+        expected = _reference(row['order_id'], row, row['duration'], row['quantity'], row['amount'])
+        if hmac.compare_digest(reference, expected):
+            return _verified_form(reference, row)
+    return context.error('Order unavailable.', 404)
 
 
 def _verified_form(reference, row):
     duration, quantity, amount = row['duration'], row['quantity'], row['amount']
-    expected = _reference(row['order_id'], row, duration, quantity, amount)
-    if not hmac.compare_digest(reference, expected) or settings.BUNDLE_PRICES.get((duration, quantity)) != amount:
+    if settings.BUNDLE_PRICES.get((duration, quantity)) != amount:
         return context.error('Order unavailable.', 404)
     name = row['name'].strip()
     try:

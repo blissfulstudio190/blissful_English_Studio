@@ -2688,9 +2688,11 @@ class LaunchReadiness(unittest.TestCase):
                 response.close()  # WSGI closes the iterator after checkout has completed.
                 return response
 
-            def invoice(ref, credential=token):
-                return device.get('/api/macrodroid/invoice',
-                                  headers={'Authorization':'Bearer '+credential, 'X-Order-Id':ref})
+            def invoice(ref, credential=token, *, webhook=None):
+                headers = {'Authorization':'Bearer '+credential, 'X-Order-Id':ref}
+                if webhook is not None:
+                    headers['X-Webhook-Order-Id'] = webhook
+                return device.get('/api/macrodroid/invoice', headers=headers)
 
             def cancel(ident):
                 res = self.post(member, '/api/student/card-order/delete', {'id':ident})
@@ -2779,6 +2781,64 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("UPDATE students SET name='모의 주문' WHERE id='galaxy_fixture'")
                 c.execute("UPDATE pass_orders SET status='paid' WHERE id=?",(order.json['id'],))
                 self.assertEqual(invoice(ref).status_code,404)
+
+    def test_galaxy_webhook_matches_one_order_regardless_of_other_unpaid_orders(self):
+        with self.galaxy_checkout() as (buy, invoice, cancel, connection):
+            # Three pending orders cover both sides of the old LIMIT 2. Use two
+            # people and the same bundle so price alone can never select a person.
+            other = 'galaxy_other'
+            with self.studio.db() as c:
+                c.execute('''INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
+                             VALUES(?,?,?,?,?,?,?,?)''', (other, '다른 학생', 'other@example.invalid',
+                             '+821000000001', 'unused', time.time(), 1, self.studio.POLICY_VERSION))
+            try:
+                send = connection.return_value.request
+                first = buy()
+                ref_a = send.call_args.args[1].split('=')[-1]
+                third = buy(100,8)
+                ref_c = send.call_args.args[1].split('=')[-1]
+                with self.studio.db() as c:
+                    c.execute('UPDATE pass_orders SET created=? WHERE id=?',
+                              (time.time()-600, first.json['id']))
+                second = self.post(self.member(other), '/api/passes/purchase',
+                                   dict(duration=50, quantity=4, method='card', accept=True,
+                                        policy_version=self.studio.POLICY_VERSION))
+                second.get_data()
+                second.close()
+                self.assertEqual(second.status_code, 200)
+                ref_b = send.call_args.args[1].split('=')[-1]
+                self.assertEqual(len({ref_a,ref_b,ref_c}), 3)
+                for ref, who, phone, price in [(ref_b,'다른 학생','01000000001','190000'),
+                                               (ref_a,'모의 주문','01000000000','190000'),
+                                               (ref_c,'모의 주문','01000000000','700000')]:
+                    data = invoice(ref, webhook=ref)
+                    self.assertEqual(data.status_code, 200)
+                    self.assertEqual([data.json[k] for k in ('orderId','name','phone','amount')],
+                                     [ref, who, phone, price])
+                    self.assertEqual(data.headers['Cache-Control'], 'no-store')
+                for ref, hook, status in [(ref_a,ref_b,409),(ref_b,None,409),(ref_b,'',409),
+                                          ('0'*32,'0'*32,404)]:
+                    denied = invoice(ref, webhook=hook)
+                    self.assertEqual(denied.status_code, status)
+                    self.assertNotIn('phone', denied.json)
+                self.assertEqual(invoice(ref_b,'invalid',webhook=ref_b).status_code, 401)
+                with patch('studio_card_invoices.time.time', return_value=time.time()+1300):
+                    self.assertEqual(invoice(ref_a,webhook=ref_a).status_code, 404)
+                    self.assertEqual(invoice(ref_b,webhook=ref_b).status_code, 200)
+                cancel(third.json['id'])
+                self.assertEqual(invoice(ref_c,webhook=ref_c).status_code, 404)
+                with self.studio.db() as c:
+                    c.execute("UPDATE students SET phone='+821000000002' WHERE id=?", (other,))
+                    self.assertEqual(invoice(ref_b,webhook=ref_b).status_code, 404)
+                    self.assertEqual(invoice(ref_a,webhook=ref_a).status_code, 200)
+                    c.execute("UPDATE pass_orders SET status='paid' WHERE id=?", (first.json['id'],))
+                    self.assertEqual(invoice(ref_a,webhook=ref_a).status_code, 404)
+                self.assertEqual(send.call_count,3)
+            finally:
+                with self.studio.db() as c:
+                    c.execute('DELETE FROM purchase_consents WHERE order_id IN (SELECT id FROM pass_orders WHERE student_id=?)', (other,))
+                    c.execute('DELETE FROM pass_orders WHERE student_id=?', (other,))
+                    c.execute('DELETE FROM students WHERE id=?', (other,))
 
     def test_galaxy_skips_bank_and_rejects_unusable_contacts(self):
         with self.galaxy_checkout() as (buy, invoice, cancel, connection):
