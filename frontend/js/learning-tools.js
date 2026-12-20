@@ -1286,16 +1286,16 @@ if(!await recorder.start(current,()=>{recordingText=selectedText();markCurrent()
  if(documentMode){recordingResults.append(audio,assess);if(feedbackReveal)recordingResults.append(feedbackReveal);recordingResults.append(recordingNotice);shadowDock.append(recordingResults,status);paintRecordingResults()}
  panel.playExpression=()=>{if(current()&&!record.disabled&&recorder.state!=='recording')startListening(text)};
  offerStudyDock(shadowDock);actions.addEventListener('click',e=>{if(e.target.closest('button')&&current()&&(!inline||activeInlineStudy===panel))dockReader(shadowDock)});const control={suspend(){options.feedbackView?.clearMarks();undockReader(shadowDock);player?.stop();reader?.clear();clearShadowMark();audio.pause();if(recorder?.state==='recording')recorder.stop();else if(!recorder.capturing){recorder.dispose();record.disabled=false;select.disabled=false;listen.disabled=false}},dispose(){practiceReadingSize?.clear();dead=true;options.feedbackView?.reset();if(feedbackReveal)options.feedbackView.drawer.removeEventListener('toggle',syncFeedbackReveal);feedback.remove();undockReader(shadowDock);player?.dispose?player.dispose():player?.stop();reader?.clear();clearShadowMark();recorder.dispose();audio.pause();audio.removeAttribute('src');if(url)URL.revokeObjectURL(url);releaseVoiceOptions()}};if(inline)registerInlineStudy(panel,control);else activePractice=control;if(documentMode)markCurrent();speechReady=false;(inline?inlineAssessment():learningApi('pronunciation')).then(d=>{if(!current())return;speechReady=!!d.enabled;assess.disabled=assessing||!blob?.size||recorder?.state==='recording'||(!diaryDay&&!speechReady);if(!speechReady){assess.title='발음 평가 서비스 준비 중';if(!diaryDay)assess.textContent='발음 평가 준비 중'}}).catch(()=>{if(current()&&diaryDay){assess.disabled=assessing||!blob?.size||recorder?.state==='recording';assess.title='Feedback을 눌러 발음 평가를 다시 시도해 주세요.'}});return panel;}
-let studentMaterialListOwner='',studentMaterialEpoch=0,studentMaterialData=null,studentMaterialSelected='',studentMaterialSourcePage=null,studentMaterialLessonFilter='',studentMaterialURL='',studentMaterialDetailEpoch=0,studentMaterialPage=1,studentMaterialSearchTimer;
+let studentMaterialOpenRequested=false,studentMaterialListOwner='',studentMaterialEpoch=0,studentMaterialData=null,studentMaterialSelected='',studentMaterialSourcePage=null,studentMaterialLessonFilter='',studentMaterialURL='',studentMaterialDetailEpoch=0,studentMaterialPage=1,studentMaterialSearchTimer;
 function releaseMaterialPreview(){disposeInlineStudy($('#studentMaterialPreview'));$('#studentMaterialPreview').replaceChildren();if(studentMaterialURL){URL.revokeObjectURL(studentMaterialURL);studentMaterialURL=''}}
 function clearStudentMaterials(preserveList=false){
- studentMaterialEpoch++;studentMaterialDetailEpoch++;clearTimeout(studentMaterialSearchTimer);studentMaterialData=null;studentMaterialSourcePage=null;releaseMaterialPreview();$('#studentMaterialsList').replaceChildren();
+ studentMaterialEpoch++;studentMaterialDetailEpoch++;clearTimeout(studentMaterialSearchTimer);studentMaterialData=null;studentMaterialSourcePage=null;studentMaterialOpenRequested=false;releaseMaterialPreview();$('#studentMaterialsList').replaceChildren();
  if(!preserveList){studentMaterialPage=1;studentMaterialSelected='';studentMaterialLessonFilter='';$('#studentMaterialsSearch').value='';setLearningListCollapsed($('#studentMaterialsPage'),false)}
 }
 function syncStudentMaterialListOwner(){
  const identity=qaIdentity();if(studentMaterialListOwner!==identity){clearStudentMaterials();studentMaterialListOwner=identity}
 }
-async function openMaterials(owner='',target='',sourcePage=null,lesson=''){const identity=qaIdentity();if(identity==='teacher'){if(owner)await openTeacherMaterials(owner,target);return}if(!identity.startsWith('student:'))return;if(learningDialog.open)learningDialog.close();syncStudentMaterialListOwner();if(currentStudioView!=='studentMaterialsPage')view('studentMaterialsPage');if((lesson||target)&&studentMaterialLessonFilter!==lesson){studentMaterialLessonFilter=lesson;studentMaterialPage=1;if(!target)studentMaterialSelected=''}if(target){studentMaterialSelected=target;studentMaterialSourcePage=sourcePage}await refreshStudentMaterials(!!target)}
+async function openMaterials(owner='',target='',sourcePage=null,lesson=''){const identity=qaIdentity();if(identity==='teacher'){if(owner)await openTeacherMaterials(owner,target);return}if(!identity.startsWith('student:'))return;if(learningDialog.open)learningDialog.close();syncStudentMaterialListOwner();if(currentStudioView!=='studentMaterialsPage')view('studentMaterialsPage');if((lesson||target)&&studentMaterialLessonFilter!==lesson){studentMaterialLessonFilter=lesson;studentMaterialPage=1;if(!target)studentMaterialSelected=''}if(target){studentMaterialSelected=target;studentMaterialSourcePage=sourcePage;studentMaterialOpenRequested=true}await refreshStudentMaterials(!!target)}
 function appendMaterialPager(list,page,pages,change){if(pages<=1)return;const bar=make('div','board-actions');studioPager(bar,{page,total:pages},change,'compact');list.append(bar)}
 // Common content state component. Retry is explicit and only for safe read operations.
 function learningContentState(kind,title,detail='',retry=null){
@@ -1308,8 +1308,53 @@ function learningContentState(kind,title,detail='',retry=null){
 }
 function setLearningContentState(parent,kind,title,detail='',retry=null){parent.replaceChildren(learningContentState(kind,title,detail,retry))}
 async function refreshStudentMaterials(jump=false){syncStudentMaterialListOwner();const epoch=++studentMaterialEpoch,identity=qaIdentity();studentMaterialDetailEpoch++;if(!identity.startsWith('student:')||currentStudioView!=='studentMaterialsPage')return;releaseMaterialPreview();setLearningContentState($('#studentMaterialPreview'),'loading','수업 자료를 불러오고 있어요.');try{const q=new URLSearchParams({page:String(studentMaterialPage),q:$('#studentMaterialsSearch').value});if(studentMaterialLessonFilter)q.set('lesson',studentMaterialLessonFilter);if(jump&&studentMaterialSelected)q.set('target',studentMaterialSelected);const data=await learningApi('materials?'+q);if(epoch!==studentMaterialEpoch||identity!==qaIdentity()||currentStudioView!=='studentMaterialsPage')return;studentMaterialPage=data.page;studentMaterialData=data;paintStudentMaterials()}catch(err){if(epoch===studentMaterialEpoch&&identity===qaIdentity()&&currentStudioView==='studentMaterialsPage'){setLearningContentState($('#studentMaterialsList'),'error','수업 자료를 불러오지 못했어요.',err.message,()=>refreshStudentMaterials(jump));$('#studentMaterialPreview').replaceChildren()}}}
-function paintStudentMaterials(){if(!studentMaterialData||!qaIdentity().startsWith('student:'))return;const list=$('#studentMaterialsList'),rows=studentMaterialData.items.slice().sort((a,b)=>String(b.lesson_date||'').localeCompare(String(a.lesson_date||''))||String(b.lesson_start||'').localeCompare(String(a.lesson_start||'')));$('#studentMaterialsPage').classList.toggle('material-empty',!rows.length);if(!rows.length)setLearningListCollapsed($('#studentMaterialsPage'),false);if(!rows.some(r=>r.id===studentMaterialSelected)){studentMaterialSelected=rows[0]?.id||'';studentMaterialSourcePage=null;}list.replaceChildren();if(studentMaterialLessonFilter)list.append(button('모든 수업 자료','secondary',()=>{studentMaterialLessonFilter='';studentMaterialPage=1;studentMaterialSelected='';refreshStudentMaterials()}));let previousDay;for(const r of rows){const day=r.lesson_date||'일반 자료';if(day!==previousDay){list.append(make('h3','material-month-heading',day));previousDay=day}const b=button('','teacher-list-row',()=>{studentMaterialSelected=r.id;studentMaterialSourcePage=null;paintStudentMaterials();collapseLearningListOnMobile("studentMaterialsPage")});b.classList.toggle('selected',r.id===studentMaterialSelected);b.setAttribute('aria-current',r.id===studentMaterialSelected?'true':'false');b.append(make('span','material-list-title',r.title));if(r.attachment?.name)b.append(make('small','material-file-type',r.attachment.name.split('.').pop().toUpperCase()));list.append(b)}if(!rows.length)list.append(learningContentState('empty','수업 자료가 없습니다.'));appendMaterialPager(list,studentMaterialPage,studentMaterialData.pages,page=>{studentMaterialPage=page;studentMaterialSelected='';refreshStudentMaterials()});loadSelectedStudentMaterial()}
-async function loadSelectedStudentMaterial(){const epoch=++studentMaterialDetailEpoch,identity=qaIdentity(),id=studentMaterialSelected;releaseMaterialPreview();if(!id){showStudentMaterial(null);return}setLearningContentState($('#studentMaterialPreview'),'loading','수업 자료를 불러오고 있어요.');try{const d=await learningApi('materials?id='+encodeURIComponent(id));if(epoch!==studentMaterialDetailEpoch||identity!==qaIdentity()||id!==studentMaterialSelected||currentStudioView!=='studentMaterialsPage')return;studentMaterialData.annotations=d.annotations||[];showStudentMaterial(d.item)}catch(e){if(epoch===studentMaterialDetailEpoch&&identity===qaIdentity()&&id===studentMaterialSelected&&currentStudioView==='studentMaterialsPage')setLearningContentState($('#studentMaterialPreview'),'error','자료를 열지 못했어요.',e.message,()=>loadSelectedStudentMaterial())}}
+function paintStudentMaterials(){
+ if(!studentMaterialData||!qaIdentity().startsWith('student:'))return;
+ const list=$('#studentMaterialsList'),rows=studentMaterialData.items.slice().sort((a,b)=>String(b.lesson_date||'').localeCompare(String(a.lesson_date||''))||String(b.lesson_start||'').localeCompare(String(a.lesson_start||'')));
+ $('#studentMaterialsPage').classList.toggle('material-empty',!rows.length);
+ if(!rows.length)setLearningListCollapsed($('#studentMaterialsPage'),false);
+ if(!rows.some(r=>r.id===studentMaterialSelected)){studentMaterialSelected=rows[0]?.id||'';studentMaterialSourcePage=null;studentMaterialOpenRequested=false}
+ list.replaceChildren();
+ if(studentMaterialLessonFilter)list.append(button('모든 수업 자료','secondary',()=>{studentMaterialLessonFilter='';studentMaterialPage=1;studentMaterialSelected='';refreshStudentMaterials()}));
+ function row(r,label=r.title,showType=true){
+  const b=button('','teacher-list-row',()=>{
+   studentMaterialSelected=r.id;studentMaterialSourcePage=null;studentMaterialOpenRequested=true;
+   paintStudentMaterials();collapseLearningListOnMobile('studentMaterialsPage')
+  });
+  b.classList.toggle('selected',r.id===studentMaterialSelected);
+  b.setAttribute('aria-current',r.id===studentMaterialSelected?'true':'false');
+  b.append(make('span','material-list-title',label));
+  if(showType&&r.attachment?.name)b.append(make('small','material-file-type',r.attachment.name.split('.').pop().toUpperCase()));
+  return b;
+ }
+ // A repeated label is not proof of duplicate data. Group identical visible
+ // titles on the same lesson date, keeping each original record selectable.
+ const groups=new Map();
+ for(const r of rows){
+  const day=r.lesson_date||'일반 자료',type=r.attachment?.name?.split('.').pop().toUpperCase()||'';
+  const key=JSON.stringify([day,String(r.title||'').trim(),type]);
+  if(!groups.has(key))groups.set(key,{day,type,items:[]});
+  groups.get(key).items.push(r);
+ }
+ let previousDay;
+ for(const {day,type,items} of groups.values()){
+  if(day!==previousDay){list.append(make('h3','material-month-heading',day));previousDay=day}
+  if(items.length===1){list.append(row(items[0]));continue}
+  const group=make('details','material-title-group'),summary=make('summary','teacher-list-row');
+  summary.append(make('span','material-list-title',items[0].title),make('small','material-file-type',[type,items.length+'개'].filter(Boolean).join(' · ')));
+  group.append(summary);
+  for(const [i,r] of items.entries()){
+   const label='자료 '+(i+1)+(r.created?' · '+qaTimestamp(r.created):'');
+   group.append(row(r,label,false));
+  }
+  group.open=items.some(r=>r.id===studentMaterialSelected);
+  list.append(group);
+ }
+ if(!rows.length)list.append(learningContentState('empty','수업 자료가 없습니다.'));
+ appendMaterialPager(list,studentMaterialPage,studentMaterialData.pages,page=>{studentMaterialPage=page;studentMaterialSelected='';refreshStudentMaterials()});
+ void loadSelectedStudentMaterial();
+}
+async function loadSelectedStudentMaterial(){const epoch=++studentMaterialDetailEpoch,identity=qaIdentity(),id=studentMaterialSelected;releaseMaterialPreview();if(!id){showStudentMaterial(null);return}setLearningContentState($('#studentMaterialPreview'),'loading','수업 자료를 불러오고 있어요.');try{const d=await learningApi('materials?id='+encodeURIComponent(id));if(epoch!==studentMaterialDetailEpoch||identity!==qaIdentity()||id!==studentMaterialSelected||currentStudioView!=='studentMaterialsPage')return;studentMaterialData.annotations=d.annotations||[];studentMaterialData.student_notes=d.student_notes||[];const requested=studentMaterialOpenRequested;studentMaterialOpenRequested=false;const targetPage=studentMaterialSourcePage;studentMaterialSourcePage=null;showStudentMaterial(d.item,{targetPage});if(requested&&isReaderAttachment(d.item?.attachment)&&(!String(d.item.text||'').trim()&&!d.item.rich?.includes('<img ')||Number.isInteger(targetPage)))void openLessonAttachment(d.item.attachment,null,{targetPage,materialId:d.item.id})}catch(e){if(epoch===studentMaterialDetailEpoch&&identity===qaIdentity()&&id===studentMaterialSelected&&currentStudioView==='studentMaterialsPage')setLearningContentState($('#studentMaterialPreview'),'error','자료를 열지 못했어요.',e.message,()=>loadSelectedStudentMaterial())}}
 function mountMaterialPractice(r,title,content,part){
  const text=(content.innerText||content.textContent).trim();
  if(!text)return;
@@ -1321,20 +1366,53 @@ function mountMaterialPractice(r,title,content,part){
  if(canUseVocabulary())content.after(notebookSelectionTools([content],notebookOrigin('material',r.id)),controls);
  else content.after(controls);
 }
-async function renderDocxMaterial(r,parent,studentMode=true){const identity=qaIdentity(),box=make('div','material-docx-preview'),status=make('p','tiny','Word 문서 불러오는 중…');parent.append(status,box);try{const data=await learningApi('materials/'+encodeURIComponent(r.id)+'/docx-preview');if(!box.isConnected||identity!==qaIdentity())return;const content=make('div','learning-passage material-reading-text');for(const b of data.blocks||[]){if(b.kind==='table'){const table=make('table','material-word-table'),tbody=make('tbody');for(const row of b.rows||[]){const tr=make('tr');for(const cell of row)tr.append(make('td','',cell));tbody.append(tr)}table.append(tbody);content.append(table)}else{const match=/^Heading([1-6])$/i.exec(b.style||'');content.append(make(match?'h'+match[1]:'p','',b.text||''))}}box.append(content);status.textContent='Word 문서 · 텍스트 및 표 미리보기 (원본 서식 및 이미지는 다운로드 파일에서 확인)';const text=content.innerText.trim();if(studentMode&&text){mountLessonAnnotation(box,content,{...r,title:r.attachment.name,material_id:r.id},(studentMaterialData?.annotations||[]).find(a=>a.note_id===r.id));mountMaterialPractice(r,r.attachment.name,content,'docx')}else if(!studentMode&&text&&identity==='teacher'){mountTeacherMaterialStudy(box,r.attachment.name,text,content)}}catch(e){if(box.isConnected&&identity===qaIdentity())status.textContent=e.message}}
-// One shared Reader tool for attachments and the original text of lesson materials/notes.
-function openLearningFile(file,trigger){
- const identity=qaIdentity();if(!identity||!window.teacherReader)return;
- const dialog=trigger?.closest('dialog');if(dialog?.open)dialog.close();
- view('teacherReaderPage');
- if(qaIdentity()===identity&&currentStudioView==='teacherReaderPage')void window.teacherReader.importFile(file);
+// All lesson-document entry points share the same authenticated Reader.
+function isReaderAttachment(attachment){
+ return /\.(pdf|docx|txt)$/i.test(attachment?.name||'');
 }
-function materialReaderButton(attachment){
- return button('리더에서 열기','secondary',e=>{
-  if(!attachment?.data)return;
-  try{const bytes=Uint8Array.from(atob(attachment.data),c=>c.charCodeAt(0));openLearningFile(new File([bytes],attachment.name),e.currentTarget)}
-  catch(err){alert(err.message)}
- });
+async function openLearningFile(file,trigger,options={}){
+ const identity=qaIdentity(),sourceView=currentStudioView;
+ if(!identity||!window.teacherReader||window.studioStudentPreview)return;
+ if(sourceView==='studentNotePage'&&!await finishStudentHomework())return;
+ if(identity!==qaIdentity()||sourceView!==currentStudioView||(trigger&&!trigger.isConnected))return;
+ const dialog=trigger?.closest('dialog');
+ if(dialog?.id==='noteQuestionDialog'&&dialog.querySelector('textarea')?.value.trim()&&!confirm('작성 중인 질문을 닫고 파일을 열까요?'))return;
+ // Navigation guards must run before closing a source dialog or importing.
+ view('teacherReaderPage');
+ if(qaIdentity()!==identity||currentStudioView!=='teacherReaderPage')return;
+ if(dialog?.open)dialog.close();
+ await window.teacherReader.importFile(file,null,options);
+}
+async function openLessonAttachment(attachment,trigger,options={}){
+ if(!isReaderAttachment(attachment)||!attachment?.data)return;
+ try{
+  const identity=qaIdentity(),sourceView=currentStudioView;
+  const bytes=Uint8Array.from(atob(attachment.data),c=>c.charCodeAt(0));
+  // Only use old visual PDF coordinates when the Reader has not saved its own position.
+  if(options.materialId&&identity.startsWith('student:')&&!local&&/\.pdf$/i.test(attachment.name)&&!Number.isInteger(options.targetPage)){
+   const prior=await api('learning/position?'+new URLSearchParams({kind:'material',id:options.materialId})).then(r=>r.position).catch(()=>null);
+   const match=/^pdf-view:(\d+)$/.exec(prior?.part||'');
+   if(match&&prior.fingerprint===StudioReadingPosition.fingerprint(attachment.data))options={...options,legacyPage:Number(match[1])};
+  }
+  if(identity!==qaIdentity()||sourceView!==currentStudioView||(trigger&&!trigger.isConnected)||(options.materialId&&sourceView==='studentMaterialsPage'&&studentMaterialSelected!==options.materialId))return;
+  await openLearningFile(new File([bytes],attachment.name),trigger,options);
+ }catch(err){centerNotice(err.message)}
+}
+function sameLessonDocumentTitle(title,filename){
+ const normalize=value=>String(value||'').replace(/\s*\.(pdf|docx|txt)$/i,'').trim().replace(/\s+/g,' ').toLowerCase();
+ return !!title&&normalize(title)===normalize(filename);
+}
+function lessonAttachmentActions(attachment,area,options={}){
+ const row=make('div','board-actions lesson-attachment-actions');
+ if(!isReaderAttachment(attachment)||window.studioStudentPreview){
+  row.append(attachButton(attachment,area));return row;
+ }
+ const open=button(sameLessonDocumentTitle(options.title,attachment.name)?'문서 열기':attachment.name,'secondary lesson-document-open',e=>openLessonAttachment(attachment,e.currentTarget,options));
+ open.setAttribute('aria-label',attachment.name+' · Reader');
+ row.append(open);
+ const download=attachButton(attachment,area);
+ download.textContent='다운로드';download.setAttribute('aria-label',attachment.name+' 다운로드');
+ row.append(download);return row;
 }
 function studyTextReaderButton(title,text){
  return button('본문 리더에서 열기','secondary',e=>openLearningFile(new File([String(text)],String(title||'수업 내용').slice(0,100)+'.txt',{type:'text/plain'}),e.currentTarget));
@@ -1440,13 +1518,32 @@ function notebookSelectionTools(roots,origin,{bookmarkHost,wholePost='',vocabula
  }else if(!vocabularyOnly)tools.append(bind(button('스크랩','secondary'),openScrapSaveDialog,4000));
  tools.append(status);return tools;
 }
-function showStudentMaterial(r){releaseMaterialPreview();const p=$('#studentMaterialPreview');if(!r){p.replaceChildren();return}const heading=make('div','material-top-heading');if(r.lesson_date)heading.append(make('span','material-lesson-date',r.lesson_date));heading.append(make('h3','',r.title));if(r.lesson_id)heading.append(button('수업 일지','secondary',()=>showLessonNote(r.lesson_id,r.lesson_date||'')));p.append(heading);const body=make('div','learning-passage material-reading-text');renderRich(body,r.text,r.rich);if(body.textContent.trim()||body.querySelector('img'))p.append(body);const text=body.textContent.trim();if(text){mountMaterialPractice(r,r.title,body,'text');mountLessonAnnotation(p,body,{...r,material_id:r.id},(studentMaterialData.annotations||[]).find(a=>a.note_id===r.id))}if(r.attachment){const a=r.attachment,ext=a.name.split('.').pop().toLowerCase(),types={pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',txt:'text/plain'},mime=types[ext];if(a.name!==r.title)p.append(make('p','tiny material-file-name',a.name));if(['pdf','docx','txt'].includes(ext))p.append(materialReaderButton(a));try{const bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));if(ext==='pdf'){renderPdfStudy({...r,sourcePage:studentMaterialSourcePage},p,bytes);studentMaterialSourcePage=null}else if(ext==='docx'){renderDocxMaterial(r,p)}else if(ext==='txt'){const content=make('div','learning-passage material-reading-text',new TextDecoder().decode(bytes));p.append(content);const attachmentNote={...r,material_id:r.id,title:a.name};if(!text){mountLessonAnnotation(p,content,attachmentNote,(studentMaterialData.annotations||[]).find(a=>a.note_id===r.id))}mountMaterialPractice(r,a.name,content,'attachment')}else if(mime){studentMaterialURL=URL.createObjectURL(new Blob([bytes],{type:mime}));const el=make(ext==='pdf'?'iframe':'img','material-file-preview');el.src=studentMaterialURL;if(ext==='pdf')el.title=a.name;else el.alt=a.name;p.append(el)}else p.append(make('p','tiny','이 파일 형식은 브라우저 미리보기를 지원하지 않습니다. 다운로드해 주세요.'))}catch(e){p.append(make('p','tiny','첨부 파일을 표시할 수 없습니다.'))}p.append(attachButton(a,'lesson_material'))}
-const dictionary=make('div','material-dictionary'),word=make('input'),status=make('p','tiny');word.placeholder='영어 단어 또는 표현';word.maxLength=120;word.setAttribute('aria-label','사전 검색어');const selected=button('선택한 단어','secondary',()=>{const t=String(window.getSelection()?.toString()||'').trim();if(t)word.value=t.slice(0,120);else status.textContent='본문에서 단어를 선택해 주세요.'});selected.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')e.preventDefault()});const lookup=button('영영사전','secondary',()=>{const q=word.value.trim();if(!q)return;window.open('https://dictionary.cambridge.org/dictionary/english/'+encodeURIComponent(q),'_blank','noopener,noreferrer')});const korean=button('영한사전','secondary',()=>{const q=word.value.trim();if(q)window.open('https://en.dict.naver.com/#/search?query='+encodeURIComponent(q),'_blank','noopener,noreferrer')});dictionary.append(make('h3','','사전'),word,selected,lookup,korean,button('단어장에 추가','secondary',()=>{const t=word.value.trim();if(t)openVocabularySaveDialog(t,null,notebookOrigin('material',r.id));else status.textContent='단어를 먼저 선택해 주세요.'}),status);p.append(dictionary);p.addEventListener('dblclick',materialDictionaryDoubleClick);const notes=make('div','material-student-notes');paintMaterialStudentNotes(notes,(studentMaterialData.student_notes||[]).filter(n=>n.material_id===r.id));p.append(notes,button('+ My Notes · 내 노트','secondary',()=>addMaterialStudentNote(r,refreshStudentMaterials,p)))}
+function showStudentMaterial(r,{targetPage=null}={}){releaseMaterialPreview();const p=$('#studentMaterialPreview');if(!r){p.replaceChildren();return}const heading=make('div','material-top-heading');if(r.lesson_date)heading.append(make('span','material-lesson-date',r.lesson_date));heading.append(make('h3','material-detail-title',r.title));if(r.lesson_id)heading.append(button('수업 일지','secondary',()=>showLessonNote(r.lesson_id,r.lesson_date||'')));p.append(heading);const body=make('div','learning-passage material-reading-text');renderRich(body,r.text,r.rich);if(body.textContent.trim()||body.querySelector('img'))p.append(body);const text=body.textContent.trim();if(text){mountMaterialPractice(r,r.title,body,'text');mountLessonAnnotation(p,body,{...r,material_id:r.id},(studentMaterialData.annotations||[]).find(a=>a.note_id===r.id))}if(r.attachment){
+ const a=r.attachment,ext=a.name.split('.').pop().toLowerCase();
+ p.append(lessonAttachmentActions(a,'lesson_material',{targetPage,materialId:r.id,title:r.title}));
+ // The old material PDF annotation records remain downloadable with the original.
+ if(r.legacy_pdf_annotations){
+  const exportButton=button('기존 주석 포함 PDF 다운로드','secondary',async()=>{
+   const identity=qaIdentity();exportButton.disabled=true;
+   try{const result=await learningApi('materials/'+encodeURIComponent(r.id)+'/pdf-study?page=1&export=1');if(identity===qaIdentity()&&exportButton.isConnected)pdfAnnotationDownload(result)}
+   catch(e){if(exportButton.isConnected)centerNotice(e.message)}
+   finally{exportButton.disabled=false}
+  });p.append(exportButton);
+ }
+ const mime={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg'}[ext];
+ if(mime)try{
+  const bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));
+  studentMaterialURL=URL.createObjectURL(new Blob([bytes],{type:mime}));
+  const img=make('img','material-file-preview');img.src=studentMaterialURL;img.alt=a.name;p.append(img);
+ }catch(e){p.append(make('p','tiny','첨부 이미지를 표시할 수 없습니다.'))}
+}
+
+const dictionary=make('div','material-dictionary'),word=make('input'),status=make('p','tiny');word.placeholder='영어 단어 또는 표현';word.maxLength=120;word.setAttribute('aria-label','사전 검색어');const selected=button('선택한 단어','secondary',()=>{const t=String(window.getSelection()?.toString()||'').trim();if(t)word.value=t.slice(0,120);else status.textContent='본문에서 단어를 선택해 주세요.'});selected.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')e.preventDefault()});const lookup=button('영영사전','secondary',()=>{const q=word.value.trim();if(!q)return;window.open('https://dictionary.cambridge.org/dictionary/english/'+encodeURIComponent(q),'_blank','noopener,noreferrer')});const korean=button('영한사전','secondary',()=>{const q=word.value.trim();if(q)window.open('https://en.dict.naver.com/#/search?query='+encodeURIComponent(q),'_blank','noopener,noreferrer')});dictionary.append(make('h3','','사전'),word,selected,lookup,korean,button('단어장에 추가','secondary',()=>{const t=word.value.trim();if(t)openVocabularySaveDialog(t,null,notebookOrigin('material',r.id));else status.textContent='단어를 먼저 선택해 주세요.'}),status);if(text){p.append(dictionary);p.addEventListener('dblclick',materialDictionaryDoubleClick);}const notes=make('div','material-student-notes');paintMaterialStudentNotes(notes,(studentMaterialData.student_notes||[]).filter(n=>n.material_id===r.id));p.append(notes,button('+ My Notes · 내 노트','secondary',()=>addMaterialStudentNote(r,refreshStudentMaterials,p)))}
 $('#studentMaterialsBack').onclick=()=>activateMyLessonTab('journey');$('#studentMaterialsSearch').oninput=()=>{studentMaterialEpoch++;studentMaterialDetailEpoch++;studentMaterialPage=1;studentMaterialSelected='';clearTimeout(studentMaterialSearchTimer);studentMaterialSearchTimer=setTimeout(()=>refreshStudentMaterials(),250)};
 
 function materialDictionaryDoubleClick(e){if(e.target.closest('button,input,textarea,select')||!e.target.closest('.material-reading-text,.pdf-word,.read-aloud-passage'))return;const q=(e.target.closest('.pdf-word')?.textContent||String(window.getSelection()?.toString()||'')).trim().replace(/^[^\p{L}]+|[^\p{L}]+$/gu,'');if(q&&q.length<=120)materialDictionaryPopup(q)}
 function materialDictionaryPopup(q){const d=make('dialog','pdf-dictionary-dialog');d.append(make('h3','',q),button('영영사전','secondary',()=>window.open('https://dictionary.cambridge.org/dictionary/english/'+encodeURIComponent(q),'_blank','noopener,noreferrer')),button('영한사전','secondary',()=>window.open('https://en.dict.naver.com/#/search?query='+encodeURIComponent(q),'_blank','noopener,noreferrer')),button('닫기','secondary',()=>d.close()));showTemporaryDialog(d)}
-// PDF rendering lives in material-pdf-view.js.
+// Attached documents render only in the shared Reader.
 async function openContact(){
  const identity=qaIdentity(),teacher=identity==='teacher',member=identity.startsWith('student:');
  const caption=teacher?'':member?'등록된 이메일로 답변을 보내드리며, 이곳에서도 확인하실 수 있습니다.':'입력하신 이메일로 답변을 보내드립니다. 이메일 주소를 정확히 입력하고 민감한 개인정보는 작성하지 마세요.';

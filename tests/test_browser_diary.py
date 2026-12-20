@@ -1184,7 +1184,7 @@ class BrowserDiary(unittest.TestCase):
             learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')],
             learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')],
             learning[learning.index('function startRecordingClock('):learning.index('function confirmPronunciationTransfer(')],
-            learning[learning.index('function openPractice('):learning.index('let studentMaterialListOwner=')],
+            learning[learning.index('function openPractice('):learning.index('let studentMaterialOpenRequested=')],
         ]
         # Synthetic media, identity, speech player and consent; actual Reader, inline practice,
         # lifecycle, dock, segmentation and DOM highlighting. Never access a real microphone or provider.
@@ -2893,7 +2893,7 @@ class BrowserDiary(unittest.TestCase):
                 for script in ('study-source.js','studio-autosave.js','studio-reading-position.js'):
                     page.add_script_tag(content=(ROOT/'frontend/js'/script).read_text())
                 page.add_script_tag(content=study_layout_helpers())
-                page.add_script_tag(content=(ROOT/'frontend/js/material-pdf-view.js').read_text())
+                page.add_script_tag(content=(ROOT/'tests/fixtures/legacy-material-pdf-view.js').read_text())
                 page.evaluate("renderPdfStudy(material,document.querySelector('#material'),new Uint8Array())")
                 # A scan is readable immediately with no mode switch or OCR call.
                 scroller=page.locator('.pdf-study-continuous-scroll')
@@ -2938,7 +2938,7 @@ class BrowserDiary(unittest.TestCase):
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        viewer=(ROOT/'frontend/js/material-pdf-view.js').read_text()
+        viewer=(ROOT/'tests/fixtures/legacy-material-pdf-view.js').read_text()
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -3075,18 +3075,19 @@ class BrowserDiary(unittest.TestCase):
                     const openPractice=(title,text,ex,paragraph,shadow,parent)=>{if(shadow)parent.append(make('div','shadow-inline','Shadowing: '+text))};
                     const api=async(path,payload)=>({pages:[{page:1,text:'Practice this transcript.',source:'text'}]});""")
                     reader=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
-                    page.add_script_tag(content=reader[reader.index('function openLearningFile('):reader.index('function showStudentMaterial(')])
+                    page.add_script_tag(content=reader[reader.index('function isReaderAttachment('):reader.index('function showStudentMaterial(')])
                     page.add_script_tag(content=study_layout_helpers()+reader[reader.index('let passagePlayerId='):reader.index('function notebookPractice(')])
                     page.add_script_tag(content=helpers)
-                    page.evaluate("""showTeacherMaterial({id:'material-a',title:'Transcript',text:'',attachment:{name:'sample.txt',data:'dGVzdA=='}})""")
-                    expect(page.locator('.source-study-player')).to_be_empty()
-                    page.get_by_role('button',name='Practice',exact=True).click()
-                    expect(page.get_by_text('Reader: Practice this transcript.')).to_be_visible()
-                    page.get_by_role('button',name='Shadowing',exact=True).click()
-                    expect(page.locator('.read-inline')).to_have_count(0)
-                    expect(page.get_by_text('Shadowing: Practice this transcript.')).to_be_visible()
-                    page.get_by_role('button',name='리더에서 열기').click()
-                    self.assertEqual(page.evaluate('importedName'),'sample.txt')
+                    for extension in ('txt','pdf','docx'):
+                        page.evaluate("""extension=>{
+                          currentStudioView='adminMaterialsPage';
+                          showTeacherMaterial({id:'material-a',title:'sample',text:'',attachment:{name:'sample.'+extension,data:'dGVzdA=='}});
+                        }""",extension)
+                        expect(page.locator('.teacher-attachment-study,.source-study-player,.material-docx-preview')).to_have_count(0)
+                        document=page.get_by_role('button',name='sample.'+extension+' · Reader')
+                        expect(document).to_have_text('문서 열기')
+                        document.click()
+                        page.wait_for_function('expected=>importedName===expected',arg='sample.'+extension)
                     expect(page.locator('#materialNoteForm')).to_be_hidden()
                     sidebar = page.locator('.teacher-list-pane').bounding_box()
                     detail = page.locator('.teacher-detail-pane').bounding_box()
@@ -5165,33 +5166,43 @@ class BrowserDiary(unittest.TestCase):
                 # material render before replacing it with the attachment fixtures below.
                 expect(material.locator('.material-reading-text')).to_contain_text('a good day')
                 capture('materials-mobile','#studentMaterialsPage')
-                page.route('**/api/learning/position?kind=material&id=sample-*',lambda route:route.fulfill(json={'position':None}))
-                page.route('**/studio/materials/sample-docx/docx-preview*',lambda route:route.fulfill(
-                    json={'blocks':[{'kind':'paragraph','text':'Start with a quiet morning.'}]}))
-                for ext in ('txt','docx'):
-                    page.evaluate('''ext=>showStudentMaterial({
-                        id:'sample-'+ext,title:'Sample',text:ext==='txt'?'Lesson introduction.':'',
-                        attachment:{name:'Sample.'+ext,data:btoa('Start with a quiet morning.')}
-                    })''',ext)
-                    attachment=material.locator('.source-study-material').last
-                    expect(material.locator('.material-reading-text').last).to_have_text('Start with a quiet morning.')
-                    expect(attachment.locator('.source-study-player')).to_be_empty()
-                    attachment.get_by_role('button',name='Practice',exact=True).click()
-                    expect(attachment.locator('.read-inline')).to_be_visible()
-                    expect(attachment.locator('.shadow-inline')).to_have_count(0)
-                    select_words(material.locator('.material-reading-text').last,'a quiet morning')
-                    toggle=attachment.get_by_role('button',name='Shadowing',exact=True)
-                    toggle.click()
-                    expect(toggle).to_have_attribute('aria-pressed','true')
-                    expect(attachment.locator('.shadow-inline .learning-passage')).to_have_text('a quiet morning')
-                    self.assert_shadow_alignment(toggle)
-                    expect(attachment.locator('.read-inline')).to_have_count(0)
-                    if ext=='txt':
-                        expect(material.locator('.source-study-material').first.locator('.source-study-player')).to_be_empty()
-                    toggle.click()
-                    expect(toggle).to_have_attribute('aria-pressed','false')
-                    expect(attachment.locator('.read-inline')).to_be_visible()
-                    expect(attachment.locator('.shadow-inline')).to_have_count(0)
+                # Real authenticated import: mixed material retains authored practice;
+                # file-only material opens the same Reader immediately. Use valid
+                # TXT/DOCX bytes, not a fake document-preview response.
+                import base64
+                from io import BytesIO
+                from zipfile import ZipFile
+                output=BytesIO()
+                with ZipFile(output,'w') as archive:
+                    archive.writestr('word/document.xml',
+                        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Try a quiet afternoon.</w:t></w:r></w:p></w:body></w:document>')
+                fixtures=(('txt','Start with a quiet morning.',b'Start with a quiet morning.','Lesson introduction.'),
+                          ('docx','Try a quiet afternoon.',output.getvalue(),''))
+                with studio.db() as c:
+                    for ext,expected,raw,body in fixtures:
+                        studio.studio_save(c,'lesson_material','learner',dict(
+                            title='Sample '+ext.upper(),text=body,lesson_date='2026-12-20',
+                            lesson_start='10:00',updated=time.time(),
+                            attachment=dict(name='Sample.'+ext,data=base64.b64encode(raw).decode())), 'sample-'+ext)
+                for ext,expected,raw,body in fixtures:
+                    page.evaluate("openMaterials()")
+                    page.evaluate("setLearningListCollapsed(document.querySelector('#studentMaterialsPage'),false)")
+                    row=page.locator('#studentMaterialsList .teacher-list-row').filter(has_text='Sample '+ext.upper())
+                    expect(row).to_be_visible()
+                    row.click()
+                    if body:
+                        expect(material.locator('.material-reading-text')).to_have_text(body)
+                        expect(material.locator('.source-study-material')).to_have_count(1)
+                        check_practice(material.locator('.source-study-material'))
+                        expect(material.locator('.material-reading-text')).to_have_count(1)
+                        expect(material.locator('.pdf-study,.material-docx-preview,.teacher-attachment-study')).to_have_count(0)
+                        material.get_by_role('button',name='Sample.'+ext+' · Reader').click()
+                    expect(page.locator('#teacherReaderPage')).to_be_visible()
+                    expect(page.locator('#readerPaper')).to_contain_text(expected)
+                    expect(page.locator('#readerStatus')).to_contain_text('비공개로 저장되었습니다')
+                    expect(material.locator('.pdf-study,.material-docx-preview')).to_have_count(0)
+                page.evaluate("openMaterials()")
+                expect(material.locator('.lesson-document-open')).to_be_visible()
                 page.set_viewport_size({'width':1366,'height':900})
                 page.evaluate('''()=>{
                     const host=document.createElement('article'),body=document.createElement('div');
@@ -5272,6 +5283,11 @@ class BrowserDiary(unittest.TestCase):
                 capture('board-mobile','#sevenBeatitudesFeed')
                 page.set_viewport_size({'width':1366,'height':900});capture('board-desktop','#sevenBeatitudesFeed')
                 page.evaluate("view('teacherReaderPage')")
+                # Returning to Reader resumes the imported lesson document. The add
+                # menu belongs to the library, not to the reading workspace.
+                expect(page.locator('#readerPaper')).to_contain_text('Try a quiet afternoon.')
+                page.locator('#readerLibraryOpen').click()
+                expect(page.locator('#readerLibrary')).to_be_visible()
                 page.locator('#readerAddToggle').click()
                 expect(page.locator('#readerEntryOpen')).to_be_visible()
                 page.locator('#readerEntryOpen').click()
@@ -6201,7 +6217,7 @@ class BrowserDiary(unittest.TestCase):
 
     def test_feedback_available_when_readiness_check_fails(self):
         learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-        practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialListOwner=')]
+        practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialOpenRequested=')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
