@@ -2134,6 +2134,11 @@ class BrowserSignup(unittest.TestCase):
                             if len(attempts)==1: route.abort()
                             else: route.continue_()
                         page.route('**/studio-assets/speaking-*.js',speaking_asset)
+                        # This simulated login sets a JS identity without a Flask session.
+                        # Provide that same member's saved survey after the asset retry.
+                        page.route('**/api/studio/opic-survey',lambda route:route.fulfill(json={
+                            'account':'synthetic-student','version':1,'revision':1,
+                            'answers':[[3],[3],[0],[5],[4],[4],[4]]}))
                         page.evaluate('''() => {
                           student={id:'synthetic-student',guest_trial:false};admin=false;
                           currentStudioView='myLessons';
@@ -2147,7 +2152,10 @@ class BrowserSignup(unittest.TestCase):
                         page.locator('#speakingStatus button').click()
                         page.wait_for_function('!!window.studioSpeakingSimulation')
                         page.locator('#speakingSetup').wait_for(state='visible')
+                        page.locator('#speakingSurveyEdit').wait_for(state='visible',timeout=8000)
+                        self.assertEqual(page.locator('#speakingStart').inner_text(),'이전 설문 사용')
                         page.locator('[data-speaking-exam="toss"]').click()
+                        self.assertFalse(page.locator('#speakingSurveyEdit').is_visible())
                         self.assertGreater(page.locator('#speakingTossGoal option').count(),1)
                         page.evaluate("selectMyLessonTab('journey');selectMyLessonTab('speaking');ensureSpeakingScripts()")
                         self.assertEqual(len(attempts),2)
