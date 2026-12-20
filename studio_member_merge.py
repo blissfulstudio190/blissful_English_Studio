@@ -1,4 +1,5 @@
 from studio_items import studio_read, studio_save
+import studio_order_policy as order_policy
 from studio_web import app
 
 
@@ -7,7 +8,7 @@ def merge_private_student_records(c, source, target):
     old, new = source['id'], target['id']
     if old == new:
         raise ValueError('같은 프로필은 병합할 수 없습니다.')
-    if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('pending','bank_pending','card_pending','processing','review','refund_pending')",(old,)).fetchone() or c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('pending','processing','review')",(old,)).fetchone():
+    if order_policy.has_pending_payment(c, old) or order_policy.has_pending_booking(c, old):
         raise ValueError('처리 중인 결제 또는 예약을 먼저 정리해 주세요.')
     if c.execute("SELECT 1 FROM lesson_note_drafts a JOIN lesson_note_drafts b ON a.booking=b.booking WHERE a.owner=? AND b.owner=?",(old,new)).fetchone():
         raise ValueError('양쪽에 같은 수업일지 초안이 있습니다. 먼저 초안을 저장해 주세요.')

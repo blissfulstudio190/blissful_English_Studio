@@ -1,4 +1,3 @@
-import json
 import time
 from datetime import date
 
@@ -8,6 +7,7 @@ import studio_pass_orders as pass_orders
 import studio_request_context as context
 import studio_settings as settings
 from studio_items import studio_read, studio_save, studio_text
+from studio_passes import pass_booking_allocations
 from studio_request_context import auth, body, error, review_request, teacher_required
 
 
@@ -21,7 +21,7 @@ def review_completed_booking(c, owner, ident):
 def review_reward_units(c,b):
     if settings.DEMO or settings.STAGING or settings.REVIEW_MODE or settings.CLIENT.startswith('test_') or not b or b['status']!='paid' or b['duration'] not in (25,50,100) or not b['pass_order']: return 0
     try:
-        alloc=json.loads(b['pass_allocations']) if b['pass_allocations'] else [[b['pass_order'],1]]
+        alloc=pass_booking_allocations(b)
         if not alloc or abs(sum(float(q) for _,q in alloc)-1)>1e-8 or any(float(q)<=0 for _,q in alloc): return 0
         for oid,_ in alloc:
             o=c.execute('SELECT * FROM pass_orders WHERE id=? AND student_id=?',(oid,b['student_id'])).fetchone()

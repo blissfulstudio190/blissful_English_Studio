@@ -121,22 +121,42 @@
  async function review(){
   const current=openInsight('단어장 복습','practice');
   if(!current)return;
-  const status=make('p','tiny'),card=make('section','card insight-review-card');status.setAttribute('role','status');learningBody.append(status,card);
-  let busy=false;
-  function show(data){
-   if(!current())return;card.replaceChildren();status.textContent='오늘 복습할 표현 '+data.due+'개';
-   const r=data.items[0];if(!r){card.append(make('h3','','오늘의 복습을 완료했습니다.'),make('p','tiny','다음 복습일에 다시 확인해 주세요.'));return}
-   card.append(make('p','tiny','복습 단계 '+(r.stage+1)),make('h3','',r.expression));
-   const reveal=button('뜻 확인','primary',()=>{
-    reveal.remove();card.append(make('p','insight-answer',r.meaning||'단어장에 뜻을 아직 저장하지 않았어요.'));
-    const actions=make('div','board-actions');for(const [label,remembered] of [['다시 연습',false],['기억했어요',true]])actions.append(button(label,remembered?'primary':'secondary',async()=>{
-      if(busy||!current())return;busy=true;try{const data=await api('learning/vocab-review',{id:r.id,stage:r.stage,remembered});if(current()){show(data);if(currentStudioView==='myLessons')void refreshLearningOverview()}}
-      catch(e){if(current())status.textContent=e.message}finally{busy=false}
-     }));card.append(actions);
-   });card.append(reveal);
+  const status=make('p','tiny'),card=make('section','card insight-review-card'),tracker=make('div');
+  const reset=button('All Steps','secondary',()=>load(null,0));reset.hidden=true;
+  status.setAttribute('role','status');learningBody.append(tracker,reset,status,card);
+  let busy=false,stage=null,offset=0;
+  const endpoint=()=> 'learning/vocab-review'+(stage===null?'':('?stage='+stage+'&offset='+offset));
+  async function load(next,position){
+   if(busy||!current())return;busy=true;stage=next;offset=position;
+   try{show(await api(endpoint()))}catch(e){if(current())status.textContent=e.message}finally{busy=false}
   }
-  try{show(await api('learning/vocab-review'))}catch(e){if(current())status.textContent=e.message}
+  function show(data){
+   if(!current())return;
+   const focused=tracker.contains(document.activeElement);tracker.replaceChildren(reviewStageTracker(data.stages,index=>void load(index,0),stage));
+   if(focused&&stage!==null)tracker.querySelector('[data-review-stage="'+stage+'"]').focus();
+   reset.hidden=stage===null;card.replaceChildren();status.textContent='오늘 복습할 표현 '+data.due+'개';
+   const rows=stage===null?data.items.slice(0,1):data.items;
+   if(!rows.length){card.append(make('h3','',stage===null?'오늘의 복습을 완료했습니다.':'이 단계의 표현이 없어요.'));return}
+   for(const r of rows){
+    const item=make('section','vocab-review-item');
+    item.append(make('p','tiny',mistakeReviewStageLabel(r.review_stage)+(r.review_stage===4?'':r.due?' · 오늘 복습':' · 다음 복습 '+r.next_review)),make('h3','',r.expression));
+    const reveal=button('뜻 확인','primary',()=>{
+     reveal.remove();item.append(make('p','insight-answer',r.meaning||'단어장에 뜻을 아직 저장하지 않았어요.'));
+     if(!r.due)return;
+     const actions=make('div','board-actions');for(const [label,remembered] of [['다시 연습',false],['기억했어요',true]])actions.append(button(label,remembered?'primary':'secondary',async()=>{
+      if(busy||!current())return;busy=true;try{const data=await api(endpoint(),{id:r.id,stage:r.stage,remembered});if(current()){if(offset&&offset>=data.total){offset=Math.max(0,offset-20);show(await api(endpoint()))}else show(data);if(currentStudioView==='myLessons')void refreshLearningOverview()}}
+      catch(e){if(current())status.textContent=e.message}finally{busy=false}
+     }));item.append(actions);
+    });item.append(reveal);card.append(item);
+   }
+   if(stage!==null&&(offset||offset+20<data.total)){
+    const pager=make('div','board-actions');if(offset)pager.append(button('이전','secondary',()=>load(stage,Math.max(0,offset-20))));
+    if(offset+20<data.total)pager.append(button('다음','secondary',()=>load(stage,offset+20)));card.append(pager);
+   }
+  }
+  await load(null,0);
  }
+
  function teacherSummary(parent,data,owner){
   if(!data.insights||qaIdentity()!=='teacher')return;
   const d=data.insights,box=make('section','insight-teacher');heading(box,'수업 준비','todo');box.append(nextCard(d),weekPanel(d.week,false));

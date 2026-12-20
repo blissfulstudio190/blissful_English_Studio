@@ -4845,6 +4845,63 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#learningToolsDialog')).to_have_css('width','1180px')
                 page.locator('#learningToolsClose').click()
 
+    def test_five_r_tracker_layout_and_stage_selection(self):
+        import os, time
+        preview=os.environ.get('STUDENT_UX_SCREENSHOTS')
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('reviewer','Sample Learner','reviewer@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                today=studio.now().date().isoformat()
+                for stage,count in enumerate((12,8,5,3,24)):
+                    for n in range(count):
+                        studio.studio_save(c,'mistake','reviewer',dict(before='I go yesterday.',after=f'I went yesterday {stage}-{n}.',explanation='Past tense',source_day=today,review_stage=stage,review_cycle=5,mastered=stage==4,next_review=today if stage<2 else '2099-01-01',archived=stage>0),f'review-{stage}-{n}')
+                for stage in range(6):
+                    ident=f'word-{stage}'
+                    studio.studio_save(c,'vocab','reviewer',dict(expression=f'Expression {stage}',meaning='Sample meaning'),ident)
+                    c.execute('INSERT INTO vocab_review_schedule VALUES(?,?,?,?)',(ident,stage,today if stage<2 else '2099-01-01',today))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:session.update(student_id='reviewer',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True) as browser:
+                page=browser.new_page(viewport={'width':1366,'height':900},service_workers='block')
+                page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin,wait_until='domcontentloaded')
+                page.wait_for_function("typeof view==='function' && student?.id==='reviewer'")
+                page.evaluate("view('myLessons',false,{learningTab:'journey'})")
+                progress=page.locator('#mistakeProgress')
+                stages=progress.locator('.review-stage-button')
+                expect(stages.locator('.review-stage-count')).to_have_text(['12','8','5','3','24'])
+                for width,height,columns in [(320,740,None),(390,844,2),(844,390,3),(1366,900,3)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    info=stages.evaluate_all("""items=>items.map(e=>{const b=e.getBoundingClientRect(),l=e.firstElementChild.getBoundingClientRect(),n=e.lastElementChild.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,right:b.right,gap:n.left-l.right,countEdge:b.right-n.right,arrow:getComputedStyle(e,'::after').content,labelInside:l.left>=b.left&&n.right<=b.right}})""")
+                    self.assertTrue(all(r['gap']>=7.5 and r['h']>=44 and r['labelInside'] and r['right']<=width+1 for r in info),(width,info))
+                    self.assertLess(max(r['w'] for r in info)-min(r['w'] for r in info),1)
+                    self.assertLess(max(r['countEdge'] for r in info)-min(r['countEdge'] for r in info),1)
+                    if columns==2:
+                        self.assertEqual([round(r['y']-info[0]['y']) for r in info],[0,0,58,58,116])
+                        self.assertEqual([r['arrow'] for r in info[:4]],['"→"','"↓"','"←"','"↓"'])
+                    elif columns==3:
+                        self.assertEqual([round(r['y']-info[0]['y']) for r in info],[0,0,0,58,58])
+                        self.assertEqual([r['arrow'] for r in info[:4]],['"→"','"→"','"↓"','"←"'])
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'))
+                    if preview and width in (390,1366):progress.screenshot(path=str(Path(preview)/f'5r-{width}.png'))
+                page.set_viewport_size(dict(width=390,height=844))
+                page.evaluate("document.documentElement.style.fontSize='200%'")
+                self.assertTrue(progress.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                page.evaluate("document.documentElement.style.removeProperty('font-size')")
+                stages.nth(3).click()
+                expect(page.locator('.mistake-stage-tracker .review-stage-button').nth(3)).to_have_attribute('aria-pressed','true')
+                expect(page.locator('.notebook-mistake-row')).to_have_count(3)
+                expect(page.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
+                page.locator('#learningToolsClose').click()
+                page.get_by_role('button',name='단어장 복습 · 2',exact=True).click()
+                expect(page.locator('#learningToolsDialog .review-stage-count')).to_have_text(['1','1','1','2','1'])
+                page.locator('#learningToolsDialog .review-stage-button').nth(4).click()
+                expect(page.locator('.vocab-review-item h3')).to_have_text('Expression 5')
+                expect(page.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
+
     def test_student_source_first_workspace(self):
         """Composed app, disposable account, real DOM and no external providers."""
         import os
@@ -4999,6 +5056,23 @@ class BrowserDiary(unittest.TestCase):
                 mistake=page.locator('.notebook-mistake-row').first
                 expect(mistake.locator('.mistake-after .mistake-expression')).to_have_css('font-size','22px')
                 expect(mistake.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
+                writing=mistake.get_by_role('button',name='영작하기',exact=True)
+                expect(mistake.locator('.vocab-writing-panel')).to_be_hidden()
+                writing.click()
+                field=mistake.locator('.vocab-writing-panel textarea')
+                expect(field).to_be_enabled()
+                field.fill('I made a decision today.')
+                mistake.get_by_role('button',name='문장 저장',exact=True).click()
+                expect(mistake.locator('.vocab-writing-panel [role=status]')).to_contain_text('문장을 저장했어요.')
+                for vw,vh in [(320,740),(390,844),(844,390),(1366,900)]:
+                    page.set_viewport_size(dict(width=vw,height=vh))
+                    for selector in ('.expression-writing-actions','.expression-writing-controls','.notebook-mistake-actions'):
+                        self.assertTrue(mistake.locator(selector).evaluate('e=>{const b=[...e.children].filter(x=>x.getClientRects().length).map(x=>x.getBoundingClientRect());return e.scrollWidth<=e.clientWidth+1 && b.every(x=>Math.abs(x.top-b[0].top)<=2)}'),(vw,selector))
+                writing.click()
+                expect(mistake.locator('.vocab-writing-panel')).to_be_hidden()
+                writing.click()
+                expect(field).to_have_value('I made a decision today.')
+                writing.click()
                 check_practice(mistake)
                 mistake.locator('.mistake-after .mistake-expression').press('Enter')
                 consent=page.locator('dialog.azure-reading-consent[open]')
@@ -5028,7 +5102,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(mistake.locator('.shadow-inline')).to_be_visible()
                 expect(mistake.locator('.read-inline')).to_have_count(0)
                 mistake.get_by_role('button',name='Shadowing',exact=True).click()
-                expect(mistake.locator('.source-study-player')).to_be_empty()
+                expect(mistake.locator('.notebook-practice>.source-study-player')).to_be_empty()
                 actions=mistake.locator('.notebook-mistake-actions')
                 more=actions.locator('details.notebook-mistake-menu > summary')
                 options=actions.locator('.notebook-mistake-options')
@@ -5045,9 +5119,22 @@ class BrowserDiary(unittest.TestCase):
                 page.keyboard.press('Escape')
                 expect(options).to_be_hidden()
                 expect(more).to_be_focused()
-                # A remembered item leaves the active list, with its source and schedule intact.
+                # Archive includes untouched items as well as remembered ones.
                 tabs=page.locator('.mistake-review-tabs')
                 archive=tabs.get_by_role('button',name='Archive 1',exact=True)
+                archive.click()
+                expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
+                stages=page.locator('.mistake-stage-tracker .review-stage-button')
+                expect(stages.locator('.review-stage-label')).to_have_text(['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered'])
+                self.assertGreaterEqual(stages.first.bounding_box()['height'],44)
+                expect(mistake.locator('.notebook-practice-heading')).to_contain_text('① Review')
+                stages.nth(0).click()
+                expect(mistake).to_be_visible()
+                stages.nth(1).click()
+                expect(mistake).to_have_count(0)
+                tabs.get_by_role('button',name='복습 1',exact=True).click()
+                expect(actions.get_by_role('button',name='기억했어요',exact=True)).to_be_visible()
+                # A remembered item leaves the active list, with its source and schedule intact.
                 await_review=tabs.get_by_role('button',name='복습 0',exact=True)
                 actions.get_by_role('button',name='기억했어요',exact=True).click()
                 expect(await_review).to_have_attribute('aria-pressed','true')
@@ -5055,7 +5142,7 @@ class BrowserDiary(unittest.TestCase):
                 archive.click()
                 expect(archive).to_have_attribute('aria-pressed','true')
                 expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
-                expect(mistake.locator('.notebook-practice-heading')).to_contain_text('다음 복습')
+                expect(mistake.locator('.notebook-practice-heading')).to_contain_text('② Reiterate · 다음 복습')
                 expect(actions.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
                 # The isolated test database contains only the synthetic learner's sample row.
                 writes=[]
@@ -5094,14 +5181,19 @@ class BrowserDiary(unittest.TestCase):
                                 f'archived-{stage}-{index}')
                 page.evaluate("view('myLessons',false,{learningTab:'journey'})")
                 progress=page.locator('#myProgressOverview #mistakeProgress')
-                metrics=progress.locator('.monthly-progress-metric')
+                metrics=progress.locator('.review-stage-button')
                 expect(progress).to_be_visible()
-                expect(metrics.locator('span')).to_have_text(['오늘 복습','다음 복습','복습 완료'])
-                self.assertEqual(metrics.evaluate_all("items=>items.map(el=>getComputedStyle(el).backgroundColor)"),
-                                 ['rgb(238, 232, 247)','rgb(234, 242, 252)','rgb(230, 240, 229)'])
-                for period in ('week','all','week'):
+                expect(metrics.locator('.review-stage-label')).to_have_text(['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered'])
+                expect(metrics.locator('.review-stage-count')).to_have_text(['0','1','2','0','3'])
+                for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    geometry_info=metrics.evaluate_all("""items=>items.map(e=>{const b=e.getBoundingClientRect(),l=e.firstElementChild.getBoundingClientRect(),n=e.lastElementChild.getBoundingClientRect();return {w:b.width,h:b.height,gap:n.left-l.right,right:b.right,nright:n.right,left:b.left,wrap:l.left<b.left||n.right>b.right||l.right>n.left}})""")
+                    self.assertTrue(all(not x['wrap'] and x['gap']>=7.5 and x['h']>=44 and x['right']<=width+1 and x['left']>=-1 for x in geometry_info),geometry_info)
+                    self.assertLess(max(x['w'] for x in geometry_info)-min(x['w'] for x in geometry_info),1)
+                self.assertEqual(metrics.nth(4).evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(223, 234, 248)')
+                for period in ('today','week','all','week'):
                     page.locator('#myProgressPeriod').select_option(period)
-                    expect(metrics.locator('strong')).to_have_text(['1개','2개','3개'])
+                    expect(metrics.locator('.review-stage-count')).to_have_text(['0','1','2','0','3'])
                 progress.get_by_role('button',name='오답노트',exact=True).click()
                 review=tabs.get_by_role('button',name='복습 1',exact=True)
                 saved=tabs.get_by_role('button',name='Archive 6',exact=True)
@@ -5109,9 +5201,17 @@ class BrowserDiary(unittest.TestCase):
                 expect(review).to_have_attribute('aria-pressed','true')
                 expect(page.locator('.notebook-mistake-row')).to_have_count(1)
                 expect(returning).to_be_visible()
+                stages.nth(2).click()
+                expect(page.locator('.notebook-mistake-row')).to_have_count(2)
+                expect(page.locator('.notebook-mistake-row').first.locator('.notebook-practice-heading')).to_contain_text('③ Retain')
                 saved.click()
                 expect(saved).to_have_attribute('aria-pressed','true')
+                expect(page.locator('.mistake-stage-tracker .review-stage-button[aria-pressed=true]')).to_have_count(0)
                 expect(returning).to_be_visible()
+                stages.nth(4).click()
+                expect(page.locator('.notebook-mistake-row')).to_have_count(3)
+                for row in page.locator('.notebook-mistake-row').all():
+                    expect(row.locator('.notebook-practice-heading')).to_contain_text('⑤ Remembered')
                 review.click()
                 expect(review).to_have_attribute('aria-pressed','true')
                 expect(returning).to_be_visible()
@@ -5495,6 +5595,15 @@ class BrowserDiary(unittest.TestCase):
             btn(b,'뒤로').click()
             b.get_by_label('정원 공개 범위').select_option('public')
             expect(btn(b,'정원 링크 복사')).to_be_visible()
+            btn(b,'View my garden').click()
+            expect(b.locator('#friendTitle')).to_have_text('My garden')
+            explanation=b.locator('.garden-care-note')
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                b.set_viewport_size(dict(width=width,height=height))
+                expect(explanation).to_have_css('text-align','center')
+                self.assertTrue(explanation.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+            btn(b,'뒤로').click()
+            expect(btn(b,'정원 링크 복사')).to_be_visible()
             b.evaluate('''Object.defineProperty(navigator, 'clipboard', {value:{
                 writeText:async value=>{window.copied=value}
             }})''')
@@ -5502,8 +5611,10 @@ class BrowserDiary(unittest.TestCase):
             expect(b.locator('.friend-sheet [role=status]')).to_have_text('복사했어요.')
             self.assertEqual(b.evaluate('window.copied'),code)
             b.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw Error('denied')}}")
-            btn(b,'정원 링크 복사').click()
+            for _ in range(2):
+                btn(b,'정원 링크 복사').click()
             fallback=b.locator('.friend-sheet input[readonly]')
+            expect(fallback).to_have_count(1)
             expect(fallback).to_have_value(origin+'/?page=home#garden='+code)
             self.assertTrue(fallback.evaluate('e=>e.selectionStart===0 && e.selectionEnd===e.value.length'))
             btn(a,'닫기').click()

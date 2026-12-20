@@ -959,14 +959,8 @@
 #studentProgress .progress-summary-head>select{width:auto;max-width:54%;min-width:0;min-height:40px;font-size:13px;margin:0;flex:0 1 auto}
 #studentProgress #mistakeProgress{margin-top:8px;padding-top:6px;border-top:1px solid var(--studio-surface-border);min-width:0}
 #studentProgress #mistakeProgress .progress-summary-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 0 5px;font-size:16px}
-#studentProgress #mistakeProgress button{min-height:var(--studio-ui-control);margin:0;width:auto;padding:5px 8px}
-#studentProgress #mistakeProgress .monthly-progress-metric[data-review=due]{--review-bg:#eee8f7;--review-ink:#523b76}
-#studentProgress #mistakeProgress .monthly-progress-metric[data-review=waiting]{--review-bg:#eaf2fc;--review-ink:#284d78}
-#studentProgress #mistakeProgress .monthly-progress-metric[data-review=completed]{--review-bg:#e6f0e5;--review-ink:#30583c}
-#studentProgress #mistakeProgress .monthly-progress-metric{background:var(--review-bg)}
-#studentProgress #mistakeProgress .monthly-progress-metric>:is(span,strong){color:var(--review-ink)}
-#studentProgress #mistakeProgress .monthly-progress-metric>span{font-size:14px;word-break:keep-all}
-#studentProgress :is(#myProgressList,.mistake-progress-counts){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:100%}
+#studentProgress #mistakeProgress .progress-summary-head>button{min-height:var(--studio-ui-control);margin:0;width:auto;padding:5px 8px}
+#studentProgress #myProgressList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:100%}
 #studentProgress .monthly-progress-metric{display:grid;gap:2px;justify-items:center;align-content:center;min-width:0;text-align:center;background:var(--studio-surface-subtle,#f1f0f3);border-radius:8px;padding:8px 3px;font-family:"Gowun Dodum","Noto Sans KR",sans-serif}
 #studentProgress .monthly-progress-metric>span{font-size:13px;line-height:1.35;color:var(--studio-ui-muted);overflow-wrap:anywhere}
 #studentProgress .monthly-progress-metric>strong{font-size:23px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;color:var(--studio-ui-ink);overflow-wrap:anywhere}
@@ -3044,22 +3038,31 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #notesPanel .vocab-pronunciation>.source-study-actions{flex-wrap:nowrap;align-items:flex-start}
  .study-mode-switch{white-space:nowrap;min-height:var(--studio-ui-control);width:auto!important}
  #notesPanel .vocab-entry-heading>b{flex:1 1 6ch;min-width:0;overflow-wrap:anywhere}
- #notesPanel .notebook-vocab-entry .notebook-entry-actions{display:flex!important;flex-wrap:wrap!important;align-items:center;gap:6px}
- #notesPanel .notebook-vocab-entry .notebook-entry-actions>button{display:inline-flex!important;flex:0 0 auto!important;width:auto!important;min-width:0!important;max-width:100%!important;min-height:var(--studio-ui-control)!important;height:auto!important;padding:6px 10px!important;margin:0!important;font-size:16px!important;align-items:center;justify-content:center}
- #notesPanel :is(.vocab-writing-panel,.vocab-linked-mistakes)[hidden]{display:none!important}
- #notesPanel :is(.vocab-writing-panel,.vocab-linked-mistakes){display:grid;gap:6px;margin-top:8px;padding:10px;border:1px solid var(--studio-surface-border);border-radius:var(--studio-control-radius);background:var(--studio-surface-subtle,#f7f5f9);min-width:0}
- #notesPanel .vocab-writing-panel>label{font-weight:600}
- #notesPanel .vocab-writing-panel textarea{display:block;width:100%!important;min-height:75px;resize:vertical;box-sizing:border-box;margin:0!important;font-size:16px}
- #notesPanel .vocab-writing-result:empty,#notesPanel .vocab-writing-panel>.message:empty{display:none}
- #notesPanel .vocab-writing-result{display:grid;gap:6px;white-space:normal;overflow-wrap:anywhere}
- #notesPanel .vocab-correction-feedback{white-space:pre-wrap;font-size:14px}
- #notesPanel .vocab-writing-result>button,#notesPanel .vocab-mistake-selection>button,#notesPanel .vocab-linked-row>button,#notesPanel .vocab-linked-list>button{width:fit-content!important;min-height:var(--studio-ui-control)}
- #notesPanel .vocab-corrected-text{font-weight:600}
- #notesPanel .vocab-mistake-selection{display:grid;gap:4px;border-top:1px solid var(--studio-surface-border);padding-top:6px}
- #notesPanel .vocab-mistake-choice{display:flex;align-items:center;gap:8px;min-height:var(--studio-ui-control);overflow-wrap:anywhere;margin:0}
- #notesPanel .vocab-mistake-choice>input{width:18px;height:18px;flex:none}
+ #notesPanel .notebook-vocab-entry .notebook-entry-actions:not(.expression-writing-controls){display:flex!important;flex-wrap:wrap!important;align-items:center;gap:6px}
+ #notesPanel .notebook-vocab-entry .notebook-entry-actions:not(.expression-writing-controls)>button{display:inline-flex!important;flex:0 0 auto!important;width:auto!important;min-width:0!important;max-width:100%!important;min-height:var(--studio-ui-control)!important;height:auto!important;padding:6px 10px!important;margin:0!important;font-size:16px!important;align-items:center;justify-content:center}
+ :is(#notesPanel,#learningToolsDialog) :is(.vocab-writing-panel,.vocab-linked-mistakes)[hidden]{display:none!important}
+ :is(#notesPanel,#learningToolsDialog) :is(.vocab-writing-panel,.vocab-linked-mistakes){display:grid;gap:4px;margin-top:4px;padding:6px;border:1px solid var(--studio-surface-border);border-radius:var(--studio-control-radius);background:var(--studio-surface-subtle,#f7f5f9);min-width:0}
+ :is(#notesPanel,#learningToolsDialog) .vocab-writing-panel>label{font:400 16px/1.4 var(--studio-display-font);font-synthesis:none;margin:0}
+ :is(#notesPanel,#learningToolsDialog) .vocab-writing-panel textarea{display:block;width:100%!important;min-height:75px;resize:vertical;box-sizing:border-box;margin:0!important;font-size:16px}
+ :is(#notesPanel,#learningToolsDialog) :is(.vocab-writing-result:empty,.vocab-writing-panel>.message:empty){display:none}
+ :is(#notesPanel,#learningToolsDialog) .vocab-writing-result{display:grid;gap:4px;white-space:normal;overflow-wrap:anywhere}
+ :is(#notesPanel,#learningToolsDialog) .vocab-correction-feedback{white-space:pre-wrap;font-size:14px;margin:0}
+ :is(#notesPanel,#learningToolsDialog) :is(.vocab-writing-result,.vocab-mistake-selection,.vocab-linked-row,.vocab-linked-list)>button{width:fit-content!important;min-height:var(--studio-ui-control);margin:0}
+ :is(#notesPanel,#learningToolsDialog) .vocab-corrected-text{font:400 18px/1.45 var(--studio-display-font);margin:0}
+ :is(#notesPanel,#learningToolsDialog) .vocab-mistake-selection{display:grid;gap:4px;border-top:1px solid var(--studio-surface-border);padding-top:4px}
+ :is(#notesPanel,#learningToolsDialog) .vocab-mistake-choice{display:flex;align-items:center;gap:6px;min-height:var(--studio-ui-control);overflow-wrap:anywhere;margin:0}
+ :is(#notesPanel,#learningToolsDialog) .vocab-mistake-choice>input{width:18px;height:18px;flex:none}
  #notesPanel .vocab-linked-row{padding:6px 0;border-bottom:1px solid var(--studio-surface-border)}
  #notesPanel .vocab-linked-list:empty{display:none}
+ :is(#notesPanel,#learningToolsDialog) :is(.expression-writing-actions,.expression-writing-controls){display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:4px!important;min-width:0;margin:0!important}
+ :is(#notesPanel,#learningToolsDialog) .expression-writing-actions{justify-content:flex-start}
+ :is(#notesPanel,#learningToolsDialog) .expression-writing-controls{justify-content:flex-end}
+ :is(#notesPanel,#learningToolsDialog) :is(.expression-writing-actions,.expression-writing-controls)>button{width:auto!important;flex:0 0 auto!important;min-width:0;max-width:100%;min-height:var(--studio-ui-control);margin:0!important;padding:4px 6px!important;white-space:nowrap!important;line-height:1.3;box-shadow:none}
+ :is(#notesPanel,#learningToolsDialog) .expression-writing-controls>button[data-action-icon]::before{display:none}
+ :is(#notesPanel,#learningToolsDialog) .expression-writing-actions>button.study-shadow-toggle{margin-inline-start:auto!important}
+ @media(max-width:365px){
+  :is(#notesPanel,#learningToolsDialog) .expression-writing-actions>button:not(.study-shadow-toggle)[data-action-icon]::before{display:none}
+ }
 }
 </style>
 
@@ -3910,8 +3913,8 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .source-study-tools[hidden],.speaking-reading-size[hidden]{display:none!important}
  #notesPanel .notebook-vocab-entry>.extra-text{font:400 18px/1.7 Georgia,"Gowun Dodum",serif;color:var(--studio-ui-ink);margin:4px 0}
  #notesPanel .notebook-vocab-entry .vocab-pronunciation{margin:4px 0!important}
- .notebook-mistake-row .source-study-tools{margin:4px 0}
- .notebook-mistake-row .notebook-mistake-actions{margin-top:8px;gap:6px;align-items:center;flex-wrap:wrap}
+ .notebook-mistake-row .source-study-tools{margin:2px 0}
+ .notebook-mistake-row .notebook-mistake-actions{margin-top:4px;gap:4px;align-items:center;flex-wrap:nowrap}
  .notebook-mistake-row .notebook-mistake-actions button{min-height:var(--studio-ui-control);max-width:100%;margin:0}
  #learningTasks .learning-task-recent{margin-top:8px}
  #learningTasks .learning-task-recent>p{cursor:default;color:var(--studio-ui-muted);margin:2px 0}
@@ -4032,11 +4035,11 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #notesPanel .vocab-management>summary::before{content:'▸';width:1em;margin-right:3px}
  #notesPanel .vocab-management[open]>summary::before{content:'▾'}
  #notesPanel .vocab-reveal{min-height:var(--studio-ui-control);width:auto!important;max-width:100%;margin:4px 0}
- :is(.mistake-before,.mistake-after){padding:6px 10px;border-radius:6px;overflow-wrap:anywhere;margin:6px 0}
+ :is(.mistake-before,.mistake-after){padding:4px 8px;border-radius:6px;overflow-wrap:anywhere;margin:4px 0}
  .mistake-before{background:#f7eeea;color:#7e392e}.mistake-after{background:#edf3fa;color:#2e5079}
  .mistake-expression{font:400 22px/1.7 Georgia,serif;margin:2px 0}
  #learningToolsDialog .mistake-expression{font-family:Georgia,serif!important;font-weight:400!important;font-synthesis:none}
- .mistake-learning-point{font:400 18px/1.65 "Gowun Dodum",system-ui,sans-serif;overflow-wrap:anywhere}
+ .mistake-learning-point{font:400 18px/1.65 "Gowun Dodum",system-ui,sans-serif;overflow-wrap:anywhere;margin:4px 0}
  #sevenBeatitudesFeed :is(.diary-feed-heading,.diary-feed-body,.diary-comment-copy){min-width:0;overflow-wrap:anywhere}
  #sevenBeatitudesFeed .diary-comment-composer{flex-wrap:wrap;gap:6px}
  #sevenBeatitudesFeed .diary-comment-composer textarea{flex:1 1 140px!important;min-width:0;min-height:var(--studio-ui-control)}
@@ -4190,7 +4193,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #teacherReaderPage #readerReadingMore:not([hidden]){
   width:44px;min-width:var(--studio-ui-control);height:44px;padding:0;display:flex;align-items:center;justify-content:center;font-size:0;flex:none
  }
- #teacherReaderPage #readerReadingMore::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:-9px 0 currentColor,9px 0 currentColor}
  #teacherReaderPage #readerReadingMore[aria-expanded=true]{background:var(--studio-sage-surface,#edf5ee);border-color:var(--studio-ui-play,#487457)}
  #teacherReaderPage .reader-mobile-tool-fields .reader-view-actions{display:flex;flex:1 1 100%;min-width:0;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:2px}
  #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:where(:has(.reader-text-layout-fields:not([hidden]))){width:min(100%,365px)}
@@ -4280,7 +4282,8 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #learningToolsDialog .mistake-review-tabs button{margin:0;padding:5px 10px;width:auto;min-height:var(--studio-ui-control)}
  #learningToolsDialog .mistake-review-tabs+p:empty{margin:0}
  #learningToolsDialog .notebook-mistake-actions{display:flex;align-items:center;flex-wrap:nowrap;gap:4px;min-width:0}
- #learningToolsDialog .notebook-mistake-actions>button{width:auto;min-width:0;padding:4px 7px;min-height:var(--studio-ui-control);white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+ #learningToolsDialog .notebook-mistake-row{padding:8px;margin:0 0 6px;min-width:0}
+ #learningToolsDialog .notebook-mistake-actions>button{width:auto;min-width:0;padding:4px 6px;min-height:var(--studio-ui-control);white-space:nowrap;word-break:keep-all}
  #learningToolsDialog .notebook-mistake-menu{flex:none;margin:0 0 0 auto;padding:0;border:0;background:none}
  #learningToolsDialog .notebook-mistake-menu>summary{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;margin:0;padding:0;cursor:pointer;list-style:none;border-radius:7px;color:var(--studio-ui-accent);font:600 22px/1 var(--studio-font)}
  #learningToolsDialog .notebook-mistake-menu>summary::-webkit-details-marker{display:none}
@@ -4571,4 +4574,46 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 #studentMaterialsPage .material-title-group>summary{cursor:pointer;min-height:44px}
 #studentMaterialsPage .material-title-group>button{padding-inline-start:16px}
 
+</style>
+
+<style id="shared-five-r-review">
+@media screen {
+ .review-stage-wrap{container-type:inline-size;width:100%;min-width:0;margin:0}
+ .review-stage-grid{display:grid;grid-template-columns:repeat(2,minmax(max-content,1fr));grid-template-areas:"s0 s1" "s3 s2" "s4 .";gap:14px;width:max-content;max-width:100%;margin:0 auto;align-items:stretch}
+ .review-stage-grid>button.review-stage-button{
+  --stage-bg:#f3e2df;--stage-ink:#74413e;--stage-arrow:#84917f;
+  display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;position:relative;box-sizing:border-box;
+  width:100%!important;min-width:max-content!important;max-width:none!important;height:44px!important;min-height:44px!important;
+  padding:4px 6px!important;margin:0!important;border:1px solid transparent!important;border-radius:5px!important;box-shadow:none!important;
+  background:var(--stage-bg)!important;color:var(--stage-ink)!important;font-family:var(--studio-display-font,Georgia,serif)!important;font-size:max(14px,.875rem)!important;font-weight:400!important;
+  white-space:nowrap!important;overflow:visible!important;line-height:1.2!important;
+ }
+ .review-stage-grid>button.review-stage-button>span{font:inherit!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
+ .review-stage-count{font-variant-numeric:tabular-nums;text-align:right}
+ .review-stage-button[data-review-stage="0"]{grid-area:s0;--stage-direction:right}
+ .review-stage-grid>button[data-review-stage="1"]{grid-area:s1;--stage-bg:#f5ebd6;--stage-ink:#745a20}
+ .review-stage-grid>button[data-review-stage="2"]{grid-area:s2;--stage-bg:#ece5f4;--stage-ink:#654c86}
+ .review-stage-grid>button[data-review-stage="3"]{grid-area:s3;--stage-bg:#e2ebdc;--stage-ink:#476645}
+ .review-stage-grid>button[data-review-stage="4"]{grid-area:s4;--stage-bg:#dfeaf8;--stage-ink:#345d91}
+ .review-stage-grid>button.review-stage-button[aria-pressed=true]{border-color:var(--stage-ink)!important;outline:1px solid var(--stage-ink);outline-offset:-2px}
+ .review-stage-grid>button.review-stage-button:focus-visible{outline:2px solid var(--stage-ink);outline-offset:1px}
+ .review-stage-grid>button.review-stage-button[data-action-icon]::before{display:none!important}
+ .review-stage-grid>button.review-stage-button:not([data-review-stage="4"])::after{position:absolute;display:block;width:14px;height:14px;line-height:14px;font:14px/14px Georgia,serif;color:var(--stage-arrow);text-align:center;pointer-events:none;z-index:1}
+ .review-stage-button[data-review-stage="0"]::after{content:"→";left:100%;top:50%;transform:translateY(-50%)}
+ .review-stage-button[data-review-stage="1"]::after,.review-stage-button[data-review-stage="3"]::after{content:"↓";top:100%;left:50%;transform:translateX(-50%)}
+ .review-stage-button[data-review-stage="2"]::after{content:"←";right:100%;top:50%;transform:translateY(-50%)}
+ @container (min-width:34rem){
+  .review-stage-grid{grid-template-columns:repeat(3,minmax(max-content,1fr));grid-template-areas:"s0 s1 s2" ". s4 s3"}
+  .review-stage-button[data-review-stage="1"]::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
+  .review-stage-button[data-review-stage="2"]::after{content:"↓";top:100%;left:50%;right:auto;transform:translateX(-50%)}
+  .review-stage-button[data-review-stage="3"]::after{content:"←";right:100%;left:auto;top:50%;transform:translateY(-50%)}
+ }
+ /* An extremely narrow content column or enlarged text must not split words or scroll sideways. */
+ @container (max-width:20rem){
+  .review-stage-grid{grid-template-columns:minmax(max-content,1fr);grid-template-areas:"s0" "s1" "s2" "s3" "s4"}
+  .review-stage-grid>button.review-stage-button:not([data-review-stage="4"])::after{content:"↓";top:100%;left:50%;right:auto;transform:translateX(-50%)}
+ }
+ .mistake-stage-tracker{margin:4px 0 0;min-width:0}
+ .vocab-review-item+.vocab-review-item{border-top:1px solid var(--studio-surface-border);margin-top:8px;padding-top:8px}
+}
 </style>

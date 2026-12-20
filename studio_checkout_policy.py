@@ -18,7 +18,7 @@ def real_pass_mode(): return not settings.DEMO or (settings.PUBLIC and not setti
 
 
 def card_request_enabled():
-    return bool(settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE and not review_request() and not session.get('review_scope'))
+    return context.is_live_member_environment()
 
 
 def bank_enabled():
@@ -29,7 +29,7 @@ def bank_enabled():
 
 
 def cash_receipts_enabled():
-    return bool(settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE and not review_request() and not session.get('review_scope') and cash_receipts.configured())
+    return context.is_live_member_environment() and bool(cash_receipts.configured())
 
 
 def process_cash_receipt_queue():

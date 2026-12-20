@@ -80,7 +80,13 @@ function studyReadingSizeControl(roots,{label='읽기 글자 크기'}={}){
  function clear(){for(const root of targets){root.classList.remove('studio-readable-source');root.style.removeProperty('--study-reading-size')}targets=[]}
  function apply(){clear();targets=[...new Set((roots()||[]).filter(Boolean))];for(const root of targets){root.classList.add('studio-readable-source');root.style.setProperty('--study-reading-size',select.value+'px')}}
  function refresh(){let value='22';try{value=localStorage.getItem(key())||value}catch{}select.value=values.includes(Number(value))?value:'22';apply()}
- select.addEventListener('change',()=>{try{localStorage.setItem(key(),select.value)}catch{}apply()});
+ select.addEventListener('change',()=>{
+  const summary=select.closest('.reader-dock-settings[open]')?.querySelector(':scope > summary');
+  try{localStorage.setItem(key(),select.value)}catch{}apply();
+  // Enlarging the expression can move the active settings below the viewport.
+  // Keep the open control reachable so the member can adjust the size again.
+  if(summary){const rect=summary.getBoundingClientRect();if(rect.bottom<=0||rect.top>=innerHeight)summary.scrollIntoView({block:'center',inline:'nearest'})}
+ });
  // Do not apply to the journal's editing surface until practice is opened.
  select.value='22';
  return {element,refresh,clear};

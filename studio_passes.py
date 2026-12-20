@@ -42,6 +42,16 @@ def issued_pass_validity(n,amount,quantity,issued=None):
 def pass_booking_allocations(r):
     return json.loads(r['pass_allocations']) if r['pass_allocations'] else [[r['pass_order'],1]]
 
+def active_pass_bookings(c, order, now):
+    """Upcoming and ongoing lessons can be split across multiple passes."""
+    rows = c.execute("""SELECT * FROM bookings WHERE student_id=?
+        AND status IN ('paid','demo','pending','processing','review')
+        AND (date || 'T' || end)>?""", (order['student_id'], now.strftime('%Y-%m-%dT%H:%M')))
+    for booking in rows:
+        if any(oid == order['id'] for oid, _ in pass_booking_allocations(booking)):
+            yield booking
+
+
 def pass_lesson_start(d,s):
     return datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST).timestamp()
 
