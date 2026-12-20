@@ -242,6 +242,9 @@ class BrowserDiary(unittest.TestCase):
             <button class="secondary diary-ai-correction">AI 다듬기</button>
             <button class="secondary journal-practice-toggle study-practice-toggle" aria-label="Practice"><span>Practice</span></button></div></div></div>
             <div class="journal-music"><dialog class="music-sheet"><div class="music-heading"><button class="music-cancel">취소</button><h3>음악 선택</h3><button class="music-confirm" hidden>완료</button></div><input type="search" placeholder="Search songs or artists"><div class="music-filters"></div></dialog></div></section></main>"""
+        # Strip the retired control independently of the attached music fixture;
+        # music and journal editor changes can be merged in either order.
+        markup=markup.replace('<label class="check"><input type="checkbox"><span>자유 주제</span></label>','')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -262,11 +265,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.diary-rich-editor')).to_have_css('font-size','18px')
                     result=page.evaluate("""width=>{
                         const errors=[],box=e=>e.getBoundingClientRect(),mid=r=>(r.top+r.bottom)/2;
-                        const checkbox=document.querySelector('.journal-media-tools input[type=checkbox]');
-                        const c=box(checkbox),label=box(checkbox.parentElement),text=box(checkbox.nextElementSibling);
-                        if(c.height>20||c.width>20)errors.push('oversized checkbox');
-                        if(Math.abs(mid(c)-mid(text))>2)errors.push('checkbox label misaligned');
-                        if(width<=760&&label.height<43)errors.push('small checkbox touch target');
+                        if(document.querySelector('.journal-media-tools input[type=checkbox]'))errors.push('retired free topic checkbox');
                         for(const row of document.querySelectorAll('.diary-editor-heading,.diary-date-row,.journal-media-tools,.diary-writing-heading')){
                             const outer=box(row),children=[...row.children].filter(e=>e.getClientRects().length);
                             if(row.scrollWidth>row.clientWidth+2)errors.push('row overflow: '+row.className+' '+row.scrollWidth+'/'+row.clientWidth);
@@ -4158,7 +4157,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-correction-actions .journal-practice-toggle')).to_be_visible()
                 expect(page.locator('#studentJournalPage > .journal-media-tools')).to_be_visible()
                 expect(page.locator('.diary-editor-heading .diary-date-row input[type=date]')).to_be_visible()
-                expect(page.locator('.journal-media-tools').get_by_label('자유 주제')).to_be_visible()
+                expect(page.locator('.journal-media-tools').get_by_label('자유 주제')).to_have_count(0)
                 self.assertEqual(page.locator('.blessing-subnav>button[data-action-icon]').evaluate_all("els=>els.map(e=>e.dataset.actionIcon)"),['edit','book','message'])
                 page.locator('.journal-format summary').click()
                 expect(page.locator('.diary-rich-toolbar')).to_be_visible()
@@ -4322,7 +4321,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 page.get_by_role('button',name='내가 쓴 글',exact=True).click()
                 expect(editor).to_have_text('I has a book.')
-                page.get_by_role('button',name='원문에서 확인',exact=True).click()
+                page.get_by_role('button',name='원문',exact=True).click()
                 self.assertEqual(page.evaluate('getSelection().toString()'),'has')
                 editor.fill('I have another book.')
                 expect(page.locator('.journal-issue-label')).to_have_text('직접 수정함')
@@ -4370,7 +4369,6 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_text('')
                 expect(topic).to_have_js_property('open',False)
                 page.get_by_role('textbox',name='Title (Topic)').fill('Evening journal')
-                page.get_by_label('자유 주제').check()
                 expect(page.locator('.diary-topic-box')).to_be_hidden()
                 expect(page.get_by_label('디자인',exact=True)).to_be_hidden()
                 self.assertTrue(page.locator('.journal-media-tools').evaluate("el=>el.getBoundingClientRect().bottom<=document.querySelector('.diary-rich-editor').getBoundingClientRect().top"))
@@ -4660,7 +4658,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(issue.locator('del')).to_have_text(['h','i'])
                 expect(issue.locator('ins')).to_have_text(['H',',','I',',','.'])
                 self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('journal-correction'),r=>r.toString())"),['h','i'])
-                page.get_by_role('button',name='원문에서 확인',exact=True).click()
+                page.get_by_role('button',name='원문',exact=True).click()
                 self.assertEqual(page.evaluate('getSelection().toString()'),'h')
                 expect(editor).to_have_text(before)
                 expect(editor.locator('del,ins')).to_have_count(0)

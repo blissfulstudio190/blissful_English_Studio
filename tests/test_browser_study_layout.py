@@ -498,7 +498,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertEqual(launch.locator('span').is_visible(), width == 1440)
                         self.assertTrue(launch.evaluate('''b=>{
                             const icon=getComputedStyle(b,'::before');
-                            return icon.backgroundImage.includes('svg') && parseFloat(icon.width)>=22 &&
+                            return icon.maskImage.includes('svg') && icon.backgroundImage === 'none' &&
+                                   icon.backgroundColor === 'rgb(64, 64, 64)' && parseFloat(icon.width)>=22 &&
                                    b.offsetHeight>=44 && b.offsetWidth>=44 && b.getBoundingClientRect().right<=innerWidth;
                         }'''))
                     launch.click()
@@ -3723,7 +3724,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for(const exam of ['opic','toss','teacher']){
                     const r={exam,goal:exam==='opic'?'IH':'160',tasks:[{task:exam}]};
                     const a={question:'Where did you go?',transcript:'I visit the park.',
-                        corrected:'I visited the park.',suggested:'We went for a walk.'};
+                        corrected:'I visited the park.',suggested:'We went for a walk.',
+                        feedback:'첫 번째 팁\\n두 번째 팁\\n세 번째 팁\\n네 번째 팁',
+                        pronunciation:'정확도 88\\n유창성 78\\n완성도 90\\n첫 발음 팁\\n둘째 발음 팁\\n셋째 발음 팁\\n넷째 발음 팁'};
                     host.append(ui.reviewCard(r,0,a,exam==='teacher'?{teacher:true}:ports,true));
                 }
             }""")
@@ -3733,6 +3736,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(cards.nth(i).locator('.study-practice-toggle')).to_have_count(3)
                 expect(cards.nth(i).locator('.study-shadow-toggle')).to_have_count(3)
             expect(cards.last.locator('.source-study-tools,.notebook-bookmark')).to_have_count(0)
+            for i in (0, 1):
+                feedback = cards.nth(i).locator('.studio-feedback-list')
+                expect(feedback).to_have_count(2)
+                for panel in feedback.all():
+                    expect(panel.locator(':scope > .studio-feedback-note')).to_have_count(3)
+                    expect(panel.locator('.studio-feedback-overflow')).not_to_have_js_property('open',True)
+                    panel.locator('.studio-feedback-overflow > summary').click()
+                    expect(panel.locator('.studio-feedback-overflow .studio-feedback-note')).to_be_visible()
+                    panel.locator('.studio-feedback-overflow > summary').click()
+                expect(feedback.last.locator('.studio-feedback-scores')).to_have_text('정확도 88 · 유창성 78 · 완성도 90')
             first = cards.first.locator('.source-study-tools').first
             second = cards.nth(1).locator('.source-study-tools').last
             first.get_by_role('button',name='Practice',exact=True).click()

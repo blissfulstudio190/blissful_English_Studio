@@ -537,7 +537,7 @@
    const list=make('ul');
    for(const point of response.diagnostics){
     const li=make('li');if(point.before&&point.after)li.append(make('span','speaking-evidence',point.before+' → '+point.after));
-    li.append(make('div','',point.note));list.append(li);
+    li.append(studioFeedbackNote(point.note));list.append(li);
     if(point.after&&point.after.length<=100&&typeof openVocabularySaveDialog==='function'){
      const save=button('표현 저장','secondary');
      save.onclick=()=>{if(still()&&complete())openVocabularySaveDialog(point.after,()=>{save.disabled=true;save.textContent='저장 완료';});};
@@ -831,7 +831,7 @@
    ui.FocusSummary.replaceChildren();ui.FocusSummary.hidden=!summary.length&&!trends.length;
    if(summary.length){
     ui.FocusSummary.append(make('h4','','집중 연습 포인트'));
-    const list=make('ul','speaking-focus-list');for(const {category,count,note} of summary){const item=make('li','speaking-focus-item');item.append(make('strong','speaking-focus-category',data.categoryLabels[category]+' · '+count+'문항'));if(note)item.append(make('div','speaking-focus-note',note));list.append(item);}ui.FocusSummary.append(list);
+    const list=make('ul','speaking-focus-list');for(const {category,count,note} of summary){const item=make('li','speaking-focus-item');item.append(make('strong','speaking-focus-category',data.categoryLabels[category]+' · '+count+'문항'));if(note)item.append(studioFeedbackNote(note,'speaking-focus-note'));list.append(item);}ui.FocusSummary.append(list);
    }
    if(trends.length){
     const heading=make('div','studio-heading-caption');

@@ -100,3 +100,32 @@ function studioPager(host,{page,total},onChange,mode='numbers'){
  }else host.append(make('span','tiny',page+' / '+total));
  host.append(next);
 }
+
+// Shared concise view for cached and newly returned learning feedback. Never
+// rewrite saved explanations; the rest remains available without another AI call.
+function studioFeedbackNote(text,cls=''){
+ const host=make('div','studio-feedback-note '+cls),value=String(text||'').trim();
+ const parts=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter('ko',{granularity:'sentence'}).segment(value)].map(x=>x.segment):value.split(/(?<=[.!?])\s+|\n/);
+ const first=parts[0]?.trim()||'',rest=value.slice(value.indexOf(first)+first.length).trim();
+ if(value.length<=80||!rest){host.append(make('p','',value));return host}
+ host.append(make('p','',first));
+ const details=make('details');details.append(make('summary','','더 보기'),make('p','',rest));host.append(details);return host;
+}
+
+// Stored feedback can predate the AI limit. Keep the first three points visible
+// and leave every remaining point accessible; numeric pronunciation scores do
+// not consume a learning-tip slot.
+function studioFeedbackList(text,{kind='',separator=/\n\s*\n/}={}){
+ const host=make('div','studio-feedback-list'),points=String(text||'').split(separator).map(x=>x.trim()).filter(Boolean),scores=[];
+ if(kind==='pronunciation'){
+  while(points.length&&/^(정확도|유창성|완성도)\s+\d+(?:\.\d+)?%?$/.test(points[0]))scores.push(points.shift());
+  if(scores.length)host.append(make('p','studio-feedback-scores',scores.join(' · ')));
+ }
+ for(const point of points.slice(0,3))host.append(studioFeedbackNote(point));
+ if(points.length>3){
+  const details=make('details','studio-feedback-overflow');details.append(make('summary','','더 보기'));
+  for(const point of points.slice(3))details.append(studioFeedbackNote(point));
+  host.append(details);
+ }
+ return host;
+}

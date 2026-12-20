@@ -9,6 +9,33 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ActionIcons(unittest.TestCase):
+    def test_feedback_actions_and_old_notes(self):
+        paths = re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', (ROOT / 'static/index.html').read_text())
+        styles = ''.join((ROOT / path).read_text() for path in paths)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page()
+            page.set_content(styles + '<main class="wrap"><section id="studentJournalPage"><section class="journal-learning-points"><article class="journal-issue"><div class="journal-issue-change">hello → Hello</div><div class="studio-feedback-actions"><button class="secondary">원문</button><button class="secondary"><span data-action-icon="plus" class="studio-feedback-label">오답노트</span></button></div></article></section></section></main>')
+            page.add_script_tag(content=(ROOT / 'frontend/js/ui-controls.js').read_text())
+            page.evaluate("""() => {
+              const text='문장 첫 글자를 대문자로 써요. 문장 내에서는 필요한 곳에 쉼표를 넣어야 자연스럽고 정확한 문장이 됩니다. 또한 I는 영어에서 항상 대문자로 쓰는 것이 중요합니다. 예: I am ready.';
+              document.querySelector('.studio-feedback-actions').before(studioFeedbackNote(text,'journal-issue-explanation'));
+            }""")
+            note=page.locator('.studio-feedback-note')
+            expect(note.locator(':scope > p')).to_have_text('문장 첫 글자를 대문자로 써요.')
+            expect(note.locator('details')).not_to_have_js_property('open',True)
+            note.locator('summary').click()
+            expect(note.locator('details p')).to_contain_text('예: I am ready.')
+            note.locator('summary').click()
+            for width,height in [(320,800),(390,844),(844,390),(1440,900)]:
+                page.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(page.locator('.studio-feedback-actions').evaluate("""el=>{
+                  const [a,b]=[...el.children].map(e=>e.getBoundingClientRect());
+                  return a.top===b.top && a.height>=44 && a.height===b.height && b.left-a.right>=8 && b.right<=el.getBoundingClientRect().right;
+                }"""),width)
+                self.assertTrue(page.locator('.studio-feedback-actions>button').evaluate_all("bs=>bs.every(b=>getComputedStyle(b).whiteSpace==='nowrap')"))
+            browser.close()
+
     def test_reader_and_dynamic_actions(self):
         paths = re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', (ROOT / 'static/index.html').read_text())
         styles = ''.join((ROOT / path).read_text() for path in paths)
@@ -26,7 +53,8 @@ class ActionIcons(unittest.TestCase):
                   <button data-study-icon="mic" aria-label="Record">녹음</button>
                 </div>
               </div><button id="dynamic">Shadowing</button>
-              <button class="secondary study-practice-toggle"><span>Practice</span></button></main>""")
+              <button class="secondary study-practice-toggle" aria-expanded="false"><span>Practice</span></button>
+              <button type="submit" data-action-icon="practice">Shadowing</button></main>""")
             page.add_script_tag(content=script)
             for width, height in [(390, 844), (844, 390), (1440, 900)]:
                 page.set_viewport_size(dict(width=width, height=height))
@@ -43,15 +71,15 @@ class ActionIcons(unittest.TestCase):
                         self.assertEqual(x, y)
             dynamic = page.locator('#dynamic')
             self.assertEqual(dynamic.get_attribute('data-action-icon'), 'practice')
-            shadowing = page.locator('[data-study-icon="shadowing"], [data-study-icon="selection-mic"], #dynamic')
+            shadowing = page.locator('[data-study-icon="shadowing"], [data-study-icon="selection-mic"], #dynamic, .study-practice-toggle, button[type=submit]')
             for pressed in ('false', 'true', 'false'):
                 icons = shadowing.evaluate_all("""(buttons, pressed) => buttons.map(button => {
                     button.setAttribute('aria-pressed', pressed);
                     const icon = getComputedStyle(button, '::before');
                     return [icon.maskImage, icon.backgroundImage, icon.backgroundColor];
                 })""", pressed)
-                self.assertEqual(len(icons), 3)
-                self.assertEqual(len({mask for mask, _, _ in icons}), 1)
+                self.assertEqual(len(icons), 5)
+                self.assertEqual(len({mask for mask, _, _ in icons}), 1, icons)
                 for mask, image, ink in icons:
                     self.assertIn('svg', mask)
                     self.assertEqual(image, 'none')
@@ -76,7 +104,8 @@ class ActionIcons(unittest.TestCase):
             )"""))
             page.emulate_media(forced_colors='none')
             practice = page.locator('.study-practice-toggle')
-            self.assertIn('E6AA00', practice.evaluate("b => getComputedStyle(b,'::before').backgroundImage"))
+            self.assertEqual(practice.evaluate("b => getComputedStyle(b,'::before').backgroundImage"), 'none')
+            self.assertIn('svg', practice.evaluate("b => getComputedStyle(b,'::before').maskImage"))
             dynamic.evaluate("b => b.textContent = '내 문서함'")
             self.assertEqual(dynamic.get_attribute('data-action-icon'), 'library')
             mic = page.locator('[data-study-icon="mic"]')

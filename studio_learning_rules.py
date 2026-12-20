@@ -4,6 +4,27 @@ import math
 import hashlib
 import re
 
+# One policy for every AI learning tip, not for the full corrected text or scores.
+AI_TIP_LIMIT = 3
+AI_TIP_STYLE = (
+    f'Give only the {AI_TIP_LIMIT} most useful learning points at most; use fewer when enough. '
+    'Rank meaning-changing and recurring errors before optional polish. Merge repeated advice. '
+    'Use easy everyday Korean, one short actionable sentence per point (aim for 40 Korean characters). '
+    'Do not add generic praise, grammar jargon, long explanations or unrelated examples. '
+    'Include a short example only when needed to make the advice clear.'
+)
+
+
+def prioritize_correction_feedback(feedback):
+    """Keep whole evidence/notes blocks; never truncate the corrected answer."""
+    blocks = re.split(r'\n\s*\n', feedback.strip())
+    required = [b for b in blocks if b.startswith('[필수 교정]')]
+    optional = [b for b in blocks if b.startswith('[표현 제안]')]
+    if required or optional:
+        return '\n\n'.join(list(dict.fromkeys(required + optional))[:AI_TIP_LIMIT])
+    return feedback
+
+
 def default_lesson_note_title(name, lesson_date):
     months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
     d = date.fromisoformat(str(lesson_date)[:10])

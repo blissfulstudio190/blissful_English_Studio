@@ -831,6 +831,7 @@ function speakingStudentPorts(view,owner,valid){
   practice:(exam,task,r,minutes)=>run({exam,task,r,minutes}),
   retry:(r,i,a)=>run({exam:r.exam,r,i,a}),
   stop:passages.stop,
-  passage:passages.mount
+  passage:passages.mount,
+  feedback:(text,kind)=>studioFeedbackList(text,{kind,separator:/\n+/})
  });
 }

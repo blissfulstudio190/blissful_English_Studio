@@ -168,9 +168,9 @@ export function reviewCard(r,i,a,ports,opened=false){
   if(task.id)controls.append(action('Try Again',()=>ports.retry(r,i,a)));
   card.append(controls);
  }
- for(const [title,value,tools] of [['Your Answer',a.transcript,true],['Corrected Answer',a.corrected,true],['Suggested Answer · '+r.goal,a.suggested,true],['Learning Points',a.feedback],['발음 피드백',a.pronunciation]]){
+ for(const [title,value,tools,kind] of [['Your Answer',a.transcript,true],['Corrected Answer',a.corrected,true],['Suggested Answer · '+r.goal,a.suggested,true],['Learning Points',a.feedback,false,'writing'],['발음 피드백',a.pronunciation,false,'pronunciation']]){
   if(!value)continue;
-  const heading=el('h5',title),source=el('p',value);
+  const heading=el('h5',title),source=kind&&ports.feedback?ports.feedback(value,kind):el('p',value);
   card.append(heading,source);
   if(tools&&!ports.teacher)ports.passage(heading,source);
  }
