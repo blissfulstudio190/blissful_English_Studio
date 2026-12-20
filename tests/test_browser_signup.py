@@ -1350,7 +1350,7 @@ class BrowserSignup(unittest.TestCase):
                         if r['w']>=400:
                             self.assertLessEqual(r['offset'],28,r)
                         if r['w']>=688*scale/100:
-                            self.assertAlmostEqual(r['hgap'],16,delta=1,msg=r)
+                            self.assertAlmostEqual(r['hgap'],12,delta=1,msg=r)
                             self.assertLessEqual(r['h'],88,r)
                         else:
                             self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
@@ -1359,6 +1359,23 @@ class BrowserSignup(unittest.TestCase):
                             self.assertAlmostEqual(r['buttonGap'],8,delta=1,msg=r)
                     if width==1366 and scale==100 and card_width==756:
                         self.assertGreaterEqual(a['w'],688,a)
+                    # The last visible item must reach the same inset with zero or one action.
+                    edges=history.evaluate('''card=>{
+                        const r={duration:50,quantity:4,amount:190000,created:1797638400,payment_method:'bank'};
+                        renderOrders(card,[{...r,status:'bank_rejected'},{...r,status:'refunded',refunded_amount:95000}]);
+                        return Array.from(card.children,row=>{
+                            const right=el=>el.getBoundingClientRect().right;
+                            const end=right(row)-parseFloat(getComputedStyle(row).paddingRight)-row.clientLeft;
+                            const price=row.querySelector('.topup-history-price'),pill=row.querySelector('.pill');
+                            const button=row.querySelector('button');
+                            return [end-right(button||price),right(price)-right(pill),button?.offsetWidth||0];
+                        });
+                    }''')
+                    self.assertEqual(edges[0][2],0)
+                    self.assertGreater(edges[1][2],0)
+                    for gap,offset,_ in edges:
+                        self.assertAlmostEqual(gap,0,delta=1)
+                        self.assertAlmostEqual(offset,0,delta=1)
                 page.evaluate("document.querySelector('#passHistoryCard').removeAttribute('style');document.documentElement.style.fontSize=''")
                 # A request is not a cancellation or a refund. Show one action for each
                 # payment state and never prompt for payment while cancellation is pending.
