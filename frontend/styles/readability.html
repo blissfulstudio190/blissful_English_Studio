@@ -4283,10 +4283,12 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   border-top:2px solid currentColor;border-left:2px solid currentColor
  }
  @media (max-width:760px), (max-height:540px) and (orientation:landscape) and (max-width:960px){
-  button.study-practice-toggle:not([hidden]):not(:has(+.study-shadow-toggle)){
-   width:44px!important;min-width:44px;padding:0!important;
-   &>span{display:none}
-   &::before{width:32px;height:32px}
+  @layer studioIconSizing{
+   button.study-practice-toggle:not([hidden]):not(:has(+.study-shadow-toggle)){
+    width:44px!important;min-width:44px!important;height:44px!important;padding:0!important;
+    &>span{display:none}
+    &::before{width:32px;height:32px}
+   }
   }
  }
  button.study-shadow-toggle{position:relative}
