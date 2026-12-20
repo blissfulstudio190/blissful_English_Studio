@@ -441,6 +441,23 @@ class BrowserSignup(unittest.TestCase):
                     page.set_content(html,wait_until='domcontentloaded')
                     page.add_script_tag(content=icons)
                     page.evaluate('document.querySelectorAll("details").forEach(d=>d.open=true)')
+                    # The last shared stylesheet must not restore nested white cards.
+                    for selector, token in (
+                        ('#lessonNotesCard', '--studio-ivory'),
+                        ('#studentMaterialsPage', '--studio-ivory'),
+                        ('#scrapCard .notebook-source-filter', '--studio-filter-bg'),
+                        ('#learningTasks .learning-task-deadline-picker', '--studio-filter-bg'),
+                    ):
+                        color, expected=page.locator(selector).first.evaluate('''(el,token)=>{
+                            const probe=document.createElement('span');
+                            probe.style.backgroundColor='var('+token+')';
+                            el.append(probe);
+                            const colors=[getComputedStyle(el).backgroundColor,getComputedStyle(probe).backgroundColor];
+                            probe.remove();
+                            return colors;
+                        }''',token)
+                        self.assertEqual(color,expected,(width,selector))
+                        self.assertNotIn(color,('rgba(0, 0, 0, 0)','rgb(255, 255, 255)'))
                     result=page.evaluate("""()=>{
                         const sections=[...document.querySelector('main.wrap').children].filter(e=>e.tagName==='SECTION'&&e.id),issues=[];
                         let checked=0;
