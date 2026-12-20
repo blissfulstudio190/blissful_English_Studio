@@ -869,7 +869,9 @@
 .garden-current{min-width:0}
 .garden-leaves{max-width:242px;gap:4px;margin:5px 0}
 .garden-leaves>svg{flex:1 1 0;min-width:0;max-width:28px;height:auto;aspect-ratio:30/26}
-.garden-leaves>svg:last-child{aspect-ratio:1}
+.garden-leaves>svg:last-child{aspect-ratio:1;max-width:30px}
+.garden-leaf-wash{opacity:.35}
+.garden-leaves>svg:not(:last-child)>image,.garden-leaves>svg>svg>image{filter:brightness(.78)}
 #gardenCounts{justify-content:space-evenly;gap:3px 10px;margin-top:5px;font-variant-numeric:tabular-nums}
 #gardenCounts>span{white-space:nowrap}
 #gardenMasterMessage{padding:8px 0;border-top:1px solid #c8d6c2}
