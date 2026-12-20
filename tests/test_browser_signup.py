@@ -8,6 +8,9 @@ from unittest.mock import patch
 from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
+UI_CONTROLS = (Path(__file__).resolve().parents[1] / 'frontend/js/ui-controls.js').read_text()
+
+
 class BrowserSignup(unittest.TestCase):
     def test_admin_password_manager_only_after_verified_login(self):
         """Exercise real form and navigation; mock the OS/browser credential prompt."""
@@ -361,8 +364,7 @@ class BrowserSignup(unittest.TestCase):
         helper=source[source.index('function passExpiryDate(r)'):source.index('let refundTarget=null')]
         harness="""let admin=true,student=null,config={},local=false,currentStudioView='';
         const $=s=>document.querySelector(s);
-        function make(tag,cls='',text=''){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;}
-        function button(text,cls,fn){const e=make('button',cls,text);e.type='button';e.onclick=fn;return e;}
+        """ + UI_CONTROLS + """
         const expiryMillis=r=>r.expires_at*1000,expiryLabel=r=>'existing';
         async function refresh(){} async function loadExtras(){} function centerNotice(){}
         window.calls=[];window.mode='normal';window.attempts=0;
@@ -2127,9 +2129,9 @@ class ProfileHistory(unittest.TestCase):
         js = Path(__file__).resolve().parents[1] / 'frontend/js'
         source = (js / 'booking-and-account.js').read_text()
         helpers = [source[source.index('const bookingSeoulDayFormatter='):source.index('function load(){')],
-                   source[source.index('function button('):source.index('function renderDur(')],
+                   UI_CONTROLS,
                    source[source.index('function profileHistoryRow('):source.index('function available(')]]
-        for file, name in [('booking-and-account', 'make'), ('learning-tools', 'lessonPager'),
+        for file, name in [('learning-tools', 'lessonPager'),
                            ('learning-tools', 'studentDateLabel'), ('boards-and-checkout', 'boardMonthKey'),
                            ('workspace-and-students', 'lessonHasEnded')]:
             helpers.append(next(line for line in (js / (file + '.js')).read_text().splitlines()
