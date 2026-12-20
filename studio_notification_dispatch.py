@@ -97,13 +97,25 @@ def record_screen_off(stamp):
         c.execute("DELETE FROM teacher_notice_events WHERE id GLOB ? AND created < ?",
                   (prefix + '*', stamp - 30 * 86400))
         c.commit()
-        if not push_delivery.notification_ready() or not teacher_notice_prefs(c).get('system_error_push'):
-            return
-        ensure_notification_log(c)
-        tally = dict(sent=0, failed_or_uncertain=0, claimed=0)
-        deliver_channels(c, tally, 20, stamp, 'teacher-event:' + key, TEACHER_PUSH_OWNER,
-                         None, True, teacher_event_title({'id': key}), detail,
-                         teacher_path='/?page=admin', push_content=detail)
+        push_system_notice(c, key, detail, stamp)
+
+
+def push_system_notice(c, key, detail, stamp):
+    if not push_delivery.notification_ready() or not teacher_notice_prefs(c).get('system_error_push'):
+        return
+    ensure_notification_log(c)
+    tally = dict(sent=0, failed_or_uncertain=0, claimed=0)
+    deliver_channels(c, tally, 20, stamp, 'teacher-event:' + key, TEACHER_PUSH_OWNER,
+                     None, True, teacher_event_title({'id': key}), detail,
+                     teacher_path='/?page=admin', push_content=detail)
+
+
+def push_invoice_alerts(keys, stamp):
+    # A successful retry may have cleared the event before delivery. Keep order data off lock screens.
+    with context.db(settings.DB) as c:
+        for key in keys:
+            if c.execute("SELECT 1 FROM teacher_notice_events WHERE id=? AND kind='system_error'", (key,)).fetchone():
+                push_system_notice(c, key, '관리자 알림함에서 주문과 발송 상태를 확인해 주세요.', stamp)
 
 
 def dispatch_teacher_events(c, tally, stamp, email):
