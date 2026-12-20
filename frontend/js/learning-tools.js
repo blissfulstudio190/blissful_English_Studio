@@ -768,7 +768,7 @@ function paintProgress(){
 }
 $('#myProgressPeriod')?.addEventListener('change',()=>{const selected=$('#myProgressPeriod').value;if(progressPeriods.includes(selected)){progressPeriod=selected;paintProgress()}});
 const mistakeReviewStageNames=Object.freeze(['Review','Reinforce','Retain','Remembered']);
-function mistakeReviewStageLabel(index){return `${index+1}. ${mistakeReviewStageNames[index]}`}
+function mistakeReviewStageLabel(index){return `${'①②③④'[index]} ${mistakeReviewStageNames[index]}`}
 function mistakeReviewStageName(item){const index=item.mastered?mistakeReviewStageNames.length-1:Number(item.review_stage);return mistakeReviewStageLabel(mistakeReviewStageNames[index]?index:0)}
 // A snapshot of the current review queue, independent of the period filter.
 function paintMistakeProgress(snapshot){
