@@ -535,8 +535,8 @@
 #accountingPage .acct-ledger-section .acct-inline{align-items:center}
 #accountingPage .acct-inline>.studio-heading-caption{flex:1 1 290px}
 #accountingPage .acct-inline>.studio-heading-caption>h3{flex:0 0 auto}
-#accountingPage .studio-heading-caption>h3,
-#accountingPage details[open]>summary .studio-heading-caption>:first-child{max-width:40%}
+#accountingPage .studio-heading-caption:has(>:nth-child(2):not(.studio-feature-description))>h3,
+#accountingPage details[open]>summary .studio-heading-caption:has(>:nth-child(2))>:first-child{max-width:40%}
 #accountingPage :is(#acctPayments,#adminPassOrders,#acctArchivedOrders){max-height:none;overflow:visible}
 #accountingPage :is(#acctPayments,#adminPassOrders)>.acct-row{padding:11px 12px;margin:0 0 5px;border:1px solid var(--line,#e5dcec);border-radius:8px;background:var(--paper,#fff)}
 #accountingPage .acct-row-title{font-size:15px;color:var(--studio-ui-ink,var(--ink));line-height:1.5}
@@ -2981,15 +2981,15 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #teacherProfile .teacher-settings-group{border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 16px}
  #teacherProfile .teacher-settings-group>details.card{border:0;border-radius:0;box-shadow:none;background:transparent;margin:0!important;max-width:none}
  #teacherProfile .teacher-settings-group>details+details{border-top:1px solid var(--line)}
- #teacherProfile .teacher-settings-group summary{min-height:36px;cursor:pointer;padding:6px 0}
- #teacherProfile .teacher-settings-group summary::-webkit-details-marker{display:none}
- #teacherProfile .teacher-settings-group summary{list-style:none}
- #teacherProfile .teacher-settings-group summary::after{content:'›';display:inline-block;width:1em;height:1em;line-height:1;text-align:center;margin-inline-start:8px;transform:rotate(90deg);font-size:16px}
- #teacherProfile .teacher-settings-group details[open]>summary::after{transform:rotate(-90deg)}
- #teacherProfile .teacher-settings-group summary:has(>.studio-heading-caption){display:flex;align-items:baseline}
- #teacherProfile .teacher-settings-group summary>.studio-heading-caption{max-width:none}
+ #teacherProfile .teacher-settings-group details:not(.studio-feature-description)>summary{min-height:36px;cursor:pointer;padding:6px 0}
+ #teacherProfile .teacher-settings-group details:not(.studio-feature-description)>summary::-webkit-details-marker{display:none}
+ #teacherProfile .teacher-settings-group details:not(.studio-feature-description)>summary{list-style:none}
+ #teacherProfile .teacher-settings-group details:not(.studio-feature-description)>summary::after{content:'›';display:inline-block;width:1em;height:1em;line-height:1;text-align:center;margin-inline-start:8px;transform:rotate(90deg);font-size:16px}
+ #teacherProfile .teacher-settings-group details:not(.studio-feature-description)[open]>summary::after{transform:rotate(-90deg)}
+ #teacherProfile .teacher-settings-group details:not(.studio-feature-description)>summary:has(>.studio-heading-caption){display:flex;align-items:baseline}
+ #teacherProfile .teacher-settings-group details:not(.studio-feature-description)>summary>.studio-heading-caption{max-width:none}
  #teacherCalendarSyncCard[open]>summary{float:inline-start;max-width:40%;margin-inline-end:8px}
- #teacherProfile details[open]>summary .studio-heading-caption>:first-child{max-width:40%}
+ #teacherProfile details[open]>summary .studio-heading-caption:has(>:nth-child(2))>:first-child{max-width:40%}
  #teacherCalendarSyncCard[open]>summary+p{display:flow-root;margin:0;padding-top:6px}
  #teacherCalendarSyncStatus{clear:both}
  #teacherProfile #teacherStudyNoticeSettings .study-notice-preferences{margin:0;border:0;padding:0}
@@ -4569,4 +4569,20 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 #studentMaterialsPage .material-title-group>summary{cursor:pointer;min-height:44px}
 #studentMaterialsPage .material-title-group>button{padding-inline-start:16px}
 
+/* Optional feature explanations: one compact disclosure, never a clipped
+   caption or nested interactive summary. Preserve the approved reading sizes. */
+details.studio-feature-description{box-sizing:border-box;min-width:0;max-width:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--studio-ui-ink,#343833)}
+details.studio-feature-description>summary{box-sizing:border-box;display:flex;align-items:center;gap:4px;width:max-content;min-width:44px;max-width:100%;min-height:44px;margin:0;padding:0 4px;list-style:none;cursor:pointer;font:inherit;font-weight:400;color:var(--studio-sage-ink,#40583b);white-space:nowrap}
+details.studio-feature-description>summary::-webkit-details-marker{display:none}
+details.studio-feature-description>summary::before{content:none}
+details.studio-feature-description>summary::after{content:"";display:inline-block;width:6px;height:6px;flex:none;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:0 2px 3px 2px}
+details.studio-feature-description[open]>summary::after{transform:rotate(225deg);margin-bottom:0}
+details.studio-feature-description>summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+details.studio-feature-description>:not(summary){display:block;margin:0 0 6px;font-size:inherit;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+details.studio-feature-description:not([open])>:not(summary){display:none}
+details.studio-feature-description[hidden]{display:none!important}
+.studio-heading-caption:has(>details.studio-feature-description){flex-wrap:wrap;align-items:center;gap:0 8px}
+.studio-heading-caption:has(>details.studio-feature-description)>:first-child,.studio-heading-caption>:only-child{max-width:100%}
+.studio-heading-caption>details.studio-feature-description{flex:0 0 auto;min-width:0;margin:0}
+.studio-heading-caption>details.studio-feature-description[open]{flex:1 0 100%;max-width:100%}
 </style>

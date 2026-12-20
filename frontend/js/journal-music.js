@@ -1018,8 +1018,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  library.append(tools,filters,contents);
  clipControls.append(current,lengths,wave,timeline,bounds,hint);
  editor.append(back,clipControls,external);
- const shareNote=node('p','공개 게시판에 음악을 함께 올리려면 게시할 때 선택해 주세요.','tiny');
- contents.append(shareNote);
+ contents.append(studioFeatureDescription('공개 게시판에 음악을 함께 올리려면 게시할 때 선택해 주세요.'));
  heading.append(sound);
  sheet.append(heading,library,editor,volumeRow,error);
  panel.append(credit,audio,notice,sheet);

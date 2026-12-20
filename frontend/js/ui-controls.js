@@ -15,6 +15,17 @@ function button(text,cls,fn){
 }
 
 // STUDIO_APP_CONTROLS
+// Optional explanatory copy only. Essential instructions, warnings, terms,
+// feedback and authored content must not be hidden behind this disclosure.
+function studioFeatureDescription(text,label='설명'){
+ const detail=make('details','studio-feature-description');
+ detail.append(make('summary','',label),make('p','tiny',text));
+ return detail;
+}
+function resetStudioFeatureDescriptions(root){
+ for(const detail of root.querySelectorAll('details.studio-feature-description[open]'))detail.open=false;
+}
+
 // Callers choose and validate the destination. Preview links receive their URL later.
 function newTabLink(url,text,cls='secondary'){
  const link=make('a',cls,text);

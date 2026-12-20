@@ -456,8 +456,8 @@ async function openRegularSocial(p,page){if(!canManagePosts()||!socialShareable(
 const names={instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',youtube:'YouTube',googlebusiness:'Google Business'},limits={instagram:2200,facebook:5000,tiktok:2200,youtube:5000,googlebusiness:1500},rows={};let sending=false;function update(){send.disabled=sending||!Object.values(rows).some(r=>r.check.checked&&!r.check.disabled)}
 for(const k of Object.keys(names)){const check=make('input');check.type='checkbox';check.disabled=true;check.style.width='auto';check.onchange=update;const label=make('label','check');label.append(check,make('span','',names[k]));const status=make('span','tiny','확인 중');const row=make('div','regular-social-row');row.append(label,status);grid.append(row);rows[k]={check,status}}
 const manual=make('details','studio-option'),manualHeading=make('summary','','네이버 · 당근 (직접 발행)');
-setStudioSummaryCaption(manualHeading,'두 플랫폼은 Buffer 자동 발행을 지원하지 않습니다. 글을 복사하고 각 서비스에서 직접 등록하세요.');
 manual.append(manualHeading);
+setStudioSummaryCaption(manualHeading,'두 플랫폼은 Buffer 자동 발행을 지원하지 않습니다. 글을 복사하고 각 서비스에서 직접 등록하세요.');
 const manualActions=make('div','board-actions');manualActions.append(button('게시글 전체 복사','secondary',()=>socialCopy(content+'\n\n'+url)),button('네이버 블로그 열기 ↗','secondary',()=>socialOpen('https://blog.naver.com/openapi/share?url='+encodeURIComponent(url)+'&title='+encodeURIComponent(p.title))),button('당근 비즈니스 열기 ↗','secondary',()=>socialOpen('https://business.daangn.com/')));if(p.studio_video){const dl=make('a','secondary','MP4 다운로드');dl.href=regularVideoUrl(p,page);dl.download='blissful-post.mp4';manualActions.append(dl)}manual.append(manualActions);d.append(make('p','sub',p.title),captionLabel,hint,grid,aiLabel,send,message,manual);update();if(local){message.textContent='운영 서버에서 Buffer 발행을 이용할 수 있습니다.';return}
 try{const cfg=await api('admin/post-social/options',{id:p.id,page});if(!d.open)return;for(const [k,row] of Object.entries(rows)){const info=cfg.channels[k];row.check.disabled=!cfg.publishing_allowed||!info?.configured||info.kind===null||!!info.submitted;row.status.textContent=info?.submitted?'이미 접수 / 확인 중':!info?.configured?'Buffer 미연결':info.kind===null?'필요한 미디어 없음':info.kind==='video'?'MP4 영상':info.kind==='image'?'이미지':'텍스트';}message.textContent=cfg.publishing_allowed?'발행할 채널을 선택하세요.':'발행 비활성화 · '+(cfg.publishing_blockers||[]).join(' / ');update()}catch(e){if(d.open)message.textContent=e.message}}
 {for(const [label,init] of [
@@ -487,7 +487,7 @@ function initializeTeacherEditors(){
   markPostEditorClean(registry);
  }
  const toolbar=$('#boardForm .rich-toolbar');
- if(toolbar)toolbar.before(make('p','tiny','YouTube, Instagram 또는 TikTok 공개 게시물 URL을 본문에 넣으면 목록에서 재생할 수 있습니다.'));
+ if(toolbar)toolbar.before(studioFeatureDescription('YouTube, Instagram 또는 TikTok 공개 게시물 URL을 본문에 넣으면 목록에서 재생할 수 있습니다.'));
  teacherEditorsReady=true;
 }
 

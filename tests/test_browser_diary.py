@@ -6142,7 +6142,41 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_dynamic_captions_wrap_and_reset_on_shared_dialog_reuse(self):
+    def test_static_feature_descriptions_are_closed_and_expand_without_overflow(self):
+        import re
+        from studio_page import compose_studio_page
+        markup=compose_studio_page(ROOT)
+        layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',(ROOT/'static/index.html').read_text())
+        styles=''.join((ROOT/path).read_text() for path in layers)
+        # Run the production markup and full cascade, without live account data.
+        calendar=(ROOT/'frontend/pages/teacher-calendar.html').read_text()
+        calendar_heading=re.search(r'<div class="month teacher-calendar-toolbar">.*?</div></div>',calendar).group(0)
+        acct=(ROOT/'frontend/pages/teacher-accounting.html').read_text()
+        accounting_headings=re.findall(r'<div class="studio-heading-caption"><h3>(?:Needs attention|Teaching commitments)</h3>.*?</div>',acct)
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page=browser.new_page()
+            page.set_content(styles+'<main class="wrap"><section id="teacher"><div class="card calendar-main">'+calendar_heading+'</div></section><section id="accountingPage"><div class="acct-control-grid">'+''.join('<section>'+part+'</section>' for part in accounting_headings)+'</div></section></main>')
+            # Every explicitly designated optional feature description is native,
+            # lacks an open attribute, and is not nested in an interactive summary.
+            self.assertGreaterEqual(len(re.findall(r'<details class="studio-feature-description">',markup)),10)
+            self.assertNotRegex(markup,r'<details[^>]*studio-feature-description[^>]*\bopen(?:\s|=|>)')
+            self.assertFalse(page.locator('summary details.studio-feature-description').count())
+            for width,height in ((320,760),(390,800),(667,375),(1440,900)):
+                page.set_viewport_size(dict(width=width,height=height))
+                title=page.get_by_role('heading',name='Teaching commitments')
+                self.assertTrue(title.evaluate("""e=>e.getBoundingClientRect().height<=
+                    parseFloat(getComputedStyle(e).lineHeight)*1.15"""),width)
+                for item in page.locator('details.studio-feature-description').all():
+                    trigger=item.locator('summary')
+                    expect(item.locator('p')).to_be_hidden()
+                    trigger.click()
+                    expect(item.locator('p')).to_be_visible()
+                    self.assertTrue(item.evaluate("""e=>e.scrollWidth<=e.clientWidth+1
+                        &&e.getBoundingClientRect().right<=innerWidth+1"""),width)
+                    trigger.click()
+                    expect(item.locator('p')).to_be_hidden()
+
+    def test_dynamic_captions_collapse_and_reset_on_shared_dialog_reuse(self):
         import re
         shell=(ROOT/'static/index.html').read_text()
         styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
@@ -6158,34 +6192,46 @@ class BrowserDiary(unittest.TestCase):
                 </div></section></main>
                 <dialog id="learningToolsDialog" aria-labelledby="learningToolsTitle"><div class="month">
                   <h2 id="learningToolsTitle"></h2><button id="learningToolsClose">닫기</button></div><div id="learningToolsBody"></div></dialog>""")
-            page.add_script_tag(content="""
+            page.add_script_tag(content=UI_CONTROLS+"""
                 const $=s=>document.querySelector(s),learningDialog=$('#learningToolsDialog'),learningBody=$('#learningToolsBody');
-                const make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
                 let learningEpoch=0,learningMode='',owner='teacher';
                 const studyNoticeOwner=()=>owner,StudioStudyNotices={policies:{}};
                 function stopPractice(){} function disposeInlineStudy(){}
             """+dialog+notices)
-            def check_pair(row):
-                expect(row).to_be_visible()
-                for width in (320,390,667,1440):
-                    page.set_viewport_size(dict(width=width,height=760))
-                    self.assertTrue(row.evaluate("""e=>{
-                        const [a,b]=[...e.children].map(x=>x.getBoundingClientRect());
-                        return b.left>a.right && b.top<a.bottom && b.bottom>a.top && e.scrollWidth<=e.clientWidth+1;
-                    }"""),width)
+            def verify_disclosure(detail):
+                expect(detail.locator('summary')).to_be_visible()
+                expect(detail.locator('p')).to_be_hidden()
+                for width,height in ((320,760),(390,800),(667,375),(1440,900)):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    trigger=detail.locator('summary')
+                    self.assertGreaterEqual(trigger.bounding_box()['height'],44)
+                    trigger.focus()
+                    trigger.press('Enter')
+                    expect(detail.locator('p')).to_be_visible()
+                    self.assertTrue(detail.evaluate("""e=>e.scrollWidth<=e.clientWidth+1
+                        &&e.getBoundingClientRect().right<=innerWidth+1"""),width)
+                    trigger.press('Enter')
+                    expect(detail.locator('p')).to_be_hidden()
             page.evaluate("for(let i=0;i<2;i++)renderStudyNoticeSettings($('#teacherProfileSpeechSettings'))")
-            summary=page.locator('#teacherStudyNoticeCard>summary')
-            expect(summary.locator('.tiny')).to_have_count(1)
-            expect(summary.locator('.tiny')).to_be_hidden()
-            summary.click()
-            check_pair(summary.locator('.studio-heading-caption'))
+            setting=page.locator('#teacherStudyNoticeCard')
+            expect(setting.locator('summary .studio-feature-description')).to_have_count(0)
+            detail=setting.locator(':scope > .studio-feature-description')
+            expect(detail).to_have_count(1)
+            expect(detail).to_be_hidden()
+            setting.locator(':scope > summary').click()
+            verify_disclosure(detail)
+            detail.locator('summary').click()
+            page.evaluate("resetStudioFeatureDescriptions($('#teacherProfile'))")
+            expect(detail.locator('p')).to_be_hidden()
             page.evaluate("owner='';renderStudyNoticeSettings($('#teacherProfileSpeechSettings'))")
-            expect(summary.locator('.tiny')).to_be_hidden()
+            expect(detail).to_be_hidden()
             page.evaluate("learningOpen('고객센터','contact','등록된 이메일로 답변을 보내드리며, 이곳에서도 확인하실 수 있습니다.')")
-            check_pair(page.locator('#learningToolsDialog .studio-heading-caption'))
+            verify_disclosure(page.locator('#learningToolsDialog .studio-feature-description'))
             page.evaluate("learningOpen('오답노트','practice')")
             expect(page.get_by_role('dialog',name='오답노트',exact=True)).to_be_visible()
-            expect(page.locator('#learningToolsDialog .studio-heading-caption')).to_have_count(0)
+            expect(page.locator('#learningToolsDialog .studio-feature-description')).to_have_count(0)
+            page.evaluate("learningOpen('고객센터','contact','민감한 개인정보는 작성하지 마세요.',{captionRequired:true})")
+            expect(page.get_by_text('민감한 개인정보는 작성하지 마세요.')).to_be_visible()
 
     def test_learning_notices_are_optional_and_account_scoped(self):
         with sync_playwright() as p:

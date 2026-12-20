@@ -633,7 +633,7 @@ bindLearningTabKeys($('#myLessonTabs'),myLessonTabsConfig,([tab])=>activateMyLes
 bindLearningTabKeys($('#lessonWorkspaceTabs'),lessonWorkspaceTabsConfig,([tab,id])=>{activateMyLessonTab(tab);$('#'+id).focus();});
 $('#lessonNotesSubTab').onclick=()=>activateMyLessonTab('lessons');
 
-$('#reviewPerksOpen').onclick=()=>$('#reviewPerksDialog').showModal();
+$('#reviewPerksOpen').onclick=()=>{const dialog=$('#reviewPerksDialog');resetStudioFeatureDescriptions(dialog);dialog.showModal();};
 $('#reviewPerksClose').onclick=()=>$('#reviewPerksDialog').close();
 
 // Private, server-backed drafts. The existing Save button is the only publishing action.

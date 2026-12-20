@@ -4517,7 +4517,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page = browser.new_page()
                 page.set_content(styles + '<main class="wrap">' + reviews + '</main>')
                 page.locator('#reviews').evaluate('e=>e.classList.remove("hidden")')
-                page.add_script_tag(content="const $=s=>document.querySelector(s);" + callbacks)
+                page.add_script_tag(content=(ROOT/'frontend/js/ui-controls.js').read_text()+"\nconst $=s=>document.querySelector(s);" + callbacks)
                 dialog = page.locator('#reviewPerksDialog')
                 for width in (1280, 844, 390, 320):
                     with self.subTest(width=width):

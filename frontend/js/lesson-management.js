@@ -123,7 +123,7 @@ function enhanceTeacherNoteForm(f,n,data,owner,booking,bookings=[]){
   options=make('details','homework-note-options');options.append(make('summary','','Homework options'));
   const fields=make('div','fields'),goal=make('select'),deadline=make('input');goal.name='hw_goal';deadline.name='hw_deadline';deadline.type='date';
   for(const [value,label] of [['','Not linked'],['read','Reading'],['listen','Listening'],['shadow','Shadowing'],['write','Writing']])goal.append(new Option(label,value));
-  const g=make('label','','Learning goal'),d=make('label','','Due date (optional)');g.append(goal);d.append(deadline);fields.append(g,d);options.append(fields,make('p','tiny','Students choose Accept to add assigned homework to their own To-do List.'));
+  const g=make('label','','Learning goal'),d=make('label','','Due date (optional)');g.append(goal);d.append(deadline);fields.append(g,d);options.append(fields,studioFeatureDescription('Students choose Accept to add assigned homework to their own To-do List.','Info'));
   f.elements.hw_today.closest('label').after(options);
  }
  if(!f.elements.library_material_id){const field=make('input');field.type='hidden';field.name='library_material_id';f.append(field);}
@@ -282,7 +282,7 @@ async function refreshLearningGoals(){
  try{
   const d=await workspace();if(!valid())return;const person=d.students.find(s=>s.id===owner);if(!person)throw Error('Student not found.');
   $('#learningGoalsDialogTitle').textContent=teacherStudentName(person,d.students)+' · Learning goals';
-  el.replaceChildren(make('p','tiny','관리자만 볼 수 있는 학습 목표 기록입니다. 기존 목표 수정 또는 새 목표 기록 추가가 가능합니다.'));
+  el.replaceChildren(studioFeatureDescription('관리자만 볼 수 있는 학습 목표 기록입니다.'));
   const form=make('form'),ta=make('textarea');ta.rows=3;ta.maxLength=4000;ta.required=true;ta.placeholder='Learning goal / progress / next steps';ta.setAttribute('aria-label','New learning goal');
   const submit=submitButton('Add learning goal · 목표 기록 추가');const msg=make('p','message');msg.setAttribute('role','status');form.append(ta,submit,msg);el.append(form,make('h3','','Goal history · 학습 목표 기록'));
   async function refreshAfterSave(){if(admin&&!student&&extraOwner===owner){try{await loadExtras()}catch(_){}}if(valid())await refreshLearningGoals()}

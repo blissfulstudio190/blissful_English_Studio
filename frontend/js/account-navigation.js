@@ -291,6 +291,7 @@ function studioSections(){
 function displayStudioSection(display){
  for(const section of studioSections()){
   const visible=section.id===display||(display==='studentMaterialsPage'&&section.id==='myLessons');
+  if(visible&&section.classList.contains('hidden'))resetStudioFeatureDescriptions(section);
   section.classList.toggle('hidden',!visible);
  }
 }
