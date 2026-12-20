@@ -691,13 +691,19 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 
 <style id="community-brand-refresh">
 .header-community-menu .community-menu-icon{width:20px!important;height:20px!important;flex:0 0 20px!important;stroke-width:1.5!important;fill:none}
-.community-page-heading{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;min-width:0}
-.community-page-heading h1{display:flex;align-items:center;gap:8px;margin:0!important;line-height:1.2;font-size:clamp(23px,2.8vw,32px)!important;white-space:nowrap}
+.community-page-heading{display:flex;align-items:center;gap:8px;min-width:0}
+.community-page-heading h1{display:flex;align-items:center;gap:8px;min-width:0;margin:0!important;line-height:1.2}
 .community-page-heading .community-title-icon{width:28px;height:28px;flex:0 0 28px;stroke-width:1.5;fill:none;color:#796393}
-.community-page-heading .community-intro{color:#756782;font-size:13px;font-weight:400;line-height:1.45;margin:0!important}
+.community-page-heading h1>span{min-width:0;overflow-wrap:anywhere}
+:is(.journal-archive-heading,.community-page-heading) .community-intro{
+ flex:1 1 0;min-width:min(4em,40%);margin:0!important;color:#535d52;
+ font:400 max(15px,.9375rem)/1.35 "Gowun Dodum",var(--studio-ui-font,sans-serif);
+ text-align:start;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty
+}
+.journal-archive-heading>.community-intro{min-width:2.2em}
 #dailyBeatitudes .daily-head{margin-bottom:10px}
 #reviews .reviews-heading{flex:1;min-width:0}
-@media(max-width:760px){.community-page-heading{flex-direction:column;align-items:flex-start;gap:5px}.community-page-heading h1{font-size:24px!important}.community-page-heading .community-title-icon{width:26px;height:26px;flex-basis:26px}.community-page-heading .community-intro{font-size:12px}}
+@media(max-width:760px){.community-page-heading .community-title-icon{width:26px;height:26px;flex-basis:26px}}
 </style>
 
 

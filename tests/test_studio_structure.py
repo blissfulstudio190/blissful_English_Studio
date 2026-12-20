@@ -430,7 +430,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="community-brand-refresh"',page)
         self.assertNotIn('data-admin-community="board"',page)
         self.assertIn('id="boardNav" type="button" hidden',page)
-        self.assertIn("const journalTitles=Object.freeze({diary:'Counting My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'})",page)
+        self.assertIn("const journalTitles=Object.freeze({diary:'My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'})",page)
         daily=page.split('function dailyPostCard(',1)[1].split('function openDailyPostPopup(',1)[0]
         self.assertNotIn('readAloudButton(',daily)
         self.assertIn('controls.append(readAloudButton(p.title,p.content))',page)

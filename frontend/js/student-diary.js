@@ -1,6 +1,6 @@
 /* Private student diary: reuse the existing speech, recording and feedback tools. */
 (function(){
- const journalTitles=Object.freeze({diary:'Counting My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'});
+ const journalTitles=Object.freeze({diary:'My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'});
  const entry=document.createElement('button');
  entry.type='button';entry.className='secondary compact-action hidden';entry.hidden=true;entry.textContent='My Journal';
  const reader=document.getElementById('studentReaderOpen');
@@ -228,7 +228,9 @@
   const editing=pane==='diary';
   const header=node('div','',editing?'journal-heading month diary-editor-heading':'journal-heading journal-archive-heading');
   const actions=node('div','',editing?'journal-heading-actions diary-date-row':'journal-heading-actions');
-  header.append(node('h2',journalTitles[pane]),actions);
+  header.append(node('h2',journalTitles[pane]));
+  if(pane==='archive')header.append(node('span','일기 모음','community-intro'));
+  header.append(actions);
   dialog.append(blessingTabs(pane,leave),header);
   return {header,actions};
  }
