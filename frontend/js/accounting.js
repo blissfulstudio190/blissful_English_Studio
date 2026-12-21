@@ -42,9 +42,9 @@ function acctEntryRow(r){
 // Both editors are shared by the student detail screen and the general ledger.
 let acctOpenSequence=0;
 function accountingContext(owner){
- if(!admin||student||local)return null;
+ if(local||qaIdentity()!=='teacher')return null;
  if(currentStudioView==='accountingPage'){
-  return {owner:'',status:$('#accountingStatus'),active:()=>admin&&!student&&currentStudioView==='accountingPage'};
+  return {owner:'',status:$('#accountingStatus'),active:()=>qaIdentity()==='teacher'&&currentStudioView==='accountingPage'};
  }
  if(currentStudioView!=='extras')return null;
  if(!isManagedStudent(owner)){

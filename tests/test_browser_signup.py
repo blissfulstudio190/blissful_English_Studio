@@ -116,7 +116,11 @@ class BrowserSignup(unittest.TestCase):
                        created=1700000000, duration=50, quantity=4, remaining=1)]
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page, actions = self._student_directory(browser, orders)
+            # A failed history panel must not block booking or expose another student's passes.
+            page.route('**/api/admin/booking-history*',
+                       lambda route: route.fulfill(status=503, json={'error': 'History unavailable'}))
             page.evaluate("openManagedStudent('a','manual')")
+            expect(page.locator('#adminStudentDetails')).to_contain_text('History unavailable')
             expect(page.locator('#manualOwner')).to_contain_text('테스트 가')
             expect(page.locator('#manualDurations')).to_contain_text('잔여 수강권 없음')
             expect(page.locator('#manualSlots button')).to_have_count(0)

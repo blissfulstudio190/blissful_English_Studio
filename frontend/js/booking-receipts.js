@@ -121,10 +121,11 @@ function renderStudentManualReceipts(){
 function openManualReceiptManager(owner){
  if(!admin||student||local||config.review||!owner?.id)return;
  const viewAtOpen=currentStudioView;
- const active=()=>admin&&!student&&currentStudioView===viewAtOpen&&
+ const active=()=>qaIdentity()==='teacher'&&currentStudioView===viewAtOpen&&
   (viewAtOpen==='accountingPage'||isManagedStudent(owner.id));
  if(!active())return;
  const d=studioFormDialog('manualReceiptDialog','manualReceiptHeading');
+ if(d.open)return;
  d.replaceChildren();const head=make('div','month'),heading=make('h2','','영수증 발행 및 보관 내역');heading.id='manualReceiptHeading';
  const caption=make('div','studio-heading-caption');
  caption.append(heading,make('p','tiny','수납 확인용 영수증입니다. 수강권을 지급하거나 매출을 중복 기록하지 않으며 국세청 현금영수증은 별도입니다.'));
