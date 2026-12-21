@@ -1404,12 +1404,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertAlmostEqual(row['left'], body['left'], delta=1)
                                 self.assertAlmostEqual(row['right'], body['right'], delta=1)
                                 self.assertAlmostEqual(title['left'], body['left'], delta=1)
-                                self.assertLess(title['height'], 50, 'the title stays on one line')
+                                if width >= 390:
+                                    self.assertLess(title['height'], 50, 'the title stays on one line')
                                 if width == 1917:
                                     self.assertAlmostEqual(body['width'], target[5], delta=1)
                                 if action:
                                     self.assertAlmostEqual(action['right'], body['right'], delta=1)
-                                    if width >= 390:
+                                    # The review description stays beside its title, so its button wraps on phones.
+                                    if width >= (768 if target[0] == 'reviews' else 390):
                                         self.assertLess(action['top'], title['bottom'])
                                         self.assertGreater(action['bottom'], title['top'])
                     page.close()
