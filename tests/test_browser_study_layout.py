@@ -86,6 +86,41 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_moderation_checkboxes_and_single_line_action_rows(self):
+        from studio_page import load_studio_page
+        source=load_studio_page()
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
+        section=re.search(r'<section class="hidden" id="dailyModerator">[\s\S]*?</section>',source).group(0)
+        section=section.replace('class="hidden" id="dailyModerator"','id="dailyModerator"',1)
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page=browser.new_page()
+            page.set_content(styles+'<main class="wrap">'+section+
+                '<div class="card"><div class="board-actions" id="audit-actions">'+
+                ''.join('<button class="secondary">'+label+'</button>' for label in
+                    ('영수증 보기','예약 확인','환불 요청','Save to library'))+'</div></div></main>')
+            boxes=page.locator('#dailyAdminForm input:is([name=shareable],[name=promotion])')
+            expect(boxes).to_have_count(2)
+            expect(boxes.first).to_be_checked()
+            expect(boxes.last).not_to_be_checked()
+            for width,height in ((320,740),(390,844),(844,390),(1440,900)):
+                with self.subTest(width=width):
+                    page.set_viewport_size({'width':width,'height':height})
+                    for control in boxes.all():
+                        expect(control).to_have_attribute('type','checkbox')
+                        self.assertAlmostEqual(control.bounding_box()['width'],18,delta=1)
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+                    details=page.locator('#audit-actions button').evaluate_all("""buttons=>buttons.map(b=>{
+                      const r=b.getBoundingClientRect(),range=new Range();range.selectNodeContents(b);
+                      const text=[...range.getClientRects()].filter(t=>t.width>0);
+                      return {height:r.height,inside:r.right<=innerWidth+1&&
+                          text.every(t=>t.left>=r.left-1&&t.right<=r.right+1),lines:text.length}
+                    })""")
+                    self.assertTrue(all(row['height']>=43.9 and row['inside'] and row['lines']==1 for row in details),details)
+            boxes.first.uncheck()
+            boxes.last.check()
+            expect(boxes.first).not_to_be_checked()
+            expect(boxes.last).to_be_checked()
+
     def test_sitewide_compact_action_groups(self):
         """Measure populated student and teacher actions at actual viewport sizes."""
         from urllib.parse import urlsplit
@@ -133,8 +168,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     ('teacher', ('extras','teacherMessagesPage','teacher'))]:
                     session.update(student=person if role=='student' else None,teacher=role=='teacher')
                     page.goto('https://studio.test/')
-                    # Startup applies the role's initial route after the session and scripts load.
-                    # Wait for that route so it cannot overwrite the first view under test.
+                    # Wait for the authenticated initial route before navigating away.
+                    page.wait_for_function("""role => sessionReady &&
+                        qaIdentity()===(role==='teacher'?'teacher':'student:fictional') &&
+                        currentStudioView===role""",arg=role)
                     expect(page.locator('#'+role)).to_be_visible()
                     for view_id in views:
                         page.evaluate('id=>view(id)',view_id)
@@ -1449,12 +1486,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
         layout = controller[controller.index('function setNoteWritingFocus('):controller.index('let noteContextSerial=')]
         list_controls = controller[controller.index('function setLearningListCollapsed('):controller.index('function collapseLearningListOnMobile(')]
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'], executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width': 1440, 'height': 900})
                 page.set_content(styles + '<body class="teacher-compact-workspace"><header>Header</header>'
                                  '<aside id="teacherWorkspaceSideNav">Workspace</aside><main class="wrap" id="studioMain">'
                                  + markup.replace('class="hidden"', '') + '</main><footer>Footer</footer></body>')
+                page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     """ + UI_CONTROLS + """
@@ -1518,6 +1556,62 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreater(ed.bounding_box()['height'],300)
                     self.assertEqual(f.locator('.note-writing-toolbar').evaluate('el=>getComputedStyle(el).position'),'sticky')
                     self.assertEqual(f.locator('.lesson-note-actions').evaluate('el=>getComputedStyle(el).position'),'sticky' if width>660 else 'static')
+            finally:
+                browser.close()
+
+    def test_rich_photo_picker_shared_across_teacher_editors(self):
+        from io import BytesIO
+        from PIL import Image
+        from studio_page import load_studio_page
+        rich=(ROOT/'frontend/js/rich-text.js').read_text().split('// Static teacher forms')[0]
+        buf=BytesIO();Image.new('RGB',(64,48),'teal').save(buf,'PNG')
+        photo=dict(name='example.png',mimeType='image/png',buffer=buf.getvalue())
+        forms=[('noteForm','text'),('boardForm','content'),('dailyAdminForm','content'),
+               ('inlineNoteForm','text'),('materialNoteForm','text')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.set_content('<main></main>')
+                page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
+                page.add_script_tag(content="const $=s=>document.querySelector(s);"+UI_CONTROLS+
+                    "function studyIcon(){};function wrapStudyEditingToolbar(){};"+rich)
+                # Use the real mounted form markup without starting authenticated APIs.
+                page.evaluate("""({html,forms})=>{
+                    const doc=new DOMParser().parseFromString(html,'text/html');
+                    for(const [id,name] of forms){
+                        const form=doc.getElementById(id);form.hidden=false;form.classList.remove('hidden');
+                        document.querySelector('main').append(form);installRich(id,name);
+                    }
+                }""",dict(html=load_studio_page(),forms=forms))
+                for i,(id,name) in enumerate(forms):
+                    page.set_viewport_size({'width':390 if i%2==0 else 1366,'height':844})
+                    form=page.locator('#'+id)
+                    editor=form.locator('.rich-editor')
+                    picker=form.locator('.rich-toolbar input[type=file]')
+                    expect(picker).to_have_attribute('accept','image/*')
+                    self.assertIsNone(picker.get_attribute('capture'))
+                    editor.fill('Synthetic example')
+                    editor.press('End')
+                    for count in (1,2):
+                        with page.expect_file_chooser() as chooser:
+                            form.get_by_role('button',name='이미지 삽입',exact=True).click()
+                        self.assertFalse(chooser.value.is_multiple())
+                        chooser.value.set_files(photo)
+                        expect(editor.locator('img')).to_have_count(count)
+                        expect(picker).to_have_js_property('value','')
+                    errors=[]
+                    page.once('dialog',lambda d:(errors.append(d.message),d.dismiss()))
+                    with page.expect_file_chooser() as chooser:
+                        form.get_by_role('button',name='이미지 삽입',exact=True).click()
+                    chooser.value.set_files(dict(name='bad.pdf',mimeType='application/pdf',buffer=b'not an image'))
+                    page.wait_for_function("document.querySelector('#"+id+" .rich-toolbar input[type=file]').value === ''")
+                    self.assertEqual(len(errors),1)
+                    self.assertIn('지원되는 이미지 형식',errors[0])
+                    expect(editor.locator('img')).to_have_count(2)
+                    self.assertIn('Synthetic example',editor.inner_text())
+                    form.evaluate('el=>el.reset()')
+                    expect(editor.locator('img')).to_have_count(0)
             finally:
                 browser.close()
 
@@ -1910,9 +2004,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(history.bounding_box(), before)
                 self.assertNotIn('공개', editor.text_content())
                 expect(picker).to_be_hidden()
+                expect(picker).to_have_attribute('accept','image/*')
+                self.assertIsNone(picker.get_attribute('capture'))
                 expect(save).to_be_hidden()
                 expect(remove).to_be_hidden()
-                picker.set_input_files(dict(name='bad.png', mimeType='image/png', buffer=b'broken'))
+                with page.expect_file_chooser() as chooser:
+                    page.locator('#avatarChoose').click()
+                self.assertFalse(chooser.value.is_multiple())
+                chooser.value.set_files(dict(name='bad.png', mimeType='image/png', buffer=b'broken'))
                 expect(page.locator('#avatarError')).to_contain_text('열 수 없어요')
                 expect(save).to_be_hidden()
                 buf = BytesIO()
@@ -2762,7 +2861,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     $('#studentRecords').textContent = 'Weekend plans';
                     $('#studentMaterialsList').textContent = 'Listening practice';
                 }""")
-                page.add_script_tag(content=(ROOT / 'frontend/js/workspace-ui.js').read_text())
+                page.add_script_tag(content=UI_CONTROLS+(ROOT / 'frontend/js/workspace-ui.js').read_text())
                 source=(ROOT/'frontend/js/account-navigation.js').read_text()
                 page.add_script_tag(content=source[source.index('function bindStudentMenu('):source.index('const closeProfileMenu=')]+
                     "bindStudentMenu(document.getElementById('learningMenuToggle'));")
@@ -2991,8 +3090,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 size_helper=runtime[runtime.index('function bindStudySelection('):runtime.index('// Portrait width,')]
                 size_helper+=runtime[runtime.index('function studyIcon('):runtime.index('function paintStudyFocusButton(')]
                 icons=(ROOT/'frontend/js/workspace-ui.js').read_text()
-                page.add_script_tag(content=icons[icons.index('// Shared text + icon action vocabulary.'):])
                 page.add_script_tag(content=fixture+"const qaIdentity=()=> 'student:fixture';"+size_helper+recorder+pronunciation_renderer+data+practice_tools+selection_tools+simulation)
+                page.add_script_tag(content=icons[icons.index('// Shared text + icon action vocabulary.'):])
                 def check_action_sizes():
                     actions = page.locator('#speakingSimulationPanel button:visible:not([data-speaking-exam],[data-speaking-mode])')
                     metrics = actions.evaluate_all("""buttons => buttons.map(button => {
@@ -4609,7 +4708,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<button id="save">저장</button><button id="pay">결제하기</button><button id="old"><svg></svg>저장</button>')
-                page.add_script_tag(content=action_script)
+                page.add_script_tag(content=UI_CONTROLS+action_script)
                 expect(page.locator('#save')).to_have_attribute('data-action-icon','save')
                 expect(page.locator('#save')).to_have_text('저장')
                 expect(page.locator('#pay')).not_to_have_attribute('data-action-icon','save')
@@ -4618,10 +4717,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#new')).to_have_attribute('data-action-icon','trash')
                 page.locator('#new').evaluate("b=>b.textContent='수정'")
                 expect(page.locator('#new')).to_have_attribute('data-action-icon','edit')
-                page.set_content('<main><button id="booking">수업 예약하기</button><button id="search">통합 검색</button><button id="vocab">단어장 복습 · 0</button><button id="mistakes">오답노트 · 3</button><button id="urgent" aria-pressed="true">Urgent</button><button id="important">Important</button><button id="reader" data-study-icon="play">Reader</button><div contenteditable="true"><button id="authored">저장</button></div></main>')
-                page.add_script_tag(content=action_script)
+                # Each fixture loads the shared controls once in its own JS context.
+                page.close()
+                page=browser.new_page()
+                page.set_content('<main><button id="journal">Daily Blessing</button><button id="learningJournal">My Journal</button><button id="booking">수업 예약하기</button><button id="search">통합 검색</button><button id="vocab">단어장 복습 · 0</button><button id="mistakes">오답노트 · 3</button><button id="urgent" aria-pressed="true">Urgent</button><button id="important">Important</button><button id="reader" data-study-icon="play">Reader</button><div contenteditable="true"><button id="authored">저장</button></div></main>')
+                page.add_script_tag(content=UI_CONTROLS+action_script)
                 for selector,icon,label in [
                     ('#booking','calendar','수업 예약하기'),('#search','search','통합 검색'),
+                    ('#journal','note','Daily Blessing'),('#learningJournal','note','My Journal'),
                     ('#vocab','repeat','단어장 복습 · 0'),('#mistakes','mistakes','오답노트 · 3'),
                     ('#urgent','urgent','Urgent'),('#important','star','Important'),
                 ]:

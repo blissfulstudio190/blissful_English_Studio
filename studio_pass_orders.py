@@ -57,6 +57,8 @@ def register_routes(app):
             orders = admin_order_rows(c)
             enabled = manual_invoices.available()
             for order in orders:
-                order['can_manual_invoice'] = enabled and order['can_manual_invoice']
+                if not enabled and order['can_manual_invoice']:
+                    order['manual_invoice_block_reason'] = 'disabled'
+                    order['can_manual_invoice'] = False
                 order['student_display_name'] = names.get(order['student_id'], order['name'])
             return jsonify(orders=orders)

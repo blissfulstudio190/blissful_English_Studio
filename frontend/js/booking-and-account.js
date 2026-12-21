@@ -503,7 +503,7 @@ function syncCardDelivery(card){
  $('#invoiceDelivery').hidden=!auto;
  const instructions=$('#invoiceInstructions');
  instructions.hidden=!auto;
- if(auto&&!instructions.childNodes.length)instructions.textContent='카카오톡 또는 문자로 받은 청구서에서 결제해 주세요.';
+ if(auto&&!instructions.childNodes.length)instructions.textContent='청구서가 곧 도착할 거예요. 받으신 청구서에서 카드로 결제해 주세요.';
  const manual=!choice.value;
  choice.hidden=!saved;choice.disabled=!auto||!saved||bundleBusy;
  label.htmlFor=saved?'invoiceRecipient':'invoicePhone';
@@ -656,6 +656,17 @@ function invoiceLabel(order){
  if(state==='review')return '청구서 발송 확인 필요';
  if(state==='failed')return '청구서 발송 실패';
  return '청구서 발송중';
+}
+function manualInvoiceBlockLabel(order){
+ const reasons={
+  not_unpaid:'미결제 주문 조건 불충족',
+  previous_provider:'이전 발송 방식 또는 제공자 확인 필요',
+  sent_timestamp:'기존 발송 시각 기록 있음',
+  outside_window:'직접 발송 가능 기간 초과 또는 주문 시각 확인 필요',
+  cancel_request:'취소 요청 처리 중',
+  disabled:'운영 직접 발송 기능 비활성'
+ };
+ return reasons[order.manual_invoice_block_reason]||'직접 발송 가능 여부 확인 필요';
 }
 function pendingCardOrder(order){
  return order.payment_method==='card'&&order.status==='card_pending';
@@ -900,7 +911,10 @@ function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.l
  if(['paid','demo'].includes(r.status))left.append(make('div','tiny',(expiryMillis(r)<Date.now()?'만료 · ':r.validity_weeks&&r.validity_start_at*1000>Date.now()?'예상 만료 · ':'유효기간 · ')+expiryLabel(r)));
  actions.append(pill);
  if(r.payment_method==='card')left.append(make('div','tiny','카드결제 · 결제선생'));
- if(admin&&!student&&!local&&!config.review&&r.can_manual_invoice)actions.append(button('미발송 확인 · 직접 발송','secondary',()=>openManualCardInvoice(r)));
+ if(admin&&!student&&!local&&!config.review){
+  if(r.can_manual_invoice)actions.append(button('미발송 확인 · 직접 발송','secondary',()=>openManualCardInvoice(r)));
+  else if(r.invoice_state==='failed')left.append(make('div','tiny','직접 발송 불가 · '+manualInvoiceBlockLabel(r)));
+ }
  appendOrderRequest(r,left,actions,teacher);
  if(r.status==='bank_pending'&&r.bank_cancel_requested_at)left.append(make('div','tiny','회원이 주문 취소를 요청했습니다. 입금 내역 확인 후 주문 취소를 처리해 주세요.'));
  appendCashReceipt(r,left,actions,teacher);
