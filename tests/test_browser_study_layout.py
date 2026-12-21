@@ -1178,8 +1178,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
         source=(ROOT/'frontend/js/teacher-workspace.js').read_text()
         workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()
         loaders=workspace[workspace.index('async function loadTeacherBookings('):workspace.index('async function workspace(')]
-        picker=source[source.index('function teacherLessonPickerRows('):
-                      source.index('function syncTeacherWorkspaceNav(')]
+        eligible=source[source.index('function isTeacherPickerStudent('):source.index('function setNoteLibrarySelection(')]
+        picker=eligible+source[source.index('function teacherLessonPickerRows('):
+                               source.index('function syncTeacherWorkspaceNav(')]
         harness="""
         const local=false,admin=true,student=null;
         function qaIdentity(){return 'teacher'}
@@ -1187,7 +1188,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         """ + UI_CONTROLS + """
         function matchesSearch(q,...values){return values.join(' ').toLowerCase().includes(q.toLowerCase())}
         function teacherStudentName(s){return s.name}
-        const data={students:[{id:'a',name:'Student A'},{id:'b',name:'Student B'}],items:[
+        const data={students:[{id:'a',name:'Student A'},{id:'b',name:'Student B'},{id:'trialguest_1',name:'Guest'}],items:[
          {kind:'note',owner:'a',booking:'first',lesson_date:'2026-12-19',lesson_start:'10:00'},
          {kind:'note',owner:'b',booking:'historic',historical:true,lesson_date:'2026-12-18',lesson_start:'09:00'}]};
         const records=[
@@ -1240,6 +1241,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(panel.locator('input[type=date]')).to_be_hidden()
                 expect(panel.get_by_role('button',name='Student A')).to_be_visible()
                 expect(panel.get_by_role('button',name='Student B')).to_be_visible()
+                expect(panel.get_by_role('button',name='Guest')).to_have_count(0)
                 panel.get_by_role('searchbox',name='Search students').fill('Student A')
                 expect(panel.get_by_role('button',name='Student B')).to_have_count(0)
                 panel.get_by_role('button',name='날짜별').click()
@@ -2012,6 +2014,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(page.locator('.teacher-library-assignment')).to_be_visible()
                         expect(page.locator('#teacherLibraryPage h2')).to_have_text('Assign materials')
                         page.get_by_label('Sample student',exact=True).check()
+                        page.locator('.teacher-library-assignment input[type=search]').fill('Another')
+                        expect(page.get_by_label('Sample student',exact=True)).to_be_visible()
+                        expect(page.get_by_label('Sample student',exact=True)).to_be_checked()
+                        expect(page.get_by_label('Another student',exact=True)).not_to_be_checked()
                         page.get_by_role('button',name='Assign to 1 student',exact=True).click()
                         expect(page.locator('#teacherLibraryPage .teacher-library-body>.message')).to_have_text('Request failed')
                         expect(page.get_by_label('Sample student',exact=True)).to_be_checked()
@@ -2026,6 +2032,70 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.close()
             finally:
                 browser.close()
+
+    def test_invoice_request_updates_open_teacher_bell_and_opens_member_payments(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        student = dict(id='member', name='Sample', enrollment_status='active')
+        notices, reads = [], []
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if url.path == '/api/student/me':
+                return route.fulfill(json=dict(student=None if teacher else student, teacher=teacher))
+            if url.path == '/api/studio/notification-center':
+                revision = str(len(notices))
+                if route.request.method == 'GET':
+                    reads.append(url.query)
+                    if url.query == 'revision=1':
+                        return route.fulfill(json=dict(revision=revision))
+                else:
+                    for notice in notices:
+                        if notice['id'] in route.request.post_data_json['ids']:
+                            notice['read'] = True
+                return route.fulfill(json=dict(items=notices, unread=sum(not r['read'] for r in notices),
+                                               revision=revision if teacher else None))
+            if url.path == '/api/admin/accounting/student':
+                return route.fulfill(json=dict(entries=[], payments=[], excluded_payments=[]))
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], records=[], slots=[], orders=[], voices=[], students=[student], adjustments=[], events=[]))
+            return route.abort()
+
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            for teacher in (False, True):
+                page = browser.new_page(service_workers='block')
+                page.route('**/*', serve)
+                page.clock.install(time='2026-12-21T04:00:00Z')
+                page.clock.pause_at('2026-12-21T04:01:00Z')
+                page.goto('https://studio.test/?page=' + ('admin' if teacher else 'passes'))
+                bell = page.locator('#siteNoticeBell')
+                expect(bell).to_have_attribute('aria-label', '알림 · 읽지 않은 알림 0개')
+                reads.clear()
+                if not teacher:
+                    page.clock.fast_forward(10000)
+                    page.close()
+                    self.assertEqual(reads, [])
+                    continue
+                notices.append(dict(id='teacher:purchase:invoice-request:card_mock', title='수강권 청구서 신청',
+                                    detail='Sample · 50분 × 4회', created=1797825660, read=False,
+                                    target='teacher_students', order_owner=student['id']))
+                page.clock.fast_forward(5000)
+                expect(page.locator('#siteNoticeCount')).to_be_visible()
+                expect(page.locator('#siteNoticeCount')).to_have_text('1')
+                with page.expect_response('**/notification-center?revision=1'):
+                    page.clock.fast_forward(5000)
+                page.wait_for_function('!teacherNoticeChecking')
+                self.assertEqual(reads, ['revision=1', '', 'revision=1'])
+                bell.click()
+                page.locator('.site-notice-row', has_text='수강권 청구서 신청').click()
+                expect(page.locator('#extras')).to_be_visible()
+                expect(page.locator('#studentManagementName')).to_have_text(student['name'])
+                expect(page.locator('#manualForm')).to_have_attribute('data-owner',student['id'])
+                expect(page.locator('#extras')).to_have_attribute('data-student-management', 'payments')
 
     def test_header_dropdown_spacing_preserves_notification_targets(self):
         from urllib.parse import urlsplit

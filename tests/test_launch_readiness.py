@@ -3459,6 +3459,39 @@ class LaunchReadiness(unittest.TestCase):
                 for call in mail.call_args_list:
                     self.assertNotIn(private,call.args[0].get_content())
 
+    def test_teacher_web_revision_is_private_and_tracks_committed_orders(self):
+        path = '/api/studio/notification-center'
+        check = path + '?revision=1'
+        with self.purchase_alerts() as (buy, cancel, push, mail), \
+                patch('studio_push_delivery.notification_ready',return_value=False):
+            teacher = self.teacher()
+            member = self.member('galaxy_fixture')
+            self.assertEqual(member.get(check).status_code,403)
+            self.assertEqual(self.studio.app.test_client().get(check).status_code,403)
+            self.assertNotIn('revision',member.get(path).json)
+            before = teacher.get(path).json['revision']
+            self.assertEqual(teacher.get(check).json,dict(revision=before))
+            first = buy().json['id']
+            marker = teacher.get(check).json
+            self.assertNotEqual(marker,dict(revision=before))
+            self.assertEqual(set(marker),{'revision'})
+            self.assertNotIn(first,marker['revision'])
+            self.assertEqual(buy().json['id'],first)
+            self.assertEqual(teacher.get(check).json,marker)
+            inbox = teacher.get(path).json
+            self.assertEqual(inbox['revision'],marker['revision'])
+            notice = next(r for r in inbox['items'] if r['title']=='수강권 청구서 신청')
+            self.assertFalse(notice['read'])
+            self.assertEqual(self.post(teacher,path,dict(ids=[notice['id']])).json['unread'],inbox['unread']-1)
+            with self.studio.db() as c:
+                c.execute("UPDATE pass_orders SET status='paid' WHERE id=?",(first,))
+            self.assertNotEqual(teacher.get(check).json,marker)
+            paid = teacher.get(path).json
+            self.assertEqual(paid['unread'],inbox['unread'])
+            self.assertTrue(any(r['title']=='수강권 결제 완료' and not r['read'] for r in paid['items']))
+            push.assert_not_called()
+            mail.assert_not_called()
+
     def test_purchase_channel_independence_and_new_order_after_cancel(self):
         from studio_notification_dispatch import dispatch_teacher_events
         with self.purchase_alerts() as (buy, cancel, push, mail), patch.dict(os.environ,MACRODROID_WEBHOOK_URL=''):

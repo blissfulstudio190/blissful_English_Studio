@@ -10,8 +10,8 @@
   try{
    const data=await api('admin/student-preview-options');
    if(request!==epoch||!allowed())return;
-   const students=data.students||[];
-   picker.replaceChildren(new Option('샘플 계정',''),...students.map(s=>new Option(s.name+(students.filter(x=>x.name===s.name).length>1?' · '+(s.username||s.id.slice(-8)):''),s.id)));
+   const students=data.students||[],counts=directoryNameCounts(students);
+   picker.replaceChildren(new Option('샘플 계정',''),...students.map(s=>new Option(s.name+(counts.get(directoryNameKey(s.name))>1?' · '+(s.username||s.id.slice(-8)):''),s.id)));
    picker.value=[...picker.options].some(o=>o.value===selected)?selected:'';
    status.textContent='읽기 전용 · 개인 일기, 녹음 및 비공개 기록 제외';
   }catch(e){if(request===epoch&&allowed())status.textContent=e.message}
