@@ -23,7 +23,7 @@ def checkout_rules(js):
 
 
 class BrowserSignup(unittest.TestCase):
-    def test_pass_adjustment_uses_displayed_student_from_both_entry_points(self):
+    def _student_directory(self, browser, orders=()):
         from urllib.parse import urlsplit
         from studio_page import load_studio_page
 
@@ -35,7 +35,9 @@ class BrowserSignup(unittest.TestCase):
             '/api/student/me': dict(teacher=True, student=None),
             '/api/studio/workspace': dict(students=roster, items=[], adjustments=[]),
             '/api/admin/records': dict(records=[]),
-            '/api/admin/passes': dict(orders=[]),
+            '/api/admin/passes': dict(orders=orders),
+            '/api/admin/manual-slots': dict(slots=['15:00']),
+            '/api/admin/accounting/student': dict(entries=[], payments=[], excluded_payments=[]),
             '/api/admin/booking-history': dict(events=[]),
         }
 
@@ -45,19 +47,24 @@ class BrowserSignup(unittest.TestCase):
                 return route.abort()
             if url.path == '/':
                 return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
-            if url.path == '/api/studio/action':
+            if url.path in ('/api/studio/action', '/api/admin/accounting/entry'):
                 actions.append(route.request.post_data_json)
-                if actions[-1]['delta'] == '-1':
+                if actions[-1].get('delta') == '-1':
                     return route.fulfill(status=400, json={'error': 'Not enough unused passes.'})
                 return route.fulfill(json={'ok': True})
             if url.path.startswith('/api/'):
                 return route.fulfill(json=responses.get(url.path, dict(items=[], rows=[], messages=[], notifications=[])))
             return route.fulfill(status=204)
 
+        page = browser.new_page(service_workers='block')
+        page.route('**/*', serve)
+        page.goto('https://studio.test/?page=students')
+        expect(page.locator('#adminStudentList .directory-name-link')).to_have_count(2)
+        return page, actions
+
+    def test_pass_adjustment_uses_displayed_student_from_both_entry_points(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
-            page = browser.new_page(service_workers='block')
-            page.route('**/*', serve)
-            page.goto('https://studio.test/?page=students')
+            page, actions = self._student_directory(browser)
             page.locator('#adminStudentList .directory-name-link').filter(has_text='테스트 가').click()
             page.locator('[data-student-tab="payments"]').click()
             page.locator('#adminStudentDetails').get_by_role('button', name='수강권 조정').click()
@@ -103,6 +110,69 @@ class BrowserSignup(unittest.TestCase):
             form.evaluate("f=>{f.requestSubmit();f.closest('dialog').close()}")
             expect(page.locator('#extraStatus')).to_have_text('Not enough unused passes.')
             self.assertEqual(actions[1:], [dict(action='adjust', owner='b', duration='100', delta='-1', reason='')])
+
+    def test_booking_picker_keeps_passes_and_submission_with_selected_student(self):
+        orders = [dict(id='pass-b', student_id='b', amount=190000, status='demo',
+                       created=1700000000, duration=50, quantity=4, remaining=1)]
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page, actions = self._student_directory(browser, orders)
+            page.evaluate("openManagedStudent('a','manual')")
+            expect(page.locator('#manualOwner')).to_contain_text('테스트 가')
+            expect(page.locator('#manualDurations')).to_contain_text('잔여 수강권 없음')
+            expect(page.locator('#manualSlots button')).to_have_count(0)
+
+            page.evaluate('openTeacherBookingPicker()')
+            picker = page.locator('#teacherStudentPicker')
+            picker.locator('input[type=search]').fill('테스트 나')
+            picker.get_by_role('button', name='테스트 나').click()
+            expect(page.locator('#manualOwner')).to_contain_text('테스트 나')
+            expect(page.locator('#manualDurations button')).to_have_count(1)
+            form = page.locator('#manualForm')
+            expect(form.locator('[name=duration]')).to_have_value('50')
+            page.locator('#manualSlots button[data-time="15:00"]').click()
+            page.evaluate("extraOwner='a'")
+            form.evaluate('f=>f.requestSubmit()')
+            expect(page.locator('#extraStatus')).to_contain_text('다시 선택')
+            self.assertEqual(actions, [])
+
+            page.evaluate("openManagedStudent('b','manual')")
+            page.locator('#manualSlots button[data-time="15:00"]').click()
+            form.evaluate('f=>{f.requestSubmit();f.requestSubmit()}')
+            expect(page.locator('#extraStatus')).to_have_text('Saved successfully.')
+            self.assertEqual(len(actions), 1)
+            self.assertEqual([actions[0][k] for k in ('action', 'owner', 'duration', 'start')],
+                             ['manual', 'b', '50', '15:00'])
+
+    def test_member_ledger_keeps_owner_on_submit_and_allows_unlinked_general_entries(self):
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page, actions = self._student_directory(browser)
+            page.evaluate("openManagedStudent('a','payments')")
+            details = page.locator('#adminStudentDetails')
+            details.get_by_role('button', name='수동 결제 등록').click()
+            form = page.locator('#acctForm')
+            member = form.locator('[name=student_id]')
+            expect(member).to_have_value('a')
+            expect(member).to_be_disabled()
+            expect(member.locator('option')).to_have_text('테스트 가')
+            page.evaluate("extraOwner='b'")
+            form.evaluate("f=>{f.elements.amount.value='24000';f.requestSubmit()}")
+            expect(page.locator('#acctFormStatus')).to_contain_text('다시 선택')
+            self.assertEqual(actions, [])
+            page.evaluate("document.getElementById('acctDialog').close()")
+
+            page.evaluate("openManagedStudent('b','payments')")
+            details.get_by_role('button', name='수동 환불 기록').click()
+            expect(member).to_have_value('b')
+            expect(member).to_be_disabled()
+            form.evaluate("f=>{f.elements.amount.value='24000';f.requestSubmit();f.requestSubmit()}")
+            expect(page.locator('#extraStatus')).to_have_text('거래 내역을 저장했습니다.')
+            self.assertEqual(len(actions), 1)
+            self.assertEqual([actions[0][k] for k in ('kind', 'student_id', 'amount')], ['refund', 'b', 24000])
+
+            page.evaluate("currentStudioView='accountingPage';acctOpen('sale')")
+            expect(member).to_be_enabled()
+            expect(member).to_have_value('')
+            expect(member.locator('option')).to_have_count(3)
 
     def test_month_grid_preserves_booking_and_teacher_actions(self):
         js = Path(__file__).resolve().parents[1] / 'frontend/js'
