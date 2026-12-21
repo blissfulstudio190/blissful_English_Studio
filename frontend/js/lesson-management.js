@@ -55,9 +55,7 @@ function previousHomeworkSource(data,bookings,owner,booking,nowMs=Date.now(),dra
 function setNoteWritingFocus(active){
  const page=$('#adminAllNotesPage'),toggle=page.querySelector('[data-inline-focus]');
  page.classList.toggle('note-editor-focus',active);
- toggle.textContent=active?'Exit focus mode':'Focus mode';
- toggle.setAttribute('aria-pressed',String(active));
- studyIcon(toggle,active?'minimize':'maximize');
+ paintStudyFocusButton(toggle,active,'Full screen','Exit full screen');
 }
 function setNoteWorkspaceCollapsed(collapsed){
  const page=$('#adminAllNotesPage'),toggle=page.querySelector('[data-note-workspace-toggle]');
@@ -92,7 +90,7 @@ function installNoteWritingLayout(){
  if(heading&&typeof ResizeObserver==='function'){
   new ResizeObserver(()=>f.style.setProperty('--note-heading-height',heading.offsetHeight+'px')).observe(heading);
  }
- studyIcon(page.querySelector('[data-inline-focus]'),'maximize');
+ paintStudyFocusButton(page.querySelector('[data-inline-focus]'),false,'Full screen','Exit full screen');
  page.querySelector('[data-inline-focus]').onclick=()=>setNoteWritingFocus(!page.classList.contains('note-editor-focus'));
  page.querySelector('[data-note-workspace-toggle]').onclick=()=>setNoteWorkspaceCollapsed(!page.classList.contains('note-nav-collapsed'));
  f.addEventListener('input',()=>syncNoteWritingSummaries(f));
