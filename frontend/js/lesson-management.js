@@ -156,7 +156,7 @@ function enhanceTeacherNoteForm(f,n,data,owner,booking,bookings=[]){
  if(!f.querySelector('[data-preview-note]')){
   const preview=button('Student preview','secondary',()=>{
    const dialog=managementDialog('lessonStudentPreview','Student preview'),body=dialog.querySelector('[id$="Body"]');
-   const draft=noteDraftSnapshot(f);body.append(make('h3','',draft.title||'Lesson Note'));const content=make('div','extra-text');renderLessonBody(content,draft);body.append(content);
+   const draft=noteDraftSnapshot(f);body.append(make('h3','',draft.title||'Lesson Note'));const content=make('div','extra-text');renderLessonBody(content,draft,{learner:true});body.append(content);
    if(draft.hw_goal||draft.hw_deadline)body.append(make('p','tiny',[homeworkGoalNames[draft.hw_goal],draft.hw_deadline].filter(Boolean).join(' · ')));
    showTemporaryDialog(dialog);
   });preview.dataset.previewNote='';f.querySelector('.lesson-note-actions').prepend(preview);
@@ -175,9 +175,14 @@ function fillLessonFields(f,n,data,owner,booking,name,date,bookings=[]){
  f.querySelector('[data-save-private]').disabled=!booking;f.dataset.privateOwner=owner||'';f.dataset.privateBooking=booking||'';
 }
 function lessonTimestamp(t){return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'}).format(new Date(Number(t)*1000))}
-function homeworkBlock(label,value,empty='Not assigned · 등록된 숙제 없음'){const box=make('div','lesson-hw-block');box.append(make('div','lesson-hw-label',label),make('div','lesson-hw-text',value||empty));return box}
+function hasLessonHomework(value){return typeof value==='string'&&!!value.trim()}
+function homeworkBlock(label,value,empty='미등록'){
+ const box=make('div','lesson-hw-block');
+ const assigned=hasLessonHomework(value),text=make('div',assigned?'lesson-hw-text':'lesson-hw-text studio-learning-empty',assigned?value:empty);
+ box.append(make('div','lesson-hw-label',label),text);return box;
+}
 function homeworkSidebar(n,failed=false){const side=make('aside','lesson-hw-side');side.append(homeworkBlock('HW from previous class:',n?.hw_previous,failed?'불러오지 못했습니다.':undefined),homeworkBlock("HW from today's class:",n?.hw_today,failed?'불러오지 못했습니다.':undefined));return side}
-function renderLessonBody(el,n){el.replaceChildren();if(n.student_name&&n.lesson_date&&!el.closest('.extra-item'))el.append(make('div','lesson-auto-heading',defaultNoteTitle(n.student_name,n.lesson_date)));const content=make('div','lesson-note-main');renderRich(content,n.text,n.rich);if(n.teaching_materials)el.append(homeworkBlock('교재 (Teaching Materials)',n.teaching_materials));const previous=homeworkBlock('HW from previous class:',n.hw_previous),today=homeworkBlock("HW from today's class:",n.hw_today);if(n.hw_previous)previous.querySelector('.lesson-hw-text').dataset.lessonSpeech='';content.dataset.lessonSpeech='';if(n.hw_today){today.querySelector('.lesson-hw-text').dataset.lessonSpeech='';if(n.hw_goal||n.hw_deadline)today.append(make('p','tiny',[homeworkGoalNames[n.hw_goal],n.hw_deadline?'Due '+n.hw_deadline:''].filter(Boolean).join(' · ')))}el.append(previous,content,today);return el}
+function renderLessonBody(el,n,{learner=qaIdentity().startsWith('student:')}={}){el.replaceChildren();if(n.student_name&&n.lesson_date&&!el.closest('.extra-item'))el.append(make('div','lesson-auto-heading',defaultNoteTitle(n.student_name,n.lesson_date)));const content=make('div','lesson-note-main');renderRich(content,n.text,n.rich);if(n.teaching_materials)el.append(homeworkBlock('교재 (Teaching Materials)',n.teaching_materials));const previous=homeworkBlock('HW from previous class:',n.hw_previous),today=homeworkBlock("HW from today's class:",n.hw_today,learner?studioLearningPrompts.homework:undefined);if(hasLessonHomework(n.hw_previous))previous.querySelector('.lesson-hw-text').dataset.lessonSpeech='';content.dataset.lessonSpeech='';if(hasLessonHomework(n.hw_today)){today.querySelector('.lesson-hw-text').dataset.lessonSpeech='';if(n.hw_goal||n.hw_deadline)today.append(make('p','tiny',[homeworkGoalNames[n.hw_goal],n.hw_deadline?'Due '+n.hw_deadline:''].filter(Boolean).join(' · ')))}el.append(previous,content,today);return el}
 {
  const form=$('#noteForm'),save=form.querySelector('[data-save-private]');
  save.onclick=async()=>{

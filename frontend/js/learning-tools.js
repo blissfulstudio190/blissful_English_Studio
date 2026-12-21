@@ -841,16 +841,16 @@ function paintTodayLearning(d){
   if(detail){const snippet=make('p','tiny today-learning-detail'+(prompt?' today-learning-prompt':''),detail);snippet.title=detail;row.append(snippet)}
   parent.append(row);
  };
- const journalState=d.journal_status??(d.journal_done?'completed':'');
+ const journalState=d.journal_status??(d.journal_done?'completed':''),journalTopic=d.topic?.trim();
   const journalDraft=journalState==='in_progress'&&d.journal_draft_id;
-  task(list,{title:'오늘의 일기',detail:d.topic||'How do you feel today?',prompt:!d.topic,fn:()=>view('studentJournalPage',false,{journalPane:journalDraft?'entry:'+journalDraft:'new'}),icon:'note',action:journalDraft?'이어쓰기':'일기 쓰기',tone:'journal',state:journalState});
+  task(list,{title:'오늘의 일기',detail:journalTopic||studioLearningPrompts.journal,prompt:!journalTopic,fn:()=>view('studentJournalPage',false,{journalPane:journalDraft?'entry:'+journalDraft:'new'}),icon:'note',action:journalDraft?'이어쓰기':'일기 쓰기',tone:'journal',state:journalState});
  if(Number.isInteger(d.insights?.vocab_due)&&!window.studioStudentPreview){
   const due=d.insights.vocab_due;
-  task(list,{title:'오늘의 복습',detail:due?'복습할 표현 '+due+'개':'어떤 표현을 기억하고 싶나요?',prompt:!due,fn:()=>void window.StudioLearningInsights?.review(),icon:'repeat',action:due?'복습하기':'복습 보기',tone:'review'});
+  task(list,{title:'오늘의 복습',detail:due?'복습할 표현 '+due+'개':studioLearningPrompts.review,prompt:!due,fn:()=>void window.StudioLearningInsights?.review(),icon:'repeat',action:due?'복습하기':'복습 보기',tone:'review'});
  }
  if(d.homework?.text?.trim()){
   task(list,{title:'Homework',detail:d.homework.text,fn:()=>showLessonNote(d.homework.booking,d.homework.date,{noteId:d.homework.note_id,homework:true}),icon:'todo',action:d.homework.completed?'보기':'작성하기',tone:'homework',state:d.homework.status,accept:homeworkAcceptControl(d.homework.note_id,d.homework.accepted)});
- }else task(list,{title:'Homework',detail:'오늘은 어떤 글을 읽어볼까요?',prompt:true,icon:'todo',tone:'homework'});
+ }else task(list,{title:'Homework',detail:studioLearningPrompts.homework,prompt:true,icon:'todo',tone:'homework'});
  if(d.recent_note?.booking)task(references,{title:'최근 수업 노트',detail:d.recent_note.title,fn:()=>showLessonNote(d.recent_note.booking,d.recent_note.date),icon:'note'});
  if(d.expiring_count)task(references,{title:'Reader 문서 만료 예정',detail:'7일 이내 '+d.expiring_count+'개',fn:()=>{view('teacherReaderPage');const lib=$('#readerLibrary');if(!lib.open)$('#readerLibraryOpen').click()},icon:'folder'});
  $('#learningReferences').hidden=!references.childElementCount;
@@ -969,7 +969,7 @@ async function openMyMistakes(onlyId='',initialStage='all',initialMonth='all'){
     attachExpressionWriting(row,practice.querySelector('.source-study-actions'),r,current,{kind:'mistake',practice});
     row.append(actions);list.append(row);
    }
-   if(!results.length)list.append(make('p','tiny',stage!=='all'?'이 단계의 복습 항목이 없어요.':count?'복습할 표현이 없어요. 전체 기록은 Archive에서 볼 수 있어요.':'아직 저장된 복습 항목이 없어요. 일기 또는 영작 연습에서 교정 항목을 저장할 수 있어요.'));
+   if(!results.length)list.append(learningContentState('empty',onlyId&&!count?'표현을 찾을 수 없어요.':stage!=='all'?'이 단계의 복습 항목이 없어요.':count?'복습할 표현이 없어요. 전체 기록은 Archive에서 볼 수 있어요.':month!=='all'?'선택한 기간에 저장된 복습 항목이 없어요.':studioLearningPrompts.review));
    pageStudentCards(list,5);
    list.querySelector('.student-compact-pager')?.addEventListener('click',()=>{for(const row of list.querySelectorAll('.notebook-mistake-row[hidden]'))row.querySelectorAll('.source-study-tools').forEach(tools=>tools.closePractice?.())});
   }catch(e){if(current()&&sequence===request)status.textContent=e.message}
@@ -1827,7 +1827,7 @@ function renderVocabulary(){
  paintVocabularyRecall();
  $('#vocabCount').textContent=filtered.length+'개';
  vocabPage=batch.page;
- if(!filtered.length)list.append(learningContentState('empty',vocabItems.length?'검색 결과가 없어요.':'아직 저장된 표현이 없어요.',vocabItems.length?'다른 검색어 또는 날짜를 선택해 보세요.':'새롭게 배운 영어 표현을 기록해 보세요.'));
+ if(!filtered.length)list.append(vocabItems.length?learningContentState('empty','검색 결과가 없어요.','다른 검색어 또는 날짜를 선택해 보세요.'):learningContentState('empty',studioLearningPrompts.review));
  const allowed=()=>student?.id===owner&&canUseVocabulary();
  for(const r of batch.items){
   const entry=extraCard(r.expression,r.meaning),actions=make('div','notebook-entry-actions'),management=make('details','vocab-management'),managementActions=make('div','vocab-management-actions');management.append(make('summary','','작문·편집'),managementActions);
