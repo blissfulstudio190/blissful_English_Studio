@@ -8,6 +8,7 @@ import hmac
 import os
 import re
 import sqlite3
+import sys
 import time
 import unicodedata
 import unittest
@@ -15,6 +16,8 @@ from collections import defaultdict
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
+from studio_notification_state import record_order_notice, invoice_notice_key
 
 import studio_cash_receipts as cash_receipts
 import studio_bank_matching as bank_matching
@@ -27,9 +30,10 @@ class BankRelayTests(unittest.TestCase):
         self.c = sqlite3.connect(":memory:")
         self.c.row_factory = sqlite3.Row
         self.c.executescript("""
-        CREATE TABLE pass_orders(id TEXT PRIMARY KEY,student_id TEXT,duration INTEGER,quantity INTEGER,amount INTEGER,created REAL,bank_depositor TEXT,bank_auto INTEGER,status TEXT,remaining INTEGER DEFAULT 0,expires_at REAL,validity_weeks INTEGER,bank_reference TEXT UNIQUE,payment_method TEXT DEFAULT 'bank',bank_cancel_requested_at REAL);
+        CREATE TABLE pass_orders(id TEXT PRIMARY KEY,student_id TEXT,duration INTEGER,quantity INTEGER,amount INTEGER,created REAL,bank_depositor TEXT,bank_auto INTEGER,status TEXT,remaining INTEGER DEFAULT 0,expires_at REAL,validity_weeks INTEGER,bank_reference TEXT UNIQUE,payment_method TEXT DEFAULT 'bank',bank_cancel_requested_at REAL,display_number TEXT);
         CREATE TABLE accounting_payments(order_id TEXT PRIMARY KEY,paid_at REAL,method TEXT,live INTEGER);
         CREATE TABLE notices(kind TEXT,object_id TEXT,owner TEXT,UNIQUE(kind,object_id,owner));
+        CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL);
         CREATE TABLE bankapi_sync_state(id INTEGER PRIMARY KEY,checked REAL,mode TEXT,received INTEGER,candidates INTEGER,issued INTEGER);
         CREATE TABLE bankapi_prior_names(order_id TEXT NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(order_id,digest));
         """)
@@ -54,7 +58,20 @@ class BankRelayTests(unittest.TestCase):
         self.ns = dict(os=SimpleNamespace(environ={"BANKAPI_RELAY_TOKEN":TOKEN}),hmac=hmac,hashlib=hashlib,re=re,time=time,unicodedata=unicodedata,defaultdict=defaultdict,
             cash_receipts=cash_receipts,process_cash_receipt_queue=process_cash_receipt_queue,BANK_ENABLED=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,request=self.request,body=lambda:self.payload,db=db,DB="isolated",bank_auto_enabled=lambda:self.enabled,
             issued_pass_validity=lambda duration,amount,quantity,issued:(None,6) if amount!=1 and quantity==4 else (issued+86400,None),queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
-        self.ns.update(review_request=lambda:False,session={},student=lambda c:{'id':'student-a'})
+        # Exercise the real notice persistence while replacing only the external
+        # post-commit transport (the bank verification workflow has no Flask).
+        self.push_keys = []
+        def attach_committed_system_notices(response, keys):
+            self.assertFalse(self.c.in_transaction)
+            for key in keys:
+                self.assertIsNotNone(self.c.execute('SELECT 1 FROM teacher_notice_events WHERE id=?',(key,)).fetchone())
+                self.push_keys.append(key)
+            return response
+        transport = patch.dict(sys.modules, {'studio_notification_dispatch': SimpleNamespace(
+            attach_committed_system_notices=attach_committed_system_notices)})
+        transport.start()
+        self.addCleanup(transport.stop)
+        self.ns.update(record_order_notice=record_order_notice, review_request=lambda:False,session={},student=lambda c:{'id':'student-a'})
         self.ns.update({name: getattr(bank_matching, name) for name in ["bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor"]})
         root = Path(__file__).resolve().parents[1]
         modules = ('studio_bank_reconciliation.py', 'studio_bank_orders.py', 'studio_request_context.py')
@@ -136,6 +153,9 @@ class BankRelayTests(unittest.TestCase):
         self.assertIsNotNone(first["bank_cancel_requested_at"])
         self.assertTrue(self.ns["student_bank_order_cancel_request"]()["ok"])
         self.assertEqual(self.c.execute("SELECT bank_cancel_requested_at FROM pass_orders WHERE id='a'").fetchone()[0],first["bank_cancel_requested_at"])
+        key = invoice_notice_key('bank-cancel-request','a')
+        self.assertEqual(self.count('teacher_notice_events'),1)
+        self.assertEqual(self.push_keys,[key,key])
         self.assertEqual(self.run_relay(self.tx())["issued"],1)
         self.payload={"id":"a","not_transferred":True}
         self.assertEqual(self.ns["student_bank_order_cancel_request"]()["status"],409)
@@ -153,6 +173,9 @@ class BankRelayTests(unittest.TestCase):
         self.payload={"id":"a"}
         self.assertEqual(delete()["status"],"bank_rejected")
         self.assertEqual(delete()["status"],"bank_rejected")
+        key = invoice_notice_key('bank-cancelled','a')
+        self.assertEqual(self.count('teacher_notice_events'),1)
+        self.assertEqual(self.push_keys,[key])
         row=self.c.execute("SELECT status,remaining,bank_cancel_requested_at FROM pass_orders WHERE id='a'").fetchone()
         self.assertEqual(tuple(row)[:2],("bank_rejected",0))
         self.assertIsNotNone(row["bank_cancel_requested_at"])
