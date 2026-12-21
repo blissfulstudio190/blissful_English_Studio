@@ -19,7 +19,7 @@ from studio_items import studio_read
 from studio_native_push import native_push_devices, native_push_ready, send_native_push
 from studio_notification_state import (
     NOTIFICATION_KINDS, TEACHER_NOTICE_LABELS, teacher_event_title, TEACHER_PUSH_OWNER, teacher_notice_prefs,
-    teacher_question_email, record_teacher_notice, teacher_notice_dispatchable,
+    teacher_question_email, teacher_notice_dispatchable,
 )
 from studio_request_context import error
 
@@ -84,28 +84,11 @@ def ensure_notification_log(c):
     c.execute('CREATE TABLE IF NOT EXISTS notification_log(event_key TEXT PRIMARY KEY,claimed REAL NOT NULL,state TEXT NOT NULL)')
 
 
-def record_screen_off(stamp):
-    """Persist before push. Scheduled delivery shares the same per-device claim keys."""
-    prefix = 'system_error:galaxy-off:'
-    key = prefix + str(int(stamp * 1000))
-    detail = '청구서 자동 발송이 지연될 수 있어요. 전용폰 잠금을 풀고 홈 화면을 확인해 주세요.'
-    with context.db(settings.DB) as c:
-        c.execute('BEGIN IMMEDIATE')
-        if c.execute("SELECT 1 FROM teacher_notice_events WHERE id GLOB ? AND created > ? LIMIT 1",
-                     (prefix + '*', stamp - 30)).fetchone():
-            return
-        record_teacher_notice(c, key, 'system_error', '__system__', detail, stamp)
-        c.execute("DELETE FROM teacher_notice_events WHERE id GLOB ? AND created < ?",
-                  (prefix + '*', stamp - 30 * 86400))
-        c.commit()
-    push_committed_system_notices((key,), stamp, public_text=detail)
-
-
-def push_committed_system_notices(keys, stamp=None, *, public_text=None):
+def push_committed_system_notices(keys, stamp=None):
     """Use persisted events and the same per-device claims as scheduled delivery.
 
     Invoke only after committing the originating transaction. Never expose order
-    details in a lock-screen message; only the screen-off caller supplies safe text.
+    details in a lock-screen message.
     """
     keys = tuple(dict.fromkeys(keys))
     if not keys:
@@ -117,7 +100,7 @@ def push_committed_system_notices(keys, stamp=None, *, public_text=None):
                 return
             ensure_notification_log(c)
             tally = dict(sent=0, failed_or_uncertain=0, claimed=0)
-            detail = public_text or '관리자 알림함에서 주문과 시스템 상태를 확인해 주세요.'
+            detail = '관리자 알림함에서 주문과 시스템 상태를 확인해 주세요.'
             for key in keys:
                 row = c.execute("SELECT * FROM teacher_notice_events WHERE id=? AND kind='system_error'", (key,)).fetchone()
                 if row and teacher_notice_dispatchable(c, row):

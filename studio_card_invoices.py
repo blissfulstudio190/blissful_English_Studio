@@ -290,7 +290,7 @@ def invoice_details():
 
 
 def device_event(event):
-    if event not in ('claim', 'authorize', 'sent', 'low', 'sufficient', 'screen-off'):
+    if event not in ('claim', 'authorize', 'sent', 'low', 'sufficient'):
         return context.error('Not found.', 404)
     return _handle(event)
 
@@ -298,23 +298,12 @@ def device_event(event):
 def _handle(event):
     if payssam_browser.requested():
         return context.error('Not found.', 404)
-    config = _device() if event == 'screen-off' else _configuration()
+    config = _configuration()
     if not config:
         return context.error('Not found.', 404)
     auth = request.headers.get('Authorization', '')
     if not hmac.compare_digest(auth.encode(), ('Bearer ' + config[1]).encode()):
         return context.error('Unauthorized.', 401)
-    if event == 'screen-off':
-        if (settings.STAGING or settings.REVIEW_MODE or context.review_request()
-                or not settings.PUBLIC or not _queue_enabled()):
-            return context.error('Not found.', 404)
-        if (request.args or request.content_length is None or request.content_length > 64
-                or request.get_json(silent=True) != {} or any(name in request.headers for name in
-                    ('X-Order-Id', 'X-Webhook-Order-Id', 'X-Invoice-Claim'))):
-            return context.error('Invalid device event.', 400)
-        from studio_notification_dispatch import record_screen_off
-        record_screen_off(time.time())
-        return '', 204
     reference = request.headers.get('X-Order-Id', '')
     # The direct macro sends both the trigger value and its local snapshot.
     # Never silently substitute another order if they differ.

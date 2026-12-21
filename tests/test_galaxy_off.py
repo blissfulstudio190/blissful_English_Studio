@@ -45,32 +45,50 @@ class GalaxyAlertTest(unittest.TestCase):
                                 headers={'Authorization': 'Bearer ' + self.token,
                                          'X-Booking-Request': '1', **headers}).status_code
 
-    def test_auth_and_order_isolation(self):
-        self.assertEqual(self.send(Authorization='Bearer wrong'), 401)
-        self.assertEqual(self.send(**{'X-Order-Id': '123'}), 400)
-        with patch.object(invoices.settings, 'STAGING', True):
+    def test_retired_screen_event_never_creates_or_sends_a_notice(self):
+        for headers in ({}, {'Authorization': 'Bearer wrong'}, {'X-Order-Id': '123'}):
+            self.assertEqual(self.send(**headers), 404)
+        with patch.object(invoices.payssam_browser, 'requested', return_value=True):
             self.assertEqual(self.send(), 404)
         self.assertFalse(self.c.execute('SELECT 1 FROM teacher_notice_events').fetchone())
         self.push.assert_not_called()
 
-    def test_immediate_manager_only_and_no_replay(self):
-        self.assertEqual(self.send(), 204)
-        self.assertEqual(self.send(), 204)
-        rows = self.c.execute('SELECT * FROM teacher_notice_events').fetchall()
-        self.assertEqual(len(rows), 1)
-        stamp = rows[0]['created']
-        dispatch.dispatch_teacher_events(self.c, {'claimed': 0}, stamp + 1, None)
+    def test_old_screen_event_is_not_pushed_but_real_invoice_failure_is(self):
+        stamp = 100.0
+        old = 'system_error:galaxy-off:100000'
+        current = 'system_error:invoice:failed:job'
+        self.c.executemany('INSERT INTO teacher_notice_events VALUES(?,?,?,?,?)',
+            [(old, 'system_error', '__system__', 'old phone alert', stamp),
+             (current, 'system_error', '', 'invoice failure', stamp)])
+        dispatch.push_committed_system_notices((old,), stamp)
+        self.push.assert_not_called()
+        tally = dict(claimed=0, sent=0, failed_or_uncertain=0)
+        dispatch.dispatch_teacher_events(self.c, tally, stamp, None)
         self.push.assert_called_once()
         self.assertEqual(self.push.call_args.args[1]['student_id'], TEACHER_PUSH_OWNER)
-        self.assertIn('화면 꺼짐', self.push.call_args.args[2])
-        dispatch.record_screen_off(stamp + 31)
-        self.assertEqual(self.push.call_count, 2)
+        self.assertIn('청구서', self.push.call_args.args[2])
+        dispatch.push_committed_system_notices((old, current), stamp)
+        self.push.assert_called_once()
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0], 2)
 
-    def test_push_opt_out_preserves_inbox(self):
-        self.c.execute('UPDATE teacher_notice_preferences SET push=0')
-        self.assertEqual(self.send(), 204)
-        self.assertEqual(self.c.execute('SELECT kind FROM teacher_notice_events').fetchone()[0], 'system_error')
-        self.push.assert_not_called()
+    def test_playwright_mode_never_contacts_phone_even_if_unconfigured(self):
+        with patch.object(invoices.payssam_browser, 'requested', return_value=True), \
+                patch.object(invoices.payssam_browser, 'configured', return_value=False), \
+                patch.object(invoices, '_notify') as webhook:
+            self.assertFalse(invoices.automatic())
+            self.assertIsNone(invoices._configuration())
+            self.assertEqual(self.send(), 404)
+            self.prepare_job()
+            with patch.object(invoices, '_send_alerts') as admin_alert:
+                callback = invoices.prepare_alert(self.c, 'job', {}, 50, 4, 190000, 100, '01000000000')
+                callback()
+                admin_alert.assert_called_once_with(['system_error:invoice:configuration:job'])
+            with patch.object(invoices.queue, 'dispatch', side_effect=lambda db, now, eligible, notify, **kw: notify('reference')) as route, \
+                    patch.object(invoices, '_browser_deliver', return_value=False) as browser:
+                invoices._tick()
+                self.assertEqual(route.call_args.kwargs['provider'], 'playwright')
+                browser.assert_called_once()
+            webhook.assert_not_called()
 
     def prepare_job(self):
         self.c.execute('CREATE TABLE pass_orders(id TEXT PRIMARY KEY, display_number TEXT,status TEXT)')
