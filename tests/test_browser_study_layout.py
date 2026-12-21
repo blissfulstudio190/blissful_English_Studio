@@ -3151,18 +3151,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         calendar = re.search(r'<dialog id="calendarSubscriptionDialog".*?</dialog>', shell, re.S).group()
         source = (ROOT / 'frontend/js/learning-tools.js').read_text()
-        dictionary = re.search(r'function materialDictionaryPopup\(q\).*', source).group()
         notes = (ROOT / 'frontend/js/lesson-management.js').read_text()
         runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
-        controls = ''.join(re.search(r'function '+name+r'\(.*?\n\}', source, re.S).group()
-                           for name, source in [('studyIcon', runtime), ('paintStudyFocusButton', runtime),
-                                                ('managementDialog', notes), ('addNoteFullscreen', notes)])
+        controls = '\n'.join(re.search(r'function '+name+r'\(.*?\n\}', script, re.S).group()
+                             for name, script in [('notebookDictionaryButtons', source), ('materialDictionaryPopup', source),
+                                                  ('studyIcon', runtime), ('paintStudyFocusButton', runtime),
+                                                  ('managementDialog', notes), ('addNoteFullscreen', notes)])
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(reduced_motion='reduce')
                 page.set_content('<!doctype html><html lang="ko">'+styles+calendar)
-                page.add_script_tag(content=UI_CONTROLS+dictionary+'\n'+controls+"""
+                page.add_script_tag(content=UI_CONTROLS+'\n'+controls+"""
                  const note=managementDialog('privateLessonMemoDialog','Private note');
                  addNoteFullscreen(note);
                 """)
