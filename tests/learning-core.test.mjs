@@ -535,7 +535,7 @@ test('shared action icons preserve labels and skip existing and authored control
 
 test('mistake review names keep one shared five-R sequence for the progress filter and item', () => {
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
-  const script=source.slice(source.indexOf('const reviewStages='),source.indexOf('// One native month filter'));
+  const script=source.slice(source.indexOf('const reviewStages='),source.indexOf('// The review lists filter the same cohorts'));
   const label=vm.runInNewContext(script+';mistakeReviewStageName');
   assert.deepEqual([0,1,2,3,4].map(stage=>label({review_stage:stage,mastered:stage===4})),['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered']);
   assert.equal(label({review_stage:0,mastered:true}),'⑤ Remembered');
@@ -656,38 +656,41 @@ test('review starts with a question, distinguishes filters and only confirms act
   assert.equal(card().children[0].textContent,'오늘의 복습을 완료했습니다.');assert.equal(card().children[0].cls,'success');
 });
 
-test('progress selector uses rolling periods, gates weekly details and retains legacy privacy', () => {
+test('progress periods show their dates and only the encouragement the owner wrote', () => {
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
-  const script=source.slice(source.indexOf('const progressPeriods='),source.indexOf('async function refreshLearningOverview()'));
-  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,children:[],append(...children){this.children.push(...children)},replaceChildren(){this.children=[]}});
-  const selector={value:'',options:['week','months_1','months_3','months_6','months_12','all','month'].map(value=>({value})),addEventListener(_event,fn){this.change=fn}};
-  const host=make('div'),details={childElementCount:1,hidden:true};
-  const api=vm.runInNewContext(script+`;({setSnapshot(periods){progressSnapshot={periods};paintProgress()},choose(period){selector.value=period;selector.change()}})`,{$:key=>({'#myProgressPeriod':selector,'#myProgressList':host,'#myProgressDetails':details}[key]),selector,make});
-  const periods=Object.fromEntries(selector.options.map((option,index)=>[option.value,{days:index+1,lessons:index,journals:index,read:index,listen:index+3,shadow:index+4}]));
-  api.setSnapshot(periods);
-  assert.equal(selector.value,'week');
+  const script=source.slice(source.indexOf('const progressPeriods='),source.indexOf('// Shared 5R tracker and labels;'));
+  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,children:[],hidden:false,
+    get childElementCount(){return this.children.length},
+    append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children}});
+  const choices=['today','this_week','month','all'].map(progressPeriod=>({dataset:{progressPeriod},hidden:false,setAttribute(_key,value){this.pressed=value}}));
+  const selector={querySelectorAll:()=>choices,addEventListener(_event,fn){this.click=key=>fn({target:{closest:()=>choices.find(c=>c.dataset.progressPeriod===key)}})}};
+  const host=make('div'),span=make('p'),note=make('div'),details={childElementCount:1,hidden:true};
+  const nodes={'#myProgressPeriod':selector,'#myProgressList':host,'#myProgressDetails':details,'#myProgressSpan':span,'#myProgressEncouragement':note};
+  const api=vm.runInNewContext('let reviewProgressMonth="2026-10";'+script+`;({paint(value){progressSnapshot=value;paintProgress()},month:()=>reviewProgressMonth})`,{$:key=>nodes[key],make});
+  const values=(days,rest={})=>({days,lessons:1,journals:2,read:3,listen:4,shadow:5,...rest});
+  const snapshot={day:'2026-12-22',starts:{today:'2026-12-22',this_week:'2026-12-21',month:'2026-12-01'},
+    periods:{today:values(0),this_week:values(2),month:values(9),all:values(40)},encouragements:{}};
+  api.paint(snapshot);
+  assert.equal(span.textContent,'Daily Statistics · 12월 22일 (화)');
+  assert.equal(note.hidden,true);
+  assert.equal(note.children.length,0);
+  selector.click('this_week');
+  assert.equal(api.month(),'');
+  assert.equal(span.textContent,'Weekly Overview · 12월 21일 – 12월 22일 (화)');
   assert.equal(details.hidden,false);
-  assert.equal(selector.options.at(-1).hidden,true);
-  for(const [index,key] of ['week','months_1','months_3','months_6','months_12','all'].entries()){
-    api.choose(key);
-    assert.equal(host.children[0].children[1].textContent,(index+1)+'일');
-    assert.equal(details.hidden,key!=='week');
-    assert.equal(host.children.length,6);
-    assert.deepEqual(host.children.slice(3).map(t=>t.children[1].textContent),[index+'회',(index+3)+'회',(index+4)+'회']);
-  }
-  selector.options.push({value:'today'});
-  api.setSnapshot({...periods,today:{days:1,lessons:0,journals:2,read:1,listen:3,shadow:0}});
-  api.choose('today');
-  assert.equal(selector.value,'today');
-  assert.equal(host.children[0].children[1].textContent,'1일');
-  assert.deepEqual(host.children.slice(3).map(t=>t.children[1].textContent),['1회','3회','0회']);
+  assert.deepEqual(choices.map(c=>c.pressed),['false','true','false','false']);
+  assert.deepEqual(host.children.map(t=>t.children[1].textContent),['2일','1회','2편','3회','4회','5회']);
+  api.paint({...snapshot,encouragements:{today:{empty:{en:'Begin small.',ko:''}},this_week:{recorded:{en:'Well done.',ko:'잘했어요.'}}}});
+  assert.deepEqual(note.children.map(p=>[p.lang,p.textContent]),[['en','Well done.'],['ko','잘했어요.']]);
+  selector.click('today');
+  assert.deepEqual(note.children.map(p=>p.textContent),['Begin small.']);
+  selector.click('month');
+  assert.equal(note.hidden,true);
   assert.equal(details.hidden,true);
-  api.setSnapshot({month:{days:1,lessons:0,journals:null}});
-  assert.equal(selector.value,'month');
+  api.paint({day:'2026-12-22',periods:{month:values(3,{journals:null,read:undefined})}});
+  assert.deepEqual(choices.map(c=>c.hidden),[true,true,false,true]);
   assert.equal(host.children[2].children[1].textContent,'비공개');
   assert.equal(host.children[3].children[1].textContent,'—');
-  assert.equal(details.hidden,true);
-  assert.equal(selector.options[0].disabled,true);
 });
 
 test('teacher material assignment has its own screen, preserves failed selections and returns after success', async () => {

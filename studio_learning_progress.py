@@ -3,7 +3,9 @@ from collections import Counter
 from calendar import monthrange
 from datetime import timedelta
 
+
 from studio_diary_topic_plan import topic_for
+from studio_review_periods import period_starts
 
 
 def journal_days(c, owner, day, start='0000-01-01'):
@@ -76,7 +78,7 @@ def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
     Only completed lessons and activity through the current local day count.
     """
     day = current.date().isoformat()
-    month, year = day[:7]+'-01', day[:4]+'-01'
+    year = day[:4]+'-01-01'
     daily = {}
     def record(when, key, count):
         if start <= when <= day:
@@ -101,8 +103,8 @@ def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
         record(when, 'journals', 1)
     periods = {}
     today = current.date()
-    bounds = {'all': '0000-01-01', 'year': year, 'month': month,
-              'today': day, 'week': (today-timedelta(days=6)).isoformat()}
+    bounds = {'all': '0000-01-01', 'year': year, **period_starts(today),
+              'week': (today-timedelta(days=6)).isoformat()}
     bounds.update({f'months_{months}': rolling_month_start(today, months)
                    for months in (1, 3, 6, 12)})
     for name, lower in bounds.items():

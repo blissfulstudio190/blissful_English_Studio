@@ -1,6 +1,7 @@
 """Install workspace tables and teacher event triggers on the explicitly selected database."""
 import studio_request_context as context
 from studio_learning_insights import init_learning_insights
+from studio_learning_encouragement import encouragement_schema
 from studio_vocab_practice import init_vocab_practice
 
 
@@ -11,6 +12,7 @@ def init_workspace(database):
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner_created ON studio_items(owner,created DESC)')
     init_learning_insights(c)
+    encouragement_schema(c)
     init_vocab_practice(c)
     c.execute('CREATE TABLE IF NOT EXISTS account_invite_attempts(recipient_hash TEXT NOT NULL,created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS account_invite_attempts_created ON account_invite_attempts(created)')

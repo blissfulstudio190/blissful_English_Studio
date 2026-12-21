@@ -10,7 +10,7 @@ import re
 from flask import request
 from studio_http import private_json
 from studio_vocab_review import init_vocab_review, review_vocab, vocab_review_due
-from studio_review_periods import parse_review_month
+from studio_review_periods import parse_review_period
 
 GOAL_FIELDS=('read','listen','write','shadow')
 
@@ -162,7 +162,7 @@ def register_learning_insights(app,*,db,member_id,body,error,now):
         try:
             with db() as c:
                 today=now().date()
-                month=parse_review_month(request.args.get('month','all'))
+                month=parse_review_period(request.args.get('month','all'))
                 stage=request.args.get('stage')
                 offset=request.args.get('offset','0')
                 if (stage is not None and stage not in ('0','1','2','3','4')) or not offset.isdecimal() or len(offset)>6:

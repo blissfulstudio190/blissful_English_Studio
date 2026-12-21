@@ -128,12 +128,17 @@ function studioSampleLearning(state){
      return {ok:true};
    }
  }
+ // Monday to Sunday, matching studio_review_periods.py.
+ const weekday=new Date(today+'T00:00:00Z').getUTCDay();
+ const starts={today,this_week:dateAt(-(weekday+6)%7),month:today.slice(0,7)+'-01'};
+ const savedDay=row=>row.id===sample.id||row.id==='sample-mistake'?completed.date:today;
+ const inPeriod=(row,key)=>key==='all'||(starts[key]?[savedDay(row),row.last_review||''].sort()[1]>=starts[key]:monthOf(row)===key);
  const vocabRows=()=>byKind('vocab').map(r=>({...schedule.get(r.id),...fields(r,['id','expression','meaning','created'])}));
  function cohorts(rows){
-   const group={all:[0,0,0,0,0]};
+   const group=Object.fromEntries(['all',...Object.keys(starts)].map(key=>[key,[0,0,0,0,0]]));
    for(const row of rows){
-     const month=monthOf(row);group[month]??=[0,0,0,0,0];
-     group[month][row.review_stage]++;group.all[row.review_stage]++;
+     group[monthOf(row)]??=[0,0,0,0,0];
+     for(const key of Object.keys(group))if(inPeriod(row,key))group[key][row.review_stage]++;
    }
    return group;
  }
@@ -155,13 +160,13 @@ function studioSampleLearning(state){
      if(typeof data.remembered!=='boolean'||row.mastered||row.next_review>today||
         (vocab?data.stage!==row.stage:data.action!=='review'))return unavailable();
      const stage=data.remembered?row.review_stage+1:0;
-     row.review_stage=stage;row.next_review=stage===4?'':dateAt((vocab?[1,1,3,7]:[1,7,21,30])[stage]);
+     row.review_stage=stage;row.last_review=today;row.next_review=stage===4?'':dateAt((vocab?[1,1,3,7]:[1,7,21,30])[stage]);
      if(vocab){row.stage=stage;row.due=false}
      else{row.mastered=stage===4;row.archived||=data.remembered;return {ok:true}}
    }
    const rows=vocab?vocabRows():mistakes,groups=cohorts(rows),month=q.get('month')||'all';
-   const months=Object.keys(groups).filter(k=>k!=='all'),stages=groups[month]||[0,0,0,0,0];
-   const selected=rows.filter(r=>month==='all'||monthOf(r)===month);
+   const months=Object.keys(groups).filter(k=>/^\d{4}-/.test(k)).sort().reverse(),stages=groups[month]||[0,0,0,0,0];
+   const selected=rows.filter(r=>inPeriod(r,month));
    const due=selected.filter(r=>r.review_stage<4&&r.next_review<=today);
    if(vocab){
      const pool=q.has('stage')?selected.filter(r=>r.review_stage===Number(q.get('stage'))):due;
@@ -250,7 +255,8 @@ function studioSampleLearning(state){
    info.insights={...info.insights,vocab_due:vocab.filter(r=>r.due).length,week:{days,total:{...week,active_days:week.days}}};
    return Object.assign(info,{tasks:taskList(),vocabulary:vocab.length,mistake_progress:mistake,mistakes_due:mistake.due,
      review_cohorts:{vocab:cohorts(vocab),mistake:cohorts(mistakes)},progress:month,
-     progress_periods:{today:progress(today),week,month,all,months_1:rollingPeriod(1),months_3:rollingPeriod(3),
+     progress_starts:starts,progress_default:dateAt(1).endsWith('-01')?'month':weekday===0?'this_week':'today',encouragements:state.encouragements||{},
+     progress_periods:{today:progress(today),this_week:progress(starts.this_week),week,month,all,months_1:rollingPeriod(1),months_3:rollingPeriod(3),
        months_6:rollingPeriod(6),months_12:rollingPeriod(12)},
      recent_material:{id:material.id,title:material.title},last_material_read:positions.find(p=>p.kind==='material')?.id,
      last_journal_read:positions.find(p=>p.kind==='journal'&&visible(p))?.id});

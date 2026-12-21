@@ -751,8 +751,8 @@ $('#learningTaskForm').onsubmit=async e=>{
   field.value='';urgent.checked=important.checked=false;deadline.value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=$('#learningTaskAuto').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');
  }
 };
-const progressPeriods=['week','today','months_1','months_3','months_6','months_12','all','month'];
-let progressOwner='',progressPeriod='week',progressSnapshot=null;
+const progressPeriods=Object.freeze({today:'Daily Statistics',this_week:'Weekly Overview',month:'Monthly Overview',all:'All Records'});
+let progressOwner='',progressPeriod='today',progressSnapshot=null,paintReviewPath=()=>{};
 function practiceMetrics(counts,missing=null){
  return [['Reading',counts.read??missing],['Listening',counts.listen??missing],['Shadowing',counts.shadow??missing]];
 }
@@ -761,25 +761,40 @@ function progressMetric(title,value){
  row.append(make('span','',title),make('strong','',value));
  return row;
 }
+function progressSpan(period,day,start){
+ if(!day||period==='all')return progressPeriods[period];
+ const label=(value,weekday)=>new Date(value+'T00:00:00Z').toLocaleDateString('ko-KR',{timeZone:'UTC',month:'long',day:'numeric',...(weekday&&{weekday:'short'})});
+ return progressPeriods[period]+' · '+(start&&start!==day?label(start)+' – ':'')+label(day,true);
+}
+// Owner-written lines only. A missing or cleared line leaves no space.
+function encouragementLines(pair){
+ return ['en','ko'].filter(lang=>pair?.[lang]).map(lang=>{
+  const text=make('p','',pair[lang]);text.lang=lang;return text;
+ });
+}
 function paintProgress(){
- const selector=$('#myProgressPeriod'),host=$('#myProgressList'),details=$('#myProgressDetails');
+ const selector=$('#myProgressPeriod'),host=$('#myProgressList'),details=$('#myProgressDetails'),note=$('#myProgressEncouragement');
  if(!progressSnapshot||!selector||!host)return;
- const available=progressSnapshot.periods;
- for(const option of selector.options){
-  const enabled=!!available[option.value];
-  option.disabled=!enabled;option.hidden=!enabled||(option.value==='month'&&!!available.week);
+ const {periods,day,starts,encouragements}=progressSnapshot;
+ if(!periods[progressPeriod])progressPeriod=Object.keys(progressPeriods).find(key=>periods[key]);
+ const values=periods[progressPeriod];if(!values)return;
+ for(const choice of selector.querySelectorAll('[data-progress-period]')){
+  choice.hidden=!periods[choice.dataset.progressPeriod];
+  choice.setAttribute('aria-pressed',String(choice.dataset.progressPeriod===progressPeriod));
  }
- if(!available[progressPeriod]||(progressPeriod==='month'&&available.week)){
-  progressPeriod=progressPeriods.find(key=>available[key])||'week';
- }
- const values=available[progressPeriod];if(!values)return;
- selector.value=progressPeriod;host.replaceChildren();
+ $('#myProgressSpan').textContent=progressSpan(progressPeriod,day,starts?.[progressPeriod]);
  const metrics=[['학습일',values.days+'일'],['완료 수업',values.lessons+'회'],['작성 일기',values.journals==null?'비공개':values.journals+'편']];
  for(const [name,count] of practiceMetrics(values))metrics.push([name,count==null?'—':count+'회']);
- for(const [title,value] of metrics)host.append(progressMetric(title,value));
- if(details)details.hidden=progressPeriod!=='week'||!details.childElementCount;
+ host.replaceChildren(...metrics.map(([title,value])=>progressMetric(title,value)));
+ note.replaceChildren(...encouragementLines(encouragements?.[progressPeriod]?.[values.days?'recorded':'empty']));
+ note.hidden=!note.childElementCount;
+ if(details)details.hidden=progressPeriod!=='this_week'||!details.childElementCount;
 }
-$('#myProgressPeriod')?.addEventListener('change',()=>{const selected=$('#myProgressPeriod').value;if(progressPeriods.includes(selected)){progressPeriod=selected;paintProgress()}});
+$('#myProgressPeriod')?.addEventListener('click',event=>{
+ const choice=event.target.closest('[data-progress-period]');if(!choice)return;
+ progressPeriod=choice.dataset.progressPeriod;reviewProgressMonth='';
+ paintProgress();paintReviewPath();
+});
 // Shared 5R tracker and labels; the two review stores keep their own schedules.
 const reviewStages=Object.freeze([
  {number:'①',name:'Review',description:'첫 복습'},
@@ -806,43 +821,53 @@ function reviewStageTracker(counts,onSelect,selected=null){
  });
  wrap.append(grid);return wrap;
 }
-// One native month filter for the 5R cohort: the saved month, never the review date.
+// The review lists filter the same cohorts as the overview: a current period or a saved month.
 function reviewMonthSelect(onChange){
  const select=make('select','review-month-select');
- select.setAttribute('aria-label','학습 기간');select.title='저장한 달 기준';
+ select.setAttribute('aria-label','학습 기간');select.title='Today · This Week · This Month: 저장하거나 복습한 표현 / 월: 저장한 달 기준';
  select.onchange=()=>onChange(select.value);return select;
 }
 function paintReviewMonths(select,months,selected='all'){
- const keys=[...new Set([...(months||[]),...(selected==='all'?[]:[selected])])].filter(key=>/^\d{4}-(0[1-9]|1[0-2])$/.test(key)).sort().reverse();
- select.replaceChildren(new Option('전체 기간','all'));
+ const keys=[...new Set([...(months||[]),selected])].filter(key=>/^\d{4}-(0[1-9]|1[0-2])$/.test(key)).sort().reverse();
+ select.replaceChildren(...[['all','전체 기간'],['today','Today'],['this_week','This Week'],['month','This Month']].map(([key,text])=>new Option(text,key)));
  for(const key of keys)select.add(new Option(studioMonthLabel(key),key));
  select.value=selected;
 }
-let reviewProgressOwner='',reviewProgressKind='vocab',reviewProgressMonth='all';
-// The learner's current progress for expressions originally saved in a chosen month.
+let reviewProgressOwner='',reviewProgressKind='vocab',reviewProgressMonth='';
+// Follow the period chosen above unless the learner picks one saved month.
 function paintMistakeProgress(snapshot,cohorts){
- const progress=$('#myProgressOverview');
+ const progress=$('#myProgressOverview');paintReviewPath=()=>{};
  if(!progress||!snapshot||!studioLearningInteractive())return;
  const identity=qaIdentity();
- if(reviewProgressOwner!==identity){reviewProgressOwner=identity;reviewProgressKind='vocab';reviewProgressMonth='all'}
+ if(reviewProgressOwner!==identity){reviewProgressOwner=identity;reviewProgressKind='vocab';reviewProgressMonth=''}
  const groups=cohorts||{mistake:{all:snapshot.stages}};
  if(!groups[reviewProgressKind])reviewProgressKind='mistake';
  const box=make('section'),header=make('div','progress-summary-head'),controls=make('div','review-period-controls'),tracker=make('div');
  box.id='mistakeProgress';
- const kind=make('select','review-kind-select');kind.setAttribute('aria-label','복습 노트');
- for(const [key,label] of [['vocab','단어장'],['mistake','오답노트']])if(groups[key])kind.add(new Option(label,key));
- kind.value=reviewProgressKind;
- const month=reviewMonthSelect(value=>{reviewProgressMonth=value;paint()});
- kind.onchange=()=>{reviewProgressKind=kind.value;paint()};
+ const kinds=make('div','studio-segments');kinds.setAttribute('role','group');kinds.setAttribute('aria-label','복습 노트');
+ for(const [key,label] of [['vocab','단어장'],['mistake','오답노트']])if(groups[key]){
+  const choice=button(label,'secondary',()=>{reviewProgressKind=key;paint()});
+  choice.dataset.reviewKind=key;kinds.append(choice);
+ }
+ const month=make('select','review-month-icon');month.setAttribute('aria-label','저장한 달 선택');month.title='저장한 달';
+ month.onchange=()=>{reviewProgressMonth=month.value;paint()};
+ const clear=button('','secondary review-month-clear',()=>{reviewProgressMonth='';paint();month.focus()});
  function paint(){
-  const group=groups[reviewProgressKind]||{};
-  paintReviewMonths(month,Object.keys(group).filter(key=>key!=='all'),reviewProgressMonth);
-  tracker.replaceChildren(reviewStageTracker(group[reviewProgressMonth]||[0,0,0,0,0],index=>{
-   if(reviewProgressKind==='vocab')void window.StudioLearningInsights?.review(index,reviewProgressMonth);
-   else void openMyMistakes('',String(index),reviewProgressMonth);
+  const group=groups[reviewProgressKind]||{},months=Object.keys(group).filter(key=>/^\d{4}-/.test(key)).sort().reverse();
+  if(reviewProgressMonth&&!months.includes(reviewProgressMonth))months.unshift(reviewProgressMonth);
+  month.replaceChildren(new Option('저장한 달',''),...months.map(key=>new Option(studioMonthLabel(key),key)));
+  month.value=reviewProgressMonth;month.hidden=!months.length;
+  clear.hidden=!reviewProgressMonth;
+  if(reviewProgressMonth){const label=studioMonthLabel(reviewProgressMonth);clear.textContent=label+' ×';clear.setAttribute('aria-label',label+' 선택 해제')}
+  for(const choice of kinds.children)choice.setAttribute('aria-pressed',String(choice.dataset.reviewKind===reviewProgressKind));
+  const period=reviewProgressMonth||(group[progressPeriod]?progressPeriod:'all');
+  tracker.replaceChildren(reviewStageTracker(group[period]||[0,0,0,0,0],index=>{
+   if(reviewProgressKind==='vocab')void window.StudioLearningInsights?.review(index,period);
+   else void openMyMistakes('',String(index),period);
   }));
  }
- controls.append(kind,month);header.append(make('h3','',reviewPathTitle),controls);
+ paintReviewPath=paint;
+ controls.append(clear,kinds,month);header.append(make('h3','',reviewPathTitle),controls);
  box.append(header,tracker);progress.append(box);paint();
 }
 // Preserve the explicitly chosen order even when one item is complete. References are not daily assignments.
@@ -891,8 +916,10 @@ async function refreshLearningOverview(){
  const status=$('#learningOverviewStatus');status.textContent='학습 현황 불러오는 중…';
  try{const d=await api('learning/overview');if(!current())return;
   paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d);paintTodayLearning(d);
-  if(progressOwner!==identity){progressOwner=identity;progressPeriod='week'}
-  progressSnapshot={periods:d.progress_periods||{month:d.progress},day:d.day,month:d.month};paintProgress();paintMistakeProgress(d.mistake_progress,d.review_cohorts);
+  // Keep the learner's choice for the day. A new day opens on its own overview.
+  const opened=identity+'|'+d.day;
+  if(progressOwner!==opened){progressOwner=opened;progressPeriod=d.progress_default||'today';reviewProgressMonth=''}
+  progressSnapshot={periods:d.progress_periods||{month:d.progress},day:d.day,starts:d.progress_starts,encouragements:d.encouragements};paintProgress();paintMistakeProgress(d.mistake_progress,d.review_cohorts);
   $('#myProgressOverview').hidden=false;status.textContent='';
  }catch(e){if(current())status.textContent=e.message}
 }

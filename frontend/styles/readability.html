@@ -1008,12 +1008,28 @@
 #studentProgress .insight-goals{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 #studentProgress .insight-goals h3{margin:0;font-size:16px;font-weight:600;line-height:1.35}
 #studentProgress .insight-goal-actions{display:block;min-width:0}
-#studentProgress .progress-summary-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:0 0 8px}
+#studentProgress .progress-summary-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px;min-width:0;margin:0 0 8px}
 #studentProgress .progress-summary-head>h3{display:flex;align-items:center;gap:5px;margin:0;font-size:17px;line-height:1.3;font-weight:600;min-width:0;white-space:nowrap}
 #studentProgress .progress-summary-head>h3 svg{flex:none}
-#studentProgress .progress-summary-head>select{width:auto;max-width:54%;min-width:0;min-height:40px;font-size:13px;margin:0;flex:0 1 auto}
+.studio-segments{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+:is(#studentProgress,main) .studio-segments>button{width:auto!important;min-height:var(--studio-ui-control)!important;margin:0!important;padding:4px min(8px,1.6vw)!important;font:400 max(14px,.875rem)/1.2 Georgia,"Gowun Dodum",serif!important;font-synthesis:none;white-space:nowrap}
+.studio-segments>button[hidden]{display:none!important}
+.studio-segments>button[aria-pressed=true]{color:#284d3b!important;background:#eaf2e4!important;border-color:#648269!important}
+#studentProgress #myProgressSpan{margin:0 0 6px;font-size:max(14px,.875rem)}
+.progress-encouragement{padding:8px 4px 2px;text-align:center;overflow-wrap:anywhere}
+.progress-encouragement>p{margin:0;font:400 max(16px,1.0625rem)/1.5 Georgia,"Gowun Dodum",serif!important;color:var(--studio-sage-ink,#38543f)}
+.progress-encouragement>[lang=ko]{font-size:max(15px,.9375rem)!important;color:var(--studio-ui-secondary);word-break:keep-all}
+#encouragementAdmin[hidden]{display:none!important}
+#encouragementForm,#encouragementForm fieldset{display:grid;gap:12px;min-width:0;margin:0}
+#encouragementForm fieldset{grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));border:1px solid var(--studio-surface-border);border-radius:10px;padding:8px 12px 12px}
+#encouragementForm legend{font:400 1.075rem/1.45 Georgia,serif;padding:0 4px}
+.encouragement-slot{display:grid;align-content:start;gap:6px;min-width:0}
+.encouragement-slot>strong{font-weight:400}
+.encouragement-slot>textarea{width:100%;box-sizing:border-box;margin:0;line-height:1.45}
+.encouragement-slot>.progress-encouragement{padding:8px;border-radius:8px;background:#f1f5e9}
+.encouragement-actions{display:flex;justify-content:flex-end}
+.encouragement-actions>button{width:auto;margin:0;min-height:var(--studio-ui-control)}
 #studentProgress #mistakeProgress{margin-top:8px;padding-top:6px;border-top:1px solid var(--studio-surface-border);min-width:0}
-#studentProgress #mistakeProgress .progress-summary-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 0 5px;font-size:16px}
 #studentProgress #mistakeProgress .progress-summary-head>button{min-height:var(--studio-ui-control);margin:0;width:auto;padding:5px 8px}
 #studentProgress #myProgressList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:100%}
 #studentProgress .monthly-progress-metric{display:grid;gap:2px;justify-items:center;align-content:center;min-width:0;text-align:center;background:var(--studio-surface-subtle,#f1f0f3);border-radius:8px;padding:8px 3px;font-family:"Gowun Dodum","Noto Sans KR",sans-serif}
@@ -2356,7 +2372,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress .monthly-progress-metric>strong{font-size:21px}
 }
 @media screen and (max-width:760px),(pointer:coarse){
-  #studentProgress .progress-summary-head>select{min-height:var(--studio-ui-control)!important}
 }
 </style>
 
@@ -5010,9 +5025,10 @@ details.studio-feature-description[hidden]{display:none!important}
 </style>
 
 <style id="shared-five-r-review">
+:root{--studio-month-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23465e52' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M8 3v4m8-4v4M3 10h18'/%3E%3C/svg%3E")}
 @media screen {
  .review-stage-wrap{container-type:inline-size;width:100%;min-width:0;margin:0}
- .review-stage-grid{display:grid;grid-template-columns:repeat(2,minmax(max-content,1fr));grid-template-areas:"s0 s1" "s3 s2" "s4 .";gap:14px;width:max-content;max-width:100%;margin:0 auto;align-items:stretch}
+ .review-stage-grid{display:grid;grid-template-columns:repeat(2,minmax(max-content,1fr));grid-template-areas:"s0 s1" "s3 s2" "s4 .";gap:14px;width:100%;max-width:790px;margin:0 auto;align-items:stretch}
  .review-stage-grid>button.review-stage-button{
   --stage-bg:#f3e2df;--stage-ink:#74413e;--stage-arrow:#84917f;
   display:grid!important;grid-template-columns:max-content minmax(max-content,1fr) auto;grid-template-areas:"number label count" ". description count";align-items:center!important;gap:2px 4px!important;position:relative;box-sizing:border-box;
@@ -5051,8 +5067,11 @@ details.studio-feature-description[hidden]{display:none!important}
  }
  .mistake-stage-tracker{margin:4px 0 0;min-width:0}
  .review-period-controls{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;min-width:0;margin:0}
- .review-period-controls[hidden]{display:none!important}
+ .review-period-controls[hidden],.review-period-controls>[hidden]{display:none!important}
+ .review-period-controls>button{width:auto;min-height:44px;margin:0;padding:4px 8px;font:400 max(14px,.875rem)/1.2 Georgia,"Gowun Dodum",serif;white-space:nowrap}
  .review-period-controls>select{width:auto!important;min-width:0;max-width:100%;min-height:44px;box-sizing:border-box;margin:0!important;padding:4px 6px;font-size:max(14px,.875rem);white-space:nowrap}
+ .review-period-controls>select.review-month-icon{appearance:none;width:44px!important;padding:0;color:transparent!important;cursor:pointer;background:var(--studio-month-icon) center/20px no-repeat!important}
+ .review-month-icon>option{color:var(--studio-ui-ink,#222)}
  #studentProgress #mistakeProgress .progress-summary-head>h3{font-family:Georgia,serif;font-weight:400;white-space:nowrap}
  #mistakeProgress .progress-summary-head>.review-period-controls{flex:0 1 auto;margin-inline-start:auto}
  .vocab-review-item+.vocab-review-item{border-top:1px solid var(--studio-surface-border);margin-top:8px;padding-top:8px}

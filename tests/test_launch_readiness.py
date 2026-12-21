@@ -1535,6 +1535,85 @@ class LaunchReadiness(unittest.TestCase):
             with self.studio.db() as c:
                 c.executemany('DELETE FROM studio_items WHERE id=?',[(ident,) for ident in ids])
 
+    def test_current_review_periods_count_saved_or_reviewed_items(self):
+        from datetime import date, datetime
+        owner='review-period-fixture'
+        member=self.member(owner)
+        clock=datetime.fromisoformat('2026-12-22T09:00:00+09:00')
+        stamp=lambda day:datetime.fromisoformat(day+'T12:00:00+09:00').timestamp()
+        # suffix, save day, last review, stage
+        rows=[('today','2026-12-22','',0),('week','2026-12-21','',0),('sunday','2026-12-20','',1),
+              ('reviewed','2026-10-05','2026-12-22',3),('old','2026-10-06','2026-11-30',2)]
+        expected={'today':[1,0,0,1,0],'this_week':[2,0,0,1,0],'month':[2,1,0,1,0],'all':[2,1,1,1,0],'2026-10':[0,0,1,1,0]}
+        ids=[]
+        try:
+            with self.studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          (owner,owner,owner+'@example.invalid','','unused',time.time(),1,self.studio.POLICY_VERSION))
+                for suffix,saved,reviewed,stage in rows:
+                    for kind in ('mistake','vocab'):
+                        ident=f'period-{kind}-{suffix}';ids.append(ident)
+                        payload=dict(expression=ident) if kind=='vocab' else dict(key=ident,before='I go',after='I went',source_day=saved,
+                            review_stage=stage,review_cycle=5,next_review='2099-01-01',**({'last_review':reviewed} if reviewed else {}))
+                        self.studio.studio_save(c,kind,owner,payload,ident)
+                        c.execute('UPDATE studio_items SET created=? WHERE id=?',(stamp(saved),ident))
+                    if stage:
+                        c.execute('INSERT INTO vocab_review_schedule VALUES(?,?,?,?)',('period-vocab-'+suffix,stage,'2099-01-01',reviewed))
+            with patch('studio_request_context.now',return_value=clock):
+                overview=member.get('/api/learning/overview').json
+                self.assertEqual(overview['progress_default'],'today')
+                self.assertEqual(overview['progress_starts'],dict(today='2026-12-22',this_week='2026-12-21',month='2026-12-01'))
+                for period,stages in expected.items():
+                    for kind in ('mistake','vocab'):
+                        self.assertEqual(overview['review_cohorts'][kind][period],stages,(kind,period))
+                    # The opened list must match the count that was selected.
+                    self.assertEqual(member.get('/api/learning/mistakes?month='+period).json['progress']['stages'],stages)
+                    data=member.get('/api/learning/vocab-review?month='+period).json
+                    self.assertEqual(data['stages'],stages)
+                    self.assertEqual(data['months'],['2026-12','2026-10'])
+                self.assertEqual(member.get('/api/learning/mistakes?month=week').status_code,400)
+        finally:
+            with self.studio.db() as c:
+                c.executemany('DELETE FROM studio_items WHERE id=?',[(ident,) for ident in ids])
+                c.execute('DELETE FROM students WHERE id=?',(owner,))
+        from studio_review_periods import default_period
+        for day,period in [('2026-12-22','today'),('2026-12-27','this_week'),('2026-12-31','month'),
+                           ('2027-01-31','month'),('2028-02-28','today'),('2028-02-29','month')]:
+            self.assertEqual(default_period(date.fromisoformat(day)),period,day)
+
+    def test_encouragement_is_owner_written_and_empty_until_saved(self):
+        path='/api/admin/learning/encouragements'
+        admin,member,guest,review=self.teacher(),self.member(),self.studio.app.test_client(),self.teacher()
+        with review.session_transaction() as session:
+            session['review_scope']=True
+        blank=lambda:{period:{state:dict(en='',ko='') for state in ('recorded','empty')} for period in ('today','this_week','month')}
+        shown=lambda:member.get('/api/learning/overview').json['encouragements']
+        self.assertEqual(admin.get(path).json['items'],{})
+        self.assertEqual(shown(),{})
+        items=blank()
+        items['today']['empty']=dict(en='  Begin   small. ',ko='작게 시작해요.')
+        items['month']['recorded']['ko']='한 달 동안 <잘> 했어요.'
+        saved={'today':{'empty':dict(en='Begin small.',ko='작게 시작해요.')},'month':{'recorded':dict(en='',ko='한 달 동안 <잘> 했어요.')}}
+        try:
+            for client in (member,guest,review):
+                self.assertEqual(client.get(path).status_code,403)
+                self.assertEqual(self.post(client,path,dict(items=items,previous={})).status_code,403)
+            self.assertEqual(admin.post(path,json=dict(items=items,previous={})).status_code,403)
+            long,control,missing=blank(),blank(),blank()
+            long['today']['empty']['en']='a'*161;control['today']['empty']['en']='a\x00b';del missing['month']
+            for bad in ({},dict(items=[]),dict(items=dict(blank(),today='x')),dict(items=long),dict(items=control),dict(items=missing)):
+                self.assertEqual(self.post(admin,path,dict(bad,previous={})).status_code,400)
+            result=self.post(admin,path,dict(items=items,previous={}))
+            self.assertEqual(result.json['items'],saved)
+            self.assertIn('no-store',result.headers['Cache-Control'])
+            self.assertEqual(shown(),saved)
+            self.assertEqual(self.post(admin,path,dict(items=blank(),previous={})).status_code,409)
+            self.assertEqual(self.post(admin,path,dict(items=blank(),previous=saved)).json['items'],{})
+            self.assertEqual(shown(),{})
+        finally:
+            with self.studio.db() as c:
+                c.execute('DELETE FROM learning_encouragements')
+
     def test_legacy_mistakes_keep_dates_and_archive_after_retry(self):
         from datetime import timedelta
 

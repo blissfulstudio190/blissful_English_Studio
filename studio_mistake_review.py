@@ -10,7 +10,7 @@ from studio_diary import diary_entry_key, mistake_candidates
 from studio_items import StudioActionError, studio_read, studio_save, studio_text
 from studio_notebook import check_notebook_account, notebook_origin
 from studio_request_context import body, error
-from studio_review_periods import parse_review_month, review_cohorts, review_month, review_months
+from studio_review_periods import in_review_period, parse_review_period, period_starts, review_cohorts, review_day, review_months
 
 
 # Days from each successful review; existing scheduled dates remain unchanged.
@@ -50,8 +50,9 @@ def mistake_progress(items, day):
     return counts
 
 
-def mistake_review_cohorts(items):
-    return review_cohorts((review_month(item.get('created')), _review_state(item)['review_stage'], 1) for item in items)
+def mistake_review_cohorts(items, today):
+    return review_cohorts(((review_day(item.get('created')), item.get('last_review'),
+                            _review_state(item)['review_stage'], 1) for item in items), today)
 
 
 def _new_review(day=None):
@@ -193,11 +194,13 @@ def register_routes(app):
                     day=request.args.get('day','')
                     items=studio_read(c,'mistake',owner)
                     if not day and not request.args.get('entry_id'):
-                        today=context.now().date().isoformat()
-                        month=parse_review_month(request.args.get('month','all'))
-                        months=review_months(mistake_review_cohorts(items))
-                        if month!='all':
-                            items=[r for r in items if review_month(r.get('created'))==month]
+                        current=context.now().date()
+                        today=current.isoformat()
+                        period=parse_review_period(request.args.get('month','all'))
+                        months=review_months(mistake_review_cohorts(items,current))
+                        starts=period_starts(current)
+                        items=[r for r in items if in_review_period(
+                            period,review_day(r.get('created')),r.get('last_review'),starts)]
                         response=jsonify(items=[dict(r, **_review_state(r)) for r in items],
                                          limit=MISTAKE_LIMIT,today=today,progress=mistake_progress(items,today),months=months)
                     else:

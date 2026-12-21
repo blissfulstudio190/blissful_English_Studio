@@ -5683,10 +5683,9 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page = browser.new_page(viewport={'width':900,'height':1000})
                 page.set_content(styles + '''<main class="wrap"><section id="myLessons"><div id="notesPanel"><div id="entry" class="notebook-vocab-entry">
                     <div id="actions" class="notebook-entry-actions"></div></div></div>
-                    <div id="studentProgress"><select id="myProgressPeriod"><option value="week">Last 7 Days</option>
-                    <option value="months_1">Last 1 Month</option><option value="months_3">Last 3 Months</option>
-                    <option value="months_6">Last 6 Months</option><option value="months_12">Last 1 Year</option>
-                    <option value="all">All Time</option><option value="month" hidden disabled>This Month</option></select>
+                    <div id="studentProgress"><div id="myProgressPeriod" class="studio-segments"><button data-progress-period="today">Today</button>
+                    <button data-progress-period="this_week">This Week</button><button data-progress-period="month">This Month</button>
+                    <button data-progress-period="all">All Time</button></div><p id="myProgressSpan"></p><div id="myProgressEncouragement" hidden></div>
                     <div id="myProgressDetails" hidden></div><div id="myProgressList"></div></div></section></main>''')
                 page.add_script_tag(path=ROOT / "frontend/js/shared-notifications.js")
                 page.add_script_tag(content="""
@@ -5717,7 +5716,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 """ + toggles + writing + progress + """
                     attachExpressionWriting($('#entry'),$('#actions'),{id:'test'},()=>allowed);
                     progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{
-                        week:{days:3,lessons:2,journals:1},months_1:{days:6,lessons:3,journals:2},months_3:{days:9,lessons:4,journals:3},months_6:{days:12,lessons:6,journals:4},months_12:{days:16,lessons:8,journals:6},all:{days:20,lessons:10,journals:8},month:{days:4,lessons:2,journals:1}}};
+                        today:{days:1,lessons:0,journals:1},this_week:{days:3,lessons:2,journals:1},month:{days:4,lessons:2,journals:1},all:{days:20,lessons:10,journals:8}}};
                     paintProgress();
                 """)
                 self.assertEqual(page.evaluate('calls.length'),0)
@@ -5772,15 +5771,16 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 self.assertEqual(page.evaluate('disposed'),6)
                 self.assertEqual(page.evaluate('calls'),['read','read','correct','save_mistakes'])
                 page.get_by_role('button',name='영작하기',exact=True).click()
-                expect(page.locator('#myProgressPeriod')).to_have_value('week')
-                expect(page.locator('#myProgressList')).to_contain_text('3일')
-                for period, days in [('months_1',6),('months_3',9),('months_6',12),('months_12',16),('all',20),('week',3)]:
-                    page.locator('#myProgressPeriod').select_option(period)
+                choice=lambda name:page.locator(f'#myProgressPeriod [data-progress-period={name}]')
+                expect(choice('today')).to_have_attribute('aria-pressed','true')
+                for period, days in [('this_week',3),('month',4),('all',20),('today',1)]:
+                    choice(period).click()
+                    expect(choice(period)).to_have_attribute('aria-pressed','true')
                     expect(page.locator('#myProgressList')).to_contain_text(f'{days}일')
                 page.evaluate("progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{month:{days:3,lessons:2,journals:null}}};progressPeriod='all';paintProgress()")
                 expect(page.locator('#myProgressList')).to_contain_text('비공개')
-                expect(page.locator('#myProgressPeriod')).to_have_value('month')
-                self.assertTrue(page.locator('#myProgressPeriod option[value=all]').is_disabled())
+                expect(choice('month')).to_have_attribute('aria-pressed','true')
+                expect(choice('all')).to_be_hidden()
                 for width in (900,375):
                     page.set_viewport_size({'width':width,'height':1000})
                     self.assertTrue(page.locator('#entry').evaluate(
