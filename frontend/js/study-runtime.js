@@ -96,7 +96,7 @@ const shallowStudyMedia=matchMedia('(orientation:landscape) and (max-height:540p
 const compactStudyMedia=matchMedia('(max-width:760px), '+shallowStudyMedia.media);
 const compactStudyFields=new WeakMap(),studyDisclosureState=new WeakMap();
 function studyLayoutMode(node,media=compactStudyMedia){
- const focused=node.closest('.reader-focus-mode,.writing-focus,.note-fullscreen')||document.fullscreenElement?.contains(node);
+ const focused=node.closest('.reader-focus-mode,.writing-focus,.note-fullscreen,.note-editor-focus,.studio-writing-fullscreen')||document.fullscreenElement?.contains(node);
  return focused?'focus':media.matches?'compact':'normal';
 }
 function studyIcon(node,kind,label){
