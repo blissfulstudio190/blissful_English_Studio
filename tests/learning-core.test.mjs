@@ -1974,3 +1974,19 @@ test('board and daily editors recheck publishing rights after reading media',asy
   assert.deepEqual(draft,{rich:'text',attachment:'a',post_video:'v'});
  }
 });
+
+test('image-only upload controls offer the native photo picker without forcing a camera',()=>{
+  const source=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+  for(const path of ['frontend/pages/student-profile.html','frontend/pages/teacher-profile.html']){
+    const inputs=source(path).match(/<input[^>]*type="file"[^>]*>/g)||[];
+    const photos=inputs.filter(input=>input.includes('accept="image/*"'));
+    assert.equal(photos.length,1,path);
+    assert.doesNotMatch(photos[0],/\bcapture\b/);
+  }
+  for(const [path,count] of [['frontend/js/student-diary.js',2],['frontend/js/rich-text.js',1]]){
+    const js=source(path);
+    assert.equal((js.match(/file\.type='file';file\.accept='image\/\*'/g)||[]).length,count,path);
+    assert.doesNotMatch(js,/file\.(?:capture|setAttribute\(['"]capture)/);
+  }
+  assert.match(source('frontend/pages/teacher-reader.html'),/type="file" accept="\.pdf,\.docx,\.txt"/);
+});

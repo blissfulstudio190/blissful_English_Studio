@@ -60,7 +60,7 @@ class BrowserDiary(unittest.TestCase):
         editor=diary[diary.index(' function appendPicture('):diary.index(' function renderIllustrated(')]+diary[diary.index(' function diaryRichPicture('):diary.index(' function blessingTabs(')]
         picture_png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAALUlEQVR4nO3NIQEAMAgAsPPmeBKRjgo4zFZgUZ3vwj9ZxWKxWCwWi8VisVi8MulXAgPqgkL0AAAAAElFTkSuQmCC')
         with sync_playwright() as p:
-            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page=browser.new_page(viewport={'width':390,'height':800})
                 errors=[];page.on('pageerror',lambda err:errors.append(str(err)))
@@ -168,6 +168,9 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size({'width':390,'height':800})
                 with page.expect_file_chooser() as chooser:
                     page.get_by_role('button',name='사진',exact=True).click()
+                self.assertEqual(chooser.value.element.get_attribute('accept'),'image/*')
+                self.assertIsNone(chooser.value.element.get_attribute('capture'))
+                self.assertTrue(chooser.value.is_multiple())
                 chooser.value.set_files({'name':'garden.png','mimeType':'image/png','buffer':picture_png})
                 image=editor_box.locator('[data-journal-photo]')
                 expect(image).to_have_count(1)
@@ -214,6 +217,33 @@ class BrowserDiary(unittest.TestCase):
                 self.assertIsNone(image.get_attribute('data-journal-placement'))
                 page.get_by_role('button',name='선택 항목 삭제').click()
                 expect(image).to_have_count(0)
+                self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
+                # The phone gallery can select more than one picture, including
+                # a full-size original over the previous 2 MiB input limit.
+                from io import BytesIO
+                from random import Random
+                from PIL import Image
+                original=BytesIO()
+                Image.frombytes('RGB',(1500,1500),Random(42).randbytes(1500*1500*3)).save(original,'PNG')
+                self.assertGreater(len(original.getvalue()),2*1024*1024)
+                with page.expect_file_chooser() as chooser:
+                    page.get_by_role('button',name='사진',exact=True).click()
+                chooser.value.set_files([
+                    {'name':'phone.png','mimeType':'image/png','buffer':original.getvalue()},
+                    {'name':'garden.png','mimeType':'image/png','buffer':picture_png}])
+                expect(image).to_have_count(2,timeout=15000)
+                self.assertTrue(image.evaluate_all("imgs=>imgs.every(i=>i.src.startsWith('data:image/jpeg;')&&i.src.length<=145000)"))
+                self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
+                self.assertEqual(len(clean_diary_rich(page.evaluate('pic.rich'))[0].split('data-journal-photo='))-1,2)
+                # Desktop uses the same native file chooser, retaining the
+                # existing three-photo storage cap.
+                page.set_viewport_size({'width':1366,'height':850})
+                with page.expect_file_chooser() as chooser:
+                    page.get_by_role('button',name='사진',exact=True).click()
+                chooser.value.set_files([{'name':'a.png','mimeType':'image/png','buffer':picture_png},
+                                         {'name':'b.png','mimeType':'image/png','buffer':picture_png}])
+                expect(image).to_have_count(3)
+                expect(page.get_by_text('본문 최대 3장',exact=False)).to_be_visible()
                 self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
                 page.evaluate("""rich=>{const copy=diaryRichPicture(node('textarea'),{original:pic.text,rich},()=>{},()=>true);document.querySelector('main').append(copy.root)}""",clean_diary_rich(page.evaluate('pic.rich')))
                 restored=page.get_by_role('textbox',name='영어 일기').last.locator('[data-journal-sticker=bounce]')
