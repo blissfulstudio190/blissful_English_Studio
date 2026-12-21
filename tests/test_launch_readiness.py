@@ -3381,6 +3381,9 @@ class LaunchReadiness(unittest.TestCase):
                 yield purchase, invoice, cancel, connection
             finally:
                 with self.studio.db() as c:
+                    # Non-queue checkout also persists cancellation notices now. Remove only this fixture's notices.
+                    c.execute("DELETE FROM teacher_notice_events WHERE id IN (SELECT 'system_error:invoice:cancelled:'||id FROM pass_orders WHERE student_id=?)",(owner,))
+                    c.execute("DELETE FROM teacher_notice_events WHERE id IN (SELECT 'system_error:invoice:cancel-request:'||r.id FROM pass_order_requests r JOIN pass_orders p ON p.id=r.order_id WHERE p.student_id=?)",(owner,))
                     c.execute('DELETE FROM pass_order_requests WHERE order_id IN (SELECT id FROM pass_orders WHERE student_id=?)',(owner,))
                     c.execute('DELETE FROM purchase_consents WHERE order_id IN (SELECT id FROM pass_orders WHERE student_id=?)', (owner,))
                     c.execute('DELETE FROM pass_orders WHERE student_id=?', (owner,))
