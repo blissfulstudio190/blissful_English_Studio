@@ -129,6 +129,38 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_standard_filter_and_booking_action_rhythm(self):
+        from studio_page import load_studio_page
+        html=re.sub(r'<script\b[^>]*>[\s\S]*?</script>','',load_studio_page(),flags=re.I)
+        with sync_playwright() as pw, pw.chromium.launch(headless=True) as browser:
+            page=browser.new_page()
+            page.route('**/*',lambda route:route.abort())
+            page.set_content(html,wait_until='domcontentloaded')
+            page.evaluate("""()=>{
+                const slots=document.querySelector('#homeSlots');
+                for(const time of ['8:00 PM','8:30 PM','9:00 PM']){
+                    const action=document.createElement('button');action.className='preview-time';
+                    action.textContent=time;slots.append(action);
+                }
+            }""")
+            for width,height in ((320,740),(390,844),(844,390),(1366,900)):
+                page.set_viewport_size(dict(width=width,height=height))
+                for section,selector in (
+                    ('account','#homePrev,#homeNext,#homeBook,#homeSlots button'),
+                    ('about','.about-price-actions button'),
+                    ('dailyBeatitudes','#dailyCategory,#dailyMonth,#dailySearch'),
+                    ('accountingPage','.acct-toolbar select,.acct-toolbar input'),
+                ):
+                    page.evaluate("""id=>document.querySelectorAll('main.wrap>section').forEach(
+                        section=>section.classList.toggle('hidden',section.id!==id))""",section)
+                    bounds=page.locator(selector).evaluate_all("""elements=>elements.filter(e=>e.getClientRects().length).map(e=>{
+                        const r=e.getBoundingClientRect();return {id:e.id,height:r.height,left:r.left,right:r.right}
+                    })""")
+                    self.assertTrue(bounds,(section,width))
+                    self.assertTrue(all(b['height']>=43.9 and b['left']>=-1 and b['right']<=width+1 for b in bounds),(section,width,bounds))
+                    self.assertLessEqual(max(b['height'] for b in bounds)-min(b['height'] for b in bounds),2,(section,width,bounds))
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(section,width))
+
     def test_shared_native_controls_preserve_form_intent_and_modal_focus(self):
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)

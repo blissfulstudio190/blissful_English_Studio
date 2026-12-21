@@ -1,5 +1,6 @@
 """Browser verification of the actual diary JS, with isolated simulated services."""
 import unittest
+import os
 from contextlib import contextmanager
 from unittest.mock import patch
 from pathlib import Path
@@ -3196,7 +3197,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=UI_CONTROLS+(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                 page.evaluate("""()=>{
                   const feed=document.querySelector('main');
-                  const b=(text,fn)=>{const el=document.createElement('button');el.onclick=fn;return el};
+                  const b=(text,fn,cls='')=>{const el=document.createElement('button');el.className=cls;el.textContent=text;el.onclick=fn;return el};
                   const players=[];
                   window.Audio=class {
                     constructor(){this.dataset={};this.paused=true;players.push(this)}
@@ -3250,7 +3251,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate('emitTimeUpdate()')
                 self.assertIsNone(page.evaluate('state()[0][0]'))
                 self.assertTrue(page.evaluate('state()[0][2]'))
-                # A visible post has an inline player even if another is closer to the centre.
+                # Visible Apple posts stay closed until explicitly expanded.
                 page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
                     content_type='text/html',body='<button onclick="this.textContent=\'Pause\'">Play</button>'))
                 page.evaluate("""()=>{
@@ -3261,7 +3262,11 @@ class BrowserDiary(unittest.TestCase):
                     player.add(song,{track:'apple:12345678'});
                     player.add(silent,null);
                 }""")
-                expect(page.locator('article').first.locator('button')).to_have_count(0)
+                disclosure=page.locator('article').first.locator('.journal-apple-toggle')
+                expect(disclosure).to_have_attribute('aria-expanded','false')
+                expect(page.locator('iframe')).to_have_count(0)
+                disclosure.click()
+                expect(disclosure).to_have_attribute('aria-expanded','true')
                 expect(page.locator('iframe')).to_be_visible()
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 page.evaluate('player.clear()')
@@ -3275,6 +3280,9 @@ class BrowserDiary(unittest.TestCase):
                     player.add(next,{track:'rain'});scrollTo(0,0);
                 }""")
                 page.wait_for_function('player.toggle.hidden && player.volume.hidden')
+                expect(disclosure).to_have_attribute('aria-expanded','false')
+                expect(page.locator('iframe')).to_have_count(0)
+                disclosure.click()
                 expect(page.locator('iframe')).to_have_count(1)
                 frame=page.frame_locator('iframe')
                 play=frame.get_by_role('button',name='Play')
@@ -3293,10 +3301,14 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 page.evaluate('scrollTo(0,0)')
                 page.wait_for_function('player.toggle.hidden && scrollY===0')
+                expect(disclosure).to_have_attribute('aria-expanded','false')
+                expect(page.locator('iframe')).to_have_count(0)
+                disclosure.click()
                 play.click()
                 expect(pause).to_be_visible()
                 page.evaluate("document.dispatchEvent(new Event('studio:study-playback'))")
-                expect(play).to_be_visible()
+                expect(page.locator('iframe')).to_have_count(0)
+                expect(disclosure).to_have_attribute('aria-expanded','false')
                 page.evaluate('player.clear()')
                 expect(page.locator('iframe')).to_have_count(0)
                 # An unsupported ID must not create a player or displace the Studio clip.
@@ -3435,7 +3447,7 @@ class BrowserDiary(unittest.TestCase):
                     for control in (date,reset):
                         self.assertAlmostEqual(control.bounding_box()['height'],44,delta=1)
                     for control in page.locator('.booking-history-filters input').all():
-                        self.assertAlmostEqual(control.bounding_box()['height'],38,delta=1)
+                        self.assertAlmostEqual(control.bounding_box()['height'],44,delta=1)
                     if width==1000:
                         self.assertAlmostEqual(date.bounding_box()['y'],reset.bounding_box()['y'],delta=1)
                     reset.click()
@@ -3602,7 +3614,7 @@ class BrowserDiary(unittest.TestCase):
                     }""")
                     expect(cards.locator('.diary-feed-share')).to_have_count(0)
                     # A long heading can use the entire width again below the byline.
-                    # Controls float beside the first line but never enter Reader's text.
+                    # Controls occupy a separate row and never shrink Reader's text.
                     def check_music_position(button):
                         self.assertTrue(button.evaluate("""el=>{
                             const post=el.closest('article'),box=s=>post.querySelector(s)?.getBoundingClientRect();
@@ -3621,24 +3633,25 @@ class BrowserDiary(unittest.TestCase):
                                title[0].top>=name.bottom || title[0].bottom<=name.top || date.top<name.bottom ||
                                title.some(r=>r.top<author.bottom && r.right>author.left-7))return false;
                             const tools=box('.diary-feed-tools'),text=lines('.journal-shared-text p');
-                            const music=el.getBoundingClientRect(),actions=box('.post-more'),dots=box('.post-dots');
+                            const music=el.getBoundingClientRect(),actions=box('.post-more'),glyph=box('.post-more .studio-more-icon');
                             if(music.height<44 || music.width<44 || music.left<0 || music.right>innerWidth ||
                                music.top<head.bottom || Math.abs(tools.top-head.bottom-14)>1 ||
-                               Math.abs(tools.right-body.right)>1 || text[0].top>=tools.bottom ||
-                               text.some(r=>r.top<tools.bottom && r.right>tools.left) ||
+                               Math.abs(tools.right-body.right)>1 || text.some(r=>r.top<tools.bottom) ||
+                               Math.abs(box('.journal-shared-text').width-body.width)>1 ||
                                post.querySelector('.journal-shared-text').textContent!==communityRows[0].corrected ||
                                el.scrollWidth>el.clientWidth+1 || post.scrollWidth>post.clientWidth+1)return false;
-                            if(!actions)return Math.abs(body.right-music.right)<1;
-                            return Math.abs(dots.left-music.right-6)<1 && Math.abs(dots.right-body.right)<1 &&
-                                actions.width>=24 && actions.height>=44 && actions.left>=music.right-1 &&
-                                actions.top<music.bottom && actions.bottom>music.top;
+                            if(!actions)return Math.abs(body.right-music.right)<2;
+                            const attachment=box('.journal-apple-attachment')||music;
+                            const spacing=actions.left-attachment.right;
+                            return glyph && actions.width>=44 && actions.height>=44 &&
+                                (Math.abs(spacing-8)<2 && Math.abs(actions.top-music.top)<2 || actions.top>=attachment.bottom);
                         }"""),width)
                     page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
                         content_type='text/html',body='<button>Play</button>'))
                     page.evaluate("""async()=>{
                         const track='apple:12345678';
                         window.communityRows=[{...communityRows[0],visibility:'member_only',can_delete:true,edit_entry_id:'entry',
-                            music:{track},topic_title:'A quiet morning'}];
+                            music:{track},topic_title:'A quiet morning',corrected:'A peaceful morning. I am grateful for the little things in life, and hope to make today a good day.'}];
                         window.fetch=async url=>({ok:true,json:async()=>({comments:[],has_more:false,
                             items:url.includes('/music?')?[{track,title:'Misty',artist:'Ella Fitzgerald'}]:communityRows})});
                         await studioSevenBeatitudes.load();
@@ -3646,7 +3659,13 @@ class BrowserDiary(unittest.TestCase):
                     row=cards.locator('.feed-music')
                     frame=cards.locator('.journal-apple-player iframe')
                     actions=cards.locator('.diary-feed-actions')
+                    disclosure=cards.locator('.journal-apple-toggle')
                     def check_apple_position():
+                        expect(disclosure).to_have_attribute('aria-expanded','false')
+                        expect(frame).to_have_count(0)
+                        check_music_position(disclosure)
+                        disclosure.click()
+                        expect(disclosure).to_have_attribute('aria-expanded','true')
                         expect(frame).to_have_count(1)
                         expect(frame).to_be_visible()
                         expect(row).to_have_count(0)
@@ -3656,10 +3675,18 @@ class BrowserDiary(unittest.TestCase):
                         narrow=cards.locator('.diary-feed-body').bounding_box()['width']<=315
                         self.assertAlmostEqual(frame.bounding_box()['width'],133 if narrow else 152,delta=1)
                         self.assertAlmostEqual(frame.bounding_box()['height'],73 if narrow else 83,delta=1)
-                        check_music_position(frame)
+                        check_music_position(disclosure)
+                        self.assertLessEqual(frame.bounding_box()['x']+frame.bounding_box()['width'], cards.locator('.diary-feed-body').bounding_box()['x']+cards.locator('.diary-feed-body').bounding_box()['width']+1)
                     expect(actions).to_be_visible()
-                    expect(frame).to_have_attribute('title','Apple Music · Misty · Ella Fitzgerald')
+                    expect(disclosure).to_have_text('Misty')
+                    preview=os.environ.get('STUDIO_SCREENSHOTS')
+                    if width==390 and preview:
+                        Path(preview).mkdir(parents=True,exist_ok=True)
+                        cards.screenshot(path=str(Path(preview)/'favbread-closed.png'),animations='disabled')
                     check_apple_position()
+                    if width==390 and preview:
+                        cards.screenshot(path=str(Path(preview)/'favbread-expanded.png'),animations='disabled')
+                    expect(frame).to_have_attribute('title','Apple Music · Misty · Ella Fitzgerald')
                     # The menu is still clickable beside a cross-origin embed.
                     options.click()
                     expect(cards.locator('.diary-feed-edit')).to_be_focused()
@@ -3684,9 +3711,10 @@ class BrowserDiary(unittest.TestCase):
                                 artist:'Example Orchestra'}]:communityRows})});
                             await studioSevenBeatitudes.load();
                         }""")
-                        expect(frame).to_have_attribute('title',re.compile('A Very Long Song Title .*Example Orchestra'))
+                        expect(disclosure).to_have_text(re.compile('A Very Long Song Title '))
                         check_apple_position()
-                    # Without actions, the inline player reaches the right edge of the body.
+                        expect(frame).to_have_attribute('title',re.compile('A Very Long Song Title .*Example Orchestra'))
+                    # Without actions, the disclosure remains aligned with the right edge.
                     page.evaluate("""async()=>{
                         document.documentElement.style.removeProperty('font-size');
                         communityRows[0].can_delete=false;
@@ -3696,6 +3724,8 @@ class BrowserDiary(unittest.TestCase):
                     check_apple_position()
                     page.mouse.click(2,2)
                     expect(frame).to_be_visible()
+                    disclosure.click()
+                    expect(frame).to_have_count(0)
                     # Keep the journal title separate from the playback action and the owner's controls.
                     page.evaluate("""async()=>{
                         document.documentElement.style.removeProperty('font-size');
@@ -3743,7 +3773,8 @@ class BrowserDiary(unittest.TestCase):
                                 const rect=card.querySelector(side).getBoundingClientRect();
                                 return Array.from(range.getClientRects()).some(line=>line.top>=rect.bottom && line.right>rect.left);
                             };
-                            return extendsPast('h3 a','.diary-feed-author') && extendsPast('.journal-shared-text p','.diary-feed-tools');
+                            return extendsPast('h3 a','.diary-feed-author') &&
+                                card.querySelector('.journal-shared-text').getBoundingClientRect().top>=card.querySelector('.diary-feed-tools').getBoundingClientRect().bottom;
                         }"""))
                         toggle=cards.locator('.study-text-expand')
                         toggle.click()
@@ -6166,6 +6197,10 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-published')).to_contain_text('음악과 함께 게시했어요.')
                 button('게시판에서 보기').click()
                 title='Apple Music · '+song['title']+' · '+song['artist']
+                published=page.locator('#sevenBeatitudesFeed .journal-apple-toggle')
+                expect(published).to_have_attribute('aria-expanded','false')
+                expect(page.locator('#sevenBeatitudesFeed .journal-apple-player iframe')).to_have_count(0)
+                published.click()
                 expect(page.locator('#sevenBeatitudesFeed .journal-apple-player iframe')).to_have_attribute('title',title)
 
                 guest=open_page()
@@ -6188,6 +6223,10 @@ class BrowserDiary(unittest.TestCase):
                 expect(guest.locator('.journal-sound')).to_be_hidden()
                 expect(post.locator('.feed-music')).to_have_count(0)
                 frame=post.locator('.diary-feed-body .journal-apple-player iframe')
+                guest_disclosure=post.locator('.journal-apple-toggle')
+                expect(guest_disclosure).to_have_attribute('aria-expanded','false')
+                expect(frame).to_have_count(0)
+                guest_disclosure.click()
                 expect(frame).to_be_visible()
                 expect(frame).to_have_attribute('title',title)
                 expect(frame).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')

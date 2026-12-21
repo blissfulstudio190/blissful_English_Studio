@@ -1,35 +1,35 @@
 <style id="journal-music-layout">
- /* The Apple document is 320 × 175. Reserve its full footprint even when an
-    offscreen frame is unloaded. The picker has its own larger preview. */
+ /* The Apple document is 320 × 175. Only expanded attachments reserve space.
+    The picker has its own larger preview. */
  .journal-apple-player{--apple-scale:.84;width:min(100%,272px);margin:0 auto}
  .journal-apple-player iframe{display:block;width:100%;zoom:var(--apple-scale);border:0;border-radius:12px}
- :is(.journal-apple-player.journal-music-player,.journal-apple-attachment>.journal-apple-player){
+ .journal-apple-attachment>.journal-apple-player{
   --apple-scale:.475;flex:none;box-sizing:border-box;max-width:100%;margin:0;
   width:calc(320px * var(--apple-scale));aspect-ratio:320/175;height:round(up,175px * var(--apple-scale),1px);
   background:#f7f7f9;border-radius:8px
  }
  @media (width > 360px){
-  .journal-apple-attachment>.journal-apple-player{--apple-scale:.55}
+  #studentJournalPage .journal-apple-attachment>.journal-apple-player{--apple-scale:.55}
  }
  @container post-body (max-width:315px){
-  .diary-feed-tools>.journal-apple-player.journal-music-player{--apple-scale:.415}
+  .diary-feed-tools .journal-apple-player{--apple-scale:.415}
  }
 
  /* Editable Apple attachments use a single song-title disclosure. The player
     has no footprint while closed, and keeps the existing inline size when open. */
- #studentJournalPage .journal-apple-attachment{
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-apple-attachment{
   display:flex;flex-direction:column;align-items:flex-end;flex:0 1 auto;min-width:0;max-width:100%
  }
- #studentJournalPage .journal-apple-toggle{
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-apple-toggle{
   display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:44px;max-width:100%;min-height:var(--studio-ui-control,44px);
   margin:0;padding:0 4px;border:0;border-radius:6px;background:none;color:#51475d;box-shadow:none;
   font-size:max(16px,1rem);font-weight:400!important;line-height:1.35;text-align:right;white-space:normal;overflow-wrap:anywhere
  }
- #studentJournalPage .journal-apple-toggle::after{
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-apple-toggle::after{
   content:'';flex:none;width:8px;height:8px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg);margin:0 3px 4px
  }
- #studentJournalPage .journal-apple-toggle[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:0}
- #studentJournalPage .journal-apple-toggle:focus-visible{outline:3px solid #624886;outline-offset:2px}
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-apple-toggle[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:0}
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-apple-toggle:focus-visible{outline:3px solid #624886;outline-offset:2px}
  .journal-apple-attachment>.journal-apple-player[hidden]{display:none!important}
 
  /* Shared Studio button, playback state and recording attribution. */
@@ -90,12 +90,13 @@
  /* The feed shares its touch row with More and, when available, Bookmark. */
  @media screen{
   #sevenBeatitudesFeed .diary-feed-body .music-credit{clear:right}
-  #sevenBeatitudesFeed .diary-feed-tools .journal-apple-player{margin-bottom:5px}
+  #sevenBeatitudesFeed .diary-feed-tools .journal-apple-toggle{font-size:max(14px,.875rem);min-width:44px}
+  #sevenBeatitudesFeed .journal-apple-toggle>span{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
   #sevenBeatitudesFeed .diary-feed-tools .feed-music{
    --music-icon:10px;--music-inset:0px;--music-triangle:5px;--music-play-width:8px;--music-stop:9px;
    flex:0 1 auto;max-width:100%;justify-content:flex-end;font-size:max(14px,.875rem)
   }
-  #sevenBeatitudesFeed .diary-feed-tools:has(.notebook-bookmark) .feed-music{margin-right:6px}
+
   main.wrap #sevenBeatitudes .journal-sound{margin-left:auto!important}
   /* Keep the same row break when the first tap reveals the volume slider. */
   main.wrap #sevenBeatitudes .journal-sound:has(>button:not([hidden])){flex:1 1 9.75rem;justify-content:flex-end}
@@ -115,7 +116,7 @@
  .journal-music .music-library{container-type:inline-size;display:flex;flex-direction:column;height:min(640px,calc(90dvh - 92px));min-height:0}
  .music-sheet .music-discovery{display:flex;min-width:0}
  .journal-music .music-discovery input[type=search]{min-width:0;min-height:44px;margin:0}
- .journal-music .music-sheet .music-filters{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;padding:2px 0 0;border-bottom:1px solid var(--studio-nav-line)}
+ .journal-music .music-sheet .music-filters{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:var(--studio-menu-gap);padding:2px 0 0;border-bottom:1px solid var(--studio-nav-line)}
  .journal-music .music-sheet .music-filters button{
   flex:0 0 auto;width:auto;min-width:44px;min-height:var(--studio-ui-control,44px);max-width:100%;white-space:nowrap;margin:0;
   padding:0 4px;border-radius:0;font-size:max(14px,.94rem)
@@ -185,6 +186,8 @@
   .music-sheet .music-quick:has(.music-shortcut[aria-pressed=true]) .music-shortcut:nth-child(n+3){display:none}
  }
  @container (max-width:20rem){
+  /* Five 44px targets remain on one row at normal mobile text size. */
+  .journal-music .music-sheet .music-filters{gap:min(3px,var(--studio-menu-gap))}
   .journal-music .music-sheet .music-filters button{padding-inline:0;font-size:max(14px,.875rem)}
   .music-sheet .music-artists .music-shortcut:nth-child(n+3){display:none}
  }

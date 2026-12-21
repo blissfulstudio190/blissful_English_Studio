@@ -445,13 +445,14 @@
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
   letter-spacing:0;line-height:1.4!important;margin:8px 0 6px!important;color:var(--studio-ui-ink)
  }
+ #account .home-calendar .month .arrow{width:var(--studio-ui-control);height:var(--studio-ui-control);min-height:var(--studio-ui-control);padding:0}
  #account .home-calendar .calendar{gap:5px!important}
  #account .home-calendar .day{height:clamp(36px,4.8vh,44px)!important;min-height:36px!important}
  #account .home-calendar .dow{padding:5px 0!important}
- #account .home-calendar .home-times .slots{grid-template-columns:repeat(auto-fit,minmax(min(100%,84px),1fr))!important;gap:6px!important;min-width:0;overflow-x:hidden}
+ #account .home-calendar .home-times .slots{grid-template-columns:repeat(auto-fit,minmax(min(100%,84px),1fr))!important;gap:var(--studio-control-gap)!important;min-width:0;overflow-x:hidden}
  #account #homeSlots>button{min-width:0!important;width:100%!important;max-width:100%!important;white-space:nowrap;font-size:clamp(12px,1.2vw,15px)!important}
- #account .home-calendar .home-times .slots .preview-time{min-height:34px!important;font-weight:400!important;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
- #account .home-calendar #homeBook{min-height:42px;margin:0 0 8px!important}
+ #account .home-calendar .home-times .slots .preview-time{min-height:var(--studio-ui-control)!important;font-weight:400!important;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+ #account .home-calendar #homeBook{min-height:var(--studio-ui-control);margin:0 0 8px!important}
 }
 @media screen and (min-width:1051px){
  #account .welcome-layout:has(>#guestAccessCard.hidden)>.home-calendar{max-width:1200px!important;margin-inline:0!important;justify-self:start}
@@ -462,7 +463,6 @@
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  #account .home-calendar .day{height:36px!important}
  #account .home-calendar .calendar{gap:3px!important}
- #account .home-calendar .home-times .slots{gap:5px!important}
 }
 @media screen and (max-width:360px){
  #account .home-calendar .home-times .slots{grid-template-columns:repeat(2,minmax(0,1fr))!important}
@@ -613,7 +613,7 @@
  #about #aboutInformation #studioPrices .about-trial-offer h3{color:var(--studio-ui-accent,var(--purple));font-size:19px;line-height:1.4;margin:0 0 5px}
  #about #aboutInformation #studioPrices .about-trial-offer p{color:var(--studio-ui-ink,var(--ink));font-size:15px;line-height:1.65;margin:0}
  #about #aboutInformation #studioPrices .about-price-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--studio-control-gap);margin:12px 0 0}
- #about #aboutInformation #studioPrices .about-price-actions>button{margin:0;min-height:40px;padding:8px 14px}
+ #about #aboutInformation #studioPrices .about-price-actions>button{margin:0;min-height:var(--studio-ui-control);padding:8px 14px}
 }
 @media screen and (max-width:600px){
  #about #aboutInformation #studioFaq details{padding:6px 0}
@@ -626,7 +626,7 @@
  #about #aboutInformation #studioPrices .about-price tbody td{height:54px}
  #about #aboutInformation #studioPrices .validity-line{font-size:12px}
  #about #aboutInformation #studioPrices .about-trial-offer{padding:10px 12px}
- #about #aboutInformation #studioPrices .about-price-actions{gap:6px;margin-top:10px}
+ #about #aboutInformation #studioPrices .about-price-actions{margin-top:10px}
  #about #aboutInformation #studioPrices .about-price-actions>button{flex:1 0 max-content;min-width:0}
  #about #aboutInformation #studioPrices .about-trial-offer p{font-size:14px}
 }
@@ -1834,29 +1834,24 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #sevenBeatitudesFeed .journal-shared-text.community-text-preview{
   display:block;overflow:clip;max-height:calc(6 * var(--post-line))
  }
- #sevenBeatitudesFeed .diary-feed-body :is(.journal-shared-text img,.journal-card-disclosure,.community-delete-error){clear:right}
+
+ /* Music, bookmark and overflow share a real control row instead of floating
+    over the writing. Only an explicitly expanded attachment adds height. */
  #sevenBeatitudesFeed .diary-feed-tools{
-  --dots:2.5px;--control-gap:6px;
-  --hit:max(44px,var(--post-line));--extra:calc(var(--hit) - var(--post-line));
-  float:right;display:flex;align-items:flex-start;justify-content:flex-end;
-  width:max-content;max-width:calc(100% - 68px);margin-left:12px
+  display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:flex-end;
+  --feed-icon-room:0px;gap:var(--studio-control-gap);min-width:0;max-width:100%;margin:0 0 4px
  }
- /* Extend the touch area upwards into the space below the divider. */
- #sevenBeatitudesFeed .diary-feed-tools :is(.feed-music,.post-more){
-  box-sizing:border-box;min-height:var(--hit);margin:calc(-1 * var(--extra)) 0 0;
-  padding:var(--extra) 0 0!important
- }
- #sevenBeatitudesFeed .diary-feed-actions{position:relative;flex:none;width:calc(var(--control-gap) + var(--dots))}
+ #sevenBeatitudesFeed .diary-feed-tools:has(.diary-feed-actions,.notebook-bookmark){--feed-icon-room:calc(var(--studio-ui-control) + var(--studio-control-gap))}
+ #sevenBeatitudesFeed .diary-feed-tools:has(.diary-feed-actions):has(.notebook-bookmark){--feed-icon-room:calc(2 * (var(--studio-ui-control) + var(--studio-control-gap)))}
+ #sevenBeatitudesFeed .diary-feed-actions{position:relative;flex:0 0 var(--studio-ui-control)}
  #sevenBeatitudesFeed .diary-feed-actions .post-more{
-  display:grid;align-items:center;justify-items:start;justify-content:stretch;width:24px!important;max-width:none;
-  background:transparent;border:0;border-radius:6px;box-shadow:none;color:#4c435a
+  display:grid;place-items:center;box-sizing:border-box;width:var(--studio-ui-control)!important;
+  min-width:var(--studio-ui-control);height:var(--studio-ui-control);min-height:var(--studio-ui-control);
+  margin:0;padding:0!important;background:transparent;border:0;border-radius:6px;box-shadow:none;color:#4c435a
  }
- #sevenBeatitudesFeed .diary-feed-actions:only-child{--control-gap:26px}
- #sevenBeatitudesFeed .diary-feed-actions:only-child .post-more{width:44px!important}
- #sevenBeatitudesFeed .post-dots{
-  margin-left:var(--control-gap);width:var(--dots);height:var(--dots);border-radius:50%;
-  background:currentColor;box-shadow:0 -5px currentColor,0 5px currentColor
- }
+ #sevenBeatitudesFeed .post-more>.studio-more-icon{transform:rotate(90deg)!important}
+ #sevenBeatitudesFeed .diary-feed-tools :is(.journal-apple-attachment,.feed-music){max-width:max(44px,calc(100% - var(--feed-icon-room)));min-width:0;flex:0 1 auto}
+ #sevenBeatitudesFeed .diary-feed-tools .notebook-bookmark{margin:0!important}
  #sevenBeatitudesFeed .post-more:is(:hover,[aria-expanded=true]){background:#f0edf5;color:#513970}
  #sevenBeatitudesFeed .post-options{
   position:absolute;z-index:15;right:0;top:calc(100% + 4px);width:max-content;min-width:132px;max-width:calc(100vw - 64px);
@@ -2110,7 +2105,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  }
  /* Existing rich-editor controls stay mounted so selection, shortcuts and
     handlers are preserved. Shared tools wrap as compact groups. */
- :is(main.wrap,dialog) :is(.rich-toolbar,.diary-rich-toolbar,.study-edit-fields){
+ :is(main.wrap,dialog) :is(.rich-toolbar,.diary-rich-toolbar,.study-edit-fields,.note-writing-toolbar){
   display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-menu-gap);min-width:0;max-width:100%;box-sizing:border-box
  }
  :is(main.wrap,dialog) :is(.rich-toolbar,.diary-rich-toolbar,.study-edit-fields) .study-tool-group{
@@ -2746,10 +2741,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .notebook-selection-tools[hidden]{display:none!important}
  button.notebook-bookmark[data-study-icon]{margin:0 0 0 auto!important;flex:none;background:transparent;border:0;box-shadow:none}
  button.notebook-bookmark[data-study-icon]:hover{background:var(--studio-lavender-surface)}
- #sevenBeatitudesFeed .diary-feed-tools .notebook-bookmark{margin-top:calc(-1 * var(--extra))!important}
- #sevenBeatitudesFeed .notebook-bookmark+.diary-feed-actions{--control-gap:21px;width:44px}
- #sevenBeatitudesFeed .notebook-bookmark+.diary-feed-actions .post-more{width:44px!important}
- #sevenBeatitudesFeed .diary-feed-tools:has(.notebook-bookmark){max-width:100%;flex-wrap:wrap}
 
 
  #studentMaterialsList .material-month-heading{font-size:13px;font-weight:600;color:#59636c;padding:8px 4px 4px}
@@ -2947,14 +2938,14 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #adminStudentDirectory .student-directory-heading h2{flex:none;margin:0;font-size:22px}
  #adminStudentCount{margin:0 auto 0 0!important;white-space:nowrap}
  #adminStudentDirectory .withdraw-tabs,
- #accountingPage .acct-tabs{background:transparent;border:0;border-bottom:1px solid var(--studio-nav-line);border-radius:0;padding:0;gap:12px;margin-bottom:12px;justify-content:flex-start;overflow-x:auto}
- #adminStudentDirectory .withdraw-tabs>button,#accountingPage .acct-tabs>button{border-radius:0!important;min-height:40px;flex:0 0 auto;padding:7px 10px!important}
+ #accountingPage .acct-tabs{background:transparent;border:0;border-bottom:1px solid var(--studio-nav-line);border-radius:0;padding:0;gap:var(--studio-control-gap);margin-bottom:8px;justify-content:flex-start;overflow-x:auto}
+ #adminStudentDirectory .withdraw-tabs>button,#accountingPage .acct-tabs>button{border-radius:0!important;min-height:var(--studio-ui-control);flex:0 0 auto;padding:7px 10px!important}
  #adminStudentDirectory .student-sort-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px}
  #adminStudentDirectory .student-sort-bar #adminStudentSearch{width:auto;flex:1 1 220px;min-width:0;margin:0}
  #adminStudentDirectory .student-sort-bar select{max-width:200px;width:auto;flex:0 1 auto;margin:0}
  #adminStudentDirectory .student-invitation-row{display:flex;justify-content:flex-end;margin:0 0 8px}
- #adminStudentDirectory .student-invitation-row button{font-size:13px!important;min-height:32px!important;padding:4px 8px;background:transparent}
- #accountingPage .acct-toolbar{justify-content:flex-start;align-items:end;padding:8px 0;border:0;background:transparent;gap:12px}
+ #adminStudentDirectory .student-invitation-row button{font-size:13px!important;min-height:var(--studio-ui-control)!important;padding:4px 8px;background:transparent}
+ #accountingPage .acct-toolbar{justify-content:flex-start;padding:4px 0;border:0;background:transparent}
  #accountingPage .acct-toolbar label{flex:0 1 180px;max-width:220px}
  #accountingPage #acctOverview{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
  #accountingPage #acctOverviewSecondary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
@@ -3218,8 +3209,8 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #adminAllNotesPage.note-editor-focus>.teacher-page-heading h2{flex:1 1 0;white-space:normal;overflow-wrap:anywhere}
  #adminAllNotesPage.note-editor-focus #inlineNoteForm .note-writing-toolbar{top:var(--note-heading-height,56px)}
  #inlineNoteForm .spelling-help{display:none}
- :is(#noteForm,#inlineNoteForm) .note-writing-toolbar{gap:5px;align-items:center;flex-wrap:wrap}
- :is(#noteForm,#inlineNoteForm) .note-writing-toolbar :is(button:not([data-study-icon]),select,input:not([type=file])){width:auto!important;min-width:0;max-width:100%;min-height:34px;padding:5px 8px!important;margin:0;font-size:14px!important}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar{gap:var(--studio-menu-gap);align-items:center;flex-wrap:wrap}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar :is(button:not([data-study-icon]),select,input:not([type=file])){width:auto!important;min-width:0;max-width:100%;min-height:var(--studio-ui-control);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)!important;margin:0;font-size:14px!important}
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar input.note-font-custom{width:58px!important;text-align:center}
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar input[type=color]{width:36px!important;height:34px;padding:4px!important}
  :is(#noteForm,#inlineNoteForm) .rich-editor{zoom:var(--note-editor-zoom,1);overflow-wrap:anywhere}
@@ -3228,7 +3219,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #adminAllNotesPage.note-writing-active #adminAddPast{display:none}
  #inlineNoteForm .rich-editor{box-sizing:border-box;max-width:100%;width:100%;min-height:calc(max(300px,55dvh) / var(--note-editor-zoom,1))!important;max-height:none!important;resize:vertical;padding:14px;scroll-margin-top:145px;scroll-margin-bottom:110px}
  #inlineNoteForm .lesson-note-actions{position:sticky;bottom:0;z-index:5;background:var(--studio-ui-card,#fff);padding:8px 0;gap:6px;border-top:1px solid var(--line);justify-content:flex-start;align-items:center}
- #inlineNoteForm .lesson-note-actions>button{flex:0 0 auto;min-height:38px;font-size:14px;padding:6px 10px}
+ #inlineNoteForm .lesson-note-actions>button{flex:0 0 auto;min-height:var(--studio-ui-control);font-size:14px;padding:6px 10px}
  #inlineNoteForm .lesson-note-actions>button[type=submit]{order:2}
  #inlineNoteForm .lesson-note-actions>button[type=submit].primary{margin-inline-start:auto}
  #inlineNoteForm #inlineNoteStatus{margin:0;order:1}
@@ -4003,7 +3994,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentMaterialPreview .material-top-heading{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:8px}
  #studentMaterialPreview .material-top-heading h3{margin:0;min-width:0;flex:1 1 160px;font-family:var(--studio-display-font);font-weight:400;overflow-wrap:anywhere}
  :is(#notesPanel,#sevenBeatitudesFeed) .community-text-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
- #notesPanel .notebook-creation-actions{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px;margin-bottom:8px}
+ #notesPanel .notebook-creation-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap);margin-bottom:8px}
  #notesPanel .notebook-creation-actions>details{flex:0 0 auto;margin:0;min-width:0;max-width:100%;padding:0 9px;border:1px solid var(--studio-ui-control-border);border-radius:var(--studio-control-radius)}
  #notesPanel .notebook-creation-actions>details[open]{flex:1 1 100%;padding-bottom:9px}
  #notesPanel .notebook-creation-actions>details>summary{min-height:var(--studio-ui-control);display:flex;align-items:center;gap:5px;font-size:16px;font-weight:400;padding:4px 0;cursor:pointer}
@@ -4040,9 +4031,9 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #learningToolsDialog .mistake-expression{font-family:Georgia,serif!important;font-weight:400!important;font-synthesis:none}
  .mistake-learning-point{font:400 18px/1.65 "Gowun Dodum",system-ui,sans-serif;overflow-wrap:anywhere;margin:4px 0}
  #sevenBeatitudesFeed :is(.diary-feed-heading,.diary-feed-body,.diary-comment-copy){min-width:0;overflow-wrap:anywhere}
- #sevenBeatitudesFeed .diary-comment-composer{flex-wrap:wrap;gap:6px}
- #sevenBeatitudesFeed .diary-comment-composer textarea{flex:1 1 140px!important;min-width:0;min-height:var(--studio-ui-control)}
- #sevenBeatitudesFeed .diary-comment-composer button{flex:0 0 auto;min-height:var(--studio-ui-control);max-width:100%}
+ #sevenBeatitudesFeed .diary-comment-composer{display:flex;align-items:stretch;flex-wrap:wrap;gap:var(--studio-control-gap);margin-top:4px}
+ #sevenBeatitudesFeed .diary-comment-composer textarea{flex:1 1 100px!important;min-width:0;min-height:var(--studio-ui-control);resize:vertical;margin:0!important}
+ #sevenBeatitudesFeed .diary-comment-composer button{flex:0 0 auto;min-height:var(--studio-ui-control);max-width:100%;margin:0!important;white-space:nowrap;padding-inline:var(--studio-action-padding-inline)!important}
  #studentJournalPage .diary-rich-editor{scroll-margin-block:72px 20vh}
  #studentJournalPage .diary-rich-editor:focus{scroll-margin-bottom:25dvh}
 }
