@@ -419,7 +419,7 @@ test('mistake review names keep one shared five-R sequence for the progress filt
   const label=vm.runInNewContext(script+';mistakeReviewStageName');
   assert.deepEqual([0,1,2,3,4].map(stage=>label({review_stage:stage,mastered:stage===4})),['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered']);
   assert.equal(label({review_stage:0,mastered:true}),'⑤ Remembered');
-  assert.deepEqual(Array.from(vm.runInNewContext(script+';reviewStageDescriptions')),['첫 복습','반복 복습','기억 유지','기억 강화','기억 완료']);
+  assert.deepEqual(Array.from(vm.runInNewContext(script+';reviewStageDescriptions')),['첫 복습','반복 복습','기억 유지','기억 확립','기억 완성']);
   assert.equal(vm.runInNewContext(script+';reviewPathTitle'),'Review Path');
 });
 

@@ -5206,7 +5206,7 @@ class BrowserDiary(unittest.TestCase):
                 stages=page.locator('.mistake-stage-tracker .review-stage-button')
                 expect(stages.locator('.review-stage-number')).to_have_text(['①','②','③','④','⑤'])
                 expect(stages.locator('.review-stage-label')).to_have_text(['Review','Reiterate','Retain','Reconsolidate','Remembered'])
-                expect(stages.locator('.review-stage-description')).to_have_text(['첫 복습','반복 복습','기억 유지','기억 강화','기억 완료'])
+                expect(stages.locator('.review-stage-description')).to_have_text(['첫 복습','반복 복습','기억 유지','기억 확립','기억 완성'])
                 heights=stages.evaluate_all('items=>items.map(e=>e.getBoundingClientRect().height)')
                 self.assertEqual(len(heights),5)
                 self.assertTrue(all(h>=44 for h in heights),heights)
@@ -5274,7 +5274,7 @@ class BrowserDiary(unittest.TestCase):
                 progress.get_by_label('복습 노트').select_option('mistake')
                 expect(metrics.locator('.review-stage-number')).to_have_text(['①','②','③','④','⑤'])
                 expect(metrics.locator('.review-stage-label')).to_have_text(['Review','Reiterate','Retain','Reconsolidate','Remembered'])
-                expect(metrics.locator('.review-stage-description')).to_have_text(['첫 복습','반복 복습','기억 유지','기억 강화','기억 완료'])
+                expect(metrics.locator('.review-stage-description')).to_have_text(['첫 복습','반복 복습','기억 유지','기억 확립','기억 완성'])
                 expect(progress.get_by_role('heading',name='Review Path')).to_be_visible()
                 expect(metrics.locator('.review-stage-count')).to_have_text(['0','1','2','0','3'])
                 for width,height in [(320,740),(390,844),(844,390),(1366,900)]:

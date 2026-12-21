@@ -763,7 +763,7 @@ function paintProgress(){
 $('#myProgressPeriod')?.addEventListener('change',()=>{const selected=$('#myProgressPeriod').value;if(progressPeriods.includes(selected)){progressPeriod=selected;paintProgress()}});
 // Shared 5R tracker and labels; the two review stores keep their own schedules.
 const mistakeReviewStageNames=Object.freeze(['Review','Reiterate','Retain','Reconsolidate','Remembered']);
-const reviewStageDescriptions=Object.freeze(['첫 복습','반복 복습','기억 유지','기억 강화','기억 완료']);
+const reviewStageDescriptions=Object.freeze(['첫 복습','반복 복습','기억 유지','기억 확립','기억 완성']);
 const reviewPathTitle='Review Path';
 function mistakeReviewStageLabel(index){return `${'①②③④⑤'[index]} ${mistakeReviewStageNames[index]}`}
 function mistakeReviewStageName(item){const index=item.mastered?mistakeReviewStageNames.length-1:Number(item.review_stage);return mistakeReviewStageLabel(mistakeReviewStageNames[index]?index:0)}
