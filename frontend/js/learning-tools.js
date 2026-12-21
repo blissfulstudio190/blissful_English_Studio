@@ -830,26 +830,27 @@ function paintMistakeProgress(snapshot,cohorts){
 function paintTodayLearning(d){
  const list=$('#todayLearningList'),references=$('#learningReferenceList'),identity=qaIdentity();
  list.replaceChildren();references.replaceChildren();
- const task=(parent,{title,detail,fn,icon,action='열기',tone='reference',state='',accept=null})=>{
+ const task=(parent,{title,detail,fn,icon,action='열기',tone='reference',state='',accept=null,prompt=false})=>{
   const row=make('div','admin-row today-learning-row'),info=make('div','today-learning-info'),label=make('span','today-learning-label',title);
   row.dataset.learningTone=tone;if(icon)label.dataset.actionIcon=icon;
   info.append(label);
   if(state){const badge=make('span','homework-state',({not_started:'시작 전',in_progress:'작성 중',completed:'완료'})[state]||'');badge.dataset.homeworkState=state;info.append(badge)}
-  if(detail){const snippet=make('p','tiny',detail);snippet.title=detail;info.append(snippet)}row.append(info);
+  row.append(info);
   if(fn){const open=button(action,'secondary compact-action',()=>{if(identity===qaIdentity())fn()});row.append(open)}
   if(accept)row.append(accept);
+  if(detail){const snippet=make('p','tiny today-learning-detail'+(prompt?' today-learning-prompt':''),detail);snippet.title=detail;row.append(snippet)}
   parent.append(row);
  };
  const journalState=d.journal_status??(d.journal_done?'completed':'');
   const journalDraft=journalState==='in_progress'&&d.journal_draft_id;
-  task(list,{title:'오늘의 일기',detail:d.topic||'자유 주제',fn:()=>view('studentJournalPage',false,{journalPane:journalDraft?'entry:'+journalDraft:'new'}),icon:'note',action:journalDraft?'이어쓰기':'일기 쓰기',tone:'journal',state:journalState});
+  task(list,{title:'오늘의 일기',detail:d.topic||'How do you feel today?',prompt:!d.topic,fn:()=>view('studentJournalPage',false,{journalPane:journalDraft?'entry:'+journalDraft:'new'}),icon:'note',action:journalDraft?'이어쓰기':'일기 쓰기',tone:'journal',state:journalState});
  if(Number.isInteger(d.insights?.vocab_due)&&!window.studioStudentPreview){
   const due=d.insights.vocab_due;
-  task(list,{title:'오늘의 복습',detail:due?'복습할 표현 '+due+'개':'복습할 표현 없음',fn:()=>void window.StudioLearningInsights?.review(),icon:'repeat',action:due?'복습하기':'복습 보기',tone:'review'});
+  task(list,{title:'오늘의 복습',detail:due?'복습할 표현 '+due+'개':'어떤 표현을 기억하고 싶나요?',prompt:!due,fn:()=>void window.StudioLearningInsights?.review(),icon:'repeat',action:due?'복습하기':'복습 보기',tone:'review'});
  }
  if(d.homework?.text?.trim()){
   task(list,{title:'Homework',detail:d.homework.text,fn:()=>showLessonNote(d.homework.booking,d.homework.date,{noteId:d.homework.note_id,homework:true}),icon:'todo',action:d.homework.completed?'보기':'작성하기',tone:'homework',state:d.homework.status,accept:homeworkAcceptControl(d.homework.note_id,d.homework.accepted)});
- }else task(list,{title:'Homework',detail:'등록된 과제 없음',icon:'todo',tone:'homework'});
+ }else task(list,{title:'Homework',detail:'오늘은 어떤 글을 읽어볼까요?',prompt:true,icon:'todo',tone:'homework'});
  if(d.recent_note?.booking)task(references,{title:'최근 수업 노트',detail:d.recent_note.title,fn:()=>showLessonNote(d.recent_note.booking,d.recent_note.date),icon:'note'});
  if(d.expiring_count)task(references,{title:'Reader 문서 만료 예정',detail:'7일 이내 '+d.expiring_count+'개',fn:()=>{view('teacherReaderPage');const lib=$('#readerLibrary');if(!lib.open)$('#readerLibraryOpen').click()},icon:'folder'});
  $('#learningReferences').hidden=!references.childElementCount;

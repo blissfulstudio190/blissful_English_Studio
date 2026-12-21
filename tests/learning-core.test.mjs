@@ -453,6 +453,7 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   assert.deepEqual(rows.map(row=>row.children[0].children[0].textContent),['오늘의 일기','오늘의 복습','Homework']);
   assert.deepEqual(rows.map(row=>row.children[1].textContent),['일기 쓰기','복습하기','작성하기']);
   assert.equal(rows[0].children[0].children[1].textContent,'완료');
+  assert.deepEqual(rows.map(row=>row.children.at(-1).textContent),['Reflection','복습할 표현 2개','Write a sentence']);
   assert.equal(rows[2].children[2].noteId,'note');
   rows.forEach(row=>row.children[1].click());
   ids['#learningReferenceList'].children[0].children[1].click();
@@ -465,10 +466,13 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   draft.children[1].click();
   assert.deepEqual(calls.at(-1),['studentJournalPage','entry:today~draft']);
   paint({journal_status:'',journal_done:false,insights:{vocab_due:0}});
-  assert.equal(ids['#todayLearningList'].children[0].children[0].children.length,2);
+  assert.equal(ids['#todayLearningList'].children[0].children[0].children.length,1);
   assert.equal(ids['#todayLearningList'].children[0].children[1].textContent,'일기 쓰기');
   assert.equal(ids['#todayLearningList'].children[1].children[1].textContent,'복습 보기');
-  assert.equal(ids['#todayLearningList'].children[2].children.length,1);
+  assert.equal(ids['#todayLearningList'].children[2].children.length,2);
+  const empty=ids['#todayLearningList'].children;
+  assert.deepEqual(empty.map(row=>row.children.at(-1).textContent),['How do you feel today?','어떤 표현을 기억하고 싶나요?','오늘은 어떤 글을 읽어볼까요?']);
+  assert.ok(empty.every(row=>row.children.at(-1).cls.includes('today-learning-prompt')));
   assert.equal(ids['#learningReferences'].hidden,true);
   assert.equal(ids['#todayLearning'].hidden,false);
 });

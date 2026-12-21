@@ -1073,6 +1073,25 @@ class BrowserDiary(unittest.TestCase):
                        insights:{vocab_due:2}})""")
                     expect(journal.locator('.homework-state')).to_have_text('완료')
                     expect(journal.get_by_role('button',name='일기 쓰기')).to_be_visible()
+                    # Empty cards use the entire card width for positive one-line questions.
+                    page.evaluate("()=>paintTodayLearning({journal_status:'',insights:{vocab_due:0}})")
+                    prompts=page.locator('#todayLearningList .today-learning-prompt')
+                    expect(prompts).to_have_text(['How do you feel today?','어떤 표현을 기억하고 싶나요?','오늘은 어떤 글을 읽어볼까요?'])
+                    for prompt in prompts.all():
+                        geometry=prompt.evaluate("""e=>{
+                            const b=e.getBoundingClientRect(),row=e.parentElement,r=row.getBoundingClientRect(),cs=getComputedStyle(row),
+                                range=document.createRange();range.selectNodeContents(e);
+                            return {lines:range.getClientRects().length,overflow:e.scrollWidth-e.clientWidth,
+                                left:b.left-r.left-parseFloat(cs.paddingLeft),right:r.right-b.right-parseFloat(cs.paddingRight)};
+                        }""")
+                        self.assertEqual(geometry['lines'],1,(width,geometry))
+                        self.assertLessEqual(geometry['overflow'],1,(width,geometry))
+                        self.assertAlmostEqual(geometry['left'],0,delta=2)
+                        self.assertAlmostEqual(geometry['right'],0,delta=2)
+                    if width==390:
+                        page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
+                        self.assertTrue(prompts.evaluate_all('es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)'))
+                        page.evaluate("document.documentElement.style.removeProperty('font-size')")
                     page.close()
             finally:
                 browser.close()
