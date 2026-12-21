@@ -5105,7 +5105,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                     <option value="months_1">Last 1 Month</option><option value="months_3">Last 3 Months</option>
                     <option value="months_6">Last 6 Months</option><option value="months_12">Last 1 Year</option>
                     <option value="all">All Time</option><option value="month" hidden disabled>This Month</option></select>
-                    <div id="myProgressDetails" hidden></div><div id="myProgressList"></div></div></section></main>''')
+                    <div id="myProgressDetails" hidden></div><div id="myProgressList"></div><div id="myProgressMoreList"></div></div></section></main>''')
                 page.add_script_tag(path=ROOT / "frontend/js/shared-notifications.js")
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);

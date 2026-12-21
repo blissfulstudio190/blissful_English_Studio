@@ -38,7 +38,7 @@
   ['mistakes',/^(?:오답노트|my mistakes)(?:\s*·\s*\d+)?$/i],
   ['repeat',/^단어장 복습(?:\s*·\s*\d+)?$/i],
   ['vocab',/^(?:단어장(?: 복습|에 추가)?|나의 단어장|my notebook|saved expressions|새로운 표현 배워보기|뜻 확인)(?:\s*·\s*\d+)?$/i],
-  ['search',/^(?:search|검색(?:하기)?|통합 검색|내 학습 검색|일기 검색|찾기|다음 찾기)$/i],
+  ['search',/^(?:search|검색(?:하기)?|통합 검색|(?:내 )?학습 검색|일기 검색|찾기|다음 찾기)$/i],
   ['urgent',/^urgent$/i],['star',/^important$/i],
   ['calendar',/^(?:예약하기|수업 예약(?:하기)?|예약하러 가기|체험\s*수업 (?:신청하기|예약하기)|신청하기|인증 후 신청하기|일반 예약|예약 확인|나의 수업 확인하기|reserve using student['’]s pass|reserve with pass|reserve for invited student|manual booking|calendar|캘린더 연동|체험 예약 확인)$/i],
   ['ticket',/^(?:수강권 (?:충전|안내|구매)|lesson passes|pass balances|충전 내역 확인|비회원 충전 내역 확인)$/i],

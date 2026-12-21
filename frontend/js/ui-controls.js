@@ -84,6 +84,8 @@ function studioJournalActions(topic,start){
  return actions;
 }
 
+// One label for adding homework, assigned or self-set, to the private checklist.
+const studioTaskAddLabel='+ To-do List';
 // Shared saved-expression action; wording is identical in Reader and Notebook.
 function studioScrapAddLabel(){return '+스크랩'}
 function scrapAddButton(onClick){return button(studioScrapAddLabel(),'secondary',onClick)}

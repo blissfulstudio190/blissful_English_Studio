@@ -369,7 +369,7 @@ test('shared action icons preserve labels and skip existing and authored control
     removeAttribute(name) {if (name === 'data-action-icon') delete this.dataset.actionIcon},
   });
   const cases = [
-    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','repeat'], ['이어읽기','book'], ['일기 이어읽기','book'], ['수업 자료 이어읽기','book'], ['일기 이어쓰기','edit'], ['내 학습 검색','search'],
+    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','repeat'], ['이어읽기','book'], ['일기 이어읽기','book'], ['수업 자료 이어읽기','book'], ['일기 이어쓰기','edit'], ['내 학습 검색','search'], ['학습 검색','search'],
     ['다른 사람 일기 읽어보기','message'], ['새로운 표현 배워보기','vocab'],
     ['오답노트 · 3','mistakes'], ['Urgent','urgent'], ['Important','star'],
     ['예약 확인','calendar'], ['수강권 충전','ticket'], ['저장','save'], ['삭제','trash'],
@@ -466,6 +466,7 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   const paint=vm.runInNewContext(script+';paintTodayLearning',{
     $:key=>ids[key],make,studioLearningPrompts:sharedLearningPrompts,studioLearningInteractive:()=>true,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
     window:{StudioLearningInsights:{review:()=>calls.push('review')}},
+    studioTaskAddLabel:'+ To-do List',openLearningTaskForm:date=>calls.push(['task',date]),
     view:(page,_flag,options)=>calls.push([page,options?.journalPane]),
     showLessonNote:(booking,date,options)=>calls.push([booking,date,options?.noteId,options?.homework]),
     homeworkAcceptControl:(noteId,accepted)=>Object.assign(make('div'),{noteId,accepted})
@@ -491,13 +492,14 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   assert.equal(ids['#todayLearningList'].children[0].children[0].children.length,1);
   assert.equal(ids['#todayLearningList'].children[0].children[1].textContent,'일기 쓰기');
   assert.equal(ids['#todayLearningList'].children[1].children[1].textContent,'복습 보기');
-  assert.equal(ids['#todayLearningList'].children[2].children.length,2);
+  assert.equal(ids['#todayLearningList'].children[2].children[1].textContent,'+ To-do List');
   const empty=ids['#todayLearningList'].children;
   assert.deepEqual(empty.map(row=>row.children.at(-1).textContent),['How do you feel today?','어떤 표현을 기억하고 싶나요?','오늘은 어떤 글을 읽어볼까요?']);
   assert.ok(empty.every(row=>row.children.at(-1).cls.includes('today-learning-prompt')));
   assert.equal(ids['#learningReferences'].hidden,true);
   assert.equal(ids['#todayLearning'].hidden,false);
-  paint({topic:'   ',insights:{vocab_due:0},homework:{text:'  '}});
+  paint({topic:'   ',insights:{vocab_due:0,next_lesson:{date:'2026-12-25'}},homework:{text:'  '}});
+  ids['#todayLearningList'].children[2].children[1].click();assert.deepEqual(calls.at(-1),['task','2026-12-25']);
   assert.deepEqual(ids['#todayLearningList'].children.map(row=>row.children.at(-1).textContent),[sharedLearningPrompts.journal,sharedLearningPrompts.review,sharedLearningPrompts.homework]);
 });
 
@@ -563,31 +565,35 @@ test('progress selector uses rolling periods, gates weekly details and retains l
   const script=source.slice(source.indexOf('const progressPeriods='),source.indexOf('async function refreshLearningOverview()'));
   const make=(tag,cls='',textContent='')=>({tag,cls,textContent,children:[],append(...children){this.children.push(...children)},replaceChildren(){this.children=[]}});
   const selector={value:'',options:['week','months_1','months_3','months_6','months_12','all','month'].map(value=>({value})),addEventListener(_event,fn){this.change=fn}};
-  const host=make('div'),details={childElementCount:1,hidden:true};
-  const api=vm.runInNewContext(script+`;({setSnapshot(periods){progressSnapshot={periods};paintProgress()},choose(period){selector.value=period;selector.change()}})`,{$:key=>({'#myProgressPeriod':selector,'#myProgressList':host,'#myProgressDetails':details}[key]),selector,make});
-  const periods=Object.fromEntries(selector.options.map((option,index)=>[option.value,{days:index+1,lessons:index,journals:index,read:index,listen:index+3,shadow:index+4}]));
+  const host=make('div'),more=make('div'),details={childElementCount:1,hidden:true};
+  const api=vm.runInNewContext(script+`;({setSnapshot(periods){progressSnapshot={periods};paintProgress()},choose(period){selector.value=period;selector.change()}})`,{$:key=>({'#myProgressPeriod':selector,'#myProgressList':host,'#myProgressMoreList':more,'#myProgressDetails':details}[key]),selector,make});
+  const periods=Object.fromEntries(selector.options.map((option,index)=>[option.value,{days:index+1,lessons:index,journals:index,read:index,listen:index+3,shadow:index+4,study_minutes:index*65,study_areas:{journal:index,reader:90}}]));
   api.setSnapshot(periods);
   assert.equal(selector.value,'week');
   assert.equal(details.hidden,false);
   assert.equal(selector.options.at(-1).hidden,true);
   for(const [index,key] of ['week','months_1','months_3','months_6','months_12','all'].entries()){
     api.choose(key);
-    assert.equal(host.children[0].children[1].textContent,(index+1)+'일');
+    assert.equal(host.children[0].children[1].textContent,['0분','1시간 5분','2시간 10분','3시간 15분','4시간 20분','5시간 25분'][index]);
+    assert.equal(host.children[1].children[1].textContent,(index+1)+'일');
     assert.equal(details.hidden,key!=='week');
-    assert.equal(host.children.length,6);
-    assert.deepEqual(host.children.slice(3).map(t=>t.children[1].textContent),[index+'회',(index+3)+'회',(index+4)+'회']);
+    assert.equal(host.children.length,4);
+    assert.equal(more.children[3].children[1].textContent,index+'분');
+    assert.equal(more.children[5].children[1].textContent,'1시간 30분');
+    assert.deepEqual(more.children.slice(0,3).map(t=>t.children[1].textContent),[index+'회',(index+3)+'회',(index+4)+'회']);
   }
   selector.options.push({value:'today'});
   api.setSnapshot({...periods,today:{days:1,lessons:0,journals:2,read:1,listen:3,shadow:0}});
   api.choose('today');
   assert.equal(selector.value,'today');
-  assert.equal(host.children[0].children[1].textContent,'1일');
-  assert.deepEqual(host.children.slice(3).map(t=>t.children[1].textContent),['1회','3회','0회']);
+  assert.equal(host.children[1].children[1].textContent,'1일');
+  assert.deepEqual(more.children.slice(0,3).map(t=>t.children[1].textContent),['1회','3회','0회']);
   assert.equal(details.hidden,true);
   api.setSnapshot({month:{days:1,lessons:0,journals:null}});
   assert.equal(selector.value,'month');
-  assert.equal(host.children[2].children[1].textContent,'비공개');
-  assert.equal(host.children[3].children[1].textContent,'—');
+  assert.equal(host.children[0].children[1].textContent,'—');
+  assert.equal(host.children[3].children[1].textContent,'비공개');
+  assert.equal(more.children[0].children[1].textContent,'—');
   assert.equal(details.hidden,true);
   assert.equal(selector.options[0].disabled,true);
 });

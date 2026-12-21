@@ -14,6 +14,8 @@ from studio_homework_tasks import accepted_homework
 from studio_learning_position import latest_reading_position
 from studio_student_homework import homework_record, homework_status
 from studio_learning_record_routes import register_routes as register_learning_record_routes
+from studio_speaking_results import has_results
+from studio_study_time import register_routes as register_study_time_routes
 from studio_learning_progress import journal_daily_state, journal_summary, progress_periods
 from studio_notebook import notebook_items
 from studio_request_context import error, teacher_required
@@ -22,6 +24,7 @@ from studio_vocab_review import vocab_review_cohorts
 
 def register_routes(app):
     register_learning_record_routes(app)
+    register_study_time_routes(app)
     @app.get('/api/admin/student-learning')
     @teacher_required('Admin access required.')
     def admin_student_learning():
@@ -65,4 +68,5 @@ def register_routes(app):
                 recent_material={'id':recent_material['id'],'title':recent_material.get('title','Lesson Material')} if recent_material else None,
                 expiring_count=len(reader_library_expiring(c,owner,current.timestamp())),
                 vocabulary=vocab,mistakes_due=mistake_progress['due'],mistake_progress=mistake_progress,review_cohorts=review_cohorts,
+                has_speaking_results=has_results(c,owner),
                 progress=periods['month'],progress_periods=periods))

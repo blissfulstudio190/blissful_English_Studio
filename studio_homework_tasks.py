@@ -14,7 +14,7 @@ def accepted_homework(c, owner, note_id):
         AND json_extract(payload,'$.note_id')=? LIMIT 1""", (TASK_KIND, owner, note_id)).fetchone()
 
 
-def accept_homework(c, owner, data, limit, set_deadline):
+def accept_homework(c, owner, data, limit, set_deadline, next_lesson_day=None):
     note_id = studio_text(data, 'note_id', 160)
     row = c.execute("""SELECT json_extract(payload,'$.hw_today') assignment,
         json_extract(payload,'$.hw_deadline') deadline, json_extract(payload,'$.hw_goal') goal
@@ -37,8 +37,10 @@ def accept_homework(c, owner, data, limit, set_deadline):
         item['completed_at'] = completed['completed_at']
     if row['goal'] in HOMEWORK_GOALS:
         item['goal'] = row['goal']
-    if row['deadline']:
-        set_deadline(item, {'deadline': row['deadline']})
+    # The teacher's own due date wins over the next booked lesson.
+    deadline = row['deadline'] or next_lesson_day
+    if deadline:
+        set_deadline(item, {'deadline': deadline})
     studio_save(c, TASK_KIND, owner, item)
 
 

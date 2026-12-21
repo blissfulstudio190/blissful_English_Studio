@@ -7,6 +7,7 @@ from flask import Flask, jsonify, request
 from studio_diary_schema import ensure_diary_schema
 from studio_learning_insights import init_learning_insights, register_learning_insights, teacher_insights, student_insights
 from studio_learning_progress import journal_daily_state, journal_summary, monthly_progress, progress_periods, rolling_month_start
+from studio_study_time import STUDY_AREAS
 from studio_reader_library import reader_library_init, reader_library_store, reader_library_list, organize_reader_document
 
 class LearningInsightsTests(unittest.TestCase):
@@ -70,6 +71,49 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertNotIn('write',teacher['week']['total'])
         self.assertNotIn('goals',teacher)
         self.assertEqual(teacher['last_note']['homework'],'hello homework')
+    def test_study_time_is_owner_scoped_bounded_and_counted_by_period(self):
+        from datetime import timedelta
+        from studio_study_time import init_study_time, record_study_time
+        init_study_time(self.c)
+        def add(owner, area, seconds, minutes=0):
+            return record_study_time(self.c, owner, area, seconds, self.now+timedelta(minutes=minutes))
+        self.assertEqual(add('a', 'reader', 60, -20*1440), 60)
+        self.assertEqual(add('a', 'reader', 100, -10), 100)
+        # A second tab or a repeated request cannot claim time that has not passed.
+        self.assertEqual(add('a', 'journal', 100, -10), 5)
+        self.assertEqual(add('a', 'journal', 9999, -5), 120)
+        self.assertEqual(add('b', 'notes', 30), 30)
+        for area, seconds in (('other', 10), ('reader', 0), ('reader', True), ('reader', 1.5), (None, 10)):
+            with self.assertRaises(ValueError):
+                add('a', area, seconds)
+        periods = progress_periods(self.c, 'a', self.now)
+        self.assertEqual(periods['week']['study_minutes'], 3)
+        self.assertEqual(periods['week']['study_areas']['reader'], 1)
+        self.assertEqual(periods['week']['study_areas']['journal'], 2)
+        self.assertEqual(periods['all']['study_minutes'], 4)
+        self.assertEqual(periods['all']['days'], periods['months_1']['days'])
+        # Under one minute is kept but does not make a study day.
+        other = progress_periods(self.c, 'b', self.now)['today']
+        self.assertEqual((other['study_minutes'], other['days']), (0, 1))
+        self.c.execute("DELETE FROM students WHERE id='a'")
+        self.assertEqual([r['owner'] for r in self.c.execute('SELECT owner FROM study_time')], ['b'])
+
+    def test_accepted_homework_uses_teacher_date_then_next_lesson(self):
+        from unittest.mock import patch
+        from studio_learning_tasks import apply_task_change, learning_tasks
+        with patch('studio_learning_tasks.now', return_value=self.now):
+            apply_task_change(self.c, 'a', dict(action='accept_homework', note_id='a-note'))
+            self.assertEqual(learning_tasks(self.c, 'a')[0]['deadline'], '2026-12-18')
+            self.c.execute("DELETE FROM studio_items WHERE kind='learning_task'")
+            self.c.execute("UPDATE studio_items SET payload=json_set(payload,'$.hw_deadline','2026-12-20') WHERE id='a-note'")
+            apply_task_change(self.c, 'a', dict(action='accept_homework', note_id='a-note'))
+            self.assertEqual(learning_tasks(self.c, 'a')[0]['deadline'], '2026-12-20')
+            self.c.execute("DELETE FROM studio_items WHERE kind='learning_task'")
+            self.c.execute("UPDATE studio_items SET payload=json_remove(payload,'$.hw_deadline') WHERE id='a-note'")
+            self.c.execute("DELETE FROM bookings WHERE id='next'")
+            apply_task_change(self.c, 'a', dict(action='accept_homework', note_id='a-note'))
+            self.assertIsNone(learning_tasks(self.c, 'a')[0]['deadline'])
+
     def test_recurring_tasks_follow_only_owner_activity_and_reset(self):
         from studio_learning_tasks import apply_task_change, learning_tasks
         day='2026-12-17'
@@ -131,7 +175,8 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertEqual(journals, ['2026-12-17', '2026-12-17'])
         self.assertIn(recent['id'], ('2026-12-17~one', '2026-12-17~two'))
         self.assertEqual(monthly_progress(self.c, 'a', self.now, journals),
-                         dict(lessons=1, minutes=50, journals=2, days=2, read=1, listen=1, shadow=0))
+                         dict(lessons=1, minutes=50, journals=2, days=2, read=1, listen=1, shadow=0,
+                              study_minutes=0, study_areas=dict.fromkeys(STUDY_AREAS, 0)))
         later = datetime.fromisoformat('2026-12-18T12:50:00+09:00')
         self.assertEqual(monthly_progress(self.c, 'a', later, journals)['minutes'], 100)
         self.c.execute('DROP TABLE private_diary')
@@ -149,7 +194,8 @@ class LearningInsightsTests(unittest.TestCase):
         values=progress_periods(self.c,'a',self.now)
         self.assertEqual((values['all']['days'],values['year']['days'],values['month']['days']),(4,3,2))
         self.assertEqual((values['all']['lessons'],values['year']['lessons'],values['month']['lessons']),(3,2,1))
-        self.assertEqual(values['today'],dict(days=1,lessons=0,minutes=0,journals=2,read=1,listen=1,shadow=0))
+        self.assertEqual(values['today'],dict(days=1,lessons=0,minutes=0,journals=2,read=1,listen=1,shadow=0,
+            study_minutes=0,study_areas=dict.fromkeys(STUDY_AREAS,0)))
         self.assertEqual(values['all']['journals'],2)
         self.assertEqual(values['all']['shadow'],1)
         self.assertEqual(values['all']['read'],1)

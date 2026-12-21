@@ -3,6 +3,8 @@ from collections import Counter
 from calendar import monthrange
 from datetime import timedelta
 
+from studio_study_time import STUDY_AREAS, study_time_rows
+
 from studio_diary_topic_plan import topic_for
 
 
@@ -99,6 +101,13 @@ def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
             record(row['day'], 'other', row['n'])
     for when in (journal_days(c, owner, day, start) if journals is None else journals):
         record(when, 'journals', 1)
+    studied = {}
+    for row in study_time_rows(c, owner, start, day):
+        studied.setdefault(row['day'], Counter())[row['area']] += row['seconds']
+    for when, areas in studied.items():
+        # Opening a page for a moment does not make a study day.
+        if sum(areas.values()) >= 60:
+            daily.setdefault(when, Counter())
     periods = {}
     today = current.date()
     bounds = {'all': '0000-01-01', 'year': year, 'month': month,
@@ -107,6 +116,10 @@ def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
                    for months in (1, 3, 6, 12)})
     for name, lower in bounds.items():
         counts = Counter()
+        seconds = Counter()
+        for when, areas in studied.items():
+            if when >= lower:
+                seconds.update(areas)
         days = 0
         for when, values in daily.items():
             if when >= lower:
@@ -114,6 +127,8 @@ def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
                 days += 1
         periods[name] = dict(lessons=counts['lessons'], minutes=counts['minutes'],
                              journals=counts['journals'], days=days,
+                             study_minutes=sum(seconds.values()) // 60,
+                             study_areas={area: seconds[area] // 60 for area in STUDY_AREAS},
                              **{kind: counts[kind] for kind in ('read','listen','shadow')})
     return periods
 

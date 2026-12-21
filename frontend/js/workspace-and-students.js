@@ -931,6 +931,7 @@ function activateMyLessonTab(tab,focus=false){if(!canViewMyNotes()||(tab==='spea
  if($('#'+(myLessonTabsConfig.find(([key])=>key===tab)?.[1]||'journeyTab')).getAttribute('aria-selected')==='true'){if(focus)selectMyLessonTab(tab,true);return;}
  selectMyLessonTab(tab,focus);
  if(!local&&!publicPage&&currentStudioView==='myLessons'){const u=new URL(location.href);u.searchParams.set('tab',tab);if(u.href!==location.href)history.pushState({},'',u.href)}
+ if(tab==='journey')void refreshLearningProgress();
  if(tab==='vocab')loadVocabulary().catch(e=>setStudioNotice($('#vocabStatus'),e.message,'error'));
  if(tab==='lessons')loadHistory().catch(e=>$('#studentRecords').textContent=e.message);
 }

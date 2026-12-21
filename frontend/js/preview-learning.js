@@ -40,7 +40,7 @@ function studioSampleLearning(state){
    const {action,id}=data;
    if(action==='accept_homework'){
      if(data.note_id!==note.id)return unavailable();
-     if(!homework.accepted)tasks.unshift({id:nextId(),text:note.hw_today,note_id:note.id,done:homework.completed});
+     if(!homework.accepted)tasks.unshift({id:nextId(),text:note.hw_today,note_id:note.id,done:homework.completed,deadline:state.upcoming?.date||null});
      homework.accepted=true;return;
    }
    const t=action==='add'?{id:nextId()}:required(tasks.find(r=>r.id===id));
@@ -221,7 +221,9 @@ function studioSampleLearning(state){
  function progress(start){
    const dates=journals().map(r=>r.day).filter(d=>d>=start&&d<=today);
    const lessons=Number(completed.date>=start);
-   return {...counts,lessons,minutes:lessons*completed.duration,journals:dates.length,
+   // Example minutes for the sample screen; nothing is timed in the preview.
+   const areas={journal:18,community:9,reader:24,speaking:22,notebook:12,materials:6,notes:7};
+   return {...counts,study_areas:areas,study_minutes:98,lessons,minutes:lessons*completed.duration,journals:dates.length,
      days:new Set([today,...dates,...(lessons?[completed.date]:[])]).size};
  }
  function rollingPeriod(months){
@@ -241,7 +243,7 @@ function studioSampleLearning(state){
    });
    info.insights={...info.insights,vocab_due:vocab.filter(r=>r.due).length,week:{days,total:{...week,active_days:week.days}}};
    return Object.assign(info,{tasks:taskList(),vocabulary:vocab.length,mistake_progress:mistake,mistakes_due:mistake.due,
-     review_cohorts:{vocab:cohorts(vocab),mistake:cohorts(mistakes)},progress:month,
+     has_speaking_results:true,review_cohorts:{vocab:cohorts(vocab),mistake:cohorts(mistakes)},progress:month,
      progress_periods:{today:progress(today),week,month,all,months_1:rollingPeriod(1),months_3:rollingPeriod(3),
        months_6:rollingPeriod(6),months_12:rollingPeriod(12)},
      recent_material:{id:material.id,title:material.title},last_material_read:positions.find(p=>p.kind==='material')?.id,
