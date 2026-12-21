@@ -1580,7 +1580,7 @@ class BrowserSignup(unittest.TestCase):
                     const passOrdersOwner='s',passOrders=['card_pending','paid','refunded','bank_pending','bank_rejected','paid','paid']
                       .map((status,i)=>({id:String(i),status,duration:50,quantity:4,amount:190000,
                         created:Date.UTC(i===6?2025:2026,10,20-i)/1000,payment_method:status.startsWith('bank')?'bank':'card',
-                        invoice_auto:true,can_cancel_card:false,payment_live:1}));
+                        invoice_auto:true,can_cancel_card:false,can_request_card_cancel:status==='card_pending',payment_live:1}));
                     Object.assign(passOrders[5],{request_kind:'refund',request_state:'pending'});
                 """+history_js+'renderPurchaseHistory();')
                 for width,scale in ((1280,100),(844,100),(390,100),(320,100),(390,130)):
@@ -1615,7 +1615,8 @@ class BrowserSignup(unittest.TestCase):
                         page.evaluate("""state=>{
                             const r={id:'sample',payment_method:'card',status:'card_pending',amount:370000,
                               quantity:8,duration:50,invoice_auto:true,invoice_phone_last4:'9876',
-                              can_cancel_card:['queued','offered','claimed','failed','stopped'].includes(state)};
+                              can_cancel_card:['queued','offered','claimed','failed','stopped'].includes(state),
+                              can_request_card_cancel:['sending','review','sent'].includes(state)};
                             const el=document.getElementById('orderReceived');el.replaceChildren();
                             renderCardOrderReceived(el,make('div','card bank-received-card'),r);
                             renderOrders(document.getElementById('passHistoryCard'),[r]);
@@ -1679,7 +1680,7 @@ class BrowserSignup(unittest.TestCase):
                         document.documentElement.style.fontSize=scale+'%';
                         card.style.width=w+'px';card.style.maxWidth='100%';
                         const r={id:'a',payment_method:'card',status:'card_pending',amount:370000,
-                                 duration:50,quantity:8,invoice_auto:true,can_cancel_card:false,created:1797728400};
+                                 duration:50,quantity:8,invoice_auto:true,can_cancel_card:false,can_request_card_cancel:true,created:1797728400};
                         renderOrders(card,[r,{...r,id:'b',amount:190000,quantity:4,created:1797638400,
                             paid_at:1797638600,status:'paid',payment_live:1}]);
                     }""",[card_width,scale])
@@ -1731,7 +1732,7 @@ class BrowserSignup(unittest.TestCase):
                     edges=history.evaluate('''card=>{
                         const r={duration:50,quantity:4,amount:190000,created:1797638400,payment_method:'bank'};
                         renderOrders(card,[{...r,status:'bank_rejected'},{...r,status:'refunded',refunded_amount:95000},
-                                           {...r,status:'bank_pending'},{...r,status:'card_pending',payment_method:'card'}]);
+                                           {...r,status:'bank_pending'},{...r,status:'card_pending',payment_method:'card',can_cancel_card:true,can_request_card_cancel:false}]);
                         return Array.from(card.children,row=>{
                             const right=el=>el.getBoundingClientRect().right;
                             const end=right(row)-parseFloat(getComputedStyle(row).paddingRight)-row.clientLeft;
@@ -1765,7 +1766,7 @@ class BrowserSignup(unittest.TestCase):
                         page.evaluate("""kind=>{
                             student={id:'s'};admin=false;window.calls=[];window.confirm=()=>true;
                             window.activeOrder={id:'demo',payment_method:'card',quantity:4,duration:50,amount:190000,
-                                invoice_auto:true,can_cancel_card:false,status:kind==='cancel'?'card_pending':'paid',
+                                invoice_auto:true,can_cancel_card:false,can_request_card_cancel:kind==='cancel',status:kind==='cancel'?'card_pending':'paid',
                                 payment_live:kind==='cancel'?null:1,remaining:kind==='cancel'?0:4};
                             window.api=async(path,data)=>{calls.push([path,data]);return {ok:true}};
                             window.renderPurchaseHistory=()=>renderOrders(document.querySelector('#passHistoryCard'),[activeOrder]);
@@ -1808,7 +1809,7 @@ class BrowserSignup(unittest.TestCase):
                         else:
                             self.assertEqual(history.get_by_text('다시 주문',exact=True).count(),0)
                         page.evaluate("""()=>{
-                            student=null;admin=true;Object.assign(activeOrder,{invoice_state:'sent',request_id:57});
+                            student=null;admin=true;Object.assign(activeOrder,{invoice_state:'sent',request_id:57,can_resolve_card_cancel:activeOrder.request_kind==='cancel'});
                             renderOrders(document.querySelector('#teacherOrders'),[activeOrder],true);
                         }""")
                         teacher=page.locator('#teacherOrders')
@@ -1821,6 +1822,13 @@ class BrowserSignup(unittest.TestCase):
                             page.evaluate('window.loadExtras=async()=>{}')
                             teacher.get_by_text('청구서 취소 확인 후 주문 취소',exact=True).click()
                             self.assertEqual(page.evaluate('calls[1]'),['admin/order-request',dict(id='demo',request_id=57,action='cancel',verified=True)])
+                page.evaluate("""()=>{
+                    student={id:'s'};admin=false;activeOrder={id:'blocked',payment_method:'card',status:'card_pending',
+                        duration:50,quantity:4,amount:190000,invoice_auto:true,can_cancel_card:false,can_request_card_cancel:false};
+                    renderPurchaseHistory();
+                }""")
+                self.assertEqual(page.locator('#passHistoryCard').get_by_text('주문 취소',exact=True).count(),0)
+                self.assertEqual(page.locator('#passHistoryCard').get_by_text('취소 요청',exact=True).count(),0)
                 page.evaluate("""()=>{
                     student={id:'s'};admin=false;activeOrder={id:'test',payment_method:'card',status:'paid',amount:1,payment_live:1};
                     renderPurchaseHistory();
