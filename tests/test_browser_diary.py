@@ -32,7 +32,15 @@ def journal_dropdown_script():
 class BrowserDiary(unittest.TestCase):
     def assert_sticky_note_layout(self, popup):
         expect(popup).to_be_visible()
-        expect(popup.locator('.pdf-note-close')).to_be_visible()
+        collapse=popup.locator('.pdf-note-close')
+        expect(collapse).to_be_visible()
+        expect(collapse).to_have_attribute('aria-label','노트 접기')
+        expect(collapse).to_have_attribute('data-study-icon','minus')
+        expect(popup.locator('.pdf-note-bar .pdf-note-delete')).to_have_count(0)
+        corners=['nw','ne','sw','se']
+        touch=popup.evaluate("()=>matchMedia('(pointer: coarse)').matches")
+        handles=popup.locator('.pdf-note-resize:visible').evaluate_all('els=>els.map(el=>el.dataset.edge)')
+        self.assertCountEqual(handles,corners if touch else corners+['n','s','e','w'])
         expect(popup.get_by_text('내 노트',exact=True)).to_have_count(0)
         for label in ('수정','저장'):
             expect(popup.get_by_role('button',name=label,exact=True)).to_have_count(0)
@@ -44,6 +52,43 @@ class BrowserDiary(unittest.TestCase):
                 [...el.querySelectorAll('button,select')].filter(b=>b.getClientRects().length)
                     .every(b=>Math.min(b.offsetWidth,b.offsetHeight)>=44);
         }"""),popup.bounding_box())
+
+    def assert_sticky_marker_move(self,page,mark,overlay,touch):
+        # Move within the blank top margin. The actual Reader must send one
+        # normalized edit to the fixture and must not turn the drop into a click.
+        before,edits=page.evaluate('[pageNoteFixture[0],editTokens.size]')
+        box,area=mark.bounding_box(),overlay.bounding_box()
+        x,y=box['x']+box['width']/2,box['y']+box['height']/2
+        dx,dy=70,20
+        if touch:
+            import re
+            cdp=page.context.new_cdp_session(page)
+            def swipe(hold):
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+                if hold:
+                    expect(mark).to_have_class(re.compile(r'\bpdf-note-moving\b'),timeout=2000)
+                # Swipe horizontally first so a native scroll cannot move the next touch target.
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x+dx,'y':y+dy if hold else y}]})
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+            swipe(False)
+            self.assertEqual(page.evaluate('[pageNoteFixture,editTokens.size]'),[[before],edits])
+            expect(page.locator('.pdf-annotation-editor')).to_have_count(0)
+            swipe(True)
+            cdp.detach()
+        else:
+            page.mouse.move(x,y)
+            page.mouse.down()
+            page.mouse.move(x+dx,y+dy,steps=5)
+            page.mouse.up()
+            page.mouse.move(1,1)
+        page.wait_for_function('n=>editTokens.size>n',arg=edits,timeout=5000)
+        [saved],count=page.evaluate('[pageNoteFixture,editTokens.size]')
+        self.assertEqual(count,edits+1)
+        self.assertEqual(saved,{**before,'x':saved['x'],'y':saved['y']})
+        for axis,extent,delta in [('x','width',dx),('y','height',dy)]:
+            self.assertAlmostEqual((saved[axis]-before[axis])*area[extent],delta,delta=2)
+            self.assertAlmostEqual(mark.bounding_box()[axis]-box[axis],delta,delta=2)
+        expect(page.locator('.pdf-annotation-editor')).to_have_count(0)
 
     def assert_scrap_icon(self,button):
         expect(button).to_be_visible()
@@ -2634,11 +2679,22 @@ class BrowserDiary(unittest.TestCase):
                     page.mouse.move(1,1)
                     expect(note_form).to_have_count(0)
                     self.assertEqual(mark.bounding_box(),anchor)
+                    self.assert_sticky_marker_move(page,mark,overlay,touch=width<=760)
                     mark.click()
                     expect(note_form).to_have_attribute('data-mode','read')
+                    delete=note_form.locator('.pdf-note-footer .pdf-note-delete')
+                    expect(delete).to_be_hidden()
                     note_body.click()
                     expect(field).to_be_hidden()
                     note_body.dblclick()
+                    expect(delete).to_be_visible()
+                    self.assertTrue(note_form.evaluate('''el=>{
+                        const handles=[...el.querySelectorAll('.pdf-note-resize')].map(h=>h.getBoundingClientRect());
+                        return [...el.querySelectorAll('button,select')].every(control=>{
+                            const r=control.getBoundingClientRect();
+                            return handles.every(h=>h.right<=r.left||h.left>=r.right||h.bottom<=r.top||h.top>=r.bottom);
+                        });
+                    }'''))
                     expect(field).to_be_focused()
                     expect(field).to_have_value('Page memo')
                     field.fill('Revised memo')

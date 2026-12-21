@@ -1232,6 +1232,9 @@
 :is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky {
  display:grid;place-items:center;overflow:visible;border:0;background:transparent;touch-action:manipulation
 }
+:is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky.pdf-note-movable{cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+:is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky.pdf-note-moving{z-index:12;cursor:grabbing}
+:is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky.pdf-note-moving::before{transform:scale(1.18);filter:drop-shadow(0 0 3px #fff)}
 :is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky::before {
  content:"";position:absolute;width:24px;height:24px;background:var(--reader-annotation-icon) center/contain no-repeat
 }
@@ -1272,23 +1275,23 @@
  position:fixed;inset:auto;z-index:10010;box-sizing:border-box;display:flex;flex-direction:column;
  width:352px;max-width:calc(100vw - 16px);min-width:0;min-height:0;gap:0;padding:0;margin:0;
  overflow:hidden;border:1px solid #d7bd6e;border-radius:12px;background:#fff9e3;color:#282723;
- text-align:left;pointer-events:auto;--pdf-note-size:18px
+ text-align:left;pointer-events:auto;--pdf-note-size:18px;--note-corner:16px
 }
 .pdf-annotation-editor [hidden]{display:none!important}
 .pdf-annotation-editor .pdf-note-bar {
  flex:none;display:flex;align-items:center;gap:4px;box-sizing:border-box;background:#ffefae;
- padding:2px 5px 2px 12px;border-bottom:1px solid #e8d597;cursor:move;touch-action:none;user-select:none
+ padding:5px var(--note-corner) 2px;border-bottom:1px solid #e8d597;cursor:move;touch-action:none;user-select:none
 }
 .pdf-annotation-editor .pdf-note-bar time {
  flex:1;min-width:0;font:400 13px/1.35 Arial,sans-serif;font-variant-numeric:tabular-nums;
  color:#664f1c;word-spacing:1px;overflow-wrap:anywhere
 }
-:is(#teacherReaderPage,#studentMaterialPreview,body) .pdf-annotation-editor .pdf-note-bar button[data-study-icon]:not([hidden]){
+:is(#teacherReaderPage,#studentMaterialPreview,body) .pdf-annotation-editor :is(.pdf-note-bar,.pdf-note-footer) button[data-study-icon]:not([hidden]){
  display:grid;place-items:center;box-sizing:border-box;flex:none;min-inline-size:44px!important;min-block-size:44px!important;--study-icon-ratio:.5;
  background:transparent;border:0;margin:0;padding:0;color:#544216
 }
-:is(#teacherReaderPage,#studentMaterialPreview,body) .pdf-annotation-editor .pdf-note-bar button[data-study-icon]:hover{background:#fff9e3}
-:is(#teacherReaderPage,#studentMaterialPreview,body) .pdf-annotation-editor .pdf-note-bar .pdf-note-delete[data-study-icon]:not([hidden]){color:#94393a}
+:is(#teacherReaderPage,#studentMaterialPreview,body) .pdf-annotation-editor :is(.pdf-note-bar,.pdf-note-footer) button[data-study-icon]:hover{background:#fff9e3}
+:is(#teacherReaderPage,#studentMaterialPreview,body) .pdf-annotation-editor .pdf-note-footer .pdf-note-delete[data-study-icon]:not([hidden]){color:#94393a}
 :is(#teacherReaderPage,#studentMaterialPreview,body) .pdf-annotation-editor select.pdf-note-size{
  box-sizing:border-box;flex:none;margin:0;padding:2px 3px;width:68px;min-width:0;min-height:44px;height:44px;
  color:#4b3916;background:#fffae9;border:1px solid #d7bd6e;border-radius:8px;font:400 15px/1.25 Arial,sans-serif
@@ -1301,10 +1304,31 @@
  background:#fff9e3;color:#282723;border:0;border-radius:0;text-align:start
 }
 :is(#teacherReaderPage,#studentMaterialPreview,body) .pdf-annotation-editor textarea:focus{background:#fffdf5;outline-offset:-3px}
-.pdf-annotation-editor .pdf-note-status {flex:none;max-height:32%;overflow:auto;padding:2px 20px 6px 14px;font-size:13px;line-height:1.45;overflow-wrap:anywhere;color:#39604b}
+.pdf-annotation-editor .pdf-note-footer{display:flex;align-items:center;flex:none;padding:0 var(--note-corner) 5px}
+.pdf-annotation-editor .pdf-note-footer:has(.pdf-note-delete[hidden]):has(.pdf-note-status:empty){display:none}
+.pdf-annotation-editor .pdf-note-status {flex:1;max-height:44px;overflow:auto;padding:3px 6px;font-size:13px;line-height:1.45;overflow-wrap:anywhere;color:#39604b}
 .pdf-annotation-editor .pdf-note-status.pdf-note-error{color:#922f39}
 .pdf-annotation-editor .pdf-note-status:empty{display:none}
-.pdf-annotation-editor .pdf-note-resize{position:absolute;right:0;bottom:0;width:20px;height:20px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,#947631 51% 55%,transparent 56% 66%,#947631 67% 71%,transparent 72%) center/14px 14px no-repeat}
+.pdf-annotation-editor .pdf-note-resize{position:absolute;touch-action:none;user-select:none;width:var(--note-corner);height:var(--note-corner)}
+.pdf-note-resize[data-edge^="n"]{top:0}
+.pdf-note-resize[data-edge^="s"]{bottom:0}
+.pdf-note-resize[data-edge$="w"]{left:0}
+.pdf-note-resize[data-edge$="e"]{right:0}
+.pdf-note-resize:is([data-edge="se"],[data-edge="nw"]){cursor:nwse-resize}
+.pdf-note-resize:is([data-edge="ne"],[data-edge="sw"]){cursor:nesw-resize}
+.pdf-note-corner::after{
+ content:"";position:absolute;inset:0;width:16px;height:16px;background:linear-gradient(135deg,transparent 45%,#947631 46% 50%,transparent 51% 61%,#947631 62% 66%,transparent 67%)
+}
+.pdf-note-resize[data-edge="se"]::after{margin:auto 0 0 auto}
+.pdf-note-resize[data-edge="sw"]::after{margin:auto auto 0 0;transform:rotate(90deg)}
+.pdf-note-resize[data-edge="nw"]::after{transform:rotate(180deg)}
+.pdf-note-resize[data-edge="ne"]::after{margin:0 0 auto auto;transform:rotate(270deg)}
+.pdf-annotation-editor .pdf-note-resize:is([data-edge="n"],[data-edge="s"]){left:var(--note-corner);right:var(--note-corner);height:5px;width:auto;cursor:ns-resize}
+.pdf-annotation-editor .pdf-note-resize:is([data-edge="e"],[data-edge="w"]){top:var(--note-corner);bottom:var(--note-corner);width:5px;height:auto;cursor:ew-resize}
+@media(pointer:coarse){
+ .pdf-annotation-editor{--note-corner:30px}
+ .pdf-note-edge{display:none}
+}
 body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotation-editor[data-mode=edit]) .study-mini-dock.reader-dock-active{visibility:hidden}
 #teacherReaderPage #readerStatus[data-notice-state="note-saved"]{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0;margin:0}
 #teacherReaderPage:has(.pdf-annotation-editor[data-mode=edit]) [inert]{opacity:.55}

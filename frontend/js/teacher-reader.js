@@ -1684,7 +1684,13 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   const overlays=onlyPage===null?[...pdfImages.querySelectorAll('.reader-pdf-overlay')]:[noteOverlay(onlyPage)].filter(Boolean);
   for(const overlay of overlays){
    const pageNumber=Number(overlay.closest('[data-page]').dataset.page);
-   paintPdfPageNotes(overlay,pageNotes.filter(n=>n.page===pageNumber),editPageNote);
+   const generation=editGeneration,owner=qaIdentity();
+   paintPdfPageNotes(overlay,pageNotes.filter(n=>n.page===pageNumber),editPageNote,{
+    enabled:()=>generation===editGeneration&&owner===qaIdentity()&&visible()&&!annotationBusy&&!areaBusy&&!areaMode&&!placement&&!highlightMode&&!pdfPane.querySelector('.pdf-typewriter-editor'),
+    words:()=>overlay.pdfWordGeometry||[],
+    save:({id,created,...position})=>changePageNote('page_note',{...position,note_id:id}),
+    blocked:()=>report('원문을 가리지 않고 메모를 놓을 여백이 없습니다.')
+   });
   }
  }
  const undoEdit=button('실행 취소','secondary',()=>void replayEdit(false)),redoEdit=button('다시 실행','secondary',()=>void replayEdit(true));
@@ -1801,7 +1807,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    pendingEdit=null;paintSavedEdit(result);
    if(history&&result.changes?.length){editUndo.push({group:result.group,changes:result.changes});if(editUndo.length>30)editUndo.shift();editRedo=[]}
    // Saving a sticky must never add a row above the line being read.
-   report('저장되었습니다.',pdfStickyEditing(pdfPane)?'note-saved':null);
+   report('저장되었습니다.',pdfStickyEditing(pdfPane)||action==='page_note'&&data.kind==='note'?'note-saved':null);
    if(action==='page_note'&&data.kind==='note'){
     const savedId=data.note_id||result.changes?.[0]?.after?.id;
     return pageNotes.find(note=>note.id===savedId)||false;

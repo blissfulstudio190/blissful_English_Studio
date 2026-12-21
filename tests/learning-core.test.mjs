@@ -110,7 +110,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,normalizePdfSpeechPlan,pdfPageSentenceBridge,pdfReadingAreaPlan,pdfNotePlacement,pdfStickyLayout,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,normalizePdfSpeechPlan,pdfPageSentenceBridge,pdfReadingAreaPlan,pdfNotePlacement,pdfStickyLayout,resizePdfSticky,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -226,6 +226,26 @@ test('PDF annotation finds actual empty space, refuses fully occupied pages, and
 });
 
 const stickyRect=(left,top,width,height)=>({left,top,width,height,right:left+width,bottom:top+height});
+test('all eight sticky resize handles keep the opposite edges fixed and stay in the visual viewport',()=>{
+ const start=stickyRect(200,140,350,240),view=stickyRect(25,30,720,510);
+ for(const edge of ['nw','ne','sw','se','n','s','e','w']){
+  for(const delta of [-900,-11,11,900]){
+   const {left,top,width,height}=study.resizePdfSticky(start,edge,delta,delta,view,160);
+   assert.ok(left>=view.left+8 && top>=view.top+8);
+   assert.ok(left+width<=view.right-8 && top+height<=view.bottom-8);
+   assert.ok(width>=268 && height>=160);
+   if(!edge.includes('w'))assert.equal(left,start.left);
+   if(!edge.includes('n'))assert.equal(top,start.top);
+   if(!edge.includes('e'))assert.equal(left+width,start.right);
+   if(!edge.includes('s'))assert.equal(top+height,start.bottom);
+   if(Math.abs(delta)===11){
+    assert.equal(width,start.width+(edge.includes('e')?delta:edge.includes('w')?-delta:0));
+    assert.equal(height,start.height+(edge.includes('s')?delta:edge.includes('n')?-delta:0));
+   }
+  }
+ }
+});
+
 test('sticky popups prefer the closest real page margin, including a slightly narrower one',()=>{
  const page=stickyRect(325,0,780,1200),viewport=stickyRect(0,0,1480,850);
  const place=x=>study.pdfStickyLayout({viewport,page,anchor:stickyRect(x,150,24,24),width:340,height:200});
