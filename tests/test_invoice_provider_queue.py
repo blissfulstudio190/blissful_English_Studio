@@ -6,7 +6,9 @@ import sys
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from studio_notification_state import (invoice_notice_key, record_teacher_notice,
+    record_order_notice, teacher_notice_dispatchable, teacher_event_title)
 
 # Load only the queue, not the production application or its credentials.
 spec = importlib.util.spec_from_file_location("invoice_queue_under_test",
@@ -22,7 +24,7 @@ class ProviderQueueTest(unittest.TestCase):
         self.c.row_factory = sqlite3.Row
         self.c.executescript("""
             CREATE TABLE pass_orders(id TEXT PRIMARY KEY, display_number TEXT, status TEXT);
-            CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY, kind TEXT, source TEXT, message TEXT, created REAL);
+            CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY, kind TEXT, owner TEXT, detail TEXT, created REAL);
         """)
         queue.install(self.c)
         self.now = 10_000
@@ -176,8 +178,54 @@ class ProviderQueueTest(unittest.TestCase):
         self.assertTrue(queue.transition(self.c, 'failed', delivery, claim, self.now+3, self.eligible,
                          provider='playwright', failure_message='청구서 연락처 불일치', alerts=alerts))
         self.assertEqual(alerts, ['system_error:invoice:failed:new'])
-        self.assertIn('연락처 불일치', self.c.execute("SELECT message FROM teacher_notice_events WHERE id=?", (alerts[0],)).fetchone()[0])
+        self.assertIn('연락처 불일치', self.c.execute("SELECT detail FROM teacher_notice_events WHERE id=?", (alerts[0],)).fetchone()[0])
         self.assertIsNone(queue._next(self.c, self.now+500, self.eligible, provider='playwright'))
+
+    def test_shared_store_is_atomic_and_idempotent_across_notice_kinds(self):
+        events = [
+            ('signup:x', 'signup', 'x', ''),
+            ('direct_message:x', 'direct_message', 'x', ''),
+            ('system_error:ai-budget:x', 'system_error', '__system__', 'quota'),
+        ]
+        for key, kind, owner, detail in events:
+            self.c.execute('BEGIN IMMEDIATE')
+            self.assertTrue(record_teacher_notice(self.c, key, kind, owner, detail, self.now))
+            self.assertFalse(record_teacher_notice(self.c, key, kind, owner, 'duplicate', self.now+1))
+            self.c.rollback()
+            self.assertIsNone(self.c.execute('SELECT 1 FROM teacher_notice_events WHERE id=?',(key,)).fetchone())
+            self.assertTrue(record_teacher_notice(self.c, key, kind, owner, detail, self.now))
+            self.assertFalse(record_teacher_notice(self.c, key, kind, owner, 'duplicate', self.now+1))
+        self.assertEqual(self.c.execute('SELECT count(*) FROM teacher_notice_events').fetchone()[0], 3)
+
+    def test_cancel_request_delivery_gated_by_current_order_and_request(self):
+        self.c.execute("INSERT INTO pass_orders VALUES('new','Number','card_pending')")
+        self.c.execute("""CREATE TABLE pass_order_requests(id INTEGER PRIMARY KEY, order_id TEXT,
+                       kind TEXT,state TEXT)""")
+        self.c.execute("INSERT INTO pass_order_requests VALUES(1,'new','cancel','pending')")
+        key = record_order_notice(self.c,'new','cancel-request','request',self.now,identity=1)
+        self.assertEqual(key, invoice_notice_key('cancel-request',1))
+        self.assertTrue(teacher_notice_dispatchable(self.c, {'id':key}))
+        self.assertEqual(teacher_event_title({'id':key,'kind':'system_error'}), '카드 주문 취소 요청')
+        self.c.execute("UPDATE pass_orders SET status='paid' WHERE id='new'")
+        self.assertFalse(teacher_notice_dispatchable(self.c, {'id':key}))
+        self.c.execute("UPDATE pass_orders SET status='card_pending' WHERE id='new'")
+        self.c.execute("UPDATE pass_order_requests SET state='declined' WHERE id=1")
+        self.assertFalse(teacher_notice_dispatchable(self.c, {'id':key}))
+        self.assertFalse(teacher_notice_dispatchable(self.c, {'id':invoice_notice_key('cancel-request','9999999999999999999')}))
+
+    def test_bank_and_card_notices_share_keys_and_titles_without_duplicate_writes(self):
+        self.c.execute("INSERT INTO pass_orders VALUES('bank','Bank Number','bank_pending')")
+        alerts = []
+        key = record_order_notice(self.c,'bank','bank-cancel-request','request',self.now,alerts=alerts)
+        record_order_notice(self.c,'bank','bank-cancel-request','request',self.now+1,alerts=alerts)
+        self.assertEqual(alerts, [key])
+        self.assertEqual(teacher_event_title({'id':key,'kind':'system_error'}), '계좌이체 주문 취소 요청')
+        key = record_order_notice(self.c,'bank','bank-cancelled','cancelled',self.now,alerts=alerts)
+        self.assertEqual(teacher_event_title({'id':key,'kind':'system_error'}), '계좌이체 주문 취소 완료')
+        self.c.execute("INSERT INTO pass_orders VALUES('card','Card Number','card_pending')")
+        self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id='card'")
+        self.assertEqual(teacher_event_title({'id':invoice_notice_key('cancelled','card'),'kind':'system_error'}), '카드 주문 취소 완료')
+        self.assertEqual(self.c.execute('SELECT count(*) FROM teacher_notice_events').fetchone()[0],3)
 
     def test_configuration_failure_creates_immediate_notice(self):
         self.c.execute("INSERT INTO pass_orders VALUES('new','new','card_pending')")
@@ -203,6 +251,75 @@ class ProviderQueueTest(unittest.TestCase):
         self.c.execute("INSERT INTO card_invoice_jobs(order_id,binding,created) VALUES('a','b',1)")
         queue.install(self.c)
         self.assertEqual(self.c.execute("SELECT provider FROM card_invoice_jobs").fetchone()[0], 'macrodroid')
+
+
+class SharedTeacherPushTest(unittest.TestCase):
+    def setUp(self):
+        self.c = sqlite3.connect(':memory:', isolation_level=None)
+        self.c.row_factory = sqlite3.Row
+        self.c.executescript("""
+            CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL);
+            CREATE TABLE teacher_notice_preferences(kind TEXT,email INTEGER,push INTEGER,web INTEGER);
+            INSERT INTO teacher_notice_preferences VALUES('system_error',0,1,1);
+            CREATE TABLE push_subscriptions(student_id TEXT,endpoint TEXT);
+            INSERT INTO push_subscriptions VALUES('__teacher_questions__','https://example.invalid/push');
+            CREATE TABLE pass_orders(id TEXT PRIMARY KEY,display_number TEXT,status TEXT);
+            CREATE TABLE pass_order_requests(id INTEGER PRIMARY KEY,order_id TEXT,kind TEXT,state TEXT);
+        """)
+        self.addCleanup(self.c.close)
+        @contextmanager
+        def db(_=None):
+            yield self.c
+        modules = {name: types.ModuleType(name) for name in (
+            'studio_account_mail','studio_checkout_policy','studio_health_routes',
+            'studio_notice_feed','studio_notice_visibility','studio_notification_events',
+            'studio_push_delivery','studio_request_context','studio_settings',
+            'studio_items','studio_native_push','flask')}
+        modules['flask'].jsonify = Mock()
+        modules['flask'].request = Mock()
+        modules['studio_request_context'].db = db
+        modules['studio_request_context'].error = Mock()
+        modules['studio_settings'].DB = 'isolated'
+        modules['studio_items'].studio_read = Mock()
+        modules['studio_native_push'].native_push_devices = Mock(return_value=[])
+        modules['studio_native_push'].native_push_ready = Mock(return_value=False)
+        modules['studio_native_push'].send_native_push = Mock()
+        push = modules['studio_push_delivery']
+        push.notification_ready = Mock(return_value=True)
+        push.push_ready = Mock(return_value=True)
+        push.send_push = self.send = Mock(return_value=True)
+        spec = importlib.util.spec_from_file_location('dispatch_under_test',
+             Path(__file__).resolve().parents[1] / 'studio_notification_dispatch.py')
+        self.dispatch = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, modules):
+            spec.loader.exec_module(self.dispatch)
+
+    def test_persisted_event_uses_shared_delivery_claim_and_redacts_details(self):
+        key = 'system_error:invoice:failed:order'
+        record_teacher_notice(self.c,key,'system_error','','private contact detail',100)
+        self.dispatch.push_committed_system_notices([key,key,'missing'], 100)
+        self.dispatch.push_committed_system_notices([key], 101)
+        self.assertEqual(self.send.call_count, 1)
+        self.assertNotIn('private contact detail', str(self.send.call_args))
+        self.assertEqual(self.c.execute('SELECT state FROM notification_log').fetchone()[0], 'sent')
+
+    def test_closed_cancel_request_is_not_pushed(self):
+        self.c.execute("INSERT INTO pass_orders VALUES('order','No.1','card_pending')")
+        self.c.execute("INSERT INTO pass_order_requests VALUES(1,'order','cancel','declined')")
+        key = record_order_notice(self.c,'order','cancel-request','private details',100,identity=1)
+        self.dispatch.push_committed_system_notices([key], 100)
+        self.send.assert_not_called()
+        self.c.execute("UPDATE pass_order_requests SET state='pending' WHERE id=1")
+        self.dispatch.push_committed_system_notices([key],101)
+        self.assertEqual(self.send.call_count,1)
+
+    def test_disabled_push_keeps_web_event_and_does_not_claim(self):
+        key = 'system_error:invoice:failed:order'
+        record_teacher_notice(self.c,key,'system_error','','notice',100)
+        self.c.execute("UPDATE teacher_notice_preferences SET push=0")
+        self.dispatch.push_committed_system_notices([key],100)
+        self.send.assert_not_called()
+        self.assertEqual(self.c.execute('SELECT count(*) FROM teacher_notice_events').fetchone()[0],1)
 
 
 if __name__ == "__main__":

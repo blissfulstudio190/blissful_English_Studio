@@ -1,5 +1,7 @@
 import hashlib
 import hmac
+import logging
+import time
 from email.message import EmailMessage
 
 from flask import jsonify, request
@@ -17,7 +19,7 @@ from studio_items import studio_read
 from studio_native_push import native_push_devices, native_push_ready, send_native_push
 from studio_notification_state import (
     NOTIFICATION_KINDS, TEACHER_NOTICE_LABELS, teacher_event_title, TEACHER_PUSH_OWNER, teacher_notice_prefs,
-    teacher_question_email,
+    teacher_question_email, record_teacher_notice, teacher_notice_dispatchable,
 )
 from studio_request_context import error
 
@@ -92,30 +94,45 @@ def record_screen_off(stamp):
         if c.execute("SELECT 1 FROM teacher_notice_events WHERE id GLOB ? AND created > ? LIMIT 1",
                      (prefix + '*', stamp - 30)).fetchone():
             return
-        c.execute("INSERT INTO teacher_notice_events VALUES(?,?,?,?,?)",
-                  (key, 'system_error', '__system__', detail, stamp))
+        record_teacher_notice(c, key, 'system_error', '__system__', detail, stamp)
         c.execute("DELETE FROM teacher_notice_events WHERE id GLOB ? AND created < ?",
                   (prefix + '*', stamp - 30 * 86400))
         c.commit()
-        push_system_notice(c, key, detail, stamp)
+    push_committed_system_notices((key,), stamp, public_text=detail)
 
 
-def push_system_notice(c, key, detail, stamp):
-    if not push_delivery.notification_ready() or not teacher_notice_prefs(c).get('system_error_push'):
+def push_committed_system_notices(keys, stamp=None, *, public_text=None):
+    """Use persisted events and the same per-device claims as scheduled delivery.
+
+    Invoke only after committing the originating transaction. Never expose order
+    details in a lock-screen message; only the screen-off caller supplies safe text.
+    """
+    keys = tuple(dict.fromkeys(keys))
+    if not keys:
         return
-    ensure_notification_log(c)
-    tally = dict(sent=0, failed_or_uncertain=0, claimed=0)
-    deliver_channels(c, tally, 20, stamp, 'teacher-event:' + key, TEACHER_PUSH_OWNER,
-                     None, True, teacher_event_title({'id': key}), detail,
-                     teacher_path='/?page=admin', push_content=detail)
+    try:
+        stamp = time.time() if stamp is None else stamp
+        with context.db(settings.DB) as c:
+            if not push_delivery.notification_ready() or not teacher_notice_prefs(c).get('system_error_push'):
+                return
+            ensure_notification_log(c)
+            tally = dict(sent=0, failed_or_uncertain=0, claimed=0)
+            detail = public_text or '관리자 알림함에서 주문과 시스템 상태를 확인해 주세요.'
+            for key in keys:
+                row = c.execute("SELECT * FROM teacher_notice_events WHERE id=? AND kind='system_error'", (key,)).fetchone()
+                if row and teacher_notice_dispatchable(c, row):
+                    deliver_channels(c, tally, 20, stamp, 'teacher-event:' + key, TEACHER_PUSH_OWNER,
+                                     None, True, teacher_event_title(row), detail,
+                                     teacher_path='/?page=admin', push_content=detail)
+    except Exception:
+        logging.getLogger(__name__).warning('Immediate system notice push unavailable; scheduled dispatch retains the event.')
 
 
-def push_invoice_alerts(keys, stamp):
-    # A successful retry may have cleared the event before delivery. Keep order data off lock screens.
-    with context.db(settings.DB) as c:
-        for key in keys:
-            if c.execute("SELECT 1 FROM teacher_notice_events WHERE id=? AND kind='system_error'", (key,)).fetchone():
-                push_system_notice(c, key, '관리자 알림함에서 주문과 발송 상태를 확인해 주세요.', stamp)
+def attach_committed_system_notices(response, keys):
+    keys = tuple(keys)
+    if keys:
+        response.call_on_close(lambda: push_committed_system_notices(keys))
+    return response
 
 
 def dispatch_teacher_events(c, tally, stamp, email):
@@ -124,7 +141,7 @@ def dispatch_teacher_events(c, tally, stamp, email):
     for event in c.execute('SELECT * FROM teacher_notice_events WHERE created>=? ORDER BY created,id', (stamp-86400,)):
         if tally['claimed'] >= 6:
             break
-        if event['id'].startswith('purchase:bank-request:'):
+        if event['id'].startswith('purchase:bank-request:') or not teacher_notice_dispatchable(c, event):
             continue
         kind = event['kind']
         if kind not in TEACHER_NOTICE_LABELS:

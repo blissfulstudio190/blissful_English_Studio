@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 import os
 import time
+from studio_notification_state import record_teacher_notice
 
 INTRO_START = date(2026, 12, 15)
 INTRO_END = date(2027, 2, 1)  # Exclusive, Korean calendar dates.
@@ -15,8 +16,7 @@ def _warning(c, day, service, threshold, detail):
     if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='teacher_notice_events'").fetchone():
         return
     key = f"system_error:ai-budget:{service}:{day[:7]}:{threshold}"
-    c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",
-              (key, 'system_error', '__system__', detail, time.time()))
+    record_teacher_notice(c, key, 'system_error', '__system__', detail, time.time())
 
 def warn_tts_budget(c, day, used, ceiling):
     for percent in (80, 90, 100):

@@ -32,27 +32,68 @@ def teacher_question_email():
     return value if valid_email_syntax(value) else ''
 
 
+INVOICE_NOTICE_PREFIX = 'system_error:invoice:'
+INVOICE_CANCEL_REQUEST_PREFIX = INVOICE_NOTICE_PREFIX + 'cancel-request:'
+
+
+def invoice_notice_key(category, identity):
+    return INVOICE_NOTICE_PREFIX + category + ':' + str(identity)
+
+
+def record_teacher_notice(c, key, kind, owner, detail, stamp):
+    """Write once inside the caller's transaction; never send or commit here."""
+    if kind not in TEACHER_NOTICE_LABELS:
+        raise ValueError('Unknown teacher notice kind.')
+    result = c.execute("""INSERT OR IGNORE INTO teacher_notice_events(id,kind,owner,detail,created)
+                          VALUES(?,?,?,?,?)""", (key, kind, owner, detail, stamp))
+    return result.rowcount == 1
+
+
+def record_order_notice(c, order_id, category, message, stamp, *, identity=None, alerts=None):
+    order = c.execute('SELECT display_number FROM pass_orders WHERE id=?', (order_id,)).fetchone()
+    number = order and order['display_number']
+    detail = f'{number} · {message}' if number else message
+    key = invoice_notice_key(category, order_id if identity is None else identity)
+    if record_teacher_notice(c, key, 'system_error', '', detail, stamp) and alerts is not None:
+        alerts.append(key)
+    return key
+
+
+def teacher_notice_dispatchable(c, event):
+    """Cancellation-request delivery is valid only while the request is open."""
+    key = event['id']
+    if not key.startswith(INVOICE_CANCEL_REQUEST_PREFIX):
+        return True
+    number = key[len(INVOICE_CANCEL_REQUEST_PREFIX):]
+    if not number.isascii() or not number.isdecimal() or len(number) > 19:
+        return False
+    if int(number) >= 2**63:
+        return False
+    return c.execute("""SELECT 1 FROM pass_order_requests r JOIN pass_orders p ON p.id=r.order_id
+                        WHERE r.id=? AND r.kind='cancel' AND r.state='pending' AND p.status='card_pending'""",
+                     (int(number),)).fetchone() is not None
+
+
+_TEACHER_TITLE_PREFIXES = (
+    ('system_error:galaxy-off:', '결제선생 전용폰 화면 꺼짐'),
+    (invoice_notice_key('cancelled', ''), '카드 주문 취소 완료'),
+    (INVOICE_CANCEL_REQUEST_PREFIX, '카드 주문 취소 요청'),
+    (invoice_notice_key('bank-cancel-request', ''), '계좌이체 주문 취소 요청'),
+    (invoice_notice_key('bank-cancelled', ''), '계좌이체 주문 취소 완료'),
+    (invoice_notice_key('recovery', ''), '서버 재시작 · 청구서 복구 확인'),
+    (INVOICE_NOTICE_PREFIX + 'browser-retry-', '청구서 발송 실패 · 자동 재시도 안내'),
+    (invoice_notice_key('retry-success', ''), '청구서 재시도 성공'),
+    (invoice_notice_key('retry', ''), '청구서 발송 지연 · 자동 재시도 중'),
+    (invoice_notice_key('points', ''), '쌤포인트 잔여량 확인'),
+    (INVOICE_NOTICE_PREFIX, '청구서 발송 확인 필요'),
+    ('system_error:ai-budget:', 'AI 서비스 비용 알림'),
+)
+
+
 def teacher_event_title(event):
-    if event['id'].startswith('system_error:galaxy-off:'):
-        return '결제선생 전용폰 화면 꺼짐'
-    if event['id'].startswith('system_error:invoice:cancelled:'):
-        return '카드 주문 취소 완료'
-    if event['id'].startswith('system_error:invoice:cancel-request:'):
-        return '카드 주문 취소 요청'
-    if event['id'].startswith('system_error:invoice:recovery:'):
-        return '서버 재시작 · 청구서 복구 확인'
-    if event['id'].startswith('system_error:invoice:browser-retry-'):
-        return '청구서 발송 실패 · 자동 재시도 예정'
-    if event['id'].startswith('system_error:invoice:retry-success:'):
-        return '청구서 재시도 성공'
-    if event['id'].startswith('system_error:invoice:retry:'):
-        return '청구서 발송 지연 · 자동 재시도 중'
-    if event['id'].startswith('system_error:invoice:points:'):
-        return '쌤포인트 잔여량 확인'
-    if event['id'].startswith('system_error:invoice:'):
-        return '청구서 발송 확인 필요'
-    if event['id'].startswith('system_error:ai-budget:'):
-        return 'AI 서비스 비용 알림'
+    for prefix, title in _TEACHER_TITLE_PREFIXES:
+        if event['id'].startswith(prefix):
+            return title
     return TEACHER_NOTICE_LABELS[event['kind']]
 
 

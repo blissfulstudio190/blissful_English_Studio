@@ -3,6 +3,7 @@ import hmac
 import secrets
 
 import studio_request_context as context
+from studio_notification_state import invoice_notice_key, record_order_notice
 
 
 # No attempt can come back from 'sending' to the pre-send lane.
@@ -56,7 +57,7 @@ def install(c):
         AFTER UPDATE OF status ON pass_orders
         WHEN OLD.status='card_pending' AND NEW.status='card_cancelled'
         BEGIN
-            INSERT OR IGNORE INTO teacher_notice_events VALUES(
+            INSERT OR IGNORE INTO teacher_notice_events(id,kind,owner,detail,created) VALUES(
                 'system_error:invoice:cancelled:'||OLD.id, 'system_error', '',
                 COALESCE(NEW.display_number||' · ', '')||'카드 주문이 취소되었습니다. 추가 발송하지 마세요.',
                 (julianday('now') - 2440587.5) * 86400);
@@ -73,14 +74,7 @@ def enqueue(c, order_id, binding, created, recipient_phone, *, provider='macrodr
 
 
 def _alert(c, job, category, message, now, alerts=None):
-    order = c.execute('SELECT display_number FROM pass_orders WHERE id=?', (job['order_id'],)).fetchone()
-    number = order and order['display_number']
-    detail = f'{number} · {message}' if number else message
-    key = f"system_error:invoice:{category}:{job['order_id']}"
-    inserted = c.execute('INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)',
-              (key, 'system_error', '', detail, now))
-    if inserted.rowcount and alerts is not None:
-        alerts.append(key)
+    return record_order_notice(c, job['order_id'], category, message, now, alerts=alerts)
 
 
 def _delayed(c, job, now, alerts):
@@ -90,12 +84,6 @@ def _delayed(c, job, now, alerts):
 def record_configuration_failure(c, order_id, now, *, alerts=None):
     _alert(c, {'order_id': order_id}, 'configuration',
            '자동 청구서 설정 또는 수신 정보 오류로 수동 발송이 필요합니다.', now, alerts)
-
-
-def recent_cancel_notices(database, now):
-    with context.db(database) as c:
-        return [row['id'] for row in c.execute("""SELECT id FROM teacher_notice_events
-            WHERE id GLOB 'system_error:invoice:cancelled:*' AND created>=?""", (now-60,))]
 
 
 def recover_pending(database, now, *, alerts=None):
@@ -135,7 +123,7 @@ def _browser_retry(c, job, now, alerts, failure_message=None):
 
 
 def _clear_delay(c, job):
-    c.execute("DELETE FROM teacher_notice_events WHERE id=?", ('system_error:invoice:retry:'+job['order_id'],))
+    c.execute("DELETE FROM teacher_notice_events WHERE id=?", (invoice_notice_key('retry', job['order_id']),))
 
 
 def _capacity(c, job, low, now, alerts=None):
@@ -248,7 +236,7 @@ def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provide
         _clear_delay(c, job)
         c.execute("UPDATE card_invoice_jobs SET state='sent',sent_at=?,deadline=0 WHERE order_id=?",
                   (now, job['order_id']))
-        c.execute("DELETE FROM teacher_notice_events WHERE id=?", ('system_error:invoice:review:'+job['order_id'],))
+        c.execute("DELETE FROM teacher_notice_events WHERE id=?", (invoice_notice_key('review', job['order_id']),))
         if job['provider'] == 'playwright' and job['attempts'] > 1:
             _alert(c, job, 'retry-success', f"청구서 재시도 {job['attempts'] - 1}/3 성공. 추가 발송하지 마세요.", now, alerts)
         c.commit()

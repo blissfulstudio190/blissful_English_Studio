@@ -2,6 +2,7 @@
 import hmac
 import os
 import time
+from studio_notification_state import record_order_notice
 from collections import defaultdict
 
 from flask import jsonify, request
@@ -94,9 +95,13 @@ def register_routes(app):
             return error('입금 확인 및 수강권 지급은 자동으로 처리됩니다.',400)
         with context.db() as c:
             c.execute('BEGIN IMMEDIATE')
-            r=c.execute("SELECT status FROM pass_orders WHERE id=? AND payment_method='bank'",(ident,)).fetchone()
+            r=c.execute("SELECT status,bank_cancel_requested_at FROM pass_orders WHERE id=? AND payment_method='bank'",(ident,)).fetchone()
             if not r or r['status']!='bank_pending': return error('이미 처리되었거나 없는 주문입니다.',409)
             c.execute("UPDATE pass_orders SET status='bank_rejected',remaining=0 WHERE id=?",(ident,))
             cash_receipts.reject(c,ident)
+            keys = []
+            if r['bank_cancel_requested_at'] is not None:
+                keys.append(record_order_notice(c, ident, 'bank-cancelled', '계좌이체 주문 취소가 완료되었습니다.', time.time()))
             c.commit()
-        return jsonify(ok=True,status='bank_rejected')
+        from studio_notification_dispatch import attach_committed_system_notices
+        return attach_committed_system_notices(jsonify(ok=True,status='bank_rejected'), keys)

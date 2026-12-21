@@ -8,6 +8,7 @@ from pathlib import Path
 from flask import jsonify, request
 
 from studio_http import private_json
+from studio_notification_state import record_teacher_notice
 import studio_calendar_sync as calendar_sync
 import studio_checkout_policy as checkout_policy
 import studio_database_backups as database_backups
@@ -32,7 +33,7 @@ def record_system_incident(response):
             c.execute('BEGIN IMMEDIATE')
             c.execute('INSERT INTO system_incidents(bucket,endpoint,status,count,last_seen) VALUES(?,?,?,1,?) ON CONFLICT(bucket,endpoint,status) DO UPDATE SET count=count+1,last_seen=excluded.last_seen',(int(stamp//3600),endpoint,response.status_code,stamp))
             c.execute('DELETE FROM system_incidents WHERE last_seen<?',(stamp-30*86400,))
-            c.execute('INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)',('system-error:'+str(int(stamp//3600))+':'+endpoint+':'+str(response.status_code),'system_error','__system__','HTTP '+str(response.status_code)+' · '+endpoint,stamp))
+            record_teacher_notice(c,'system-error:'+str(int(stamp//3600))+':'+endpoint+':'+str(response.status_code),'system_error','__system__','HTTP '+str(response.status_code)+' · '+endpoint,stamp)
             c.execute("DELETE FROM teacher_notice_events WHERE kind='system_error' AND created<?",(stamp-30*86400,))
             c.commit()
     except (sqlite3.Error,OSError):

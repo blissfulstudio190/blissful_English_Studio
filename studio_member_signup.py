@@ -12,7 +12,7 @@ import studio_request_context as context
 import studio_settings as settings
 import studio_signup_email as email_verification
 import studio_social_links as social_links
-from studio_notification_state import NOTIFICATION_KINDS
+from studio_notification_state import NOTIFICATION_KINDS, record_teacher_notice
 from studio_request_context import body, error, review_request, set_student
 from studio_security import new_password_error, password_hash, validate_english_name
 
@@ -92,7 +92,7 @@ def register_routes(app):
                     c.execute("UPDATE students SET name=?,email=?,phone=?,password_hash=?,created=?,verified=1,policy_version=?,consented_at=?,english_last_name=?,english_first_name=?,english_middle_initial=?,birth_date=? WHERE id=?",(name,email,phone,hashed,context.now().timestamp(),settings.POLICY_VERSION,time.time(),english_last,english_first,middle,birthday,ident))
                     c.execute('UPDATE student_invitations SET activated_at=? WHERE student_id=?',(time.time(),ident))
                     c.execute('UPDATE bookings SET name=?,email=?,phone=? WHERE student_id=?',(name,email,phone,ident))
-                    c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",('signup:'+ident,'signup',ident,'',time.time()))
+                    record_teacher_notice(c,'signup:'+ident,'signup',ident,'',time.time())
                 else:
                     c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,english_last_name,english_first_name,english_middle_initial,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,context.now().timestamp(),1,settings.POLICY_VERSION,time.time(),english_last,english_first,middle,birthday))
                 if social:

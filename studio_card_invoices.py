@@ -116,8 +116,8 @@ def _send_alerts(keys):
     if not keys:
         return
     try:
-        from studio_notification_dispatch import push_invoice_alerts
-        push_invoice_alerts(keys, time.time())
+        from studio_notification_dispatch import push_committed_system_notices
+        push_committed_system_notices(keys, time.time())
     except Exception:
         _LOG.warning('Immediate invoice push unavailable. Scheduled dispatch will check stored notices.')
 
@@ -180,7 +180,7 @@ def _tick():
     browser_mode = payssam_browser.requested()
     config = None if browser_mode else _device()
     if browser_mode or config:
-        alerts = queue.recent_cancel_notices(settings.DB, time.time())
+        alerts = []
         try:
             notify = (lambda delivery: _browser_deliver(delivery, alerts)) if browser_mode else (
                 lambda delivery: _notify(config[0], delivery))
