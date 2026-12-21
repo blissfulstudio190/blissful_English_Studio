@@ -14,12 +14,20 @@
  const shadowHost=$r('readerShadowPanel'),shadowToggle=$r('readerShadowToggle');let shadowViewBefore=null;
  // Keep results outside the shadowing controls so the source never moves below them.
  const pronunciationDrawer=make('details','reader-pronunciation-drawer'),pronunciationSummary=make('summary','reader-pronunciation-summary','발음 피드백'),pronunciationCount=make('span','tiny'),pronunciationBody=make('div','reader-pronunciation-body');
- pronunciationDrawer.id='readerPronunciationDrawer';pronunciationDrawer.hidden=true;pronunciationSummary.append(pronunciationCount);pronunciationDrawer.append(pronunciationSummary,pronunciationBody);paper.after(pronunciationDrawer);
+ pronunciationDrawer.id='readerPronunciationDrawer';pronunciationDrawer.hidden=true;pronunciationSummary.append(pronunciationCount);pronunciationDrawer.append(pronunciationSummary,pronunciationBody);
+ const pronunciationGuidance=make('div','reader-pronunciation-body reader-pronunciation-guidance');pronunciationGuidance.hidden=true;paper.after(pronunciationDrawer,pronunciationGuidance);
+ let guidanceOrigin=null,guidanceNodes=[];
+ function syncPronunciationGuidance(){
+  if(pronunciationDrawer.hidden||!guidanceOrigin){pronunciationGuidance.hidden=true;return}
+  if(pronunciationDrawer.open){for(const {node,anchor} of guidanceNodes)anchor.after(node);pronunciationGuidance.hidden=true}
+  else{for(const {node} of guidanceNodes)pronunciationGuidance.append(node);pronunciationGuidance.hidden=!guidanceNodes.length}
+ }
+ pronunciationDrawer.addEventListener('toggle',syncPronunciationGuidance);
  const pronunciationWide=matchMedia('(min-width:1101px)');let pronunciationBeforeFocus=null;
  const pronunciationMarks=['studio-pronunciation-omitted','studio-pronunciation-practice','studio-pronunciation-current'];
  function clearPronunciationMarks(){for(const key of pronunciationMarks)window.CSS?.highlights?.delete(key)}
  function setPronunciationOpen(open){
-  const anchor=captureReaderViewport();pronunciationDrawer.open=open;restoreReaderViewport(anchor);
+  const anchor=captureReaderViewport();pronunciationDrawer.open=open;syncPronunciationGuidance();restoreReaderViewport(anchor);
  }
  pronunciationSummary.addEventListener('click',event=>{event.preventDefault();setPronunciationOpen(!pronunciationDrawer.open)});
  pronunciationWide.addEventListener('change',()=>{if(!pronunciationDrawer.hidden)setPronunciationOpen(pronunciationWide.matches&&!root.classList.contains('reader-focus-mode'))});
@@ -47,12 +55,14 @@
   if(window.CSS?.highlights&&typeof Highlight!=='undefined')CSS.highlights.set(pronunciationMarks[2],new Highlight(...ranges));
   scrollStudyRange(ranges[0]);
  }
- function resetPronunciationDrawer(){clearPronunciationMarks();pronunciationDrawer.hidden=true;pronunciationDrawer.open=false;pronunciationCount.textContent=''}
+ function resetPronunciationDrawer(){clearPronunciationMarks();pronunciationDrawer.hidden=true;pronunciationDrawer.open=false;pronunciationCount.textContent='';pronunciationGuidance.replaceChildren();pronunciationGuidance.hidden=true;guidanceNodes=[];guidanceOrigin=null}
  function revealPronunciationDrawer(){
   if(pronunciationDrawer.hidden)return;setPronunciationOpen(true);
   if(!pronunciationWide.matches||root.classList.contains('reader-focus-mode'))pronunciationDrawer.scrollIntoView({block:'nearest',behavior:'auto'});
  }
  function showPronunciationDrawer(data,unit){
+  pronunciationGuidance.replaceChildren();guidanceOrigin=pronunciationBody.querySelector('.pronunciation-results');
+  guidanceNodes=[...guidanceOrigin?.querySelectorAll(':scope > .pronunciation-word-tools,:scope > .studio-learning-point')||[]].map(node=>{const anchor=document.createComment('learning guidance');node.before(anchor);return {node,anchor}});
   pronunciationCount.textContent=data.tips?.length?' · 개선 팁 '+data.tips.length+'개':'';
   pronunciationDrawer.hidden=false;setPronunciationOpen(pronunciationWide.matches&&!root.classList.contains('reader-focus-mode'));paintPronunciationMarks(data,unit);
  }
@@ -247,7 +257,7 @@
    if(!pronunciationDrawer.hidden)pronunciationDrawer.open=pronunciationBeforeFocus??pronunciationWide.matches;
    pronunciationBeforeFocus=null;
   }
-  root.classList.toggle('reader-focus-mode',on);
+  root.classList.toggle('reader-focus-mode',on);syncPronunciationGuidance();
   paintStudyFocusButton(focus,on);
   syncCompactReader();
   syncCompactStudyDock(controls);

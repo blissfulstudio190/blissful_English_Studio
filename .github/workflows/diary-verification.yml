@@ -14,6 +14,7 @@ on:
       - 'studio_assets.py'
       - 'frontend/js/messages-and-startup.js'
       - 'frontend/js/study-runtime.js'
+      - 'frontend/js/ui-controls.js'
       - 'static/index.html'
       - 'studio_learning_rules.py'
       - 'studio_correction.py'
@@ -53,6 +54,7 @@ on:
       - 'tests/test_studio_diary.py'
       - 'tests/test_browser_diary.py'
       - 'tests/test_browser_study_layout.py'
+      - 'tests/test_browser_action_icons.py'
       - '.github/workflows/diary-verification.yml'
   push:
     branches: [main, test/private-diary-verification]
@@ -69,6 +71,7 @@ on:
       - 'studio_assets.py'
       - 'frontend/js/messages-and-startup.js'
       - 'frontend/js/study-runtime.js'
+      - 'frontend/js/ui-controls.js'
       - 'static/index.html'
       - 'studio_learning_rules.py'
       - 'studio_correction.py'
@@ -108,6 +111,7 @@ on:
       - 'tests/test_studio_diary.py'
       - 'tests/test_browser_diary.py'
       - 'tests/test_browser_study_layout.py'
+      - 'tests/test_browser_action_icons.py'
       - '.github/workflows/diary-verification.yml'
 permissions:
   contents: read
@@ -126,6 +130,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_vocab_practice.py -v
       - run: python -m playwright install --with-deps chromium
       - run: python -m unittest discover -s tests -p test_browser_diary.py -v
+      - run: python -m unittest discover -s tests -p test_browser_action_icons.py -k test_feedback_actions_and_old_notes -v
       - run: python -m playwright install --with-deps webkit
       - run: python -m unittest discover -s tests -p test_browser_study_layout.py -v
         env:

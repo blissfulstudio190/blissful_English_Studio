@@ -3517,13 +3517,13 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .studio-feedback-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
  .studio-feedback-actions>button:has(.studio-feedback-label)::before{display:none!important}
  .studio-feedback-actions>button{font-size:16px;min-height:var(--studio-ui-control);width:auto!important;max-width:100%;margin:0!important;white-space:nowrap!important;padding-inline:8px}
- .studio-feedback-note{flex-basis:100%;min-width:0;overflow-wrap:anywhere}
- .studio-feedback-note>p{margin:0!important;white-space:pre-wrap}
- .studio-feedback-note details{margin-top:3px}
- .studio-feedback-list{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
- .studio-feedback-list .studio-feedback-overflow>summary,.studio-feedback-note details>summary{cursor:pointer;color:var(--studio-sage-ink,#40583b);min-height:44px;display:flex;align-items:center}
- .studio-feedback-note details>p{white-space:pre-wrap;margin:2px 0 0}
- #studentJournalPage .journal-optional-corrections>summary{font-size:16px;color:#555d56;min-height:var(--studio-ui-control)}
+ .studio-feedback-note{display:block;flex-basis:100%;min-width:0;overflow-wrap:anywhere}
+ .studio-feedback-note>p.studio-feedback-copy{margin:0!important;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+ studio-feedback-preview:not([data-expanded])>.studio-feedback-copy{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-height:3lh}
+ .studio-feedback-toggle:not([hidden]){display:inline-flex;min-height:44px;align-items:center;width:auto!important;max-width:100%;padding:0 4px!important;margin:0!important;border:0!important;background:transparent!important;color:var(--studio-learning-point-accent)!important;font:inherit;white-space:nowrap;cursor:pointer;box-shadow:none!important}
+ .studio-feedback-toggle[hidden]{display:none!important}
+ .studio-feedback-list{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+ #studentJournalPage .journal-optional-corrections>h4{margin:4px 0;font-weight:400}
  #studentJournalPage .journal-inline-publish:not([hidden]){background:transparent;box-shadow:none;padding:6px 0;margin:4px 0;gap:4px;max-width:100%;width:100%}
  #studentJournalPage .journal-save-controls{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-left:auto;min-width:0}
  #studentJournalPage .journal-save-controls select{min-height:var(--studio-ui-control);width:auto!important;max-width:100%;font-size:15px!important}
@@ -4689,4 +4689,19 @@ details.studio-feature-description[hidden]{display:none!important}
  #mistakeProgress .progress-summary-head>.review-period-controls{flex:0 1 auto;margin-inline-start:auto}
  .vocab-review-item+.vocab-review-item{border-top:1px solid var(--studio-surface-border);margin-top:8px;padding-top:8px}
 }
+ /* Learning guidance is independent of the feedback preview across all learning views. */
+ :is(main,dialog) .studio-learning-point:not([hidden]){
+  display:grid;gap:4px;min-width:0;max-width:100%;box-sizing:border-box;
+  padding:6px 8px!important;margin:4px 0!important;border:0!important;
+  border-inline-start:3px solid var(--studio-learning-point-accent)!important;
+  border-radius:6px!important;background:var(--studio-learning-point-surface)!important;
+  color:var(--studio-learning-point-ink)!important;box-shadow:none!important;overflow-wrap:anywhere
+ }
+ :is(main,dialog) .studio-learning-point>.studio-learning-point-heading{
+  font:400 18px/1.45 Georgia,"Gowun Dodum",serif!important;
+  color:var(--studio-learning-point-accent)!important;margin:0!important
+ }
+ .studio-learning-point .studio-feedback-copy{color:var(--studio-learning-point-ink)!important}
+ #teacherReaderPage .reader-pronunciation-guidance:not([hidden]){max-height:none;overflow:visible;padding:0 8px;min-width:0}
+ #teacherReaderPage .reader-pronunciation-guidance[hidden]{display:none!important}
 </style>

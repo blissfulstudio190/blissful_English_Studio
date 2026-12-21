@@ -2331,12 +2331,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 booking = (ROOT / 'frontend/js/booking-and-account.js').read_text()
                 painter = STUDIO_DATES + booking[booking.index('function studentPassOrders('):booking.index('function receivedOrderById(')]
                 painter += learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
+                # The shared controls were already registered by controller above.
+                # Re-evaluating the module redeclares its shared feedback state.
+                pass_script_errors=[]
+                page.on('pageerror', lambda error: pass_script_errors.append(str(error)))
                 page.add_script_tag(content="""
                     const passOrders=[{duration:100,status:'paid',amount:1,quantity:4,remaining:1.5,created:3,expires_at:1},
                       {duration:50,status:'paid',amount:1,quantity:4,remaining:4,created:2,expires_at:1},
                       {duration:25,status:'paid',amount:1,quantity:4,remaining:2,created:1,expires_at:1},
                       {duration:25,status:'paid',amount:1,quantity:4,remaining:0,created:0,expires_at:1}];
-                    """ + UI_CONTROLS + """
                     const passOrdersOwner=student.id;
                     function balance(n){return studentPassOrders().find(r=>r.duration===n)?.remaining||0}
                     function activePass(){return true}
@@ -2345,6 +2348,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("student.id='another';renderProgressPasses()")
                 expect(page.locator('#progressPasses .journey-bundle')).to_have_count(0)
                 page.evaluate("student.id=passOrdersOwner;renderProgressPasses()")
+                self.assertEqual(pass_script_errors, [])
                 pass_blocks=page.locator('#progressPasses .pass-block')
                 self.assertEqual(pass_blocks.count(),12)
                 expect(page.locator('#progressPasses .journey-bundle')).to_have_count(3)
@@ -4021,15 +4025,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(cards.nth(i).locator('.study-practice-toggle')).to_have_count(0)
                 expect(cards.nth(i).locator('.study-shadow-toggle')).to_have_count(3)
             expect(cards.last.locator('.source-study-tools,.notebook-bookmark')).to_have_count(0)
-            for i in (0, 1):
+            for i in range(3):
                 feedback = cards.nth(i).locator('.studio-feedback-list')
                 expect(feedback).to_have_count(2)
-                for panel in feedback.all():
-                    expect(panel.locator(':scope > .studio-feedback-note')).to_have_count(3)
-                    expect(panel.locator('.studio-feedback-overflow')).not_to_have_js_property('open',True)
-                    panel.locator('.studio-feedback-overflow > summary').click()
-                    expect(panel.locator('.studio-feedback-overflow .studio-feedback-note')).to_be_visible()
-                    panel.locator('.studio-feedback-overflow > summary').click()
+                guidance=feedback.first.locator('.studio-learning-point')
+                expect(guidance.locator('.studio-feedback-note')).to_have_count(4)
+                expect(guidance.get_by_text('네 번째 팁')).to_be_visible()
+                expect(guidance.locator('.studio-feedback-toggle')).to_have_count(0)
+                preview=feedback.last.locator('studio-feedback-preview')
+                expect(preview.locator('.studio-feedback-toggle')).to_be_visible()
+                expect(preview.locator('.studio-feedback-toggle')).to_have_attribute('aria-expanded','false')
+                preview.locator('.studio-feedback-toggle').click()
+                expect(preview.locator('.studio-feedback-toggle')).to_have_attribute('aria-expanded','true')
+                expect(guidance.get_by_text('네 번째 팁')).to_be_visible()
+                preview.locator('.studio-feedback-toggle').click()
                 expect(feedback.last.locator('.studio-feedback-scores')).to_have_text('정확도 88 · 유창성 78 · 완성도 90')
             first = cards.first.locator('.source-study-tools').first
             second = cards.nth(1).locator('.source-study-tools').last

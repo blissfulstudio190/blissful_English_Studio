@@ -1315,9 +1315,12 @@ class BrowserDiary(unittest.TestCase):
                 for role,width in [('teacher',1000),('student:fixture',390)]:
                     page=browser.new_page(viewport={'width':width,'height':820})
                     page.set_content(styles+'<main class="wrap">'+markup+extra+'</main>')
-                    dropdown=UI_CONTROLS+(ROOT/'frontend/js/compact-navigation.js').read_text(encoding='utf-8').split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0]
+                    dropdown=(ROOT/'frontend/js/compact-navigation.js').read_text(encoding='utf-8').split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0]
+                    # The harness already includes UI_CONTROLS. Loading it twice redeclares shared state.
+                    errors=[];page.on('pageerror',lambda err:errors.append(str(err)))
                     page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                     page.add_script_tag(content=harness+dropdown+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
+                    self.assertEqual(errors,[])
                     page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
                     toggle=page.locator('#readerShadowToggle')
                     expect(toggle).to_be_disabled()
@@ -1770,6 +1773,7 @@ class BrowserDiary(unittest.TestCase):
                     drawer=page.locator('#readerPronunciationDrawer')
                     expect(drawer).to_be_visible()
                     expect(drawer).not_to_have_attribute('open','')
+                    expect(page.locator('.reader-pronunciation-guidance .studio-learning-point')).to_be_visible()
                     # Explicit result disclosure on compact layouts, outside the recording controls.
                     expect(panel.locator('.pronunciation-results')).to_have_count(0)
                     panel.get_by_role('button',name='결과 보기',exact=True).click()
