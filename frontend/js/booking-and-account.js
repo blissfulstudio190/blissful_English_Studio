@@ -227,7 +227,7 @@ function paintBookingSlotRange(el,starts,t,duration,preview=false){
 }
 let slotWatchMode=false,slotWatchOwner=null,slotWatchChoice=null,slotWatchSaving=false;
 function slotWatchAllowed(){return !!student&&!admin&&!student.guest_trial&&!editing&&!config.review}
-function syncSlotWatch(){const allowed=slotWatchAllowed(),owner=allowed?student.id:null;if(owner!==slotWatchOwner){slotWatchOwner=owner;slotWatchMode=false;slotWatchChoice=null;setStudioNotice($('#slotWatchStatus'));$('#slotWatchEmail').checked=allowed&&notificationValue(student,'slot_notice_email');$('#slotWatchPush').checked=allowed&&notificationValue(student,'slot_notice_push');$('#slotWatchWeb').checked=allowed&&notificationValue(student,'slot_notice_web')}if(!allowed)slotWatchMode=false;$('#slotWatchPanel').hidden=!allowed;$('#slotWatchControls').hidden=!slotWatchMode;$('#slotWatchToggle').textContent=slotWatchMode?'일반 예약으로 돌아가기':'빈자리 알림 신청';$('#slotWatchToggle').setAttribute('aria-pressed',String(slotWatchMode));const saved=allowed&&student.watch_date&&student.watch_start&&(notificationValue(student,'slot_notice_email')||notificationValue(student,'slot_notice_push')||notificationValue(student,'slot_notice_web'));$('#slotWatchSaved').textContent=saved?'등록된 알림: '+student.watch_date+' · '+student.watch_start+' · '+student.watch_duration+'분':'예약이 찬 시간에 빈자리가 생기면 알려 드려요.';$('#slotWatchRemove').hidden=!saved;$('#slotWatchRemove').disabled=slotWatchSaving;if(slotWatchChoice&&(slotWatchChoice.date!==selected||slotWatchChoice.duration!==duration))slotWatchChoice=null;$('#slotWatchChoice').textContent=slotWatchChoice?slotWatchChoice.date+' · '+slotWatchChoice.start+' · '+slotWatchChoice.duration+'분':'시간을 선택해 주세요.';$('#slotWatchSave').disabled=slotWatchSaving||!slotWatchMode||!slotWatchChoice||!($('#slotWatchEmail').checked||$('#slotWatchPush').checked||$('#slotWatchWeb').checked);}
+function syncSlotWatch(){const allowed=slotWatchAllowed(),owner=allowed?student.id:null;if(owner!==slotWatchOwner){slotWatchOwner=owner;slotWatchMode=false;slotWatchChoice=null;setStudioNotice($('#slotWatchStatus'));$('#slotWatchEmail').checked=allowed&&notificationValue(student,'slot_notice_email');$('#slotWatchPush').checked=allowed&&notificationValue(student,'slot_notice_push');$('#slotWatchWeb').checked=allowed&&notificationValue(student,'slot_notice_web')}if(!allowed)slotWatchMode=false;$('#slotWatchPanel').hidden=!allowed;$('#slotWatchControls').hidden=!slotWatchMode;$('#slotWatchToggle').textContent=slotWatchMode?'일반 예약':'알림신청';$('#slotWatchToggle').title=slotWatchMode?'일반 예약으로 돌아가기':'알림 신청';$('#slotWatchToggle').setAttribute('aria-pressed',String(slotWatchMode));const saved=allowed&&student.watch_date&&student.watch_start&&(notificationValue(student,'slot_notice_email')||notificationValue(student,'slot_notice_push')||notificationValue(student,'slot_notice_web'));$('#slotWatchSaved').textContent=saved?'등록: '+student.watch_date+' · '+student.watch_start+' · '+student.watch_duration+'분':'';$('#slotWatchRemove').hidden=!saved;$('#slotWatchRemove').disabled=slotWatchSaving;if(slotWatchChoice&&(slotWatchChoice.date!==selected||slotWatchChoice.duration!==duration))slotWatchChoice=null;$('#slotWatchChoice').textContent=slotWatchChoice?slotWatchChoice.date+' · '+slotWatchChoice.start+' · '+slotWatchChoice.duration+'분':'';$('#slotWatchSave').disabled=slotWatchSaving||!slotWatchMode||!slotWatchChoice||!($('#slotWatchEmail').checked||$('#slotWatchPush').checked||$('#slotWatchWeb').checked);}
 $('#slotWatchToggle').onclick=()=>{if(!slotWatchAllowed())return;slotWatchMode=!slotWatchMode;slotWatchChoice=null;start='';setStudioNotice($('#slotWatchStatus'));if(slotWatchMode){$('#slotWatchEmail').checked=notificationValue(student,'slot_notice_email');$('#slotWatchPush').checked=notificationValue(student,'slot_notice_push');$('#slotWatchWeb').checked=notificationValue(student,'slot_notice_web')}syncSlotWatch();renderSlots();summary()};
 $('#slotWatchEmail').onchange=$('#slotWatchPush').onchange=$('#slotWatchWeb').onchange=syncSlotWatch;
 async function persistMemberNotificationPreferences(owner,x){
@@ -253,7 +253,7 @@ async function renderSlots(){
       const candidates=[];for(let m=lo;m+len<=hi;m+=30){const t=hm(m);if(seoulLessonMillis(d,t)<Date.now()+5*3600000)continue;candidates.push(t)}
       if(slotWatchChoice&&(open.has(slotWatchChoice.start)||!candidates.includes(slotWatchChoice.start)))slotWatchChoice=null;
       for(const t of candidates){const free=open.has(t);if(!free)blocked++;const b=button(labelTime(t)+(free?' · 예약 가능':''),'slot '+(free?'watch-open':'watch-busy')+(!free&&slotWatchChoice?.start===t?' watch-selected':''),()=>{if(free)return;slotWatchChoice={date:d,start:t,duration:len};for(const child of el.children){const active=child.dataset.time===t;child.classList.toggle('watch-selected',active);child.setAttribute('aria-pressed',String(active))}syncSlotWatch()});b.dataset.time=t;b.disabled=free;b.setAttribute('aria-label',labelTime(t)+(free?' · 현재 예약 가능':' · 빈자리 알림 선택'));b.setAttribute('aria-pressed',String(!free&&slotWatchChoice?.start===t));el.append(b)}
-      $('#slotHint').textContent=blocked?'보라색 시간은 현재 예약 불가 · 빈자리 알림 신청 가능':'이 날짜에는 신청할 수 있는 빈자리 알림 시간이 없습니다.';syncSlotWatch();return;
+      $('#slotHint').textContent=blocked?'보라색 시간에 신청할 수 있어요.':'신청 가능한 시간이 없어요.';syncSlotWatch();return;
     }
     el.classList.add('slot-duration-'+len);
     const starts=new Set(list),cells=new Set();
@@ -450,10 +450,10 @@ function renderCheckoutExistingBankOrder(){
  const order=bankSelected()&&cartItem?checkoutPendingBankOrder():null;
  box.hidden=!order;box.replaceChildren();if(!order)return;
  const requested=!!order.bank_cancel_requested_at;
- box.append(make('h3','','기존 주문 확인'),make('p','','기존 주문: '+itemName({n:order.duration,q:order.quantity,bankTest:Number(order.amount)===1})+' · '+fmt(order.amount)));
+ box.append(make('h3','','기존 주문 확인'),make('p','',itemName({n:order.duration,q:order.quantity,bankTest:Number(order.amount)===1})+' · '+fmt(order.amount)));
  if(requested)box.append(make('p','tiny','주문 취소 요청을 확인하고 있습니다.'));
  const actions=make('div','checkout-existing-actions');
- actions.append(button('기존 주문 보기','secondary',()=>openReceivedOrder(order)));
+ actions.append(button('주문 보기','secondary',()=>openReceivedOrder(order)));
  actions.append(button('구매 내역 확인','secondary',()=>view('purchaseHistory')));
  const refresh=button('상태 새로고침','link',async()=>{refresh.disabled=true;try{await loadPasses()}catch(e){setStudioNotice($('#checkoutError'),e.message||'주문 상태를 확인하지 못했습니다.','error')}finally{refresh.disabled=false;}});actions.append(refresh);box.append(actions);
 }
@@ -476,7 +476,7 @@ function syncPaymentAvailability(){
  $('#paymentChoiceLabel').classList.toggle('hidden',!!cartItem?.bankTest);
  $('#bankPendingNotice').textContent='주문을 먼저 접수하시면 입금 계좌와 금액을 안내해 드립니다.';
  $('#bankPendingNotice').classList.toggle('hidden',!bankEnabled()||(!bankAutoEnabled()&&tossEnabled()));
- const help=$('#bankCheckoutHelp');if(help)help.textContent='실제 송금할 입금자명을 입력하고 주문을 접수해 주세요.';
+ const help=$('#bankCheckoutHelp');if(help)help.textContent='실제 송금할 입금자명을 입력해 주세요.';
  $('#bankAmount').textContent=fmt(cartItem?itemPrice(cartItem):0);$('#copyBankAccount').disabled=!bankEnabled();$('#copyBankAmount').disabled=!cartItem;
  $('#checkoutPay').textContent=card?'주문하기':bank?'주문 접수하기':(config.test?'테스트 결제하기 ':'결제하기 ')+fmt(cartItem?itemPrice(cartItem):0);
  $('#buyBundle').disabled=bundleBusy;$('#checkoutPay').disabled=missingRecipient||!enabled||bundleBusy||!cartItem;

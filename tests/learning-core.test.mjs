@@ -928,8 +928,9 @@ test('static teacher editors mount once, only for an authenticated teacher', () 
   const ctx=vm.createContext({admin:false,student:null,$:s=>s==='#boardForm .rich-toolbar'?{before:()=>hints.push('board')}:forms[s.slice(1)],
     installRich(id,name){installed.push([id,name]);const f=forms[id];f.editor={before:()=>{f.hint=true}}},
     spellingHelp:{cloneNode:()=>({})},regularVideoFields:f=>f.video,installRegularPostControls:f=>{f.video=true;social.push(f.id)},
-    markPostEditorClean:id=>clean.push(id),make:()=>({})});
-  vm.runInContext(init+'\ninitializeTeacherEditors();student={id:"student"};initializeTeacherEditors()',ctx);
+    markPostEditorClean:id=>clean.push(id),document:{createElement:tag=>({tag,children:[],append(...children){this.children.push(...children)}})}});
+  const controls=readFileSync(new URL('../frontend/js/ui-controls.js',import.meta.url),'utf8');
+  vm.runInContext(controls+init+'\ninitializeTeacherEditors();student={id:"student"};initializeTeacherEditors()',ctx);
   assert.equal(installed.length,0);
   vm.runInContext('student=null;admin=true;initializeTeacherEditors();initializeTeacherEditors()',ctx);
   assert.deepEqual(installed.map(([id])=>id),Object.keys(forms));
