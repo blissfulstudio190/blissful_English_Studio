@@ -132,14 +132,19 @@
    if(busy||!current())return;busy=true;monthSelect.disabled=true;stage=next;offset=position;
    try{show(await api(endpoint()))}catch(e){if(current())status.textContent=e.message}finally{busy=false;monthSelect.disabled=false}
   }
-  function show(data){
+  function show(data,reviewed=false){
    if(!current())return;
    paintReviewMonths(monthSelect,data.months,month);period.hidden=false;
    const focused=tracker.contains(document.activeElement);tracker.replaceChildren(reviewStageTracker(data.stages,index=>void load(index,0),stage));
    if(focused&&stage!==null)tracker.querySelector('[data-review-stage="'+stage+'"]').focus();
    reset.hidden=stage===null;card.replaceChildren();status.textContent='오늘 복습할 표현 '+data.due+'개';
    const rows=stage===null?data.items.slice(0,1):data.items;
-   if(!rows.length){card.append(make('h3','',stage===null?'오늘의 복습을 완료했습니다.':'이 단계의 표현이 없어요.'));return}
+   if(!rows.length){
+    const completed=stage===null&&reviewed&&data.due===0;
+    const message=stage!==null?'이 단계의 표현이 없어요.':completed?'오늘의 복습을 완료했습니다.':month!=='all'?'선택한 기간에 복습할 표현이 없어요.':studioLearningPrompts.review;
+    if(stage===null)status.textContent='';
+    card.append(learningContentState(completed?'success':'empty',message));return
+   }
    for(const r of rows){
     const item=make('section','vocab-review-item');
     item.append(make('p','tiny',mistakeReviewStageLabel(r.review_stage)+(r.review_stage===4?'':r.due?' · 오늘 복습':' · 다음 복습 '+r.next_review)),make('h3','',r.expression));
@@ -147,7 +152,7 @@
      reveal.remove();item.append(make('p','insight-answer',r.meaning||'단어장에 뜻을 아직 저장하지 않았어요.'));
      if(!r.due)return;
      const actions=make('div','board-actions');for(const [label,remembered] of [['다시 연습',false],['기억했어요',true]])actions.append(button(label,remembered?'primary':'secondary',async()=>{
-      if(busy||!current())return;busy=true;monthSelect.disabled=true;try{const data=await api(endpoint(),{id:r.id,stage:r.stage,remembered});if(current()){if(offset&&offset>=data.total){offset=Math.max(0,offset-20);show(await api(endpoint()))}else show(data);if(currentStudioView==='myLessons')void refreshLearningOverview()}}
+      if(busy||!current())return;busy=true;monthSelect.disabled=true;try{const data=await api(endpoint(),{id:r.id,stage:r.stage,remembered});if(current()){if(offset&&offset>=data.total){offset=Math.max(0,offset-20);show(await api(endpoint()),true)}else show(data,true);if(currentStudioView==='myLessons')void refreshLearningOverview()}}
       catch(e){if(current())status.textContent=e.message}finally{busy=false;monthSelect.disabled=false}
      }));item.append(actions);
     });item.append(reveal);card.append(item);

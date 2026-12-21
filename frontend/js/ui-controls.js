@@ -15,6 +15,13 @@ function button(text,cls,fn){
 }
 
 // STUDIO_APP_CONTROLS
+// Shared questions for confirmed empty learning states. Keep factual statuses separate.
+const studioLearningPrompts=Object.freeze({
+ journal:'How do you feel today?',
+ review:'어떤 표현을 기억하고 싶나요?',
+ homework:'오늘은 어떤 글을 읽어볼까요?'
+});
+
 // Shared saved-expression action; wording is identical in Reader and Notebook.
 function studioScrapAddLabel(){return '+스크랩'}
 function scrapAddButton(onClick){return button(studioScrapAddLabel(),'secondary',onClick)}

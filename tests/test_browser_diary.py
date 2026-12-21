@@ -954,6 +954,7 @@ class BrowserDiary(unittest.TestCase):
         tools=(ROOT/'frontend/js/learning-tools.js').read_text()
         painter=tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
         insights=(ROOT/'frontend/js/learning-insights.js').read_text()
+        prompt_source=UI_CONTROLS[UI_CONTROLS.index('const studioLearningPrompts='):UI_CONTROLS.index('// Shared saved-expression action')]
         progress=tools[tools.index('const progressPeriods='):tools.index('async function refreshLearningOverview()')]
         icons=(ROOT/'frontend/js/workspace-ui.js').read_text().split('// Shared text + icon action vocabulary.',1)[1]
         with sync_playwright() as p:
@@ -967,7 +968,7 @@ class BrowserDiary(unittest.TestCase):
                         const currentStudioView='myLessons';
                         function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
                         function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
-                    """+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
+                    """+prompt_source+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
                         paintLearningTasks([{id:'one',text:'Read chapter 6',urgent:true},{id:'two',text:'Long task '+ 'word'.repeat(45),important:true},{id:'three',text:'Review vocabulary',done:true}]);
                         StudioLearningInsights.paint({insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{minutes:50,read:1,listen:1,shadow:0},days:[]}}});
                         paintTodayLearning({topic:'What made you smile today?',journal_done:true,insights:{vocab_due:2},recent_note:{booking:'b',title:'Recent class notes',date:'2026-12-01'},expiring_count:2});
@@ -1101,6 +1102,60 @@ class BrowserDiary(unittest.TestCase):
                        insights:{vocab_due:2}})""")
                     expect(journal.locator('.homework-state')).to_have_text('완료')
                     expect(journal.get_by_role('button',name='일기 쓰기')).to_be_visible()
+                    # Empty cards use the entire card width for positive one-line questions.
+                    page.evaluate("()=>paintTodayLearning({journal_status:'',insights:{vocab_due:0}})")
+                    prompts=page.locator('#todayLearningList .today-learning-prompt')
+                    expect(prompts).to_have_text(['How do you feel today?','어떤 표현을 기억하고 싶나요?','오늘은 어떤 글을 읽어볼까요?'])
+                    for prompt in prompts.all():
+                        geometry=prompt.evaluate("""e=>{
+                            const b=e.getBoundingClientRect(),row=e.parentElement,r=row.getBoundingClientRect(),cs=getComputedStyle(row),
+                                range=document.createRange();range.selectNodeContents(e);
+                            return {lines:range.getClientRects().length,overflow:e.scrollWidth-e.clientWidth,
+                                left:b.left-r.left-parseFloat(cs.paddingLeft),right:r.right-b.right-parseFloat(cs.paddingRight)};
+                        }""")
+                        self.assertEqual(geometry['lines'],1,(width,geometry))
+                        self.assertLessEqual(geometry['overflow'],1,(width,geometry))
+                        self.assertAlmostEqual(geometry['left'],0,delta=2)
+                        self.assertAlmostEqual(geometry['right'],0,delta=2)
+                    if width==390:
+                        page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
+                        self.assertTrue(prompts.evaluate_all('es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)'))
+                        page.evaluate("document.documentElement.style.removeProperty('font-size')")
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_learning_empty_prompts_in_shared_lesson_and_notebook_views(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        source=(ROOT/'frontend/js/learning-tools.js').read_text()
+        state=source[source.index('function learningContentState('):source.index('async function refreshStudentMaterials(')]
+        lessons=(ROOT/'frontend/js/lesson-management.js').read_text()
+        homework=lessons[lessons.index('function hasLessonHomework('):lessons.index("\n{\n const form=$('#noteForm')",lessons.index('function hasLessonHomework('))]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width,height in ((320,820),(390,844),(844,390),(1366,900)):
+                    page=browser.new_page(viewport={'width':width,'height':height})
+                    page.set_content(styles+'<main class="wrap"><section id="lessonNotesPanel"><div id="lessonNoteBody"></div></section><section id="notesPanel"><div id="vocabList"></div></section></main>')
+                    page.add_script_tag(content=UI_CONTROLS+state+homework+"""
+                      const qaIdentity=()=> 'student:fixture',renderRich=(host,text)=>host.textContent=text||'';
+                      const note=document.querySelector('#lessonNoteBody'),vocab=document.querySelector('#vocabList');
+                      renderLessonBody(note,{text:'Today’s lesson',hw_today:''});
+                      vocab.append(learningContentState('empty',studioLearningPrompts.review));
+                    """)
+                    prompt=page.locator('#lessonNoteBody .lesson-hw-block').last.locator('.lesson-hw-text')
+                    review=page.locator('#vocabList .studio-state-title')
+                    expect(prompt).to_have_text('오늘은 어떤 글을 읽어볼까요?')
+                    expect(review).to_have_text('어떤 표현을 기억하고 싶나요?')
+                    for element in (prompt,review):
+                        self.assertTrue(element.evaluate("e=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length===1&&e.scrollWidth<=e.clientWidth+1}"),(width,element.text_content()))
+                    page.evaluate("renderLessonBody(note,{text:'Today’s lesson',hw_today:'Read chapter 2'})")
+                    expect(prompt).to_have_text('Read chapter 2')
+                    expect(prompt).to_have_attribute('data-lesson-speech','')
+                    page.evaluate("renderLessonBody(note,{},{learner:false})")
+                    expect(prompt).to_have_text('미등록')
                     page.close()
             finally:
                 browser.close()

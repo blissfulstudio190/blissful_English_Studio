@@ -1118,6 +1118,7 @@
 .insight-day{display:grid;grid-template-columns:65px 100px minmax(0,1fr);gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--studio-ui-control-border);font-size:14px}
 .insight-teacher{display:grid;gap:8px}
 .insight-review-card{display:grid;gap:12px;text-align:left}
+.insight-review-card:has(>.studio-content-state){padding:0;border:0;background:transparent;box-shadow:none}
 .insight-review-card h3{font-size:22px;overflow-wrap:anywhere}
 .insight-answer{white-space:pre-wrap;overflow-wrap:anywhere}
 .insight-worksheet textarea{width:100%;min-height:180px}
@@ -2305,24 +2306,26 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress #todayLearningList>.today-learning-row[data-learning-tone=journal]{background:#f8f5ed}
  #studentProgress #todayLearningList>.today-learning-row[data-learning-tone=review]{background:#edf3e9}
  #studentProgress #todayLearningList>.today-learning-row[data-learning-tone=homework]{background:#f0ecf6}
- #studentProgress .today-learning-row:not(:has(>button)){grid-template-columns:minmax(0,1fr)}
- #studentProgress .today-learning-row .today-learning-info{min-width:0}
+ #studentProgress :is(#todayLearningList,#learningReferenceList)>.today-learning-row:not(:has(>button)){grid-template-columns:minmax(0,1fr)}
+ #studentProgress .today-learning-row .today-learning-info{grid-column:1;grid-row:1;min-width:0}
+ #studentProgress .today-learning-row:not(:has(>button)) .today-learning-info{grid-column:1/-1}
  #studentProgress .today-learning-row .today-learning-label{font:400 16px/1.35 var(--studio-display-font,Georgia,serif);color:#293230}
  #studentProgress .today-learning-row:not([data-learning-tone=homework]) .today-learning-label{font-family:'Gowun Dodum',sans-serif!important}
- #studentProgress .today-learning-row p{font-size:14px;color:#41464b;margin:3px 0 0;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- #studentProgress .today-learning-row>button{justify-self:end;width:100%!important;min-width:0!important;min-height:44px!important;height:auto!important;padding:4px 8px!important;font-size:14px!important;white-space:nowrap!important;background:#ffffffb3!important;border:1px solid var(--studio-surface-border)!important;color:var(--studio-ui-ink)!important;font-weight:400!important;box-shadow:none!important}
+ #studentProgress .today-learning-row>.today-learning-detail{grid-column:1/-1;grid-row:2;min-width:0;font-size:14px;color:#41464b;margin:0;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ /* Questions use the entire card, with accessible wrapping only if text zoom or an exceptionally narrow viewport requires it. */
+ #studentProgress .today-learning-row>.today-learning-prompt{white-space:normal;overflow:visible;text-overflow:clip;word-break:keep-all;overflow-wrap:anywhere}
+ #studentProgress .today-learning-row>button{grid-column:2;grid-row:1;justify-self:end;width:100%!important;min-width:0!important;min-height:44px!important;height:auto!important;padding:4px 8px!important;font-size:14px!important;white-space:nowrap!important;background:#ffffffb3!important;border:1px solid var(--studio-surface-border)!important;color:var(--studio-ui-ink)!important;font-weight:400!important;box-shadow:none!important}
  #studentProgress .today-learning-row>button:hover{background:#fff!important}
- #studentProgress .today-learning-row>.homework-accept-control{grid-column:1/-1;justify-content:flex-end}
+ #studentProgress .today-learning-row>.homework-accept-control{grid-column:1/-1;grid-row:3;justify-content:flex-end}
  #studentProgress .today-learning-row>.homework-accept-control>button{min-height:44px}
  /* Use the actual dashboard width, not the viewport alone: wide desktop
     shows three equal cards; narrow columns and text zoom stay stacked. */
  @media (min-width:768px) and (pointer:fine){
-  @container today-learning (min-width:41rem){
+  @container today-learning (min-width:46rem){
    #studentProgress #todayLearningList{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
-   #studentProgress #todayLearningList>.today-learning-row{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(44px,auto) auto;align-content:start;align-items:start;gap:6px}
-   #studentProgress #todayLearningList>.today-learning-row>.today-learning-info{min-height:3.25em}
-   #studentProgress #todayLearningList>.today-learning-row>button{grid-row:2;align-self:start}
-   #studentProgress #todayLearningList>.today-learning-row>.homework-accept-control{grid-row:3}
+   #studentProgress #todayLearningList>.today-learning-row{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(1.5em,auto) minmax(1.5em,auto) minmax(44px,auto);align-content:start;align-items:start;gap:6px}
+   #studentProgress #todayLearningList>.today-learning-row>button{grid-column:1;grid-row:3;align-self:start}
+   #studentProgress #todayLearningList>.today-learning-row>.homework-accept-control{grid-row:4}
   }
  }
 

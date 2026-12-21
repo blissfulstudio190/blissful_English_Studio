@@ -524,7 +524,7 @@
   }
   function showPrompt(){
    topicBox.hidden=freeTopic()||hasTopic!==true;
-   titleField.placeholder=freeTopic()?'Free writing':prompt||'제목을 입력해 주세요';
+   titleField.placeholder=freeTopic()||hasTopic===false?studioLearningPrompts.journal:prompt||'제목을 입력해 주세요';
   }
   studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true}).then(({topic:t})=>{
    if(!current(e))return;
@@ -537,7 +537,7 @@
    const example=node('div');
    renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');
    topicBox.append(example);
-  }).catch(()=>{if(current(e)){hasTopic=false;showPrompt()}});
+  }).catch(()=>{if(current(e)){hasTopic=null;showPrompt()}});
   const titleField=node('textarea'),titleLine=node('div','','diary-title-field');
   titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||'';
   titleField.setAttribute('aria-label','Title (Topic)');
