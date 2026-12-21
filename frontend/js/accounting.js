@@ -1,7 +1,30 @@
 let accountingOrders=[],acctReport=null,acctRequest=0,acctTab='overview';
 $('#accountingMonth').value=today().slice(0,7);
-function clearAccounting(){$('#bankPendingPanel').classList.add('hidden');$('#bankPendingOrders').replaceChildren();$('#bankPendingCount').textContent='';acctRequest++;acctReport=null;accountingOrders=[];if($('#acctDialog').open)$('#acctDialog').close();$('#acctForm').reset();for(const el of $('#accountingPage').querySelectorAll('.acct-kpis,.acct-list'))el.replaceChildren();$('#accountingStatus').textContent='';$('#acctFormStatus').textContent='';$('#acctReserveAmount').textContent='';$('#acctComparison').textContent='';$('#acctExpenseEvidence').textContent='';$('#acctClosingChecks').replaceChildren();$('#acctClosingStatus').textContent='';$('#acctCloseMonth').disabled=true;$('#acctOrderSearch').value='';$('#acctLedgerSearch').value='';if($('#acctCorrectionDialog').open)$('#acctCorrectionDialog').close();acctCorrection=null;$('#acctMethodFilter').value='';$('#acctSourceFilter').value='';acctSwitch('overview')}
-function acctSwitch(tab){acctTab=tab;for(const b of document.querySelectorAll('[data-acct-tab]'))b.setAttribute('aria-selected',String(b.dataset.acctTab===tab));for(const p of document.querySelectorAll('[data-acct-panel]'))p.classList.toggle('hidden',p.dataset.acctPanel!==tab)}
+function clearAccounting(){
+ acctRequest++;acctOpenSequence++;memberLedgerRequest++;
+ acctReport=null;accountingOrders=[];
+ clearTimeout(acctReceiptSearchTimer);
+ acctReceiptSearchEpoch++;
+ $('#bankPendingPanel').classList.add('hidden');
+ for(const form of [acctForm,$('#acctCorrectionForm')]){
+  const dialog=form.closest('dialog');
+  if(dialog.open)dialog.close();
+  form.reset();
+  form.onsubmit=null;
+  setStudioNotice(form.querySelector('[role=status]'));
+ }
+ acctForm.elements.student_id.replaceChildren();
+ for(const el of $('#accountingPage').querySelectorAll('.acct-kpis,.acct-list'))el.replaceChildren();
+ for(const id of ['bankPendingCount','acctReserveAmount','acctComparison','acctExpenseEvidence','acctClosingChecks','acctClosingStatus']){
+  $('#'+id).replaceChildren();
+ }
+ $('#acctReceiptSearchResults').hidden=true;
+ setStudioNotice($('#accountingStatus'));
+ $('#acctCloseMonth').disabled=true;
+ for(const id of ['acctOrderSearch','acctLedgerSearch','acctMethodFilter','acctSourceFilter'])$('#'+id).value='';
+ acctSwitch('overview');
+}
+function acctSwitch(tab){acctTab=tab;for(const b of document.querySelectorAll('[data-acct-tab]'))b.setAttribute('aria-selected',String(b.dataset.acctTab===tab));for(const p of document.querySelectorAll('[data-acct-panel]'))setStudioPanelVisible(p,p.dataset.acctPanel===tab)}
 for(const b of document.querySelectorAll('[data-acct-tab]'))b.onclick=()=>acctSwitch(b.dataset.acctTab);acctSwitch('overview');
 function accountingMonthMatch(t){if(!t)return false;const instant=new Date(studioTimestampMillis(t));if(!Number.isFinite(instant.getTime()))return false;const day=seoulDayKey(instant);return acctReport?day>=acctReport.start&&day<=acctReport.end:day.startsWith($('#accountingMonth').value)}
 function acctSource(r){if(r.payment_live===0||r.status==='demo'||r.refund_origin==='demo'||r.amount===1)return 'test';if(r.payment_live===1)return 'live';return r.amount>0&&['paid','refund_pending','refunded'].includes(r.status)?'legacy':'other'}
@@ -14,29 +37,76 @@ function paintAccounting(){if(!admin||student)return;clearTimeout(acctReceiptSea
 function acctKPIs(id,items){$('#'+id).replaceChildren(...items.map(([label,value])=>{const box=make('div','acct-kpi');box.append(make('span','',label),make('output','',value));return box}))}
 function acctRows(id,rows,render){const el=$('#'+id);el.replaceChildren();if(!rows.length){el.append(make('p','tiny','No records.'));return}for(const r of rows)el.append(render(r))}
 function acctBars(id,data,money=true){const rows=Object.entries(data||{}).sort(([a],[b])=>id==='acctChart'||id==='acctMonthly'?b.localeCompare(a):0),max=Math.max(1,...rows.map(([,v])=>Math.abs(v)));acctRows(id,rows,([k,v])=>{const row=acctRow(k,'',money?fmt(v):String(v));const bar=make('div','acct-bar'+(v<0?' negative':''));bar.style.width=(Math.abs(v)/max*100)+'%';row.firstElementChild.append(bar);return row})}
-function acctRemovalButton(id,action,confirmation,noun,description=null){
+function acctRemovalButton(id,action,confirmation,noun,description=null,owner=''){
  const b=button('Delete entry','secondary acct-delete-entry',async()=>{
-  if(!admin||student||local||b.disabled)return;
-  if(!confirm(confirmation))return;
+  if(b.disabled)return;
+  const context=accountingContext(owner);
+  if(!context||!confirm(confirmation)||!context.active())return;
   b.disabled=true;
-  try{await api('admin/accounting/entry',{action,id});}
-  catch(e){$('#accountingStatus').textContent=e.message||'Could not delete '+noun.toLowerCase()+'.';b.disabled=false;return}
-  try{await refreshAccountingContext();$('#accountingStatus').textContent=noun+' deleted.'}
-  catch(e){$('#accountingStatus').textContent=noun+' deleted. Refresh accounting to update the list.'}
+  try{await api('admin/accounting/entry',{action,id})}
+  catch(e){
+   if(context.active(false))setStudioNotice(context.status,e.message||'Could not delete '+noun.toLowerCase()+'.','error');
+   b.disabled=false;
+   return;
+  }
+  await refreshAccountingContext(context,noun+' deleted.');
  });
  if(description!==null)b.setAttribute('aria-label','Delete entry: '+description);return b;
 }
 function acctDeleteButton(r,recurring=false){
- return acctRemovalButton(r.id,'void',recurring?'Delete this recurring expense entry? Future repeats will be disabled; previously repeated expenses remain. The original record is retained for audit.':'Delete this entry? It will be removed from active accounting totals. The original record is retained for audit. Member payments and lesson passes are not changed.','Entry',r.description);
+ return acctRemovalButton(r.id,'void',recurring?'Delete this recurring expense entry? Future repeats will be disabled; previously repeated expenses remain. The original record is retained for audit.':'Delete this entry? It will be removed from active accounting totals. The original record is retained for audit. Member payments and lesson passes are not changed.','Entry',r.description,r.student_id);
 }
 function acctEntryRow(r){
- const row=acctRow(r.day+' · '+r.description,(r.student_name?r.student_name+' · ':'')+r.category+' · '+r.method+(r.vat===null?' · VAT not entered':' · VAT '+fmt(r.vat))+(r.kind==='settlement'?' · Fee '+fmt(r.fees):''),fmt(r.kind==='refund'?-r.amount:r.amount));
+ const row=acctRow(r.day+' · '+r.description,(r.student_name?r.student_name+' · ':'')+r.category+' · '+r.method+(r.vat===null?' · VAT not entered':' · VAT '+fmt(r.vat))+(r.kind==='settlement'?' · Fee '+fmt(r.fees):''),fmt(manualEntryAmount(r)));
  if(r.voided!=null){row.firstElementChild.append(make('p','tiny',r.void_reason==='superseded'?'Replaced · audit record':'Deleted · audit record'));return row}
  if(r.reference||r.receipt_name){const details=make('details','acct-note');details.append(make('summary','','Details'));if(r.reference)details.append(make('p','tiny',r.reference));if(r.receipt_name){const link=make('a','secondary','Receipt');link.href='/api/admin/accounting/receipt/'+encodeURIComponent(r.id);link.setAttribute('download','');details.append(link)}row.firstElementChild.append(details)}
  row.classList.add('acct-editable-row');const actions=make('div','acct-entry-actions');actions.append(button('Edit','secondary',()=>acctOpen(r.kind,r,r.student_id)),acctDeleteButton(r,!!r.recurring));row.append(actions);return row;
 }
-let acctCorrection=null,acctManualEdit=null;
-function acctPaymentActions(p){return [button('Edit','secondary',()=>openAcctCorrection(p,'adjust_payment')),acctDeletePaymentButton(p)]}
+// Both editors are shared by the student detail screen and the general ledger.
+let acctOpenSequence=0;
+function accountingContext(owner){
+ if(local||qaIdentity()!=='teacher')return null;
+ if(currentStudioView==='accountingPage'){
+  return {owner:'',status:$('#accountingStatus'),active:()=>qaIdentity()==='teacher'&&currentStudioView==='accountingPage'};
+ }
+ if(currentStudioView!=='extras')return null;
+ if(!isManagedStudent(owner)){
+  setStudioNotice($('#extraStatus'),reselectStudentMessage,'error');
+  return null;
+ }
+ const epoch=studentDirectoryEpoch;
+ return {owner,status:$('#extraStatus'),active:(strict=true)=>isManagedStudent(owner,strict?epoch:undefined)};
+}
+
+function showAccountingEditor(form,context,readEntry){
+ const dialog=form.closest('dialog'),save=form.querySelector('[type=submit]'),status=form.querySelector('[role=status]');
+ setStudioNotice(status);
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(!dialog.open||save.disabled||!admin||student)return;
+  save.disabled=true;
+  try{
+   if(!context.active())throw Error(reselectStudentMessage);
+   const data=await readEntry();
+   // A receipt upload can outlive the dialog or its selected student.
+   if(!dialog.open)return;
+   const picker=form.elements.student_id;
+   const selectionChanged=picker&&['sale','refund'].includes(data.kind)&&picker.value!==data.student_id;
+   const wrongOwner=picker&&context.owner&&context.owner!==data.student_id;
+   if(!context.active()||selectionChanged||wrongOwner)throw Error(reselectStudentMessage);
+   setStudioNotice(status,'저장 중…');
+   await api('admin/accounting/entry',data);
+  }catch(err){
+   if(dialog.open)setStudioNotice(status,err.message,'error');
+   else if(context.active(false))setStudioNotice(context.status,err.message,'error');
+   return;
+  }finally{save.disabled=false}
+  dialog.close();
+  await refreshAccountingContext(context,context.owner?'거래 내역을 저장했습니다.':'');
+ };
+ showStudioViewDialog(dialog);
+}
+function acctPaymentActions(p){return [button('Edit','secondary',()=>openAcctCorrection(p)),acctDeletePaymentButton(p)]}
 function acctPaymentRow(p,excluded=false){
  const row=acctRow(p.name||'Member',p.day+' · '+(p.kind==='refund'?'Refund':'Pass payment')+' · '+p.method+(p.adjusted?' · Adjusted':'')+(excluded?' · Deleted':''),fmt(p.amount));row.classList.add('acct-editable-row','acct-transaction-record');
  if(p.adjusted){row.firstElementChild.append(make('p','tiny','Original: '+p.original_day+' · '+fmt(p.original_amount)));if(p.reason)row.firstElementChild.append(make('p','tiny',p.reason))}
@@ -46,16 +116,42 @@ function acctPaymentRow(p,excluded=false){
  row.append(actions);return row;
 }
 function acctDeletePaymentButton(p){
- return acctRemovalButton(p.id,'exclude_payment','Delete this transaction from Accounting? This is not a refund. Member payments, passes and original records will not change.','Transaction');
+ return acctRemovalButton(p.id,'exclude_payment','Delete this transaction from Accounting? This is not a refund. Member payments, passes and original records will not change.','Transaction',null,p.student_id);
 }
-function openAcctCorrection(p,action){
- if(!admin||student||!['adjust_payment','exclude_payment'].includes(action))return;acctCorrection={p,action};const f=$('#acctCorrectionForm');f.reset();f.elements.day.value=p.day;f.elements.day.max=today();f.elements.amount.value=Math.abs(p.amount);f.elements.method.value=['Bank transfer','Card','Cash','Other'].includes(p.method)?p.method:'Other';
- const edit=action==='adjust_payment';for(const key of ['day','amount','method']){f.elements[key].disabled=!edit;f.elements[key].closest('label').hidden=!edit}
- $('#acctCorrectionTitle').textContent=edit?'Edit accounting entry':'Delete accounting entry';f.querySelector('[type=submit]').textContent=edit?'Save changes':'Delete entry';$('#acctCorrectionStatus').textContent='';$('#acctCorrectionDialog').showModal();
+function openAcctCorrection(p){
+ const f=$('#acctCorrectionForm'),context=accountingContext(p.student_id);
+ if(!context||f.closest('dialog').open||f.querySelector('[type=submit]').disabled)return;
+ acctOpenSequence++;
+ f.reset();
+ f.elements.day.value=p.day;
+ f.elements.day.max=today();
+ f.elements.amount.value=Math.abs(p.amount);
+ const method=f.elements.method;
+ method.value=[...method.options].some(option=>option.value===p.method)?p.method:'Other';
+ showAccountingEditor(f,context,()=>({
+  action:'adjust_payment',id:p.id,reason:f.elements.reason.value,day:f.elements.day.value,
+  amount:Number(f.elements.amount.value),method:method.value
+ }));
 }
 $('#acctCorrectionClose').onclick=()=>$('#acctCorrectionDialog').close();
-$('#acctCorrectionForm').onsubmit=async e=>{e.preventDefault();if(!admin||student||!acctCorrection)return;const f=e.target,b=f.querySelector('[type=submit]'),{p,action}=acctCorrection;b.disabled=true;try{await api('admin/accounting/entry',{action,id:p.id,reason:f.elements.reason.value,day:f.elements.day.value,amount:Number(f.elements.amount.value),method:f.elements.method.value});$('#acctCorrectionDialog').close();await refreshAccountingContext()}catch(err){$('#acctCorrectionStatus').textContent=err.message}finally{b.disabled=false}};
-function paintAcctLedger(){if(!admin||student||!acctReport)return;const q=$('#acctLedgerSearch').value.trim().toLowerCase(),r=acctReport;const rows=[...r.payments,...r.entries.filter(e=>e.voided==null&&['sale','refund'].includes(e.kind))].filter(p=>!q||[p.day,p.name,p.student_name,p.kind,p.description,p.method,p.amount,fmt(p.amount),p.id].some(v=>String(v??'').toLowerCase().includes(q))).sort((a,b)=>b.day.localeCompare(a.day));acctRows('acctPayments',rows,p=>p.order?acctPaymentRow(p):acctEntryRow(p))}
+function activeManualTransaction(entry){
+ return entry.voided==null&&['sale','refund'].includes(entry.kind);
+}
+function ledgerTransactions(report){
+ return [...report.payments,...report.entries.filter(activeManualTransaction)]
+  .sort((a,b)=>b.day.localeCompare(a.day));
+}
+function ledgerRow(row,excluded=false){
+ return row.order?acctPaymentRow(row,excluded):acctEntryRow(row);
+}
+function paintAcctLedger(){
+ if(!admin||student||!acctReport)return;
+ const q=$('#acctLedgerSearch').value.trim().toLowerCase();
+ const rows=ledgerTransactions(acctReport).filter(p=>!q||
+  [p.day,p.name,p.student_name,p.kind,p.description,p.method,p.amount,fmt(p.amount),p.id]
+   .some(value=>String(value??'').toLowerCase().includes(q)));
+ acctRows('acctPayments',rows,ledgerRow);
+}
 function paintAcctReport(){if(!admin||student||!acctReport)return;const r=acctReport,t=r.totals,m=fmt;acctKPIs('acctOverview',[['Gross receipts',m(t.gross+t.manual_sales)],['Net receipts',m(t.net_receipts)],['Cash surplus',m(t.cash_surplus)],['Refunds',m(t.refund)],['Expenses + fees',m(t.expenses+t.fees)],['Pending refunds',String(t.pending_refunds)]]);acctKPIs('acctOverviewSecondary',[['Unused + reserved passes',m(t.unused+t.reserved)],['Ended lesson value',m(t.ended)]]);acctKPIs('acctTransactionTotals',[['Pass payments',m(t.gross)],['Manual sales',m(t.manual_sales)],['Refunds',m(t.refund)],['Bank settlements',m(t.settlements)]]);acctKPIs('acctExpenseTotals',[['Expenses',m(t.expenses)],['Settlement fees',m(t.fees)],['Total outgoings',m(t.expenses+t.fees)]]);acctKPIs('acctPassTotals',[['Unbooked valid',m(t.unused)],['Reserved future',m(t.reserved)],['Expired unused',m(t.expired)],['Ended lesson value (period)',m(t.ended)]]);acctKPIs('acctTaxTotals',[['Recorded output VAT',m(t.output_vat_recorded)],['Recorded input VAT',m(t.input_vat_recorded)],['Recorded difference only',m(t.output_vat_recorded-t.input_vat_recorded)],['Entries without VAT',String(t.unknown_vat)]]);acctKPIs('acctReportTotals',[['Net receipts',m(t.net_receipts)],['Expenses & fees',m(t.expenses+t.fees)],['Cash surplus',m(t.cash_surplus)],['Teaching hours',String(Math.round(t.teaching_minutes/60*100)/100)],['Lesson value / teaching hour',t.teaching_minutes?m(Math.round((t.ended-t.noshow)*60/t.teaching_minutes)):'—'],['Paying learners taught',String(t.students)],['No-show value',m(t.noshow)],['Legacy receipts to verify',m(t.legacy_gross)],['Cost-adjusted delivered value / hour',r.performance?.delivered_less_recorded_cost_per_hour==null?'—':m(r.performance.delivered_less_recorded_cost_per_hour)],['Avg. pass receipts / buyer',r.performance?.average_pass_receipts_per_buyer==null?'—':m(r.performance.average_pass_receipts_per_buyer)],['Cash surplus / net receipts',r.performance?.cash_surplus_ratio==null?'—':r.performance.cash_surplus_ratio+'%']]);paintAcctControl(r);acctBars('acctMonthly',r.monthly);acctBars('acctCategories',r.expense_categories);acctBars('acctBundles',r.bundles,false);const entries=r.entries.filter(e=>e.voided==null);paintAcctLedger();acctRows('acctExcludedPayments',r.excluded_payments||[],p=>acctPaymentRow(p,true));acctRows('acctEntryHistory',r.entries.filter(e=>e.voided!=null),acctEntryRow);acctRows('acctSettlements',entries.filter(e=>e.kind==='settlement'),acctEntryRow);acctRows('acctExpenses',entries.filter(e=>e.kind==='expense'),acctEntryRow);acctRows('acctPasses',r.passes,p=>{const row=acctRow(p.name+' · '+p.duration+' min × '+p.quantity,p.remaining+' / '+p.quantity+' left · Future '+m(p.reserved)+' · Ended '+m(p.ended)+(p.expired?' · Expired':'')+(p.source==='legacy'?' · Verify legacy':''),m(p.unbooked));if(p.gap)row.firstElementChild.append(make('p','tiny','Unallocated / adjustment: '+m(p.gap)));return row});acctRows('acctRecurring',r.templates,p=>{const row=acctRow(p.description,p.category,m(p.amount));const b=button('Repeat this month','secondary',async()=>{if(!confirm('Confirm this expense was paid this month?'))return;b.disabled=true;try{await api('admin/accounting/entry',{action:'repeat',id:p.id,day:today()});await loadAccounting()}catch(e){$('#accountingStatus').textContent=e.message;b.disabled=false}});row.classList.add('acct-editable-row');const actions=make('div','acct-entry-actions');actions.append(b,acctDeleteButton(p,true));row.append(actions);return row});acctReserve();paintAccounting()}
 const acctClosingItems={payments:'Payments reviewed against bank / provider records',passes:'Lesson pass balances reviewed',refunds:'Refunds reconciled',receipts:'Cash receipts and cancellations reviewed',expenses:'Recurring and other expenses recorded',evidence:'Expense evidence reviewed',report_reviewed:'Monthly report reviewed'};
 function paintAcctClosing(r){
@@ -82,32 +178,126 @@ function paintAcctControl(r){
 function acctReserve(){const rate=Number($('#acctReserveRate').value||0);$('#acctReserveAmount').textContent=acctReport&&rate>=0&&rate<=100?'Suggested reserve: '+fmt(Math.round(Math.max(0,acctReport.totals.cash_surplus)*rate/100)):'—'}$('#acctReserveRate').oninput=acctReserve;
 function acctCSV(name,rows){const q=v=>{let t=String(v??'');if(typeof v!=='number'&&/^[=+@\-\t\r]/.test(t))t="'"+t;return '"'+t.replaceAll('"','""')+'"'};downloadStudioBlob(new Blob(['\uFEFF'+rows.map(row=>row.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),name+'.csv',3000)}
 $('#accountingCSV').onclick=()=>{if(!admin||student)return;acctCSV('studio-orders',[['Order ID','Member','Created (KST)','Minutes','Quantity','Remaining','Amount','Refund','Status','Source','Payment method','Cash receipt','Receipt cancellation'],...accountingFiltered().map(r=>[r.id,r.student_display_name||r.name,orderDate(r),r.duration,r.quantity,r.remaining,r.amount,r.refunded_amount||0,r.status,acctSource(r),r.payment_detail||r.payment_method||'',r.cash_receipt?.status||'',r.cash_receipt?.cancel_status||''])])};
-function acctExport(tax=false){if(!admin||student||!acctReport)return;const r=acctReport,rows=[['Period',r.start,r.end],['Management records only; verify legacy payments and tax treatment'],['Metric','KRW / count'],...Object.entries(r.totals).filter(([key])=>!key.startsWith('real_test_')),[],['Management metrics'],...Object.entries(r.performance||{}),[],['Outstanding local exceptions'],...Object.entries(r.exceptions||{}),[],['Date','Kind','Category / Order','Description','Gross KRW','VAT entered','Fee','Reference','Status'],...r.entries.map(e=>[e.day,e.kind,e.category,e.description,e.kind==='refund'?-e.amount:e.amount,e.vat??'',e.fees,e.reference,e.voided===null?'active':'voided']),...r.payments.map(p=>[p.day,p.kind,p.order,p.method,p.amount,'','','',p.adjusted?'adjusted':p.source]),...(r.excluded_payments||[]).map(p=>[p.day,p.kind,p.order,p.method,p.amount,'','','','excluded'])];if(!tax)rows.push([],['Pass order','Member','Minutes','Quantity','Remaining','Unbooked','Reserved','Ended','Unallocated'],...r.passes.map(p=>[p.id,p.name,p.duration,p.quantity,p.remaining,p.unbooked,p.reserved,p.ended,p.gap]));acctCSV('studio-'+(tax?'tax-records':'management-report')+'-'+$('#accountingMonth').value,rows)}
+function acctExport(tax=false){if(!admin||student||!acctReport)return;const r=acctReport,rows=[['Period',r.start,r.end],['Management records only; verify legacy payments and tax treatment'],['Metric','KRW / count'],...Object.entries(r.totals).filter(([key])=>!key.startsWith('real_test_')),[],['Management metrics'],...Object.entries(r.performance||{}),[],['Outstanding local exceptions'],...Object.entries(r.exceptions||{}),[],['Date','Kind','Category / Order','Description','Gross KRW','VAT entered','Fee','Reference','Status'],...r.entries.map(e=>[e.day,e.kind,e.category,e.description,manualEntryAmount(e),e.vat??'',e.fees,e.reference,e.voided===null?'active':'voided']),...r.payments.map(p=>[p.day,p.kind,p.order,p.method,p.amount,'','','',p.adjusted?'adjusted':p.source]),...(r.excluded_payments||[]).map(p=>[p.day,p.kind,p.order,p.method,p.amount,'','','','excluded'])];if(!tax)rows.push([],['Pass order','Member','Minutes','Quantity','Remaining','Unbooked','Reserved','Ended','Unallocated'],...r.passes.map(p=>[p.id,p.name,p.duration,p.quantity,p.remaining,p.unbooked,p.reserved,p.ended,p.gap]));acctCSV('studio-'+(tax?'tax-records':'management-report')+'-'+$('#accountingMonth').value,rows)}
 $('#acctReportCSV').onclick=()=>acctExport();
-$('#acctStudentCSV').onclick=async()=>{if(!admin||student||local)return;const identity=qaIdentity(),month=$('#accountingMonth').value;try{const r=await api('admin/accounting?month='+encodeURIComponent(month)+'&basis=month');if(identity!==qaIdentity())return;const grouped=new Map();const add=(id,name,amount)=>{const k=id||'unlinked',v=grouped.get(k)||{name:name||'Unlinked',sale:0,refund:0};v[amount>=0?'sale':'refund']+=Math.abs(amount);grouped.set(k,v)};for(const p of r.payments)add(p.student_id,p.name,p.amount);for(const e of r.entries)if(e.voided==null&&['sale','refund'].includes(e.kind))add(e.student_id,e.student_name,e.kind==='refund'?-e.amount:e.amount);acctCSV('student-payments-'+month,[['Month','Member ID','Member','Receipts','Refunds','Net'],...Array.from(grouped,([id,v])=>[month,id==='unlinked'?'':id,v.name,v.sale,v.refund,v.sale-v.refund])])}catch(e){if(identity===qaIdentity())$('#accountingStatus').textContent=e.message}};
+$('#acctStudentCSV').onclick=async()=>{if(!admin||student||local)return;const identity=qaIdentity(),month=$('#accountingMonth').value;try{const r=await api('admin/accounting?month='+encodeURIComponent(month)+'&basis=month');if(identity!==qaIdentity())return;const grouped=new Map();const add=(id,name,amount)=>{const k=id||'unlinked',v=grouped.get(k)||{name:name||'Unlinked',sale:0,refund:0};v[amount>=0?'sale':'refund']+=Math.abs(amount);grouped.set(k,v)};for(const p of r.payments)add(p.student_id,p.name,p.amount);for(const e of r.entries)if(activeManualTransaction(e))add(e.student_id,e.student_name,manualEntryAmount(e));acctCSV('student-payments-'+month,[['Month','Member ID','Member','Receipts','Refunds','Net'],...Array.from(grouped,([id,v])=>[month,id==='unlinked'?'':id,v.name,v.sale,v.refund,v.sale-v.refund])])}catch(e){if(identity===qaIdentity())$('#accountingStatus').textContent=e.message}};
 $('#acctTaxCSV').onclick=()=>acctExport(true);$('#acctPrint').onclick=()=>window.print();
 const acctForm=$('#acctForm'),acctDialog=$('#acctDialog');function acctFormType(){const k=acctForm.elements.kind.value;$('#acctStudentLabel').hidden=!['sale','refund'].includes(k);$('#acctCategoryLabel').hidden=k!=='expense';$('#acctRecurringLabel').hidden=k!=='expense';$('#acctVatLabel').hidden=k==='settlement';$('#acctFeesLabel').hidden=k!=='settlement';acctForm.elements.amount.min=k==='settlement'?'0':'1';acctForm.elements.reference.required=k==='settlement'}
-async function acctOpen(k='expense',entry=null,owner=''){if(!admin||student||local)return;const identity=qaIdentity();let students=[];try{students=(await workspace()).students||[]}catch(e){alert(e.message);return}if(qaIdentity()!==identity)return;acctManualEdit=entry;acctForm.reset();$('#acctFormTitle').textContent=entry?'Edit entry':'Add entry';acctForm.elements.kind.disabled=!!entry;acctForm.elements.category.replaceChildren(...(acctReport?.categories||['Rent','Utilities','Software','Marketing','Supplies','Other']).map(c=>{const o=make('option','',c);o.value=c;return o}));acctForm.elements.kind.value=k;acctForm.elements.student_id.replaceChildren(new Option('Unlinked / general',''),...students.map(s=>new Option(teacherStudentName(s,students),s.id)));acctForm.elements.student_id.value=entry?.student_id||owner||'';acctForm.elements.day.value=today();acctForm.elements.day.max=today();if(entry){for(const key of ['day','description','amount','vat','method','reference','category','fees'])acctForm.elements[key].value=entry[key]??'';acctForm.elements.recurring.checked=!!entry.recurring;}$('#acctFormStatus').textContent='';acctFormType();acctDialog.showModal()}
-acctForm.elements.kind.onchange=acctFormType;$('#acctClose').onclick=()=>acctDialog.close();$('#acctAdd').onclick=()=>acctOpen();$('#acctExpense').onclick=()=>acctOpen('expense');$('#acctSale').onclick=()=>acctOpen('sale');$('#acctRefund').onclick=()=>acctOpen('refund');$('#acctSettlement').onclick=()=>acctOpen('settlement');$('#acctLedgerSearch').oninput=paintAcctLedger;
-acctForm.onsubmit=async e=>{e.preventDefault();if(!admin||student)return;const f=acctForm.elements,k=f.kind.value,save=acctForm.querySelector('[type=submit]');save.disabled=true;try{const data={...(acctManualEdit?{action:'edit_entry',id:acctManualEdit.id}:{}),kind:k,student_id:['sale','refund'].includes(k)?f.student_id.value:'',day:f.day.value,description:f.description.value,category:k==='expense'?f.category.value:'',amount:Number(f.amount.value),vat:k==='settlement'||f.vat.value===''?null:Number(f.vat.value),method:f.method.value,reference:f.reference.value,fees:k==='settlement'?Number(f.fees.value||0):0,recurring:k==='expense'&&f.recurring.checked};const file=f.receipt.files[0];if(file){if(file.size>1000000)throw Error('Receipt max. 1 MB.');data.receipt_name=file.name;data.receipt=await new Promise((resolve,reject)=>{const rd=new FileReader();rd.onload=()=>resolve(String(rd.result).split(',')[1]);rd.onerror=reject;rd.readAsDataURL(file)})}if(!admin||student)return;await api('admin/accounting/entry',data);acctDialog.close();await refreshAccountingContext()}catch(err){$('#acctFormStatus').textContent=err.message}finally{save.disabled=false}};
-for(const id of ['accountingBasis','accountingFilter','acctMethodFilter','acctSourceFilter'])$('#'+id).onchange=paintAccounting;$('#acctOrderSearch').oninput=paintAccounting;for(const id of ['accountingMonth','acctPeriod'])$('#'+id).onchange=()=>loadAccounting().catch(e=>$('#accountingStatus').textContent=e.message);
-async function refreshAccountingContext(){
- if(currentStudioView==='extras'&&extraOwner)await loadExtras();
- else await loadAccounting();
+async function acctOpen(k='expense',entry=null,owner=''){
+ const context=accountingContext(owner),fields=acctForm.elements;
+ if(!context||acctDialog.open||acctForm.querySelector('[type=submit]').disabled)return;
+ const request=++acctOpenSequence;
+ let roster;
+ try{roster=context.owner?extraData:await workspace()}catch(err){
+  if(request===acctOpenSequence&&context.active())setStudioNotice(context.status,err.message,'error');
+  return;
+ }
+ if(request!==acctOpenSequence||!context.active())return;
+ const selected=context.owner?currentManagedStudent():rosterStudent(roster,entry?.student_id);
+ if((context.owner||entry?.student_id)&&!selected){
+  setStudioNotice(context.status,reselectStudentMessage,'error');
+  return;
+ }
+ acctForm.reset();
+ $('#acctFormTitle').textContent=entry?'Edit entry':'Add entry';
+ fields.kind.disabled=!!entry||!!context.owner;
+ fields.category.replaceChildren(...(acctReport?.categories||['Rent','Utilities','Software','Marketing','Supplies','Other']).map(c=>new Option(c,c)));
+ fields.kind.value=k;
+ // Only the general ledger allows unlinked entries or moving an entry between members.
+ const students=roster.students||[];
+ const option=s=>new Option(teacherStudentName(s,students),s.id);
+ if(context.owner)fields.student_id.replaceChildren(option(selected));
+ else fields.student_id.replaceChildren(new Option('Unlinked / general',''),...students.map(option));
+ fields.student_id.value=selected?.id||'';
+ fields.student_id.disabled=!!context.owner;
+ $('#acctStudentLabel').firstChild.textContent=context.owner?'Member':'Member (optional)';
+ fields.day.value=fields.day.max=today();
+ if(entry){
+  for(const key of ['day','description','amount','vat','method','reference','category','fees'])fields[key].value=entry[key]??'';
+  fields.recurring.checked=!!entry.recurring;
+ }
+ acctFormType();
+ showAccountingEditor(acctForm,context,()=>readAccountingEntry(fields,entry));
 }
-async function renderStudentAccounting(host,owner,epoch){
- host.replaceChildren(make('h3','','수납 및 거래 내역'));
- const actions=make('div','board-actions');
- actions.append(button('+ 수동 결제 등록','secondary',()=>acctOpen('sale',null,owner.id)),button('+ 수동 환불 기록','secondary',()=>acctOpen('refund',null,owner.id)));
- host.append(actions,make('p','tiny','회계 기록만 변경합니다. 실제 결제 및 수강권 잔여 횟수는 별도 관리됩니다.'));
+acctForm.elements.kind.onchange=acctFormType;$('#acctClose').onclick=()=>acctDialog.close();$('#acctAdd').onclick=()=>acctOpen();$('#acctExpense').onclick=()=>acctOpen('expense');$('#acctSale').onclick=()=>acctOpen('sale');$('#acctRefund').onclick=()=>acctOpen('refund');$('#acctSettlement').onclick=()=>acctOpen('settlement');$('#acctLedgerSearch').oninput=paintAcctLedger;
+async function readAccountingEntry(f,entry){
+ const k=f.kind.value;
+ const data={
+  ...(entry?{action:'edit_entry',id:entry.id}:{}),
+  kind:k,student_id:['sale','refund'].includes(k)?f.student_id.value:'',
+  day:f.day.value,description:f.description.value,category:k==='expense'?f.category.value:'',
+  amount:Number(f.amount.value),vat:k==='settlement'||f.vat.value===''?null:Number(f.vat.value),
+  method:f.method.value,reference:f.reference.value,fees:k==='settlement'?Number(f.fees.value||0):0,
+  recurring:k==='expense'&&f.recurring.checked
+ };
+ const file=f.receipt.files[0];
+ if(file){
+  if(file.size>1000000)throw Error('Receipt max. 1 MB.');
+  data.receipt_name=file.name;
+  data.receipt=await new Promise((resolve,reject)=>{
+   const rd=new FileReader();
+   rd.onload=()=>resolve(String(rd.result).split(',')[1]);
+   rd.onerror=()=>reject(rd.error);
+   rd.readAsDataURL(file);
+  });
+ }
+ return data;
+}
+for(const id of ['accountingBasis','accountingFilter','acctMethodFilter','acctSourceFilter'])$('#'+id).onchange=paintAccounting;$('#acctOrderSearch').oninput=paintAccounting;for(const id of ['accountingMonth','acctPeriod'])$('#'+id).onchange=()=>loadAccounting().catch(e=>$('#accountingStatus').textContent=e.message);
+async function refreshAccountingContext(context,notice){
+ if(!context.active(false))return;
  try{
-  const report=await api('admin/accounting/student?owner='+encodeURIComponent(owner.id));
-  if(!admin||extraOwner!==owner.id||studentDirectoryEpoch!==epoch||!host.isConnected)return;
-  const active=report.entries.filter(r=>r.voided==null),rows=[...report.payments,...active].sort((a,b)=>b.day.localeCompare(a.day));
-  if(!rows.length)host.append(make('p','tiny','등록된 거래 내역이 없습니다.'));
-  for(const r of rows)host.append(r.order?acctPaymentRow(r):acctEntryRow(r));
-  const deleted=[...report.excluded_payments,...report.entries.filter(r=>r.voided!=null)];
-  if(deleted.length){const details=make('details');details.append(make('summary','','삭제·제외된 기록'));for(const r of deleted)details.append(r.order?acctPaymentRow(r,true):acctEntryRow(r));host.append(details)}
- }catch(e){if(host.isConnected)host.append(make('p','tiny',e.message))}
+  // A ledger write cannot change bookings or passes. Preserve the rest of the
+  // selected member's workspace, including any pending form selections.
+  if(context.owner){
+   const list=$('#memberLedgerRows');
+   if(!list||list.dataset.owner!==context.owner)return;
+   if(!await loadMemberLedger(list,context.owner,studentDirectoryEpoch,{afterWrite:true}))return;
+  }else await loadAccounting();
+  if(notice&&context.active(false))setStudioNotice(context.status,notice,'success');
+ }catch{
+  if(context.active(false))setStudioNotice(context.status,'변경은 완료됐지만 거래 내역을 불러오지 못했습니다. 새로고침해 주세요.','error');
+ }
+}
+
+let memberLedgerRequest=0;
+async function loadMemberLedger(list,owner,epoch,{afterWrite=false}={}){
+ const request=++memberLedgerRequest;
+ const active=()=>request===memberLedgerRequest&&list.isConnected&&isManagedStudent(owner,epoch);
+ try{
+  const report=await api('admin/accounting/student?owner='+encodeURIComponent(owner));
+  if(!active())return false;
+  // Validate the entire response before showing either the current or archived rows.
+  const scoped=row=>{
+   if(row.student_id&&row.student_id!==owner)throw Error(reselectStudentMessage);
+   return {...row,student_id:owner};
+  };
+  const rows=ledgerTransactions(report).map(scoped);
+  const deleted=[...report.excluded_payments,...report.entries.filter(r=>r.voided!=null)].map(scoped);
+  const fragment=document.createDocumentFragment();
+  if(!rows.length)fragment.append(make('p','tiny','등록된 거래 내역이 없습니다.'));
+  for(const row of rows)fragment.append(ledgerRow(row));
+  if(deleted.length){
+   const details=make('details');
+   details.append(make('summary','','삭제·제외된 기록'));
+   for(const row of deleted)details.append(ledgerRow(row,true));
+   fragment.append(details);
+  }
+  list.replaceChildren(fragment);
+  return true;
+ }catch(error){
+  if(!active())return false;
+  list.replaceChildren(make('p','tiny',error.message));
+  if(afterWrite)throw error;
+  return false;
+ }
+}
+function renderStudentAccounting(host,owner,epoch){
+ const actions=make('div','board-actions'),list=make('div');
+ list.id='memberLedgerRows';
+ list.dataset.owner=owner.id;
+ actions.append(button('+ 수동 결제 등록','secondary',()=>acctOpen('sale',null,owner.id)),button('+ 수동 환불 기록','secondary',()=>acctOpen('refund',null,owner.id)));
+ host.replaceChildren(make('h3','','수납 및 거래 내역'),actions,make('p','tiny','회계 기록만 변경합니다. 실제 결제 및 수강권 잔여 횟수는 별도 관리됩니다.'),list);
+ void loadMemberLedger(list,owner.id,epoch);
 }
 async function loadAccounting(){if(!admin||student)return;const request=++acctRequest;$('#accountingStatus').textContent='Loading…';if(local){$('#accountingStatus').textContent='Accounting needs the deployed server.';return}const [r,o]=await Promise.all([api('admin/accounting?month='+encodeURIComponent($('#accountingMonth').value)+'&basis='+encodeURIComponent($('#acctPeriod').value)),api('admin/passes')]);if(!admin||student||request!==acctRequest)return;acctReport=r;accountingOrders=o.orders;paintAcctReport();$('#accountingStatus').textContent=r.totals.legacy_gross||r.totals.legacy_refund?'Older payment records included; verify amounts and dates against bank records.':''}

@@ -288,11 +288,21 @@ function resetPageScroll(){
 function studioSections(){
  return document.querySelectorAll('main.wrap > section[id], #studentMaterialsPage');
 }
+// Forms shared by several routes live outside the individual sections.
+// Tie each opening to its initiating view, leaving global overlays alone.
+function showStudioViewDialog(dialog){
+ if(dialog.open)return;
+ dialog.dataset.ownerView=currentStudioView;
+ dialog.showModal();
+}
 function displayStudioSection(display){
+ for(const dialog of document.querySelectorAll('dialog[open][data-owner-view]')){
+  if(dialog.dataset.ownerView!==display)dialog.close();
+ }
  for(const section of studioSections()){
   const visible=section.id===display||(display==='studentMaterialsPage'&&section.id==='myLessons');
   if(visible&&section.classList.contains('hidden'))resetStudioFeatureDescriptions(section);
-  section.classList.toggle('hidden',!visible);
+  setStudioPanelVisible(section,visible);
  }
 }
 function restoreCurrentRoute(){
