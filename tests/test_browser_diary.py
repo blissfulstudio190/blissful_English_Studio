@@ -581,7 +581,7 @@ class BrowserDiary(unittest.TestCase):
                     </div><label>속도<select><option>1×</option></select></label>
                     <label>음성<select aria-label="영어 음성"><option>Google US English (preferred)</option></select></label>
                     <details class="reader-dock-settings"><summary>설정</summary><label>음량<input type="range"></label>
-                    </details><button class="secondary study-dock-toggle">플로팅 플레이어 켜기</button></div>
+                    </details><button class="secondary study-dock-toggle" data-study-icon="float" aria-pressed="false">플로팅 플레이어 켜기</button></div>
                     <div class="diary-seek"><input type="range"><span>0:00 / 0:00</span>
                     <button class="secondary speech-skip">−10s</button><button class="secondary speech-skip">+10s</button></div>
                     </div></main>""")
@@ -2942,6 +2942,10 @@ class BrowserDiary(unittest.TestCase):
                 active=page.locator('.reader-dock-active')
                 expect(active).to_have_count(0)
                 original=page.locator('#study .reader-control-dock').first
+                reader_toggle=original.locator('.study-dock-toggle')
+                shadow_toggle=page.locator('#study .reader-control-dock').last.locator('.study-dock-toggle')
+                expect(reader_toggle).to_have_count(1)
+                reader_toggle.evaluate('el=>window.firstFloatButton=el')
                 original.get_by_role('button',name='Play').click()
                 expect(active).to_have_count(0)
                 expect(original.get_by_label('영어 음성')).to_be_hidden()
@@ -2968,6 +2972,16 @@ class BrowserDiary(unittest.TestCase):
                 original.get_by_role('button',name='플로팅 플레이어 켜기').click()
                 expect(active).to_have_count(1)
                 expect(active.locator('.reader-dock-title')).to_have_text('Reader')
+                expect(reader_toggle).to_have_attribute('aria-pressed','true')
+                expect(reader_toggle).to_have_attribute('title','플로팅 플레이어 끄기')
+                expect(shadow_toggle).to_have_attribute('aria-pressed','false')
+                for scheme in ('light','dark'):
+                    page.emulate_media(forced_colors='active',color_scheme=scheme)
+                    expect(reader_toggle).to_have_css('outline-style','solid')
+                    self.assertTrue(reader_toggle.evaluate("""button =>
+                        getComputedStyle(button,'::before').backgroundColor !== getComputedStyle(button).backgroundColor
+                    """),scheme)
+                page.emulate_media(forced_colors='none',color_scheme='light')
                 self.assertLessEqual(active.bounding_box()['width'],286)
                 expect(active.get_by_label('영어 음성')).to_be_hidden()
                 active.get_by_label('플로팅 플레이어 설정').click()
@@ -2983,6 +2997,9 @@ class BrowserDiary(unittest.TestCase):
                 active.get_by_label('Choose Reader or Shadowing controls').select_option('1')
                 expect(active).to_have_count(1)
                 expect(active.locator('.reader-dock-title')).to_have_text('Shadowing')
+                expect(reader_toggle).to_have_attribute('aria-pressed','false')
+                expect(shadow_toggle).to_have_attribute('aria-pressed','true')
+                expect(shadow_toggle).to_have_attribute('aria-label','플로팅 플레이어 끄기')
                 active.get_by_label('재생 컨트롤 이동').press('ArrowUp')
                 expect(active).to_have_attribute('data-moved','1')
                 active.get_by_label('재생 컨트롤 고정 해제').click()
@@ -2997,6 +3014,14 @@ class BrowserDiary(unittest.TestCase):
                     original.locator('.reader-dock-settings summary').click()
                 original.get_by_role('button',name='플로팅 플레이어 켜기').click()
                 expect(active).to_have_count(1)
+                expect(reader_toggle).to_have_attribute('aria-pressed','true')
+                # Suspending playback can remove just the mini. No other layout mutation is guaranteed.
+                self.assertEqual(reader_toggle.evaluate("""el=>{
+                    undockReader();
+                    return [el===window.firstFloatButton,el.getAttribute('aria-pressed'),
+                            el.getAttribute('aria-label'),el.title,el.textContent];
+                }"""),[True,'false','플로팅 플레이어 켜기','플로팅 플레이어 켜기','플로팅 켜기'])
+                expect(active).to_have_count(0)
             finally:
                 browser.close()
 
