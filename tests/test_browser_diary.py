@@ -5858,6 +5858,22 @@ class BrowserDiary(unittest.TestCase):
             b=member('May')
             def btn(page,name):
                 return page.locator('.friend-sheet').get_by_role('button',name=name,exact=True)
+            def water_and_dismiss(button, plant):
+                popup=a.locator('.garden-water-popup')
+                expect(popup).to_have_count(0)
+                button.click()
+                expect(popup).to_be_visible()
+                message=popup.locator('.garden-water-en').inner_text()
+                self.assertRegex(message,'[A-Za-z]')
+                self.assertRegex(popup.locator('.garden-water-ko').inner_text(),'[가-힣]')
+                self.assertTrue(popup.evaluate("""(el, selector) =>
+                    el.querySelector('.garden-watercolor').isEqualNode(document.querySelector(selector))
+                """,plant))
+                expect(popup.locator('image[href$="watering-pot.webp"]')).to_have_count(1)
+                self.assertTrue(popup.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                popup.click()
+                expect(popup).to_have_count(0)
+                return message
             code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
             expect(a.get_by_label('정원 공개 범위')).to_have_value('friends')
             field=a.get_by_placeholder('정원 이름',exact=True)
@@ -5934,7 +5950,16 @@ class BrowserDiary(unittest.TestCase):
             expect(fallback).to_have_count(1)
             expect(fallback).to_have_value(origin+'/?page=home#garden='+code)
             self.assertTrue(fallback.evaluate('e=>e.selectionStart===0 && e.selectionEnd===e.value.length'))
+            # A second tab already watered this garden. Reconcile the stale button quietly.
+            btn(b,'닫기').click()
+            b.evaluate("code=>studioJsonRequest('friends',{action:'water',code})",code)
+            b.locator('#learningGarden').get_by_text('물주기',exact=True).click()
+            expect(b.locator('#learningGarden').get_by_text('물주기 완료',exact=True)).to_be_disabled()
+            expect(b.locator('.garden-water-popup')).to_have_count(0)
             btn(a,'닫기').click()
+            dashboard=a.locator('#learningGarden')
+            first_message=water_and_dismiss(dashboard.get_by_text('물주기',exact=True),'#gardenArt .garden-watercolor')
+            expect(dashboard.get_by_text('물주기 완료',exact=True)).to_be_disabled()
             a.evaluate("view('sevenBeatitudes')")
             a.locator('#sevenBeatitudesFilters').get_by_text('친구',exact=True).click(timeout=7000)
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
@@ -5949,8 +5974,14 @@ class BrowserDiary(unittest.TestCase):
             self.assertTrue(a.locator('.friend-sheet').evaluate(
                 'e=>e.getBoundingClientRect().right<=innerWidth && e.scrollWidth<=e.clientWidth+1'))
             a.evaluate("document.documentElement.style.zoom=''")
+            a.set_viewport_size(dict(width=320,height=740))
+            # May has a leafy plant. The visitor's own garden still has a seed.
+            with studio.db() as c:
+                c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                              [('May','2025-01-%02d'%(i//12+1),'read',format(i,'064x'),time.time()) for i in range(19)])
             btn(a,'정원').click()
-            btn(a,'물주기').click()
+            expect(a.locator('.garden-visit .garden-foliage')).to_be_visible()
+            self.assertNotEqual(first_message,water_and_dismiss(btn(a,'물주기'),'.garden-visit>.garden-watercolor'))
             expect(btn(a,'오늘 물주기 완료')).to_be_disabled()
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 a.set_viewport_size(dict(width=width,height=height))

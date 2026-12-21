@@ -230,6 +230,18 @@ function shoot(plant,n){
 function wateringPot(size){
  return `<image href="/static/garden/watering-pot.webp" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet"/>`;
 }
+function wateringCan(phase){
+ // Crop just the can from the existing watercolor. The plant remains a separate layer.
+ const fall=phase<5?62:phase<15?42:30;
+ const drops=[0,1,2,3].map(i=>`<path class="water-drop" transform="translate(${-12*(i+1)} ${fall*(i+1)/4})"
+  style="animation-delay:-${i*.16}s" d="M0 -5 Q-6 4 0 4 Q6 4 0 -5" fill="#73add5"/>`).join('');
+ return `<svg class="garden-water-can" viewBox="0 0 300 180" aria-hidden="true">
+  <g transform="translate(182 62)">
+   <g class="water-spout"><svg x="-1" y="-54" width="75" height="70" viewBox="176 12 165 154" overflow="hidden">${wateringPot(400)}</svg></g>
+   <g style="--drop-fall:${fall}px">${drops}</g>
+  </g>
+ </svg>`;
+}
 function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,currentCycle=false){
  // Keep collection specimens at full ripeness; current views prepare a fresh pot.
  if(currentCycle&&n>=ripeAt)return `<svg class="garden-watercolor" viewBox="0 0 280 280" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g class="garden-watering-pot">${wateringPot(280)}</g></svg>`;
@@ -243,5 +255,5 @@ function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,current
   <g class="garden-crown" style="transform-origin:140px ${215-top}px"><g transform="translate(140 215) ${lean} scale(${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n)}</g></g>
  </svg>`;
 }
-return Object.freeze({growth:gardenGrowth, plant:gardenPlant, variety:gardenVariety, meter:gardenMeter});
+return Object.freeze({growth:gardenGrowth, plant:gardenPlant, variety:gardenVariety, meter:gardenMeter, wateringCan});
 })();
