@@ -3980,6 +3980,49 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(q.row(ident)['state'], 'review')
             q.connection.assert_not_called()
 
+    def test_playwright_pregrant_exhaustion_routes_only_tagged_job_to_opt_in_galaxy(self):
+        import studio_card_invoices as invoices
+        import studio_payssam_browser as browser
+        with self.galaxy_queue() as q, patch.dict(os.environ,
+                PAYSSAM_PLAYWRIGHT_ENABLED='1', PAYSSAM_MACRODROID_FALLBACK_ENABLED='1'), \
+                patch('studio_payssam_browser.configured', return_value=True), \
+                patch('studio_payssam_attempt.send_isolated',
+                      side_effect=browser.DeliveryRetryable('fixture transient')):
+            ident = q.buy(invoice_phone='01000000001').json['id']
+            initial = q.row(ident)
+            for _ in range(4):
+                with patch.object(invoices.time, 'time', return_value=max(time.time(), q.row(ident)['deadline']+0.01)):
+                    invoices._tick()
+            fallback = q.row(ident)
+            self.assertEqual((fallback['provider'],fallback['state'],fallback['attempts']),
+                             ('macrodroid_fallback','queued',0))
+            self.assertEqual(fallback['invoice_code'], initial['invoice_code'])
+            self.assertEqual(fallback['binding'], initial['binding'])
+            q.connection.assert_not_called()
+            with patch.object(invoices.time, 'time', return_value=fallback['deadline']+1):
+                invoices._tick()
+                ref = q.connection.return_value.request.call_args.args[1].split('?orderId=')[1]
+                self.assertEqual(q.event('claim', '0'*32).status_code, 409)
+                claimed = q.event('claim', ref)
+                self.assertEqual(claimed.status_code, 200)
+                self.assertEqual(claimed.json['item'],
+                                 f"영어 수강권 50분 × 4회 [BES-{initial['invoice_code']}]")
+                self.assertEqual(claimed.json['phone'], '01000000001')
+                claim = claimed.json['claim']
+                self.assertEqual(q.event('authorize', ref, claim).status_code, 200)
+                self.assertEqual(q.event('authorize', ref, claim).status_code, 409)
+                # A disable after a grant prevents new work, not truthful late receipts.
+                with patch.dict(os.environ, PAYSSAM_MACRODROID_FALLBACK_ENABLED='0'):
+                    self.assertEqual(q.event('claim', ref).status_code, 404)
+                    self.assertEqual(q.event('sent', ref, claim).status_code, 200)
+            self.assertEqual(q.row(ident)['state'], 'sent')
+            self.assertTrue(any('device-fallback-success:' in n['id'] for n in q.notices()))
+            q.connection.assert_called_once()
+            orders = self.member('galaxy_fixture').get('/api/student/passes').json['orders']
+            order = next(r for r in orders if r['id']==ident)
+            self.assertEqual(order['status'],'card_pending')
+            self.assertFalse({'invoice_provider','invoice_code','invoice_state'} & set(order))
+
     def test_playwright_reorder_preserves_cancellation_and_never_sends_twice(self):
         import studio_card_invoices as invoices
         sent = []

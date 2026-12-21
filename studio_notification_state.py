@@ -96,6 +96,13 @@ def teacher_notice_dispatchable(c, event):
                             WHERE j.order_id=? AND j.provider='playwright' AND j.state='queued'
                               AND j.attempts=? AND p.status='card_pending'""",
                          (order_id, int(attempt))).fetchone() is not None
+    for category in ('device-fallback', 'device-fallback-wait'):
+        prefix = invoice_notice_key(category, '')
+        if key.startswith(prefix):
+            return c.execute("""SELECT 1 FROM card_invoice_jobs j JOIN pass_orders p ON p.id=j.order_id
+                WHERE j.order_id=? AND j.provider='macrodroid_fallback'
+                  AND j.state IN ('queued','offered','claimed','sending') AND p.status='card_pending'""",
+                (key[len(prefix):],)).fetchone() is not None
     if key.startswith(invoice_notice_key('manual-granted', '')):
         order_id = key[len(invoice_notice_key('manual-granted', '')):]
         return c.execute("SELECT 1 FROM card_invoice_jobs WHERE order_id=? AND provider='manual' AND state='sending'",
@@ -128,6 +135,9 @@ _TEACHER_TITLE_PREFIXES = (
     (invoice_notice_key('recovery', ''), '서버 재시작 · 청구서 복구 확인'),
     (INVOICE_BROWSER_RETRY_PREFIX, '청구서 발송 실패 · 자동 재시도 안내'),
     (invoice_notice_key('retry-success', ''), '청구서 재시도 성공'),
+    (invoice_notice_key('device-fallback', ''), '청구서 전용폰 대체 발송'),
+    (invoice_notice_key('device-fallback-wait', ''), '청구서 전용폰 응답 확인 필요'),
+    (invoice_notice_key('device-fallback-success', ''), '청구서 전용폰 대체 발송 완료'),
     (invoice_notice_key('manual-granted', ''), '청구서 직접 발송 중'),
     (invoice_notice_key('manual-success', ''), '청구서 직접 발송 완료'),
     (invoice_notice_key('retry', ''), '청구서 발송 지연 · 자동 재시도 중'),
