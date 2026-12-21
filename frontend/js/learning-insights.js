@@ -77,7 +77,7 @@
     const {items}=await api('learning/search?q='+encodeURIComponent(q));
     if(!active())return;
     status.textContent=items.length?items.length+'개 결과 · 항목 유형별 최대 8개':'검색 결과가 없습니다.';
-    for(const [kind,title] of [['journal','My Journal'],['notebook','My Notebook'],['note','수업 일지'],['lesson_material','수업 자료'],['document','Reader']]){
+    for(const [kind,title] of [['journal',studioJournalLabels.diary],['notebook','My Notebook'],['note','수업 일지'],['lesson_material','수업 자료'],['document','Reader']]){
      const matches=items.filter(r=>kind==='notebook'?Object.hasOwn(notebookLabels,r.kind):r.kind===kind);
      if(!matches.length)continue;
      const group=make('section','insight-search-group');

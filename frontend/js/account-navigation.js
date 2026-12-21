@@ -253,6 +253,8 @@ function syncAdminNavigation(){
 }
 document.querySelectorAll('[data-admin-community]').forEach(b=>b.addEventListener('click',()=>{if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)}));
 function syncSessionActions(){
+ // Label role-gated destinations before making them visible, even while the study bundle loads.
+ syncStudioJournalLabels();
  syncPaymentNoticeOwner();
  if(bookingSuccessOwner&&student?.id!==bookingSuccessOwner)clearBookingSuccess();
  if(passOrdersOwner!==student?.id||admin){manualPaymentReceipts=[];studentManualTransactions=[];$('#studentManualTransactions')?.replaceChildren();$('#studentManualReceipts')?.replaceChildren();const manual=$('#manualReceiptDialog');if(manual?.open&&!admin)manual.close();const viewReceipt=$('#manualReceiptViewDialog');if(viewReceipt?.open)viewReceipt.close();}

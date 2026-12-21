@@ -939,7 +939,7 @@ class BrowserDiary(unittest.TestCase):
                         const currentStudioView='myLessons';
                         function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
                         function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
-                    """+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
+                    """+UI_CONTROLS+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
                         paintLearningTasks([{id:'one',text:'Read chapter 6',urgent:true},{id:'two',text:'Long task '+ 'word'.repeat(45),important:true},{id:'three',text:'Review vocabulary',done:true}]);
                         StudioLearningInsights.paint({insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{minutes:50,read:1,listen:1,shadow:0},days:[]}}});
                         paintTodayLearning({topic:'What made you smile today?',journal_done:true,insights:{vocab_due:2},recent_note:{booking:'b',title:'Recent class notes',date:'2026-12-01'},expiring_count:2});
@@ -5876,6 +5876,12 @@ class BrowserDiary(unittest.TestCase):
                     page.route('**/api/diary/community?*',lambda r:r.fulfill(json=dict(
                         items=[dict(post_key='sample',day='2026-12-18',display_name='Student',
                                     corrected='A calm morning.',music=dict(track='morning',start=0,length=5))],has_more=False)))
+                    expect(page.locator('#teacherJournalNav .header-menu-label')).to_have_text('Daily Blessing')
+                    expect(page.locator('#scrapSource option[value="journal"]')).to_have_text('Daily Blessing')
+                    if teacher:
+                        expect(page.locator('#teacherJournalNav')).to_have_accessible_name('Daily Blessing')
+                    else:
+                        expect(page.locator('#todayBlessingOpen')).to_have_accessible_name('My Journal')
                     page.evaluate("view('studentJournalPage')")
                     tabs=page.locator('.blessing-subnav:visible')
                     measurements={}

@@ -63,6 +63,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     ('teacher', ('extras','teacherMessagesPage','teacher'))]:
                     session.update(student=person if role=='student' else None,teacher=role=='teacher')
                     page.goto('https://studio.test/')
+                    # The real startup must finish its identity check and initial
+                    # view before testing protected navigation.
+                    page.wait_for_function("role=>sessionReady && qaIdentity()===(role==='teacher'?'teacher':'student:fictional') && currentStudioView===(role==='teacher'?'teacher':'student')",arg=role)
                     for view_id in views:
                         page.evaluate('id=>view(id)',view_id)
                         expect(page.locator('#'+view_id)).to_be_visible()
@@ -2625,7 +2628,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     $('#studentRecords').textContent = 'Weekend plans';
                     $('#studentMaterialsList').textContent = 'Listening practice';
                 }""")
-                page.add_script_tag(content=(ROOT / 'frontend/js/workspace-ui.js').read_text())
+                page.add_script_tag(content=UI_CONTROLS+(ROOT / 'frontend/js/workspace-ui.js').read_text())
                 source=(ROOT/'frontend/js/account-navigation.js').read_text()
                 page.add_script_tag(content=source[source.index('function bindStudentMenu('):source.index('const closeProfileMenu=')]+
                     "bindStudentMenu(document.getElementById('learningMenuToggle'));")
@@ -2854,8 +2857,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 size_helper=runtime[runtime.index('function bindStudySelection('):runtime.index('// Portrait width,')]
                 size_helper+=runtime[runtime.index('function studyIcon('):runtime.index('function paintStudyFocusButton(')]
                 icons=(ROOT/'frontend/js/workspace-ui.js').read_text()
-                page.add_script_tag(content=icons[icons.index('// Shared text + icon action vocabulary.'):])
                 page.add_script_tag(content=fixture+"const qaIdentity=()=> 'student:fixture';"+size_helper+recorder+pronunciation_renderer+data+practice_tools+selection_tools+simulation)
+                page.add_script_tag(content=icons[icons.index('// Shared text + icon action vocabulary.'):])
                 def check_action_sizes():
                     actions = page.locator('#speakingSimulationPanel button:visible:not([data-speaking-exam],[data-speaking-mode])')
                     metrics = actions.evaluate_all("""buttons => buttons.map(button => {
@@ -4472,7 +4475,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<button id="save">저장</button><button id="pay">결제하기</button><button id="old"><svg></svg>저장</button>')
-                page.add_script_tag(content=action_script)
+                page.add_script_tag(content=UI_CONTROLS+action_script)
                 expect(page.locator('#save')).to_have_attribute('data-action-icon','save')
                 expect(page.locator('#save')).to_have_text('저장')
                 expect(page.locator('#pay')).not_to_have_attribute('data-action-icon','save')
@@ -4482,7 +4485,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#new').evaluate("b=>b.textContent='수정'")
                 expect(page.locator('#new')).to_have_attribute('data-action-icon','edit')
                 page.set_content('<main><button id="booking">수업 예약하기</button><button id="search">통합 검색</button><button id="vocab">단어장 복습 · 0</button><button id="mistakes">오답노트 · 3</button><button id="urgent" aria-pressed="true">Urgent</button><button id="important">Important</button><button id="reader" data-study-icon="play">Reader</button><div contenteditable="true"><button id="authored">저장</button></div></main>')
-                page.add_script_tag(content=action_script)
+                page.add_script_tag(content=UI_CONTROLS+action_script)
                 for selector,icon,label in [
                     ('#booking','calendar','수업 예약하기'),('#search','search','통합 검색'),
                     ('#vocab','repeat','단어장 복습 · 0'),('#mistakes','mistakes','오답노트 · 3'),

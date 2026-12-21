@@ -919,7 +919,7 @@ async function openMyMistakes(onlyId='',initialStage='all',initialMonth='all'){
    status.textContent='';
    for(const r of results.sort((a,b)=>Number(!!a.mastered)-Number(!!b.mastered)||String(a.next_review).localeCompare(String(b.next_review)))){
     const row=make('section','card notebook-mistake-row'),header=make('div','notebook-practice-heading');
-    header.append(make('p','tiny',(['vocab','mistake'].includes(r.source_kind)?'영작 연습':'Daily Blessing')+' · '+r.source_day+' · '+(mistakeReviewStageName(r)+(r.mastered?'':' · '+(due(r)?'오늘 복습':'다음 복습 '+r.next_review)))));
+    header.append(make('p','tiny',(['vocab','mistake'].includes(r.source_kind)?'영작 연습':studioJournalLabels.diary)+' · '+r.source_day+' · '+(mistakeReviewStageName(r)+(r.mastered?'':' · '+(due(r)?'오늘 복습':'다음 복습 '+r.next_review)))));
     row.append(header);
     for(const [kind,label,value] of [['before','Before',r.before],['after','After',r.after]]){
      const block=make('div','mistake-'+kind);
@@ -1496,7 +1496,7 @@ function studyTextReaderButton(title,text){
  return button('본문 리더에서 열기','secondary',e=>openLearningFile(new File([String(text)],String(title||'수업 내용').slice(0,100)+'.txt',{type:'text/plain'}),e.currentTarget));
 }
 // Saving an excerpt is always explicit and owner-scoped.
-const notebookSourceLabels={reader:'Reader',journal:'My Journal',material:'수업 자료',lesson_note:'수업 일지',community:'게시판',manual:'개인 메모'};
+const notebookSourceLabels={reader:'Reader',journal:studioJournalLabels.diary,material:'수업 자료',lesson_note:'수업 일지',community:'게시판',manual:'개인 메모'};
 function notebookSourceKind(r){return r.source_kind||(r.kind==='scrap'?(r.post_id?'community':'manual'):r.material_id?'material':'manual')}
 function notebookOrigin(kind,id='',page=null){return {source_kind:kind,...(id?{source_id:id}:{}),...(Number.isInteger(page)&&page>0?{source_page:page}:{})}}
 function notebookOriginLine(r){
