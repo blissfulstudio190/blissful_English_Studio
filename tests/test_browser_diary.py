@@ -3228,6 +3228,59 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_lesson_writers_share_full_viewport_focus(self):
+        """The original editable fields and attachments survive focus and exit."""
+        import re
+        source=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        rich=(ROOT/'frontend/js/rich-text.js').read_text()
+        helpers=rich[:rich.index('// Static teacher forms')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                for ident in ('noteForm','materialNoteForm','teacherLibraryNoteForm'):
+                    for width,height in ((320,720),(844,360),(1280,800)):
+                        page=browser.new_page(viewport={'width':width,'height':height})
+                        page.set_content(styles+f"""<header id="outside"><button>Navigation</button></header>
+                        <main class="wrap" id="studioMain"><section><article class="card teacher-detail-pane">
+                        <form id="{ident}"><label>Title<input name="title"></label>
+                        <label>Content<textarea name="text"></textarea></label>
+                        <input name="attachment" type="file"><button type="submit">Save</button></form>
+                        </article></section></main>""")
+                        page.add_script_tag(content=UI_CONTROLS+'\nconst $=s=>document.querySelector(s);')
+                        page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
+                        page.add_script_tag(content=study_layout_helpers())
+                        page.add_script_tag(content=helpers)
+                        page.evaluate("id=>installRich(id,'text')",ident)
+                        form=page.locator('#'+ident)
+                        editor=form.locator('.rich-editor')
+                        editor.fill('Keep the draft')
+                        form.locator('[name="title"]').fill('Example')
+                        form.locator('[name="attachment"]').set_input_files({'name':'sample.txt','mimeType':'text/plain','buffer':b'sample'})
+                        toggle=form.locator('[data-rich-writing-focus]')
+                        toggle.click()
+                        expect(toggle).to_have_attribute('aria-pressed','true')
+                        box=form.bounding_box()
+                        self.assertAlmostEqual(box['x'],0,delta=1)
+                        self.assertAlmostEqual(box['y'],0,delta=1)
+                        self.assertAlmostEqual(box['width'],width,delta=1)
+                        self.assertAlmostEqual(box['height'],height,delta=1)
+                        self.assertTrue(page.locator('#outside').evaluate('e=>e.inert'))
+                        expect(form.locator('[name="title"]')).to_have_value('Example')
+                        expect(editor).to_have_text('Keep the draft')
+                        self.assertEqual(form.locator('[name="attachment"]').evaluate('e=>e.files[0].name'),'sample.txt')
+                        page.keyboard.press('Escape')
+                        expect(toggle).to_have_attribute('aria-pressed','false')
+                        self.assertFalse(page.locator('#outside').evaluate('e=>e.inert'))
+                        expect(editor).to_have_text('Keep the draft')
+                        toggle.click()
+                        form.evaluate("e=>e.classList.add('hidden')")
+                        expect(form).not_to_have_class(re.compile('studio-writing-fullscreen'))
+                        self.assertFalse(page.locator('#outside').evaluate('e=>e.inert'))
+                        page.close()
+            finally:
+                browser.close()
+
     def test_teacher_material_sidebar_and_attachment_study(self):
         import re
         source = (ROOT / 'static/index.html').read_text(encoding='utf-8')
