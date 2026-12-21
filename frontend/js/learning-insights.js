@@ -37,8 +37,8 @@
     if(valid())return view.inbox(pending,speakingStudentPorts(view,owner,valid));
    }).catch(()=>{});
   }
-  const reviewButton=button('단어장 복습 · '+d.vocab_due,'secondary',()=>void review()),searchButton=button('내 학습 검색','secondary',search);
-  reviewButton.dataset.actionIcon='repeat';searchButton.dataset.actionIcon='search';quick.append(reviewButton,searchButton);
+  const searchButton=button('내 학습 검색','secondary',search);
+  searchButton.dataset.actionIcon='search';quick.append(searchButton);
   quick.hidden=false;
  }
  function openInsight(title,mode){
