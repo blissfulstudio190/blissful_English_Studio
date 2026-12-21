@@ -4604,6 +4604,14 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   flex-wrap:nowrap;gap:var(--studio-control-gap);margin:0 0 8px;
  }
  dialog.studio-compact-dialog > .month > :is(h2,.studio-heading-caption) { min-width:0;margin:0 }
+ /* Descriptions span the row below the title and its close control. */
+ :is(#calendarSubscriptionDialog,#giftChoiceDialog)>.month {
+  display:grid;grid-template-columns:minmax(0,1fr) auto
+ }
+ :is(#calendarSubscriptionDialog,#giftChoiceDialog)>.month>.studio-heading-caption { display:contents }
+ :is(#calendarSubscriptionDialog,#giftChoiceDialog)>.month h2 { max-width:none }
+ :is(#calendarSubscriptionDialog,#giftChoiceDialog)>.month p { grid-column:1/-1;grid-row:2 }
+ #calendarSubscriptionDialog>.board-actions { margin-block:var(--studio-control-gap) }
  dialog.studio-compact-dialog :is(h2,h3) {
   --studio-font:var(--studio-display-font);
  }

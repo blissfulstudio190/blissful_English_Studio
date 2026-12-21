@@ -2913,6 +2913,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertAlmostEqual(left['y'], right['y'], delta=1)
                             self.assertAlmostEqual(right['x']-left['right'], 8, delta=1)
                         self.assertTrue(page.locator('dialog[open]').evaluate('d=>d.scrollWidth<=d.clientWidth+1'))
+                        if selector.startswith('#calendarSubscriptionDialog'):
+                            close = page.locator('#calendarSubscriptionClose').bounding_box()
+                            caption = page.locator('#calendarSubscriptionDialog .studio-heading-caption p').bounding_box()
+                            self.assertGreaterEqual(caption['y'] - close['y'] - close['height'], 7)
+                            self.assertAlmostEqual(caption['x'] + caption['width'], close['x'] + close['width'], delta=1)
                         page.evaluate("document.querySelector('dialog[open]').close()")
             finally:
                 browser.close()
