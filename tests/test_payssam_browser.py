@@ -2,12 +2,12 @@
 import os
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from playwright.sync_api import sync_playwright
 
 import studio_payssam_browser as provider
-from scripts.payssam_browser_login import MERCHANTS, verify_merchant
+from scripts.payssam_browser_login import MERCHANTS, _eligible_pages, verify_merchant
 
 HTML = """
 <!doctype html>
@@ -273,6 +273,31 @@ class BrowserTest(unittest.TestCase):
             self.run_invoice()
         self.assertFalse(self.grants)
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+
+class InteractiveTabTest(unittest.TestCase):
+    def test_operator_input_refreshes_navigation_and_reads_live_url(self):
+        from playwright.sync_api import TimeoutError
+        context = Mock()
+        page = Mock()
+        page.url = provider.ORIGIN + "/login"  # Cached before operator input.
+        page.evaluate.return_value = MERCHANTS
+        context.wait_for_event.side_effect = TimeoutError("no new page")
+        context.pages = [page]
+        report = Mock()
+        self.assertEqual(_eligible_pages(context, report), [page])
+        context.wait_for_event.assert_called_once()
+        page.evaluate.assert_called_once_with("window.location.href")
+        self.assertIn("사업장 관리", report.call_args.args[0])
+
+    def test_operator_detection_ignores_untrusted_urls_and_does_not_log_tokens(self):
+        context = Mock()
+        page = Mock()
+        page.evaluate.return_value = "https://example.test/dashboard?token=SENSITIVE_TEST"
+        context.pages = [page]
+        report = Mock()
+        self.assertEqual(_eligible_pages(context, report), [])
+        self.assertNotIn("SENSITIVE_TEST", report.call_args.args[0])
 
 
 class ConfigTest(unittest.TestCase):
