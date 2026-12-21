@@ -3525,6 +3525,161 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_lesson_writers_share_full_viewport_focus(self):
+        """The original editable fields and attachments survive focus and exit."""
+        import re
+        source=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        rich=(ROOT/'frontend/js/rich-text.js').read_text()
+        helpers=rich[:rich.index('// Static teacher forms')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                for ident in ('noteForm','materialNoteForm','teacherLibraryNoteForm','boardForm','dailyAdminForm'):
+                    for width,height in ((320,720),(844,360),(1280,800)):
+                        page=browser.new_page(viewport={'width':width,'height':height})
+                        field='content' if ident in ('boardForm','dailyAdminForm') else 'text'
+                        page.set_content(styles+f"""<header id="outside"><button>Navigation</button></header>
+                        <main class="wrap" id="studioMain"><section><article class="card teacher-detail-pane">
+                        <form id="{ident}"><label>Title<input name="title"></label>
+                        <label>Content<textarea name="{field}"></textarea></label>
+                        <input name="attachment" type="file"><button type="submit">Save</button></form>
+                        </article></section></main>""")
+                        page.add_script_tag(content=UI_CONTROLS+'\nconst $=s=>document.querySelector(s);')
+                        page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
+                        page.add_script_tag(content=study_layout_helpers())
+                        page.add_script_tag(content=helpers)
+                        page.evaluate("id=>installRich(id,['boardForm','dailyAdminForm'].includes(id)?'content':'text')",ident)
+                        form=page.locator('#'+ident)
+                        editor=form.locator('.rich-editor')
+                        editor.fill('Keep the draft')
+                        form.locator('[name="title"]').fill('Example')
+                        form.locator('[name="attachment"]').set_input_files({'name':'sample.txt','mimeType':'text/plain','buffer':b'sample'})
+                        toggle=form.locator('[data-rich-writing-focus]')
+                        toggle.click()
+                        expect(toggle).to_have_attribute('aria-pressed','true')
+                        box=form.bounding_box()
+                        self.assertAlmostEqual(box['x'],0,delta=1)
+                        self.assertAlmostEqual(box['y'],0,delta=1)
+                        self.assertAlmostEqual(box['width'],width,delta=1)
+                        self.assertAlmostEqual(box['height'],height,delta=1)
+                        self.assertTrue(page.locator('#outside').evaluate('e=>e.inert'))
+                        expect(form.locator('[name="title"]')).to_have_value('Example')
+                        expect(editor).to_have_text('Keep the draft')
+                        self.assertEqual(form.locator('[name="attachment"]').evaluate('e=>e.files[0].name'),'sample.txt')
+                        page.keyboard.press('Escape')
+                        expect(toggle).to_have_attribute('aria-pressed','false')
+                        self.assertFalse(page.locator('#outside').evaluate('e=>e.inert'))
+                        expect(editor).to_have_text('Keep the draft')
+                        toggle.click()
+                        form.evaluate("e=>e.classList.add('hidden')")
+                        expect(form).not_to_have_class(re.compile('studio-writing-fullscreen'))
+                        self.assertFalse(page.locator('#outside').evaluate('e=>e.inert'))
+                        page.close()
+            finally:
+                browser.close()
+
+    def test_real_teacher_writers_enter_and_leave_full_screen(self):
+        """Every teacher writer in the composed app, with its real page and style cascade."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('writer-user','Sample','writer@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(teacher=True,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            opened=lambda selector:f"document.querySelector('{selector}')?.getClientRects().length>0"
+            with pw.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None) as browser:
+                for width,height in ((1440,900),(390,844),(844,390)):
+                    page=browser.new_page(viewport=dict(width=width,height=height),service_workers='block')
+                    page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                    page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                    errors=[]
+                    page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.on('dialog',lambda d:d.accept())
+                    page.goto(origin+'/?page=admin',wait_until='domcontentloaded')
+                    page.wait_for_function('sessionReady&&teacherEditorsReady')
+                    self.assertEqual(page.locator('#teacherNoteTemplate').count(),0)
+
+                    def check(toggle,surface,writer):
+                        with self.subTest(writer=writer,width=width):
+                            toggle=page.locator(toggle)
+                            field=page.locator(surface).locator('.rich-editor:visible,textarea:visible').first
+                            field.fill('Keep the draft')
+                            expect(toggle).to_have_attribute('aria-label','Full screen')
+                            toggle.click()
+                            expect(toggle).to_have_attribute('aria-pressed','true')
+                            expect(toggle).to_have_attribute('aria-label','Exit full screen')
+                            target=toggle.bounding_box()
+                            self.assertGreaterEqual(target['width'],44)
+                            self.assertGreaterEqual(target['height'],44)
+                            self.assertTrue(toggle.evaluate("""e=>{const r=e.getBoundingClientRect();
+                                return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"""))
+                            box=page.locator(surface).bounding_box()
+                            if writer!='lesson note':
+                                self.assertAlmostEqual(box['x'],0,delta=1)
+                                self.assertAlmostEqual(box['y'],0,delta=1)
+                                self.assertAlmostEqual(box['width'],width,delta=1)
+                                self.assertAlmostEqual(box['height'],height,delta=1)
+                            else:
+                                expect(page.locator('body>header')).to_be_hidden()
+                                expect(page.locator('#adminAllNotesPage .teacher-list-pane')).to_be_hidden()
+                            self.assertTrue(page.locator(surface).evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                            page.keyboard.press('Escape')
+                            expect(toggle).to_have_attribute('aria-pressed','false')
+                            self.assertEqual(page.locator('[inert]').count(),0)
+                            self.assertIn('Keep the draft',field.evaluate("e=>e.value??e.innerText"))
+                            self.assertTrue(page.locator(surface).is_visible())
+
+                    page.evaluate("openAllStudentNotes('writer-user')")
+                    page.locator('#adminAddPast').click()
+                    page.wait_for_function(opened('#inlineNoteForm'))
+                    if width==1440:
+                        # No saved template fills a new note; later sizes restore this autosaved draft.
+                        self.assertEqual(page.locator('#inlineNoteForm .rich-editor').inner_text().strip(),'')
+                    check('#adminAllNotesPage [data-inline-focus]','#adminAllNotesPage','lesson note')
+                    page.evaluate("openTeacherMaterials('writer-user')")
+                    page.locator('#adminNewMaterial').click()
+                    check('#materialNoteForm [data-rich-writing-focus]','#materialNoteForm','lesson material')
+                    page.evaluate("view('teacherLibraryPage')")
+                    page.locator('#teacherLibraryPage').get_by_role('button',name='New material',exact=True).click()
+                    check('#teacherLibraryNoteForm [data-rich-writing-focus]','#teacherLibraryNoteForm','library material')
+                    page.evaluate("view('dailyBeatitudes')")
+                    page.evaluate("()=>{const e=document.querySelector('#inlineDailyEditor');e.hidden=false;e.open=true}")
+                    check('#dailyAdminForm [data-rich-writing-focus]','#dailyAdminForm','community post')
+                    page.evaluate("()=>{void openProfileNotes('writer-user')}")
+                    page.locator('#profileNotesDialog textarea').first.wait_for()
+                    check('#profileNotesDialog [data-note-fullscreen]','#profileNotesDialog','private profile note')
+                    self.assertEqual(errors,[])
+                    page.close()
+
+    def test_shared_page_and_dialog_writing_focus_escape(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page()
+                page.set_content('<section id="writer"><button type="button" id="focus">Focus</button><textarea>draft</textarea></section><dialog id="note"><button type="button" id="expand">Expand</button><textarea>private draft</textarea></dialog>')
+                page.add_script_tag(content=study_layout_helpers())
+                page.evaluate("""()=>{bindStudioWritingFocus(document.querySelector('#writer'),document.querySelector('#focus'),'note-editor-focus');bindStudioWritingFocus(document.querySelector('#note'),document.querySelector('#expand'),'note-fullscreen')}""")
+                focus=page.locator('#focus');focus.click()
+                expect(focus).to_have_attribute('aria-pressed','true')
+                page.keyboard.press('Escape')
+                expect(focus).to_have_attribute('aria-pressed','false')
+                expect(page.locator('#writer textarea')).to_have_value('draft')
+                page.locator('#note').evaluate('e=>e.showModal()')
+                toggle=page.locator('#expand');toggle.click()
+                expect(toggle).to_have_attribute('aria-pressed','true')
+                page.keyboard.press('Escape')
+                expect(toggle).to_have_attribute('aria-pressed','false')
+                expect(page.locator('#note')).to_have_attribute('open','')
+                expect(page.locator('#note textarea')).to_have_value('private draft')
+                page.keyboard.press('Escape')
+                expect(page.locator('#note')).not_to_be_visible()
+            finally:
+                browser.close()
+
     def test_teacher_material_sidebar_and_attachment_study(self):
         import re
         source = (ROOT / 'static/index.html').read_text(encoding='utf-8')

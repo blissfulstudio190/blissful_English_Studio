@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
+from test_browser_diary import study_layout_helpers
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1974,7 +1975,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         # Load only the real editor and layout primitives, without authenticated APIs.
         rich = rich[:rich.index('function installRich(')] + rich[rich.index('function installRich('):rich.index('\n}', rich.index('function installRich('))+2]
         controller = (ROOT / 'frontend/js/lesson-management.js').read_text()
-        layout = controller[controller.index('function setNoteWritingFocus('):controller.index('let noteContextSerial=')]
+        layout = controller[controller.index('let noteWritingFocusController;'):controller.index('let noteContextSerial=')]
         list_controls = controller[controller.index('function setLearningListCollapsed('):controller.index('function collapseLearningListOnMobile(')]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=['--no-sandbox'], executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -1987,7 +1988,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     """ + UI_CONTROLS + """
-                    function studyIcon(){}
+                    """ + study_layout_helpers() + """
                     function wrapStudyEditingToolbar(){}
                     const page=$('#adminAllNotesPage'),toggle=button('Hide notes','secondary',()=>setLearningListCollapsed(page,!page.classList.contains('learning-list-collapsed')));
                     toggle.dataset.learningListToggle='1';toggle.dataset.expandLabel='Show notes';toggle.dataset.collapseLabel='Hide notes';page.querySelector('.teacher-page-heading').append(toggle);
@@ -2005,7 +2006,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
                 page.get_by_role('button',name='Show notes').click()
                 expect(page.locator('.teacher-list-pane')).to_be_visible()
-                page.get_by_role('button',name='Focus mode',exact=True).click()
+                page.get_by_role('button',name='Full screen',exact=True).click()
                 expect(page.locator('header')).to_be_hidden()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
                 expect(page.locator('.teacher-list-pane')).to_be_hidden()
@@ -2033,7 +2034,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 ed.press('A')
                 self.assertIn('72px',page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"))
                 f.get_by_label('Editor zoom',exact=True).select_option('100')
-                page.get_by_role('button',name='Exit focus mode').click()
+                page.get_by_role('button',name='Exit full screen',exact=True).click()
                 expect(page.locator('header')).to_be_visible()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
                 expect(page.locator('.teacher-list-pane')).to_be_visible()
@@ -2073,7 +2074,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_content('<main></main>')
                 page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                 page.add_script_tag(content="const $=s=>document.querySelector(s);"+UI_CONTROLS+
-                    "function studyIcon(){};function wrapStudyEditingToolbar(){};"+rich)
+                    study_layout_helpers()+"function wrapStudyEditingToolbar(){};"+rich)
                 # Use the real mounted form markup without starting authenticated APIs.
                 page.evaluate("""({html,forms})=>{
                     const doc=new DOMParser().parseFromString(html,'text/html');
@@ -3274,10 +3275,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         calendar = re.search(r'<dialog id="calendarSubscriptionDialog".*?</dialog>', shell, re.S).group()
         source = (ROOT / 'frontend/js/learning-tools.js').read_text()
         notes = (ROOT / 'frontend/js/lesson-management.js').read_text()
-        runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
-        controls = '\n'.join(re.search(r'function '+name+r'\(.*?\n\}', script, re.S).group()
+        controls = study_layout_helpers() + '\n'.join(re.search(r'function '+name+r'\(.*?\n\}', script, re.S).group()
                              for name, script in [('notebookDictionaryButtons', source), ('materialDictionaryPopup', source),
-                                                  ('studyIcon', runtime), ('paintStudyFocusButton', runtime),
                                                   ('managementDialog', notes), ('addNoteFullscreen', notes)])
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)

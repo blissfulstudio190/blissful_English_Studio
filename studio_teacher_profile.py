@@ -4,12 +4,11 @@ import time
 
 from flask import jsonify, request, session
 
-from studio_http import private_json
 import studio_garden_routes as garden_routes
 from studio_garden_progress import garden_level_progress
 import studio_request_context as context
 from studio_items import studio_read, studio_save, studio_text
-from studio_request_context import auth, body, error, review_request
+from studio_request_context import auth, error, review_request
 from studio_security import validate_username
 
 
@@ -55,17 +54,6 @@ def update_teacher_profile_item(c, owner, action, data):
 
 
 def register_routes(app):
-    @app.route('/api/admin/note-template',methods=['GET','POST'])
-    def admin_note_template():
-        if not auth() or review_request() or session.get('review_scope'): return error('Admin access required.',403)
-        with context.db() as c:
-            if request.method=='POST':
-                value=body().get('text')
-                if not isinstance(value,str) or len(value)>4000: return error('Template is too long.')
-                c.execute("UPDATE teacher_identity SET note_template=? WHERE id=1",(value,))
-            row=c.execute("SELECT note_template FROM teacher_identity WHERE id=1").fetchone()
-            return private_json(text=row['note_template'] if row else '')
-
     @app.route('/api/admin/teacher-profile',methods=['GET','POST'])
     def teacher_profile_identity():
         if not auth() or session.get('student_id'): return error('Admin access required.',403)
