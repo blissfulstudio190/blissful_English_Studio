@@ -23,6 +23,73 @@ def checkout_rules(js):
 
 
 class BrowserSignup(unittest.TestCase):
+    def test_pass_adjustment_uses_displayed_student_from_both_entry_points(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        roster = [dict(id=key, name=name, email=key+'@example.invalid', created=1700000000)
+                  for key, name in [('a', '테스트 가'), ('b', '테스트 나')]]
+        actions = []
+        responses = {
+            '/api/config': dict(demo=True, business=[]),
+            '/api/student/me': dict(teacher=True, student=None),
+            '/api/studio/workspace': dict(students=roster, items=[], adjustments=[]),
+            '/api/admin/records': dict(records=[]),
+            '/api/admin/passes': dict(orders=[]),
+            '/api/admin/booking-history': dict(events=[]),
+        }
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            if url.path == '/':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if url.path == '/api/studio/action':
+                actions.append(route.request.post_data_json)
+                return route.fulfill(json={'ok': True})
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=responses.get(url.path, dict(items=[], rows=[], messages=[], notifications=[])))
+            return route.fulfill(status=204)
+
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(service_workers='block')
+            page.route('**/*', serve)
+            page.goto('https://studio.test/?page=students')
+            page.locator('#adminStudentList .directory-name-link').filter(has_text='테스트 가').click()
+            page.locator('[data-student-tab="payments"]').click()
+            page.locator('#adminStudentDetails').get_by_role('button', name='수강권 조정').click()
+            dialog = page.locator('#adminPassAdjustDialog')
+            form = dialog.locator('#adjustForm')
+            expect(dialog.locator('#adminPassAdjustOwner')).to_contain_text('테스트 가')
+            form.locator('select').select_option('50')
+            form.locator('[name=delta]').fill('1')
+            form.locator('[name=reason]').fill('50분 1회 수강권')
+            for width, height in [(1280, 800), (320, 720), (844, 390), (390, 844)]:
+                page.set_viewport_size(dict(width=width, height=height))
+                self.assertTrue(dialog.evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
+            # Simulate a blank legacy selection and two submits before the response.
+            form.evaluate("""form=>{
+                const old=document.getElementById('extraStudent');
+                if(old)old.selectedIndex=-1;
+                form.requestSubmit();form.requestSubmit();
+            }""")
+            expect(dialog).to_be_hidden()
+            expect(page.locator('#extraStatus')).to_have_text('수강권이 조정되었습니다.')
+            self.assertEqual(actions, [dict(action='adjust', owner='a', duration='50', delta='1', reason='50분 1회 수강권')])
+            page.wait_for_function("!document.getElementById('adjustForm').dataset.saving")
+
+            page.locator('[data-student-tab="booking"]').click()
+            page.locator('#adminStudentDetails').get_by_role('button', name='수동 예약').click()
+            page.locator('#adminPassAdjustOpen').click()
+            expect(form.locator('[name=delta]')).to_have_value('')
+            form.locator('[name=delta]').fill('-1')
+            page.evaluate("extraOwner='b'")
+            form.locator('button[type=submit]').click()
+            expect(dialog.locator('#adminPassAdjustStatus')).to_contain_text('다시 선택')
+            expect(form.locator('[name=delta]')).to_have_value('-1')
+            self.assertEqual(len(actions), 1)
+
     def test_month_grid_preserves_booking_and_teacher_actions(self):
         js = Path(__file__).resolve().parents[1] / 'frontend/js'
         def fragment(file, start, end):
