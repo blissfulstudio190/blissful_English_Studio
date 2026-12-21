@@ -1308,7 +1308,7 @@ async function pollStudentPaymentHistory(){
  const needsUpdate=order=>order.id!==bankId&&pendingStudentPayment(order);
  if(!(current&&needsUpdate(current))&&!studentPassOrders().some(needsUpdate))return;
  studentPaymentWatchBusy=true;
- try{await loadPasses('watch');if(student?.id===owner){studentPaymentWatchFailures=0;studentPaymentWatchRetryAt=Date.now()+1000;}}
+ try{await loadPasses('watch');if(student?.id===owner){studentPaymentWatchFailures=0;studentPaymentWatchRetryAt=0;}}
  catch(_){if(student?.id===owner){studentPaymentWatchFailures++;studentPaymentWatchRetryAt=Date.now()+Math.min(30000,5000*Math.pow(2,Math.min(3,studentPaymentWatchFailures)));}}
  finally{studentPaymentWatchBusy=false;}
 }

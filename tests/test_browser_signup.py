@@ -1561,15 +1561,18 @@ class BrowserSignup(unittest.TestCase):
                 function button(text,cls,fn){const e=make('button',cls,text);e.onclick=fn;return e}
                 function makeBankGrowthIndicator(){return document.createElementNS('http://www.w3.org/2000/svg','svg')}
                 """+code)
-                page.evaluate("""()=>{passOrdersOwner='alice';passOrders=[{id:'one',status:'bank_pending'}];detectPaymentApprovals([{id:'one',status:'paid',amount:190000,duration:50,quantity:4}],'alice')}""")
+                page.evaluate("""()=>{passOrdersOwner='alice';passOrders=[{id:'sample',status:'card_pending'}];
+                    detectPaymentApprovals([{id:'sample',status:'paid',payment_live:0,amount:190000,duration:50,quantity:4}],'alice')}""")
+                expect(page.locator('.payment-approved-toast')).to_have_count(0)
+                page.evaluate("""()=>{passOrdersOwner='alice';passOrders=[{id:'one',status:'bank_pending'}];detectPaymentApprovals([{id:'one',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4}],'alice')}""")
                 expect(page.locator('.payment-approved-toast')).to_be_visible()
                 expect(page.locator('dialog.payment-approved-center')).to_have_count(0)
                 page.get_by_role('button',name='결제 완료 알림 닫기').click()
-                page.evaluate("""()=>detectPaymentApprovals([{id:'one',status:'paid',amount:190000,duration:50,quantity:4}],'alice')""")
+                page.evaluate("""()=>detectPaymentApprovals([{id:'one',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4}],'alice')""")
                 expect(page.locator('.payment-approved-toast')).to_have_count(0)
                 page.locator('#editor').fill('My draft')
                 page.locator('#editor').focus()
-                page.evaluate("""()=>{currentStudioView='studentJournalPage';passOrders=[{id:'two',status:'bank_pending'}];detectPaymentApprovals([{id:'two',status:'paid',amount:190000,duration:50,quantity:4}],'alice')}""")
+                page.evaluate("""()=>{currentStudioView='studentJournalPage';passOrders=[{id:'two',status:'bank_pending'}];detectPaymentApprovals([{id:'two',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4}],'alice')}""")
                 expect(page.locator('.payment-approved-toast')).to_be_visible()
                 expect(page.locator('#editor')).to_be_focused()
                 expect(page.locator('#editor')).to_have_value('My draft')
@@ -2200,7 +2203,7 @@ class BrowserSignup(unittest.TestCase):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
         loader='var passOrdersOwner=null'+source.split('let passOrdersOwner=null',1)[1].split('function weeklyDate',1)[0]
-        watcher='function pendingStudentPayment('+source.split('function pendingStudentPayment(',1)[1].split('setInterval(pollBankOrderPayment',1)[0]
+        watcher=source[source.index('function activeBankStatusOrder('):source.index('setInterval(pollBankOrderPayment')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -2225,7 +2228,7 @@ class BrowserSignup(unittest.TestCase):
                 page.add_script_tag(content=(loader+watcher).replace('let passOrders', 'var passOrders'))
                 page.evaluate("()=>loadPasses()")
                 self.assertEqual(page.evaluate("()=>window.passOrders[0].status"),'bank_pending')
-                page.evaluate("()=>{window.nextOrders[0].status='paid';window.nextOrders[0].cash_receipt.status='queued';return pollStudentPaymentHistory()}")
+                page.evaluate("()=>{window.nextOrders[0].status='paid';window.nextOrders[0].payment_live=1;window.nextOrders[0].cash_receipt.status='queued';return pollStudentPaymentHistory()}")
                 self.assertEqual(page.evaluate("()=>window.passOrders[0].status"),'paid')
                 self.assertEqual(page.locator('.payment-approved-toast').count(),1)
                 self.assertEqual(page.evaluate("()=>window.draws"),2)
