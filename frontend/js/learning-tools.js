@@ -848,25 +848,26 @@ function paintTodayLearning(d){
   if(detail){const snippet=make('p','tiny today-learning-detail'+(prompt?' today-learning-prompt':''),detail);snippet.title=detail;row.append(snippet)}
   parent.append(row);return row;
  };
- const journalState=d.journal_status??(d.journal_done?'completed':''),journalTopic=d.topic?.trim();
+ const journalState=d.journal_status??(d.journal_done?'completed':'');
  const journalDraft=journalState==='in_progress'&&d.journal_draft_id;
- const journal=task(list,{title:'오늘의 일기',detail:journalTopic||studioLearningPrompts.journal,prompt:!journalTopic,
-  fn:()=>view('studentJournalPage',false,{journalPane:journalDraft?'entry:'+journalDraft:'new'}),
+ const topic=d.day&&d.journal_prompt?.day===d.day?d.journal_prompt:null;
+ const journalTopic=topic?.topic?.trim()||d.topic?.trim();
+ const assigned=topic&&journalTopic&&!window.studioStudentPreview;
+ const journal=task(list,{title:'오늘의 일기',detail:(assigned&&topic.reflection?.title)||journalTopic||studioLearningPrompts.journal,prompt:!journalTopic,
+  fn:assigned||window.studioStudentPreview?null:()=>view('studentJournalPage',false,{journalPane:journalDraft?'entry:'+journalDraft:'new'}),
   icon:'note',action:journalDraft?'이어쓰기':'일기 쓰기',tone:'journal',state:journalState});
- const topic=d.journal_prompt;
- if(topic?.reflection&&topic.day===d.day&&journalTopic&&window.studentJournal?.renderReflection&&!window.studioStudentPreview){
-  const detail=journal.querySelector('.today-learning-detail');
-  const toggle=button('','reflection-toggle',()=>{
-   panel.hidden=!panel.hidden;
-   toggle.setAttribute('aria-expanded',String(!panel.hidden));
-  });
-  toggle.append(make('span','reflection-name',topic.reflection.title),make('span','reflection-lead',journalTopic));
-  const panel=window.studentJournal.renderReflection(topic,journalDraft?null:starter=>{
-   if(identity===qaIdentity()&&journal.isConnected)view('studentJournalPage',false,{journalPane:{day:d.day,starter}});
-  });
-  panel.id='todayJournalReading';panel.hidden=true;
-  toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false');
-  detail.removeAttribute('title');detail.replaceChildren(toggle);list.append(panel);
+ if(assigned){
+  const actions=make('div','today-journal-actions');
+  for(const [mode,label] of [['topic','오늘의 주제로 일기쓰기'],['free','일기쓰기']]){
+   const trigger=button(label,'secondary compact-action today-journal-'+mode,()=>{
+    if(identity===qaIdentity()&&trigger.isConnected&&!window.studioStudentPreview){
+     window.studentJournal.openToday({mode,day:d.day,trigger});
+    }
+   });
+   if(mode==='topic')trigger.setAttribute('aria-haspopup','dialog');
+   actions.append(trigger);
+  }
+  journal.append(actions);
  }
  if(Number.isInteger(d.insights?.vocab_due)&&!window.studioStudentPreview){
   const due=d.insights.vocab_due;
@@ -881,7 +882,11 @@ function paintTodayLearning(d){
  $('#todayLearning').hidden=false;
 }
 async function refreshLearningOverview(){
- clearLearningOverview();const seq=learningOverviewSequence,identity=qaIdentity();
+ clearLearningOverview();
+ return loadLearningOverview();
+}
+async function loadLearningOverview({journalOnly=false}={}){
+ const seq=learningOverviewSequence,identity=qaIdentity();
  if(!canUseVocabulary()||local)return;
  const current=()=>seq===learningOverviewSequence&&identity===qaIdentity()&&currentStudioView==='myLessons';
  const status=$('#learningOverviewStatus');status.textContent='학습 현황 불러오는 중…';
@@ -890,7 +895,11 @@ async function refreshLearningOverview(){
   const target=d.latest_document?['문서 이어읽기',()=>view('teacherReaderPage',false,{resumeReader:true})]:(d.last_material_read||d.recent_material)?['수업 자료 이어읽기',()=>openMaterials('',d.last_material_read||d.recent_material.id)]:(d.last_journal_read||d.recent_journal)?['일기 이어읽기',()=>view('studentJournalPage',false,{journalPane:'resume-entry:'+(d.last_journal_read||d.recent_journal.id)})]:null;
   resume.hidden=!target;resume.textContent=target?.[0]||'문서 이어읽기';resume.title=resume.textContent;resume.setAttribute('aria-label',resume.textContent);resume.onclick=()=>{if(identity===qaIdentity()&&target)target[1]()};
   journal.hidden=!d.recent_journal;
-  paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d);paintTodayLearning(d);
+  // A modal save must not reset an unsubmitted to-do form on My Progress.
+  if(!journalOnly){paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d)}
+  const refocus=journalOnly&&document.activeElement?.matches('.today-journal-topic');
+  paintTodayLearning(d);
+  if(refocus)document.querySelector('#todayLearningList [data-learning-tone=journal] button')?.focus({preventScroll:true});
   if(progressOwner!==identity){progressOwner=identity;progressPeriod='week'}
   progressSnapshot={periods:d.progress_periods||{month:d.progress},day:d.day,month:d.month};paintProgress();paintMistakeProgress(d.mistake_progress,d.review_cohorts);
   $('#myProgressOverview').hidden=false;status.textContent='';

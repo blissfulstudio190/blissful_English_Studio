@@ -503,12 +503,14 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
 test('shared learning questions distinguish empty journal, assigned topic and homework roles',()=>{
   assert.ok(Object.isFrozen(sharedLearningPrompts));
   const journal=readFileSync(new URL('../frontend/js/student-diary.js',import.meta.url),'utf8');
-  const control=journal.slice(journal.indexOf('  function showPrompt(){'),journal.indexOf("  studioJsonRequest('student/diary/topic?day='"));
-  const journalState=(topic,free,loaded)=>{const titleField={},topicBox={};vm.runInNewContext(control+';showPrompt()',{
-    studioLearningPrompts:sharedLearningPrompts,prompt:topic,hasTopic:loaded,freeTopic:()=>free,titleField,topicBox
+  const control=journal.slice(journal.indexOf('  function showPrompt(){'),journal.indexOf('  function showTopic(t){'));
+  const journalState=(topic,free,loaded,guided=false)=>{const titleField={},topicBox={};vm.runInNewContext(control+';showPrompt()',{
+    studioLearningPrompts:sharedLearningPrompts,prompt:topic,hasTopic:loaded,freeTopic:()=>free,titleField,topicBox,guided
   });return [titleField.placeholder,topicBox.hidden]};
   assert.deepEqual(journalState('',false,false),[sharedLearningPrompts.journal,true]);
   assert.deepEqual(journalState('What did you learn?',false,true),['What did you learn?',false]);
+  assert.deepEqual(journalState('What did you learn?',false,true,true),['제목 (선택)',false]);
+  assert.deepEqual(journalState('What did you learn?',true,true),[sharedLearningPrompts.journal,true]);
   assert.deepEqual(journalState('',false,null),['제목을 입력해 주세요',true]);
   assert.deepEqual(journalState('',true,null),[sharedLearningPrompts.journal,true]);
   const tools=readFileSync(new URL('../frontend/js/lesson-management.js',import.meta.url),'utf8');
