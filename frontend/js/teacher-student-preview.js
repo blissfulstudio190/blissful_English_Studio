@@ -30,7 +30,7 @@ function openTeacherStudentPreview(ident=''){
  newTab.id='teacherPreviewNewTab';
  controls.append(desktop,mobile,newTab,button('닫기','secondary',()=>dialog.close()));
  bar.append(title,controls);
- dialog.append(bar,make('p','tiny',owner?'읽기 전용 · 일기, 녹음, 첨부 제외':'실제 기록은 변경되지 않아요.'),frame);
+ dialog.append(bar,make('p','tiny',owner?'읽기 전용 · 일기, 녹음, 첨부 제외':'샘플 전용 · 결제, 발송, 녹음과 AI 응답은 모의 동작입니다. 닫으면 기록이 초기화돼요.'),frame);
  frame.src=url;
  showTemporaryDialog(dialog);
 }

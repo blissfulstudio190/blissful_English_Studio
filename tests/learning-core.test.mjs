@@ -464,7 +464,7 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   const ids=Object.fromEntries(['todayLearningList','learningReferenceList','learningReferences','todayLearning'].map(id=>['#'+id,make('div')]));
   const calls=[];let owner='student:one';
   const paint=vm.runInNewContext(script+';paintTodayLearning',{
-    $:key=>ids[key],make,studioLearningPrompts:sharedLearningPrompts,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
+    $:key=>ids[key],make,studioLearningPrompts:sharedLearningPrompts,studioLearningInteractive:()=>true,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
     window:{StudioLearningInsights:{review:()=>calls.push('review')}},
     view:(page,_flag,options)=>calls.push([page,options?.journalPane]),
     showLessonNote:(booking,date,options)=>calls.push([booking,date,options?.noteId,options?.homework]),
@@ -1750,8 +1750,14 @@ test('selected student preview serves only its snapshot and rejects writes', asy
  assert.equal((await read('studio/materials?q=unrelated')).total,0);
  assert.equal((await read('student/diary')).items.length,0);
  assert.equal((await read('learning/overview')).progress.journals,null);
+ assert.equal((await read('student/diary/topic')).topic,null);
+ assert.equal((await read('diary/community')).items.length,0);
+ assert.equal((await read('daily-beatitudes')).posts.length,0);
+ for(const route of ['learning/search?q=Lesson','learning/vocab-review','learning/homework?note_id=a-note']){
+   await assert.rejects(read(route),/미리보기/);
+ }
  await assert.rejects(read('studio/materials?id=other-owner'));
- for(const route of ['student/diary','student/booking','student/passes','studio/workspace','studio/garden','studio/notification-center']){
+ for(const route of ['student/diary','student/booking','student/passes','studio/workspace','studio/garden','studio/notification-center','learning/homework','learning/tasks','learning/vocab-review']){
    await assert.rejects(read(route,{action:'save'},'POST'),/미리보기/);
  }
 });
@@ -1759,17 +1765,57 @@ test('selected student preview serves only its snapshot and rejects writes', asy
 test('synthetic student preview opens learning and exam states without external writes', async () => {
  const boot={config:{},me:{student:{id:'sample',name:'Sample'}}};
  const win={},document={getElementById:()=>({textContent:JSON.stringify(boot)}),addEventListener(){}};
- vm.runInNewContext(uiControls+'\n'+readFileSync(new URL('../frontend/js/student-preview-runtime.js',import.meta.url),'utf8'),
-   {window:win,document,URLSearchParams,history:{},Intl,Date});
+ const context=vm.createContext({window:win,document,URLSearchParams,history:{},Intl,Date,TextEncoder});
+ for(const key of ['shell','account','booking','learning','reader','speaking','community']){
+  vm.runInContext(readFileSync(new URL('../frontend/js/preview-'+key+'.js',import.meta.url),'utf8'),context);
+ }
+ vm.runInContext(readFileSync(new URL('../frontend/js/student-preview-runtime.js',import.meta.url),'utf8'),context);
+ vm.runInContext(uiControls,context);
  const read=win.studioPreviewRequest;
  const overview=await read('learning/overview');
  assert.equal(overview.journal_done,false);
  assert.equal(overview.progress_periods.week.lessons,1);
+ const {day,journal_prompt:prompt}=overview;
+ assert.equal(prompt.day,day);assert.equal(prompt.source,'teacher');
+ assert.equal(prompt.topic,overview.topic);assert.equal(prompt.reflection.title,'A Letter of Joy');
+ assert.deepEqual((await read('student/diary/topic?day='+day)).topic,prompt);
+ assert.equal((await read('student/diary/topic?day=2000-01-01')).topic,null);
+ const save=(id,free_topic,original)=>read('student/diary',{action:'save',day,entry_id:id,free_topic,original});
+ const guided=day+'~guided',free=day+'~free';
+ await save(guided,false,'A quiet minute.');await save(free,true,'My own story.');
+ const entries=(await read('student/diary')).items.filter(row=>row.day===day);
+ assert.equal(entries.length,2);assert.equal(entries[0].free_topic,true);assert.equal(entries[0].topic_title,'Free writing');
+ assert.equal(entries[1].free_topic,false);assert.equal(entries[1].topic_title,prompt.topic);
+ assert.ok(entries.every(item=>item.completed===false&&item.visibility==='private'));
+ const draft=await read('learning/overview');
+ assert.equal(draft.journal_status,'in_progress');assert.equal(draft.journal_draft_id,free);assert.equal(draft.recent_journal.id,free);
+ const publish={action:'publish',day,entry_id:free};
+ await assert.rejects(read('student/diary',{...publish,visibility:'public'}),/미리보기/);
+ await read('student/diary',{...publish,visibility:'private'});
+ assert.equal((await read('learning/overview')).journal_done,true);
+ assert.equal((await read('student/diary')).items[1].completed,false);
+ const feed=await read('diary/community');
+ assert.ok(feed.items[0].corrected);assert.equal(feed.topic.reflection,undefined);
+ assert.ok(!JSON.stringify(feed).includes('My own story.'));
+ assert.ok((await read('daily-beatitudes')).posts[0].content);
+ assert.equal((await read('learning/search?q=Quiet')).items[0].id,guided);
+ assert.equal((await read('learning/search?q=look')).items[0].kind,'vocab');
+ const review=await read('learning/vocab-review'),{id,stage}=review.items[0];
+ assert.equal(review.due,1);
+ assert.equal((await read('learning/vocab-review',{id,stage,remembered:true})).due,0);
+ assert.equal((await read('learning/vocab-review?stage=1')).items[0].due,false);
+ assert.equal((await read('learning/overview')).insights.vocab_due,0);
+ const {note_id}=overview.homework;
+ await read('learning/tasks',{action:'accept_homework',note_id});
+ await read('learning/homework',{action:'save',text:'I am learning.',note_id});
+ assert.equal((await read('learning/homework?note_id='+note_id)).text,'I am learning.');
+ await read('learning/homework',{action:'complete',text:'I am learning.',note_id});
+ assert.equal((await read('learning/overview')).homework.status,'completed');
  const survey=await read('studio/opic-survey');
  assert.equal(survey.account,'sample');
  assert.equal(survey.answers,null);
- assert.equal((await read('learning/mistakes')).items.length,0);
- await assert.rejects(read('student/passes',{action:'buy'},'POST'),/미리보기/);
+ assert.equal((await read('learning/mistakes')).items.length,1);
+ await assert.rejects(read('admin/students',{action:'delete'},'POST'),/미리보기/);
  await assert.rejects(read('studio/opic-survey',{answers:[]},'POST'),/미리보기/);
 });
 

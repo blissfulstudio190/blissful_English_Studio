@@ -68,11 +68,14 @@
   const e=epoch;dialog.append(node('p','불러오는 중…'));
   try{
    const guided=pane?.mode==='topic';
-   const [data,reading]=await Promise.all([call(),guided?loadTopic(pane.day):null]);
+   const [data,initialReading]=await Promise.all([call(),guided&&pane.day?loadTopic(pane.day):null]);
+   if(!current(e))return;
+   // A restored history entry carries just the mode. Resolve today on the server.
+   const reading=guided&&!pane.day?await loadTopic(data.today):initialReading;
    if(!current(e))return;
    items=data.items;today=data.today;aiAvailable=data.ai_enabled===true;
    if(guided||pane?.mode==='free'){
-    if(guided&&(pane.day!==today||reading?.topic?.day!==today||!reading.topic.topic?.trim())){
+    if(guided&&((pane.day&&pane.day!==today)||reading?.topic?.day!==today||!reading.topic.topic?.trim())){
      throw Error('오늘의 주제가 변경됐어요. My Progress에서 다시 확인해 주세요.');
     }
     const draft=items.find(item=>item.day===today&&item.completed===false&&item.visibility==='private'&&
@@ -514,7 +517,7 @@
    label.textContent='지난 녹음 ('+rows.length+')';header.hidden=!rows.length;
    if(!rows.length){list.hidden=true;play.setAttribute('aria-expanded','false')}
    const item=items.find(x=>entryKey(x)===entryId);if(item)item.recording_count=rows.length;
-   for(const item of rows){const line=node('div','','diary-recording-item');line.append(node('p',item.reference,'tiny'),node('p',item.created.replace('T',' ').slice(0,16),'tiny'));const audio=node('audio');audio.controls=true;audio.preload='none';audio.src='/api/student/diary/recordings/audio?id='+encodeURIComponent(item.id);audio.addEventListener('play',()=>{for(const other of list.querySelectorAll('audio'))if(other!==audio)other.pause()});line.append(audio,b('삭제',()=>{if(confirm('녹음을 삭제할까요?'))load({action:'delete',id:item.id})}));list.append(line)}
+   for(const item of rows){const line=node('div','','diary-recording-item');line.append(node('p',item.reference,'tiny'),node('p',item.created.replace('T',' ').slice(0,16),'tiny'));const audio=node('audio');audio.controls=true;audio.preload='none';audio.src=window.studioSampleSession?item.audio_url:'/api/student/diary/recordings/audio?id='+encodeURIComponent(item.id);audio.addEventListener('play',()=>{for(const other of list.querySelectorAll('audio'))if(other!==audio)other.pause()});line.append(audio,b('삭제',()=>{if(confirm('녹음을 삭제할까요?'))load({action:'delete',id:item.id})}));list.append(line)}
   }
   async function load(data){
    if(!current(e))return;const token=++requestId;
@@ -1154,7 +1157,7 @@
   return root;
  }
  function renderJournalPrompt(box,t){
-  const summary=node('summary'),question=node('span',t.reflection?.title||t.topic.trim(),'journal-prompt');
+  const summary=node('summary'),question=node('span',studioTopicTitle(t),'journal-prompt');
   summary.append(node('span',studioJournalLabels.topic,'journal-prompt-label'),question);box.replaceChildren(summary);
   if(t.reflection){box.append(renderReflection(t));return}
   if(t.hint)box.append(node('p',t.hint,'tiny'));

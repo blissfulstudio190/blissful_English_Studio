@@ -1016,7 +1016,7 @@ class BrowserDiary(unittest.TestCase):
                         function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
                     """+UI_CONTROLS+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
                         paintLearningTasks([{id:'one',text:'Read chapter 6',urgent:true},{id:'two',text:'Long task '+ 'word'.repeat(45),important:true},{id:'three',text:'Review vocabulary',done:true}]);
-                        StudioLearningInsights.paint({insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{minutes:50,read:1,listen:1,shadow:0},days:[]}}});
+                        StudioLearningInsights.paint({latest_document:{id:'sample'},recent_journal:{id:'entry'},insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{minutes:50,read:1,listen:1,shadow:0},days:[]}}});
                         paintTodayLearning({topic:'What made you smile today?',journal_done:true,insights:{vocab_due:2},recent_note:{booking:'b',title:'Recent class notes',date:'2026-12-01'},expiring_count:2});
                         progressSnapshot={periods:{week:{days:1,lessons:1,journals:1,read:0,listen:7,shadow:11},all:{days:8,lessons:5,journals:6,read:3,listen:17,shadow:22}}};
                         $('#myProgressOverview').hidden=false;paintProgress();
@@ -5113,6 +5113,13 @@ class BrowserDiary(unittest.TestCase):
                 return_to_dashboard()
                 open_editor(guided,True)
                 expect(content).to_have_text('I felt calm.')
+                # History carries the writing mode only, even with two drafts on the same day.
+                self.assertEqual(page.evaluate("history.state"),{'journalMode':'topic'})
+                page.go_back()
+                expect(guided).to_be_visible(timeout=15000)
+                page.go_forward()
+                expect(panel).to_have_js_property('open',True,timeout=15000)
+                expect(content).to_have_text('I felt calm.')
                 expect(journal.get_by_label('Title (Topic)',exact=True)).to_have_value('A quiet moment of joy')
                 journal.locator('.diary-publish-button').click()
                 expect(journal.locator('.diary-save-status')).to_contain_text('저장되었습니다',timeout=15000)
@@ -5131,6 +5138,114 @@ class BrowserDiary(unittest.TestCase):
                     target=page.locator('#'+section+' .community-page-heading h1')
                     expect(target).to_be_visible(timeout=15000)
                     expect(target).to_have_text(heading)
+
+    def test_teacher_sample_preview_keeps_journals_and_reading_shortcuts_in_sandbox(self):
+        """Run the actual teacher iframe, never substitute the preview's mock API or session."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('reader','Sample Reader','reader@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                c.commit()
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(teacher=True,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            page=browser.new_page()
+            page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+            preview_requests=[]
+
+            def local_only(route):
+                request=route.request
+                if not request.url.startswith(origin+'/'):
+                    return route.abort()
+                if request.url.startswith(origin+'/api/') and request.frame!=page.main_frame:
+                    preview_requests.append(request.url)
+                    return route.abort()
+                return route.continue_()
+
+            page.route('**/*',local_only)
+            page.goto(origin+'/?page=students',wait_until='domcontentloaded',timeout=60000)
+            page.locator('#teacherSamplePreview').click()
+            dialog=page.locator('#teacherStudentPreviewDialog')
+            expect(dialog.locator('iframe')).to_have_attribute('sandbox','allow-scripts')
+            preview=dialog.frame_locator('iframe')
+            daily=preview.locator('#todayLearningList')
+            guided=daily.locator('.today-journal-topic')
+            free=daily.locator('.today-journal-free')
+            editor=preview.locator('#studentJournalPage')
+            content=editor.locator('.diary-rich-editor').first
+            panel=editor.locator('.diary-topic-box')
+            expect(guided.locator('.today-topic-title')).to_have_text('A Letter of Joy',timeout=25000)
+            expect(free).to_have_text('일기쓰기')
+            self.assertEqual(daily.evaluate('()=>[self.origin,qaIdentity()]'),['null','student:preview-student'])
+
+            def dashboard():
+                daily.evaluate("()=>view('myLessons',false,{learningTab:'journey'})")
+                expect(guided).to_be_visible(timeout=15000)
+
+            drafts=[(guided,True,'Joy in a letter.'),(free,False,'My own story.')]
+            for resume in (False,True):
+                for control,expanded,text in drafts:
+                    control.click()
+                    expect(editor).to_be_visible(timeout=15000)
+                    expect(panel).to_be_visible()
+                    expect(panel).to_have_js_property('open',expanded)
+                    expect(panel.locator('.reflection-question')).to_be_visible(visible=expanded)
+                    expect(content).to_have_text(text if resume else '')
+                    if not resume:
+                        content.fill(text)
+                        expect(editor.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
+                    dashboard()
+
+            quick=preview.locator('#learningQuickActions')
+            quick.get_by_role('button',name='다른 사람 일기 읽어보기',exact=True).click()
+            shared=preview.locator('#sevenBeatitudesFeed .diary-feed-post').filter(has_text='A little joy on the bus')
+            expect(shared).to_be_visible()
+            expect(shared.locator('.journal-shared-text')).to_contain_text('That small kindness stayed with me all day.')
+            dashboard()
+            quick.get_by_role('button',name='새로운 표현 배워보기',exact=True).click()
+            expression=preview.locator('#dailyPosts .daily-post').filter(has_text='look forward to')
+            expect(expression).to_be_visible()
+            expression.locator('.daily-title-toggle').click()
+            expect(preview.locator('#dailyPostPopup')).to_contain_text('I look forward to our next lesson.')
+            preview.locator('#dailyPostPopupClose').click()
+            dashboard()
+
+            tools=preview.locator('#learningToolsDialog')
+            daily.get_by_role('button',name='복습하기',exact=True).click()
+            expect(tools.locator('.vocab-review-item h3')).to_have_text('look forward to')
+            tools.get_by_role('button',name='뜻 확인',exact=True).click()
+            expect(tools.locator('.insight-answer')).to_have_text('기대하다')
+            tools.get_by_role('button',name='기억했어요',exact=True).click()
+            expect(tools).to_contain_text('오늘의 복습을 완료했습니다.')
+            preview.locator('#learningToolsClose').click()
+            quick.get_by_role('button',name='내 학습 검색',exact=True).click()
+            field=tools.get_by_role('searchbox',name='학습 검색어')
+            field.fill('my own story')
+            field.press('Enter')
+            result=tools.locator('.insight-search-row')
+            expect(result).to_contain_text('My own story.')
+            result.click()
+            expect(content).to_have_text('My own story.')
+            dialog.get_by_role('button',name='닫기',exact=True).click()
+            expect(dialog).to_have_count(0)
+
+            # A selected account gets the read-only projection, never the sample editor or drafts.
+            page.locator('.directory-name-link').filter(has_text='Sample Reader').click()
+            page.get_by_role('button',name='학생 화면 보기',exact=True).click()
+            expect(preview.locator('.student-preview-banner')).to_contain_text('읽기 전용',timeout=25000)
+            expect(daily.locator('[data-learning-tone=journal]')).to_be_visible(timeout=15000)
+            expect(daily.locator('.today-journal-topic,.today-journal-free')).to_have_count(0)
+            self.assertTrue(daily.evaluate("""async()=>{
+                const data=await studioPreviewRequest('student/diary');
+                if(!window.studioSelectedStudentPreview||data.items.length)return false;
+                try{await studioPreviewRequest('student/diary',{action:'save',original:'Disabled'},'POST')}
+                catch(error){return error.message.includes('미리보기')}
+                return false;
+            }"""))
+            self.assertEqual(preview_requests,[])
+            self.assertEqual(page.evaluate('qaIdentity()'),'teacher')
 
     def test_learning_search_is_compact_and_reuses_dialog_safely(self):
         """Use the real dashboard and search route. No production data or providers."""

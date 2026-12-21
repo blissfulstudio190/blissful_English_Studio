@@ -46,6 +46,44 @@ const studioLearningPrompts=Object.freeze({
  homework:'오늘은 어떤 글을 읽어볼까요?'
 });
 
+// A real student's read-only snapshot never enters the interactive sample flow.
+function studioLearningInteractive(){
+ return !window.studioStudentPreview||window.studioSelectedStudentPreview===false;
+}
+
+function studioSpeakingKit(review=false){
+ if(window.studioSampleSession)return Promise.resolve(window.studioSampleKit);
+ return review?import('/static/speaking-review.js'):import('/static/speaking-kit/bridge.js');
+}
+
+// Return a new example for each teacher form or in-memory sample session.
+function studioJoyTopic(){
+ return {
+  topic:'If you wrote a letter about today, what feeling would come through?',
+  hint:'오늘 하루를 편지로 쓴다면, 어떤 마음이 묻어날까요?',
+  example:'Paul was in chains when he wrote this letter. Yet the feeling that comes through is joy.',
+  reflection:{
+   title:'A Letter of Joy',
+   quote:'Always be full of joy in the Lord. I say it again—rejoice!',
+   reference:'Philippians 4:4 · NLT',
+   quote_ko:'주님 안에서 언제나 기뻐하세요. 다시 말씀드려요. 기뻐하세요!',
+   reading_ko:'바울은 쇠사슬에 묶인 채 이 편지를 썼어요. 그런데도 편지에는 기쁨이 묻어나요.',
+   thought:'What’s one moment from today you’d like to talk to God about?',
+   thought_ko:'오늘 하루 중 어떤 순간을 하나님께 들려드리고 싶나요?'
+  }
+ };
+}
+function studioTopicTitle(topic){
+ return topic.reflection?.title?.trim()||topic.topic.trim();
+}
+function studioJournalActions(topic,start){
+ const actions=make('div','today-journal-actions');
+ const guided=button('','secondary compact-action today-journal-topic',()=>start('topic'));
+ guided.append(make('span','today-topic-label',studioJournalLabels.topic),make('span','today-topic-title',studioTopicTitle(topic)));
+ actions.append(guided,button('일기쓰기','secondary compact-action today-journal-free',()=>start('free')));
+ return actions;
+}
+
 // Shared saved-expression action; wording is identical in Reader and Notebook.
 function studioScrapAddLabel(){return '+스크랩'}
 function scrapAddButton(onClick){return button(studioScrapAddLabel(),'secondary',onClick)}

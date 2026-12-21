@@ -9,6 +9,19 @@ from studio_request_context import auth, db, error
 from studio_student_preview_data import preview_options, selected_snapshot
 
 
+def sample_speaking_kit():
+    """Reuse the public speaking widgets without cross-origin ES module requests in a sandbox."""
+    static = Path(__file__).resolve().parent / 'static'
+    files = ('speaking-kit/insights.js', 'speaking-kit/ui.js',
+             'speaking-kit/bridge.js', 'speaking-review.js')
+    # These four local modules only use named imports and single-line re-exports.
+    body = '\n'.join(line.removeprefix('export ') for file in files
+                     for line in (static / file).read_text(encoding='utf-8').splitlines()
+                     if not line.startswith(('import ', 'export {')))
+    return ("window.studioSampleKit=(()=>{\n" + body +
+            "\nreturn {bridge,hub,overview,inbox,pair,compare,answerView};})();\n")
+
+
 def preview_response(response):
     private_response(response)
     response.headers['Referrer-Policy'] = 'no-referrer'
@@ -51,10 +64,21 @@ def register_routes(app):
             bankAutoEnabled=True,bankAccount=dict(bank='샘플은행',account='000-0000',holder='미리보기'),
             cashReceiptEnabled=False,emailEnabled=False,notificationsEnabled=False,pushEnabled=False,
             contact=settings.CONTACT,business=site_content.public_business_details())
+        if snapshot is None:
+            preview_settings.update(cardInvoiceAuto=True, cashReceiptEnabled=True)
         payload=dict(config=preview_settings,me=dict(student=preview_student,teacher=False),preview=snapshot)
         page=site_content.studio_page_with_business().replace('<script src="/analytics-client.js"></script>','',1)
         # Inject before all page scripts so even early authentication code sees the mock identity.
-        preview_source=(Path(__file__).resolve().parent/'frontend/js/student-preview-runtime.js').read_text(encoding='utf-8')
+        scripts = Path(__file__).resolve().parent / 'frontend' / 'js'
+        modules = [] if snapshot is not None else [
+            'preview-shell', 'preview-booking', 'preview-account', 'preview-learning',
+            'preview-reader', 'preview-speaking', 'preview-community',
+        ]
+        modules.append('student-preview-runtime')
+        preview_source = '\n;\n'.join((scripts / (name+'.js')).read_text(encoding='utf-8')
+                                      for name in modules)
+        if snapshot is None:
+            preview_source += '\n;' + sample_speaking_kit()
         boot='<script type="application/json" id="studioBootstrap">'+site_content.seo_json(payload)+'</script><script>'+preview_source+'</script>'
         page=page.replace('</head>',boot+'</head>',1)
         response=Response(page,mimetype='text/html')

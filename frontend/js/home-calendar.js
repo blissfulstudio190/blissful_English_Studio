@@ -88,7 +88,9 @@ function setStudioCalendarDay(button,date,selected,min,max){
   try{
    let result;
    if(callbacks.getSlots)result=await callbacks.getSlots(d,findFirst);
-   else{
+   else if(window.studioStudentPreview){
+    result=await window.studioPreviewRequest('slots?date='+encodeURIComponent(d)+'&duration=50'+(findFirst?'&first_available=1':''));
+   }else{
     const base=location.pathname.startsWith('/review')||location.pathname==='/studio'?'/review/api/':'/api/';
     const response=await fetch(base+'slots?date='+encodeURIComponent(d)+'&duration=50'+(findFirst?'&first_available=1':''),{credentials:'same-origin',cache:'no-store'});
     if(!response.ok)throw Error('Slot lookup failed');result=await response.json();

@@ -9,10 +9,11 @@ const StudioStudyNotices=(()=>{
   correction:{label:'AI 교정',title:'OpenAI · AI 교정',key:'ai_journal_openai_consent_v1:',value:'true',encode:true,action:'동의하기',message:()=> '영어 일기 본문만 OpenAI(미국 및 재수탁업체의 처리 국가)에 HTTPS로 전송해 교정문과 학습 설명을 생성합니다. 제목, 사진, 녹음, 계정 정보는 별도로 보내지 않습니다. API 데이터는 기본적으로 학습에 사용되지 않으며 오남용 감시 기록은 기본 최대 30일 보관될 수 있습니다(법적·안전상 예외). 개인정보가 담긴 글은 전송하지 마세요. 취소해도 일기를 작성하고 저장할 수 있습니다.'}
  });
  const pending=new Map();
+ const storage=()=>typeof window!=='undefined'&&window.studioSampleSession?previewStore:localStorage;
  function key(kind,owner){const p=policies[kind];return p.key+(p.encode?encodeURIComponent(owner):owner)}
- function remembered(kind,owner){if(!owner)return false;try{return localStorage.getItem(key(kind,owner))===policies[kind].value}catch{return false}}
- function clear(kind,owner){if(!owner)return false;try{localStorage.removeItem(key(kind,owner));return true}catch{return false}}
- function remember(kind,owner){if(!owner)return;try{localStorage.setItem(key(kind,owner),policies[kind].value)}catch{}}
+ function remembered(kind,owner){if(!owner)return false;try{return storage().getItem(key(kind,owner))===policies[kind].value}catch{return false}}
+ function clear(kind,owner){if(!owner)return false;try{storage().removeItem(key(kind,owner));return true}catch{return false}}
+ function remember(kind,owner){if(!owner)return;try{storage().setItem(key(kind,owner),policies[kind].value)}catch{}}
  function request(kind,{owner='',current=()=>true,region='개인정보처리방침의 리전',preferRemember=false,settings=false}={}){
   if(!current())return Promise.resolve(false);
   if(remembered(kind,owner))return Promise.resolve(true);

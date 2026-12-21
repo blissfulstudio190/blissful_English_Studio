@@ -1,0 +1,268 @@
+// Synthetic teacher preview only. Every collection belongs to this iframe's lifetime.
+function studioSampleCommunity(state){
+ const {entries,topic,today,me,ts,unavailable}=state;
+ const name=()=>me.student.public_id||me.student.name;
+ const copy=value=>JSON.parse(JSON.stringify(value));
+ const key=row=>row.entry_id||row.day;
+ const stamp=()=>Date.now()/1000;
+ const recordings=new Map(),threads=new Map();
+ let sequence=1;
+ const favbread=state.favbread=[{
+  post_key:'a'.repeat(64),day:today,visibility:'member_only',display_name:'Mina',
+  topic_title:'A little joy on the bus',corrected:'A stranger made room for me on a crowded bus. That small kindness stayed with me all day.'
+ }];
+ const notes=new Map([[favbread[0].post_key,[{id:sequence++,display_name:'June',text:'What a thoughtful gesture!',liked:false,likes:1}]]]);
+ // Explicit consent and version checks still apply even though no post leaves this frame.
+ function unpublish(row){
+  const index=favbread.findIndex(p=>p.edit_entry_id===key(row));
+  if(index>=0)notes.delete(favbread.splice(index,1)[0].post_key);
+  row.visibility='private';delete row.share_music;
+ }
+ function publish(row,d){
+  const shared=d.visibility!=='private';
+  if(!['private','member_only','public'].includes(d.visibility)||!row.original.trim()||
+    (d.updated!==undefined&&d.updated!==row.updated)||
+    (shared&&(d.share_consent!==true||row.updated!==d.updated))||
+    (d.visibility==='public'&&d.search_policy!=='public-search-v1'))return unavailable();
+  if(shared){
+   const post=favbread.find(p=>p.edit_entry_id===key(row))||{post_key:(sequence++).toString(16).padStart(64,'0')};
+   if(!post.edit_entry_id)favbread.unshift(post);
+   Object.assign(post,{day:row.day,visibility:d.visibility,display_name:name(),topic_title:row.topic_title,
+    corrected:d.manual_review?row.original:row.corrected||row.original,journal_rich:d.rich_presentation?row.rich:null,
+    image_url:row.image_url,image_position:row.image_position,edit_entry_id:key(row),can_delete:true,
+    card_design:d.card_design,music:d.music||null});
+   row.visibility=d.visibility;row.share_music=!!d.music;
+  }else unpublish(row);
+  row.completed=true;
+  return {ok:true,visibility:row.visibility};
+ }
+ state.sampleCorrection=original=>{
+  const examples=[
+   [/\bI goed\b/g,'I went','go의 과거형은 went예요.'],
+   [/\bI am agree\b/g,'I agree','agree는 동사라서 am을 붙이지 않아요.'],
+   [/\bi\b/g,'I','나를 뜻하는 I는 대문자로 써요.']
+  ];
+  const feedback=[];
+  let text=original;
+  for(const [pattern,after,note] of examples){
+   const before=text.match(pattern)?.[0];
+   if(before){text=text.replace(pattern,after);feedback.push('[필수 교정] '+before+' → '+after+'\n[샘플] '+note)}
+  }
+  const note=feedback.join('\n\n')||'[샘플] 오늘의 감정을 느꼈던 순간을 한 문장 더 적어 보세요.';
+  return {corrected:text,feedback:note};
+ };
+ function journal(d,write){
+  if(!write)return {items:entries,today,ai_enabled:true};
+  const day=d.day||today,id=d.entry_id||day,old=entries.find(r=>key(r)===id);
+  if(d.action==='preview')return {display_name:name()};
+  if(d.action==='save'){
+   if(typeof d.original!=='string'||!d.original.trim()||d.original.length>2000)return unavailable();
+   const row=old||{day,entry_id:id,visibility:'private',completed:false,recording_count:0};
+   const free=!!d.free_topic,title=d.title||'';
+   if(old&&(row.original!==d.original||title!==row.custom_title||free!==row.free_topic||
+     JSON.stringify(row.rich)!==JSON.stringify(d.rich||null)||d.image!==undefined))unpublish(row);
+   if(d.original!==row.original){row.corrected='';row.feedback=''}
+   Object.assign(row,{original:d.original,updated:new Date().toISOString(),free_topic:free,custom_title:title,
+    topic_title:title||(free?'Free writing':day===today?topic().topic:''),rich:d.rich||null});
+   if(d.design)row.design=d.design;
+   if(d.image!==undefined){
+    if(d.image){row.image_url='data:image/jpeg;base64,'+d.image;row.image_position=d.image_position??-1}
+    else{delete row.image_url;delete row.image_position}
+   }
+   if(old)entries.splice(entries.indexOf(old),1);
+   entries.unshift(row);
+   return {ok:true,item:row};
+  }
+  if(!old)return unavailable();
+  switch(d.action){
+   case 'delete':unpublish(old);entries.splice(entries.indexOf(old),1);recordings.delete(id);return {ok:true};
+   case 'design':
+    if(!d.design)return unavailable();
+    if(old.design?.track!==d.design.track||old.design?.start!==d.design.start||old.design?.length!==d.design.length){
+     delete old.share_music;
+     const post=favbread.find(p=>p.edit_entry_id===id);if(post)delete post.music;
+    }
+    old.design=d.design;return {ok:true,design:old.design};
+   case 'publish':return publish(old,d);
+   case 'correct':{
+    if(!d.consent||!old.original.trim()||d.updated!==old.updated)return unavailable();
+    const result=state.sampleCorrection(old.original);Object.assign(old,result);return result;
+   }
+   default:return unavailable();
+  }
+ }
+ function recording(q,d,write){
+  const id=d.entry_id||q.get('entry_id')||d.day||q.get('day'),row=entries.find(r=>key(r)===id);
+  const items=recordings.get(id)||[];
+  if(write){
+   if(!row)return unavailable();
+   if(d.action==='save'&&d.consent&&d.audio){
+    items.unshift({id:sequence++,reference:d.reference,created:new Date().toISOString(),audio_url:'data:audio/wav;base64,'+d.audio});
+   }else if(d.action==='delete'){
+    const index=items.findIndex(i=>i.id===d.id);
+    if(index<0)return unavailable();
+    items.splice(index,1);
+   }else return unavailable();
+   recordings.set(id,items);row.recording_count=items.length;
+  }
+  return {items};
+ }
+ function react(item,field,liked){
+  const next=!!liked;
+  item[field]=Math.max(0,(item[field]||0)+Number(next)-Number(!!item.liked));
+  item.liked=next;
+ }
+ function community(route,q,d,write){
+  if(route==='diary/community'&&!write){
+   const day=q.get('day'),rows=favbread.filter(item=>!day||item.day===day);
+   const page=Math.max(1,Number(q.get('page'))||1),pages=Math.max(1,Math.ceil(rows.length/10));
+   return {items:rows.slice(10*(page-1),10*page),topic:!day||day===today?{day:today,topic:topic().topic}:null,
+    page,pages,total:rows.length,has_more:page<pages};
+  }
+  const post=favbread.find(row=>row.post_key===(d.post||q.get('post')));
+  if(!post)return unavailable();
+  if(route==='diary/community/delete'&&write&&post.can_delete){
+   unpublish(entries.find(row=>key(row)===post.edit_entry_id));return {ok:true};
+  }
+  if(route!=='diary/community/comments')return unavailable();
+  const comments=notes.get(post.post_key)||[];
+  if(write){
+   const target=comments.find(item=>item.id===d.id);
+   if(d.action==='add'&&d.text?.trim()&&d.text.length<=1000){
+    comments.unshift({id:sequence++,text:d.text.trim(),display_name:name(),can_delete:true,likes:0,liked:false});
+   }else if(d.action==='like'&&target)react(target,'likes',d.liked);
+   else if(d.action==='delete'&&target?.can_delete)comments.splice(comments.indexOf(target),1);
+   else return unavailable();
+   notes.set(post.post_key,comments);
+  }
+  return {comments};
+ }
+ function posts(rows,action,d,write){
+  if(!write&&!action)return {posts:rows};
+  if(!write)return unavailable();
+  const post=rows.find(p=>p.id===d.post_id);
+  if(action==='thanks'&&post&&(!d.thanked||post.scrapped)){
+   post.thanks_count=Math.max(0,(post.thanks_count||0)+Number(!!d.thanked)-Number(!!post.thanked));
+   post.thanked=!!d.thanked;return {thanked:post.thanked,thanks_count:post.thanks_count};
+  }
+  if(action==='comment/add'&&post&&d.content?.trim()&&d.content.length<=1000){
+   post.comments??=[];
+   if(d.parent_id&&!post.comments.some(item=>item.id===d.parent_id&&!item.parent_id))return unavailable();
+   const comment={id:'sample-comment-'+sequence++,mine:true,public_id:name(),content:d.content.trim(),created:stamp(),
+    parent_id:d.parent_id||null,liked:false,like_count:0};
+   post.comments.push(comment);return {ok:true,id:comment.id};
+  }
+  const parent=rows.find(p=>p.comments?.some(c=>c.id===d.id));
+  const target=parent?.comments.find(c=>c.id===d.id);
+  if(action==='comment/like'&&target){react(target,'like_count',d.liked);return {liked:target.liked,like_count:target.like_count}}
+  if(action==='comment/delete'&&target?.mine){
+   parent.comments=parent.comments.filter(c=>c.id!==target.id&&c.parent_id!==target.id);return {ok:true};
+  }
+  return unavailable();
+ }
+ const mine=state.gardenPreferences={garden_name:'AS-Garden',watered:false,drops:0,wilt:0};
+ const own='0101010101010101';
+ let audience='friends',discoverable=false;
+ const people=[
+  {name:'Mina',code:'0202020202020202',state:'friends',unread:1},
+  {name:'June',code:'0303030303030303',state:'received'},
+  {name:'Alex Garden',code:'0404040404040404',state:'none'}
+ ];
+ threads.set(people[0].code,[{id:sequence++,text:'How was your day?',mine:false,created:ts-600}]);
+ const person=p=>({code:p.code,name:p.name,state:p.state,visit:p.state!=='blocked',unread:p.unread||0});
+ function friends(d){
+  const {code,action}=d;
+  switch(action){
+   case 'list':return {...mine,code:own,audience,discoverable,people:people.filter(p=>p.state!=='none').map(person)};
+   case 'search':{
+    const query=d.query.trim().toLowerCase();
+    return {people:people.filter(p=>p.state!=='blocked'&&p.name.toLowerCase().includes(query)).map(person)};
+   }
+   case 'author':return d.post===favbread.find(item=>!item.can_delete)?.post_key?person(people[0]):unavailable();
+   case 'scope':
+    if(!['private','members','public','friends'].includes(d.audience))return unavailable();
+    audience=d.audience;return {audience};
+   case 'rename':
+    if(!d.name||d.name.trim().length<2||d.name.length>32)return unavailable();
+    mine.garden_name=d.name.trim();return {garden_name:mine.garden_name};
+   case 'discoverability':discoverable=!!d.enabled;return {discoverable};
+  }
+  const p=people.find(item=>item.code===code);
+  if(action==='visit'||action==='water'){
+   const garden=code===own?mine:p;
+   if(!garden||garden.state==='blocked')return unavailable();
+   if(action==='water'&&!garden.watered){garden.watered=true;garden.drops=(garden.drops||0)+1}
+   return {name:garden.name||garden.garden_name,seed:code,phase:5,wilt:0,mine:garden===mine,
+    can_water:true,watered:!!garden.watered,drops:garden.drops||0};
+  }
+  if(!p)return unavailable();
+  if(action==='chat'||action==='send'){
+   if(p.state!=='friends')return unavailable();
+   const items=threads.get(code)||[];
+   if(action==='send'){
+    if(!d.text?.trim()||d.text.length>2000)return unavailable();
+    items.push({id:sequence++,mine:true,text:d.text.trim(),created:stamp()});threads.set(code,items);
+   }
+   p.unread=0;
+   const rows=items.filter(item=>!d.before||item.id<d.before);
+   return {items:rows.slice(-50),more:rows.length>50};
+  }
+  const transitions={none:{request:'sent'},sent:{cancel:'none'},received:{decline:'none',accept:'friends'},
+   friends:{remove:'none'},blocked:{unblock:'none'}};
+  const next=action==='block'?'blocked':transitions[p.state]?.[action];
+  if(typeof next!=='string')return unavailable();
+  if(p.state==='friends'){threads.delete(code);p.unread=0}
+  p.state=next;return {ok:true};
+ }
+ const tracks=['Quiet Garden','A Letter of Joy','On the Bus','Sunday Morning'].map((title,n)=>
+  ({track:'apple:'+(91001+n),title,artist:'Blissful Studio · 샘플'}));
+ function music(q){
+  const query=(q.get('q')||'').trim().toLowerCase(),ids=q.get('ids')?.split(',');
+  const items=tracks.filter(s=>ids?ids.includes(s.track.slice(6)):(s.artist+' '+s.title).toLowerCase().includes(query));
+  return {items,dates:{kr:today,billboard:today},ranked:false};
+ }
+ function handle(route,q,d,write){
+  if(route==='friends')return friends(d);
+  if(route==='student/diary')return journal(d,write);
+  if(route==='student/diary/topic'&&!write)return {topic:(q.get('day')||today)===today?topic():null};
+  if(route==='student/diary/recordings')return recording(q,d,write);
+  if(route==='diary/music'&&!write)return music(q);
+  if(route==='diary/community'||route.startsWith('diary/community/'))return community(route,q,d,write);
+  const [board,...rest]=route.split('/');
+  if(board==='daily-beatitudes'||board==='board')return posts(board==='board'?state.board:state.daily,rest.join('/'),d,write);
+ }
+ return (route,q,data,write)=>{
+  if(!/^(friends|student\/diary|diary|daily-beatitudes|board)(\/|$)/.test(route))return;
+  const result=handle(route,q,data?copy(data):{},write);
+  return result===undefined?undefined:copy(result);
+ };
+}
+
+// A quiet, generated arpeggio replaces all external sources in the opaque sample.
+// Reuse the PCM loop for long clip seeks. Blob URLs expire with the iframe.
+const studioSampleSong=(()=>{
+ const tracks=new Map();
+ return (seconds=8)=>{
+  const rate=8000,size=rate*Math.ceil(seconds);
+  if(tracks.has(size))return tracks.get(size);
+  const wave=new Uint8Array(44+rate*4),view=new DataView(wave.buffer);
+  const tag=(index,s)=>{for(let i=0;i<s.length;i++)wave[index+i]=s.charCodeAt(i)};
+  tag(0,'RIFF');view.setUint32(4,size+36,true);tag(8,'WAVEfmt ');
+  view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);
+  view.setUint32(24,rate,true);view.setUint32(28,rate,true);
+  view.setUint16(32,1,true);view.setUint16(34,8,true);tag(36,'data');view.setUint32(40,size,true);
+  const notes=[261.63,329.63,392,493.88,440,392,329.63,293.66];
+  for(let i=0;i<4*rate;i++){
+   const time=(i%(rate/2))/rate,pitch=notes[Math.floor(2*i/rate)];
+   wave[44+i]=Math.round(128+22*Math.sin(2*Math.PI*pitch*time)*Math.sin(2*Math.PI*time));
+  }
+  const chunks=[wave.subarray(0,44)];
+  for(let left=size;left>0;left-=rate*4)chunks.push(wave.subarray(44,44+left));
+  const url=URL.createObjectURL(new Blob(chunks,{type:'audio/wav'}));
+  if(tracks.size>=4){
+   const oldest=tracks.keys().next().value;
+   URL.revokeObjectURL(tracks.get(oldest));tracks.delete(oldest);
+  }
+  tracks.set(size,url);return url;
+ };
+})();

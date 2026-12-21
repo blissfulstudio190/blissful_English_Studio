@@ -224,20 +224,6 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
   page(make('h3','','AI 주제 7개 추천'),label('추천 시작일',first),help,row(action('돌아가기',week),submit));
  }
  // A template only fills the current form. Approval still requires reviewing the chosen date.
- const joy={
-  topic:'If you wrote a letter about today, what feeling would come through?',
-  hint:'오늘 하루를 편지로 쓴다면, 어떤 마음이 묻어날까요?',
-  example:'Paul was in chains when he wrote this letter. Yet the feeling that comes through is joy.',
-  reflection:{
-   title:'A Letter of Joy',
-   quote:'Always be full of joy in the Lord. I say it again—rejoice!',
-   reference:'Philippians 4:4 · NLT',
-   quote_ko:'주님 안에서 언제나 기뻐하세요. 다시 말씀드려요. 기뻐하세요!',
-   reading_ko:'바울은 쇠사슬에 묶인 채 이 편지를 썼어요. 그런데도 편지에는 기쁨이 묻어나요.',
-   thought:'What’s one moment from today you’d like to talk to God about?',
-   thought_ko:'오늘 하루 중 어떤 순간을 하나님께 들려드리고 싶나요?'
-  }
- };
  function input(name,max,rows=2){
   const field=make('textarea');field.rows=rows;field.maxLength=max;field.setAttribute('aria-label',name);
   field.oninput=()=>{dirty=true};
@@ -246,7 +232,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
  function reflectionFields(useTemplate){
   const mode=make('input'),toggle=make('label','topic-mode');
   mode.type='checkbox';toggle.append(mode,'묵상형 · Today’s Reflection');
-  const template=action(joy.reflection.title+' 불러오기',useTemplate);
+  const template=action(studioJoyTopic().reflection.title+' 불러오기',useTemplate);
   const fields={
    title:input('묵상 제목',100,1),quote:input('인용문',500),reference:input('출처',120,1),
    quote_ko:input('인용문 번역',500),reading_ko:input('본문 번역',700,3),
@@ -315,7 +301,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
   const reflection=reflectionFields(()=>{
    const existing=prompt.value||hint.value||picture.text||picture.hasImage||reflection.populated();
    if(existing&&!confirm('현재 입력한 글과 사진을 A Letter of Joy 예시로 바꿀까요?'))return;
-   reuseText(joy);
+   reuseText(studioJoyTopic());
   });
   function fill(value,reuse=false){
    fromHistory=reuse;
@@ -406,7 +392,20 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    if(item.topic)section.append(make('p','topic-duplicate','기존 승인 주제를 대체해요.'));
    const match=item.match??matchText(item.duplicates);
    if(match)section.append(make('p','topic-duplicate',match));
-   box.open=true;renderJournalPrompt(box,item.draft);section.append(box);
+   box.open=true;renderJournalPrompt(box,item.draft);
+   if(payload){
+    // Preview writing is transient. It is never a field of the approval request.
+    const body=make('textarea','topic-try-entry'),drafts={topic:'',free:''};
+    body.setAttribute('aria-label','영어 일기 미리보기');body.rows=4;body.maxLength=2000;
+    let mode='topic';
+    const choices=studioJournalActions(item.draft,next=>{
+     drafts[mode]=body.value;mode=next;body.value=drafts[mode];
+     box.open=mode==='topic';
+     if(box.open)box.scrollIntoView({block:'nearest'});
+     else body.focus();
+    });
+    section.append(choices,box,body,make('p','tiny','여기서 쓴 일기는 저장되거나 게시되지 않아요.'));
+   }else section.append(box);
    return section;
   });
   const scope=items.some(item=>item.draft.reflection)?notice+' '+reflectionNotice:notice;
@@ -425,6 +424,8 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    #diaryTopicManager{width:min(760px,calc(100vw - 24px));padding:14px;overflow-wrap:anywhere;color:var(--studio-ui-ink);border:1px solid var(--studio-surface-border);border-radius:14px}
    #diaryTopicManager fieldset,#diaryTopicManager .topic-form{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-control-gap);min-width:0;padding:0;border:0;margin:8px 0 0}
    #diaryTopicManager .topic-form{margin:0}
+   #diaryTopicManager .topic-try-entry{width:100%;min-width:0;box-sizing:border-box;padding:8px;resize:vertical}
+   #diaryTopicManager .topic-review .today-journal-actions{margin-block:8px}
    #diaryTopicManager .topic-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--studio-control-gap)}
    #diaryTopicManager h2{font-size:1.25rem;margin:0 auto 0 0;outline:none}
    #diaryTopicManager .topic-navigation{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;width:min(100%,270px)}

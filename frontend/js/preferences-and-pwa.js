@@ -5,7 +5,14 @@ function renderNotificationSettings(){const card=$('#notificationCard'),allowed=
  card.hidden=panel.hidden=!allowed;
  if(tab)tab.hidden=!allowed;
  if(!allowed)return;
- const f=$('#notificationForm');for(const key of profileNoticeKeys){f.elements[key].checked=key==='review_gift_select_notice_web'||notificationValue(student,key);f.elements[key].disabled=!!config.review||key==='review_gift_select_notice_web';}$('#notificationSave').disabled=!!config.review;setStudioNotice($('#notificationStatus'));$('#notificationAvailability').textContent=config.review?'결제 심사용 화면에서는 알림 설정을 확인할 수 있으며 실제 저장 및 발송은 정식 운영에서 가능합니다.':local?'데모: 설정만 저장되며 실제 알림은 발송되지 않습니다.':config.notificationsEnabled?'정기 발송 작업이 활성화되면 선택한 알림을 받아요.':'서버의 자동 알림 발송이 아직 활성화되지 않았습니다.';$('#pushConnect').disabled=!!config.review||(!local&&!config.pushEnabled);$('#pushDeviceStatus').textContent=config.review?'심사용 화면에서는 기기를 연결하지 않습니다.':local?'데모에서는 실제 기기에 연결하지 않습니다.':config.pushEnabled?'기기마다 알림을 허용하고 연결해 주세요.':'서버의 휴대폰 알림 설정이 필요합니다.';if(!local&&!config.review&&config.pushEnabled)updatePushDeviceStatus()}
+ const f=$('#notificationForm');for(const key of profileNoticeKeys){f.elements[key].checked=key==='review_gift_select_notice_web'||notificationValue(student,key);f.elements[key].disabled=!!config.review||key==='review_gift_select_notice_web';}$('#notificationSave').disabled=!!config.review;setStudioNotice($('#notificationStatus'));
+ if(window.studioSampleSession){
+  $('#notificationAvailability').textContent='샘플 화면에서만 저장되며 알림은 발송되지 않아요.';
+  $('#pushConnect').disabled=false;
+  $('#pushDeviceStatus').textContent=student.sampleDeviceConnected?'샘플 기기가 연결되었습니다.':'실제 기기를 연결하지 않고 체험할 수 있어요.';
+  return;
+ }
+ $('#notificationAvailability').textContent=config.review?'결제 심사용 화면에서는 알림 설정을 확인할 수 있으며 실제 저장 및 발송은 정식 운영에서 가능합니다.':local?'데모: 설정만 저장되며 실제 알림은 발송되지 않습니다.':config.notificationsEnabled?'정기 발송 작업이 활성화되면 선택한 알림을 받아요.':'서버의 자동 알림 발송이 아직 활성화되지 않았습니다.';$('#pushConnect').disabled=!!config.review||(!local&&!config.pushEnabled);$('#pushDeviceStatus').textContent=config.review?'심사용 화면에서는 기기를 연결하지 않습니다.':local?'데모에서는 실제 기기에 연결하지 않습니다.':config.pushEnabled?'기기마다 알림을 허용하고 연결해 주세요.':'서버의 휴대폰 알림 설정이 필요합니다.';if(!local&&!config.review&&config.pushEnabled)updatePushDeviceStatus()}
 
 // Presentation/capability marker only; server authorization never depends on user agent.
 function isStudioNativeApp(){return /\bBlissfulStudioApp\//.test(navigator.userAgent||'')}
@@ -27,8 +34,21 @@ async function connectBrowserPush(settings){
  return await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vapidBytes(settings.pushPublicKey)});
 }
 async function updatePushDeviceStatus(){const owner=student?.id;try{const issue=pushBrowserIssue();if(issue){if(student?.id===owner)$('#pushDeviceStatus').textContent=issue;return}const sub=await browserPushSubscription();if(student?.id===owner)$('#pushDeviceStatus').textContent=Notification.permission==='denied'?'기기 또는 브라우저 설정에서 알림을 허용해 주세요.':sub?'이 브라우저에 알림 구독 정보가 있습니다. 연결 버튼으로 현재 계정과 연결할 수 있어요.':'아직 연결되지 않았습니다.'}catch{}}
-$('#pushConnect').onclick=async()=>{if(!student||admin||student.guest_trial||config.review)return;const owner=student.id,b=$('#pushConnect'),status=$('#pushDeviceStatus');b.disabled=true;try{if(local){status.textContent='데모 연결 완료 · 원하는 알림별 수신 방식을 선택하고 저장해 주세요.';return}const sub=await connectBrowserPush(config);if(student?.id!==owner)throw Error('다시 로그인해 주세요.');await api('student/push-subscription',sub.toJSON());if(student?.id!==owner)return;status.textContent='이 기기에 연결되었습니다. 원하는 알림별 수신 방식을 선택하고 저장해 주세요.'}catch(e){if(student?.id===owner)status.textContent=e.message}finally{b.disabled=false}};
-$('#notificationForm').onsubmit=async e=>{e.preventDefault();if(!student||admin||student.guest_trial||config.review)return;const owner=student.id,f=e.target,btn=$('#notificationSave'),status=$('#notificationStatus'),x=Object.fromEntries(profileNoticeKeys.map(key=>[key,f.elements[key].checked]));x.scope='profile';btn.disabled=true;setStudioNotice(status);try{if(!await persistMemberNotificationPreferences(owner,x))return;if(!local){if(!notificationKinds.some(k=>notificationValue(student,k+'_push'))&&'serviceWorker' in navigator){try{const sub=await browserPushSubscription();if(sub)await sub.unsubscribe()}catch{}}}if(student?.id===owner)setStudioNotice(status,'알림 설정을 저장했습니다.'+(notificationKinds.some(k=>notificationValue(student,k+'_push'))&&!local?' 휴대폰 알림을 받으려면 이 기기를 연결해 주세요.':''),'success')}catch(err){if(student?.id===owner)setStudioNotice(status,err.message,'error')}finally{btn.disabled=false}};
+$('#pushConnect').onclick=async()=>{if(!student||admin||student.guest_trial||config.review)return;const owner=student.id,b=$('#pushConnect'),status=$('#pushDeviceStatus');
+ if(window.studioSampleSession){
+  await api('student/push-subscription',{sample:true});
+  if(student?.id!==owner)return;
+  student.sampleDeviceConnected=true;
+  status.textContent='샘플 기기가 연결되었습니다.';
+  return;
+ }
+ b.disabled=true;try{if(local){status.textContent='데모 연결 완료 · 원하는 알림별 수신 방식을 선택하고 저장해 주세요.';return}const sub=await connectBrowserPush(config);if(student?.id!==owner)throw Error('다시 로그인해 주세요.');await api('student/push-subscription',sub.toJSON());if(student?.id!==owner)return;status.textContent='이 기기에 연결되었습니다. 원하는 알림별 수신 방식을 선택하고 저장해 주세요.'}catch(e){if(student?.id===owner)status.textContent=e.message}finally{b.disabled=false}};
+$('#notificationForm').onsubmit=async e=>{e.preventDefault();if(!student||admin||student.guest_trial||config.review)return;const owner=student.id,f=e.target,btn=$('#notificationSave'),status=$('#notificationStatus'),x=Object.fromEntries(profileNoticeKeys.map(key=>[key,f.elements[key].checked]));x.scope='profile';btn.disabled=true;setStudioNotice(status);try{if(!await persistMemberNotificationPreferences(owner,x))return;
+ if(window.studioSampleSession){
+  setStudioNotice(status,'샘플 알림 설정을 저장했습니다.','success');
+  return;
+ }
+ if(!local){if(!notificationKinds.some(k=>notificationValue(student,k+'_push'))&&'serviceWorker' in navigator){try{const sub=await browserPushSubscription();if(sub)await sub.unsubscribe()}catch{}}}if(student?.id===owner)setStudioNotice(status,'알림 설정을 저장했습니다.'+(notificationKinds.some(k=>notificationValue(student,k+'_push'))&&!local?' 휴대폰 알림을 받으려면 이 기기를 연결해 주세요.':''),'success')}catch(err){if(student?.id===owner)setStudioNotice(status,err.message,'error')}finally{btn.disabled=false}};
 async function logoutPushDevice(){try{if('serviceWorker' in navigator){const sub=await browserPushSubscription();if(sub){const endpoint=sub.endpoint;await sub.unsubscribe();return endpoint}}}catch{}return null}
 function syncMobileNav(){
  // The banner provides Home for visitors. Keep header roles independent of app installation.
