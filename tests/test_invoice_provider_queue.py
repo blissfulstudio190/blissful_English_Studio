@@ -143,7 +143,7 @@ class ProviderQueueTest(unittest.TestCase):
     def test_transient_failure_retries_three_times_and_notifies_each_failure(self):
         self.add("new", "playwright")
         now = self.now + 1
-        for attempt, delay in enumerate((30, 60, 120, None), 1):
+        for attempt, delay in enumerate((10, 20, 30, None), 1):
             delivery = queue._next(self.c, now, self.eligible, provider='playwright')
             self.assertTrue(delivery)
             claim = queue.transition(self.c, 'claim', delivery, '', now+1, self.eligible, provider='playwright')
@@ -188,14 +188,19 @@ class ProviderQueueTest(unittest.TestCase):
         delivery = queue._next(self.c, self.now+1, self.eligible, provider='playwright')
         claim = self.event('claim', delivery)
         alerts = []
-        self.assertIsNone(queue._next(self.c, self.now+93, self.eligible, alerts=alerts, provider='playwright'))
+        deadline = self.c.execute("SELECT deadline FROM card_invoice_jobs WHERE order_id='new'").fetchone()[0]
+        self.assertEqual(deadline, self.now+47)  # 45s claimed lease
+        self.assertIsNone(queue._next(self.c, deadline-1, self.eligible, alerts=alerts, provider='playwright'))
+        self.assertEqual(self.state('new'), 'claimed')
+        self.assertIsNone(queue._next(self.c, deadline, self.eligible, alerts=alerts, provider='playwright'))
         self.assertEqual(self.state('new'), 'queued')
         self.assertEqual(alerts, ['system_error:invoice:browser-retry-1:new'])
-        delivery = queue._next(self.c, self.now+123, self.eligible, provider='playwright')
-        claim = queue.transition(self.c, 'claim', delivery, '', self.now+124, self.eligible, provider='playwright')
-        queue.transition(self.c, 'authorize', delivery, claim, self.now+125, self.eligible, provider='playwright')
+        self.assertIsNone(queue._next(self.c, deadline+9, self.eligible, provider='playwright'))
+        delivery = queue._next(self.c, deadline+10, self.eligible, provider='playwright')
+        claim = queue.transition(self.c, 'claim', delivery, '', deadline+11, self.eligible, provider='playwright')
+        queue.transition(self.c, 'authorize', delivery, claim, deadline+12, self.eligible, provider='playwright')
         alerts = []
-        self.assertIsNone(queue._next(self.c, self.now+216, self.eligible, alerts=alerts, provider='playwright'))
+        self.assertIsNone(queue._next(self.c, deadline+103, self.eligible, alerts=alerts, provider='playwright'))
         self.assertEqual(self.state('new'), 'review')
         self.assertEqual(alerts, ['system_error:invoice:review:new'])
         self.assertIsNone(queue._next(self.c, self.now+300, self.eligible, provider='playwright'))
@@ -290,6 +295,126 @@ class ProviderQueueTest(unittest.TestCase):
         self.assertEqual(self.c.execute("SELECT count(*) FROM teacher_notice_events WHERE id=?", (key,)).fetchone()[0], 1)
         self.assertIsNone(queue._next(self.c, self.now+1, self.eligible, provider='playwright'))
         self.assertEqual(self.state('new'), 'stopped')
+
+    def fail_before_click(self, ident, provider='playwright'):
+        self.add(ident, provider)
+        delivery = queue._next(self.c, self.now+1, self.eligible, provider=provider)
+        claim = self.event('claim', delivery, provider=provider)
+        self.assertTrue(self.event('failed', delivery, claim, provider=provider))
+        return delivery, claim
+
+    def test_manual_grant_is_exclusive_one_shot_and_not_paid(self):
+        old_delivery, old_claim = self.fail_before_click('order')
+        stamp = self.now+3600  # after automatic 30-minute window
+        self.assertIsNotNone(queue.manual_fallback_job(self.c, 'order', stamp))
+        alerts = []
+        self.assertIsNone(queue.grant_manual(self.c, 'order', 'wrong', stamp, self.eligible))
+        delivery, claim, deadline = queue.grant_manual(
+            self.c, 'order', 'order_binding', stamp, self.eligible, alerts=alerts)
+        self.assertEqual(deadline, stamp+90)
+        self.assertEqual(self.state('order'), 'sending')
+        self.assertIsNone(queue.grant_manual(self.c, 'order', 'order_binding', stamp, self.eligible))
+        self.assertFalse(queue.stop_before_cancel(self.c, 'order', 'sending'))
+        self.assertIsNone(self.event('authorize', old_delivery, old_claim))
+        self.add('next', 'playwright')
+        self.assertIsNone(queue._next(self.c, stamp+1, self.eligible, provider='playwright'))
+        self.assertTrue(queue.transition(self.c, 'sent', delivery, claim, stamp+25,
+                                         self.eligible, provider='manual', alerts=alerts))
+        self.assertEqual(self.state('order'), 'sent')
+        self.assertEqual(self.c.execute("SELECT status FROM pass_orders WHERE id='order'").fetchone()[0], 'card_pending')
+        self.assertTrue(queue.transition(self.c,'sent',delivery,claim,stamp+30,self.eligible,
+                                         provider='manual',alerts=alerts))
+        self.assertEqual(self.c.execute("SELECT sent_at FROM card_invoice_jobs WHERE order_id='order'").fetchone()[0],stamp+25)
+        key = invoice_notice_key('manual-success','order')
+        self.assertEqual(alerts.count(key), 1)
+        notice = self.c.execute("SELECT detail FROM teacher_notice_events WHERE id=?", (key,)).fetchone()[0]
+        self.assertIn('최종 실패 후 60분 23초', notice)
+        self.assertFalse(teacher_notice_dispatchable(self.c, {'id':invoice_notice_key('manual-granted','order')}))
+        self.assertEqual(teacher_event_title({'id':key}), '청구서 직접 발송 완료')
+
+    def test_manual_grant_refuses_cancelled_expired_or_busy(self):
+        self.fail_before_click('order')
+        self.assertIsNone(queue.manual_fallback_job(self.c,'order',self.now+queue.MANUAL_WINDOW+1))
+        self.add('active','playwright')
+        active = queue._next(self.c,self.now+3,self.eligible,provider='playwright')
+        self.assertIsNotNone(active)
+        self.assertIsNone(queue.grant_manual(self.c,'order','order_binding',self.now+3,self.eligible))
+        self.assertTrue(queue.stop_before_cancel(self.c,'active','offered'))
+        self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id='order'")
+        self.assertIsNone(queue.grant_manual(self.c,'order','order_binding',self.now+4,self.eligible))
+        self.assertEqual(self.state('order'),'failed')
+        self.assertIsNone(queue.grant_manual(self.c,'order','order_binding',self.now+4,
+                                            lambda c,j,n:'mismatch'))
+
+    def test_manual_grant_ambiguity_never_reopens(self):
+        self.fail_before_click('order')
+        delivery,claim,deadline=queue.grant_manual(self.c,'order','order_binding',self.now+3,self.eligible)
+        queue._next(self.c,deadline,self.eligible,provider='playwright')
+        self.assertEqual(self.state('order'),'review')
+        self.assertIsNone(queue.manual_fallback_job(self.c,'order',deadline))
+        self.assertIsNone(queue.grant_manual(self.c,'order','order_binding',deadline,self.eligible))
+        self.assertTrue(queue.transition(self.c,'review',delivery,claim,deadline+1,self.eligible,provider='manual'))
+        self.assertTrue(queue.transition(self.c,'sent',delivery,claim,deadline+2,self.eligible,provider='manual'))
+        self.assertEqual(self.state('order'),'sent')
+
+    def test_playwright_review_and_legacy_are_not_manual_candidates(self):
+        self.add('granted','playwright')
+        delivery=queue._next(self.c,self.now+1,self.eligible,provider='playwright')
+        claim=self.event('claim',delivery)
+        self.assertTrue(self.event('authorize',delivery,claim))
+        self.assertTrue(self.event('review',delivery,claim))
+        self.assertIsNone(queue.manual_fallback_job(self.c,'granted',self.now+3))
+        self.fail_before_click('legacy','macrodroid')
+        self.assertIsNone(queue.manual_fallback_job(self.c,'legacy',self.now+3))
+
+    def test_manual_handler_requires_verification_and_records_only_result(self):
+        self.fail_before_click('order')
+        modules = {name: types.ModuleType(name) for name in (
+            'flask', 'studio_card_invoices', 'studio_checkout_policy',
+            'studio_invoice_queue', 'studio_payssam_browser', 'studio_request_context',
+            'studio_settings')}
+        modules['studio_invoice_queue'] = queue
+        req = Mock()
+        modules['flask'].request = req
+        modules['flask'].jsonify = lambda **values: values
+        ctx = modules['studio_request_context']
+        @contextmanager
+        def db():
+            yield self.c
+        ctx.db = db
+        ctx.error = lambda message, status: (message, status)
+        settings = modules['studio_settings']
+        settings.PUBLIC, settings.STAGING, settings.REVIEW_MODE = True, False, False
+        modules['studio_checkout_policy'].card_request_enabled = lambda: True
+        modules['studio_payssam_browser'].requested = lambda: True
+        invoices = modules['studio_card_invoices']
+        invoices._eligible = lambda c,j,n,**kw: self.eligible(c,j,n)
+        invoices._send_alerts = Mock()
+        invoices._wake = Mock()
+        spec = importlib.util.spec_from_file_location('manual_handler_under_test',
+            Path(__file__).resolve().parents[1] / 'studio_manual_invoices.py')
+        handler = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, modules):
+            spec.loader.exec_module(handler)
+        # Real bindings are opaque hexadecimal tokens; fixtures use readable names elsewhere.
+        binding = 'a'*32
+        self.c.execute("UPDATE card_invoice_jobs SET binding=? WHERE order_id='order'", (binding,))
+        with patch.object(handler.time, 'time', return_value=self.now+3):
+            req.get_json.return_value = {'binding':binding}
+            self.assertEqual(handler.handle('order','grant')[1],400)
+            self.assertEqual(self.state('order'),'failed')
+            req.get_json.return_value = {'binding':binding,'verified':True}
+            grant = handler.handle('order','grant')
+            self.assertEqual(self.state('order'),'sending')
+            self.assertEqual(handler.handle('order','grant')[1],409)
+            req.get_json.return_value = grant
+            self.assertEqual(handler.handle('order','sent')[1],400)
+            req.get_json.return_value = dict(grant,verified=True)
+            self.assertEqual(handler.handle('other','sent')[1],409)
+            self.assertEqual(handler.handle('order','sent'),{'ok':True})
+            self.assertEqual(self.state('order'),'sent')
+            settings.STAGING = True
+            self.assertEqual(handler.handle('order','inspect')[1],403)
 
     def test_old_database_defaults_to_macro(self):
         self.c.execute("DROP TABLE card_invoice_jobs")
@@ -387,6 +512,87 @@ class SharedTeacherPushTest(unittest.TestCase):
         self.dispatch.push_committed_teacher_notices([key],100)
         self.send.assert_not_called()
         self.assertEqual(self.c.execute('SELECT count(*) FROM teacher_notice_events').fetchone()[0],1)
+
+
+class BrowserWatchdogTest(unittest.TestCase):
+    """Real private-pipe child processes, synthetic data, no external service."""
+    def run_child(self, code, *, authorize=None, capacity=None, seconds=1):
+        from studio_payssam_attempt import _run
+        return _run({'name':'Fixture','phone':'01000000000','item':'Fixture','amount':1},
+                    authorize or Mock(return_value=True), capacity or Mock(return_value=True),
+                    [sys.executable, '-c', code], seconds, seconds)
+
+    def test_child_success_requires_a_durable_parent_grant(self):
+        authorize, capacity = Mock(return_value=True), Mock(return_value=True)
+        code = """
+import json, sys
+data=json.loads(sys.stdin.readline())
+assert data['amount']==1
+print(json.dumps({'event':'capacity','low':False}),flush=True)
+assert json.loads(sys.stdin.readline())['ok']
+print(json.dumps({'event':'authorize'}),flush=True)
+assert json.loads(sys.stdin.readline())['ok']
+print(json.dumps({'event':'result','status':'sent','reason':''}),flush=True)
+"""
+        self.assertTrue(self.run_child(code, authorize=authorize, capacity=capacity))
+        authorize.assert_called_once_with()
+        capacity.assert_called_once_with(False)
+
+    def test_pre_grant_hang_and_crash_are_safe_recovery_signals(self):
+        from studio_payssam_browser import DeliveryRetryable
+        authorize = Mock(return_value=True)
+        with self.assertRaises(DeliveryRetryable):
+            self.run_child("import time; time.sleep(60)", authorize=authorize, seconds=0.2)
+        with self.assertRaises(DeliveryRetryable):
+            self.run_child("import os; os._exit(7)", authorize=authorize)
+        authorize.assert_not_called()
+
+    def test_after_grant_hang_retains_parent_authorization(self):
+        from studio_payssam_browser import DeliveryRetryable
+        authorize = Mock(return_value=True)
+        code = """
+import json, sys, time
+sys.stdin.readline()
+print(json.dumps({'event':'authorize'}),flush=True)
+assert json.loads(sys.stdin.readline())['ok']
+time.sleep(60)
+"""
+        with self.assertRaises(DeliveryRetryable):
+            self.run_child(code, authorize=authorize, seconds=0.5)
+        # The delivery controller must now report review, never retry.
+        authorize.assert_called_once_with()
+
+    def test_missing_grant_cannot_be_reported_as_sent(self):
+        from studio_payssam_browser import DeliveryBlocked
+        authorize = Mock(return_value=False)
+        code = """
+import json, sys
+sys.stdin.readline()
+print(json.dumps({'event':'authorize'}),flush=True)
+assert not json.loads(sys.stdin.readline())['ok']
+print(json.dumps({'event':'result','status':'sent','reason':''}),flush=True)
+"""
+        with self.assertRaises(DeliveryBlocked):
+            self.run_child(code, authorize=authorize)
+        authorize.assert_called_once_with()
+
+    def test_timing_budget_and_unrelated_secrets_are_not_inherited(self):
+        import os
+        from studio_invoice_timing import (BROWSER_ATTEMPT_SECONDS, BROWSER_FORM_LEASE_SECONDS,
+                                           BROWSER_RETRY_SECONDS, WORKER_POLL_SECONDS)
+        from studio_payssam_browser import DeliveryBlocked
+        self.assertLess(BROWSER_ATTEMPT_SECONDS, BROWSER_FORM_LEASE_SECONDS)
+        self.assertLessEqual(BROWSER_FORM_LEASE_SECONDS+BROWSER_RETRY_SECONDS[0]+WORKER_POLL_SECONDS,60)
+        self.assertEqual(sum(BROWSER_RETRY_SECONDS),60)
+        code = """
+import json, os, sys
+sys.stdin.readline()
+assert 'BLISSFUL_UNRELATED_SECRET' not in os.environ
+print(json.dumps({'event':'result','status':'blocked','reason':'fixture'}),flush=True)
+"""
+        with patch.dict(os.environ, {'BLISSFUL_UNRELATED_SECRET':'fixture'}):
+            with self.assertRaisesRegex(DeliveryBlocked, 'fixture'):
+                self.run_child(code)
 
 
 if __name__ == "__main__":

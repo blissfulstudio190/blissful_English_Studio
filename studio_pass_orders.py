@@ -5,6 +5,7 @@ from collections import defaultdict
 from flask import jsonify
 
 import studio_order_requests as order_requests
+import studio_manual_invoices as manual_invoices
 import studio_accounting as accounting
 import studio_checkout_policy as checkout_policy
 import studio_order_receipts as order_receipts
@@ -37,6 +38,11 @@ def register_routes(app):
     order_requests.register_routes(app)
     app.get('/api/student/passes')(student_passes)
 
+    @app.post('/api/admin/card-invoice/<order_id>/<action>')
+    @teacher_required('Admin login required.', status=401)
+    def manual_card_invoice(order_id, action):
+        return manual_invoices.handle(order_id, action)
+
     @app.get('/api/admin/records')
     @teacher_required('Incorrect admin key.', status=401)
     def records():
@@ -49,6 +55,8 @@ def register_routes(app):
         with context.db() as c:
             names = admin_student_display_names(c)
             orders = admin_order_rows(c)
+            enabled = manual_invoices.available()
             for order in orders:
+                order['can_manual_invoice'] = enabled and order['can_manual_invoice']
                 order['student_display_name'] = names.get(order['student_id'], order['name'])
             return jsonify(orders=orders)

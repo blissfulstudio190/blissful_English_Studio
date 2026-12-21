@@ -650,7 +650,8 @@ function appendCashReceipt(r,left,actions,teacher){const cr=r.cash_receipt;if(!c
 function invoiceLabel(order){
  const state=order.invoice_state;
  if(!state)return '';
- if(state==='sent')return '청구서 발송 완료';
+ if(state==='sent')return order.invoice_provider==='manual'?'청구서 직접 발송 완료':'청구서 발송 완료';
+ if(state==='sending'&&order.invoice_provider==='manual')return '청구서 직접 발송 중';
  if(state==='stopped')return '청구서 발송 중단';
  if(state==='review')return '청구서 발송 확인 필요';
  if(state==='failed')return '청구서 발송 실패';
@@ -798,6 +799,64 @@ function showRefundHistory(r){
   button('닫기','secondary',()=>dialog.close()));
  showTemporaryDialog(dialog);
 }
+async function openManualCardInvoice(r){
+ if(!admin||student||local||config.review||!r.can_manual_invoice)return;
+ const identity=qaIdentity(),endpoint='admin/card-invoice/'+encodeURIComponent(r.id)+'/';
+ const d=studioFormDialog('manualCardInvoiceDialog','manualCardInvoiceHeading');
+ if(d.open)return;
+ d.replaceChildren();
+ const heading=make('h2','','청구서 직접 발송');heading.id='manualCardInvoiceHeading';
+ const close=button('닫기','secondary',()=>d.close()),head=make('div','month');
+ head.append(heading,close);d.append(head);
+ const status=make('p','tiny','주문 정보 확인 중…');status.setAttribute('role','status');
+ d.append(status);
+ let grant=null,busy=false,closed=false;
+ const live=()=>!closed&&d.open&&qaIdentity()===identity;
+ const controls=make('div','history-actions');
+ const clear=()=>{closed=true;grant=null;d.replaceChildren();};
+ d.addEventListener('close',clear,{once:true});
+ d.showModal();
+ try{
+  const preview=await api(endpoint+'inspect',{});
+  if(!live())return;
+  status.textContent='결제선생의 전체 발송 이력에서 동일 청구서가 없는지 먼저 확인하세요.';
+  for(const [label,value] of [['주문번호',receiptDisplayNumber(r)],['수신자',preview.name],['전화번호',preview.phone],['품목',preview.item],['금액',fmt(preview.amount)]]){
+   const line=make('div','receipt-line');line.append(make('span','',label),make('b','',String(value)));d.append(line);
+  }
+  d.append(newTabLink('https://manager.payssam.kr','결제선생 열기'));
+  const verify=make('input');verify.type='checkbox';
+  const label=make('label');label.append(verify,document.createTextNode(' 발송 이력에 동일 청구서가 없고 입력한 수신자·품목·금액이 정확합니다.'));
+  const finish=async(action)=>{
+   if(!grant||busy||!admin||student||qaIdentity()!==identity)return;
+   busy=true;sent.disabled=review.disabled=true;close.disabled=true;
+   try{
+    await api(endpoint+action,{delivery:grant.delivery,claim:grant.claim,verified:action==='sent'});
+    grant=null;d.close();
+    centerNotice(action==='sent'?'직접 발송 완료를 기록했어요.':'발송 확인 필요로 기록했어요. 다시 발송하지 마세요.');
+    try{await refresh();if(currentStudioView==='extras')await loadExtras()}catch(_){}
+   }catch(e){status.textContent=(e.message||'결과 저장 오류.')+' 다시 발송하지 마세요.';sent.disabled=review.disabled=false;}
+   finally{busy=false;close.disabled=false;}
+  };
+  const sent=button('발송 성공 기록','secondary',()=>finish('sent'));
+  const review=button('결과 불확실 기록','secondary',()=>finish('review'));
+  const authorize=button('발송 잠금','secondary',async()=>{
+   if(!verify.checked||busy||grant||!admin||student||qaIdentity()!==identity)return;
+   busy=true;authorize.disabled=true;close.disabled=true;verify.disabled=true;
+   try{
+    grant=await api(endpoint+'grant',{binding:preview.binding,verified:true});
+    if(!live()){grant=null;return;}
+    controls.replaceChildren(sent,review);
+    const deadline=new Date(grant.deadline*1000).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
+    if(Date.now()>=grant.deadline*1000){status.textContent='발송 잠금 시간이 만료되었습니다. 발송하지 말고 확인 필요로 기록하세요.';sent.disabled=true;return;}
+    status.textContent='발송 잠금 완료. '+deadline+'(한국시간) 전에 청구서를 한 번만 발송하고 명시적 성공 결과를 기록하세요. 시간이 지나거나 결과가 불확실하면 발송하지 말고 확인 필요로 기록하세요.';
+   }catch(e){
+    status.textContent=(e.message||'잠금 결과 미확인.')+' 발송하지 마세요. 목록에서 상태를 다시 확인하세요.';
+   }finally{busy=false;close.disabled=false;}
+  });
+  authorize.disabled=true;verify.onchange=()=>{authorize.disabled=!verify.checked||busy||!!grant};
+  controls.append(authorize);d.append(label,controls);
+ }catch(e){if(d.open)status.textContent=e.message||'주문을 확인할 수 없습니다.';}
+}
 function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.length){el.textContent='아직 구매한 수강권이 없습니다.';return}orders.slice().sort((a,b)=>Number(b.created)-Number(a.created)).forEach(r=>{
  const left=make('div'),actions=make('div','history-actions'),pill=make('span','pill',orderStatusLabel(r));
  const owner=teacher?(r.student_display_name||r.name||r.email||'Member')+' · ':'';
@@ -841,6 +900,7 @@ function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.l
  if(['paid','demo'].includes(r.status))left.append(make('div','tiny',(expiryMillis(r)<Date.now()?'만료 · ':r.validity_weeks&&r.validity_start_at*1000>Date.now()?'예상 만료 · ':'유효기간 · ')+expiryLabel(r)));
  actions.append(pill);
  if(r.payment_method==='card')left.append(make('div','tiny','카드결제 · 결제선생'));
+ if(admin&&!student&&!local&&!config.review&&r.can_manual_invoice)actions.append(button('미발송 확인 · 직접 발송','secondary',()=>openManualCardInvoice(r)));
  appendOrderRequest(r,left,actions,teacher);
  if(r.status==='bank_pending'&&r.bank_cancel_requested_at)left.append(make('div','tiny','회원이 주문 취소를 요청했습니다. 입금 내역 확인 후 주문 취소를 처리해 주세요.'));
  appendCashReceipt(r,left,actions,teacher);

@@ -1,4 +1,5 @@
 """Pass history projections. Only the teacher query selects member or operational details."""
+import time
 import studio_invoice_queue as invoice_queue
 from studio_cash_receipts import SUMMARY_FIELDS
 from studio_order_policy import UNPAID_CARD
@@ -61,7 +62,7 @@ def admin_order_rows(c):
     """Teacher history with the request identifiers and delivery state for staff actions."""
     rows = c.execute(f"""SELECT {_COLUMNS}, {_RECEIPT_COLUMNS},
         p.student_id, p.bank_reference, pr.id AS request_id,
-        j.sent_at AS invoice_sent_at, j.attempts AS invoice_attempts,
+        j.sent_at AS invoice_sent_at, j.attempts AS invoice_attempts, j.provider AS invoice_provider,
         s.name, COALESCE(s.guest_contact_email, s.email) AS email, s.username,
         refund.created AS refunded_at,
         (SELECT prior_status FROM pass_refund_events WHERE order_id = p.id
@@ -73,7 +74,12 @@ def admin_order_rows(c):
     orders = []
     for row in rows:
         order = _with_receipt(row)
-        order['can_resolve_card_cancel'] = bool(order.pop('card_unpaid') and
+        unpaid = bool(order.pop('card_unpaid'))
+        order['can_resolve_card_cancel'] = bool(unpaid and
                                                invoice_queue.can_resolve_cancel(order['invoice_state']))
+        order['can_manual_invoice'] = bool(
+            unpaid and order['invoice_state'] == 'failed' and order['invoice_provider'] == 'playwright'
+            and not order['invoice_sent_at'] and order['created'] >= time.time() - invoice_queue.MANUAL_WINDOW
+            and not (order['request_state'] == 'pending' and order['request_kind'] == 'cancel'))
         orders.append(order)
     return orders

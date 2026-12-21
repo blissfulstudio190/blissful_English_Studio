@@ -18,13 +18,15 @@ def verify_merchant(page):
     if page.url.split("?", 1)[0].rstrip("/") != ORIGIN + "/dashboard":
         return False
     full = page.get_by_text(MERCHANT, exact=True).filter(visible=True)
-    titled = page.get_by_title(MERCHANT, exact=True).filter(visible=True)
     shortened = page.get_by_text(_SHORT_MERCHANT).filter(visible=True)
-    full.or_(titled).or_(shortened).first.wait_for(state="visible")
-    if full.count() or titled.count():
+    full.or_(shortened).first.wait_for(state="visible")
+    if full.count():
         return True
     if shortened.count() != 1:
         return False
+    # Only the merchant label itself can supply the full native title.
+    if shortened.get_attribute("title") == MERCHANT:
+        return True
     shortened.hover()
     # A custom tooltip becomes visible on hover; a native title was checked above.
     full.first.wait_for(state="visible", timeout=2500)
