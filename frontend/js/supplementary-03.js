@@ -241,7 +241,7 @@ f.onsubmit=async e=>{
   await req('',{owner:selected,action:'send',text:value});
   if(!valid()||current!==session)return;
   const person=people.find(p=>p.id===selected);if(person){person.needs_reply=false;directory()}
-  window.dispatchEvent(new CustomEvent('studio-attention-changed'));
+  notifyTeacherAttentionChanged();
   drafts.delete(selected);
   if(owner===selected){teacherComposer.value='';await load()}
  }catch(err){

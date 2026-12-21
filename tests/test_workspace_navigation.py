@@ -20,8 +20,13 @@ class WorkspaceNavigation(unittest.TestCase):
             '/api/student/me': dict(teacher=True, student=None),
             '/api/config': dict(demo=True, business=[]),
             '/api/admin/workspace-attention': attention, '/api/admin/diary/topics': week,
-            '/api/studio/workspace': dict(students=[dict(id='test', name='Casey', created=1700000000)],
-                                          items=[], adjustments=[]),
+            '/api/studio/workspace': dict(students=[dict(id='test', name='Casey', public_id='ClassMate',
+                                                         created=1700000000)], adjustments=[], items=[
+                dict(kind='note', id='old', owner='test', booking='old', historical=True, title='Old lesson',
+                     text='Winter diary', lesson_date='2026-12-08', lesson_start='12:00'),
+                dict(kind='note', id='new', owner='test', booking='new', historical=True, title='Latest lesson',
+                     text='Other notes', lesson_date='2026-12-21', lesson_start='13:00'),
+            ]),
             '/api/reader/library': dict(items=[dict(id='book', name='Casey Reader')])
         }
         page_html = startup_shell(monday, (), 'teacher')
@@ -52,6 +57,18 @@ class WorkspaceNavigation(unittest.TestCase):
             def nav(key):
                 return rail.locator('[data-nav-view="'+key+'"]')
             nav('content').locator('.teacher-task-count').wait_for()
+            self.assertEqual(rail.locator('button').first.get_attribute('data-nav-view'), 'search')
+            for label, actions in {
+                '수업': ['teacher', 'extras', 'teacherNotesPage', 'teacherLibraryPage'],
+                '학습': ['content', 'teacherReaderPage'],
+                '소통': ['teacherMessagesPage', 'sevenBeatitudes'],
+                '관리': ['accountingPage', 'teacherProfile'],
+            }.items():
+                group = rail.get_by_role('group', name=label, exact=True)
+                expect(group.get_by_text(label, exact=True)).to_be_visible()
+                self.assertEqual(group.locator('button').evaluate_all(
+                    'buttons=>buttons.map(b=>b.dataset.navView)'), actions)
+            expect(nav('extras')).to_have_css('background-color', 'rgb(228, 237, 227)')
             expect(nav('content').locator('.teacher-task-count')).to_have_text('1')
             expect(nav('teacherNotesPage').locator('.teacher-task-count')).to_have_text('2')
             expect(nav('teacherMessagesPage').locator('.teacher-task-count')).to_have_text('5')
@@ -62,6 +79,14 @@ class WorkspaceNavigation(unittest.TestCase):
                 self.assertGreaterEqual(link.bounding_box()['x'],rail_box['x']+rail_box['width'])
             if os.environ.get('WORKSPACE_UI_PREVIEW'):
                 page.screenshot(path=os.environ['WORKSPACE_UI_PREVIEW']+'/navigation.png')
+            # A completed lesson can add a missing note while no notice revision changes.
+            attention.update(notes=3)
+            page.evaluate("""()=>{
+                const now=Date.now;
+                try{Date.now=()=>now()+31000;refreshTeacherBadges()}
+                finally{Date.now=now}
+            }""")
+            expect(nav('teacherNotesPage').locator('.teacher-task-count')).to_have_text('3')
             nav('content').click()
             tools = page.locator('#teacherLearningContent')
             if os.environ.get('WORKSPACE_UI_PREVIEW'):
@@ -87,10 +112,22 @@ class WorkspaceNavigation(unittest.TestCase):
             nav('search').click()
             panel = page.locator('#teacherGlobalSearch')
             expect(panel.get_by_text('최근 사용 메뉴')).to_be_visible()
+            expect(panel.locator('[data-workspace-action=topics]')).to_have_count(1)
             q = panel.locator('input')
+            q.fill('소통')
+            expect(panel.locator('[data-workspace-action=teacherMessagesPage]')).to_be_visible()
+            expect(panel.locator('[data-workspace-action=sevenBeatitudes]')).to_be_visible()
             q.fill('Casey')
             expect(panel.get_by_text('Casey Reader')).to_be_visible()
+            expect(panel.locator('button').filter(has_text='수강생').get_by_text('Casey', exact=True)).to_be_visible()
+            q.fill('classmate')
             expect(panel.get_by_text('Casey', exact=True)).to_be_visible()
+            q.fill('Winter diary')
+            panel.get_by_text('Old lesson',exact=True).click()
+            expect(page.locator('#adminNotePreview h3').first).to_have_text('Old lesson')
+            expect(page.locator('#adminAllNotesList .selected')).to_contain_text('Old lesson')
+            nav('search').click()
+            expect(panel.locator('#teacherGlobalResults [data-workspace-action]')).to_have_count(4)
             q.fill('오픽')
             expect(panel.locator('a')).to_have_attribute('href','/admin/question-bank')
             q.fill('일기주제')
@@ -98,6 +135,36 @@ class WorkspaceNavigation(unittest.TestCase):
             q.fill('백업')
             panel.locator('[data-workspace-action=setting-system]').click()
             expect(page.locator('#databaseBackupPanel')).to_be_visible()
+
+            # The calendar and its nav badge must follow the same saved note status.
+            attention.update(notes=0)
+            page.evaluate("notifyTeacherAttentionChanged()")
+            missing = nav('teacherNotesPage').locator('.teacher-task-count')
+            expect(missing).to_have_count(0)
+            nav('teacher').click()
+            summary = page.locator('#teacherUnwrittenTitle')
+            expect(summary).to_contain_text('0건')
+            expect(page.locator('#teacherQuickActions button')).to_have_text(
+                ['수동 예약', 'Lesson Notes', 'Lesson Materials', '수강생'])
+            lesson = dict(id='ended', student_id='test', name='Casey', status='paid',
+                          start='12:00', end='12:50', date='2026-12-10', duration=50,
+                          lesson_note_status='unwritten')
+            data['/api/admin/records'] = dict(records=[lesson])
+            attention.update(notes=1)
+            page.evaluate("notifyTeacherAttentionChanged()")
+            expect(missing).to_have_text('1')
+            expect(summary).to_contain_text('1건')
+            summary.click()
+            search = page.locator('#teacherUnwrittenSearch')
+            search.fill('Casey')
+            expect(page.locator('#teacherUnwrittenList')).to_contain_text('Casey')
+            lesson.update(lesson_note_status='written')
+            attention.update(notes=0)
+            page.evaluate("notifyTeacherAttentionChanged()")
+            expect(missing).to_have_count(0)
+            expect(summary).to_contain_text('0건')
+            expect(search).to_be_visible()
+            expect(search).to_have_value('Casey')
             page.set_viewport_size(dict(width=320,height=640))
             rail.locator('summary').click()
             nav('content').click()

@@ -9,6 +9,7 @@ from unittest.mock import patch
 from flask import Flask
 
 import studio_conversation_routes
+import studio_pass_orders
 import studio_request_context as context
 import studio_workspace_view
 from studio_diary_schema import ensure_diary_schema
@@ -33,6 +34,7 @@ class WorkspaceAttention(unittest.TestCase):
         app.testing = True
         studio_workspace_view.register_routes(app)
         studio_conversation_routes.register_routes(app)
+        studio_pass_orders.register_routes(app)
         self.client = app.test_client()
         with self.client.session_transaction() as session:
             session['teacher'] = True
@@ -45,6 +47,7 @@ class WorkspaceAttention(unittest.TestCase):
                 session.update(role)
             with patch.object(context, 'db') as db:
                 self.assertEqual(self.client.get(self.endpoint).status_code, 403)
+                self.assertEqual(self.client.get('/api/admin/records?lesson_notes=1').status_code, 401)
                 db.assert_not_called()
 
     def test_only_ended_confirmed_lessons_without_matching_notes(self):
@@ -60,6 +63,37 @@ class WorkspaceAttention(unittest.TestCase):
         self.assertEqual(response.json, dict(notes=2,messages=0,direct=0,questions=0,topics=0,next_pending=None))
         studio_save(self.db,'note','a',{'booking':'current'})
         self.assertEqual(self.client.get(self.endpoint).json['notes'], 1)
+
+    def test_calendar_uses_badge_rules_without_retrieving_note_text(self):
+        self.db.executemany("""INSERT INTO bookings(id,student_id,date,start,end,status)
+            VALUES(?,?,'2026-12-22','10:00',?,?)""", [
+            ('past','a','10:25','paid'), ('current','a','10:50','demo'),
+            ('future','a','10:51','paid'), ('cancelled','a','10:25','cancelled'),
+            ('absent','a','10:25','no_show'), ('anonymous',None,'10:25','demo')])
+        studio_save(self.db, 'note', 'b', {'booking':'past'})
+        studio_save(self.db, 'teacher_lesson_note', 'a', {'booking':'past'})
+        for _ in range(2):
+            studio_save(self.db, 'note', 'a', {'booking':'current','text':'Private lesson contents'})
+        original = self.client.get('/api/admin/records').json['records']
+        self.assertFalse(any('lesson_note_status' in row for row in original))
+
+        def snapshot():
+            response = self.client.get('/api/admin/records?lesson_notes=1')
+            self.assertIn('no-store', response.headers['Cache-Control'])
+            self.assertNotIn(b'Private lesson contents', response.data)
+            rows = response.json['records']
+            self.assertEqual(len(rows), len(original))
+            flags = {row['id']: row['lesson_note_status'] for row in rows}
+            self.assertEqual(self.client.get(self.endpoint).json['notes'],
+                             list(flags.values()).count('unwritten'))
+            return flags
+
+        self.assertEqual(snapshot(), dict(past='unwritten', current='written',
+                                         future=None, cancelled=None, absent=None, anonymous=None))
+        with patch.object(context,'now',return_value=datetime.fromisoformat('2026-12-22T10:51:00+09:00')):
+            self.assertEqual(snapshot()['future'], 'unwritten')
+        self.db.execute("UPDATE bookings SET status='no_show' WHERE id='past'")
+        self.assertIsNone(snapshot()['past'])
 
     def test_pending_dates_prefer_today_then_future_then_recent_past(self):
         self.assertIsNone(self.client.get(self.endpoint).json['next_pending'])

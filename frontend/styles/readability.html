@@ -2801,9 +2801,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   .teacher-workspace-nav-items button{display:flex;align-items:center;margin:0;min-height:44px;justify-content:flex-start;gap:var(--studio-menu-icon-gap);padding:2px var(--studio-menu-item-x);border:0}
   .teacher-workspace-nav-items button>[data-action-icon]{flex:none}
   .teacher-workspace-nav-items button>[data-action-icon]::before{margin:0;display:block}
-  @media(min-width:660px) and (max-height:580px){
-   .teacher-workspace-nav-items{grid-template-columns:repeat(3,minmax(0,1fr))}
-  }
  }
  /* The material library is a list/detail workspace, not a full-width form.
     Give selection its own fixed-size hit area instead of inheriting input width. */

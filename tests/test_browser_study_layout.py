@@ -2085,7 +2085,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(panel.locator('[data-nav-view=content]')).to_have_text('학습 콘텐츠')
                 expect(panel.locator('[data-nav-view=search]')).to_have_text('통합 검색')
                 expect(page.locator('#teacherWorkspaceSideNav')).to_have_css('position', 'fixed')
-                for width, height in ((1349, 900), (390, 844), (320, 740), (844, 390)):
+                for width, height in ((1349, 900), (390, 844), (320, 740), (667, 375), (844, 390)):
                     page.set_viewport_size(dict(width=width, height=height))
                     expect(panel).to_be_hidden()
                     geometry = """() => ['#teacherWorkspaceSideNav', '#studioMain'].map(id => {
@@ -2100,11 +2100,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(panel.get_by_role('button').first).to_have_css('padding-left', '5px')
                     expect(panel).to_have_css('position', 'fixed')
                     expect(panel.get_by_role('button').first).to_have_css('display', 'flex')
+                    expect(panel.locator('.teacher-workspace-label')).to_have_text(['수업','학습','소통','관리'])
                     self.assertEqual(page.evaluate(geometry), before, width)
                     self.assertTrue(panel.evaluate("""e => {
                         const r = e.getBoundingClientRect();
                         return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1
-                            && e.scrollWidth <= e.clientWidth + 1 && [...e.children].every(b => b.offsetHeight >= 44);
+                            && e.scrollWidth <= e.clientWidth + 1 && [...e.children].every(b => b.offsetHeight >= 44)
+                            && [...e.querySelectorAll('button')].every(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth + 1)
+                            && [...e.querySelectorAll('.teacher-workspace-label')].every(label =>
+                                label.offsetHeight > 0 && getComputedStyle(label).fontWeight === '400'
+                                && getComputedStyle(label).fontFamily.includes('Gowun Dodum'));
                     }"""), width)
                     page.keyboard.press('Escape')
                     expect(panel).to_be_hidden()

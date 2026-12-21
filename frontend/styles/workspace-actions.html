@@ -1,12 +1,19 @@
 <style id="teacher-workspace-actions">
 @media screen{
- #teacherWorkspaceSideNav .teacher-workspace-nav-items>button{
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items button{
   display:flex;align-items:center;justify-content:flex-start;gap:6px;min-height:44px;
   box-sizing:border-box;position:relative;min-width:0;font-size:16px;line-height:1.25;
  }
- #teacherWorkspaceSideNav .teacher-workspace-nav-items>button>[data-action-icon]{flex:none}
- #teacherWorkspaceSideNav .teacher-workspace-nav-items>button>[data-action-icon]::before,
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items button>[data-action-icon]{flex:none}
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items button>[data-action-icon]::before,
  .teacher-tool-items [data-action-icon]::before{display:block;margin:0}
+ .teacher-workspace-group{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;align-content:start}
+ #teacherWorkspaceSideNav .teacher-workspace-label{
+  display:flex;align-items:center;gap:6px;color:#415c4c;
+  font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none;
+  font-size:1rem;line-height:1.35;white-space:nowrap
+ }
+ #teacherWorkspaceSideNav .teacher-workspace-group button:focus-visible{outline-offset:-2px}
  .teacher-task-count{
   display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;
   min-width:22px;min-height:22px;padding:0 5px;margin-left:auto;border-radius:20px;
@@ -14,15 +21,26 @@
  }
  #directTeacherOpen .teacher-task-count{margin-inline-start:6px}
  @media(min-width:1350px){
-  #teacherWorkspaceSideNav .teacher-workspace-nav-items>button{padding:5px 6px}
-  #teacherWorkspaceSideNav [data-nav-view]:is([data-nav-view=content],[data-nav-view=teacherMessagesPage],[data-nav-view=accountingPage],[data-nav-view=search]){margin-top:8px}
-  #teacherWorkspaceSideNav [data-nav-view]:is([data-nav-view=content],[data-nav-view=teacherMessagesPage],[data-nav-view=accountingPage],[data-nav-view=search])::after{
-   content:"";position:absolute;height:1px;inset:-8px 0 auto;background:var(--studio-nav-line)
-  }
+  #teacherWorkspaceSideNav .teacher-workspace-nav-items button{padding:5px 6px}
+  .teacher-workspace-group{gap:4px}
+  .teacher-workspace-label::after{content:"";height:1px;flex:1;background:var(--studio-nav-line)}
  }
- @media(width<1350px) and (min-height:581px){
-  #teacherWorkspaceSideNav [data-nav-view]:is([data-nav-view=content],[data-nav-view=teacherMessagesPage],[data-nav-view=accountingPage],[data-nav-view=search]){
-   border-top:1px solid var(--studio-nav-line)
+ @media(width<1350px){
+  .teacher-workspace-group{border-top:1px solid var(--studio-nav-line)}
+  .teacher-workspace-label{justify-content:center;background:#edf3eb}
+ }
+ @media(width<660px), (width<1350px) and (height>580px){
+  .teacher-workspace-group{grid-template-columns:max-content minmax(0,1fr)}
+  .teacher-workspace-label{grid-area:1/1;min-width:3em;border-radius:6px}
+  .teacher-workspace-group>button{grid-column:2}
+ }
+ @media(660px<=width<1350px) and (height<=580px){
+  #teacherWorkspaceSideNav .teacher-workspace-nav-items{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .teacher-workspace-nav-items>button,.teacher-workspace-label{grid-column:1/-1}
+  .teacher-workspace-label{padding-block:2px}
+  @media(min-width:800px){
+   #teacherWorkspaceSideNav .teacher-workspace-nav-items{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))}
+   .teacher-workspace-group:has(>button:nth-of-type(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
   }
  }
  .teacher-tool-dialog{

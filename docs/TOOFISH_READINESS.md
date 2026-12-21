@@ -85,7 +85,8 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 
 ### Studio Workspace and diary scheduling
 
-- The teacher workspace groups classroom tools, learning content, communication, and administration. Feature search and recent destinations use the same action list. The recent list stores at most four menu keys in page memory and clears on role changes. It holds no student records or search text.
+- The teacher workspace shows four named groups (수업, 학습, 소통, 관리). 통합 검색 is first and supports group names. The recent list stores at most four menu keys in page memory and clears on role changes. It holds no student records or search text.
+- The existing visible teacher badge check refreshes pending counts as lessons end. Marking a no-show refreshes the counts immediately after a successful save.
 - The private workspace attention endpoint computes counts for completed lessons without notes, unapproved prompts, and conversations awaiting a reply. Reading a message leaves it pending until the teacher replies. Teacher preview now opens from the roster (sample) or the selected student's detail (eligible students only) using the existing read-only preview.
 - Under 학습 콘텐츠, the diary planner reads seven dates at a time. A teacher can reuse published text, check duplicate prompts, change draft dates, preview and approve selected items together. A move swaps drafts and pictures only. Approval rechecks every reviewed version inside one transaction. Pending and future material remains private until its publication date. The review screen identifies the public Favbread audience. The teacher question bank uses its existing protected route.
 - Teacher settings have five tabs. The payment configuration view reads availability flags only. Member notification and learning notice choices have dedicated settings tabs. Garden privacy controls moved to Garden without changing the sharing defaults.

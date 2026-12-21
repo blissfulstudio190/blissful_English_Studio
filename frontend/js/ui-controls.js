@@ -15,6 +15,15 @@ function button(text,cls,fn){
 }
 
 // STUDIO_APP_CONTROLS
+// Shared by the teacher roster, navigation, and message and booking actions.
+function teacherActionIcon(icon){
+ const glyph=make('span');glyph.dataset.icon='';glyph.dataset.actionIcon=icon;glyph.setAttribute('aria-hidden','true');
+ return glyph;
+}
+function notifyTeacherAttentionChanged(){
+ if(qaIdentity()==='teacher')window.dispatchEvent(new CustomEvent('studio-attention-changed'));
+}
+
 // One display vocabulary for the journal, archive, and the approved My Learning
 // shortcut. These are UI labels only; route IDs, saved source kinds, and data
 // contracts must never depend on their wording.

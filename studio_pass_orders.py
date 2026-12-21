@@ -2,7 +2,7 @@ import re
 import unicodedata
 from collections import defaultdict
 
-from flask import jsonify
+from flask import jsonify, request
 
 import studio_order_requests as order_requests
 import studio_manual_invoices as manual_invoices
@@ -10,6 +10,8 @@ import studio_accounting as accounting
 import studio_checkout_policy as checkout_policy
 import studio_order_receipts as order_receipts
 import studio_request_context as context
+from studio_http import private_json
+from studio_lesson_note_store import teacher_booking_rows
 from studio_pass_history import admin_order_rows, order_rows
 from studio_request_context import error, teacher_required
 
@@ -47,7 +49,12 @@ def register_routes(app):
     @teacher_required('Incorrect admin key.', status=401)
     def records():
         with context.db() as c:
-            context.expire(c);names=admin_student_display_names(c);return jsonify(records=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute('SELECT id,date,start,end,duration,amount,name,email,phone,focus,reason,status,pass_order,student_id,lesson_mode,lesson_location,meeting_url FROM bookings ORDER BY date,start')])
+            context.expire(c)
+            names = admin_student_display_names(c)
+            snapshot = context.now() if request.args.get('lesson_notes') == '1' else None
+            rows = teacher_booking_rows(c, include_notes_at=snapshot)
+            return private_json(records=[dict(r, student_display_name=names.get(r['student_id'], r['name']))
+                                         for r in rows])
 
     @app.get('/api/admin/passes')
     @teacher_required('Admin login required.', status=401)
