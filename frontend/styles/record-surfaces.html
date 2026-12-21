@@ -109,7 +109,7 @@
 @media screen {
  #accountingPage{--studio-filter-control-height:var(--studio-ui-control)}
  /* Keep totals, payment states and the student preview warning distinct. */
- #accountingPage :is(#acctDialog,#acctCorrectionDialog){background-color:var(--studio-surface)}
+ dialog.acct-dialog{background-color:var(--studio-surface)}
  #accountingPage .acct-panel,
  #teacherProfile :is(#teacherProfileSpeechSettings,.teacher-settings-group,.teacher-profile-settings-grid details.card){
   background-color:var(--studio-page-bg);border-color:var(--studio-surface-border);box-shadow:none
@@ -126,14 +126,14 @@
   padding:10px 4px;margin:0;border:0;border-bottom:1px solid var(--studio-surface-border);border-radius:0;background:transparent
  }
  #accountingPage .acct-order-top{flex-wrap:wrap;row-gap:4px}
- #accountingPage .acct-form-grid>label{min-width:0}
+ .acct-dialog .acct-form-grid>label{min-width:0}
  #accountingPage #acctReserveRate{min-height:var(--studio-ui-control)}
- #accountingPage .acct-form-grid :is(input:not([type=checkbox]),select):enabled,
+ .acct-dialog .acct-form-grid :is(input:not([type=checkbox]),select):enabled,
  #teacherProfile :is(.teacher-settings-group,#teacherProfileSpeechSettings) :is(input:not([type=checkbox],[type=radio]),select,textarea):enabled{
   background-color:var(--studio-lavender-surface);border:0;border-bottom:1px solid #91869e;border-radius:5px 5px 0 0;
   padding:5px 8px;min-height:var(--studio-ui-control);min-width:0;max-width:100%;box-sizing:border-box
  }
- :is(#accountingPage .acct-form-grid,#teacherProfile .teacher-settings-group,#teacherProfile #teacherProfileSpeechSettings) :is(select:enabled,input:enabled:focus,textarea:enabled:focus){
+ :is(.acct-dialog .acct-form-grid,#teacherProfile .teacher-settings-group,#teacherProfile #teacherProfileSpeechSettings) :is(select:enabled,input:enabled:focus,textarea:enabled:focus){
   background-color:var(--studio-surface)
  }
  #myLessons :is(#lessonNoteSearch,#studentMaterialsSearch):focus{background-color:var(--studio-surface)}
@@ -145,7 +145,7 @@
   min-height:var(--studio-ui-control);padding:8px 0;box-sizing:border-box;line-height:1.6;font-size:var(--studio-ui-control-font);color:#4e386d
  }
  @media(max-width:520px){
-  #accountingPage .acct-form-grid{grid-template-columns:minmax(0,1fr)}
+  .acct-dialog .acct-form-grid{grid-template-columns:minmax(0,1fr)}
   #accountingPage .acct-inline:has(#acctOrderSearch)>label{flex-basis:130px}
  }
 }

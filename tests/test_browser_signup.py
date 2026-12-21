@@ -23,9 +23,15 @@ def checkout_rules(js):
 
 
 class BrowserSignup(unittest.TestCase):
-    def _student_directory(self, browser, orders=()):
-        from urllib.parse import urlsplit
-        from studio_page import load_studio_page
+    def _student_directory(self, browser, orders=(), ledgers=None):
+        from datetime import date
+        from urllib.parse import parse_qs, urlsplit
+        from studio_assets import public_scripts, startup_shell
+
+        shell = startup_shell(date(2026, 12, 21), (), 'teacher')
+        assets = {f'/studio-assets/{key}-{digest}.js': body
+                  for key, (digest, body, _) in public_scripts().items()}
+        ledgers = {} if ledgers is None else ledgers
 
         roster = [dict(id=key, name=name, email=key+'@example.invalid', created=1700000000)
                   for key, name in [('a', '테스트 가'), ('b', '테스트 나')]]
@@ -37,7 +43,8 @@ class BrowserSignup(unittest.TestCase):
             '/api/admin/records': dict(records=[]),
             '/api/admin/passes': dict(orders=orders),
             '/api/admin/manual-slots': dict(slots=['15:00']),
-            '/api/admin/accounting/student': dict(entries=[], payments=[], excluded_payments=[]),
+            '/api/admin/review-gifts': {'students': [dict(gifts=[], reviews=[])]},
+            '/api/admin/student-learning': dict(garden={}, items=[]),
             '/api/admin/booking-history': dict(events=[]),
         }
 
@@ -46,9 +53,18 @@ class BrowserSignup(unittest.TestCase):
             if url.hostname != 'studio.test':
                 return route.abort()
             if url.path == '/':
-                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+                return route.fulfill(content_type='text/html; charset=utf-8', body=shell)
+            if url.path in assets:
+                return route.fulfill(body=assets[url.path], content_type='application/javascript')
+            if url.path == '/api/admin/accounting/student':
+                owner = parse_qs(url.query)['owner'][0]
+                return route.fulfill(json=ledgers.get(owner, dict(entries=[], payments=[], excluded_payments=[])))
             if url.path in ('/api/studio/action', '/api/admin/accounting/entry'):
-                actions.append(route.request.post_data_json)
+                data = route.request.post_data_json
+                actions.append(data)
+                if url.path == '/api/admin/accounting/entry' and data.get('student_id') in ledgers:
+                    ledger = ledgers[data['student_id']]
+                    ledger['entries'].append(dict(data, id='manual', description='Sample payment'))
                 if actions[-1].get('delta') == '-1':
                     return route.fulfill(status=400, json={'error': 'Not enough unused passes.'})
                 return route.fulfill(json={'ok': True})
@@ -177,6 +193,118 @@ class BrowserSignup(unittest.TestCase):
             expect(member).to_be_enabled()
             expect(member).to_have_value('')
             expect(member.locator('option')).to_have_count(3)
+
+    def test_member_ledger_dialogs_work_while_accounting_is_hidden(self):
+        order = dict(id='pending', student_id='b', amount=24000, duration=50,
+                     quantity=1, remaining=0, status='card_pending', created=1797685200)
+        payment = dict(id='purchase:earlier', order='earlier', kind='purchase', name='테스트 나',
+                       day='2026-11-01', amount=190000, method='Card')
+        ledger = dict(entries=[], payments=[payment], excluded_payments=[])
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page, writes = self._student_directory(browser, [order], {'b': ledger})
+            page.locator('.student-directory-name').filter(has_text='테스트 나').click()
+            page.locator('[data-student-tab="payments"]').click()
+            card = page.locator('.admin-purchases-card')
+            expect(card.locator('.acct-transaction-record')).to_contain_text('₩190,000')
+            # The rest of the directory and any in-progress booking must stay mounted.
+            requests = []
+            page.on('request', lambda r: requests.append(r.url))
+            dialog = page.locator('#acctDialog')
+            for kind, label, width in [('sale', '+ 수동 결제 등록', 1366), ('refund', '+ 수동 환불 기록', 320)]:
+                page.set_viewport_size(dict(width=width, height=720))
+                card.get_by_role('button', name=label).click()
+                expect(page.locator('#accountingPage')).to_be_hidden()
+                expect(dialog).to_be_visible()
+                expect(dialog.locator('[name=kind]')).to_have_value(kind)
+                expect(dialog.locator('[name=student_id]')).to_have_value('b')
+                self.assertTrue(dialog.evaluate('d=>d.matches(":modal") && d.contains(document.activeElement)'))
+                self.assertLessEqual(dialog.evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+                if kind == 'sale':
+                    dialog.locator('[name=amount]').fill('24000')
+                    dialog.locator('[type=submit]').click()
+                    expect(card.locator('.acct-editable-row').filter(has_text='Sample payment')).to_be_visible()
+                else:
+                    page.keyboard.press('Escape')
+                expect(dialog).to_be_hidden()
+            self.assertEqual([(e['student_id'], e['kind'], e['amount']) for e in writes],
+                             [('b', 'sale', 24000)])
+            for endpoint in ('studio/workspace', 'admin/records', 'admin/passes'):
+                self.assertNotIn('https://studio.test/api/' + endpoint, requests)
+            expect(card).to_contain_text('카드결제 대기')
+            expect(card).to_contain_text('잔여 0회')
+            card.locator('.acct-transaction-record').get_by_role('button', name='Edit', exact=True).click()
+            correction = page.locator('#acctCorrectionDialog')
+            expect(correction).to_be_visible()
+            expect(correction.locator('[name=amount]')).to_have_value('190000')
+            correction.locator('#acctCorrectionClose').click()
+            expect(correction).to_be_hidden()
+            card.get_by_role('button', name='+ 수동 결제 등록').click()
+            expect(dialog).to_be_visible()
+            page.evaluate("view('about')")
+            expect(page.locator('#about')).to_be_visible()
+            expect(page.locator('dialog:modal')).to_have_count(0)
+            self.assertEqual(len(writes), 1)
+
+    def test_member_ledger_distinguishes_a_saved_entry_from_a_failed_refresh(self):
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page, actions = self._student_directory(browser)
+            page.evaluate("openManagedStudent('a','payments')")
+            expect(page.locator('#memberLedgerRows')).to_contain_text('등록된 거래 내역이 없습니다.')
+            page.route('**/api/admin/accounting/student?*',
+                       lambda r: r.fulfill(status=503, json={'error': 'Ledger unavailable'}))
+            page.get_by_role('button', name='수동 결제 등록').click()
+            page.locator('#acctForm [name=amount]').fill('24000')
+            page.locator('#acctForm [type=submit]').click()
+            expect(page.locator('#acctDialog')).to_be_hidden()
+            expect(page.locator('#extraStatus')).to_contain_text('변경은 완료됐지만')
+            expect(page.locator('#memberLedgerRows')).to_contain_text('Ledger unavailable')
+            self.assertEqual(len(actions), 1)
+
+    def test_back_releases_modals_in_hidden_pages_and_learning_tabs(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        reads = {
+            '/api/config': dict(business=[]),
+            '/api/student/me': dict(student=None, teacher=False),
+            '/api/reviews': dict(reviews=[]),
+            '/api/learning/overview': dict(tasks=[dict(id='task', text='Example task', done=False)]),
+        }
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != 'studio.test' or route.request.method != 'GET':
+                return route.abort()
+            if url.path == '/':
+                return route.fulfill(body=load_studio_page(), content_type='text/html; charset=utf-8')
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=reads.get(url.path, dict(items=[], slots=[], records=[], orders=[],
+                                                                   materials=[], notifications=[], garden={})))
+            return route.abort()
+
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(service_workers='block')
+            page.route('**/*', serve)
+            for member, cases in [
+                (None, [('about', 'account', '#homeBook', '#guestBookingChoice'),
+                        ('about', 'reviews', '#reviewPerksOpen', '#reviewPerksDialog')]),
+                (dict(id='sample', name='Sample', guest_trial=False),
+                 [(previous, 'myLessons', '#learningTaskList [data-action-icon=calendar]',
+                   '#learningTaskDeadlineDialog') for previous in ('about', 'studentMaterialsPage')]),
+            ]:
+                reads['/api/student/me']['student'] = member
+                page.goto('https://studio.test/')
+                page.wait_for_function('sessionReady')
+                for previous, current, trigger, dialog in cases:
+                    with self.subTest(previous=previous, current=current):
+                        page.evaluate('id=>view(id)', previous)
+                        page.evaluate("id=>view(id,false,{learningTab:'journey'})", current)
+                        page.locator(trigger).click()
+                        expect(page.locator(dialog + ':modal')).to_be_visible()
+                        page.go_back()
+                        expect(page.locator('#' + previous)).to_be_visible()
+                        # A hidden modal still makes the entire destination inert.
+                        expect(page.locator('dialog:modal')).to_have_count(0)
 
     def test_month_grid_preserves_booking_and_teacher_actions(self):
         js = Path(__file__).resolve().parents[1] / 'frontend/js'

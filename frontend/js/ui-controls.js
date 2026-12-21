@@ -60,6 +60,15 @@ function submitButton(text,cls='primary'){
  return submit;
 }
 
+// Hiding an open native modal's ancestor makes the destination inert.
+// Close only dialogs in the outgoing panel, before changing its visibility.
+function setStudioPanelVisible(panel,visible){
+ if(!visible&&!panel.classList.contains('hidden')){
+  for(const dialog of panel.querySelectorAll('dialog[open]'))dialog.close();
+ }
+ panel.classList.toggle('hidden',!visible);
+}
+
 // Only for single-use dialogs. Reusable dialogs own their state and cleanup.
 function showTemporaryDialog(dialog){
  if(!dialog.isConnected)document.body.append(dialog);
