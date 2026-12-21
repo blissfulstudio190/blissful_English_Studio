@@ -1120,6 +1120,54 @@ function speakingProgress(owner,teacher=false){
  return box;
 }
 
+// A note is a separate, explicit text save. It never archives the recording or
+// initiates analysis. Use the same attempt key before and after “결과 저장”.
+function speakingNotebook({exam,mode,attempt},i,prompt,valid){
+ if(!attempt||!canUseVocabulary()||window.studioStudentPreview)return;
+ const origin={source_kind:'speaking',source_id:attempt,source_exam:exam,source_mode:mode,source_question:i+1};
+ const mistakeOrigin={...origin,source_prompt:prompt};
+ function actions(read=()=>({})){
+  const row=make('div','notebook-quick-actions');
+  row.setAttribute('role','group');row.setAttribute('aria-label',(i+1)+'번 노트');
+  const available=()=>row.isConnected&&valid()&&canUseVocabulary()&&!window.studioStudentPreview;
+  row.append(button('+단어장','secondary',()=>{
+   if(available())openVocabularySaveDialog(read().word||'',null,origin);
+  }),button('+오답노트','secondary',()=>{
+   if(!available())return;
+   const {before='',after='',reason=''}=read();
+   openMistakeSaveDialog(before,null,mistakeOrigin,{after:before===after?'':after,reason:reason.slice(0,1000)});
+  }));
+  return row;
+ }
+ return {origin:mistakeOrigin,actions,selection:roots=>notebookSelectionTools(roots,mistakeOrigin)};
+}
+
+// The saved question remains useful even if the learner never archived the
+// session. Load the original answer only through the owner's private archive.
+async function openSpeakingNotebookSource(item){
+ if(!canUseVocabulary()||window.studioStudentPreview)return;
+ const owner=String(student.id),i=item.source_question-1;
+ const title=(item.source_exam==='opic'?'OPIc':'TOEIC Speaking')+' · '+item.source_question+'번';
+ const dialog=make('dialog','studio-compact-dialog'),head=make('div','month'),body=make('div','sr-answers');
+ const valid=()=>dialog.open&&canUseVocabulary()&&String(student?.id)===owner&&!window.studioStudentPreview;
+ dialog.setAttribute('aria-label',title);
+ head.append(make('h2','',title),button('닫기','secondary',()=>dialog.close()));
+ const status=make('p','tiny','저장된 결과를 확인하고 있어요.');status.setAttribute('role','status');
+ if(item.source_prompt)body.append(make('p','sr-question',item.source_prompt));
+ body.append(status);dialog.append(head,body);showTemporaryDialog(dialog);
+ try{
+  const kit=await import('/static/speaking-kit/bridge.js');
+  const ports=kit.bridge(owner,valid,{readOnly:true});
+  const result=(await ports.results()).find(r=>r.attempt===item.source_id&&r.exam===item.source_exam&&r.mode===item.source_mode);
+  if(!valid())return;
+  if(!result?.archived||!result.tasks[i]){status.textContent='저장된 모의고사 결과가 없어요.';return;}
+  const answer=(await ports.answers(result))[i];
+  if(!valid())return;
+  if(!answer)throw Error();
+  body.replaceChildren(kit.reviewCard(result,i,answer,ports,true));
+ }catch{if(valid())status.textContent='저장된 답변을 불러올 수 없어요.';}
+}
+
 // Studio integration boundary. Portable speaking widgets never receive global session objects.
 function speakingStudentPorts(view,owner,valid){
  const check=()=>valid()&&String(student?.id)===String(owner)&&!admin&&!window.studioStudentPreview;
@@ -1135,6 +1183,7 @@ function speakingStudentPorts(view,owner,valid){
   refresh:()=>{if(check())void refreshLearningOverview();},
   practice:(exam,task,r,minutes)=>run({exam,task,r,minutes}),
   retry:(r,i,a)=>run({exam:r.exam,r,i,a}),
+  notebook:(r,i,a)=>speakingNotebook(r,i,a.question,check),
   stop:passages.stop,
   passage:passages.mount,
   feedback:(text,kind)=>studioFeedbackList(text,{kind,separator:/\n+/})

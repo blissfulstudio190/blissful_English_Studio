@@ -11,7 +11,9 @@ from unittest.mock import patch
 from flask import Flask, request
 from studio_diary import register_diary
 from studio_diary_schema import ensure_diary_schema
-from studio_items import studio_read, studio_save
+from studio_items import StudioActionError, studio_read, studio_save
+from studio_mistake_review import register_routes as register_mistakes
+from studio_notebook import notebook_items, update_notebook
 from studio_vocab_practice import init_vocab_practice
 
 
@@ -46,6 +48,7 @@ class VocabPracticeTests(unittest.TestCase):
             studio_save(c,'vocab','bob',{'expression':'Other private expression'},'b-vocab')
         app=Flask(__name__);app.testing=True
         register_diary(app,db,lambda:request.headers.get('X-Test-Member'),lambda:datetime(2026,12,19,6))
+        register_mistakes(app)
         self.client=app.test_client()
         env=patch.dict(os.environ,{'DIARY_AI_APPROVED':'0','VOCAB_AI_APPROVED':'0','OPENAI_API_KEY':'mock'})
         env.start();self.addCleanup(env.stop)
@@ -56,6 +59,95 @@ class VocabPracticeTests(unittest.TestCase):
         return self.client.get('/api/learning/vocab-practice',query_string={'id':ident,**fields},headers={'X-Test-Member':owner})
     def post(self, action, revision=0, ident='a-vocab', owner='alice', **fields):
         return self.client.post('/api/learning/vocab-practice',json=dict(action=action,id=ident,revision=revision,**fields),headers={'X-Test-Member':owner})
+
+    def mistakes(self, action=None, member='alice', **fields):
+        with patch('studio_request_context.db', self.db), patch('studio_request_context.learning_member_id', return_value=member):
+            path = '/api/learning/mistakes'
+            return self.client.post(path, json=dict(action=action, **fields)) if action else self.client.get(path)
+
+    @patch('studio_request_context.now')
+    def test_speaking_note_without_feedback_edit_and_review(self, clock):
+        clock.return_value = datetime(2026, 12, 19, 6)
+        source = dict(source_kind='speaking', source_exam='opic', source_mode='practice',
+                      source_id='session-123', source_question=3, source_prompt='What happened?')
+        with patch('studio_diary.urlopen') as provider:
+            response = self.mistakes('add', before=ORIGINAL, owner='bob', audio='discard', **source)
+            self.assertEqual(response.status_code, 200, response.json)
+            self.assertIn('no-store', response.headers['Cache-Control'])
+            provider.assert_not_called()
+        ident = response.json['id']
+        item, = self.mistakes().json['items']
+        self.assertTrue(item['manual'])
+        self.assertEqual({k: item[k] for k in source}, source)
+        self.assertEqual((item['before'], item['after'], item['owner']), (ORIGINAL, '', 'alice'))
+        self.assertNotIn('audio', item)
+        self.assertEqual((item['review_cycle'], item['next_review']), (5, '2026-12-20'))
+        self.assertEqual(self.get(ident, kind='mistake').status_code, 404)
+        self.assertEqual(self.mistakes('review', id=ident, remembered=True).status_code, 409)
+        self.assertEqual(self.mistakes(member='bob').json['items'], [])
+        self.assertEqual(self.mistakes('update', member='bob', id=ident, after=CORRECTED).status_code, 404)
+        self.assertEqual(self.mistakes('add', account='bob', before=ORIGINAL).status_code, 403)
+        self.assertEqual(self.mistakes('add', member=None, before=ORIGINAL).status_code, 403)
+        clock.return_value = datetime(2026, 12, 20, 6)
+        result = self.mistakes('update', id=ident, after=CORRECTED, explanation='No article.',
+                               source_question=5, review_stage=4)
+        self.assertEqual(result.json, dict(saved=1, id=ident))
+        self.assertEqual(self.get(ident, kind='mistake').status_code, 200)
+        self.assertEqual(self.mistakes('review', id=ident, remembered=True).status_code, 200)
+        self.assertEqual(self.mistakes('update', id=ident, explanation='Edited').status_code, 200)
+        self.assertEqual(self.mistakes('add', before=ORIGINAL.upper(), **source).json, dict(saved=0, id=ident))
+        updated, = self.mistakes().json['items']
+        self.assertEqual((updated['before'], updated['after'], updated['explanation']), (ORIGINAL, CORRECTED, 'Edited'))
+        self.assertEqual((updated['source_question'], updated['review_stage'], updated['next_review']), (3, 1, '2026-12-27'))
+        self.assertEqual(self.mistakes('add', before=ORIGINAL, **dict(source, source_question=4)).json['saved'], 1)
+
+    def test_manual_mistake_source_ownership_and_limits(self):
+        with self.db() as c:
+            studio_save(c, 'note', 'alice', dict(title='Private title'), 'note-a')
+            studio_save(c, 'lesson_material', 'alice', {}, 'material-a')
+            studio_save(c, 'mistake', 'alice', dict(before=ORIGINAL, after=CORRECTED, key='verified'), 'old')
+            c.execute('CREATE TABLE reader_library(id TEXT,owner TEXT,expires REAL)')
+            c.executemany('INSERT INTO reader_library VALUES(?,?,?)', [('book', 'alice', None), ('old', 'alice', 1)])
+        self.assertEqual(self.mistakes('update', id='old', after='rewrite').status_code, 409)
+        self.assertEqual(self.mistakes('add', before='   ').status_code, 400)
+        self.assertEqual(self.mistakes('add', before='x' * 12001).status_code, 400)
+        self.assertEqual(self.mistakes('add', before='x', source_kind='reader', source_id='old').status_code, 404)
+        for kind, source_id in [('lesson_note', 'note-a'), ('material', 'material-a'), ('reader', 'book')]:
+            source = dict(source_kind=kind, source_id=source_id, source_page=2, before=ORIGINAL)
+            self.assertEqual(self.mistakes('add', member='bob', **source).status_code, 404)
+            response = self.mistakes('add', **source)
+            self.assertEqual(response.json['saved'], 1)
+            self.assertEqual(self.mistakes('add', **source).json['saved'], 0)
+        with self.db() as c:
+            c.execute("DELETE FROM reader_library")
+            for i in range(296):
+                studio_save(c, 'mistake', 'alice', dict(key=str(i)))
+        self.assertEqual(self.mistakes('add', before='New note').status_code, 409)
+        self.assertEqual(self.mistakes('update', id=response.json['id'], after=CORRECTED).status_code, 200)
+
+    def test_speaking_source_is_bounded_and_keeps_answers_out_of_shared_notebook(self):
+        source = dict(source_kind='speaking', source_exam='toss', source_mode='exam', source_id='session-456',
+                      source_question=11, source_prompt='Private question', before=ORIGINAL, after=CORRECTED)
+        for invalid in [dict(source_question=True), dict(source_question=0), dict(source_question=12),
+                        dict(source_id='../../'), dict(source_exam='x'), dict(source_mode='invalid'),
+                        dict(source_prompt='x' * 1601), dict(source_page=1)]:
+            with self.subTest(invalid=invalid):
+                self.assertEqual(self.mistakes('add', **dict(source, **invalid)).status_code, 400)
+        self.assertEqual(self.mistakes('add', **source).json['saved'], 1)
+        with self.db() as c:
+            def save(action, **fields):
+                return update_notebook(c, 'alice', action, dict(source, **fields), restricted=False, review_scope=False)
+            with self.assertRaises(StudioActionError):
+                save('vocab_add', expression='progress', account='bob')
+            self.assertFalse(save('vocab_add', expression='progress'))
+            self.assertFalse(save('scrap_excerpt', text='my phrase'))
+            self.assertTrue(save('scrap_excerpt', text='my phrase'))
+            self.assertFalse(save('scrap_excerpt', text='my phrase', source_question=10))
+            shared = [r for r in notebook_items(c, 'alice') if r.get('source_kind') == 'speaking']
+            self.assertEqual(len(shared), 3)
+            for item in shared:
+                self.assertEqual(item['source_exam'], 'toss')
+                self.assertFalse({'before', 'after', 'source_prompt'} & item.keys())
 
     def test_private_draft_no_provider_and_cleanup(self):
         self.assertEqual(self.get(owner='bob').status_code,404)

@@ -1959,23 +1959,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #teacherReaderPage .reader-voice-quota:not([hidden]){flex:1 1 100%;width:100%;margin:0}
  #teacherReaderPage #readerLibraryPolicy:not([hidden]){margin:4px 0}
  #teacherReaderPage .reader-mobile-tools>summary[data-study-icon]{border:1px solid var(--studio-ui-control-border);border-radius:8px;background:#fff;color:var(--studio-ui-secondary);cursor:pointer}
- /* Keep word actions out of the document layout, even when the toolbar is collapsed. */
- #teacherReaderPage #readerSelectionActions:not([hidden]){
-  position:fixed;inset:auto;z-index:350;display:flex;align-items:center;justify-content:center;
-  flex-wrap:wrap;gap:6px;box-sizing:border-box;width:max-content;max-width:calc(100vw - 16px);
-  padding:5px;margin:0;border:1px solid #bbaed0;border-radius:12px;background:#fff;color:var(--studio-ui-ink)
- }
- #teacherReaderPage #readerSelectionActions button:not([hidden]){
-  display:inline-flex;align-items:center;justify-content:center;flex:none;
-  min-inline-size:var(--studio-ui-control)!important;min-block-size:var(--studio-ui-control)!important;
-  width:auto;white-space:nowrap;line-height:1.25;padding:4px 8px;margin:0;border-radius:var(--studio-control-radius);
-  font-family:var(--studio-display-font);font-weight:400
- }
- #teacherReaderPage #readerSelectionVocab:not([hidden]){color:#493565;background:#eee7f8;border-color:#ac99c9}
- #teacherReaderPage #readerSelectionVocab:is(:hover,:focus-visible){background:#e1d5f4}
- @media(max-width:360px){
-  #teacherReaderPage #readerSelectionActions button:not([hidden]){padding-inline:5px}
- }
  .reader-edit-history{display:flex;gap:4px}
  .reader-edit-history:empty{display:none}
  .pdf-study-page.pdf-mark-mode .pdf-word{touch-action:none;cursor:crosshair;user-select:none}
@@ -2764,8 +2747,75 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #notesPanel .scrap-memo textarea{width:100%;min-height:72px}
  #notesPanel .notebook-source-filter{display:flex;align-items:center;flex-wrap:wrap}
  #notesPanel .notebook-source-filter select{width:auto;max-width:100%}
- .notebook-selection-tools{margin:8px 0}
- .notebook-selection-tools .tiny{flex:1 1 auto}
+ .notebook-selection-tools.notebook-floating:not([hidden]){
+  position:fixed;inset:auto;z-index:100050;box-sizing:border-box;width:max-content;
+  margin:0;padding:6px;display:flex;align-items:center;justify-content:center;
+  flex-wrap:wrap;gap:var(--studio-control-gap);overflow:auto;
+  border:1px solid var(--studio-ui-accent);border-radius:12px;
+  background:var(--studio-surface);color:var(--studio-ui-ink);
+ }
+ .notebook-floating .tiny:empty{display:none}
+ .notebook-floating .tiny:not(:empty){flex-basis:100%;margin:0;overflow-wrap:anywhere}
+ .notebook-quick-actions,.notebook-dialog-actions,.notebook-mistake-row .notebook-source-line{
+  display:flex;flex-wrap:wrap;gap:var(--studio-control-gap);align-items:center;min-width:0;
+ }
+ .notebook-quick-actions{margin-block:4px}
+ .notebook-dialog-actions{justify-content:flex-end}
+ :is(.notebook-selection-tools.notebook-floating,.notebook-quick-actions,.notebook-dialog-actions)>button{
+  min-height:var(--studio-ui-control);width:auto;min-width:0;max-width:100%;margin:0;
+  padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);
+  font-size:var(--studio-ui-control-font);white-space:nowrap;
+ }
+ /* Preserve the display face within the legacy Reader, simulation and dialog layers. */
+ body :is(#readerSelectionActions,.notebook-selection-tools.notebook-floating,.notebook-quick-actions,.notebook-dialog-actions)>button:not([data-study-icon]),
+ body dialog.notebook-save-dialog :is(h2,label,summary),#learningToolsDialog .notebook-mistake-row .notebook-mistake-actions>button{
+  font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none
+ }
+ :is(#speakingSimulationPanel,.sr-answers,body) :is(.notebook-quick-actions,.notebook-dialog-actions)>button{min-width:6em}
+ .notebook-selection-tools.notebook-floating>button:not(#readerSelectionShadow){min-width:5.65em}
+ .notebook-selection-tools.notebook-floating>button:not([data-study-icon])::before,.notebook-quick-actions>button::before{display:none}
+ #readerSelectionActions.notebook-floating #readerSelectionVocab{
+  color:#493565;background:#eee7f8;border-color:#ac99c9
+ }
+ #readerSelectionActions.notebook-floating #readerSelectionVocab:is(:hover,:focus-visible){background:#e1d5f4}
+ #readerSelectionActions.notebook-floating #readerSelectionShadow{
+  inline-size:var(--studio-ui-control)!important;min-inline-size:var(--studio-ui-control)!important;
+  min-block-size:var(--studio-ui-control)!important;flex:0 0 var(--studio-ui-control)
+ }
+ @media(max-width:485px){
+  .notebook-selection-tools.notebook-floating:not([hidden]){width:calc(19em + 4px);max-width:calc(100vw - 16px)}
+  .notebook-selection-tools.notebook-floating>button:not(#readerSelectionShadow){flex:1 1 40%}
+  .notebook-selection-tools.notebook-floating:has(#readerSelectionShadow:not([hidden])){padding-right:58px}
+  .notebook-floating #readerSelectionShadow{position:absolute;right:6px;top:calc(50% - 22px)}
+ }
+ /* All five Reader actions fit on one line on standard phones. Keep the
+    two-row layout for narrower screens and the column at high zoom. */
+ @media(min-width:360px){
+  #readerSelectionActions.notebook-floating:not(.notebook-narrow):not([hidden]){
+   width:max-content;padding:5px;gap:6px
+  }
+  #readerSelectionActions.notebook-floating:not(.notebook-narrow)>button:not(#readerSelectionShadow){
+   flex:0 0 auto;min-width:var(--studio-ui-control);padding-inline:5px
+  }
+  #readerSelectionActions.notebook-floating:not(.notebook-narrow) #readerSelectionShadow{position:static}
+ }
+ .notebook-selection-tools.notebook-floating.notebook-narrow{
+  padding:4px;gap:4px;flex-direction:column;flex-wrap:nowrap;
+ }
+ .notebook-selection-tools.notebook-floating.notebook-narrow>button:not(#readerSelectionShadow){flex:none;width:100%}
+ .notebook-selection-tools.notebook-floating.notebook-narrow:has(#readerSelectionShadow:not([hidden])){padding:4px}
+ .notebook-floating.notebook-narrow #readerSelectionShadow{position:relative;inset:auto}
+ .notebook-save-dialog form{display:grid;gap:var(--studio-control-gap);grid-template-columns:minmax(0,1fr)}
+ .notebook-save-dialog :is(input,textarea){display:block;margin:4px 0 0;min-width:0;min-height:var(--studio-ui-control)}
+ .notebook-save-dialog .notebook-prompt,.notebook-mistake-row .notebook-prompt{
+  color:var(--studio-ui-ink);background:var(--studio-sage-surface);padding:8px;
+  border-radius:var(--studio-control-radius);overflow-wrap:anywhere;margin:0;
+ }
+ #studentMaterialPreview .material-dictionary input{flex:1 1 100%;min-width:0}
+ .notebook-prompt summary{cursor:pointer;min-height:var(--studio-ui-control);align-content:center}
+ .notebook-prompt p{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+ .notebook-mistake-row .mistake-expression{white-space:pre-wrap;overflow-wrap:anywhere}
+ #learningToolsDialog .notebook-mistake-row .notebook-mistake-actions{flex-wrap:wrap;gap:var(--studio-control-gap)}
  #studentJournalPage .diary-save-status{display:block!important;min-height:1.4em;margin:2px 0 4px;text-align:right}
  #studentJournalPage .journal-editor-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0;color:#5b6260}
  #studentJournalPage .journal-lesson{border:0;padding:0;margin:2px 0 4px}

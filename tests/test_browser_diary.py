@@ -1359,6 +1359,7 @@ class BrowserDiary(unittest.TestCase):
         markup=(ROOT/'frontend/pages/teacher-reader.html').read_text(encoding='utf-8').replace('class="hidden" id="teacherReaderPage"','id="teacherReaderPage"',1)
         learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
         fragments=[
+            learning[learning.index('// Floating notebook selection'):learning.index('// Route selection changes')],
             learning[:learning.index('let gardenOwner=')],
             learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')],
             learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')],
@@ -5161,6 +5162,106 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('#learningToolsDialog .review-stage-button').nth(4).click()
                 expect(page.locator('.vocab-review-item h3')).to_have_text('Expression 5')
                 expect(page.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
+
+    def test_save_selected_expression_and_complete_mistake_later(self):
+        """Real lesson views and notebook API, isolated owner, no AI or microphone."""
+        folder=os.environ.get('STUDENT_UX_SCREENSHOTS')
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('notes','Learner','notes@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                for kind,key,title in [('lesson_material','material-a','A walk by the river'),('note','note-a','A quiet afternoon')]:
+                    studio.studio_save(c,kind,'notes',dict(title=title,lesson_date='2026-12-20',
+                        text='I went to home after a long walk. The sun was setting over the river.',updated=time.time()),key)
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='notes',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True) as browser:
+                page=browser.new_page(viewport=dict(width=390,height=844),has_touch=True,service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                errors=[]
+                page.on('pageerror',lambda error:errors.append(str(error)))
+                page.goto(origin,wait_until='domcontentloaded')
+                page.wait_for_function("typeof view==='function' && student?.id==='notes'")
+                def capture(name):
+                    if folder:
+                        Path(folder).mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=str(Path(folder)/(name+'.png')),animations='disabled')
+                def select(passage):
+                    passage.scroll_into_view_if_needed()
+                    passage.evaluate("""el=>{
+                     const node=document.createTreeWalker(el,NodeFilter.SHOW_TEXT).nextNode();
+                     getSelection().setBaseAndExtent(node,0,node,14);
+                    }""")
+                    expect(tools).to_be_visible()
+                tools=page.locator('.notebook-floating:visible')
+                dialog=page.locator('.notebook-save-dialog[open]')
+                submit=dialog.get_by_role('button',name='저장',exact=True)
+                page.evaluate("openMaterials('','material-a')")
+                paragraph=page.locator('#studentMaterialPreview .material-reading-text')
+                expect(paragraph).to_be_visible()
+                for width,height,zoom in [(320,720,1),(844,390,1),(1366,900,1),(1366,900,2),(390,844,1)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    page.evaluate("z=>document.documentElement.style.zoom=z",zoom)
+                    select(paragraph)
+                    controls=tools.locator('button')
+                    expect(controls).to_have_text(['사전','+단어장','+오답노트','+스크랩'])
+                    rects=controls.evaluate_all("buttons=>buttons.map(b=>b.getBoundingClientRect().toJSON())")
+                    self.assertTrue(all(r['x']>=-1 and r['right']<=width+1 and r['height']>=43 and r['bottom']<=height+1 for r in rects),rects)
+                    self.assertLessEqual(max(r['width'] for r in rects)-min(r['width'] for r in rects),1,rects)
+                    if zoom==1:capture('material-selection-'+str(width))
+                    page.keyboard.press('Escape')
+                    expect(tools).to_have_count(0)
+                    page.evaluate("getSelection().removeAllRanges()")
+                select(paragraph)
+                tools.get_by_text('사전',exact=True).tap()
+                expect(page.locator('.pdf-dictionary-dialog h3')).to_have_text('I went to home')
+                page.locator('.pdf-dictionary-dialog').get_by_text('닫기').click()
+                select(paragraph)
+                tools.get_by_text('+오답노트',exact=True).tap()
+                expect(dialog.locator('[name=before]')).to_have_value('I went to home')
+                expect(dialog.locator('[name=after]')).to_have_value('')
+                capture('mistake-new')
+                submit.click()
+                expect(dialog.locator('[role=status]')).to_have_text('저장했습니다.')
+                dialog.get_by_text('My Notebook').click()
+                row=page.locator('.notebook-mistake-row')
+                expect(row.locator('.mistake-before')).to_contain_text('I went to home')
+                expect(row.locator('.mistake-after,.notebook-practice')).to_have_count(0)
+                expect(row.locator('.notebook-source-line')).to_contain_text('수업 자료')
+                schedule=row.locator('.notebook-practice-heading').inner_text()
+                row.get_by_role('button',name='다듬기',exact=True).click()
+                expect(dialog).to_have_accessible_name('다듬기')
+                dialog.locator('[name=after]').fill('I went home')
+                dialog.locator('[name=explanation]').fill('home 앞에는 to를 쓰지 않아요.')
+                capture('mistake-edit')
+                submit.click()
+                expect(row.locator('.mistake-after')).to_contain_text('I went home')
+                expect(row.locator('.mistake-learning-point')).to_contain_text('home 앞에는')
+                expect(row.locator('.notebook-practice-heading')).to_have_text(schedule)
+                expect(row).to_have_count(1)
+                row.scroll_into_view_if_needed()
+                capture('mistake-complete')
+                row.get_by_role('button',name='원문 보기').click()
+                expect(paragraph).to_be_visible()
+                page.evaluate("showLessonNote('', '',{noteId:'note-a'})")
+                note=page.locator('#lessonNoteBody .lesson-note-main').first
+                expect(note).to_be_visible()
+                for name in ('+단어장','+스크랩','+오답노트'):
+                    select(note)
+                    tools.get_by_text(name,exact=True).tap()
+                    submit.click()
+                    expect(dialog.locator('[role=status]')).to_have_text('저장했습니다.')
+                    dialog.get_by_text('계속 읽기').click()
+                with studio.db() as c:
+                    for kind in ('vocab','scrap','mistake'):
+                        item=c.execute("SELECT payload FROM studio_items WHERE owner='notes' AND kind=? AND json_extract(payload,'$.source_kind')='lesson_note'",(kind,)).fetchone()
+                        self.assertIsNotNone(item,kind)
+                        self.assertIn('note-a',item[0])
+                self.assertEqual(errors,[])
 
     def test_student_source_first_workspace(self):
         """Composed app, disposable account, real DOM and no external providers."""
