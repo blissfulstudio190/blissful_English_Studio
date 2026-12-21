@@ -1033,8 +1033,9 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 #adminStudentDetails .student-goal-inline textarea{display:block;width:100%;box-sizing:border-box;min-height:90px;resize:vertical;margin:4px 0 0!important;font-size:15px;line-height:1.5}
 #adminStudentDetails .student-goal-inline button{width:auto;min-width:0;margin:0}
 #adminStudentDetails .admin-booking-actions{display:grid;grid-template-columns:repeat(2,1fr);width:fit-content;gap:var(--studio-control-gap)}
-@media(max-width:410px){
- #adminStudentDetails .student-detail-actions[data-student-pane=lessons]>button{padding-inline:var(--studio-action-padding-compact)}
+@media(max-width:440px){
+ #adminStudentDetails .student-detail-actions>button{padding-inline:var(--studio-action-padding-compact)}
+ #adminStudentDetails .student-action-context{display:none}
 }
 #adminStudentDetails .student-goal-inline p{white-space:pre-wrap;line-height:1.5}
 #adminStudentDetails .student-goal-inline p:empty{display:none}

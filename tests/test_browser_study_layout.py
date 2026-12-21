@@ -96,7 +96,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for width in widths:
                     with self.subTest(view=tab, width=width):
                         page.set_viewport_size(dict(width=width, height=840))
-                        check_row(f'.student-detail-actions[data-student-pane={tab}] button', count)
+                        row = f'.student-detail-actions[data-student-pane={tab}] button'
+                        check_row(row, count)
+                        check_row(row + ':nth-child(-n+2)', 2, same_line=True)
+                        expect(page.locator(row).filter(has_text='Lesson Notes')).to_have_accessible_name('All Lesson Notes')
 
             page.evaluate("openTeacherMaterials('fixture')")
             page.locator('#adminNewMaterial').click()
@@ -111,6 +114,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         return r.width>=43.9 && r.height>=43.9 && b.scrollWidth<=b.clientWidth+1
                             && b.getAttribute('aria-label') && parseFloat(getComputedStyle(b).fontSize)===0
                     }"""))
+
+            # Entering from Student Management gives this editor a different back button.
+            page.evaluate("view('extras', false, {studentOwner:'fixture'})")
+            page.evaluate("openAllStudentNotes('fixture', true)")
+            page.wait_for_selector('#inlineNoteForm')
+            for width in (320, 390):
+                page.set_viewport_size(dict(width=width, height=840))
+                back = page.locator('#adminAllNotesClose').bounding_box()
+                workspace = page.locator('#adminAllNotesPage [data-note-workspace-toggle]').bounding_box()
+                self.assertAlmostEqual(back['height'], 44, delta=1)
+                self.assertAlmostEqual(back['y'], workspace['y'], delta=1)
 
     def test_withdrawals_named_and_anonymous_rows_fit(self):
         from urllib.parse import urlsplit
