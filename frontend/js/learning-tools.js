@@ -919,7 +919,7 @@ async function openMyMistakes(onlyId='',initialStage='all',initialMonth='all'){
    status.textContent='';
    for(const r of results.sort((a,b)=>Number(!!a.mastered)-Number(!!b.mastered)||String(a.next_review).localeCompare(String(b.next_review)))){
     const row=make('section','card notebook-mistake-row'),header=make('div','notebook-practice-heading');
-    header.append(make('p','tiny',(['vocab','mistake'].includes(r.source_kind)?'영작 연습':'My Blessings')+' · '+r.source_day+' · '+(mistakeReviewStageName(r)+(r.mastered?'':' · '+(due(r)?'오늘 복습':'다음 복습 '+r.next_review)))));
+    header.append(make('p','tiny',(['vocab','mistake'].includes(r.source_kind)?'영작 연습':'Daily Blessing')+' · '+r.source_day+' · '+(mistakeReviewStageName(r)+(r.mastered?'':' · '+(due(r)?'오늘 복습':'다음 복습 '+r.next_review)))));
     row.append(header);
     for(const [kind,label,value] of [['before','Before',r.before],['after','After',r.after]]){
      const block=make('div','mistake-'+kind);

@@ -1,6 +1,6 @@
 /* Private student diary: reuse the existing speech, recording and feedback tools. */
 (function(){
- const journalTitles=Object.freeze({diary:'My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'});
+ const journalTitles=Object.freeze({diary:'Daily Blessing',archive:'7 Days of Beatitudes',community:'Favbread'});
  const reader=document.getElementById('studentReaderOpen');
  if(!reader)return;
  const entry=button('My Journal','secondary compact-action hidden');entry.hidden=true;

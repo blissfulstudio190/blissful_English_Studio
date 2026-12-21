@@ -528,7 +528,11 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="community-brand-refresh"',page)
         self.assertNotIn('data-admin-community="board"',page)
         self.assertIn('id="boardNav" type="button" hidden',page)
-        self.assertIn("const journalTitles=Object.freeze({diary:'My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'})",page)
+        self.assertIn("const journalTitles=Object.freeze({diary:'Daily Blessing',archive:'7 Days of Beatitudes',community:'Favbread'})",page)
+        self.assertIn('<span class="header-menu-label">Daily Blessing</span>',page)
+        self.assertNotIn('my ' + 'blessings',page.lower())
+        self.assertIn("'영작 연습':'Daily Blessing'",page)
+        self.assertIn('|daily blessing|',page)
         daily=page.split('function dailyPostCard(',1)[1].split('function openDailyPostPopup(',1)[0]
         self.assertNotIn('readAloudButton(',page)
         self.assertIn("if(open&&p.content?.trim()&&(canUseVocabulary()||qaIdentity()==='teacher'))",daily)
