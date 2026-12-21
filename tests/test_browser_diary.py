@@ -970,7 +970,15 @@ class BrowserDiary(unittest.TestCase):
                     daily_sizes=[b.bounding_box() for b in daily_buttons]
                     self.assertTrue(all(b['height']>=44 for b in daily_sizes),daily_sizes)
                     self.assertLessEqual(max(b['width'] for b in daily_sizes)-min(b['width'] for b in daily_sizes),1)
-                    self.assertLessEqual(max(b['x'] for b in daily_sizes)-min(b['x'] for b in daily_sizes),1)
+                    daily_cards=page.locator('#todayLearningList>.today-learning-row').all()
+                    cards=[b.bounding_box() for b in daily_cards]
+                    if width>=1024:
+                        self.assertLessEqual(max(b['y'] for b in cards)-min(b['y'] for b in cards),1)
+                        self.assertLessEqual(max(b['width'] for b in cards)-min(b['width'] for b in cards),1)
+                        self.assertLessEqual(max(b['y'] for b in daily_sizes)-min(b['y'] for b in daily_sizes),1)
+                    elif width<=390:
+                        self.assertLessEqual(max(b['x'] for b in daily_sizes)-min(b['x'] for b in daily_sizes),1)
+                        self.assertTrue(all(a['y']<b['y'] for a,b in zip(cards,cards[1:])))
                     expect(page.locator('#myProgressTitle')).to_have_text('My Progress')
                     self.assertEqual(page.locator('#myProgressList').evaluate('e=>getComputedStyle(e).display'),'grid')
                     tiles=page.locator('#myProgressList .monthly-progress-metric').all()
@@ -5196,7 +5204,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(archive).to_have_attribute('aria-pressed','true')
                 expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
                 stages=page.locator('.mistake-stage-tracker .review-stage-button')
-                expect(stages.locator('.review-stage-label')).to_have_text(['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered'])
+                expect(stages.locator('.review-stage-number')).to_have_text(['①','②','③','④','⑤'])
+                expect(stages.locator('.review-stage-label')).to_have_text(['Review','Reiterate','Retain','Reconsolidate','Remembered'])
                 expect(stages.locator('.review-stage-description')).to_have_text(['첫 복습','반복 복습','기억 유지','기억 강화','기억 완료'])
                 heights=stages.evaluate_all('items=>items.map(e=>e.getBoundingClientRect().height)')
                 self.assertEqual(len(heights),5)
@@ -5263,14 +5272,15 @@ class BrowserDiary(unittest.TestCase):
                 metrics=progress.locator('.review-stage-button')
                 expect(progress).to_be_visible()
                 progress.get_by_label('복습 노트').select_option('mistake')
-                expect(metrics.locator('.review-stage-label')).to_have_text(['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered'])
+                expect(metrics.locator('.review-stage-number')).to_have_text(['①','②','③','④','⑤'])
+                expect(metrics.locator('.review-stage-label')).to_have_text(['Review','Reiterate','Retain','Reconsolidate','Remembered'])
                 expect(metrics.locator('.review-stage-description')).to_have_text(['첫 복습','반복 복습','기억 유지','기억 강화','기억 완료'])
                 expect(progress.get_by_role('heading',name='Review Path')).to_be_visible()
                 expect(metrics.locator('.review-stage-count')).to_have_text(['0','1','2','0','3'])
                 for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                     page.set_viewport_size(dict(width=width,height=height))
-                    geometry_info=metrics.evaluate_all("""items=>items.map(e=>{const b=e.getBoundingClientRect(),l=e.firstElementChild.getBoundingClientRect(),n=e.lastElementChild.getBoundingClientRect();return {w:b.width,h:b.height,gap:n.left-l.right,right:b.right,nright:n.right,left:b.left,wrap:l.left<b.left||n.right>b.right||l.right>n.left}})""")
-                    self.assertTrue(all(not x['wrap'] and x['gap']>=7.5 and x['h']>=44 and x['right']<=width+1 and x['left']>=-1 for x in geometry_info),geometry_info)
+                    geometry_info=metrics.evaluate_all("""items=>items.map(e=>{const b=e.getBoundingClientRect(),l=e.querySelector('.review-stage-label').getBoundingClientRect(),k=e.querySelector('.review-stage-description').getBoundingClientRect(),n=e.lastElementChild.getBoundingClientRect();return {w:b.width,h:b.height,gap:n.left-l.right,right:b.right,nright:n.right,left:b.left,aligned:Math.abs(l.left-k.left)<=1,wrap:l.left<b.left||n.right>b.right||l.right>n.left}})""")
+                    self.assertTrue(all(not x['wrap'] and x['aligned'] and x['gap']>=7.5 and x['h']>=44 and x['right']<=width+1 and x['left']>=-1 for x in geometry_info),geometry_info)
                     self.assertLess(max(x['w'] for x in geometry_info)-min(x['w'] for x in geometry_info),1)
                 self.assertEqual(metrics.nth(4).evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(223, 234, 248)')
                 for period in ('today','week','all','week'):

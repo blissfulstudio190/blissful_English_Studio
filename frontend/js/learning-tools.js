@@ -775,8 +775,8 @@ function reviewStageTracker(counts,onSelect,selected=null){
   control.dataset.reviewStage=String(index);
   control.setAttribute('aria-pressed',String(selected===index));
   const count=String(counts?.[index]??0);
-  const label=make('span','review-stage-label',mistakeReviewStageLabel(index)),description=make('span','review-stage-description',reviewStageDescriptions[index]);
-  control.append(label,description,make('span','review-stage-count',count));
+  const number=make('span','review-stage-number','①②③④⑤'[index]),label=make('span','review-stage-label',name),description=make('span','review-stage-description',reviewStageDescriptions[index]);
+  number.setAttribute('aria-hidden','true');control.append(number,label,description,make('span','review-stage-count',count));
   control.setAttribute('aria-label',mistakeReviewStageLabel(index)+' '+reviewStageDescriptions[index]+' '+count);
   grid.append(control);
  });

@@ -2299,6 +2299,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)[data-adaptive-nav]>button[data-adaptive-overflow]:not([hidden]):not(.hidden),
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)[data-adaptive-nav]>button[data-adaptive-unused]:not([hidden]):not(.hidden){display:none!important}
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)[data-adaptive-nav]>.studio-adaptive-trigger:not([data-adaptive-unused]){order:100;min-width:var(--studio-ui-control)!important;width:44px!important;padding:3px!important}
+ #studentProgress #todayLearning{container-type:inline-size;container-name:today-learning}
  #studentProgress :is(#todayLearningList,#learningReferenceList){display:grid;gap:8px;margin-top:4px}
  #studentProgress :is(#todayLearningList,#learningReferenceList)>.today-learning-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,7rem);align-items:center;padding:8px;border:0;border-radius:8px;background:#f6f7f5;gap:4px 8px;min-width:0}
  #studentProgress #todayLearningList>.today-learning-row[data-learning-tone=journal]{background:#f8f5ed}
@@ -2313,6 +2314,17 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress .today-learning-row>button:hover{background:#fff!important}
  #studentProgress .today-learning-row>.homework-accept-control{grid-column:1/-1;justify-content:flex-end}
  #studentProgress .today-learning-row>.homework-accept-control>button{min-height:44px}
+ /* Use the actual dashboard width, not the viewport alone: wide desktop
+    shows three equal cards; narrow columns and text zoom stay stacked. */
+ @media (min-width:768px) and (pointer:fine){
+  @container today-learning (min-width:41rem){
+   #studentProgress #todayLearningList{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+   #studentProgress #todayLearningList>.today-learning-row{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(44px,auto) auto;align-content:start;align-items:start;gap:6px}
+   #studentProgress #todayLearningList>.today-learning-row>.today-learning-info{min-height:3.25em}
+   #studentProgress #todayLearningList>.today-learning-row>button{grid-row:2;align-self:start}
+   #studentProgress #todayLearningList>.today-learning-row>.homework-accept-control{grid-row:3}
+  }
+ }
 
  .homework-state,[data-homework-state]{font-size:11px;font-weight:600;white-space:nowrap;color:#525860}
  #todayLearningList .homework-state{margin-inline-start:6px}
@@ -4648,16 +4660,17 @@ details.studio-feature-description[hidden]{display:none!important}
  .review-stage-grid{display:grid;grid-template-columns:repeat(2,minmax(max-content,1fr));grid-template-areas:"s0 s1" "s3 s2" "s4 .";gap:14px;width:max-content;max-width:100%;margin:0 auto;align-items:stretch}
  .review-stage-grid>button.review-stage-button{
   --stage-bg:#f3e2df;--stage-ink:#74413e;--stage-arrow:#84917f;
-  display:grid!important;grid-template-columns:minmax(max-content,1fr) auto;grid-template-areas:"label count" "description count";align-items:center!important;gap:2px 8px!important;position:relative;box-sizing:border-box;
+  display:grid!important;grid-template-columns:max-content minmax(max-content,1fr) auto;grid-template-areas:"number label count" ". description count";align-items:center!important;gap:2px 4px!important;position:relative;box-sizing:border-box;
   width:100%!important;min-width:max-content!important;max-width:none!important;height:auto!important;min-height:50px!important;
   padding:4px 6px!important;margin:0!important;border:1px solid transparent!important;border-radius:5px!important;box-shadow:none!important;
   background:var(--stage-bg)!important;color:var(--stage-ink)!important;font-family:var(--studio-display-font,Georgia,serif)!important;font-size:max(14px,.875rem)!important;font-weight:400!important;
   white-space:nowrap!important;overflow:visible!important;line-height:1.2!important;
  }
  .review-stage-grid>button.review-stage-button>span{font:inherit!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
- .review-stage-label{grid-area:label;text-align:start}
- .review-stage-grid>button.review-stage-button>.review-stage-description{grid-area:description;text-align:start;font-family:'Gowun Dodum',sans-serif!important;font-size:max(13px,.8125rem)!important;font-weight:400!important;line-height:1.35!important}
- .review-stage-count{grid-area:count;font-variant-numeric:tabular-nums;text-align:right}
+ .review-stage-number{grid-area:number;text-align:start;align-self:start}
+ .review-stage-label{grid-area:label;text-align:start;justify-self:stretch}
+ .review-stage-grid>button.review-stage-button>.review-stage-description{grid-area:description;text-align:start;justify-self:stretch;font-family:'Gowun Dodum',sans-serif!important;font-size:max(13px,.8125rem)!important;font-weight:400!important;line-height:1.35!important}
+ .review-stage-count{grid-area:count;font-variant-numeric:tabular-nums;text-align:right;margin-inline-start:4px}
  .review-stage-button[data-review-stage="0"]{grid-area:s0;--stage-direction:right}
  .review-stage-grid>button[data-review-stage="1"]{grid-area:s1;--stage-bg:#f5ebd6;--stage-ink:#745a20}
  .review-stage-grid>button[data-review-stage="2"]{grid-area:s2;--stage-bg:#ece5f4;--stage-ink:#654c86}
