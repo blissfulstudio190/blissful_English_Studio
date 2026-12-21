@@ -240,11 +240,15 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
 
     def test_wrong_merchant_never_authorized(self):
-        self.page.get_by_text(provider.MERCHANT, exact=True).evaluate("(el) => el.textContent = '다른 스튜디오'")
+        self._management_routes(
+            '<a href="/dashboard">다른 스튜디오</a>',
+            returned_label="다른 스튜디오")
         with self.assertRaisesRegex(provider.DeliveryBlocked, "사업장 연결"):
             self.run_invoice()
         self.assertFalse(self.grants)
-        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+        self.assertEqual(self.page.url, MERCHANTS)
+        self.assertEqual(self.visited.count(provider.ORIGIN + "/dashboard"), 1)
+        self.assertEqual(self.page.get_by_role("button", name="발송", exact=True).count(), 0)
 
     def test_wrong_receipt_count_never_returns_success(self):
         self.page.get_by_text("1 건", exact=True).evaluate("(el) => el.textContent = '2 건'")
