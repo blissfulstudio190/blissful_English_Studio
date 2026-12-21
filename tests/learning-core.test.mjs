@@ -1997,3 +1997,57 @@ test('board and daily editors recheck publishing rights after reading media',asy
   assert.deepEqual(draft,{rich:'text',attachment:'a',post_video:'v'});
  }
 });
+
+test('image-only upload controls offer the native photo picker without forcing a camera',()=>{
+  const source=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+  for(const path of ['frontend/pages/student-profile.html','frontend/pages/teacher-profile.html']){
+    const inputs=source(path).match(/<input[^>]*type="file"[^>]*>/g)||[];
+    const photos=inputs.filter(input=>input.includes('accept="image/*"'));
+    assert.equal(photos.length,1,path);
+    assert.doesNotMatch(photos[0],/\bcapture\b/);
+  }
+  for(const [path,count] of [['frontend/js/student-diary.js',2],['frontend/js/rich-text.js',1]]){
+    const js=source(path);
+    assert.equal((js.match(/StudioPhoto\.createInput\(/g)||[]).length,count,path);
+    assert.doesNotMatch(js,/file\.(?:accept|capture|setAttribute\(['"]capture)/);
+  }
+  const browser=source('frontend/js/studio-browser.js');
+  assert.equal((browser.match(/input\.accept='image\/\*'/g)||[]).length,1);
+  assert.doesNotMatch(browser,/input\.(?:capture|setAttribute\(['"]capture)/);
+  assert.match(source('frontend/pages/teacher-reader.html'),/type="file" accept="\.pdf,\.docx,\.txt"/);
+});
+
+test('shared photo policies keep native selection, separate limits and cleanup',async()=>{
+  const browser=readFileSync(new URL('../frontend/js/studio-browser.js',import.meta.url),'utf8');
+  const revoked=[];let decodable=true,readable=true;
+  class ImageStub{
+    naturalWidth=800;naturalHeight=600;
+    async decode(){if(!decodable)throw Error('invalid image')}
+  }
+  class ReaderStub{
+    readAsDataURL(file){if(!readable){this.onerror();return}this.result='data:'+file.type+';base64,AA==';this.onload()}
+  }
+  const photos=vm.runInNewContext(browser+';StudioPhoto',{
+    document:{createElement:tag=>({tag})},Image:ImageStub,FileReader:ReaderStub,
+    URL:{createObjectURL:()=> 'blob:example',revokeObjectURL:url=>revoked.push(url)}
+  });
+  const single=photos.createInput(),multi=photos.createInput({multiple:true});
+  assert.equal(single.accept,'image/*');assert.equal(single.multiple,false);assert.equal(multi.multiple,true);
+  assert.ok(single.hidden);assert.equal(single.capture,undefined);
+  const jpeg={type:'image/jpeg',size:3*1024*1024};
+  assert.equal(photos.error(jpeg,'avatar'),'');assert.equal(photos.error(jpeg,'journal'),'');
+  assert.match(photos.error(jpeg,'legacy'),/2MB/);assert.match(photos.error(jpeg,'rich'),/650 KB/);
+  const gif={type:'image/gif',size:10};
+  assert.equal(photos.error(gif,'rich'),'');assert.notEqual(photos.error(gif,'journal'),'');
+  assert.match(photos.error({type:'image/heic',size:10},'avatar'),/JPG/);
+  assert.equal(photos.error({type:'image/png',size:15*1024*1024},'journal'),'');
+  assert.match(photos.error({type:'image/png',size:15*1024*1024+1},'journal'),/15MB/);
+  single.files=[jpeg];single.value='selected.jpg';
+  assert.equal(photos.takeFiles(single)[0],jpeg);assert.equal(single.value,'');
+  assert.equal(await photos.read(gif,'rich'),'data:image/gif;base64,AA==');
+  await assert.rejects(photos.read(gif,'legacy'),/JPG/);
+  readable=false;await assert.rejects(photos.read(gif,'rich'),/읽지 못했어요/);
+  assert.equal(await photos.withImage(jpeg,'journal',img=>img.naturalWidth),800);
+  decodable=false;await assert.rejects(photos.withImage(jpeg,'journal',()=>null),/열 수 없어요/);
+  assert.deepEqual(revoked,['blob:example','blob:example']);
+});
