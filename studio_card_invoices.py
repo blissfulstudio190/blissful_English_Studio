@@ -15,6 +15,8 @@ import studio_invoice_queue as queue
 import studio_member_phone as member_phone
 import studio_order_policy as order_policy
 import studio_payssam_browser as payssam_browser
+import studio_payssam_attempt as payssam_attempt
+from studio_invoice_timing import WORKER_POLL_SECONDS
 import studio_request_context as context
 import studio_settings as settings
 
@@ -148,7 +150,7 @@ def _browser_deliver(delivery, alerts):
 
     item = _invoice_item(row['duration'], row['quantity'])
     try:
-        sent = payssam_browser.send_invoice(*contact, item, row['amount'], authorize=authorize,
+        sent = payssam_attempt.send_isolated(*contact, item, row['amount'], authorize=authorize,
                                            capacity=lambda low: transition('low' if low else 'sufficient'))
         if sent is True and authorized and transition('sent'):
             _wake.set()
@@ -202,7 +204,7 @@ def _worker():
             pause = _tick()
         except Exception:
             _LOG.warning('Invoice dispatch deferred. Check the queue and database.')
-        _wake.wait(min(5, pause) if pause else 5)
+        _wake.wait(min(WORKER_POLL_SECONDS, pause) if pause else WORKER_POLL_SECONDS)
 
 
 def start_worker():

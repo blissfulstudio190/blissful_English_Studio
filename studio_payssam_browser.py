@@ -33,7 +33,9 @@ def transient_browser_error(exc):
             'net::ERR_CONNECTION_RESET', 'net::ERR_CONNECTION_CLOSED',
             'net::ERR_CONNECTION_TIMED_OUT', 'net::ERR_TIMED_OUT',
             'net::ERR_NETWORK_CHANGED', 'net::ERR_INTERNET_DISCONNECTED',
-            'net::ERR_NAME_NOT_RESOLVED', 'net::ERR_CONNECTION_REFUSED'))
+            'net::ERR_NAME_NOT_RESOLVED', 'net::ERR_CONNECTION_REFUSED',
+            'Target page, context or browser has been closed', 'Browser closed',
+            'Connection closed while reading from driver'))
     return False
 
 

@@ -3,6 +3,7 @@ import hmac
 import secrets
 
 import studio_request_context as context
+from studio_invoice_timing import BROWSER_FORM_LEASE_SECONDS, BROWSER_RETRY_SECONDS
 from studio_notification_state import invoice_notice_key, record_order_notice
 
 
@@ -16,7 +17,7 @@ _FORM_SECONDS = 90
 _SEND_SECONDS = 90
 _AFTER_SENT = 5
 _RETRY_SECONDS = (30, 60, 120, 300)
-_BROWSER_RETRY_SECONDS = (30, 60, 120)
+_BROWSER_RETRY_SECONDS = BROWSER_RETRY_SECONDS
 
 # The same phase policy drives checkout/history and both cancellation routes.
 _PRE_SEND = frozenset(('queued', 'offered', 'claimed', 'failed', 'stopped'))
@@ -369,8 +370,9 @@ def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provide
         c.commit()
         return
     if event == 'claim':
+        lease = BROWSER_FORM_LEASE_SECONDS if provider == 'playwright' else _FORM_SECONDS
         c.execute("UPDATE card_invoice_jobs SET state='claimed',claim=?,deadline=? WHERE order_id=?",
-                  (claim, min(now+_FORM_SECONDS, job['created']+ORDER_WINDOW), job['order_id']))
+                  (claim, min(now+lease, job['created']+ORDER_WINDOW), job['order_id']))
     elif event == 'authorize':
         # Commit BEFORE replying. A lost response must never grant a second click.
         _grant(c, job, now)

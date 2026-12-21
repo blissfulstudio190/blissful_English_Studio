@@ -143,7 +143,7 @@ class ProviderQueueTest(unittest.TestCase):
     def test_transient_failure_retries_three_times_and_notifies_each_failure(self):
         self.add("new", "playwright")
         now = self.now + 1
-        for attempt, delay in enumerate((30, 60, 120, None), 1):
+        for attempt, delay in enumerate((10, 20, 30, None), 1):
             delivery = queue._next(self.c, now, self.eligible, provider='playwright')
             self.assertTrue(delivery)
             claim = queue.transition(self.c, 'claim', delivery, '', now+1, self.eligible, provider='playwright')
@@ -188,14 +188,19 @@ class ProviderQueueTest(unittest.TestCase):
         delivery = queue._next(self.c, self.now+1, self.eligible, provider='playwright')
         claim = self.event('claim', delivery)
         alerts = []
-        self.assertIsNone(queue._next(self.c, self.now+93, self.eligible, alerts=alerts, provider='playwright'))
+        deadline = self.c.execute("SELECT deadline FROM card_invoice_jobs WHERE order_id='new'").fetchone()[0]
+        self.assertEqual(deadline, self.now+47)  # 45s claimed lease
+        self.assertIsNone(queue._next(self.c, deadline-1, self.eligible, alerts=alerts, provider='playwright'))
+        self.assertEqual(self.state('new'), 'claimed')
+        self.assertIsNone(queue._next(self.c, deadline, self.eligible, alerts=alerts, provider='playwright'))
         self.assertEqual(self.state('new'), 'queued')
         self.assertEqual(alerts, ['system_error:invoice:browser-retry-1:new'])
-        delivery = queue._next(self.c, self.now+123, self.eligible, provider='playwright')
-        claim = queue.transition(self.c, 'claim', delivery, '', self.now+124, self.eligible, provider='playwright')
-        queue.transition(self.c, 'authorize', delivery, claim, self.now+125, self.eligible, provider='playwright')
+        self.assertIsNone(queue._next(self.c, deadline+9, self.eligible, provider='playwright'))
+        delivery = queue._next(self.c, deadline+10, self.eligible, provider='playwright')
+        claim = queue.transition(self.c, 'claim', delivery, '', deadline+11, self.eligible, provider='playwright')
+        queue.transition(self.c, 'authorize', delivery, claim, deadline+12, self.eligible, provider='playwright')
         alerts = []
-        self.assertIsNone(queue._next(self.c, self.now+216, self.eligible, alerts=alerts, provider='playwright'))
+        self.assertIsNone(queue._next(self.c, deadline+103, self.eligible, alerts=alerts, provider='playwright'))
         self.assertEqual(self.state('new'), 'review')
         self.assertEqual(alerts, ['system_error:invoice:review:new'])
         self.assertIsNone(queue._next(self.c, self.now+300, self.eligible, provider='playwright'))
@@ -488,6 +493,87 @@ class SharedTeacherPushTest(unittest.TestCase):
         self.dispatch.push_committed_system_notices([key],100)
         self.send.assert_not_called()
         self.assertEqual(self.c.execute('SELECT count(*) FROM teacher_notice_events').fetchone()[0],1)
+
+
+class BrowserWatchdogTest(unittest.TestCase):
+    """Real private-pipe child processes, synthetic data, no external service."""
+    def run_child(self, code, *, authorize=None, capacity=None, seconds=1):
+        from studio_payssam_attempt import _run
+        return _run({'name':'Fixture','phone':'01000000000','item':'Fixture','amount':1},
+                    authorize or Mock(return_value=True), capacity or Mock(return_value=True),
+                    [sys.executable, '-c', code], seconds, seconds)
+
+    def test_child_success_requires_a_durable_parent_grant(self):
+        authorize, capacity = Mock(return_value=True), Mock(return_value=True)
+        code = """
+import json, sys
+data=json.loads(sys.stdin.readline())
+assert data['amount']==1
+print(json.dumps({'event':'capacity','low':False}),flush=True)
+assert json.loads(sys.stdin.readline())['ok']
+print(json.dumps({'event':'authorize'}),flush=True)
+assert json.loads(sys.stdin.readline())['ok']
+print(json.dumps({'event':'result','status':'sent','reason':''}),flush=True)
+"""
+        self.assertTrue(self.run_child(code, authorize=authorize, capacity=capacity))
+        authorize.assert_called_once_with()
+        capacity.assert_called_once_with(False)
+
+    def test_pre_grant_hang_and_crash_are_safe_recovery_signals(self):
+        from studio_payssam_browser import DeliveryRetryable
+        authorize = Mock(return_value=True)
+        with self.assertRaises(DeliveryRetryable):
+            self.run_child("import time; time.sleep(60)", authorize=authorize, seconds=0.2)
+        with self.assertRaises(DeliveryRetryable):
+            self.run_child("import os; os._exit(7)", authorize=authorize)
+        authorize.assert_not_called()
+
+    def test_after_grant_hang_retains_parent_authorization(self):
+        from studio_payssam_browser import DeliveryRetryable
+        authorize = Mock(return_value=True)
+        code = """
+import json, sys, time
+sys.stdin.readline()
+print(json.dumps({'event':'authorize'}),flush=True)
+assert json.loads(sys.stdin.readline())['ok']
+time.sleep(60)
+"""
+        with self.assertRaises(DeliveryRetryable):
+            self.run_child(code, authorize=authorize, seconds=0.5)
+        # The delivery controller must now report review, never retry.
+        authorize.assert_called_once_with()
+
+    def test_missing_grant_cannot_be_reported_as_sent(self):
+        from studio_payssam_browser import DeliveryBlocked
+        authorize = Mock(return_value=False)
+        code = """
+import json, sys
+sys.stdin.readline()
+print(json.dumps({'event':'authorize'}),flush=True)
+assert not json.loads(sys.stdin.readline())['ok']
+print(json.dumps({'event':'result','status':'sent','reason':''}),flush=True)
+"""
+        with self.assertRaises(DeliveryBlocked):
+            self.run_child(code, authorize=authorize)
+        authorize.assert_called_once_with()
+
+    def test_timing_budget_and_unrelated_secrets_are_not_inherited(self):
+        import os
+        from studio_invoice_timing import (BROWSER_ATTEMPT_SECONDS, BROWSER_FORM_LEASE_SECONDS,
+                                           BROWSER_RETRY_SECONDS, WORKER_POLL_SECONDS)
+        from studio_payssam_browser import DeliveryBlocked
+        self.assertLess(BROWSER_ATTEMPT_SECONDS, BROWSER_FORM_LEASE_SECONDS)
+        self.assertLessEqual(BROWSER_FORM_LEASE_SECONDS+BROWSER_RETRY_SECONDS[0]+WORKER_POLL_SECONDS,60)
+        self.assertEqual(sum(BROWSER_RETRY_SECONDS),60)
+        code = """
+import json, os, sys
+sys.stdin.readline()
+assert 'BLISSFUL_UNRELATED_SECRET' not in os.environ
+print(json.dumps({'event':'result','status':'blocked','reason':'fixture'}),flush=True)
+"""
+        with patch.dict(os.environ, {'BLISSFUL_UNRELATED_SECRET':'fixture'}):
+            with self.assertRaisesRegex(DeliveryBlocked, 'fixture'):
+                self.run_child(code)
 
 
 if __name__ == "__main__":
