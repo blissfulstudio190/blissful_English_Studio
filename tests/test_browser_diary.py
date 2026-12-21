@@ -926,7 +926,7 @@ class BrowserDiary(unittest.TestCase):
         tools=(ROOT/'frontend/js/learning-tools.js').read_text()
         painter=tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
         insights=(ROOT/'frontend/js/learning-insights.js').read_text()
-        prompts=UI_CONTROLS[UI_CONTROLS.index('const studioLearningPrompts='):UI_CONTROLS.index('// Shared saved-expression action')]
+        prompt_source=UI_CONTROLS[UI_CONTROLS.index('const studioLearningPrompts='):UI_CONTROLS.index('// Shared saved-expression action')]
         progress=tools[tools.index('const progressPeriods='):tools.index('async function refreshLearningOverview()')]
         icons=(ROOT/'frontend/js/workspace-ui.js').read_text().split('// Shared text + icon action vocabulary.',1)[1]
         with sync_playwright() as p:
@@ -940,7 +940,7 @@ class BrowserDiary(unittest.TestCase):
                         const currentStudioView='myLessons';
                         function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
                         function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
-                    """+prompts+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
+                    """+prompt_source+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
                         paintLearningTasks([{id:'one',text:'Read chapter 6',urgent:true},{id:'two',text:'Long task '+ 'word'.repeat(45),important:true},{id:'three',text:'Review vocabulary',done:true}]);
                         StudioLearningInsights.paint({insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{minutes:50,read:1,listen:1,shadow:0},days:[]}}});
                         paintTodayLearning({topic:'What made you smile today?',journal_done:true,insights:{vocab_due:2},recent_note:{booking:'b',title:'Recent class notes',date:'2026-12-01'},expiring_count:2});
@@ -4400,15 +4400,19 @@ class BrowserDiary(unittest.TestCase):
 
                 self.assertEqual(page.evaluate('items[0].custom_title'),'A happy moment')
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
+                confirmations="requests.filter(x=>x?.action==='publish').map(x=>[x.visibility,x.share_consent])"
+                self.assertEqual(page.evaluate(confirmations),[])
                 page.get_by_role('button',name='저장',exact=True).click()
                 expect(page.get_by_text('저장되었습니다.',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
+                self.assertEqual(page.evaluate(confirmations),[['private',False]])
                 scope=page.get_by_label('공개 범위',exact=True)
                 scope.select_option('public')
                 expect(page.locator('.diary-publish-panel')).to_contain_text('비회원도')
                 expect(page.get_by_role('button',name='게시하기',exact=True)).to_be_enabled()
                 expect(page.locator('.diary-publish-panel')).not_to_contain_text('먼저 AI 다듬기')
-                self.assertFalse(page.evaluate("requests.some(x=>x?.action==='publish')"))
+                self.assertEqual(page.evaluate(confirmations),[['private',False]])
+                self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 scope.select_option('private')
                 expect(page.get_by_role('button',name='AI 다듬기',exact=True)).to_be_enabled()
                 expect(page.get_by_role('button',name='AI 전송 동의 철회')).to_have_count(0)
