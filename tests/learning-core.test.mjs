@@ -257,6 +257,26 @@ test('reading scroll deltas keep the complete word clear without moving already 
  assert.deepEqual({...delta(bounds,word,[{...player,top:0,bottom:250}],range,range)},{dx:0,dy:0});
 });
 
+test('a visible highlight stays put at either edge, including a narrow gap beside the dock',()=>{
+ const {studyReadingScrollDelta:delta}=study;
+ const bounds={left:10,right:310,top:50,bottom:250},range={min:-500,max:500};
+ const word=top=>({left:10,right:90,top,bottom:top+16,width:80,height:16});
+ const scroll=(rect,overlays=[],options)=>delta(bounds,rect,overlays,range,range,options);
+ for(const top of [49.5,50,55,61,74,229,234,234.5]){
+  assert.deepEqual({...scroll(word(top))},{dx:0,dy:0},'top '+top);
+ }
+ const dock={left:0,right:320,top:70,bottom:120};
+ assert.equal(scroll(word(52),[dock]).dy,0);
+ assert.equal(scroll(word(120),[dock]).dy,0);
+ assert.notEqual(scroll(word(80),[dock]).dy,0);
+ assert.ok(scroll(word(240)).dy>0);
+ assert.ok(scroll(word(15)).dy<0);
+ assert.ok(scroll(word(55),[],{force:true}).dy<0);
+ const zoomed=scroll({...word(55),left:310,right:390});
+ assert.ok(zoomed.dx>0);
+ assert.equal(zoomed.dy,0);
+});
+
 test('return to a clipped PDF highlight and resume only when the current word is visible',()=>{
  const body={},root={},viewport={top:0,left:0,bottom:300,right:400,width:400,height:300};
  const box=(top,left,width,height)=>({top,left,width,height,right:left+width,bottom:top+height});
@@ -267,7 +287,7 @@ test('return to a clipped PDF highlight and resume only when the current word is
  const word={nodeType:1,isConnected:true,parentElement:overlay,clientTop:0,clientLeft:0,clientWidth:60,clientHeight:16,overflow:'hidden',
   getBoundingClientRect:()=>box(750-pane.scrollTop,40,60,16)};
  let now=0,onTimer=null,states=[];
- const api=vm.runInNewContext(studySource+'\n;({studyReadingBounds,studyReadingTargetVisible,studyScrollTarget,createStudyReadingFollow})',{
+ const api=vm.runInNewContext(studySource+'\n;({studyReadingBounds,studyReadingTargetVisible,studyScrollTarget,createStudyReadingFollow,studyFollowPlayback})',{
   window:{visualViewport:{offsetTop:0,offsetLeft:0,height:viewport.height,width:viewport.width}},
   innerHeight:300,innerWidth:400,document:{body,documentElement:root,scrollingElement:root,querySelectorAll:()=>[]},
   getComputedStyle:node=>({overflowY:node.overflow||'visible',overflowX:node.overflow||'visible'}),
@@ -280,8 +300,21 @@ test('return to a clipped PDF highlight and resume only when the current word is
  const returned=pane.scrollTop,follow=api.createStudyReadingFollow({target:()=>word,pane:()=>pane,enabled:()=>true,onChange:state=>states.push(state)});
  follow.detach();pane.scrollTop=0;follow.scrolled();now=200;onTimer();
  assert.equal(follow.following,false);
+ assert.equal(api.studyFollowPlayback(word,'playing',follow,pane),false);
+ assert.equal(pane.scrollTop,0);
  pane.scrollTop=returned;follow.scrolled();now=400;onTimer();
  assert.equal(follow.following,true);assert.deepEqual(states,[false,true]);
+ follow.detach();pane.scrollTop=695;follow.scrolled();now=600;onTimer();
+ assert.equal(follow.following,true);
+ assert.equal(api.studyFollowPlayback(word,'playing',follow,pane),false);
+ assert.equal(pane.scrollTop,695);
+ pane.scrollTop=0;
+ for(const state of ['paused','idle','loading']){
+  assert.equal(api.studyFollowPlayback(word,state,follow,pane),false);
+  assert.equal(pane.scrollTop,0);
+ }
+ assert.equal(api.studyFollowPlayback(word,'playing',follow,pane),true);
+ assert.equal(api.studyReadingTargetVisible(word,pane),true);
 });
 
 test('landscape PDF follows and returns via the page when the inner pane has no vertical scroll range',()=>{

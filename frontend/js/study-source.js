@@ -107,22 +107,33 @@ function studyScrollRange(position,extent,viewport){
 function studyPaneScrollRange(pane,axis){
  return axis==='x'?studyScrollRange(pane.scrollLeft,pane.scrollWidth,pane.clientWidth):studyScrollRange(pane.scrollTop,pane.scrollHeight,pane.clientHeight);
 }
+// Use the same one-pixel rounding tolerance for resuming follow and moving
+// the viewport. A visible word needs no extra padding at the reading edges.
+function studyWordFitsWidth(bounds,rect){
+ return rect.left>=bounds.left-1&&rect.right<=bounds.right+1;
+}
+function studyWordFitsHeight(bounds,rect,overlays){
+ return rect.top>=bounds.top-1&&rect.bottom<=bounds.bottom+1&&
+  !overlays.some(o=>o.left<rect.right&&o.right>rect.left&&o.top<rect.bottom&&o.bottom>rect.top);
+}
 function studyHorizontalScrollDelta(bounds,rect,horizontal){
- if(rect.left>=bounds.left&&rect.right<=bounds.right)return 0;
+ if(studyWordFitsWidth(bounds,rect))return 0;
  const clamp=(value,range)=>Math.max(range.min,Math.min(range.max,value));
  const desired=rect.left-bounds.left-(bounds.right-bounds.left)*.2;
  const fitting={min:Math.max(horizontal.min,rect.right-bounds.right),max:Math.min(horizontal.max,rect.left-bounds.left)};
  return fitting.min<=fitting.max?clamp(desired,fitting):clamp(desired,horizontal);
 }
-function studyReadingScrollDelta(bounds,rect,overlays,vertical,horizontal,{margin=12,force=false}={}){
+function studyReadingScrollDelta(bounds,rect,overlays,vertical,horizontal,{force=false}={}){
  const clamp=(value,range)=>Math.max(range.min,Math.min(range.max,value));
  const dx=studyHorizontalScrollDelta(bounds,rect,horizontal);
  // Test overlays at the word's destination rather than its offscreen position.
  const projected={...rect,left:rect.left-dx,right:rect.right-dx};
+ // Test visibility before choosing a destination. Even a narrow strip beside
+ // the dock can already fit the word exactly where the reader placed it.
+ if(!force&&studyWordFitsHeight(bounds,projected,overlays))return {dx,dy:0};
  const band=studyClearReadingBand(bounds,projected,overlays,vertical);
  if(!band)return {dx:0,dy:0};
- const height=band.bottom-band.top,edge=Math.min(margin,height/6);
- if(!force&&rect.top>=band.top+edge&&rect.bottom<=band.bottom-edge)return {dx,dy:0};
+ const height=band.bottom-band.top;
  const dy=clamp(rect.top-band.top-height*.28,{min:Math.max(vertical.min,rect.bottom-band.bottom),max:Math.min(vertical.max,rect.top-band.top)});
  return {dx,dy};
 }
@@ -141,8 +152,7 @@ function studyTargetRect(target){
 function studyReadingTargetVisible(target,pane=null){
  const geometry=studyReadingGeometry(target,pane);if(!geometry)return false;
  const {bounds,rect,overlays}=geometry;
- return rect.top>=bounds.top-1&&rect.bottom<=bounds.bottom+1&&rect.left>=bounds.left-1&&rect.right<=bounds.right+1&&
-  !overlays.some(o=>o.left<rect.right&&o.right>rect.left&&o.top<rect.bottom&&o.bottom>rect.top);
+ return studyWordFitsWidth(bounds,rect)&&studyWordFitsHeight(bounds,rect,overlays);
 }
 function studyScrollInstant(pane,dx,dy){
  if(!dx&&!dy)return false;
@@ -152,7 +162,7 @@ function studyScrollInstant(pane,dx,dy){
  else{pane.scrollLeft=left;pane.scrollTop=top}
  return true;
 }
-function studyScrollWithinReadingPane(target,pane,{margin,force}){
+function studyScrollWithinReadingPane(target,pane,force){
  const element=studyFollowElement(target);if(!element?.isConnected)return false;
  // Landscape's original document can grow with the page: its PDF pane has
  // overflow:auto but no vertical scroll range. Resolve each real scroll axis
@@ -160,7 +170,8 @@ function studyScrollWithinReadingPane(target,pane,{margin,force}){
  const {y:verticalPane,x:horizontalPane}=studyFollowPanes(pane||element);
  let geometry=studyReadingGeometry(target,verticalPane);
  if(verticalPane!==document.scrollingElement&&
-    (!geometry||geometry.bounds.bottom-geometry.bounds.top<Math.min(24,geometry.rect.height+8))){
+    (!geometry||geometry.bounds.bottom-geometry.bounds.top<Math.min(24,geometry.rect.height+8)&&
+     (force||!studyWordFitsHeight(geometry.bounds,geometry.rect,geometry.overlays)))){
   verticalPane.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'instant'});
   geometry=studyReadingGeometry(target,verticalPane);
  }
@@ -173,7 +184,7 @@ function studyScrollWithinReadingPane(target,pane,{margin,force}){
  const {bounds,rect,overlays}=geometry;
  // Returning to an unloaded PDF page uses its top edge, not its entire height.
  if(force&&rect.height>bounds.bottom-bounds.top){rect.height=Math.min(16,bounds.bottom-bounds.top);rect.bottom=rect.top+rect.height}
- const {dy}=studyReadingScrollDelta(bounds,rect,overlays,studyPaneScrollRange(verticalPane,'y'),{min:0,max:0},{margin,force});
+ const {dy}=studyReadingScrollDelta(bounds,rect,overlays,studyPaneScrollRange(verticalPane,'y'),{min:0,max:0},{force});
  if(dy)studyScrollInstant(verticalPane,0,dy);
  return !!(dy||dx);
 }
@@ -202,13 +213,18 @@ function studyRevealReadingAncestors(target){
  }
  return moved;
 }
-function studyScrollTarget(target,pane=null,{margin=12,force=false}={}){
- let moved=studyScrollWithinReadingPane(target,pane,{margin,force});
+function studyScrollTarget(target,pane=null,{force=false}={}){
+ let moved=studyScrollWithinReadingPane(target,pane,force);
  if(force&&studyFollowElement(target)?.isConnected&&!studyReadingTargetVisible(target,pane)){
   moved=studyRevealReadingAncestors(target)||moved;
-  if(!studyReadingTargetVisible(target,pane))moved=studyScrollWithinReadingPane(target,pane,{margin,force})||moved;
+  if(!studyReadingTargetVisible(target,pane))moved=studyScrollWithinReadingPane(target,pane,force)||moved;
  }
  return moved;
+}
+// Late word events can still update the highlight during a pause. Only active
+// playback may move the document. Explicit navigation has its own path.
+function studyFollowPlayback(target,state,follow=null,pane=null){
+ return state==='playing'&&(!follow||follow.check())&&studyScrollTarget(target,pane);
 }
 // A gesture temporarily suspends following. Once scrolling settles, resume only
 // when the actual current word is visible, not merely a saved page or offset.

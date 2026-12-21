@@ -4113,9 +4113,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.locator('#pane').dispatch_event('wheel',{'deltaY':600})
                         page.evaluate('(pos)=>pane.scrollTop=pos',scroll)
                         page.wait_for_function('follow.following')
-                        # Rich-text Reader ranges use the same geometry.
-                        self.assertTrue(page.evaluate("""()=>{const range=document.createRange();range.selectNodeContents(word);
-                            return studyReadingTargetVisible(range,pane)}"""))
+                        # An inline rich-text highlight and its PDF equivalent must both
+                        # stay at the top after a manual return, even in a zoomed view.
+                        for zoom in (1,2):
+                            result=page.evaluate("""zoom=>{
+                                pane.style.zoom=zoom;
+                                const range=document.createRange();range.selectNodeContents(word);
+                                const top=studyReadingBounds(pane).top;
+                                pane.scrollTop+=(word.getBoundingClientRect().top-top-5)/zoom;
+                                const before=pane.scrollTop,gap=word.getBoundingClientRect().top-top;
+                                const visible=studyReadingTargetVisible(range,pane);
+                                studyFollowPlayback(range,'playing',follow,pane);
+                                studyFollowPlayback(word,'playing',follow,pane);
+                                return {visible,gap,before,after:pane.scrollTop};
+                            }""",zoom)
+                            self.assertTrue(result['visible'],result)
+                            self.assertAlmostEqual(result['gap'],5,delta=1)
+                            self.assertEqual(result['before'],result['after'])
                     finally:
                         browser.close()
 
