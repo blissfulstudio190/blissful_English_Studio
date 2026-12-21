@@ -1087,7 +1087,11 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#myProgressList')).to_contain_text('Shadowing22회')
                     page.locator('#myProgressPeriod').select_option('week')
                     expect(page.locator('.insight-week-report')).to_be_visible()
-                    expect(page.locator('#learningGoalActions .insight-week-report')).to_have_count(1)
+                    report=page.locator('#myProgressReports .insight-week-report>summary')
+                    expect(report).to_have_text('최근 7일 학습 기록')
+                    self.assertAlmostEqual(report.bounding_box()['height'],44,delta=1)
+                    tasks=page.locator('#learningTasks').bounding_box()
+                    self.assertGreaterEqual(report.bounding_box()['y'],tasks['y']+tasks['height']-1)
                     page.locator('#learningGarden').evaluate("e=>{e.classList.remove('hidden');e.style.minHeight='240px'}")
                     page.locator('#progressNext').evaluate('''e=>{
                         const lesson=button('','journey-next-feature');
@@ -1115,7 +1119,7 @@ class BrowserDiary(unittest.TestCase):
                     actions=page.locator('#learningQuickActions>button').all()
                     self.assertEqual([b.inner_text() for b in actions],['다른 사람 일기 읽어보기','새로운 표현 배워보기','내 학습 검색'])
                     controls=page.locator('.learning-action-row button:visible').all()
-                    self.assertEqual([b.evaluate('e=>getComputedStyle(e).fontWeight') for b in controls],['500']*len(controls))
+                    self.assertEqual([b.evaluate('e=>getComputedStyle(e).fontWeight') for b in controls],['400']*len(controls))
                     self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['book','edit','message','vocab','search'])
                     self.assertTrue(all(b.evaluate("e=>getComputedStyle(e,'::before').content !== 'none' && getComputedStyle(e,'::before').maskImage !== 'none'") for b in controls))
                     boxes=[b.bounding_box() for b in controls]
@@ -1253,11 +1257,11 @@ class BrowserDiary(unittest.TestCase):
                     function paintLearningTasks(items){window.items=items}
                 """+control+"""document.querySelector('main').append(homeworkAcceptControl('note',false));""")
                 self.assertEqual(page.evaluate('calls.length'),0)
-                page.get_by_role('button',name='Accept · To-do List').click()
-                expect(page.get_by_text('Added to My To-do List')).to_be_visible()
+                page.get_by_role('button',name='+ 할 일').click()
+                expect(page.get_by_text('추가됨 ✓')).to_be_visible()
                 self.assertEqual(page.evaluate('calls'),[{'path':'learning/tasks','data':{'action':'accept_homework','note_id':'note'}}])
                 self.assertEqual(page.evaluate('window.items[0].goal'),'shadow')
-                expect(page.get_by_role('button',name='Accept · To-do List')).to_be_hidden()
+                expect(page.get_by_role('button',name='+ 할 일')).to_be_hidden()
             finally:
                 browser.close()
 
@@ -5208,6 +5212,39 @@ class BrowserDiary(unittest.TestCase):
             panel=editor.locator('.diary-topic-box')
             expect(guided.locator('.today-topic-title')).to_have_text('A Letter of Joy',timeout=25000)
             expect(free).to_have_text('일기쓰기')
+            reports=preview.locator('#myProgressReports')
+            expect(reports.locator('summary')).to_have_text(['최근 7일 학습 기록','모의고사 결과'])
+            homework=daily.locator('[data-learning-tone=homework]')
+            do=homework.get_by_role('button', name='숙제하기', exact=True)
+            add=homework.get_by_role('button', name='+ 할 일', exact=True)
+            review=daily.get_by_role('button',name='복습하기',exact=True)
+            for width in (320,390,844,1366):
+                page.set_viewport_size({'width':width,'height':900})
+                buttons=(free,review,do,add)
+                controls=[button.bounding_box() for button in buttons]
+                for button,box in zip(buttons,controls):
+                    self.assertAlmostEqual(box['width'],controls[0]['width'],delta=1)
+                    self.assertAlmostEqual(box['height'],44,delta=1)
+                    self.assertTrue(button.evaluate("e=>e.scrollWidth<=e.clientWidth+1&&getComputedStyle(e).fontWeight==='400'"))
+                if width==1366:
+                    self.assertLessEqual(max(b['y'] for b in controls)-min(b['y'] for b in controls),1)
+                elif width<=390:
+                    edges=[b['x']+b['width'] for b in (controls[0],controls[1],controls[3])]
+                    self.assertLessEqual(max(edges)-min(edges),1,(width,controls))
+                boxes=controls[2:]
+                self.assertLessEqual(abs(boxes[0]['y']-boxes[1]['y']),1,(width,boxes))
+                self.assertGreaterEqual(boxes[1]['x'],boxes[0]['x']+boxes[0]['width']+7,(width,boxes))
+                self.assertLessEqual(homework.bounding_box()['y']+homework.bounding_box()['height']-boxes[0]['y']-boxes[0]['height'],10,(width,boxes))
+                self.assertTrue(daily.evaluate('''el=>{
+                    const boxes=['#mistakeProgress','#todayLearning','#learningTasks','#myProgressReports'].map(s=>el.ownerDocument.querySelector(s).getBoundingClientRect());
+                    return boxes.every((box,i)=>box.width>0&&(!i||box.top>=boxes[i-1].bottom-1));
+                }'''),width)
+                summaries=[item.bounding_box() for item in reports.locator('summary').all()]
+                self.assertTrue(all(44<=item['height']<=45 for item in summaries),summaries)
+                self.assertAlmostEqual(summaries[1]['y']-summaries[0]['y']-summaries[0]['height'],1,delta=1)
+            add.click()
+            expect(homework.get_by_role('status')).to_have_text('추가됨 ✓')
+            expect(preview.locator('#learningTaskList')).to_contain_text('Write about your day.')
             self.assertEqual(daily.evaluate('()=>[self.origin,qaIdentity()]'),['null','student:preview-student'])
 
             def dashboard():
@@ -5233,6 +5270,8 @@ class BrowserDiary(unittest.TestCase):
 
             quick=preview.locator('#learningQuickActions')
             quick.get_by_role('button',name='다른 사람 일기 읽어보기',exact=True).click()
+            expect(preview.locator('#sevenBeatitudesTopic')).to_have_count(0)
+            expect(preview.locator('#sevenBeatitudes')).not_to_contain_text('If you wrote a letter about today')
             shared=preview.locator('#sevenBeatitudesFeed .diary-feed-post').filter(has_text='A little joy on the bus')
             expect(shared).to_be_visible()
             expect(shared.locator('.journal-shared-text')).to_contain_text('That small kindness stayed with me all day.')

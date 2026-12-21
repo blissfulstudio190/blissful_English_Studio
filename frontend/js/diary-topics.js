@@ -19,7 +19,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
   const input=make('input');input.type='date';input.value=day;input.setAttribute('aria-label',name);
   return input;
  };
- const notice='지정일에 영어 주제, 한국어 설명, 영어 본문과 사진은 Favbread에서 비회원도 볼 수 있어요.';
+ const notice='승인한 주제는 지정일에 오늘의 학습과 일기 쓰기 화면에 표시돼요. 공유 일기장에는 표시되지 않아요.';
  const reflectionNotice='묵상 제목, 인용문과 출처, 본문 번역과 추가 질문은 로그인한 회원에게만 보여요.';
  const dialog=make('dialog','diary-compact-dialog');dialog.id='diaryTopicManager';dialog.setAttribute('aria-label','일기 주제 관리');
  const heading=make('h2','','일기 주제 관리'),panel=make('fieldset'),message=make('p','topic-status');

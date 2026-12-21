@@ -1804,7 +1804,7 @@ test('synthetic student preview opens learning and exam states without external 
  assert.equal((await read('learning/overview')).journal_done,true);
  assert.equal((await read('student/diary')).items[1].completed,false);
  const feed=await read('diary/community');
- assert.ok(feed.items[0].corrected);assert.equal(feed.topic.reflection,undefined);
+ assert.ok(feed.items[0].corrected);assert.equal(feed.topic,null);
  assert.ok(!JSON.stringify(feed).includes('My own story.'));
  assert.ok((await read('daily-beatitudes')).posts[0].content);
  assert.equal((await read('learning/search?q=Quiet')).items[0].id,guided);

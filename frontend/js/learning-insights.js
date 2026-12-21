@@ -39,8 +39,8 @@
   quick.hidden=false;
  }
  function weekPanel(week,studentMode){
-  const details=make('details',studentMode?'insight-detail insight-week-report':'insight-detail'),summary=make('summary','','최근 7일 학습 리포트');
-  summary.dataset.actionIcon='report';if(studentMode){summary.textContent='세부 내역';summary.title='최근 7일 학습 리포트';summary.setAttribute('aria-label','최근 7일 학습 세부 내역')}details.append(summary);
+  const details=make('details',studentMode?'insight-detail insight-week-report':'insight-detail'),summary=make('summary','',studentMode?'최근 7일 학습 기록':'최근 7일 학습 리포트');
+  summary.dataset.actionIcon='report';details.append(summary);
   addMetrics(details,[...(!studentMode?[['학습한 날',week.total.active_days+'일']]:[]),['수업 시간',week.total.minutes+'분'],['읽기',week.total.read+'회'],['듣기',week.total.listen+'회'],['따라 읽기',week.total.shadow+'회'],...(week.total.homework?[['숙제',week.total.homework+'회']]:[])]);
   const table=make('div','insight-days');for(const d of week.days){const row=make('div','insight-day');row.append(make('span','',d.date.slice(5)),make('span','',d.lessons?d.minutes+'분 수업':'—'),make('span','',d.read+' 읽기 · '+d.listen+' 듣기 · '+d.shadow+' 쉐도잉'+(d.homework?' · '+d.homework+' 숙제':'')+(studentMode?' · '+d.write+' 일기':'')));table.append(row)}details.append(table);
   details.append(make('p','tiny','수업 시간과 Garden에 기록된 활동 횟수입니다. 실제 개인 학습 시간을 추정하지 않습니다.'));return details;
@@ -62,7 +62,7 @@
   if(typeof speakingProgress==='function'&&!local&&student?.id&&studioLearningInteractive()){
    savedExams=speakingProgress(student.id);actions.after(savedExams);
    const pending=assignments=make('div'),owner=student.id;
-   savedExams.before(pending);
+   document.getElementById('myProgressOverview').append(pending);
    const valid=()=>pending.isConnected&&student?.id===owner&&studioLearningInteractive();
    studioSpeakingKit().then(view=>{
     if(valid())return view.inbox(pending,speakingStudentPorts(view,owner,valid));

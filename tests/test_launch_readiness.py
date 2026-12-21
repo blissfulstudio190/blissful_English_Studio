@@ -1896,9 +1896,12 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(result.json['journal_prompt'], dict(prompt, source='teacher'))
             self.assertEqual(member.get(student).json['topic'], result.json['journal_prompt'])
             for viewer in (guest, member, teacher):
-                public = viewer.get('/api/diary/community').json['topic']
-                self.assertEqual(public['topic'], prompt['topic'])
-                self.assertNotIn('reflection', public)
+                for suffix in ('', '?day=' + day):
+                    feed = viewer.get('/api/diary/community' + suffix)
+                    self.assertEqual(feed.status_code, 200)
+                    self.assertIsNone(feed.json['topic'])
+                    for text in (prompt['topic'], prompt['example'], prompt['reflection']['title']):
+                        self.assertNotIn(text, feed.get_data(as_text=True))
         finally:
             for action in ('discard', 'delete'):
                 self.post(teacher, admin, dict(day=day, action=action))

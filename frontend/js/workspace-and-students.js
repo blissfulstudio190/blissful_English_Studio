@@ -1064,6 +1064,7 @@ $('#teacherLogout').addEventListener('click',()=>$('#adminSpeakingSummary')?.rem
 // Shared summaries use the same labels and calculations in My Progress and the student directory.
 function speakingProgress(owner,teacher=false){
  const box=make('details','insight-detail'),heading=make('summary','','모의고사 결과');
+ if(!teacher)heading.dataset.actionIcon='clipboard';
  const body=make('div');box.append(heading,body);
  const valid=()=>box.isConnected&&box.open&&(teacher?isManagedStudent(owner):!admin&&student?.id===owner&&studioLearningInteractive());
  const labels={task:'문항 요구사항',grammar:'문법',vocabulary:'어휘',organization:'답변 구성',detail:'구체적 근거',transcript_match:'지문 일치'};

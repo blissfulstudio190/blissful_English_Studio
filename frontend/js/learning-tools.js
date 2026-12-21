@@ -642,7 +642,7 @@ function clearLearningOverview(){learningOverviewSequence++;progressSnapshot=nul
 const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Writing'};
 function homeworkAcceptControl(noteId, accepted=false){
  const host=make('div','homework-accept-control'),status=make('span','tiny'),identity=qaIdentity();
- const accept=button('Accept · To-do List','secondary compact-action',async()=>{
+ const accept=button('+ 할 일','secondary compact-action',async()=>{
   if(accept.disabled||!host.isConnected||identity!==qaIdentity())return;
   accept.disabled=true;
   try{const data=await api('learning/tasks',{action:'accept_homework',note_id:noteId});
@@ -650,9 +650,9 @@ function homeworkAcceptControl(noteId, accepted=false){
    paint(true);if(currentStudioView==='myLessons')paintLearningTasks(data.items);
   }catch(e){if(identity===qaIdentity()&&host.isConnected){status.textContent=e.message;accept.disabled=false;}}
  });
- accept.dataset.actionIcon='plus';
- function paint(done){accept.hidden=done;status.textContent=done?'Added to My To-do List':'';}
- host.dataset.homeworkNoteId=noteId;host._paintAccepted=paint;host.setAttribute('role','group');host.setAttribute('aria-label','Add homework to personal To-do List');status.setAttribute('role','status');host.append(accept,status);paint(accepted);return host;
+ accept.title='To-do List에 숙제 추가';
+ function paint(done){accept.hidden=done;status.textContent=done?'추가됨 ✓':'';}
+ host.dataset.homeworkNoteId=noteId;host._paintAccepted=paint;host.setAttribute('role','group');host.setAttribute('aria-label','To-do List에 숙제 추가');status.setAttribute('role','status');host.append(accept,status);paint(accepted);return host;
 }
 let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
@@ -1734,7 +1734,7 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
   save.disabled=busy||!data||conflict||field.value.trim()===data.practice.original;
   draftTools.setDisabled(busy||!data||!field.value.trim());
   correction.disabled=busy||conflict||!!data&&!data.ai_enabled;
-  if(data&&!data.ai_enabled)correction.title='현재 AI 교정 기능을 이용할 수 없습니다.';
+  if(data&&!data.ai_enabled)correction.title='현재 AI 다듬기를 이용할 수 없어요.';
  }
  function paintLinked(items){
   if(kind!=='vocab')return;
@@ -1756,7 +1756,7 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
   const points=blocks.map(x=>x.split('\n')[0]).filter(x=>/^\[(필수 교정|표현 제안)\].*→/.test(x));
   const explanation=blocks.map(x=>/^\[(필수 교정|표현 제안)\].*→/.test(x.split('\n')[0])?x.split('\n').slice(1).join('\n'):x).filter(Boolean).join('\n');
   if(explanation){feedback.append(make('h4','','AI Feedback'),studioFeedbackList(explanation))}
-  if(points.length)feedback.append(studioFeedbackList(points.join('\n'),{kind:'learning',separator:/\n/}));
+  if(points.length)feedback.append(studioFeedbackList(points.map(line=>line.replace('[필수 교정]','[다듬기]')).join('\n'),{kind:'learning',separator:/\n/}));
   result.append(make('strong','','After Edit'),after,writingPractice(after,'After Edit'),feedback);
   const candidates=data.candidates||[];
   if(!candidates.length)return;
@@ -1786,7 +1786,7 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
   if(data)return true;
   if(!loadPromise)loadPromise=(async()=>{
    setStudioNotice(status,'불러오는 중…','info');field.disabled=true;
-   try{const next=await read();if(!current())return false;apply(next);setStudioNotice(status,data.ai_enabled?'':'AI 교정은 운영 승인 후 이용할 수 있어요.','info');return true}
+   try{const next=await read();if(!current())return false;apply(next);setStudioNotice(status,data.ai_enabled?'':'현재 AI 다듬기를 이용할 수 없어요.','info');return true}
    catch(e){if(current())setStudioNotice(status,e.message,'error');return false}
    finally{loadPromise=null;if(current())updateControls()}
   })();
@@ -1801,10 +1801,10 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
   try{
    if(action==='correct'&&!await requestStudyNotice('vocabCorrection',{current}))return;
    if(!current())return;
-   setStudioNotice(status,action==='correct'?'교정 중…':'저장 중…','info');
+   setStudioNotice(status,action==='correct'?'다듬는 중…':'저장 중…','info');
    const next=await write(action,{original,...(action==='correct'?{consent:true}:{})});
    if(!current())return;
-   apply(next);setStudioNotice(status,action==='correct'?'교정이 완료되었어요.':'문장을 저장했어요.','success');
+   apply(next);setStudioNotice(status,action==='correct'?'문장을 다듬었어요.':'문장을 저장했어요.','success');
   }catch(e){
    if(!current())return;
    setStudioNotice(status,e.message,'error');
@@ -1823,7 +1823,7 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
   practice?.closePractice?.();show();if(await ensure()&&current())field.focus()
  });
  writing.setAttribute('aria-expanded','false');writing.setAttribute('aria-controls',panel.id);
- const correction=button('AI Correction','secondary',async()=>{if(!current()||busy)return;await submit('correct')});
+ const correction=button('AI 다듬기','secondary',async()=>{if(!current()||busy)return;await submit('correct')});
  const mistakes=button('오답노트','secondary',async()=>{
   if(!current())return;
   linked.hidden=!linked.hidden;mistakes.setAttribute('aria-expanded',String(!linked.hidden));

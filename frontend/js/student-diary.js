@@ -1579,7 +1579,7 @@
  `);document.head.append(compactStyle);
  const community=document.getElementById('sevenBeatitudes'),communityNav=document.getElementById('sevenBeatitudesNav');
  if(community&&communityNav){
-  const feed=document.getElementById('sevenBeatitudesFeed'),topic=document.getElementById('sevenBeatitudesTopic'),status=document.getElementById('sevenBeatitudesStatus'),more=document.getElementById('sevenBeatitudesMore');
+  const feed=document.getElementById('sevenBeatitudesFeed'),status=document.getElementById('sevenBeatitudesStatus'),more=document.getElementById('sevenBeatitudesMore');
   let communityEpoch=0,pageNumber=1,communityIdentity='',loading=false,learningCommunityOwner='';
   const learningNav=node('div','','blessing-community-navigation');learningNav.hidden=true;community.prepend(learningNav);
   function setLearningContext(fromLearning){
@@ -1601,8 +1601,6 @@
    #sevenBeatitudesFeed .journal-card-disclosure{margin-top:6px;border-top:1px solid #e2deea}
    #sevenBeatitudesFeed .diary-feed-post .diary-comments:has(.diary-comment-composer,.diary-comment-row,[role=status]:not(:empty)){border-top:1px solid rgba(120,137,112,.22);padding-top:6px}
    #sevenBeatitudesFeed .diary-feed-post details summary {cursor:pointer}
-   #sevenBeatitudesTopic{padding:10px 12px;margin:6px 0}
-   #sevenBeatitudesTopic p,#sevenBeatitudesTopic h3{margin:3px 0}
    #sevenBeatitudes .board-actions{gap:6px;margin:4px 0}
    #sevenBeatitudes .board-actions label{margin:0}
    #sevenBeatitudes .board-actions input{padding:5px 8px}
@@ -1615,7 +1613,6 @@
    #sevenBeatitudes .diary-comments textarea{min-height:0;line-height:1.4;padding:6px 8px}
    #sevenBeatitudes .diary-comments p:empty{display:none}
    #sevenBeatitudes img{max-height:320px!important;margin:6px auto!important}
-   #sevenBeatitudesTopic img{max-height:180px!important}
    #sevenBeatitudesMore {display:block;margin:8px auto}
 
    #sevenBeatitudesMore[hidden] {display:none}
@@ -1637,7 +1634,7 @@
   editTopic.dataset.studyIcon='edit';editTopic.hidden=true;
   editTopic.title='일기 주제 관리';editTopic.setAttribute('aria-label',editTopic.title);
   filters.replaceChildren(dateField.wrapper,resetDate,editTopic,sound,friendsButton);
-  const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
+  const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();friendsButton.hidden=!id.startsWith('student:')||!window.studioFriends;if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
   function addComments(card,item){
    const section=node('div','','diary-comments'),list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');
@@ -1750,22 +1747,6 @@
    remove.setAttribute('aria-label','게시글 삭제');buttons.push(remove);
    return postOptions(buttons);
   }
-  function showTopic(t){
-   topic.hidden=!t;topic.replaceChildren();
-   if(!t)return;
-   const example=node('div');
-   renderIllustrated(example,t.example,t.image_url,t.image_position,'주제 사진');
-   topic.append(node('p',dateFilter.value?'Blessing · '+dateFilter.value:"Today's Blessing",'tiny'),journalCaptionedHeading(t.topic,t.hint),example);
-  }
-  // Update the prompt in place. Keep feed playback, scroll and unposted comments.
-  window.addEventListener('studio-topics-changed',async event=>{
-   const day=dateFilter.value||seoulDayKey(),token=communityEpoch;
-   if(!event.detail?.published?.includes(day)||currentStudioView!=='sevenBeatitudes'||!isTeacher())return;
-   try{
-    const data=await studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true});
-    if(token===communityEpoch&&isTeacher())showTopic(data.topic);
-   }catch(err){if(token===communityEpoch&&isTeacher())status.textContent=err.message}
-  });
   async function loadCommunity(append=false){
    syncCommunity();if(!append)clearFeed();if(loading||currentStudioView!=='sevenBeatitudes')return;
    if(!append){dateField.sync();resetDate.hidden=!dateFilter.value;soundtrack.restore()}
@@ -1773,7 +1754,6 @@
    try{
     const data=await studioJsonRequest('diary/community?page='+pageNumber+(dateFilter.value?'&day='+encodeURIComponent(dateFilter.value):''),undefined,undefined,{noStore:true,failureMessage:'게시판을 불러오지 못했습니다.'});
     if(token!==communityEpoch||identity!==qaIdentity()||currentStudioView!=='sevenBeatitudes')return;
-    if(!append)showTopic(data.topic);
     for(const item of data.items){
      if(seenPosts.has(item.post_key))continue;seenPosts.add(item.post_key);
      const card=node('article','','card diary-feed-post'),heading=node('div','','diary-feed-heading');

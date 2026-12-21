@@ -126,6 +126,32 @@ class DiaryTests(unittest.TestCase):
             for table in ('diary_member_comments','diary_member_publications'):
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0],0)
 
+    def test_shared_titles_never_fall_back_to_the_approved_prompt(self):
+        from studio_diary_search import SEARCH_POLICY, search_publications
+
+        day = '2026-12-15'
+        question = 'What changed your mind today?'
+        prompt = dict(day=day, action='approve', topic=question, example='A conversation.')
+        self.assertEqual(self.client.post('/api/admin/diary/topic', json=prompt,
+                                          headers={'X-Test-Teacher':'1'}).status_code, 200)
+        for title, free, shared_title in (('', False, ''), ('A second look', False, 'A second look'),
+                                          ('', True, 'Free writing')):
+            with self.subTest(title=title, free=free):
+                row = self.post(action='save', day=day, title=title, free_topic=free,
+                                original='I listened to my friend.').json['item']
+                self.assertEqual(row['topic_title'], shared_title or question)
+                published = self.post(action='publish', day=day, visibility='public',
+                                      share_consent=True, search_policy=SEARCH_POLICY, updated=row['updated'])
+                self.assertEqual(published.status_code, 200)
+                for suffix in ('', '?day=' + day):
+                    feed = self.client.get('/api/diary/community' + suffix).json
+                    self.assertIsNone(feed['topic'])
+                    post, = feed['items']
+                    self.assertEqual(post['topic_title'], shared_title)
+                with self.db() as c:
+                    result, = search_publications(c, day, post['post_key'])
+                self.assertEqual(result['title'], shared_title)
+
     def test_search_publication_requires_current_explicit_public_choice(self):
         from studio_diary_search import SEARCH_POLICY, search_publications
 
@@ -665,9 +691,8 @@ class DiaryTests(unittest.TestCase):
             self.assertTrue(all('image_url' in item and 'image' not in item for item in items))
             reads = [query for query in self.sql if query.lstrip().upper().startswith('SELECT')
                      and 'diary_images' in query]
-            # One query for all student photos; the community additionally
-            # joins the day's topic metadata, never a per-post image lookup.
-            self.assertEqual(len(reads), 2 if path == '/api/diary/community' else 1)
+            # Both views load student photos in one query. Favbread never needs the topic photo.
+            self.assertEqual(len(reads), 1)
             student_reads = [query for query in reads if "scope='student'" in query]
             self.assertEqual(len(student_reads), 1)
             self.assertNotIn('image.image', student_reads[0])
