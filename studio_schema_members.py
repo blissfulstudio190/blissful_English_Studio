@@ -27,6 +27,9 @@ def core_tables(c):
     c.execute('CREATE TABLE IF NOT EXISTS lesson_note_drafts(id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, booking TEXT NOT NULL, payload TEXT NOT NULL, updated REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS lesson_note_draft_owner ON lesson_note_drafts(owner,booking,id DESC)')
     c.execute('CREATE TABLE IF NOT EXISTS withdrawn_students(id TEXT PRIMARY KEY, name TEXT NOT NULL, withdrawn_at REAL NOT NULL, reason TEXT NOT NULL, detail TEXT NOT NULL)')
+    # A nullable consent time distinguishes new, explicitly named records from legacy anonymous feedback.
+    if 'name_consent_at' not in {r['name'] for r in c.execute('PRAGMA table_info(withdrawn_students)')}:
+        c.execute('ALTER TABLE withdrawn_students ADD COLUMN name_consent_at REAL')
     c.execute('CREATE INDEX IF NOT EXISTS withdrawn_students_date ON withdrawn_students(withdrawn_at DESC)')
     c.execute('CREATE TABLE IF NOT EXISTS learning_garden(owner TEXT NOT NULL, day TEXT NOT NULL, activity TEXT NOT NULL, item_hash TEXT NOT NULL, PRIMARY KEY(owner,day,activity,item_hash))')
     if 'created' not in {r['name'] for r in c.execute('PRAGMA table_info(learning_garden)')}: c.execute('ALTER TABLE learning_garden ADD COLUMN created REAL')

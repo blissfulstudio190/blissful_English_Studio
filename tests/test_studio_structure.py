@@ -45,9 +45,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="withdrawSubmit"',profile)
         self.assertNotIn('name="withdraw_detail"',profile)
         privacy=(ROOT/'policies/privacy.txt').read_text(encoding='utf-8')
-        self.assertIn('탈퇴 사유는 실명과 상세 설명 없이 최대 1년간 보관',privacy)
+        self.assertIn('탈퇴 시 별도로 동의한 경우에만',privacy)
         management=(pages/'student-management.html').read_text(encoding='utf-8')
-        self.assertIn('실명·상세 의견은 기록하지 않습니다.',management)
+        self.assertIn('보관에 동의한 이름만 최대 1년간 보관합니다.',management)
 
     def test_pass_catalog_renders_the_checkout_and_every_public_offer(self):
         import json
@@ -617,7 +617,7 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('저장한 표현과 메모는 담당 강사도 확인할 수 있습니다.', page)
         self.assertIn('이 녹음을 수업 담당자에게 공유할까요?', page)
         self.assertIn('공유한 녹음만 수업 담당자가 확인할 수 있습니다.', page)
-        self.assertIn('실명·상세 의견 없이 최대 1년간 보관합니다.', page)
+        self.assertIn('name="retain_name_v1"', page)
         self.assertIn('수업 담당자만 열람할 수 있습니다.', page)
         self.assertIn('아직 메시지가 없습니다.',page)
         self.assertNotIn('form.hidden=!rows.length',page)

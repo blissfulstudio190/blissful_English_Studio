@@ -16,6 +16,76 @@ STUDIO_DATES = (ROOT / 'frontend/js/studio-dates.js').read_text()
 
 class ResponsiveStudyLayout(unittest.TestCase):
 
+    def test_withdrawals_named_and_anonymous_rows_fit(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+        from studio_shortcut_icons import studio_footer_wordmark_webp
+        html=load_studio_page()
+        session=dict(student=None,teacher=True)
+        records=[dict(id='demo-named',name='테스트 회원',withdrawn_at=time.time(),reason='schedule'),
+                 dict(id='demo-anonymous',name=None,withdrawn_at=time.time(),reason='prefer_not')]
+        def serve(route):
+            path=urlsplit(route.request.url).path
+            if route.request.resource_type=='document':
+                return route.fulfill(content_type='text/html; charset=utf-8',body=html)
+            if path=='/blissful-footer-wordmark.webp':
+                return route.fulfill(content_type='image/webp',body=studio_footer_wordmark_webp())
+            if path=='/api/student/me':
+                return route.fulfill(json=session)
+            if path=='/api/admin/withdrawn-students':
+                return route.fulfill(json=dict(items=records,total=len(records),page=1,pages=1))
+            if path=='/api/admin/withdrawn-students/anonymize':
+                records[0]['name']=None
+                return route.fulfill(json=dict(ok=True))
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[],records=[],orders=[],students=[],events=[],slots=[],voices=[],threads=[]))
+            return route.abort()
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True)
+            try:
+                page=browser.new_page(service_workers='block',timezone_id='Asia/Seoul')
+                page.route('**/*',serve)
+                page.goto('https://studio.test/')
+                expect(page.locator('#teacher')).to_be_visible()
+                page.evaluate("view('extras')")
+                page.locator('#withdrawnStudentsTab').click()
+                rows=page.locator('#withdrawnStudentRows .withdraw-row')
+                expect(rows).to_have_count(2)
+                expect(rows.nth(0)).to_contain_text('테스트 회원')
+                expect(rows.nth(1)).to_contain_text('이름 미보관')
+                expect(rows.nth(1).get_by_role('button')).to_have_count(0)
+                for width,height in ((320,740),(390,844),(844,390),(1440,900)):
+                    for scale in (1,2):
+                        page.set_viewport_size(dict(width=width,height=height))
+                        page.evaluate('scale=>document.documentElement.style.fontSize=(scale*16)+"px"',scale)
+                        expect(rows.nth(0).get_by_role('button',name='이름 삭제')).to_be_visible()
+                        self.assertTrue(rows.evaluate_all("""rows=>rows.every(row=>{
+                            const r=row.getBoundingClientRect();
+                            return r.left>=0&&r.right<=innerWidth+1&&row.scrollWidth<=row.clientWidth+1;
+                        })"""),(width,height,scale))
+                if os.getenv('WITHDRAWAL_PREVIEW_PATH'):
+                    page.set_viewport_size(dict(width=390,height=844))
+                    page.evaluate("document.documentElement.style.fontSize=''")
+                    page.screenshot(path=os.environ['WITHDRAWAL_PREVIEW_PATH'],full_page=True)
+                page.once('dialog',lambda dialog:dialog.accept())
+                rows.nth(0).get_by_role('button',name='이름 삭제').click()
+                expect(rows.nth(0)).to_contain_text('이름 미보관')
+                expect(rows.nth(0).get_by_role('button')).to_have_count(0)
+                session.update(student=dict(id='fictional',name='Example'),teacher=False)
+                page.goto('https://studio.test/')
+                expect(page.locator('#student')).to_be_visible()
+                page.evaluate("openProfile()")
+                page.evaluate("selectProfilePane('personal')")
+                page.locator('#withdrawDetails summary').click(timeout=7000)
+                consent=page.locator('[name=retain_name_v1]')
+                expect(consent).to_be_visible()
+                expect(consent).not_to_be_checked()
+                self.assertFalse(consent.evaluate('el=>el.required'))
+                consent.check()
+                expect(page.locator('#withdrawForm [name=confirm]')).not_to_be_checked()
+            finally:
+                browser.close()
+
     def test_sitewide_compact_action_groups(self):
         """Measure populated student and teacher actions at actual viewport sizes."""
         from urllib.parse import urlsplit
