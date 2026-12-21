@@ -32,6 +32,7 @@ def teacher_question_email():
     return value if valid_email_syntax(value) else ''
 
 
+RETIRED_PHONE_NOTICE_PREFIX = 'system_error:galaxy-off:'
 INVOICE_NOTICE_PREFIX = 'system_error:invoice:'
 INVOICE_CANCEL_REQUEST_PREFIX = INVOICE_NOTICE_PREFIX + 'cancel-request:'
 INVOICE_BROWSER_RETRY_PREFIX = INVOICE_NOTICE_PREFIX + 'browser-retry-'
@@ -63,6 +64,8 @@ def record_order_notice(c, order_id, category, message, stamp, *, identity=None,
 def teacher_notice_dispatchable(c, event):
     """Keep historical notices, but don't push obsolete action instructions."""
     key = event['id']
+    if key.startswith(RETIRED_PHONE_NOTICE_PREFIX):
+        return False
     if key.startswith(INVOICE_BROWSER_RETRY_PREFIX):
         # Failure notices remain in the web inbox. If a later attempt ran or
         # the order closed before scheduled delivery, don't push a stale
@@ -88,7 +91,7 @@ def teacher_notice_dispatchable(c, event):
 
 
 _TEACHER_TITLE_PREFIXES = (
-    ('system_error:galaxy-off:', '결제선생 전용폰 화면 꺼짐'),
+    (RETIRED_PHONE_NOTICE_PREFIX, '결제선생 전용폰 화면 꺼짐'),
     (invoice_notice_key('cancelled', ''), '카드 주문 취소 완료'),
     (INVOICE_CANCEL_REQUEST_PREFIX, '카드 주문 취소 요청'),
     (invoice_notice_key('bank-cancel-request', ''), '계좌이체 주문 취소 요청'),
