@@ -942,13 +942,12 @@
  text-align:center;justify-content:center!important;white-space:normal!important;word-break:keep-all;overflow-wrap:anywhere;box-shadow:none!important;
  border:1px solid var(--studio-surface-border)!important;border-radius:var(--studio-control-radius);color:var(--studio-ui-ink)!important
 }
-/* Both groups share one wrapping row. Hidden controls consume no space. */
-#studentProgress .learning-action-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap);margin-top:var(--studio-control-gap);min-width:0}
+/* Both shortcut groups use the same tracks. Hidden controls consume no space. */
+#studentProgress .learning-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;align-items:stretch;gap:var(--studio-control-gap);margin-top:var(--studio-control-gap);min-width:0}
 #studentProgress .learning-action-row>div:not([hidden]){display:contents;margin:0}
 #studentProgress .learning-action-row>div>button:not([hidden]){
- /* The full five actions also fit the 768px content area with full-width Korean glyphs. */
- display:inline-flex!important;align-items:center;gap:3px;flex:0 1 auto!important;width:max-content!important;
- font:400 var(--studio-ui-control-font)/1.35 'Gowun Dodum',sans-serif!important;background:var(--studio-surface-subtle,#f1f0f3)!important
+ display:inline-flex!important;align-items:center;gap:3px;width:100%!important;text-wrap:balance!important;
+ padding-block:1px!important;font:400 var(--studio-ui-control-font)/1.2 'Gowun Dodum',sans-serif!important;background:var(--studio-surface-subtle,#f1f0f3)!important
 }
 #studentProgress .learning-action-row button[data-action-icon]::before{width:17px;height:17px;margin:0;flex:none}
 #studentProgress .learning-action-row>div>button:not([hidden]):hover{background:var(--studio-sage-surface)!important}
@@ -2315,7 +2314,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)[data-adaptive-nav]>button[data-adaptive-overflow]:not([hidden]):not(.hidden),
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)[data-adaptive-nav]>button[data-adaptive-unused]:not([hidden]):not(.hidden){display:none!important}
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)[data-adaptive-nav]>.studio-adaptive-trigger:not([data-adaptive-unused]){order:100;min-width:var(--studio-ui-control)!important;width:44px!important;padding:3px!important}
- #studentProgress #todayLearning{container-type:inline-size;container-name:today-learning}
+ #studentProgress .learning-daily{container:today-learning / inline-size}
  #studentProgress :is(#todayLearningList,#learningReferenceList){display:grid;gap:var(--studio-control-gap);margin-top:4px}
  #studentProgress :is(#todayLearningList,#learningReferenceList)>.today-learning-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,7rem);align-items:center;padding:8px;border:0;border-radius:8px;background:#f6f7f5;gap:4px var(--studio-control-gap);min-width:0}
  #studentProgress #todayLearningList>.today-learning-row[data-learning-tone=journal]{background:#f8f5ed}
@@ -2354,7 +2353,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   font-family:'Gowun Dodum',sans-serif!important;font-weight:400!important
  }
  /* Stack each card's heading above its detail and action on the phone. */
- @container today-learning (width < 46rem){
+ @container today-learning (width < 43rem){
   #studentProgress #todayLearningList>.today-learning-row:has(>button):not(:has(>.homework-accept-control,>.today-learning-prompt)){
    grid-template-columns:minmax(0,1fr) auto;
    &>.today-learning-info{grid-column:1/-1}
@@ -2364,8 +2363,12 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  }
  /* Use the actual dashboard width, not the viewport alone: wide desktop
     shows three equal cards; narrow columns and text zoom stay stacked. */
- @media (min-width:768px) and (pointer:fine){
-  @container today-learning (min-width:46rem){
+  @container today-learning (43rem <= width < 45rem){
+   /* Reserve 216px per prompt for full-em Hangul fallbacks at the 688px threshold. */
+   #studentProgress #todayLearningList>.today-learning-row{padding-inline:var(--studio-action-padding-compact)}
+  }
+  @container today-learning (min-width:43rem){
+   #studentProgress .learning-action-row{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
    #studentProgress #todayLearningList{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
    #studentProgress #todayLearningList>.today-learning-row{grid-template-columns:minmax(0,1fr);grid-row:1/span 3;grid-template-rows:subgrid;align-content:start;align-items:start;gap:4px}
    #studentProgress #todayLearningList>.today-learning-row>button{grid-column:1;grid-row:3;align-self:start;justify-self:center}
@@ -2377,7 +2380,13 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
    #studentProgress #todayLearningList .today-learning-detail{align-self:center}
    #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control){--homework-column:minmax(0,1fr)}
   }
- }
+  /* Use the spare width for shorter links and keep long destinations on a single line when they fit. */
+  @container today-learning (min-width:48rem){
+   #studentProgress .learning-action-row:has(#continueReader:not([hidden]),#continueJournal:not([hidden])){
+    display:flex;
+    &>div>button:not([hidden]){flex:1 1 max-content!important;width:auto!important}
+   }
+  }
 
  /* Both homework actions share the primary action row on narrow and wide cards. */
  #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control){grid-template-columns:minmax(0,1fr) var(--homework-column,auto);column-gap:var(--studio-control-gap)}
