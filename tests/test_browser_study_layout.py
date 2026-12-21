@@ -34,6 +34,27 @@ def expect_shadowing_state(toggle, active):
 
 class ResponsiveStudyLayout(unittest.TestCase):
 
+    def assert_floating_toggle(self, dock, *, caption=False):
+        toggle = dock.locator('button[data-study-icon="float"]')
+        expect(toggle).to_have_count(1)
+        expect(toggle).to_be_visible()
+        box = toggle.evaluate("""button => {
+            const icon=getComputedStyle(button,'::before');
+            return [button.offsetWidth,button.offsetHeight,icon.width,icon.height,
+                    icon.maskImage.includes('svg'),parseFloat(getComputedStyle(button).fontSize)>0,
+                    button.scrollWidth<=button.clientWidth+1];
+        }""")
+        self.assertEqual(box[1:], [44, '36px', '36px', True, caption, True], (dock, box))
+        if caption:
+            self.assertGreater(box[0], 44)
+            expect(toggle).to_have_text('플로팅 켜기')
+        else:
+            self.assertEqual(box[0], 44)
+        expect(toggle).to_have_attribute('aria-pressed', 'false')
+        expect(toggle).to_have_accessible_name('플로팅 플레이어 켜기')
+        expect(toggle).to_have_attribute('title', '플로팅 플레이어 켜기')
+        return toggle
+
     def test_teacher_actions(self):
         from urllib.parse import urlsplit
         from studio_page import load_studio_page
@@ -898,6 +919,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 trigger.click()
                                 expect(menu).to_be_visible()
                                 expect(menu.get_by_label('영어 음성')).to_be_visible()
+                                self.assert_floating_toggle(dock, caption=True)
                                 page.wait_for_function("document.querySelector('.journal-playback .reader-dock-settings[open] .reader-settings-panel')?.style.getPropertyValue('--available-height')")
                                 after = trigger.evaluate(geometry)
                                 self.assertEqual(after['problems'], [])
@@ -4874,6 +4896,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 trigger.click()
                 expect(panel).to_be_in_viewport(ratio=0.99)
                 self.assertEqual((dock.bounding_box(), trigger.bounding_box()), before, selector)
+                self.assert_floating_toggle(dock)
                 self.assertTrue(panel.evaluate('e => e.scrollWidth <= e.clientWidth + 1'))
                 volume = panel.get_by_label('음량', exact=True)
                 volume.press('ArrowLeft')
@@ -5085,25 +5108,31 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertGreaterEqual(panel['x']+panel['width'],trigger['x']+trigger['width']-2)
                             self.assertAlmostEqual(panel['y'],trigger['y']+trigger['height']+3,delta=3)
 
-                            floating=dock.locator('button[data-study-icon="float"]')
-                            expect(floating).to_be_visible()
-                            self.assertEqual(floating.evaluate("""button => {
-                                const icon=getComputedStyle(button,'::before');
-                                return [button.offsetWidth,button.offsetHeight,icon.width,icon.height];
-                            }"""),[44,44,'36px','36px'])
+                            floating=self.assert_floating_toggle(dock)
                             if width == 390:
-                                # Sample the single mask at its 46-unit design size, including the mic stem.
+                                # Sample the painted edges at 4x to avoid rounding the three small glyphs.
                                 self.assertTrue(floating.evaluate("""async button => {
                                     const img=new Image();
                                     img.src=getComputedStyle(button,'::before').maskImage.slice(5,-2);
                                     await img.decode();
                                     const ctx=document.createElement('canvas').getContext('2d');
-                                    ctx.drawImage(img,0,0,46,46);
-                                    const ink=(x,y)=>ctx.getImageData(x,y,1,1).data[3]>100;
-                                    const play=ink(7,15)&&ink(7,24)&&ink(13,20)&&!ink(14,15);
-                                    const stop=ink(18,17)&&ink(23,17)&&ink(18,22)&&ink(23,22);
-                                    const mic=ink(31,14)&&ink(27,20)&&ink(36,20)&&ink(31,26)&&!ink(28,17);
-                                    return play&&stop&&mic&&ink(39,30)&&ink(39,35)&&!ink(23,6);
+                                    const size=46*4;
+                                    ctx.canvas.width=ctx.canvas.height=size;
+                                    ctx.drawImage(img,0,0,size,size);
+                                    const pixels=ctx.getImageData(0,0,size,size).data;
+                                    const ink=(x,y)=>pixels[(y*4*size+x*4)*4+3]>127;
+                                    // Center all three at y=20. The mic needs room for its cradle and foot.
+                                    const aligned=[[5.75,5],[21,4],[32.5,7]].every(([x,halfHeight])=>
+                                        [-1,1].every(sign=>ink(x,20+sign*(halfHeight-.5))&&
+                                            !ink(x,20+sign*(halfHeight+.5))));
+                                    const play=ink(9,20)&&!ink(13,16);
+                                    const stop=ink(18,17)&&ink(24,17)&&ink(18,23)&&ink(24,23);
+                                    const capsule=ink(32.5,14)&&ink(32.5,20)&&!ink(32.5,21.75);
+                                    const cradle=ink(27.75,18.5)&&ink(37.25,18.5)&&ink(32.5,23.5);
+                                    const stand=ink(32.5,25)&&ink(31,26)&&ink(34,26);
+                                    const gaps=[16,26,29,36].every(x=>!ink(x,18.5));
+                                    const arrow=ink(39,30)&&ink(39,35)&&!ink(35,27.5)&&!ink(23,6);
+                                    return aligned&&play&&stop&&capsule&&cradle&&stand&&gaps&&arrow;
                                 }"""))
                             expect(dock.locator('[aria-label="속도"]:is(input)')).to_be_hidden()
                             dock.locator('summary[data-study-icon="gauge"]').click()

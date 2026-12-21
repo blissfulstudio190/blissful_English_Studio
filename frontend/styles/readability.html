@@ -793,8 +793,15 @@
  .reader-control-dock .reader-dock-settings .reader-range{grid-template-columns:minmax(0,1fr) auto}
  .reader-control-dock .reader-dock-settings .reader-range input{grid-column:1/-1}
  .reader-control-dock .reader-dock-settings input[type=range]{width:100%;padding:0;margin:0;accent-color:var(--studio-ui-play)}
- .reader-control-dock .study-dock-toggle{flex:0 0 auto;width:auto;max-width:100%;min-height:36px;padding:6px 10px;margin:0 0 0 auto;white-space:nowrap;align-self:center}
- .reader-control-dock .study-dock-toggle[aria-pressed=true]{background:var(--studio-lavender-surface);color:var(--studio-lavender-ink);border-color:var(--studio-ui-accent)}
+ .reader-control-dock .study-dock-toggle{
+  align-self:center;
+  &::before{width:36px;height:36px}
+  &[aria-pressed=true]{background:var(--studio-lavender-surface);color:var(--studio-lavender-ink);border-color:var(--studio-ui-accent)}
+  @media (forced-colors:active){
+   &::before{forced-color-adjust:none;background-color:ButtonText}
+   &[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-4px}
+  }
+ }
  .reader-control-dock :is(.learning-actions,.reader-transport) button.speech-control-icon{display:inline-flex;align-items:center;justify-content:center;background:#fff;color:var(--studio-ui-secondary);border:1px solid var(--studio-ui-control-border);border-radius:var(--studio-control-radius);min-width:36px;min-height:36px;box-shadow:none}
  .reader-control-dock :is(.learning-actions,.reader-transport) button.speech-control-icon[data-playback-state=playing]:not(:disabled){background:var(--studio-ui-play);color:#fff;border-color:var(--studio-ui-play)}
  .reader-control-dock :is(.learning-actions,.reader-transport) button.speech-control-icon[data-playback-state=playing]:not(:disabled):hover{background:#294631}
@@ -814,7 +821,6 @@
  .reader-control-dock .diary-seek input{flex:1 1 100px;min-width:0;accent-color:var(--studio-ui-play)}
  .reader-control-dock .diary-seek span{white-space:nowrap;color:var(--studio-ui-muted)}
  .reader-control-dock button.speech-skip{flex:none;width:auto;min-width:52px;min-height:36px;white-space:nowrap;overflow-wrap:normal;padding:5px 7px;margin:0}
- #teacherReaderPage .reader-toolbar .study-dock-toggle{flex:0 0 auto;width:auto;margin:0 0 0 auto;align-self:center;min-height:36px;padding:6px 10px;white-space:nowrap}
  #teacherReaderPage .document-reader-dock.study-single-row .reader-toolbar>.reader-dock-settings{align-self:center;margin:0;margin-inline-start:auto}
 
  #teacherReaderPage .reader-progress input,#teacherReaderPage .reader-toolbar input[type=range]{accent-color:var(--studio-ui-play)}
@@ -833,7 +839,6 @@
   .reader-control-dock .reader-dock-settings select{width:100%;max-width:100%;min-width:0;min-height:38px;font-size:14px}
   .reader-control-dock .diary-seek{gap:4px}
   .reader-control-dock .diary-seek input{flex-basis:90px}
-  .reader-control-dock .study-dock-toggle{margin:0;padding:3px 6px;font-size:12px}
  }
 }
 /* Keep the next lesson and garden together, followed by learning actions and private tasks. */
@@ -1372,7 +1377,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #teacherReaderPage .reader-inline-controls.study-compact-dock .reader-transport{display:flex;flex-wrap:nowrap;align-items:center;gap:3px;flex:0 1 auto;width:auto;min-width:0}
  #teacherReaderPage .reader-inline-controls.study-compact-dock .reader-transport button:not([hidden]){width:44px;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control);padding:3px;margin:0}
  #teacherReaderPage .reader-inline-controls.study-compact-dock .reader-transport button.speech-skip{width:auto;min-width:var(--studio-ui-control)}
- #teacherReaderPage .reader-inline-controls.study-compact-dock .reader-toolbar .study-dock-toggle{margin:0}
  #teacherReaderPage .reader-inline-controls.study-compact-dock .reader-progress{flex:1 1 120px;min-width:90px;gap:4px;margin:0;padding:0;flex-wrap:nowrap}
  #teacherReaderPage .reader-inline-controls.study-compact-dock .reader-progress input{flex:1 1 30px;min-width:24px}
  #teacherReaderPage .reader-paper-tools:has(.reader-mobile-tools:not([hidden])){padding:3px}
@@ -1429,10 +1433,9 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  [data-study-icon="pause"],[data-action-icon="pause"]{--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 4h4v16H6zM14 4h4v16h-4z'/%3E%3C/svg%3E")}
  [data-study-icon="tools"],[data-action-icon="tools"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16M4%2012h16M4%2018h16M8%204v4M16%2010v4M10%2016v4%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="settings"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M10%202h4l.5%202.8%202.2%201.3%202.7-1%202%203.5-2.2%201.8v2.6l2.2%201.8-2%203.5-2.7-1-2.2%201.3L14%2022h-4l-.5-2.8-2.2-1.3-2.7%201-2-3.5%202.2-1.8v-2.6L2.6%208.6l2-3.5%202.7%201%202.2-1.3zM12%209a3%203%200%201%200%200%206%203%203%200%200%200%200-6z%22%2F%3E%3C%2Fsvg%3E")}
- /* Play, stop and microphone form one toggle. Leave the lower right open for the move arrow. */
+ /* Center play, stop and mic at y=20. The smaller stop leaves room for the microphone cradle. */
  [data-study-icon="float"]{
-  --study-icon-ratio:9/11;
-  --study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 46'%3E%3Cpath d='M30.7 30.5H11.5a10.5 10.5 0 0 1 0-21h22.6a10.5 10.5 0 0 1 8.9 16.1' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M6.4 15.15a.7.7 0 0 1 1.07-.59l7.38 4.85a.7.7 0 0 1 0 1.18l-7.38 4.85a.7.7 0 0 1-1.07-.59z'/%3E%3Crect x='17.2' y='16.4' width='7.2' height='7.2' rx='.75'/%3E%3Crect x='29.2' y='12.9' width='4.8' height='8.8' rx='2.4'/%3E%3Cpath d='M26.8 19.35a4.8 4.8 0 0 0 9.6 0M31.6 24.15v2.7m-2.3 0h4.6' fill='none' stroke='currentColor' stroke-width='1.65' stroke-linecap='round'/%3E%3Cpath d='M39.15 24 41.46 26.5h-1.58v3.28h3.29V28.2l2.5 2.3-2.5 2.3v-1.58h-3.29v3.28h1.58L39.15 37l-2.31-2.5h1.58v-3.28h-3.29v1.58l-2.5-2.3 2.5-2.3v1.58h3.29V26.5h-1.58z' stroke='currentColor' stroke-width='.54' stroke-linejoin='round'/%3E%3C/svg%3E")
+  --study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 46'%3E%3Cpath d='M30.7 30.5H11.5a10.5 10.5 0 0 1 0-21h22.6a10.5 10.5 0 0 1 8.9 16.1' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M5 15.7Q5 15 5.7 15Q5.9 15 6.1 15.1L14.6 19.35Q15 19.55 15 20T14.6 20.65L6.1 24.9Q5.9 25 5.7 25Q5 25 5 24.3Z'/%3E%3Crect x='17' y='16' width='8' height='8' rx='0.85'/%3E%3Crect x='30.2' y='13' width='4.6' height='7.9' rx='2.3'/%3E%3Cpath d='M27.7 17.9v.9a4.8 4.8 0 0 0 9.6 0v-.9M32.5 23.6v2.6m-2 0h4' fill='none' stroke='currentColor' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M39.15 24 41.46 26.5h-1.58v3.28h3.29V28.2l2.5 2.3-2.5 2.3v-1.58h-3.29v3.28h1.58L39.15 37l-2.31-2.5h1.58v-3.28h-3.29v1.58l-2.5-2.3 2.5-2.3v1.58h3.29V26.5h-1.58z' stroke='currentColor' stroke-width='.54' stroke-linejoin='round'/%3E%3C/svg%3E")
  }
  [data-study-icon="redo"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M15%205l6%206-6%206M21%2011H9a5%205%200%200%200-5%205v3%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="history-position"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2.6%203.5v5.3h5.3M3%208.3a9.5%209.5%200%201%201-.1%207.2M9.5%207.8h6.3v9.1l-3.15-2-3.15%202z%22%2F%3E%3C%2Fsvg%3E")}
@@ -3564,7 +3567,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-settings-panel :is(select,input[type=range]){flex:1 1 0;width:0;min-width:0;min-height:var(--studio-ui-control);margin:0;font-size:16px;text-overflow:ellipsis}
  :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-settings-panel label.check{display:flex;white-space:normal;align-items:center;min-height:var(--studio-ui-control);font-size:15px!important}
  :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-settings-panel .study-dock-toggle[data-study-icon]{
-  inline-size:auto!important;max-inline-size:100%!important;gap:6px;font-size:15px!important;min-height:var(--studio-ui-control)!important
+  inline-size:auto!important;max-inline-size:100%!important;gap:6px;font-size:15px!important
  }
  @container journal-player (max-width:570px){
   :is(#studentJournalPage .journal-lesson,#studentMaterialPreview .pdf-study-reading) .journal-playback.shadow-control-dock{
@@ -4284,8 +4287,12 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  button[data-study-icon="selection-mic"]::after{
   content:"";position:absolute;inset:2px;border:1px dashed var(--shadowing-ink);border-radius:4px;pointer-events:none
  }
- /* Only fixed-size controls participate. Keep text controls intrinsically sized. */
  @layer studioIconSizing{
+  /* The same three symbols must fit a square button and a wider, captioned button. */
+  button.study-dock-toggle[data-study-icon="float"]:not([hidden]){
+   min-inline-size:var(--studio-ui-control)!important;min-block-size:var(--studio-ui-control)!important;
+   padding:0!important
+  }
   /* Preserve the action name for screen readers and keyboard users. */
   button:is([data-action-icon="practice"],.journal-practice-focus[data-study-icon]):not([hidden],.hidden,[type="submit"]){
    display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;
@@ -4300,17 +4307,18 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   button.primary[data-action-icon="practice"]:not([type="submit"]){
    background-color:#fff!important;border:1px solid var(--studio-ui-control-border,#afbcd0)!important
   }
+ /* Only fixed-size controls participate. Keep text controls intrinsically sized. */
  @supports (width:1cqi){
-  :is(html body main,body,dialog) :is(button,summary)[data-study-icon]:not(#readerPreviousPosition,.journal-format>summary,.journal-practice-focus,.journal-playback .study-dock-toggle,:is(.journal-lesson,.pdf-study-reading) .reader-dock-settings>summary):not([hidden]),
+  :is(html body main,body,dialog) :is(button,summary)[data-study-icon]:not(#readerPreviousPosition,.journal-format>summary,.journal-practice-focus,.study-dock-toggle,:is(.journal-lesson,.pdf-study-reading) .reader-dock-settings>summary):not([hidden]),
   .learning-actions button.speech-control-icon:not(.speech-control-text),
   .reader-transport button.speech-control-icon:not(.speech-control-text),
   .reader-control-dock button.diary-record-icon,header button:is([data-header-icon-only],#studioHeaderMenuToggle){
    container-type:inline-size;padding:0!important;border-width:1px!important
   }
-  :is(button,summary)[data-study-icon]:not(#readerPreviousPosition,.journal-format>summary,.journal-practice-focus,.journal-playback .study-dock-toggle,:is(.journal-lesson,.pdf-study-reading) .reader-dock-settings>summary)::before,
+  :is(button,summary)[data-study-icon]:not(#readerPreviousPosition,.journal-format>summary,.journal-practice-focus,.study-dock-toggle,:is(.journal-lesson,.pdf-study-reading) .reader-dock-settings>summary)::before,
   :is(.learning-actions,.reader-transport) button.speech-control-icon:not(.speech-control-text)>svg,
   .reader-control-dock button.practice-record.diary-record-icon[data-recording=false]::before,header button:is([data-header-icon-only],#studioHeaderMenuToggle)>svg{
-   --fixed-glyph-size:calc((100cqi + 2px)*var(--study-icon-ratio,8/11));
+   --fixed-glyph-size:calc((100cqi + 2px)*8/11);
    width:var(--fixed-glyph-size)!important;height:var(--fixed-glyph-size)!important;flex:none
   }
  }
