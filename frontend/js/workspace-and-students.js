@@ -760,7 +760,7 @@ async function renderTeacherGlobalSearch(){
  if(!local&&!config.review){try{const library=await api('reader/library');if(token!==teacherSearchEpoch||identity!==qaIdentity()||currentStudioView!=='teacher')return;for(const doc of library.items.filter(d=>matchesSearch(q,d.name)).slice(0,5))result(doc.name,'Reader',()=>{view('teacherReaderPage');void window.teacherReader?.openSaved(doc.id)})}catch(e){if(token===teacherSearchEpoch&&identity===qaIdentity())status.textContent=e.message}}
  if(token===teacherSearchEpoch&&!host.children.length)host.append(make('p','tiny','검색 결과가 없습니다.'));
 }
-$('#teacherLogout').addEventListener('click',()=>{clearTeacherSearch();enrollmentUndo=null;$('#teacherActivityItems').replaceChildren();$('#teacherNoteTemplateForm').reset()});
+$('#teacherLogout').addEventListener('click',()=>{clearTeacherSearch();enrollmentUndo=null;$('#teacherActivityItems').replaceChildren()});
 let teacherSearchTimer;$('#teacherGlobalQuery').oninput=()=>{clearTimeout(teacherSearchTimer);teacherSearchTimer=setTimeout(renderTeacherGlobalSearch,250)};
 $('#teacherGlobalSearch').addEventListener('toggle',()=>{if($('#teacherGlobalSearch').open)void renderTeacherGlobalSearch()});
 
@@ -919,10 +919,7 @@ $('#reviewPerksClose').onclick=()=>$('#reviewPerksDialog').close();
 
 // Private, server-backed drafts. The existing Save button is the only publishing action.
 const activeNoteDrafts=new Map(), pendingNoteDrafts=new Set();
-const noteTemplateForm=$('#teacherNoteTemplateForm');
 $('#teacherActivityLog').addEventListener('toggle',async()=>{if(!$('#teacherActivityLog').open||!admin||student||local||config.review)return;const identity=qaIdentity(),host=$('#teacherActivityItems'),status=$('#teacherActivityStatus');host.replaceChildren();status.textContent='불러오는 중…';try{const r=await api('admin/activity-log');if(identity!==qaIdentity()||currentStudioView!=='teacherProfile')return;for(const item of r.items)host.append(extraCard(item.action+' · '+item.student,seoulTimestamp(item.created)+' · '+item.detail));pageStudentCards(host,5);status.textContent=r.items.length?'':'변경 기록이 없습니다.'}catch(e){if(identity===qaIdentity())status.textContent=e.message}});
-$('#teacherNoteTemplate').addEventListener('toggle',async()=>{if(!$('#teacherNoteTemplate').open||!admin||student||local||config.review)return;const identity=qaIdentity();try{const r=await api('admin/note-template');if(identity===qaIdentity()&&currentStudioView==='teacherProfile')noteTemplateForm.elements.text.value=r.text}catch(e){if(identity===qaIdentity())$('#teacherNoteTemplateStatus').textContent=e.message}});
-noteTemplateForm.onsubmit=async e=>{e.preventDefault();if(!admin||student||local||config.review)return;const identity=qaIdentity();try{await api('admin/note-template',{text:noteTemplateForm.elements.text.value});if(identity===qaIdentity())$('#teacherNoteTemplateStatus').textContent='저장했습니다.'}catch(err){if(identity===qaIdentity())$('#teacherNoteTemplateStatus').textContent=err.message}};
 
 function noteDraftSnapshot(f){return StudioLessonNoteFields.snapshot(f,richValue(f))}
 function noteDraftKey(x){return JSON.stringify(x)}
