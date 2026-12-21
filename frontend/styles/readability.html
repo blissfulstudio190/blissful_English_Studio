@@ -1959,7 +1959,23 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #teacherReaderPage .reader-voice-quota:not([hidden]){flex:1 1 100%;width:100%;margin:0}
  #teacherReaderPage #readerLibraryPolicy:not([hidden]){margin:4px 0}
  #teacherReaderPage .reader-mobile-tools>summary[data-study-icon]{border:1px solid var(--studio-ui-control-border);border-radius:8px;background:#fff;color:var(--studio-ui-secondary);cursor:pointer}
- #teacherReaderPage .reader-adaptive-tools .reader-mobile-tool-fields #readerSelectionActions:not([hidden]){display:flex;flex-wrap:wrap}
+ /* Keep word actions out of the document layout, even when the toolbar is collapsed. */
+ #teacherReaderPage #readerSelectionActions:not([hidden]){
+  position:fixed;inset:auto;z-index:350;display:flex;align-items:center;justify-content:center;
+  flex-wrap:wrap;gap:6px;box-sizing:border-box;width:max-content;max-width:calc(100vw - 16px);
+  padding:5px;margin:0;border:1px solid #bbaed0;border-radius:12px;background:#fff;color:var(--studio-ui-ink)
+ }
+ #teacherReaderPage #readerSelectionActions button:not([hidden]){
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  min-inline-size:var(--studio-ui-control)!important;min-block-size:var(--studio-ui-control)!important;
+  width:auto;white-space:nowrap;line-height:1.25;padding:4px 8px;margin:0;border-radius:var(--studio-control-radius);
+  font-family:var(--studio-display-font);font-weight:400
+ }
+ #teacherReaderPage #readerSelectionVocab:not([hidden]){color:#493565;background:#eee7f8;border-color:#ac99c9}
+ #teacherReaderPage #readerSelectionVocab:is(:hover,:focus-visible){background:#e1d5f4}
+ @media(max-width:360px){
+  #teacherReaderPage #readerSelectionActions button:not([hidden]){padding-inline:5px}
+ }
  .reader-edit-history{display:flex;gap:4px}
  .reader-edit-history:empty{display:none}
  .pdf-study-page.pdf-mark-mode .pdf-word{touch-action:none;cursor:crosshair;user-select:none}
