@@ -5103,14 +5103,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     ctx.drawImage(img,0,0,size,size);
                                     const pixels=ctx.getImageData(0,0,size,size).data;
                                     const ink=(x,y)=>pixels[(y*4*size+x*4)*4+3]>127;
-                                    // Equal 10-unit widths and a common top and bottom at y=15 and y=25.
-                                    const aligned=[[5,5.75],[17,22],[29,34]].every(([left,x])=>
-                                        !ink(left-.5,20)&&ink(left+.5,20)&&ink(left+9.5,20)&&!ink(left+10.5,20)&&
-                                        !ink(x,14.5)&&ink(x,15.5)&&ink(x,24.5)&&!ink(x,25.5));
+                                    // Center all three at y=20. The mic needs room for its cradle and foot.
+                                    const aligned=[[5.75,5],[21,4],[32.5,7]].every(([x,halfHeight])=>
+                                        [-1,1].every(sign=>ink(x,20+sign*(halfHeight-.5))&&
+                                            !ink(x,20+sign*(halfHeight+.5))));
                                     const play=ink(9,20)&&!ink(13,16);
-                                    const stop=ink(18,16)&&ink(26,16)&&ink(18,24)&&ink(26,24);
-                                    const mic=ink(34,17)&&!ink(30,16)&&ink(34,23);
-                                    return aligned&&play&&stop&&mic&&ink(39,30)&&ink(39,35)&&!ink(23,6);
+                                    const stop=ink(18,17)&&ink(24,17)&&ink(18,23)&&ink(24,23);
+                                    const capsule=ink(32.5,14)&&ink(32.5,20)&&!ink(32.5,21.75);
+                                    const cradle=ink(27.75,18.5)&&ink(37.25,18.5)&&ink(32.5,23.5);
+                                    const stand=ink(32.5,25)&&ink(31,26)&&ink(34,26);
+                                    const gaps=[16,26,29,36].every(x=>!ink(x,18.5));
+                                    const arrow=ink(39,30)&&ink(39,35)&&!ink(35,27.5)&&!ink(23,6);
+                                    return aligned&&play&&stop&&capsule&&cradle&&stand&&gaps&&arrow;
                                 }"""))
                             expect(dock.locator('[aria-label="속도"]:is(input)')).to_be_hidden()
                             dock.locator('summary[data-study-icon="gauge"]').click()
