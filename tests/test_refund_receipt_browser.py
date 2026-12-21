@@ -75,7 +75,7 @@ class RefundReceiptBrowserTest(unittest.TestCase):
             section = page.locator('#orderReceived')
             actions = section.locator('button')
             self.assertIn('청구서가 곧 도착할 거예요.', section.text_content())
-            self.assertIn('청구서가 도착하지 않으면 다시 주문하지 마시고', section.text_content())
+            self.assertIn('청구서가 5분 이내에 도착하지 않으면 카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 연락해 주세요.', section.text_content())
             self.assertIn('연락해 주세요.', section.text_content())
             for width,height,zoom in [(1366,860,100),(320,568,100),(780,390,100),(320,568,200)]:
                 page.set_viewport_size(dict(width=width,height=height))
