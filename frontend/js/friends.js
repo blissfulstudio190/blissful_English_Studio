@@ -6,31 +6,20 @@ window.studioFriends=(()=>{
  dialog.append(header,body,status);
  const line=(...nodes)=>{const row=make('div','friend-line');row.append(...nodes);return row};
  const rpc=(action,data={})=>studioJsonRequest('friends',{action,...data},undefined,{noStore:true});
- const waterMessages=[
-  ['Where water flows, learning grows.','물이 흐르는 곳에 배움이 자라요.'],
-  ['Even the tallest trees need water.','아무리 큰 나무도 물이 필요해요.'],
-  ['Every tree needs water to grow.','모든 나무는 자라기 위해 물이 필요해요.'],
-  ['Where water flows, life grows.','물이 흐르는 곳에 생명이 자라요.'],
-  ['Water brings life.','물은 생명을 불어넣어요.'],
-  ['Life begins with water.','생명은 물에서 시작돼요.'],
-  ['Every word you learn waters your roots.','배운 단어 하나하나가 뿌리를 적셔요.'],
-  ['One drop at a time. One word at a time.','한 방울씩, 한 단어씩.'],
-  ["Today's practice is tomorrow's fruit.",'오늘의 연습이 내일의 열매가 돼요.'],
-  ['Keep learning. Your season will come.','계속 배워 나가요. 당신의 때가 올 거예요.'],
-  ['What you learn today will bear fruit in time.','오늘 배운 것은 때가 되면 열매를 맺어요.'],
-  ['A little water every day. A little English every day.','물도 영어도 매일 조금씩.'],
-  ['Like a tree planted by streams of water.','시냇가에 심긴 나무처럼.'],
-  ['Deep roots grow in silence.','깊은 뿌리는 조용히 자라요.'],
-  ['In its season, every tree bears fruit.','때가 되면 나무는 열매를 맺어요.'],
-  ['Stay rooted, and you will flourish.','깊이 뿌리내리면 무성하게 자랄 거예요.'],
-  ['Even when unseen, roots are growing.','눈에 보이지 않아도 뿌리는 자라고 있어요.']
- ];
+ const defaults=()=>JSON.parse(document.getElementById('gardenWaterMessages').textContent);
  let lastMessage,waterPopup,waterOwner;
+ function pickWaterMessage(extra=[]){
+  const choices=defaults().concat(extra).filter(([en])=>en!==lastMessage);
+  const pair=choices[Math.floor(Math.random()*choices.length)];
+  lastMessage=pair[0];
+  return pair;
+ }
  function showWaterMessage(d,plant){
-  if(!d.water_added||!plant)return;
-  const choices=waterMessages.filter(pair=>pair!==lastMessage);
-  lastMessage=choices[Math.floor(Math.random()*choices.length)];
-  const en=make('div','garden-water-en',lastMessage[0]),ko=make('div','garden-water-ko',lastMessage[1]);
+  if(d.water_added&&plant)presentWaterMessage(plant,d.phase,pickWaterMessage(d.water_messages));
+ }
+ // Use the same scene for an administrator's local preview, without consuming a watering.
+ function presentWaterMessage(plant,phase,[english,korean]){
+  const en=make('div','garden-water-en',english),ko=make('div','garden-water-ko',korean);
   en.lang='en';ko.lang='ko';en.id='gardenWaterEnglish';ko.id='gardenWaterKorean';
   const popup=make('dialog','studio-compact-dialog garden-water-popup');
   popup.dataset.ownerView=currentStudioView;
@@ -40,7 +29,7 @@ window.studioFriends=(()=>{
   const scene=make('div','garden-water-scene');
   scene.append(plant.cloneNode(true));
   if(!plant.querySelector('.garden-watering-pot')){
-   scene.insertAdjacentHTML('beforeend',StudioGardenArt.wateringCan(d.phase))
+   scene.insertAdjacentHTML('beforeend',StudioGardenArt.wateringCan(phase))
   }
   popup.append(scene,en,ko);
   popup.onclick=()=>popup.close();
@@ -258,5 +247,5 @@ window.studioFriends=(()=>{
   if(dialog.open&&owner!==qaIdentity())dialog.close();
   if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;paintGardenName('')}
  }
- return {open,author,mount,link,sync}
+ return {open,author,mount,link,sync,defaults,presentWaterMessage,pickWaterMessage}
 })();

@@ -894,7 +894,10 @@
 #gardenMore{display:block;margin:10px auto 0}
 .garden-label{padding-top:4px;min-width:0;overflow-wrap:anywhere}
 .garden-name{color:#254830}
-.garden-meaning{font-size:1rem;color:#654878;margin-top:2px}
+.garden-meaning{display:block;font-size:1rem;color:#654878;margin-top:2px;overflow-wrap:anywhere}
+.garden-meaning [lang]{display:block;text-wrap:pretty}
+.garden-meaning [lang=ko]{margin-top:3px}
+.note-context-plant:has(.garden-meaning:not([hidden])){flex:1 1 18rem;max-width:100%}
 .garden-meaning[hidden]{display:none!important}
 .garden-meaning [lang=ko]{font-family:"Gowun Dodum",sans-serif!important;font-weight:400!important;word-break:keep-all}
 .garden-specimen .garden-label{text-align:center}

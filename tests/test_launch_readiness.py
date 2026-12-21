@@ -145,6 +145,97 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
 
+    def test_garden_water_messages_require_admin_and_current_text(self):
+        path = '/api/admin/garden/water-messages'
+        admin, member = self.teacher(), self.member()
+        guest, review, mixed = self.studio.app.test_client(), self.teacher(), self.teacher()
+        with review.session_transaction() as session:
+            session['review_scope'] = True
+        with mixed.session_transaction() as session:
+            session['student_id'] = 'student_a'
+        phrase = dict(en='One leaf at a time.', ko='잎사귀 하나씩.')
+        added = dict(action='add', **phrase)
+        for client in (member, guest, review, mixed):
+            self.assertEqual(client.get(path).status_code, 403)
+            self.assertEqual(self.post(client, path, added).status_code, 403)
+        self.assertEqual(admin.post(path, json=added).status_code, 403)
+        self.assertEqual(self.post(admin, path, []).status_code, 400)
+        for bad in ({'action':'wrong'}, {'en':None}, {'ko':[]}, {'ko':'  '}, {'en':'🌿'},
+                    {'ko':'English'}, {'en':'<i>Hi</i>'}, {'en':'a'*161}, {'ko':'잎'*161}):
+            self.assertEqual(self.post(admin, path, {**added, **bad}).status_code, 400)
+        default = dict(added, en='  WHERE water   flows, learning grows. ')
+        self.assertEqual(self.post(admin, path, default).status_code, 409)
+        self.assertEqual(admin.get(path).json['items'], [])
+        try:
+            response = self.post(admin, path, dict(added, en=' One   leaf at a time. '))
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('no-store', response.headers['Cache-Control'])
+            item, = response.json['items']
+            ident = item['id']
+            self.assertEqual(item, dict(phrase, id=ident))
+            current = self.teacher().get(path)
+            self.assertIn('no-store', current.headers['Cache-Control'])
+            self.assertEqual(current.json['items'], [item])
+            self.assertEqual(self.post(admin, path, dict(added, en=phrase['en'].upper())).status_code, 409)
+            with patch('studio_garden_messages.MESSAGE_LIMIT', 1):
+                self.assertEqual(self.post(admin, path, dict(added, en='A different leaf.')).status_code, 409)
+            edit = dict(action='update', id=ident, previous=phrase, **phrase)
+            self.assertEqual(self.post(admin, path, dict(edit, en=default['en'])).status_code, 409)
+            changed = dict(edit, ko='잎사귀를 하나씩.')
+            result = self.post(admin, path, changed)
+            self.assertEqual(result.json['items'], [dict(item, ko=changed['ko'])])
+            remove = dict(action='delete', id=ident, previous=phrase)
+            for stale in (edit, remove, dict(remove, previous=None)):
+                self.assertEqual(self.post(admin, path, stale).status_code, 409)
+            remove['previous'] = dict(phrase, ko=changed['ko'])
+            self.assertEqual(self.post(member, path, remove).status_code, 403)
+            self.assertEqual(self.post(admin, path, remove).json['items'], [])
+            self.assertEqual(self.post(admin, path, edit).status_code, 404)
+        finally:
+            with self.studio.db() as c:
+                c.execute('DELETE FROM garden_water_messages WHERE en=?', (phrase['en'],))
+
+    def test_garden_water_messages_and_owner_only_seed_steps(self):
+        owner = 'water-message-fixture'
+        student, visitor = self.member(owner), self.member('student_b')
+        admin, guest = self.teacher(), self.studio.app.test_client()
+        path = '/api/admin/garden/water-messages'
+        phrase = dict(en='A seed needs time.', ko='씨앗에는 시간이 필요해요.')
+        with self.studio.db() as c:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                      (owner, owner, owner+'@example.invalid', '', 'unused', time.time(), 1, self.studio.POLICY_VERSION))
+        try:
+            item, = self.post(admin, path, dict(action='add', **phrase)).json['items']
+            code = self.post(student, '/api/friends', dict(action='scope', audience='public')).json['code']
+            def visit(client, action='visit'):
+                return self.post(client, '/api/friends', dict(action=action, code=code)).json
+            for n in range(5):
+                if n:
+                    with self.studio.db() as c:
+                        c.execute('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                                  (owner, '2025-01-01', 'read', format(n,'064x'), time.time()))
+                self.assertEqual(visit(student)['phase'], n)
+                for other in (guest, visitor):
+                    public = visit(other)
+                    self.assertEqual(public['phase'], 0)
+                    self.assertNotIn('water_messages', public)
+                    self.assertNotIn('growth_points', public)
+            own = visit(student, 'water')
+            self.assertEqual(own['phase'], 4)
+            self.assertEqual(own['water_messages'], [[phrase['en'], phrase['ko']]])
+            self.assertNotIn('water_messages', visit(student, 'water'))
+            updated = dict(phrase, en='A seed takes time.')
+            self.assertEqual(self.post(admin, path, dict(action='update', id=item['id'], previous=phrase, **updated)).status_code, 200)
+            received = visit(visitor, 'water')
+            self.assertEqual(received['phase'], 0)
+            self.assertEqual(received['water_messages'], [[updated['en'], updated['ko']]])
+            self.assertEqual(student.get('/api/studio/garden').json['growth_points'], 4)
+        finally:
+            with self.studio.db() as c:
+                c.execute('DELETE FROM garden_water_messages WHERE ko=?', (phrase['ko'],))
+                c.execute('DELETE FROM learning_garden WHERE owner=?', (owner,))
+                c.execute('DELETE FROM students WHERE id=?', (owner,))
+
     def test_garden_name_migration_backfills_without_replacing_legacy_tokens(self):
         import sqlite3
         from studio_friends import schema

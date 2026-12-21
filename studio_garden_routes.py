@@ -7,8 +7,10 @@ import studio_request_context as context
 import studio_settings as settings
 from studio_garden_progress import GARDEN_LIMIT, garden_progress, garden_level_progress
 from studio_garden_care import care
+from studio_garden_messages import change_water_message, water_messages
 from studio_friends import profile
 from studio_http import private_json
+from studio_items import StudioActionError
 from studio_request_context import body, error, review_request
 
 
@@ -56,6 +58,23 @@ def award_garden_activity(c, owner, day, activity, item_hash, *, once=False):
 
 
 def register_routes(app):
+    @app.route('/api/admin/garden/water-messages', methods=['GET', 'POST'])
+    @context.teacher_required('관리자 로그인 후 이용해 주세요.')
+    def admin_garden_messages():
+        data = context.optional_post_object()
+        if data is None:
+            return error('문구 관리 요청을 확인해 주세요.')
+        with context.db() as c:
+            if request.method == 'POST':
+                c.execute('BEGIN IMMEDIATE')
+                try:
+                    change_water_message(c, data)
+                except StudioActionError as exc:
+                    return error(str(exc), exc.status)
+            items = water_messages(c)
+            c.commit()
+            return private_json(ok=True, items=items)
+
     @app.route('/api/studio/garden',methods=['GET','POST'])
     def learning_garden():
         if review_request(): return error('Unavailable in review mode.',403)

@@ -905,6 +905,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("Object.assign(sample,{growth_points:90});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until a seed is buried')
                 expect(page.locator('#gardenArt .garden-watering-pot')).to_have_count(1)
+                expect(page.locator('#gardenArt button')).to_have_attribute('title','Dandelion · Until a seed is buried · Flower meaning / 꽃말')
                 expect(page.locator('#gardenArt .garden-crown')).to_have_count(0)
                 expect(meter.locator('[data-garden-target=buried] image')).to_have_attribute('href','/static/garden/watering-pot.webp')
                 page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
@@ -945,7 +946,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(bounds,pot.bounding_box())
                 page.locator('#gardenBloom .garden-name').click()
                 expect(page.locator('#gardenCurrentMeaning')).to_be_visible()
-                expect(page.locator('#gardenCurrentMeaning')).to_have_text('Wishes / 소원')
+                expect(page.locator('#gardenCurrentMeaning span')).to_have_text(['A dandelion carries a wish.','민들레는 소원을 담고 있어요.'])
                 page.evaluate("refreshGarden()")
                 expect(button).to_have_attribute('aria-expanded','true')
                 button.press('Enter')
@@ -998,6 +999,17 @@ class BrowserDiary(unittest.TestCase):
                 expect(meter.locator('.garden-leaf-wash')).to_have_count(5)
                 expect(page.locator('#gardenStage')).to_have_text('Until it sprouts')
                 expect(meter.locator('[data-garden-target=sprout]')).to_have_count(1)
+                expect(meter.locator('[data-garden-marker=sprouting]')).to_have_count(5)
+                expect(meter).to_have_attribute('aria-label','New seed · 0 of 5 sprouting stages filled')
+                frames=set()
+                for step in range(5):
+                    page.evaluate('n=>{sample.growth_points=n;return refreshGarden()}',step)
+                    frames.add(page.locator('#gardenArt .garden-crown').inner_html())
+                    expect(meter.locator('.garden-leaf-wash')).to_have_count(5-step*5//4)
+                self.assertEqual(len(frames),5)
+                page.evaluate('sample.growth_points=5;refreshGarden()')
+                expect(page.locator('#gardenStage')).to_have_text('Until it grows')
+                expect(meter.locator('[data-garden-marker=leaf]')).to_have_count(5)
                 page.evaluate("window.pending=undefined;learningApi=()=>new Promise(r=>window.pending=r);void refreshGarden()")
                 page.evaluate("owner='student:other';learningApi=async()=>{throw Error()};refreshGarden()")
                 page.evaluate("window.pending(sample)")
@@ -1029,7 +1041,7 @@ class BrowserDiary(unittest.TestCase):
                     await renderTeacherGarden(directory,extraOwner,studentDirectoryEpoch);
                 }""")
                 card.locator('button.garden-illustration').click()
-                expect(card.locator('.garden-meaning')).to_have_text('Wishes / 소원')
+                expect(card.locator('.garden-meaning span')).to_have_text(['A dandelion carries a wish.','민들레는 소원을 담고 있어요.'])
                 page.evaluate("""async()=>{
                     directory.replaceChildren();
                     const pending=renderTeacherGarden(directory,extraOwner,studentDirectoryEpoch);
@@ -1040,7 +1052,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate('directory.remove()')
 
                 # The same illustration in the compact note editor needs enough width
-                # for the name and short bilingual meaning, even on phones.
+                # for the name and both sentences, even on phones.
                 page.set_viewport_size({'width':390,'height':844})
                 page.evaluate("""()=>{
                     document.documentElement.style.setProperty('font-size','16px','important');
@@ -1055,9 +1067,13 @@ class BrowserDiary(unittest.TestCase):
                     form.append(row);$('main.wrap').append(form);
                 }""")
                 page.locator('.note-context-plant button').click()
-                for selector in ('.garden-name','.garden-meaning'):
-                    self.assertTrue(page.locator('.note-context-plant '+selector).evaluate(
-                        "e=>e.clientHeight<=Math.ceil(parseFloat(getComputedStyle(e).lineHeight))+1"),selector)
+                name=page.locator('.note-context-plant .garden-name')
+                self.assertTrue(name.evaluate("e=>e.clientHeight<=Math.ceil(parseFloat(getComputedStyle(e).lineHeight))+1"))
+                lines=page.locator('.note-context-plant .garden-meaning span')
+                expect(lines).to_have_text(['A dandelion carries a wish.','민들레는 소원을 담고 있어요.'])
+                for line in lines.all():
+                    expect(line).to_be_visible()
+                    self.assertTrue(line.evaluate('e=>e.scrollHeight<=e.clientHeight+1 && e.scrollWidth<=e.clientWidth+1'))
             finally:
                 browser.close()
 
@@ -6256,6 +6272,98 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-original [data-journal-sticker=bounce]')).to_have_css('width',size+'px')
                 expect(page.locator('.journal-original .journal-sticker-resize')).to_have_count(0)
                 self.assertEqual(errors,[])
+
+    def test_garden_admin_atlas_meanings_and_water_messages(self):
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            def new_page(**session):
+                client=studio.app.test_client()
+                with client.session_transaction() as data:
+                    data.update(review_scope=False,**session)
+                cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                page=browser.new_page(service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin,wait_until='domcontentloaded')
+                page.wait_for_function('()=>!!window.studentJournal && !!qaIdentity()')
+                return page
+            p=new_page(teacher=True)
+            p.evaluate("view('teacherProfile')")
+            panel=p.locator('#gardenAdmin')
+            panel.locator(':scope>summary').click()
+            atlas=panel.locator('#gardenAtlas')
+            expect(atlas.locator('button.garden-admin-tile')).to_have_count(30)
+            expect(atlas.locator('.garden-watercolor')).to_have_count(60)
+            atlas.get_by_role('button',name='꽃말 보기').click()
+            expect(atlas.locator('.garden-meaning [lang=en]:visible')).to_have_count(30)
+            expect(atlas.locator('.garden-meaning [lang=ko]:visible')).to_have_count(30)
+            self.assertTrue(atlas.evaluate("""e=>[...e.querySelectorAll('.garden-meaning span')].every(
+                el=>el.textContent.trim().length>9 && /[.!”]$/.test(el.textContent) && el.scrollWidth<=el.clientWidth+1)"""))
+            atlas.locator('button.garden-admin-tile').filter(has_text='벚꽃').click()
+            expect(panel.locator('#gardenStageMeaning span[lang=en]')).to_have_text('Cherry blossoms symbolize inner beauty.')
+            expect(panel.locator('#gardenStageMeaning span[lang=ko]')).to_have_text('벚꽃은 마음의 아름다움을 상징해요.')
+            expect(panel.locator('#gardenStageMeter [data-garden-marker=sprouting]')).to_have_count(5)
+            expect(panel.locator('#gardenStages [data-point]')).to_have_count(15)
+            panel.locator('[data-point="51"]').click()
+            panel.locator('#gardenWilt').select_option('2')
+            self.assertIn('rotate(12)',panel.locator('#gardenStageArt .garden-crown>g').get_attribute('transform'))
+            panel.locator('[data-point="90"]').click()
+            expect(panel.locator('#gardenWilt')).to_be_disabled()
+            expect(panel.locator('#gardenStageGoal')).to_have_text('Until a seed is buried')
+            panel.locator('#gardenPreviewWater').click()
+            popup=p.locator('.garden-water-popup')
+            expect(popup.locator('.garden-watering-pot')).to_have_count(1)
+            expect(popup.locator('.garden-water-can')).to_have_count(0)
+            popup.press('Escape')
+            panel.locator('[aria-controls=gardenWaterEditor]').click()
+            form=panel.locator('#gardenWaterEditor form')
+            english,korean='Your garden is waking up.','정원이 깨어나고 있어요.'
+            form.locator('[name=en]').fill(english)
+            form.locator('[name=ko]').fill(korean)
+            form.get_by_role('button',name='미리보기').click()
+            expect(popup.locator('.garden-water-en')).to_have_text(english)
+            expect(popup.locator('.garden-water-ko')).to_have_text(korean)
+            popup.click()
+            with studio.db() as c:
+                for table in ('garden_water','garden_water_messages','learning_garden'):
+                    self.assertEqual(c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0],0)
+            form.get_by_role('button',name='추가').click()
+            row=panel.locator('#gardenWaterCustom .water-message-row')
+            expect(row).to_contain_text(english)
+            row.get_by_role('button',name='수정').click()
+            english='Your garden is growing.'
+            form.locator('[name=en]').fill(english)
+            form.locator('[name=ko]').fill('정원이 자라고 있어요.')
+            form.get_by_role('button',name='수정 저장').click()
+            expect(row).to_contain_text(english)
+            panel.locator('#gardenWaterDefaults summary').click()
+            expect(panel.locator('#gardenWaterDefaults .water-message-row')).to_have_count(17)
+            for w,h,zoom in ((1366,900,1),(320,740,1),(390,844,1),(844,390,1),(780,800,2)):
+                p.set_viewport_size(dict(width=w,height=h))
+                p.evaluate('zoom=>document.documentElement.style.zoom=zoom',zoom)
+                for part in ('gardenAtlas','gardenStages','gardenWaterEditor'):
+                    panel.locator('[aria-controls='+part+']').click()
+                    self.assertTrue(panel.evaluate("""e=>e.scrollWidth<=e.clientWidth+1 &&
+                        [...e.querySelectorAll('button,select,textarea')].every(b=>!b.offsetWidth ||
+                        (b.offsetHeight>=44 && b.scrollWidth<=b.clientWidth+2))"""),(w,part))
+            p.evaluate("document.documentElement.style.zoom=''")
+            # Exercise the real member flow, forcing the newest custom pair to be chosen.
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('sprout','Sam','sprout@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+            member=new_page(student_id='sprout',student_version=0)
+            member.evaluate("view('myLessons',false,{learningTab:'journey'})")
+            expect(member.locator('#gardenAdmin')).to_be_hidden()
+            member.evaluate('Math.random=()=>0.99999')
+            member.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()
+            expect(member.locator('.garden-water-en')).to_have_text(english)
+            expect(member.locator('.garden-water-ko')).to_have_text('정원이 자라고 있어요.')
+            p.once('dialog',lambda dialog:dialog.accept())
+            row.get_by_role('button',name='삭제').click()
+            expect(row).to_have_count(0)
+            with studio.db() as c:
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_water_messages').fetchone()[0],0)
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_water').fetchone()[0],1)
 
     def test_friend_garden_and_conversation(self):
         import os
