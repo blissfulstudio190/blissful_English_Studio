@@ -37,5 +37,18 @@ class CalendarConfigurationTests(unittest.TestCase):
         self.env['review_request']=lambda:True
         self.assertFalse(self.enabled())
 
+    def test_authorization_failure_retry_and_reason(self):
+        from urllib.error import HTTPError, URLError
+        source=Path(__file__).resolve().parents[1]/'studio_calendar_sync.py'
+        tree=ast.parse(source.read_text(encoding='utf-8'))
+        nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='google_authorization_failure']
+        env={'HTTPError':HTTPError}
+        exec(compile(ast.Module(body=nodes,type_ignores=[]),str(source),'exec'),env)
+        failure=env['google_authorization_failure']
+        self.assertIn('reconnect Google Calendar',failure(HTTPError('',400,'',{},None))[0])
+        self.assertEqual(failure(HTTPError('',401,'',{},None))[1],300)
+        self.assertEqual(failure(HTTPError('',503,'',{},None))[1],60)
+        self.assertEqual(failure(URLError('offline'))[1],60)
+
 if __name__=='__main__':
     unittest.main()

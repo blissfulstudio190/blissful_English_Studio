@@ -69,7 +69,21 @@ def google_sync_one(token,ident,r):
         google_event_request(token,'PATCH',ident,payload={k:v for k,v in payload.items() if k!='id'})
 
 
-def sync_google_calendar(limit=13,seconds=10):
+# Automatic authorization rejection is not a transient booking failure.
+# A manual Retry can bypass this process-local cooldown after reauthorization.
+_calendar_retry_after=0.0
+
+
+def google_authorization_failure(exc):
+    if isinstance(exc,HTTPError):
+        if exc.code in (400,401,403):
+            return ('Google authorization rejected (HTTP '+str(exc.code)+'); reconnect Google Calendar',300)
+        return ('Google authorization failed (HTTP '+str(exc.code)+')',60)
+    return ('Google authorization failed (network/configuration)',60)
+
+
+def sync_google_calendar(limit=13,seconds=10,force=False):
+    global _calendar_retry_after
     if not google_calendar_enabled(): return {'enabled':False,'synced':0}
     # Coordinate workers without holding a database write lock during network calls.
     count=0
@@ -77,15 +91,19 @@ def sync_google_calendar(limit=13,seconds=10):
     with open(Path(settings.DB).resolve().parent/'.calendar-sync.lock','a+b') as lock:
         try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError: return {'enabled':True,'synced':0,'busy':True}
+        if not force and time.monotonic()<_calendar_retry_after:
+            return {'enabled':True,'synced':0,'failed':True,'retry_pending':True}
         with context.db(settings.DB) as c:
             queue=c.execute('SELECT * FROM calendar_outbox WHERE synced<revision ORDER BY touched,booking_id LIMIT ?',(limit,)).fetchall()
         if not queue: return {'enabled':True,'synced':0}
         try: token=google_access_token()
         except Exception as e:
-            reason='Google authorization failed (HTTP '+str(e.code)+')' if isinstance(e,HTTPError) else 'Google authorization failed (network/configuration)'
+            reason,cooldown=google_authorization_failure(e)
+            _calendar_retry_after=time.monotonic()+cooldown
             with context.db(settings.DB) as c: c.execute('UPDATE calendar_outbox SET error=? WHERE synced<revision',(reason,))
             app.logger.warning('Calendar sync: %s',reason)
             return {'enabled':True,'synced':0,'failed':True}
+        _calendar_retry_after=0.0
         for item in queue:
             if time.monotonic()>deadline: break
             ident=item['booking_id']
@@ -147,4 +165,4 @@ def register_routes(app):
     @teacher_required('Admin login required.')
     def admin_calendar_sync():
         if context.throttled('calendar-sync'): return error('Too many requests.',429)
-        return jsonify(safe_calendar_sync())
+        return jsonify(safe_calendar_sync(force=True))

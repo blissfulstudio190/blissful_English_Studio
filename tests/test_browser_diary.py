@@ -6165,6 +6165,9 @@ class BrowserDiary(unittest.TestCase):
                 picker.toggle.click();
             }""")
             sheet=page.locator('.music-sheet')
+            sheet.get_by_role('button',name='Trending Now',exact=True).click()
+            expect(sheet.get_by_role('status')).to_contain_text('현재 순위를 확인할 수 없어요')
+            sheet.get_by_role('button',name='All',exact=True).click()
             genre=sheet.get_by_label('음악 장르')
             genre.select_option('piano')
             page.wait_for_function('!!window.late')

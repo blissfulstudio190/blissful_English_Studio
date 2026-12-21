@@ -16,6 +16,41 @@ STUDIO_DATES = (ROOT / 'frontend/js/studio-dates.js').read_text()
 
 class ResponsiveStudyLayout(unittest.TestCase):
 
+    def test_moderation_checkboxes_and_single_line_action_rows(self):
+        from studio_page import load_studio_page
+        source=load_studio_page()
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
+        section=re.search(r'<section class="hidden" id="dailyModerator">[\s\S]*?</section>',source).group(0)
+        section=section.replace('class="hidden" id="dailyModerator"','id="dailyModerator"',1)
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page=browser.new_page()
+            page.set_content(styles+'<main class="wrap">'+section+
+                '<div class="card"><div class="board-actions" id="audit-actions">'+
+                ''.join('<button class="secondary">'+label+'</button>' for label in
+                    ('영수증 보기','예약 확인','환불 요청','Save to library'))+'</div></div></main>')
+            boxes=page.locator('#dailyAdminForm input:is([name=shareable],[name=promotion])')
+            expect(boxes).to_have_count(2)
+            expect(boxes.first).to_be_checked()
+            expect(boxes.last).not_to_be_checked()
+            for width,height in ((320,740),(390,844),(844,390),(1440,900)):
+                with self.subTest(width=width):
+                    page.set_viewport_size({'width':width,'height':height})
+                    for control in boxes.all():
+                        expect(control).to_have_attribute('type','checkbox')
+                        self.assertAlmostEqual(control.bounding_box()['width'],18,delta=1)
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+                    details=page.locator('#audit-actions button').evaluate_all("""buttons=>buttons.map(b=>{
+                      const r=b.getBoundingClientRect(),range=new Range();range.selectNodeContents(b);
+                      const text=[...range.getClientRects()].filter(t=>t.width>0);
+                      return {height:r.height,inside:r.right<=innerWidth+1&&
+                          text.every(t=>t.left>=r.left-1&&t.right<=r.right+1),lines:text.length}
+                    })""")
+                    self.assertTrue(all(row['height']>=43.9 and row['inside'] and row['lines']==1 for row in details),details)
+            boxes.first.uncheck()
+            boxes.last.check()
+            expect(boxes.first).not_to_be_checked()
+            expect(boxes.last).to_be_checked()
+
     def test_sitewide_compact_action_groups(self):
         """Measure populated student and teacher actions at actual viewport sizes."""
         from urllib.parse import urlsplit

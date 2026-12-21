@@ -496,7 +496,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  let recent=ids('recent');
  // Keep the genre key distinct from free-text searches for the same word.
  const categories={
-  all:{label:'All',source:'all'},apple:{label:'Apple Music',source:'apple'},
+  all:{label:'All',source:'all'},trending:{label:'Trending Now',source:'trending'},apple:{label:'Apple Music',source:'apple'},
   studio:{label:'Studio',source:'studio'},
   favorites:{label:'Favorites',source:'personal'},recent:{label:'Recent',source:'personal'},
   kr:{label:'K-Pop',source:'chart'},us:{label:'Pop',source:'chart'},
@@ -586,7 +586,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  volume.onchange=()=>preferences.set('volume',Number(volume.value));
  volumeRow.append(volume,level);volume.oninput();audio.preload='none';
  for(const [id,{label,source}] of Object.entries(categories)){
-  if(!['all','apple','studio','personal'].includes(source))continue;
+  if(!['all','trending','apple','studio','personal'].includes(source))continue;
   const chip=b(label,()=>selectFilter(id),'music-length');
   chip.dataset.filter=id;chip.setAttribute('aria-label',label);chip.title=label;
   if(source==='personal')chip.replaceChildren(node('span',label));
@@ -772,7 +772,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  const firstTracks=node('div'),otherTracks=node('div'),sources=node('p','','tiny');
  const expand=b('',()=>setExpanded(otherTracks.hidden),'music-expand');
  const date=node('time');
- let trending=[],dates=null;
+ let trending=[],dates=null,trendState='loading';
  function setExpanded(open){
   if(!open&&otherTracks.contains(applePreview))pause();
   otherTracks.hidden=!open;
@@ -782,7 +782,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  trendHeader.append(node('strong','Trending Now'),date,expand);
  trends.append(trendHeader,firstTracks,otherTracks);
  const recommendations=node('div'),studioTitle=node('strong','Studio','music-section-title');
- function showTrending(){
+ function showTrending(only=false){
   if(trending.length){
    const short=value=>value.slice(5).replace('-','.');
    date.textContent=short(dates.kr);date.dateTime=dates.kr;
@@ -794,22 +794,29 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
    otherTracks.append(sources);
    trends.hidden=false;
   }
+  if(only){
+   if(!trending.length)progress.textContent=trendState==='loading'?'순위를 불러오는 중…':'현재 순위를 확인할 수 없어요. Apple Music 검색을 이용해 주세요.';
+   return;
+  }
   recommendations.append(node('strong','추천곡','music-section-title'));
   renderRows(journalPicks.map(([id])=>'apple:'+id),true,recommendations);
  }
  // One snapshot per opening. Returning from the player keeps the same rows and scroll position.
  async function loadTrending(){
-  const request=++chartRequest;
+  const request=++chartRequest;trendState='loading';
   try{
    const {songs,dates:datesForRequest}=await journalCatalog({chart:'trending'});
-   if(request!==chartRequest||!sheet.open||!active()||songs.length<4||
-      ![datesForRequest?.kr,datesForRequest?.billboard].every(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)))return;
+   if(request!==chartRequest||!sheet.open||!active())return;
+   if(songs.length<4||![datesForRequest?.kr,datesForRequest?.billboard].every(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)))throw Error('Chart unavailable');
+   trendState='ready';
    trending=songs.map(song=>song.track);
    dates=datesForRequest;
+   if(filter==='trending'&&!editing){refreshLibrary();return}
    if(!editing&&!search.value.trim()&&!genre.value&&!artist.value&&['all','apple'].includes(filter)
       &&!playing&&!previewButton&&!contents.scrollTop&&!contents.querySelector('.journal-track:focus-within'))refreshLibrary();
   }catch{
-   // The last snapshot, Apple search and local music remain available.
+   // The last genuine snapshot, Apple search and local music remain available.
+   if(request===chartRequest&&sheet.open&&active()){trendState='unavailable';if(filter==='trending'&&!editing)refreshLibrary()}
   }
  }
  let chartRequest=0;
@@ -817,21 +824,22 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   remaining=[];clearTimeout(searchTimer);error.textContent='';
   const token=++searchVersion,term=search.value.trim();
   const valid=()=>token===searchVersion&&active()&&sheet.open;
-  const personal=categories[filter].source==='personal',studio=filter==='studio',apple=filter==='apple';
+  const personal=categories[filter].source==='personal',studio=filter==='studio',apple=filter==='apple',chartOnly=filter==='trending';
   const selected=categories[genre.value];
   const featured=!personal&&!studio&&!term&&!selected&&!artist.value;
   for(const chip of filters.children)chip.setAttribute('aria-pressed',String(filter===chip.dataset.filter));
   for(const option of genre.options){
    if(option.value)option.hidden=option.disabled=studio&&categories[option.value].source==='chart';
   }
-  genreFacet.box.hidden=personal;artistFacet.box.hidden=personal||studio;
+  genreFacet.box.hidden=personal||chartOnly;artistFacet.box.hidden=personal||studio||chartOnly;
   genreFacet.update(studio?['happy','soundtrack','piano','jazz']:['kr','us','piano','jazz']);
   artistFacet.update(artists.slice(0,4));
-  sound.hidden=apple;showVolume(false);
+  sound.hidden=apple||chartOnly;showVolume(false);
   search.placeholder=apple?'Apple Music 곡명·가수 검색':'곡명·가수 검색';
   progress.textContent='';contents.scrollTop=0;
   trends.hidden=true;studioTitle.hidden=!featured||apple;
   firstTracks.replaceChildren();otherTracks.replaceChildren();recommendations.replaceChildren();
+  if(chartOnly){studioTitle.hidden=true;renderCatalog([]);empty.hidden=true;showTrending(true);return}
   const preferred=preferences.get('preferredGenre','');
   const rank=id=>Number(tracks[id].genre===suggested)*4+Number(tracks[id].genre===preferred)*2+Number(recent.includes(id));
   const local=personal?[...(filter==='favorites'?favorites:recent)]:

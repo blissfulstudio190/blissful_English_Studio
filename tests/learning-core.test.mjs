@@ -1747,6 +1747,23 @@ test('selected student preview serves only its snapshot and rejects writes', asy
  }
 });
 
+test('synthetic student preview opens learning and exam states without external writes', async () => {
+ const boot={config:{},me:{student:{id:'sample',name:'Sample'}}};
+ const win={},document={getElementById:()=>({textContent:JSON.stringify(boot)}),addEventListener(){}};
+ vm.runInNewContext(uiControls+'\n'+readFileSync(new URL('../frontend/js/student-preview-runtime.js',import.meta.url),'utf8'),
+   {window:win,document,URLSearchParams,history:{},Intl,Date});
+ const read=win.studioPreviewRequest;
+ const overview=await read('learning/overview');
+ assert.equal(overview.journal_done,false);
+ assert.equal(overview.progress_periods.week.lessons,1);
+ const survey=await read('studio/opic-survey');
+ assert.equal(survey.account,'sample');
+ assert.equal(survey.answers,null);
+ assert.equal((await read('learning/mistakes')).items.length,0);
+ await assert.rejects(read('student/passes',{action:'buy'},'POST'),/미리보기/);
+ await assert.rejects(read('studio/opic-survey',{answers:[]},'POST'),/미리보기/);
+});
+
 test('Azure boundary delegates only the remaining backward seconds and original clip offset',async()=>{
  const boundary=[];const f=playbackFixture({onBackwardBoundary:(seconds,offset)=>{boundary.push([seconds,offset]);return true}});
  await f.player.start('Alpha Beta Gamma.',null,{offset:6});f.resolve(f.requests[0]);await f.flush();

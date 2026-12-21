@@ -121,13 +121,19 @@ def _diagnostic_counts(c, stamp, month, tables):
           AND updated<?""", (stamp-86400,))
     notification_failures = count("SELECT COUNT(*) FROM notification_log WHERE state='failed_or_uncertain' AND claimed>=?", (stamp-86400,)) if exists('notification_log') else None
     calendar_delayed = count("SELECT COUNT(*) FROM calendar_outbox WHERE synced<revision AND touched<?", (stamp-1800,)) if exists('calendar_outbox') else None
+    # Existing schema only; older isolated test databases may not have error fields.
+    calendar_failed = calendar_auth_rejected = 0
+    if exists('calendar_outbox') and 'error' in {r[1] for r in c.execute('PRAGMA table_info(calendar_outbox)')}:
+        calendar_failed = count("SELECT COUNT(*) FROM calendar_outbox WHERE synced<revision AND COALESCE(error,'')<>''")
+        calendar_auth_rejected = count("SELECT COUNT(*) FROM calendar_outbox WHERE synced<revision AND (error LIKE 'Google authorization rejected%' OR error LIKE 'Google authorization failed (HTTP 400)%' OR error LIKE 'Google authorization failed (HTTP 401)%' OR error LIKE 'Google authorization failed (HTTP 403)%')")
     tts_used = count("SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day LIKE ?", (month+'-%',)) if exists('tts_usage') else 0
     openai_used = count("SELECT COALESCE(SUM(nanodollars),0) FROM studio_openai_cost WHERE month=?", (month,))/1e9 if exists('studio_openai_cost') else 0
 
     return dict(missing_ledger=missing_ledger, invalid_balances=invalid_balances,
                 unresolved=unresolved, failed_receipts=failed_receipts,
                 stale_receipts=stale_receipts, notification_failures=notification_failures,
-                calendar_delayed=calendar_delayed, tts_used=tts_used, openai_used=openai_used)
+                calendar_delayed=calendar_delayed, calendar_failed=calendar_failed,
+                calendar_auth_rejected=calendar_auth_rejected, tts_used=tts_used, openai_used=openai_used)
 
 
 def _add_storage_checks(c, tables, add, stamp, latest_backup, backup_configured, disk_warning):
@@ -182,7 +188,13 @@ def _add_processing_checks(add, issue_count, counts, calendar_enabled):
     issue_count('receipt_delay','Cash receipt processing older than 24 hours',counts['stale_receipts'])
     issue_count('notification_failure','Notification failures in last 24 hours',counts['notification_failures'])
     if calendar_enabled:
-        issue_count('calendar_delay','Calendar sync pending over 30 minutes',counts['calendar_delayed'])
+        if counts['calendar_failed']:
+            detail=f"{counts['calendar_failed']} failed · {counts['calendar_delayed'] or 0} delayed over 30 minutes"
+            if counts['calendar_auth_rejected']:
+                detail+=' · Google authorization rejected; reconnect Calendar'
+            add('calendar_delay','Calendar synchronization','warning',detail)
+        else:
+            issue_count('calendar_delay','Calendar sync pending over 30 minutes',counts['calendar_delayed'])
     else:
         add('calendar_delay','Calendar synchronization','not_configured','Not configured')
 

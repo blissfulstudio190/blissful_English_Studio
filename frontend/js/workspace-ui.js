@@ -12,8 +12,8 @@
    const r=await api('admin/calendar/status');
    if(!admin||student)return;
    const when=r.last_synced?seoulTimestamp(r.last_synced)+' KST':'아직 없음';
-   const errors=r.error?.startsWith('Google authorization failed')?'Google 인증 갱신 필요'+(r.error.match(/HTTP [0-9]+/)?.[0]?' · '+r.error.match(/HTTP [0-9]+/)[0]:''):r.error||'';
-   const state=r.enabled?'자동 연동 사용 중':r.configured?'연동 비활성화':'Google 인증 미설정';
+   const errors=(r.error?.startsWith('Google authorization rejected')||/^Google authorization failed.*HTTP (400|401|403)\b/.test(r.error||''))?'Google 인증 갱신 필요'+(r.error.match(/HTTP [0-9]+/)?.[0]?' · '+r.error.match(/HTTP [0-9]+/)[0]:''):r.error||'';
+   const state=r.enabled?(r.failed>0?'자동 연동에 오류 발생':'자동 연동 사용 중'):r.configured?'연동 비활성화':'Google 인증 미설정';
    setStatus(state+' · 미반영 '+r.pending+'건 · 오류 '+r.failed+'건 · 마지막 반영 '+when+(errors?' · '+errors:'')+(r.reason?' · '+r.reason:''),Number(r.failed)>0||errors?'error':'info');
   }catch(e){if(admin&&!student)setStatus(e.message||'연동 상태 확인 실패','error')}
   finally{busy=false;retry.disabled=false}
