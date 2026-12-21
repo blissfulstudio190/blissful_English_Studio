@@ -181,15 +181,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_page_and_section_descriptions_stay_beside_their_headings(self):
+    def test_essential_captions_stay_beside_headings_and_optional_help_starts_closed(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         pages = ''.join((ROOT / 'frontend/pages' / (name + '.html')).read_text() for name in (
             'home', 'trial', 'pass-purchase', 'community-board', 'teacher-accounting', 'teacher-profile'))
         selectors = ('#guestIntro h2', '#guestTrialTitle', '.guest-trial-offer-summary h2',
-                     '.pass-page-title', '#board .community-page-heading h1', '.acct-ledger-section h3',
-                     '#teacherQaPrefsLabel', '#teacherCalendarSyncCard summary')
+                     '.pass-page-title', '#board .community-page-heading h1', '.acct-ledger-section h3')
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
@@ -199,10 +198,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     "items=>items.forEach(item=>item.classList.remove('hidden'))")
                 for disclosure in ('#teacherQaPrefs', '#teacherCalendarSyncCard'):
                     card = page.locator(disclosure)
-                    hint = card.locator('.tiny').first
+                    help_panel = card.locator(':scope > details.studio-feature-description')
+                    hint = help_panel.locator('.tiny')
                     expect(hint).to_be_hidden()
-                    card.locator('summary').click()
+                    card.locator(':scope > summary').click()
+                    expect(help_panel.locator(':scope > summary')).to_be_visible()
+                    expect(hint).to_be_hidden()
+                    help_panel.locator(':scope > summary').click()
                     expect(hint).to_be_visible()
+                    help_panel.locator(':scope > summary').click()
+                    expect(hint).to_be_hidden()
                 for width, height in ((320, 740), (390, 844), (844, 390), (1280, 900)):
                     page.set_viewport_size({'width': width, 'height': height})
                     for selector in selectors:
@@ -4895,7 +4900,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page = browser.new_page()
                 page.set_content(styles + '<main class="wrap">' + reviews + '</main>')
                 page.locator('#reviews').evaluate('e=>e.classList.remove("hidden")')
-                page.add_script_tag(content="const $=s=>document.querySelector(s);" + callbacks)
+                page.add_script_tag(content=(ROOT/'frontend/js/ui-controls.js').read_text()+"\nconst $=s=>document.querySelector(s);" + callbacks)
                 dialog = page.locator('#reviewPerksDialog')
                 for width in (1280, 844, 390, 320):
                     with self.subTest(width=width):

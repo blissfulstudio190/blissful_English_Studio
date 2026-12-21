@@ -210,7 +210,7 @@ class BrowserSignup(unittest.TestCase):
         from studio_page import ROOT,load_studio_page
         source=load_studio_page()
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
-        teacher=re.search(r'<details id="teacherQaPrefs"[\s\S]*?</details>',source).group(0)
+        teacher=re.search(r'<details id="teacherQaPrefs"[\s\S]*?</form>\s*</details>',source).group(0)
         student=re.search(r'<details[^>]+id="profileNotifications"[\s\S]*?</details>',source).group(0)
         runtime=(ROOT/'frontend/js/messages-and-startup.js').read_text(encoding='utf-8')
         runtime=runtime[runtime.index('const teacherNoticeKinds='):runtime.index('function openTeacherMessageLink()')]
@@ -243,6 +243,11 @@ class BrowserSignup(unittest.TestCase):
                     self.assertTrue(page.locator('#teacherQaPrefs').is_visible())
                     self.assertTrue(page.locator('#notificationCard').is_visible())
                     self.assertEqual(page.locator('#teacherQaPrefs .notice-channel-grid').count(),1)
+                    help_panel=page.locator('#teacherQaPrefs > details.studio-feature-description')
+                    self.assertFalse(help_panel.locator('#teacherQaPrefsHint').is_visible())
+                    help_panel.locator('summary').click()
+                    self.assertTrue(help_panel.locator('#teacherQaPrefsHint').is_visible())
+                    help_panel.locator('summary').click()
                     self.assertEqual(page.locator('#notificationCard .notice-channel-grid').count(),4)
                     for grid in page.locator('.notice-channel-grid').all():
                         self.assertTrue(grid.is_visible())
@@ -284,7 +289,7 @@ class BrowserSignup(unittest.TestCase):
     def test_teacher_notification_session_recovery(self):
         import re
         from studio_page import ROOT, load_studio_page
-        panel = re.search(r'<details id="teacherQaPrefs"[\s\S]*?</details>', load_studio_page()).group()
+        panel = re.search(r'<details id="teacherQaPrefs"[\s\S]*?</form>\s*</details>', load_studio_page()).group()
         js = (ROOT / 'frontend/js/messages-and-startup.js').read_text(encoding='utf-8')
         js = js[js.index('const teacherNoticeKinds='):js.index('function openTeacherMessageLink()')]
         harness = """
@@ -314,7 +319,7 @@ class BrowserSignup(unittest.TestCase):
             try:
                 page = browser.new_page()
                 page.set_content(panel)
-                page.locator('summary').click()
+                page.locator('#teacherQaPrefs > summary').click()
                 page.add_script_tag(content=harness + js)
                 status, login = page.locator('#teacherQaStatus'), page.locator('#teacherQaLogin')
                 device, save = page.locator('#teacherQaDevice'), page.locator('#teacherQaSave')
@@ -415,13 +420,27 @@ class BrowserSignup(unittest.TestCase):
         source=load_studio_page()
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
         panel=re.search(r'<section id="slotWatchPanel"[\s\S]*?</section>',source).group(0)
+        runtime=(Path(__file__).resolve().parents[1]/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        logic=runtime[runtime.index('let slotWatchMode='):runtime.index("$('#slotWatchToggle').onclick=")]
+        harness="""const $=s=>document.querySelector(s);
+        let student={id:'synthetic'},admin=false,editing=false,config={},selected='2027-01-02',duration=50;
+        const notificationValue=(student,key)=>!!student[key],setStudioNotice=()=>{};
+        """+logic
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width in (260,340,440):
+                for width in (140,260,340,440):
                     page=browser.new_page(viewport={'width':600,'height':800})
                     page.set_content(styles+'<main class="wrap"><div style="width:'+str(width)+'px">'+panel+'</div></main>')
-                    page.evaluate("document.querySelector('#slotWatchPanel').hidden=false;document.querySelector('#slotWatchControls').hidden=false")
+                    page.add_script_tag(content=harness)
+                    page.evaluate('syncSlotWatch()')
+                    self.assertEqual(page.locator('#slotWatchTitle').inner_text(),'빈자리 알림')
+                    self.assertEqual(page.locator('#slotWatchToggle').inner_text(),'알림신청')
+                    self.assertFalse(page.locator('#slotWatchSaved').is_visible())
+                    page.evaluate("slotWatchMode=true;slotWatchChoice={date:selected,start:'20:00',duration};$('#slotWatchEmail').checked=true;syncSlotWatch()")
+                    self.assertEqual(page.locator('#slotWatchToggle').inner_text(),'일반 예약')
+                    self.assertEqual(page.locator('#slotWatchSave').inner_text(),'저장')
+                    self.assertTrue(page.locator('#slotWatchSave').is_enabled())
                     channels=page.locator('#slotWatchPanel .notification-channels')
                     for label in channels.locator('label').all():
                         check=label.locator('input').bounding_box()
