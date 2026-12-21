@@ -2068,6 +2068,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 return route.fulfill(content_type='text/html; charset=utf-8', body=html)
             if path == '/api/student/me':
                 return route.fulfill(json=dict(student=None, teacher=True))
+            if path == '/api/admin/workspace-attention':
+                return route.fulfill(json=dict(notes=125, messages=105, topics=0))
             if path.startswith('/api/'):
                 return route.fulfill(json=dict(items=[], students=[], records=[], slots=[], voices=[]))
             return route.abort()
@@ -2084,8 +2086,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(panel.locator('button > [data-action-icon]')).to_have_count(11)
                 expect(panel.locator('[data-nav-view=content]')).to_have_text('학습 콘텐츠')
                 expect(panel.locator('[data-nav-view=search]')).to_have_text('통합 검색')
+                expect(panel.locator('[data-nav-view=teacherNotesPage] .teacher-task-count')).to_have_text('99+')
                 expect(page.locator('#teacherWorkspaceSideNav')).to_have_css('position', 'fixed')
-                for width, height in ((1349, 900), (390, 844), (320, 740), (667, 375), (844, 390)):
+                for width, height in ((1349, 900), (390, 844), (320, 740), (667, 375), (800, 375), (844, 390)):
                     page.set_viewport_size(dict(width=width, height=height))
                     expect(panel).to_be_hidden()
                     geometry = """() => ['#teacherWorkspaceSideNav', '#studioMain'].map(id => {
@@ -2101,6 +2104,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(panel).to_have_css('position', 'fixed')
                     expect(panel.get_by_role('button').first).to_have_css('display', 'flex')
                     expect(panel.locator('.teacher-workspace-label')).to_have_text(['수업','학습','소통','관리'])
+                    # A button can stay 44px high even if its label wraps onto two lines.
+                    wraps = panel.evaluate("""panel => Array.from(panel.querySelectorAll('button')).filter(button=>{
+                        const range=document.createRange();
+                        const text=[...button.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());
+                        if(!text)return true;
+                        range.selectNodeContents(text);
+                        return new Set([...range.getClientRects()].map(rect=>Math.round(rect.top))).size>1;
+                    }).map(b=>b.dataset.navView)""")
+                    self.assertEqual(wraps, [], width)
                     self.assertEqual(page.evaluate(geometry), before, width)
                     self.assertTrue(panel.evaluate("""e => {
                         const r = e.getBoundingClientRect();
