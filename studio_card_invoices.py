@@ -1,4 +1,4 @@
-"""Opt-in Galaxy handoff for new card requests. Delivery receipts never change payment state."""
+"""Opt-in invoice delivery for new card requests. Receipts never change payment state."""
 import hmac
 import http.client
 import json
@@ -14,6 +14,7 @@ import studio_checkout_policy as checkout_policy
 import studio_invoice_queue as queue
 import studio_member_phone as member_phone
 import studio_order_policy as order_policy
+import studio_payssam_browser as payssam_browser
 import studio_request_context as context
 import studio_settings as settings
 
@@ -23,7 +24,7 @@ _LOG = logging.getLogger(__name__)
 
 
 def _configuration():
-    if not checkout_policy.card_request_enabled():
+    if payssam_browser.requested() or not checkout_policy.card_request_enabled():
         return None
     return _device()
 
@@ -74,10 +75,12 @@ _wake = threading.Event()
 
 
 def _queue_enabled():
-    return os.environ.get('MACRODROID_QUEUE_ENABLED') == '1'
+    return payssam_browser.requested() or os.environ.get('MACRODROID_QUEUE_ENABLED') == '1'
 
 
 def automatic():
+    if payssam_browser.requested():
+        return checkout_policy.card_request_enabled() and payssam_browser.configured()
     return _queue_enabled() and bool(_configuration())
 
 
@@ -90,13 +93,21 @@ def checkout_recipient(data, profile_phone):
 
 
 def prepare_alert(c, order_id, student, duration, quantity, amount, created, recipient_phone):
-    config = _configuration()
-    if not config:
-        return
-    path, _ = config
+    if payssam_browser.requested():
+        if not automatic() or not recipient_phone:
+            alerts = []
+            queue.record_configuration_failure(c, order_id, created, alerts=alerts)
+            return lambda: _send_alerts(alerts)
+        provider = 'playwright'
+    else:
+        config = _configuration()
+        if not config:
+            return
+        path, _ = config
+        provider = 'macrodroid'
     reference = _reference(order_id, student, duration, quantity, amount, recipient_phone)
-    if _queue_enabled():
-        queue.enqueue(c, order_id, reference, created, recipient_phone)
+    if provider == 'playwright' or _queue_enabled():
+        queue.enqueue(c, order_id, reference, created, recipient_phone, provider=provider)
         return _wake.set
     return lambda: _notify(path, reference)
 
@@ -105,30 +116,89 @@ def _send_alerts(keys):
     if not keys:
         return
     try:
-        from studio_notification_dispatch import push_invoice_alerts
-        push_invoice_alerts(keys, time.time())
+        from studio_notification_dispatch import push_committed_system_notices
+        push_committed_system_notices(keys, time.time())
     except Exception:
         _LOG.warning('Immediate invoice push unavailable. Scheduled dispatch will check stored notices.')
+
+
+def _browser_deliver(delivery, alerts):
+    selected = []
+    claim = _transition_event('claim', delivery, '', alerts, provider='playwright', selected=selected)
+    if not claim:
+        return False
+    row, destination = selected[0]
+    def transition(event, failure_message=None):
+        return _transition_event(event, delivery, claim, alerts, provider='playwright',
+                                 failure_message=failure_message)
+
+    contact = _contact(row, destination)
+    if not contact:
+        transition('failed', failure_message='청구서 연락처 또는 이름 검증에 실패하여 발송을 중단했습니다.')
+        return False
+    authorized = False
+
+    def authorize():
+        nonlocal authorized
+        # Recheck provider selection so a stale browser never sends after a switch.
+        if authorized or not payssam_browser.requested():
+            return False
+        authorized = bool(transition('authorize'))
+        return authorized
+
+    item = _invoice_item(row['duration'], row['quantity'])
+    try:
+        sent = payssam_browser.send_invoice(*contact, item, row['amount'], authorize=authorize,
+                                           capacity=lambda low: transition('low' if low else 'sufficient'))
+        if sent is True and authorized and transition('sent'):
+            _wake.set()
+            return True
+        # A provider receipt that could not be recorded must not trigger another send.
+        if authorized:
+            transition('review')
+        else:
+            transition('failed')
+    except payssam_browser.DeliveryRetryable as exc:
+        transition('review' if authorized else 'retry', failure_message=str(exc))
+    except payssam_browser.DeliveryBlocked as exc:
+        transition('review' if authorized else 'failed', failure_message=str(exc))
+    except Exception:
+        # Provider errors can contain private fields. Only fixed messages reach logs/notices.
+        _LOG.warning('Payssam browser delivery stopped; check administrator invoice status.')
+        transition('review' if authorized else 'failed')
+    return False
 
 
 def _tick():
     if not (_queue_enabled() and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE):
         return
-    config = _device()
-    if config:
+    browser_mode = payssam_browser.requested()
+    config = None if browser_mode else _device()
+    if browser_mode or config:
         alerts = []
         try:
-            return queue.dispatch(settings.DB, time.time(), _eligible,
-                                  lambda delivery: _notify(config[0], delivery), alerts=alerts)
+            notify = (lambda delivery: _browser_deliver(delivery, alerts)) if browser_mode else (
+                lambda delivery: _notify(config[0], delivery))
+            return queue.dispatch(settings.DB, time.time(), _eligible, notify, alerts=alerts,
+                                  provider='playwright' if browser_mode else 'macrodroid')
         finally:
             _send_alerts(alerts)
 
 
 def _worker():
+    # Keep retrying the startup scan if DB initialization was not ready.
+    recovery_pending = payssam_browser.requested()
     while True:
         _wake.clear()
         pause = None
         try:
+            if recovery_pending:
+                alerts = []
+                try:
+                    queue.recover_pending(settings.DB, time.time(), alerts=alerts)
+                    recovery_pending = False
+                finally:
+                    _send_alerts(alerts)
             pause = _tick()
         except Exception:
             _LOG.warning('Invoice dispatch deferred. Check the queue and database.')
@@ -137,7 +207,7 @@ def _worker():
 
 def start_worker():
     if (_queue_enabled() and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE
-            and _device()):
+            and (payssam_browser.requested() or _device())):
         threading.Thread(target=_worker, name='card-invoices', daemon=True).start()
 
 
@@ -167,7 +237,7 @@ def _eligible(c, job, now, *, selected=None):
     destination = job['recipient_phone']
     expected = _reference(row['order_id'], row, row['duration'], row['quantity'], row['amount'], destination)
     if not hmac.compare_digest(expected, job['binding']) or not _contact(row, destination):
-        return 'failed'
+        return 'mismatch' if job['provider'] == 'playwright' else 'failed'
     if selected is not None:
         selected.append((row, destination))
     return 'valid'
@@ -183,12 +253,16 @@ def _pending_orders():
         return [row for row in rows if _can_invoice(c, row)]
 
 
-def _form(reference, name, phone, duration, quantity, amount, *, test=False, claim=None):
+def _invoice_item(duration, quantity, *, test=False):
     label = '체험 수강권' if quantity == 1 else '영어 수강권'
     prefix = '[테스트] ' if test else ''
+    return f'{prefix}{label} {duration}분 × {quantity}회'
+
+
+def _form(reference, name, phone, duration, quantity, amount, *, test=False, claim=None):
     return jsonify(orderId=reference, name=name, phone=phone, amount=str(amount),
                    formattedAmount=f'{amount:,}',
-                   item=f'{prefix}{label} {duration}분 × {quantity}회', test=test,
+                   item=_invoice_item(duration, quantity, test=test), test=test,
                    **({'claim':claim} if claim else {}))
 
 
@@ -216,29 +290,20 @@ def invoice_details():
 
 
 def device_event(event):
-    if event not in ('claim', 'authorize', 'sent', 'low', 'sufficient', 'screen-off'):
+    if event not in ('claim', 'authorize', 'sent', 'low', 'sufficient'):
         return context.error('Not found.', 404)
     return _handle(event)
 
 
 def _handle(event):
-    config = _device() if event == 'screen-off' else _configuration()
+    if payssam_browser.requested():
+        return context.error('Not found.', 404)
+    config = _configuration()
     if not config:
         return context.error('Not found.', 404)
     auth = request.headers.get('Authorization', '')
     if not hmac.compare_digest(auth.encode(), ('Bearer ' + config[1]).encode()):
         return context.error('Unauthorized.', 401)
-    if event == 'screen-off':
-        if (settings.STAGING or settings.REVIEW_MODE or context.review_request()
-                or not settings.PUBLIC or not _queue_enabled()):
-            return context.error('Not found.', 404)
-        if (request.args or request.content_length is None or request.content_length > 64
-                or request.get_json(silent=True) != {} or any(name in request.headers for name in
-                    ('X-Order-Id', 'X-Webhook-Order-Id', 'X-Invoice-Claim'))):
-            return context.error('Invalid device event.', 400)
-        from studio_notification_dispatch import record_screen_off
-        record_screen_off(time.time())
-        return '', 204
     reference = request.headers.get('X-Order-Id', '')
     # The direct macro sends both the trigger value and its local snapshot.
     # Never silently substitute another order if they differ.
@@ -268,15 +333,20 @@ def _handle(event):
     return context.error('Order unavailable.', 404)
 
 
+def _transition_event(event, delivery, claim, alerts, *, provider, selected=None, failure_message=None):
+    # Both providers capture exactly the validated form under the same lock as
+    # the single-use claim and use identical order revalidation for authorization.
+    def validate(conn, job, now):
+        return _eligible(conn, job, now, selected=selected if event == 'claim' else None)
+    with context.db(settings.DB if provider == 'playwright' else None) as c:
+        return queue.transition(c, event, delivery, claim, time.time(), validate,
+                                alerts=alerts, provider=provider, failure_message=failure_message)
+
+
 def _event(event, reference):
     claim = request.headers.get('X-Invoice-Claim', '')
-    with context.db() as c:
-        # Capture the exact validated form under the same lock as the single-use claim.
-        selected = []
-        def validate(conn, job, now):
-            return _eligible(conn, job, now, selected=selected if event == 'claim' else None)
-        alerts = []
-        result = queue.transition(c, event, reference, claim, time.time(), validate, alerts=alerts)
+    selected, alerts = [], []
+    result = _transition_event(event, reference, claim, alerts, provider='macrodroid', selected=selected)
     _send_alerts(alerts)
     if not result:
         return context.error('Invoice unavailable.', 409)

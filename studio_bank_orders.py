@@ -7,6 +7,7 @@ from flask import jsonify, request
 import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
 from studio_order_policy import UNPAID_CARD
+from studio_notification_state import invoice_notice_key, record_order_notice
 import studio_pass_checkout as pass_checkout
 import studio_invoice_queue as invoice_queue
 import studio_request_context as context
@@ -55,9 +56,12 @@ def register_routes(app):
             if order['status']!='bank_pending': return error('이미 처리된 주문입니다. 충전 내역을 확인해 주세요.',409)
             # A transfer can be in flight even if the student reports no deposit.
             # Keep the order matchable until staff verify the bank ledger.
-            c.execute("UPDATE pass_orders SET bank_cancel_requested_at=COALESCE(bank_cancel_requested_at,?) WHERE id=? AND status='bank_pending'",(time.time(),ident))
+            stamp = time.time()
+            c.execute("UPDATE pass_orders SET bank_cancel_requested_at=COALESCE(bank_cancel_requested_at,?) WHERE id=? AND status='bank_pending'",(stamp,ident))
+            key = record_order_notice(c, ident, 'bank-cancel-request', '계좌이체 주문 취소 요청이 접수되었습니다.', stamp)
             c.commit()
-        return jsonify(ok=True)
+        from studio_notification_dispatch import attach_committed_system_notices
+        return attach_committed_system_notices(jsonify(ok=True), (key,))
 
     @app.post('/api/student/bank-order/delete')
     def student_bank_order_delete():
@@ -76,8 +80,10 @@ def register_routes(app):
                 return error('이미 결제되었거나 처리된 주문은 삭제할 수 없습니다.',409)
             c.execute("UPDATE pass_orders SET status='bank_rejected',remaining=0,bank_cancel_requested_at=COALESCE(bank_cancel_requested_at,?) WHERE id=? AND status='bank_pending'",(time.time(),ident))
             cash_receipts.reject(c,ident)
+            key = record_order_notice(c, ident, 'bank-cancelled', '계좌이체 주문이 취소되었습니다.', time.time())
             c.commit()
-        return jsonify(ok=True,status='bank_rejected')
+        from studio_notification_dispatch import attach_committed_system_notices
+        return attach_committed_system_notices(jsonify(ok=True,status='bank_rejected'), (key,))
 
     @app.post('/api/student/card-order/delete')
     def student_card_order_delete():
@@ -97,13 +103,13 @@ def register_routes(app):
             if not row['unpaid']:
                 return error('이미 결제되었거나 처리된 주문입니다.',409)
             # This transaction and the device's one-shot send grant serialize on SQLite.
-            if row['invoice_state'] is not None:
-                if not invoice_queue.can_cancel(row['invoice_state']):
-                    return error('지금은 주문을 취소할 수 없습니다. 변경은 스튜디오에 문의해 주세요.',409)
-                c.execute("UPDATE card_invoice_jobs SET state='stopped',deadline=0 WHERE order_id=?",(ident,))
+            if not invoice_queue.stop_before_cancel(c, ident, row['invoice_state']):
+                return error('지금은 주문을 취소할 수 없습니다. 변경은 스튜디오에 문의해 주세요.',409)
             c.execute("UPDATE pass_orders SET status='card_cancelled',remaining=0 WHERE id=?",(ident,))
             c.commit()
-        return jsonify(ok=True,status='card_cancelled')
+        from studio_notification_dispatch import attach_committed_system_notices
+        return attach_committed_system_notices(jsonify(ok=True,status='card_cancelled'),
+                   (invoice_notice_key('cancelled', ident),))
 
     @app.post('/api/student/bank-order/depositor')
     def student_bank_order_depositor():

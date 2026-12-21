@@ -1,8 +1,9 @@
-"""One durable Galaxy lane. The device is never allowed to write payment state."""
+"""One durable invoice lane. Providers are never allowed to write payment state."""
 import hmac
 import secrets
 
 import studio_request_context as context
+from studio_notification_state import invoice_notice_key, record_order_notice
 
 
 # No attempt can come back from 'sending' to the pre-send lane.
@@ -13,19 +14,58 @@ _FORM_SECONDS = 90
 _SEND_SECONDS = 90
 _AFTER_SENT = 5
 _RETRY_SECONDS = (30, 60, 120, 300)
+_BROWSER_RETRY_SECONDS = (30, 60, 120)
+
+# The same phase policy drives checkout/history and both cancellation routes.
+_PRE_SEND = frozenset(('queued', 'offered', 'claimed', 'failed', 'stopped'))
+_AFTER_GRANT = frozenset(('sending', 'sent', 'review'))
+_RESOLVABLE_CANCEL = _AFTER_GRANT - {'sending'}
+_WATCH_PAYMENT = frozenset(('queued', 'offered', 'claimed', 'sending'))
 
 
 def can_cancel(state):
-    return state in ('queued', 'offered', 'claimed', 'failed', 'stopped')
+    return state in _PRE_SEND
 
 
-def student_checkout_fields(state, recipient_last4=None):
-    """Students need payment instructions and controls, never device progress."""
-    if not state:
-        return {}
-    return {'invoice_auto': True, 'can_cancel_card': can_cancel(state),
-            **({'invoice_phone_last4': recipient_last4} if recipient_last4 else {}),
-            'watch_payment': state in ('queued', 'offered', 'claimed', 'sending')}
+def can_cancel_without_request(state):
+    """Manual or pre-send orders can be cancelled directly if unpaid."""
+    return state is None or can_cancel(state)
+
+
+def can_request_cancel(state):
+    """An external invoice may exist; staff must verify cancellation."""
+    return state in _AFTER_GRANT
+
+
+def can_resolve_cancel(state):
+    """An in-flight final click cannot be resolved while its result is unknown."""
+    return state in _RESOLVABLE_CANCEL
+
+
+def stop_before_cancel(c, order_id, state):
+    """Only a caller holding the order transaction can stop a pre-send job.
+
+    A legacy or manual order has no job. The caller still checks unpaid status.
+    """
+    if state is None:
+        return True
+    if not can_cancel_without_request(state):
+        return False
+    result = c.execute("UPDATE card_invoice_jobs SET state='stopped',deadline=0 WHERE order_id=? AND state=?",
+                       (order_id, state))
+    return result.rowcount == 1
+
+
+def student_checkout_fields(state, recipient_last4=None, *, unpaid=True):
+    """Return actions, not device progress; unpaid status also gates the UI."""
+    fields = {'can_cancel_card': bool(unpaid and can_cancel_without_request(state)),
+              'can_request_card_cancel': bool(unpaid and can_request_cancel(state))}
+    if state:
+        fields.update(invoice_auto=True,
+                      watch_payment=state in _WATCH_PAYMENT)
+        if recipient_last4:
+            fields['invoice_phone_last4'] = recipient_last4
+    return fields
 
 
 def install(c):
@@ -33,8 +73,11 @@ def install(c):
         order_id TEXT PRIMARY KEY, binding TEXT NOT NULL UNIQUE, created REAL NOT NULL,
         state TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0,
         delivery TEXT UNIQUE, claim TEXT, deadline REAL NOT NULL DEFAULT 0, sent_at REAL)""")
-    if 'recipient_phone' not in {row[1] for row in c.execute('PRAGMA table_info(card_invoice_jobs)')}:
+    columns = {row[1] for row in c.execute('PRAGMA table_info(card_invoice_jobs)')}
+    if 'recipient_phone' not in columns:
         c.execute('ALTER TABLE card_invoice_jobs ADD COLUMN recipient_phone TEXT')
+    if 'provider' not in columns:
+        c.execute("ALTER TABLE card_invoice_jobs ADD COLUMN provider TEXT NOT NULL DEFAULT 'macrodroid'")
     c.execute(f"""CREATE UNIQUE INDEX IF NOT EXISTS card_invoice_one_phone
                   ON card_invoice_jobs((1)) WHERE state IN {_ACTIVE}""")
     c.execute("CREATE INDEX IF NOT EXISTS card_invoice_sent ON card_invoice_jobs(sent_at) WHERE sent_at IS NOT NULL")
@@ -46,57 +89,114 @@ def install(c):
                  BEGIN DELETE FROM teacher_notice_events WHERE id='system_error:invoice:retry:'||OLD.id; END""")
     c.execute("""CREATE TRIGGER IF NOT EXISTS clear_invoice_delay_on_delete AFTER DELETE ON card_invoice_jobs
                  BEGIN DELETE FROM teacher_notice_events WHERE id='system_error:invoice:retry:'||OLD.order_id; END""")
+    # Commit cancellation notice with the order status, including when the
+    # web process restarts before sending its response.
+    c.execute("""CREATE TRIGGER IF NOT EXISTS card_order_cancel_notice
+        AFTER UPDATE OF status ON pass_orders
+        WHEN OLD.status='card_pending' AND NEW.status='card_cancelled'
+        BEGIN
+            INSERT OR IGNORE INTO teacher_notice_events(id,kind,owner,detail,created) VALUES(
+                'system_error:invoice:cancelled:'||OLD.id, 'system_error', '',
+                COALESCE(NEW.display_number||' · ', '')||'카드 주문이 취소되었습니다. 추가 발송하지 마세요.',
+                (julianday('now') - 2440587.5) * 86400);
+        END""")
     c.execute("""CREATE TABLE IF NOT EXISTS card_invoice_capacity(
         id INTEGER PRIMARY KEY CHECK(id=1), low INTEGER NOT NULL)""")
 
 
-def enqueue(c, order_id, binding, created, recipient_phone):
-    c.execute("INSERT INTO card_invoice_jobs(order_id,binding,created,recipient_phone) VALUES(?,?,?,?)",
-              (order_id, binding, created, recipient_phone))
+def enqueue(c, order_id, binding, created, recipient_phone, *, provider='macrodroid'):
+    if provider not in ('macrodroid', 'playwright'):
+        raise ValueError('Unknown invoice provider.')
+    c.execute("INSERT INTO card_invoice_jobs(order_id,binding,created,recipient_phone,provider) VALUES(?,?,?,?,?)",
+              (order_id, binding, created, recipient_phone, provider))
 
 
 def _alert(c, job, category, message, now, alerts=None):
-    order = c.execute('SELECT display_number FROM pass_orders WHERE id=?', (job['order_id'],)).fetchone()
-    number = order and order['display_number']
-    detail = f'{number} · {message}' if number else message
-    key = f"system_error:invoice:{category}:{job['order_id']}"
-    inserted = c.execute('INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)',
-              (key, 'system_error', '', detail, now))
-    if inserted.rowcount and alerts is not None:
-        alerts.append(key)
+    return record_order_notice(c, job['order_id'], category, message, now, alerts=alerts)
 
 
 def _delayed(c, job, now, alerts):
     _alert(c, job, 'retry', '청구서 자동 발송이 지연되고 있어요. 자동으로 다시 시도하니 수동 발송은 잠시 기다려 주세요.', now, alerts)
 
 
+def record_configuration_failure(c, order_id, now, *, alerts=None):
+    _alert(c, {'order_id': order_id}, 'configuration',
+           '자동 청구서 설정 또는 수신 정보 오류로 수동 발송이 필요합니다.', now, alerts)
+
+
+def recover_pending(database, now, *, alerts=None):
+    """Report existing work on worker startup without stealing live leases."""
+    with context.db(database) as c:
+        c.execute('BEGIN IMMEDIATE')
+        for job in c.execute(f"""SELECT * FROM card_invoice_jobs WHERE provider='playwright'
+                            AND (state='queued' OR state IN {_ACTIVE})""").fetchall():
+            message = ('서버 재시작 후 미처리 청구서를 확인했습니다. 최종 발송 승인 여부와 주문 상태를 확인하여 안전하게 복구합니다.'
+                       if job['state'] != 'sending' else
+                       '서버 재시작 후 발송 승인된 청구서를 확인했습니다. 결과가 불확실하면 자동 재발송하지 않습니다.')
+            _alert(c, job, 'recovery', message, now, alerts)
+        c.commit()
+
+
+def _browser_retry(c, job, now, alerts, failure_message=None):
+    """Only a pre-authorization lease may be released for a bounded retry."""
+    attempt = job['attempts']
+    if not 1 <= attempt <= len(_BROWSER_RETRY_SECONDS):
+        _finish(c, job, 'failed', now, alerts,
+                failure_message='청구서 최초 발송 및 재시도 3회 실패. ' +
+                                (failure_message or '관리자 확인이 필요합니다.'))
+        return
+    delay = _BROWSER_RETRY_SECONDS[attempt - 1]
+    due = now + delay
+    if due >= job['created'] + ORDER_WINDOW:
+        _finish(c, job, 'failed', now, alerts,
+                failure_message='청구서 재시도 가능 시간이 만료되었습니다. 관리자 확인이 필요합니다.')
+        return
+    reason = failure_message or '일시적인 처리 오류'
+    phase = '최초 발송 실패' if attempt == 1 else f'재시도 {attempt - 1}/3 실패'
+    _alert(c, job, f'browser-retry-{attempt}',
+           f'{phase} · {reason} · {delay}초 후 재시도 {attempt}/3 예정. 수동 발송은 잠시 기다려 주세요.',
+           now, alerts)
+    c.execute("""UPDATE card_invoice_jobs SET state='queued', claim=NULL, delivery=NULL,
+                 deadline=? WHERE order_id=?""", (due, job['order_id']))
+
+
 def _clear_delay(c, job):
-    c.execute("DELETE FROM teacher_notice_events WHERE id=?", ('system_error:invoice:retry:'+job['order_id'],))
+    c.execute("DELETE FROM teacher_notice_events WHERE id=?", (invoice_notice_key('retry', job['order_id']),))
 
 
-def _capacity(c, job, low, now):
+def _capacity(c, job, low, now, alerts=None):
     last = c.execute("SELECT low FROM card_invoice_capacity WHERE id=1").fetchone()
     if low and not (last and last['low']):
-        _alert(c, job, 'points', '발송 가능 건수가 10건 이하입니다. 결제선생에서 쌤포인트를 확인해 주세요.', now)
+        _alert(c, job, 'points', '발송 가능 건수가 10건 이하입니다. 결제선생에서 쌤포인트를 확인해 주세요.', now, alerts)
     c.execute("INSERT OR REPLACE INTO card_invoice_capacity VALUES(1,?)", (int(low),))
 
 
-def _finish(c, job, state, now, alerts=None):
+def _finish(c, job, state, now, alerts=None, *, failure_message=None):
+    if state == 'mismatch':
+        state = 'failed'
+        failure_message = '주문 금액·연락처 또는 회원 정보 불일치로 청구서 발송을 중단했습니다.'
     _clear_delay(c, job)
     c.execute("UPDATE card_invoice_jobs SET state=?, deadline=0 WHERE order_id=?", (state, job['order_id']))
     if state == 'review':
         _alert(c, job, state, '청구서 발송 여부가 불확실합니다. 재발송 전에 결제선생 발송 내역을 확인해 주세요.', now, alerts)
     elif state == 'failed':
-        _alert(c, job, state, '청구서 자동 발송을 완료하지 못했습니다. 주문과 갤럭시를 확인해 주세요.', now, alerts)
+        _alert(c, job, state, failure_message or '청구서 자동 발송을 완료하지 못했습니다. 주문 및 발송 설정을 확인해 주세요.', now, alerts)
 
 
-def _next(c, now, eligible, alerts=None):
+def _next(c, now, eligible, alerts=None, *, provider='macrodroid'):
     active = c.execute(f"SELECT * FROM card_invoice_jobs WHERE state IN {_ACTIVE}").fetchone()
     if active:
         if active['deadline'] > now:
             return
         if active['state'] == 'sending':
             _finish(c, active, 'review', now, alerts)
+        elif active['provider'] == 'playwright':
+            status = eligible(c, active, now)
+            if status == 'valid':
+                _browser_retry(c, active, now, alerts,
+                               '이전 청구서 작업이 중단되어 복구했습니다.')
+            else:
+                _finish(c, active, status, now, alerts)
         else:
             if now < active['created'] + ORDER_WINDOW and eligible(c, active, now) == 'valid':
                 _delayed(c, active, now, alerts)
@@ -110,10 +210,14 @@ def _next(c, now, eligible, alerts=None):
     # Retire expired jobs before offering the phone. Serve new orders already
     # waiting ahead of a retry that only just became due.
     for job in c.execute("""SELECT * FROM card_invoice_jobs WHERE state='queued' AND deadline<=?
-                             ORDER BY created<=? DESC, max(created,deadline),rowid""", (now, now-ORDER_WINDOW)):
+                             AND (provider=? OR created<=?)
+                             ORDER BY created<=? DESC, max(created,deadline),rowid""", (now, provider, now-ORDER_WINDOW, now-ORDER_WINDOW)):
         state = eligible(c, job, now)
         if state != 'valid':
             _finish(c, job, state, now, alerts)
+            continue
+        if job['provider'] != provider:
+            _finish(c, job, 'failed', now, alerts)
             continue
         # Rotate the opaque webhook value. Delayed alerts cannot claim the next attempt.
         delivery = secrets.token_hex(16)
@@ -122,11 +226,11 @@ def _next(c, now, eligible, alerts=None):
         return delivery
 
 
-def dispatch(database, now, eligible, notify, *, alerts=None):
+def dispatch(database, now, eligible, notify, *, alerts=None, provider='macrodroid'):
     with context.db(database) as c:
         # Avoid taking a write lock on every idle tick.
         if not c.execute(f"""SELECT 1 FROM card_invoice_jobs WHERE deadline<=?
-                          AND (state='queued' OR state IN {_ACTIVE}) LIMIT 1""", (now,)).fetchone():
+                          AND (state IN {_ACTIVE} OR (state='queued' AND (provider=? OR created<=?))) LIMIT 1""", (now, provider, now-ORDER_WINDOW)).fetchone():
             return
         c.execute('BEGIN IMMEDIATE')
         # All workers must respect the same gap, including a new order or restart
@@ -134,7 +238,7 @@ def dispatch(database, now, eligible, notify, *, alerts=None):
         last = c.execute("SELECT MAX(sent_at) FROM card_invoice_jobs WHERE sent_at IS NOT NULL").fetchone()[0]
         if last is not None and last + _AFTER_SENT > now:
             return last + _AFTER_SENT - now
-        delivery = _next(c, now, eligible, alerts)
+        delivery = _next(c, now, eligible, alerts, provider=provider)
         c.commit()
     if delivery:
         # HTTP failure may still mean delivered. Let the lease expire before retrying.
@@ -149,11 +253,11 @@ def dispatch(database, now, eligible, notify, *, alerts=None):
                 c.commit()
 
 
-def transition(c, event, delivery, claim, now, eligible, *, alerts=None):
+def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provider='macrodroid', failure_message=None):
     """Reject duplicate claims and grants. A late success can resolve 'review'."""
     c.execute('BEGIN IMMEDIATE')
     job = c.execute("SELECT * FROM card_invoice_jobs WHERE delivery=?", (delivery,)).fetchone()
-    if not job:
+    if not job or job['provider'] != provider:
         return
     state = job['state']
     if event == 'claim':
@@ -170,7 +274,29 @@ def transition(c, event, delivery, claim, now, eligible, *, alerts=None):
         _clear_delay(c, job)
         c.execute("UPDATE card_invoice_jobs SET state='sent',sent_at=?,deadline=0 WHERE order_id=?",
                   (now, job['order_id']))
-        c.execute("DELETE FROM teacher_notice_events WHERE id=?", ('system_error:invoice:review:'+job['order_id'],))
+        c.execute("DELETE FROM teacher_notice_events WHERE id=?", (invoice_notice_key('review', job['order_id']),))
+        if job['provider'] == 'playwright' and job['attempts'] > 1:
+            _alert(c, job, 'retry-success', f"청구서 재시도 {job['attempts'] - 1}/3 성공. 추가 발송하지 마세요.", now, alerts)
+        c.commit()
+        return True
+    # Only explicitly transient errors before the final grant may retry.
+    # A stale claim may have been recovered by another worker; never reuse it.
+    if event == 'retry':
+        if job['provider'] != 'playwright' or state != 'claimed':
+            return
+        status = eligible(c, job, now)
+        if status == 'valid':
+            _browser_retry(c, job, now, alerts, failure_message)
+        else:
+            _finish(c, job, status, now, alerts)
+        c.commit()
+        return True
+    # Terminal validation failures and uncertain results require operator review.
+    if event in ('failed', 'review'):
+        expected = 'sending' if event == 'review' else 'claimed'
+        if state != expected:
+            return
+        _finish(c, job, event, now, alerts, failure_message=failure_message)
         c.commit()
         return True
     if event != 'claim' and (state != 'claimed' or job['deadline'] <= now):
@@ -188,7 +314,7 @@ def transition(c, event, delivery, claim, now, eligible, *, alerts=None):
         c.execute("UPDATE card_invoice_jobs SET state='sending',deadline=? WHERE order_id=?",
                   (now+_SEND_SECONDS, job['order_id']))
     elif event in ('low', 'sufficient'):
-        _capacity(c, job, event == 'low', now)
+        _capacity(c, job, event == 'low', now, alerts)
     else:
         return
     c.commit()

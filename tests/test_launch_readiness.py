@@ -3381,6 +3381,9 @@ class LaunchReadiness(unittest.TestCase):
                 yield purchase, invoice, cancel, connection
             finally:
                 with self.studio.db() as c:
+                    # Non-queue checkout also persists cancellation notices now. Remove only this fixture's notices.
+                    c.execute("DELETE FROM teacher_notice_events WHERE id IN (SELECT 'system_error:invoice:cancelled:'||id FROM pass_orders WHERE student_id=?)",(owner,))
+                    c.execute("DELETE FROM teacher_notice_events WHERE id IN (SELECT 'system_error:invoice:cancel-request:'||r.id FROM pass_order_requests r JOIN pass_orders p ON p.id=r.order_id WHERE p.student_id=?)",(owner,))
                     c.execute('DELETE FROM pass_order_requests WHERE order_id IN (SELECT id FROM pass_orders WHERE student_id=?)',(owner,))
                     c.execute('DELETE FROM purchase_consents WHERE order_id IN (SELECT id FROM pass_orders WHERE student_id=?)', (owner,))
                     c.execute('DELETE FROM pass_orders WHERE student_id=?', (owner,))
@@ -3609,6 +3612,9 @@ class LaunchReadiness(unittest.TestCase):
             self.assertNotIn('invoice_state',history())
             self.assertEqual(len(alerts(teacher)),1)
             self.assertEqual(alerts(teacher)[0]['order_owner'],'galaxy_fixture')
+            request_key = 'system_error:invoice:cancel-request:'+str(requests[0].json['request_id'])
+            self.assertEqual(sum(n['id']==request_key for n in q.notices()),1)
+            self.assertFalse(any(r['id']=='teacher:'+request_key for r in teacher.get('/api/studio/notification-center').json['items']))
             self.assertFalse(alerts(member))
             self.assertEqual(self.post(teacher,resolve,dict(decision,verified=False)).status_code,409)
             self.assertEqual(self.post(teacher,resolve,dict(decision,id='wrong')).status_code,404)
@@ -3618,6 +3624,10 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(history()['status'],'card_cancelled')
             self.assertEqual(history()['request_state'],'completed')
             self.assertEqual(q.row(ident)['state'],'sent')
+            self.assertIn('system_error:invoice:cancelled:'+ident,{n['id'] for n in q.notices()})
+            from studio_notification_state import teacher_notice_dispatchable
+            with self.studio.db() as c:
+                self.assertFalse(teacher_notice_dispatchable(c, {'id':request_key}))
             self.assertEqual(q.row(replacement['id'])['state'],'queued')
             self.assertEqual(q.buy().json['id'],replacement['id'])
             self.assertFalse(alerts(teacher))
@@ -3684,6 +3694,60 @@ class LaunchReadiness(unittest.TestCase):
             second=q.tick(5)
             self.assertNotEqual(second,ref)
             self.assertEqual(q.event('claim',second).json['phone'],'01000000002')
+
+    def test_playwright_reorder_preserves_cancellation_and_never_sends_twice(self):
+        import studio_card_invoices as invoices
+        sent = []
+        def fake_send(name, phone, item, amount, *, authorize, capacity):
+            self.assertTrue(capacity(False))
+            self.assertTrue(authorize())
+            self.assertFalse(authorize())
+            sent.append((phone, item, amount))
+            return True
+        with self.galaxy_queue() as q, patch.dict(os.environ, PAYSSAM_PLAYWRIGHT_ENABLED='1'), \
+                patch('studio_payssam_browser.configured', return_value=True), \
+                patch('studio_payssam_browser.send_invoice', side_effect=fake_send):
+            member = self.member('galaxy_fixture')
+            first = q.buy(invoice_phone='01000000001')
+            self.assertEqual(first.status_code, 200, first.json)
+            old = first.json['id']
+            self.assertEqual(q.row(old)['provider'], 'playwright')
+            self.assertTrue(first.json['can_cancel_card'])
+            invoices._tick()
+            self.assertEqual(q.row(old)['state'], 'sent')
+            self.assertEqual(sent, [('01000000001', '영어 수강권 50분 × 4회', 190000)])
+            self.assertEqual(self.post(member, '/api/student/card-order/delete', {'id':old}).status_code, 409)
+            request = self.post(member, '/api/student/order-request', dict(id=old, kind='cancel'))
+            self.assertEqual(request.status_code, 200, request.json)
+            new = q.buy(invoice_phone='01000000002').json['id']
+            self.assertNotEqual(new, old)
+            self.assertEqual(q.buy(invoice_phone='01000000002').json['id'], new)
+            q.cancel(new)
+            self.assertEqual(q.row(new)['state'], 'stopped')
+            replacement = q.buy(invoice_phone='01000000003').json['id']
+            self.assertNotIn(replacement, (old, new))
+            self.assertEqual(q.buy(invoice_phone='01000000003').json['id'], replacement)
+            invoices._tick()
+            self.assertEqual(len(sent), 1)
+            with patch.object(invoices.time, 'time', return_value=time.time()+6):
+                invoices._tick()
+                invoices._tick()
+            self.assertEqual(sent, [('01000000001', '영어 수강권 50분 × 4회', 190000),
+                                    ('01000000003', '영어 수강권 50분 × 4회', 190000)])
+            self.assertEqual(q.row(replacement)['state'], 'sent')
+            q.connection.assert_not_called()
+            orders = {order['id']: order for order in member.get('/api/student/passes').json['orders']}
+            self.assertEqual([orders[i]['status'] for i in (old,new,replacement)],
+                             ['card_pending','card_cancelled','card_pending'])
+            self.assertEqual(orders[old]['request_state'], 'pending')
+            self.assertTrue(orders[old]['can_request_card_cancel'])
+            self.assertFalse(orders[old]['can_cancel_card'])
+            staff = {order['id']:order for order in self.teacher().get('/api/admin/passes').json['orders']}
+            self.assertTrue(staff[old]['can_resolve_card_cancel'])
+            self.assertFalse(staff[new]['can_resolve_card_cancel'])
+            self.assertNotIn('can_resolve_card_cancel',orders[old])
+            self.assertEqual([orders[i]['remaining'] for i in (old,new,replacement)], [0,0,0])
+            self.assertTrue(all('invoice_state' not in orders[i] for i in (old,new,replacement)))
 
     def test_card_trial_reorder_only_while_unpaid_and_cancellation_pending(self):
         with self.galaxy_queue() as q:
@@ -3966,7 +4030,9 @@ class LaunchReadiness(unittest.TestCase):
             q.cancel(a)
             q.tick(300)
             self.assertEqual(q.connection.call_count,5)
-            self.assertEqual(q.notices(),[])
+            # Cancellation notices are intentional; transient retry notices are cleared.
+            self.assertEqual({n['id'] for n in q.notices()}, {
+                'system_error:invoice:cancelled:'+a, 'system_error:invoice:cancelled:'+b})
 
     def test_galaxy_queue_uncertain_never_resends_and_late_ack_resolves(self):
         with self.galaxy_queue() as q:
@@ -4220,6 +4286,8 @@ class LaunchReadiness(unittest.TestCase):
                 ids.append(first.json['id'])
                 with s.db() as c:
                     c.execute("UPDATE pass_orders SET created=? WHERE id=?",(time.time()-120,ids[0]))
+                for _ in range(2):
+                    self.assertEqual(self.post(member,'/api/student/bank-order/cancel-request',{'id':ids[0],'not_transferred':True}).status_code,200)
                 self.assertEqual(self.post(member,'/api/student/bank-order/delete',{'id':ids[0]}).status_code,200)
                 second=self.post(member,'/api/passes/purchase',payload)
                 self.assertEqual(second.status_code,200,second.json)
@@ -4234,9 +4302,16 @@ class LaunchReadiness(unittest.TestCase):
                     row=c.execute("SELECT status,payment_method,bank_auto,remaining FROM pass_orders WHERE id=?",(ids[2],)).fetchone()
                     self.assertEqual(tuple(row),('card_pending','card',0,0))
                 self.assertEqual(self.post(member,'/api/student/card-order/delete',{'id':ids[2]}).status_code,200)
+                from studio_notification_state import invoice_notice_key
+                keys=(invoice_notice_key('bank-cancel-request',ids[0]),invoice_notice_key('bank-cancelled',ids[0]),invoice_notice_key('cancelled',ids[2]))
+                with s.db() as c:
+                    self.assertEqual(c.execute('SELECT count(*) FROM teacher_notice_events WHERE id IN (?,?,?)',keys).fetchone()[0],3)
+                student_notices=member.get('/api/studio/notification-center').json['items']
+                self.assertFalse(any(r['id'] in {'teacher:'+key for key in keys} for r in student_notices))
             finally:
                 with s.db() as c:
                     for ident in ids:
+                        c.execute("DELETE FROM teacher_notice_events WHERE id IN (?,?,?)",('system_error:invoice:bank-cancel-request:'+ident,'system_error:invoice:bank-cancelled:'+ident,'system_error:invoice:cancelled:'+ident))
                         c.execute('DELETE FROM bank_cash_receipts WHERE order_id=?',(ident,))
                         c.execute('DELETE FROM bankapi_prior_names WHERE order_id=?',(ident,))
                         c.execute('DELETE FROM accounting_payments WHERE order_id=?',(ident,))

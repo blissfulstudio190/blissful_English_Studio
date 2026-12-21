@@ -381,7 +381,7 @@ async function loadPasses(onlyBankOrder=false){
   const next=result.orders.find(o=>o.id===watched);
   if(!next)return;
   const late=bankOrderLate(next);
-  const keys=['status','invoice_auto','invoice_phone_last4','can_cancel_card','watch_payment','request_state','request_kind','bank_depositor','bank_auto','created','amount','duration','quantity','paid_at','bank_cancel_requested_at'];
+  const keys=['status','invoice_auto','invoice_phone_last4','can_cancel_card','can_request_card_cancel','watch_payment','request_state','request_kind','bank_depositor','bank_auto','created','amount','duration','quantity','paid_at','bank_cancel_requested_at'];
   if(previous&&keys.every(k=>previous[k]===next[k])&&$('#orderReceived')?.dataset.bankOrderLate===String(late)&&
      trialPaymentBlocked(previous,studentPassOrders())===trialPaymentBlocked(next,result.orders))return;
  }
@@ -757,7 +757,7 @@ function appendOrderRequest(r,left,actions,teacher){
    if(reorder)actions.append(reorder);
   }
   if(teacher&&admin&&!student&&!local&&!config.review){
-   if(r.request_kind==='cancel'&&['sent','review'].includes(r.invoice_state)){
+   if(r.request_kind==='cancel'&&r.can_resolve_card_cancel===true){
     actions.append(button('청구서 취소 확인 후 주문 취소','secondary',e=>decideOrderRequest(r,'cancel',e.currentTarget)));
    }
    actions.append(button('요청 거절','secondary',e=>decideOrderRequest(r,'decline',e.currentTarget)));
@@ -768,7 +768,7 @@ function appendOrderRequest(r,left,actions,teacher){
   left.append(make('p','order-request-note',(r.request_kind==='cancel'?'취소':'환불')+' 요청이 거절됐어요.'));
  }
  if(teacher||local||admin||!student||config.review)return;
- if(activeCardOrder(r)&&r.invoice_auto&&r.can_cancel_card===false)
+ if(activeCardOrder(r)&&r.can_request_card_cancel===true)
   actions.append(button('취소 요청','secondary',e=>requestOrderChange(r,'cancel',e.currentTarget)));
  if(r.status==='paid'&&r.payment_live===1&&Number(r.amount)>1)
   actions.append(button('환불 요청','secondary',e=>requestOrderChange(r,'refund',e.currentTarget)));
@@ -1004,7 +1004,7 @@ function openReceivedOrder(order){
  view('orderReceived');
 }
 function rememberBankOrder(r,item){
- receivedBankOrder={owner:student.id,id:r.id,duration:item.n,quantity:item.q,amount:r.amount,status:r.status,created:r.created||Date.now()/1000,payment_method:r.payment_method||'bank',invoice_auto:r.invoice_auto,watch_payment:r.watch_payment,invoice_phone_last4:r.invoice_phone_last4,can_cancel_card:r.can_cancel_card,request_state:r.request_state,request_kind:r.request_kind,bank_auto:r.bank_auto,bank_depositor:r.bank_depositor,bank_cancel_requested_at:r.bank_cancel_requested_at};
+ receivedBankOrder={owner:student.id,id:r.id,duration:item.n,quantity:item.q,amount:r.amount,status:r.status,created:r.created||Date.now()/1000,payment_method:r.payment_method||'bank',invoice_auto:r.invoice_auto,watch_payment:r.watch_payment,invoice_phone_last4:r.invoice_phone_last4,can_cancel_card:r.can_cancel_card,can_request_card_cancel:r.can_request_card_cancel,request_state:r.request_state,request_kind:r.request_kind,bank_auto:r.bank_auto,bank_depositor:r.bank_depositor,bank_cancel_requested_at:r.bank_cancel_requested_at};
  try{sessionStorage.setItem(sessionStorageKey('bank-order-received'),JSON.stringify({owner:student.id,id:r.id,payment_method:r.payment_method||'bank'}))}catch{}
 }
 function receivedBankReference(){
@@ -1077,7 +1077,7 @@ function makeBankGrowthIndicator(){
  return svg;
 }
 function canCancelCardOrder(order){
- return activeCardOrder(order)&&(!order.invoice_auto||order.can_cancel_card===true);
+ return activeCardOrder(order)&&order.can_cancel_card===true;
 }
 function appendOrderNavigation(card,{paid=false,reorder=null}={}){
  const actions=make('div','order-navigation');

@@ -156,8 +156,12 @@ def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choic
         on_close = card_invoices.prepare_alert(c, ident, current, n, q, amount, created, recipient)
     c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,settings.POLICY_VERSION,time.time()));c.commit()
     extra = {'bankAccount': settings.BANK_ACCOUNT, 'bank_auto': 1} if bank else {}
-    if card and on_close and recipient:
-        extra.update(invoice_queue.student_checkout_fields('queued', recipient[-4:]))
+    if card:
+        # Read the actual persisted job, not the callback: configuration
+        # failure has an alert callback too, but no automatic invoice.
+        job = c.execute("SELECT state,recipient_phone FROM card_invoice_jobs WHERE order_id=?",(ident,)).fetchone()
+        extra.update(invoice_queue.student_checkout_fields(job['state'] if job else None,
+                     job['recipient_phone'][-4:] if job and job['recipient_phone'] else None))
     response = jsonify(id=ident, amount=amount, status=status, customerKey=cust, payment_method=method,
                        created=created, **extra)
     if on_close:
