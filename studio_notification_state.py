@@ -35,6 +35,16 @@ def teacher_question_email():
 def teacher_event_title(event):
     if event['id'].startswith('system_error:galaxy-off:'):
         return '결제선생 전용폰 화면 꺼짐'
+    if event['id'].startswith('system_error:invoice:cancelled:'):
+        return '카드 주문 취소 완료'
+    if event['id'].startswith('system_error:invoice:cancel-request:'):
+        return '카드 주문 취소 요청'
+    if event['id'].startswith('system_error:invoice:recovery:'):
+        return '서버 재시작 · 청구서 복구 확인'
+    if event['id'].startswith('system_error:invoice:browser-retry-'):
+        return '청구서 발송 실패 · 자동 재시도 예정'
+    if event['id'].startswith('system_error:invoice:retry-success:'):
+        return '청구서 재시도 성공'
     if event['id'].startswith('system_error:invoice:retry:'):
         return '청구서 발송 지연 · 자동 재시도 중'
     if event['id'].startswith('system_error:invoice:points:'):
