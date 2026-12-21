@@ -5,6 +5,21 @@ import time
 from studio_items import studio_save
 
 
+def unwritten_note_count(db, now):
+    """Match the teacher dashboard, using Seoul time and only saved student-facing notes."""
+    # Extract each booking reference once, even for learners with many past lessons.
+    return db.execute("""
+        WITH written AS (
+            SELECT DISTINCT owner, json_extract(payload,'$.booking') AS booking
+            FROM studio_items WHERE kind='note'
+        )
+        SELECT COUNT(*) FROM bookings b
+        LEFT JOIN written w ON w.owner=b.student_id AND w.booking=b.id
+        WHERE b.status IN ('paid','demo') AND b.student_id<>''
+          AND (b.date,b.end)<=(?,?) AND w.booking IS NULL
+    """, (now.date().isoformat(), now.strftime('%H:%M'))).fetchone()[0]
+
+
 def attach_note_metadata(db, notes):
     """Hydrate already-authorized notes without fetching booking or student contact details."""
     if not notes:

@@ -2901,7 +2901,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 }
 @media screen and (min-width:1350px){
  body.teacher-compact-workspace #teacherWorkspaceSideNav{position:fixed;left:16px;top:var(--teacher-nav-top,140px);width:190px;max-height:calc(100dvh - var(--teacher-nav-top,140px) - 16px);overflow:auto;z-index:5;padding:0}
- body.teacher-compact-workspace:has(#teacherWorkspaceSideNav:not([hidden],.hidden)) #businessFooter{width:min(1050px,calc(100% - 226px));margin-inline-start:max(218px,calc((100% - 1050px + 206px)/2));margin-inline-end:auto}
+ body.teacher-compact-workspace:has(#teacherWorkspaceSideNav:not([hidden],.hidden)) footer .footer-business-row{width:min(1050px,calc(100% - 226px));margin-inline-start:max(218px,calc((100% - 1050px + 206px)/2));margin-inline-end:auto}
  body.teacher-compact-workspace:has(main.wrap>:is(#teacher,#extras,#accountingPage):not(.hidden,[hidden])) #studioMain{width:calc(100% - 226px);max-width:none;margin-left:218px;margin-right:8px}
  .teacher-workspace-nav-items{padding-block:8px 0}
 }
@@ -2947,7 +2947,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  main.wrap>#extras>.hero{margin-block:0 var(--teacher-section-gap);align-items:center;gap:8px}
  main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading>:is(h1,h2),
  main.wrap>#extras>.hero h1{flex:1 1 auto;min-width:0;line-height:1.3;font-family:var(--studio-display-font)!important}
- :is(#acctAdd,#addPrivateStudent,#directTeacherOpen,#adminAddPast,#adminNewMaterial,#teacherStudentPreviewOpen){background:#e6dff0!important;color:#514164!important;border-color:#cbbdde!important}
+ :is(#acctAdd,#addPrivateStudent,#directTeacherOpen,#adminAddPast,#adminNewMaterial){background:#e6dff0!important;color:#514164!important;border-color:#cbbdde!important}
  .teacher-calendar-toolbar{flex-wrap:wrap;gap:var(--studio-control-gap)}
  .teacher-calendar-toolbar>.studio-heading-caption{flex:1 1 290px}
  .teacher-calendar-month{display:flex;align-items:center;gap:8px}
@@ -2973,8 +2973,8 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #accountingPage #acctOverview .acct-kpi:nth-child(n+4){background:#f5f4f0}
  #accountingPage :is(.acct-kpi output,.acct-row strong){font-variant-numeric:tabular-nums}
  #teacherProfile>:not(.teacher-page-heading){width:100%;max-width:var(--teacher-settings-width);margin:0 0 var(--teacher-section-gap)!important}
- #teacherProfile .compact-voice-row label,#teacherProfile .teacher-preview-controls label{flex:0 1 360px;min-width:0;max-width:360px;margin:0}
- #teacherProfile .compact-voice-row select,#teacherProfile .teacher-preview-controls select{width:100%;min-width:0}
+ #teacherProfile .compact-voice-row label{flex:0 1 360px;min-width:0;max-width:360px;margin:0}
+ #teacherProfile .compact-voice-row select{width:100%;min-width:0}
  #teacherProfile .teacher-settings-group{border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 16px}
  #teacherProfile .teacher-settings-group>details.card{border:0;border-radius:0;box-shadow:none;background:transparent;margin:0!important;max-width:none}
  #teacherProfile .teacher-settings-group>details+details{border-top:1px solid var(--line)}
@@ -2990,8 +2990,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #teacherCalendarSyncCard[open]>summary+p{display:flow-root;margin:0;padding-top:6px}
  #teacherCalendarSyncStatus{clear:both}
  #teacherProfile #teacherStudyNoticeSettings .study-notice-preferences{margin:0;border:0;padding:0}
- #teacherProfile #teacherPreviewCard{background:#eaf0e6;border-color:#d3dfce}
- .teacher-preview-controls{display:flex;align-items:end;gap:var(--studio-control-gap);flex-wrap:wrap}
  #teacherProfile .teacher-profile-settings-grid{display:grid;gap:var(--teacher-section-gap);grid-template-columns:minmax(0,1fr)}
  #teacherMessagesPage .teacher-split{grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:520px;align-items:stretch}
  #teacherMessagesPage .teacher-split>.card{margin:0;border:0;border-radius:0;box-shadow:none;min-width:0;padding:16px}
@@ -3020,20 +3018,13 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #adminStudentDirectory .student-directory-heading h2{flex-basis:auto}
  #accountingPage #acctOverview{grid-template-columns:repeat(2,minmax(0,1fr))}
  #accountingPage .acct-toolbar label{flex:1 1 130px;max-width:none}
- #teacherProfile .compact-voice-row label,#teacherProfile .teacher-preview-controls label{flex:1 1 100%;max-width:none}
+ #teacherProfile .compact-voice-row label{flex:1 1 100%;max-width:none}
  #teacherMessagesPage .teacher-split{grid-template-columns:minmax(0,1fr);min-height:380px}
  #teacherMessagesPage .teacher-list-pane{border:0!important}
  #teacherMessagesPage .teacher-split:has(#teacherMessageDetail:not(.hidden)) .teacher-list-pane{display:none}
  #teacherMessagesPage .teacher-split:has(#teacherMessageDetail.hidden) .teacher-msg-detail{display:none}
  #teacherMessagesPage #teacherMessageBack{display:inline-flex}
  :is(#adminAllNotesPage,#adminMaterialsPage) .teacher-split{grid-template-columns:minmax(0,1fr)}
-}
-</style>
-<style id="teacher-student-preview-layout">
-@media screen{
- .teacher-student-preview-dialog{width:min(1240px,98vw);max-width:98vw;padding:12px;max-height:96dvh}
- .teacher-student-preview-dialog iframe{display:block;width:100%;height:76dvh;border:1px solid var(--line);border-radius:10px;margin:8px auto 0;background:white}
- .teacher-student-preview-dialog iframe.mobile-preview{width:min(390px,100%)}
 }
 </style>
 <style id="student-preview-banner-style">

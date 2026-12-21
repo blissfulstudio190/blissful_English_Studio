@@ -255,7 +255,7 @@ function createProfileVoiceSettings(prefix,teacherMode){
  const active=()=>allowed()&&currentStudioView===(teacherMode?'teacherProfile':'profile');
  const value=()=>teacherMode?teacherSpeechVoice:student?.speech_voice;
  function stop(){epoch++;audio.pause();audio.removeAttribute('src');audio.hidden=true;if(url){URL.revokeObjectURL(url);url=null}window.speechSynthesis?.cancel()}
- function render(){section.hidden=!allowed();if(section.hidden)return;stop();select.replaceChildren();for(const [v,label] of [...READING_DEVICE_CHOICES,...STUDENT_AZURE_VOICES]){const o=make('option','',label);o.value=v;select.append(o)}select.value=readingVoicePreference(value());setStatus();renderStudyNoticeSettings(section)}
+ function render(){section.hidden=!allowed();if(section.hidden)return;stop();select.replaceChildren();for(const [v,label] of [...READING_DEVICE_CHOICES,...STUDENT_AZURE_VOICES]){const o=make('option','',label);o.value=v;select.append(o)}select.value=readingVoicePreference(value());setStatus();if(teacherMode)renderStudyNoticeSettings(section)}
  select.onchange=()=>{stop();setStatus('저장 전 변경사항')};
  save.onclick=async()=>{if(!active())return;const owner=qaIdentity(),choice=select.value;save.disabled=true;try{if(teacherMode){if(!local)await api('admin/speech-voice',{voice:choice});if(owner!==qaIdentity())return;teacherSpeechVoice=choice;}else{if(local){const rows=localStudents(),row=rows.find(r=>r.id===student.id);if(row){row.speech_voice=choice;saveLocalStudents(rows)}}else await api('student/speech-voice',{voice:choice});if(owner!==qaIdentity())return;student.speech_voice=choice;}if(active())setStatus('저장되었습니다.','success')}catch(e){if(active()&&owner===qaIdentity())setStatus(e.message,'error')}finally{save.disabled=false}};
  preview.onclick=async()=>{if(!active())return;stop();const token=epoch,owner=qaIdentity(),v=select.value,sample='Hello! Welcome to Blissful English Studio. Let us learn English together.';const current=()=>token===epoch&&owner===qaIdentity()&&active();if(v.startsWith('device:')){if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(sample);u.voice=preferredDeviceVoice(v);u.lang=u.voice?.lang||'en-US';setStatus('미리 듣기 · '+(u.voice?.name||'기기 기본 음성'));speechSynthesis.speak(u)}else setStatus('기기 음성을 지원하지 않습니다.','error');return}if(!await azureReadingConsent()||!current())return;preview.disabled=true;try{const blob=await requestAzureAudio(sample,v);if(!current())return;url=URL.createObjectURL(blob);audio.src=url;audio.hidden=false;await audio.play();if(current())setStatus('미리 듣기')}catch(e){if(current())setStatus(e.message,'error')}finally{preview.disabled=false}};
@@ -264,7 +264,7 @@ function createProfileVoiceSettings(prefix,teacherMode){
 const studentVoiceSettings=createProfileVoiceSettings('profile',false),teacherVoiceSettings=createProfileVoiceSettings('teacherProfile',true);
 function renderProfileVoice(){studentVoiceSettings.render()}
 function stopProfileVoice(){studentVoiceSettings.stop()}
-function renderTeacherProfileVoice(){teacherVoiceSettings.render();if(qaIdentity()==='teacher'&&currentStudioView==='teacherProfile')void window.loadTeacherPreviewOptions?.()}
+function renderTeacherProfileVoice(){teacherVoiceSettings.render()}
 function stopTeacherProfileVoice(){teacherVoiceSettings.stop()}
 async function requestAzureSpeech(text,voice,{age='adult',tone='natural',wordTiming=false,signal:cancelSignal}={}){
  const payload={text,voice,age,tone,consent:true};if(wordTiming)payload.word_timing=true;
@@ -289,7 +289,7 @@ function requestStudyNotice(kind,options={}){
  return StudioStudyNotices.request(kind,{owner,current:()=>identity===qaIdentity(),region:config.speechProcessingLocation||'개인정보처리방침의 리전',...options});
 }
 function azureReadingConsent(){return requestStudyNotice('listening')}
-function resetAzureReadingConsent(){StudioStudyNotices.clear('listening',studyNoticeOwner());const status=$('#profileVoiceStatus');if(status){status.dataset.noticeState='info';status.textContent='음성 전송 안내를 다시 표시합니다.';}renderStudyNoticeSettings($('#profileSpeechSettings'));}
+function resetAzureReadingConsent(){StudioStudyNotices.clear('listening',studyNoticeOwner());const status=$('#profileVoiceStatus');if(status){status.dataset.noticeState='info';status.textContent='음성 전송 안내를 다시 표시합니다.';}renderStudyNoticeSettings($('#profileStudyNoticeSettings'));}
 function setStudioSummaryCaption(summary,text){
  let detail=summary.parentElement.querySelector(':scope > .studio-feature-description');
  if(!detail){detail=studioFeatureDescription(text);summary.after(detail)}
@@ -298,7 +298,11 @@ function setStudioSummaryCaption(summary,text){
  if(!text)detail.open=false;
 }
 function renderStudyNoticeSettings(section){
- if(!section)return;const teacher=section.id==='teacherProfileSpeechSettings';if(teacher)section=$('#teacherStudyNoticeSettings')||section;let root=section.querySelector('[data-study-notice-preferences]');
+ if(!section)return;
+ const teacher=section.id==='teacherProfileSpeechSettings';
+ if(teacher)section=$('#teacherStudyNoticeSettings');
+ if(!section)return;
+ let root=section.querySelector('[data-study-notice-preferences]');
  if(!root){root=make('div','study-notice-preferences');root.dataset.studyNoticePreferences='';section.append(root)}
  const owner=studyNoticeOwner(),summary=teacher&&$('#teacherStudyNoticeCard > summary');
  const caption='최초 동의 필요 · 이 브라우저에 저장 · 체크 해제 시 다시 표시';
@@ -306,12 +310,15 @@ function renderStudyNoticeSettings(section){
  root.hidden=!owner;root.replaceChildren();if(!owner)return;
  if(!summary){
   const row=make('div','studio-heading-caption');
-  row.append(make('h4','','학습 팝업 설정'),studioFeatureDescription(caption));root.append(row);
+  row.append(make('h4','','다음부터 표시하지 않을 안내'),studioFeatureDescription(caption));root.append(row);
  }
  const status=make('p','tiny');status.setAttribute('role','status');
  for(const [kind,policy] of Object.entries(StudioStudyNotices.policies)){
   if(kind==='speaking'&&!owner.startsWith('student:'))continue;
-  const label=make('label','check study-notice-option'),check=make('input');check.type='checkbox';check.checked=StudioStudyNotices.remembered(kind,owner);label.append(check,make('span','',kind==='correction'?'일기 AI 교정 동의 기억하기':policy.label+' · 앞으로 표시하지 않기'));
+  const label=make('label','check study-notice-option'),check=make('input');check.type='checkbox';check.checked=StudioStudyNotices.remembered(kind,owner);
+  const name=kind==='correction'?(teacher?'일기 AI 교정 동의 기억하기':'일기 · AI 다듬기')
+   :teacher?policy.label+' · 앞으로 표시하지 않기':policy.label;
+  label.append(check,make('span','',name));
   check.onchange=async()=>{if(studyNoticeOwner()!==owner)return;if(!check.checked){StudioStudyNotices.clear(kind,owner);status.textContent='안내를 다시 표시합니다.';return}check.disabled=true;try{await requestStudyNotice(kind,{preferRemember:true,settings:true,current:()=>studyNoticeOwner()===owner&&root.isConnected});if(studyNoticeOwner()===owner){check.checked=StudioStudyNotices.remembered(kind,owner);status.textContent=check.checked?'이 브라우저에 저장했습니다.':'변경하지 않았습니다.'}}finally{check.disabled=false}};
   root.append(label);
  }

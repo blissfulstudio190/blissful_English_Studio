@@ -153,8 +153,8 @@
  #profile :is(#profileSave,#savePublicId,#notificationSave,#pushConnect,#certificatePreview){
   width:auto;min-height:var(--studio-ui-control);margin:0 0 0 auto;padding:4px 8px;line-height:1.4;font-size:15px
  }
- #profile :is(#profileNotifications,#withdrawDetails,#certificateDetails){margin:0;border-top:1px solid var(--studio-surface-border)}
- #profile :is(#profileNotifications,#withdrawDetails,#certificateDetails)>summary {
+ #profile :is(#withdrawDetails,#certificateDetails){margin:0;border-top:1px solid var(--studio-surface-border)}
+ #profile :is(#withdrawDetails,#certificateDetails)>summary {
   display:flex;align-items:center;gap:6px;min-height:var(--studio-ui-control);list-style:none;cursor:pointer;color:#413450;font-size:16px
  }
  #profile summary::-webkit-details-marker{display:none}
@@ -164,7 +164,6 @@
  #profile #withdrawDetails>summary{color:#893747}
  #profile #notificationCard{container-type:inline-size}
  #profile .withdrawal-card{margin:0;padding:0}
- #profile .profile-grid:has(#profileNotifications:not([hidden]))>.withdrawal-card{margin-top:-8px}
 }
 @media screen and (max-width:520px){
  #profile .booking-history-filters{display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);gap:6px}

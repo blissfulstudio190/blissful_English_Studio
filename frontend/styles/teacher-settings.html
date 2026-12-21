@@ -1,0 +1,73 @@
+<style id="teacher-settings">
+@media screen{
+ #teacherProfile #teacherSettingsTabs:not([hidden]){
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;
+  border-bottom:1px solid var(--studio-nav-line);margin-bottom:var(--studio-control-gap)!important
+ }
+ #teacherProfile #teacherSettingsTabs>button{
+  display:flex;align-items:center;justify-content:center;box-sizing:border-box;
+  width:100%;min-width:0;min-height:var(--studio-ui-control);padding:5px 1px;margin:0;
+  border-radius:6px 6px 0 0;font-size:var(--studio-ui-control-font);line-height:1.35;white-space:nowrap
+ }
+ #teacherProfile>[role=tabpanel]:not([hidden]){
+  display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:var(--studio-control-gap)
+ }
+ #teacherProfile>[role=tabpanel][hidden]{display:none}
+ #teacherProfile>[role=tabpanel]>.card,#teacherProfile .teacher-profile-system-tools>details.card{min-width:0;margin:0!important}
+ #teacherProfile>[role=tabpanel] :is(.teacher-settings-group,.profile-photo-row>div,.board-actions,#teacherIdentityForm){min-width:0}
+ #teacherProfile #teacherIdentityForm input{width:100%;max-width:100%}
+ #teacherProfile>[role=tabpanel] :is(h3,summary,button):not(.password-eye){
+  font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important
+ }
+ #teacherProfile .teacher-settings-group>details:is(#teacherIdentityCard,#teacherCalendarSyncCard){
+  padding:2px 0!important;margin:0!important
+ }
+ #teacherProfile .teacher-settings-group>details:is(#teacherIdentityCard,#teacherCalendarSyncCard)[open]{padding-bottom:12px!important}
+ #teacherProfile #teacherIdentityCard .profile-photo-row{border:0;background:transparent;padding:0;margin:0}
+ #teacherProfile #teacherIdentityCard .profile-photo-row>div:last-child{flex:1}
+ #teacherProfile #teacherIdentityForm .board-actions{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-control-gap);max-width:272px
+ }
+ #teacherProfile #teacherIdentityForm .board-actions>button{
+  min-width:0;width:100%;min-height:var(--studio-ui-control);margin:0
+ }
+ #teacherProfile #teacherIdentityForm .message:empty{display:none}
+ #teacherProfile #teacherProfileSpeechSettings .compact-voice-row{gap:var(--studio-control-gap)}
+ #teacherProfile #teacherProfileSpeechSettings .compact-voice-row button{flex:0 0 116px}
+ @media(max-width:690px){
+  #teacherProfile #teacherProfileSpeechSettings .compact-voice-row label{flex:1 1 100%}
+  #teacherProfile #teacherProfileSpeechSettings .compact-voice-row button{flex:1 1 110px;max-width:176px}
+ }
+ #teacherProfile>[role=tabpanel]>.teacher-settings-group>details.card>summary{min-height:var(--studio-ui-control);margin:0}
+ #teacherProfile #teacherSettings-integrations :is(#teacherCalendarSyncCard,#teacherPaymentServices)[open]>summary{
+  float:inline-start;max-width:100%;margin:0 var(--studio-control-gap) 0 0
+ }
+ #teacherProfile #teacherSettings-integrations details.card>.studio-feature-description{
+  display:flow-root;margin-block:0;min-height:var(--studio-ui-control)
+ }
+ #teacherProfile #teacherSettings-integrations .studio-feature-description>summary{
+  display:flex;align-items:center;min-height:var(--studio-ui-control);margin:0
+ }
+ #teacherProfile #teacherCalendarSyncCard .board-actions{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));max-width:400px;gap:var(--studio-control-gap)
+ }
+ #teacherProfile #teacherCalendarSyncCard button{margin:0;width:100%;min-height:var(--studio-ui-control)}
+ #teacherProfile #teacherPaymentServices dl{clear:both;margin:0}
+ #teacherProfile #teacherInstructorAccounts a{display:inline-flex;align-items:center;min-height:var(--studio-ui-control)}
+ #teacherProfile #teacherQaPrefs{max-width:none}
+ #teacherProfile #teacherPaymentServices dl>div{
+  display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px var(--studio-control-gap);
+  padding:8px 0;border-bottom:1px solid var(--studio-nav-line)
+ }
+ #teacherProfile #teacherPaymentServices dd{margin:0;color:var(--studio-ui-secondary)}
+ #teacherProfile #teacherBankCheck:empty{display:none}
+ #teacherProfile #bankTestMembers .admin-row{display:flex;flex-wrap:wrap;gap:var(--studio-control-gap);align-items:center}
+ #teacherProfile #bankTestMembers .admin-row>span{min-width:0;flex:1 1 200px;overflow-wrap:anywhere}
+ #teacherProfile #bankTestMembers .admin-row>button{margin:0;min-height:var(--studio-ui-control)}
+ #teacherProfile #databaseBackupForm>div{max-width:100%;min-width:0}
+ #teacherProfile .teacher-profile-system-tools #systemIncidents{overflow:visible;max-height:none}
+ @media(max-width:310px){
+  #teacherProfile #teacherSettingsTabs:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}
+ }
+}
+</style>

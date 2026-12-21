@@ -426,6 +426,10 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(names.status_code, 200)
         self.assertIn('no-store', names.headers['Cache-Control'])
         self.assertIn('student_a', {r['id'] for r in names.json['students']})
+        roster = teacher.get('/api/studio/workspace').json['students']
+        self.assertEqual({r['id'] for r in roster if r['preview_eligible']},
+                         {r['id'] for r in names.json['students']})
+        self.assertEqual(self.member().get('/api/studio/workspace').json['students'], [])
         self.assertNotIn('password_hash', names.json['students'][0])
         self.assertEqual(teacher.get(path+'?student_id=missing').status_code, 404)
         response = teacher.get(path+'?student_id=student_a')

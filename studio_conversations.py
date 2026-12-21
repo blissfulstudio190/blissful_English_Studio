@@ -5,6 +5,13 @@ All callers must resolve the owner and enforce teacher/student access first.
 from studio_items import StudioActionError, studio_save, studio_text
 
 
+_LESSON_QUESTIONS = """
+    FROM studio_items AS message
+    JOIN studio_items AS note ON note.id=json_extract(message.payload,'$.note_id')
+                              AND note.owner=message.owner AND note.kind='note'
+    WHERE message.kind='note_question'"""
+
+
 def lesson_question_rows(db, *, owner=None, sender=None, include_text=False):
     """Join each message to its owner's note, returning only fields used by the two inboxes."""
     text_field = ", json_extract(message.payload,'$.text') AS text" if include_text else ""
@@ -14,10 +21,7 @@ def lesson_question_rows(db, *, owner=None, sender=None, include_text=False):
                json_extract(message.payload,'$.sender') AS sender,
                json_extract(message.payload,'$.teacher_read') AS teacher_read,
                json_extract(message.payload,'$.student_read') AS student_read{text_field}
-        FROM studio_items AS message
-        JOIN studio_items AS note ON note.id=json_extract(message.payload,'$.note_id')
-                                  AND note.owner=message.owner AND note.kind='note'
-        WHERE message.kind='note_question'"""
+        {_LESSON_QUESTIONS}"""
     params = []
     if owner is not None:
         sql += ' AND message.owner=?'
@@ -25,7 +29,7 @@ def lesson_question_rows(db, *, owner=None, sender=None, include_text=False):
     if sender is not None:
         sql += " AND json_extract(message.payload,'$.sender')=?"
         params.append(sender)
-    return db.execute(sql + ' ORDER BY message.created DESC', params)
+    return db.execute(sql + ' ORDER BY message.created DESC, message.id DESC', params)
 
 
 def question_threads(c, names):
@@ -35,24 +39,49 @@ def question_threads(c, names):
             continue
         group = groups.setdefault(row['note_id'], dict(note_id=row['note_id'],
             title=row['title'] or 'Lesson notes', student_name=names[row['owner']],
-            latest=row['created'], preview=(row['text'] or '')[:160], unread=0))
+            latest=row['created'], preview=(row['text'] or '')[:160], unread=0,
+            needs_reply=row['sender'] == 'student'))
         if row['sender'] == 'student' and not row['teacher_read']:
             group['unread'] += 1
     return sorted(groups.values(), key=lambda group: group['latest'], reverse=True)
 
 
+# A read receipt does not answer a message. Use the same (created, id)
+# ordering as each conversation and count one pending reply per thread.
+_DIRECT_THREADS = """
+    SELECT owner,
+           SUM(sender='student' AND NOT COALESCE(seen,0)) AS unread,
+           MAX(position=1 AND sender='student') AS needs_reply
+    FROM (
+        SELECT m.owner, json_extract(m.payload,'$.sender') AS sender,
+               json_extract(m.payload,'$.teacher_read') AS seen,
+               ROW_NUMBER() OVER (PARTITION BY m.owner ORDER BY m.created DESC,m.id DESC) AS position
+        FROM studio_items m WHERE m.kind='direct_message'
+    ) GROUP BY owner"""
+_DIRECT_MEMBERS = "s.verified=1 AND s.id NOT LIKE 'trial%'"
+
+
 def direct_message_students(c, names):
     """Fetch one aggregate instead of reading all message bodies per student."""
-    rows = c.execute("""SELECT s.id,s.name,s.username,COALESCE(m.unread,0) AS unread
-        FROM students s LEFT JOIN (
-            SELECT owner,COUNT(*) AS unread FROM studio_items
-            WHERE kind='direct_message' AND json_extract(payload,'$.sender')='student'
-            AND NOT COALESCE(json_extract(payload,'$.teacher_read'),0)
-            GROUP BY owner
-        ) m ON m.owner=s.id
-        WHERE s.verified=1 AND s.id NOT LIKE 'trial%' ORDER BY s.name""")
+    rows = c.execute(f"""SELECT s.id,s.name,s.username,COALESCE(m.unread,0) AS unread,m.needs_reply
+        FROM students s LEFT JOIN ({_DIRECT_THREADS}) m ON m.owner=s.id
+        WHERE {_DIRECT_MEMBERS} ORDER BY s.name""")
     return [dict(id=r['id'], name=names.get(r['id'],r['name']),
-                 username=r['username'] or '', unread=r['unread']) for r in rows]
+                 username=r['username'] or '', unread=r['unread'],
+                 needs_reply=bool(r['needs_reply'])) for r in rows]
+
+
+def teacher_reply_counts(c):
+    """Match both inboxes without loading message text, note contents or names."""
+    direct = c.execute(f"""SELECT COUNT(*) FROM ({_DIRECT_THREADS}) m
+        JOIN students s ON s.id=m.owner WHERE {_DIRECT_MEMBERS} AND m.needs_reply""").fetchone()[0]
+    questions = c.execute(f"""SELECT COUNT(*) FROM (
+            SELECT message.owner, json_extract(message.payload,'$.sender') AS sender,
+                   ROW_NUMBER() OVER (PARTITION BY note.id
+                                      ORDER BY message.created DESC,message.id DESC) AS position
+            {_LESSON_QUESTIONS}
+        ) q JOIN students s ON s.id=q.owner WHERE q.position=1 AND q.sender='student'""").fetchone()[0]
+    return direct, questions
 
 
 def mark_messages_read(c, kind, owner, messages, teacher, ids, limit):

@@ -53,7 +53,7 @@ function directory(){
   const b=button('', 'secondary direct-student-row',()=>selectStudent(person.id));
   b.dataset.owner=person.id;if(person.id===owner)b.setAttribute('aria-current','true');
   const avatar=make('span','direct-student-avatar',String(person.name||'?').trim().charAt(0)||'?');avatar.setAttribute('aria-hidden','true');
-  b.append(avatar,make('span','direct-student-name',person.name));
+  b.append(avatar,make('span','direct-student-name',person.name+(person.needs_reply?' · 답변 대기':'')));
   if(person.unread){const badge=make('span','direct-unread',String(person.unread));badge.setAttribute('aria-label',person.unread+' unread messages');b.append(badge)}
   const chevron=make('span','direct-chevron','›');chevron.setAttribute('aria-hidden','true');b.append(chevron);students.append(b);
  }
@@ -240,6 +240,8 @@ f.onsubmit=async e=>{
  try{
   await req('',{owner:selected,action:'send',text:value});
   if(!valid()||current!==session)return;
+  const person=people.find(p=>p.id===selected);if(person){person.needs_reply=false;directory()}
+  window.dispatchEvent(new CustomEvent('studio-attention-changed'));
   drafts.delete(selected);
   if(owner===selected){teacherComposer.value='';await load()}
  }catch(err){

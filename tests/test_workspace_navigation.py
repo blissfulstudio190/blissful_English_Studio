@@ -1,0 +1,110 @@
+"""Integrated teacher navigation using the site's composed assets and synthetic data."""
+import os
+from datetime import date, timedelta
+import unittest
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+from studio_assets import public_scripts, startup_shell
+
+
+class WorkspaceNavigation(unittest.TestCase):
+    def test_navigation_search_attention_and_role_change(self):
+        monday = date(2026, 12, 21)
+        days = [dict(day=(monday+timedelta(days=i)).isoformat(), draft=None, topic=None,
+                     version=str(i)) for i in range(7)]
+        days[1]['draft'] = dict(topic='What made you smile?', hint='오늘의 기쁨', example='I walked to school.')
+        week = dict(day=days[0]['day'], today=days[1]['day'], items=days, history=[], pending_count=1)
+        attention = dict(notes=2, messages=5, direct=3, questions=2, topics=1, next_pending=days[1]['day'])
+        data = {
+            '/api/student/me': dict(teacher=True, student=None),
+            '/api/config': dict(demo=True, business=[]),
+            '/api/admin/workspace-attention': attention, '/api/admin/diary/topics': week,
+            '/api/studio/workspace': dict(students=[dict(id='test', name='Casey', created=1700000000)],
+                                          items=[], adjustments=[]),
+            '/api/reader/library': dict(items=[dict(id='book', name='Casey Reader')])
+        }
+        page_html = startup_shell(monday, (), 'teacher')
+        assets = {f'/studio-assets/{key}-{h}.js': body for key, (h, body, _) in public_scripts().items()}
+        errors, writes = [], []
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            if url.path == '/':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=page_html)
+            if url.path in assets:
+                return route.fulfill(content_type='application/javascript', body=assets[url.path])
+            if url.path.startswith('/api/'):
+                if route.request.method != 'GET' and url.path.startswith('/api/admin/'):
+                    writes.append(url.path)
+                return route.fulfill(json=data.get(url.path, dict(items=[], rows=[], students=[], orders=[],
+                                        messages=[], slots=[], notifications=[], records=[], bookings=[], threads=[])))
+            return route.fulfill(status=204)
+
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(viewport={'width': 1460, 'height': 900}, service_workers='block')
+            page.route('**/*', serve)
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.goto('https://studio.test/?page=students', wait_until='domcontentloaded')
+            rail = page.locator('#teacherWorkspaceSideNav')
+            def nav(key):
+                return rail.locator('[data-nav-view="'+key+'"]')
+            nav('content').locator('.teacher-task-count').wait_for()
+            expect(nav('content').locator('.teacher-task-count')).to_have_text('1')
+            expect(nav('teacherNotesPage').locator('.teacher-task-count')).to_have_text('2')
+            expect(nav('teacherMessagesPage').locator('.teacher-task-count')).to_have_text('5')
+            expect(page.locator('#dashboard').get_by_role('button',name='일기 주제 관리')).to_have_count(0)
+            expect(page.locator('#teacherProfile a[href="/admin/question-bank"]')).to_have_count(0)
+            rail_box = rail.bounding_box()
+            for link in page.locator('footer .policyLinks a').all():
+                self.assertGreaterEqual(link.bounding_box()['x'],rail_box['x']+rail_box['width'])
+            if os.environ.get('WORKSPACE_UI_PREVIEW'):
+                page.screenshot(path=os.environ['WORKSPACE_UI_PREVIEW']+'/navigation.png')
+            nav('content').click()
+            tools = page.locator('#teacherLearningContent')
+            if os.environ.get('WORKSPACE_UI_PREVIEW'):
+                page.screenshot(path=os.environ['WORKSPACE_UI_PREVIEW']+'/content.png')
+            expect(tools.locator('a')).to_have_attribute('href', '/admin/question-bank')
+            self.assertTrue(tools.evaluate('''root=>[...root.querySelectorAll("h2,button,a")].every(el=>{
+                const css=getComputedStyle(el);
+                return css.fontWeight==='400'&&css.fontFamily.includes('Gowun Dodum');
+            })'''))
+            tools.locator('[data-workspace-action=topics]').click()
+            planner = page.locator('#diaryTopicManager')
+            expect(planner.locator('.topic-row')).to_have_count(7)
+            if os.environ.get('WORKSPACE_UI_PREVIEW'):
+                page.screenshot(path=os.environ['WORKSPACE_UI_PREVIEW']+'/weekly.png')
+            page.keyboard.press('Escape')
+            nav('content').click()
+            page.locator('#teacherNextPending').click()
+            expect(planner.get_by_label('영어 일기 주제',exact=True)).to_have_value('What made you smile?')
+            page.keyboard.press('Escape')
+            attention.update(topics=0, next_pending=None)
+            page.evaluate("window.dispatchEvent(new CustomEvent('studio-topics-changed'))")
+            expect(nav('content').locator('.teacher-task-count')).to_have_count(0)
+            nav('search').click()
+            panel = page.locator('#teacherGlobalSearch')
+            expect(panel.get_by_text('최근 사용 메뉴')).to_be_visible()
+            q = panel.locator('input')
+            q.fill('Casey')
+            expect(panel.get_by_text('Casey Reader')).to_be_visible()
+            expect(panel.get_by_text('Casey', exact=True)).to_be_visible()
+            q.fill('오픽')
+            expect(panel.locator('a')).to_have_attribute('href','/admin/question-bank')
+            q.fill('일기주제')
+            expect(panel.locator('[data-workspace-action=topics]')).to_have_count(1)
+            q.fill('백업')
+            panel.locator('[data-workspace-action=setting-system]').click()
+            expect(page.locator('#databaseBackupPanel')).to_be_visible()
+            page.set_viewport_size(dict(width=320,height=640))
+            rail.locator('summary').click()
+            nav('content').click()
+            expect(tools).to_be_visible()
+            self.assertTrue(tools.evaluate('d=>d.scrollWidth<=d.clientWidth+1'))
+            page.evaluate('admin=false;syncTeacherWorkspaceNav()')
+            expect(rail).to_be_hidden()
+            expect(tools).to_have_count(0)
+            self.assertEqual(writes, [])
+            self.assertEqual(errors, [])

@@ -494,7 +494,7 @@ class BrowserSignup(unittest.TestCase):
         source=load_studio_page()
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
         teacher=re.search(r'<details id="teacherQaPrefs"[\s\S]*?</form>\s*</details>',source).group(0)
-        student=re.search(r'<details[^>]+id="profileNotifications"[\s\S]*?</details>',source).group(0)
+        student=re.search(r'<section[^>]+id="profileNotifications"[\s\S]*?</form>[\s\S]*?</section>\s*</section>',source).group(0)
         runtime=(ROOT/'frontend/js/messages-and-startup.js').read_text(encoding='utf-8')
         runtime=runtime[runtime.index('const teacherNoticeKinds='):runtime.index('function openTeacherMessageLink()')]
         shared=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
@@ -515,14 +515,14 @@ class BrowserSignup(unittest.TestCase):
             try:
                 for width in (320,430,900):
                     page=browser.new_page(viewport={'width':width,'height':850})
-                    # Eligible students reach the channel grid inside Settings → Personal information.
-                    page.set_content(styles+'<main class="wrap"><section id="teacherProfile">'+teacher+'</section><section id="profile" data-active-pane="personal">'+student+'</section></main>')
+                    # Eligible students reach the channel grid directly from Settings → Notifications.
+                    page.set_content(styles+'<main class="wrap"><section id="teacherProfile">'+teacher+'</section><section id="profile" data-active-pane="notifications">'+student+'</section></main>')
                     page.evaluate("""() => {
                         document.querySelector('#teacherQaPrefs').open=true;
                         document.querySelector('#profileNotifications').hidden=false;
                         document.querySelector('#notificationCard').hidden=false;
                     }""")
-                    page.locator('#profileNotifications summary').click()
+                    self.assertTrue(page.locator('#profileNotifications h3').first.is_visible())
                     self.assertTrue(page.locator('#teacherQaPrefs').is_visible())
                     self.assertTrue(page.locator('#notificationCard').is_visible())
                     self.assertEqual(page.locator('#teacherQaPrefs .notice-channel-grid').count(),1)
@@ -535,11 +535,20 @@ class BrowserSignup(unittest.TestCase):
                     for grid in page.locator('.notice-channel-grid').all():
                         self.assertTrue(grid.is_visible())
                         self.assertTrue(grid.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                        for label in grid.locator(':scope > label').all():
-                            self.assertTrue(label.is_visible())
-                            self.assertGreaterEqual(label.bounding_box()['height'],40)
-                            self.assertGreaterEqual(label.locator('input').bounding_box()['width'],16)
-                            self.assertEqual(label.locator('.notice-channel-label').is_visible(),width<=600)
+                        # Measure each matrix in one browser call so all channel sizes
+                        # and breakpoint-sensitive labels come from the same frame.
+                        cells=grid.evaluate('''e=>[...e.querySelectorAll(':scope > label')].map(label=>{
+                            const visible=node=>node.getClientRects().length>0&&getComputedStyle(node).visibility==='visible';
+                            const input=label.querySelector('input');
+                            return [visible(label),label.getBoundingClientRect().height,
+                                    input.getBoundingClientRect().width,visible(label.querySelector('.notice-channel-label'))];
+                        })''')
+                        self.assertTrue(cells)
+                        for visible,height,control_width,caption_visible in cells:
+                            self.assertTrue(visible)
+                            self.assertGreaterEqual(height,40)
+                            self.assertGreaterEqual(control_width,16)
+                            self.assertEqual(caption_visible,width<=600)
                     if width==320:
                         page.add_script_tag(content=harness+shared+runtime)
                         page.evaluate('loadTeacherQaPrefs()')

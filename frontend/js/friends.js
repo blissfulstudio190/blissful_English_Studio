@@ -6,7 +6,7 @@ window.studioFriends=(()=>{
  dialog.append(header,body,status);
  const line=(...nodes)=>{const row=make('div','friend-line');row.append(...nodes);return row};
  const rpc=(action,data={})=>studioJsonRequest('friends',{action,...data},undefined,{noStore:true});
- let epoch=0,owner='',timer,strip;
+ let epoch=0,owner='',timer,strip,settingsButton;
  const valid=id=>id===epoch&&owner===qaIdentity()&&dialog.open;
  function asyncButton(label,fn,cls=''){
   const b=button(label,cls,async()=>{
@@ -30,6 +30,7 @@ window.studioFriends=(()=>{
  }
  function paintGardenName(name){const heading=document.querySelector('#learningGarden .garden-heading>span');if(heading)heading.textContent=name||'Garden'}
  const open=()=>load('친구','list',{},directory);
+ const openSettings=()=>load('정원 설정','list',{},gardenPreferences);
  const visit=(key,back=open)=>load('정원','visit',{code:key},d=>garden(d,key,back),back);
  function garden(d,key,back){
   header.querySelector('strong').textContent=d.name;
@@ -72,20 +73,26 @@ window.studioFriends=(()=>{
    try{await copyStudioText(value);if(valid(id))setStudioNotice(status,'복사했어요.','success')}
    catch{
     if(!valid(id))return;
-    const input=body.querySelector('input[readonly]')||make('input');
+    const input=body.querySelector('.copy-field')||make('input','copy-field');
     input.value=value;input.readOnly=true;input.setAttribute('aria-label','복사할 내용');
     body.prepend(input);input.select()
    }
   })
  }
- function directory(d){
-  const code=d.code;
+ function gardenPreferences(d){
+  const code=d.code,sharing=line();
+  // Change only the link controls. An unsaved name must survive an audience change.
+  function syncSharing(){
+   body.querySelector('.copy-field')?.remove();
+   sharing.replaceChildren(asyncButton('내 정원',()=>visit(code,openSettings)),copy('이름 복사',d.garden_name));
+   if(d.audience!=='private')sharing.append(copy('링크 복사',location.origin+'/?page=home#garden='+code));
+  }
   const select=make('select');select.setAttribute('aria-label','정원 공개 범위');
   for(const [value,title] of Object.entries({private:'나만 보기',friends:'친구만',members:'회원 전체',public:'전체 공개 (비회원 포함)'}))select.add(new Option(title,value));
   select.value=d.audience;
   select.onchange=async()=>{
    const id=epoch;select.disabled=true;
-   try{const changed=await rpc('scope',{audience:select.value});if(valid(id)){directory(changed);setStudioNotice(status,'공개 범위를 저장했어요.','success')}}
+   try{const changed=await rpc('scope',{audience:select.value});if(valid(id)){d.audience=changed.audience;select.disabled=false;syncSharing();setStudioNotice(status,'공개 범위를 저장했어요.','success')}}
    catch(e){if(valid(id)){select.value=d.audience;select.disabled=false;setStudioNotice(status,e.message,'error')}}
   };
   const nameForm=make('form','friend-name-form friend-line'),name=make('input'),save=submitButton('저장','primary');
@@ -95,19 +102,22 @@ window.studioFriends=(()=>{
   nameForm.append(name,save);nameForm.onsubmit=async e=>{
    e.preventDefault();if(!nameForm.reportValidity())return;
    const id=epoch;name.readOnly=true;save.disabled=true;
-   try{const changed=await rpc('rename',{name:name.value});if(valid(id)){paintGardenName(changed.garden_name);directory(changed);setStudioNotice(status,'정원 이름을 저장했어요.','success')}}
+   try{const changed=await rpc('rename',{name:name.value});if(valid(id)){name.readOnly=false;name.value=d.garden_name=changed.garden_name;paintGardenName(d.garden_name);syncSharing();setStudioNotice(status,'정원 이름을 저장했어요.','success')}}
    catch(e){if(valid(id)){name.readOnly=false;save.disabled=false;setStudioNotice(status,e.message,'error')}}
   };
-  const {form:searchForm}=searchField('',searchScreen);
   const discover=asyncButton(d.discoverable?'검색 허용':'검색 비공개',async()=>{
    const id=epoch,r=await rpc('discoverability',{enabled:discover.getAttribute('aria-pressed')!=='true'});
    if(valid(id)){discover.setAttribute('aria-pressed',String(r.discoverable));discover.textContent=r.discoverable?'검색 허용':'검색 비공개';setStudioNotice(status,r.discoverable?'정원 이름으로 나를 찾을 수 있어요.':'정원 이름 검색을 비공개로 설정했어요.','success')}
   });
   discover.setAttribute('aria-pressed',String(!!d.discoverable));discover.setAttribute('aria-label','정원 이름 검색 허용');
-  const settings=line(select,discover);
-  const sharing=line(asyncButton('내 정원',()=>visit(code)),copy('이름 복사',d.garden_name));
-  if(d.audience!=='private')sharing.append(copy('링크 복사',location.origin+'/?page=home#garden='+code));
-  body.replaceChildren(searchForm,make('strong','','내 정원 이름'),nameForm,settings,sharing);
+  const settings=line(select,discover);settings.classList.add('garden-privacy');
+  syncSharing();
+  body.replaceChildren(make('strong','','내 정원 이름'),nameForm,make('strong','','정원 공개 범위'),settings,sharing);
+ }
+ function directory(d){
+  const {form:searchForm}=searchField('',searchScreen);
+  body.replaceChildren(searchForm);
+  if(!d.people.length)body.append(make('small','','친구의 정원 이름으로 검색해 보세요.'));
   for(const [state,label] of Object.entries({received:'받은 신청',friends:'내 친구',sent:'보낸 신청',blocked:'차단 목록'})){
    const people=d.people.filter(p=>p.state===state);if(!people.length)continue;
    body.append(make('strong','',label+' '+people.length),...people.map(person))
@@ -178,7 +188,15 @@ window.studioFriends=(()=>{
  }
  function mount(d){
   paintGardenName(d.garden_name);
-  if(!strip){strip=make('div','friend-strip');document.getElementById('learningGarden').append(strip)}
+  if(!strip){
+   const host=document.getElementById('learningGarden');
+   strip=make('div','friend-strip');host.append(strip);
+   settingsButton=button('설정','garden-settings',openSettings);
+   settingsButton.setAttribute('aria-label','정원 설정');
+   settingsButton.setAttribute('aria-haspopup','dialog');
+   settingsButton.dataset.actionIcon='tools';
+   host.querySelector('.garden-heading')?.append(settingsButton);
+  }
   const water=asyncButton(d.watered?'물주기 완료':'물주기',async b=>{
    const who=qaIdentity();
    try{const mine=await rpc('list');if(who!==qaIdentity())return;await rpc('water',{code:mine.code});if(who===qaIdentity())await refreshGarden()}
@@ -193,7 +211,7 @@ window.studioFriends=(()=>{
  }
  function sync(){
   if(dialog.open&&owner!==qaIdentity())dialog.close();
-  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;paintGardenName('')}
+  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;settingsButton.remove();settingsButton=null;paintGardenName('')}
  }
  return {open,author,mount,link,sync}
 })();

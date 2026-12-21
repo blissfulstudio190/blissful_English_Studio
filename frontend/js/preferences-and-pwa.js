@@ -1,9 +1,10 @@
 // Member preferences and mobile/PWA controls. No private page or API is cached.
 let currentStudioView='account';
 const notificationKinds=["booking_reminder", "admin_change_reminder", "slot_notice", "lesson_note_notice", "lesson_reply_notice", "student_board_notice", "beatitudes_notice", "comment_reply_notice", "payment_notice", "refund_notice", "renewal_reminder", "review_available_notice", "review_gift_notice", "review_gift_select_notice", "promotion_notice", "garden_growth_notice", "material_notice", "contact_reply_notice", "direct_message_notice"];const notificationKeys=notificationKinds.flatMap(k=>[k+'_email',k+'_push',k+'_web']);const profileNoticeKeys=notificationKeys.filter(k=>!k.startsWith('slot_notice_'));function notificationValue(r,key){if(r[key]!=null)return !!r[key];if(key.endsWith('_web'))return !['slot_notice_web','promotion_notice_web'].includes(key);const kind=key.replace(/_(email|push|web)$/,'');return !!r[kind]&&(key.endsWith('_email')?r.email_notifications!==false&&r.email_notifications!==0:!!r.push_notifications)}
-function renderNotificationSettings(){const card=$('#notificationCard'),allowed=!!student&&!admin&&!student.guest_trial;const disclosure=$('#profileNotifications');
- card.hidden=disclosure.hidden=!allowed;
- if(!allowed){disclosure.open=false;return;}
+function renderNotificationSettings(){const card=$('#notificationCard'),allowed=!!student&&!admin&&!student.guest_trial;const panel=$('#profileNotifications'),tab=$('#profile [data-profile-pane=notifications]');
+ card.hidden=panel.hidden=!allowed;
+ if(tab)tab.hidden=!allowed;
+ if(!allowed)return;
  const f=$('#notificationForm');for(const key of profileNoticeKeys){f.elements[key].checked=key==='review_gift_select_notice_web'||notificationValue(student,key);f.elements[key].disabled=!!config.review||key==='review_gift_select_notice_web';}$('#notificationSave').disabled=!!config.review;setStudioNotice($('#notificationStatus'));$('#notificationAvailability').textContent=config.review?'결제 심사용 화면에서는 알림 설정을 확인할 수 있으며 실제 저장 및 발송은 정식 운영에서 가능합니다.':local?'데모: 설정만 저장되며 실제 알림은 발송되지 않습니다.':config.notificationsEnabled?'정기 발송 작업이 활성화되면 선택한 알림을 받아요.':'서버의 자동 알림 발송이 아직 활성화되지 않았습니다.';$('#pushConnect').disabled=!!config.review||(!local&&!config.pushEnabled);$('#pushDeviceStatus').textContent=config.review?'심사용 화면에서는 기기를 연결하지 않습니다.':local?'데모에서는 실제 기기에 연결하지 않습니다.':config.pushEnabled?'기기마다 알림을 허용하고 연결해 주세요.':'서버의 휴대폰 알림 설정이 필요합니다.';if(!local&&!config.review&&config.pushEnabled)updatePushDeviceStatus()}
 
 // Presentation/capability marker only; server authorization never depends on user agent.

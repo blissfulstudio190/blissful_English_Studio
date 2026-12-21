@@ -3,10 +3,13 @@ from flask import jsonify
 import studio_referrals as referrals
 import studio_request_context as context
 from studio_board import attach_daily_sources
+from studio_conversations import teacher_reply_counts
+from studio_http import private_json
 from studio_items import studio_read
-from studio_lesson_note_store import attach_note_metadata
+from studio_lesson_note_store import attach_note_metadata, unwritten_note_count
 from studio_vocab_review import mastered_vocab_ids
 from studio_request_context import auth, error
+from studio_student_preview_data import ELIGIBLE as PREVIEW_ELIGIBLE
 
 
 def studio_workspace():
@@ -25,8 +28,27 @@ def studio_workspace():
         context.expire(c)
         attach_note_metadata(c, [row for row in items if row['kind'] == 'note'])
         attach_daily_sources(c, [row for row in items if row['kind'] == 'scrap'])
-        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,CASE WHEN email LIKE \'%@invite.blissful.invalid\' THEN COALESCE((SELECT NULLIF(i.email,students.email) FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),\'\') ELSE COALESCE(guest_contact_email,email) END AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending,enrollment_status FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referrals.referral_code(c,a['id']) if a else None)
+        return jsonify(items=items,students=[dict(r) for r in c.execute(f'SELECT id,name,({PREVIEW_ELIGIBLE}) AS preview_eligible,CASE WHEN email LIKE \'%@invite.blissful.invalid\' THEN COALESCE((SELECT NULLIF(i.email,students.email) FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),\'\') ELSE COALESCE(guest_contact_email,email) END AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending,enrollment_status FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referrals.referral_code(c,a['id']) if a else None)
+
+
+@context.teacher_required('Admin sign-in required.')
+def workspace_attention():
+    """One read-only snapshot for the three teacher navigation badges."""
+    now = context.now()
+    with context.db() as c:
+        c.execute('BEGIN')
+        notes = unwritten_note_count(c, now)
+        direct, questions = teacher_reply_counts(c)
+        # The diary is installed lazily. Opening navigation must not create it.
+        topics, next_pending = 0, None
+        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='diary_topic_drafts'").fetchone():
+            topics, next_pending = c.execute("""
+                SELECT COUNT(*), COALESCE(MIN(CASE WHEN day>=? THEN day END), MAX(day))
+                FROM diary_topic_drafts""", (now.date().isoformat(),)).fetchone()
+    return private_json(notes=notes, messages=direct+questions, direct=direct, questions=questions,
+                        topics=topics, next_pending=next_pending)
 
 
 def register_routes(app):
     app.get('/api/studio/workspace')(studio_workspace)
+    app.get('/api/admin/workspace-attention')(workspace_attention)

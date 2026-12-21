@@ -28,7 +28,6 @@
  document.getElementById('teacherCalendarCheck').onclick=()=>check();
  retry.onclick=()=>check(true);
  card?.addEventListener('toggle',()=>{if(card.open)check()});
- document.getElementById('teacherProfileNav')?.addEventListener('click',()=>check());
  setInterval(()=>{if(card?.open&&currentStudioView==='teacherProfile')check()},60000);
 })();
 // Shared text + icon action vocabulary. Preserve the visible text, accessible
