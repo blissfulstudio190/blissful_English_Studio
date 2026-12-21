@@ -820,7 +820,7 @@ class BrowserSignup(unittest.TestCase):
                     page=browser.new_page(viewport={'width':width,'height':height})
                     page.route('**/*',lambda route:route.abort())
                     page.set_content(html,wait_until='domcontentloaded')
-                    page.add_script_tag(content=icons)
+                    page.add_script_tag(content=(ROOT / "frontend/js/ui-controls.js").read_text()+icons+"\nsyncStudioJournalLabels();")
                     page.evaluate('document.querySelectorAll("details").forEach(d=>d.open=true)')
                     def background(selector):
                         return page.locator(selector).first.evaluate('e=>getComputedStyle(e).backgroundColor')

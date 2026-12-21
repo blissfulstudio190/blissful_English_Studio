@@ -15,6 +15,21 @@ function button(text,cls,fn){
 }
 
 // STUDIO_APP_CONTROLS
+// One display vocabulary for the journal, archive, and the approved My Learning
+// shortcut. These are UI labels only; route IDs, saved source kinds, and data
+// contracts must never depend on their wording.
+const studioJournalLabels=Object.freeze({
+ diary:'Daily Blessing',archive:'7 Days of Beatitudes',community:'Favbread',
+ learning:'My Journal',compact:'Journal'
+});
+function syncStudioJournalLabels(root=document){
+ for(const element of root.querySelectorAll('[data-studio-journal-label]')){
+  const key=element.dataset.studioJournalLabel;
+  if(Object.hasOwn(studioJournalLabels,key)&&element.textContent!==studioJournalLabels[key])
+   element.textContent=studioJournalLabels[key];
+ }
+}
+
 // Shared questions for confirmed empty learning states. Keep factual statuses separate.
 const studioLearningPrompts=Object.freeze({
  journal:'How do you feel today?',

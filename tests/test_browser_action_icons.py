@@ -79,7 +79,7 @@ class ActionIcons(unittest.TestCase):
               </div><button id="dynamic">Shadowing</button>
               <button class="secondary study-practice-toggle" aria-expanded="false"><span>Practice</span></button>
               <button type="submit" data-action-icon="practice">Shadowing</button></main>""")
-            page.add_script_tag(content=script)
+            page.add_script_tag(content=(ROOT / "frontend/js/ui-controls.js").read_text()+script)
             for width, height in [(390, 844), (844, 390), (1440, 900)]:
                 page.set_viewport_size(dict(width=width, height=height))
                 for size in (36, 40, 44):

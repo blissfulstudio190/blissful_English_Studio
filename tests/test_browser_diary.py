@@ -231,7 +231,7 @@ class BrowserDiary(unittest.TestCase):
         diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
-            <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>My Blessings</h2><span class="community-intro">일상과 생각을 영어로</span></div><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div><button class="secondary journal-writing-focus" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button></div>
+            <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>Daily Blessing</h2><span class="community-intro">일상과 생각을 영어로</span></div><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div><button class="secondary journal-writing-focus" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button></div>
             <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><details class="journal-picker journal-mood"><summary class="journal-media-action">🙂 Mood</summary></details><button class="secondary">사진</button><button class="secondary">다꾸</button></div>
             <div class="journal-practice-heading"><div class="diary-title-field"><textarea rows="1" aria-label="Title (Topic)"></textarea></div>
             <div class="journal-music"><div class="journal-song-editor journal-music-player"><button class="journal-song" aria-pressed="false" aria-label="Last Tram 미리 듣기"><span aria-hidden="true"></span></button><button class="journal-song-title" aria-haspopup="dialog">Last Tram</button></div></div></div>
@@ -318,7 +318,7 @@ class BrowserDiary(unittest.TestCase):
         diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
-        <div class="diary-editor-heading">My Blessings</div>
+        <div class="diary-editor-heading">Daily Blessing</div>
         <div class="journal-practice-workspace"><section class="journal-lesson">
         <div class="journal-switch">
         <label class="study-reading-size">Aa<select aria-label="읽기 글자 크기"><option>22px</option><option>96px</option></select></label>
@@ -608,7 +608,7 @@ class BrowserDiary(unittest.TestCase):
                     page=browser.new_page(viewport={'width':width,'height':height})
                     page.set_content(styles+"""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
                     <div class="journal-heading month diary-editor-heading"><div class="community-page-heading">
-                      <h2>My Blessings</h2><span class="community-intro">일상과 생각을 영어로</span>
+                      <h2>Daily Blessing</h2><span class="community-intro">일상과 생각을 영어로</span>
                     </div></div>
                     <div class="journal-practice-workspace"><section class="journal-lesson">
                     <div class="journal-switch">
@@ -954,7 +954,6 @@ class BrowserDiary(unittest.TestCase):
         tools=(ROOT/'frontend/js/learning-tools.js').read_text()
         painter=tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
         insights=(ROOT/'frontend/js/learning-insights.js').read_text()
-        prompt_source=UI_CONTROLS[UI_CONTROLS.index('const studioLearningPrompts='):UI_CONTROLS.index('// Shared saved-expression action')]
         progress=tools[tools.index('const progressPeriods='):tools.index('async function refreshLearningOverview()')]
         icons=(ROOT/'frontend/js/workspace-ui.js').read_text().split('// Shared text + icon action vocabulary.',1)[1]
         with sync_playwright() as p:
@@ -968,7 +967,7 @@ class BrowserDiary(unittest.TestCase):
                         const currentStudioView='myLessons';
                         function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
                         function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
-                    """+prompt_source+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
+                    """+UI_CONTROLS+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
                         paintLearningTasks([{id:'one',text:'Read chapter 6',urgent:true},{id:'two',text:'Long task '+ 'word'.repeat(45),important:true},{id:'three',text:'Review vocabulary',done:true}]);
                         StudioLearningInsights.paint({insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{minutes:50,read:1,listen:1,shadow:0},days:[]}}});
                         paintTodayLearning({topic:'What made you smile today?',journal_done:true,insights:{vocab_due:2},recent_note:{booking:'b',title:'Recent class notes',date:'2026-12-01'},expiring_count:2});
@@ -3568,7 +3567,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(nav.get_by_role('button',name='Favbread 공유 일기장')).to_have_attribute('aria-current','page')
                     nav.get_by_role('button',name='7 Days of Beatitudes 내 일기장').click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'archive'}})
-                    nav.get_by_role('button',name='My Blessings 일기 쓰기',exact=True).click()
+                    nav.get_by_role('button',name='Daily Blessing 일기 쓰기',exact=True).click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'diary'}})
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(false)")
                     expect(nav).to_be_hidden()
@@ -4310,7 +4309,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.locator('dialog[aria-label="My Journal"]').count(),0)
                 editor=page.get_by_role('textbox',name='영어 일기')
                 expect(editor).to_be_visible()
-                expect(page.locator('#studentJournalPage').get_by_role('heading',name='My Blessings',exact=True)).to_be_visible()
+                expect(page.locator('#studentJournalPage').get_by_role('heading',name='Daily Blessing',exact=True)).to_be_visible()
                 expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
                 heading=page.locator('.journal-practice-heading')
                 expect(page.locator('.diary-writing-heading').get_by_role('heading',name='Writing')).to_have_count(0)
@@ -5981,7 +5980,19 @@ class BrowserDiary(unittest.TestCase):
                     page.route('**/api/diary/community?*',lambda r:r.fulfill(json=dict(
                         items=[dict(post_key='sample',day='2026-12-18',display_name='Student',
                                     corrected='A calm morning.',music=dict(track='morning',start=0,length=5))],has_more=False)))
-                    page.evaluate("view('studentJournalPage')")
+                    expect(page.locator('#teacherJournalNav .header-menu-label')).to_have_text('Daily Blessing')
+                    expect(page.locator('#scrapSource option[value="journal"]')).to_have_text('Daily Blessing')
+                    if teacher:
+                        journal_link=page.locator('#teacherJournalNav')
+                        if journal_link.is_hidden():
+                            page.locator('#studioHeaderMenuToggle').click()
+                            journal_link=page.locator('[data-overflow-source="teacherJournalNav"]')
+                        expect(journal_link).to_have_accessible_name('Daily Blessing')
+                    else:
+                        page.locator('#studentNav').click()
+                        journal_link=page.locator('#todayBlessingOpen')
+                        expect(journal_link).to_have_accessible_name('My Journal')
+                    journal_link.click()
                     tabs=page.locator('.blessing-subnav:visible')
                     measurements={}
                     geometry={}
@@ -5994,7 +6005,7 @@ class BrowserDiary(unittest.TestCase):
                         expect(tabs.locator('button').nth(i)).to_have_attribute('aria-current','page')
                         expect(page.locator('.journal-back-button,.journal-menu,.journal-search-toggle')).to_have_count(0)
                         if i==0:
-                            expect(title).to_have_text('My Blessings')
+                            expect(title).to_have_text('Daily Blessing')
                             expect(page.locator('.diary-editor-heading .community-intro')).to_have_text('일상과 생각을 영어로')
                             scope=page.get_by_label('공개 범위',exact=True)
                             self.assertEqual(scope.locator('option').all_text_contents(),['나만 보기','회원만 공개','전체 공개'])

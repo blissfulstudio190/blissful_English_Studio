@@ -12,6 +12,26 @@ const engine = vm.runInNewContext(source + '\n;StudioSpeechEngine', { setInterva
 const uiControls=readFileSync(new URL('../frontend/js/ui-controls.js',import.meta.url),'utf8');
 const sharedLearningPrompts=vm.runInNewContext(uiControls+';studioLearningPrompts');
 
+test('journal display labels are shared by static destinations without changing source keys',()=>{
+ const {studioJournalLabels,syncStudioJournalLabels}=vm.runInNewContext(uiControls+'\n;({studioJournalLabels,syncStudioJournalLabels})');
+ const teacherHeader={dataset:{studioJournalLabel:'diary'},textContent:''};
+ const sourceOption={dataset:{studioJournalLabel:'diary'},value:'journal',textContent:''};
+ const unknown={dataset:{studioJournalLabel:'constructor'},textContent:'keep'};
+ const root={querySelectorAll(selector){
+  assert.equal(selector,'[data-studio-journal-label]');
+  return [teacherHeader,sourceOption,unknown];
+ }};
+ syncStudioJournalLabels(root);
+ syncStudioJournalLabels(root);
+ assert.equal(teacherHeader.textContent,'Daily Blessing');
+ assert.equal(sourceOption.textContent,teacherHeader.textContent);
+ assert.equal(sourceOption.value,'journal');
+ assert.equal(unknown.textContent,'keep');
+ assert.equal(studioJournalLabels.learning,'My Journal');
+ assert.equal(studioJournalLabels.compact,'Journal');
+ assert.ok(Object.isFrozen(studioJournalLabels));
+});
+
 test('shared list pages keep original rows, page sizes and filter boundaries',()=>{
  const {studioListPage,studioPageNumbers}=vm.runInNewContext(uiControls+'\n;({studioListPage,studioPageNumbers})');
  for(const size of [2,3,4,5,6,8,10,20]){
@@ -356,13 +376,13 @@ test('shared action icons preserve labels and skip existing and authored control
     ['내 문서함','library'], ['My Library','library'], ['수업 자료','folder'],
     ['사진 추가','image'], ['사진 삽입','image'], ['텍스트 붙여넣기','clipboard'], ['복사','copy'],
     ['연습 시작 · Start shadowing','practice'], ['Listen & Practice','practice'], ['쉐도잉','practice'], ['편집','edit'],
-    ['+ Add student','plus'], ['My Journal','note'], ['My Notebook','vocab'], ['새 일기','plus'], ['공개 범위 · 게시','send'],
+    ['+ Add student','plus'], ['My Journal','note'], ['Daily Blessing','note'], ['My Notebook','vocab'], ['새 일기','plus'], ['공개 범위 · 게시','send'],
   ];
   const controls = cases.map(([text]) => button(text));
   const excluded = [button('저장',{svg:true}),button('Reader',{study:true}),button('저장',{excluded:true})];
   const body = {nodeType:1,matches:()=>false,closest:()=>null,querySelectorAll:()=>[...controls,...excluded]};
   let observer, observedOptions;
-  vm.runInNewContext(script, {
+  vm.runInNewContext(uiControls+script, {
     document:{readyState:'complete',body},
     MutationObserver: class { constructor(callback){observer=callback} observe(_target, options){observedOptions=options} },
   });
