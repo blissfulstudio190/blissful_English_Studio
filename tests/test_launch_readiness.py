@@ -1883,7 +1883,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(guest.get(overview).status_code, 403)
         self.assertEqual(guest.get(student).status_code, 403)
         prompt = dict(day=day, topic='A question?', hint='질문', example='A letter.',
-                      reflection=dict(title='Member reflection', starters=['I remember']))
+                      reflection=dict(title='Member reflection', thought='What do you remember?'))
         try:
             self.assertEqual(self.post(teacher, admin, dict(prompt, action='save_draft')).status_code, 200)
             self.assertIsNone(member.get(overview).json['journal_prompt'])

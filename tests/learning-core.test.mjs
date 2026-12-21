@@ -369,7 +369,8 @@ test('shared action icons preserve labels and skip existing and authored control
     removeAttribute(name) {if (name === 'data-action-icon') delete this.dataset.actionIcon},
   });
   const cases = [
-    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','repeat'], ['문서 이어읽기','book'], ['일기 이어읽기','book'], ['수업 자료 이어읽기','book'], ['일기 이어쓰기','edit'], ['내 학습 검색','search'],
+    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','repeat'], ['이어읽기','book'], ['일기 이어읽기','book'], ['수업 자료 이어읽기','book'], ['일기 이어쓰기','edit'], ['내 학습 검색','search'],
+    ['다른 사람 일기 읽어보기','message'], ['새로운 표현 배워보기','vocab'],
     ['오답노트 · 3','mistakes'], ['Urgent','urgent'], ['Important','star'],
     ['예약 확인','calendar'], ['수강권 충전','ticket'], ['저장','save'], ['삭제','trash'],
     ['이메일 보내기','mail'], ['Reader','book'], ['Shadowing','practice'], ['결제하기','wallet'],
@@ -472,7 +473,7 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   paint({topic:'Reflection',journal_done:true,insights:{vocab_due:2},homework:{text:'Write a sentence',booking:'booking',date:'2026-12-21',note_id:'note',status:'in_progress',accepted:false},recent_note:{booking:'class',date:'2026-12-20',title:'Prior lesson'}});
   const rows=ids['#todayLearningList'].children;
   assert.deepEqual(rows.map(row=>row.children[0].children[0].textContent),['오늘의 일기','오늘의 복습','Homework']);
-  assert.deepEqual(rows.map(row=>row.children[1].textContent),['일기 쓰기','복습하기','작성하기']);
+  assert.deepEqual(rows.map(row=>row.children[1].textContent),['일기 쓰기','복습하기','숙제하기']);
   assert.equal(rows[0].children[0].children[1].textContent,'완료');
   assert.deepEqual(rows.map(row=>row.children.at(-1).textContent),['Reflection','복습할 표현 2개','Write a sentence']);
   assert.equal(rows[2].children[2].noteId,'note');
@@ -510,7 +511,7 @@ test('shared learning questions distinguish empty journal, assigned topic and ho
   assert.deepEqual(journalState('',false,false),[sharedLearningPrompts.journal,true]);
   assert.deepEqual(journalState('What did you learn?',false,true),['What did you learn?',false]);
   assert.deepEqual(journalState('What did you learn?',false,true,true),['제목 (선택)',false]);
-  assert.deepEqual(journalState('What did you learn?',true,true),[sharedLearningPrompts.journal,true]);
+  assert.deepEqual(journalState('What did you learn?',true,true),[sharedLearningPrompts.journal,false]);
   assert.deepEqual(journalState('',false,null),['제목을 입력해 주세요',true]);
   assert.deepEqual(journalState('',true,null),[sharedLearningPrompts.journal,true]);
   const tools=readFileSync(new URL('../frontend/js/lesson-management.js',import.meta.url),'utf8');

@@ -7,6 +7,10 @@ from unicodedata import normalize
 from studio_diary_images import set_image
 
 
+REFLECTION_LIMITS = dict(title=100, quote=500, reference=120, quote_ko=500,
+                         reading_ko=700, thought=300, thought_ko=300)
+
+
 class ChangedTopic(ValueError):
     """A different editor has changed one of the selected dates."""
 
@@ -24,7 +28,8 @@ def _record(row):
     record = dict(row)
     reflection = record.pop('reflection', None)
     if reflection:
-        record['reflection'] = json.loads(reflection)
+        fields = json.loads(reflection)
+        record['reflection'] = {key: fields[key] for key in REFLECTION_LIMITS if key in fields}
     return record
 
 

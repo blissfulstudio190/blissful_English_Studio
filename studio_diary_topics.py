@@ -11,7 +11,7 @@ from studio_ai_budget import record_openai_usage
 from studio_diary_images import image_from_payload, image_position, set_image
 from studio_diary_schema import ensure_diary_schema as schema
 from studio_diary_topic_plan import (
-    ChangedTopic, duplicate_dates, move_drafts, pending_count, put_topic, reviewed_items,
+    REFLECTION_LIMITS, ChangedTopic, duplicate_dates, move_drafts, pending_count, put_topic, reviewed_items,
     seven_days, teacher_items, teacher_topic, topic_for, weekly_plan,
 )
 
@@ -26,22 +26,11 @@ def clean_topic(data):
     return topic,hint,example
 
 
-REFLECTION_LIMITS = dict(title=100, quote=500, reference=120, quote_ko=500,
-                         reading_ko=700, thought=300, thought_ko=300)
-
-
-def _reflection_starters(values):
-    if not isinstance(values, list) or len(values) > 3 or any(
-            not isinstance(text, str) or not 1 <= len(text.strip()) <= 160 for text in values):
-        raise ValueError('첫 문장 힌트는 각각 160자 이내로 3개까지 입력해 주세요.')
-    return [text.strip() for text in values]
-
-
 def clean_reflection(value):
     """Only bounded teacher text belongs to a reflection. Plain prompts omit it."""
     if value is None:
         return None
-    if not isinstance(value, dict) or value.keys() - REFLECTION_LIMITS.keys() - {'starters'}:
+    if not isinstance(value, dict) or value.keys() - REFLECTION_LIMITS.keys():
         raise ValueError('묵상 주제 형식을 확인해 주세요.')
     result = {}
     for name, limit in REFLECTION_LIMITS.items():
@@ -52,9 +41,6 @@ def clean_reflection(value):
             result[name] = text.strip()
     if 'title' not in result:
         raise ValueError('묵상 제목을 입력해 주세요.')
-    starters = _reflection_starters(value.get('starters', []))
-    if starters:
-        result['starters'] = starters
     return result
 
 

@@ -853,20 +853,18 @@ function paintTodayLearning(d){
  const topic=d.day&&d.journal_prompt?.day===d.day?d.journal_prompt:null;
  const journalTopic=topic?.topic?.trim()||d.topic?.trim();
  const assigned=topic&&journalTopic&&!window.studioStudentPreview;
- const journal=task(list,{title:'오늘의 일기',detail:(assigned&&topic.reflection?.title)||journalTopic||studioLearningPrompts.journal,prompt:!journalTopic,
+ const journal=task(list,{title:'오늘의 일기',detail:assigned?'':journalTopic||studioLearningPrompts.journal,prompt:!journalTopic,
   fn:assigned||window.studioStudentPreview?null:()=>view('studentJournalPage',false,{journalPane:journalDraft?'entry:'+journalDraft:'new'}),
   icon:'note',action:journalDraft?'이어쓰기':'일기 쓰기',tone:'journal',state:journalState});
  if(assigned){
   const actions=make('div','today-journal-actions');
-  for(const [mode,label] of [['topic','오늘의 주제로 일기쓰기'],['free','일기쓰기']]){
-   const trigger=button(label,'secondary compact-action today-journal-'+mode,()=>{
-    if(identity===qaIdentity()&&trigger.isConnected&&!window.studioStudentPreview){
-     window.studentJournal.openToday({mode,day:d.day,trigger});
-    }
-   });
-   if(mode==='topic')trigger.setAttribute('aria-haspopup','dialog');
-   actions.append(trigger);
-  }
+  const start=mode=>{
+   if(identity===qaIdentity()&&journal.isConnected&&!window.studioStudentPreview)
+    view('studentJournalPage',false,{journalPane:{mode,day:d.day}});
+  };
+  const guided=button('','secondary compact-action today-journal-topic',()=>start('topic'));
+  guided.append(make('span','today-topic-label',studioJournalLabels.topic),make('span','today-topic-title',topic.reflection?.title?.trim()||journalTopic));
+  actions.append(guided,button('일기쓰기','secondary compact-action today-journal-free',()=>start('free')));
   journal.append(actions);
  }
  if(Number.isInteger(d.insights?.vocab_due)&&!window.studioStudentPreview){
@@ -874,7 +872,7 @@ function paintTodayLearning(d){
   task(list,{title:'오늘의 복습',detail:due?'복습할 표현 '+due+'개':studioLearningPrompts.review,prompt:!due,fn:()=>void window.StudioLearningInsights?.review(),icon:'repeat',action:due?'복습하기':'복습 보기',tone:'review'});
  }
  if(d.homework?.text?.trim()){
-  task(list,{title:'Homework',detail:d.homework.text,fn:()=>showLessonNote(d.homework.booking,d.homework.date,{noteId:d.homework.note_id,homework:true}),icon:'todo',action:d.homework.completed?'보기':'작성하기',tone:'homework',state:d.homework.status,accept:homeworkAcceptControl(d.homework.note_id,d.homework.accepted)});
+  task(list,{title:'Homework',detail:d.homework.text,fn:()=>showLessonNote(d.homework.booking,d.homework.date,{noteId:d.homework.note_id,homework:true}),icon:'todo',action:d.homework.completed?'보기':'숙제하기',tone:'homework',state:d.homework.status,accept:homeworkAcceptControl(d.homework.note_id,d.homework.accepted)});
  }else task(list,{title:'Homework',detail:studioLearningPrompts.homework,prompt:true,icon:'todo',tone:'homework'});
  if(d.recent_note?.booking)task(references,{title:'최근 수업 노트',detail:d.recent_note.title,fn:()=>showLessonNote(d.recent_note.booking,d.recent_note.date),icon:'note'});
  if(d.expiring_count)task(references,{title:'Reader 문서 만료 예정',detail:'7일 이내 '+d.expiring_count+'개',fn:()=>{view('teacherReaderPage');const lib=$('#readerLibrary');if(!lib.open)$('#readerLibraryOpen').click()},icon:'folder'});
@@ -882,24 +880,16 @@ function paintTodayLearning(d){
  $('#todayLearning').hidden=false;
 }
 async function refreshLearningOverview(){
- clearLearningOverview();
- return loadLearningOverview();
-}
-async function loadLearningOverview({journalOnly=false}={}){
- const seq=learningOverviewSequence,identity=qaIdentity();
+ clearLearningOverview();const seq=learningOverviewSequence,identity=qaIdentity();
  if(!canUseVocabulary()||local)return;
  const current=()=>seq===learningOverviewSequence&&identity===qaIdentity()&&currentStudioView==='myLessons';
  const status=$('#learningOverviewStatus');status.textContent='학습 현황 불러오는 중…';
  try{const d=await api('learning/overview');if(!current())return;
   const resume=$('#continueReader'),journal=$('#continueJournal');
-  const target=d.latest_document?['문서 이어읽기',()=>view('teacherReaderPage',false,{resumeReader:true})]:(d.last_material_read||d.recent_material)?['수업 자료 이어읽기',()=>openMaterials('',d.last_material_read||d.recent_material.id)]:(d.last_journal_read||d.recent_journal)?['일기 이어읽기',()=>view('studentJournalPage',false,{journalPane:'resume-entry:'+(d.last_journal_read||d.recent_journal.id)})]:null;
-  resume.hidden=!target;resume.textContent=target?.[0]||'문서 이어읽기';resume.title=resume.textContent;resume.setAttribute('aria-label',resume.textContent);resume.onclick=()=>{if(identity===qaIdentity()&&target)target[1]()};
+  const target=d.latest_document?['이어읽기',()=>view('teacherReaderPage',false,{resumeReader:true})]:(d.last_material_read||d.recent_material)?['수업 자료 이어읽기',()=>openMaterials('',d.last_material_read||d.recent_material.id)]:(d.last_journal_read||d.recent_journal)?['일기 이어읽기',()=>view('studentJournalPage',false,{journalPane:'resume-entry:'+(d.last_journal_read||d.recent_journal.id)})]:null;
+  resume.hidden=!target;resume.textContent=target?.[0]||'이어읽기';resume.title=resume.textContent;resume.setAttribute('aria-label',resume.textContent);resume.onclick=()=>{if(identity===qaIdentity()&&target)target[1]()};
   journal.hidden=!d.recent_journal;
-  // A modal save must not reset an unsubmitted to-do form on My Progress.
-  if(!journalOnly){paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d)}
-  const refocus=journalOnly&&document.activeElement?.matches('.today-journal-topic');
-  paintTodayLearning(d);
-  if(refocus)document.querySelector('#todayLearningList [data-learning-tone=journal] button')?.focus({preventScroll:true});
+  paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d);paintTodayLearning(d);
   if(progressOwner!==identity){progressOwner=identity;progressPeriod='week'}
   progressSnapshot={periods:d.progress_periods||{month:d.progress},day:d.day,month:d.month};paintProgress();paintMistakeProgress(d.mistake_progress,d.review_cohorts);
   $('#myProgressOverview').hidden=false;status.textContent='';

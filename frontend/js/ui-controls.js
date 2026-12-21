@@ -29,7 +29,7 @@ function notifyTeacherAttentionChanged(){
 // contracts must never depend on their wording.
 const studioJournalLabels=Object.freeze({
  diary:'Daily Blessing',archive:'7 Days of Beatitudes',community:'Favbread',
- learning:'My Journal',compact:'Journal'
+ learning:'My Journal',compact:'Journal',topic:'오늘의 주제'
 });
 function syncStudioJournalLabels(root=document){
  for(const element of root.querySelectorAll('[data-studio-journal-label]')){

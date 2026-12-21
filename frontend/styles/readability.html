@@ -805,9 +805,6 @@
 }
 /* Keep the next lesson and garden together, followed by learning actions and private tasks. */
 #studentProgress{background:transparent;border:0;box-shadow:none;max-width:100%;margin-inline:0;padding:0;box-sizing:border-box}
-#continueLearningActions:not(:has(>button:not([hidden]))){display:none}
-#continueLearningActions{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
-#continueLearningActions>button:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto!important;width:auto!important;min-height:32px;padding:4px 8px;font-size:13px;font-weight:500;line-height:1.25;margin:0}
 .learning-dashboard-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-items:start;margin-top:6px}
 .learning-dashboard-side{display:grid;gap:10px;min-width:0}
 #studentProgress .learning-dashboard-side .journey-top-grid{margin:0;grid-template-columns:minmax(0,1fr)!important;gap:10px;align-items:stretch}
@@ -935,13 +932,23 @@
 #studentProgress .learning-work-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start;margin-top:10px}
 #studentProgress .learning-daily,#studentProgress .learning-work-grid>#learningTasks{min-width:0;border:1px solid var(--studio-surface-border);border-radius:10px;margin:0;padding:10px;background:var(--studio-surface)}
 #studentProgress .learning-daily:not(:has(#todayLearning:not([hidden]),#continueLearningActions>button:not([hidden]),#learningQuickActions:not([hidden]))){display:none}
-#studentProgress .learning-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;align-items:stretch;gap:6px;margin-top:8px;min-width:0}
+/* Shortcuts are one wrapping group. A hidden action leaves no tile or gap. */
+#studentProgress .learning-action-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap);margin-top:8px;min-width:0}
 #studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions){display:contents;margin:0}
-#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button:not([hidden]){box-sizing:border-box;min-height:54px!important;height:auto!important;width:100%!important;min-width:0!important;margin:0!important;padding:8px 10px!important;font-size:15px!important;font-weight:500!important;line-height:1.3!important;justify-content:flex-start!important;text-align:start;border:1px solid var(--studio-surface-border)!important;border-radius:9px;background:var(--studio-surface-subtle,#f1f0f3)!important;color:var(--studio-ui-ink)!important;white-space:normal;overflow-wrap:anywhere;display:inline-flex!important;align-items:center;gap:6px}
+#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button:not([hidden]){
+ display:inline-flex!important;align-items:center;justify-content:center!important;gap:4px;flex:0 1 auto!important;
+ box-sizing:border-box;min-height:var(--studio-ui-control)!important;height:auto!important;width:max-content!important;max-width:100%;min-width:0!important;
+ margin:0!important;padding:2px 6px!important;font-size:var(--studio-ui-control-font)!important;font-weight:500!important;line-height:1.35!important;
+ text-align:center;white-space:normal!important;word-break:keep-all;overflow-wrap:anywhere;box-shadow:none!important;
+ border:1px solid var(--studio-surface-border)!important;border-radius:var(--studio-control-radius);
+ background:var(--studio-surface-subtle,#f1f0f3)!important;color:var(--studio-ui-ink)!important
+}
 #studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button[data-action-icon]::before{width:18px;height:18px;margin:0;flex:none}
-#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button:not([hidden]):hover{background:var(--studio-surface-subtle,#f1f0f3)!important}
-#studentProgress .learning-action-row #learningQuickActions[hidden],#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button[hidden]{display:none!important}
-#studentProgress .learning-action-row #continueLearningActions:not(:has(>button:not([hidden]))){display:none}
+#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button:not([hidden]):hover{background:var(--studio-sage-surface)!important}
+#studentProgress .learning-action-row button:focus-visible{outline:2px solid var(--studio-ui-play);outline-offset:1px}
+#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions):is([hidden],:not(:has(>button:not([hidden])))),
+#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button[hidden]{display:none!important}
+#studentProgress .learning-action-row:not(:has(>div:not([hidden])>button:not([hidden]))){display:none}
 #studentProgress .learning-daily #todayLearning{margin:0;padding:0;border:0}
 #studentProgress .learning-daily #todayLearning>summary{font:400 18px/1.35 Georgia,serif;padding:3px 0}
 #studentProgress #learningReferences{margin:8px 0 0;min-width:0}
@@ -973,15 +980,9 @@
 #studentProgress #myProgressDetails>.insight-detail>summary::after{content:"";width:5px;height:5px;border-inline-end:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg);margin:0 1px 3px 1px;flex:none}
 #studentProgress #myProgressDetails>.insight-detail[open]>summary::after{transform:rotate(225deg);margin:3px 1px 0}
 #studentProgress #todayLearning{margin:10px 0 6px;padding:8px 0 4px}
-#learningQuickActions{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;margin:2px 0 4px}
-#learningQuickActions[hidden]{display:none!important}
 #vocabCard .vocab-mistakes-actions{display:flex;justify-content:flex-start;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--studio-surface-border)}
 #vocabCard #myMistakesOpen{width:auto;max-width:100%;min-height:var(--studio-ui-control);margin:0 0 4px}
 #studentMaterialPreview:empty{display:none!important}
-#studentProgress #learningQuickActions>button{display:inline-flex!important;align-items:center;justify-content:center;flex:0 1 auto!important;min-width:0!important;width:auto!important;max-width:100%;min-height:30px!important;height:auto!important;margin:0!important;padding:3px 6px!important;white-space:normal;overflow-wrap:anywhere;font-size:13px!important;font-weight:500!important;line-height:1.25!important;color:var(--studio-ui-ink)!important;background:transparent!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:5px}
-#studentProgress #learningQuickActions>button:hover{background:var(--studio-surface-subtle,#f1f0f3)!important}
-#studentProgress #learningQuickActions>button:focus-visible{outline:2px solid var(--studio-ui-play);outline-offset:1px}
-@media(max-width:760px),(pointer:coarse){#studentProgress #learningQuickActions>button{min-height:var(--studio-ui-control)!important}}
 @media(max-width:920px){
  .learning-dashboard-grid{grid-template-columns:minmax(0,1fr);gap:10px}
 }
@@ -1059,7 +1060,6 @@
 #learningTaskStatus{margin:4px 0 0}
 #learningTaskStatus:empty,#learningOverviewStatus:empty{display:none}
 @media screen and (max-width:900px), screen and (pointer:coarse){
- #continueLearningActions>button{min-height:var(--studio-ui-control)}
  #learningTasks{--task-control-size:44px;--studio-compact-action-min-height:44px}
  #learningTasks .learning-task-heading,#learningTasks .learning-task-overflow-heading{min-height:var(--studio-ui-control)}
  /* Keep the compact checkbox visual while its whole label remains touchable. */
@@ -2242,7 +2242,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress .monthly-progress-metric>strong{font-size:21px}
 }
 @media screen and (max-width:760px),(pointer:coarse){
-  #studentProgress #myProgressDetails>.insight-detail>summary,#studentProgress .progress-summary-head>select,#continueLearningActions>button{min-height:var(--studio-ui-control)!important}
+  #studentProgress #myProgressDetails>.insight-detail>summary,#studentProgress .progress-summary-head>select{min-height:var(--studio-ui-control)!important}
 }
 </style>
 
@@ -2317,22 +2317,35 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress :is(.today-learning-row,.today-journal-actions)>button{min-width:0!important;min-height:44px!important;height:auto!important;margin:0!important;padding:4px 8px!important;font-size:var(--studio-ui-control-font)!important;background:#ffffffb3!important;border:1px solid var(--studio-surface-border)!important;color:var(--studio-ui-ink)!important;font-weight:400!important;box-shadow:none!important}
  #studentProgress :is(.today-learning-row,.today-journal-actions)>button:hover{background:#fff!important}
  #studentProgress .today-learning-row>button{grid-column:2;grid-row:1;justify-self:end;width:100%!important;white-space:nowrap!important}
- #studentProgress .today-journal-actions{grid-column:1/-1;grid-row:3;display:flex;flex-wrap:wrap;gap:8px;align-self:start;min-width:0}
- #studentProgress .today-journal-actions>button.today-journal-topic{background:#edf3e9!important;border-color:#b3c6b3!important;color:#294a38!important}
+ #studentProgress .today-journal-actions{grid-column:1/-1;grid-row:2;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;align-self:start;min-width:0}
+ #studentProgress .today-journal-actions>button.today-journal-topic{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:1px!important;background:#edf3e9!important;border-color:#b3c6b3!important;color:#294a38!important}
  #studentProgress .today-journal-actions>button.today-journal-topic:hover{background:#e2eddf!important}
  #studentProgress .today-journal-actions>button{flex:1 1 max-content;width:auto!important;max-width:100%;white-space:normal!important;word-break:keep-all;overflow-wrap:anywhere}
- #studentProgress .today-learning-row:has(.today-journal-actions)>.today-learning-detail{white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip;font:400 1.0625rem/1.45 var(--studio-display-font)!important;color:var(--studio-nav-strong)}
+ #studentProgress .today-journal-topic>span{display:block;min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere;line-height:1.35}
+ #studentProgress .today-journal-topic>.today-topic-label{font:400 1rem/1.35 'Gowun Dodum',sans-serif!important}
+ #studentProgress .today-journal-topic>.today-topic-title{font:400 1.0625rem/1.35 var(--studio-display-font)!important;color:#375b44}
  #studentProgress .today-learning-row>.homework-accept-control{grid-column:1/-1;grid-row:3;justify-content:flex-end}
- #studentProgress .today-learning-row>.homework-accept-control>button{min-height:44px}
+ #studentProgress .today-learning-row>.homework-accept-control>button{min-height:44px;width:fit-content!important;max-width:100%;margin:0!important;padding:2px 6px!important}
+ /* Leave enough room for four Korean characters and a space, including at larger type sizes. */
+ #studentProgress #todayLearningList>.today-learning-row>button,
+ #studentProgress #todayLearningList .today-journal-actions>.today-journal-free{
+  box-sizing:border-box;flex:none;width:calc(4.5em + 14px)!important;max-width:100%;padding:2px 6px!important;
+  text-align:center;justify-content:center;white-space:normal!important;overflow-wrap:anywhere
+ }
  /* Use the actual dashboard width, not the viewport alone: wide desktop
     shows three equal cards; narrow columns and text zoom stay stacked. */
  @media (min-width:768px) and (pointer:fine){
   @container today-learning (min-width:46rem){
    #studentProgress #todayLearningList{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
-   #studentProgress #todayLearningList>.today-learning-row{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(1.5em,auto) minmax(1.5em,auto) minmax(44px,auto);align-content:start;align-items:start;gap:6px}
-   #studentProgress #todayLearningList>.today-learning-row>button{grid-column:1;grid-row:3;align-self:start}
+   #studentProgress #todayLearningList>.today-learning-row{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(1.5em,auto) minmax(1.5em,auto) minmax(44px,auto);align-content:start;align-items:start;gap:4px}
+   #studentProgress #todayLearningList>.today-learning-row>button{grid-column:1;grid-row:3;align-self:start;justify-self:center}
    #studentProgress #todayLearningList>.today-learning-row>.homework-accept-control{grid-row:4}
-   /* Keep the three action rows level even when an assigned question wraps. */
+   /* The topic takes the detail row. Free writing aligns with the other actions. */
+   #studentProgress #todayLearningList .today-journal-actions{display:contents}
+   #studentProgress #todayLearningList .today-journal-actions>button{grid-column:1;justify-self:center}
+   #studentProgress #todayLearningList .today-journal-topic{grid-row:2;width:100%!important}
+   #studentProgress #todayLearningList .today-journal-free{grid-row:3}
+   #studentProgress #todayLearningList:has(.today-journal-actions) .today-learning-detail{align-self:center}
    #studentProgress #todayLearningList:has(.today-journal-actions)>.today-learning-row{grid-row:1/span 3;grid-template-rows:subgrid}
    #studentProgress #todayLearningList:has(.today-journal-actions):has(.homework-accept-control)>.today-learning-row{grid-row-end:span 4}
   }
@@ -2365,39 +2378,12 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .journal-reflection details>summary::before{content:"+";font:400 1.25rem/1 var(--studio-display-font)}
  .journal-reflection details[open]>summary::before{content:"−"}
  #studentJournalPage .diary-topic-box .journal-reflection summary::after{content:none}
- :is(#studentJournalPage,#diaryTopicManager) .journal-reflection .reflection-starter{display:block!important;margin:0 0 8px!important}
 
- /* Keep the reading and the existing private editor in one scrolling surface. */
- html:has(#todayJournalDialog[open]){overflow:hidden}
- main.wrap #todayJournalDialog[open]{
-  width:min(48rem,calc(100vw - 24px))!important;max-height:calc(100dvh - 24px)!important;
-  margin:auto!important;padding:0!important;background:var(--studio-surface,#fff);color:inherit;
-  border:1px solid var(--studio-surface-border);border-radius:14px;overscroll-behavior:contain;overflow:auto
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-topic-box:has(.journal-reflection){
+  margin:4px 0 8px!important;background:var(--studio-sage-surface);border-color:#d3e1d2
  }
- #todayJournalDialog::backdrop{background:rgb(30 42 39 / 38%)}
- main.wrap #todayJournalDialog>.today-journal-heading{
-  display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;inset-block-start:0;
-  z-index:5;padding:6px 12px 6px 18px;background:var(--studio-surface,#fff);border-bottom:1px solid var(--studio-surface-border)
- }
- #todayJournalDialog>.today-journal-heading>h2{font:400 1.125rem/1.45 'Gowun Dodum',sans-serif!important;margin:0;word-break:keep-all;overflow-wrap:anywhere}
- #todayJournalDialog>.today-journal-heading>button{width:44px!important;min-height:44px!important;flex:none;padding:0!important;margin:0!important}
- main.wrap #todayJournalDialog #studentJournalPage.diary-compact-dialog:not(.practice-focus){
-  margin:0!important;padding:12px 16px 16px!important;min-width:0!important;width:100%!important;overflow:visible!important
- }
- main.wrap #todayJournalDialog #studentJournalPage.diary-compact-dialog .diary-topic-box{
-  margin:0 0 10px!important;background:var(--studio-sage-surface);border-color:#d3e1d2
- }
- #todayJournalDialog #studentJournalPage .diary-topic-box>.journal-reflection{font-size:1.0625rem;line-height:1.5}
- #todayJournalDialog #studentJournalPage .diary-topic-box .journal-prompt{font-size:1.3rem;color:var(--studio-nav-strong)}
- #todayJournalDialog #studentJournalPage .diary-topic-box>summary>span[aria-hidden]{display:none}
- #todayJournalDialog #studentJournalPage .journal-reflection .reflection-question{font-size:1.15rem}
- #todayJournalDialog #studentJournalPage .journal-reflection .reflection-quote{margin:5px 0 8px}
- #todayJournalDialog #studentJournalPage .diary-rich-editor{min-height:8rem}
- @media(max-width:520px){
-  main.wrap #todayJournalDialog[open]{width:calc(100vw - 12px)!important;max-height:calc(100dvh - 12px)!important}
-  main.wrap #todayJournalDialog #studentJournalPage.diary-compact-dialog:not(.practice-focus){padding:8px!important}
-  main.wrap #todayJournalDialog>.today-journal-heading{padding:4px 8px 4px 12px}
- }
+ #studentJournalPage .diary-topic-box>summary .journal-prompt-label{flex:none;font:400 1rem/1.4 'Gowun Dodum',sans-serif;color:var(--studio-nav-strong)}
+ #studentJournalPage .diary-topic-box>summary .journal-prompt{color:var(--studio-nav-strong);overflow-wrap:anywhere}
 
  .homework-state,[data-homework-state]{font-size:11px;font-weight:600;white-space:nowrap;color:#525860}
  #todayLearningList .homework-state{margin-inline-start:6px}

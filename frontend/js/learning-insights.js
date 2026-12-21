@@ -37,6 +37,12 @@
     if(valid())return view.inbox(pending,speakingStudentPorts(view,owner,valid));
    }).catch(()=>{});
   }
+  if(!window.studioStudentPreview){
+   quick.append(
+    button('다른 사람 일기 읽어보기','secondary',()=>window.studioSevenBeatitudes.openLatest()),
+    button('새로운 표현 배워보기','secondary',()=>view('dailyBeatitudes'))
+   );
+  }
   const searchButton=button('내 학습 검색','secondary',search);
   searchButton.dataset.actionIcon='search';quick.append(searchButton);
   quick.hidden=false;

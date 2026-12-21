@@ -1054,6 +1054,7 @@ class BrowserDiary(unittest.TestCase):
                     daily_buttons=page.locator('#todayLearningList>.today-learning-row>button').all()
                     daily_sizes=[b.bounding_box() for b in daily_buttons]
                     self.assertTrue(all(b['height']>=44 for b in daily_sizes),daily_sizes)
+                    self.assertTrue(all(b['width']<=100 for b in daily_sizes),daily_sizes)
                     self.assertLessEqual(max(b['width'] for b in daily_sizes)-min(b['width'] for b in daily_sizes),1)
                     daily_cards=page.locator('#todayLearningList>.today-learning-row').all()
                     cards=[b.bounding_box() for b in daily_cards]
@@ -1100,13 +1101,17 @@ class BrowserDiary(unittest.TestCase):
                         self.assertGreaterEqual(reports['y'],garden['y']+garden['height']-1)
 
                     actions=page.locator('#learningQuickActions>button').all()
-                    self.assertEqual(len(actions),1)
+                    self.assertEqual([b.inner_text() for b in actions],['다른 사람 일기 읽어보기','새로운 표현 배워보기','내 학습 검색'])
                     controls=page.locator('.learning-action-row button:visible').all()
                     self.assertEqual([b.evaluate('e=>getComputedStyle(e).fontWeight') for b in controls],['500']*len(controls))
-                    self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['book','edit','search'])
+                    self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['book','edit','message','vocab','search'])
                     self.assertTrue(all(b.evaluate("e=>getComputedStyle(e,'::before').content !== 'none' && getComputedStyle(e,'::before').maskImage !== 'none'") for b in controls))
                     boxes=[b.bounding_box() for b in controls]
                     self.assertTrue(all(b['height']>=44 for b in boxes),(width,boxes))
+                    expect(page.locator('#continueReader')).to_have_text('이어읽기')
+                    self.assertTrue(all(b['width']<215 for b in boxes),(width,boxes))
+                    if width>=844:
+                        self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1,(width,boxes))
                     self.assertLessEqual(max(b['height'] for b in boxes)-min(b['height'] for b in boxes),2)
                     for i,box in enumerate(boxes):
                         for other in boxes[i+1:]:
@@ -4589,7 +4594,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_text('')
                 expect(topic).to_have_js_property('open',False)
                 page.get_by_role('textbox',name='Title (Topic)').fill('Evening journal')
-                expect(page.locator('.diary-topic-box')).to_be_hidden()
+                expect(topic.locator('summary')).to_be_visible()
+                expect(topic).to_have_js_property('open',False)
                 expect(page.get_by_label('디자인',exact=True)).to_be_hidden()
                 self.assertTrue(page.locator('.journal-media-tools').evaluate("el=>el.getBoundingClientRect().bottom<=document.querySelector('.diary-rich-editor').getBoundingClientRect().top"))
                 page.get_by_role('button',name='음악').click()
@@ -4984,7 +4990,7 @@ class BrowserDiary(unittest.TestCase):
             prompt = dict(topic='If you wrote a letter about today, what feeling would come through?',
                           hint='오늘의 마음은 어땠나요?', example='Paul wrote about joy.',
                           reflection=dict(title='A Letter of Joy', quote='Rejoice!', reference='Philippians 4:4',
-                                          thought='What would you say?', starters=['I felt', 'I remember']))
+                                          thought='What would you say?'))
             with studio.db() as c:
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
                           ('reflect', 'Student', 'reflect@example.org', '', 'unused', time.time(), 1, studio.POLICY_VERSION))
@@ -5004,13 +5010,17 @@ class BrowserDiary(unittest.TestCase):
                 card = today.locator('[data-learning-tone=journal]')
                 guided = card.locator('.today-journal-topic')
                 free = card.locator('.today-journal-free')
-                modal = page.locator('#todayJournalDialog')
+                label = guided.locator('.today-topic-label')
+                title = guided.locator('.today-topic-title')
                 journal = page.locator('#studentJournalPage')
-                panel = modal.locator('#studentJournalPage .diary-topic-box')
+                panel = journal.locator('.diary-topic-box')
                 content = journal.locator('.diary-rich-editor').first
                 expect(guided).to_be_visible(timeout=20000)
-                expect(card.get_by_role('button')).to_have_text(['오늘의 주제로 일기쓰기','일기쓰기'])
-                expect(card).to_contain_text('A Letter of Joy')
+                expect(card.get_by_role('button')).to_have_count(2)
+                expect(label).to_have_text('오늘의 주제')
+                expect(title).to_have_text('A Letter of Joy')
+                expect(card.get_by_text('A Letter of Joy',exact=True)).to_have_count(1)
+                expect(free).to_have_text('일기쓰기')
                 expect(today.locator('.journal-reflection')).to_have_count(0)
                 sizes = [(1366,900,100),(844,390,100),(320,700,100),(390,844,200),(390,844,100)]
 
@@ -5018,83 +5028,109 @@ class BrowserDiary(unittest.TestCase):
                     page.set_viewport_size(dict(width=width,height=height))
                     page.evaluate("n=>document.documentElement.style.setProperty('font-size',n+'%','important')",scale)
 
+                def open_editor(button,expanded):
+                    button.click()
+                    expect(journal).to_be_visible(timeout=15000)
+                    expect(today).to_be_hidden()
+                    expect(page.locator('dialog #studentJournalPage,#todayJournalDialog[open]')).to_have_count(0)
+                    expect(panel.locator(':scope > summary')).to_be_visible(timeout=15000)
+                    expect(panel).to_have_js_property('open',expanded)
+                    expect(panel).to_contain_text('A Letter of Joy')
+                    expect(content).to_be_visible()
+
+                def return_to_dashboard():
+                    page.evaluate("view('myLessons',false,{learningTab:'journey'})")
+                    expect(journal).to_be_hidden(timeout=15000)
+                    expect(guided).to_be_visible(timeout=15000)
+
                 for width,height,scale in sizes:
                     resize(width,height,scale)
-                    self.assertTrue(today.evaluate("""e=>[e,...e.querySelectorAll('button,.today-journal-actions')].every(
+                    self.assertTrue(today.evaluate("""e=>[e,...e.querySelectorAll('button,.today-topic-label,.today-topic-title')].every(
                         el=>!el.clientWidth||el.scrollWidth<=el.clientWidth+1)"""),(width,scale))
                     a,b = guided.bounding_box(),free.bounding_box()
                     self.assertGreaterEqual(min(a['height'],b['height']),44,(width,scale,a,b))
                     self.assertTrue(a['x']+a['width']<=b['x']+1 or a['y']+a['height']<=b['y']+1,(width,scale,a,b))
+                    top,bottom = label.bounding_box(),title.bounding_box()
+                    self.assertGreaterEqual(bottom['y'],top['y']+top['height']-1,(width,scale,top,bottom))
                     if width==1366:
-                        actions = today.locator('.today-journal-actions,.today-learning-row>button').all()
-                        positions = [control.bounding_box()['y'] for control in actions]
-                        self.assertLessEqual(max(positions)-min(positions),1,positions)
+                        actions = today.locator('.today-learning-row:not([data-learning-tone=journal])>button').all()
+                        self.assertTrue(actions)
+                        for action in actions:
+                            self.assertAlmostEqual(b['y'],action.bounding_box()['y'],delta=1)
+                            self.assertAlmostEqual(b['width'],action.bounding_box()['width'],delta=1)
+                            self.assertLessEqual(b['width'],100)
 
-                guided.click()
-                expect(modal).to_be_visible()
-                expect(panel).to_have_js_property('open',True,timeout=15000)
-                expect(panel).to_contain_text('A Letter of Joy')
+                open_editor(guided,True)
                 expect(panel.locator('.reflection-quote')).to_contain_text('Philippians 4:4')
                 expect(panel.locator('.reflection-reading')).to_contain_text(prompt['example'])
                 expect(panel.locator('.reflection-question')).to_have_text(prompt['topic'])
-                expect(content).to_be_visible()
                 expect(content).to_have_text('')
-                expect(modal.get_by_label('공개 범위',exact=True)).to_have_value('private')
+                expect(journal.get_by_label('공개 범위',exact=True)).to_have_value('private')
                 # Writing a title in this editor must not dismiss the reading.
-                modal.get_by_label('Title (Topic)',exact=True).fill('A moment of joy')
-                expect(panel).to_be_visible()
+                journal.get_by_label('Title (Topic)',exact=True).fill('A moment of joy')
+                expect(panel).to_have_js_property('open',True)
                 expect(panel.locator('.reflection-translation')).to_be_hidden()
                 panel.get_by_role('button',name='한국어').click()
                 expect(panel.locator('.reflection-translation')).to_be_visible()
                 panel.locator('.reflection-thought summary').click()
                 expect(panel.get_by_text('What would you say?',exact=True)).to_be_visible()
-                panel.locator('.reflection-starters summary').click()
+                expect(panel).not_to_contain_text('첫 문장 힌트')
                 for width,height,scale in sizes:
                     resize(width,height,scale)
-                    self.assertTrue(modal.evaluate("""e=>[e,...e.querySelectorAll(
-                        '#studentJournalPage,.diary-topic-box,.journal-reflection,.journal-reflection :is(button,summary,p),.diary-rich-editor'
+                    self.assertTrue(journal.evaluate("""e=>[e,...e.querySelectorAll(
+                        '.diary-topic-box,.journal-reflection,.journal-reflection :is(button,summary,p),.diary-rich-editor'
                     )].every(el=>!el.clientWidth||el.scrollWidth<=el.clientWidth+1)"""),(width,scale))
                     box = panel.bounding_box()
                     self.assertGreaterEqual(content.bounding_box()['y'],box['y']+box['height']-1,(width,scale))
                 self.assertFalse(client.get('/api/learning/overview').json['journal_status'])
-                panel.locator('.reflection-starter').first.click()
-                expect(content).to_have_text('I felt')
-                content.press('End')
-                page.keyboard.type('calm.')
+                content.fill('I felt calm.')
                 expect(journal.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
-                page.keyboard.press('Escape')
-                expect(modal).to_be_hidden()
+                return_to_dashboard()
                 expect(card.locator('.homework-state')).to_have_text('작성 중',timeout=15000)
 
-                # Free writing has a separate private draft, even without a custom title.
-                free.click()
-                expect(modal).to_be_hidden()
-                expect(content).to_be_visible(timeout=15000)
+                # Continuing from the shortcut must not turn a renamed reflection into a free draft.
+                open_editor(page.locator('#continueJournal'),False)
+                expect(content).to_have_text('I felt calm.')
+                journal.get_by_label('Title (Topic)',exact=True).fill('A quiet moment of joy')
+                expect(journal.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
+                return_to_dashboard()
+
+                # The free draft stays independent as the learner opens and closes today's reading.
+                open_editor(free,False)
                 expect(content).to_have_text('')
-                expect(journal.locator('.diary-topic-box')).to_be_hidden()
                 content.fill('A different day.')
+                summary = panel.locator(':scope > summary')
+                summary.click()
+                expect(panel.locator('.reflection-question')).to_be_visible()
+                expect(content).to_have_text('A different day.')
+                summary.click()
+                expect(panel).to_have_js_property('open',False)
+                expect(content).to_have_text('A different day.')
                 expect(journal.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
                 saved = client.get('/api/student/diary').json['items']
                 self.assertCountEqual([(bool(row.get('free_topic')),row['original'].strip(),row['visibility']) for row in saved],
                                       [(False,'I felt calm.','private'),(True,'A different day.','private')])
-                page.evaluate("view('myLessons',false,{learningTab:'journey'})")
-                guided.click()
-                expect(panel).to_have_js_property('open',True,timeout=15000)
+                return_to_dashboard()
+                open_editor(guided,True)
                 expect(content).to_have_text('I felt calm.')
-                expect(modal.get_by_label('Title (Topic)',exact=True)).to_have_value('A moment of joy')
-                modal.locator('.diary-publish-button').click()
+                expect(journal.get_by_label('Title (Topic)',exact=True)).to_have_value('A quiet moment of joy')
+                journal.locator('.diary-publish-button').click()
                 expect(journal.locator('.diary-save-status')).to_contain_text('저장되었습니다',timeout=15000)
-                modal.get_by_role('button',name='닫기',exact=True).click()
-                expect(modal).to_be_hidden()
+                return_to_dashboard()
                 expect(card.locator('.homework-state')).to_have_text('완료',timeout=15000)
-                guided.click()
-                expect(content).to_be_visible(timeout=15000)
+                open_editor(guided,True)
                 expect(content).to_have_text('')
-                page.keyboard.press('Escape')
-                expect(modal).to_be_hidden()
-                free.click()
+                return_to_dashboard()
+                open_editor(free,False)
                 expect(content).to_have_text('A different day.',timeout=15000)
-                expect(journal.locator('.diary-topic-box')).to_be_hidden()
+
+                for label,section,heading in [('다른 사람 일기 읽어보기','sevenBeatitudes','Favbread'),
+                                              ('새로운 표현 배워보기','dailyBeatitudes','Toofish')]:
+                    return_to_dashboard()
+                    page.locator('#learningQuickActions').get_by_role('button',name=label,exact=True).click()
+                    target=page.locator('#'+section+' .community-page-heading h1')
+                    expect(target).to_be_visible(timeout=15000)
+                    expect(target).to_have_text(heading)
 
     def test_learning_search_is_compact_and_reuses_dialog_safely(self):
         """Use the real dashboard and search route. No production data or providers."""

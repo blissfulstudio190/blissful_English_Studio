@@ -179,8 +179,7 @@ class WeeklyTopics(unittest.TestCase):
     def test_reflections_follow_reviewed_drafts_without_changing_published_details(self):
         old = dict(title='Old title')
         new = dict(title='Revised', quote='First line', reference='Letter', quote_ko='첫 문장',
-                   reading_ko='한 통의 편지', thought='What would you say?', thought_ko='무엇을 말할까요?',
-                   starters=['I remember', 'I felt', 'I hope'])
+                   reading_ko='한 통의 편지', thought='What would you say?', thought_ko='무엇을 말할까요?')
         self.write(TODAY, 'Question', 'approve', reflection=old)
         initial = self.write(TOMORROW, 'Question', reflection=old)
         changed = self.write(TOMORROW, 'Question', reflection=new)
@@ -207,11 +206,11 @@ class WeeklyTopics(unittest.TestCase):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_topic_reflections').fetchone()[0], 0)
 
     def test_reflection_fields_are_bounded_text(self):
-        saved = self.write(TODAY, 'Question', reflection=dict(title='  My title  ', quote='', starters=[]))
+        saved = self.write(TODAY, 'Question', reflection=dict(title='  My title  ', quote='', thought=''))
         self.assertEqual(saved['draft']['reflection'], dict(title='My title'))
         for invalid in ([], {}, {'title': ' '}, {'title': 'x'*101}, {'title':'A', 'other': 'x'},
                         {'title':'B', 'thought': 1}, {'title':'C', 'reading_ko':'x'*701},
-                        *[dict(title='D', starters=s) for s in ('text', [1], [''], ['x'*161], ['x']*4)]):
+                        *[dict(title='D', starters=s) for s in (['A sentence'], 'text', [1], [''], ['x'*161], ['x']*4)]):
             data = dict(action='save_draft', day=TODAY, topic='Question', example='Read', reflection=invalid)
             self.assertEqual(self.client.post(DAILY, json=data, headers=ADMIN).status_code, 400)
         self.assertEqual(self.week(TODAY)['items'][0]['version'], saved['version'])

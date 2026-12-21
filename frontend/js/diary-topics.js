@@ -20,7 +20,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
   return input;
  };
  const notice='지정일에 영어 주제, 한국어 설명, 영어 본문과 사진은 Favbread에서 비회원도 볼 수 있어요.';
- const reflectionNotice='묵상 제목, 인용문과 출처, 본문 번역, 추가 질문과 첫 문장 힌트는 로그인한 회원에게만 보여요.';
+ const reflectionNotice='묵상 제목, 인용문과 출처, 본문 번역과 추가 질문은 로그인한 회원에게만 보여요.';
  const dialog=make('dialog','diary-compact-dialog');dialog.id='diaryTopicManager';dialog.setAttribute('aria-label','일기 주제 관리');
  const heading=make('h2','','일기 주제 관리'),panel=make('fieldset'),message=make('p','topic-status');
  const close=action('닫기',()=>{if(canLeave())dialog.close()});
@@ -235,8 +235,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    quote_ko:'주님 안에서 언제나 기뻐하세요. 다시 말씀드려요. 기뻐하세요!',
    reading_ko:'바울은 쇠사슬에 묶인 채 이 편지를 썼어요. 그런데도 편지에는 기쁨이 묻어나요.',
    thought:'What’s one moment from today you’d like to talk to God about?',
-   thought_ko:'오늘 하루 중 어떤 순간을 하나님께 들려드리고 싶나요?',
-   starters:['Dear friend, today I felt','I can’t stop thinking about','God, I want to tell you about']
+   thought_ko:'오늘 하루 중 어떤 순간을 하나님께 들려드리고 싶나요?'
   }
  };
  function input(name,max,rows=2){
@@ -253,7 +252,6 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    quote_ko:input('인용문 번역',500),reading_ko:input('본문 번역',700,3),
    thought:input('추가 질문',300),thought_ko:input('추가 질문 번역',300)
   };
-  const starters=[1,2,3].map(i=>input('첫 문장 힌트 '+i,160,1));
   const group=(...inputs)=>{
    const grid=make('div','topic-reflection-fields');
    for(const field of inputs)grid.append(label(field.getAttribute('aria-label'),field));
@@ -267,9 +265,8 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
   const heading=group(fields.title,fields.quote,fields.reference);
   const extras=group(fields.thought);
   const translations=optional('한국어 번역',fields.quote_ko,fields.reading_ko,fields.thought_ko);
-  const hints=optional('첫 문장 힌트',...starters);
-  extras.append(translations,hints);
-  const populated=()=>[...Object.values(fields),...starters].some(field=>field.value.trim());
+  extras.append(translations);
+  const populated=()=>Object.values(fields).some(field=>field.value.trim());
   function sync(){
    heading.hidden=extras.hidden=template.hidden=!mode.checked;
    fields.title.required=mode.checked;
@@ -283,13 +280,12 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
   function fill(value){
    mode.checked=!!value;
    for(const [key,field] of Object.entries(fields))field.value=value?.[key]||'';
-   starters.forEach((field,i)=>field.value=value?.starters?.[i]||'');
-   translations.open=hints.open=false;
+   translations.open=false;
    sync();
   }
   function value(){
    if(!mode.checked)return null;
-   const reflection={starters:starters.map(field=>field.value.trim()).filter(Boolean)};
+   const reflection={};
    for(const [key,field] of Object.entries(fields))reflection[key]=field.value.trim();
    return reflection;
   }
@@ -472,6 +468,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    #diaryTopicManager .topic-state[data-state=scheduled]{color:var(--studio-ui-accent)}
    #diaryTopicManager .topic-state[data-state=empty]{color:var(--studio-ui-muted)}
    #diaryTopicManager .topic-review .diary-topic-box{padding:10px 12px;margin:4px 0;background:#f3f4f6;border-color:#d1d5db;line-height:1.55}
+   #diaryTopicManager .topic-review .journal-prompt-label{margin-inline-end:8px}
    #diaryTopicManager .topic-review .journal-prompt{font:400 1.125rem/1.4 var(--studio-reader-font)}
    @media(max-width:680px){
     #diaryTopicManager{padding:10px}
