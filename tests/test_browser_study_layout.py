@@ -2920,7 +2920,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.evaluate(command)
                         boxes = page.locator(selector).evaluate_all(
                             "els=>els.map(el=>el.getBoundingClientRect().toJSON())")
-                        self.assertGreaterEqual(len(boxes), 2)
+                        self.assertGreaterEqual(len(boxes), 2, (selector, width))
                         for left, right in zip(boxes, boxes[1:]):
                             self.assertGreaterEqual(left['height'], 44)
                             self.assertAlmostEqual(left['height'], right['height'], delta=1)
@@ -2932,7 +2932,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             caption = page.locator('#calendarSubscriptionDialog .studio-heading-caption p').bounding_box()
                             self.assertGreaterEqual(caption['y'] - close['y'] - close['height'], 7)
                             self.assertAlmostEqual(caption['x'] + caption['width'], close['x'] + close['width'], delta=1)
-                        page.evaluate("document.querySelector('dialog[open]').close()")
+                        # A dialog dispatches close asynchronously. Wait for cleanup
+                        # before reusing it, especially the fullscreen reset handler.
+                        page.evaluate("""() => new Promise(resolve => {
+                            const d = document.querySelector('dialog[open]');
+                            d.addEventListener('close', () => resolve(), {once: true});
+                            d.close();
+                        })""")
             finally:
                 browser.close()
 
