@@ -1026,6 +1026,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     if width<=390:
                         expect(page.locator('#readerMobileExpand')).to_have_attribute('aria-expanded','false')
                     expect(tools).to_be_visible()
+                    self.assertTrue(tools.evaluate('''el=>{
+                        const rect=el.getBoundingClientRect();
+                        return rect.left>=0&&rect.right<=document.documentElement.getBoundingClientRect().right+1;
+                    }'''),width)
                     self.assertEqual(tools.locator('button:visible').all_text_contents()[:4],
                                      ['+단어장','사전','+오답노트','+스크랩'])
                     if width>=360 and scale==1:

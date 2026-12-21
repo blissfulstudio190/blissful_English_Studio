@@ -2790,12 +2790,12 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  }
  /* All five Reader actions fit on one line on standard phones. Keep the
     two-row layout for narrower screens and the column at high zoom. */
- @media(min-width:360px){
+ @media(min-width:360px) and (max-width:509px){
   #readerSelectionActions.notebook-floating:not(.notebook-narrow):not([hidden]){
-   width:max-content;padding:5px;gap:6px
+   width:max-content;padding:4px;gap:clamp(4px,calc(10vw - 33px),6px)
   }
   #readerSelectionActions.notebook-floating:not(.notebook-narrow)>button:not(#readerSelectionShadow){
-   flex:0 0 auto;min-width:var(--studio-ui-control);padding-inline:5px
+   flex:0 0 auto;min-width:var(--studio-ui-control);padding-inline:clamp(3px,calc(10vw - 34px),5px)
   }
   #readerSelectionActions.notebook-floating:not(.notebook-narrow) #readerSelectionShadow{position:static}
  }

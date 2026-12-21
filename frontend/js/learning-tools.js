@@ -1670,7 +1670,8 @@ function placeNotebookSelectionTools(){
  let box=anchor.getBoundingClientRect?.()||anchor;
  const viewport=window.visualViewport,pad=8;
  const left=(viewport?.offsetLeft||0)+pad,top=(viewport?.offsetTop||0)+pad;
- const right=left+(viewport?.width||innerWidth)-2*pad,bottom=top+(viewport?.height||innerHeight)-2*pad;
+ const right=Math.min(document.documentElement.getBoundingClientRect().right,(viewport?.offsetLeft||0)+(viewport?.width||innerWidth))-pad;
+ const bottom=top+(viewport?.height||innerHeight)-2*pad;
  let paneTop=top;
  if(notebookPane){
   const pane=notebookPane.getBoundingClientRect();
