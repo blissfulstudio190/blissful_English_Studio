@@ -3,9 +3,12 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ORIGIN = "https://manager.payssam.kr"
 MERCHANT = "블리스풀 영어 스튜디오 (Blissful Studio)"
+DASHBOARD = ORIGIN + "/dashboard"
+MERCHANTS = ORIGIN + "/myinfo/merchants"
 
 
 # The dashboard shortens the selected merchant name; its title or tooltip
@@ -13,28 +16,136 @@ MERCHANT = "블리스풀 영어 스튜디오 (Blissful Studio)"
 _SHORT_MERCHANT = re.compile(r"^" + re.escape(MERCHANT.split(" (", 1)[0]) + r"\s*(?:\.{3}|…)$")
 
 
-def verify_merchant(page):
-    """Validate the dashboard and the complete merchant identity, not the ellipse."""
-    if page.url.split("?", 1)[0].rstrip("/") != ORIGIN + "/dashboard":
+def _at(url, expected):
+    """Compare the provider origin and exact path; ignore query/fragment."""
+    parsed = urlsplit(url)
+    target = urlsplit(expected)
+    return (parsed.scheme, parsed.netloc, parsed.path.rstrip("/")) == (
+        target.scheme, target.netloc, target.path.rstrip("/"))
+
+
+def _select_verified_merchant(page, report):
+    """Select the exact full merchant from the observed management screen."""
+    if not _at(page.url, MERCHANTS):
         return False
+    heading = page.get_by_text("관리 사업장", exact=True).filter(visible=True)
+    full = page.get_by_text(MERCHANT, exact=True).filter(visible=True)
+    report("사업장 관리 화면 확인")
+    heading.first.wait_for(state="visible", timeout=6000)
+    report(f"관리 사업장 제목 일치: {heading.count()}개")
+    if heading.count() != 1:
+        return False
+    try:
+        full.first.wait_for(state="visible", timeout=6000)
+    finally:
+        report(f"전체 사업장명 일치: {full.count()}개")
+    if full.count() != 1:
+        return False
+    # Recheck before the click; never select from an unexpected route.
+    if not _at(page.url, MERCHANTS):
+        return False
+    report("확인된 사업장 카드 선택")
+    full.click(timeout=4000)
+    page.wait_for_url(lambda url: _at(url, DASHBOARD), timeout=6000)
+    full = page.get_by_text(MERCHANT, exact=True).filter(visible=True)
+    short = page.get_by_text(_SHORT_MERCHANT).filter(visible=True)
+    report("대시보드 이동 확인")
+    try:
+        full.or_(short).first.wait_for(state="visible", timeout=6000)
+    finally:
+        report(f"대시보드 전체명/축약명 일치: {full.count()}/{short.count()}개")
+    # The abbreviated label only corroborates a just-completed exact selection.
+    # A different/multiple visible business label never counts as confirmation.
+    return _at(page.url, DASHBOARD) and (full.count() + short.count() == 1)
+
+
+def verify_merchant(page, report=lambda _message: None):
+    """Validate actual merchant identity before allowing an authenticated session."""
+    from playwright.sync_api import TimeoutError
+
+    current_url = page.evaluate("window.location.href")
+    if _at(current_url, MERCHANTS):
+        return _select_verified_merchant(page, report)
+    if not _at(current_url, DASHBOARD):
+        report("로그인된 대시보드 또는 사업장 관리 화면이 아닙니다.")
+        return False
+
     full = page.get_by_text(MERCHANT, exact=True).filter(visible=True)
     shortened = page.get_by_text(_SHORT_MERCHANT).filter(visible=True)
-    full.or_(shortened).first.wait_for(state="visible")
-    if full.count():
+    report("대시보드 확인")
+    try:
+        full.or_(shortened).first.wait_for(state="visible", timeout=2500)
+    except TimeoutError:
+        pass
+    report(f"대시보드 전체명/축약명 일치: {full.count()}/{shortened.count()}개")
+    if full.count() == 1 and shortened.count() == 0:
         return True
-    if shortened.count() != 1:
+
+    if full.count() == 0 and shortened.count() == 1:
+        # Match only the exact name attached to the label. An explicitly
+        # contradictory full merchant title must never authorize an invoice.
+        attributes = [shortened.get_attribute(attr) for attr in ("title", "aria-label")]
+        if MERCHANT in attributes:
+            return True
+        if any(value and value.startswith(MERCHANT.split(" (", 1)[0] + " (")
+               and value != MERCHANT for value in attributes):
+            report("사업장 전체명 불일치")
+            return False
+        try:
+            shortened.hover(timeout=2500)
+            full.first.wait_for(state="visible", timeout=2500)
+            if full.count() == 1 and _at(page.url, DASHBOARD):
+                return True
+        except TimeoutError:
+            pass
+
+    # The real sidebar truncates the name even in its dropdown and may expose
+    # no tooltip. The operator verified this exact same-origin management route
+    # displays the full name, and choosing its card returns to the dashboard.
+    if not _at(page.url, DASHBOARD):
         return False
-    # Only the merchant label itself can supply the full native title.
-    if shortened.get_attribute("title") == MERCHANT:
-        return True
-    shortened.hover()
-    # A custom tooltip becomes visible on hover; a native title was checked above.
-    full.first.wait_for(state="visible", timeout=2500)
-    return bool(full.count())
+    report("정확한 전체 이름을 확인하기 위해 사업장 관리 화면으로 이동")
+    page.goto(MERCHANTS, wait_until="domcontentloaded", timeout=8000)
+    return _select_verified_merchant(page, report)
+
+
+def _eligible_pages(context, report=lambda _message: None):
+    """Refresh Playwright's event queue after the blocking operator input."""
+    from playwright.sync_api import Error, TimeoutError
+
+    # While Python input() blocks, the sync Playwright dispatcher does not
+    # process navigation/new-tab events. Let it run before enumerating tabs.
+    try:
+        context.wait_for_event("page", timeout=300)
+    except TimeoutError:
+        pass
+    candidates = list(context.pages)
+    eligible = []
+    statuses = []
+    for candidate in candidates:
+        try:
+            # Read the LIVE URL instead of relying on the cached page.url.
+            # Never print actual URLs (query strings can contain auth data).
+            url = candidate.evaluate("window.location.href")
+        except Error:
+            statuses.append("읽기 실패")
+            continue
+        if _at(url, MERCHANTS):
+            eligible.append(candidate)
+            statuses.append("사업장 관리")
+        elif _at(url, DASHBOARD):
+            eligible.append(candidate)
+            statuses.append("대시보드")
+        elif urlsplit(url).netloc == urlsplit(ORIGIN).netloc:
+            statuses.append("결제선생 기타 화면")
+        else:
+            statuses.append("기타 화면")
+    report(f"자동화 브라우저 탭 {len(candidates)}개: " + ", ".join(statuses))
+    return eligible
 
 
 def main():
-    from playwright.sync_api import TimeoutError, sync_playwright
+    from playwright.sync_api import Error, sync_playwright
 
     directory = Path.home() / ".config" / "blissful-private"
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -46,13 +157,27 @@ def main():
             context = browser.new_context()
             page = context.new_page()
             page.goto(ORIGIN)
-            input("결제선생에 직접 로그인하고 카카오톡 2차 인증을 완료한 뒤 Enter를 누르세요: ")
-            try:
-                matches = verify_merchant(page)
-            except TimeoutError:
-                matches = False
-            if not matches:
-                raise SystemExit("사업장 로그인 확인 실패. 이전 연결 정보를 교체하지 않습니다.")
+            print("로그인과 카카오 인증을 마친 뒤 '내 관리 사업장' 화면을 열어 주세요.")
+            print("주소: " + MERCHANTS)
+            while True:
+                answer = input("사업장 카드가 보이면 Enter (종료: q): ").strip().lower()
+                if answer == "q":
+                    raise SystemExit("인증 저장을 취소했습니다. 이전 연결을 유지합니다.")
+                eligible = _eligible_pages(context, report=lambda message: print("[확인] " + message))
+                if len(eligible) != 1:
+                    print(f"인증된 사업장 화면: {len(eligible)}개. 스크립트가 새로 연 브라우저에서 올바른 화면 하나만 열어 주세요.")
+                    continue
+                page = eligible[0]
+                try:
+                    matches = verify_merchant(page, report=lambda message: print("[확인] " + message))
+                except Error as exc:
+                    # Print only the exception type, not raw browser errors or credentials.
+                    print("[확인 실패] " + type(exc).__name__)
+                    matches = False
+                if matches:
+                    break
+                print("사업장 로그인 확인 실패. 이전 연결을 유지합니다. 브라우저는 열린 상태입니다.")
+                print("내 관리 사업장 화면을 다시 열어 확인하거나 q로 종료하세요.")
             state = context.storage_state()
             # Save only authentication state belonging to the payment provider.
             state = {
@@ -79,3 +204,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
