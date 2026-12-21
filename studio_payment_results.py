@@ -30,6 +30,7 @@ def payment_success():
         paid=result.get('status')=='DONE' and result.get('orderId')==ident and result.get('totalAmount')==int(amount) and result.get('paymentKey')==key
         status='paid' if paid else 'review'
     except Exception: status='review'
+    notify_teacher = False
     with context.db() as c:
         c.execute('BEGIN IMMEDIATE')
         expiry,weeks=issued_pass_validity(r['duration'],r['amount'],r['quantity'])
@@ -39,8 +40,13 @@ def payment_success():
             method=str(result.get('method') or 'Unknown')[:60]
             c.execute("INSERT OR IGNORE INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,?,?)",(ident,time.time(),method,int(live)))
             if not review_request(): notice_visibility.queue_content_notification(c,'payment_notice',ident,owner=r['student_id'])
+            notify_teacher = live and settings.PUBLIC and r['amount'] > 1
         c.commit()
-    return redirect(('/review' if review_request() else ('/studio' if settings.REVIEW_MODE else '/'))+'?result='+status+'&ref='+ident)
+    response = redirect(('/review' if review_request() else ('/studio' if settings.REVIEW_MODE else '/'))+'?result='+status+'&ref='+ident)
+    if not notify_teacher:
+        return response
+    from studio_notification_dispatch import attach_committed_teacher_notices
+    return attach_committed_teacher_notices(response, ('purchase:' + ident,))
 
 
 def payment_fail():

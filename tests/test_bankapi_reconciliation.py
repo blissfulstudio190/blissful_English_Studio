@@ -1,10 +1,13 @@
-"""Exercise the actual relay handler against an isolated SQLite database.
+"""Exercise the relay and payment confirmation handlers against isolated SQLite.
 No network, live database, credentials or payment provider are used.
 Run with python -m unittest discover -s tests -p test_bankapi_reconciliation.py.
 """
 import ast
+import base64
 import hashlib
 import hmac
+import io
+import json
 import os
 import re
 import sqlite3
@@ -16,7 +19,8 @@ from collections import defaultdict
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.request import Request
 from studio_notification_state import record_order_notice, invoice_notice_key
 
 import studio_cash_receipts as cash_receipts
@@ -36,6 +40,11 @@ class BankRelayTests(unittest.TestCase):
         CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL);
         CREATE TABLE bankapi_sync_state(id INTEGER PRIMARY KEY,checked REAL,mode TEXT,received INTEGER,candidates INTEGER,issued INTEGER);
         CREATE TABLE bankapi_prior_names(order_id TEXT NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(order_id,digest));
+        ALTER TABLE pass_orders ADD COLUMN paymentKey TEXT;
+        CREATE TABLE students(id TEXT);
+        CREATE TABLE bookings(id TEXT);
+        CREATE TABLE pass_refund_events(id TEXT);
+        CREATE TABLE studio_items(id TEXT);
         """)
         cash_receipts.init(self.c)
         self.c.commit()
@@ -47,7 +56,7 @@ class BankRelayTests(unittest.TestCase):
         self.enabled = True
         self.request = SimpleNamespace(headers={"Authorization":"Bearer "+TOKEN},content_length=1000)
         @contextmanager
-        def db(_):
+        def db(_=None):
             try:
                 yield self.c
             finally:
@@ -61,20 +70,21 @@ class BankRelayTests(unittest.TestCase):
         # Exercise the real notice persistence while replacing only the external
         # post-commit transport (the bank verification workflow has no Flask).
         self.push_keys = []
-        def attach_committed_system_notices(response, keys):
+        def attach_committed_teacher_notices(response, keys):
             self.assertFalse(self.c.in_transaction)
             for key in keys:
                 self.assertIsNotNone(self.c.execute('SELECT 1 FROM teacher_notice_events WHERE id=?',(key,)).fetchone())
                 self.push_keys.append(key)
             return response
         transport = patch.dict(sys.modules, {'studio_notification_dispatch': SimpleNamespace(
-            attach_committed_system_notices=attach_committed_system_notices)})
+            attach_committed_teacher_notices=attach_committed_teacher_notices)})
         transport.start()
         self.addCleanup(transport.stop)
         self.ns.update(record_order_notice=record_order_notice, review_request=lambda:False,session={},student=lambda c:{'id':'student-a'})
         self.ns.update({name: getattr(bank_matching, name) for name in ["bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor"]})
         root = Path(__file__).resolve().parents[1]
-        modules = ('studio_bank_reconciliation.py', 'studio_bank_orders.py', 'studio_request_context.py')
+        modules = ('studio_bank_reconciliation.py', 'studio_bank_orders.py', 'studio_request_context.py',
+                   'studio_payment_results.py', 'studio_workspace_schema.py')
         self.ns.update(settings=SimpleNamespace(DB="isolated", BANK_ENABLED=True, PUBLIC=True,
                                                 STAGING=False, REVIEW_MODE=False),
                        checkout_policy=SimpleNamespace(bank_auto_enabled=lambda: self.enabled,
@@ -83,13 +93,15 @@ class BankRelayTests(unittest.TestCase):
                        context=SimpleNamespace(db=db, student=self.ns['student']))
         self.ns.update(parse_deposits=bank_relay.parse_deposits, bank_candidates=bank_relay.bank_candidates)
         names={"reconcile_deposits","bankapi_preview","student_bank_order_cancel_request","student_bank_order_delete",
-               "in_review_scope","is_live_member_environment","owned_bank_order","authenticated_bank_order"}
+               "in_review_scope","is_live_member_environment","owned_bank_order","authenticated_bank_order",
+               "install_teacher_notice_triggers","payment_success"}
         functions=[n for module in modules for n in ast.walk(ast.parse((root/module).read_text())) if isinstance(n,ast.FunctionDef) and n.name in names]
         self.assertEqual({n.name for n in functions},names)
         self.assertEqual(len(functions),len(names))
         for n in functions: n.decorator_list=[]
         exec(compile(ast.Module(body=functions,type_ignores=[]),"isolated-app.py","exec"),self.ns)
         self.ns['context'].is_live_member_environment = self.ns['is_live_member_environment']
+        self.ns['install_teacher_notice_triggers']('isolated')
     def tearDown(self): self.c.close()
     def order(self,ident="a",name="김학생",amount=190000,created=None,auto=1,status="bank_pending"):
         self.c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,amount,created,bank_depositor,bank_auto,status) VALUES(?,?,?,?,?,?,?,?,?)",(ident,"student-"+ident,50,4,amount,self.now-100 if created is None else created,name,auto,status))
@@ -111,17 +123,63 @@ class BankRelayTests(unittest.TestCase):
         cash_receipts.remember(self.c,'a',('PERSONAL','',1))
         self.c.commit()
         self.assertEqual(self.run_relay(self.tx(),operation="preview")["issued"],0)
+        self.assertEqual(self.push_keys, [])
         self.assertEqual(cash_receipts.summary(self.c,'a')['status'],'waiting_payment')
         self.assertEqual(self.processed,0)
         self.assertEqual(self.count("accounting_payments"),0)
         self.assertEqual(self.run_relay(self.tx())["issued"],1)
+        self.assertEqual(self.push_keys, ['purchase:a'])
         self.assertEqual(self.run_relay(self.tx())["issued"],0)
+        self.assertEqual(self.push_keys, ['purchase:a'])
         self.assertEqual(self.count("accounting_payments"),1)
         self.assertEqual(self.count("notices"),1)
         self.assertEqual(cash_receipts.summary(self.c,'a')['status'],'queued')
         self.assertEqual(self.processed,2)
         row=self.c.execute("SELECT status,remaining,bank_reference FROM pass_orders").fetchone()
         self.assertEqual(tuple(row),("paid",4,"bankapi:"+"b"*64))
+
+    def test_multiple_deposits_notify_each_real_purchase_once(self):
+        self.order()
+        self.order("c", name="이학생")
+        self.order("e", amount=1)
+        txs = self.tx(), self.tx("d", name="이학생"), self.tx("f", amount=1)
+        self.assertEqual(self.run_relay(*txs)["issued"], 3)
+        self.assertEqual(self.run_relay(*txs)["issued"], 0)
+        self.assertCountEqual(self.push_keys, ["purchase:a", "purchase:c"])
+
+    def confirm_toss(self, *, live=True, confirmed=True):
+        ident = 'bundle_' + 'a' * 32
+        self.order(ident, status='pending')
+        self.c.execute("UPDATE pass_orders SET payment_method='toss',student_id='student-a'")
+        self.c.commit()
+        self.request.args = dict(orderId=ident, paymentKey='fake-payment', amount='190000')
+        self.ns['checkout_policy'].checkout_enabled = lambda: True
+        self.ns['settings'].CLIENT = self.ns['settings'].SECRET = 'live_fake' if live else 'test_fake'
+        result = dict(orderId=ident, paymentKey='fake-payment', totalAmount=190000,
+                      status='DONE' if confirmed else 'WAITING_FOR_DEPOSIT')
+        self.ns.update(json=json, base64=base64, Request=Request, redirect=lambda url: url,
+                       urlopen=Mock(return_value=io.BytesIO(json.dumps(result).encode())),
+                       issued_pass_validity=lambda *args: (None, 6))
+        return ident, self.ns['payment_success']()
+
+    def test_toss_payment_requires_new_confirmation(self):
+        ident, response = self.confirm_toss()
+        self.assertEqual(response, '/?result=paid&ref=' + ident)
+        self.assertEqual(self.push_keys, ['purchase:' + ident])
+        self.assertEqual(self.ns['payment_success'](), response)
+        self.ns['urlopen'].assert_called_once()
+        self.assertEqual(self.push_keys, ['purchase:' + ident])
+
+    def test_toss_payment_in_review_does_not_notify(self):
+        ident, response = self.confirm_toss(confirmed=False)
+        self.assertEqual(response, '/?result=review&ref=' + ident)
+        self.assertEqual(self.push_keys, [])
+
+    def test_toss_test_payment_does_not_notify(self):
+        ident, response = self.confirm_toss(live=False)
+        self.assertEqual(response, '/?result=paid&ref=' + ident)
+        self.assertEqual(self.push_keys, [])
+
     def test_member_order_actions_reject_nonproduction_contexts(self):
         self.order()
         self.payload={"id":"a","not_transferred":True}
@@ -284,6 +342,7 @@ class BankRelayTests(unittest.TestCase):
         self.assertEqual(self.run_relay(self.tx(amount=1))["issued"],1)
         self.assertEqual(cash_receipts.summary(self.c,'a')['status'],'queued')
         self.assertEqual(self.run_relay(self.tx(amount=1))["issued"],0)
+        self.assertEqual(self.push_keys, [])
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM bank_cash_receipts WHERE order_id='a'").fetchone()[0],1)
 
     def test_duplicate_batch_rejected(self):
@@ -301,6 +360,8 @@ class BankRelayTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError): self.run_relay(self.tx())
         self.assertEqual(self.c.execute("SELECT status FROM pass_orders").fetchone()[0],"bank_pending")
         self.assertEqual(self.count("notices"),0)
+        self.assertEqual(self.push_keys, [])
+        self.assertEqual(self.count("teacher_notice_events"),0)
 
 if __name__ == "__main__":
     unittest.main()

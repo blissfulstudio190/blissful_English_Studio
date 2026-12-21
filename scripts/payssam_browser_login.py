@@ -1,15 +1,41 @@
 """Operator-only manual login. Run on a trusted desktop; no credentials printed."""
 import json
 import os
+import re
 from pathlib import Path
-
-from playwright.sync_api import sync_playwright
 
 ORIGIN = "https://manager.payssam.kr"
 MERCHANT = "블리스풀 영어 스튜디오 (Blissful Studio)"
 
 
+# The dashboard shortens the selected merchant name; its title or tooltip
+# exposes the full, verified name. Never accept an abbreviated name alone.
+_SHORT_MERCHANT = re.compile(r"^" + re.escape(MERCHANT.split(" (", 1)[0]) + r"\s*(?:\.{3}|…)$")
+
+
+def verify_merchant(page):
+    """Validate the dashboard and the complete merchant identity, not the ellipse."""
+    if page.url.split("?", 1)[0].rstrip("/") != ORIGIN + "/dashboard":
+        return False
+    full = page.get_by_text(MERCHANT, exact=True).filter(visible=True)
+    shortened = page.get_by_text(_SHORT_MERCHANT).filter(visible=True)
+    full.or_(shortened).first.wait_for(state="visible")
+    if full.count():
+        return True
+    if shortened.count() != 1:
+        return False
+    # Only the merchant label itself can supply the full native title.
+    if shortened.get_attribute("title") == MERCHANT:
+        return True
+    shortened.hover()
+    # A custom tooltip becomes visible on hover; a native title was checked above.
+    full.first.wait_for(state="visible", timeout=2500)
+    return bool(full.count())
+
+
 def main():
+    from playwright.sync_api import TimeoutError, sync_playwright
+
     directory = Path.home() / ".config" / "blissful-private"
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     directory.chmod(0o700)
@@ -21,8 +47,11 @@ def main():
             page = context.new_page()
             page.goto(ORIGIN)
             input("결제선생에 직접 로그인하고 카카오톡 2차 인증을 완료한 뒤 Enter를 누르세요: ")
-            if page.url.split("?", 1)[0].rstrip("/") != ORIGIN + "/dashboard" or not page.get_by_text(
-                    MERCHANT, exact=True).filter(visible=True).count():
+            try:
+                matches = verify_merchant(page)
+            except TimeoutError:
+                matches = False
+            if not matches:
                 raise SystemExit("사업장 로그인 확인 실패. 이전 연결 정보를 교체하지 않습니다.")
             state = context.storage_state()
             # Save only authentication state belonging to the payment provider.

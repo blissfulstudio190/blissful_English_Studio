@@ -126,6 +126,15 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
         with db() as c:
             teacher,a=teacher_or_member(c,auth_check=auth,member_lookup=student)
             if not teacher and not a: return error('Member sign-in required.',403)
+            # Read the marker before building the inbox. A concurrent insert will
+            # be in this response or invalidate it on the next visible-tab check.
+            extra = {}
+            if teacher:
+                latest = c.execute('SELECT rowid,created FROM teacher_notice_events ORDER BY rowid DESC LIMIT 1').fetchone()
+                extra['revision'] = f'{latest[0]}-{latest[1]}' if latest else 'empty'
+            if request.method == 'GET' and request.args.get('revision') == '1':
+                if not teacher: return teacher_session_required()
+                return jsonify(extra)
             owner='__teacher__' if teacher else a['id']
             if request.method=='POST': c.execute('BEGIN IMMEDIATE')
             if not teacher and request.method=='GET':
@@ -154,4 +163,4 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
                     mark_visible_notices(c, owner, teacher, site_notice_rows(c, teacher, owner), ids, read)
                 c.commit()
             rows = site_notice_rows(c, teacher, owner)
-            return jsonify(items=rows, unread=sum(not row['read'] for row in rows))
+            return jsonify(items=rows, unread=sum(not row['read'] for row in rows), **extra)

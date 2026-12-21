@@ -8,6 +8,7 @@ import studio_card_invoices as card_invoices
 import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
 import studio_member_phone as member_phone
+from studio_notification_state import INVOICE_REQUEST_PREFIX, record_teacher_notice
 import studio_order_numbers as order_numbers
 import studio_order_policy as order_policy
 import studio_invoice_queue as invoice_queue
@@ -154,6 +155,10 @@ def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choic
     if card:
         c.execute("UPDATE pass_orders SET payment_method='card' WHERE id=?",(ident,))
         on_close = card_invoices.prepare_alert(c, ident, current, n, q, amount, created, recipient)
+        # Only a new order reaches here. Resuming the same invoice cannot alert twice.
+        request_key = INVOICE_REQUEST_PREFIX + ident
+        record_teacher_notice(c, request_key, 'purchase', current['id'],
+                              f'{display_number} · {n}분 × {q}회 · {amount:,}원', created)
     c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,settings.POLICY_VERSION,time.time()));c.commit()
     extra = {'bankAccount': settings.BANK_ACCOUNT, 'bank_auto': 1} if bank else {}
     if card:
@@ -166,6 +171,9 @@ def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choic
                        created=created, **extra)
     if on_close:
         response.call_on_close(on_close)
+    if card:
+        from studio_notification_dispatch import attach_committed_teacher_notices
+        return attach_committed_teacher_notices(response, (request_key,))
     return response
 
 

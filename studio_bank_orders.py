@@ -60,8 +60,8 @@ def register_routes(app):
             c.execute("UPDATE pass_orders SET bank_cancel_requested_at=COALESCE(bank_cancel_requested_at,?) WHERE id=? AND status='bank_pending'",(stamp,ident))
             key = record_order_notice(c, ident, 'bank-cancel-request', '계좌이체 주문 취소 요청이 접수되었습니다.', stamp)
             c.commit()
-        from studio_notification_dispatch import attach_committed_system_notices
-        return attach_committed_system_notices(jsonify(ok=True), (key,))
+        from studio_notification_dispatch import attach_committed_teacher_notices
+        return attach_committed_teacher_notices(jsonify(ok=True), (key,))
 
     @app.post('/api/student/bank-order/delete')
     def student_bank_order_delete():
@@ -82,8 +82,8 @@ def register_routes(app):
             cash_receipts.reject(c,ident)
             key = record_order_notice(c, ident, 'bank-cancelled', '계좌이체 주문이 취소되었습니다.', time.time())
             c.commit()
-        from studio_notification_dispatch import attach_committed_system_notices
-        return attach_committed_system_notices(jsonify(ok=True,status='bank_rejected'), (key,))
+        from studio_notification_dispatch import attach_committed_teacher_notices
+        return attach_committed_teacher_notices(jsonify(ok=True,status='bank_rejected'), (key,))
 
     @app.post('/api/student/card-order/delete')
     def student_card_order_delete():
@@ -107,8 +107,8 @@ def register_routes(app):
                 return error('지금은 주문을 취소할 수 없습니다. 변경은 스튜디오에 문의해 주세요.',409)
             c.execute("UPDATE pass_orders SET status='card_cancelled',remaining=0 WHERE id=?",(ident,))
             c.commit()
-        from studio_notification_dispatch import attach_committed_system_notices
-        return attach_committed_system_notices(jsonify(ok=True,status='card_cancelled'),
+        from studio_notification_dispatch import attach_committed_teacher_notices
+        return attach_committed_teacher_notices(jsonify(ok=True,status='card_cancelled'),
                    (invoice_notice_key('cancelled', ident),))
 
     @app.post('/api/student/bank-order/depositor')

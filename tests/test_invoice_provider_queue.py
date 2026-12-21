@@ -470,27 +470,46 @@ class SharedTeacherPushTest(unittest.TestCase):
     def test_persisted_event_uses_shared_delivery_claim_and_redacts_details(self):
         key = 'system_error:invoice:failed:order'
         record_teacher_notice(self.c,key,'system_error','','private contact detail',100)
-        self.dispatch.push_committed_system_notices([key,key,'missing'], 100)
-        self.dispatch.push_committed_system_notices([key], 101)
+        self.dispatch.push_committed_teacher_notices([key,key,'missing'], 100)
+        self.dispatch.push_committed_teacher_notices([key], 101)
         self.assertEqual(self.send.call_count, 1)
         self.assertNotIn('private contact detail', str(self.send.call_args))
         self.assertEqual(self.c.execute('SELECT state FROM notification_log').fetchone()[0], 'sent')
+
+    def test_scheduled_payment_fallback_excludes_test_and_nonlive_orders(self):
+        self.c.executescript("""
+            ALTER TABLE pass_orders ADD COLUMN amount INTEGER;
+            CREATE TABLE accounting_payments(order_id TEXT PRIMARY KEY,live INTEGER);
+            INSERT INTO teacher_notice_preferences VALUES('purchase',0,1,1);
+        """)
+        for key, amount, live in [('bank_test',1,1), ('bundle_test',190000,0), ('bank_paid',190000,1)]:
+            self.c.execute("INSERT INTO pass_orders VALUES(?,NULL,'paid',?)",(key,amount))
+            self.c.execute("INSERT INTO accounting_payments VALUES(?,?)",(key,live))
+            record_teacher_notice(self.c,'purchase:'+key,'purchase','owner','private',100)
+        self.dispatch.ensure_notification_log(self.c)
+        tally = dict(sent=0,failed_or_uncertain=0,claimed=0)
+        self.dispatch.dispatch_teacher_events(self.c,tally,101,None)
+        self.dispatch.push_committed_teacher_notices(['purchase:bank_paid'],102)
+        self.send.assert_called_once()
+        self.assertEqual(self.send.call_args.args[2],'수강권 결제 완료')
+        self.assertTrue(self.c.execute("SELECT event_key FROM notification_log").fetchone()[0]
+                        .startswith('teacher-event:purchase:bank_paid:push:'))
 
     def test_closed_cancel_request_is_not_pushed(self):
         self.c.execute("INSERT INTO pass_orders VALUES('order','No.1','card_pending')")
         self.c.execute("INSERT INTO pass_order_requests VALUES(1,'order','cancel','declined')")
         key = record_order_notice(self.c,'order','cancel-request','private details',100,identity=1)
-        self.dispatch.push_committed_system_notices([key], 100)
+        self.dispatch.push_committed_teacher_notices([key], 100)
         self.send.assert_not_called()
         self.c.execute("UPDATE pass_order_requests SET state='pending' WHERE id=1")
-        self.dispatch.push_committed_system_notices([key],101)
+        self.dispatch.push_committed_teacher_notices([key],101)
         self.assertEqual(self.send.call_count,1)
 
     def test_disabled_push_keeps_web_event_and_does_not_claim(self):
         key = 'system_error:invoice:failed:order'
         record_teacher_notice(self.c,key,'system_error','','notice',100)
         self.c.execute("UPDATE teacher_notice_preferences SET push=0")
-        self.dispatch.push_committed_system_notices([key],100)
+        self.dispatch.push_committed_teacher_notices([key],100)
         self.send.assert_not_called()
         self.assertEqual(self.c.execute('SELECT count(*) FROM teacher_notice_events').fetchone()[0],1)
 

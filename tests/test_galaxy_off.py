@@ -60,19 +60,20 @@ class GalaxyAlertTest(unittest.TestCase):
         self.c.executemany('INSERT INTO teacher_notice_events VALUES(?,?,?,?,?)',
             [(old, 'system_error', '__system__', 'old phone alert', stamp),
              (current, 'system_error', '', 'invoice failure', stamp)])
-        dispatch.push_committed_system_notices((old,), stamp)
+        dispatch.push_committed_teacher_notices((old,), stamp)
         self.push.assert_not_called()
         tally = dict(claimed=0, sent=0, failed_or_uncertain=0)
         dispatch.dispatch_teacher_events(self.c, tally, stamp, None)
         self.push.assert_called_once()
         self.assertEqual(self.push.call_args.args[1]['student_id'], TEACHER_PUSH_OWNER)
         self.assertIn('청구서', self.push.call_args.args[2])
-        dispatch.push_committed_system_notices((old, current), stamp)
+        dispatch.push_committed_teacher_notices((old, current), stamp)
         self.push.assert_called_once()
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0], 2)
 
     def test_playwright_mode_never_contacts_phone_even_if_unconfigured(self):
-        with patch.object(invoices.payssam_browser, 'requested', return_value=True), \
+        with self.client.application.test_request_context('/api/passes/purchase'), \
+                patch.object(invoices.payssam_browser, 'requested', return_value=True), \
                 patch.object(invoices.payssam_browser, 'configured', return_value=False), \
                 patch.object(invoices, '_notify') as webhook:
             self.assertFalse(invoices.automatic())
@@ -144,7 +145,9 @@ class GalaxyAlertTest(unittest.TestCase):
         self.tick(191)
         self.push.assert_called_once()
         self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id='job'")
-        self.assertFalse(self.c.execute('SELECT 1 FROM teacher_notice_events').fetchone())
+        # Cancellation replaces the stale retry with a durable, separate alert.
+        self.assertEqual([row[0] for row in self.c.execute('SELECT id FROM teacher_notice_events')],
+                         ['system_error:invoice:cancelled:job'])
 
     def test_uncertain_result_no_resend(self):
         self.prepare_job()

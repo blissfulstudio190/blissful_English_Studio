@@ -9,9 +9,9 @@ import os
 import re
 from pathlib import Path
 
-ORIGIN = "https://manager.payssam.kr"
+from scripts.payssam_browser_login import MERCHANT, ORIGIN, verify_merchant
+
 STATE_FILE = Path("/etc/secrets/payssam-browser.json")
-MERCHANT = "블리스풀 영어 스튜디오 (Blissful Studio)"
 _CONFIRM = re.compile(r"^1건의 청구서를\s*발송하시겠습니까\?$")
 _SUCCESS = re.compile(r"^청구서를\s*발송했습니다\.$")
 
@@ -96,7 +96,7 @@ def _unique_visible(locator):
 def _merchant(page):
     if page.url.split("?", 1)[0].rstrip("/") != ORIGIN + "/dashboard":
         raise DeliveryBlocked("결제선생 로그인이 필요합니다. 관리자에서 인증 상태를 확인해 주세요.")
-    if not page.get_by_text(MERCHANT, exact=True).filter(visible=True).count():
+    if not verify_merchant(page):
         raise DeliveryBlocked("결제선생 사업장 정보가 일치하지 않습니다.")
 
 
@@ -125,10 +125,11 @@ def _check_form(page, name, phone, item, amount):
 def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
     """Use only the observed UI. The final click is behind the durable grant."""
     try:
-        page.get_by_text(MERCHANT, exact=True).filter(visible=True).first.wait_for(state="visible")
+        _merchant(page)
+    except DeliveryBlocked:
+        raise
     except Exception as exc:
         _blocked_or_disconnected(exc, "결제선생 로그인 또는 사업장 연결 확인이 필요합니다.")
-    _merchant(page)
     if not (isinstance(name, str) and 1 <= len(name) <= 15 and name.isprintable()
             and isinstance(phone, str) and re.fullmatch(r"010[0-9]{8}", phone)
             and isinstance(item, str) and 1 <= len(item) <= 100 and item.isprintable()

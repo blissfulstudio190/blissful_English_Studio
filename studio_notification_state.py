@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice', 'review_gift_select_notice','garden_growth_notice','material_notice','contact_reply_notice','direct_message_notice')
 NOTIFICATION_KINDS=('booking_reminder', 'renewal_reminder', 'admin_change_reminder','slot_notice')+NEW_NOTIFICATION_KINDS
 NOTIFICATION_CHANNEL_KEYS=tuple(k+'_'+ch for k in NOTIFICATION_KINDS for ch in ('email','push','web'))
-TEACHER_NOTICE_LABELS={'signup':'신규 회원가입','booking':'새 수업 예약','purchase':'새 수강권 구매','refund':'환불 완료','cancellation':'예약 취소','question':'학생 질문','contact':'고객센터 문의','review':'새 수강 후기','direct_message':'새 개인 메시지','system_error':'시스템 오류'}
+TEACHER_NOTICE_LABELS={'signup':'신규 회원가입','booking':'새 수업 예약','purchase':'수강권 신청·결제','refund':'환불 완료','cancellation':'예약 취소','question':'학생 질문','contact':'고객센터 문의','review':'새 수강 후기','direct_message':'새 개인 메시지','system_error':'시스템 오류'}
 TEACHER_CHANNELS=('email','push','web')
 TEACHER_PREF_KEYS=tuple(k+'_'+ch for k in TEACHER_NOTICE_LABELS for ch in TEACHER_CHANNELS)
 TEACHER_PUSH_OWNER='__teacher_questions__'
@@ -36,6 +36,8 @@ RETIRED_PHONE_NOTICE_PREFIX = 'system_error:galaxy-off:'
 INVOICE_NOTICE_PREFIX = 'system_error:invoice:'
 INVOICE_CANCEL_REQUEST_PREFIX = INVOICE_NOTICE_PREFIX + 'cancel-request:'
 INVOICE_BROWSER_RETRY_PREFIX = INVOICE_NOTICE_PREFIX + 'browser-retry-'
+INVOICE_REQUEST_PREFIX = 'purchase:invoice-request:'
+MANUAL_PAYMENT_PREFIX = 'purchase:manual:'
 
 
 def invoice_notice_key(category, identity):
@@ -64,8 +66,14 @@ def record_order_notice(c, order_id, category, message, stamp, *, identity=None,
 def teacher_notice_dispatchable(c, event):
     """Keep historical notices, but don't push obsolete action instructions."""
     key = event['id']
-    if key.startswith(RETIRED_PHONE_NOTICE_PREFIX):
+    if key.startswith((RETIRED_PHONE_NOTICE_PREFIX, 'purchase:bank-request:')):
         return False
+    if key.startswith(('purchase:bank_', 'purchase:bundle_')):
+        # The existing paid-order trigger runs before accounting records whether
+        # this was a test. Apply the same rule to immediate and scheduled sends.
+        return c.execute("""SELECT 1 FROM pass_orders p JOIN accounting_payments a ON a.order_id=p.id
+                            WHERE p.id=? AND p.amount>1 AND a.live=1""",
+                         (key.removeprefix('purchase:'),)).fetchone() is not None
     if key.startswith(INVOICE_BROWSER_RETRY_PREFIX):
         # Failure notices remain in the web inbox. If a later attempt ran or
         # the order closed before scheduled delivery, don't push a stale
@@ -95,6 +103,9 @@ def teacher_notice_dispatchable(c, event):
 
 
 _TEACHER_TITLE_PREFIXES = (
+    (INVOICE_REQUEST_PREFIX, '수강권 청구서 신청'),
+    (MANUAL_PAYMENT_PREFIX, '수동 결제 등록'),
+    ('purchase:', '수강권 결제 완료'),
     (RETIRED_PHONE_NOTICE_PREFIX, '결제선생 전용폰 화면 꺼짐'),
     (invoice_notice_key('cancelled', ''), '카드 주문 취소 완료'),
     (INVOICE_CANCEL_REQUEST_PREFIX, '카드 주문 취소 요청'),
