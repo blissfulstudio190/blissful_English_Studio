@@ -3,9 +3,12 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ORIGIN = "https://manager.payssam.kr"
 MERCHANT = "블리스풀 영어 스튜디오 (Blissful Studio)"
+DASHBOARD = ORIGIN + "/dashboard"
+MERCHANTS = ORIGIN + "/myinfo/merchants"
 
 
 # The dashboard shortens the selected merchant name; its title or tooltip
@@ -13,28 +16,78 @@ MERCHANT = "블리스풀 영어 스튜디오 (Blissful Studio)"
 _SHORT_MERCHANT = re.compile(r"^" + re.escape(MERCHANT.split(" (", 1)[0]) + r"\s*(?:\.{3}|…)$")
 
 
-def verify_merchant(page):
-    """Validate the dashboard and the complete merchant identity, not the ellipse."""
-    if page.url.split("?", 1)[0].rstrip("/") != ORIGIN + "/dashboard":
+def _at(url, expected):
+    """Compare the provider origin and exact path; ignore query/fragment."""
+    parsed = urlsplit(url)
+    target = urlsplit(expected)
+    return (parsed.scheme, parsed.netloc, parsed.path.rstrip("/")) == (
+        target.scheme, target.netloc, target.path.rstrip("/"))
+
+
+def _select_verified_merchant(page):
+    """Select the exact full merchant from the observed management screen."""
+    if not _at(page.url, MERCHANTS):
         return False
+    heading = page.get_by_text("관리 사업장", exact=True).filter(visible=True)
+    full = page.get_by_text(MERCHANT, exact=True).filter(visible=True)
+    heading.first.wait_for(state="visible", timeout=4000)
+    if heading.count() != 1:
+        return False
+    full.first.wait_for(state="visible", timeout=4000)
+    if full.count() != 1:
+        return False
+    # Recheck before the click; never select from an unexpected route.
+    if not _at(page.url, MERCHANTS):
+        return False
+    full.click(timeout=4000)
+    page.wait_for_url(lambda url: _at(url, DASHBOARD), timeout=6000)
+    full = page.get_by_text(MERCHANT, exact=True).filter(visible=True)
+    short = page.get_by_text(_SHORT_MERCHANT).filter(visible=True)
+    full.or_(short).first.wait_for(state="visible", timeout=4000)
+    # The abbreviated label only corroborates a just-completed exact selection.
+    # A different/multiple visible business label never counts as confirmation.
+    return _at(page.url, DASHBOARD) and (full.count() + short.count() == 1)
+
+
+def verify_merchant(page):
+    """Validate actual merchant identity before allowing an authenticated session."""
+    from playwright.sync_api import TimeoutError
+
+    if _at(page.url, MERCHANTS):
+        return _select_verified_merchant(page)
+    if not _at(page.url, DASHBOARD):
+        return False
+
     full = page.get_by_text(MERCHANT, exact=True).filter(visible=True)
     shortened = page.get_by_text(_SHORT_MERCHANT).filter(visible=True)
     full.or_(shortened).first.wait_for(state="visible")
-    if full.count():
+    if full.count() == 1 and shortened.count() == 0:
         return True
-    if shortened.count() != 1:
+    if full.count() or shortened.count() != 1:
         return False
-    # Only the merchant label itself can supply the full native title.
-    if shortened.get_attribute("title") == MERCHANT:
+
+    # Match only the exact name attached to the shortened label itself.
+    if any(shortened.get_attribute(attr) == MERCHANT for attr in ("title", "aria-label")):
         return True
-    shortened.hover()
-    # A custom tooltip becomes visible on hover; a native title was checked above.
-    full.first.wait_for(state="visible", timeout=2500)
-    return bool(full.count())
+    try:
+        shortened.hover(timeout=2500)
+        full.first.wait_for(state="visible", timeout=2500)
+        if full.count() == 1 and _at(page.url, DASHBOARD):
+            return True
+    except TimeoutError:
+        pass
+
+    # The real sidebar truncates the name even in its dropdown and may expose
+    # no tooltip. The operator verified this exact same-origin management route
+    # displays the full name, and choosing its card returns to the dashboard.
+    if not _at(page.url, DASHBOARD):
+        return False
+    page.goto(MERCHANTS, wait_until="domcontentloaded", timeout=6000)
+    return _select_verified_merchant(page)
 
 
 def main():
-    from playwright.sync_api import TimeoutError, sync_playwright
+    from playwright.sync_api import Error, sync_playwright
 
     directory = Path.home() / ".config" / "blissful-private"
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -49,7 +102,8 @@ def main():
             input("결제선생에 직접 로그인하고 카카오톡 2차 인증을 완료한 뒤 Enter를 누르세요: ")
             try:
                 matches = verify_merchant(page)
-            except TimeoutError:
+            except Error:
+                # Preserve prior credentials and never print provider browser errors.
                 matches = False
             if not matches:
                 raise SystemExit("사업장 로그인 확인 실패. 이전 연결 정보를 교체하지 않습니다.")
@@ -79,3 +133,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
