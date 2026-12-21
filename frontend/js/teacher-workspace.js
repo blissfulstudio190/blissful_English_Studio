@@ -434,6 +434,7 @@ async function openTeacherBookingPicker(){
  }catch(e){if(d.open)host.textContent=e.message}
 }
 function syncTeacherWorkspaceNav(){
+ window.studioGardenAdmin?.sync();
  const main=$('#studioMain');
  let nav=$('#teacherWorkspaceSideNav');
  const views=['teacher','extras','teacherNotesPage','teacherLibraryPage','adminAllNotesPage','adminMaterialsPage','teacherMessagesPage','teacherProfile','accountingPage'];

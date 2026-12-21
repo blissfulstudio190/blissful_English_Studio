@@ -16,14 +16,20 @@ const inlineStudyObserver=new MutationObserver(records=>{if(records.some(r=>[...
 let gardenOwner='',gardenOrder,gardenRequest=0,gardenSeenMaster=null;
 const gardenBatchSize=6;
 
+function gardenMeaning(plant){
+ const meaning=make('span','garden-meaning');
+ for(const [lang,text] of [['en',plant.meaning],['ko',plant.koMeaning]]){
+  const sentence=make('span','',text);
+  sentence.lang=lang;
+  meaning.append(sentence);
+ }
+ return meaning;
+}
 function gardenLabel(plant,id){
- const box=make('div','garden-label'),meaning=make('div','garden-meaning',plant.meaning+' / ');
+ const box=make('div','garden-label'),meaning=gardenMeaning(plant);
  box.lang='en';
  meaning.id=id;
  meaning.hidden=true;
- const korean=make('span','',plant.koMeaning);
- korean.lang='ko';
- meaning.append(korean);
  const name=make('label','garden-name',plant.name);
  name.htmlFor=id+'Plant';
  box.append(name,meaning);
@@ -91,7 +97,7 @@ function gardenLeaves(g){
  const row=make('div','garden-leaves');
  const filled=g.leaves.filter(fill=>fill===1).length;
  row.setAttribute('role','img');
- row.setAttribute('aria-label',g.phase+' · '+filled+' of '+g.leaves.length+' '+({petal:'petals','fruit-forming':'fruit formation stages','fruit-ripening':'fruit ripening stages',leaf:'leaves'}[g.marker])+' filled');
+ row.setAttribute('aria-label',g.phase+' · '+filled+' of '+g.leaves.length+' '+({sprouting:'sprouting stages',petal:'petals','fruit-forming':'fruit formation stages','fruit-ripening':'fruit ripening stages',leaf:'leaves'}[g.marker])+' filled');
  row.innerHTML=StudioGardenArt.meter(g);
  return row;
 }
