@@ -2297,6 +2297,9 @@ class BrowserDiary(unittest.TestCase):
                         toggle.click()
                         expect(panel).to_be_visible()
                         expect(toggle).to_have_attribute('aria-pressed','true')
+                        expect(toggle).to_have_css('background-color','rgb(238, 232, 245)')
+                        expect(toggle).to_have_css('border-top-color','rgb(101, 80, 135)')
+                        self.assertEqual(toggle.evaluate("b=>getComputedStyle(b,'::before').backgroundColor"),'rgb(89, 69, 120)')
                         expect(panel.locator('input[type=checkbox]:visible')).to_have_count(0)
                         expect(original_pane).to_be_hidden()
                         assert_original_mode(False)
@@ -2304,6 +2307,7 @@ class BrowserDiary(unittest.TestCase):
                         toggle.click()
                         expect(panel).to_be_hidden()
                         expect(toggle).to_have_attribute('aria-pressed','false')
+                        self.assertEqual(toggle.evaluate("b=>getComputedStyle(b,'::before').backgroundColor"),'rgb(64, 64, 64)')
                         assert_original_mode(was_original)
                         if was_original:
                             expect(original_pane).to_be_visible()
