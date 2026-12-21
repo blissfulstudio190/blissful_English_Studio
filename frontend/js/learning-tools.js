@@ -78,7 +78,7 @@ function gardenCounts({counts={}}){
 }
 function gardenView(d,owner,scope){
  const g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level,owner,d.variety_order);
- const art=StudioGardenArt.plant(g.stage,g.n,g.cycle,owner,scope,d.wilt,d.variety_order);
+ const art=StudioGardenArt.plant(g.stage,g.n,g.cycle,owner,scope,d.wilt,d.variety_order,true);
  // Keep an open meaning when refreshing the current plant in place.
  function show(host,meaningId,currentLabel){
   const label=g.bloomed?(currentLabel||gardenLabel(g.plant,meaningId)):null;
