@@ -86,3 +86,59 @@ class RepositorySharedContracts(TestCase):
         self.assertGreaterEqual(page.count('class="password-eye-slash"'),4)
         self.assertGreaterEqual(page.count('class="daily-cat-quotes"'),2)
         self.assertGreaterEqual(page.count('<option value="read">Reading</option>'),2)
+
+    def test_learning_resource_checks_review_and_guest_before_calling_view(self):
+        from contextlib import nullcontext
+        from flask import Flask, session
+        import studio_request_context as context
+        app = Flask(__name__)
+        app.secret_key = 'fixture'
+        calls = []
+
+        @app.get('/resource/<item_id>')
+        @context.learning_resource
+        def resource(db, teacher, member, item_id):
+            calls.append((db, teacher, member, item_id))
+            return 'ok'
+
+        with app.test_request_context('/resource/example'), \
+                patch.object(context, 'db', return_value=nullcontext('connection')) as connect, \
+                patch.object(context, 'student', return_value={'guest_trial': True}) as lookup:
+            session['review_scope'] = True
+            self.assertEqual(resource(item_id='example')[1], 403)
+            session.clear()
+            with patch.object(context, 'review_request', return_value=True):
+                self.assertEqual(resource(item_id='example')[1], 403)
+            connect.assert_not_called()
+            self.assertEqual(resource(item_id='example')[1], 403)
+            self.assertEqual(calls, [])
+            member = {'id': 'mine', 'guest_trial': False}
+            lookup.return_value = member
+            self.assertEqual(resource(item_id='example'), 'ok')
+            session['teacher'] = True
+            self.assertEqual(resource(item_id='example'), 'ok')
+            self.assertEqual(lookup.call_count, 2)
+            self.assertEqual(calls, [('connection', False, member, 'example'),
+                                     ('connection', True, None, 'example')])
+
+    def test_signout_push_cleanup_isolated_by_device_and_member(self):
+        from contextlib import nullcontext
+        import sqlite3
+        from flask import Flask
+        from studio_notification_state import TEACHER_PUSH_OWNER
+        from studio_session_push import detach_session_push
+        app = Flask(__name__)
+        c = sqlite3.connect(':memory:', isolation_level=None)
+        self.addCleanup(c.close)
+        endpoint = 'https://fcm.googleapis.com/fcm/send/fixture'
+        c.execute('CREATE TABLE push_subscriptions(student_id, endpoint)')
+        c.executemany('INSERT INTO push_subscriptions VALUES (?,?)',
+                      [('a',endpoint), ('b',endpoint), ('a',endpoint+'-2'), (TEACHER_PUSH_OWNER,'legacy')])
+        with app.app_context(), patch('studio_request_context.db', side_effect=lambda **kw:nullcontext(c)):
+            # Missing native device table simulates unavailable optional cleanup.
+            with self.assertLogs(app.logger, level='WARNING'):
+                detach_session_push('a', 'a'*64, endpoint, action='test')
+            detach_session_push(None, None, endpoint, action='test')
+            detach_session_push(TEACHER_PUSH_OWNER, None, 'legacy', action='test')
+            self.assertEqual(c.execute('SELECT * FROM push_subscriptions ORDER BY student_id').fetchall(),
+                             [('a',endpoint+'-2'), ('b',endpoint)])

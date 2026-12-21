@@ -17,6 +17,7 @@ from studio_learning_record_routes import register_routes as register_learning_r
 from studio_learning_progress import journal_summary, progress_periods
 from studio_notebook import notebook_items
 from studio_request_context import error, teacher_required
+from studio_vocab_review import vocab_review_cohorts
 
 
 def register_routes(app):
@@ -46,7 +47,9 @@ def register_routes(app):
             homework=recent_lesson_note(c,owner,homework=True)
             homework_saved=homework_record(c,owner,homework['id']) if homework else None
             recent_material=recent_material_meta(c,owner)
-            mistake_progress=mistake_review.mistake_progress(studio_read(c,'mistake',owner),day)
+            mistakes=studio_read(c,'mistake',owner)
+            mistake_progress=mistake_review.mistake_progress(mistakes,day)
+            review_cohorts=dict(mistake=mistake_review.mistake_review_cohorts(mistakes),vocab=vocab_review_cohorts(c,owner))
             vocab=c.execute("SELECT COUNT(*) FROM studio_items WHERE owner=? AND kind='vocab'",(owner,)).fetchone()[0]
             latest=c.execute("SELECT name,position_page FROM reader_library WHERE owner=? AND (expires IS NULL OR expires>?) ORDER BY accessed DESC LIMIT 1",(owner,current.timestamp())).fetchone()
             periods=progress_periods(c,owner,current)
@@ -58,5 +61,5 @@ def register_routes(app):
                 recent_note={'booking':recent_note.get('booking'),'title':recent_note.get('title','Lesson Note'),'date':recent_note['date']} if recent_note else None,
                 recent_material={'id':recent_material['id'],'title':recent_material.get('title','Lesson Material')} if recent_material else None,
                 expiring_count=len(reader_library_expiring(c,owner,current.timestamp())),
-                vocabulary=vocab,mistakes_due=mistake_progress['due'],mistake_progress=mistake_progress,
+                vocabulary=vocab,mistakes_due=mistake_progress['due'],mistake_progress=mistake_progress,review_cohorts=review_cohorts,
                 progress=periods['month'],progress_periods=periods))

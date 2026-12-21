@@ -307,6 +307,8 @@ function bindStudioDropdown(details,panel,{align='end',enabled=()=>true,dock=nul
   // Handle Escape before a surrounding editor can leave fullscreen.
   details.addEventListener('keydown',escape,{signal});
   document.addEventListener('keydown',escape,{signal});
+  // Font-size and other settings can move the anchor without resizing it.
+  panel.addEventListener('change',()=>requestAnimationFrame(fit),{signal});
   window.addEventListener('resize',fit,{signal,passive:true});
   document.addEventListener('scroll',event=>{if(!panel.contains(event.target))fit()},{signal,capture:true,passive:true});
   if(typeof ResizeObserver==='function'){

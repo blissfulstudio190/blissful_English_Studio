@@ -1,6 +1,7 @@
 """Private teacher and member reading voice preferences."""
 from flask import jsonify, request, session
 from studio_http import private_json
+from studio_request_context import active_member
 from studio_speech_config import DEFAULT_READING_VOICE
 
 
@@ -31,8 +32,8 @@ def register_reading_preference_routes(app, *, connect, auth, review_request, st
             x=body(); choice=x.get('voice')
             if not valid_reading_voice(choice,voices()): raise ValueError('Invalid voice.')
             with connect() as c:
-                member=student(c)
-                if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)
+                member=active_member(c, member_lookup=student)
+                if not member or auth(): return error('Member sign-in required.',403)
                 c.execute('UPDATE students SET speech_voice=? WHERE id=?',(choice,member['id']))
             return jsonify(voice=choice)
         except (ValueError,TypeError) as e: return error(str(e),400)

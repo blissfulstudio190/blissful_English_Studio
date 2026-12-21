@@ -8,10 +8,11 @@ import studio_request_context as context
 from studio_diary import diary_entry_key, mistake_candidates
 from studio_items import studio_read, studio_save, studio_text
 from studio_request_context import body, error
+from studio_review_periods import parse_review_month, review_cohorts, review_month, review_months
 
 
 # Days from each successful review; existing scheduled dates remain unchanged.
-MISTAKE_REVIEW_INTERVALS = (1, 7, 21)
+MISTAKE_REVIEW_INTERVALS = (1, 7, 21, 30)
 
 
 def _next_review(today, stage):
@@ -21,9 +22,11 @@ def _next_review(today, stage):
 
 
 def _review_state(item):
-    """Project older five-stage records without rewriting their stored schedule."""
+    """Keep completed 4R records completed without reopening or rewriting them."""
     final = len(MISTAKE_REVIEW_INTERVALS)
-    stage = final if item.get('mastered') else min(final, max(0, int(item.get('review_stage') or 0)))
+    stored = max(0, int(item.get('review_stage') or 0))
+    legacy_complete = item.get('review_cycle') != 5 and stored >= 3
+    stage = final if item.get('mastered') or legacy_complete else min(final, stored)
     mastered = stage == final
     return dict(review_stage=stage, mastered=mastered,
                 archived=bool(item.get('archived') or stage > 0),
@@ -31,9 +34,10 @@ def _review_state(item):
 
 
 def mistake_progress(items, day):
-    counts = dict(due=0, waiting=0, completed=0)
+    counts = dict(due=0, waiting=0, completed=0, stages=[0] * (len(MISTAKE_REVIEW_INTERVALS) + 1))
     for item in items:
         state = _review_state(item)
+        counts['stages'][state['review_stage']] += 1
         if state['mastered']:
             counts['completed'] += 1
         elif state['next_review'] <= day:
@@ -41,6 +45,10 @@ def mistake_progress(items, day):
         else:
             counts['waiting'] += 1
     return counts
+
+
+def mistake_review_cohorts(items):
+    return review_cohorts((review_month(item.get('created')), _review_state(item)['review_stage'], 1) for item in items)
 
 
 def save_mistakes(c,owner,day,candidates,keys=None,*,source_vocab_id=None,source_mistake_id=None):
@@ -61,7 +69,7 @@ def save_mistakes(c,owner,day,candidates,keys=None,*,source_vocab_id=None,source
                 old[link_field] = links
             continue
         if len(existing)>=300: break
-        payload=dict(r,source_day=day[:10],review_stage=0,next_review=_next_review(context.now().date(), 0),
+        payload=dict(r,source_day=day[:10],review_stage=0,review_cycle=5,next_review=_next_review(context.now().date(), 0),
                      mastered=False,archived=False)
         if source_id:
             payload.update(source_kind=source_kind)
@@ -87,8 +95,13 @@ def register_routes(app):
                     day=request.args.get('day','')
                     items=studio_read(c,'mistake',owner)
                     if not day and not request.args.get('entry_id'):
+                        today=context.now().date().isoformat()
+                        month=parse_review_month(request.args.get('month','all'))
+                        months=review_months(mistake_review_cohorts(items))
+                        if month!='all':
+                            items=[r for r in items if review_month(r.get('created'))==month]
                         response=jsonify(items=[dict(r, **_review_state(r)) for r in items],
-                                         limit=300,today=context.now().date().isoformat())
+                                         limit=300,today=today,progress=mistake_progress(items,today),months=months)
                     else:
                         entry=diary_entry_key(day,request.args.get('entry_id'))
                         if not entry: raise ValueError('Invalid diary entry.')
@@ -118,7 +131,7 @@ def register_routes(app):
                         if state['mastered'] or state['next_review'] > today.isoformat():
                             return error('아직 복습 날짜가 되지 않았어요.',409)
                         stage=state['review_stage'] + 1 if remembered else 0
-                        item.update(review_stage=stage, mastered=stage == len(MISTAKE_REVIEW_INTERVALS),
+                        item.update(review_stage=stage, review_cycle=5, mastered=stage == len(MISTAKE_REVIEW_INTERVALS),
                                     archived=state['archived'] or remembered, last_review=today.isoformat(),
                                     next_review=_next_review(today, stage))
                         studio_save(c,'mistake',owner,item,ident);response=jsonify(ok=True)

@@ -319,7 +319,7 @@ function teacherLessonPickerRows(data,bookings){
   const student=roster.get(booking.student_id);
   if(!student||!booking.date)continue;
   const noteKey=key(student.id,booking.id),note=notes.get(noteKey);
-  if(!note&&!['paid','demo'].includes(booking.status))continue;
+  if(!note&&!isConfirmedLesson(booking))continue;
   rows.push({student,booking,note,date:booking.date,start:booking.start||'',end:booking.end||''});
   notes.delete(noteKey);
  }
@@ -345,7 +345,7 @@ async function loadTeacherNotesPage(){
  const current=()=>qaIdentity()==='teacher'&&currentStudioView==='teacherNotesPage'&&request===teacherNotesRequest;
  host.textContent='Loading…';
  try{
-  const [data,bookings]=await Promise.all([workspace(),local?Promise.resolve(load()):api('admin/records').then(r=>r.records)]);
+  const [data,bookings]=await loadTeacherLessonData();
   if(current())mountTeacherLessonPicker(host,data,bookings);
  }catch(error){if(current())host.textContent=error.message}
 }

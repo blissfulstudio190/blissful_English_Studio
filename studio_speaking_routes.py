@@ -70,11 +70,11 @@ def register_routes(app):
 
     @app.route('/api/studio/opic-survey', methods=['GET', 'POST'])
     def opic_survey():
-        if context.review_request() or context.auth() or session.get('instructor') or session.get('review_scope'):
+        if context.in_review_scope() or context.auth() or session.get('instructor'):
             return context.error('회원 로그인 후 이용해 주세요.', 403)
         with context.db() as c:
-            member = context.student(c)
-            if not member or member['guest_trial']:
+            member = context.active_member(c)
+            if not member:
                 return context.error('회원 로그인 후 이용해 주세요.', 403)
             owner = str(member['id'])
             update = None
@@ -96,8 +96,8 @@ def register_routes(app):
         if context.review_request() or context.auth():
             return context.error('Unavailable in review mode.', 403)
         with context.db() as c:
-            student = context.student(c)
-            if not student or student['guest_trial']:
+            student = context.active_member(c)
+            if not student:
                 return context.error('회원 로그인 후 이용해 주세요.', 403)
             payload = context.body()
             if not isinstance(payload, dict) or payload.get('account') != str(student['id']):
@@ -115,8 +115,8 @@ def register_routes(app):
         if context.review_request():
             return context.error('Unavailable in review mode.', 403)
         with context.db() as c:
-            student = context.student(c)
-            if not student or student['guest_trial'] or context.auth():
+            student = context.active_member(c)
+            if not student or context.auth():
                 return context.error('회원 로그인 후 이용해 주세요.', 403)
             if request.method == 'GET':
                 return private_json({'enabled': enabled()})

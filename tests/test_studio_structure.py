@@ -8,6 +8,47 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_contextual_action_copy_keeps_distinct_controls_and_policy_details(self):
+        pages=ROOT/'frontend/pages'
+        booking=(pages/'student-booking.html').read_text(encoding='utf-8')
+        logic=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        self.assertIn('id="slotWatchTitle" data-action-icon="bell">빈자리 알림</h3>',booking)
+        self.assertIn('id="slotWatchToggle" type="button" aria-pressed="false">알림신청</button>',booking)
+        self.assertIn("slotWatchMode?'일반 예약':'알림신청'",logic)
+        self.assertNotIn('예약이 찬 시간에 빈자리가 생기면 알려 드려요.',logic)
+        self.assertIn('자동 예약되지 않아요.',booking)
+        self.assertIn('id="slotWatchSave" type="button" disabled>저장</button>',booking)
+        self.assertIn('id="slotWatchRemove" type="button" hidden>알림 취소</button>',booking)
+        notebook=(pages/'student-learning.html').read_text(encoding='utf-8')
+        self.assertIn('id="scrapAdd">+스크랩</button>',notebook)
+        tools=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        reader=(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8')
+        controls=(ROOT/'frontend/js/ui-controls.js').read_text(encoding='utf-8')
+        self.assertIn("function studioScrapAddLabel(){return '+스크랩'}",controls)
+        self.assertIn("return button(studioScrapAddLabel(),'secondary',onClick)",controls)
+        self.assertIn("bind(scrapAddButton(),openScrapSaveDialog",tools)
+        self.assertIn("$('#scrapAdd').textContent=studioScrapAddLabel()",tools)
+        self.assertIn("saveScrap=scrapAddButton(",reader)
+        self.assertNotIn("button('스크랩','secondary'",tools+reader)
+        self.assertNotIn('>표현 저장하기</button>',notebook)
+        checkout=(pages/'checkout.html').read_text(encoding='utf-8')
+        for message in ('발행일 다음 날 오전 10시', '10만 원 이상은 미신청 시 자진발급',
+                        '페이싱크 및 발급대행사 팝빌을 통해 국세청에 전송', '중복 입금하지 마세요',
+                        '실제 결제금액 ÷ 구매 횟수 × 사용 횟수', '48시간', '25분 수강권 반환 없음',
+                        '0.5회 반환', '관련 법령상 더 유리한 기준 우선 적용', '환불규정</a>에 동의합니다'):
+            self.assertIn(message,checkout)
+        profile=(pages/'student-profile.html').read_text(encoding='utf-8')
+        for message in ('정산 및 법적 의무', '탈퇴는 되돌릴 수 없습니다',
+                        '최대 1년간 보관합니다', '수업 담당자만 열람할 수 있습니다',
+                        '사유 답변은 거부할 수 있습니다', '회원탈퇴에 동의합니다'):
+            self.assertIn(message,profile)
+        self.assertIn('id="withdrawSubmit"',profile)
+        self.assertNotIn('name="withdraw_detail"',profile)
+        privacy=(ROOT/'policies/privacy.txt').read_text(encoding='utf-8')
+        self.assertIn('탈퇴 사유는 실명과 상세 설명 없이 최대 1년간 보관',privacy)
+        management=(pages/'student-management.html').read_text(encoding='utf-8')
+        self.assertIn('실명·상세 의견은 기록하지 않습니다.',management)
+
     def test_pass_catalog_renders_the_checkout_and_every_public_offer(self):
         import json
         from studio_pass_catalog import BUNDLE_PRICES, BUNDLE_EXPIRY_WEEKS, GRANT_EXPIRY_WEEKS
@@ -32,6 +73,9 @@ class StudioStructure(unittest.TestCase):
                       'function downloadStudioBlob(', 'function bindStudioDropdown(',
                       'function seoulDayKey(', 'function studentDateLabel(', 'function seoulTimestamp(',
                       'function studioTimestampMillis(', 'function seoulDateTimeLabel(',
+                      'function seoulLessonMillis(', 'function lessonHasEnded(', 'function isConfirmedLesson(',
+                      'function isUpcomingLesson(', 'function isCompletedLesson(', 'function compareLessonStart(',
+                      "api('admin/records')", 'function collectPostMedia(',
                       'function studioMonthGrid(', 'function renderBookingMonth(', 'function setStudioCalendarDay(',
                       'function newTabLink(', "target='_blank'", "rel='noopener noreferrer'",
                       "['Sun','Mon','Tue','Wed','Thu','Fri','Sat']"):
@@ -261,7 +305,7 @@ class StudioStructure(unittest.TestCase):
         from types import SimpleNamespace
         nodes = [n for file in ('studio_request_context.py', 'studio_teacher_profile.py')
                  for n in ast.parse((ROOT/file).read_text()).body]
-        names=('board_public_id','teacher_identity','is_live_member_environment','db')
+        names=('board_public_id','teacher_identity','in_review_scope','is_live_member_environment','db')
         defs={}
         for name in names:
             found=[n for n in nodes if isinstance(n,ast.FunctionDef) and n.name==name]
@@ -465,9 +509,21 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="about-price-action-spacing"',page)
         self.assertIn('<div class="about-price-actions"><button class="secondary" id="aboutTrialStart" type="button">체험수업 신청하기</button><button class="primary" id="aboutStart" type="button">회원가입</button></div>',page)
 
+    def test_toofish_brand_uses_single_caption_and_icon_shape(self):
+        page = load_studio_page()
+        daily = page.split('id="dailyBeatitudes">', 1)[1].split('id="dailyFeed"', 1)[0]
+        self.assertIn('<p class="community-intro">영어로 만나는 더 넓은 바다</p>', daily)
+        self.assertEqual(page.count('영어로 만나는 더 넓은 바다'), 1)
+        self.assertNotIn('일상에 스며드는 영어의 즐거움', page)
+        shape = (ROOT / 'frontend/shared/toofish-icon-shape.html').read_text()
+        self.assertEqual(daily.count(shape), 1)
+        self.assertEqual(page.count(shape), 2)
+        self.assertEqual((ROOT / 'frontend/pages/daily-beatitudes.html').read_text().count('STUDIO_INCLUDE:frontend/shared/toofish-icon-shape.html'), 1)
+        self.assertEqual((ROOT / 'static/index.html').read_text().count('STUDIO_INCLUDE:frontend/shared/toofish-icon-shape.html'), 1)
+
     def test_community_brand_refresh(self):
         page=load_studio_page()
-        for label in ('Toofish','Favbread','일상에 스며드는 영어의 즐거움','배움을 나누고 성장을 기록하는 공간','함께한 시간, 마음에 남은 이야기'):
+        for label in ('Toofish','Favbread','영어로 만나는 더 넓은 바다','배움을 나누고 성장을 기록하는 공간','함께한 시간, 마음에 남은 이야기'):
             self.assertIn(label,page)
         self.assertIn('id="community-brand-refresh"',page)
         self.assertNotIn('data-admin-community="board"',page)
@@ -483,7 +539,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('openReadAloud(p.title,p.content)',board)
         self.assertIn('studyPracticeControls(lesson,',page)
         self.assertIn('studyPracticeControls(tools,',page)
-        self.assertEqual(page.count("control('Practice','study-practice-toggle')"),1)
+        self.assertEqual(page.count("function studyPracticeControls("),1)
+        self.assertIn("const {launcher,close}=controls",page)
+        self.assertNotIn('data-vocab-review=',page)
 
     def test_composed_page(self):
         source = (ROOT / 'static/index.html').read_text(encoding='utf-8')
@@ -559,7 +617,8 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('저장한 표현과 메모는 담당 강사도 확인할 수 있습니다.', page)
         self.assertIn('이 녹음을 수업 담당자에게 공유할까요?', page)
         self.assertIn('공유한 녹음만 수업 담당자가 확인할 수 있습니다.', page)
-        self.assertIn('수업 담당자만 열람할 수 있도록 1년간 보관합니다.', page)
+        self.assertIn('실명·상세 의견 없이 최대 1년간 보관합니다.', page)
+        self.assertIn('수업 담당자만 열람할 수 있습니다.', page)
         self.assertIn('아직 메시지가 없습니다.',page)
         self.assertNotIn('form.hidden=!rows.length',page)
         self.assertIn('id="certificatePreview" disabled>미리보기</button>',page)
@@ -618,7 +677,7 @@ class StudioStructure(unittest.TestCase):
         checkout=(ROOT/'frontend/pages/checkout.html').read_text(encoding='utf-8')
         self.assertIn('카카오톡 <b>blissful_English</b>',checkout)
         self.assertIn('문자 <b>010-7309-9010</b>',checkout)
-        self.assertIn('카카오톡이나 문자로 받은 청구서를 열어 주세요.',checkout)
+        self.assertIn('카카오톡이나 문자로 받은 결제선생 청구서에서 결제해 주세요.',checkout)
         self.assertNotIn('계좌이체는 필요하지 않습니다.',checkout)
         self.assertIn('카카오톡이나 문자로 받으신 ',page)
         self.assertIn('if(teacher&&r.invoice_state)',history)

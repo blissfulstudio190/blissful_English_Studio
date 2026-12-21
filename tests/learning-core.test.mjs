@@ -413,12 +413,12 @@ test('shared action icons preserve labels and skip existing and authored control
   assert.ok(!observedOptions.attributeFilter.includes('data-action-icon'));
 });
 
-test('mistake review names keep one shared four-R sequence for the filter and item', () => {
+test('mistake review names keep one shared five-R sequence for the progress filter and item', () => {
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
-  const script=source.slice(source.indexOf('const mistakeReviewStageNames='),source.indexOf('// A snapshot of the current review queue'));
+  const script=source.slice(source.indexOf('const mistakeReviewStageNames='),source.indexOf('// One native month filter'));
   const label=vm.runInNewContext(script+';mistakeReviewStageName');
-  assert.deepEqual([0,1,2,3].map(stage=>label({review_stage:stage,mastered:stage===3})),['① Review','② Reinforce','③ Retain','④ Remembered']);
-  assert.equal(label({review_stage:0,mastered:true}),'④ Remembered');
+  assert.deepEqual([0,1,2,3,4].map(stage=>label({review_stage:stage,mastered:stage===4})),['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered']);
+  assert.equal(label({review_stage:0,mastered:true}),'⑤ Remembered');
 });
 
 test('progress selector uses rolling periods, gates weekly details and retains legacy privacy', () => {
@@ -928,8 +928,9 @@ test('static teacher editors mount once, only for an authenticated teacher', () 
   const ctx=vm.createContext({admin:false,student:null,$:s=>s==='#boardForm .rich-toolbar'?{before:()=>hints.push('board')}:forms[s.slice(1)],
     installRich(id,name){installed.push([id,name]);const f=forms[id];f.editor={before:()=>{f.hint=true}}},
     spellingHelp:{cloneNode:()=>({})},regularVideoFields:f=>f.video,installRegularPostControls:f=>{f.video=true;social.push(f.id)},
-    markPostEditorClean:id=>clean.push(id),make:()=>({})});
-  vm.runInContext(init+'\ninitializeTeacherEditors();student={id:"student"};initializeTeacherEditors()',ctx);
+    markPostEditorClean:id=>clean.push(id),document:{createElement:tag=>({tag,children:[],append(...children){this.children.push(...children)}})}});
+  const controls=readFileSync(new URL('../frontend/js/ui-controls.js',import.meta.url),'utf8');
+  vm.runInContext(controls+init+'\ninitializeTeacherEditors();student={id:"student"};initializeTeacherEditors()',ctx);
   assert.equal(installed.length,0);
   vm.runInContext('student=null;admin=true;initializeTeacherEditors();initializeTeacherEditors()',ctx);
   assert.deepEqual(installed.map(([id])=>id),Object.keys(forms));
@@ -1731,4 +1732,58 @@ test('friend and lesson conversation times use shared Seoul formatting',()=>{
  assert.match(seoulConversationDay(ms),/2027년 1월 1일/);
  assert.match(seoulConversationTime(ms,true),/1월 1일/);
  assert.equal(seoulConversationTime('invalid'),'');
+});
+
+test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=>{
+ const now=Date.parse('2026-12-21T01:00:00Z');
+ class Clock extends Date{static now(){return now}}
+ const bookings=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+ const policies=['canCancel','canChange'].map(name=>bookings.split('\n').find(line=>line.startsWith('function '+name+'(')));
+ const reserved=bookings.slice(bookings.indexOf('function hasReservedPassLesson('),bookings.indexOf('function openPassExpiry('));
+ const lesson=vm.runInNewContext([studioDates,...policies,reserved,
+  '({isUpcomingLesson,isCompletedLesson,compareLessonStart,latestLessonFirst,seoulLessonMillis,canCancel,canChange,occupiesCalendarSlot,hasReservedPassLesson})'
+ ].join('\n'),{Date:Clock});
+ const order={id:'test',student_id:'alice'};
+ const row={date:'2026-12-21',start:'09:10',end:'10:00',pass_order:order.id,student_id:order.student_id};
+ assert.equal(lesson.seoulLessonMillis(row.date,row.end),now);
+ for(const status of ['paid','demo','processing','review','pending','cancelled','no_show','blocked','failed']){
+  const ended={...row,status},open={...ended,end:'10:01'};
+  assert.equal(lesson.isUpcomingLesson(ended),false);
+  assert.equal(lesson.isCompletedLesson(ended),['paid','demo'].includes(status));
+  assert.equal(lesson.isUpcomingLesson(open),['paid','demo','processing','review','pending'].includes(status));
+  assert.equal(lesson.isCompletedLesson(open),false);
+  assert.equal(lesson.occupiesCalendarSlot(open),['paid','demo','processing','review','pending','blocked'].includes(status));
+  assert.equal(lesson.hasReservedPassLesson([ended],order),false);
+  assert.equal(lesson.hasReservedPassLesson([open],order),['paid','demo','processing','review','pending'].includes(status));
+ }
+ const shared={...row,end:'10:01',status:'paid',pass_order:'other',pass_allocations:[['other',0.5],['test',0.5]]};
+ assert.equal(lesson.hasReservedPassLesson([shared],order,now+59999),true);
+ assert.equal(lesson.hasReservedPassLesson([shared],order,now+60000),false);
+ assert.equal(lesson.hasReservedPassLesson([shared],{...order,student_id:'bob'}),false);
+ assert.equal(lesson.hasReservedPassLesson([{...shared,pass_allocations:[['other',1]]}],order),false);
+ const paid={...row,status:'paid',date:'2026-12-23',start:'10:00'};
+ assert.equal(lesson.canChange(paid),true);
+ assert.equal(lesson.canChange({...paid,start:'09:59'}),false);
+ assert.equal(lesson.canCancel({...paid,date:row.date}),false);
+ assert.equal(lesson.canCancel({...paid,pass_order:null}),false);
+ assert.equal(lesson.canCancel({...paid,status:'pending'}),false);
+ const later={...paid,start:'10:30'};
+ assert.deepEqual([paid,later,row].sort(lesson.compareLessonStart),[row,paid,later]);
+ assert.deepEqual([paid,row,later].sort(lesson.latestLessonFirst),[later,paid,row]);
+});
+
+test('board and daily editors recheck publishing rights after reading media',async()=>{
+ const script=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
+ const source=script.slice(script.indexOf('async function collectPostMedia('),script.indexOf('async function collectRegularVideo('));
+ let access=true;
+ const collect=vm.runInNewContext(source+'\ncollectPostMedia',{
+  richValue:f=>f.markup,readAttachment:async input=>input,
+  collectRegularVideo:async(f,post)=>{post.post_video=f.video;access=f.allowed},
+  canManagePosts:()=>access,
+ });
+ for(const allowed of [false,true]){
+  const draft={};
+  assert.equal(await collect({markup:'text',elements:{attachment:'a'},video:'v',allowed},draft),allowed);
+  assert.deepEqual(draft,{rich:'text',attachment:'a',post_video:'v'});
+ }
 });

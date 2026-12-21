@@ -15,6 +15,10 @@ function button(text,cls,fn){
 }
 
 // STUDIO_APP_CONTROLS
+// Shared saved-expression action; wording is identical in Reader and Notebook.
+function studioScrapAddLabel(){return '+스크랩'}
+function scrapAddButton(onClick){return button(studioScrapAddLabel(),'secondary',onClick)}
+
 // Shared icon-only overflow action for buttons and native disclosure summaries.
 // The same graphic rotates on compact screens; keep the control's original
 // event handlers and a readable accessible name even when there is no text.
@@ -29,6 +33,17 @@ function studioMoreControl(control,label,title=label){
  control.setAttribute('data-studio-more','');control.setAttribute('aria-label',label);control.title=title;
  control.replaceChildren(icon);
  return control;
+}
+
+// Optional explanatory copy only. Essential instructions, warnings, terms,
+// feedback and authored content must not be hidden behind this disclosure.
+function studioFeatureDescription(text,label='설명'){
+ const detail=make('details','studio-feature-description');
+ detail.append(make('summary','',label),make('p','tiny',text));
+ return detail;
+}
+function resetStudioFeatureDescriptions(root){
+ for(const detail of root.querySelectorAll('details.studio-feature-description[open]'))detail.open=false;
 }
 
 // Callers choose and validate the destination. Preview links receive their URL later.

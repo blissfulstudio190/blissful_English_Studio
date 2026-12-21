@@ -10,8 +10,7 @@ import studio_request_context as context
 import studio_settings as settings
 import studio_site_content as site_content
 import studio_social_links as social_links
-from studio_native_push import detach_native_push
-from studio_notification_state import push_endpoint_valid
+from studio_session_push import detach_session_push
 from studio_page import select_initial_studio_view
 from studio_reading_preferences import teacher_reading_voice
 from studio_request_context import auth, body, error, review_request, set_student
@@ -86,17 +85,7 @@ def student_logout():
             return error('로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.',503)
     native_installation=session.get('native_push_installation')
     session.clear()
-    if owner and native_installation:
-        try:
-            with context.db(timeout=0.5) as c: detach_native_push(c,owner,native_installation)
-        except sqlite3.Error:
-            app.logger.warning('Student logout: optional native push cleanup failed.')
-    if owner and push_endpoint_valid(endpoint):
-        try:
-            with context.db(timeout=0.5) as c:
-                c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',(owner,endpoint))
-        except sqlite3.Error:
-            app.logger.warning('Student logout: optional push subscription cleanup failed.')
+    detach_session_push(owner, native_installation, endpoint, action='Student logout')
     return jsonify(ok=True)
 
 
