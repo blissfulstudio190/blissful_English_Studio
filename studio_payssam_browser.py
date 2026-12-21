@@ -9,7 +9,7 @@ import os
 import re
 from pathlib import Path
 
-from scripts.payssam_browser_login import MERCHANT, ORIGIN, verify_merchant
+from scripts.payssam_browser_login import DASHBOARD, MERCHANT, ORIGIN, _at, verify_merchant
 
 STATE_FILE = Path("/etc/secrets/payssam-browser.json")
 _CONFIRM = re.compile(r"^1건의 청구서를\s*발송하시겠습니까\?$")
@@ -94,7 +94,7 @@ def _unique_visible(locator):
 
 
 def _merchant(page):
-    if page.url.split("?", 1)[0].rstrip("/") != ORIGIN + "/dashboard":
+    if not _at(page.url, DASHBOARD):
         raise DeliveryBlocked("결제선생 로그인이 필요합니다. 관리자에서 인증 상태를 확인해 주세요.")
     if not verify_merchant(page):
         raise DeliveryBlocked("결제선생 사업장 정보가 일치하지 않습니다.")
@@ -206,7 +206,7 @@ def send_invoice(name, phone, item, amount, *, authorize, capacity):
                 page = context.new_page()
                 page.set_default_timeout(8_000)
                 try:
-                    page.goto(ORIGIN + "/dashboard", wait_until="domcontentloaded", timeout=20_000)
+                    page.goto(DASHBOARD, wait_until="domcontentloaded", timeout=20_000)
                 except Exception as exc:
                     if transient_browser_error(exc):
                         raise DeliveryRetryable("결제선생 접속에 일시적인 오류가 발생했습니다.") from None
@@ -216,3 +216,4 @@ def send_invoice(name, phone, item, amount, *, authorize, capacity):
                 context.close()
         finally:
             browser.close()
+
