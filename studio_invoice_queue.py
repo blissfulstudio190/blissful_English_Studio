@@ -299,6 +299,30 @@ def dispatch(database, now, eligible, notify, *, alerts=None, provider='macrodro
                 c.commit()
 
 
+def _record_sent(c, job, now, alerts):
+    """Record a confirmed receipt once, independent of the delivery operator."""
+    state = job['state']
+    if state == 'sent':
+        return True
+    if state not in ('sending', 'review'):
+        return
+    _clear_delay(c, job)
+    c.execute("UPDATE card_invoice_jobs SET state='sent',sent_at=?,deadline=0 WHERE order_id=?",
+              (now, job['order_id']))
+    c.execute("DELETE FROM teacher_notice_events WHERE id=?", (invoice_notice_key('review', job['order_id']),))
+    if job['provider'] == 'manual':
+        failure = c.execute("SELECT created FROM teacher_notice_events WHERE id=?",
+                            (invoice_notice_key('failed', job['order_id']),)).fetchone()
+        elapsed = max(0, int(now - (failure['created'] if failure else job['created'])))
+        _alert(c, job, 'manual-success',
+               f'미발송 확인 후 직접 청구서를 발송했습니다. {"최종 실패" if failure else "주문"} 후 {elapsed//60}분 {elapsed%60}초. 추가 발송하지 마세요.',
+               now, alerts)
+    if job['provider'] == 'playwright' and job['attempts'] > 1:
+        _alert(c, job, 'retry-success', f"청구서 재시도 {job['attempts'] - 1}/3 성공. 추가 발송하지 마세요.", now, alerts)
+    c.commit()
+    return True
+
+
 def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provider='macrodroid', failure_message=None):
     """Reject duplicate claims and grants. A late success can resolve 'review'."""
     c.execute('BEGIN IMMEDIATE')
@@ -313,25 +337,7 @@ def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provide
     elif not job['claim'] or not hmac.compare_digest(job['claim'].encode(), claim.encode()):
         return
     if event == 'sent':
-        if state == 'sent':
-            return True
-        if state not in ('sending', 'review'):
-            return
-        _clear_delay(c, job)
-        c.execute("UPDATE card_invoice_jobs SET state='sent',sent_at=?,deadline=0 WHERE order_id=?",
-                  (now, job['order_id']))
-        c.execute("DELETE FROM teacher_notice_events WHERE id=?", (invoice_notice_key('review', job['order_id']),))
-        if job['provider'] == 'manual':
-            failure = c.execute("SELECT created FROM teacher_notice_events WHERE id=?",
-                                (invoice_notice_key('failed', job['order_id']),)).fetchone()
-            elapsed = max(0, int(now - (failure['created'] if failure else job['created'])))
-            _alert(c, job, 'manual-success',
-                   f'미발송 확인 후 직접 청구서를 발송했습니다. {"최종 실패" if failure else "주문"} 후 {elapsed//60}분 {elapsed%60}초. 추가 발송하지 마세요.',
-                   now, alerts)
-        if job['provider'] == 'playwright' and job['attempts'] > 1:
-            _alert(c, job, 'retry-success', f"청구서 재시도 {job['attempts'] - 1}/3 성공. 추가 발송하지 마세요.", now, alerts)
-        c.commit()
-        return True
+        return _record_sent(c, job, now, alerts)
     # Only explicitly transient errors before the final grant may retry.
     # A stale claim may have been recovered by another worker; never reuse it.
     if event == 'retry':

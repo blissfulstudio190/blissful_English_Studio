@@ -362,6 +362,55 @@ class ProviderQueueTest(unittest.TestCase):
         self.fail_before_click('legacy','macrodroid')
         self.assertIsNone(queue.manual_fallback_job(self.c,'legacy',self.now+3))
 
+    def test_manual_handler_requires_verification_and_records_only_result(self):
+        self.fail_before_click('order')
+        modules = {name: types.ModuleType(name) for name in (
+            'flask', 'studio_card_invoices', 'studio_checkout_policy',
+            'studio_invoice_queue', 'studio_payssam_browser', 'studio_request_context',
+            'studio_settings')}
+        modules['studio_invoice_queue'] = queue
+        req = Mock()
+        modules['flask'].request = req
+        modules['flask'].jsonify = lambda **values: values
+        ctx = modules['studio_request_context']
+        @contextmanager
+        def db():
+            yield self.c
+        ctx.db = db
+        ctx.error = lambda message, status: (message, status)
+        settings = modules['studio_settings']
+        settings.PUBLIC, settings.STAGING, settings.REVIEW_MODE = True, False, False
+        modules['studio_checkout_policy'].card_request_enabled = lambda: True
+        modules['studio_payssam_browser'].requested = lambda: True
+        invoices = modules['studio_card_invoices']
+        invoices._eligible = lambda c,j,n,**kw: self.eligible(c,j,n)
+        invoices._send_alerts = Mock()
+        invoices._wake = Mock()
+        spec = importlib.util.spec_from_file_location('manual_handler_under_test',
+            Path(__file__).resolve().parents[1] / 'studio_manual_invoices.py')
+        handler = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, modules):
+            spec.loader.exec_module(handler)
+        # Real bindings are opaque hexadecimal tokens; fixtures use readable names elsewhere.
+        binding = 'a'*32
+        self.c.execute("UPDATE card_invoice_jobs SET binding=? WHERE order_id='order'", (binding,))
+        with patch.object(handler.time, 'time', return_value=self.now+3):
+            req.get_json.return_value = {'binding':binding}
+            self.assertEqual(handler.handle('order','grant')[1],400)
+            self.assertEqual(self.state('order'),'failed')
+            req.get_json.return_value = {'binding':binding,'verified':True}
+            grant = handler.handle('order','grant')
+            self.assertEqual(self.state('order'),'sending')
+            self.assertEqual(handler.handle('order','grant')[1],409)
+            req.get_json.return_value = grant
+            self.assertEqual(handler.handle('order','sent')[1],400)
+            req.get_json.return_value = dict(grant,verified=True)
+            self.assertEqual(handler.handle('other','sent')[1],409)
+            self.assertEqual(handler.handle('order','sent'),{'ok':True})
+            self.assertEqual(self.state('order'),'sent')
+            settings.STAGING = True
+            self.assertEqual(handler.handle('order','inspect')[1],403)
+
     def test_old_database_defaults_to_macro(self):
         self.c.execute("DROP TABLE card_invoice_jobs")
         self.c.execute("""CREATE TABLE card_invoice_jobs(order_id TEXT PRIMARY KEY, binding TEXT NOT NULL UNIQUE,

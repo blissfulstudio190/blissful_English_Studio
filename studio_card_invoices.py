@@ -244,68 +244,6 @@ def _eligible(c, job, now, *, selected=None, manual=False):
     return 'valid'
 
 
-def manual_available():
-    return (payssam_browser.requested() and checkout_policy.card_request_enabled()
-            and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE)
-
-
-def manual_invoice(order_id, action):
-    """Teacher-only route registered alongside the common pass history routes.
-
-    The browser operator checks actual provider history. No provider API call,
-    payment settlement or automatic resend is made here.
-    """
-    if not (settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE):
-        return context.error('운영 관리자만 이용할 수 있습니다.', 403)
-    if action not in ('inspect', 'grant', 'sent', 'review'):
-        return context.error('Not found.', 404)
-    if action in ('inspect', 'grant') and not manual_available():
-        return context.error('직접 발송 기능이 비활성 상태입니다.', 409)
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return context.error('Invalid request.', 400)
-    now = time.time()
-    alerts = []
-    with context.db() as c:
-        if action == 'inspect':
-            job = queue.manual_fallback_job(c, order_id, now)
-            selected = []
-            if not job or _eligible(c, job, now, selected=selected, manual=True) != 'valid':
-                return context.error('직접 발송할 수 있는 미발송 주문이 아닙니다.', 409)
-            row, destination = selected[0]
-            contact = _contact(row, destination)
-            return jsonify(binding=job['binding'], name=contact[0], phone=contact[1],
-                           amount=row['amount'], item=_invoice_item(row['duration'], row['quantity']))
-        if action == 'grant':
-            binding = data.get('binding')
-            if (data.get('verified') is not True or not isinstance(binding, str)
-                    or not re.fullmatch('[0-9a-f]{32}', binding)):
-                return context.error('결제선생 발송 내역에서 미발송을 먼저 확인해 주세요.', 400)
-            result = queue.grant_manual(c, order_id, binding, now,
-                lambda conn, job, stamp: _eligible(conn, job, stamp, manual=True), alerts=alerts)
-            if not result:
-                return context.error('주문이 변경되었거나 다른 발송이 진행 중입니다. 발송하지 마세요.', 409)
-        else:
-            delivery, claim = data.get('delivery'), data.get('claim')
-            if (not isinstance(delivery, str) or not re.fullmatch('[0-9a-f]{32}', delivery)
-                    or not isinstance(claim, str) or not re.fullmatch('[0-9a-f]{32}', claim)
-                    or (action == 'sent' and data.get('verified') is not True)):
-                return context.error('발송 결과 확인이 필요합니다.', 400)
-            job = c.execute("SELECT 1 FROM card_invoice_jobs WHERE order_id=? AND delivery=?",
-                            (order_id, delivery)).fetchone()
-            if not job:
-                return context.error('Invalid order.', 409)
-            result = queue.transition(c, action, delivery, claim, now, _eligible,
-                                      provider='manual', alerts=alerts)
-            if not result:
-                return context.error('결과를 기록할 수 없습니다. 재발송하지 마세요.', 409)
-    _send_alerts(alerts)
-    _wake.set()
-    if action == 'grant':
-        return jsonify(delivery=result[0], claim=result[1], deadline=result[2])
-    return jsonify(ok=True)
-
-
 def _pending_orders():
     now = time.time()
     with context.db() as c:
