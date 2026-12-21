@@ -116,8 +116,8 @@ def _send_alerts(keys):
     if not keys:
         return
     try:
-        from studio_notification_dispatch import push_committed_system_notices
-        push_committed_system_notices(keys, time.time())
+        from studio_notification_dispatch import push_committed_teacher_notices
+        push_committed_teacher_notices(keys, time.time())
     except Exception:
         _LOG.warning('Immediate invoice push unavailable. Scheduled dispatch will check stored notices.')
 
