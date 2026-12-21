@@ -1083,6 +1083,24 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#learningTasks').evaluate('e=>e.hidden=true')
                     self.assertAlmostEqual(page.locator('.learning-daily').bounding_box()['width'],task_box['width'],delta=2)
                     self.assertTrue(page.evaluate("""()=>Math.abs(document.querySelector('.learning-dashboard-grid').getBoundingClientRect().width-document.querySelector('.learning-dashboard-side').getBoundingClientRect().width)<2"""))
+                    # Verify no diary, draft resume, and confirmed completion at every width.
+                    page.evaluate("""()=>{
+                        window.view=(page,flag,options)=>window.testJournalPane=options.journalPane;
+                        paintTodayLearning({journal_status:'',journal_done:false,insights:{vocab_due:2}});
+                    }""")
+                    journal=page.locator('#todayLearningList [data-learning-tone=journal]')
+                    expect(journal.locator('.homework-state')).to_have_count(0)
+                    expect(journal.get_by_role('button',name='일기 쓰기')).to_be_visible()
+                    page.evaluate("""()=>paintTodayLearning({journal_status:'in_progress',journal_done:false,
+                       journal_draft_id:'2026-12-21~draft',insights:{vocab_due:2}})""")
+                    expect(journal.locator('.homework-state')).to_have_text('작성 중')
+                    journal.get_by_role('button',name='이어쓰기').click()
+                    self.assertEqual(page.evaluate('window.testJournalPane'),'entry:2026-12-21~draft')
+                    self.assertTrue(journal.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    page.evaluate("""()=>paintTodayLearning({journal_status:'completed',journal_done:true,
+                       insights:{vocab_due:2}})""")
+                    expect(journal.locator('.homework-state')).to_have_text('완료')
+                    expect(journal.get_by_role('button',name='일기 쓰기')).to_be_visible()
                     page.close()
             finally:
                 browser.close()
@@ -4355,15 +4373,19 @@ class BrowserDiary(unittest.TestCase):
 
                 self.assertEqual(page.evaluate('items[0].custom_title'),'A happy moment')
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
+                confirmations="requests.filter(x=>x?.action==='publish').map(x=>[x.visibility,x.share_consent])"
+                self.assertEqual(page.evaluate(confirmations),[])
                 page.get_by_role('button',name='저장',exact=True).click()
                 expect(page.get_by_text('저장되었습니다.',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
+                self.assertEqual(page.evaluate(confirmations),[['private',False]])
                 scope=page.get_by_label('공개 범위',exact=True)
                 scope.select_option('public')
                 expect(page.locator('.diary-publish-panel')).to_contain_text('비회원도')
                 expect(page.get_by_role('button',name='게시하기',exact=True)).to_be_enabled()
                 expect(page.locator('.diary-publish-panel')).not_to_contain_text('먼저 AI 다듬기')
-                self.assertFalse(page.evaluate("requests.some(x=>x?.action==='publish')"))
+                self.assertEqual(page.evaluate(confirmations),[['private',False]])
+                self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 scope.select_option('private')
                 expect(page.get_by_role('button',name='AI 다듬기',exact=True)).to_be_enabled()
                 expect(page.get_by_role('button',name='AI 전송 동의 철회')).to_have_count(0)

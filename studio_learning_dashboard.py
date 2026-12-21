@@ -14,7 +14,7 @@ from studio_homework_tasks import accepted_homework
 from studio_learning_position import latest_reading_position
 from studio_student_homework import homework_record, homework_status
 from studio_learning_record_routes import register_routes as register_learning_record_routes
-from studio_learning_progress import journal_summary, progress_periods
+from studio_learning_progress import journal_daily_state, journal_summary, progress_periods
 from studio_notebook import notebook_items
 from studio_request_context import error, teacher_required
 from studio_vocab_review import vocab_review_cohorts
@@ -42,7 +42,8 @@ def register_routes(app):
         if not owner: return error('Member sign-in required.',403)
         current=context.now(); day=current.date().isoformat(); month=day[:7]
         with context.db() as c:
-            topic,journals,recent_journal=journal_summary(c,owner,day)
+            topic,_,recent_journal=journal_summary(c,owner,day)
+            journal_status,journal_entry=journal_daily_state(c,owner,day)
             recent_note=recent_lesson_note(c,owner)
             homework=recent_lesson_note(c,owner,homework=True)
             homework_saved=homework_record(c,owner,homework['id']) if homework else None
@@ -53,7 +54,8 @@ def register_routes(app):
             vocab=c.execute("SELECT COUNT(*) FROM studio_items WHERE owner=? AND kind='vocab'",(owner,)).fetchone()[0]
             latest=c.execute("SELECT name,position_page FROM reader_library WHERE owner=? AND (expires IS NULL OR expires>?) ORDER BY accessed DESC LIMIT 1",(owner,current.timestamp())).fetchone()
             periods=progress_periods(c,owner,current)
-            return private_json(dict(day=day,month=month,insights=student_insights(c,owner,current),tasks=learning_tasks(c,owner,day),topic=topic,journal_done=day in journals,
+            return private_json(dict(day=day,month=month,insights=student_insights(c,owner,current),tasks=learning_tasks(c,owner,day),topic=topic,journal_done=journal_status=='completed',journal_status=journal_status,
+                journal_draft_id=journal_entry if journal_status=='in_progress' else None,
                 homework={'text':homework['homework'],'date':homework['date'],'note_id':homework['id'],'booking':homework['booking'],'completed':bool((homework_saved or {}).get('completed_at')),'status':homework_status(homework_saved),'accepted':bool(accepted_homework(c,owner,homework['id']))} if homework else None,
                 latest_document={'name':latest['name'],'page':latest['position_page']+1} if latest else None,
                 recent_journal=recent_journal,

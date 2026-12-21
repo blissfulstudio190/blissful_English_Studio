@@ -221,8 +221,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         if visibility != 'private' and visibility not in FEED_SCOPES:
             return reply(400,error='공개 범위를 확인해 주세요.')
         entry=c.execute('SELECT original,corrected,updated FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
-        if not entry:
+        if not entry or not entry['original'].strip():
             return reply(404,error='일기를 먼저 저장해 주세요.')
+        if 'updated' in data and data['updated'] != entry['updated']:
+            return reply(409,error='일기가 변경되었습니다. 다시 열어 확인해 주세요.')
         if visibility!='private':
             if data.get('share_consent') is not True:
                 return reply(403,error='공유에 동의해 주세요.')
@@ -246,6 +248,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 c.execute('DELETE FROM diary_manual_publications WHERE owner=? AND day=?', (owner,day))
         if visibility == 'public':
             record_search_publication(c, owner, day, data.get('search_policy'), now().isoformat())
+        # Only the user's explicit Save (including Private) confirms the diary.
+        # Editing/autosaving an already confirmed entry does not undo the fact
+        # that it was written; deleting the entry removes its confirmation.
+        c.execute('UPDATE private_diary SET completed_at=COALESCE(completed_at,?) WHERE owner=? AND day=?',
+                  (now().isoformat(), owner, day))
         c.commit()
         return reply(ok=True,visibility=visibility)
 
