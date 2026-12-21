@@ -30,6 +30,17 @@ def journal_dropdown_script():
 
 
 class BrowserDiary(unittest.TestCase):
+    def assert_scrap_icon(self,button):
+        expect(button).to_be_visible()
+        expect(button).to_have_attribute('data-notebook-action','scrap')
+        expect(button.locator('svg.notebook-glyph[data-glyph="scrap"]')).to_be_visible()
+        self.assertTrue(button.evaluate("""b=>{
+            const r=b.getBoundingClientRect(),g=b.querySelector('svg').getBoundingClientRect(),zoom=r.width/44;
+            return !b.innerText.trim() && !b.matches('[data-action-icon="bookmark"],[data-study-icon="bookmark"]') &&
+                b.offsetWidth===44 && b.offsetHeight===44 && g.width===36*zoom && g.height===36*zoom &&
+                Math.abs(g.left+g.right-r.left-r.right)<=2*zoom && Math.abs(g.top+g.bottom-r.top-r.bottom)<=2*zoom;
+        }"""),str(button))
+
     def assert_shadow_alignment(self,toggle):
         """Measure the visible control against the full row, not a shrink-wrapped actions group."""
         expect(toggle).to_be_visible()
@@ -1942,6 +1953,19 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.reader-pronunciation-guidance .studio-learning-point')).to_be_visible()
                     # Explicit result disclosure on compact layouts, outside the recording controls.
                     expect(panel.locator('.pronunciation-results')).to_have_count(0)
+                    # Check the transition where the player used to strand the result button.
+                    original_viewport=page.viewport_size
+                    for screen_width in (320,390,480,520,540,560,761,768):
+                        page.set_viewport_size(dict(width=screen_width,height=820))
+                        results=panel.locator('.reader-shadow-recording-results')
+                        first,second=results.locator('button:visible').all()
+                        a,b=first.bounding_box(),second.bounding_box()
+                        self.assertAlmostEqual(a['y'],b['y'],delta=1)
+                        self.assertAlmostEqual(a['height'],b['height'],delta=1)
+                        self.assertGreaterEqual(a['height'],44)
+                        self.assertAlmostEqual(b['x']-a['x']-a['width'],8,delta=1)
+                        self.assertTrue(results.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    page.set_viewport_size(original_viewport)
                     panel.get_by_role('button',name='결과 보기',exact=True).click()
                     expect(drawer).to_have_attribute('open','')
                     expect(drawer.locator('.pronunciation-kind').first).to_have_text('누락된 단어')
@@ -5272,15 +5296,16 @@ class BrowserDiary(unittest.TestCase):
                     vocab=tools.get_by_role('button',name='단어장에 추가',exact=True)
                     self.assertEqual(vocab.evaluate("b=>getComputedStyle(b,'::before').content"),'"+"')
                     self.assertEqual(vocab.inner_text().strip(),'')
-                    size=20 if width<=390 else 24
-                    expect(vocab.locator('svg')).to_have_css('width',f'{size}px')
-                    expect(vocab.locator('svg')).to_have_css('height',f'{size}px')
+                    self.assertEqual(controls.all_inner_texts(),['']*4)
+                    self.assertEqual(controls.evaluate_all("bs=>bs.map(b=>b.dataset.notebookAction)"),
+                                     ['dictionary','vocab','mistake','scrap'])
+                    expect(vocab.locator('svg')).to_have_css('width','28px')
+                    expect(vocab.locator('svg')).to_have_css('height','28px')
+                    self.assert_scrap_icon(controls.nth(3))
                     rects=controls.evaluate_all("buttons=>buttons.map(b=>b.getBoundingClientRect().toJSON())")
                     self.assertTrue(all(r['x']>=-1 and r['right']<=width+1 and r['height']>=43 and r['bottom']<=height+1 for r in rects),rects)
                     self.assertTrue(all(abs(r['height']-44*zoom)<=1 for r in rects),rects)
-                    self.assertTrue(all(abs(r['width']-44*zoom)<=1 for r in rects[:3]),rects)
-                    self.assertGreaterEqual(rects[3]['width'],44*zoom)
-                    self.assertEqual(controls.nth(3).inner_text(),'+스크랩')
+                    self.assertTrue(all(abs(r['width']-44*zoom)<=1 for r in rects),rects)
                     if zoom==1:capture('material-selection-'+str(width))
                     page.keyboard.press('Escape')
                     expect(tools).to_have_count(0)
@@ -5469,6 +5494,8 @@ class BrowserDiary(unittest.TestCase):
                 geometry('#notesPanel',vocab_shadow)
                 page.set_viewport_size({'width':390,'height':844});capture('notebook-mobile','#notesPanel')
                 page.locator('[data-notebook-pane=scrap]').click()
+                self.assert_scrap_icon(page.locator('#scrapAdd'))
+                expect(page.locator('#scrapAdd')).to_have_accessible_name('스크랩에 추가')
                 scrap=page.locator('#scrapList .saved-post').first
                 expect(scrap.locator('.community-text-preview')).to_have_count(1)
                 scrap.get_by_role('button',name='더 보기',exact=True).click()
@@ -5822,6 +5849,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(post.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
                 expect(post.locator('.notebook-selection-tools')).to_be_hidden()
                 expect(post.locator('.diary-feed-tools>.notebook-bookmark + .diary-feed-actions')).to_be_visible()
+                self.assert_scrap_icon(post.locator('.diary-feed-tools>.notebook-bookmark'))
                 expect(post.locator('.study-text-expand')).to_have_css('border-top-width','0px')
                 post.get_by_role('button',name='Shadowing',exact=True).click()
                 expect(post.locator('.community-text-preview')).to_have_count(0)
@@ -6041,6 +6069,22 @@ class BrowserDiary(unittest.TestCase):
             b=member('May')
             def btn(page,name):
                 return page.locator('.friend-sheet').get_by_role('button',name=name,exact=True)
+            def water_and_dismiss(button, plant):
+                popup=a.locator('.garden-water-popup')
+                expect(popup).to_have_count(0)
+                button.click()
+                expect(popup).to_be_visible()
+                message=popup.locator('.garden-water-en').inner_text()
+                self.assertRegex(message,'[A-Za-z]')
+                self.assertRegex(popup.locator('.garden-water-ko').inner_text(),'[가-힣]')
+                self.assertTrue(popup.evaluate("""(el, selector) =>
+                    el.querySelector('.garden-watercolor').isEqualNode(document.querySelector(selector))
+                """,plant))
+                expect(popup.locator('image[href$="watering-pot.webp"]')).to_have_count(1)
+                self.assertTrue(popup.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                popup.click()
+                expect(popup).to_have_count(0)
+                return message
             code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
             expect(a.get_by_label('정원 공개 범위')).to_have_value('friends')
             field=a.get_by_placeholder('정원 이름',exact=True)
@@ -6117,7 +6161,16 @@ class BrowserDiary(unittest.TestCase):
             expect(fallback).to_have_count(1)
             expect(fallback).to_have_value(origin+'/?page=home#garden='+code)
             self.assertTrue(fallback.evaluate('e=>e.selectionStart===0 && e.selectionEnd===e.value.length'))
+            # A second tab already watered this garden. Reconcile the stale button quietly.
+            btn(b,'닫기').click()
+            b.evaluate("code=>studioJsonRequest('friends',{action:'water',code})",code)
+            b.locator('#learningGarden').get_by_text('물주기',exact=True).click()
+            expect(b.locator('#learningGarden').get_by_text('물주기 완료',exact=True)).to_be_disabled()
+            expect(b.locator('.garden-water-popup')).to_have_count(0)
             btn(a,'닫기').click()
+            dashboard=a.locator('#learningGarden')
+            first_message=water_and_dismiss(dashboard.get_by_text('물주기',exact=True),'#gardenArt .garden-watercolor')
+            expect(dashboard.get_by_text('물주기 완료',exact=True)).to_be_disabled()
             a.evaluate("view('sevenBeatitudes')")
             a.locator('#sevenBeatitudesFilters').get_by_text('친구',exact=True).click(timeout=7000)
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
@@ -6132,8 +6185,14 @@ class BrowserDiary(unittest.TestCase):
             self.assertTrue(a.locator('.friend-sheet').evaluate(
                 'e=>e.getBoundingClientRect().right<=innerWidth && e.scrollWidth<=e.clientWidth+1'))
             a.evaluate("document.documentElement.style.zoom=''")
+            a.set_viewport_size(dict(width=320,height=740))
+            # May has a leafy plant. The visitor's own garden still has a seed.
+            with studio.db() as c:
+                c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                              [('May','2025-01-%02d'%(i//12+1),'read',format(i,'064x'),time.time()) for i in range(19)])
             btn(a,'정원').click()
-            btn(a,'물주기').click()
+            expect(a.locator('.garden-visit .garden-foliage')).to_be_visible()
+            self.assertNotEqual(first_message,water_and_dismiss(btn(a,'물주기'),'.garden-visit>.garden-watercolor'))
             expect(btn(a,'오늘 물주기 완료')).to_be_disabled()
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 a.set_viewport_size(dict(width=width,height=height))
@@ -6352,6 +6411,7 @@ class BrowserDiary(unittest.TestCase):
                         if i==2 and not teacher:
                             card=page.locator('.diary-feed-post')
                             scrap=card.get_by_role('button',name='스크랩',exact=True)
+                            self.assert_scrap_icon(scrap)
                             expect(card.get_by_role('button',name='게시글 스크랩')).to_have_count(0)
                             for value in ('A calm morning.','calm'):
                                 if value=='calm':

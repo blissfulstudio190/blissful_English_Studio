@@ -314,8 +314,6 @@
  #profile .profile-menu>.profile-menu-button>span,
  #extras .student-management-tabs>button>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
  #accountingPage .acct-tabs button{min-height:40px;line-height:1.35}
- #adminStudentDirectory .student-directory-heading{justify-content:flex-start;align-items:center;gap:6px 8px}
- #adminStudentDirectory .student-directory-heading>button{min-height:38px;white-space:normal;overflow-wrap:anywhere;max-width:100%;margin:0}
  #adminStudentDirectory .student-sort-bar{flex-wrap:wrap;justify-content:flex-start;align-items:center;min-width:0}
  #adminStudentDirectory .student-sort-bar select{min-width:0;max-width:100%;flex:0 1 auto}
  #adminStudentDirectory #adminStudentSearch{box-sizing:border-box;width:100%;max-width:100%}
@@ -336,7 +334,6 @@
 }
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  /* Keep common filter and directory inputs easy to tap without expanding icon toolbars. */
- #adminStudentDirectory .student-directory-heading>button,
  #adminStudentDirectory .student-sort-bar select,
  #adminStudentDirectory #adminStudentSearch{min-height:var(--studio-ui-control)!important}
  #adminStudentDirectory .student-sort-bar{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 8px}
@@ -520,7 +517,7 @@
 #socialCodeRow{margin:12px 0 4px;align-items:end}
 #socialCodeRow label{flex:1 1 10rem;min-width:0}
 #socialVerify input,#socialUnlink input{min-width:0;width:100%;box-sizing:border-box;font-size:1rem;min-height:var(--studio-ui-control)}
-#socialVerify button,#socialPending button,#socialSettings button{min-height:42px;white-space:normal}
+#socialVerify button,#socialPending button,#socialSettings button{min-height:var(--studio-ui-control);white-space:normal}
 #socialSubmit{width:100%}
 #socialStatus,#socialSettingsStatus{color:#48385d;overflow-wrap:anywhere}
 #socialStatus[role=alert],#socialSettingsStatus[role=alert]{color:#95283f}
@@ -528,10 +525,15 @@
 #socialSettings{min-width:0;margin-top:12px}
 #socialLinked>div{border-bottom:1px solid var(--line,#ded8e6);min-height:var(--studio-ui-control)}
 #socialUnlink{margin-top:10px;max-width:28rem}
+#socialUnlink .studio-action-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-control-gap);width:min(100%,19rem)}
+#socialUnlink .studio-action-group button{min-width:0;padding-inline:var(--studio-action-padding-compact);margin:0;min-height:var(--studio-ui-control);font-size:var(--studio-ui-control-font)}
 
 #authPage #studentAuthCard .fields label,#authPage #studentAuthCard .fields input,#authPage #studentAuthCard #forgotPassword{font-size:1rem!important}
-#authPage #studentAuthCard .fields input:not([type=checkbox]){min-height:42px}
-#authPage #studentAuthCard :is(#passwordHint,#signupExistingCode,#signupSend,#signupPhoneSend,.student-login-preferences p){font-size:.9375rem!important;line-height:1.45}
+#authPage #studentAuthCard .fields input:not([type=checkbox]){min-height:var(--studio-ui-control)}
+#authPage #studentAuthCard :is(#passwordHint,.student-login-preferences p){font-size:.9375rem!important;line-height:1.45}
+#authPage .signup-verification-row{display:flex;align-items:center;gap:var(--studio-control-gap)}
+#authPage #studentAuthCard .signup-verification-row button{flex:0 0 6.25rem;max-width:100%;min-height:var(--studio-ui-control);margin:0;padding:var(--studio-action-padding-block) var(--studio-action-padding-compact);font-size:var(--studio-ui-control-font)}
+#authPage #studentAuthCard :is(#signupExistingCode,#signInTab){min-height:var(--studio-ui-control);padding:0;font-size:var(--studio-ui-control-font)}
 #authPage #studentAuthCard #studentForm #registerConsent:not(.hidden){margin-top:10px}
 #authPage #studentAuthCard #studentForm .social-email-verified>div{flex-wrap:wrap}
 #socialVerifiedEmail{overflow-wrap:anywhere;max-width:100%;font-size:1rem}
@@ -560,12 +562,11 @@
 .login-help summary::-webkit-details-marker{display:none}
 #loginDeviceHint{position:absolute;inset-inline:0;bottom:100%;z-index:2;margin:0;background:#393343;color:white;padding:10px 14px;border-radius:9px}
 #loginToSignup:not(.hidden){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 12px}
-#authPage #loginToSignup .recovery-links{margin:0}
+#authPage #loginToSignup .recovery-links{display:flex;align-items:center;margin:0}
 #authPage #loginToSignup .link{min-height:var(--studio-ui-control);font-size:1rem;padding:4px}
 #authPage #loginToSignup #registerTab{display:inline-flex;align-items:center;gap:16px}
 #loginToSignup #registerTab::before{content:"";height:1em;border-left:1px solid var(--line)}
 #authPage #studentAuthCard #signupEmailTools:has(#signupEmailCode:disabled):has(#signupExistingCode.hidden):has(#signupHint:empty){display:none}
-#authPage #studentAuthCard #forgotPassword{min-height:40px}
 @media(max-width:480px){
  #authPage #studentAuthCard #newEnglishNames>.fields{grid-template-columns:minmax(0,1fr)}
 }

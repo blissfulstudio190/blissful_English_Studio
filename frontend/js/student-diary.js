@@ -1106,7 +1106,9 @@
   async function changeTopic(action){if(!loadedDay)return;const token=++topicEpoch;busyTopics(true);msg.textContent='저장 중…';try{const data=await topicRequest({action,day:loadedDay,topic:topicField.value,hint:hintField.value,example:topicPicture.text,...(topicPicture.hasImage?{image_position:topicPicture.position}:{}),...(topicPicture.value===undefined?{}:{image:topicPicture.value})});if(token!==topicEpoch||!topicDialog.open)return;displayTopic(data);msg.textContent=action==='generate'?'7일치 추천 초안이 준비됐어요. 날짜를 바꿔 각각 검토하고 승인하세요.':action==='approve'?'승인되었습니다. 지정 날짜에 표시됩니다.':'저장되었습니다.'}catch(err){if(token===topicEpoch&&topicDialog.open)msg.textContent=err.message}finally{if(token===topicEpoch&&topicDialog.open)busyTopics(false)}}
   dateField.onchange=()=>{if(!dateField.value){dateField.value=loadedDay;return}if(topicDirty&&!confirm('저장하지 않은 변경사항을 버릴까요?')){dateField.value=loadedDay;return}loadTopic(dateField.value)};
   for(const field of [topicField,hintField,exampleField])field.oninput=()=>{topicDirty=true};
-  topicDialog.append(hd,studioFeatureDescription('AI가 추천한 7일치 주제와 예문을 날짜별로 검토하고 승인하세요. 승인된 주제만 해당 날짜에 표시됩니다.'),label('날짜',dateField),source,label('영어 주제',topicField),label('한국어 설명 (선택)',hintField),label('짧은 영어 예문',topicPicture.root),generateTopic,draftTopic,saveTopic,deleteTopic,msg);
+  const topicActions=node('div','','topic-actions'),draftActions=node('div','','studio-action-group'),publishActions=node('div','','studio-action-group');
+  draftActions.append(generateTopic,draftTopic);publishActions.append(saveTopic,deleteTopic);topicActions.append(draftActions,publishActions);
+  topicDialog.append(hd,studioFeatureDescription('AI가 추천한 7일치 주제와 예문을 날짜별로 검토하고 승인하세요. 승인된 주제만 해당 날짜에 표시됩니다.'),label('날짜',dateField),source,label('영어 주제',topicField),label('한국어 설명 (선택)',hintField),label('짧은 영어 예문',topicPicture.root),topicActions,msg);
   openTopics.onclick=()=>{if(dashboard.classList.contains('hidden')||teacherPage.classList.contains('hidden'))return;topicDialog.showModal();loadTopic()};
   topicDialog.addEventListener('cancel',event=>{if(topicDirty&&!confirm('저장하지 않은 변경사항을 버릴까요?'))event.preventDefault()});
   topicDialog.addEventListener('close',()=>{if(!topicDialog.open){topicEpoch++;topicDirty=false;loadedDay='';fields.forEach(el=>el.value='');topicPicture.reset('')}});
@@ -1120,8 +1122,8 @@
  .diary-compact-dialog details.teacher-journal-version summary{font-size:13px;color:#79649f;cursor:pointer}
  .diary-compact-dialog .diary-illustrated-editor textarea{display:block;width:100%!important;max-width:100%!important;box-sizing:border-box;min-height:100px;border:1px solid #ddd7df;border-radius:8px;font:inherit;resize:vertical;margin:0!important}
  .diary-compact-dialog .diary-illustrated-editor textarea[hidden]{display:none!important}
- .diary-compact-dialog .diary-illustrated-editor .board-actions{display:flex!important;justify-content:flex-end;gap:4px;margin:4px 0!important}
- .diary-compact-dialog .diary-illustrated-editor .board-actions button{width:auto!important;min-width:0!important;min-height:32px!important;padding:4px 9px!important;margin:0!important}
+ .diary-compact-dialog .diary-illustrated-editor .board-actions{display:flex;justify-content:flex-end;gap:var(--studio-control-gap);margin:4px 0}
+ .diary-compact-dialog .diary-illustrated-editor .board-actions button{width:auto;min-width:0;min-height:var(--studio-ui-control);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);margin:0}
  .diary-compact-dialog .diary-study-flow:not([hidden]){grid-template-columns:minmax(0,1fr);max-width:none;gap:6px;margin:4px 0}
  .diary-compact-dialog .diary-study-flow .diary-shadowing-section{padding:6px 0 0;border-top:1px solid #dce3d7}
  .diary-compact-dialog .diary-study-flow .diary-shadowing-section::before{display:none}
@@ -1276,7 +1278,7 @@
  .journal-photo{position:relative}
  .journal-photo button{position:absolute;right:8px;top:8px}
  .journal-media-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
- .journal-attachments{display:flex;flex-wrap:wrap;align-items:center;gap:0 2px;min-width:0}
+ .journal-attachments{display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap,8px);min-width:0}
  .journal-media-tools .journal-picker{padding:0;margin:0;border:0}
  .journal-picker summary{list-style:none}
  .journal-attachments .journal-picker summary::after{content:none}
@@ -1331,7 +1333,7 @@
  #studentJournalPage.diary-compact-dialog .journal-correction-actions:not(:has(button:not([hidden]))){display:none}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions:not(:has(.diary-ai-correction:not([hidden]),button[data-study-icon=refresh]:not([hidden]))){margin-inline-start:0}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta button[data-study-icon=refresh]{min-width:44px!important;padding:0!important}
- #studentJournalPage.diary-compact-dialog .journal-save-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;justify-content:flex-end}
+ #studentJournalPage.diary-compact-dialog .journal-save-controls{display:flex;align-items:center;gap:var(--studio-control-gap,8px);flex-wrap:wrap;max-width:100%;justify-content:flex-end}
  #studentJournalPage.diary-compact-dialog .journal-save-controls .journal-delete-action{margin-right:0!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea{padding-inline-start:0!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.journal-writing-focus{margin-left:auto!important}
@@ -1343,7 +1345,7 @@
   main.wrap #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-save-controls :is(button,select):not([hidden]){
    padding-inline:5px!important;min-width:44px!important
   }
-  main.wrap #studentJournalPage.diary-compact-dialog .journal-save-controls{gap:4px}
+  main.wrap #studentJournalPage.diary-compact-dialog .journal-save-controls :is(button,select):not([hidden]){font-size:var(--studio-ui-control-font,16px)!important}
   main.wrap #studentJournalPage.diary-compact-dialog .journal-editor-meta{column-gap:6px}
   main.wrap #studentJournalPage.diary-compact-dialog .journal-correction-actions .diary-ai-correction{padding-inline:6px!important}
  }

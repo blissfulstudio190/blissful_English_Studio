@@ -59,10 +59,13 @@ const notebookShapes=Object.freeze({
 <path d="M15.34 9.34a1.53 1.43 0 1 1 2.39 1.17q-.87.52-.87 1.23" stroke-width="1.26"/>
    <circle cx="16.86" cy="13.27" r=".7" fill="currentColor" stroke="none"/>`,
  scrap:
-  `<path d="M2.6 4.2A1.8 1.8 0 0 1 4.4 2.4h15.2a1.8 1.8 0 0 1 1.8 1.8v11.6l-5.7 5.8H4.4a1.8 1.8 0 0 1-1.8-1.8Z" fill="white"/>
-<path d="M15.7 21.5v-4a1.7 1.7 0 0 1 1.7-1.7h4Z" fill="var(--notebook-tint)"/>
-<path fill="currentColor" stroke="none" d="M6.5 6.6h4v3.2c0 2.15-1.2 3.5-3.5 4.6l-.9-1.5c1.45-.86 2.15-1.6 2.22-2.65H6.5ZM13 6.6h4v3.2c0 2.15-1.2 3.5-3.5 4.6l-.9-1.5c1.45-.86 2.15-1.6 2.22-2.65H13Z"/>
-<path d="M6.3 17.25h5.45"/>`
+  `<path stroke-width="1.35" fill="#e4d8f7" d="M1.05 6.4h1.7v10.55q4.3-1.5 9.25.85 4.95-2.35 9.25-.85V6.4h1.7v13.25h-8.4L12 20.7l-2.55-1.05h-8.4Z"/>
+   <path stroke-width="1.4" fill="#fff" d="M12 5.6Q7.8 2.9 2.55 4.5v12.85q5.25-1.6 9.45 1.15 4.2-2.75 9.45-1.15V4.5Q16.2 2.9 12 5.6Z"/>
+   <path stroke-width="1.15" d="M12 5.8v12.35"/>
+   <path fill="currentColor" stroke="none" transform="translate(4.073 8.18) scale(1.06) rotate(180 1.3 2.72)" d="M0 0H2.6v2.08c0 1.35-.66 2.65-2.14 3.36L0 4.51q1.32-.9 1.3-2.1H0Z"/>
+   <path fill="currentColor" stroke="none" transform="translate(17.171 8.18) scale(1.06)" d="M0 0H2.6v2.08c0 1.35-.66 2.65-2.14 3.36L0 4.51q1.32-.9 1.3-2.1H0Z"/>
+   <path fill="currentColor" stroke="none" transform="translate(7.571 8.18) scale(1.06) rotate(180 1.3 2.72)" d="M0 0H2.6v2.08c0 1.35-.66 2.65-2.14 3.36L0 4.51q1.32-.9 1.3-2.1H0Z"/>
+   <path fill="currentColor" stroke="none" transform="translate(13.673 8.18) scale(1.06)" d="M0 0H2.6v2.08c0 1.35-.66 2.65-2.14 3.36L0 4.51q1.32-.9 1.3-2.1H0Z"/>`
 });
 function notebookGlyph(kind){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -87,15 +90,6 @@ function notebookAction(control,kind,label,dialog=false){
 function notebookDialogButton(kind,onClick){
  const label={vocab:'단어장에 추가',mistake:'오답노트에 추가',dictionary:'사전',scrap:'스크랩에 추가'}[kind];
  return notebookAction(button('','secondary',onClick),kind,label,true);
-}
-
-// Shared saved-expression action; wording is identical in Reader and Notebook.
-function studioScrapAddLabel(){return '+스크랩'}
-function scrapAddButton(onClick){
- const control=button(studioScrapAddLabel(),'secondary',onClick);
- control.setAttribute('aria-label','스크랩에 추가');
- control.setAttribute('aria-haspopup','dialog');
- return control;
 }
 
 // Shared icon-only overflow action for buttons and native disclosure summaries.
