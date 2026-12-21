@@ -6480,19 +6480,71 @@ class BrowserDiary(unittest.TestCase):
             expect(popup.locator('.garden-water-ko')).to_have_text(korean)
             popup.click()
             with studio.db() as c:
-                for table in ('garden_water','garden_water_messages','learning_garden'):
+                for table in ('garden_water','learning_garden'):
                     self.assertEqual(c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0],0)
+                self.assertEqual([row[0] for row in c.execute('SELECT visitor FROM garden_water_turns')],['admin:preview'])
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_water_messages').fetchone()[0],17)
             form.get_by_role('button',name='추가').click()
-            row=panel.locator('#gardenWaterCustom .water-message-row')
+            rows=panel.locator('#gardenWaterList .water-message-row')
+            expect(rows).to_have_count(18)
+            row=rows.last
             expect(row).to_contain_text(english)
+            expect(row).to_be_in_viewport()
             row.get_by_role('button',name='수정').click()
             english='Your garden is growing.'
             form.locator('[name=en]').fill(english)
             form.locator('[name=ko]').fill('정원이 자라고 있어요.')
             form.get_by_role('button',name='수정 저장').click()
             expect(row).to_contain_text(english)
-            panel.locator('#gardenWaterDefaults summary').click()
-            expect(panel.locator('#gardenWaterDefaults .water-message-row')).to_have_count(17)
+            # Original messages have the same controls as added ones.
+            editor=panel.locator('#gardenWaterEditor')
+            notice=editor.locator('#gardenWaterStatus')
+            rows.first.get_by_role('button',name='수정').click()
+            form.locator('[name=ko]').fill('물이 흐르면 배움도 자라요.')
+            form.get_by_role('button',name='수정 저장').click()
+            expect(rows.first).to_contain_text('물이 흐르면 배움도 자라요.')
+            p.once('dialog',lambda dialog:dialog.accept())
+            rows.nth(1).get_by_role('button',name='삭제').click()
+            expect(rows).to_have_count(17)
+            # Every message appears once before a repeat, including after a reload.
+            following=editor.get_by_role('button',name='다음 문구 미리보기')
+            with studio.db() as c:
+                c.execute('DELETE FROM garden_water_turns')
+            seen=[]
+            for index in range(17):
+                if index==8:
+                    p.reload(wait_until='domcontentloaded')
+                    p.wait_for_function('()=>!!window.studentJournal && !!qaIdentity()')
+                    p.evaluate("view('teacherProfile')")
+                    panel.locator(':scope>summary').click()
+                    panel.locator('[aria-controls=gardenWaterEditor]').click()
+                following.click()
+                seen.append(popup.locator('.garden-water-en').inner_text())
+                popup.click()
+                expect(popup).to_have_count(0)
+            self.assertEqual(len(set(seen)),17)
+            expect(rows.first.get_by_role('button',name='위로 옮기기')).to_have_count(0)
+            editor.get_by_label('표시 순서').select_option('sequence')
+            expect(rows.first.get_by_role('button',name='위로 옮기기')).to_be_disabled()
+            up=row.get_by_role('button',name='위로 옮기기')
+            up.focus()
+            up.press('Enter')
+            expect(rows.nth(15)).to_contain_text(english)
+            expect(rows.nth(15).get_by_role('button',name='위로 옮기기')).to_be_focused()
+            rows.nth(15).get_by_role('button',name='아래로 옮기기').click()
+            expect(row).to_contain_text(english)
+            row.get_by_label('빈도').select_option('3')
+            expect(notice).to_have_text('표시 빈도를 저장했어요.')
+            for index in range(16):
+                rows.nth(index).get_by_label('표시').click()
+                expect(notice).to_have_text('표시 여부를 저장했어요.')
+                expect(rows.nth(index).get_by_label('표시')).not_to_be_checked()
+            expect(editor.locator('h4')).to_have_text('문구 17개 · 표시 1개')
+            row.get_by_label('표시').click()
+            expect(notice).to_have_text('물주기에 나올 문구를 하나 이상 켜 두세요.')
+            expect(row.get_by_label('표시')).to_be_checked()
+            with studio.db() as c:
+                self.assertEqual(tuple(c.execute('SELECT enabled,frequency FROM garden_water_messages WHERE en=?',(english,)).fetchone()),(1,3))
             for w,h,zoom in ((1366,900,1),(320,740,1),(390,844,1),(844,390,1),(780,800,2)):
                 p.set_viewport_size(dict(width=w,height=h))
                 p.evaluate('zoom=>document.documentElement.style.zoom=zoom',zoom)
@@ -6502,22 +6554,22 @@ class BrowserDiary(unittest.TestCase):
                         [...e.querySelectorAll('button,select,textarea')].every(b=>!b.offsetWidth ||
                         (b.offsetHeight>=44 && b.scrollWidth<=b.clientWidth+2))"""),(w,part))
             p.evaluate("document.documentElement.style.zoom=''")
-            # Exercise the real member flow, forcing the newest custom pair to be chosen.
+            # Exercise the real member flow, where only the edited custom pair is enabled.
             with studio.db() as c:
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
                           ('sprout','Sam','sprout@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
             member=new_page(student_id='sprout',student_version=0)
             member.evaluate("view('myLessons',false,{learningTab:'journey'})")
             expect(member.locator('#gardenAdmin')).to_be_hidden()
-            member.evaluate('Math.random=()=>0.99999')
             member.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()
             expect(member.locator('.garden-water-en')).to_have_text(english)
             expect(member.locator('.garden-water-ko')).to_have_text('정원이 자라고 있어요.')
+            rows.first.get_by_label('표시').click()
+            expect(rows.first.get_by_label('표시')).to_be_checked()
             p.once('dialog',lambda dialog:dialog.accept())
             row.get_by_role('button',name='삭제').click()
-            expect(row).to_have_count(0)
+            expect(rows).to_have_count(16)
             with studio.db() as c:
-                self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_water_messages').fetchone()[0],0)
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_water').fetchone()[0],1)
 
     def test_friend_garden_and_conversation(self):
