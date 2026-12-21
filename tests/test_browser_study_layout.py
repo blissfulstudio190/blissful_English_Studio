@@ -5092,18 +5092,25 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 return [button.offsetWidth,button.offsetHeight,icon.width,icon.height];
                             }"""),[44,44,'36px','36px'])
                             if width == 390:
-                                # Sample the single mask at its 46-unit design size, including the mic stem.
+                                # Sample the painted edges at 4x to avoid rounding the three small glyphs.
                                 self.assertTrue(floating.evaluate("""async button => {
                                     const img=new Image();
                                     img.src=getComputedStyle(button,'::before').maskImage.slice(5,-2);
                                     await img.decode();
                                     const ctx=document.createElement('canvas').getContext('2d');
-                                    ctx.drawImage(img,0,0,46,46);
-                                    const ink=(x,y)=>ctx.getImageData(x,y,1,1).data[3]>100;
-                                    const play=ink(7,15)&&ink(7,24)&&ink(13,20)&&!ink(14,15);
-                                    const stop=ink(18,17)&&ink(23,17)&&ink(18,22)&&ink(23,22);
-                                    const mic=ink(31,14)&&ink(27,20)&&ink(36,20)&&ink(31,26)&&!ink(28,17);
-                                    return play&&stop&&mic&&ink(39,30)&&ink(39,35)&&!ink(23,6);
+                                    const size=46*4;
+                                    ctx.canvas.width=ctx.canvas.height=size;
+                                    ctx.drawImage(img,0,0,size,size);
+                                    const pixels=ctx.getImageData(0,0,size,size).data;
+                                    const ink=(x,y)=>pixels[(y*4*size+x*4)*4+3]>127;
+                                    // Equal 10-unit widths and a common top and bottom at y=15 and y=25.
+                                    const aligned=[[5,5.75],[17,22],[29,34]].every(([left,x])=>
+                                        !ink(left-.5,20)&&ink(left+.5,20)&&ink(left+9.5,20)&&!ink(left+10.5,20)&&
+                                        !ink(x,14.5)&&ink(x,15.5)&&ink(x,24.5)&&!ink(x,25.5));
+                                    const play=ink(9,20)&&!ink(13,16);
+                                    const stop=ink(18,16)&&ink(26,16)&&ink(18,24)&&ink(26,24);
+                                    const mic=ink(34,17)&&!ink(30,16)&&ink(34,23);
+                                    return aligned&&play&&stop&&mic&&ink(39,30)&&ink(39,35)&&!ink(23,6);
                                 }"""))
                             expect(dock.locator('[aria-label="속도"]:is(input)')).to_be_hidden()
                             dock.locator('summary[data-study-icon="gauge"]').click()
