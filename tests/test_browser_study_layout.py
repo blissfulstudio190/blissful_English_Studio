@@ -5085,6 +5085,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertGreaterEqual(panel['x']+panel['width'],trigger['x']+trigger['width']-2)
                             self.assertAlmostEqual(panel['y'],trigger['y']+trigger['height']+3,delta=3)
 
+                            floating=dock.locator('button[data-study-icon="float"]')
+                            expect(floating).to_be_visible()
+                            self.assertEqual(floating.evaluate("""button => {
+                                const icon=getComputedStyle(button,'::before');
+                                return [button.offsetWidth,button.offsetHeight,icon.width,icon.height];
+                            }"""),[44,44,'36px','36px'])
+                            if width == 390:
+                                # Sample the three transport controls and the move arrow below the right edge.
+                                self.assertTrue(floating.evaluate("""async button => {
+                                    const img=new Image();
+                                    img.src=getComputedStyle(button,'::before').maskImage.slice(5,-2);
+                                    await img.decode();
+                                    const ctx=document.createElement('canvas').getContext('2d');
+                                    ctx.drawImage(img,0,0,46,46);
+                                    const ink=(x,y)=>ctx.getImageData(x,y,1,1).data[3]>100;
+                                    return ink(10,20)&&ink(20,20)&&ink(30,20)&&ink(39,29)&&ink(39,34)&&!ink(23,6);
+                                }"""))
                             expect(dock.locator('[aria-label="속도"]:is(input)')).to_be_hidden()
                             dock.locator('summary[data-study-icon="gauge"]').click()
                             expect(dock.locator('input[aria-label="속도"]')).to_be_visible()
