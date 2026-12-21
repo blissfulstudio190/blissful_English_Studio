@@ -762,22 +762,27 @@ function paintProgress(){
 }
 $('#myProgressPeriod')?.addEventListener('change',()=>{const selected=$('#myProgressPeriod').value;if(progressPeriods.includes(selected)){progressPeriod=selected;paintProgress()}});
 // Shared 5R tracker and labels; the two review stores keep their own schedules.
-const mistakeReviewStageNames=Object.freeze(['Review','Reiterate','Retain','Reconsolidate','Remembered']);
-const reviewStageDescriptions=Object.freeze(['첫 복습','반복 복습','기억 유지','기억 확립','기억 완성']);
+const reviewStages=Object.freeze([
+ {number:'①',name:'Review',description:'첫 복습'},
+ {number:'②',name:'Reiterate',description:'반복 복습'},
+ {number:'③',name:'Retain',description:'기억 유지'},
+ {number:'④',name:'Reconsolidate',description:'기억 확립'},
+ {number:'⑤',name:'Remembered',description:'기억 완성'}
+].map(stage=>Object.freeze(stage)));
 const reviewPathTitle='Review Path';
-function mistakeReviewStageLabel(index){return `${'①②③④⑤'[index]} ${mistakeReviewStageNames[index]}`}
-function mistakeReviewStageName(item){const index=item.mastered?mistakeReviewStageNames.length-1:Number(item.review_stage);return mistakeReviewStageLabel(mistakeReviewStageNames[index]?index:0)}
+function mistakeReviewStageLabel(index){const stage=reviewStages[index]||reviewStages[0];return stage.number+' '+stage.name}
+function mistakeReviewStageName(item){const index=item.mastered?reviewStages.length-1:Number(item.review_stage);return mistakeReviewStageLabel(index)}
 function reviewStageTracker(counts,onSelect,selected=null){
  const wrap=make('div','review-stage-wrap'),grid=make('div','review-stage-grid');
  grid.setAttribute('role','group');grid.setAttribute('aria-label',reviewPathTitle);
- mistakeReviewStageNames.forEach((name,index)=>{
+ reviewStages.forEach((stage,index)=>{
   const control=button('','secondary review-stage-button',()=>onSelect(index));
   control.dataset.reviewStage=String(index);
   control.setAttribute('aria-pressed',String(selected===index));
   const count=String(counts?.[index]??0);
-  const number=make('span','review-stage-number','①②③④⑤'[index]),label=make('span','review-stage-label',name),description=make('span','review-stage-description',reviewStageDescriptions[index]);
+  const number=make('span','review-stage-number',stage.number),label=make('span','review-stage-label',stage.name),description=make('span','review-stage-description',stage.description);
   number.setAttribute('aria-hidden','true');control.append(number,label,description,make('span','review-stage-count',count));
-  control.setAttribute('aria-label',mistakeReviewStageLabel(index)+' '+reviewStageDescriptions[index]+' '+count);
+  control.setAttribute('aria-label',mistakeReviewStageLabel(index)+' '+stage.description+' '+count);
   grid.append(control);
  });
  wrap.append(grid);return wrap;

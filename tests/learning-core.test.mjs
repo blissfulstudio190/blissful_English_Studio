@@ -415,12 +415,24 @@ test('shared action icons preserve labels and skip existing and authored control
 
 test('mistake review names keep one shared five-R sequence for the progress filter and item', () => {
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
-  const script=source.slice(source.indexOf('const mistakeReviewStageNames='),source.indexOf('// One native month filter'));
+  const script=source.slice(source.indexOf('const reviewStages='),source.indexOf('// One native month filter'));
   const label=vm.runInNewContext(script+';mistakeReviewStageName');
   assert.deepEqual([0,1,2,3,4].map(stage=>label({review_stage:stage,mastered:stage===4})),['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered']);
   assert.equal(label({review_stage:0,mastered:true}),'⑤ Remembered');
-  assert.deepEqual(Array.from(vm.runInNewContext(script+';reviewStageDescriptions')),['첫 복습','반복 복습','기억 유지','기억 확립','기억 완성']);
+  assert.deepEqual(Array.from(vm.runInNewContext(script+';reviewStages'),stage=>stage.description),['첫 복습','반복 복습','기억 유지','기억 확립','기억 완성']);
   assert.equal(vm.runInNewContext(script+';reviewPathTitle'),'Review Path');
+  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},attributes:{},children:[],append(...items){this.children.push(...items)},setAttribute(key,value){this.attributes[key]=value}});
+  const selected=[];
+  const tracker=vm.runInNewContext(script+';reviewStageTracker',{make,button:(txt,cls,click)=>Object.assign(make('button',cls,txt),{click})});
+  const grid=tracker([12,8,5,3,24],i=>selected.push(i),3).children[0];
+  assert.equal(grid.attributes['aria-label'],'Review Path');
+  assert.deepEqual(grid.children.map(c=>c.children.map(n=>n.textContent)),[
+    ['①','Review','첫 복습','12'],['②','Reiterate','반복 복습','8'],['③','Retain','기억 유지','5'],['④','Reconsolidate','기억 확립','3'],['⑤','Remembered','기억 완성','24']]);
+  assert.equal(grid.children[3].attributes['aria-label'],'④ Reconsolidate 기억 확립 3');
+  assert.equal(grid.children[3].attributes['aria-pressed'],'true');
+  assert.equal(grid.children[4].attributes['aria-label'],'⑤ Remembered 기억 완성 24');
+  grid.children[4].click();assert.deepEqual(selected,[4]);
+
 });
 
 test('Today’s Learning has a fixed order and direct owner-scoped actions, with references separate', () => {
