@@ -52,8 +52,8 @@ class VocabPracticeTests(unittest.TestCase):
         limits=patch('studio_diary.learning_intro_active',return_value=False)
         limits.start();self.addCleanup(limits.stop)
 
-    def get(self, ident='a-vocab', owner='alice'):
-        return self.client.get('/api/learning/vocab-practice',query_string={'id':ident},headers={'X-Test-Member':owner})
+    def get(self, ident='a-vocab', owner='alice', **fields):
+        return self.client.get('/api/learning/vocab-practice',query_string={'id':ident,**fields},headers={'X-Test-Member':owner})
     def post(self, action, revision=0, ident='a-vocab', owner='alice', **fields):
         return self.client.post('/api/learning/vocab-practice',json=dict(action=action,id=ident,revision=revision,**fields),headers={'X-Test-Member':owner})
 
@@ -105,6 +105,38 @@ class VocabPracticeTests(unittest.TestCase):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM private_diary').fetchone()[0],0)
             self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage WHERE owner=?',('alice',)).fetchone()[0],1)
             self.assertEqual(len(studio_read(c,'mistake','alice')),1)
+
+    def test_mistake_writing_uses_shared_private_pipeline_without_advancing_review(self):
+        with self.db() as c:
+            studio_save(c,'mistake','alice',dict(before='I learn progress',after='Make progress',key='parent-key',review_stage=1,next_review='2099-01-01',archived=True),'a-mistake')
+        target=dict(ident='a-mistake',kind='mistake')
+        self.assertEqual(self.get('a-mistake').status_code,404)
+        self.assertEqual(self.get('a-mistake','bob',kind='mistake').status_code,404)
+        self.assertEqual(self.get('a-mistake',kind='other').status_code,400)
+        self.assertEqual(self.post('save',owner='bob',original=ORIGINAL,**target).status_code,404)
+        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}),patch('studio_diary.urlopen',return_value=provider_response()) as send:
+            self.assertEqual(self.post('correct',original=ORIGINAL,consent=False,**target).status_code,403)
+            send.assert_not_called()
+            corrected=self.post('correct',original=ORIGINAL,consent=True,**target)
+            self.assertEqual(corrected.status_code,200,corrected.json)
+            self.assertEqual(corrected.json['practice']['corrected'],CORRECTED)
+            self.assertEqual(json.loads(json.loads(send.call_args.args[0].data)['input']),{'sentence':ORIGINAL,'target_expression':'Make progress'})
+            revision=corrected.json['practice']['revision'];key=corrected.json['candidates'][0]['key']
+            self.assertEqual(self.post('save_mistakes',revision,keys=[key],**target).json['saved'],1)
+            self.assertEqual(self.post('save_mistakes',revision,keys=[key],**target).json['saved'],0)
+            linked,=self.get('a-mistake',kind='mistake').json['mistakes']
+            self.assertEqual(linked['source_kind'],'mistake')
+            self.assertEqual(linked['source_mistake_ids'],['a-mistake'])
+            self.assertEqual(self.get().json['practice']['original'],'')
+            send.assert_called_once()
+        with self.db() as c:
+            parent=next(r for r in studio_read(c,'mistake','alice') if r['id']=='a-mistake')
+            self.assertEqual((parent['review_stage'],parent['next_review']),(1,'2099-01-01'))
+            self.assertNotIn('original',parent)
+            self.assertEqual(len(studio_read(c,'vocab','alice')),1)
+            self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage WHERE owner=?',('alice',)).fetchone()[0],1)
+            c.execute("DELETE FROM studio_items WHERE id='a-mistake'")
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM vocab_writing_practice WHERE item_id='a-mistake'").fetchone()[0],0)
 
     def test_failure_releases_budget_and_draft_survives(self):
         with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}), patch('studio_diary.urlopen',side_effect=OSError('mock offline')):

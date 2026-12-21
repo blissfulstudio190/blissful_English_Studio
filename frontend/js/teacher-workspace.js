@@ -73,47 +73,6 @@ function mountTeacherMaterialStudy(parent,title,source){
  if(qaIdentity()!=='teacher'||!source.textContent.trim())return;
  parent.append(passagePractice(title,[source],{reader:{seek:true},seek:true}));
 }
-async function showTeacherAttachmentStudy(r,parent){
-    const a=r.attachment,ext=a.name.split('.').pop().toLowerCase();
-    if(!['txt','pdf','docx'].includes(ext))return;
-    const area=make('section','teacher-attachment-study'),status=make('p','tiny','Loading attachment text…'),navigation=make('div','teacher-material-document-nav'),content=make('div');
-    area.append(status,navigation,content);parent.append(area);
-    const owner=materialPageOwner,selected=materialPageSelected,identity=qaIdentity();
-    const valid=()=>area.isConnected&&identity==='teacher'&&qaIdentity()===identity&&owner===materialPageOwner&&selected===materialPageSelected&&!materialEditing;
-    let pages=[],index=0,requestId=0;
-    const select=make('select');select.setAttribute('aria-label','Attachment page or section');
-    const scan=button('OCR scan','secondary',async()=>{
-        if(!valid()||scan.disabled)return;
-        const page=pages[index]?.page,token=++requestId;
-        scan.disabled=true;select.disabled=true;status.textContent='Recognizing scanned page…';
-        try{const d=await api('admin/reader/document',{name:a.name,data:a.data,scan_page:page});if(!valid()||token!==requestId)return;const result=d.pages?.[0];if(!result?.text?.trim()){status.textContent='No text recognized on this page.';return;}pages[index]={...result,label:pages[index].label};paint();}
-        catch(e){if(valid()&&token===requestId)status.textContent=e.message}
-        finally{if(valid()&&token===requestId){select.disabled=false;scan.disabled=false;}}
-    });
-    navigation.append(select,scan);scan.hidden=true;select.hidden=true;
-    function paint(){
-        disposeInlineStudy(content);content.replaceChildren();
-        const p=pages[index];if(!p)return;scan.hidden=ext!=='pdf'||!!p.text?.trim();
-        status.textContent=p.text?.trim()?'':'No readable text on this page.';
-        if(!p.text?.trim())return;
-        const body=make('div','material-reading-text teacher-material-document-text',p.text);content.append(body);
-        mountTeacherMaterialStudy(content,a.name+' · '+p.label,body);
-    }
-    select.onchange=()=>{index=Number(select.value);paint()};
-    try{
-        const result=await api('admin/reader/document',{name:a.name,data:a.data});
-        if(!valid())return;
-        for(const p of result.pages||[]){
-            const text=String(p.text||'');const parts=[];
-            for(let offset=0;offset<text.length;){let end=Math.min(offset+8000,text.length);if(end<text.length){const space=text.lastIndexOf(' ',end);if(space>offset+4000)end=space+1;}parts.push(text.slice(offset,end));offset=end;}
-            if(!parts.length)parts.push('');
-            parts.forEach((part,i)=>pages.push({...p,text:part,label:(ext==='pdf'?'Page '+p.page:'Section '+(i+1))+(ext==='pdf'&&parts.length>1?' · '+(i+1):'')}));
-        }
-        if(!pages.length){status.textContent='No readable text found.';navigation.hidden=true;return}
-        for(const [i,p] of pages.entries()){const o=make('option','',p.label);o.value=String(i);select.append(o)}
-        select.hidden=pages.length===1;paint();
-    }catch(e){if(valid()){status.textContent=e.message;navigation.hidden=true}}
-}
 function showTeacherMaterial(r){
     const p=$('#adminMaterialPreview');disposeInlineStudy(p);p.replaceChildren();$('#materialNoteForm').classList.add('hidden');
     if(!r){p.textContent='새 수업 자료를 작성할 수 있습니다.';return}
@@ -123,7 +82,7 @@ function showTeacherMaterial(r){
     const body=make('div','extra-text teacher-material-body');renderRich(body,r.text,r.rich);
     const text=body.textContent.trim();
     if(text||body.querySelector('img')){p.append(body);if(text)mountTeacherMaterialStudy(p,r.title,body)}
-    if(r.attachment){const actions=make('div','board-actions');actions.append(attachButton(r.attachment,'lesson_material'));if(/\.(pdf|docx|txt)$/i.test(r.attachment.name))actions.append(materialReaderButton(r.attachment));p.append(actions);if(r.attachment.name.toLowerCase().endsWith('.docx'))renderDocxMaterial(r,p,false);else if(r.attachment.name.toLowerCase().endsWith('.txt'))showTeacherAttachmentStudy(r,p);}
+    if(r.attachment)p.append(lessonAttachmentActions(r.attachment,'lesson_material',{title:r.title}));
     const notes=make('div','material-student-notes');paintMaterialStudentNotes(notes,materialPageNotes.filter(n=>n.material_id===r.id),true);p.append(notes)
 }
 function editTeacherMaterial(r=null){if(qaIdentity()!=='teacher'||!materialPageOwner||!leaveMaterialEditor())return;materialEditing=true;materialEditVersion++;materialEditorURL=location.href;const f=$('#materialNoteForm');f.reset();f.dataset.materialId=r?.id||'';const lesson=f.elements.lesson_id;lesson.replaceChildren(make('option','','General material · No specific lesson'));lesson.options[0].value='';for(const row of materialPageLessons){const opt=make('option','',row.date+(row.start?' · '+row.start:'')+(row.duration?' · '+row.duration+' min':'')+(row.status==='historical'?' · Past lesson':''));opt.value=row.id;lesson.append(opt)}if(r?.lesson_id&&![...lesson.options].some(o=>o.value===r.lesson_id)){const opt=make('option','',r.lesson_date||'Previously linked lesson');opt.value=r.lesson_id;lesson.append(opt)}lesson.value=r?.lesson_id||'';f.elements.title.value=r?.title||'';setRichEditor(f,r?.text||'',r?.rich);$('#materialRemoveRow').classList.toggle('hidden',!r?.attachment);$('#materialAttachmentStatus').textContent=r?.attachment?'Existing attachment: '+r.attachment.name:'';$('#materialSave').textContent=r?'Save · 수정 저장':'Send · 보내기';setStudioNotice($('#materialSaveStatus'));$('#adminMaterialPreview').replaceChildren(make('h3','',r?'Edit lesson material':'New lesson material'));f.classList.remove('hidden');materialDraftBaseline=materialDraftSnapshot()}
@@ -268,7 +227,7 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
    const result=await api('admin/material-library?id='+encodeURIComponent(id));if(!valid()||token!==detailSeq)return;
    const r={...result.item,id};detail.replaceChildren(make('h3','',r.title));if(r.tags)detail.append(make('p','tiny',r.tags));
    const body=make('div','extra-text');renderRich(body,r.text,r.rich);detail.append(body);
-   if(r.attachment){const file=make('div','teacher-library-attachment-actions');file.append(attachButton(r.attachment,'lesson_material'));if(/\.(pdf|docx|txt)$/i.test(r.attachment.name)){file.append(materialReaderButton(r.attachment))}detail.append(file)}
+   if(r.attachment)detail.append(lessonAttachmentActions(r.attachment,'lesson_material',{title:r.title}));
    const controls=make('div','teacher-library-detail-actions');controls.append(button('Edit','secondary',()=>editor(r)));
    for(const [label,action,value] of [[r.favorite?'Remove favorite':'Favorite','favorite',!r.favorite],[r.archived?'Restore':'Archive','archive',!r.archived],['Duplicate','duplicate',null]]){
     controls.append(button(label,'secondary',async()=>{if(busy)return;busy=true;try{const d=await mutate({action,id,value});if(!valid())return;chosen.delete(id);busy=false;await preview(d.id);await refresh()}catch(e){if(valid())message(e.message)}finally{busy=false}}));
@@ -360,7 +319,7 @@ function teacherLessonPickerRows(data,bookings){
   const student=roster.get(booking.student_id);
   if(!student||!booking.date)continue;
   const noteKey=key(student.id,booking.id),note=notes.get(noteKey);
-  if(!note&&!['paid','demo'].includes(booking.status))continue;
+  if(!note&&!isConfirmedLesson(booking))continue;
   rows.push({student,booking,note,date:booking.date,start:booking.start||'',end:booking.end||''});
   notes.delete(noteKey);
  }
@@ -386,7 +345,7 @@ async function loadTeacherNotesPage(){
  const current=()=>qaIdentity()==='teacher'&&currentStudioView==='teacherNotesPage'&&request===teacherNotesRequest;
  host.textContent='Loading…';
  try{
-  const [data,bookings]=await Promise.all([workspace(),local?Promise.resolve(load()):api('admin/records').then(r=>r.records)]);
+  const [data,bookings]=await loadTeacherLessonData();
   if(current())mountTeacherLessonPicker(host,data,bookings);
  }catch(error){if(current())host.textContent=error.message}
 }

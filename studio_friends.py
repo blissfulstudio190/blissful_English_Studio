@@ -2,22 +2,37 @@
 import re
 import secrets
 import time
+import unicodedata
+import sqlite3
+from datetime import date
 
 from flask import request
 from studio_http import private_json
 
 import studio_request_context as context
-from studio_diary_community import TEACHER_DIARY_OWNER, diary_display_names, visible_post
+from studio_diary_community import TEACHER_DIARY_OWNER, visible_post
 from studio_garden_care import appearance, art_seed, care, garden_order, water_schema
 from studio_garden_progress import garden_level_progress
 
 SCOPES = ('private', 'friends', 'members', 'public')
+GARDEN_NAME_MAX = 32
 
 
 def schema(c):
     water_schema(c)
     c.execute("""CREATE TABLE IF NOT EXISTS friend_profiles(
         owner TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, audience TEXT NOT NULL DEFAULT 'friends')""")
+    # Existing members are never enrolled in name discovery automatically.
+    if 'discoverable' not in {r['name'] for r in c.execute('PRAGMA table_info(friend_profiles)')}:
+        c.execute('ALTER TABLE friend_profiles ADD COLUMN discoverable INTEGER NOT NULL DEFAULT 0 CHECK(discoverable IN (0,1))')
+    columns = {r['name'] for r in c.execute('PRAGMA table_info(friend_profiles)')}
+    if 'garden_name' not in columns:
+        c.execute('ALTER TABLE friend_profiles ADD COLUMN garden_name TEXT')
+    if 'garden_name_key' not in columns:
+        c.execute('ALTER TABLE friend_profiles ADD COLUMN garden_name_key TEXT')
+    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS friend_garden_name ON friend_profiles(garden_name_key)')
+    for row in c.execute('SELECT owner FROM friend_profiles WHERE garden_name_key IS NULL ORDER BY owner').fetchall():
+        assign_default_name(c, row['owner'])
     c.execute("""CREATE TABLE IF NOT EXISTS friend_pairs(
         a TEXT, b TEXT, sender TEXT, state TEXT, thread TEXT UNIQUE, changed REAL,
         PRIMARY KEY(a,b))""")
@@ -35,12 +50,76 @@ def schema(c):
     END""")
 
 
+def normalize_garden_name(value):
+    if not isinstance(value, str) or len(value) > 128:
+        raise ValueError('정원 이름은 2~32자로 입력해 주세요.')
+    name = ' '.join(unicodedata.normalize('NFKC', value).split())
+    if not 2 <= len(name) <= GARDEN_NAME_MAX:
+        raise ValueError('정원 이름은 2~32자로 입력해 주세요.')
+    if not all(ch.isalnum() or ch in ' -_' for ch in name) or not any(ch.isalnum() for ch in name):
+        raise ValueError('정원 이름에는 문자, 숫자, 공백, 하이픈, 밑줄을 사용할 수 있어요.')
+    return name, name.casefold()
+
+
+def english_initial(value):
+    if not isinstance(value, str):
+        return ''
+    normalized = unicodedata.normalize('NFKD', value.strip()).upper()
+    return normalized[0] if normalized and 'A' <= normalized[0] <= 'Z' else ''
+
+
+def birthday_suffixes(value):
+    # Only derive the requested partial digits, never the full birthday or age.
+    try:
+        if not isinstance(value, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
+            raise ValueError
+        birthday = date.fromisoformat(value)
+    except ValueError:
+        md = f'{secrets.randbelow(100):02d}'
+        return md, f'{secrets.randbelow(10)}{md}'
+    md = f'{birthday.month:02d}'[0] + f'{birthday.day:02d}'[-1]
+    return md, f'{birthday.year % 10}{md}'
+
+
+def assign_default_name(c, owner):
+    def reserve(name):
+        try:
+            c.execute('UPDATE friend_profiles SET garden_name=?,garden_name_key=? WHERE owner=? AND garden_name_key IS NULL',
+                      (name, name.casefold(), owner))
+            return True
+        except sqlite3.IntegrityError:
+            return False
+
+    # Use only the registered English first/last initials, never the legal name.
+    member = c.execute('SELECT english_first_name,english_last_name FROM students WHERE id=?', (owner,)).fetchone()
+    first = english_initial(member['english_first_name']) if member else ''
+    last = english_initial(member['english_last_name']) if member else ''
+    if first and last:
+        base = first + last + '-Garden'
+        if reserve(base):
+            return
+        birth = c.execute('SELECT birth_date FROM students WHERE id=?', (owner,)).fetchone()
+        md, ymd = birthday_suffixes(birth['birth_date'] if birth else None)
+        if reserve(f'{base}-{md}') or reserve(f'{base}-{ymd}'):
+            return
+        # Further collisions retain the requested three digits and add a counter.
+        for n in range(1, 10000):
+            if reserve(f'{base}-{ymd}{n}'):
+                return
+    # No complete English name (or exceptionally exhausted collision namespace).
+    while not reserve('Garden-' + secrets.token_hex(3).upper()):
+        pass
+
+
 def profile(c, owner):
     current = c.execute('SELECT * FROM friend_profiles WHERE owner=?',(owner,)).fetchone()
-    if current:
+    if current and current['garden_name_key']:
         return current
-    c.execute('INSERT INTO friend_profiles(owner,code,audience) VALUES(?,?,?)',
-              (owner, secrets.token_hex(8), 'friends'))
+    if not current:
+        # Opaque stable token is internal only: existing links and in-flight actions survive renames.
+        c.execute('INSERT INTO friend_profiles(owner,code,audience) VALUES(?,?,?)',
+                  (owner, secrets.token_hex(8), 'friends'))
+    assign_default_name(c, owner)
     return c.execute('SELECT * FROM friend_profiles WHERE owner=?', (owner,)).fetchone()
 
 
@@ -61,19 +140,51 @@ def permitted(scope, me, owner, state):
             or (scope == 'friends' and state == 'friends'))
 
 
-def directory(c, me, labels):
+def person_view(target, me, state):
+    """The shared minimal friend projection excludes private profile fields."""
+    other = target['owner']
+    return dict(name=target['garden_name'], code=target['code'], state=state,
+                visit=permitted(target['audience'], me, other, state))
+
+
+def directory(c, me):
     mine = profile(c, me)
     people = []
-    for row in c.execute("""SELECT f.*,p.code,p.owner,p.audience,
+    for row in c.execute("""SELECT f.*,p.code,p.owner,p.audience,p.garden_name,
           (SELECT COUNT(*) FROM friend_messages m WHERE m.thread=f.thread
              AND m.sender<>? AND m.seen=0) AS unread
         FROM friend_pairs f JOIN friend_profiles p ON p.owner=CASE WHEN f.a=? THEN f.b ELSE f.a END
         WHERE f.a=? OR f.b=? ORDER BY unread DESC,changed DESC""", (me, me, me, me)):
         state = relation(row, me)
         if state not in ('unavailable','none'):
-            people.append(dict(code=row['code'], name=labels.get(row['owner'], '회원'), state=state,
-                               unread=row['unread'] if state == 'friends' else 0, visit=permitted(row['audience'],me,row['owner'],state)))
-    return private_json(code=mine['code'], audience=mine['audience'], people=people)
+            people.append(dict(**person_view(row, me, state),
+                               unread=row['unread'] if state == 'friends' else 0))
+    return private_json(code=mine['code'], garden_name=mine['garden_name'], audience=mine['audience'], people=people,
+                        discoverable=bool(mine['discoverable']))
+
+
+def person(c, me, target):
+    other = target['owner']
+    pair = c.execute('SELECT * FROM friend_pairs WHERE a=? AND b=?',
+                     tuple(sorted((me, other)))).fetchone()
+    state = relation(pair, me)
+    if me == other or state in ('blocked', 'unavailable'):
+        return None
+    return person_view(target, me, state)
+
+
+def search(c, me, query):
+    try:
+        _, key = normalize_garden_name(query)
+    except ValueError as error:
+        return context.error(str(error))
+    # Only the exact unique chosen garden name, and only if discovery is enabled.
+    target = c.execute("""SELECT p.* FROM friend_profiles p JOIN students s ON s.id=p.owner
+        WHERE p.garden_name_key=? AND p.discoverable=1 AND p.owner<>? AND s.verified=1
+          AND substr(s.id,1,11)<>'trialguest_' AND s.email NOT LIKE '%@invite.blissful.invalid'
+          AND s.enrollment_status<>'withdrawn'""", (key, me)).fetchone()
+    result = person(c, me, target) if target else None
+    return private_json(people=[result] if result else [], more=False)
 
 
 def change(c, me, other, pair, state, action):
@@ -129,18 +240,37 @@ def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
+    if action not in ('list','search','rename','discoverability','scope','author','visit','water','request','accept','decline','cancel','remove','block','unblock','chat','send'):
+        return context.error('요청을 확인해 주세요.')
     if not me and action != 'visit':
         return context.error('로그인 후 이용해 주세요.',403)
-    labels = (diary_display_names(c, lambda _: '', TEACHER_DIARY_OWNER)
-              if action in ('list','scope','visit','water','author','find') else {})
     if action == 'list':
-        return directory(c,me,labels)
+        return directory(c, me)
+    if action == 'search':
+        return search(c, me, data.get('query'))
+    if action == 'rename':
+        try:
+            name, key = normalize_garden_name(data.get('name'))
+        except ValueError as error:
+            return context.error(str(error))
+        profile(c, me)
+        if c.execute('SELECT 1 FROM friend_profiles WHERE garden_name_key=? AND owner<>?', (key, me)).fetchone():
+            return context.error('이미 사용 중인 정원 이름이에요.',409)
+        c.execute('UPDATE friend_profiles SET garden_name=?,garden_name_key=? WHERE owner=?', (name,key,me))
+        return directory(c, me)
+    if action == 'discoverability':
+        enabled = data.get('enabled')
+        if type(enabled) is not bool:
+            return context.error('정원 이름 검색 설정을 확인해 주세요.')
+        profile(c, me)
+        c.execute('UPDATE friend_profiles SET discoverable=? WHERE owner=?', (int(enabled), me))
+        return private_json(discoverable=enabled)
     if action == 'scope':
         if data.get('audience') not in SCOPES:
             return context.error('공개 범위를 확인해 주세요.')
         profile(c,me)
         c.execute('UPDATE friend_profiles SET audience=? WHERE owner=?',(data['audience'],me))
-        return directory(c,me,labels)
+        return directory(c,me)
     target = None
     if action == 'author' and isinstance(data.get('post'),str):
         if not c.execute("SELECT 1 FROM sqlite_master WHERE name='diary_sharing'").fetchone():
@@ -161,7 +291,7 @@ def handle(c, me, data, today):
     if state == 'unavailable':
         return context.error('찾을 수 없어요.',404)
     visit = permitted(target['audience'],me,other,state)
-    name = labels.get(other,'회원')
+    name = target['garden_name']
     if action in ('visit','water'):
         if not visit:
             return context.error('이 정원은 볼 수 없어요.',403)
@@ -172,9 +302,9 @@ def handle(c, me, data, today):
                        **appearance(garden_level_progress(c,other,persist=False),garden_order(c,other)),
                        **care(c,other,today,me))
     if me == other:
-        return context.error('내 친구 코드예요.')
-    if action in ('author','find'):
-        return private_json(name=name,code=target['code'],state=state,visit=visit)
+        return context.error('내 정원이에요.')
+    if action == 'author':
+        return private_json(**person_view(target, me, state))
     if action in ('chat','send'):
         if state != 'friends':
             return context.error('친구끼리만 대화할 수 있어요.',403)

@@ -14,6 +14,14 @@ UI_CONTROLS = (Path(__file__).resolve().parents[1] / 'frontend/js/ui-controls.js
 STUDIO_DATES = (Path(__file__).resolve().parents[1] / 'frontend/js/studio-dates.js').read_text()
 
 
+def checkout_rules(js):
+    workspace=(Path(__file__).resolve().parents[1]/'frontend/js/workspace-and-students.js').read_text()
+    return (js[js.index('function studentPassOrders('):js.index('const paymentNoticeSeen=')]+
+            js[js.index('function tossEnabled('):js.index('function renderCheckoutExistingBankOrder(')]+
+            js[js.index('function trialNeedsPhone('):js.index('function defaultCheckoutPaymentMethod(')]+
+            workspace[workspace.index('function isTrialPass('):workspace.index('function syncTrialAvailability(')])
+
+
 class BrowserSignup(unittest.TestCase):
     def test_month_grid_preserves_booking_and_teacher_actions(self):
         js = Path(__file__).resolve().parents[1] / 'frontend/js'
@@ -37,7 +45,7 @@ class BrowserSignup(unittest.TestCase):
                 <button id="manualPrev"></button><button id="manualNext"></button><div id="manualCalendar"></div></form>
                 <form id="blockForm"><input name="date"></form>
                 <b id="adminMonthLabel"></b><div id="adminCalendarGrid"></div>""")
-            page.add_script_tag(content=UI_CONTROLS + (js / 'home-calendar.js').read_text())
+            page.add_script_tag(content=STUDIO_DATES + UI_CONTROLS + (js / 'home-calendar.js').read_text())
             page.add_script_tag(content="""
                 const $=s=>document.querySelector(s),today=()=>'2028-02-28',pretty=d=>d;
                 const dateKey=d=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
@@ -202,7 +210,7 @@ class BrowserSignup(unittest.TestCase):
         from studio_page import ROOT,load_studio_page
         source=load_studio_page()
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
-        teacher=re.search(r'<details id="teacherQaPrefs"[\s\S]*?</details>',source).group(0)
+        teacher=re.search(r'<details id="teacherQaPrefs"[\s\S]*?</form>\s*</details>',source).group(0)
         student=re.search(r'<details[^>]+id="profileNotifications"[\s\S]*?</details>',source).group(0)
         runtime=(ROOT/'frontend/js/messages-and-startup.js').read_text(encoding='utf-8')
         runtime=runtime[runtime.index('const teacherNoticeKinds='):runtime.index('function openTeacherMessageLink()')]
@@ -235,6 +243,11 @@ class BrowserSignup(unittest.TestCase):
                     self.assertTrue(page.locator('#teacherQaPrefs').is_visible())
                     self.assertTrue(page.locator('#notificationCard').is_visible())
                     self.assertEqual(page.locator('#teacherQaPrefs .notice-channel-grid').count(),1)
+                    help_panel=page.locator('#teacherQaPrefs > details.studio-feature-description')
+                    self.assertFalse(help_panel.locator('#teacherQaPrefsHint').is_visible())
+                    help_panel.locator('summary').click()
+                    self.assertTrue(help_panel.locator('#teacherQaPrefsHint').is_visible())
+                    help_panel.locator('summary').click()
                     self.assertEqual(page.locator('#notificationCard .notice-channel-grid').count(),4)
                     for grid in page.locator('.notice-channel-grid').all():
                         self.assertTrue(grid.is_visible())
@@ -276,7 +289,7 @@ class BrowserSignup(unittest.TestCase):
     def test_teacher_notification_session_recovery(self):
         import re
         from studio_page import ROOT, load_studio_page
-        panel = re.search(r'<details id="teacherQaPrefs"[\s\S]*?</details>', load_studio_page()).group()
+        panel = re.search(r'<details id="teacherQaPrefs"[\s\S]*?</form>\s*</details>', load_studio_page()).group()
         js = (ROOT / 'frontend/js/messages-and-startup.js').read_text(encoding='utf-8')
         js = js[js.index('const teacherNoticeKinds='):js.index('function openTeacherMessageLink()')]
         harness = """
@@ -306,7 +319,7 @@ class BrowserSignup(unittest.TestCase):
             try:
                 page = browser.new_page()
                 page.set_content(panel)
-                page.locator('summary').click()
+                page.locator('#teacherQaPrefs > summary').click()
                 page.add_script_tag(content=harness + js)
                 status, login = page.locator('#teacherQaStatus'), page.locator('#teacherQaLogin')
                 device, save = page.locator('#teacherQaDevice'), page.locator('#teacherQaSave')
@@ -407,13 +420,27 @@ class BrowserSignup(unittest.TestCase):
         source=load_studio_page()
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
         panel=re.search(r'<section id="slotWatchPanel"[\s\S]*?</section>',source).group(0)
+        runtime=(Path(__file__).resolve().parents[1]/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        logic=runtime[runtime.index('let slotWatchMode='):runtime.index("$('#slotWatchToggle').onclick=")]
+        harness="""const $=s=>document.querySelector(s);
+        let student={id:'synthetic'},admin=false,editing=false,config={},selected='2027-01-02',duration=50;
+        const notificationValue=(student,key)=>!!student[key],setStudioNotice=()=>{};
+        """+logic
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width in (260,340,440):
+                for width in (140,260,340,440):
                     page=browser.new_page(viewport={'width':600,'height':800})
                     page.set_content(styles+'<main class="wrap"><div style="width:'+str(width)+'px">'+panel+'</div></main>')
-                    page.evaluate("document.querySelector('#slotWatchPanel').hidden=false;document.querySelector('#slotWatchControls').hidden=false")
+                    page.add_script_tag(content=harness)
+                    page.evaluate('syncSlotWatch()')
+                    self.assertEqual(page.locator('#slotWatchTitle').inner_text(),'빈자리 알림')
+                    self.assertEqual(page.locator('#slotWatchToggle').inner_text(),'알림신청')
+                    self.assertFalse(page.locator('#slotWatchSaved').is_visible())
+                    page.evaluate("slotWatchMode=true;slotWatchChoice={date:selected,start:'20:00',duration};$('#slotWatchEmail').checked=true;syncSlotWatch()")
+                    self.assertEqual(page.locator('#slotWatchToggle').inner_text(),'일반 예약')
+                    self.assertEqual(page.locator('#slotWatchSave').inner_text(),'저장')
+                    self.assertTrue(page.locator('#slotWatchSave').is_enabled())
                     channels=page.locator('#slotWatchPanel .notification-channels')
                     for label in channels.locator('label').all():
                         check=label.locator('input').bounding_box()
@@ -737,7 +764,7 @@ class BrowserSignup(unittest.TestCase):
         purchase=js[js.index('function bundleDurationMinutes()'):js.index('let cartItem=null')]
         summary=js[js.index('function itemPrice('):js.index('function renderCheckout(')]
         direct=js[js.index('function renderCheckout('):js.index('async function closePaymentWindow(')]
-        restoration=js[js.index('function validCheckoutSelection('):js.index('async function checkStudentSession(')]
+        restoration=js[js.index('function defaultCheckoutPaymentMethod('):js.index('async function checkStudentSession(')]
         cash_receipt=js[js.index("$('#cashReceiptType').onchange="):js.index('function bundleDurationMinutes()')]
         payment_sync=js[js.index('function syncPaymentAvailability()'):js.index('async function copyBankValue(')]
         payment_sync+='\n'+next(line for line in (root/'frontend/js/sms-verification.js').read_text().splitlines() if line.startswith('function smsPhoneKey('))
@@ -752,19 +779,14 @@ class BrowserSignup(unittest.TestCase):
         let lastView='',stored=null,supportsCard=true,supportsBank=true;
         function saveStoredCart(){stored=JSON.stringify(cartItem)}
         function clearStoredCart(){stored=null}
-        function bankEnabled(){return supportsBank}
-        function cardRequestEnabled(){return supportsCard&&!cartItem?.bankTest}
-        function tossEnabled(){return false}
-        function paymentsEnabled(){return cartItem?.bankTest?bankEnabled():bankEnabled()||cardRequestEnabled()}
-        function cardSelected(){return cardRequestEnabled()&&$('#paymentChoice').value==='card'}
-        function bankSelected(){return bankEnabled()&&(cartItem?.bankTest||$('#paymentChoice').value==='bank'||!cardSelected())}
-        function bankAutoEnabled(){return false}
-        function hasBookableTrial(){return false}
+        const local=false,admin=false,passOrders=[];
+        let passOrdersOwner=student.id;
+        Object.defineProperty(config,'cardRequestEnabled',{get:()=>supportsCard});
+        Object.defineProperty(config,'bankTransferEnabled',{get:()=>supportsBank});
         function renderCheckoutExistingBankOrder(){}
-        function regularPurchased(){return false}
-        function trialAlreadyPurchased(){return false}
         function view(id){lastView=id;if(id==='checkout')renderCheckout()}
         """
+        flow_harness+=checkout_rules(js)
         from studio_pass_catalog import render_pass_values
         sections=render_pass_values(''.join((root/'frontend/pages'/name).read_text().replace('class="hidden" id=', 'id=', 1)
                          for name in ('pass-purchase.html','checkout.html')))
@@ -976,6 +998,31 @@ class BrowserSignup(unittest.TestCase):
                 self.assertEqual(page.locator('#paymentChoice').input_value(),'bank')
                 self.assertTrue(page.evaluate("restoreCheckoutSelection({n:25,q:4,bankTest:true})"))
                 self.assertEqual(page.evaluate('cartItem.bankTest'),True)
+                # A reorder carries only the product into a fresh checkout, never the
+                # old consent, test flag, request or delivery phone.
+                page.add_script_tag(content=js[js.index('function pendingCardOrder('):js.index('function orderSummaryText(')]+"""
+                    passOrdersOwner=student.id;
+                    const cancelled={id:'old',payment_method:'card',status:'card_pending',request_state:'pending',request_kind:'cancel',
+                        duration:50,quantity:4,amount:190000,invoice_phone_last4:'9876'};
+                    passOrders.push(cancelled);
+                    student.phone='01000000123';config.cardInvoiceAuto=true;
+                    submitted=null;document.querySelector('#purchaseAccept').checked=true;
+                    document.querySelector('#checkout').prepend(cardReorderButton(cancelled,'primary'));
+                """)
+                page.get_by_role('button',name='다시 주문',exact=True).click()
+                self.assertEqual(page.evaluate('JSON.parse(stored)'),{'n':50,'q':4})
+                self.assertEqual(page.locator('#orderTotal').inner_text(),'₩190,000')
+                self.assertEqual(page.locator('#paymentChoice').input_value(),'card')
+                self.assertFalse(page.locator('#purchaseAccept').is_checked())
+                self.assertEqual(choice.input_value(),'01000000123')
+                self.assertEqual(field.input_value(),'')
+                page.evaluate("$('#checkoutPay').onclick()")
+                self.assertIsNone(page.evaluate('submitted'))
+                page.locator('#purchaseAccept').check()
+                page.evaluate("$('#checkoutPay').onclick()")
+                self.assertEqual(page.evaluate('[submitted.duration,submitted.quantity,submitted.invoice_phone]'),[50,4,'01000000123'])
+                page.evaluate("passOrders.push({...cancelled,id:'replacement',request_state:null,request_kind:null})")
+                self.assertTrue(page.evaluate("cardReorderButton(cancelled,'primary')===null"))
                 self.assertFalse(page.evaluate("student.bank_test_allowed=false;validCheckoutSelection({n:25,q:4,bankTest:true})"))
                 self.assertFalse(page.evaluate("student.guest_trial=true;validCheckoutSelection({n:100,q:8})"))
                 self.assertTrue(page.evaluate("validCheckoutSelection({n:50,q:1})"))
@@ -1241,7 +1288,7 @@ class BrowserSignup(unittest.TestCase):
                 for width in (1250,900,390,320):
                     page=browser.new_page(viewport={'width':width,'height':800})
                     page.set_content(styles+'''<main><div id="extraTeacher"><div class="card" id="adminStudentDirectory" style="width:100%;max-width:1100px;box-sizing:border-box">
-                    <div class="withdraw-tabs"><button aria-pressed="true">Active Students</button><button>Withdrawn Students</button></div>
+                    <div class="withdraw-tabs"><button aria-pressed="true">Account</button><button>Withdrawals</button></div>
                     <div class="student-directory-heading"><h2>Students</h2><button>+ Add student</button><button>+ Invite student</button><button id="invitedStudentsView">Invited Students (0)</button><span id="adminStudentCount">1 student</span></div>
                     <div class="student-directory-labels"><span>Student name</span><span>Level</span><span>Phone</span><span>Email</span><span>Date of Birth (Age)</span><span>Joined</span><span></span></div>
                     <div id="adminStudentList" class="admin-student-list"><div class="student-directory-row">
@@ -1414,6 +1461,67 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_card_reorder_eligibility_and_account_changes(self):
+        import json
+        from studio_page import ROOT
+        from studio_pass_catalog import browser_catalog
+        js=(ROOT/'frontend/js/booking-and-account.js').read_text()
+        rules=checkout_rules(js)+js[js.index('function pendingCardOrder('):js.index('function orderSummaryText(')]
+        rules+=js[js.index('function canCancelCardOrder('):js.index('function appendOrderNavigation(')]
+        rules+=js[js.index('function itemPrice('):js.index('function itemName(')]
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page=browser.new_page()
+            page.add_script_tag(content=UI_CONTROLS+rules+
+                'const {bundlePrices,trialPrice}='+json.dumps(browser_catalog())+';'+"""
+                let student={id:'s',phone_verified:true},admin=false,local=false,passOrdersOwner='s';
+                let config={cardRequestEnabled:true},passOrders=[],receivedBankOrder=null,started=[];
+                function beginPassCheckout(item){started.push(item)}
+                function expiryMillis(){return Date.now()+86400000}
+                function allOrders(){return passOrders}
+                const trial={id:'trial',payment_method:'card',status:'card_pending',request_kind:'cancel',
+                    request_state:'pending',quantity:1,duration:50,amount:trialPrice,remaining:0};
+                const regular={...trial,id:'regular',quantity:4,amount:bundlePrices[50][4]};
+                const previous={...trial,id:'previous',amount:trialPrice-1000,request_state:null,remaining:1};
+                passOrders=[trial];
+                const original=cardReorderButton(trial,'secondary');
+                document.body.append(original);
+            """)
+            expect(page.get_by_role('button',name='다시 주문')).to_have_count(1)
+            self.assertFalse(page.evaluate("canCancelCardOrder({...trial,can_cancel_card:true})"))
+            for evidence in ({'payment_live':0},{'payment_live':1},{'paid_at':1},{'remaining':1}):
+                self.assertIsNone(page.evaluate("data=>cardReorderItem({...trial,...data})",evidence))
+            for status in ('paid','refund_pending','refunded','processing','review','demo','pending','card_pending','bank_pending'):
+                page.evaluate("status=>{passOrders=[trial,{...previous,status}]}",status)
+                self.assertIsNone(page.evaluate("cardReorderItem(trial)"),status)
+                self.assertEqual(page.evaluate("hasBookableTrial()"),status=='paid')
+            # A stale button cannot start a second trial or act for another account.
+            page.locator('button').click()
+            page.evaluate("passOrders=[trial];student.id='other'")
+            page.locator('button').click()
+            self.assertEqual(page.evaluate("started"),[])
+            self.assertIsNone(page.evaluate("cardReorderItem(trial)"))
+            page.evaluate("student.id='s';student.phone_verified=false")
+            self.assertIsNone(page.evaluate("cardReorderItem(trial)"))
+            page.evaluate("student.guest_trial=true")
+            self.assertIsNone(page.evaluate("cardReorderItem(regular)"))
+            page.locator('button').click()
+            self.assertEqual(page.evaluate("started"),[{'n':50,'q':1}])
+            page.evaluate("student.guest_trial=false;student.phone_verified=true")
+            for amount in (0,1):
+                page.evaluate("amount=>{passOrders=[trial,{...regular,status:'paid',amount}]}",amount)
+                self.assertEqual(page.evaluate("cardReorderItem(trial)"),{'n':50,'q':1})
+            page.evaluate("passOrders=[trial,{...regular,status:'paid'}]")
+            self.assertIsNone(page.evaluate("cardReorderItem(trial)"))
+            page.evaluate("passOrders=[regular,{...regular,id:'new',request_state:'declined'}]")
+            self.assertIsNone(page.evaluate("cardReorderItem(regular)"))
+            page.evaluate("passOrders[1].request_state='pending'")
+            self.assertEqual(page.evaluate("cardReorderItem(regular)"),{'n':50,'q':4})
+            page.evaluate("local=true;passOrders=[{...previous,status:'demo',student_id:'s'}]")
+            self.assertTrue(page.evaluate("hasBookableTrial()"))
+            self.assertIsNone(page.evaluate("cardReorderItem(regular)"))
+            page.evaluate("student.id='other'")
+            self.assertFalse(page.evaluate("hasBookableTrial()"))
+
     def test_card_invoice_cancellation_surfaces(self):
         import re
         from studio_page import ROOT, load_studio_page
@@ -1422,6 +1530,7 @@ class BrowserSignup(unittest.TestCase):
         component=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
         component+=js[js.index('function invoiceLabel('):js.index('async function openBankIssueOrder(')]
         component+=js[js.index('function canCancelCardOrder('):js.index('function renderBankOrderReceived(')]
+        component+=checkout_rules(js)
         helpers=STUDIO_DATES+"""let student={id:'s'},admin=false,receivedBankOrder=null;
         const local=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
         function receiptDisplayNumber(r){return r.id}
@@ -1435,7 +1544,28 @@ class BrowserSignup(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content(styles+'<main class="wrap"><section id="orderReceived"></section><section id="purchaseHistory"><div id="passHistoryCard"></div></section><section id="extras" data-student-management="payments"><div id="teacherOrders" class="student-compact-order-detail"></div></section></main>')
-                page.add_script_tag(content=helpers+component)
+                page.add_script_tag(content=helpers+component+"""
+                    const passOrdersOwner='s',passOrders=[];
+                    config.cardRequestEnabled=true;
+                    function beginPassCheckout(item){calls.push(item)}
+                """)
+                # The first trial was paid while its replacement was still queued.
+                # Students see the next safe action, never device or job state.
+                page.evaluate("""()=>{
+                    const replacement={id:'new',payment_method:'card',status:'card_pending',amount:24000,
+                        duration:50,quantity:1,invoice_auto:true,can_cancel_card:true,watch_payment:false};
+                    passOrders.push(replacement,{...replacement,id:'old',status:'paid',amount:23000,remaining:1});
+                    renderCardOrderReceived(document.querySelector('#orderReceived'),make('div','card bank-received-card'),replacement);
+                    renderOrders(document.querySelector('#passHistoryCard'),passOrders);
+                }""")
+                received=page.locator('#orderReceived')
+                self.assertEqual(received.locator('.bank-card-payment-guide').count(),0)
+                self.assertNotRegex(received.inner_text(),r'청구서|발송|실패|중단')
+                self.assertIn('추가로 결제하지 마세요',received.inner_text())
+                self.assertEqual(received.locator('button').all_text_contents(),['구매 내역 확인','홈으로 돌아가기'])
+                self.assertIn('추가 결제 불필요',page.locator('#passHistoryCard').inner_text())
+                self.assertEqual(page.locator('#passHistoryCard button').all_text_contents(),['주문 취소','주문 보기','영수증 보기'])
+                page.evaluate('passOrders.length=0')
                 # Use the actual profile controls and order renderer, with synthetic orders only.
                 filters=browser.new_page()
                 profile=(ROOT/'frontend/pages/student-profile.html').read_text()
@@ -1447,7 +1577,7 @@ class BrowserSignup(unittest.TestCase):
                     const $=s=>document.querySelector(s);
                     function renderStudentManualReceipts(){}
                     function renderStudentManualTransactions(){}
-                    const passOrders=['card_pending','paid','refunded','bank_pending','bank_rejected','paid','paid']
+                    const passOrdersOwner='s',passOrders=['card_pending','paid','refunded','bank_pending','bank_rejected','paid','paid']
                       .map((status,i)=>({id:String(i),status,duration:50,quantity:4,amount:190000,
                         created:Date.UTC(i===6?2025:2026,10,20-i)/1000,payment_method:status.startsWith('bank')?'bank':'card',
                         invoice_auto:true,can_cancel_card:false,payment_live:1}));
@@ -1473,7 +1603,9 @@ class BrowserSignup(unittest.TestCase):
                     self.assertEqual(filters.locator('#passOrders .topup-history-row').count(),count)
                 filters.select_option('#historyYear','2025')
                 self.assertIn('선택한 조건',filters.inner_text('#passOrders'))
-                filters.evaluate("student.id='other';passOrders.length=0;renderPurchaseHistory()")
+                # Keep the old cache in place to exercise the account boundary during a reload.
+                filters.evaluate("student.id='other';renderPurchaseHistory()")
+                self.assertEqual(filters.locator('#passOrders .topup-history-row').count(),0)
                 self.assertEqual(filters.input_value('#historyStatus'),'all')
                 self.assertEqual(filters.input_value('#historyYear'),'all')
                 filters.close()
@@ -1634,7 +1766,7 @@ class BrowserSignup(unittest.TestCase):
                             student={id:'s'};admin=false;window.calls=[];window.confirm=()=>true;
                             window.activeOrder={id:'demo',payment_method:'card',quantity:4,duration:50,amount:190000,
                                 invoice_auto:true,can_cancel_card:false,status:kind==='cancel'?'card_pending':'paid',
-                                payment_live:kind==='cancel'?null:1,remaining:4};
+                                payment_live:kind==='cancel'?null:1,remaining:kind==='cancel'?0:4};
                             window.api=async(path,data)=>{calls.push([path,data]);return {ok:true}};
                             window.renderPurchaseHistory=()=>renderOrders(document.querySelector('#passHistoryCard'),[activeOrder]);
                             window.loadPasses=async()=>{};window.centerNotice=()=>{};
@@ -1659,18 +1791,28 @@ class BrowserSignup(unittest.TestCase):
                         self.assertEqual(page.evaluate('calls'),[['student/order-request',{'id':'demo','kind':kind}]])
                         self.assertIn(label+' 접수',history.inner_text())
                         self.assertEqual(history.get_by_text(label,exact=True).count(),0)
-                        self.assertEqual(page.evaluate('activeOrder.remaining'),4)
+                        self.assertEqual(page.evaluate('activeOrder.remaining'),0 if kind=='cancel' else 4)
                         if kind=='cancel':
                             page.evaluate("""()=>{
                                 const target=document.querySelector('#orderReceived');target.replaceChildren();
                                 renderCardOrderReceived(target,make('div','card bank-received-card'),activeOrder);
                             }""")
                             self.assertNotIn('결제해 주세요',page.locator('#orderReceived').inner_text())
+                            for source in (history,page.locator('#orderReceived')):
+                                reorder=source.get_by_role('button',name='다시 주문',exact=True)
+                                self.assertEqual(reorder.count(),1)
+                                self.assertGreaterEqual(reorder.bounding_box()['height'],44)
+                                self.assertTrue(reorder.evaluate('e=>e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1'))
+                                reorder.click()
+                                self.assertEqual(page.evaluate('calls.pop()'),{'n':50,'q':4})
+                        else:
+                            self.assertEqual(history.get_by_text('다시 주문',exact=True).count(),0)
                         page.evaluate("""()=>{
                             student=null;admin=true;Object.assign(activeOrder,{invoice_state:'sent',request_id:57});
                             renderOrders(document.querySelector('#teacherOrders'),[activeOrder],true);
                         }""")
                         teacher=page.locator('#teacherOrders')
+                        self.assertEqual(teacher.get_by_text('다시 주문',exact=True).count(),0)
                         self.assertIn(label+' 접수',teacher.text_content())
                         self.assertEqual(teacher.get_by_text('요청 거절',exact=True).count(),1)
                         self.assertEqual(teacher.get_by_text('청구서 취소 확인 후 주문 취소',exact=True).count(),int(kind=='cancel'))
@@ -1836,7 +1978,7 @@ class BrowserSignup(unittest.TestCase):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
         source=source.replace('// Receipt presentation and export live in booking-receipts.js.',(ROOT/'frontend/js/booking-receipts.js').read_text(encoding='utf-8'))
-        receipt=STUDIO_DATES
+        receipt=STUDIO_DATES+source[source.index('function studentPassOrders('):source.index('function receivedOrderById(')]
         receipt+='function receiptOrderDate('+source.split('function receiptOrderDate(',1)[1].split('function requestTestCashReceipt(',1)[0]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1848,11 +1990,17 @@ class BrowserSignup(unittest.TestCase):
                     window.make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e;};
                     window.student={id:1,name:'테스트 학생',english_first_name:'Test',english_last_name:'Student'};
                     window.admin=false;window.config={business:[{label:'상호명',value:'Example Studio'},{label:'사업자등록번호',value:'000-00-00000'}]};
+                    window.passOrdersOwner=1;
                     window.passOrders=[{id:'example-order',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4,payment_method:'bank',created:1797292800}];
                     window.local=true;window.fmt=n=>'₩'+n.toLocaleString('en-US');window.today=()=> '2026-12-15';
                 }""")
                 page.add_script_tag(path=ROOT / 'frontend/js/studio-browser.js')
                 page.add_script_tag(content=receipt)
+                # A previous member's order can still be cached briefly during a session change.
+                page.evaluate("student.id=2;local=false")
+                page.evaluate("viewOrderReceipt('example-order')")
+                self.assertFalse(page.locator('#receiptPreviewDialog').evaluate('el=>el.open'))
+                page.evaluate("student.id=1;local=true")
                 page.evaluate("viewOrderReceipt('example-order')")
                 self.assertEqual(page.locator('#receiptPreviewBody .receipt-notice').text_content(),'위 금액을 정히 영수하였습니다.')
                 preview=page.locator('#receiptPreviewBody canvas')
@@ -2257,12 +2405,14 @@ class BrowserSignup(unittest.TestCase):
 class ProfileHistory(unittest.TestCase):
     def test_compact_orders_and_pager_controls(self):
         source=(Path(__file__).resolve().parents[1]/'frontend/js/workspace-and-students.js').read_text()
-        orders=source[source.index('function renderCompactStudentPurchases('):source.index('function resetStudentDirectory(')]
+        js=(Path(__file__).resolve().parents[1]/'frontend/js/booking-and-account.js').read_text()
+        orders=js[js.index('function pendingCardOrder('):js.index('function activeCardOrder(')]
+        orders+=source[source.index('function renderCompactStudentPurchases('):source.index('function resetStudentDirectory(')]
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page=browser.new_page(viewport={'width':390,'height':844})
             page.set_content('<form><div id="orders"></div><div id="pages"></div></form>')
             page.add_script_tag(content=UI_CONTROLS+orders+"""
-              const orderRequestLabel=()=>'',fmt=String,orderDate=r=>r.id;
+              const fmt=String,orderDate=r=>r.id;
               function renderOrders(host,rows,admin){host.textContent=rows[0].id+' '+admin}
               renderCompactStudentPurchases(document.querySelector('#orders'),
                 Array.from({length:11},(_,i)=>({id:'row-'+i,created:11-i,status:'paid',amount:i,duration:50,remaining:1,quantity:4})));
@@ -2280,6 +2430,16 @@ class ProfileHistory(unittest.TestCase):
             expect(rows.locator('.student-compact-order-detail')).to_have_text('row-10 true')
             nav.locator('button').first.click()
             expect(nav.locator('span')).to_have_text('2 / 3')
+            page.evaluate("""()=>{
+                const host=document.querySelector('#orders');
+                host.replaceChildren();
+                const old={id:'old',created:1,status:'card_pending',payment_method:'card',quantity:4,duration:50,
+                           amount:190000,remaining:0,request_kind:'cancel',request_state:'pending'};
+                renderCompactStudentPurchases(host,[{...old,id:'new',created:2,request_kind:null,request_state:null},old]);
+            }""")
+            expect(rows.locator('.pill')).to_have_text(['취소 요청 접수','카드결제 대기'])
+            rows.first.get_by_role('button',name='상세').click()
+            expect(rows.first.locator('.student-compact-order-detail')).to_have_text('old true')
             for mode,labels in [('english',['‹ Previous','Next ›']),('journal',['이전','다음']),
                                 ('compact',['‹','›']),('count',['‹ 이전','다음 ›'])]:
                 page.evaluate("mode=>studioPager(document.querySelector('#pages'),{page:2,total:3},n=>window.target=n,mode)",mode)
@@ -2295,10 +2455,8 @@ class ProfileHistory(unittest.TestCase):
         helpers = [STUDIO_DATES, source[source.index('const bookingPrettyDayFormatter='):source.index('function load(){')],
                    UI_CONTROLS,
                    source[source.index('function profileHistoryRow('):source.index('function available(')]]
-        for file, name in [('boards-and-checkout', 'boardMonthKey'),
-                           ('workspace-and-students', 'lessonHasEnded')]:
-            helpers.append(next(line for line in (js / (file + '.js')).read_text().splitlines()
-                                if line.startswith('function ' + name + '(')))
+        helpers.append(next(line for line in (js / 'boards-and-checkout.js').read_text().splitlines()
+                            if line.startswith('function boardMonthKey(')))
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page = browser.new_page(timezone_id='America/Toronto')
             page.set_content("""
@@ -2371,6 +2529,14 @@ class GuestBooking(unittest.TestCase):
                     c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,phone_verified)
                                  VALUES(?,?,?,?,?,?,?,?)""",('trialguest_demo','테스트','sample@example.invalid',stored_phone,'unused',1,1,1))
                     c.execute('INSERT INTO trial_guest_phones VALUES(?,?)',(stored_phone,'trialguest_demo'))
+                    from time import time
+                    history_phone='01000000243'
+                    history_stored=trial_phone(history_phone)
+                    c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,phone_verified)
+                                 VALUES(?,?,?,?,?,?,?,?)""",('trialguest_history','Sample','history@example.invalid',history_stored,'unused',1,1,1))
+                    c.execute('INSERT INTO trial_guest_phones VALUES(?,?)',(history_stored,'trialguest_history'))
+                    c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES(?,?,?,?,?,?,?,?)',
+                              ('trial-history-order','trialguest_history',50,1,1,24000,'paid',time()))
                 server=make_server('127.0.0.1',0,studio.app,threaded=True)
                 thread=threading.Thread(target=server.serve_forever,daemon=True)
                 thread.start()
@@ -2460,6 +2626,36 @@ class GuestBooking(unittest.TestCase):
                         self.assertNotIn('lookup=',page.url)
                         self.assertEqual(page.locator('#contactCenterOpen').evaluate('el=>getComputedStyle(el).position'),'static')
                         self.assertEqual(errors,[])
+                        # A new guest session recovers the existing purchase rather than
+                        # starting another checkout. This uses the same card as members.
+                        history=browser.new_page(viewport={'width':390,'height':844},service_workers='block')
+                        history.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                        history.goto(origin+'/?page=trial')
+                        link=history.locator('#guestHistoryOpen')
+                        expect(link).to_be_visible()
+                        for width,height in ((320,680),(390,844),(844,390),(1440,900)):
+                            history.set_viewport_size(dict(width=width,height=height))
+                            self.assertTrue(link.evaluate('el=>{const r=el.getBoundingClientRect();return r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1}'))
+                        history.set_viewport_size(dict(width=390,height=844))
+                        link.click()
+                        history.wait_for_url('**/?page=trial&lookup=passes')
+                        form=history.locator('#guestTrialForm')
+                        form.locator('[name=name]').fill('Sample')
+                        form.locator('[name=phone]').fill(history_phone)
+                        form.locator('[name=consent]').check()
+                        history.locator('#guestSmsSend').click()
+                        history.locator('#guestSmsStatus').get_by_text('인증번호를 발송했습니다.',exact=False).wait_for()
+                        form.locator('[name=code]').fill(codes[-1])
+                        with history.expect_request('**/api/guest-trial/verify') as verified:
+                            history.locator('#guestSmsVerify').click()
+                        self.assertFalse(verified.value.post_data_json['application'])
+                        expect(history.locator('#guestHistorySlot > #passHistoryCard')).to_be_visible()
+                        expect(history.locator('#passOrders')).to_contain_text('50분 × 1회')
+                        expect(history.locator('#passOrders')).to_contain_text('24,000')
+                        expect(history.locator('#checkout')).not_to_be_visible()
+                        self.assertEqual(history.locator('#passHistoryCard').count(),1)
+                        if os.environ.get('STUDY_SCREENSHOTS'):
+                            history.locator('#guestHistorySlot').screenshot(path=str(Path(os.environ['STUDY_SCREENSHOTS'])/'compact-trial-history.png'))
                         browser.close()
                 finally:
                     server.shutdown()

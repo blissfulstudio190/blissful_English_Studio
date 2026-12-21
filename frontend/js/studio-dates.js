@@ -6,6 +6,16 @@ function seoulDayKey(instant=new Date()){
  return `${year}-${month}-${day}`;
 }
 
+// Month filters already hold YYYY-MM calendar keys. Never parse them as local dates.
+const studioMonthFormatters=new Map();
+function studioMonthLabel(month,locale='ko-KR'){
+ if(!studioMonthFormatters.has(locale)){
+  studioMonthFormatters.set(locale,new Intl.DateTimeFormat(locale,{year:'numeric',month:'long',timeZone:'UTC'}));
+ }
+ const date=new Date(month+'-01T00:00:00Z');
+ return Number.isFinite(date.getTime())?studioMonthFormatters.get(locale).format(date):'Invalid Date';
+}
+
 let studentDayFormatter;
 function studentDateLabel(day){
  studentDayFormatter??=new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Seoul'});
@@ -21,16 +31,20 @@ function studioTimestampMillis(value){
  return t<1e12?t*1000:t;
 }
 
-// Receipts use a two-digit month and day. Pass cards keep compact dates.
 let seoulMinuteFormatter;
-function seoulDateTimeLabel(millis,{padded=false}={}){
- const date=new Date(millis);
- if(!Number.isFinite(date.getTime()))return '';
+function seoulMinuteParts(date){
  seoulMinuteFormatter??=new Intl.DateTimeFormat('ko-KR',{
   timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',
   hour:'2-digit',minute:'2-digit',hourCycle:'h23'
  });
- const {year,month,day,hour,minute}=Object.fromEntries(seoulMinuteFormatter.formatToParts(date).map(({type,value})=>[type,value]));
+ return Object.fromEntries(seoulMinuteFormatter.formatToParts(date).map(({type,value})=>[type,value]));
+}
+
+// Receipts use a two-digit month and day. Pass cards keep compact dates.
+function seoulDateTimeLabel(millis,{padded=false}={}){
+ const date=new Date(millis);
+ if(!Number.isFinite(date.getTime()))return '';
+ const {year,month,day,hour,minute}=seoulMinuteParts(date);
  return `${year}년 ${padded?month:Number(month)}월 ${padded?day:Number(day)}일 ${hour}:${minute}`;
 }
 
@@ -49,4 +63,34 @@ function seoulConversationTime(created,shortDate=false){
  conversationTimeFormatter??=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit'});
  conversationShortFormatter??=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
  return (shortDate?conversationShortFormatter:conversationTimeFormatter).format(millis);
+}
+
+// Classify scheduled lessons in Seoul time. Each view decides how to display
+// cancellations, no-shows, blocked time and independent historical notes.
+function seoulLessonMillis(day,time){
+ return new Date(day+'T'+time+':00+09:00').getTime();
+}
+function lessonHasEnded(row, now=Date.now()){
+ return seoulLessonMillis(row.date,row.end)<=now;
+}
+function isConfirmedLesson(row){
+ return row.status==='paid'||row.status==='demo';
+}
+function isCompletedLesson(row){
+ return isConfirmedLesson(row)&&lessonHasEnded(row);
+}
+function isScheduledLesson(row){
+ return isConfirmedLesson(row)||['pending','processing','review'].includes(row.status);
+}
+function occupiesCalendarSlot(row){
+ return row.status==='blocked'||isScheduledLesson(row);
+}
+function isUpcomingLesson(row){
+ return isScheduledLesson(row)&&!lessonHasEnded(row);
+}
+function compareLessonStart(a,b){
+ return (a.date+a.start).localeCompare(b.date+b.start);
+}
+function latestLessonFirst(a,b){
+ return compareLessonStart(b,a);
 }

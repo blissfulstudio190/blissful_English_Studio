@@ -1,7 +1,7 @@
 from flask import request
 
 from studio_http import private_json
-import studio_booking_slots as booking_slots
+from studio_pass_history import order_rows
 import studio_request_context as context
 import studio_settings as settings
 import studio_site_content as site_content
@@ -16,11 +16,11 @@ def register_routes(app):
         if not context.is_live_member_environment():
             return error('정식 운영에서만 증빙서류를 발급할 수 있습니다.',403)
         with context.db(settings.DB) as c:
-            account=context.student(c)
-            if not account or account['guest_trial']:
+            account=context.active_member(c)
+            if not account:
                 return error('회원 로그인 후 이용해 주세요.',401)
             try:
-                payload = certificate_payload(c, account, context.now(), booking_slots.order_rows(c, account['id']),
+                payload = certificate_payload(c, account, context.now(), order_rows(c, account['id']),
                                               request.args, site_content.public_business_details)
             except CertificateError as exc:
                 return error(str(exc), exc.status)

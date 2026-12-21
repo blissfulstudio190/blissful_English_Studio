@@ -39,8 +39,8 @@ def register_routes(app):
         try:
             username=validate_username(body().get('username'))
             with context.db() as c:
-                c.execute('BEGIN IMMEDIATE'); account=context.student(c)
-                if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',403)
+                c.execute('BEGIN IMMEDIATE'); account=context.active_member(c)
+                if not account: return error('회원 로그인 후 이용해 주세요.',403)
                 if account['username']: return error('이미 공개 아이디가 설정되어 있습니다.',409)
                 if c.execute('SELECT 1 FROM teacher_identity WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
                 c.execute('UPDATE students SET username=? WHERE id=?',(username,account['id'])); c.commit()
@@ -53,8 +53,8 @@ def register_routes(app):
         if review_request() or settings.REVIEW_MODE: return error('심사용 화면에서는 이용할 수 없습니다.',403)
         if context.throttled('english-name'): return error('잠시 후 다시 시도해 주세요.',429)
         with context.db() as c:
-            c.execute('BEGIN IMMEDIATE'); account=context.student(c)
-            if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',403)
+            c.execute('BEGIN IMMEDIATE'); account=context.active_member(c)
+            if not account: return error('회원 로그인 후 이용해 주세요.',403)
             x=body()
             try: last=validate_english_name(x.get('english_last_name'))
             except ValueError: return error('영문 성(Last name)을 올바르게 입력해 주세요.')

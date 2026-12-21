@@ -45,12 +45,6 @@ body, input, select, textarea, option {font-family:var(--studio-font);}
 #about .teacher-copy .teacher-credentials{display:flex;flex-wrap:wrap;overflow:visible;gap:6px;margin:15px 0 0}
 #about #aboutInformation .about-tabbar{gap:4px;margin-bottom:15px;padding:5px}
 #about #aboutInformation .about-tabbar button{font-size:15px;line-height:1.5;padding:10px 3px;min-width:0;white-space:normal}
-/* The adaptive controller hides overflow destinations and an unused More button. */
-main.wrap #about #aboutInformation .about-tabbar[data-adaptive-nav]>button:is([data-adaptive-overflow],[data-adaptive-unused]){display:none!important}
-/* Fill the strip with equal tabs only after the adaptive controller confirms
-   all destinations fit. Keep its intrinsic-size measuring pass intact. */
-main.wrap #about #aboutInformation .about-tabbar[data-adaptive-nav]:not([data-adaptive-measuring]):has(>.studio-adaptive-trigger[data-adaptive-unused]){align-items:stretch!important}
-main.wrap #about #aboutInformation .about-tabbar[data-adaptive-nav]:not([data-adaptive-measuring]):has(>.studio-adaptive-trigger[data-adaptive-unused])>button[role=tab]{flex:1 1 0!important;width:0!important;white-space:normal!important}
 #about #aboutInformation .about-panel h2{font-size:20px;margin:0 0 12px}
 #about #aboutInformation .about-price{table-layout:fixed;width:100%;margin:9px 0}
 #about #aboutInformation .about-price th,#about #aboutInformation .about-price td{font-size:12px;line-height:1.5;padding:10px 3px;white-space:normal;min-width:0;overflow-wrap:break-word}

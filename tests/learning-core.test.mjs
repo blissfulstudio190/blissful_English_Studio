@@ -413,6 +413,14 @@ test('shared action icons preserve labels and skip existing and authored control
   assert.ok(!observedOptions.attributeFilter.includes('data-action-icon'));
 });
 
+test('mistake review names keep one shared five-R sequence for the progress filter and item', () => {
+  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const script=source.slice(source.indexOf('const mistakeReviewStageNames='),source.indexOf('// One native month filter'));
+  const label=vm.runInNewContext(script+';mistakeReviewStageName');
+  assert.deepEqual([0,1,2,3,4].map(stage=>label({review_stage:stage,mastered:stage===4})),['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered']);
+  assert.equal(label({review_stage:0,mastered:true}),'⑤ Remembered');
+});
+
 test('progress selector uses rolling periods, gates weekly details and retains legacy privacy', () => {
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
   const script=source.slice(source.indexOf('const progressPeriods='),source.indexOf('async function refreshLearningOverview()'));
@@ -432,6 +440,13 @@ test('progress selector uses rolling periods, gates weekly details and retains l
     assert.equal(host.children.length,6);
     assert.deepEqual(host.children.slice(3).map(t=>t.children[1].textContent),[index+'회',(index+3)+'회',(index+4)+'회']);
   }
+  selector.options.push({value:'today'});
+  api.setSnapshot({...periods,today:{days:1,lessons:0,journals:2,read:1,listen:3,shadow:0}});
+  api.choose('today');
+  assert.equal(selector.value,'today');
+  assert.equal(host.children[0].children[1].textContent,'1일');
+  assert.deepEqual(host.children.slice(3).map(t=>t.children[1].textContent),['1회','3회','0회']);
+  assert.equal(details.hidden,true);
   api.setSnapshot({month:{days:1,lessons:0,journals:null}});
   assert.equal(selector.value,'month');
   assert.equal(host.children[2].children[1].textContent,'비공개');
@@ -913,8 +928,9 @@ test('static teacher editors mount once, only for an authenticated teacher', () 
   const ctx=vm.createContext({admin:false,student:null,$:s=>s==='#boardForm .rich-toolbar'?{before:()=>hints.push('board')}:forms[s.slice(1)],
     installRich(id,name){installed.push([id,name]);const f=forms[id];f.editor={before:()=>{f.hint=true}}},
     spellingHelp:{cloneNode:()=>({})},regularVideoFields:f=>f.video,installRegularPostControls:f=>{f.video=true;social.push(f.id)},
-    markPostEditorClean:id=>clean.push(id),make:()=>({})});
-  vm.runInContext(init+'\ninitializeTeacherEditors();student={id:"student"};initializeTeacherEditors()',ctx);
+    markPostEditorClean:id=>clean.push(id),document:{createElement:tag=>({tag,children:[],append(...children){this.children.push(...children)}})}});
+  const controls=readFileSync(new URL('../frontend/js/ui-controls.js',import.meta.url),'utf8');
+  vm.runInContext(controls+init+'\ninitializeTeacherEditors();student={id:"student"};initializeTeacherEditors()',ctx);
   assert.equal(installed.length,0);
   vm.runInContext('student=null;admin=true;initializeTeacherEditors();initializeTeacherEditors()',ctx);
   assert.deepEqual(installed.map(([id])=>id),Object.keys(forms));
@@ -1606,6 +1622,37 @@ test('Seoul day and board month change together at Korean midnight', () => {
   assert.equal(boardMonthKey('bad-date'),'');
 });
 
+test('Studio month filters keep the selected calendar key in Korean and English',()=>{
+  const board=readFileSync(new URL('../frontend/js/boards-and-checkout.js',import.meta.url),'utf8');
+  const sync=board.slice(board.indexOf('function boardMonthKey('),board.indexOf('function syncBoardMonths('));
+  const {syncMonthOptions,studioMonthLabel}=vm.runInNewContext(studioDates+sync+'\n({syncMonthOptions,studioMonthLabel})',
+    {Option:function(text,value){Object.assign(this,{text,value})}});
+  const select={value:'2026-12',replaceChildren(first){this.options=[first]},add(option){this.options.push(option)}};
+  const midnight=Date.parse('2026-12-31T15:00:00Z')/1000;
+  syncMonthOptions(select,[midnight-1,midnight,midnight+1].map(created=>({created})));
+  assert.deepEqual(select.options.map(o=>o.value),['all','2027-01','2026-12']);
+  assert.deepEqual(select.options.slice(1).map(o=>o.text),['January 2027','December 2026']);
+  assert.equal(select.value,'2026-12');
+  assert.equal(studioMonthLabel('2027-01'),'2027년 1월');
+  assert.equal(studioMonthLabel('2026-12'),'2026년 12월');
+  assert.equal(studioMonthLabel('2026-13'),'Invalid Date');
+});
+
+test('notifications share the pass and receipt clock but retain their own year and accessibility labels',()=>{
+  const messages=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
+  const notice=messages.slice(messages.indexOf('function siteNoticeTime('),messages.indexOf('function paintSiteNotices('));
+  const {siteNoticeTime,seoulDateTimeLabel}=vm.runInNewContext(studioDates+notice+'\n({siteNoticeTime,seoulDateTimeLabel})',
+    {make:()=>({}),today:()=>'2027-01-01'});
+  const midnight=Date.parse('2026-12-31T15:00:00Z');
+  const current=siteNoticeTime(midnight/1000);
+  assert.equal(current.dateTime,new Date(midnight).toISOString());
+  assert.equal(current.title,'2027.01.01 00:00');
+  assert.equal(current.textContent,'01.01 00:00');
+  assert.equal(siteNoticeTime(midnight/1000-1).textContent,'2026.12.31 23:59');
+  assert.equal(siteNoticeTime('invalid').dateTime,undefined);
+  assert.equal(seoulDateTimeLabel(midnight,{padded:true}),'2027년 01월 01일 00:00');
+});
+
 test('journal feedback marks only edited words, letters and punctuation at UTF-16 offsets',()=>{
  const code=readFileSync(new URL('../frontend/js/journal-tools.js',import.meta.url),'utf8');
  const diff=vm.runInNewContext(code+'\n;journalDiff');
@@ -1685,4 +1732,58 @@ test('friend and lesson conversation times use shared Seoul formatting',()=>{
  assert.match(seoulConversationDay(ms),/2027년 1월 1일/);
  assert.match(seoulConversationTime(ms,true),/1월 1일/);
  assert.equal(seoulConversationTime('invalid'),'');
+});
+
+test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=>{
+ const now=Date.parse('2026-12-21T01:00:00Z');
+ class Clock extends Date{static now(){return now}}
+ const bookings=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+ const policies=['canCancel','canChange'].map(name=>bookings.split('\n').find(line=>line.startsWith('function '+name+'(')));
+ const reserved=bookings.slice(bookings.indexOf('function hasReservedPassLesson('),bookings.indexOf('function openPassExpiry('));
+ const lesson=vm.runInNewContext([studioDates,...policies,reserved,
+  '({isUpcomingLesson,isCompletedLesson,compareLessonStart,latestLessonFirst,seoulLessonMillis,canCancel,canChange,occupiesCalendarSlot,hasReservedPassLesson})'
+ ].join('\n'),{Date:Clock});
+ const order={id:'test',student_id:'alice'};
+ const row={date:'2026-12-21',start:'09:10',end:'10:00',pass_order:order.id,student_id:order.student_id};
+ assert.equal(lesson.seoulLessonMillis(row.date,row.end),now);
+ for(const status of ['paid','demo','processing','review','pending','cancelled','no_show','blocked','failed']){
+  const ended={...row,status},open={...ended,end:'10:01'};
+  assert.equal(lesson.isUpcomingLesson(ended),false);
+  assert.equal(lesson.isCompletedLesson(ended),['paid','demo'].includes(status));
+  assert.equal(lesson.isUpcomingLesson(open),['paid','demo','processing','review','pending'].includes(status));
+  assert.equal(lesson.isCompletedLesson(open),false);
+  assert.equal(lesson.occupiesCalendarSlot(open),['paid','demo','processing','review','pending','blocked'].includes(status));
+  assert.equal(lesson.hasReservedPassLesson([ended],order),false);
+  assert.equal(lesson.hasReservedPassLesson([open],order),['paid','demo','processing','review','pending'].includes(status));
+ }
+ const shared={...row,end:'10:01',status:'paid',pass_order:'other',pass_allocations:[['other',0.5],['test',0.5]]};
+ assert.equal(lesson.hasReservedPassLesson([shared],order,now+59999),true);
+ assert.equal(lesson.hasReservedPassLesson([shared],order,now+60000),false);
+ assert.equal(lesson.hasReservedPassLesson([shared],{...order,student_id:'bob'}),false);
+ assert.equal(lesson.hasReservedPassLesson([{...shared,pass_allocations:[['other',1]]}],order),false);
+ const paid={...row,status:'paid',date:'2026-12-23',start:'10:00'};
+ assert.equal(lesson.canChange(paid),true);
+ assert.equal(lesson.canChange({...paid,start:'09:59'}),false);
+ assert.equal(lesson.canCancel({...paid,date:row.date}),false);
+ assert.equal(lesson.canCancel({...paid,pass_order:null}),false);
+ assert.equal(lesson.canCancel({...paid,status:'pending'}),false);
+ const later={...paid,start:'10:30'};
+ assert.deepEqual([paid,later,row].sort(lesson.compareLessonStart),[row,paid,later]);
+ assert.deepEqual([paid,row,later].sort(lesson.latestLessonFirst),[later,paid,row]);
+});
+
+test('board and daily editors recheck publishing rights after reading media',async()=>{
+ const script=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
+ const source=script.slice(script.indexOf('async function collectPostMedia('),script.indexOf('async function collectRegularVideo('));
+ let access=true;
+ const collect=vm.runInNewContext(source+'\ncollectPostMedia',{
+  richValue:f=>f.markup,readAttachment:async input=>input,
+  collectRegularVideo:async(f,post)=>{post.post_video=f.video;access=f.allowed},
+  canManagePosts:()=>access,
+ });
+ for(const allowed of [false,true]){
+  const draft={};
+  assert.equal(await collect({markup:'text',elements:{attachment:'a'},video:'v',allowed},draft),allowed);
+  assert.deepEqual(draft,{rich:'text',attachment:'a',post_video:'v'});
+ }
 });

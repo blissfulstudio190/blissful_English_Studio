@@ -14,7 +14,38 @@ function button(text,cls,fn){
  return action;
 }
 
+// Shared saved-expression action; wording is identical in Reader and Notebook.
+function studioScrapAddLabel(){return '+스크랩'}
+function scrapAddButton(onClick){return button(studioScrapAddLabel(),'secondary',onClick)}
+
 // STUDIO_APP_CONTROLS
+// Shared icon-only overflow action for buttons and native disclosure summaries.
+// The same graphic rotates on compact screens; keep the control's original
+// event handlers and a readable accessible name even when there is no text.
+function studioMoreControl(control,label,title=label){
+ const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg');
+ icon.setAttribute('viewBox','0 0 18 18');icon.setAttribute('aria-hidden','true');icon.setAttribute('focusable','false');
+ icon.classList.add('studio-more-icon');
+ for(const x of [3,9,15]){
+  const dot=document.createElementNS(ns,'circle');
+  dot.setAttribute('cx',String(x));dot.setAttribute('cy','9');dot.setAttribute('r','1.6');dot.setAttribute('fill','currentColor');icon.append(dot)
+ }
+ control.setAttribute('data-studio-more','');control.setAttribute('aria-label',label);control.title=title;
+ control.replaceChildren(icon);
+ return control;
+}
+
+// Optional explanatory copy only. Essential instructions, warnings, terms,
+// feedback and authored content must not be hidden behind this disclosure.
+function studioFeatureDescription(text,label='설명'){
+ const detail=make('details','studio-feature-description');
+ detail.append(make('summary','',label),make('p','tiny',text));
+ return detail;
+}
+function resetStudioFeatureDescriptions(root){
+ for(const detail of root.querySelectorAll('details.studio-feature-description[open]'))detail.open=false;
+}
+
 // Callers choose and validate the destination. Preview links receive their URL later.
 function newTabLink(url,text,cls='secondary'){
  const link=make('a',cls,text);

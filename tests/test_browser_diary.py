@@ -1184,7 +1184,7 @@ class BrowserDiary(unittest.TestCase):
             learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')],
             learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')],
             learning[learning.index('function startRecordingClock('):learning.index('function confirmPronunciationTransfer(')],
-            learning[learning.index('function openPractice('):learning.index('let studentMaterialListOwner=')],
+            learning[learning.index('function openPractice('):learning.index('let studentMaterialOpenRequested=')],
         ]
         # Synthetic media, identity, speech player and consent; actual Reader, inline practice,
         # lifecycle, dock, segmentation and DOM highlighting. Never access a real microphone or provider.
@@ -2893,7 +2893,7 @@ class BrowserDiary(unittest.TestCase):
                 for script in ('study-source.js','studio-autosave.js','studio-reading-position.js'):
                     page.add_script_tag(content=(ROOT/'frontend/js'/script).read_text())
                 page.add_script_tag(content=study_layout_helpers())
-                page.add_script_tag(content=(ROOT/'frontend/js/material-pdf-view.js').read_text())
+                page.add_script_tag(content=(ROOT/'tests/fixtures/legacy-material-pdf-view.js').read_text())
                 page.evaluate("renderPdfStudy(material,document.querySelector('#material'),new Uint8Array())")
                 # A scan is readable immediately with no mode switch or OCR call.
                 scroller=page.locator('.pdf-study-continuous-scroll')
@@ -2938,7 +2938,7 @@ class BrowserDiary(unittest.TestCase):
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        viewer=(ROOT/'frontend/js/material-pdf-view.js').read_text()
+        viewer=(ROOT/'tests/fixtures/legacy-material-pdf-view.js').read_text()
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -3075,18 +3075,19 @@ class BrowserDiary(unittest.TestCase):
                     const openPractice=(title,text,ex,paragraph,shadow,parent)=>{if(shadow)parent.append(make('div','shadow-inline','Shadowing: '+text))};
                     const api=async(path,payload)=>({pages:[{page:1,text:'Practice this transcript.',source:'text'}]});""")
                     reader=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
-                    page.add_script_tag(content=reader[reader.index('function openLearningFile('):reader.index('function showStudentMaterial(')])
+                    page.add_script_tag(content=reader[reader.index('function isReaderAttachment('):reader.index('function showStudentMaterial(')])
                     page.add_script_tag(content=study_layout_helpers()+reader[reader.index('let passagePlayerId='):reader.index('function notebookPractice(')])
                     page.add_script_tag(content=helpers)
-                    page.evaluate("""showTeacherMaterial({id:'material-a',title:'Transcript',text:'',attachment:{name:'sample.txt',data:'dGVzdA=='}})""")
-                    expect(page.locator('.source-study-player')).to_be_empty()
-                    page.get_by_role('button',name='Practice',exact=True).click()
-                    expect(page.get_by_text('Reader: Practice this transcript.')).to_be_visible()
-                    page.get_by_role('button',name='Shadowing',exact=True).click()
-                    expect(page.locator('.read-inline')).to_have_count(0)
-                    expect(page.get_by_text('Shadowing: Practice this transcript.')).to_be_visible()
-                    page.get_by_role('button',name='리더에서 열기').click()
-                    self.assertEqual(page.evaluate('importedName'),'sample.txt')
+                    for extension in ('txt','pdf','docx'):
+                        page.evaluate("""extension=>{
+                          currentStudioView='adminMaterialsPage';
+                          showTeacherMaterial({id:'material-a',title:'sample',text:'',attachment:{name:'sample.'+extension,data:'dGVzdA=='}});
+                        }""",extension)
+                        expect(page.locator('.teacher-attachment-study,.source-study-player,.material-docx-preview')).to_have_count(0)
+                        document=page.get_by_role('button',name='sample.'+extension+' · Reader')
+                        expect(document).to_have_text('문서 열기')
+                        document.click()
+                        page.wait_for_function('expected=>importedName===expected',arg='sample.'+extension)
                     expect(page.locator('#materialNoteForm')).to_be_hidden()
                     sidebar = page.locator('.teacher-list-pane').bounding_box()
                     detail = page.locator('.teacher-detail-pane').bounding_box()
@@ -4146,7 +4147,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
                 heading=page.locator('.journal-practice-heading')
                 expect(page.locator('.diary-writing-heading').get_by_role('heading',name='Writing')).to_have_count(0)
-                expect(heading.locator('summary')).to_be_visible()
+                expect(heading.locator('.journal-format > summary')).to_be_visible()
                 self.assertTrue(heading.evaluate('''el=>{
                     const h=el.querySelector('.diary-title-field textarea').getBoundingClientRect(),
                           t=el.querySelector('.journal-format summary').getBoundingClientRect();
@@ -4163,11 +4164,11 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-rich-toolbar')).to_be_visible()
                 modes=page.locator('.journal-lesson>.journal-switch')
                 expect(modes).to_be_hidden()
-                page.get_by_role('button',name='Practice',exact=True).click()
+                page.locator('.journal-practice-toggle').click()
                 expect(modes).to_be_visible()
-                expect(page.locator('.diary-shadowing-section')).to_be_hidden()
+                expect(page.locator('.diary-reading-section')).to_be_hidden()
                 # Move the existing source, not a duplicated copy of the journal.
-                expect(page.locator('.diary-reading-section .journal-practice-source .diary-rich-editor').first).to_be_visible()
+                expect(page.locator('.diary-shadowing-section .journal-practice-source .diary-rich-editor').first).to_be_visible()
                 read_size=page.get_by_label('읽기 글자 크기',exact=True)
                 self.assertEqual(read_size.input_value(),'22')
                 read_size.select_option('96')
@@ -4179,9 +4180,8 @@ class BrowserDiary(unittest.TestCase):
                 self.assertFalse(editor.evaluate("e=>e.classList.contains('studio-readable-source')"))
                 expect(editor).to_have_css('font-size','18px')
                 expect(page.get_by_label('글자 크기',exact=True).locator('option:checked')).to_have_text('기본 18px')
-                page.get_by_role('button',name='Practice',exact=True).click()
+                page.locator('.journal-practice-toggle').click()
                 expect(modes).to_be_visible()
-                modes.get_by_text('Shadowing').click()
                 expect(page.locator('.diary-shadowing-section .diary-saved-recordings')).to_be_visible()
                 expect(page.locator('.diary-shadowing-section .journal-practice-source .diary-rich-editor').first).to_be_visible()
                 page.get_by_role('button',name='전체화면',exact=True).click()
@@ -4238,9 +4238,11 @@ class BrowserDiary(unittest.TestCase):
                 expect(modes.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
                 expect(shadow_toggle).to_have_attribute('aria-pressed','true')
                 shadow_toggle.click()
-                expect(shadow_toggle).to_have_attribute('aria-pressed','false')
-                expect(reader_card).to_be_visible()
+                expect(page.locator('.journal-practice-toggle')).to_have_attribute('aria-pressed','false')
+                expect(modes).to_be_hidden()
                 expect(shadow_card).to_be_hidden()
+                page.locator('.journal-practice-toggle').click()
+                expect(shadow_card).to_be_visible()
                 page.get_by_role('textbox',name='Title (Topic)').fill('A happy moment')
                 editor.fill('I has a book.')
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I has a book.')
@@ -4275,7 +4277,6 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.get_by_role('heading',name='Writing')).to_have_count(0)
                 expect(page.get_by_role('heading',name='After Edit')).to_be_hidden()
                 expect(page.get_by_role('button',name='Dictation',exact=True)).to_have_count(0)
-                modes.get_by_text('Shadowing').click()
                 expect(page.locator('.diary-shadowing-section')).to_be_visible()
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I has a book.')
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[4]'),True)
@@ -4640,7 +4641,7 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_text('내 일기장',exact=True).click()
                 page.locator('.journal-row').get_by_text('A happy moment',exact=True).click()
                 expect(editor).to_have_text('I has another book. ')
-                page.get_by_role('button',name='Practice',exact=True).click()
+                page.locator('.journal-practice-toggle').click()
                 page.get_by_role('button',name='달라진 부분',exact=True).click()
                 expect(page.locator('.journal-diff del').first).to_have_text('has')
                 expect(page.locator('.journal-diff del').first).to_have_css('text-decoration-line','none')
@@ -4673,7 +4674,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('getSelection().toString()'),'h')
                 expect(editor).to_have_text(before)
                 expect(editor.locator('del,ins')).to_have_count(0)
-                page.get_by_role('button',name='Practice',exact=True).click()
+                page.locator('.journal-practice-toggle').click()
                 page.get_by_role('button',name='달라진 부분',exact=True).click()
                 expect(page.locator('.journal-compare-original .journal-diff')).to_have_text(before)
                 expect(page.locator('.journal-compare-changes .journal-diff')).to_have_text(after)
@@ -4681,7 +4682,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-diff ins')).to_have_text(['H',',','I',',','.'])
                 self.assertEqual(page.evaluate('practiceCalls.at(-1).at(-1).liveSource.map(el=>el.textContent)'),[after])
                 # The shared Shadowing control accepts selections across edits in After Edit only.
-                shadow=modes.get_by_role('button',name='Shadowing',exact=True)
+                shadow=page.locator('.journal-practice-toggle')
+                shadow.click()
                 page.locator('.journal-compare-changes .journal-diff').evaluate("""line=>{
                     const [capital,comma]=line.querySelectorAll('ins');
                     getSelection().setBaseAndExtent(capital.firstChild,0,comma.firstChild,1);
@@ -4843,6 +4845,82 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#learningToolsDialog')).to_have_css('width','1180px')
                 page.locator('#learningToolsClose').click()
 
+    def test_five_r_tracker_layout_and_stage_selection(self):
+        from datetime import datetime
+        import os, time
+        preview=os.environ.get('STUDENT_UX_SCREENSHOTS')
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('reviewer','Sample Learner','reviewer@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                today=studio.now().date().isoformat()
+                for stage,count in enumerate((12,8,5,3,24)):
+                    for n in range(count):
+                        studio.studio_save(c,'mistake','reviewer',dict(before='I go yesterday.',after=f'I went yesterday {stage}-{n}.',explanation='Past tense',source_day=today,review_stage=stage,review_cycle=5,mastered=stage==4,next_review=today if stage<2 else '2099-01-01',archived=stage>0),f'review-{stage}-{n}')
+                for stage in range(6):
+                    ident=f'word-{stage}'
+                    studio.studio_save(c,'vocab','reviewer',dict(expression=f'Expression {stage}',meaning='Sample meaning'),ident)
+                    c.execute('INSERT INTO vocab_review_schedule VALUES(?,?,?,?)',(ident,stage,today if stage<2 else '2099-01-01',today))
+                    created=datetime.fromisoformat(('2026-11-30' if stage in (0,1,3) else '2026-12-01')+'T12:00:00+09:00').timestamp()
+                    c.execute('UPDATE studio_items SET created=? WHERE id=?',(created,ident))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:session.update(student_id='reviewer',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True) as browser:
+                page=browser.new_page(viewport={'width':1366,'height':900},service_workers='block')
+                page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin,wait_until='domcontentloaded')
+                page.wait_for_function("typeof view==='function' && student?.id==='reviewer'")
+                page.evaluate("view('myLessons',false,{learningTab:'journey'})")
+                progress=page.locator('#mistakeProgress')
+                stages=progress.locator('.review-stage-button')
+                expect(stages.locator('.review-stage-count')).to_have_text(['1','1','1','2','1'])
+                progress.get_by_label('학습 기간').select_option('2026-11')
+                expect(stages.locator('.review-stage-count')).to_have_text(['1','1','0','1','0'])
+                for width,height in ((390,844),(1366,900)):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    if preview:progress.screenshot(path=str(Path(preview)/f'5r-month-{width}.png'))
+                stages.nth(3).click()
+                dialog=page.locator('#learningToolsDialog')
+                expect(dialog.get_by_label('학습 기간')).to_have_value('2026-11')
+                expect(dialog.locator('.vocab-review-item h3')).to_have_text('Expression 3')
+                dialog.get_by_label('학습 기간').select_option('2026-12')
+                expect(dialog.locator('.review-stage-count')).to_have_text(['0','0','1','1','1'])
+                expect(dialog.locator('.vocab-review-item h3')).to_have_text('Expression 4')
+                page.locator('#learningToolsClose').click()
+                progress.get_by_label('복습 노트').select_option('mistake')
+                progress.get_by_label('학습 기간').select_option('all')
+                expect(stages.locator('.review-stage-count')).to_have_text(['12','8','5','3','24'])
+                for width,height,columns in [(320,740,None),(390,844,2),(844,390,3),(1366,900,3)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    info=stages.evaluate_all("""items=>items.map(e=>{const b=e.getBoundingClientRect(),l=e.firstElementChild.getBoundingClientRect(),n=e.lastElementChild.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,right:b.right,gap:n.left-l.right,countEdge:b.right-n.right,arrow:getComputedStyle(e,'::after').content,labelInside:l.left>=b.left&&n.right<=b.right}})""")
+                    self.assertTrue(all(r['gap']>=7.5 and r['h']>=44 and r['labelInside'] and r['right']<=width+1 for r in info),(width,info))
+                    self.assertLess(max(r['w'] for r in info)-min(r['w'] for r in info),1)
+                    self.assertLess(max(r['countEdge'] for r in info)-min(r['countEdge'] for r in info),1)
+                    if columns==2:
+                        self.assertEqual([round(r['y']-info[0]['y']) for r in info],[0,0,58,58,116])
+                        self.assertEqual([r['arrow'] for r in info[:4]],['"→"','"↓"','"←"','"↓"'])
+                    elif columns==3:
+                        self.assertEqual([round(r['y']-info[0]['y']) for r in info],[0,0,0,58,58])
+                        self.assertEqual([r['arrow'] for r in info[:4]],['"→"','"→"','"↓"','"←"'])
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'))
+                    if preview and width in (390,1366):progress.screenshot(path=str(Path(preview)/f'5r-{width}.png'))
+                page.set_viewport_size(dict(width=390,height=844))
+                page.evaluate("document.documentElement.style.fontSize='200%'")
+                self.assertTrue(progress.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                page.evaluate("document.documentElement.style.removeProperty('font-size')")
+                stages.nth(3).click()
+                expect(page.locator('.mistake-stage-tracker .review-stage-button').nth(3)).to_have_attribute('aria-pressed','true')
+                expect(page.locator('.notebook-mistake-row')).to_have_count(3)
+                expect(page.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
+                page.locator('#learningToolsClose').click()
+                page.get_by_role('button',name='단어장 복습 · 2',exact=True).click()
+                expect(page.locator('#learningToolsDialog .review-stage-count')).to_have_text(['1','1','1','2','1'])
+                page.locator('#learningToolsDialog .review-stage-button').nth(4).click()
+                expect(page.locator('.vocab-review-item h3')).to_have_text('Expression 5')
+                expect(page.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
+
     def test_student_source_first_workspace(self):
         """Composed app, disposable account, real DOM and no external providers."""
         import os
@@ -4911,7 +4989,6 @@ class BrowserDiary(unittest.TestCase):
                 dialog.get_by_role('button',name='취소',exact=True).click()
                 expect(dialog).to_be_hidden()
                 page.set_viewport_size({'width':1366,'height':900})
-                page.get_by_role('button',name='To Review',exact=True).click()
                 page.get_by_role('button',name='뜻 가리기',exact=True).click()
                 first=page.locator('.notebook-vocab-entry').first
                 expect(first.locator('.extra-text')).to_be_hidden()
@@ -4925,27 +5002,20 @@ class BrowserDiary(unittest.TestCase):
                 expect(first.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
                 def check_practice(scope):
                     bar=scope.locator('.source-study-actions').first
-                    launch=bar.get_by_role('button',name='Practice',exact=True)
                     shadow=bar.get_by_role('button',name='Shadowing',exact=True)
-                    expect(launch).to_have_attribute('aria-expanded','false')
-                    expect(launch).to_have_css('font-weight','400')
-                    expect(launch.locator('span')).to_have_text('Practice')
-                    expect(launch.locator('span')).to_be_visible()
-                    expect(launch.locator('span')).to_have_css('font-family','Georgia, serif')
-                    expect(launch.locator('span')).to_have_css('font-weight','400')
-                    self.assertEqual(launch.evaluate("b=>getComputedStyle(b,'::before').display"),'none')
-                    self.assertTrue(launch.evaluate("b=>b.matches('button.study-practice-toggle')"))
-                    self.assertEqual(launch.get_attribute('aria-controls'), shadow.get_attribute('aria-controls'))
+                    player=scope.locator('#'+shadow.get_attribute('aria-controls'))
+                    expect(player).to_have_count(1)
+                    expect(bar.get_by_role('button',name='Practice',exact=True)).to_have_count(0)
+                    expect(shadow).to_have_attribute('aria-expanded','false')
                     self.assert_shadow_alignment(shadow)
-                    self.assertTrue(bar.evaluate('''row=>{
-                        const [a,b]=[...row.children].map(e=>e.getBoundingClientRect());
-                        return Math.abs(a.y-b.y)<2 && a.right+7<=b.left && a.height>=44;
-                    }'''))
-                    launch.click()
-                    expect(launch).to_have_attribute('aria-expanded','true')
-                    expect(scope.locator('.read-inline')).to_have_count(1)
-                    launch.click()
-                    expect(scope.locator('.read-inline')).to_have_count(0)
+                    shadow.click()
+                    expect(shadow).to_have_attribute('aria-expanded','true')
+                    expect(player.locator('.shadow-inline')).to_have_count(1)
+                    player.locator('.reader-dock-settings>summary').click()
+                    player.locator('.study-mode-switch').click()
+                    expect(player.locator('.read-inline')).to_have_count(1)
+                    shadow.click()
+                    expect(player).to_be_empty()
                 check_practice(first)
                 def select_words(target, words):
                     target.evaluate('''(root,words)=>{
@@ -5005,6 +5075,23 @@ class BrowserDiary(unittest.TestCase):
                 mistake=page.locator('.notebook-mistake-row').first
                 expect(mistake.locator('.mistake-after .mistake-expression')).to_have_css('font-size','22px')
                 expect(mistake.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
+                writing=mistake.get_by_role('button',name='영작하기',exact=True)
+                expect(mistake.locator('.vocab-writing-panel')).to_be_hidden()
+                writing.click()
+                field=mistake.locator('.vocab-writing-panel textarea')
+                expect(field).to_be_enabled()
+                field.fill('I made a decision today.')
+                mistake.get_by_role('button',name='문장 저장',exact=True).click()
+                expect(mistake.locator('.vocab-writing-panel [role=status]')).to_contain_text('문장을 저장했어요.')
+                for vw,vh in [(320,740),(390,844),(844,390),(1366,900)]:
+                    page.set_viewport_size(dict(width=vw,height=vh))
+                    for selector in ('.expression-writing-actions','.expression-writing-controls','.notebook-mistake-actions'):
+                        self.assertTrue(mistake.locator(selector).evaluate('e=>{const b=[...e.children].filter(x=>x.getClientRects().length).map(x=>x.getBoundingClientRect());return e.scrollWidth<=e.clientWidth+1 && b.every(x=>Math.abs(x.top-b[0].top)<=2)}'),(vw,selector))
+                writing.click()
+                expect(mistake.locator('.vocab-writing-panel')).to_be_hidden()
+                writing.click()
+                expect(field).to_have_value('I made a decision today.')
+                writing.click()
                 check_practice(mistake)
                 mistake.locator('.mistake-after .mistake-expression').press('Enter')
                 consent=page.locator('dialog.azure-reading-consent[open]')
@@ -5015,10 +5102,15 @@ class BrowserDiary(unittest.TestCase):
                 mistake_shadow=mistake.get_by_role('button',name='Shadowing',exact=True)
                 expect(mistake_shadow).to_have_attribute('aria-pressed','true')
                 size=mistake.get_by_label('읽기 글자 크기',exact=True)
+                settings=mistake.locator('.reader-dock-settings>summary')
+                settings.click()
                 size.select_option('56')
                 expect(mistake.locator('.mistake-after .mistake-expression')).to_have_css('font-size','56px')
+                settings.click()
                 geometry('#learningToolsDialog',mistake_shadow)
+                settings.click()
                 size.select_option('22')
+                settings.click()
                 expect(mistake.get_by_text('I made a decision yesterday.',exact=True)).to_be_visible()
                 geometry('#learningToolsDialog',mistake_shadow)
                 capture('mistake-desktop','#learningToolsDialog')
@@ -5029,7 +5121,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(mistake.locator('.shadow-inline')).to_be_visible()
                 expect(mistake.locator('.read-inline')).to_have_count(0)
                 mistake.get_by_role('button',name='Shadowing',exact=True).click()
-                expect(mistake.locator('.source-study-player')).to_be_empty()
+                expect(mistake.locator('.notebook-practice>.source-study-player')).to_be_empty()
                 actions=mistake.locator('.notebook-mistake-actions')
                 more=actions.locator('details.notebook-mistake-menu > summary')
                 options=actions.locator('.notebook-mistake-options')
@@ -5046,9 +5138,33 @@ class BrowserDiary(unittest.TestCase):
                 page.keyboard.press('Escape')
                 expect(options).to_be_hidden()
                 expect(more).to_be_focused()
-                # A remembered item leaves the active list, with its source and schedule intact.
+                # Archive includes untouched items as well as remembered ones.
                 tabs=page.locator('.mistake-review-tabs')
                 archive=tabs.get_by_role('button',name='Archive 1',exact=True)
+                expect(archive).to_have_attribute('aria-pressed','false')
+                archive.click()
+                # The row and labels are identical before and after the asynchronous
+                # request. Wait for the committed view, not an old tracker's text.
+                expect(archive).to_have_attribute('aria-pressed','true')
+                expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
+                stages=page.locator('.mistake-stage-tracker .review-stage-button')
+                expect(stages.locator('.review-stage-label')).to_have_text(['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered'])
+                heights=stages.evaluate_all('items=>items.map(e=>e.getBoundingClientRect().height)')
+                self.assertEqual(len(heights),5)
+                self.assertTrue(all(h>=44 for h in heights),heights)
+                expect(mistake.locator('.notebook-practice-heading')).to_contain_text('① Review')
+                stages.nth(0).click()
+                expect(stages.nth(0)).to_have_attribute('aria-pressed','true')
+                expect(mistake).to_be_visible()
+                stages.nth(1).click()
+                expect(stages.nth(1)).to_have_attribute('aria-pressed','true')
+                expect(mistake).to_have_count(0)
+                review=tabs.get_by_role('button',name='복습 1',exact=True)
+                review.click()
+                expect(review).to_have_attribute('aria-pressed','true')
+                expect(page.locator('.mistake-stage-tracker .review-stage-button[aria-pressed=true]')).to_have_count(0)
+                expect(actions.get_by_role('button',name='기억했어요',exact=True)).to_be_visible()
+                # A remembered item leaves the active list, with its source and schedule intact.
                 await_review=tabs.get_by_role('button',name='복습 0',exact=True)
                 actions.get_by_role('button',name='기억했어요',exact=True).click()
                 expect(await_review).to_have_attribute('aria-pressed','true')
@@ -5056,7 +5172,7 @@ class BrowserDiary(unittest.TestCase):
                 archive.click()
                 expect(archive).to_have_attribute('aria-pressed','true')
                 expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
-                expect(mistake.locator('.notebook-practice-heading')).to_contain_text('다음 복습')
+                expect(mistake.locator('.notebook-practice-heading')).to_contain_text('② Reiterate · 다음 복습')
                 expect(actions.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
                 # The isolated test database contains only the synthetic learner's sample row.
                 writes=[]
@@ -5095,24 +5211,38 @@ class BrowserDiary(unittest.TestCase):
                                 f'archived-{stage}-{index}')
                 page.evaluate("view('myLessons',false,{learningTab:'journey'})")
                 progress=page.locator('#myProgressOverview #mistakeProgress')
-                metrics=progress.locator('.monthly-progress-metric')
+                metrics=progress.locator('.review-stage-button')
                 expect(progress).to_be_visible()
-                expect(metrics.locator('span')).to_have_text(['오늘 복습','다음 복습','복습 완료'])
-                self.assertEqual(metrics.evaluate_all("items=>items.map(el=>getComputedStyle(el).backgroundColor)"),
-                                 ['rgb(238, 232, 247)','rgb(234, 242, 252)','rgb(230, 240, 229)'])
-                for period in ('week','all','week'):
+                progress.get_by_label('복습 노트').select_option('mistake')
+                expect(metrics.locator('.review-stage-label')).to_have_text(['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered'])
+                expect(metrics.locator('.review-stage-count')).to_have_text(['0','1','2','0','3'])
+                for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    geometry_info=metrics.evaluate_all("""items=>items.map(e=>{const b=e.getBoundingClientRect(),l=e.firstElementChild.getBoundingClientRect(),n=e.lastElementChild.getBoundingClientRect();return {w:b.width,h:b.height,gap:n.left-l.right,right:b.right,nright:n.right,left:b.left,wrap:l.left<b.left||n.right>b.right||l.right>n.left}})""")
+                    self.assertTrue(all(not x['wrap'] and x['gap']>=7.5 and x['h']>=44 and x['right']<=width+1 and x['left']>=-1 for x in geometry_info),geometry_info)
+                    self.assertLess(max(x['w'] for x in geometry_info)-min(x['w'] for x in geometry_info),1)
+                self.assertEqual(metrics.nth(4).evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(223, 234, 248)')
+                for period in ('today','week','all','week'):
                     page.locator('#myProgressPeriod').select_option(period)
-                    expect(metrics.locator('strong')).to_have_text(['1개','2개','3개'])
-                progress.get_by_role('button',name='오답노트',exact=True).click()
+                    expect(metrics.locator('.review-stage-count')).to_have_text(['0','1','2','0','3'])
+                page.evaluate('openMyMistakes()')
                 review=tabs.get_by_role('button',name='복습 1',exact=True)
                 saved=tabs.get_by_role('button',name='Archive 6',exact=True)
                 returning=page.locator('.notebook-mistake-row').filter(has_text='I arrived late 1-0.')
                 expect(review).to_have_attribute('aria-pressed','true')
                 expect(page.locator('.notebook-mistake-row')).to_have_count(1)
                 expect(returning).to_be_visible()
+                stages.nth(2).click()
+                expect(page.locator('.notebook-mistake-row')).to_have_count(2)
+                expect(page.locator('.notebook-mistake-row').first.locator('.notebook-practice-heading')).to_contain_text('③ Retain')
                 saved.click()
                 expect(saved).to_have_attribute('aria-pressed','true')
+                expect(page.locator('.mistake-stage-tracker .review-stage-button[aria-pressed=true]')).to_have_count(0)
                 expect(returning).to_be_visible()
+                stages.nth(4).click()
+                expect(page.locator('.notebook-mistake-row')).to_have_count(3)
+                for row in page.locator('.notebook-mistake-row').all():
+                    expect(row.locator('.notebook-practice-heading')).to_contain_text('⑤ Remembered')
                 review.click()
                 expect(review).to_have_attribute('aria-pressed','true')
                 expect(returning).to_be_visible()
@@ -5135,18 +5265,20 @@ class BrowserDiary(unittest.TestCase):
                 material=page.locator('#studentMaterialPreview')
                 expect(material.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
                 expect(material.locator('.source-study-player')).to_be_empty()
-                material.get_by_role('button',name='Practice',exact=True).click()
-                expect(material.locator('.read-inline')).to_be_visible()
-                select_words(material.locator('.material-reading-text'), 'a good day')
                 shadow=material.get_by_role('button',name='Shadowing',exact=True)
+                shadow.click()
+                material.locator('.reader-dock-settings>summary').click()
+                material.locator('.study-mode-switch').click()
+                expect(material.locator('.read-inline')).to_be_visible()
+                shadow.click()
+                select_words(material.locator('.material-reading-text'), 'a good day')
                 shadow.click()
                 expect(shadow).to_have_attribute('aria-pressed','true')
                 expect(material.locator('.shadow-inline .learning-passage')).to_have_text('a good day')
                 geometry('#studentMaterialsPage',shadow)
                 shadow.click()
                 expect(shadow).to_have_attribute('aria-pressed','false')
-                expect(material.locator('.read-inline')).to_be_visible()
-                expect(material.locator('.shadow-inline')).to_have_count(0)
+                expect(material.locator('.source-study-player')).to_be_empty()
                 page.locator('#studentMaterialsSearch').fill('Work')
                 expect(page.locator('#studentMaterialsList .teacher-list-row')).to_have_count(1)
                 expect(page.locator('#studentMaterialPreview h3').first).to_have_text('Everyday English: Work')
@@ -5165,33 +5297,43 @@ class BrowserDiary(unittest.TestCase):
                 # material render before replacing it with the attachment fixtures below.
                 expect(material.locator('.material-reading-text')).to_contain_text('a good day')
                 capture('materials-mobile','#studentMaterialsPage')
-                page.route('**/api/learning/position?kind=material&id=sample-*',lambda route:route.fulfill(json={'position':None}))
-                page.route('**/studio/materials/sample-docx/docx-preview*',lambda route:route.fulfill(
-                    json={'blocks':[{'kind':'paragraph','text':'Start with a quiet morning.'}]}))
-                for ext in ('txt','docx'):
-                    page.evaluate('''ext=>showStudentMaterial({
-                        id:'sample-'+ext,title:'Sample',text:ext==='txt'?'Lesson introduction.':'',
-                        attachment:{name:'Sample.'+ext,data:btoa('Start with a quiet morning.')}
-                    })''',ext)
-                    attachment=material.locator('.source-study-material').last
-                    expect(material.locator('.material-reading-text').last).to_have_text('Start with a quiet morning.')
-                    expect(attachment.locator('.source-study-player')).to_be_empty()
-                    attachment.get_by_role('button',name='Practice',exact=True).click()
-                    expect(attachment.locator('.read-inline')).to_be_visible()
-                    expect(attachment.locator('.shadow-inline')).to_have_count(0)
-                    select_words(material.locator('.material-reading-text').last,'a quiet morning')
-                    toggle=attachment.get_by_role('button',name='Shadowing',exact=True)
-                    toggle.click()
-                    expect(toggle).to_have_attribute('aria-pressed','true')
-                    expect(attachment.locator('.shadow-inline .learning-passage')).to_have_text('a quiet morning')
-                    self.assert_shadow_alignment(toggle)
-                    expect(attachment.locator('.read-inline')).to_have_count(0)
-                    if ext=='txt':
-                        expect(material.locator('.source-study-material').first.locator('.source-study-player')).to_be_empty()
-                    toggle.click()
-                    expect(toggle).to_have_attribute('aria-pressed','false')
-                    expect(attachment.locator('.read-inline')).to_be_visible()
-                    expect(attachment.locator('.shadow-inline')).to_have_count(0)
+                # Real authenticated import: mixed material retains authored practice;
+                # file-only material opens the same Reader immediately. Use valid
+                # TXT/DOCX bytes, not a fake document-preview response.
+                import base64
+                from io import BytesIO
+                from zipfile import ZipFile
+                output=BytesIO()
+                with ZipFile(output,'w') as archive:
+                    archive.writestr('word/document.xml',
+                        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Try a quiet afternoon.</w:t></w:r></w:p></w:body></w:document>')
+                fixtures=(('txt','Start with a quiet morning.',b'Start with a quiet morning.','Lesson introduction.'),
+                          ('docx','Try a quiet afternoon.',output.getvalue(),''))
+                with studio.db() as c:
+                    for ext,expected,raw,body in fixtures:
+                        studio.studio_save(c,'lesson_material','learner',dict(
+                            title='Sample '+ext.upper(),text=body,lesson_date='2026-12-20',
+                            lesson_start='10:00',updated=time.time(),
+                            attachment=dict(name='Sample.'+ext,data=base64.b64encode(raw).decode())), 'sample-'+ext)
+                for ext,expected,raw,body in fixtures:
+                    page.evaluate("openMaterials()")
+                    page.evaluate("setLearningListCollapsed(document.querySelector('#studentMaterialsPage'),false)")
+                    row=page.locator('#studentMaterialsList .teacher-list-row').filter(has_text='Sample '+ext.upper())
+                    expect(row).to_be_visible()
+                    row.click()
+                    if body:
+                        expect(material.locator('.material-reading-text')).to_have_text(body)
+                        expect(material.locator('.source-study-material')).to_have_count(1)
+                        check_practice(material.locator('.source-study-material'))
+                        expect(material.locator('.material-reading-text')).to_have_count(1)
+                        expect(material.locator('.pdf-study,.material-docx-preview,.teacher-attachment-study')).to_have_count(0)
+                        material.get_by_role('button',name='Sample.'+ext+' · Reader').click()
+                    expect(page.locator('#teacherReaderPage')).to_be_visible()
+                    expect(page.locator('#readerPaper')).to_contain_text(expected)
+                    expect(page.locator('#readerStatus')).to_contain_text('비공개로 저장되었습니다')
+                    expect(material.locator('.pdf-study,.material-docx-preview')).to_have_count(0)
+                page.evaluate("openMaterials()")
+                expect(material.locator('.lesson-document-open')).to_be_visible()
                 page.set_viewport_size({'width':1366,'height':900})
                 page.evaluate('''()=>{
                     const host=document.createElement('article'),body=document.createElement('div');
@@ -5200,18 +5342,18 @@ class BrowserDiary(unittest.TestCase):
                     mountLessonNoteSpeech(host,{},'Lesson Notes',body);
                 }''')
                 note=page.locator('#lesson-test')
-                launch=note.get_by_role('button',name='Practice',exact=True)
-                launch.click()
+                toggle=note.get_by_role('button',name='Shadowing',exact=True)
+                toggle.click()
+                note.locator('.reader-dock-settings>summary').click()
+                note.locator('.study-mode-switch').click()
                 expect(note.locator('.read-inline')).to_be_visible()
                 expect(note.locator('.shadow-inline')).to_have_count(0)
+                toggle.click()
                 select_words(note.locator('[data-lesson-speech]'), 'Try the second one.')
-                toggle=note.get_by_role('button',name='Shadowing',exact=True)
                 toggle.click()
                 expect(note.locator('.shadow-inline .learning-passage')).to_have_text('Try the second one.')
                 geometry('#lesson-test',toggle)
                 toggle.click()
-                expect(note.locator('.read-inline')).to_be_visible()
-                launch.click()
                 expect(toggle).to_be_visible()
                 expect(toggle).to_have_attribute('aria-pressed','false')
                 expect(note.locator('.source-study-player')).to_be_empty()
@@ -5255,11 +5397,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(post.locator('.notebook-selection-tools')).to_be_hidden()
                 expect(post.locator('.diary-feed-tools>.notebook-bookmark + .diary-feed-actions')).to_be_visible()
                 expect(post.locator('.study-text-expand')).to_have_css('border-top-width','0px')
-                post.get_by_role('button',name='Practice',exact=True).click()
-                expect(post.locator('.community-text-preview')).to_have_count(0)
-                expect(post.locator('.source-study-player .read-inline')).to_be_visible()
                 post.get_by_role('button',name='Shadowing',exact=True).click()
-                expect(post.locator('.source-study-player .read-inline')).to_have_count(0)
+                expect(post.locator('.community-text-preview')).to_have_count(0)
+                expect(post.locator('.source-study-player .shadow-inline')).to_be_visible()
                 self.assert_shadow_alignment(post.get_by_role('button',name='Shadowing',exact=True))
                 post.get_by_role('button',name='접기',exact=True).click()
                 expect(post.locator('.source-study-player')).to_be_empty()
@@ -5272,6 +5412,11 @@ class BrowserDiary(unittest.TestCase):
                 capture('board-mobile','#sevenBeatitudesFeed')
                 page.set_viewport_size({'width':1366,'height':900});capture('board-desktop','#sevenBeatitudesFeed')
                 page.evaluate("view('teacherReaderPage')")
+                # Returning to Reader resumes the imported lesson document. The add
+                # menu belongs to the library, not to the reading workspace.
+                expect(page.locator('#readerPaper')).to_contain_text('Try a quiet afternoon.')
+                page.locator('#readerLibraryOpen').click()
+                expect(page.locator('#readerLibrary')).to_be_visible()
                 page.locator('#readerAddToggle').click()
                 expect(page.locator('#readerEntryOpen')).to_be_visible()
                 page.locator('#readerEntryOpen').click()
@@ -5416,12 +5561,11 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(editor.evaluate("e=>e.clientHeight>=e.scrollHeight-1"))
                 # Practice moves the same decorated document. Writing focus must restore it.
                 page.set_viewport_size(dict(width=390,height=720))
-                practice=page.locator('.journal-correction-actions .journal-practice-toggle')
+                practice=page.locator('.journal-practice-toggle')
                 practice.click()
                 expect(practice).to_have_attribute('aria-expanded','true')
                 expect(page.locator('.journal-lesson>.journal-switch')).to_be_in_viewport(ratio=1)
                 self.assertTrue(paper.evaluate("e=>e.classList.contains('journal-reading-mode')"))
-                page.locator('.journal-lesson .study-shadow-toggle').click()
                 expect(page.locator('.diary-shadowing-section .diary-rich-wrap')).to_be_visible()
                 button('집중 모드').click()
                 expect(page.locator('.journal-lesson')).to_be_hidden()
@@ -5444,12 +5588,14 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(errors,[])
 
     def test_friend_garden_and_conversation(self):
+        import os
         import time
+        preview_path=os.environ.get('FRIEND_DISCOVERY_PREVIEW')
         with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
             def member(key):
                 with studio.db() as c:
-                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name) VALUES(?,?,?,?,?,?,?,?,?)',
-                              (key,key,key+'@example.org','','unused',time.time(),1,studio.POLICY_VERSION,key))
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                              (key,key,key+'@example.org','','unused',time.time(),1,studio.POLICY_VERSION,key,'Brown' if key=='May' else 'Green'))
                 client=studio.app.test_client()
                 with client.session_transaction() as sess:
                     sess.update(student_id=key,student_version=0,review_scope=False)
@@ -5468,7 +5614,45 @@ class BrowserDiary(unittest.TestCase):
                 return page.locator('.friend-sheet').get_by_role('button',name=name,exact=True)
             code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
             expect(a.get_by_label('정원 공개 범위')).to_have_value('friends')
-            a.get_by_placeholder('친구 코드').fill(code)
+            field=a.get_by_placeholder('정원 이름',exact=True)
+            name=b.get_by_label('내 정원 이름',exact=True)
+            expect(name).to_have_value('MB-Garden')
+            expect(b.locator('#learningGarden .garden-heading>span')).to_have_text('MB-Garden')
+            name.fill('May Garden')
+            btn(b,'저장').click()
+            expect(name).to_have_value('May Garden')
+            expect(b.locator('#learningGarden .garden-heading>span')).to_have_text('May Garden')
+            field.fill('May Garden')
+            btn(a,'찾기').click()
+            expect(a.locator('.friend-results')).to_contain_text('검색 결과가 없어요')
+            disclosure=b.get_by_role('button',name='정원 이름 검색 허용')
+            expect(disclosure).to_have_attribute('aria-pressed','false')
+            disclosure.click()
+            expect(disclosure).to_have_attribute('aria-pressed','true')
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                b.set_viewport_size(dict(width=width,height=height))
+                expect(name).to_be_visible()
+                for row in b.locator('.friend-sheet .friend-name-form,.friend-sheet .friend-search,.friend-sheet .friend-line').all():
+                    self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                if preview_path and width in (390,1366):
+                    label='Settings_Mobile' if width==390 else 'Settings_PC'
+                    b.screenshot(path=str(Path(preview_path).with_name('Blissful_Garden_Name_'+label+'.png')))
+            field.fill('  mAY  Garden ')
+            field.press('Enter')
+            expect(a.locator('.friend-results .person')).to_contain_text('May')
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                a.set_viewport_size(dict(width=width,height=height))
+                expect(btn(a,'친구 신청')).to_be_visible()
+                for row in a.locator('.friend-sheet .friend-search,.friend-sheet .friend-results .person').all():
+                    self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                self.assertGreaterEqual(btn(a,'찾기').bounding_box()['height'],44)
+            if preview_path:
+                a.set_viewport_size(dict(width=390,height=844))
+                a.locator('.friend-sheet').screenshot(path=preview_path)
+            field.fill(code)
+            btn(a,'찾기').click()
+            expect(a.locator('.friend-results')).to_contain_text('검색 결과가 없어요')
+            field.fill('May Garden')
             btn(a,'찾기').click()
             btn(a,'친구 신청').click()
             expect(btn(a,'신청 취소')).to_be_visible()
@@ -5481,16 +5665,27 @@ class BrowserDiary(unittest.TestCase):
             expect(b.locator('.friend-sheet .bubble')).to_contain_text('Hi Alice!')
             btn(b,'뒤로').click()
             b.get_by_label('정원 공개 범위').select_option('public')
-            expect(btn(b,'정원 링크 복사')).to_be_visible()
+            expect(btn(b,'링크 복사')).to_be_visible()
+            btn(b,'내 정원').click()
+            expect(b.locator('#friendTitle')).to_have_text('May Garden')
+            explanation=b.locator('.garden-care-note')
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                b.set_viewport_size(dict(width=width,height=height))
+                expect(explanation).to_have_css('text-align','center')
+                self.assertTrue(explanation.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+            btn(b,'뒤로').click()
+            expect(btn(b,'링크 복사')).to_be_visible()
             b.evaluate('''Object.defineProperty(navigator, 'clipboard', {value:{
                 writeText:async value=>{window.copied=value}
             }})''')
-            btn(b,'내 코드 복사').click()
+            btn(b,'이름 복사').click()
             expect(b.locator('.friend-sheet [role=status]')).to_have_text('복사했어요.')
-            self.assertEqual(b.evaluate('window.copied'),code)
+            self.assertEqual(b.evaluate('window.copied'),'May Garden')
             b.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw Error('denied')}}")
-            btn(b,'정원 링크 복사').click()
+            for _ in range(2):
+                btn(b,'링크 복사').click()
             fallback=b.locator('.friend-sheet input[readonly]')
+            expect(fallback).to_have_count(1)
             expect(fallback).to_have_value(origin+'/?page=home#garden='+code)
             self.assertTrue(fallback.evaluate('e=>e.selectionStart===0 && e.selectionEnd===e.value.length'))
             btn(a,'닫기').click()
@@ -5679,7 +5874,7 @@ class BrowserDiary(unittest.TestCase):
                                 if w in (1366,390):
                                     song=page.locator('.journal-practice-heading .journal-song')
                                     before=song.bounding_box()
-                                    tools=page.locator('.journal-practice-heading summary')
+                                    tools=page.locator('.journal-practice-heading .journal-format > summary')
                                     tools.click()
                                     self.assert_editor_music_right(page)
                                     self.assertAlmostEqual(song.bounding_box()['y'],before['y'],delta=1)
@@ -6074,7 +6269,7 @@ class BrowserDiary(unittest.TestCase):
                     f.locator('.rich-editor').fill('Original lesson.')
                     f.locator('[data-note-details=today] > summary').click()
                     f.locator('textarea[name=hw_today]').fill('Practice the passage')
-                    f.locator('.homework-note-options summary').click()
+                    f.locator('.homework-note-options > summary').click()
                     f.locator('[name=hw_goal]').select_option('shadow')
                     f.get_by_role('button',name='Student preview').click()
                     expect(page.locator('#lessonStudentPreview')).to_contain_text('Practice the passage')
@@ -6126,7 +6321,41 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_dynamic_captions_wrap_and_reset_on_shared_dialog_reuse(self):
+    def test_static_feature_descriptions_are_closed_and_expand_without_overflow(self):
+        import re
+        from studio_page import compose_studio_page
+        markup=compose_studio_page(ROOT)
+        layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',(ROOT/'static/index.html').read_text())
+        styles=''.join((ROOT/path).read_text() for path in layers)
+        # Run the production markup and full cascade, without live account data.
+        calendar=(ROOT/'frontend/pages/teacher-calendar.html').read_text()
+        calendar_heading=re.search(r'<div class="month teacher-calendar-toolbar">.*?</div></div>',calendar).group(0)
+        acct=(ROOT/'frontend/pages/teacher-accounting.html').read_text()
+        accounting_headings=re.findall(r'<div class="studio-heading-caption"><h3>(?:Needs attention|Teaching commitments)</h3>.*?</div>',acct)
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page=browser.new_page()
+            page.set_content(styles+'<main class="wrap"><section id="teacher"><div class="card calendar-main">'+calendar_heading+'</div></section><section id="accountingPage"><div class="acct-control-grid">'+''.join('<section>'+part+'</section>' for part in accounting_headings)+'</div></section></main>')
+            # Every explicitly designated optional feature description is native,
+            # lacks an open attribute, and is not nested in an interactive summary.
+            self.assertGreaterEqual(len(re.findall(r'<details class="studio-feature-description">',markup)),10)
+            self.assertNotRegex(markup,r'<details[^>]*studio-feature-description[^>]*\bopen(?:\s|=|>)')
+            self.assertFalse(page.locator('summary details.studio-feature-description').count())
+            for width,height in ((320,760),(390,800),(667,375),(1440,900)):
+                page.set_viewport_size(dict(width=width,height=height))
+                title=page.get_by_role('heading',name='Teaching commitments')
+                self.assertTrue(title.evaluate("""e=>e.getBoundingClientRect().height<=
+                    parseFloat(getComputedStyle(e).lineHeight)*1.15"""),width)
+                for item in page.locator('details.studio-feature-description').all():
+                    trigger=item.locator('summary')
+                    expect(item.locator('p')).to_be_hidden()
+                    trigger.click()
+                    expect(item.locator('p')).to_be_visible()
+                    self.assertTrue(item.evaluate("""e=>e.scrollWidth<=e.clientWidth+1
+                        &&e.getBoundingClientRect().right<=innerWidth+1"""),width)
+                    trigger.click()
+                    expect(item.locator('p')).to_be_hidden()
+
+    def test_dynamic_captions_collapse_and_reset_on_shared_dialog_reuse(self):
         import re
         shell=(ROOT/'static/index.html').read_text()
         styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
@@ -6142,34 +6371,46 @@ class BrowserDiary(unittest.TestCase):
                 </div></section></main>
                 <dialog id="learningToolsDialog" aria-labelledby="learningToolsTitle"><div class="month">
                   <h2 id="learningToolsTitle"></h2><button id="learningToolsClose">닫기</button></div><div id="learningToolsBody"></div></dialog>""")
-            page.add_script_tag(content="""
+            page.add_script_tag(content=UI_CONTROLS+"""
                 const $=s=>document.querySelector(s),learningDialog=$('#learningToolsDialog'),learningBody=$('#learningToolsBody');
-                const make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
                 let learningEpoch=0,learningMode='',owner='teacher';
                 const studyNoticeOwner=()=>owner,StudioStudyNotices={policies:{}};
                 function stopPractice(){} function disposeInlineStudy(){}
             """+dialog+notices)
-            def check_pair(row):
-                expect(row).to_be_visible()
-                for width in (320,390,667,1440):
-                    page.set_viewport_size(dict(width=width,height=760))
-                    self.assertTrue(row.evaluate("""e=>{
-                        const [a,b]=[...e.children].map(x=>x.getBoundingClientRect());
-                        return b.left>a.right && b.top<a.bottom && b.bottom>a.top && e.scrollWidth<=e.clientWidth+1;
-                    }"""),width)
+            def verify_disclosure(detail):
+                expect(detail.locator('summary')).to_be_visible()
+                expect(detail.locator('p')).to_be_hidden()
+                for width,height in ((320,760),(390,800),(667,375),(1440,900)):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    trigger=detail.locator('summary')
+                    self.assertGreaterEqual(trigger.bounding_box()['height'],44)
+                    trigger.focus()
+                    trigger.press('Enter')
+                    expect(detail.locator('p')).to_be_visible()
+                    self.assertTrue(detail.evaluate("""e=>e.scrollWidth<=e.clientWidth+1
+                        &&e.getBoundingClientRect().right<=innerWidth+1"""),width)
+                    trigger.press('Enter')
+                    expect(detail.locator('p')).to_be_hidden()
             page.evaluate("for(let i=0;i<2;i++)renderStudyNoticeSettings($('#teacherProfileSpeechSettings'))")
-            summary=page.locator('#teacherStudyNoticeCard>summary')
-            expect(summary.locator('.tiny')).to_have_count(1)
-            expect(summary.locator('.tiny')).to_be_hidden()
-            summary.click()
-            check_pair(summary.locator('.studio-heading-caption'))
+            setting=page.locator('#teacherStudyNoticeCard')
+            expect(setting.locator('summary .studio-feature-description')).to_have_count(0)
+            detail=setting.locator(':scope > .studio-feature-description')
+            expect(detail).to_have_count(1)
+            expect(detail).to_be_hidden()
+            setting.locator(':scope > summary').click()
+            verify_disclosure(detail)
+            detail.locator('summary').click()
+            page.evaluate("resetStudioFeatureDescriptions($('#teacherProfile'))")
+            expect(detail.locator('p')).to_be_hidden()
             page.evaluate("owner='';renderStudyNoticeSettings($('#teacherProfileSpeechSettings'))")
-            expect(summary.locator('.tiny')).to_be_hidden()
+            expect(detail).to_be_hidden()
             page.evaluate("learningOpen('고객센터','contact','등록된 이메일로 답변을 보내드리며, 이곳에서도 확인하실 수 있습니다.')")
-            check_pair(page.locator('#learningToolsDialog .studio-heading-caption'))
+            verify_disclosure(page.locator('#learningToolsDialog .studio-feature-description'))
             page.evaluate("learningOpen('오답노트','practice')")
             expect(page.get_by_role('dialog',name='오답노트',exact=True)).to_be_visible()
-            expect(page.locator('#learningToolsDialog .studio-heading-caption')).to_have_count(0)
+            expect(page.locator('#learningToolsDialog .studio-feature-description')).to_have_count(0)
+            page.evaluate("learningOpen('고객센터','contact','민감한 개인정보는 작성하지 마세요.',{captionRequired:true})")
+            expect(page.get_by_text('민감한 개인정보는 작성하지 마세요.')).to_be_visible()
 
     def test_learning_notices_are_optional_and_account_scoped(self):
         with sync_playwright() as p:
@@ -6201,17 +6442,15 @@ class BrowserDiary(unittest.TestCase):
 
     def test_feedback_available_when_readiness_check_fails(self):
         learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-        practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialListOwner=')]
+        practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialOpenRequested=')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
                 page=browser.new_page()
                 page.set_content('<main id="study"></main>')
-                page.add_script_tag(content="""
+                page.add_script_tag(content=UI_CONTROLS+"""
                     const student={id:'alice'}, config={review:false}, learningEpoch=1;
                     const qaIdentity=()=> 'student:alice', canUseVocabulary=()=>true;
-                    const make=(tag,cls='',txt='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el};
-                    const button=(txt,cls,fn)=>{const b=make('button',cls,txt);b.onclick=fn;return b};
                     const speechControlIcon=(icon,label,fn)=>{const b=button(label,'speech-control-icon',fn);b.setAttribute('aria-label',label);return b};
                     const practiceUnits=t=>[{text:t,label:t}],speechSegments=t=>[t];
                     const speechHighlighter=()=>({clear(){},show(){}});

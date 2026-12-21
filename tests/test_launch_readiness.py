@@ -98,6 +98,126 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
 
+    def test_garden_name_migration_backfills_without_replacing_legacy_tokens(self):
+        import sqlite3
+        from studio_friends import schema
+        with sqlite3.connect(':memory:') as db:
+            db.row_factory=sqlite3.Row
+            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, birth_date TEXT)')
+            db.executemany('INSERT INTO students VALUES(?,?,?,?)',[('one','Jane','Yoon','1990-05-09'),('two','John','Yu','1990-05-09')])
+            db.execute("CREATE TABLE friend_profiles(owner TEXT PRIMARY KEY,code TEXT UNIQUE NOT NULL,audience TEXT NOT NULL DEFAULT 'friends')")
+            db.executemany('INSERT INTO friend_profiles VALUES(?,?,?)',[
+                ('one','a'*16,'private'),('two','b'*16,'public')])
+            schema(db)
+            rows=db.execute('SELECT * FROM friend_profiles ORDER BY owner').fetchall()
+            self.assertEqual([(r['code'],r['audience'],r['discoverable']) for r in rows],
+                             [('a'*16,'private',0),('b'*16,'public',0)])
+            names=[r['garden_name'] for r in rows]
+            self.assertEqual(names,['JY-Garden','JY-Garden-09'])
+            schema(db)
+            self.assertEqual([r['garden_name'] for r in db.execute('SELECT * FROM friend_profiles ORDER BY owner')],names)
+
+    def test_garden_default_name_initials_md_ymd_and_further_collisions(self):
+        import sqlite3
+        from studio_friends import schema, profile, birthday_suffixes
+        with sqlite3.connect(':memory:') as db:
+            db.row_factory=sqlite3.Row
+            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, birth_date TEXT)')
+            rows=[('a','Jane','Yoon','1990-05-09'),('b','Jack','Yu','1990-05-09'),
+                  ('c','James','Young','1990-05-09'),('d','Jen','Yoon','1990-05-09'),
+                  ('e','Jo','Yoon','1995-05-09'),('f','Jade','Yoon',None),
+                  ('g','Jun',None,'1990-05-09'),('h','June','Yoon','1990-12-25'),
+                  ('i','Jay','Yoon','1990-12-25')]
+            db.executemany('INSERT INTO students VALUES(?,?,?,?)',rows)
+            schema(db)
+            names={row[0]:profile(db,row[0])['garden_name'] for row in rows if row[0] not in ('f','g')}
+            self.assertEqual(names,{'a':'JY-Garden','b':'JY-Garden-09','c':'JY-Garden-009',
+                'd':'JY-Garden-0091','e':'JY-Garden-509','h':'JY-Garden-15','i':'JY-Garden-015'})
+            self.assertRegex(profile(db,'f')['garden_name'],r'^JY-Garden-[0-9]{2,4}$')
+            self.assertRegex(profile(db,'g')['garden_name'],r'^Garden-[A-F0-9]{6}$')
+            self.assertEqual(birthday_suffixes('1995-07-21'),('01','501'))
+            self.assertEqual(birthday_suffixes('1987-11-30'),('10','710'))
+            db.execute("UPDATE students SET english_first_name='Changed', birth_date='2001-01-01' WHERE id='a'")
+            self.assertEqual(profile(db,'a')['garden_name'],'JY-Garden')
+            schema(db)
+            self.assertEqual(profile(db,'c')['garden_name'],'JY-Garden-009')
+
+    def test_friend_discovery_requires_consent_and_never_exposes_private_profile(self):
+        keys = ('discovery-a', 'discovery-b', 'discovery-c')
+        a,b,c = (self.member(key) for key in keys)
+        with self.studio.db() as db:
+            for key, first, last in zip(keys, ('Alice','May','May'), ('Green','Brown','Stone')):
+                db.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,
+                    policy_version,english_first_name,english_last_name,birth_date)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                    (key,'Private Korean name',key+'@example.invalid','01012345678','unused',
+                     time.time(),1,self.studio.POLICY_VERSION,first,last,'1990-01-01'))
+        def call(client, action, status=200, **data):
+            r=self.post(client,'/api/friends',dict(action=action,**data))
+            self.assertEqual(r.status_code,status,r.data)
+            return r
+        try:
+            own=call(a,'list').json
+            other=call(b,'list').json
+            third=call(c,'list').json
+            self.assertEqual((own['garden_name'], other['garden_name'], third['garden_name']),('AG-Garden','MB-Garden','MS-Garden'))
+            self.assertEqual(len({own['garden_name'],other['garden_name'],third['garden_name']}),3)
+            self.assertEqual(call(b,'list').json['garden_name'],other['garden_name'])
+            self.assertFalse(other['discoverable'])
+            def results(query):
+                response=call(a,'search',query=query)
+                self.assertIn('no-store',response.headers['Cache-Control'])
+                return response.json['people']
+            self.assertEqual(results(other['garden_name']),[])
+            self.assertEqual(results(other['code'].upper()),[])
+            call(b,'discoverability',status=400,enabled='true')
+            renamed=call(b,'rename',name='May Garden').json
+            self.assertEqual(renamed['code'],other['code'])
+            self.assertEqual(renamed['garden_name'],'May Garden')
+            self.assertEqual(results('May Garden'),[])
+            call(c,'rename',status=409,name='  ｍＡＹ  garden ')
+            call(b,'discoverability',enabled=True)
+            self.assertTrue(call(b,'list').json['discoverable'])
+            match=results('  mAy  Garden ')
+            self.assertEqual(len(match),1)
+            self.assertEqual(set(match[0]),{'name','code','state','visit'})
+            self.assertEqual(match[0]['name'],'May Garden')
+            self.assertEqual(match[0]['code'],other['code'])
+            self.assertEqual(results(other['garden_name']),[])
+            for private in ('Private Korean name', '1990-01-01','01012345678','May','May B','Ma',other['code']):
+                self.assertEqual(results(private),[])
+            call(a,'discoverability',enabled=True)
+            self.assertEqual(results(own['garden_name']),[])
+            call(c,'rename',name='나의 정원')
+            call(c,'discoverability',enabled=True)
+            self.assertEqual(results('나의 정원')[0]['code'],third['code'])
+            call(a,'request',code=other['code'])
+            self.assertEqual(results('May Garden')[0]['state'],'sent')
+            call(b,'accept',code=own['code'])
+            call(b,'rename',name='새 정원 27')
+            self.assertEqual(results('May Garden'),[])
+            self.assertEqual(results('새 정원 27')[0]['state'],'friends')
+            self.assertEqual(call(a,'list').json['people'][0]['name'],'새 정원 27')
+            self.assertEqual(b.get('/api/studio/garden').json['garden_name'],'새 정원 27')
+            call(a,'send',code=other['code'],text='Still friends')
+            self.assertEqual(call(b,'chat',code=own['code']).json['items'][0]['text'],'Still friends')
+            call(b,'block',code=own['code'])
+            self.assertEqual(results('새 정원 27'),[])
+            self.assertEqual(call(b,'search',query=own['garden_name']).json['people'],[])
+            call(b,'unblock',code=own['code'])
+            call(b,'discoverability',enabled=False)
+            self.assertEqual(results('새 정원 27'),[])
+            for client in (self.studio.app.test_client(),self.teacher()):
+                call(client,'search',status=403,query='새 정원 27')
+                call(client,'rename',status=403,name='new name')
+                call(client,'discoverability',status=403,enabled=True)
+            for query in ('','a','x'*33,None,123,'<script>','abc@example.com'):
+                call(a,'search',status=400,query=query)
+                call(a,'rename',status=400,name=query)
+        finally:
+            with self.studio.db() as db:
+                db.executemany('DELETE FROM students WHERE id=?',[(key,) for key in keys])
+
     def test_garden_projection_shared_and_public_visit_read_only(self):
         from studio_garden_progress import garden_progress
         from studio_garden_care import appearance
@@ -1179,7 +1299,7 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("UPDATE reader_library_policy SET student_limit=30,teacher_limit=200 WHERE id=1")
 
     @patch('studio_request_context.now')
-    def test_mistake_archive_and_three_review_dates(self, clock):
+    def test_mistake_archive_and_four_review_dates(self, clock):
         from datetime import datetime, timedelta
         from studio_mistake_review import save_mistakes
 
@@ -1194,12 +1314,13 @@ class LaunchReadiness(unittest.TestCase):
             clock.return_value = start + timedelta(days=offset)
             item, = member.get(path).json['items']
             self.assertIs(item['archived'], archived)
-            self.assertIs(item['mastered'], stage == 3)
+            self.assertIs(item['mastered'], stage == 4)
             self.assertEqual(item['review_stage'], stage)
             date = (start + timedelta(days=next_offset)).date().isoformat() if next_offset else ''
             self.assertEqual(item['next_review'], date)
             overview = member.get('/api/learning/overview').json
-            counts = dict(due=0, waiting=0, completed=0)
+            counts = dict(due=0, waiting=0, completed=0, stages=[0]*5)
+            counts['stages'][stage]=1
             counts[bucket] = 1
             self.assertEqual(overview['mistake_progress'], counts)
             self.assertEqual(overview['mistakes_due'], counts['due'])
@@ -1212,27 +1333,65 @@ class LaunchReadiness(unittest.TestCase):
             review = dict(action='review', id=ident, remembered=True)
             self.assertEqual(self.post(member, path, review).status_code, 409)
             self.assertEqual(other.get(path).json['items'], [])
-            self.assertEqual(other.get('/api/learning/overview').json['mistake_progress'], dict(due=0, waiting=0, completed=0))
+            self.assertEqual(other.get('/api/learning/overview').json['mistake_progress'], dict(due=0, waiting=0, completed=0, stages=[0]*5))
             check(1, 0, False, 1, 'due')
             self.assertEqual(self.post(other, path, review).status_code, 404)
             self.assertEqual(self.post(member, path, dict(review, remembered=1)).status_code, 400)
             self.assertEqual(self.post(member, path, review).status_code, 200)
             self.assertEqual(self.post(member, path, review).status_code, 409)
-            check(1, 1, True, 4, 'waiting')
+            check(1, 1, True, 8, 'waiting')
             with self.studio.db() as c:
                 self.assertEqual(save_mistakes(c, 'student_a', day, candidates, source_vocab_id='student_a-vocab'), 0)
-            check(4, 1, True, 4, 'due')
+            check(7, 1, True, 8, 'waiting')
+            self.assertEqual(self.post(member, path, review).status_code, 409)
+            check(8, 1, True, 8, 'due')
             self.assertEqual(self.post(member, path, review).status_code, 200)
-            check(4, 2, True, 11, 'waiting')
-            check(11, 2, True, 11, 'due')
+            check(8, 2, True, 29, 'waiting')
+            check(28, 2, True, 29, 'waiting')
+            self.assertEqual(self.post(member, path, review).status_code, 409)
+            check(29, 2, True, 29, 'due')
             self.assertEqual(self.post(member, path, review).status_code, 200)
-            check(11, 3, True, None, 'completed')
-            check(45, 3, True, None, 'completed')
+            check(29, 3, True, 59, 'waiting')
+            check(58, 3, True, 59, 'waiting')
+            self.assertEqual(self.post(member, path, review).status_code, 409)
+            check(59, 3, True, 59, 'due')
+            self.assertEqual(self.post(member, path, review).status_code, 200)
+            check(59, 4, True, None, 'completed')
             self.assertEqual(self.post(member, path, dict(review, remembered=False)).status_code, 409)
         finally:
             with self.studio.db() as c:
                 c.execute("""DELETE FROM studio_items WHERE owner='student_a' AND kind='mistake'
                              AND json_extract(payload,'$.key')='archive-test'""")
+
+    def test_five_r_saved_month_cohorts_match_owner_scoped_lists(self):
+        from datetime import datetime
+        member,other=self.member(),self.member('student_b')
+        nov=datetime.fromisoformat('2026-11-30T23:59:59+09:00').timestamp()
+        dec=datetime.fromisoformat('2026-12-01T00:00:00+09:00').timestamp()
+        ids=[]
+        try:
+            with self.studio.db() as c:
+                for suffix,owner,created,stage in [('nov','student_a',nov,1),('nov-ms','student_a',nov*1000,4),('dec','student_a',dec,3),('other','student_b',nov,2)]:
+                    ident='cohort-mistake-'+suffix;ids.append(ident)
+                    self.studio.studio_save(c,'mistake',owner,dict(key=ident,before='I go',after='I went',source_day='2026-12-01',review_stage=stage,review_cycle=5,next_review='2099-01-01'),ident)
+                    c.execute('UPDATE studio_items SET created=? WHERE id=?',(created,ident))
+                    ident='cohort-vocab-'+suffix;ids.append(ident)
+                    self.studio.studio_save(c,'vocab',owner,dict(expression=ident),ident)
+                    c.execute('UPDATE studio_items SET created=? WHERE id=?',(created,ident))
+            path='/api/learning/mistakes?month=2026-11'
+            data=member.get(path).json
+            self.assertEqual(data['progress']['stages'],[0,1,0,0,1])
+            self.assertEqual({r['id'] for r in data['items']},{'cohort-mistake-nov','cohort-mistake-nov-ms'})
+            self.assertEqual(other.get(path).json['progress']['stages'],[0,0,1,0,0])
+            self.assertEqual(member.get('/api/learning/mistakes?month=2026-12').json['progress']['stages'][3],1)
+            self.assertEqual(member.get('/api/learning/mistakes?month=2026-13').status_code,400)
+            cohorts=member.get('/api/learning/overview').json['review_cohorts']
+            self.assertEqual(cohorts['mistake']['2026-11'],data['progress']['stages'])
+            self.assertEqual(cohorts['vocab']['2026-11'],member.get('/api/learning/vocab-review?month=2026-11').json['stages'])
+            self.assertEqual(cohorts['vocab']['2026-11'],[2,0,0,0,0])
+        finally:
+            with self.studio.db() as c:
+                c.executemany('DELETE FROM studio_items WHERE id=?',[(ident,) for ident in ids])
 
     def test_legacy_mistakes_keep_dates_and_archive_after_retry(self):
         from datetime import timedelta
@@ -1258,10 +1417,10 @@ class LaunchReadiness(unittest.TestCase):
                 item = items[f'legacy-mistake-{stage}']
                 self.assertIs(item['archived'], stage > 0)
                 self.assertIs(item['mastered'], stage >= 3)
-                self.assertEqual(item['review_stage'], min(stage, 3))
+                self.assertEqual(item['review_stage'], stage if stage<3 else 4)
                 self.assertEqual(item['next_review'], date if stage < 3 else '')
             overview = member.get('/api/learning/overview').json
-            self.assertEqual(overview['mistake_progress'], dict(due=2, waiting=1, completed=3))
+            self.assertEqual(overview['mistake_progress'], dict(due=2, waiting=1, completed=3, stages=[1,1,1,0,3]))
             self.assertEqual(overview['mistakes_due'], 2)
             self.assertEqual(stored(), before)
             for stage, expected in enumerate((200, 200, 409, 409, 409, 409)):
@@ -1277,6 +1436,7 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM studio_items WHERE id LIKE 'legacy-mistake-%'")
 
     def test_garden_completion_passes_seed_to_next_plant_and_retains_history(self):
+        from studio_student_preview_data import selected_snapshot
         owner='garden_fixture'
         studio=self.studio
         path='/api/studio/garden'
@@ -1297,10 +1457,26 @@ class LaunchReadiness(unittest.TestCase):
             growth=self.post(client,path,{'activity':'shadow','item_hash':'b'*64}).json
             self.assertEqual((growth['master_count'],growth['growth_points']),(1,1))
             self.assertEqual(client.get(path).json['master_count'],1)
+            self.assertEqual(growth['counts'],{'read':99,'listen':1,'shadow':1})
+            self.assertEqual((growth['today'],growth['limit']),(2,12))
+            # A snapshot may predate the latest cycle. Staff reads must project it without saving it.
+            cycle_sql='SELECT completed FROM learning_garden_cycles WHERE owner=?'
+            with studio.db() as c:
+                self.assertEqual(c.execute(cycle_sql,(owner,)).fetchone()[0],1)
+                c.execute('UPDATE learning_garden_cycles SET completed=0 WHERE owner=?',(owner,))
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
-            self.assertEqual(self.teacher().get(teacher_path).json['garden']['master_count'],1)
+            teacher_garden=self.teacher().get(teacher_path).json['garden']
+            self.assertRegex(growth['garden_name'],r'^Garden-[A-F0-9]{6}$')
+            private_fields={'awarded','wilt','watered','drops','garden_name'}
+            expected={key:value for key,value in growth.items() if key not in private_fields}
+            self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))
             with studio.db() as c:
+                self.assertEqual(selected_snapshot(c,owner)['garden'],expected)
+                self.assertEqual(c.execute(cycle_sql,(owner,)).fetchone()[0],0)
+            self.assertEqual(client.get(path).json['master_count'],1)
+            with studio.db() as c:
+                self.assertEqual(c.execute(cycle_sql,(owner,)).fetchone()[0],1)
                 rows=c.execute("SELECT object_id FROM content_notification_events WHERE kind='garden_growth_notice' AND student_id=?",(owner,))
                 self.assertEqual([r[0] for r in rows],['0-100'])
         finally:
@@ -3096,6 +3272,14 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(result.status_code,200,result.json)
                     self.assertEqual(result.json['cash_receipt']['status'],'queued')
                     self.assertEqual(self.post(student,'/api/student/test-cash-receipt',receipt).status_code,409)
+                # Both pass lists load the same public receipt summary without a lookup per row.
+                with patch.object(s.cash_receipts,'summary',side_effect=AssertionError('Per-order receipt query')):
+                    for client,path in ((student,'/api/student/passes'),(teacher,'/api/admin/passes')):
+                        rows=client.get(path).json['orders']
+                        order=next(row for row in rows if row['id']==ident)
+                        self.assertEqual(order['cash_receipt'],result.json['cash_receipt'])
+                        self.assertNotIn(receipt['cash_receipt_identifier'],str(order))
+                        self.assertFalse({'identifier','provider_id','cancel_id'} & order['cash_receipt'].keys())
                 # Exercise the real worker using a simulated PaySync response, never issue a live receipt in CI.
                 calls=[]
                 def provider(path,payload=None):
@@ -3416,7 +3600,11 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member,resolve,decision).status_code,403)
             self.assertEqual(self.post(teacher,resolve,decision).status_code,409)
             self.assertEqual(q.event('sent',ref,claim).status_code,200)
-            self.assertEqual(q.buy().json['request_state'],'pending')
+            replacement=q.buy().json
+            self.assertNotEqual(replacement['id'],ident)
+            self.assertIsNone(replacement.get('request_state'))
+            self.assertEqual(q.buy().json['id'],replacement['id'])
+            self.assertEqual(history()['request_state'],'pending')
             self.assertEqual(history()['status'],'card_pending')
             self.assertNotIn('invoice_state',history())
             self.assertEqual(len(alerts(teacher)),1)
@@ -3430,8 +3618,161 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(history()['status'],'card_cancelled')
             self.assertEqual(history()['request_state'],'completed')
             self.assertEqual(q.row(ident)['state'],'sent')
+            self.assertEqual(q.row(replacement['id'])['state'],'queued')
+            self.assertEqual(q.buy().json['id'],replacement['id'])
             self.assertFalse(alerts(teacher))
             self.assertEqual(self.post(member,endpoint,data).status_code,409)
+
+    def test_card_reorder_retries_create_one_new_invoice_and_keep_the_original(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with self.galaxy_queue() as q:
+            member=self.member('galaxy_fixture')
+            old=q.buy(invoice_phone='01000000001').json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            q.event('authorize',ref,claim)
+            q.event('sent',ref,claim)
+            request=self.post(member,'/api/student/order-request',dict(id=old,kind='cancel'))
+            self.assertEqual(request.status_code,200)
+
+            def reorder(_):
+                data=dict(duration=50,quantity=4,method='card',accept=True,
+                          policy_version=self.studio.POLICY_VERSION,invoice_phone='01000000002')
+                return self.post(self.member('galaxy_fixture'),'/api/passes/purchase',data)
+
+            with ThreadPoolExecutor(2) as pool:
+                responses=list(pool.map(reorder,range(2)))
+            self.assertEqual([r.status_code for r in responses],[200,200])
+            new=responses[0].json['id']
+            self.assertNotEqual(old,new)
+            self.assertEqual(responses[1].json['id'],new)
+            orders={o['id']:o for o in member.get('/api/student/passes').json['orders']}
+            self.assertEqual(set(orders),{old,new})
+            self.assertEqual(orders[old]['request_state'],'pending')
+            self.assertIsNone(orders[new]['request_state'])
+            self.assertNotEqual(orders[old]['display_number'],orders[new]['display_number'])
+            self.assertEqual([orders[i]['invoice_phone_last4'] for i in (old,new)],['0001','0002'])
+            self.assertEqual([orders[i]['remaining'] for i in (old,new)],[0,0])
+            self.assertEqual(member.get('/api/admin/passes').status_code,401)
+            other=self.member('student_b').get('/api/student/passes').json['orders']
+            self.assertFalse({old,new} & {r['id'] for r in other})
+            teacher=self.teacher()
+            staff={o['id']:o for o in teacher.get('/api/admin/passes').json['orders']}
+            self.assertEqual(staff[old]['request_id'],request.json['request_id'])
+            self.assertIsNone(staff[new]['request_id'])
+            self.assertEqual([staff[i]['invoice_state'] for i in (old,new)],['sent','queued'])
+            for ident in (old,new):
+                self.assertIsNone(orders[ident]['cash_receipt'])
+                self.assertFalse({'student_id','name','email','username','request_id','bank_reference',
+                                  'invoice_state','invoice_sent_at','invoice_attempts'} & orders[ident].keys())
+                for key in ('request_kind','request_state','status','display_number','invoice_phone_last4'):
+                    self.assertEqual(orders[ident][key],staff[ident][key])
+            self.assertEqual(q.buy(invoice_phone='01000000001').status_code,409)
+            self.assertEqual(q.row(old)['state'],'sent')
+            self.assertEqual(q.row(new)['state'],'queued')
+            decision=dict(id=old,request_id=request.json['request_id'],action='decline')
+            self.assertEqual(self.post(teacher,'/api/admin/order-request',decision).status_code,200)
+            self.assertEqual(q.buy(invoice_phone='01000000002').json['id'],new)
+            # A fresh request after a decline must replace the old state without duplicating either order.
+            latest=self.post(member,'/api/student/order-request',dict(id=old,kind='cancel')).json['request_id']
+            self.assertNotEqual(latest,decision['request_id'])
+            for client,path in ((member,'/api/student/passes'),(teacher,'/api/admin/passes')):
+                rows=[o for o in client.get(path).json['orders'] if o['id'] in (old,new)]
+                self.assertEqual([(o['id'],o['request_state']) for o in rows],[(new,None),(old,'pending')])
+                if client is teacher:
+                    self.assertEqual(rows[1]['request_id'],latest)
+            second=q.tick(5)
+            self.assertNotEqual(second,ref)
+            self.assertEqual(q.event('claim',second).json['phone'],'01000000002')
+
+    def test_card_trial_reorder_only_while_unpaid_and_cancellation_pending(self):
+        with self.galaxy_queue() as q:
+            member=self.member('galaxy_fixture')
+            old=q.buy(50,1).json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            q.event('authorize',ref,claim)
+            q.event('sent',ref,claim)
+            self.assertEqual(q.buy(50,1).json['id'],old)
+            request=self.post(member,'/api/student/order-request',dict(id=old,kind='cancel'))
+            self.assertEqual(request.status_code,200)
+            new=q.buy(50,1).json['id']
+            self.assertNotEqual(old,new)
+            self.assertEqual(q.buy(50,1).json['id'],new)
+            # An old invoice may settle before its cancellation is resolved.
+            with self.studio.db() as c:
+                c.execute("UPDATE pass_orders SET status='paid',remaining=1 WHERE id=?",(old,))
+            self.assertEqual(q.buy(50,1).status_code,409)
+            sends=q.connection.return_value.request.call_count
+            q.tick(5)
+            self.assertEqual(q.connection.return_value.request.call_count,sends)
+            self.assertEqual(q.row(new)['state'],'stopped')
+            self.assertEqual(q.row(old)['state'],'sent')
+            q.cancel(new)
+            self.assertEqual(q.buy(50,1).status_code,409)
+
+    def test_trial_invoice_rechecks_payment_before_authorization(self):
+        with self.galaxy_queue() as q:
+            ident=q.buy(50,1).json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            with self.studio.db() as c:
+                c.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created)
+                             VALUES('earlier_trial','galaxy_fixture',50,1,0,22000,'paid',?)""",(time.time()-86400,))
+            self.assertEqual(q.event('authorize',ref,claim).status_code,409)
+            self.assertEqual(q.row(ident)['state'],'stopped')
+            q.cancel(ident)
+            self.assertEqual(q.buy(50,1).status_code,409)
+            # Trial restrictions do not block a regular order.
+            self.assertEqual(q.buy(50,4).status_code,200)
+
+    def test_trial_checkout_only_resumes_matching_active_method_and_price(self):
+        with self.galaxy_queue() as q, patch('studio_checkout_policy.bank_enabled',return_value=True), \
+                patch('studio_checkout_policy.checkout_enabled',return_value=True):
+            member=self.member('galaxy_fixture')
+            old=q.buy(50,1).json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            q.event('authorize',ref,claim)
+            q.event('sent',ref,claim)
+            request=self.post(member,'/api/student/order-request',dict(id=old,kind='cancel'))
+            self.assertEqual(request.status_code,200)
+            bank=dict(method='bank',depositor='Test',order_before_transfer=True)
+            replacement=q.buy(50,1,**bank).json
+            self.assertNotEqual(old,replacement['id'])
+            self.assertEqual(q.buy(50,1,**bank).json['id'],replacement['id'])
+            self.assertEqual(q.buy(50,1).status_code,409)
+            self.assertEqual(q.buy(50,1,method='toss').status_code,409)
+            with self.studio.db() as c:
+                c.execute("UPDATE pass_orders SET status='bank_rejected' WHERE id=?",(replacement['id'],))
+            toss=q.buy(50,1,method='toss').json
+            self.assertEqual(q.buy(50,1,method='toss').json['id'],toss['id'])
+            with patch.dict('studio_settings.BUNDLE_PRICES',{(50,1):toss['amount']+1000}):
+                self.assertEqual(q.buy(50,1,method='toss').status_code,409)
+            # Once staff decline the original request, a second outstanding
+            # payment method must not be resumed in preference to the other.
+            decision=dict(id=old,request_id=request.json['request_id'],action='decline')
+            self.assertEqual(self.post(self.teacher(),'/api/admin/order-request',decision).status_code,200)
+            self.assertEqual(q.buy(50,1,method='toss').status_code,409)
+            self.assertEqual(q.buy(50,1).status_code,409)
+            self.assertEqual(len(member.get('/api/student/passes').json['orders']),3)
+
+    def test_card_cancel_request_with_new_payment_evidence_cannot_release_checkout(self):
+        with self.galaxy_queue() as q:
+            member=self.member('galaxy_fixture')
+            ident=q.buy().json['id']
+            ref=q.tick()
+            claim=q.event('claim',ref).json['claim']
+            q.event('authorize',ref,claim)
+            q.event('sent',ref,claim)
+            request=self.post(member,'/api/student/order-request',dict(id=ident,kind='cancel'))
+            self.assertEqual(request.status_code,200)
+            with self.studio.db() as c:
+                c.execute("UPDATE pass_orders SET paymentKey='simulated' WHERE id=?",(ident,))
+            decision=dict(id=ident,request_id=request.json['request_id'],action='cancel',verified=True)
+            self.assertEqual(self.post(self.teacher(),'/api/admin/order-request',decision).status_code,409)
+            self.assertEqual(q.buy().status_code,409)
+            self.assertEqual(len(member.get('/api/student/passes').json['orders']),1)
 
     def test_refund_request_never_changes_pass_and_respects_payment_evidence(self):
         with self.galaxy_queue() as q:
@@ -4133,7 +4474,10 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('Hello',' '.join(w['text'] for w in d.json['words']))
             saved={'revision':d.json['revision'],'marks':[0],'notes':[{'x':0.1,'y':0.2,'text':'Test note'}]}
             self.assertEqual(self.post(self.member('student_b'),route,saved).status_code,404)
+            self.assertFalse(a.get('/api/studio/materials?id='+ident).json['item']['legacy_pdf_annotations'])
             self.assertEqual(self.post(a,route,saved).status_code,200)
+            self.assertTrue(a.get('/api/studio/materials?id='+ident).json['item']['legacy_pdf_annotations'])
+            self.assertEqual(self.member('student_b').get('/api/studio/materials?id='+ident).status_code,404)
             self.assertEqual(a.get(route).json['notes'],[dict(n,kind='note') for n in saved['notes']])
             self.assertEqual(a.get(route).json['marks'],[0])
             self.assertEqual(self.member('student_b').get(route+'&export=1').status_code,404)

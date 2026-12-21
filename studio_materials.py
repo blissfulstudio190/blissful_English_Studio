@@ -1,14 +1,14 @@
 import json
 import time
 
-from flask import jsonify, request, session
+from flask import jsonify, request
 
 import studio_notice_visibility as notice_visibility
 import studio_request_context as context
 from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
 from studio_lesson_note_store import saved_note
 from studio_markup import clean_rich
-from studio_request_context import body, error, review_request
+from studio_request_context import body, error
 
 
 def material_lesson_link(c, owner, lesson_id, old):
@@ -65,6 +65,11 @@ def learning_material_detail(c, owner, ident, teacher):
     row=c.execute("SELECT * FROM studio_items WHERE kind='lesson_material' AND owner=? AND id=?",(owner,ident)).fetchone()
     if not row: return error('Material not found.',404)
     item=dict(json.loads(row['payload']),id=row['id'],kind=row['kind'],owner=row['owner'],created=row['created'])
+    if not teacher and str((item.get('attachment') or {}).get('name','')).lower().endswith('.pdf'):
+        from studio_material_pdf import load_material_pdf, material_annotation_records
+        document = load_material_pdf(c, owner, ident, 1)
+        item['legacy_pdf_annotations'] = any(
+            entry.get('marks') or entry.get('notes') for entry in material_annotation_records(c, document))
     notes=studio_read(c, 'vocab', owner, payload_match=('$.material_id', ident))
     annotations=[] if teacher else studio_read(c, 'lesson_annotation', owner, payload_match=('$.note_id', ident))
     return jsonify(item=item,student_notes=notes,annotations=annotations)
@@ -109,27 +114,22 @@ def learning_material_list(c, owner, teacher, args):
 
 def register_routes(app):
     @app.route('/api/studio/materials',methods=['GET','POST'])
-    def learning_materials():
-        if review_request() or session.get('review_scope'):
-            return error('Unavailable in review mode.',403)
-        with context.db() as c:
-            teacher,a=context.teacher_or_member(c)
-            if not teacher and not a:
-                return error('Sign in first.',403)
-            try:
-                x=body() if request.method=='POST' else request.args
-                owner=x.get('owner') if teacher else a['id']
-                if not isinstance(owner,str) or not c.execute("SELECT 1 FROM students WHERE id=? AND substr(id,1,11)<>'trialguest_'",(owner,)).fetchone():
-                    return error('Student not found.',404)
-                if request.method=='POST':
-                    if not teacher:
-                        return error('Admin access required.',403)
-                    return save_learning_material(c, owner, x)
-                ident=x.get('id','')
-                if ident:
-                    return learning_material_detail(c, owner, ident, teacher)
-                return learning_material_list(c, owner, teacher, x)
-            except StudioActionError as exc:
-                return error(str(exc), exc.status)
-            except (ValueError,TypeError,KeyError):
-                return error('제목, 수업 지문 또는 첨부 파일을 확인해 주세요.')
+    @context.learning_resource
+    def learning_materials(c, teacher, member):
+        try:
+            x=body() if request.method=='POST' else request.args
+            owner=x.get('owner') if teacher else member['id']
+            if not isinstance(owner,str) or not c.execute("SELECT 1 FROM students WHERE id=? AND substr(id,1,11)<>'trialguest_'",(owner,)).fetchone():
+                return error('Student not found.',404)
+            if request.method=='POST':
+                if not teacher:
+                    return error('Admin access required.',403)
+                return save_learning_material(c, owner, x)
+            ident=x.get('id','')
+            if ident:
+                return learning_material_detail(c, owner, ident, teacher)
+            return learning_material_list(c, owner, teacher, x)
+        except StudioActionError as exc:
+            return error(str(exc), exc.status)
+        except (ValueError,TypeError,KeyError):
+            return error('제목, 수업 지문 또는 첨부 파일을 확인해 주세요.')

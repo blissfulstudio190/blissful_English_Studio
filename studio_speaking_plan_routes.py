@@ -1,5 +1,6 @@
 """Host adapter for the speaking planner and the existing opt-in To-do List."""
 from flask import request, session
+from studio_request_context import active_member
 import studio_instructors as teachers
 import studio_speaking_plan as plan
 from studio_speaking_archive import install as install_answers
@@ -21,8 +22,8 @@ def identity(db, context, owner):
                                 (login, owner)).fetchone():
             return login
         raise PermissionError()
-    member = context.student(db)
-    if not member or member['guest_trial'] or str(member['id']) != owner:
+    member = active_member(db, member_lookup=context.student)
+    if not member or str(member['id']) != owner:
         raise PermissionError()
     return None
 

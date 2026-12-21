@@ -26,8 +26,8 @@ def register_routes(app):
         action=body().get('action','get')
         if action not in ('get','revoke'): return error('Invalid request.',400)
         with context.db(settings.DB) as c:
-            account=context.student(c)
-            if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',401)
+            account=context.active_member(c)
+            if not account: return error('회원 로그인 후 이용해 주세요.',401)
             if action=='revoke':
                 c.execute('DELETE FROM student_calendar_subscriptions WHERE owner=?',(account['id'],))
                 return private_json(path=None)

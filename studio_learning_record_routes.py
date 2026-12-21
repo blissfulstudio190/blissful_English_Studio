@@ -17,10 +17,6 @@ from studio_learning_position import (
 )
 
 
-def private_member(account):
-    return bool(account and not account['guest_trial'])
-
-
 def homework_response(c, account, teacher, data, writing):
     note_id = studio_text(data, 'note_id', 160)
     if writing:
@@ -44,7 +40,8 @@ def homework_response(c, account, teacher, data, writing):
     return private_json(result)
 
 
-def position_response(c, owner, data, writing):
+def position_response(c, account, _teacher, data, writing):
+    owner = account['id']
     source = position_source(data)
     kind, ident, part = source
     if not source_exists(c, owner, kind, ident):
@@ -55,36 +52,30 @@ def position_response(c, owner, data, writing):
     return private_json(dict(position=public_position(payload)))
 
 
+def learning_record(handler, *, teacher_read=False):
+    if context.review_request():
+        return context.error('Member sign-in required.', 403)
+    writing = request.method == 'POST'
+    with context.db() as c:
+        teacher, account = context.teacher_or_member(c)
+        if not account and not (teacher and teacher_read):
+            return context.error('Member sign-in required.', 403)
+        if teacher and writing:
+            return context.error('Member access required.', 403)
+        try:
+            data = context.body() if writing else request.args
+            return handler(c, account, teacher, data, writing)
+        except HomeworkConflict as exc:
+            return context.error(str(exc), 409)
+        except ValueError as exc:
+            return context.error(str(exc), 400)
+
+
 def register_routes(app):
     @app.route('/api/learning/homework', methods=['GET', 'POST'])
     def lesson_homework():
-        if context.review_request():
-            return context.error('Member sign-in required.', 403)
-        writing = request.method == 'POST'
-        with context.db() as c:
-            account = context.student(c)
-            teacher = context.auth()
-            if not teacher and not private_member(account):
-                return context.error('Member sign-in required.', 403)
-            if teacher and writing:
-                return context.error('Member access required.', 403)
-            try:
-                return homework_response(c, account, teacher, context.body() if writing else request.args, writing)
-            except HomeworkConflict as exc:
-                return context.error(str(exc), 409)
-            except ValueError as exc:
-                return context.error(str(exc), 400)
+        return learning_record(homework_response, teacher_read=True)
 
     @app.route('/api/learning/position', methods=['GET', 'POST'])
     def reading_position():
-        if context.review_request():
-            return context.error('Member sign-in required.', 403)
-        writing = request.method == 'POST'
-        with context.db() as c:
-            account = context.student(c)
-            if not private_member(account) or context.auth():
-                return context.error('Member sign-in required.', 403)
-            try:
-                return position_response(c, account['id'], context.body() if writing else request.args, writing)
-            except ValueError as exc:
-                return context.error(str(exc), 400)
+        return learning_record(position_response)
