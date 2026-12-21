@@ -63,6 +63,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     ('teacher', ('extras','teacherMessagesPage','teacher'))]:
                     session.update(student=person if role=='student' else None,teacher=role=='teacher')
                     page.goto('https://studio.test/')
+                    # Startup applies the role's initial route after the session and scripts load.
+                    # Wait for that route so it cannot overwrite the first view under test.
+                    expect(page.locator('#'+role)).to_be_visible()
                     for view_id in views:
                         page.evaluate('id=>view(id)',view_id)
                         expect(page.locator('#'+view_id)).to_be_visible()
