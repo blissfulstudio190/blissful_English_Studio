@@ -91,7 +91,7 @@ function gardenLeaves(g){
  const row=make('div','garden-leaves');
  const filled=g.leaves.filter(fill=>fill===1).length;
  row.setAttribute('role','img');
- row.setAttribute('aria-label',g.phase+' · '+filled+' of '+g.leaves.length+' '+({petal:'petals',fruit:'fruits',leaf:'leaves'}[g.marker])+' filled');
+ row.setAttribute('aria-label',g.phase+' · '+filled+' of '+g.leaves.length+' '+({petal:'petals','fruit-forming':'fruit formation stages','fruit-ripening':'fruit ripening stages',leaf:'leaves'}[g.marker])+' filled');
  row.innerHTML=StudioGardenArt.meter(g);
  return row;
 }

@@ -23,7 +23,7 @@ function gardenGrowth(level,points,masterCount=0,lockedLevel=null,identity='',or
  const master=cycle>0&&stage===0;
  const plant=gardenVariety(identity,cycle,order),dry=!plant.fruit;
  const [goal,target,start,end]=gardenGoal(n,dry);
- const marker=target==='blossom'?'petal':target==='fruit'?'fruit':'leaf';
+ const marker=target==='blossom'?'petal':target==='fruit'?'fruit-forming':target==='seed'&&plant.fruit?'fruit-ripening':'leaf';
  const bloomed=n>=bloomAt;
  const progress=Math.min(1,(n-start)/(end-start));
  const leaves=leafColumns.map((_,i)=>Math.max(0,Math.min(1,progress*leafColumns.length-i)));
@@ -52,15 +52,34 @@ function goalArtwork(target,plant){
  }
  if(target==='bud')return tile('flowers',30+plant.bud,0,0,30);
  if(target==='blossom')return tile('flowers',plant.index,0,0,30);
- if(target==='fruit')return tile('fruit',plant.index===19?11:plant.index,0,0,30);
+ if(target==='fruit')return fruitStudy(plant,30,0,15,15);
  if(target==='seed')return meterTile(2,true);
  // Prepare the soil for a hidden seed: bare pot with water falling from above.
  return wateringPot(30);
 }
+// Each forming marker is a different botanical moment, rather than five copies
+// of a mature fruit. Ripening then reuses the same fruit with increasing size
+// and the harvest renderer's pigment shift from green to its natural ripe color.
+function fruitStudy(plant,size,progress,cx=15,cy=13){
+ const art=tile('fruit',harvestCell(plant),cx-size/2,cy-size/2,size);
+ return `<g style="filter:${harvestPigment(progress)}">${art}</g>`;
+}
+function formingFruitMarker(plant,i){
+ if(i===0)return tile('flowers',plant.index,2,0,26);
+ if(i===1){
+  const flower=tile('flowers',plant.index,1,0,20);
+  return `<g opacity=".78" style="filter:saturate(.65)">${flower}</g>${fruitStudy(plant,13,0,19,18)}`;
+ }
+ return fruitStudy(plant,[0,0,15,20,26][i],0);
+}
+function ripeningFruitMarker(plant,i){
+ return fruitStudy(plant,[18,20,22,24,26][i],i/4);
+}
 // Share one fill mechanism; only the marker artwork changes for the current goal.
 function progressMarker(marker,plant,i){
  if(marker==='petal')return `<image href="/static/garden/petal.webp" x="2" y="0" width="26" height="26" preserveAspectRatio="xMidYMid meet"/>`;
- if(marker==='fruit')return tile('fruit',plant.index===19?11:plant.index,2,0,26);
+ if(marker==='fruit-forming')return formingFruitMarker(plant,i);
+ if(marker==='fruit-ripening')return ripeningFruitMarker(plant,i);
  return meterTile(leafColumns[i]);
 }
 function gardenMeter({leaves,target,marker,plant}){
@@ -69,7 +88,7 @@ function gardenMeter({leaves,target,marker,plant}){
   const wash=fill<1?`<g class="garden-leaf-wash">${art}</g>`:'';
   const color=fill===1?art:fill===0?'':`<svg width="${fill*30}" height="26" overflow="hidden">${art}</svg>`;
   const tint=marker==='leaf'?` style="filter:${leafTint(plant)}"`:'';
-  return `<svg viewBox="0 0 30 26" data-garden-marker="${marker}"${tint} aria-hidden="true" overflow="hidden">${wash}${color}</svg>`;
+  return `<svg viewBox="0 0 30 26" data-garden-marker="${marker}" data-garden-step="${i+1}"${tint} aria-hidden="true" overflow="hidden">${wash}${color}</svg>`;
  }).join('');
  return row+`<svg viewBox="0 0 30 30" data-garden-target="${target}" aria-hidden="true" overflow="hidden">${goalArtwork(target,plant)}</svg>`;
 }
@@ -176,12 +195,18 @@ function blossom(plant,n,hanging){
 }
 
 // Geometry and pigment change together. Only the attached head ripens.
+function harvestPigment(progress){
+ return `grayscale(${1-progress}) sepia(${1-progress}) hue-rotate(${48*(1-progress)}deg) saturate(${2-progress}) brightness(${1.22-.22*progress})`;
+}
+function harvestCell({index,fruit}){
+ return fruit?(index===19?11:index):index-(index<19?11:12);
+}
 function harvest(plant,n){
  const progress=fraction(n,formAt,ripeAt);
  const size=(.59+.41*progress)*plant.harvest;
- const pigment=`grayscale(${1-progress}) sepia(${1-progress}) hue-rotate(${48*(1-progress)}deg) saturate(${2-progress}) brightness(${1.22-.22*progress})`;
- const {index,fruit}=plant;
- const cell=fruit?(index===19?11:index):index-(index<19?11:12);
+ const pigment=harvestPigment(progress);
+ const {fruit}=plant;
+ const cell=harvestCell(plant);
  const anchor=fruit ? .5 : ({7:.22,8:.36,11:.28,14:.2,16:.28,17:.28}[cell]??.5);
  const art=tile(fruit?'fruit':'seeds',cell,-size*anchor,fruit?-3:-size*.94,size);
  return `<g class="garden-${fruit?'fruit':'seeds'}" style="filter:${pigment}">${art}</g>`;

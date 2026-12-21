@@ -791,6 +791,21 @@ class BrowserDiary(unittest.TestCase):
                 expect(meter.locator('[data-garden-target=buried] image')).to_have_attribute('href','/static/garden/watering-pot.webp')
                 page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
+                page.evaluate("""()=>{
+                    const cycle=Array.from({length:14},(_,i)=>16+i).find(i=>StudioGardenArt.variety(owner,i).fruit);
+                    Object.assign(sample,{growth_points:48,master_count:cycle});refreshGarden()
+                }""")
+                expect(page.locator('#gardenStage')).to_have_text('Until it fruits')
+                expect(meter.locator('[data-garden-marker=fruit-forming]')).to_have_count(5)
+                expect(meter.locator('[data-garden-step="1"] image').first).to_have_attribute('href','/static/garden/flowers.webp')
+                expect(meter.locator('[data-garden-step="5"] image').first).to_have_attribute('href','/static/garden/fruit.webp')
+                page.evaluate("Object.assign(sample,{growth_points:75});refreshGarden()")
+                expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
+                expect(meter.locator('[data-garden-marker=fruit-ripening]')).to_have_count(5)
+                expect(meter).to_have_attribute('aria-label','Growing fruit · 2 of 5 fruit ripening stages filled')
+                page.evaluate("Object.assign(sample,{growth_points:55,master_count:15});refreshGarden()")
+                expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
+                expect(page.locator('#gardenBloom .garden-name')).to_have_text('Dandelion')
                 self.assertTrue(meter.evaluate("""async e=>{
                     const sources=new Set([...e.querySelectorAll('image')].map(i=>i.getAttribute('href')));
                     if(sources.size!==1||!sources.has('/static/garden/meter.webp'))return false;

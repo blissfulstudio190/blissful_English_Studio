@@ -678,7 +678,7 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
       assert.deepEqual(Array.from(g.leaves),expected);
       assert.equal(g.bloomed,n>=43);
       assert.equal(g.target,target);assert.equal(g.goal,goal);
-      const marker=target==='blossom'?'petal':target==='fruit'?'fruit':'leaf';
+      const marker=target==='blossom'?'petal':target==='fruit'?'fruit-forming':target==='seed'&&fruit?'fruit-ripening':'leaf';
       assert.equal(g.marker,marker);
       const svg=art.meter(g);
       assert.doesNotMatch(svg,/NaN|undefined|student:fixture/);
@@ -688,7 +688,12 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
       assert.ok(svg.includes(`data-garden-target="${target}"`));
       assert.equal((svg.match(new RegExp(`data-garden-marker="${marker}"`,'g'))||[]).length,5);
       if(marker==='petal')assert.match(svg,/petal\.webp/);
-      if(marker==='fruit')assert.match(svg,/fruit\.webp/);
+      if(marker==='fruit-forming'||marker==='fruit-ripening'){
+        assert.match(svg,/fruit\.webp/);
+        for(let step=1;step<=5;step++)assert.ok(svg.includes(`data-garden-step="${step}"`));
+      }
+      if(marker==='fruit-forming')assert.match(svg,/flowers\.webp/);
+      if(marker==='fruit-ripening')assert.doesNotMatch(svg,/flowers\.webp/);
       const image=svg.split('data-garden-target=')[1].split('>')[1];
       assert.ok(image.includes('<'));
       const goalSvg=svg.slice(svg.lastIndexOf('data-garden-target='));
@@ -698,6 +703,29 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
     assert.equal(targets.size,intervals.length,'every distinct milestone uses a distinct drawing');
   }
   assert.equal(seen.size,2);
+});
+
+test('Each fruit-bearing species uses five distinct forming and ripening paintings in order', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const art=vm.runInNewContext(source+'\n;StudioGardenArt');
+  const owner='student:fixture';
+  for(let cycle=0;cycle<30;cycle++){
+    if(!art.variety(owner,cycle).fruit)continue;
+    const state=n=>art.growth('C2',n,cycle,null,owner);
+    const strips=n=>art.meter({...state(n),leaves:[1,1,1,1,1]}).split(/<svg viewBox="0 0 30 26" data-garden-marker="[^"]+" data-garden-step="\d+"/).slice(1).map(x=>x.split('<svg viewBox="0 0 30 30" data-garden-target=')[0]);
+    const forming=strips(43),ripening=strips(60);
+    assert.equal(forming.length,5);assert.equal(ripening.length,5);
+    assert.equal(new Set(forming).size,5);assert.equal(new Set(ripening).size,5);
+    assert.match(forming[0],/flowers\.webp/);
+    assert.doesNotMatch(forming[0],/fruit\.webp/);
+    assert.match(forming[1],/flowers\.webp/);assert.match(forming[1],/fruit\.webp/);
+    for(const icon of forming.slice(2)){assert.match(icon,/fruit\.webp/);assert.doesNotMatch(icon,/flowers\.webp/)}
+    for(const icon of ripening){assert.match(icon,/fruit\.webp/);assert.doesNotMatch(icon,/flowers\.webp/)}
+    assert.match(ripening[0],/grayscale\(1\)/);
+    assert.match(ripening[4],/grayscale\(0\)/);
+    assert.equal(state(43).marker,'fruit-forming');
+    assert.equal(state(60).marker,'fruit-ripening');
+  }
 });
 
 test('Garden cycles through 30 species, five leaves, bloom and fruit or dry seed', () => {
