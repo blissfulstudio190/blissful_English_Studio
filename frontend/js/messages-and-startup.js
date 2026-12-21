@@ -416,8 +416,7 @@ async function openSiteNotice(row) {
   }
   if (identity === 'teacher' && ['teacher_calendar', 'teacher_students'].includes(target)) {
    if(target==='teacher_students'&&row.order_owner){
-    view('extras',false,{studentOwner:row.order_owner});
-    selectStudentManagementTab('payments');
+    openManagedStudent(row.order_owner,'payments');
    }else view(target === 'teacher_calendar' ? 'teacher' : 'extras');
    return;
   }

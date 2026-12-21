@@ -166,7 +166,7 @@
   if(d.last_note){const n=d.last_note,section=make('section','insight-next');heading(section,'최근 수업 일지','note');section.append(make('strong','',(n.date||'')+' · '+(n.title||'수업 일지')));if(n.materials)section.append(make('p','','교재: '+n.materials));if(n.homework)section.append(make('p','','숙제: '+n.homework));box.append(section)}
   const notes=data.items.filter(r=>r.kind==='vocab'&&r.expression).slice(0,10);
   if(notes.length){const build=button('저장 표현 복습 자료 만들기','secondary',()=>{
-    if(qaIdentity()!=='teacher'||extraOwner!==owner||!box.isConnected)return;
+    if(!isManagedStudent(owner)||!box.isConnected)return;
     const old=box.querySelector('.insight-worksheet');if(old){old.remove();return}
     const sheet=make('section','insight-worksheet');heading(sheet,'복습 연습','repeat');const text=make('textarea');text.rows=10;text.value=notes.map((n,i)=>(i+1)+'. '+n.expression+'\n   뜻: '+(n.meaning||'직접 설명해 보세요.')+'\n   예문을 하나 작성해 보세요.').join('\n\n');text.setAttribute('aria-label','편집할 복습 자료');sheet.append(text,button('복사','secondary',async()=>{try{await copyStudioText(text.value);if(sheet.isConnected)status.textContent='복사했습니다.'}catch{status.textContent='내용을 선택하여 복사해 주세요.'}}));const status=make('p','tiny');sheet.append(status);box.append(sheet);
    });box.append(build)}

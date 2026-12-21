@@ -1178,8 +1178,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
         source=(ROOT/'frontend/js/teacher-workspace.js').read_text()
         workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()
         loaders=workspace[workspace.index('async function loadTeacherBookings('):workspace.index('async function workspace(')]
-        picker=source[source.index('function teacherLessonPickerRows('):
-                      source.index('function syncTeacherWorkspaceNav(')]
+        eligible=source[source.index('function isTeacherPickerStudent('):source.index('function setNoteLibrarySelection(')]
+        picker=eligible+source[source.index('function teacherLessonPickerRows('):
+                               source.index('function syncTeacherWorkspaceNav(')]
         harness="""
         const local=false,admin=true,student=null;
         function qaIdentity(){return 'teacher'}
@@ -1187,7 +1188,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         """ + UI_CONTROLS + """
         function matchesSearch(q,...values){return values.join(' ').toLowerCase().includes(q.toLowerCase())}
         function teacherStudentName(s){return s.name}
-        const data={students:[{id:'a',name:'Student A'},{id:'b',name:'Student B'}],items:[
+        const data={students:[{id:'a',name:'Student A'},{id:'b',name:'Student B'},{id:'trialguest_1',name:'Guest'}],items:[
          {kind:'note',owner:'a',booking:'first',lesson_date:'2026-12-19',lesson_start:'10:00'},
          {kind:'note',owner:'b',booking:'historic',historical:true,lesson_date:'2026-12-18',lesson_start:'09:00'}]};
         const records=[
@@ -1240,6 +1241,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(panel.locator('input[type=date]')).to_be_hidden()
                 expect(panel.get_by_role('button',name='Student A')).to_be_visible()
                 expect(panel.get_by_role('button',name='Student B')).to_be_visible()
+                expect(panel.get_by_role('button',name='Guest')).to_have_count(0)
                 panel.get_by_role('searchbox',name='Search students').fill('Student A')
                 expect(panel.get_by_role('button',name='Student B')).to_have_count(0)
                 panel.get_by_role('button',name='날짜별').click()
@@ -2012,6 +2014,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(page.locator('.teacher-library-assignment')).to_be_visible()
                         expect(page.locator('#teacherLibraryPage h2')).to_have_text('Assign materials')
                         page.get_by_label('Sample student',exact=True).check()
+                        page.locator('.teacher-library-assignment input[type=search]').fill('Another')
+                        expect(page.get_by_label('Sample student',exact=True)).to_be_visible()
+                        expect(page.get_by_label('Sample student',exact=True)).to_be_checked()
+                        expect(page.get_by_label('Another student',exact=True)).not_to_be_checked()
                         page.get_by_role('button',name='Assign to 1 student',exact=True).click()
                         expect(page.locator('#teacherLibraryPage .teacher-library-body>.message')).to_have_text('Request failed')
                         expect(page.get_by_label('Sample student',exact=True)).to_be_checked()
