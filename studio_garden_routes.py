@@ -7,7 +7,7 @@ import studio_request_context as context
 import studio_settings as settings
 from studio_garden_progress import GARDEN_LIMIT, garden_progress, garden_level_progress
 from studio_garden_care import care
-from studio_garden_messages import change_water_message, water_messages
+from studio_garden_messages import manage_water_messages, message_order, water_messages
 from studio_friends import profile
 from studio_http import private_json
 from studio_items import StudioActionError
@@ -64,16 +64,17 @@ def register_routes(app):
         data = context.optional_post_object()
         if data is None:
             return error('문구 관리 요청을 확인해 주세요.')
+        result = {}
         with context.db() as c:
             if request.method == 'POST':
                 c.execute('BEGIN IMMEDIATE')
                 try:
-                    change_water_message(c, data)
+                    result = manage_water_messages(c, data)
                 except StudioActionError as exc:
                     return error(str(exc), exc.status)
-            items = water_messages(c)
+            result.update(items=water_messages(c), order=message_order(c))
             c.commit()
-            return private_json(ok=True, items=items)
+            return private_json(ok=True, **result)
 
     @app.route('/api/studio/garden',methods=['GET','POST'])
     def learning_garden():

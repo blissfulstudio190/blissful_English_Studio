@@ -6,16 +6,10 @@ window.studioFriends=(()=>{
  dialog.append(header,body,status);
  const line=(...nodes)=>{const row=make('div','friend-line');row.append(...nodes);return row};
  const rpc=(action,data={})=>studioJsonRequest('friends',{action,...data},undefined,{noStore:true});
- const defaults=()=>JSON.parse(document.getElementById('gardenWaterMessages').textContent);
- let lastMessage,waterPopup,waterOwner;
- function pickWaterMessage(extra=[]){
-  const choices=defaults().concat(extra).filter(([en])=>en!==lastMessage);
-  const pair=choices[Math.floor(Math.random()*choices.length)];
-  lastMessage=pair[0];
-  return pair;
- }
+ let waterPopup,waterOwner;
+ // The server keeps each visitor's turn, so a reload or another device never restarts the round.
  function showWaterMessage(d,plant){
-  if(d.water_added&&plant)presentWaterMessage(plant,d.phase,pickWaterMessage(d.water_messages));
+  if(d.water_message&&plant)presentWaterMessage(plant,d.phase,d.water_message);
  }
  // Use the same scene for an administrator's local preview, without consuming a watering.
  function presentWaterMessage(plant,phase,[english,korean]){
@@ -247,5 +241,5 @@ window.studioFriends=(()=>{
   if(dialog.open&&owner!==qaIdentity())dialog.close();
   if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;paintGardenName('')}
  }
- return {open,author,mount,link,sync,defaults,presentWaterMessage,pickWaterMessage}
+ return {open,author,mount,link,sync,presentWaterMessage}
 })();
