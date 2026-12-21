@@ -149,6 +149,13 @@ class BrowserTest(unittest.TestCase):
 
 
 class ConfigTest(unittest.TestCase):
+    def test_transport_loss_recovers_but_unknown_screen_stays_blocked(self):
+        from playwright.sync_api import Error, TimeoutError
+        with self.assertRaises(provider.DeliveryRetryable):
+            provider._blocked_or_disconnected(Error("Target page, context or browser has been closed"), "fixture")
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "fixture"):
+            provider._blocked_or_disconnected(TimeoutError("missing merchant"), "fixture")
+
     def test_missing_session_stops(self):
         with patch.dict(os.environ, {"PAYSSAM_PLAYWRIGHT_ENABLED":"1"}), patch.object(
                 provider, "STATE_FILE", Path("/nonexistent/payssam-session-test")):

@@ -24,19 +24,28 @@ class DeliveryRetryable(Exception):
     """A known temporary pre-send problem, safe to retry only before authorization."""
 
 
+def _transport_error(exc):
+    from playwright.sync_api import Error
+    return isinstance(exc, Error) and any(code in str(exc) for code in (
+        'net::ERR_CONNECTION_RESET', 'net::ERR_CONNECTION_CLOSED',
+        'net::ERR_CONNECTION_TIMED_OUT', 'net::ERR_TIMED_OUT',
+        'net::ERR_NETWORK_CHANGED', 'net::ERR_INTERNET_DISCONNECTED',
+        'net::ERR_NAME_NOT_RESOLVED', 'net::ERR_CONNECTION_REFUSED',
+        'Target page, context or browser has been closed', 'Browser closed',
+        'Connection closed while reading from driver'))
+
+
 def transient_browser_error(exc):
-    from playwright.sync_api import Error, TimeoutError
-    if isinstance(exc, TimeoutError):
-        return True
-    if isinstance(exc, Error):
-        return any(code in str(exc) for code in (
-            'net::ERR_CONNECTION_RESET', 'net::ERR_CONNECTION_CLOSED',
-            'net::ERR_CONNECTION_TIMED_OUT', 'net::ERR_TIMED_OUT',
-            'net::ERR_NETWORK_CHANGED', 'net::ERR_INTERNET_DISCONNECTED',
-            'net::ERR_NAME_NOT_RESOLVED', 'net::ERR_CONNECTION_REFUSED',
-            'Target page, context or browser has been closed', 'Browser closed',
-            'Connection closed while reading from driver'))
-    return False
+    from playwright.sync_api import TimeoutError
+    return isinstance(exc, TimeoutError) or _transport_error(exc)
+
+
+def _blocked_or_disconnected(exc, reason):
+    # A missing merchant/confirmation screen is a terminal validation error.
+    # A known crashed driver is instead a recoverable pre-grant failure.
+    if _transport_error(exc):
+        raise DeliveryRetryable('결제선생 브라우저 연결이 끊겼습니다.') from None
+    raise DeliveryBlocked(reason) from None
 
 
 def requested():
@@ -117,8 +126,8 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
     """Use only the observed UI. The final click is behind the durable grant."""
     try:
         page.get_by_text(MERCHANT, exact=True).filter(visible=True).first.wait_for(state="visible")
-    except Exception:
-        raise DeliveryBlocked("결제선생 로그인 또는 사업장 연결 확인이 필요합니다.") from None
+    except Exception as exc:
+        _blocked_or_disconnected(exc, "결제선생 로그인 또는 사업장 연결 확인이 필요합니다.")
     _merchant(page)
     if not (isinstance(name, str) and 1 <= len(name) <= 15 and name.isprintable()
             and isinstance(phone, str) and re.fullmatch(r"010[0-9]{8}", phone)
@@ -150,8 +159,8 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
     button.click()
     try:
         page.get_by_role("heading", name=_CONFIRM).wait_for(state="visible")
-    except Exception:
-        raise DeliveryBlocked("청구서 1건 최종 확인 화면을 확인할 수 없습니다.") from None
+    except Exception as exc:
+        _blocked_or_disconnected(exc, "청구서 1건 최종 확인 화면을 확인할 수 없습니다.")
     final = _unique_visible(page.get_by_role("button", name="발송", exact=True))
     if not final.is_enabled():
         raise DeliveryBlocked("청구서 최종 확인 화면을 확인할 수 없습니다.")
