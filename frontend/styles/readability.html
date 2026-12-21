@@ -4731,7 +4731,13 @@ details.studio-feature-description[hidden]{display:none!important}
  #checkout>.payment-page-heading>div{min-width:0;flex:0 1 auto}
  #checkout>.payment-page-heading .checkout-actions{flex:0 0 auto;width:auto;margin:0}
  #checkoutBack{white-space:nowrap;min-height:var(--studio-ui-control)}
+ #teacherIdentityCard .profile-photo-row>div:last-child{min-width:0;max-width:100%}
  #passes .pass-purchase-heading .studio-heading-caption{align-items:baseline;column-gap:var(--studio-control-gap);row-gap:2px;flex-wrap:wrap}
  #passes .pass-purchase-heading .studio-heading-caption>p{flex:0 0 auto;max-width:100%;margin:0;white-space:nowrap}
+}
+@media screen and (max-width:480px){
+ #teacherIdentityCard .profile-photo-row{flex-direction:column;align-items:stretch;gap:var(--studio-control-gap)}
+ #teacherIdentityCard .profile-photo-row>.profile-avatar{align-self:flex-start;flex:none}
+ #teacherIdentityCard .profile-photo-row>div:last-child{width:100%}
 }
 </style>
