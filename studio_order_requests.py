@@ -4,6 +4,7 @@ import time
 from flask import jsonify
 
 from studio_order_policy import UNPAID_CARD
+import studio_invoice_queue as invoice_queue
 from studio_notification_state import invoice_notice_key, record_order_notice
 import studio_request_context as context
 from studio_request_context import body, error, teacher_required
@@ -62,7 +63,7 @@ def register_routes(app):
                            WHERE p.id=? AND p.student_id=?""",(ident,account['id'])).fetchone()
             if not row: return error('주문을 찾을 수 없습니다.',404)
             if kind=='cancel':
-                allowed = row['unpaid'] and row['state'] in ('sent','sending','review')
+                allowed = row['unpaid'] and invoice_queue.can_request_cancel(row['state'])
             else:
                 allowed=row['status']=='paid' and row['amount']>1 and row['live']==1
             if not allowed:
@@ -106,7 +107,7 @@ def register_routes(app):
             if action=='cancel':
                 if data.get('verified') is not True:
                     return error('미결제 상태와 결제선생 청구서 취소를 확인해 주세요.',409)
-                if row['kind']!='cancel' or not row['unpaid'] or row['invoice_state'] not in ('sent','review'):
+                if row['kind']!='cancel' or not row['unpaid'] or not invoice_queue.can_resolve_cancel(row['invoice_state']):
                     return error('결제와 청구서 상태를 먼저 확인해 주세요.',409)
                 # Retain order and device history. Never issue a refund, delete or resend.
                 c.execute("UPDATE pass_orders SET status='card_cancelled',remaining=0 WHERE id=?",(ident,))

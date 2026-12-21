@@ -103,10 +103,8 @@ def register_routes(app):
             if not row['unpaid']:
                 return error('이미 결제되었거나 처리된 주문입니다.',409)
             # This transaction and the device's one-shot send grant serialize on SQLite.
-            if row['invoice_state'] is not None:
-                if not invoice_queue.can_cancel(row['invoice_state']):
-                    return error('지금은 주문을 취소할 수 없습니다. 변경은 스튜디오에 문의해 주세요.',409)
-                c.execute("UPDATE card_invoice_jobs SET state='stopped',deadline=0 WHERE order_id=?",(ident,))
+            if not invoice_queue.stop_before_cancel(c, ident, row['invoice_state']):
+                return error('지금은 주문을 취소할 수 없습니다. 변경은 스튜디오에 문의해 주세요.',409)
             c.execute("UPDATE pass_orders SET status='card_cancelled',remaining=0 WHERE id=?",(ident,))
             c.commit()
         from studio_notification_dispatch import attach_committed_system_notices

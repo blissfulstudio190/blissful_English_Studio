@@ -3695,6 +3695,54 @@ class LaunchReadiness(unittest.TestCase):
             self.assertNotEqual(second,ref)
             self.assertEqual(q.event('claim',second).json['phone'],'01000000002')
 
+    def test_playwright_reorder_preserves_cancellation_and_never_sends_twice(self):
+        import studio_card_invoices as invoices
+        sent = []
+        def fake_send(name, phone, item, amount, *, authorize, capacity):
+            self.assertTrue(capacity(False))
+            self.assertTrue(authorize())
+            self.assertFalse(authorize())
+            sent.append((phone, item, amount))
+            return True
+        with self.galaxy_queue() as q, patch.dict(os.environ, PAYSSAM_PLAYWRIGHT_ENABLED='1'), \
+                patch('studio_payssam_browser.configured', return_value=True), \
+                patch('studio_payssam_browser.send_invoice', side_effect=fake_send):
+            member = self.member('galaxy_fixture')
+            first = q.buy(invoice_phone='01000000001')
+            self.assertEqual(first.status_code, 200, first.json)
+            old = first.json['id']
+            self.assertEqual(q.row(old)['provider'], 'playwright')
+            self.assertTrue(first.json['can_cancel_card'])
+            invoices._tick()
+            self.assertEqual(q.row(old)['state'], 'sent')
+            self.assertEqual(sent, [('01000000001', '영어 수강권 50분 × 4회', 190000)])
+            self.assertEqual(self.post(member, '/api/student/card-order/delete', {'id':old}).status_code, 409)
+            request = self.post(member, '/api/student/order-request', dict(id=old, kind='cancel'))
+            self.assertEqual(request.status_code, 200, request.json)
+            new = q.buy(invoice_phone='01000000002').json['id']
+            self.assertNotEqual(new, old)
+            self.assertEqual(q.buy(invoice_phone='01000000002').json['id'], new)
+            q.cancel(new)
+            self.assertEqual(q.row(new)['state'], 'stopped')
+            replacement = q.buy(invoice_phone='01000000003').json['id']
+            self.assertNotIn(replacement, (old, new))
+            self.assertEqual(q.buy(invoice_phone='01000000003').json['id'], replacement)
+            invoices._tick()
+            self.assertEqual(len(sent), 1)
+            with patch.object(invoices.time, 'time', return_value=time.time()+6):
+                invoices._tick()
+                invoices._tick()
+            self.assertEqual(sent, [('01000000001', '영어 수강권 50분 × 4회', 190000),
+                                    ('01000000003', '영어 수강권 50분 × 4회', 190000)])
+            self.assertEqual(q.row(replacement)['state'], 'sent')
+            q.connection.assert_not_called()
+            orders = {order['id']: order for order in member.get('/api/student/passes').json['orders']}
+            self.assertEqual([orders[i]['status'] for i in (old,new,replacement)],
+                             ['card_pending','card_cancelled','card_pending'])
+            self.assertEqual(orders[old]['request_state'], 'pending')
+            self.assertEqual([orders[i]['remaining'] for i in (old,new,replacement)], [0,0,0])
+            self.assertTrue(all('invoice_state' not in orders[i] for i in (old,new,replacement)))
+
     def test_card_trial_reorder_only_while_unpaid_and_cancellation_pending(self):
         with self.galaxy_queue() as q:
             member=self.member('galaxy_fixture')

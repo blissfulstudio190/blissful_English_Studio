@@ -16,9 +16,39 @@ _AFTER_SENT = 5
 _RETRY_SECONDS = (30, 60, 120, 300)
 _BROWSER_RETRY_SECONDS = (30, 60, 120)
 
+# The same phase policy drives checkout/history and both cancellation routes.
+_PRE_SEND = frozenset(('queued', 'offered', 'claimed', 'failed', 'stopped'))
+_AFTER_GRANT = frozenset(('sending', 'sent', 'review'))
+_RESOLVABLE_CANCEL = _AFTER_GRANT - {'sending'}
+_WATCH_PAYMENT = frozenset(('queued', 'offered', 'claimed', 'sending'))
+
 
 def can_cancel(state):
-    return state in ('queued', 'offered', 'claimed', 'failed', 'stopped')
+    return state in _PRE_SEND
+
+
+def can_request_cancel(state):
+    """An external invoice may exist; staff must verify cancellation."""
+    return state in _AFTER_GRANT
+
+
+def can_resolve_cancel(state):
+    """An in-flight final click cannot be resolved while its result is unknown."""
+    return state in _RESOLVABLE_CANCEL
+
+
+def stop_before_cancel(c, order_id, state):
+    """Only a caller holding the order transaction can stop a pre-send job.
+
+    A legacy or manual order has no job. The caller still checks unpaid status.
+    """
+    if state is None:
+        return True
+    if not can_cancel(state):
+        return False
+    result = c.execute("UPDATE card_invoice_jobs SET state='stopped',deadline=0 WHERE order_id=? AND state=?",
+                       (order_id, state))
+    return result.rowcount == 1
 
 
 def student_checkout_fields(state, recipient_last4=None):
@@ -27,7 +57,7 @@ def student_checkout_fields(state, recipient_last4=None):
         return {}
     return {'invoice_auto': True, 'can_cancel_card': can_cancel(state),
             **({'invoice_phone_last4': recipient_last4} if recipient_last4 else {}),
-            'watch_payment': state in ('queued', 'offered', 'claimed', 'sending')}
+            'watch_payment': state in _WATCH_PAYMENT}
 
 
 def install(c):

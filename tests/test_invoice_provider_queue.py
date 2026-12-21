@@ -73,6 +73,48 @@ class ProviderQueueTest(unittest.TestCase):
         self.assertIsNone(self.event('authorize', delivery, claim))
         self.assertEqual(self.state("new"), "stopped")
 
+    def test_shared_cancellation_policy_and_replacement(self):
+        for phase in ('queued', 'offered', 'claimed', 'failed', 'stopped', 'sending', 'review', 'sent'):
+            direct = phase in ('queued', 'offered', 'claimed', 'failed', 'stopped')
+            self.assertEqual(queue.student_checkout_fields(phase)['can_cancel_card'], direct)
+            self.assertEqual(queue.can_request_cancel(phase), not direct)
+            self.assertEqual(queue.can_resolve_cancel(phase), phase in ('review', 'sent'))
+        self.assertTrue(queue.stop_before_cancel(self.c, 'legacy', None))
+        for provider in ('macrodroid', 'playwright'):
+            ident = provider + '-old'
+            self.add(ident, provider)
+            delivery = queue._next(self.c, self.now+1, self.eligible, provider=provider)
+            claim = self.event('claim', delivery, provider=provider)
+            self.assertTrue(queue.stop_before_cancel(self.c, ident, 'claimed'))
+            self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id=?", (ident,))
+            self.assertIsNone(self.event('authorize', delivery, claim, provider=provider))
+            self.assertEqual(self.state(ident), 'stopped')
+            replacement = provider + '-new'
+            self.add(replacement, provider)
+            new_delivery = queue._next(self.c, self.now+2, self.eligible, provider=provider)
+            self.assertNotEqual(delivery, new_delivery)
+            new_claim = queue.transition(self.c, 'claim', new_delivery, '', self.now+3,
+                                         self.eligible, provider=provider)
+            self.assertTrue(queue.transition(self.c, 'authorize', new_delivery, new_claim, self.now+4,
+                                             self.eligible, provider=provider))
+            self.assertFalse(queue.stop_before_cancel(self.c, replacement, 'sending'))
+            self.assertTrue(queue.transition(self.c, 'sent', new_delivery, new_claim, self.now+5,
+                                             self.eligible, provider=provider))
+
+    def test_completed_or_superseded_retry_notice_stays_history_not_push(self):
+        self.add("new", "playwright")
+        delivery = queue._next(self.c, self.now+1, self.eligible, provider='playwright')
+        claim = self.event('claim', delivery)
+        self.assertTrue(self.event('retry', delivery, claim))
+        key = invoice_notice_key('browser-retry-1', 'new')
+        self.assertTrue(teacher_notice_dispatchable(self.c, {'id':key}))
+        self.c.execute("UPDATE card_invoice_jobs SET attempts=2 WHERE order_id='new'")
+        self.assertFalse(teacher_notice_dispatchable(self.c, {'id':key}))
+        self.c.execute("UPDATE card_invoice_jobs SET attempts=1 WHERE order_id='new'")
+        self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id='new'")
+        self.assertFalse(teacher_notice_dispatchable(self.c, {'id':key}))
+        self.assertIsNotNone(self.c.execute("SELECT 1 FROM teacher_notice_events WHERE id=?", (key,)).fetchone())
+
     def test_preflight_failure_is_terminal(self):
         self.add("new", "playwright")
         delivery = queue._next(self.c, self.now+1, self.eligible, provider='playwright')

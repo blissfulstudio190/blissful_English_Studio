@@ -98,16 +98,16 @@ def prepare_alert(c, order_id, student, duration, quantity, amount, created, rec
             alerts = []
             queue.record_configuration_failure(c, order_id, created, alerts=alerts)
             return lambda: _send_alerts(alerts)
-        reference = _reference(order_id, student, duration, quantity, amount, recipient_phone)
-        queue.enqueue(c, order_id, reference, created, recipient_phone, provider='playwright')
-        return _wake.set
-    config = _configuration()
-    if not config:
-        return
-    path, _ = config
+        provider = 'playwright'
+    else:
+        config = _configuration()
+        if not config:
+            return
+        path, _ = config
+        provider = 'macrodroid'
     reference = _reference(order_id, student, duration, quantity, amount, recipient_phone)
-    if _queue_enabled():
-        queue.enqueue(c, order_id, reference, created, recipient_phone)
+    if provider == 'playwright' or _queue_enabled():
+        queue.enqueue(c, order_id, reference, created, recipient_phone, provider=provider)
         return _wake.set
     return lambda: _notify(path, reference)
 
@@ -124,17 +124,13 @@ def _send_alerts(keys):
 
 def _browser_deliver(delivery, alerts):
     selected = []
-    with context.db(settings.DB) as c:
-        claim = queue.transition(c, 'claim', delivery, '', time.time(),
-                                 lambda conn, job, now: _eligible(conn, job, now, selected=selected),
-                                 alerts=alerts, provider='playwright')
+    claim = _transition_event('claim', delivery, '', alerts, provider='playwright', selected=selected)
     if not claim:
         return False
     row, destination = selected[0]
     def transition(event, failure_message=None):
-        with context.db(settings.DB) as c:
-            return queue.transition(c, event, delivery, claim, time.time(), _eligible, alerts=alerts,
-                                    provider='playwright', failure_message=failure_message)
+        return _transition_event(event, delivery, claim, alerts, provider='playwright',
+                                 failure_message=failure_message)
 
     contact = _contact(row, destination)
     if not contact:
@@ -150,8 +146,7 @@ def _browser_deliver(delivery, alerts):
         authorized = bool(transition('authorize'))
         return authorized
 
-    label = '체험 수강권' if row['quantity'] == 1 else '영어 수강권'
-    item = f"{label} {row['duration']}분 × {row['quantity']}회"
+    item = _invoice_item(row['duration'], row['quantity'])
     try:
         sent = payssam_browser.send_invoice(*contact, item, row['amount'], authorize=authorize,
                                            capacity=lambda low: transition('low' if low else 'sufficient'))
@@ -258,12 +253,16 @@ def _pending_orders():
         return [row for row in rows if _can_invoice(c, row)]
 
 
-def _form(reference, name, phone, duration, quantity, amount, *, test=False, claim=None):
+def _invoice_item(duration, quantity, *, test=False):
     label = '체험 수강권' if quantity == 1 else '영어 수강권'
     prefix = '[테스트] ' if test else ''
+    return f'{prefix}{label} {duration}분 × {quantity}회'
+
+
+def _form(reference, name, phone, duration, quantity, amount, *, test=False, claim=None):
     return jsonify(orderId=reference, name=name, phone=phone, amount=str(amount),
                    formattedAmount=f'{amount:,}',
-                   item=f'{prefix}{label} {duration}분 × {quantity}회', test=test,
+                   item=_invoice_item(duration, quantity, test=test), test=test,
                    **({'claim':claim} if claim else {}))
 
 
@@ -345,15 +344,20 @@ def _handle(event):
     return context.error('Order unavailable.', 404)
 
 
+def _transition_event(event, delivery, claim, alerts, *, provider, selected=None, failure_message=None):
+    # Both providers capture exactly the validated form under the same lock as
+    # the single-use claim and use identical order revalidation for authorization.
+    def validate(conn, job, now):
+        return _eligible(conn, job, now, selected=selected if event == 'claim' else None)
+    with context.db(settings.DB if provider == 'playwright' else None) as c:
+        return queue.transition(c, event, delivery, claim, time.time(), validate,
+                                alerts=alerts, provider=provider, failure_message=failure_message)
+
+
 def _event(event, reference):
     claim = request.headers.get('X-Invoice-Claim', '')
-    with context.db() as c:
-        # Capture the exact validated form under the same lock as the single-use claim.
-        selected = []
-        def validate(conn, job, now):
-            return _eligible(conn, job, now, selected=selected if event == 'claim' else None)
-        alerts = []
-        result = queue.transition(c, event, reference, claim, time.time(), validate, alerts=alerts)
+    selected, alerts = [], []
+    result = _transition_event(event, reference, claim, alerts, provider='macrodroid', selected=selected)
     _send_alerts(alerts)
     if not result:
         return context.error('Invoice unavailable.', 409)

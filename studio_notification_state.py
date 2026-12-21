@@ -34,6 +34,7 @@ def teacher_question_email():
 
 INVOICE_NOTICE_PREFIX = 'system_error:invoice:'
 INVOICE_CANCEL_REQUEST_PREFIX = INVOICE_NOTICE_PREFIX + 'cancel-request:'
+INVOICE_BROWSER_RETRY_PREFIX = INVOICE_NOTICE_PREFIX + 'browser-retry-'
 
 
 def invoice_notice_key(category, identity):
@@ -60,8 +61,20 @@ def record_order_notice(c, order_id, category, message, stamp, *, identity=None,
 
 
 def teacher_notice_dispatchable(c, event):
-    """Cancellation-request delivery is valid only while the request is open."""
+    """Keep historical notices, but don't push obsolete action instructions."""
     key = event['id']
+    if key.startswith(INVOICE_BROWSER_RETRY_PREFIX):
+        # Failure notices remain in the web inbox. If a later attempt ran or
+        # the order closed before scheduled delivery, don't push a stale
+        # "will retry" instruction to the administrator.
+        match = re.fullmatch(r'([1-3]):(.+)', key[len(INVOICE_BROWSER_RETRY_PREFIX):])
+        if not match:
+            return False
+        attempt, order_id = match.groups()
+        return c.execute("""SELECT 1 FROM card_invoice_jobs j JOIN pass_orders p ON p.id=j.order_id
+                            WHERE j.order_id=? AND j.provider='playwright' AND j.state='queued'
+                              AND j.attempts=? AND p.status='card_pending'""",
+                         (order_id, int(attempt))).fetchone() is not None
     if not key.startswith(INVOICE_CANCEL_REQUEST_PREFIX):
         return True
     number = key[len(INVOICE_CANCEL_REQUEST_PREFIX):]
@@ -81,7 +94,7 @@ _TEACHER_TITLE_PREFIXES = (
     (invoice_notice_key('bank-cancel-request', ''), '계좌이체 주문 취소 요청'),
     (invoice_notice_key('bank-cancelled', ''), '계좌이체 주문 취소 완료'),
     (invoice_notice_key('recovery', ''), '서버 재시작 · 청구서 복구 확인'),
-    (INVOICE_NOTICE_PREFIX + 'browser-retry-', '청구서 발송 실패 · 자동 재시도 안내'),
+    (INVOICE_BROWSER_RETRY_PREFIX, '청구서 발송 실패 · 자동 재시도 안내'),
     (invoice_notice_key('retry-success', ''), '청구서 재시도 성공'),
     (invoice_notice_key('retry', ''), '청구서 발송 지연 · 자동 재시도 중'),
     (invoice_notice_key('points', ''), '쌤포인트 잔여량 확인'),

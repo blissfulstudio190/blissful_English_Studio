@@ -56,6 +56,10 @@ class BrowserTest(unittest.TestCase):
             route.request.url == provider.ORIGIN + "/dashboard" else route.abort())
         self.page.goto(provider.ORIGIN + "/dashboard")
         self.page.set_default_timeout(1200)
+        # Fail explicitly if the Korean fixture itself cannot load. A false
+        # positive from an earlier blocking error must never count as a pass.
+        self.assertEqual(self.page.evaluate("document.characterSet"), "UTF-8")
+        self.assertTrue(self.page.get_by_text(provider.MERCHANT, exact=True).is_visible())
         self.grants = []
         self.capacity = []
 
@@ -71,7 +75,8 @@ class BrowserTest(unittest.TestCase):
                                           370000, lambda low: self.capacity.append(low) or True, authorize)
 
     def test_success_single_send(self):
-        self.assertTrue(self.run_invoice())
+        self.assertTrue(self.run_invoice(name="테스트"))
+        self.assertEqual(self.page.locator("#name").input_value(), "테스트")
         self.assertEqual(self.page.evaluate("window.clicks"), 1)
         self.assertEqual(self.grants, [True])
         self.assertEqual(self.capacity, [False])
@@ -95,14 +100,28 @@ class BrowserTest(unittest.TestCase):
 
     def test_confirmation_wrong_count_never_authorized(self):
         self.page.locator("#confirm_box h2").evaluate("(el) => el.textContent = '2건의 청구서를 발송하시겠습니까?'")
-        with self.assertRaises(Exception):
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "1건 최종 확인"):
             self.run_invoice()
         self.assertFalse(self.grants)
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
 
     def test_ambiguous_result_never_returns_success(self):
         self.page.locator("#result h1").evaluate("(el) => el.textContent = '처리 중'")
-        with self.assertRaises(Exception):
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "발송 결과"):
+            self.run_invoice()
+        self.assertEqual(self.grants, [True])
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_wrong_merchant_never_authorized(self):
+        self.page.get_by_text(provider.MERCHANT, exact=True).evaluate("(el) => el.textContent = '다른 스튜디오'")
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "사업장 연결"):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+    def test_wrong_receipt_count_never_returns_success(self):
+        self.page.get_by_text("1 건", exact=True).evaluate("(el) => el.textContent = '2 건'")
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "발송 결과"):
             self.run_invoice()
         self.assertEqual(self.grants, [True])
         self.assertEqual(self.page.evaluate("window.clicks"), 1)

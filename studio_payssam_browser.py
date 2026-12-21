@@ -146,7 +146,10 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
     if not button.is_enabled():
         raise DeliveryBlocked("청구서 발송 버튼이 비활성 상태입니다.")
     button.click()
-    page.get_by_role("heading", name=_CONFIRM).wait_for(state="visible")
+    try:
+        page.get_by_role("heading", name=_CONFIRM).wait_for(state="visible")
+    except Exception:
+        raise DeliveryBlocked("청구서 1건 최종 확인 화면을 확인할 수 없습니다.") from None
     final = _unique_visible(page.get_by_role("button", name="발송", exact=True))
     if not final.is_enabled():
         raise DeliveryBlocked("청구서 최종 확인 화면을 확인할 수 없습니다.")
@@ -155,7 +158,10 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
     if not authorize():
         raise DeliveryBlocked("청구서 주문 상태가 변경되었습니다.")
     final.click()
-    page.get_by_role("heading", name=_SUCCESS).wait_for(state="visible")
+    try:
+        page.get_by_role("heading", name=_SUCCESS).wait_for(state="visible")
+    except Exception:
+        raise DeliveryBlocked("청구서 발송 결과를 확인할 수 없습니다.") from None
     # A closed modal, an HTTP success or an unknown message is NOT a receipt.
     receipt = _unique_visible(page.get_by_text("발송한 청구서", exact=True)).locator("..")
     spent = _unique_visible(page.get_by_text("소진된 쌤포인트", exact=True)).locator("..")
