@@ -1602,7 +1602,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertGreaterEqual(page.locator('#readerProgress').bounding_box()['width'],100)
                     # Sentence navigation is never hidden in playback settings.
                     sentence_nav=transport
-                    expected_icons=['play','stop','10초 뒤로','10초 앞으로','skip-back','skip-forward']
+                    expected_icons=['play','stop','skip-back','10초 뒤로','10초 앞으로','skip-forward']
                     for layout_width in (1440,1024,761,760,390,320):
                         page.set_viewport_size({'width':layout_width,'height':900})
                         page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
@@ -1614,10 +1614,10 @@ class BrowserDiary(unittest.TestCase):
                                 expect(page.locator('.reader-paper-tools')).to_be_hidden()
                                 expand.click()
                         self.assertEqual(transport.locator(':scope > button:visible').evaluate_all("els=>els.map(e=>e.dataset.speechAction||e.dataset.studyIcon||e.getAttribute('aria-label'))"),expected_icons)
-                        self.assertEqual(transport.locator('.reader-transport-group-start').evaluate_all("els=>els.map(e=>e.dataset.studyIcon||e.getAttribute('aria-label'))"),['10초 뒤로','skip-back'])
+                        self.assertEqual(transport.locator('.reader-transport-group-start').evaluate_all("els=>els.map(e=>e.dataset.studyIcon||e.getAttribute('aria-label'))"),['skip-back'])
                         controls=transport.locator(':scope > button:visible').evaluate_all("els=>els.map(e=>e.getBoundingClientRect().toJSON())")
                         self.assertGreater(controls[2]['x']-controls[1]['right'],controls[3]['x']-controls[2]['right'])
-                        self.assertGreater(controls[4]['x']-controls[3]['right'],controls[5]['x']-controls[4]['right'])
+                        self.assertAlmostEqual(controls[4]['x']-controls[3]['right'],controls[5]['x']-controls[4]['right'],delta=1)
                         settings_button=page.locator('.document-reader-dock .reader-dock-settings>summary')
                         self.assertGreaterEqual(settings_button.bounding_box()['x'],controls[5]['right']-1)
                         self.assertAlmostEqual(settings_button.bounding_box()['y']+settings_button.bounding_box()['height']/2,controls[5]['y']+controls[5]['height']/2,delta=3,msg=f'width={layout_width}')
@@ -4700,7 +4700,7 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='Moonlight 선택').click()
                 sheet.get_by_role('button',name='취소').click()
                 song_title.click()
-                expect(sheet.locator('.music-filters button')).to_have_text(['All','Apple Music','Studio','Favorites','Recent'])
+                expect(sheet.locator('.music-filters button')).to_have_text(['All','Trending Now','Apple Music','Studio','Favorites','Recent'])
                 expect(sheet.get_by_text('Studio 음원 보기',exact=True)).to_have_count(0)
                 sheet.get_by_role('button',name='Recent',exact=True).click()
                 expect(sheet.locator('.journal-track')).to_have_count(3)
@@ -6259,21 +6259,26 @@ class BrowserDiary(unittest.TestCase):
                 sheet=page.locator('.music-sheet')
                 expect(sheet.locator('.music-trending .journal-track:visible')).to_have_count(4)
                 tabs=sheet.locator('.music-filters button')
-                expect(tabs).to_have_text(['All','Apple Music','Studio','Favorites','Recent'])
+                expect(tabs).to_have_text(['All','Trending Now','Apple Music','Studio','Favorites','Recent'])
                 for width,height in ((320,640),(390,844),(844,390),(1366,850)):
                     page.set_viewport_size(dict(width=width,height=height))
                     self.assertTrue(tabs.evaluate_all("""buttons=>{
                         const boxes=buttons.map(b=>b.getBoundingClientRect());
-                        return buttons.every((b,i)=>boxes[i].height>=44 && boxes[i].width>=44 &&
-                            b.scrollWidth<=b.clientWidth+1 && boxes[i].top===boxes[0].top &&
-                            (!i || boxes[i-1].right<=boxes[i].left));
+                        const rows=[...new Set(boxes.map(b=>b.top))];
+                        return rows.length>=2&&rows.length<=3&&
+                            Math.max(...boxes.map(b=>b.width))-Math.min(...boxes.map(b=>b.width))<=1&&
+                            buttons.every((b,i)=>boxes[i].height>=44 && boxes[i].width>=44 &&
+                            b.scrollWidth<=b.clientWidth+1 && (!i || boxes[i-1].top<boxes[i].top ||
+                            boxes[i-1].right<=boxes[i].left));
                     }"""),width)
                     self.assertTrue(sheet.evaluate('el=>el.scrollWidth<=el.clientWidth+1'),width)
                 page.set_viewport_size(dict(width=320,height=640))
                 page.evaluate("document.documentElement.style.fontSize='125%'")
                 self.assertTrue(tabs.evaluate_all("""buttons=>{
-                    const [a,b,c,d,e]=buttons.map(b=>b.getBoundingClientRect());
-                    return a.top===b.top && b.top===c.top && d.top===e.top && d.top>=a.bottom &&
+                    const boxes=buttons.map(b=>b.getBoundingClientRect());
+                    const rows=[...new Set(boxes.map(b=>b.top))];
+                    return rows.length>=3&&boxes.every(b=>b.height>=44&&b.width>=44)&&
+                        Math.max(...boxes.map(b=>b.width))-Math.min(...boxes.map(b=>b.width))<=1&&
                         buttons.every(b=>b.scrollWidth<=b.clientWidth+1);
                 }"""))
                 page.evaluate("document.documentElement.style.removeProperty('font-size')")

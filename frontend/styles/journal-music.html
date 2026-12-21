@@ -116,9 +116,9 @@
  .journal-music .music-library{container-type:inline-size;display:flex;flex-direction:column;height:min(640px,calc(90dvh - 92px));min-height:0}
  .music-sheet .music-discovery{display:flex;min-width:0}
  .journal-music .music-discovery input[type=search]{min-width:0;min-height:44px;margin:0}
- .journal-music .music-sheet .music-filters{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:var(--studio-menu-gap);padding:2px 0 0;border-bottom:1px solid var(--studio-nav-line)}
+ .journal-music .music-sheet .music-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--studio-control-gap);padding:2px 0 0;border-bottom:1px solid var(--studio-nav-line)}
  .journal-music .music-sheet .music-filters button{
-  flex:0 0 auto;width:auto;min-width:44px;min-height:var(--studio-ui-control,44px);max-width:100%;white-space:nowrap;margin:0;
+  width:100%;min-width:44px;min-height:var(--studio-ui-control,44px);max-width:100%;white-space:nowrap;margin:0;
   padding:0 4px;border-radius:0;font-size:max(14px,.94rem)
  }
  .journal-music .music-results{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:5px 0}
@@ -186,14 +186,15 @@
   .music-sheet .music-quick:has(.music-shortcut[aria-pressed=true]) .music-shortcut:nth-child(n+3){display:none}
  }
  @container (max-width:20rem){
-  /* Five 44px targets remain on one row at normal mobile text size. */
-  .journal-music .music-sheet .music-filters{gap:min(3px,var(--studio-menu-gap))}
+  /* Two equal columns avoid squeezing six labels on narrow phones. */
+  .journal-music .music-sheet .music-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-control-gap)}
   .journal-music .music-sheet .music-filters button{padding-inline:0;font-size:max(14px,.875rem)}
   .music-sheet .music-artists .music-shortcut:nth-child(n+3){display:none}
  }
+ @container (max-width:10rem){
+  .journal-music .music-sheet .music-filters{grid-template-columns:minmax(0,1fr)}
+ }
  @container (max-width:17rem){
-  .journal-music .music-sheet .music-filters button{flex:1 0 auto}
-  .journal-music .music-sheet .music-filters button:is([data-filter=favorites],[data-filter=recent]){flex-basis:45%}
   .music-sheet .music-quick .music-shortcut:nth-child(n+2){display:none}
   .journal-music .music-pick-action::after{display:none}
   .journal-music .music-sheet .journal-track .music-star{right:2.15rem}
