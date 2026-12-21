@@ -1130,9 +1130,9 @@ function speakingNotebook({exam,mode,attempt},i,prompt,valid){
   const row=make('div','notebook-quick-actions');
   row.setAttribute('role','group');row.setAttribute('aria-label',(i+1)+'번 노트');
   const available=()=>row.isConnected&&valid()&&canUseVocabulary()&&!window.studioStudentPreview;
-  row.append(button('+단어장','secondary',()=>{
+  row.append(notebookDialogButton('vocab',()=>{
    if(available())openVocabularySaveDialog(read().word||'',null,origin);
-  }),button('+오답노트','secondary',()=>{
+  }),notebookDialogButton('mistake',()=>{
    if(!available())return;
    const {before='',after='',reason=''}=read();
    openMistakeSaveDialog(before,null,mistakeOrigin,{after:before===after?'':after,reason:reason.slice(0,1000)});

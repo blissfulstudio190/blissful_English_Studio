@@ -3347,6 +3347,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             const label = getComputedStyle(button.querySelector('span')).display !== 'none';
                             return ['Practice',fits,rect.height,label && style.fontWeight==='400' && style.fontFamily.startsWith('Georgia')];
                         }
+                        if (button.matches('[data-notebook-action]')) {
+                            const svg=button.querySelector('svg');
+                            const size=innerWidth<=700?20:24;
+                            return [button.getAttribute('aria-label'),fits,rect.height,rect.width===44 &&
+                                !button.innerText.trim() && svg?.getBoundingClientRect().width===size];
+                        }
                         if (button.matches('.notebook-bookmark')) return ['bookmark',fits,rect.height,rect.width===44];
                         if (button.matches('[data-action-icon="practice"]')) {
                             const icon=getComputedStyle(button, '::before');
@@ -3440,7 +3446,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 # Real exam tools are per question, only here at the end. A
                 # failed transcription must not block saving a partial answer.
                 expect(page.locator('#speakingRecordings .speaking-review-actions .notebook-quick-actions')).to_have_count(11)
-                first.locator('.speaking-review-actions .notebook-quick-actions').get_by_text('+오답노트').click()
+                first.locator('.speaking-review-actions .notebook-quick-actions').get_by_role('button',name='오답노트에 추가',exact=True).click()
                 failed_note=page.evaluate('mistake')
                 self.assertEqual((failed_note['source_exam'],failed_note['source_mode'],failed_note['source_question']),
                                  ('toss','exam',1))
@@ -3485,10 +3491,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(first.get_by_role('heading',name='AI 추천 답변 · 150점',exact=True)).to_be_visible()
                 expect(first.locator('.speaking-corrected-answer')).to_contain_text('I visit a cafe')
                 pair_actions=first.locator('.speaking-ai-feedback li .notebook-quick-actions')
-                pair_actions.get_by_text('+단어장').click()
+                pair_actions.get_by_role('button',name='단어장에 추가',exact=True).click()
                 self.assertEqual(page.evaluate('vocab.word'),'a cafe')
                 self.assertNotIn('source_prompt',page.evaluate('vocab'))
-                pair_actions.get_by_text('+오답노트').click()
+                pair_actions.get_by_role('button',name='오답노트에 추가',exact=True).click()
                 self.assertEqual(page.evaluate('[mistake.before,mistake.after,mistake.reason]'),
                                  ['the cafe','a cafe','관사를 확인하세요.'])
                 expect(first.locator('.speaking-suggested-answer')).to_contain_text('after work')
@@ -3500,7 +3506,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(first.get_by_role('button',name='AI 다듬기',exact=True)).to_be_disabled()
                 first.locator('textarea').fill('Changed.')
                 expect(first.locator('.speaking-suggested-answer')).to_have_count(0)
-                first.locator('.speaking-review-actions .notebook-quick-actions').get_by_text('+오답노트').click()
+                first.locator('.speaking-review-actions .notebook-quick-actions').get_by_role('button',name='오답노트에 추가',exact=True).click()
                 self.assertEqual(page.evaluate('[mistake.before,mistake.after,mistake.reason]'),['Changed.','',''])
                 first.locator('textarea').fill('I visit the cafe every Friday. It is relaxing.')
                 expect(first.locator('.speaking-suggested-answer')).to_be_visible()
@@ -3616,9 +3622,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 question_notes=page.locator('#speakingQuestion .notebook-quick-actions')
                 self.assertTrue(question_notes.evaluate('''row=>{
                     const [a,b]=[...row.children].map(el=>el.getBoundingClientRect());
-                    return a.height===44 && b.height===44 && a.width===b.width && b.left-a.right===8;
+                    return a.height===44 && b.height===44 && a.width===44 && b.width===44 && b.left-a.right===8 &&
+                        row.querySelector('[data-notebook-action=vocab] svg') && !!row.querySelector('[data-notebook-action=mistake] svg');
                 }'''))
-                question_notes.get_by_text('+오답노트').click()
+                question_notes.get_by_role('button',name='오답노트에 추가',exact=True).click()
                 practice_note=page.evaluate('mistake')
                 self.assertEqual((practice_note['source_mode'],practice_note['source_question'],practice_note['source_prompt']),
                                  ('practice',1,practice_prompt))
@@ -3639,7 +3646,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 check_action_sizes()
                 practice=page.locator('#speakingPracticeContent')
                 expect(practice.locator('textarea')).to_have_value('I visit the cafe every Friday.')
-                practice.locator('.notebook-quick-actions').get_by_text('+오답노트').click()
+                practice.locator('.notebook-quick-actions').get_by_role('button',name='오답노트에 추가',exact=True).click()
                 self.assertEqual(page.evaluate('[mistake.source_id,mistake.before,mistake.after]'),
                                  [practice_note['source_id'],'I visit the cafe every Friday.',''])
                 pronunciation = practice.get_by_role('button',name='발음 피드백',exact=True)

@@ -1196,6 +1196,9 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  const saveVocab=$r('readerSelectionVocab'),saveMistake=$r('readerSelectionMistake'),selectionShadow=$r('readerSelectionShadow');
  const dictionary=$r('readerSelectionDictionary'),saveScrap=$r('readerSelectionScrap');
+ for(const [control,kind] of [[saveVocab,'vocab'],[saveMistake,'mistake'],[dictionary,'dictionary'],[saveScrap,'scrap']]){
+  notebookAction(control,kind,control.getAttribute('aria-label'),true);
+ }
  let selectionTabEntered=false;
  // The toolbar stays in the document flow. Closing a selection must not discard
  // the independent source ranges used by the highlighter.

@@ -199,7 +199,7 @@ function learningOpen(title,mode,caption='',{compact=false,captionRequired=false
  learningDialog.scrollTop=0;
  const heading=$('#learningToolsTitle');
  heading.textContent=title;
- if(title==='오답노트')heading.dataset.actionIcon='mistakes';else heading.removeAttribute('data-action-icon');
+ if(title==='오답노트')notebookLabel(heading,'mistake');
  // The same dialog is reused for contact, notebook and practice.
  const previous=heading.parentElement;
  if(previous.classList.contains('studio-heading-caption'))previous.replaceWith(heading);
@@ -969,12 +969,12 @@ async function openMyMistakes(onlyId='',initialStage='all',initialMonth='all'){
       if(current()&&row.isConnected)void paint();
      },r,{id:r.id,after:r.after,reason:r.explanation});
     }));
-    if(r.after)options.append(action('표현 저장',async()=>{
+    if(r.after)options.append(notebookLabel(action('표현 저장',async()=>{
      if(r.after.length>200)throw Error('단어장은 200자 이하의 표현을 저장할 수 있어요. 이 문장은 오답노트에서 복습할 수 있습니다.');
      const saved=await api('studio/action',{action:'vocab_add',account:student.id,expression:r.after,
       meaning:(r.explanation||'').slice(0,1000),...(r.manual?notebookItemOrigin(r):{})});
      if(current())status.textContent=saved.already_saved?'이미 저장된 표현입니다.':'단어장에 저장했어요.';
-    }));
+    }),'vocab'));
     options.append(action('삭제',async()=>{
      if(!confirm('이 항목을 오답노트에서 삭제할까요?'))return;
      await api('learning/mistakes',{action:'delete',id:r.id});
@@ -997,6 +997,7 @@ async function openMyMistakes(onlyId='',initialStage='all',initialMonth='all'){
  }
  await paint();
 }
+for(const label of document.querySelectorAll('#notesPanel [data-notebook-label]'))notebookLabel(label,label.dataset.notebookLabel);
 $('#myMistakesOpen').onclick=()=>void openMyMistakes();
 function selectNotebookPane(pane){
  const root=$('#notesPanel');if(!root?.querySelector('[data-notebook-pane]'))return;
@@ -1260,7 +1261,7 @@ function renderPronunciationFeedback(feedback,data,previous,actions=null){
  if(before!==null&&after!==null){const text=after<before?'이전보다 발음이 좋아졌어요.':after===before?'이전과 비슷한 발음 수준을 유지하고 있어요.':'이번에는 발음이 이전보다 덜 명확하게 인식됐어요.';feedback.append(make('p','pronunciation-comparison',text))}
  const tips=groupedPronunciationTips(data.tips);
  // The Reader's selected word has one compact action row, shared by all tips.
- let selectedWord='',selectionLabel=null,listenWord=null,saveWord=null;
+ let selectedWord='',selectionLabel=null,listenWord=null;
  const wordButtons=[];
  if(actions){
   const wordTools=make('div','pronunciation-word-tools');wordTools.hidden=true;
@@ -1268,7 +1269,7 @@ function renderPronunciationFeedback(feedback,data,previous,actions=null){
   listenWord=button('듣기','secondary compact-action',()=>selectedWord&&actions.listen(selectedWord));
   studyIcon(listenWord,'play','선택 단어 듣기');
   wordTools.append(selectionLabel,listenWord);
-  if(actions.save){saveWord=button('단어장에 추가','secondary compact-action',()=>selectedWord&&actions.save(selectedWord));studyIcon(saveWord,'bookmark','선택 단어 단어장에 추가');wordTools.append(saveWord)}
+  if(actions.save)wordTools.append(notebookDialogButton('vocab',()=>selectedWord&&actions.save(selectedWord)));
   feedback.append(wordTools);
   function chooseWord(word,kind){
    selectedWord=word;selectionLabel.textContent=word;
@@ -1587,7 +1588,9 @@ function openNotebookSaveDialog(kind,text,onSaved,origin={},options={}){
  if(String(text||'').length>limit)return centerNotice(limit+'자 이하의 문구를 선택해 주세요.');
  const d=make('dialog','lesson-create-note notebook-save-dialog'),form=make('form'),status=make('p','message');
  const title=mistake?(options.id?(options.after?'오답노트 수정':'다듬기'):'오답노트에 추가'):vocab?'단어장에 추가':'스크랩에 추가';
- d.setAttribute('aria-label',title);form.append(make('h2','',title));
+ const heading=make('h2','',title);
+ if(vocab||mistake)notebookLabel(heading,kind);
+ d.setAttribute('aria-label',title);form.append(heading);
  if(speaking)form.append(mistake&&origin.source_prompt?notebookPrompt(origin):make('p','tiny',notebookSourceLabel(origin)));
  const expr=notebookDialogField(form,mistake?'Before Edit':vocab?'영어 표현':'저장할 문장',mistake?'before':vocab?'expression':'text',limit,text,vocab?0:3);
  expr.required=true;
@@ -1773,11 +1776,9 @@ function notebookSelectionTools(roots,origin,{bookmarkHost,wholePost='',vocabula
   });
   return control;
  }
- const vocabulary=button('+단어장','secondary');
- vocabulary.setAttribute('aria-label','단어장에 추가');
- tools.append(bind(button('사전','secondary'),text=>materialDictionaryPopup(text),120),
-  bind(vocabulary,openVocabularySaveDialog,200),
-  bind(button('+오답노트','secondary'),(text,done,source)=>openMistakeSaveDialog(text,done,source),12000));
+ tools.append(bind(notebookDialogButton('dictionary'),text=>materialDictionaryPopup(text),120),
+  bind(notebookDialogButton('vocab'),openVocabularySaveDialog,200),
+  bind(notebookDialogButton('mistake'),openMistakeSaveDialog,12000));
  if(!vocabularyOnly)tools.append(bind(scrapAddButton(),openScrapSaveDialog,4000));
  if(bookmarkHost){
   const bookmark=bind(scrapBookmark(),openScrapSaveDialog,4000,wholePost);
@@ -1812,19 +1813,19 @@ function showStudentMaterial(r,{targetPage=null}={}){releaseMaterialPreview();co
   word.placeholder='영어 단어 또는 표현';word.maxLength=120;word.setAttribute('aria-label','사전 검색어');
   status.setAttribute('role','status');
   const read=()=>{const query=word.value.trim();status.textContent=query?'':'단어나 표현을 입력해 주세요.';return query};
-  dictionary.append(word,...notebookDictionaryButtons(read),button('+단어장','secondary',()=>{
+  dictionary.append(word,...notebookDictionaryButtons(read),notebookDialogButton('vocab',()=>{
    const query=read();if(query)openVocabularySaveDialog(query,null,notebookOrigin('material',r.id));
   }),status);
-  manual.append(make('summary','','사전 검색'),dictionary);p.append(manual);
+  manual.append(notebookLabel(make('summary','','사전 검색'),'dictionary'),dictionary);p.append(manual);
  }
  const notes=make('div','material-student-notes');paintMaterialStudentNotes(notes,(studentMaterialData.student_notes||[]).filter(n=>n.material_id===r.id));p.append(notes,button('+ My Notes · 내 노트','secondary',()=>addMaterialStudentNote(r,refreshStudentMaterials,p)))}
 $('#studentMaterialsBack').onclick=()=>activateMyLessonTab('journey');$('#studentMaterialsSearch').oninput=()=>{studentMaterialEpoch++;studentMaterialDetailEpoch++;studentMaterialPage=1;studentMaterialSelected='';clearTimeout(studentMaterialSearchTimer);studentMaterialSearchTimer=setTimeout(()=>refreshStudentMaterials(),250)};
 
 function notebookDictionaryButtons(read){
  return [['영영사전','https://dictionary.cambridge.org/dictionary/english/'],['영한사전','https://en.dict.naver.com/#/search?query=']]
-  .map(([label,base])=>button(label,'secondary',()=>{
+  .map(([label,base])=>notebookLabel(button(label,'secondary',()=>{
    const query=read();if(query)window.open(base+encodeURIComponent(query),'_blank','noopener,noreferrer');
-  }));
+  }),'dictionary'));
 }
 function materialDictionaryPopup(q){
  const d=make('dialog','pdf-dictionary-dialog');
@@ -1914,7 +1915,7 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
    row.append(make('p','tiny','Before · '+item.before),after,writingPractice(after,'오답노트'));
    linkedList.append(row);
   }
-  if(items.length)linkedList.append(button('전체 오답노트','secondary',()=>{if(current())void openMyMistakes()}));
+  if(items.length)linkedList.append(notebookLabel(button('전체 오답노트','secondary',()=>{if(current())void openMyMistakes()}),'mistake'));
  }
  function paintResult(){
   group.stop(panel);
@@ -1948,7 +1949,7 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
    check.checked=!!candidate.saved;check.onchange=()=>{if(check.checked)checked.add(candidate.key);else checked.delete(candidate.key);add.disabled=!checked.size||busy};
    item.append(check,make('span','',candidate.before+' → '+candidate.after+(candidate.saved?' · 저장됨':'')));selection.append(item);
   }
-  selection.append(add);result.append(selection);
+  selection.append(notebookLabel(add,'mistake'));result.append(selection);
  }
  function apply(next){data=next;field.value=data.practice.original;paintResult();paintLinked(data.mistakes||[]);updateControls()}
  async function ensure(){
@@ -2007,7 +2008,7 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
  field.oninput=()=>{paintResult();updateControls();status.textContent=''};
  draftTools.setDisabled(true);save.disabled=true;
  controls.append(save,correction);panel.append(label,field,draftTools,controls,status,result);entry.append(panel);
- if(kind==='vocab'){entry.append(linked);linkedActions.append(mistakes)}
+ if(kind==='vocab'){entry.append(linked);linkedActions.append(notebookLabel(mistakes,'mistake'))}
  actions.classList.add('expression-writing-actions');
  const shadow=actions.querySelector('.study-shadow-toggle');if(shadow)shadow.before(writing);else actions.append(writing);
 }

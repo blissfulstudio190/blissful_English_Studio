@@ -25,7 +25,7 @@ class StudioStructure(unittest.TestCase):
         reader=(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8')
         controls=(ROOT/'frontend/js/ui-controls.js').read_text(encoding='utf-8')
         self.assertIn("function studioScrapAddLabel(){return '+스크랩'}",controls)
-        self.assertIn("return button(studioScrapAddLabel(),'secondary',onClick)",controls)
+        self.assertIn("button(studioScrapAddLabel(),'secondary',onClick)",controls)
         self.assertIn("bind(scrapAddButton(),openScrapSaveDialog",tools)
         self.assertIn("$('#scrapAdd').textContent=studioScrapAddLabel()",tools)
         reader_page=(pages/'teacher-reader.html').read_text(encoding='utf-8')

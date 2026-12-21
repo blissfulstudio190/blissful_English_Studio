@@ -37,9 +37,66 @@ const studioLearningPrompts=Object.freeze({
  homework:'오늘은 어떤 글을 읽어볼까요?'
 });
 
+// Notebook graphics are fixed artwork. All user content stays in text nodes.
+// Use the same paths for menu labels and compact actions. Shadowing keeps
+// the existing shared playback glyph and its separate selected-range outline.
+const notebookShapes=Object.freeze({
+ vocab:
+  `<rect x="5.1" y="3.5" width="17.35" height="13.5" rx="2.3" fill="var(--notebook-tint)"/>
+   <rect x="1.55" y="7.15" width="17.35" height="13.5" rx="2.3" fill="white"/>
+   <path d="M4.3 10.15h3.1m-.9.08 2.3 7.2 2.05-6.5m-1.25-.78h2.8m-1.64.06 2.32 7.22 2.2-7.18m-1.1-.1h2.37" fill="none" stroke-width="1.12"/>`,
+ mistake:
+  `<rect x="4.1" y="2.1" width="16.5" height="19.8" rx="2.4" fill="white"/>
+<path d="M6.1 2.8h1.5v18.4H6.1q-1.3 0-1.3-1.6V4.5q0-1.7 1.3-1.7Z" fill="var(--notebook-tint)" stroke="none"/>
+<path d="M2 6.5h4.2M2 12h4.2M2 17.5h4.2" stroke-width="1.7"/>
+<path d="m10.6 5.5 5.2 5.15m0-5.15-5.2 5.15" stroke-linecap="round" stroke-width="1.7"/>
+<circle cx="13.2" cy="16.3" r="2.95" fill="var(--notebook-tint)" stroke-width="1.65"/>`,
+ dictionary:
+  `<path d="M1.2 6.4H3v11.5l4-1 5 1.5 5-1.5 4 1V6.4h1.8v13.7h-9.2l-1.6.65-1.6-.65H1.2Z" fill="var(--notebook-tint)"/>
+<path d="M12 5Q7.5 2.4 2.8 4.9v13q4.7-2.2 9.2.5 4.5-2.6 9.2-.5v-13Q16.5 2.4 12 5Zm0 0v13M5.4 8.5h3.9M5.4 12h3.9" fill="white"/>
+<path d="M16.9 15.2v5.3" stroke-width="2.45"/>
+   <circle cx="16.9" cy="10.65" r="4.5" fill="white"/>
+<path d="M15.34 9.34a1.53 1.43 0 1 1 2.39 1.17q-.87.52-.87 1.23" stroke-width="1.26"/>
+   <circle cx="16.86" cy="13.27" r=".7" fill="currentColor" stroke="none"/>`,
+ scrap:
+  `<path d="M2.6 4.2A1.8 1.8 0 0 1 4.4 2.4h15.2a1.8 1.8 0 0 1 1.8 1.8v11.6l-5.7 5.8H4.4a1.8 1.8 0 0 1-1.8-1.8Z" fill="white"/>
+<path d="M15.7 21.5v-4a1.7 1.7 0 0 1 1.7-1.7h4Z" fill="var(--notebook-tint)"/>
+<path fill="currentColor" stroke="none" d="M6.5 6.6h4v3.2c0 2.15-1.2 3.5-3.5 4.6l-.9-1.5c1.45-.86 2.15-1.6 2.22-2.65H6.5ZM13 6.6h4v3.2c0 2.15-1.2 3.5-3.5 4.6l-.9-1.5c1.45-.86 2.15-1.6 2.22-2.65H13Z"/>
+<path d="M6.3 17.25h5.45"/>`
+});
+function notebookGlyph(kind){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+ svg.setAttribute('width','20');svg.setAttribute('height','20');svg.classList.add('notebook-glyph');
+ svg.dataset.glyph=kind;
+ svg.innerHTML=notebookShapes[kind];
+ return svg;
+}
+function notebookLabel(control,kind){
+ control.removeAttribute('data-action-icon');
+ control.prepend(notebookGlyph(kind));
+ return control;
+}
+function notebookAction(control,kind,label,dialog=false){
+ control.dataset.notebookAction=kind;
+ control.setAttribute('aria-label',label);control.title=label;
+ if(dialog)control.setAttribute('aria-haspopup','dialog');
+ control.replaceChildren(notebookGlyph(kind));
+ return control;
+}
+function notebookDialogButton(kind,onClick){
+ const label={vocab:'단어장에 추가',mistake:'오답노트에 추가',dictionary:'사전',scrap:'스크랩에 추가'}[kind];
+ return notebookAction(button('','secondary',onClick),kind,label,true);
+}
+
 // Shared saved-expression action; wording is identical in Reader and Notebook.
 function studioScrapAddLabel(){return '+스크랩'}
-function scrapAddButton(onClick){return button(studioScrapAddLabel(),'secondary',onClick)}
+function scrapAddButton(onClick){
+ const control=button(studioScrapAddLabel(),'secondary',onClick);
+ control.setAttribute('aria-label','스크랩에 추가');
+ control.setAttribute('aria-haspopup','dialog');
+ return control;
+}
 
 // Shared icon-only overflow action for buttons and native disclosure summaries.
 // The same graphic rotates on compact screens; keep the control's original

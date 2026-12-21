@@ -760,7 +760,10 @@
       try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;paintSave()}}
       catch(err){if(current(e))setStudioNotice(status,err.message,'error')}finally{refreshReview()}
      },'secondary journal-issue-save');
-     function paintSave(){const glyph=node('span','','studio-feedback-label');glyph.dataset.actionIcon=item.saved?'check':'plus';glyph.textContent='오답노트';save.replaceChildren(glyph);save.setAttribute('aria-label',item.saved?'오답노트 저장됨':'오답노트 추가')}
+     function paintSave(){
+      notebookAction(save,'mistake',item.saved?'오답노트 저장됨':'오답노트 추가');
+      save.classList.toggle('notebook-saved',!!item.saved);
+     }
      paintSave();item.save=save;item.actions.append(save);
     }
     refreshReview();
