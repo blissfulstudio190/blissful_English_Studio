@@ -413,12 +413,12 @@ test('shared action icons preserve labels and skip existing and authored control
   assert.ok(!observedOptions.attributeFilter.includes('data-action-icon'));
 });
 
-test('mistake review names keep one shared four-R sequence for the filter and item', () => {
+test('mistake review names keep one shared five-R sequence for the progress filter and item', () => {
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
-  const script=source.slice(source.indexOf('const mistakeReviewStageNames='),source.indexOf('// A snapshot of the current review queue'));
+  const script=source.slice(source.indexOf('const mistakeReviewStageNames='),source.indexOf('// One native month filter'));
   const label=vm.runInNewContext(script+';mistakeReviewStageName');
-  assert.deepEqual([0,1,2,3].map(stage=>label({review_stage:stage,mastered:stage===3})),['① Review','② Reinforce','③ Retain','④ Remembered']);
-  assert.equal(label({review_stage:0,mastered:true}),'④ Remembered');
+  assert.deepEqual([0,1,2,3,4].map(stage=>label({review_stage:stage,mastered:stage===4})),['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered']);
+  assert.equal(label({review_stage:0,mastered:true}),'⑤ Remembered');
 });
 
 test('progress selector uses rolling periods, gates weekly details and retains legacy privacy', () => {
