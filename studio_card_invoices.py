@@ -1,4 +1,4 @@
-"""Opt-in Galaxy handoff for new card requests. Delivery receipts never change payment state."""
+"""Opt-in invoice delivery for new card requests. Receipts never change payment state."""
 import hmac
 import http.client
 import json
@@ -14,6 +14,7 @@ import studio_checkout_policy as checkout_policy
 import studio_invoice_queue as queue
 import studio_member_phone as member_phone
 import studio_order_policy as order_policy
+import studio_payssam_browser as payssam_browser
 import studio_request_context as context
 import studio_settings as settings
 
@@ -23,7 +24,7 @@ _LOG = logging.getLogger(__name__)
 
 
 def _configuration():
-    if not checkout_policy.card_request_enabled():
+    if payssam_browser.requested() or not checkout_policy.card_request_enabled():
         return None
     return _device()
 
@@ -74,10 +75,12 @@ _wake = threading.Event()
 
 
 def _queue_enabled():
-    return os.environ.get('MACRODROID_QUEUE_ENABLED') == '1'
+    return payssam_browser.requested() or os.environ.get('MACRODROID_QUEUE_ENABLED') == '1'
 
 
 def automatic():
+    if payssam_browser.requested():
+        return checkout_policy.card_request_enabled() and payssam_browser.configured()
     return _queue_enabled() and bool(_configuration())
 
 
@@ -90,6 +93,12 @@ def checkout_recipient(data, profile_phone):
 
 
 def prepare_alert(c, order_id, student, duration, quantity, amount, created, recipient_phone):
+    if payssam_browser.requested():
+        if not automatic() or not recipient_phone:
+            return
+        reference = _reference(order_id, student, duration, quantity, amount, recipient_phone)
+        queue.enqueue(c, order_id, reference, created, recipient_phone, provider='playwright')
+        return _wake.set
     config = _configuration()
     if not config:
         return
@@ -111,15 +120,68 @@ def _send_alerts(keys):
         _LOG.warning('Immediate invoice push unavailable. Scheduled dispatch will check stored notices.')
 
 
+def _browser_deliver(delivery, alerts):
+    selected = []
+    with context.db(settings.DB) as c:
+        claim = queue.transition(c, 'claim', delivery, '', time.time(),
+                                 lambda conn, job, now: _eligible(conn, job, now, selected=selected),
+                                 alerts=alerts, provider='playwright')
+    if not claim:
+        return False
+    row, destination = selected[0]
+    contact = _contact(row, destination)
+    if not contact:
+        return False
+
+    def transition(event, failure_message=None):
+        with context.db(settings.DB) as c:
+            return queue.transition(c, event, delivery, claim, time.time(), _eligible, alerts=alerts,
+                                    provider='playwright', failure_message=failure_message)
+
+    authorized = False
+
+    def authorize():
+        nonlocal authorized
+        # Recheck provider selection so a stale browser never sends after a switch.
+        if authorized or not payssam_browser.requested():
+            return False
+        authorized = bool(transition('authorize'))
+        return authorized
+
+    label = '체험 수강권' if row['quantity'] == 1 else '영어 수강권'
+    item = f"{label} {row['duration']}분 × {row['quantity']}회"
+    try:
+        sent = payssam_browser.send_invoice(*contact, item, row['amount'], authorize=authorize,
+                                           capacity=lambda low: transition('low' if low else 'sufficient'))
+        if sent is True and authorized and transition('sent'):
+            _wake.set()
+            return True
+        # A provider receipt that could not be recorded must not trigger another send.
+        if authorized:
+            transition('review')
+        else:
+            transition('failed')
+    except payssam_browser.DeliveryBlocked as exc:
+        transition('review' if authorized else 'failed', failure_message=str(exc))
+    except Exception:
+        # Provider errors can contain private fields. Only fixed messages reach logs/notices.
+        _LOG.warning('Payssam browser delivery stopped; check administrator invoice status.')
+        transition('review' if authorized else 'failed')
+    return False
+
+
 def _tick():
     if not (_queue_enabled() and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE):
         return
-    config = _device()
-    if config:
+    browser_mode = payssam_browser.requested()
+    config = None if browser_mode else _device()
+    if browser_mode or config:
         alerts = []
         try:
-            return queue.dispatch(settings.DB, time.time(), _eligible,
-                                  lambda delivery: _notify(config[0], delivery), alerts=alerts)
+            notify = (lambda delivery: _browser_deliver(delivery, alerts)) if browser_mode else (
+                lambda delivery: _notify(config[0], delivery))
+            return queue.dispatch(settings.DB, time.time(), _eligible, notify, alerts=alerts,
+                                  provider='playwright' if browser_mode else 'macrodroid')
         finally:
             _send_alerts(alerts)
 
@@ -137,7 +199,7 @@ def _worker():
 
 def start_worker():
     if (_queue_enabled() and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE
-            and _device()):
+            and (payssam_browser.requested() or _device())):
         threading.Thread(target=_worker, name='card-invoices', daemon=True).start()
 
 
@@ -222,6 +284,8 @@ def device_event(event):
 
 
 def _handle(event):
+    if payssam_browser.requested():
+        return context.error('Not found.', 404)
     config = _device() if event == 'screen-off' else _configuration()
     if not config:
         return context.error('Not found.', 404)

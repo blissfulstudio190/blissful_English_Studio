@@ -1,0 +1,173 @@
+"""Opt-in, single-invoice browser delivery via the official Payssam manager UI.
+
+No password or verification-code handling. An operator signs in directly to
+Payssam and supplies a private Playwright storage-state secret. Never log DOM,
+screenshots, storage state, contact details, or exceptions from the browser.
+"""
+import json
+import os
+import re
+from pathlib import Path
+
+ORIGIN = "https://manager.payssam.kr"
+STATE_FILE = Path("/etc/secrets/payssam-browser.json")
+MERCHANT = "블리스풀 영어 스튜디오 (Blissful Studio)"
+_CONFIRM = re.compile(r"^1건의 청구서를\s*발송하시겠습니까\?$")
+_SUCCESS = re.compile(r"^청구서를\s*발송했습니다\.$")
+
+
+class DeliveryBlocked(Exception):
+    """A safe-to-display fixed reason; never use raw provider errors."""
+
+
+def requested():
+    return os.environ.get("PAYSSAM_PLAYWRIGHT_ENABLED") == "1"
+
+
+def _state():
+    # A missing/invalid state is a configuration failure, not a login attempt.
+    try:
+        raw = STATE_FILE.read_text(encoding="utf-8")
+        data = json.loads(raw)
+        if len(raw) > 1_000_000 or not isinstance(data, dict):
+            return None
+        if not isinstance(data.get("cookies"), list) or not isinstance(data.get("origins"), list):
+            return None
+        # Retain only manager-site session data, never unrelated browser sessions.
+        cookies = [x for x in data["cookies"] if isinstance(x, dict) and
+                   x.get("domain", "").lstrip(".") in ("payssam.kr", "manager.payssam.kr")]
+        origins = [x for x in data["origins"] if isinstance(x, dict) and x.get("origin") == ORIGIN]
+        if not (cookies or origins):
+            return None
+        return {"cookies": cookies, "origins": origins}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def configured():
+    if not requested() or not _state():
+        return False
+    try:
+        import importlib.util
+        return importlib.util.find_spec("playwright") is not None
+    except (ValueError, ImportError):
+        return False
+
+
+def _digits(value):
+    return re.sub(r"[^0-9]", "", value)
+
+
+def _unique_visible(locator):
+    visible = locator.filter(visible=True)
+    if visible.count() != 1:
+        raise DeliveryBlocked("결제선생 화면 구성이 달라 발송을 중단했습니다.")
+    return visible
+
+
+def _merchant(page):
+    if page.url.split("?", 1)[0].rstrip("/") != ORIGIN + "/dashboard":
+        raise DeliveryBlocked("결제선생 로그인이 필요합니다. 관리자에서 인증 상태를 확인해 주세요.")
+    if not page.get_by_text(MERCHANT, exact=True).filter(visible=True).count():
+        raise DeliveryBlocked("결제선생 사업장 정보가 일치하지 않습니다.")
+
+
+def _check_form(page, name, phone, item, amount):
+    fields = {"#name": name, "#phone": phone, "#reason": item, "#amount": str(amount)}
+    for selector, expected in fields.items():
+        value = _unique_visible(page.locator(selector)).input_value()
+        if selector in ("#phone", "#amount"):
+            value = _digits(value)
+        if value != expected:
+            raise DeliveryBlocked("결제선생 청구서 입력값이 일치하지 않습니다.")
+    rows = page.get_by_role("table").get_by_role("row")
+    item_row = rows.filter(has=page.get_by_role("cell", name="품목", exact=True))
+    amount_row = rows.filter(has=page.get_by_role("cell", name="금액", exact=True))
+    if not _unique_visible(item_row).get_by_role("cell", name=item, exact=True).is_visible():
+        raise DeliveryBlocked("청구서 미리보기 품목이 일치하지 않습니다.")
+    if _digits(_unique_visible(amount_row).inner_text()) != str(amount):
+        raise DeliveryBlocked("청구서 미리보기 금액이 일치하지 않습니다.")
+
+
+def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
+    """Use only the observed UI. The final click is behind the durable grant."""
+    try:
+        page.get_by_text(MERCHANT, exact=True).filter(visible=True).first.wait_for(state="visible")
+    except Exception:
+        raise DeliveryBlocked("결제선생 로그인 또는 사업장 연결 확인이 필요합니다.") from None
+    _merchant(page)
+    if not (isinstance(name, str) and 1 <= len(name) <= 15 and name.isprintable()
+            and isinstance(phone, str) and re.fullmatch(r"010[0-9]{8}", phone)
+            and isinstance(item, str) and 1 <= len(item) <= 100 and item.isprintable()
+            and isinstance(amount, int) and 0 < amount <= 1_000_000):
+        raise DeliveryBlocked("청구서 정보가 올바르지 않습니다.")
+
+    _unique_visible(page.get_by_text("청구서 발송", exact=True)).click()
+    page.locator("#name").wait_for(state="visible")
+    for selector, value in (("#name", name), ("#phone", phone),
+                            ("#reason", item), ("#amount", str(amount))):
+        _unique_visible(page.locator(selector)).fill(value)
+    # Trigger blur and re-read the actual rendered fields and preview.
+    _unique_visible(page.locator("#reason")).focus()
+    _check_form(page, name, phone, item, amount)
+    # The provider exposes the number of invoices supported by its balance.
+    available = _unique_visible(page.get_by_text("발송 가능 건수", exact=True)).locator("..")
+    match = re.search(r"([0-9,]+)\s*건", available.inner_text())
+    if not match:
+        raise DeliveryBlocked("결제선생 발송 가능 건수를 확인할 수 없습니다.")
+    count = int(match.group(1).replace(",", ""))
+    if not capacity(count <= 10):
+        raise DeliveryBlocked("청구서 주문 상태가 변경되었습니다.")
+    if count < 1:
+        raise DeliveryBlocked("결제선생 발송 가능 건수가 부족합니다.")
+    button = _unique_visible(page.get_by_role("button", name="발송하기"))
+    if not button.is_enabled():
+        raise DeliveryBlocked("청구서 발송 버튼이 비활성 상태입니다.")
+    button.click()
+    page.get_by_role("heading", name=_CONFIRM).wait_for(state="visible")
+    final = _unique_visible(page.get_by_role("button", name="발송", exact=True))
+    if not final.is_enabled():
+        raise DeliveryBlocked("청구서 최종 확인 화면을 확인할 수 없습니다.")
+    # The source-of-truth database transaction revalidates the order, owner,
+    # amount, phone and cancellation, then records 'sending' before this click.
+    if not authorize():
+        raise DeliveryBlocked("청구서 주문 상태가 변경되었습니다.")
+    final.click()
+    page.get_by_role("heading", name=_SUCCESS).wait_for(state="visible")
+    # A closed modal, an HTTP success or an unknown message is NOT a receipt.
+    receipt = _unique_visible(page.get_by_text("발송한 청구서", exact=True)).locator("..")
+    spent = _unique_visible(page.get_by_text("소진된 쌤포인트", exact=True)).locator("..")
+    if not re.fullmatch(r"발송한 청구서\s*1\s*건", receipt.inner_text().strip()) or not re.search(
+            r"소진된 쌤포인트\s*[0-9,]+\s*P", spent.inner_text()):
+        raise DeliveryBlocked("청구서 발송 결과를 확인할 수 없습니다.")
+    return True
+
+
+def send_invoice(name, phone, item, amount, *, authorize, capacity):
+    state = _state()
+    if not state:
+        raise DeliveryBlocked("결제선생 로그인 연결이 필요합니다.")
+    # On the shared service, refuse a launch when headroom is insufficient.
+    try:
+        maximum = Path("/sys/fs/cgroup/memory.max").read_text().strip()
+        current = int(Path("/sys/fs/cgroup/memory.current").read_text())
+        if maximum != "max" and int(maximum) - current < 300 * 1024 * 1024:
+            raise DeliveryBlocked("서버 메모리 여유가 부족해 청구서 발송을 중단했습니다.")
+    except (OSError, ValueError):
+        pass
+    from playwright.sync_api import sync_playwright
+    # Only start a browser while a queue job is leased; always release it.
+    with sync_playwright() as runtime:
+        browser = runtime.chromium.launch(headless=True, timeout=15_000)
+        try:
+            context = browser.new_context(storage_state=state, viewport={"width": 1366, "height": 900},
+                                          accept_downloads=False)
+            try:
+                page = context.new_page()
+                page.set_default_timeout(8_000)
+                page.goto(ORIGIN + "/dashboard", wait_until="domcontentloaded", timeout=20_000)
+                return _fill_and_confirm(page, name, phone, item, amount, capacity, authorize)
+            finally:
+                context.close()
+        finally:
+            browser.close()

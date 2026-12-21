@@ -1,0 +1,124 @@
+"""Offline browser rehearsals; no provider network, credentials or invoices."""
+import os
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from playwright.sync_api import sync_playwright
+
+import studio_payssam_browser as provider
+
+HTML = """
+<p>블리스풀 영어 스튜디오 (Blissful Studio)</p>
+<button onclick="document.querySelector('#editor').hidden=false">청구서 발송</button>
+<section id="editor" hidden>
+  <table><tr><td>품목</td><td id="preview_item"></td></tr>
+  <tr><td>금액</td><td id="preview_amount"></td></tr></table>
+  <input id="name" maxlength="15"><input id="phone"><input id="reason" oninput="preview_item.textContent=this.value">
+  <input id="amount" oninput="preview_amount.textContent=this.value+' 원'">
+  <div><span>발송 가능 건수</span><span id="remaining">49 건</span></div>
+  <button onclick="confirm_box.hidden=false">발송하기</button>
+  <section id="confirm_box" hidden>
+    <h2>1건의 청구서를 발송하시겠습니까?</h2>
+    <button onclick="window.clicks++; confirm_box.hidden=true; result.hidden=false">발송</button>
+  </section>
+  <section id="result" hidden>
+    <h1>청구서를 발송했습니다.</h1>
+    <div><span>발송한 청구서</span><span>1 건</span></div>
+    <div><span>소진된 쌤포인트</span><span>55P</span></div>
+  </section>
+</section>
+<script>window.clicks=0;</script>
+"""
+
+
+class BrowserTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.runtime = sync_playwright().start()
+        kwargs = {"headless": True}
+        if os.environ.get("TEST_CHROMIUM_PATH"):
+            kwargs["executable_path"] = os.environ["TEST_CHROMIUM_PATH"]
+        cls.browser = cls.runtime.chromium.launch(**kwargs)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.runtime.stop()
+
+    def setUp(self):
+        self.context = self.browser.new_context()
+        self.page = self.context.new_page()
+        self.page.route("**/*", lambda route: route.fulfill(
+            status=200, content_type="text/html", body=HTML) if
+            route.request.url == provider.ORIGIN + "/dashboard" else route.abort())
+        self.page.goto(provider.ORIGIN + "/dashboard")
+        self.page.set_default_timeout(1200)
+        self.grants = []
+        self.capacity = []
+
+    def tearDown(self):
+        self.context.close()
+
+    def run_invoice(self, *, grant=True, name="Test", phone="01000000000"):
+        def authorize():
+            self.grants.append(True)
+            self.assertEqual(self.page.evaluate("window.clicks"), 0)
+            return grant
+        return provider._fill_and_confirm(self.page, name, phone, "영어 수강권 50분 × 8회",
+                                          370000, lambda low: self.capacity.append(low) or True, authorize)
+
+    def test_success_single_send(self):
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+        self.assertEqual(self.grants, [True])
+        self.assertEqual(self.capacity, [False])
+
+    def test_denied_grant_no_send(self):
+        with self.assertRaises(provider.DeliveryBlocked):
+            self.run_invoice(grant=False)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+    def test_invalid_phone_no_send(self):
+        with self.assertRaises(provider.DeliveryBlocked):
+            self.run_invoice(phone="010")
+        self.assertFalse(self.grants)
+
+    def test_no_points_not_authorized(self):
+        self.page.locator("#remaining").evaluate("(el) => el.textContent = '0 건'")
+        with self.assertRaises(provider.DeliveryBlocked):
+            self.run_invoice()
+        self.assertEqual(self.capacity, [True])
+        self.assertFalse(self.grants)
+
+    def test_confirmation_wrong_count_never_authorized(self):
+        self.page.locator("#confirm_box h2").evaluate("(el) => el.textContent = '2건의 청구서를 발송하시겠습니까?'")
+        with self.assertRaises(Exception):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+    def test_ambiguous_result_never_returns_success(self):
+        self.page.locator("#result h1").evaluate("(el) => el.textContent = '처리 중'")
+        with self.assertRaises(Exception):
+            self.run_invoice()
+        self.assertEqual(self.grants, [True])
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_mismatched_preview_never_authorized(self):
+        self.page.locator("#amount").evaluate("(el) => el.oninput = () => {preview_amount.textContent = '1 원'}")
+        with self.assertRaises(provider.DeliveryBlocked):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+
+class ConfigTest(unittest.TestCase):
+    def test_missing_session_stops(self):
+        with patch.dict(os.environ, {"PAYSSAM_PLAYWRIGHT_ENABLED":"1"}), patch.object(
+                provider, "STATE_FILE", Path("/nonexistent/payssam-session-test")):
+            self.assertFalse(provider.configured())
+
+
+if __name__ == "__main__":
+    unittest.main()
