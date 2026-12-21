@@ -291,6 +291,77 @@ class ProviderQueueTest(unittest.TestCase):
         self.assertIsNone(queue._next(self.c, self.now+1, self.eligible, provider='playwright'))
         self.assertEqual(self.state('new'), 'stopped')
 
+    def fail_before_click(self, ident, provider='playwright'):
+        self.add(ident, provider)
+        delivery = queue._next(self.c, self.now+1, self.eligible, provider=provider)
+        claim = self.event('claim', delivery, provider=provider)
+        self.assertTrue(self.event('failed', delivery, claim, provider=provider))
+        return delivery, claim
+
+    def test_manual_grant_is_exclusive_one_shot_and_not_paid(self):
+        old_delivery, old_claim = self.fail_before_click('order')
+        stamp = self.now+3600  # after automatic 30-minute window
+        self.assertIsNotNone(queue.manual_fallback_job(self.c, 'order', stamp))
+        alerts = []
+        self.assertIsNone(queue.grant_manual(self.c, 'order', 'wrong', stamp, self.eligible))
+        delivery, claim, deadline = queue.grant_manual(
+            self.c, 'order', 'order_binding', stamp, self.eligible, alerts=alerts)
+        self.assertEqual(deadline, stamp+90)
+        self.assertEqual(self.state('order'), 'sending')
+        self.assertIsNone(queue.grant_manual(self.c, 'order', 'order_binding', stamp, self.eligible))
+        self.assertFalse(queue.stop_before_cancel(self.c, 'order', 'sending'))
+        self.assertIsNone(self.event('authorize', old_delivery, old_claim))
+        self.add('next', 'playwright')
+        self.assertIsNone(queue._next(self.c, stamp+1, self.eligible, provider='playwright'))
+        self.assertTrue(queue.transition(self.c, 'sent', delivery, claim, stamp+25,
+                                         self.eligible, provider='manual', alerts=alerts))
+        self.assertEqual(self.state('order'), 'sent')
+        self.assertEqual(self.c.execute("SELECT status FROM pass_orders WHERE id='order'").fetchone()[0], 'card_pending')
+        self.assertTrue(queue.transition(self.c,'sent',delivery,claim,stamp+30,self.eligible,
+                                         provider='manual',alerts=alerts))
+        self.assertEqual(self.c.execute("SELECT sent_at FROM card_invoice_jobs WHERE order_id='order'").fetchone()[0],stamp+25)
+        key = invoice_notice_key('manual-success','order')
+        self.assertEqual(alerts.count(key), 1)
+        notice = self.c.execute("SELECT detail FROM teacher_notice_events WHERE id=?", (key,)).fetchone()[0]
+        self.assertIn('최종 실패 후 60분 23초', notice)
+        self.assertFalse(teacher_notice_dispatchable(self.c, {'id':invoice_notice_key('manual-granted','order')}))
+        self.assertEqual(teacher_event_title({'id':key}), '청구서 직접 발송 완료')
+
+    def test_manual_grant_refuses_cancelled_expired_or_busy(self):
+        self.fail_before_click('order')
+        self.assertIsNone(queue.manual_fallback_job(self.c,'order',self.now+queue.MANUAL_WINDOW+1))
+        self.add('active','playwright')
+        active = queue._next(self.c,self.now+3,self.eligible,provider='playwright')
+        self.assertIsNotNone(active)
+        self.assertIsNone(queue.grant_manual(self.c,'order','order_binding',self.now+3,self.eligible))
+        self.assertTrue(queue.stop_before_cancel(self.c,'active','offered'))
+        self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id='order'")
+        self.assertIsNone(queue.grant_manual(self.c,'order','order_binding',self.now+4,self.eligible))
+        self.assertEqual(self.state('order'),'failed')
+        self.assertIsNone(queue.grant_manual(self.c,'order','order_binding',self.now+4,
+                                            lambda c,j,n:'mismatch'))
+
+    def test_manual_grant_ambiguity_never_reopens(self):
+        self.fail_before_click('order')
+        delivery,claim,deadline=queue.grant_manual(self.c,'order','order_binding',self.now+3,self.eligible)
+        queue._next(self.c,deadline,self.eligible,provider='playwright')
+        self.assertEqual(self.state('order'),'review')
+        self.assertIsNone(queue.manual_fallback_job(self.c,'order',deadline))
+        self.assertIsNone(queue.grant_manual(self.c,'order','order_binding',deadline,self.eligible))
+        self.assertTrue(queue.transition(self.c,'review',delivery,claim,deadline+1,self.eligible,provider='manual'))
+        self.assertTrue(queue.transition(self.c,'sent',delivery,claim,deadline+2,self.eligible,provider='manual'))
+        self.assertEqual(self.state('order'),'sent')
+
+    def test_playwright_review_and_legacy_are_not_manual_candidates(self):
+        self.add('granted','playwright')
+        delivery=queue._next(self.c,self.now+1,self.eligible,provider='playwright')
+        claim=self.event('claim',delivery)
+        self.assertTrue(self.event('authorize',delivery,claim))
+        self.assertTrue(self.event('review',delivery,claim))
+        self.assertIsNone(queue.manual_fallback_job(self.c,'granted',self.now+3))
+        self.fail_before_click('legacy','macrodroid')
+        self.assertIsNone(queue.manual_fallback_job(self.c,'legacy',self.now+3))
+
     def test_old_database_defaults_to_macro(self):
         self.c.execute("DROP TABLE card_invoice_jobs")
         self.c.execute("""CREATE TABLE card_invoice_jobs(order_id TEXT PRIMARY KEY, binding TEXT NOT NULL UNIQUE,
