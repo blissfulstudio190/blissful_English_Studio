@@ -27,6 +27,15 @@ test('sample speaking is isolated from selected records, other owners and other 
  assert.equal(request('speaking-feedback').enabled,false);
 });
 
+test('sample question reports are session-only and scoped to the sample account',()=>{
+ const request=sample(),path='speaking-report',report={account:'demo',id:'opic:intro#0',reason:'wording'};
+ assert.throws(()=>request(path,{...report,account:'other'}));
+ assert.throws(()=>request(path,{...report,reason:'unknown'}));
+ assert.equal(request(path,report).count,1);
+ assert.equal(request(path,{...report,id:'other'}).count,2);
+ assert.equal(sample()(path,report).count,1);
+});
+
 test('survey revisions and seen questions stay inside one sample session',()=>{
  const request=sample(),saved=request('opic-survey');
  const update={...saved,answers:[[0],[1],[2],[1],[0],[1],[3]]};

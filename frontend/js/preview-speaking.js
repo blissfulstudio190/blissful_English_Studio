@@ -4,7 +4,7 @@ function studioSampleSpeaking({owner,today,ts,unavailable,snapshot}){
  const account=String(owner),copy=value=>JSON.parse(JSON.stringify(value));
  let survey={account,version:1,revision:0,answers:null};
  const keys={opic:[],toss:[]},plan={today,dates:{},stars:[],homework:[]};
- const attempts=new Map();
+ const attempts=new Map(),reports=new Map();
  function save(payload,created=Date.now()/1000){
   const {answers,...row}=copy(payload);
   if(!Array.isArray(answers)||!Array.isArray(row.tasks)||answers.length!==row.tasks.length||
@@ -61,6 +61,10 @@ function studioSampleSpeaking({owner,today,ts,unavailable,snapshot}){
      }else return unavailable();
     }
     return copy(plan);
+   case 'studio/speaking-report':
+    if(!write||!data?.id||!['wording','facts','duplicate','image','level'].includes(data.reason))return unavailable();
+    reports.set(data.id,data.reason);
+    return {ok:true,count:reports.size};
    case 'studio/speaking-feedback':
     if(!write)return {enabled:false};
   }

@@ -15,6 +15,16 @@ function session(){
  };
 }
 
+test('Sample linked accounts use no credentials and unlink only in the current session',()=>{
+ const request=session(),accounts='student/social/accounts',unlink='student/social/unlink';
+ assert.deepEqual(request(accounts).providers,['google','kakao','naver']);
+ assert.throws(()=>request(unlink,{provider:'other'}));
+ assert.equal(request(unlink,{provider:'google'}).ok,true);
+ assert.deepEqual(request(accounts).providers,['kakao','naver']);
+ assert.throws(()=>request(unlink,{provider:'google'}));
+ assert.deepEqual(session()(accounts).providers,['google','kakao','naver']);
+});
+
 test('Sample edits stay in one session and never store credentials or replace the owner',()=>{
  const request=session();
  const {student}=request('student/profile',{name:'Alex Kim',email:'demo@example.invalid',

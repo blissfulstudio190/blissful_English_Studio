@@ -414,13 +414,13 @@
   send.onclick=async()=>{
    if(!current(token)||!item.isConnected)return;
    send.disabled=true;
-   try{await api('studio/speaking-report',{account:owner,id:q.itemId,reason:reason.value});note.textContent='접수 완료';reason.disabled=true;}
+   try{await api('studio/speaking-report',{account:owner,id:q.itemId,reason:reason.value});note.textContent=sample?'샘플 신고 완료 · 실제로 전송되지 않았어요.':'접수 완료';reason.disabled=true;}
    catch{send.disabled=false;note.textContent='신고를 접수하지 못했습니다.';}
   };
   const reportToggle=button('문항 오류 신고','secondary');
   reason.hidden=send.hidden=true;
   reportToggle.onclick=()=>{send.hidden=reason.hidden=!reason.hidden;reportToggle.setAttribute('aria-expanded',String(!reason.hidden));};
-  if(!sample){details.append(reportToggle,reason,send,note);item.append(details);}
+  details.append(reportToggle,reason,send,note);item.append(details);
   const picture=data.pictureDetails(q);if(!picture)return;
   const photo=make('img','speaking-picture');photo.src=picture.src;photo.alt='사진 묘사 연습 이미지';photo.loading='lazy';
   const example=make('p','speaking-picture-example',picture.example);example.lang='en';example.hidden=true;

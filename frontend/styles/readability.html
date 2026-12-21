@@ -946,7 +946,8 @@
 #studentProgress .learning-action-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap);margin-top:var(--studio-control-gap);min-width:0}
 #studentProgress .learning-action-row>div:not([hidden]){display:contents;margin:0}
 #studentProgress .learning-action-row>div>button:not([hidden]){
- --learning-control-inset:4px;display:inline-flex!important;align-items:center;gap:4px;flex:0 1 auto!important;width:max-content!important;
+ /* The full five actions also fit the 768px content area with full-width Korean glyphs. */
+ --learning-control-inset:3px;display:inline-flex!important;align-items:center;gap:4px;flex:0 1 auto!important;width:max-content!important;
  font-weight:500!important;background:var(--studio-surface-subtle,#f1f0f3)!important
 }
 #studentProgress .learning-action-row button[data-action-icon]::before{width:18px;height:18px;margin:0;flex:none}

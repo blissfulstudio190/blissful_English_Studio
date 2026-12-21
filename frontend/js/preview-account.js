@@ -3,6 +3,7 @@ function studioSampleAccount(state){
  const {me,ts,completed,notes,unavailable}=state,account=me.student;
  const notices=[],messages=[],threads=new Map(),contacts=[],reviews=[];
  let sequence=0,revision=0,verification=null;
+ const providers=new Set(['google','kakao','naver']);
  const id=()=> 'sample-account-'+(++sequence);
  const now=()=>Math.floor(Date.now()/1000);
  state.notify=row=>{
@@ -55,6 +56,12 @@ function studioSampleAccount(state){
  },{once:true});
  return (key,q,data,write)=>{
   switch(key){
+   case 'student/social/accounts':
+    if(write)return unavailable();
+    return {providers:[...providers],needsPassword:false};
+   case 'student/social/unlink':
+    if(!write||!providers.delete(data?.provider))return unavailable();
+    return {ok:true};
    case 'student/profile':
     if(!write||!data.name?.trim()||!data.email?.trim())return unavailable();
     if(account.phone!==data.phone){account.phone_verified=0;verification=null}

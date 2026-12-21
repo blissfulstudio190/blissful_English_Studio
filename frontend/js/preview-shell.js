@@ -58,6 +58,16 @@ function studioSampleShell(){
   document.body.prepend(notice);
  },{once:true});
 }
+// Keep the sample in this frame. Signing back in resumes the same synthetic account.
+function studioSampleSignOut(){
+ const dialog=make('dialog','studio-compact-dialog');
+ dialog.setAttribute('aria-label','샘플 로그아웃');
+ dialog.append(make('p','','샘플 학생이 로그아웃했어요. 실제 계정은 그대로 유지돼요.'),
+               button('샘플 학생으로 다시 로그인','primary',()=>dialog.close()));
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ document.body.append(dialog);
+ dialog.showModal();
+}
 // Give the practice controls the same lifecycle without capturing microphone input.
 function studioSampleRecorder(status,finish){
  const start=Date.now();

@@ -1112,6 +1112,19 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(all(b['width']<215 for b in boxes),(width,boxes))
                     if width>=844:
                         self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1,(width,boxes))
+                        # A narrow local Korean fallback can hide a wrap on another device.
+                        # Check the same controls with one em reserved per Hangul syllable.
+                        self.assertTrue(page.locator('.learning-action-row').evaluate("""row=>{
+                            const buttons=[...row.querySelectorAll('button')].filter(b=>b.offsetWidth);
+                            const widths=buttons.map(b=>{
+                                const label=document.createRange();label.selectNodeContents(b);
+                                const text=b.innerText,hangul=text.match(/[가-힣]/g)?.length||0;
+                                const em=parseFloat(getComputedStyle(b).fontSize);
+                                const full=hangul*em+(text.length-hangul)*em*0.28;
+                                return b.getBoundingClientRect().width+Math.max(0,full-label.getBoundingClientRect().width);
+                            });
+                            return widths.reduce((a,b)=>a+b,0)+(buttons.length-1)*parseFloat(getComputedStyle(row).columnGap)<=row.clientWidth;
+                        }"""),(width,boxes))
                     self.assertLessEqual(max(b['height'] for b in boxes)-min(b['height'] for b in boxes),2)
                     for i,box in enumerate(boxes):
                         for other in boxes[i+1:]:
@@ -5228,6 +5241,13 @@ class BrowserDiary(unittest.TestCase):
             expect(result).to_contain_text('My own story.')
             result.click()
             expect(content).to_have_text('My own story.')
+            preview.locator('#profileNav').click()
+            preview.locator('[data-profile-group="settings"]').first.click()
+            preview.get_by_role('button',name='Google 연결 해제',exact=True).click()
+            expect(preview.locator('#socialUnlink input')).to_be_hidden()
+            preview.locator('#socialUnlink [type=submit]').click()
+            expect(preview.locator('#socialSettingsStatus')).to_contain_text('Google 샘플 연결을 해제했어요.')
+            expect(preview.locator('#socialLinked')).not_to_contain_text('Google')
             dialog.get_by_role('button',name='닫기',exact=True).click()
             expect(dialog).to_have_count(0)
 
