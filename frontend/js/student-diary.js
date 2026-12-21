@@ -704,7 +704,7 @@
     const ranges=rangesFor(item);issueRanges.set(item,ranges);
     const resolved=!journalPhraseOffsets(currentText,item.before).length;
     item.card.classList.toggle('journal-issue-resolved',resolved);
-    item.state.textContent=resolved?(journalPhraseOffsets(currentText,item.after).length?'직접 수정함':'원문 변경됨'):item.priority?'중요 교정':'표현 제안';
+    item.state.textContent=resolved?(journalPhraseOffsets(currentText,item.after).length?'직접 수정함':'원문 변경됨'):item.priority?'다듬기':'표현 제안';
     item.locate.disabled=resolved||!ranges.length;
     if(item.priority&&!resolved)highlights.push(...ranges.filter(r=>!r.collapsed));
     if(item.save)item.save.disabled=!!item.saved||row?.original!==review.original||!row?.corrected;
@@ -747,7 +747,7 @@
     item.card.append(item.state,change,reason,item.actions);
     (item.priority?feedback:extra).append(item.card);
    }
-   if(!data.issues.length){feedback.append(studioFeedbackNote(data.feedback||'확인할 주요 교정 사항이 없어요.','journal-issue-explanation'))}
+   if(!data.issues.length){feedback.append(studioFeedbackNote(data.feedback||'다듬을 부분이 없어요.','journal-issue-explanation'))}
    if(optional.length)feedback.append(extra);
    feedback.hidden=false;refreshReview();
    if(isTeacher()||!data.issues.length)return;
@@ -760,7 +760,10 @@
       try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;paintSave()}}
       catch(err){if(current(e))setStudioNotice(status,err.message,'error')}finally{refreshReview()}
      },'secondary journal-issue-save');
-     function paintSave(){const glyph=node('span','','studio-feedback-label');glyph.dataset.actionIcon=item.saved?'check':'plus';glyph.textContent='오답노트';save.replaceChildren(glyph);save.setAttribute('aria-label',item.saved?'오답노트 저장됨':'오답노트 추가')}
+     function paintSave(){
+      notebookAction(save,'mistake',item.saved?'오답노트 저장됨':'오답노트 추가');
+      save.classList.toggle('notebook-saved',!!item.saved);
+     }
      paintSave();item.save=save;item.actions.append(save);
     }
     refreshReview();
@@ -957,7 +960,7 @@
     // A temporary 503 does not revoke the server's availability flag.
     const result=await call({action:'correct',day,entry_id:entryId,consent:true,manual_review:true,updated:row.updated});
     if(!current(e))return;
-    if(typeof result.corrected!=='string'||!result.corrected.trim()||typeof result.feedback!=='string')throw Error('교정 결과를 확인하지 못했어요. 다시 시도해 주세요.');
+    if(typeof result.corrected!=='string'||!result.corrected.trim()||typeof result.feedback!=='string')throw Error('다듬은 글을 확인하지 못했어요. 다시 시도해 주세요.');
     row={...row,corrected:result.corrected,feedback:result.feedback};rememberEntry(row);
    }
    showCorrection();decorations.refresh();switchVersion('original');

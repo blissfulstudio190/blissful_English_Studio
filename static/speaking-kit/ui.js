@@ -136,8 +136,13 @@ export function compareAudio(host,a,b,ports){
 
 export function reviewCard(r,i,a,ports,opened=false){
  const task=r.tasks[i],card=box((i+1)+' · '+task.task,opened);
+ const interactive=!ports.teacher&&!ports.readOnly,notebook=interactive&&ports.notebook?.(r,i,a);
  card.classList.add('sr-item');
- card.append(el('p',a.question,'sr-question'));
+ const prompt=el('p',a.question,'sr-question');
+ card.append(prompt);
+ if(notebook)card.append(notebook.selection([prompt]),notebook.actions(()=>({
+  before:a.transcript,after:a.corrected,reason:a.feedback
+ })));
  if(/^\/static\/(toss-picture-\d+|toss-pictures\/[a-z0-9-]+)\.webp$/.test(a.picture)){
   const image=el('img');image.src=a.picture;image.alt='사진 묘사 문항';card.append(image);
  }
@@ -150,7 +155,7 @@ export function reviewCard(r,i,a,ports,opened=false){
    card.append(before);
   }else card.append(audio);
  }else card.append(note('녹음 없음'));
- if(!ports.teacher){
+ if(interactive){
   const controls=bar();
   if(a.recorded){
    const star=action('☆ My Best Answers',async b=>{
@@ -168,12 +173,13 @@ export function reviewCard(r,i,a,ports,opened=false){
   if(task.id)controls.append(action('Try Again',()=>ports.retry(r,i,a)));
   card.append(controls);
  }
- for(const [title,value,tools,kind] of [['Your Answer',a.transcript,true],['Corrected Answer',a.corrected,true],['Suggested Answer · '+r.goal,a.suggested,true],['Learning Points',a.feedback,false,'writing'],['발음 피드백',a.pronunciation,false,'pronunciation']]){
+ for(const [title,value,tools,kind] of [['Your Answer',a.transcript,true],['After Edit',a.corrected,true],['Suggested Answer · '+r.goal,a.suggested,true],['Learning Points',a.feedback,false,'writing'],['발음 피드백',a.pronunciation,false,'pronunciation']]){
   if(!value)continue;
   const feedback=ports.feedback||(typeof window.studioFeedbackList==='function'?(text,kind)=>window.studioFeedbackList(text,{kind,separator:/\n+/}):null);
   const heading=el('h5',title),source=kind&&feedback?feedback(value,kind):el('p',value);
   if(kind==='writing'&&feedback)card.append(source);else card.append(heading,source);
-  if(tools&&!ports.teacher)ports.passage(heading,source);
+  if(tools&&interactive)ports.passage(heading,source,{origin:notebook?.origin});
+  if(kind&&notebook)card.append(notebook.selection([source]));
  }
  card.addEventListener('play',event=>{if(!event.target.closest('.source-study-tools'))ports.stop?.()},true);
  card.ontoggle=()=>{if(!card.open){for(const audio of card.querySelectorAll('audio'))audio.pause();ports.stop?.(card);}};

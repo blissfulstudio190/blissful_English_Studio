@@ -316,14 +316,14 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         claim = c.execute('INSERT OR IGNORE INTO diary_correction_requests VALUES(?,?,?,?)',
                           (owner, day, token, stamp))
         if not claim.rowcount:
-            return None, reply(409, error='이미 교정 중입니다. 잠시 후 확인해 주세요.')
+            return None, reply(409, error='이미 글을 다듬고 있어요. 잠시 후 확인해 주세요.')
         own, total, failed = correction_usage(c, owner, today)
         limited = not learning_intro_active(date.fromisoformat(today))
         if limited and own>=DIARY_PERSONAL_DAILY_LIMIT:
-            return None, reply(429, error=f'오늘의 개인 교정 한도({DIARY_PERSONAL_DAILY_LIMIT}회)를 모두 사용했어요. 내일 다시 이용할 수 있어요.', code='diary_personal_limit')
+            return None, reply(429, error=f'오늘의 개인 AI 다듬기 한도({DIARY_PERSONAL_DAILY_LIMIT}회)를 모두 사용했어요. 내일 다시 이용할 수 있어요.', code='diary_personal_limit')
         if limited and total+failed>=DIARY_STUDIO_DAILY_LIMIT:
             app.logger.warning('Diary correction shared daily ceiling reached: successful_or_pending=%s failed=%s', total, failed)
-            return None, reply(429, error='오늘 스튜디오 전체 교정 서비스 이용 한도에 도달했어요. 개인 사용 횟수와는 별개이며, 내일 다시 이용할 수 있어요.', code='diary_studio_limit')
+            return None, reply(429, error='오늘 스튜디오 전체 AI 다듬기 서비스 이용 한도에 도달했어요. 개인 사용 횟수와는 별개이며, 내일 다시 이용할 수 있어요.', code='diary_studio_limit')
         c.execute('DELETE FROM diary_ai_usage WHERE day<?',(today,))
         c.execute('DELETE FROM diary_ai_failed_calls WHERE day<?',(today,))
         c.execute('INSERT INTO diary_ai_usage VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(owner,today))
@@ -393,10 +393,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 warn_provider_quota(c,today)
             c.commit()
         if isinstance(exc, HTTPError) and provider_reason == 'quota_or_billing':
-            return reply(502,error='현재 AI 교정 서비스 이용 한도 또는 결제 설정에 문제가 있어요. 사용 횟수는 차감되지 않았습니다.',code='diary_provider_quota')
+            return reply(502,error='현재 AI 다듬기 서비스 이용 한도 또는 결제 설정에 문제가 있어요. 사용 횟수는 차감되지 않았습니다.',code='diary_provider_quota')
         if isinstance(exc, HTTPError) and exc.code in (429,503):
-            return reply(502,error='현재 AI 교정 서비스가 일시적으로 응답하지 못하고 있어요. 사용 횟수는 차감되지 않았습니다. 잠시 후 다시 시도해 주세요.',code='diary_provider_busy')
-        return reply(502,error='문장 교정에 실패했어요. 사용 횟수는 차감되지 않았습니다. 다시 시도해 주세요.')
+            return reply(502,error='현재 AI 다듬기 서비스가 일시적으로 응답하지 못하고 있어요. 사용 횟수는 차감되지 않았습니다. 잠시 후 다시 시도해 주세요.',code='diary_provider_busy')
+        return reply(502,error='문장을 다듬지 못했어요. 사용 횟수는 차감되지 않았습니다. 다시 시도해 주세요.')
 
     def complete_correction(owner, day, today, original, token, manual_review=False):
         try:
@@ -453,7 +453,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
 
     def prepare_correction(c, owner, day, today, data):
         if not ai_enabled():
-            return None, None, reply(503, error='AI 교정 서비스 준비 중입니다.')
+            return None, None, reply(503, error='AI 다듬기 서비스 준비 중입니다.')
         if data.get('consent') is not True:
             return None, None, reply(403, error='AI 문장 전송에 동의해 주세요.')
         row = c.execute('SELECT original,corrected,feedback,updated FROM private_diary WHERE owner=? AND day=?', (owner,day)).fetchone()

@@ -30,6 +30,17 @@ def journal_dropdown_script():
 
 
 class BrowserDiary(unittest.TestCase):
+    def assert_scrap_icon(self,button):
+        expect(button).to_be_visible()
+        expect(button).to_have_attribute('data-notebook-action','scrap')
+        expect(button.locator('svg.notebook-glyph[data-glyph="scrap"]')).to_be_visible()
+        self.assertTrue(button.evaluate("""b=>{
+            const r=b.getBoundingClientRect(),g=b.querySelector('svg').getBoundingClientRect(),zoom=r.width/44;
+            return !b.innerText.trim() && !b.matches('[data-action-icon="bookmark"],[data-study-icon="bookmark"]') &&
+                b.offsetWidth===44 && b.offsetHeight===44 && g.width===36*zoom && g.height===36*zoom &&
+                Math.abs(g.left+g.right-r.left-r.right)<=2*zoom && Math.abs(g.top+g.bottom-r.top-r.bottom)<=2*zoom;
+        }"""),str(button))
+
     def assert_shadow_alignment(self,toggle):
         """Measure the visible control against the full row, not a shrink-wrapped actions group."""
         expect(toggle).to_be_visible()
@@ -1359,6 +1370,7 @@ class BrowserDiary(unittest.TestCase):
         markup=(ROOT/'frontend/pages/teacher-reader.html').read_text(encoding='utf-8').replace('class="hidden" id="teacherReaderPage"','id="teacherReaderPage"',1)
         learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
         fragments=[
+            learning[learning.index('// Floating notebook selection'):learning.index('// Route selection changes')],
             learning[:learning.index('let gardenOwner=')],
             learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')],
             learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')],
@@ -1965,6 +1977,13 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-pronunciation-current'))[0].startContainer.dataset.offset"),'11')
                     drawer.get_by_role('button',name='extra',exact=True).click()
                     self.assertFalse(page.evaluate("CSS.highlights.has('studio-pronunciation-current')"))
+                    save_word=drawer.locator('button[data-notebook-action="vocab"]')
+                    if role=='teacher':
+                        expect(save_word).to_have_count(0)
+                    else:
+                        expect(save_word).to_have_accessible_name('단어장에 추가')
+                        expect(save_word.locator('svg')).to_be_visible()
+                        self.assertEqual(save_word.evaluate("b=>getComputedStyle(b,'::before').content"),'"+"')
                     drawer.get_by_role('button',name='선택 단어 듣기').click()
                     self.assertEqual(page.evaluate("heard.at(-1)"),'extra')
                     panel.get_by_role('button',name='정지',exact=True).click()
@@ -4345,6 +4364,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content="""
                     let local=false, student={id:'alice'},config={review:false},currentStudioView='myLessons';
                     let owner='student:alice',items=[],practiceCalls=[],requests=[],musicQueries=[],errorsForMusic=[],aiConsentPrompts=0,aiAvailable=true,failCorrection=false;
+                    const issueSaves=[];
                     const consentStorage=new Map();
                     Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
                     function view(id){if(currentStudioView==='studentJournalPage'&&id!==currentStudioView&&window.studentJournal?.beforeLeave(()=>view(id)))return;if(currentStudioView==='studentJournalPage'&&id!==currentStudioView)window.studentJournal?.close();currentStudioView=id;document.getElementById('myLessons').classList.toggle('hidden',id!=='myLessons');const journal=document.getElementById('studentJournalPage');journal?.classList.toggle('hidden',id!=='studentJournalPage');if(id==='studentJournalPage')window.studentJournal?.open()}
@@ -4354,6 +4374,10 @@ class BrowserDiary(unittest.TestCase):
                     const disposeInlineStudy=()=>{};
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
+                      if(url.includes('/api/learning/mistakes')){
+                        if(d)issueSaves.push(d);
+                        return {ok:true,json:async()=>({candidates:[{key:'subject-verb',before:'has',after:'have',saved:!!issueSaves.length}]})};
+                      }
                       requests.push(d);
                       if(url.includes('/api/diary/open-music')){errorsForMusic.push(url);throw Error('Unexpected catalog request')}
                       if(url.includes('/api/diary/music?chart=trending'))return {ok:true,json:async()=>({
@@ -4577,6 +4601,15 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-issue-change del')).to_have_css('text-decoration-line','none')
                 expect(page.locator('.journal-issue-change del')).to_have_css('background-color','rgb(255, 229, 229)')
                 expect(page.locator('.journal-learning-points')).to_be_visible()
+                save_issue=page.locator('.journal-issue-save')
+                expect(save_issue).to_have_accessible_name('오답노트 추가')
+                expect(save_issue.locator('svg')).to_have_count(1)
+                self.assertEqual(save_issue.inner_text().strip(),'')
+                save_issue.click()
+                expect(save_issue).to_have_accessible_name('오답노트 저장됨')
+                expect(save_issue).to_be_disabled()
+                self.assertEqual(page.evaluate('issueSaves'),[dict(action='save',keys=['subject-verb'],
+                    day=page.evaluate('items[0].day'),entry_id=page.evaluate('items[0].entry_id'))])
                 expect(correct).to_be_hidden()
                 page.get_by_role('button',name='다듬은 글',exact=True).click()
                 expect(page.locator('.diary-corrected-card')).to_be_visible()
@@ -5211,6 +5244,129 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.vocab-review-item h3')).to_have_text('Expression 5')
                 expect(page.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
 
+    def test_save_selected_expression_and_complete_mistake_later(self):
+        """Real lesson views and notebook API, isolated owner, no AI or microphone."""
+        folder=os.environ.get('STUDENT_UX_SCREENSHOTS')
+        import json
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('notes','Learner','notes@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                for kind,key,title in [('lesson_material','material-a','A walk by the river'),('note','note-a','A quiet afternoon')]:
+                    studio.studio_save(c,kind,'notes',dict(title=title,lesson_date='2026-12-20',
+                        text='I went to home after a long walk. The sun was setting over the river.',updated=time.time()),key)
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='notes',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True) as browser:
+                page=browser.new_page(viewport=dict(width=390,height=844),has_touch=True,service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                errors=[]
+                page.on('pageerror',lambda error:errors.append(str(error)))
+                page.goto(origin,wait_until='domcontentloaded')
+                page.wait_for_function("typeof view==='function' && student?.id==='notes'")
+                def capture(name):
+                    if folder:
+                        Path(folder).mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=str(Path(folder)/(name+'.png')),animations='disabled')
+                def select(passage):
+                    passage.scroll_into_view_if_needed()
+                    passage.evaluate("""el=>{
+                     const node=document.createTreeWalker(el,NodeFilter.SHOW_TEXT).nextNode();
+                     getSelection().setBaseAndExtent(node,0,node,14);
+                    }""")
+                    expect(tools).to_be_visible()
+                tools=page.locator('.notebook-floating:visible')
+                dialog=page.locator('.notebook-save-dialog[open]')
+                submit=dialog.get_by_role('button',name='저장',exact=True)
+                page.evaluate("openMaterials('','material-a')")
+                paragraph=page.locator('#studentMaterialPreview .material-reading-text')
+                expect(paragraph).to_be_visible()
+                for width,height,zoom in [(320,720,1),(844,390,1),(1366,900,1),(1366,900,2),(390,844,1)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    page.evaluate("z=>document.documentElement.style.zoom=z",zoom)
+                    select(paragraph)
+                    controls=tools.locator('button')
+                    expect(controls).to_have_count(4)
+                    for i,label in enumerate(('사전','단어장에 추가','오답노트에 추가','스크랩에 추가')):
+                        expect(controls.nth(i)).to_have_accessible_name(label)
+                    vocab=tools.get_by_role('button',name='단어장에 추가',exact=True)
+                    self.assertEqual(vocab.evaluate("b=>getComputedStyle(b,'::before').content"),'"+"')
+                    self.assertEqual(vocab.inner_text().strip(),'')
+                    self.assertEqual(controls.all_inner_texts(),['']*4)
+                    self.assertEqual(controls.evaluate_all("bs=>bs.map(b=>b.dataset.notebookAction)"),
+                                     ['dictionary','vocab','mistake','scrap'])
+                    expect(vocab.locator('svg')).to_have_css('width','28px')
+                    expect(vocab.locator('svg')).to_have_css('height','28px')
+                    self.assert_scrap_icon(controls.nth(3))
+                    rects=controls.evaluate_all("buttons=>buttons.map(b=>b.getBoundingClientRect().toJSON())")
+                    self.assertTrue(all(r['x']>=-1 and r['right']<=width+1 and r['height']>=43 and r['bottom']<=height+1 for r in rects),rects)
+                    self.assertTrue(all(abs(r['height']-44*zoom)<=1 for r in rects),rects)
+                    self.assertTrue(all(abs(r['width']-44*zoom)<=1 for r in rects),rects)
+                    if zoom==1:capture('material-selection-'+str(width))
+                    page.keyboard.press('Escape')
+                    expect(tools).to_have_count(0)
+                    page.evaluate("getSelection().removeAllRanges()")
+                manual=page.locator('#studentMaterialPreview .material-manual-search')
+                manual.locator('summary').click()
+                manual.get_by_role('textbox',name='사전 검색어').fill('a long walk')
+                manual.get_by_role('button',name='단어장에 추가',exact=True).tap()
+                expect(dialog.locator('[name=expression]')).to_have_value('a long walk')
+                dialog.get_by_role('button',name='취소',exact=True).click()
+                manual.locator('summary').click()
+                select(paragraph)
+                tools.get_by_role('button',name='사전',exact=True).tap()
+                expect(page.locator('.pdf-dictionary-dialog h3')).to_have_text('I went to home')
+                page.locator('.pdf-dictionary-dialog').get_by_text('닫기').click()
+                select(paragraph)
+                tools.get_by_role('button',name='오답노트에 추가',exact=True).tap()
+                expect(dialog.locator('[name=before]')).to_have_value('I went to home')
+                expect(dialog.locator('[name=after]')).to_have_value('')
+                capture('mistake-new')
+                submit.click()
+                expect(dialog.locator('[role=status]')).to_have_text('저장했습니다.')
+                dialog.get_by_text('My Notebook').click()
+                row=page.locator('.notebook-mistake-row')
+                expect(row.locator('.mistake-before')).to_contain_text('I went to home')
+                expect(row.locator('.mistake-after,.notebook-practice')).to_have_count(0)
+                expect(row.locator('.notebook-source-line')).to_contain_text('수업 자료')
+                schedule=row.locator('.notebook-practice-heading').inner_text()
+                row.get_by_role('button',name='다듬기',exact=True).click()
+                expect(dialog).to_have_accessible_name('다듬기')
+                dialog.locator('[name=after]').fill('I went home')
+                dialog.locator('[name=explanation]').fill('home 앞에는 to를 쓰지 않아요.')
+                capture('mistake-edit')
+                submit.click()
+                expect(row.locator('.mistake-after')).to_contain_text('I went home')
+                expect(row.locator('.mistake-learning-point')).to_contain_text('home 앞에는')
+                expect(row.locator('.notebook-practice-heading')).to_have_text(schedule)
+                expect(row).to_have_count(1)
+                row.scroll_into_view_if_needed()
+                capture('mistake-complete')
+                row.get_by_role('button',name='원문 보기').click()
+                expect(paragraph).to_be_visible()
+                page.evaluate("showLessonNote('', '',{noteId:'note-a'})")
+                note=page.locator('#lessonNoteBody .lesson-note-main').first
+                expect(note).to_be_visible()
+                fields={'vocab':('단어장에 추가','expression'),'scrap':('스크랩에 추가','text'),'mistake':('오답노트에 추가','before')}
+                for name,field in fields.values():
+                    select(note)
+                    tools.get_by_role('button',name=name,exact=True).tap()
+                    expect(dialog.locator(f'[name="{field}"]')).to_have_value('I went to home')
+                    submit.click()
+                    expect(dialog.locator('[role=status]')).to_have_text('저장했습니다.')
+                    dialog.get_by_text('계속 읽기').click()
+                with studio.db() as c:
+                    for kind,(_,field) in fields.items():
+                        item=c.execute("SELECT payload FROM studio_items WHERE owner='notes' AND kind=? AND json_extract(payload,'$.source_kind')='lesson_note'",(kind,)).fetchone()
+                        self.assertIsNotNone(item,kind)
+                        payload=json.loads(item[0])
+                        self.assertEqual((payload['source_id'],payload[field]),('note-a','I went to home'))
+                self.assertEqual(errors,[])
+
     def test_student_source_first_workspace(self):
         """Composed app, disposable account, real DOM and no external providers."""
         import os
@@ -5338,6 +5494,8 @@ class BrowserDiary(unittest.TestCase):
                 geometry('#notesPanel',vocab_shadow)
                 page.set_viewport_size({'width':390,'height':844});capture('notebook-mobile','#notesPanel')
                 page.locator('[data-notebook-pane=scrap]').click()
+                self.assert_scrap_icon(page.locator('#scrapAdd'))
+                expect(page.locator('#scrapAdd')).to_have_accessible_name('스크랩에 추가')
                 scrap=page.locator('#scrapList .saved-post').first
                 expect(scrap.locator('.community-text-preview')).to_have_count(1)
                 scrap.get_by_role('button',name='더 보기',exact=True).click()
@@ -5691,6 +5849,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(post.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
                 expect(post.locator('.notebook-selection-tools')).to_be_hidden()
                 expect(post.locator('.diary-feed-tools>.notebook-bookmark + .diary-feed-actions')).to_be_visible()
+                self.assert_scrap_icon(post.locator('.diary-feed-tools>.notebook-bookmark'))
                 expect(post.locator('.study-text-expand')).to_have_css('border-top-width','0px')
                 post.get_by_role('button',name='Shadowing',exact=True).click()
                 expect(post.locator('.community-text-preview')).to_have_count(0)
@@ -5699,7 +5858,10 @@ class BrowserDiary(unittest.TestCase):
                 post.get_by_role('button',name='접기',exact=True).click()
                 expect(post.locator('.source-study-player')).to_be_empty()
                 select_words(post.locator('.journal-shared-text'),'Today')
-                post.get_by_role('button',name='단어장에 추가',exact=True).click()
+                add_word=post.get_by_role('button',name='단어장에 추가',exact=True)
+                expect(add_word.locator('svg')).to_be_visible()
+                self.assertEqual(add_word.evaluate("b=>getComputedStyle(b,'::before').content"),'"+"')
+                add_word.click()
                 expect(page.locator('.notebook-save-dialog input')).to_have_value('Today')
                 page.locator('.notebook-save-dialog').get_by_role('button',name='취소').click()
                 page.evaluate('getSelection().removeAllRanges()')
@@ -6249,6 +6411,7 @@ class BrowserDiary(unittest.TestCase):
                         if i==2 and not teacher:
                             card=page.locator('.diary-feed-post')
                             scrap=card.get_by_role('button',name='스크랩',exact=True)
+                            self.assert_scrap_icon(scrap)
                             expect(card.get_by_role('button',name='게시글 스크랩')).to_have_count(0)
                             for value in ('A calm morning.','calm'):
                                 if value=='calm':
