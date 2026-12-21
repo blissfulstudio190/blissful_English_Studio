@@ -13,6 +13,7 @@ from flask import jsonify, request
 
 import studio_checkout_policy as checkout_policy
 import studio_invoice_queue as queue
+import studio_invoice_device_http as device_http
 import studio_invoice_voids as voids
 import studio_invoice_payments as payments
 import studio_member_phone as member_phone
@@ -359,43 +360,13 @@ def device_event(event):
 
 
 def _handle(event):
-    browser_mode = payssam_browser.requested()
-    if browser_mode:
-        # Allow only explicitly promoted queue jobs. A device can report a
-        # previously granted result after the fallback toggle is turned off,
-        # but may never obtain a new claim or grant in that state.
-        if not event or not context.is_live_member_environment():
-            return context.error('Not found.', 404)
-        config = _fallback_configuration()
-        if not config and event == 'sent':
-            config = _device()
-    else:
-        config = _configuration()
-    if not config:
-        return context.error('Not found.', 404)
-    auth = request.headers.get('Authorization', '')
-    if not hmac.compare_digest(auth.encode(), ('Bearer ' + config[1]).encode()):
-        return context.error('Unauthorized.', 401)
-    reference = request.headers.get('X-Order-Id', '')
-    # The direct macro sends both the trigger value and its local snapshot.
-    # Never silently substitute another order if they differ.
-    webhook = request.headers.get('X-Webhook-Order-Id')
-    if webhook is not None and webhook != reference:
-        return context.error('주문번호가 일치하지 않습니다.', 409)
-    if event and webhook is None:
-        return context.error('Missing webhook reference.', 400)
-    if reference.startswith('TEST') and event in (None, 'claim'):
-        if browser_mode:
-            return context.error('Not found.', 404)
-        return _rehearsal(reference, device_claim=event == 'claim')
-    if not re.fullmatch('[0-9a-f]{32}', reference):
-        return context.error('Invalid order reference.', 400)
-    if event:
-        if not _queue_enabled():
-            return context.error('Queue inactive.', 409)
-        return _event(event, reference, provider=queue.DEVICE_FALLBACK if browser_mode else 'macrodroid')
-    if _queue_enabled():
-        return context.error('Use the queue client.', 409)
+    return device_http.handle(event, primary_config=_configuration,
+                              fallback_config=_fallback_configuration, device_config=_device,
+                              queue_enabled=_queue_enabled, event_handler=_event,
+                              rehearsal=_rehearsal, legacy_lookup=_legacy_lookup)
+
+
+def _legacy_lookup(reference, webhook):
     orders = _pending_orders()
     # Legacy notification taps still use a single shared order variable.
     if webhook is None and len(orders) > 1:
