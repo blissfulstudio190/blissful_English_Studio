@@ -755,6 +755,8 @@ class BrowserDiary(unittest.TestCase):
         controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]+tools[tools.index('function practiceMetrics('):tools.index('function progressMetric(')]
         teacher=(ROOT/'frontend/js/teacher-workspace.js').read_text()
         teacher=teacher[teacher.index('async function renderTeacherGarden('):teacher.index('async function openStudentLearning(')]
+        workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()
+        selection=workspace[workspace.index('function rosterStudent('):workspace.index('function openManagedStudent(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -861,8 +863,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenToggle')).to_be_hidden()
 
                 # The same real garden meter and disclosure in the student directory.
-                page.add_script_tag(content=teacher+"""
-                    const extraOwner='example26',studentDirectoryEpoch=1;
+                page.add_script_tag(content=selection+teacher+"""
+                    const currentStudioView='extras',extraOwner='example26',studentDirectoryEpoch=1;
+                    const extraData={students:[{id:extraOwner}]};
                     const teacherStudentLearning=async()=>({garden:sample});
                     qaIdentity=()=>'teacher';
                     Object.assign(sample,{growth_points:18,master_count:0});
@@ -881,6 +884,13 @@ class BrowserDiary(unittest.TestCase):
                 }""")
                 card.locator('button.garden-illustration').click()
                 expect(card.locator('.garden-meaning')).to_have_text('Wishes / 소원')
+                page.evaluate("""async()=>{
+                    directory.replaceChildren();
+                    const pending=renderTeacherGarden(directory,extraOwner,studentDirectoryEpoch);
+                    extraData.students=[{id:'another-student'}];
+                    await pending;
+                }""")
+                expect(card.locator('.garden-leaves')).to_have_count(0)
                 page.evaluate('directory.remove()')
 
                 # The same illustration in the compact note editor needs enough width
