@@ -27,6 +27,7 @@ def reconcile_deposits(c, current, txs, token, op):
     for prior in c.execute('SELECT n.order_id,n.digest FROM bankapi_prior_names n JOIN pass_orders p ON p.id=n.order_id WHERE p.created>=?',(current-9*86400,)):
         prior_names[prior['order_id']].add(prior['digest'])
     candidates = issued = 0
+    purchase_keys = []
     for row, ref, stamp in bank_candidates(orders, txs, token, used, prior_names):
         candidates += 1
         if op != 'reconcile' or row['bank_auto'] != 1 or ref in used:
@@ -37,8 +38,10 @@ def reconcile_deposits(c, current, txs, token, op):
         c.execute("INSERT INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,?,1)",(row['id'],stamp,'Bank transfer'))
         notice_visibility.queue_content_notification(c,'payment_notice',row['id'],owner=row['student_id'])
         cash_receipts.queue(c,row['id'])
+        if row['amount'] > 1:
+            purchase_keys.append('purchase:' + row['id'])
         used.add(ref); issued+=1
-    return candidates, issued
+    return candidates, issued, purchase_keys
 
 
 def register_routes(app):
@@ -62,12 +65,16 @@ def register_routes(app):
             return error('Invalid batch.',400)
         with context.db(settings.DB) as c:
             c.execute('BEGIN IMMEDIATE')
-            candidates, issued = reconcile_deposits(c, current, txs, token, op)
+            candidates, issued, purchase_keys = reconcile_deposits(c, current, txs, token, op)
             mode='automatic' if op=='reconcile' else 'read_only'
             c.execute("INSERT INTO bankapi_sync_state(id,checked,mode,received,candidates,issued) VALUES(1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET checked=excluded.checked,mode=excluded.mode,received=excluded.received,candidates=excluded.candidates,issued=excluded.issued",(current,mode,len(txs),candidates,issued))
             c.commit()
         if op=='reconcile': checkout_policy.process_cash_receipt_queue()
-        return jsonify(ok=True,mode=mode,received=len(txs),candidate_orders=candidates,issued=issued)
+        response = jsonify(ok=True,mode=mode,received=len(txs),candidate_orders=candidates,issued=issued)
+        if not purchase_keys:
+            return response
+        from studio_notification_dispatch import attach_committed_teacher_notices
+        return attach_committed_teacher_notices(response, purchase_keys)
 
     @app.get('/api/admin/bank-test-members')
     @teacher_required('관리자 로그인 후 이용해 주세요.')
@@ -103,5 +110,5 @@ def register_routes(app):
             if r['bank_cancel_requested_at'] is not None:
                 keys.append(record_order_notice(c, ident, 'bank-cancelled', '계좌이체 주문 취소가 완료되었습니다.', time.time()))
             c.commit()
-        from studio_notification_dispatch import attach_committed_system_notices
-        return attach_committed_system_notices(jsonify(ok=True,status='bank_rejected'), keys)
+        from studio_notification_dispatch import attach_committed_teacher_notices
+        return attach_committed_teacher_notices(jsonify(ok=True,status='bank_rejected'), keys)

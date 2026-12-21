@@ -84,55 +84,59 @@ def ensure_notification_log(c):
     c.execute('CREATE TABLE IF NOT EXISTS notification_log(event_key TEXT PRIMARY KEY,claimed REAL NOT NULL,state TEXT NOT NULL)')
 
 
-def push_committed_system_notices(keys, stamp=None):
-    """Use persisted events and the same per-device claims as scheduled delivery.
+def deliver_teacher_event(c, tally, limit, stamp, event, prefs, email):
+    """Use the same per-device and email claims for immediate and scheduled delivery."""
+    kind = event['kind']
+    if kind not in TEACHER_NOTICE_LABELS:
+        return
+    recipient = email if prefs.get(kind + '_email') else None
+    push = prefs.get(kind + '_push')
+    if not (recipient or push) or not teacher_notice_dispatchable(c, event):
+        return
+    # Names, amounts, order numbers and contact details stay in the authenticated inbox.
+    content = '블리스풀 스튜디오에 로그인하여 알림을 확인해 주세요.'
+    deliver_channels(c, tally, limit, stamp, 'teacher-event:' + event['id'], TEACHER_PUSH_OWNER,
+                     recipient, push, teacher_event_title(event), content,
+                     teacher_path='/?page=admin', push_content=content)
 
-    Invoke only after committing the originating transaction. Never expose order
-    details in a lock-screen message.
-    """
+
+def push_committed_teacher_notices(keys, stamp=None):
+    """Read only committed order and system events. Cron picks up unclaimed channels."""
     keys = tuple(dict.fromkeys(keys))
     if not keys:
         return
     try:
+        if not push_delivery.notification_ready():
+            return
         stamp = time.time() if stamp is None else stamp
         with context.db(settings.DB) as c:
-            if not push_delivery.notification_ready() or not teacher_notice_prefs(c).get('system_error_push'):
-                return
+            prefs = teacher_notice_prefs(c)
             ensure_notification_log(c)
             tally = dict(sent=0, failed_or_uncertain=0, claimed=0)
-            detail = '관리자 알림함에서 주문과 시스템 상태를 확인해 주세요.'
             for key in keys:
-                row = c.execute("SELECT * FROM teacher_notice_events WHERE id=? AND kind='system_error'", (key,)).fetchone()
-                if row and teacher_notice_dispatchable(c, row):
-                    deliver_channels(c, tally, 20, stamp, 'teacher-event:' + key, TEACHER_PUSH_OWNER,
-                                     None, True, teacher_event_title(row), detail,
-                                     teacher_path='/?page=admin', push_content=detail)
+                if tally['claimed'] >= 20:
+                    break
+                row = c.execute("""SELECT * FROM teacher_notice_events
+                                   WHERE id=? AND kind IN ('system_error','purchase')""", (key,)).fetchone()
+                if row:
+                    deliver_teacher_event(c, tally, 20, stamp, row, prefs, None)
     except Exception:
-        logging.getLogger(__name__).warning('Immediate system notice push unavailable; scheduled dispatch retains the event.')
+        logging.getLogger(__name__).warning('Immediate teacher push unavailable. Scheduled dispatch retains the event.')
 
 
-def attach_committed_system_notices(response, keys):
+def attach_committed_teacher_notices(response, keys):
     keys = tuple(keys)
     if keys:
-        response.call_on_close(lambda: push_committed_system_notices(keys))
+        response.call_on_close(lambda: push_committed_teacher_notices(keys))
     return response
 
 
 def dispatch_teacher_events(c, tally, stamp, email):
     prefs = teacher_notice_prefs(c)
-    content = '블리스풀 스튜디오에 로그인하여 알림을 확인해 주세요.'
     for event in c.execute('SELECT * FROM teacher_notice_events WHERE created>=? ORDER BY created,id', (stamp-86400,)):
         if tally['claimed'] >= 6:
             break
-        if event['id'].startswith('purchase:bank-request:') or not teacher_notice_dispatchable(c, event):
-            continue
-        kind = event['kind']
-        if kind not in TEACHER_NOTICE_LABELS:
-            continue
-        title = teacher_event_title(event)
-        deliver_channels(c, tally, 6, stamp, 'teacher-event:' + event['id'], TEACHER_PUSH_OWNER,
-                         email if prefs.get(kind + '_email') else None, prefs.get(kind + '_push'),
-                         title, content, teacher_path='/?page=admin', push_content=content)
+        deliver_teacher_event(c, tally, 6, stamp, event, prefs, email)
 
 
 def dispatch_member_event(c, tally, stamp, key, email, subject, content):

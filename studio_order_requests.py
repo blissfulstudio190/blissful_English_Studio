@@ -83,8 +83,8 @@ def register_routes(app):
                     '카드 주문 취소 요청이 접수되었습니다.', time.time(), identity=active['id'])
                 keys.append(key)
             c.commit()
-            from studio_notification_dispatch import attach_committed_system_notices
-            return attach_committed_system_notices(jsonify(ok=True, request_id=active['id']), keys)
+            from studio_notification_dispatch import attach_committed_teacher_notices
+            return attach_committed_teacher_notices(jsonify(ok=True, request_id=active['id']), keys)
 
     @app.post('/api/admin/order-request')
     @teacher_required('Admin login required.')
@@ -117,6 +117,6 @@ def register_routes(app):
             c.execute('UPDATE pass_order_requests SET state=?,resolved=? WHERE id=?',
                       ('completed' if action=='cancel' else 'declined',time.time(),number))
             c.commit()
-        from studio_notification_dispatch import attach_committed_system_notices
-        return attach_committed_system_notices(jsonify(ok=True),
+        from studio_notification_dispatch import attach_committed_teacher_notices
+        return attach_committed_teacher_notices(jsonify(ok=True),
                    (invoice_notice_key('cancelled', ident),) if action == 'cancel' else ())

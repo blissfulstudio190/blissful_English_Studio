@@ -3391,6 +3391,135 @@ class LaunchReadiness(unittest.TestCase):
                     c.execute('DELETE FROM students WHERE id=?', (owner,))
 
     @contextmanager
+    def purchase_alerts(self):
+        """Disposable live-mode database and fake transports only."""
+        s = self.studio
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.multiple('studio_settings', DB=str(Path(tmp)/'notice.sqlite3'),
+                               MAIL_FROM='studio@example.test', BASE_URL='https://studio.example.test'), \
+                patch.multiple('studio_push_delivery', notification_ready=lambda: True, push_ready=lambda: True), \
+                patch('studio_notification_dispatch.native_push_ready', return_value=False), \
+                patch('studio_push_delivery.send_push', return_value=True) as push, \
+                patch('studio_account_mail.deliver_email', return_value=True) as mail:
+            s.init_schema(s.settings.DB)
+            s.init_workspace(s.settings.DB)
+            s.install_teacher_notice_triggers(s.settings.DB)
+            with s.db() as c:
+                c.execute("UPDATE teacher_notice_preferences SET push=1,email=1 WHERE kind='purchase'")
+                for owner in (s.TEACHER_PUSH_OWNER, 'galaxy_fixture'):
+                    c.execute("INSERT INTO push_subscriptions VALUES(?,?,'public','auth',?)",
+                              ('https://push.example.test/'+owner, owner, time.time()))
+            with self.galaxy_checkout() as (buy, _, cancel, _):
+                yield buy, cancel, push, mail
+
+    def test_invoice_request_alert_is_immediate_private_and_separate_from_payment(self):
+        import studio_notification_dispatch as dispatch
+        with self.purchase_alerts() as (buy, cancel, push, mail), \
+                patch('studio_card_invoices.payssam_browser.requested', return_value=True), \
+                patch('studio_card_invoices.payssam_browser.configured', return_value=True), \
+                patch('studio_card_invoices._wake') as wake:
+            self.assertEqual(buy(accept=False).status_code,403)
+            push.assert_not_called()
+            first = buy().json
+            ident = first['id']
+            self.assertEqual(first['status'],'card_pending')
+            wake.set.assert_called_once()
+            push.assert_called_once()
+            self.assertEqual(push.call_args.args[1]['student_id'],self.studio.TEACHER_PUSH_OWNER)
+            self.assertEqual(push.call_args.args[2],'수강권 청구서 신청')
+            self.assertEqual(buy().json['id'],ident)
+            push.assert_called_once()
+            path = '/api/studio/notification-center'
+            def purchases(client):
+                return [r for r in client.get(path).json['items'] if r['id'].startswith('teacher:purchase:')]
+            rows = purchases(self.teacher())
+            self.assertEqual([r['title'] for r in rows],['수강권 청구서 신청'])
+            self.assertFalse(rows[0]['read'])
+            self.assertEqual((rows[0]['target'],rows[0]['order_owner']),('teacher_students','galaxy_fixture'))
+            self.assertIn('50분 × 4회 · 190,000원',rows[0]['detail'])
+            self.assertEqual(purchases(self.member('galaxy_fixture')),[])
+            with self.studio.db() as c:
+                order = c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
+                self.assertEqual(order['remaining'],0)
+                self.assertIn(order['display_number'],rows[0]['detail'])
+                c.execute("UPDATE card_invoice_jobs SET state='sent' WHERE order_id=?",(ident,))
+                self.assertEqual(purchases(self.teacher()),rows)
+                c.execute("UPDATE pass_orders SET status='paid' WHERE id=?",(ident,))
+                tally = dict(claimed=0, sent=0, failed_or_uncertain=0)
+                for _ in range(2):
+                    dispatch.dispatch_teacher_events(c,tally,time.time(),'admin@example.test')
+                self.assertEqual(tally,dict(claimed=3, sent=3, failed_or_uncertain=0))
+            self.assertCountEqual([r['title'] for r in purchases(self.teacher())],
+                                  ['수강권 청구서 신청','수강권 결제 완료'])
+            self.assertEqual([call.args[2] for call in push.call_args_list],
+                             ['수강권 청구서 신청','수강권 결제 완료'])
+            self.assertEqual(mail.call_count,2)
+            for private in ('모의 주문','190,000',ident,order['display_number'],'01000000000'):
+                self.assertNotIn(private,str(push.call_args_list))
+                for call in mail.call_args_list:
+                    self.assertNotIn(private,call.args[0].get_content())
+
+    def test_purchase_channel_independence_and_new_order_after_cancel(self):
+        from studio_notification_dispatch import dispatch_teacher_events
+        with self.purchase_alerts() as (buy, cancel, push, mail), patch.dict(os.environ,MACRODROID_WEBHOOK_URL=''):
+            with self.studio.db() as c:
+                c.execute("UPDATE teacher_notice_preferences SET push=0,email=0 WHERE kind='purchase'")
+                c.execute("UPDATE teacher_notice_preferences SET push=1 WHERE kind='system_error'")
+                first = buy().json['id']
+                push.assert_not_called()
+                stored = c.execute("SELECT id FROM teacher_notice_events WHERE kind='purchase'").fetchall()
+                self.assertEqual([r[0] for r in stored],['purchase:invoice-request:'+first])
+                c.execute("UPDATE teacher_notice_preferences SET push=0 WHERE kind='system_error'")
+                cancel(first)
+                c.execute("UPDATE teacher_notice_preferences SET push=1,web=0 WHERE kind='purchase'")
+                push.side_effect = TimeoutError()
+                second = buy().json
+                self.assertNotEqual(first,second['id'])
+                self.assertEqual(second['status'],'card_pending')
+                self.assertEqual(buy().json['id'],second['id'])
+                push.assert_called_once()
+                self.assertFalse(any(r['id'].startswith('teacher:purchase:') for r in
+                    self.teacher().get('/api/studio/notification-center').json['items']))
+                self.assertEqual(c.execute("SELECT state FROM notification_log").fetchone()[0],'failed_or_uncertain')
+                c.execute("UPDATE teacher_notice_preferences SET push=0 WHERE kind='purchase'")
+                dispatch_teacher_events(c,dict(claimed=0,sent=0,failed_or_uncertain=0),time.time(),None)
+                push.assert_called_once()
+
+    def test_invoice_rollback_never_wakes_provider_or_notifies(self):
+        import sqlite3
+        with self.purchase_alerts() as (buy, cancel, push, mail), patch('studio_card_invoices._notify') as provider:
+            with self.studio.db() as c:
+                c.execute("""CREATE TRIGGER reject_consent BEFORE INSERT ON purchase_consents BEGIN
+                             SELECT RAISE(ABORT, 'fixture rollback'); END""")
+                with self.assertRaisesRegex(sqlite3.IntegrityError, 'fixture rollback'):
+                    buy()
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM pass_orders").fetchone()[0],0)
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM teacher_notice_events WHERE kind='purchase'").fetchone()[0],0)
+            provider.assert_not_called()
+            push.assert_not_called()
+            mail.assert_not_called()
+
+    def test_manual_sale_notice_only_on_new_member_payment(self):
+        with self.purchase_alerts() as (buy, cancel, push, mail):
+            teacher = self.teacher()
+            def post_entry(**data):
+                response = self.post(teacher,'/api/admin/accounting/entry',data)
+                self.assertEqual(response.status_code,200,response.json)
+                response.close()
+            post_entry(kind='sale', amount=190000)
+            post_entry(kind='refund', amount=190000, student_id='galaxy_fixture')
+            push.assert_not_called()
+            post_entry(kind='sale', amount=190000, student_id='galaxy_fixture')
+            push.assert_called_once()
+            self.assertEqual(push.call_args.args[2],'수동 결제 등록')
+            with self.studio.db() as c:
+                ident = c.execute("SELECT id FROM accounting_entries WHERE kind='sale' AND student_id<>''").fetchone()[0]
+                post_entry(action='edit_entry', id=ident, amount=180000)
+                push.assert_called_once()
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM pass_orders").fetchone()[0],0)
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM teacher_notice_events WHERE kind='purchase'").fetchone()[0],1)
+
+    @contextmanager
     def galaxy_queue(self):
         import studio_card_invoices as invoices
         from types import SimpleNamespace
