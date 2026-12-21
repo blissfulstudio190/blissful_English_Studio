@@ -681,23 +681,148 @@ function pdfNotePlacement(note,words,aspect,otherNotes=[]){
  const position=fits?{x,y}:pdfNearestVacancy(occupied,x,y,w,h,aspect,pad);
  return position?{...draft,...position,width:w,height:h}:null;
 }
-function pdfPageNoteMarker(note,surface,onEdit){
+const pdfNoteWindows=new WeakMap();
+const pdfNotePainted=new WeakMap();
+const pdfStickyDrop=new WeakMap();
+// Document or identity change: discard only this pane's transient listeners
+// and timers. Its previous owner must never write into the next document.
+function closePdfSticky(pane){pdfNoteWindows.get(pane)?.close(false)}
+function pdfStickyEditing(pane){return !!pdfNoteWindows.get(pane)?.editing()}
+
+// Capture the marker only. Until a touch is held, native scroll and pinch
+// remain available. A cancelled gesture must never write to the document.
+function bindPdfStickyMove(mark,surface,note,notes,move,current,cancelHover){
+ let drag,skipClick=false;
+ const aspect=surface.pdfAspect||.75,{w,h}=pdfNoteExtent(note,aspect);
+ const display=point=>{
+  mark.style.left=pdfClamp(point.x,1-w)*100+'%';
+  mark.style.top=pdfClamp(point.y,1-h)*100+'%';
+ };
+ function enabled(){
+  const popup=current();
+  return mark.isConnected&&move.enabled()&&(!popup?.editing()||popup.matches(surface,note,mark)&&popup.movable());
+ }
+ function finish(){
+  if(!drag)return;
+  clearTimeout(drag.timer);
+  drag.events.abort();drag=null;
+  mark.classList.remove('pdf-note-moving');
+ }
+ function cancel(){
+  if(!drag)return;
+  skipClick=true;display(note);finish();
+ }
+ function start(){
+  if(!enabled()){cancel();return}
+  if(current()?.preview())current().close(false);
+  drag.active=true;skipClick=true;
+  mark.classList.add('pdf-note-moving');
+ }
+ function track(event){
+  if(!drag||event.pointerId!==drag.id)return;
+  const distance=Math.hypot(event.clientX-drag.x,event.clientY-drag.y);
+  if(!drag.active){
+   if(drag.touch){if(distance>8)cancel();return}
+   if(distance<5)return;
+   start();
+  }
+  if(!drag||distance<3&&!drag.point)return;
+  const point=pdfNormalizedPoint(surface,event);
+  drag.point={x:pdfClamp(point.x-drag.dx,1-w),y:pdfClamp(point.y-drag.dy,1-h)};
+  display(drag.point);
+ }
+ mark.classList.add('pdf-note-movable');
+ mark.setAttribute('aria-description','드래그해서 위치 변경. 터치 화면에서는 0.5초간 누른 뒤 움직이세요.');
+ mark.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  skipClick=false;cancelHover();
+  if(!enabled())return;
+  const point=pdfNormalizedPoint(surface,e),events=new AbortController(),{signal}=events;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:point.x-note.x,dy:point.y-note.y,touch:e.pointerType==='touch',events};
+  mark.setPointerCapture(e.pointerId);
+  // A queued text save would replace the captured button mid-gesture.
+  // Resume it after release, or save both changes in the same write.
+  current()?.pauseForDrag(signal);
+  if(drag.touch)drag.timer=setTimeout(start,500);
+  window.addEventListener('blur',cancel,{signal});
+  document.addEventListener('pointerdown',other=>{if(other.pointerId!==drag.id)cancel()},{signal,capture:true});
+  document.addEventListener('keydown',key=>{if(key.key==='Escape')cancel()},{signal,capture:true});
+ };
+ mark.addEventListener('touchmove',e=>{if(drag?.active&&e.cancelable)e.preventDefault()},{passive:false});
+ mark.oncontextmenu=e=>{if(drag?.touch||skipClick)e.preventDefault()};
+ mark.onpointermove=track;
+ mark.onpointercancel=mark.onlostpointercapture=cancel;
+ mark.onpointerup=async e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  track(e);
+  if(!drag)return;
+  const {point}=drag;
+  finish();
+  if(!point)return;
+  if(!enabled()){display(note);return}
+  const target=pdfNotePlacement({...note,...point},move.words(),aspect,notes.filter(n=>n.id!==note.id));
+  if(!target){display(note);move.blocked();return}
+  display(target);
+  if(target.x===note.x&&target.y===note.y)return;
+  // Repainting after a save can synthesize a new pointerenter under the
+  // stationary mouse. Let a fresh approach to the marker preview it again.
+  if(e.pointerType==='mouse')pdfStickyDrop.set(surface,{id:note.id,x:e.clientX,y:e.clientY});
+  const {x,y,width,height}=target,popup=current();
+  let saved=false;
+  try{
+   saved=popup?.matches(surface,note,mark)
+    ?await popup.relocate({x,y,width,height}):await move.save(target);
+  }finally{if(!saved&&mark.isConnected)display(note)}
+ };
+ mark.addEventListener('click',e=>{
+  if(skipClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();skipClick=false}
+ },true);
+}
+
+function pdfPageNoteMarker(note,surface,open,notes,move){
  const aspect=surface.pdfAspect||surface.clientWidth/Math.max(1,surface.clientHeight),{w,h}=pdfNoteExtent(note,aspect);
- const typed=note.kind==='type',mark=button(typed?note.text:'✎','pdf-annotation-marker '+(typed?'pdf-annotation-type':'pdf-annotation-sticky'),onEdit);
- mark.style.left=Math.max(0,Math.min(note.x,1-w))*100+'%';mark.style.top=Math.max(0,Math.min(note.y,1-h))*100+'%';
- mark.style.width=Math.min(1,w)*100+'%';mark.style.height=Math.min(1,h)*100+'%';
- if(typed)paintPdfTypeStyle(mark,note);
- mark.title=note.text;mark.setAttribute('aria-label',(typed?'입력한 글자: ':'Sticky Note: ')+note.text);
+ const typed=note.kind==='type',mark=button(typed?note.text:'','pdf-annotation-marker '+(typed?'pdf-annotation-type':'pdf-annotation-sticky'));
+ mark.style.left=pdfClamp(note.x,1-w)*100+'%';mark.style.top=pdfClamp(note.y,1-h)*100+'%';
+ mark.style.width=w*100+'%';mark.style.height=h*100+'%';
+ mark.setAttribute('aria-label',(typed?'입력한 글자: ':'Sticky Note: ')+note.text);
+ if(typed){
+  mark.onclick=()=>open('edit');paintPdfTypeStyle(mark,note);mark.title=note.text;
+  return mark;
+ }
+ // No native title tooltip: its tiny text would obscure the open note.
+ mark.setAttribute('aria-haspopup','dialog');
+ mark.setAttribute('aria-expanded','false');
+ if(note.id)mark.dataset.noteId=note.id;
+ const current=()=>pdfNoteWindows.get(surface.closest('.reader-pdf-pane,.pdf-study-scroll'));
+ let timer;
+ function cancel(){clearTimeout(timer)}
+ mark.onpointerenter=e=>{
+  if(e.pointerType==='touch'||e.buttons)return;
+  const last=pdfStickyDrop.get(surface);
+  pdfStickyDrop.delete(surface);
+  if(last&&last.id===note.id&&Math.hypot(last.x-e.clientX,last.y-e.clientY)<2)return;
+  cancel();current()?.enter(mark);
+  timer=setTimeout(()=>{if(mark.isConnected)open('preview')},250);
+ };
+ mark.onpointerleave=()=>{cancel();current()?.leave(mark)};
+ mark.onpointercancel=cancel;
+ if(move&&note.id)bindPdfStickyMove(mark,surface,note,notes,move,current,cancel);
+ mark.onclick=e=>{
+  e.stopPropagation();cancel();
+  open(e.detail===2?'edit':'read');
+ };
  return mark;
 }
-const pdfNotePainted=new WeakMap();
-function paintPdfPageNotes(surface,notes,onEdit){
- const signature=JSON.stringify(notes);if(pdfNotePainted.get(surface)===signature&&surface.querySelectorAll('.pdf-annotation-marker').length===notes.length)return;pdfNotePainted.set(surface,signature);
+function paintPdfPageNotes(surface,notes,onEdit,move){
+ const signature=JSON.stringify(notes);if(pdfNotePainted.get(surface)===signature&&surface.querySelectorAll('.pdf-annotation-marker').length===notes.length)return;
+ pdfNotePainted.set(surface,signature);
  surface.querySelectorAll('.pdf-annotation-marker').forEach(marker=>marker.remove());
- for(const [index,note] of notes.entries())surface.append(pdfPageNoteMarker(note,surface,()=>onEdit(note,index)));
+ for(const [index,note] of notes.entries()){
+  const marker=pdfPageNoteMarker(note,surface,mode=>onEdit(note,index,mode,marker),notes,move);
+  surface.append(marker);
+ }
 }
-// A single in-page editor follows the PDF's normalized coordinates, not the
-// viewport. Sticky notes use a separate row beside the scrollable surface.
+// Typewriter remains part of the zoomed PDF.
 function openPdfTypewriter({note,surface,words,otherNotes,isCurrent,onOpen,onReady,onClose,onSave,onDelete,errorMessage}){
  if(!surface?.isConnected||!isCurrent())return;
  const existing=document.querySelector('.pdf-typewriter-editor');
@@ -750,96 +875,344 @@ function openPdfTypewriter({note,surface,words,otherNotes,isCurrent,onOpen,onRea
  for(const event of ['pointerdown','pointerup','click'])editor.addEventListener(event,e=>e.stopPropagation());
  field.focus({preventScroll:true});resize();onReady?.();
 }
-// The editor is a sibling of the scrolling original. Keep the selected point
-// visible on entry, then leave scrolling entirely under the reader's control.
-function dockPdfNote(form,pane,surface,note){
- const viewport=window.visualViewport,reader=pane.closest('#teacherReaderPage');
- // Landscape normally scrolls the outer page. Transfer the same visible line
- // when the editor gives the PDF its own scroll area, and back on close.
- const line=()=>pane.getBoundingClientRect().top-pane.scrollTop;
- function fit(){
-  if(!form.isConnected)return;
-  const height=viewport?.height||innerHeight,before=line();
-  reader?.style.setProperty('--pdf-note-viewport',height+'px');
-  pane.style.removeProperty('max-height');
-  if(!reader?.classList.contains('reader-focus-mode')){
-   const top=Math.max(0,pane.getBoundingClientRect().top-(viewport?.offsetTop||0));
-   const room=height-Math.min(top,height*.45)-form.offsetHeight-6;
-   if(pane.clientHeight>room)pane.style.maxHeight=Math.max(80,room)+'px';
-   if(pane.getBoundingClientRect().top<(viewport?.offsetTop||0))pane.scrollIntoView({block:'start',behavior:'instant'});
-   if(form.getBoundingClientRect().bottom>height+(viewport?.offsetTop||0))form.scrollIntoView({block:'nearest',behavior:'instant'});
-   studyScrollInstant(pane,0,line()-before);
-  }
+// Page words are immutable for the lifetime of a rendered PDF surface. Reuse
+// its normalized occupancy grid across scroll, zoom and keyboard resizes.
+const pdfStickyGrids=new WeakMap();
+function pdfStickyLayout({viewport,page,anchor,width,height,words=[],minimum=115}){
+ const gap=8,padX=Math.min(gap,viewport.width/4),padY=Math.min(gap,viewport.height/4);
+ const x0=viewport.left+padX,x1=viewport.right-padX,y0=viewport.top+padY,y1=viewport.bottom-padY;
+ width=Math.min(width,x1-x0);height=Math.min(height,y1-y0);
+ const mid=(anchor.left+anchor.right)/2;
+ function beside(rect,right){
+  const edge=right?Math.max(x0,rect.right+gap):Math.min(x1,rect.left-gap);
+  const w=Math.min(width,right?x1-edge:edge-x0);
+  if(w<Math.min(300,width))return null;
+  return {left:right?edge:edge-w,top:Math.max(y0,Math.min(anchor.top,y1-height)),width:w,maxHeight:height};
  }
- fit();
- const page=surface.getBoundingClientRect(),view=pane.getBoundingClientRect();
- const y=page.top+note.y*page.height;
- if(y>view.bottom-24)pane.scrollTop+=y-view.bottom+24;
- else if(y<view.top)pane.scrollTop+=y-view.top-12;
- const resize=new ResizeObserver(fit);resize.observe(form);
- viewport?.addEventListener('resize',fit);
- return ()=>{
-  resize.disconnect();viewport?.removeEventListener('resize',fit);
-  const before=line(),wasScrolling=pane.scrollTop>0;
-  pane.style.removeProperty('max-height');reader?.style.removeProperty('--pdf-note-viewport');
-  if(wasScrolling&&form.isConnected&&surface.isConnected&&!pane.scrollTop)studyScrollInstant(studyFollowPane(pane.parentElement),0,line()-before);
- };
+ // Only count real space beyond the page as an exterior margin.
+ const rightFirst=page.right-mid<=mid-page.left;
+ const edges={left:Math.min(anchor.left,page.left),right:Math.max(anchor.right,page.right)};
+ const margin=beside(edges,rightFirst)||beside(edges,!rightFirst);
+ if(margin)return margin;
+ const cols=80,rows=100,stride=cols+1;
+ const mapped=words.length&&page.width>0&&page.height>0;
+ function covered(box){
+  let sums=pdfStickyGrids.get(words);
+  if(!sums){
+   sums=pdfOccupancySums(words,cols,rows,0);
+   pdfStickyGrids.set(words,sums);
+  }
+  const x=v=>pdfClamp((v-page.left)/page.width,1)*cols;
+  const y=v=>pdfClamp((v-page.top)/page.height,1)*rows;
+  const l=Math.floor(x(box.left)),r=Math.ceil(x(box.left+box.width));
+  const t=Math.floor(y(box.top))*stride,b=Math.ceil(y(box.top+box.maxHeight))*stride;
+  return sums[b+r]-sums[t+r]-sums[b+l]+sums[t+l];
+ }
+ // On scans, missing word geometry does not mean the page is empty.
+ const sides=[beside(anchor,true),beside(anchor,false)].filter(Boolean);
+ if(mapped)for(const side of sides)if(!covered(side))return side;
+ // Keep the marker's line clear. Prefer the less occupied side when both
+ // fit. Shrink the scrollable body before giving up the last usable row.
+ const left=Math.max(x0,Math.min(mid-width/2,x1-width));
+ const down=y1-anchor.bottom-gap,up=anchor.top-gap-y0;
+ // A landscape keyboard can leave less than one row on either side.
+ if(Math.max(down,up)<Math.min(minimum,height)&&sides.length){
+  return mapped&&sides.length===2&&covered(sides[1])<covered(sides[0])?sides[1]:sides[0];
+ }
+ const maxHeight=Math.min(height,Math.max(minimum,down,up));
+ const below={left,top:Math.max(y0,Math.min(anchor.bottom+gap,y1-maxHeight)),width,maxHeight};
+ const above={left,top:Math.min(y1-maxHeight,Math.max(anchor.top-gap-maxHeight,y0)),width,maxHeight};
+ if(mapped&&down>=height&&up>=height)return covered(above)<covered(below)?above:below;
+ return down>=height||down>=up?below:above;
 }
-function openPdfAnnotationEditor({note,surface,words,otherNotes,isCurrent,onOpen,onReady,onClose,onSave,onDelete,errorMessage,pageNumber=note.page}){
+// Resize against the opposite edge so a corner never slides under the
+// finger when it reaches the viewport or minimum usable note size.
+function resizePdfSticky(rect,edge,dx,dy,view,minimum){
+ const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
+ let {left,right,top,bottom}=rect;
+ if(edge.includes('w'))left=clamp(left+dx,view.left+8,right-Math.min(268,rect.width));
+ if(edge.includes('e'))right=clamp(right+dx,left+Math.min(268,rect.width),view.right-8);
+ if(edge.includes('n'))top=clamp(top+dy,view.top+8,bottom-Math.min(minimum,rect.height));
+ if(edge.includes('s'))bottom=clamp(bottom+dy,top+Math.min(minimum,rect.height),view.bottom-8);
+ return {left,top,width:right-left,height:bottom-top};
+}
+// Keep the PDF in its original layout. The popup follows its marker in the
+// visual viewport, including during pinch zoom and soft keyboard changes.
+function positionPdfSticky({form,bar,surface,anchor,words,signal,pin}){
+ const viewport=window.visualViewport,pane=surface.closest('.reader-pdf-pane,.pdf-study-scroll');
+ const bounds=()=>{
+  const left=viewport?.offsetLeft||0,top=viewport?.offsetTop||0;
+  const width=viewport?.width||innerWidth,height=viewport?.height||innerHeight;
+  return {left,top,width,height,right:left+width,bottom:top+height};
+ };
+ const footer=form.querySelector('.pdf-note-footer');
+ const minHeight=()=>form.dataset.mode==='edit'?bar.offsetHeight+footer.offsetHeight+66:115;
+ let manual=null,drag=null,frame=0;
+ function place(){
+  frame=0;
+  if(!form.isConnected)return;
+  const view=bounds(),page=surface.getBoundingClientRect();
+  // Leave the controls above the original accessible if there is room.
+  const start=Math.max(view.top,pane.getBoundingClientRect().top);
+  if(!manual&&view.bottom-start>=240){view.top=start;view.height=view.bottom-start}
+  const width=Math.max(1,Math.min(manual?.width||352,view.width-16));
+  form.style.width=width+'px';
+  const minimum=minHeight();
+  const limit=Math.max(1,Math.min(view.height-16,Math.max(minimum,manual?.height||Math.max(150,view.height*.45))));
+  // Measure the intrinsic text height, not a previously flexed box. Feeding
+  // the latter back into layout grows the popup on each scroll or resize.
+  const content=form.querySelector('[data-note-content]:not([hidden])');
+  const scrollTop=content.scrollTop;
+  content.style.flex='none';
+  const height=manual?.height?limit:Math.min(limit,bar.offsetHeight+footer.offsetHeight+
+    content.scrollHeight+2);
+  content.style.removeProperty('flex');
+  if(!manual){
+   const fit=pdfStickyLayout({viewport:view,page,anchor:anchor(page),width,height,words:words(),minimum});
+   Object.assign(form.style,{left:fit.left+'px',top:fit.top+'px',width:fit.width+'px',maxHeight:fit.maxHeight+'px'});
+  }else{
+   const left=Math.max(view.left+8,Math.min(manual.left,view.right-8-width));
+   const top=Math.max(view.top+8,Math.min(manual.top,view.bottom-8-Math.min(height,limit)));
+   Object.assign(form.style,{left:left+'px',top:top+'px',maxHeight:limit+'px',height:manual.height?limit+'px':'auto'});
+  }
+  if(content.scrollTop!==scrollTop)content.scrollTop=scrollTop;
+ }
+ function schedule(){if(!frame)frame=requestAnimationFrame(place)}
+ const resize=new ResizeObserver(schedule);
+ resize.observe(surface);resize.observe(pane);
+ window.addEventListener('resize',schedule,{signal});
+ document.addEventListener('scroll',e=>{if(!form.contains(e.target))schedule()},{capture:true,passive:true,signal});
+ for(const name of ['scroll','resize'])viewport?.addEventListener(name,schedule,{signal,passive:true});
+ signal.addEventListener('abort',()=>{resize.disconnect();cancelAnimationFrame(frame)});
+ for(const edge of ['','nw','ne','sw','se','n','s','e','w']){
+  const handle=edge?make('span','pdf-note-resize'):bar;
+  if(edge){
+   handle.classList.add(edge.length===1?'pdf-note-edge':'pdf-note-corner');
+   handle.dataset.edge=edge;
+   handle.setAttribute('aria-hidden','true');form.append(handle);
+  }
+  handle.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0||e.target.closest('select,button'))return;
+   if(edge.length===1&&e.pointerType==='touch')return;
+   e.preventDefault();pin();
+   const rect=form.getBoundingClientRect();
+   drag={id:e.pointerId,x:e.clientX,y:e.clientY,rect};
+   handle.setPointerCapture(e.pointerId);
+  };
+  handle.onpointermove=e=>{
+   if(!drag||drag.id!==e.pointerId)return;
+   const {left,top,width}=drag.rect,x=e.clientX-drag.x,y=e.clientY-drag.y;
+   manual=edge?resizePdfSticky(drag.rect,edge,x,y,bounds(),minHeight()):{...manual,left:left+x,top:top+y,width};
+   schedule();
+  };
+  handle.onlostpointercapture=()=>{drag=null};
+ }
+ return place;
+}
+function pdfNoteTime(time,created){
+ if(!created)return;
+ const millis=studioTimestampMillis(created);
+ if(!Number.isFinite(millis)||millis<=0||!Number.isFinite(new Date(millis).getTime()))return;
+ const {year,month,day,hour,minute}=seoulMinuteParts(millis);
+ time.dateTime=new Date(millis).toISOString();
+ time.textContent=year+'.'+month+'.'+day+' '+hour+':'+minute;
+ time.setAttribute('aria-label','작성 시각 '+time.textContent+' 한국 시간');
+}
+function openPdfAnnotationEditor(options){
+ const {note,surface,isCurrent,mode,marker}=options;
  if(!surface?.isConnected||!isCurrent())return;
  const pane=surface.closest('.reader-pdf-pane,.pdf-study-scroll');
- const existing=pane?.parentElement.querySelector('.pdf-annotation-editor,.pdf-typewriter-editor');
- if(existing){existing.querySelector('textarea')?.focus({preventScroll:true});return}
- if(note.kind==='type'){openPdfTypewriter({note,surface,words,otherNotes,isCurrent,onOpen,onReady,onClose,onSave,onDelete,errorMessage});return}
- if(!pane)return;
- const returnTo=document.activeElement;
- onOpen?.();
- const form=make('form','pdf-annotation-editor'),text=make('textarea'),status=make('span','pdf-note-status');
- const label=make('span','pdf-note-label',pageNumber+'쪽 메모');
- form.setAttribute('aria-label','Sticky Note · '+label.textContent);
- text.maxLength=1000;text.rows=2;text.required=true;text.value=note.text||'';
- text.setAttribute('aria-label','Sticky Note 내용');text.placeholder=label.textContent;
+ const active=pdfNoteWindows.get(pane);
+ if(active){
+  if(active.matches(surface,note,marker)){active.activate(mode);return}
+  if(mode==='preview'&&!active.preview())return;
+  if(active.editing()){active.focus();return}
+  active.close(false);
+ }
+ if(note.kind==='type'){openPdfTypewriter(options);return}
+ if(!pane||pane.querySelector('.pdf-typewriter-editor'))return;
+ openPdfSticky(options,pane);
+}
+function openPdfSticky({note,surface,words,otherNotes,isCurrent,onOpen,onReady,onClose,onSave,onDelete,errorMessage,
+                       pageNumber=note.page,mode,marker,preferenceKey},pane){
+ const controller=new AbortController(),{signal}=controller;
+ const form=make('form','pdf-annotation-editor'),bar=make('div','pdf-note-bar'),time=make('time');
+ const size=make('select','pdf-note-size'),body=make('div','pdf-note-body',note.text||''),field=make('textarea');
+ const footer=make('div','pdf-note-footer'),status=make('div','pdf-note-status'),returnTo=document.activeElement;
+ const closeButton=studyIcon(button('','secondary pdf-note-close',()=>finish()),'minus','노트 접기');
+ const remove=studyIcon(button('','danger pdf-note-delete',()=>finish(true,true)),'trash','삭제');
+ form.setAttribute('role','dialog');form.setAttribute('aria-label','Sticky Note · '+pageNumber+'쪽');
+ form.onsubmit=e=>e.preventDefault();
+ size.setAttribute('aria-label','노트 글자 크기');
+ for(const px of [16,18,20,22,24])size.append(new Option(px+'px',String(px)));
+ size.value='18';
+ try{const value=preferenceKey&&localStorage.getItem(preferenceKey);if(value&&[...size.options].some(o=>o.value===value))size.value=value}catch{}
+ form.style.setProperty('--pdf-note-size',size.value+'px');
+ body.tabIndex=0;body.setAttribute('role','button');
+ body.setAttribute('aria-description','더블클릭, 터치 또는 Enter로 편집');
+ field.rows=4;field.maxLength=1000;field.setAttribute('aria-label','Sticky Note 내용');
+ field.placeholder='메모를 입력하세요.';field.value=note.text||'';
+ for(const el of [field,body]){el.dir='auto';el.dataset.noteContent=''}
  status.setAttribute('role','status');
- const save=submitButton('저장');
- const cancel=studyIcon(button('닫기','secondary',()=>close()),'close');
- form.append(label,text,save,cancel);
- let busy=false,closed=false;
- if(onDelete)form.append(studyIcon(button('삭제','danger',()=>persist(onDelete)),'trash'));
- form.append(status);surface.classList.add('pdf-note-origin');pane.after(form);
- const undock=dockPdfNote(form,pane,surface,note);
- function close(restore=true){
-  if(closed)return;
-  closed=true;observer.disconnect();undock();surface.classList.remove('pdf-note-origin');form.remove();onClose?.();
-  if(restore&&returnTo?.isConnected)returnTo.focus({preventScroll:true});
+ bar.append(time,size,closeButton);footer.append(remove,status);form.append(bar,body,field,footer);
+ let saved=note,origin=marker,closing=false,composing=false,hideTimer,hovering=false,moveTo=null;
+ const editing=()=>form.dataset.mode==='edit',preview=()=>form.dataset.mode==='preview';
+ const valid=()=>!signal.aborted&&form.isConnected&&surface.isConnected&&isCurrent();
+ function syncMarker(){
+  if(saved.id)origin=[...surface.querySelectorAll('.pdf-annotation-sticky')].find(b=>b.dataset.noteId===saved.id);
+  if(!origin?.isConnected)origin=[...surface.querySelectorAll('.pdf-annotation-sticky')].find(b=>b.getAttribute('aria-label')==='Sticky Note: '+saved.text);
+  origin?.setAttribute('aria-expanded','true');
+  pdfNoteTime(time,saved.created);
+  remove.hidden=!editing()||!saved.text||!onDelete;
  }
- const observer=new MutationObserver(()=>{if(!form.isConnected||!surface.isConnected||!isCurrent())close(false)});
- observer.observe(document.body,{childList:true,subtree:true});
- function setBusy(value){
-  busy=value;text.readOnly=value;form.setAttribute('aria-busy',String(value));
-  for(const b of form.querySelectorAll('button'))b.disabled=value;
+ function anchor(page){
+  if(origin?.isConnected){
+   const r=origin.getBoundingClientRect();
+   // The glyph stays readable even on a zoomed-out page.
+   const x=Math.max(0,(24-r.width)/2),y=Math.max(0,(24-r.height)/2);
+   return {left:r.left-x,right:r.right+x,top:r.top-y,bottom:r.bottom+y,width:r.width+2*x,height:r.height+2*y};
+  }
+  const left=page.left+saved.x*page.width,top=page.top+saved.y*page.height;
+  return {left,top,width:24,height:24,right:left+24,bottom:top+24};
  }
- async function persist(operation){
-  if(busy||closed||!isCurrent())return;
-  setBusy(true);status.textContent='';
-  try{
-   if(await operation())close();
-   else status.textContent=errorMessage?.()||'저장하지 못했습니다. 다시 시도해 주세요.';
-  }catch(e){status.textContent=e.message}
-  finally{if(!closed)setBusy(false)}
+ function pin(){
+  clearTimeout(hideTimer);
+  if(preview())form.dataset.mode='read';
  }
- form.onsubmit=e=>{
-  e.preventDefault();if(busy||closed||!isCurrent())return;
-  const value=text.value.trim();if(!value){text.focus({preventScroll:true});return}
-  const position=pdfNotePlacement({...note,text:value},words(),surface.pdfAspect||.75,otherNotes());
-  if(!position){status.textContent='원문을 가리지 않고 메모를 놓을 여백이 없습니다.';return}
-  void persist(()=>onSave(position));
- };
- form.addEventListener('keydown',e=>{
-  if(e.isComposing)return;
-  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!busy)close()}
-  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();form.requestSubmit()}
+ const place=positionPdfSticky({form,bar,surface,anchor,words,signal,pin});
+ function say(message,failed=false){
+  status.textContent=message;status.classList.toggle('pdf-note-error',failed);place();
+ }
+ function failure(e){
+  if(valid())say(e?.message||errorMessage?.()||'저장하지 못했어요. 접기를 눌러 다시 시도해 주세요.',true);
+  return false;
+ }
+ const queue=StudioAutosave.createQueue({
+  delay:700,valid,pending:()=>!composing&&(!!moveTo||!!field.value.trim()&&field.value.trim()!==(saved.text||'')),
+  async write(){
+   const value=field.value.trim()||saved.text;
+   const position=saved.text?{...saved,...moveTo,text:value}:pdfNotePlacement({...saved,text:value},words(),surface.pdfAspect||.75,otherNotes());
+   moveTo=null;
+   if(!position)return failure(Error('원문을 가리지 않고 메모를 놓을 여백이 없습니다.'));
+   say('저장 중…');
+   try{
+    const result=await onSave(position);
+    if(!valid())return false;
+    if(!result)return failure();
+    saved=result===true?position:result;
+    syncMarker();say(field.value.trim()===value?'저장됨':'');
+    return true;
+   }catch(e){return failure(e)}
+  }
  });
- text.focus({preventScroll:true});onReady?.();
+ function close(restore=true){
+  if(signal.aborted)return;
+  const locked=editing();
+  clearTimeout(hideTimer);queue.cancel();controller.abort();
+  pdfNoteWindows.delete(pane);surface.classList.remove('pdf-note-origin');
+  origin?.setAttribute('aria-expanded','false');form.remove();
+  if(locked)onClose?.();
+  const target=origin?.isConnected?origin:returnTo;
+  if(restore&&target?.isConnected)target.focus({preventScroll:true});
+ }
+ async function finish(restore=true,deleting=false){
+  if(closing||!valid())return;
+  if(!editing()){close(restore);return}
+  closing=true;composing=false;field.readOnly=true;
+  remove.disabled=closeButton.disabled=true;
+  queue.cancel();
+  try{
+   if(deleting){
+    if(queue.flight&&!await queue.flight)return;
+    if(!valid())return;
+    if(!await onDelete(saved)){failure();return}
+   }else if(!await queue.settle())return;
+   close(restore);
+  }catch(e){failure(e)}
+  finally{
+   if(valid()){closing=false;field.readOnly=false;remove.disabled=closeButton.disabled=false;field.focus({preventScroll:true})}
+  }
+ }
+ function activate(next){
+  if(next==='preview'||editing())return;
+  pin();
+  if(next!=='edit')return;
+  form.dataset.mode='edit';
+  body.hidden=true;field.hidden=false;syncMarker();
+  onOpen?.();onReady?.();
+  place();field.focus({preventScroll:true});field.setSelectionRange(field.value.length,field.value.length);
+ }
+ function enter(mark){
+  if(mark===origin){hovering=true;distance=Infinity;clearTimeout(hideTimer)}
+ }
+ function leave(mark){
+  if(mark!==origin)return;
+  hovering=false;clearTimeout(hideTimer);
+  if(preview())hideTimer=setTimeout(()=>{if(preview()&&!hovering)close(false)},350);
+ }
+ // A margin can be far from the marker. Extend the leave delay only while
+ // the pointer is closing that gap, without an invisible hit area over the PDF.
+ let distance=Infinity;
+ document.addEventListener('pointermove',e=>{
+  if(!preview()||hovering||!hideTimer||e.pointerType!=='mouse')return;
+  const r=form.getBoundingClientRect();
+  const gap=Math.hypot(Math.max(0,r.left-e.clientX,e.clientX-r.right),Math.max(0,r.top-e.clientY,e.clientY-r.bottom));
+  if(gap<distance)leave(origin);
+  distance=gap;
+ },{passive:true,signal});
+ const observer=new MutationObserver(()=>{if(!valid())close(false)});
+ observer.observe(document.body,{childList:true,subtree:true});
+ signal.addEventListener('abort',()=>observer.disconnect());
+ // Coalesce a drag with a pending text change. Both must use the latest
+ // acknowledged ID and position when the editor is still open.
+ const movable=()=>valid()&&!closing&&!composing&&!queue.flight;
+ function pauseForDrag(gesture){
+  if(!editing())return;
+  queue.cancel();
+  gesture.addEventListener('abort',queue.schedule,{once:true});
+ }
+ function relocate(point){
+  if(!movable())return false;
+  moveTo=point;
+  return queue.flush();
+ }
+ pdfNoteWindows.set(pane,{close,activate,enter,leave,preview,editing,movable,pauseForDrag,relocate,focus:()=>field.focus({preventScroll:true}),
+  matches:(node,n,m)=>node===surface&&(origin&&origin===m||saved===n||saved.id&&saved.id===n.id)});
+ form.dataset.mode=mode==='preview'?'preview':'read';field.hidden=true;remove.hidden=true;
+ if(form.showPopover)form.popover='manual';
+ surface.classList.add('pdf-note-origin');pane.after(form);form.showPopover?.();
+ syncMarker();place();
+ form.onpointerenter=()=>enter(origin);
+ form.onpointerleave=()=>leave(origin);
+ form.onpointerdown=pin;
+ size.onchange=()=>{
+  pin();form.style.setProperty('--pdf-note-size',size.value+'px');place();
+  try{if(preferenceKey)localStorage.setItem(preferenceKey,size.value)}catch{}
+ };
+ let pointer='mouse';
+ body.onpointerdown=e=>{pointer=e.pointerType};
+ body.onclick=e=>{if(e.detail===0||pointer==='touch'||pointer==='pen')activate('edit')};
+ body.ondblclick=()=>activate('edit');
+ body.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();activate('edit')}};
+ field.addEventListener('compositionstart',()=>{composing=true;queue.cancel()},{signal});
+ field.addEventListener('compositionend',()=>{composing=false;queue.schedule()},{signal});
+ field.oninput=e=>{
+  say(!field.value.trim()&&saved.text?'기존 내용 유지':'');
+  if(!e.isComposing&&!composing)queue.schedule();
+ };
+ document.addEventListener('keydown',e=>{
+  if(e.isComposing||composing||e.defaultPrevented||!valid())return;
+  if(e.key==='Escape'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&form.contains(e.target))){
+   e.preventDefault();e.stopPropagation();void finish(!preview());
+  }else if(e.key==='Enter'&&e.target===origin&&!editing()){
+   e.preventDefault();activate('edit');
+  }
+ },{capture:true,signal});
+ document.addEventListener('pointerdown',e=>{
+  if(form.contains(e.target)||origin?.contains(e.target)||e.target.closest('#readerPdfZoom,#readerFocusToggle,.reader-page-toggle'))return;
+  void finish(false);
+ },{capture:true,signal});
+ if(!note.text||mode==='edit')activate('edit');
 }
 function pdfAnnotationDownload(result){
  const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));

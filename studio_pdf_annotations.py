@@ -4,6 +4,7 @@ Keep the drawing stream separate from document export and geometry matching:
 typed annotations are transparent, and the original text remains selectable.
 """
 import textwrap
+from datetime import datetime, timezone
 from studio_pdf_geometry import pdf_note_rect, visual_page, visual_point, visual_rect, visual_size
 
 COLORS = {'yellow': 'f8df66', 'green': '93d69a', 'pink': 'ee9ab9', 'blue': '88bce8'}
@@ -78,7 +79,7 @@ def type_appearance(writer, annotation, text, w, h, rotation, font_size, fonts, 
 
 def add_page_note(writer, index, note, fonts):
     from pypdf.annotations import Text, FreeText
-    from pypdf.generic import NameObject as N, NumberObject as I
+    from pypdf.generic import NameObject as N, NumberObject as I, TextStringObject
     geometry=visual_page(writer.pages[index])
     pw,ph=visual_size(geometry)
     x,y,w,h=pdf_note_rect(note,pw/ph)
@@ -86,6 +87,11 @@ def add_page_note(writer, index, note, fonts):
     if note['kind']=='note':
         annotation=Text(rect=rect,text=note['text'],open=False)
         annotation[N('/Name')]=N('/Comment')
+        # Export the saved instant, never the download time for older notes.
+        created = note.get('created')
+        if type(created) is int and 0 < created < 253402300800:  # Before year 10000 UTC.
+            instant = datetime.fromtimestamp(created, timezone.utc)
+            annotation[N('/CreationDate')] = TextStringObject(instant.strftime('D:%Y%m%d%H%M%SZ'))
     else:
         size=pw*note.get('font_size',11.4)/600
         family=note.get('font_family','sans');color=TYPE_COLORS.get(note.get('font_color','blue'),'214061')

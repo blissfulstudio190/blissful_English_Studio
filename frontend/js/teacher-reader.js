@@ -2,7 +2,7 @@
 (function(){
  const $r=id=>document.getElementById(id),root=$r('teacherReaderPage');
  root.classList.add('reader-empty');
- const paper=$r('readerPaper'),voice=$r('readerVoice'),speed=$r('readerSpeed'),volume=$r('readerVolume'),status=$r('readerStatus'),progress=$r('readerProgress');
+ const paper=$r('readerPaper'),pdfPane=$r('readerPdfPane'),voice=$r('readerVoice'),speed=$r('readerSpeed'),volume=$r('readerVolume'),status=$r('readerStatus'),progress=$r('readerProgress');
  let sidebarBeforeFocus=false,sidebarCompact=null,desktopSidebarHidden=false,previousReadingPosition=null,seekGesture=false;const backToReading=$r('readerBackToReading');
  let currentPaper=paper,player=null,pages=[],progressBounds=[],wordCounts=[],physicalPages=new Map(),pageListDirty=true,pageButtons=[],currentPageButton=null,pageIndex=0,position=0,atPageStart=true,base=0,activeSpeechPlan=null,pageBridge=null,pendingVisualSeek=null,words=[],active=null,selected=null,file=null,fileTitle='',epoch=0,importEpoch=0,busy=false,initialized=false,playingState='idle',pending=false;
  const allowed=()=>!!qaIdentity(),visible=()=>allowed()&&currentStudioView==='teacherReaderPage',member=()=>qaIdentity().startsWith('student:');
@@ -148,7 +148,7 @@
   if(bookmarkButton.getAttribute('aria-pressed')!==String(pressed))bookmarkButton.setAttribute('aria-pressed',String(pressed));
   if(bookmarkButton.title!==label)studyIcon(bookmarkButton,'bookmark',label);
  }
- function resetReaderNavigation(){editGeneration++;editUndo=[];editRedo=[];pendingEdit=null;annotationBusy=false;paintEditHistory();areaPreview=false;readingAreas={};documentTools.open=false;areaScope.value='page';setAreaMode('');setHighlightMode('');resetPreviousPosition();root.querySelector('.pdf-annotation-editor')?.remove();pageNotes=[];editRich='';setPlacement('');bookmarks=[];documentExpires=null;annotationSearch.value='';annotationFilter.value='';outlineEpoch++;outlineLoaded='';outlineDetails.open=false;outlineDetails.hidden=true;outlineList.replaceChildren();bookmarkDetails.open=false;pageNavigation.open=true;setRepeat(false);clearAB();setSleep(0)}
+ function resetReaderNavigation(){editGeneration++;editUndo=[];editRedo=[];pendingEdit=null;annotationBusy=false;paintEditHistory();areaPreview=false;readingAreas={};documentTools.open=false;areaScope.value='page';setAreaMode('');setHighlightMode('');resetPreviousPosition();closePdfSticky(pdfPane);pageNotes=[];editRich='';setPlacement('');bookmarks=[];documentExpires=null;annotationSearch.value='';annotationFilter.value='';outlineEpoch++;outlineLoaded='';outlineDetails.open=false;outlineDetails.hidden=true;outlineList.replaceChildren();bookmarkDetails.open=false;pageNavigation.open=true;setRepeat(false);clearAB();setSleep(0)}
  function paintReaderNavigation(){
   paintBookmarkButton();pageNavigation.hidden=!pages.length;
   bookmarkDetails.hidden=!documentId;void loadOutline();
@@ -445,7 +445,7 @@
  for(const [el,icon] of [[bookmarkButton,'bookmark'],[find,'search'],[$r('readerPdfToggle'),'document'],[$r('readerTextView'),'text-view'],[$r('readerSavedAnnotations'),'notes-highlights'],[$r('readerSelectionShadow'),'selection-mic']])studyIcon(el,icon);
  // Preserve UTF-16 offsets by replacing only individual newline characters, never changing length.
  function displayText(p){const t=p?.text||'';if(flow.value==='original'||!['embedded','scan','ocr'].includes(p?.source))return t;return t.replace(/[^\n]+\n[^\n]+/g,block=>{const i=block.indexOf('\n'),a=block.slice(0,i),b=block.slice(i+1);return /\S/.test(a)&&/\S/.test(b)&&!/[\t]| {3,}/.test(a)&&!/[\t]| {3,}/.test(b)&&!/^\s*(?:[•▪*]|\d+[.)])\s/.test(b)&&!/[.!?:;]\s*$/.test(a)&&!/^\s*[-–—]/.test(b)?a+' '+b:block}).replace(/(?<=\S)\n(?=\S)/g,(m,at,all)=>{const a=all.slice(all.lastIndexOf('\n',at-1)+1,at),end=all.indexOf('\n',at+1),b=all.slice(at+1,end<0?all.length:end);return !/[.!?:;]\s*$/.test(a)&&!/[\t]| {3,}/.test(a+b)&&!/^\s*(?:[•▪*]|\d+[.)]|[-–—])/.test(b)?' ':m})}
- new MutationObserver(()=>{if(root.classList.contains('hidden')){resetSelectionActions();setPlacement('');setHighlightMode('');setAreaMode('');closeNotePopover();root.querySelector('.pdf-annotation-editor')?.remove();setFocus(false);setRepeat(false);clearAB();setSleep(0)}}).observe(root,{attributes:true,attributeFilter:['class']});
+ new MutationObserver(()=>{if(root.classList.contains('hidden')){resetSelectionActions();setPlacement('');setHighlightMode('');setAreaMode('');closeNotePopover();closePdfSticky(pdfPane);setFocus(false);setRepeat(false);clearAB();setSleep(0)}}).observe(root,{attributes:true,attributeFilter:['class']});
  const page=()=>pages[pageIndex];
  function resetPreviousPosition(){previousReadingPosition=null;seekGesture=false;returnPosition.disabled=true}
  function rememberReadingPosition(index,offset){
@@ -467,8 +467,7 @@
  function splitPages(input){const out=[];for(const p of input){const text=String(p.text||'');if(!text){out.push({...p,sourceOffset:0,text:'',label:'페이지 '+p.page+(p.source==='scan'?' · 스캔':' · 비어 있음')});continue;}let at=0,i=0;while(at<text.length){let end=Math.min(text.length,at+6000);if(end<text.length){let cut=text.lastIndexOf('\n',end);if(cut<=at+3000)cut=text.lastIndexOf(' ',end);if(cut>at+3000)end=cut+1;if(/[\uD800-\uDBFF]/.test(text[end-1]||''))end--;}out.push({...p,sourceOffset:at,text:text.slice(at,end),label:'페이지 '+p.page+(text.length>6000?' · '+(++i):'')});at=end;}}return out;}
  // Marking never controls playback. Only actions that change readable content
  // or open an editor block explicit transport; all edit modes still block word seeks.
- function editingStickyNote(){return !!root.querySelector('.pdf-annotation-editor')}
- function playbackEditingLocked(){return !!(placement||areaMode||areaBusy||root.querySelector('.pdf-typewriter-editor')||editingStickyNote())}
+ function playbackEditingLocked(){return !!(placement||areaMode||areaBusy||root.querySelector('.pdf-typewriter-editor')||pdfStickyEditing(pdfPane))}
  function editingLocked(){return !!(highlightMode||annotationBusy||playbackEditingLocked())}
  function paintButtons(){paintSaveActions();paintBookmarkButton();returnPosition.disabled=!previousReadingPosition||busy||!visible();for(const id of ['readerHighlightColor']){const b=$r(id);b.disabled=!documentId||busy;const trigger=$r('readerHighlightToggle');if(trigger)trigger.disabled=b.disabled;b.title=documentId?'원문 단어 또는 구간을 선택하세요.':'저장된 문서를 열어 주세요.'}skipControls?.update();const usable=visible()&&!!page()?.text.trim()&&!busy;shadowToggle.disabled=!usable;prevSentence.disabled=nextSentence.disabled=markA.disabled=!usable||pending;markB.disabled=!usable||!abRange;cancelAB.disabled=!abRange;paintSpeechPlaybackButton(play,pending&&playingState==='idle'?'loading':playingState,{play:'재생',resume:'이어서 재생',pause:'일시 정지'});play.disabled=!usable||playbackEditingLocked();stopButton.disabled=!pending&&playingState==='idle';previous.disabled=busy||pageIndex<=0;next.disabled=busy||pageIndex>=pages.length-1;progress.disabled=!visible()||!pages.length||busy||speechPlaybackRunning(playingState)||pending;$r('readerOcr').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUpload').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUploadOpen').disabled=$r('readerUpload').disabled;$r('readerUploadOpen').title=busy?'문서를 불러오는 중':$r('readerUpload').disabled?'오늘 문서 업로드 한도에 도달했습니다.':local||window.studioStudentPreview?'파일 열기':'파일 열기 · 계정에 비공개 저장';}
  function paintState(state){
@@ -720,7 +719,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    load(result.pages,result.name||f.name,f,result,source&&{...source,fromBody});
    const requestedPage=Number.isInteger(targetPage)?targetPage:(!result.position_page&&!result.position_offset?legacyPage:null);if(Number.isInteger(requestedPage)){const index=pages.findIndex(p=>p.page===requestedPage);if(index>=0&&index!==pageIndex)jumpToPage(index)}if(documentId){report(!local&&!window.studioStudentPreview?'내 문서함에 비공개로 저장되었습니다.':'');if(library.open){setLibraryOpen(false);void refreshLibrary();}}}}catch(e){if(token===epoch&&visible())report(e.message)}finally{if(task===importEpoch){busy=false;if(visible()){paintButtons();refreshUsage();}}}}
  const uploadInput=$r('readerUpload');
- const canOpenReaderFile=()=>visible()&&!busy&&!libraryBusy&&!editingStickyNote()&&!uploadInput.disabled;
+ const canOpenReaderFile=()=>visible()&&!busy&&!libraryBusy&&!pdfStickyEditing(pdfPane)&&!uploadInput.disabled;
  $r('readerUploadOpen').onclick=()=>{closeAddMenu(true);if(canOpenReaderFile()){uploadInput.value='';uploadInput.click()}};
  uploadInput.onchange=e=>{const f=e.target.files?.[0];e.target.value='';if(f&&canOpenReaderFile())void importFile(f)};
  // Only local file drags are handled here; text selection and annotation gestures are unchanged.
@@ -1345,7 +1344,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   }
  }
  savedAnnotations.onclick=()=>setAnnotationsOpen(annotationPanel.hidden&&!!documentId);
- const pdfPane=$r('readerPdfPane'),pdfImages=$r('readerPdfImages'),pdfToggle=$r('readerPdfToggle'),textToggle=$r('readerTextView'),viewModes=$r('readerViewModes');let pdfVisible=true,pdfKey='',pdfActive=null,originalObserver=null,originalQueue=newOriginalQueue(),originalWords=new Map(),originalWordIndex=new Map(),activeOriginal=null;
+ const pdfImages=$r('readerPdfImages'),pdfToggle=$r('readerPdfToggle'),textToggle=$r('readerTextView'),viewModes=$r('readerViewModes');let pdfVisible=true,pdfKey='',pdfActive=null,originalObserver=null,originalQueue=newOriginalQueue(),originalWords=new Map(),originalWordIndex=new Map(),activeOriginal=null;
  const pdfSpeechPlans=new WeakMap(),fallbackSpeechPlans=new WeakMap(),originalTasks=new WeakMap();
  let pdfZoom=100;
  const zoomGroup=$r('readerPdfZoom'),zoomIn=$r('readerZoomIn'),zoomOut=$r('readerZoomOut'),zoomFit=$r('readerZoomFit');
@@ -1685,7 +1684,13 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   const overlays=onlyPage===null?[...pdfImages.querySelectorAll('.reader-pdf-overlay')]:[noteOverlay(onlyPage)].filter(Boolean);
   for(const overlay of overlays){
    const pageNumber=Number(overlay.closest('[data-page]').dataset.page);
-   paintPdfPageNotes(overlay,pageNotes.filter(n=>n.page===pageNumber),editPageNote);
+   const generation=editGeneration,owner=qaIdentity();
+   paintPdfPageNotes(overlay,pageNotes.filter(n=>n.page===pageNumber),editPageNote,{
+    enabled:()=>generation===editGeneration&&owner===qaIdentity()&&visible()&&!annotationBusy&&!areaBusy&&!areaMode&&!placement&&!highlightMode&&!pdfPane.querySelector('.pdf-typewriter-editor'),
+    words:()=>overlay.pdfWordGeometry||[],
+    save:({id,created,...position})=>changePageNote('page_note',{...position,note_id:id}),
+    blocked:()=>report('원문을 가리지 않고 메모를 놓을 여백이 없습니다.')
+   });
   }
  }
  const undoEdit=button('실행 취소','secondary',()=>void replayEdit(false)),redoEdit=button('다시 실행','secondary',()=>void replayEdit(true));
@@ -1778,7 +1783,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  viewActions.prepend(annotationTools,documentGroup);viewActions.append(readingMore);
  quickToolbar=createStudyToolOverflow({host:quickStrip,enabled:()=>pages.length>0&&!compactStudyMedia.matches,items:[...editTools.map(node=>({node,width:44})),{node:viewModes,width:()=>fontField.details.hidden?44:94,gapBefore:10}]});
  function paintEditHistory(){
-  const locked=annotationBusy||!documentId||editingStickyNote();
+  const locked=annotationBusy||!documentId||pdfStickyEditing(pdfPane);
   undoEdit.disabled=locked||!editUndo.length;
   redoEdit.disabled=locked||!editRedo.length;
  }
@@ -1801,14 +1806,18 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    if(!result||!valid())return false;
    pendingEdit=null;paintSavedEdit(result);
    if(history&&result.changes?.length){editUndo.push({group:result.group,changes:result.changes});if(editUndo.length>30)editUndo.shift();editRedo=[]}
-   // The saved marker and the editor closing confirm the change in place.
-   // Announce it without adding a row above the line being read.
-   report('저장되었습니다.',editingStickyNote()?'note-saved':null);return true;
+   // Saving a sticky must never add a row above the line being read.
+   report('저장되었습니다.',pdfStickyEditing(pdfPane)||action==='page_note'&&data.kind==='note'?'note-saved':null);
+   if(action==='page_note'&&data.kind==='note'){
+    const savedId=data.note_id||result.changes?.[0]?.after?.id;
+    return pageNotes.find(note=>note.id===savedId)||false;
+   }
+   return true;
   }catch(e){if(valid()){if(e.httpStatus&&e.httpStatus<500&&![408,429].includes(e.httpStatus))pendingEdit=null;report(e.message+' · 저장되지 않았거나 응답을 확인하지 못했습니다. 다시 시도해 주세요.')}return false}
   finally{if(generation===editGeneration){annotationBusy=false;paintEditHistory();paintButtons()}}
  }
  async function replayEdit(redo){
-  const from=redo?editRedo:editUndo,to=redo?editUndo:editRedo,item=from.at(-1);if(!item||annotationBusy||editingStickyNote())return;
+  const from=redo?editRedo:editUndo,to=redo?editUndo:editRedo,item=from.at(-1);if(!item||annotationBusy||pdfStickyEditing(pdfPane))return;
   stop();setPlacement('');setHighlightMode('');setAreaMode('');documentTools.open=false;
   const changes=redo?item.changes:item.changes.map(({before,after})=>({before:after,after:before}));
   const generation=editGeneration;if(await saveReaderEdit('restore_edit',{group:item.group,changes},{history:false})&&generation===editGeneration){from.pop();to.push(item);paintEditHistory()}
@@ -1823,7 +1832,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   }
  });
  function paintNoteActions(){
-  const editing=editingStickyNote();
+  const editing=pdfStickyEditing(pdfPane);
   // Controls whose enabled state is managed independently (quota, playback,
   // saving) keep that state while the original and zoom remain interactive.
   for(const control of [sticky,typewriter,textToggle,$r('readerLibraryOpen')])control.disabled=editing;
@@ -1831,16 +1840,32 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   savedAnnotations.disabled=!documentId||editing;
   paintEditHistory();paintButtons();
  }
- function editPageNote(n){
-  if(annotationBusy||areaBusy)return;
+ function editPageNote(n,index,mode,marker){
+  if(annotationBusy||areaBusy||mode==='preview'&&(placement||areaMode||highlightMode))return;
   const id=documentId,identity=qaIdentity(),overlay=noteOverlay(n.page);
-  openPdfAnnotationEditor({note:n,surface:overlay,words:()=>overlay?.pdfWordGeometry||[],
+  // If a create response was lost, recover the original ID with the same
+  // receipt before sending any newer draft. Never create a second marker.
+  let unconfirmed=null;
+  async function savePageNote({id:noteId,created,...position}){
+   if(unconfirmed){
+    const prior=await changePageNote('page_note',unconfirmed);
+    if(!prior){if(!pendingEdit)unconfirmed=null;return false}
+    unconfirmed=null;
+    if(prior.text===position.text)return prior;
+    noteId=prior.id;
+   }
+   const data={...position,page:n.page,kind:n.kind,...(noteId?{note_id:noteId}:{})};
+   const result=await changePageNote('page_note',data);
+   if(!result&&pendingEdit&&!noteId&&n.kind==='note')unconfirmed=data;
+   return result;
+  }
+  openPdfAnnotationEditor({note:n,mode,marker,surface:overlay,preferenceKey:'blissful-note-size:'+identity,words:()=>overlay?.pdfWordGeometry||[],
    otherNotes:()=>pageNotes.filter(other=>other.page===n.page&&other.id!==n.id),
    isCurrent:()=>!!id&&id===documentId&&identity===qaIdentity()&&visible(),
    onOpen:()=>{setPlacement('');setHighlightMode('');setAreaMode('');stop()},
    onReady:paintNoteActions,onClose:paintNoteActions,
-   onSave:({id:ignored,...position})=>changePageNote('page_note',{...position,page:n.page,kind:n.kind,...(n.id?{note_id:n.id}:{})}),
-   onDelete:n.id?()=>changePageNote('delete_page_note',{note_id:n.id}):null,
+   onSave:savePageNote,
+   onDelete:n.id||n.kind==='note'?(saved=n)=>changePageNote('delete_page_note',{note_id:saved.id}):null,
    errorMessage:()=>status.textContent});
  }
  async function openSavedPageNote(note){
@@ -2049,7 +2074,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  pdfToggle.onclick=()=>selectPdfView(true);textToggle.onclick=()=>selectPdfView(false);
  function paintAnnotations(repaint=true){
-  savedAnnotations.disabled=!documentId||editingStickyNote();if(!documentId)setAnnotationsOpen(false);if(repaint){paintOriginalAnnotations();paintOriginalMarks()}if(annotationPanel.hidden)return;annotationList.replaceChildren();
+  savedAnnotations.disabled=!documentId||pdfStickyEditing(pdfPane);if(!documentId)setAnnotationsOpen(false);if(repaint){paintOriginalAnnotations();paintOriginalMarks()}if(annotationPanel.hidden)return;annotationList.replaceChildren();
   const q=annotationSearch.value.trim().toLowerCase(),filter=annotationFilter.value;
   const matches=(...values)=>!q||values.some(v=>String(v||'').toLowerCase().includes(q));
   const marks=annotations.filter(a=>(!filter||filter==='highlight'||(filter==='note'?!!a.note:annotationColor(a)===filter))&&matches(a.quote,a.note));
@@ -2060,7 +2085,11 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    const a=item.mark,n=item.note,value=n?n.text:a.quote,kind=n?(n.kind==='type'?'Typewriter':'Sticky Note'):'Highlight';
    const row=make('div','reader-annotation-row'),content=make('div','reader-annotation-content'),actions=make('div','reader-annotation-actions');
    const entry=button('','secondary reader-annotation-entry',()=>n?void openSavedPageNote(n):jumpAnnotation(a));
-   entry.title=value;entry.append(make('span','reader-annotation-meta',item.page+'쪽 · '+kind),make('span','reader-annotation-excerpt',value.length>160?value.slice(0,160)+'…':value));
+   entry.append(make('span','reader-annotation-meta',item.page+'쪽 · '+kind),make('span','reader-annotation-excerpt',value.length>160?value.slice(0,160)+'…':value));
+   if(n?.kind==='note'){
+    entry.setAttribute('aria-label',item.page+'쪽 · Sticky Note: '+value);
+    if(n.created){const time=make('time');pdfNoteTime(time,n.created);entry.append(time)}
+   }else entry.title=value;
    if(a)entry.dataset.highlightColor=annotationColor(a);
    content.append(entry);if(a?.note)content.append(annotationNoteText(a));
    if(a?.note)actions.append(studyIcon(button('메모 수정','secondary',e=>editNote(a,e.currentTarget)),'edit','메모 수정'));
