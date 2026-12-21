@@ -4950,15 +4950,37 @@ class BrowserDiary(unittest.TestCase):
                 expect(stages.locator('.review-stage-count')).to_have_text(['12','8','5','3','24'])
                 for width,height,columns in [(320,740,None),(390,844,2),(844,390,3),(1366,900,3)]:
                     page.set_viewport_size(dict(width=width,height=height))
-                    info=stages.evaluate_all("""items=>items.map(e=>{const b=e.getBoundingClientRect(),l=e.firstElementChild.getBoundingClientRect(),n=e.lastElementChild.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,right:b.right,gap:n.left-l.right,countEdge:b.right-n.right,arrow:getComputedStyle(e,'::after').content,labelInside:l.left>=b.left&&n.right<=b.right}})""")
-                    self.assertTrue(all(r['gap']>=7.5 and r['h']>=44 and r['labelInside'] and r['right']<=width+1 for r in info),(width,info))
+                    info=stages.evaluate_all("""items=>items.map(e=>{
+                        const b=e.getBoundingClientRect(),l=e.querySelector('.review-stage-label').getBoundingClientRect(),
+                            k=e.querySelector('.review-stage-description').getBoundingClientRect(),
+                            num=e.querySelector('.review-stage-number').getBoundingClientRect(),n=e.querySelector('.review-stage-count').getBoundingClientRect();
+                        return {x:b.x,y:b.y,w:b.width,h:b.height,right:b.right,gap:n.left-Math.max(l.right,k.right),
+                            countEdge:b.right-n.right,arrow:getComputedStyle(e,'::after').content,rowGap:parseFloat(getComputedStyle(e.parentElement).rowGap),
+                            aligned:Math.abs(l.left-k.left)<=1,labelInside:num.left>=b.left&&num.right<=l.left&&k.top>=l.bottom-1&&k.bottom<=b.bottom&&n.right<=b.right}
+                    })""")
+                    self.assertTrue(all(r['gap']>=7.5 and r['h']>=44 and r['aligned'] and r['labelInside'] and r['right']<=width+1 for r in info),(width,info))
                     self.assertLess(max(r['w'] for r in info)-min(r['w'] for r in info),1)
+                    self.assertLess(max(r['h'] for r in info)-min(r['h'] for r in info),1)
                     self.assertLess(max(r['countEdge'] for r in info)-min(r['countEdge'] for r in info),1)
+                    self.assertTrue(all(abs(r['rowGap']-14)<=0.5 for r in info),(width,info))
+                    # Derive the row stride from the actual bilingual control height.
+                    # Do not assume the former single-line, 44px-tall buttons.
+                    stride=info[0]['h']+info[0]['rowGap']
                     if columns==2:
-                        self.assertEqual([round(r['y']-info[0]['y']) for r in info],[0,0,58,58,116])
+                        for r,row in zip(info,[0,0,1,1,2]):
+                            self.assertAlmostEqual(r['y']-info[0]['y'],row*stride,delta=1)
+                        self.assertLess(info[0]['x'],info[1]['x'])
+                        self.assertAlmostEqual(info[3]['x'],info[0]['x'],delta=1)
+                        self.assertAlmostEqual(info[2]['x'],info[1]['x'],delta=1)
+                        self.assertAlmostEqual(info[4]['x'],info[0]['x'],delta=1)
                         self.assertEqual([r['arrow'] for r in info[:4]],['"→"','"↓"','"←"','"↓"'])
                     elif columns==3:
-                        self.assertEqual([round(r['y']-info[0]['y']) for r in info],[0,0,0,58,58])
+                        for r,row in zip(info,[0,0,0,1,1]):
+                            self.assertAlmostEqual(r['y']-info[0]['y'],row*stride,delta=1)
+                        self.assertLess(info[0]['x'],info[1]['x'])
+                        self.assertLess(info[1]['x'],info[2]['x'])
+                        self.assertAlmostEqual(info[3]['x'],info[2]['x'],delta=1)
+                        self.assertAlmostEqual(info[4]['x'],info[1]['x'],delta=1)
                         self.assertEqual([r['arrow'] for r in info[:4]],['"→"','"→"','"↓"','"←"'])
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'))
                     if preview and width in (390,1366):progress.screenshot(path=str(Path(preview)/f'5r-{width}.png'))
