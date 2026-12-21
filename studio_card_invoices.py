@@ -13,6 +13,7 @@ from flask import jsonify, request
 
 import studio_checkout_policy as checkout_policy
 import studio_invoice_queue as queue
+import studio_invoice_device_http as device_http
 import studio_invoice_voids as voids
 import studio_invoice_payments as payments
 import studio_member_phone as member_phone
@@ -30,6 +31,17 @@ _LOG = logging.getLogger(__name__)
 
 def _configuration():
     if payssam_browser.requested() or not checkout_policy.card_request_enabled():
+        return None
+    return _device()
+
+
+def _fallback_configuration():
+    # Opt-in only, and only with the queue-capable device. The old notification
+    # and unbound legacy GET routes stay disabled while Playwright is primary.
+    if (not payssam_browser.requested()
+            or os.environ.get('PAYSSAM_MACRODROID_FALLBACK_ENABLED') != '1'
+            or os.environ.get('MACRODROID_QUEUE_ENABLED') != '1'
+            or not settings.PUBLIC or settings.STAGING or settings.REVIEW_MODE):
         return None
     return _device()
 
@@ -184,6 +196,7 @@ def _tick():
         return
     browser_mode = payssam_browser.requested()
     config = None if browser_mode else _device()
+    fallback = _fallback_configuration() if browser_mode else None
     if browser_mode or config:
         alerts = []
         try:
@@ -193,7 +206,9 @@ def _tick():
             notify = (lambda delivery: _browser_deliver(delivery, alerts)) if browser_mode else (
                 lambda delivery: _notify(config[0], delivery))
             pause = queue.dispatch(settings.DB, time.time(), _eligible, notify, alerts=alerts,
-                                   provider='playwright' if browser_mode else 'macrodroid')
+                                   provider='playwright' if browser_mode else 'macrodroid',
+                                   fallback_notify=(lambda delivery: _notify(fallback[0], delivery))
+                                   if fallback else None)
             if not pause and payssam_browser.payment_requested():
                 payments.dispatch(settings.DB, time.time, _sent_details, alerts)
             return pause
@@ -285,7 +300,7 @@ def _eligible(c, job, now, *, selected=None, manual=False):
         return 'failed'
     destination = job['recipient_phone']
     if not _matches_binding(row, job) or not _contact(row, destination):
-        return 'mismatch' if job['provider'] == 'playwright' else 'failed'
+        return 'mismatch' if job['provider'] in ('playwright', queue.DEVICE_FALLBACK) else 'failed'
     if selected is not None:
         selected.append((row, destination))
     return 'valid'
@@ -345,32 +360,13 @@ def device_event(event):
 
 
 def _handle(event):
-    if payssam_browser.requested():
-        return context.error('Not found.', 404)
-    config = _configuration()
-    if not config:
-        return context.error('Not found.', 404)
-    auth = request.headers.get('Authorization', '')
-    if not hmac.compare_digest(auth.encode(), ('Bearer ' + config[1]).encode()):
-        return context.error('Unauthorized.', 401)
-    reference = request.headers.get('X-Order-Id', '')
-    # The direct macro sends both the trigger value and its local snapshot.
-    # Never silently substitute another order if they differ.
-    webhook = request.headers.get('X-Webhook-Order-Id')
-    if webhook is not None and webhook != reference:
-        return context.error('주문번호가 일치하지 않습니다.', 409)
-    if event and webhook is None:
-        return context.error('Missing webhook reference.', 400)
-    if reference.startswith('TEST') and event in (None, 'claim'):
-        return _rehearsal(reference, device_claim=event == 'claim')
-    if not re.fullmatch('[0-9a-f]{32}', reference):
-        return context.error('Invalid order reference.', 400)
-    if event:
-        if not _queue_enabled():
-            return context.error('Queue inactive.', 409)
-        return _event(event, reference)
-    if _queue_enabled():
-        return context.error('Use the queue client.', 409)
+    return device_http.handle(event, primary_config=_configuration,
+                              fallback_config=_fallback_configuration, device_config=_device,
+                              queue_enabled=_queue_enabled, event_handler=_event,
+                              rehearsal=_rehearsal, legacy_lookup=_legacy_lookup)
+
+
+def _legacy_lookup(reference, webhook):
     orders = _pending_orders()
     # Legacy notification taps still use a single shared order variable.
     if webhook is None and len(orders) > 1:
@@ -389,13 +385,16 @@ def _transition_event(event, delivery, claim, alerts, *, provider, selected=None
         return _eligible(conn, job, now, selected=selected if event == 'claim' else None)
     with context.db(settings.DB if provider == 'playwright' else None) as c:
         return queue.transition(c, event, delivery, claim, time.time(), validate,
-                                alerts=alerts, provider=provider, failure_message=failure_message)
+                                alerts=alerts, provider=provider, failure_message=failure_message,
+                                fallback_enabled=(provider == 'playwright' and bool(_fallback_configuration())))
 
 
-def _event(event, reference):
+def _event(event, reference, *, provider='macrodroid'):
     claim = request.headers.get('X-Invoice-Claim', '')
     selected, alerts = [], []
-    result = _transition_event(event, reference, claim, alerts, provider='macrodroid', selected=selected)
+    if provider == queue.DEVICE_FALLBACK and event != 'sent' and not _fallback_configuration():
+        return context.error('Invoice unavailable.', 409)
+    result = _transition_event(event, reference, claim, alerts, provider=provider, selected=selected)
     _send_alerts(alerts)
     if not result:
         return context.error('Invoice unavailable.', 409)

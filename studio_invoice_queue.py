@@ -19,6 +19,8 @@ _SEND_SECONDS = 90
 _AFTER_SENT = 5
 _RETRY_SECONDS = (30, 60, 120, 300)
 _BROWSER_RETRY_SECONDS = BROWSER_RETRY_SECONDS
+# Keep fallback jobs distinct from all historical Galaxy orders.
+DEVICE_FALLBACK = 'macrodroid_fallback'
 
 # The same phase policy drives checkout/history and both cancellation routes.
 _PRE_SEND = frozenset(('queued', 'offered', 'claimed', 'failed', 'stopped'))
@@ -181,7 +183,8 @@ def recover_pending(database, now, *, alerts=None):
         c.execute('BEGIN IMMEDIATE')
         for job in c.execute(f"""SELECT * FROM card_invoice_jobs WHERE (provider='playwright'
                             AND (state='queued' OR state IN {_ACTIVE}))
-                            OR (provider='manual' AND state='sending')""").fetchall():
+                            OR (provider=? AND (state='queued' OR state IN {_ACTIVE}))
+                            OR (provider='manual' AND state='sending')""", (DEVICE_FALLBACK,)).fetchall():
             message = ('서버 재시작 후 미처리 청구서를 확인했습니다. 최종 발송 승인 여부와 주문 상태를 확인하여 안전하게 복구합니다.'
                        if job['state'] != 'sending' else
                        '서버 재시작 후 발송 승인된 청구서를 확인했습니다. 결과가 불확실하면 자동 재발송하지 않습니다.')
@@ -189,10 +192,25 @@ def recover_pending(database, now, *, alerts=None):
         c.commit()
 
 
-def _browser_retry(c, job, now, alerts, failure_message=None):
+def _browser_retry(c, job, now, alerts, failure_message=None, *, fallback_enabled=False):
     """Only a pre-authorization lease may be released for a bounded retry."""
     attempt = job['attempts']
     if not 1 <= attempt <= len(_BROWSER_RETRY_SECONDS):
+        # Only the current, tagged Playwright attempt, with no final grant,
+        # can change provider. All callers already revalidated the unpaid order
+        # inside this write transaction. Never promote historical failed jobs.
+        if (fallback_enabled and attempt == len(_BROWSER_RETRY_SECONDS) + 1
+                and job['provider'] == 'playwright' and job['state'] in ('offered', 'claimed')
+                and job['invoice_code'] and job['sent_at'] is None
+                and now < job['created'] + ORDER_WINDOW):
+            _clear_delay(c, job)
+            c.execute("""UPDATE card_invoice_jobs SET provider=?,state='queued',attempts=0,
+                         claim=NULL,delivery=NULL,deadline=? WHERE order_id=?""",
+                      (DEVICE_FALLBACK, now, job['order_id']))
+            _alert(c, job, 'device-fallback',
+                   'Playwright 최초 발송 및 재시도 3회 실패(최종 발송 승인 전). '
+                   '전용폰 대체 발송을 시작합니다. 별도 발송하지 마세요.', now, alerts)
+            return
         _finish(c, job, 'failed', now, alerts,
                 failure_message='청구서 최초 발송 및 재시도 3회 실패. ' +
                                 (failure_message or '관리자 확인이 필요합니다.'))
@@ -232,10 +250,13 @@ def _finish(c, job, state, now, alerts=None, *, failure_message=None):
     if state == 'review':
         _alert(c, job, state, '청구서 발송 여부가 불확실합니다. 재발송 전에 결제선생 발송 내역을 확인해 주세요.', now, alerts)
     elif state == 'failed':
-        _alert(c, job, state, failure_message or '청구서 자동 발송을 완료하지 못했습니다. 주문 및 발송 설정을 확인해 주세요.', now, alerts)
+        message = failure_message or '청구서 자동 발송을 완료하지 못했습니다. 주문 및 발송 설정을 확인해 주세요.'
+        if job['provider'] == DEVICE_FALLBACK:
+            message = '전용폰 대체 발송 실패 · ' + message
+        _alert(c, job, state, message, now, alerts)
 
 
-def _next(c, now, eligible, alerts=None, *, provider='macrodroid'):
+def _next(c, now, eligible, alerts=None, *, provider='macrodroid', fallback_enabled=False, selected=None):
     active = c.execute(f"SELECT * FROM card_invoice_jobs WHERE state IN {_ACTIVE}").fetchone()
     if active:
         if active['deadline'] > now:
@@ -246,9 +267,17 @@ def _next(c, now, eligible, alerts=None, *, provider='macrodroid'):
             status = eligible(c, active, now)
             if status == 'valid':
                 _browser_retry(c, active, now, alerts,
-                               '이전 청구서 작업이 중단되어 복구했습니다.')
+                               '이전 청구서 작업이 중단되어 복구했습니다.',
+                               fallback_enabled=fallback_enabled and provider == 'playwright')
             else:
                 _finish(c, active, status, now, alerts)
+        elif active['provider'] == DEVICE_FALLBACK:
+            # One Galaxy attempt. If it did not acquire a final grant, stop and
+            # allow verified staff recovery; if it did, the sending branch above
+            # owns uncertain-result handling. Never switch back to Playwright.
+            status = eligible(c, active, now)
+            _finish(c, active, 'failed' if status == 'valid' else status, now, alerts,
+                    failure_message='전용폰 응답 시간이 만료되었습니다. 발송 내역을 확인해 주세요.')
         else:
             if now < active['created'] + ORDER_WINDOW and eligible(c, active, now) == 'valid':
                 _delayed(c, active, now, alerts)
@@ -262,19 +291,23 @@ def _next(c, now, eligible, alerts=None, *, provider='macrodroid'):
     # Retire expired jobs before offering the phone. Serve new orders already
     # waiting ahead of a retry that only just became due.
     for job in c.execute("""SELECT * FROM card_invoice_jobs WHERE state='queued' AND deadline<=?
-                             AND (provider=? OR created<=?)
-                             ORDER BY created<=? DESC, max(created,deadline),rowid""", (now, provider, now-ORDER_WINDOW, now-ORDER_WINDOW)):
+                             AND (provider IN (?,?) OR created<=?)
+                             ORDER BY created<=? DESC, max(created,deadline),rowid""",
+                         (now, provider, DEVICE_FALLBACK, now-ORDER_WINDOW, now-ORDER_WINDOW)):
         state = eligible(c, job, now)
         if state != 'valid':
             _finish(c, job, state, now, alerts)
             continue
-        if job['provider'] != provider:
+        if job['provider'] != provider and not (
+                job['provider'] == DEVICE_FALLBACK and provider == 'playwright' and fallback_enabled):
             _finish(c, job, 'failed', now, alerts)
             continue
         # Rotate the opaque webhook value. Delayed alerts cannot claim the next attempt.
         delivery = secrets.token_hex(16)
         c.execute("""UPDATE card_invoice_jobs SET state='offered', attempts=attempts+1,
                      delivery=?, deadline=? WHERE order_id=?""", (delivery, min(now+_OFFER_SECONDS, job['created']+ORDER_WINDOW), job['order_id']))
+        if selected is not None:
+            selected.append(job['provider'])
         return delivery
 
 
@@ -284,11 +317,11 @@ def _remaining_cooldown(c, now):
 
 
 def manual_fallback_job(c, order_id, now):
-    """Only a terminal Playwright failure before final authorization may recover."""
+    """Only a terminal pre-grant Playwright/new fallback failure may recover."""
     return c.execute("""SELECT * FROM card_invoice_jobs
-        WHERE order_id=? AND provider='playwright' AND state='failed'
-          AND sent_at IS NULL AND created BETWEEN ? AND ?""",
-        (order_id, now - MANUAL_WINDOW, now)).fetchone()
+        WHERE order_id=? AND (provider='playwright' OR (provider=? AND invoice_code IS NOT NULL))
+          AND state='failed' AND sent_at IS NULL AND created BETWEEN ? AND ?""",
+        (order_id, DEVICE_FALLBACK, now - MANUAL_WINDOW, now)).fetchone()
 
 
 def _grant(c, job, now):
@@ -321,11 +354,13 @@ def grant_manual(c, order_id, binding, now, eligible, *, alerts=None):
     return delivery, claim, now + _SEND_SECONDS
 
 
-def dispatch(database, now, eligible, notify, *, alerts=None, provider='macrodroid'):
+def dispatch(database, now, eligible, notify, *, alerts=None, provider='macrodroid', fallback_notify=None):
+    selected = []
     with context.db(database) as c:
         # Avoid taking a write lock on every idle tick.
         if not c.execute(f"""SELECT 1 FROM card_invoice_jobs WHERE deadline<=?
-                          AND (state IN {_ACTIVE} OR (state='queued' AND (provider=? OR created<=?))) LIMIT 1""", (now, provider, now-ORDER_WINDOW)).fetchone():
+                          AND (state IN {_ACTIVE} OR (state='queued' AND (provider IN (?,?) OR created<=?))) LIMIT 1""",
+                         (now, provider, DEVICE_FALLBACK, now-ORDER_WINDOW)).fetchone():
             return
         c.execute('BEGIN IMMEDIATE')
         # All workers must respect the same gap, including a new order or restart
@@ -335,18 +370,25 @@ def dispatch(database, now, eligible, notify, *, alerts=None, provider='macrodro
         cooldown = _remaining_cooldown(c, now)
         if cooldown:
             return cooldown
-        delivery = _next(c, now, eligible, alerts, provider=provider)
+        delivery = _next(c, now, eligible, alerts, provider=provider,
+                         fallback_enabled=fallback_notify is not None, selected=selected)
         c.commit()
     if delivery:
         # HTTP failure may still mean delivered. Let the lease expire before retrying.
-        if notify(delivery) is False:
+        sender = fallback_notify if selected == [DEVICE_FALLBACK] else notify
+        if sender(delivery) is False:
             # A claim or cancellation may have won the race while the network call ran.
             with context.db(database) as c:
                 c.execute('BEGIN IMMEDIATE')
                 job = c.execute("SELECT * FROM card_invoice_jobs WHERE delivery=? AND state='offered'",
                                 (delivery,)).fetchone()
                 if job and eligible(c, job, now) == 'valid':
-                    _delayed(c, job, now, alerts)
+                    if job['provider'] == DEVICE_FALLBACK:
+                        _alert(c, job, 'device-fallback-wait',
+                               '전용폰 연결 응답을 확인할 수 없습니다. 기존 발송 승인 여부를 확인할 때까지 별도 발송하지 마세요.',
+                               now, alerts)
+                    else:
+                        _delayed(c, job, now, alerts)
                 c.commit()
 
 
@@ -364,6 +406,13 @@ def _record_sent(c, job, now, alerts):
         c.execute("""INSERT INTO card_invoice_payments(order_id,deadline) VALUES(?,?)
                      ON CONFLICT(order_id) DO NOTHING""", (job['order_id'], now + 15))
     c.execute("DELETE FROM teacher_notice_events WHERE id=?", (invoice_notice_key('review', job['order_id']),))
+    if job['provider'] == DEVICE_FALLBACK:
+        started = c.execute("SELECT created FROM teacher_notice_events WHERE id=?",
+                            (invoice_notice_key('device-fallback', job['order_id']),)).fetchone()
+        elapsed = max(0, int(now - (started['created'] if started else job['created'])))
+        _alert(c, job, 'device-fallback-success',
+               f'전용폰 대체 청구서 발송 완료 · Playwright 최종 실패 후 {elapsed//60}분 {elapsed%60}초. 추가 발송하지 마세요.',
+               now, alerts)
     if job['provider'] == 'manual':
         failure = c.execute("SELECT created FROM teacher_notice_events WHERE id=?",
                             (invoice_notice_key('failed', job['order_id']),)).fetchone()
@@ -377,7 +426,8 @@ def _record_sent(c, job, now, alerts):
     return True
 
 
-def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provider='macrodroid', failure_message=None):
+def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provider='macrodroid',
+               failure_message=None, fallback_enabled=False):
     """Reject duplicate claims and grants. A late success can resolve 'review'."""
     c.execute('BEGIN IMMEDIATE')
     job = c.execute("SELECT * FROM card_invoice_jobs WHERE delivery=?", (delivery,)).fetchone()
@@ -399,7 +449,7 @@ def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provide
             return
         status = eligible(c, job, now)
         if status == 'valid':
-            _browser_retry(c, job, now, alerts, failure_message)
+            _browser_retry(c, job, now, alerts, failure_message, fallback_enabled=fallback_enabled)
         else:
             _finish(c, job, status, now, alerts)
         c.commit()

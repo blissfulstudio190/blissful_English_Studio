@@ -81,7 +81,8 @@ def manual_invoice_block_reason(order, unpaid, now):
         return None
     if not unpaid:
         return 'not_unpaid'
-    if order['invoice_provider'] != 'playwright':
+    if (order['invoice_provider'] not in ('playwright', 'macrodroid_fallback')
+            or (order['invoice_provider'] == 'macrodroid_fallback' and not order.get('invoice_code'))):
         return 'previous_provider'
     if order['invoice_sent_at'] is not None:
         return 'sent_timestamp'

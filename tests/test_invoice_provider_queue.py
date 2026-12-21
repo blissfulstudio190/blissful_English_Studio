@@ -166,6 +166,108 @@ class ProviderQueueTest(unittest.TestCase):
                 self.c.rollback()
             now = due
 
+    def exhaust_browser(self, ident='new', *, tagged=True):
+        self.add(ident, 'playwright')
+        if tagged:
+            self.c.execute("UPDATE card_invoice_jobs SET invoice_code='ABCDEF123456' WHERE order_id=?", (ident,))
+        now = self.now + 1
+        for delay in (10, 20, 30, None):
+            delivery = queue._next(self.c, now, self.eligible, provider='playwright', fallback_enabled=True)
+            claim = queue.transition(self.c, 'claim', delivery, '', now+1, self.eligible, provider='playwright')
+            self.assertTrue(queue.transition(self.c, 'retry', delivery, claim, now+2, self.eligible,
+                                             provider='playwright', fallback_enabled=True))
+            if delay is not None:
+                now += 2 + delay
+        return now + 2, delivery, claim
+
+    def test_tagged_pre_grant_exhaustion_switches_once_with_new_claim_and_shared_lock(self):
+        self.add('legacy', 'macrodroid')
+        now, browser_delivery, browser_claim = self.exhaust_browser()
+        job = self.c.execute("SELECT * FROM card_invoice_jobs WHERE order_id='new'").fetchone()
+        self.assertEqual((job['provider'], job['state'], job['attempts'], job['delivery'], job['claim']),
+                         (queue.DEVICE_FALLBACK, 'queued', 0, None, None))
+        self.assertEqual(job['binding'], 'new_binding')
+        self.assertEqual(job['invoice_code'], 'ABCDEF123456')
+        self.assertIsNone(queue.manual_fallback_job(self.c, 'new', now))
+        key = invoice_notice_key('device-fallback', 'new')
+        self.assertTrue(teacher_notice_dispatchable(self.c, {'id':key}))
+        self.assertIsNone(queue.transition(self.c, 'authorize', browser_delivery, browser_claim, now+1,
+                                          self.eligible, provider='playwright'))
+        self.c.rollback()
+        selected = []
+        delivery = queue._next(self.c, now+1, self.eligible, provider='playwright',
+                               fallback_enabled=True, selected=selected)
+        self.assertEqual(selected, [queue.DEVICE_FALLBACK])
+        self.assertNotEqual(delivery, browser_delivery)
+        self.assertIsNone(self.event('claim', delivery, provider='macrodroid'))
+        claim = queue.transition(self.c, 'claim', delivery, '', now+2, self.eligible,
+                                 provider=queue.DEVICE_FALLBACK)
+        self.add('other', 'playwright')
+        self.assertIsNone(queue._next(self.c, now+3, self.eligible, provider='playwright', fallback_enabled=True))
+        self.assertTrue(queue.transition(self.c, 'authorize', delivery, claim, now+3, self.eligible,
+                                         provider=queue.DEVICE_FALLBACK))
+        self.assertIsNone(queue.transition(self.c, 'authorize', delivery, claim, now+4, self.eligible,
+                                          provider=queue.DEVICE_FALLBACK))
+        self.c.rollback()
+        alerts = []
+        for stamp in (now+4, now+5):
+            self.assertTrue(queue.transition(self.c, 'sent', delivery, claim, stamp, self.eligible,
+                                             provider=queue.DEVICE_FALLBACK, alerts=alerts))
+        self.assertEqual(alerts, [invoice_notice_key('device-fallback-success', 'new')])
+        self.assertEqual(self.state('legacy'), 'queued')
+        self.assertEqual(self.state('new'), 'sent')
+        self.assertEqual(self.c.execute("SELECT status FROM pass_orders WHERE id='new'").fetchone()[0], 'card_pending')
+        self.assertFalse(teacher_notice_dispatchable(self.c, {'id':key}))
+
+    def test_no_fallback_for_untagged_historical_or_nontransient_failure(self):
+        self.exhaust_browser('untagged', tagged=False)
+        self.assertEqual(self.state('untagged'), 'failed')
+        self.add('blocked', 'playwright')
+        self.c.execute("UPDATE card_invoice_jobs SET invoice_code='ABCDEF123456' WHERE order_id='blocked'")
+        # Failure is terminal even if the opt-in is set.
+        delivery = queue._next(self.c, self.now+200, self.eligible, provider='playwright', fallback_enabled=True)
+        claim = queue.transition(self.c, 'claim', delivery, '', self.now+201, self.eligible, provider='playwright')
+        self.assertTrue(queue.transition(self.c, 'failed', delivery, claim, self.now+202, self.eligible,
+                                         provider='playwright', fallback_enabled=True))
+        self.assertEqual(self.state('blocked'), 'failed')
+
+    def test_fallback_expired_pre_grant_is_manual_candidate_not_automatic_retry(self):
+        now, _, _ = self.exhaust_browser()
+        delivery = queue._next(self.c, now+1, self.eligible, provider='playwright', fallback_enabled=True)
+        claim = queue.transition(self.c, 'claim', delivery, '', now+2, self.eligible, provider=queue.DEVICE_FALLBACK)
+        self.assertIsNone(queue._next(self.c, now+92, self.eligible, provider='playwright', fallback_enabled=True))
+        self.assertEqual(self.state('new'), 'failed')
+        self.assertIsNotNone(queue.manual_fallback_job(self.c, 'new', now+93))
+        self.assertIsNone(queue.transition(self.c, 'authorize', delivery, claim, now+93, self.eligible,
+                                          provider=queue.DEVICE_FALLBACK))
+        self.c.rollback()
+        self.assertTrue(queue.grant_manual(self.c, 'new', 'new_binding', now+94, self.eligible))
+
+    def test_fallback_granted_but_lost_result_can_never_be_manual_or_reoffered(self):
+        now, _, _ = self.exhaust_browser()
+        delivery = queue._next(self.c, now+1, self.eligible, provider='playwright', fallback_enabled=True)
+        claim = queue.transition(self.c, 'claim', delivery, '', now+2, self.eligible, provider=queue.DEVICE_FALLBACK)
+        self.assertTrue(queue.transition(self.c, 'authorize', delivery, claim, now+3, self.eligible,
+                                         provider=queue.DEVICE_FALLBACK))
+        self.assertIsNone(queue._next(self.c, now+93, self.eligible, provider='playwright', fallback_enabled=True))
+        self.assertEqual(self.state('new'), 'review')
+        self.assertIsNone(queue.manual_fallback_job(self.c, 'new', now+94))
+        self.assertIsNone(queue.grant_manual(self.c, 'new', 'new_binding', now+94, self.eligible))
+        self.assertTrue(queue.transition(self.c, 'sent', delivery, claim, now+95, self.eligible,
+                                         provider=queue.DEVICE_FALLBACK))
+
+    def test_fallback_disable_or_cancel_before_offer_stops_without_device(self):
+        now, _, _ = self.exhaust_browser()
+        self.assertIsNone(queue._next(self.c, now+1, self.eligible, provider='playwright', fallback_enabled=False))
+        self.assertEqual(self.state('new'), 'failed')
+        self.assertIsNotNone(queue.manual_fallback_job(self.c, 'new', now+1))
+        # Re-create a distinct synthetic order, not a retry of the failed one.
+        self.c.execute("DELETE FROM pass_orders WHERE id='new'")
+        now, _, _ = self.exhaust_browser('cancel')
+        self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id='cancel'")
+        self.assertIsNone(queue._next(self.c, now+1, self.eligible, provider='playwright', fallback_enabled=True))
+        self.assertEqual(self.state('cancel'), 'stopped')
+
     def test_waiting_retry_does_not_block_other_order_and_success_alert(self):
         self.add("new", "playwright")
         delivery = queue._next(self.c, self.now+1, self.eligible, provider='playwright')
