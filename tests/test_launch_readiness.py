@@ -3528,7 +3528,9 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn(order['display_number'],rows[0]['detail'])
                 c.execute("UPDATE card_invoice_jobs SET state='sent' WHERE order_id=?",(ident,))
                 self.assertEqual(purchases(self.teacher()),rows)
-                c.execute("UPDATE pass_orders SET status='paid' WHERE id=?",(ident,))
+                c.execute("UPDATE pass_orders SET status='paid',paymentKey='payssam:123456ABCDEF' WHERE id=?",(ident,))
+                c.execute("INSERT INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,'Card',1)",
+                          (ident,time.time()))
                 tally = dict(claimed=0, sent=0, failed_or_uncertain=0)
                 for _ in range(2):
                     dispatch.dispatch_teacher_events(c,tally,time.time(),'admin@example.test')
@@ -3998,10 +4000,21 @@ class LaunchReadiness(unittest.TestCase):
             self.assertTrue(first.json['can_cancel_card'])
             invoices._tick()
             self.assertEqual(q.row(old)['state'], 'sent')
-            self.assertEqual(sent, [('01000000001', '영어 수강권 50분 × 4회', 190000)])
+            def item(ident):
+                code = q.row(ident)['invoice_code']
+                self.assertRegex(code, r'^[0-9A-F]{12}$')
+                return f'영어 수강권 50분 × 4회 [BES-{code}]'
+            self.assertEqual(sent, [('01000000001', item(old), 190000)])
+            # This test covers the fallback when external cancellation can't be verified.
+            blocked = patch('studio_payssam_attempt.void_isolated', return_value=False)
+            void = blocked.start()
+            self.addCleanup(blocked.stop)
             self.assertEqual(self.post(member, '/api/student/card-order/delete', {'id':old}).status_code, 409)
             request = self.post(member, '/api/student/order-request', dict(id=old, kind='cancel'))
             self.assertEqual(request.status_code, 200, request.json)
+            watching = next(o for o in member.get('/api/student/passes').json['orders'] if o['id']==old)
+            self.assertTrue(watching['watch_payment'])
+            self.assertFalse({'invoice_code','invoice_void_state','watch_void'} & set(watching))
             new = q.buy(invoice_phone='01000000002').json['id']
             self.assertNotEqual(new, old)
             self.assertEqual(q.buy(invoice_phone='01000000002').json['id'], new)
@@ -4015,17 +4028,22 @@ class LaunchReadiness(unittest.TestCase):
             with patch.object(invoices.time, 'time', return_value=time.time()+6):
                 invoices._tick()
                 invoices._tick()
-            self.assertEqual(sent, [('01000000001', '영어 수강권 50분 × 4회', 190000),
-                                    ('01000000003', '영어 수강권 50분 × 4회', 190000)])
+            self.assertEqual(sent, [('01000000001', item(old), 190000),
+                                    ('01000000003', item(replacement), 190000)])
+            self.assertNotEqual(item(old), item(replacement))
+            void.assert_called_once()
             self.assertEqual(q.row(replacement)['state'], 'sent')
             q.connection.assert_not_called()
             orders = {order['id']: order for order in member.get('/api/student/passes').json['orders']}
             self.assertEqual([orders[i]['status'] for i in (old,new,replacement)],
                              ['card_pending','card_cancelled','card_pending'])
             self.assertEqual(orders[old]['request_state'], 'pending')
+            self.assertFalse(orders[old]['watch_payment'])
             self.assertTrue(orders[old]['can_request_card_cancel'])
             self.assertFalse(orders[old]['can_cancel_card'])
             staff = {order['id']:order for order in self.teacher().get('/api/admin/passes').json['orders']}
+            self.assertEqual(staff[old]['invoice_void_state'], 'review')
+            self.assertEqual(staff[old]['invoice_code'], q.row(old)['invoice_code'])
             self.assertTrue(staff[old]['can_resolve_card_cancel'])
             self.assertFalse(staff[new]['can_resolve_card_cancel'])
             self.assertNotIn('can_resolve_card_cancel',orders[old])

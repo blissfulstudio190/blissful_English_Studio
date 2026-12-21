@@ -1,10 +1,11 @@
-"""Opt-in invoice delivery for new card requests. Receipts never change payment state."""
+"""Deliver, void and reconcile tagged card invoices through the existing worker."""
 import hmac
 import http.client
 import json
 import logging
 import os
 import re
+import secrets
 import time
 import threading
 
@@ -12,6 +13,8 @@ from flask import jsonify, request
 
 import studio_checkout_policy as checkout_policy
 import studio_invoice_queue as queue
+import studio_invoice_voids as voids
+import studio_invoice_payments as payments
 import studio_member_phone as member_phone
 import studio_order_policy as order_policy
 import studio_payssam_browser as payssam_browser
@@ -44,12 +47,14 @@ def _device():
     return path[1], token
 
 
-def _reference(order_id, student, duration, quantity, amount, recipient_phone=None):
+def _reference(order_id, student, duration, quantity, amount, recipient_phone=None, invoice_code=None):
     # Keep the existing profile integrity check as well as the delivery destination.
     # Older jobs and the notification-only flow retain their original binding.
     fields = [order_id, student['id'], student['name'], student['phone'], duration, quantity, amount]
     if recipient_phone is not None:
         fields.append(recipient_phone)
+    if invoice_code is not None:
+        fields.append(invoice_code)
     message = b'macrodroid-card-v1\0' + json.dumps(fields).encode()
     return hmac.digest(settings.SESSION_KEY.encode(), message, 'sha256').hex()[:32]
 
@@ -107,10 +112,13 @@ def prepare_alert(c, order_id, student, duration, quantity, amount, created, rec
             return
         path, _ = config
         provider = 'macrodroid'
-    reference = _reference(order_id, student, duration, quantity, amount, recipient_phone)
     if provider == 'playwright' or _queue_enabled():
-        queue.enqueue(c, order_id, reference, created, recipient_phone, provider=provider)
+        # Public, order-specific tag. Never disclose a job binding, claim, or webhook token.
+        code = secrets.token_hex(6).upper()
+        reference = _reference(order_id, student, duration, quantity, amount, recipient_phone, code)
+        queue.enqueue(c, order_id, reference, created, recipient_phone, provider=provider, invoice_code=code)
         return _wake.set
+    reference = _reference(order_id, student, duration, quantity, amount, recipient_phone)
     return lambda: _notify(path, reference)
 
 
@@ -148,7 +156,7 @@ def _browser_deliver(delivery, alerts):
         authorized = bool(transition('authorize'))
         return authorized
 
-    item = _invoice_item(row['duration'], row['quantity'])
+    item = _invoice_item(row['duration'], row['quantity'], code=row['invoice_code'])
     try:
         sent = payssam_attempt.send_isolated(*contact, item, row['amount'], authorize=authorize,
                                            capacity=lambda low: transition('low' if low else 'sufficient'))
@@ -179,10 +187,16 @@ def _tick():
     if browser_mode or config:
         alerts = []
         try:
+            if voids.dispatch(settings.DB, time.time, _void_details, alerts):
+                _wake.set()
+                return
             notify = (lambda delivery: _browser_deliver(delivery, alerts)) if browser_mode else (
                 lambda delivery: _notify(config[0], delivery))
-            return queue.dispatch(settings.DB, time.time(), _eligible, notify, alerts=alerts,
-                                  provider='playwright' if browser_mode else 'macrodroid')
+            pause = queue.dispatch(settings.DB, time.time(), _eligible, notify, alerts=alerts,
+                                   provider='playwright' if browser_mode else 'macrodroid')
+            if not pause and payssam_browser.payment_requested():
+                payments.dispatch(settings.DB, time.time, _sent_details, alerts)
+            return pause
         finally:
             _send_alerts(alerts)
 
@@ -214,6 +228,7 @@ def start_worker():
 
 
 _INVOICE_ORDERS = f"""SELECT p.id AS order_id, p.duration, p.quantity, p.amount, p.created,
+                              (SELECT invoice_code FROM card_invoice_jobs WHERE order_id=p.id) AS invoice_code,
                               s.id, s.name, s.phone
     FROM pass_orders p JOIN students s ON s.id=p.student_id
     WHERE {order_policy.UNPAID_CARD} AND NOT {order_policy.CANCEL_REQUESTED}"""
@@ -230,6 +245,37 @@ def _order(c, order_id):
         return row
 
 
+def _void_details(c, request_id):
+    """Rebuild the exact original item only while its own request and payment are eligible."""
+    request = c.execute("""SELECT r.order_id FROM pass_order_requests r
+        JOIN card_invoice_voids v ON v.request_id=r.id AND v.order_id=r.order_id
+        WHERE r.id=? AND r.kind='cancel' AND r.state='pending'""", (request_id,)).fetchone()
+    if request:
+        return _sent_details(c, request['order_id'])
+
+
+def _sent_details(c, order_id):
+    """Payment and cancellation must match the same bound, delivered invoice."""
+    row = c.execute(f"""SELECT p.id AS order_id, p.duration, p.quantity, p.amount, s.id, s.name, s.phone,
+                           j.binding, j.invoice_code, j.recipient_phone
+        FROM pass_orders p
+        JOIN students s ON s.id=p.student_id JOIN card_invoice_jobs j ON j.order_id=p.id
+        WHERE p.id=? AND {order_policy.UNPAID_CARD}
+          AND j.state='sent' AND j.sent_at IS NOT NULL AND j.invoice_code IS NOT NULL
+          AND j.recipient_phone IS NOT NULL AND p.amount>1""", (order_id,)).fetchone()
+    if row and _matches_binding(row, row):
+        contact = _contact(row, row['recipient_phone'])
+        if contact:
+            return (*contact, _invoice_item(row['duration'], row['quantity'], code=row['invoice_code']),
+                    row['amount'])
+
+
+def _matches_binding(row, job):
+    expected = _reference(row['order_id'], row, row['duration'], row['quantity'], row['amount'],
+                          job['recipient_phone'], job['invoice_code'])
+    return hmac.compare_digest(expected, job['binding'])
+
+
 def _eligible(c, job, now, *, selected=None, manual=False):
     row = _order(c, job['order_id'])
     if not row:
@@ -238,8 +284,7 @@ def _eligible(c, job, now, *, selected=None, manual=False):
     if not now - window < row['created'] <= now:
         return 'failed'
     destination = job['recipient_phone']
-    expected = _reference(row['order_id'], row, row['duration'], row['quantity'], row['amount'], destination)
-    if not hmac.compare_digest(expected, job['binding']) or not _contact(row, destination):
+    if not _matches_binding(row, job) or not _contact(row, destination):
         return 'mismatch' if job['provider'] == 'playwright' else 'failed'
     if selected is not None:
         selected.append((row, destination))
@@ -256,16 +301,17 @@ def _pending_orders():
         return [row for row in rows if _can_invoice(c, row)]
 
 
-def _invoice_item(duration, quantity, *, test=False):
+def _invoice_item(duration, quantity, *, test=False, code=None):
     label = '체험 수강권' if quantity == 1 else '영어 수강권'
     prefix = '[테스트] ' if test else ''
-    return f'{prefix}{label} {duration}분 × {quantity}회'
+    suffix = f' [BES-{code}]' if code and not test else ''
+    return f'{prefix}{label} {duration}분 × {quantity}회{suffix}'
 
 
-def _form(reference, name, phone, duration, quantity, amount, *, test=False, claim=None):
+def _form(reference, name, phone, duration, quantity, amount, *, test=False, claim=None, code=None):
     return jsonify(orderId=reference, name=name, phone=phone, amount=str(amount),
                    formattedAmount=f'{amount:,}',
-                   item=_invoice_item(duration, quantity, test=test), test=test,
+                   item=_invoice_item(duration, quantity, test=test, code=code), test=test,
                    **({'claim':claim} if claim else {}))
 
 
@@ -383,4 +429,5 @@ def _verified_form(reference, row, claim=None, recipient_phone=None):
     contact = _contact(row, recipient_phone)
     if not contact:
         return context.error('이름과 휴대폰 번호를 확인해 주세요.', 422)
-    return _form(reference, *contact, row['duration'], row['quantity'], row['amount'], claim=claim)
+    return _form(reference, *contact, row['duration'], row['quantity'], row['amount'], claim=claim,
+                 code=row['invoice_code'])

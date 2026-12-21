@@ -19,6 +19,12 @@ on:
       - 'tests/test_launch_readiness.py'
       - 'tests/test_payssam_browser.py'
       - 'tests/test_invoice_provider_queue.py'
+      - 'tests/test_invoice_voids.py'
+      - 'tests/test_invoice_payments.py'
+      - 'tests/test_payment_receipts.py'
+      - 'tests/test_payssam_void_browser.py'
+      - 'tests/test_payssam_payment_browser.py'
+      - 'tests/test_refund_receipt_browser.py'
       - 'requirements-payssam.txt'
       - 'scripts/payssam_browser_login.py'
       - 'tests/test_studio_captions.py'
@@ -27,7 +33,7 @@ on:
       - '.github/workflows/launch-readiness.yml'
   push:
     branches: [main]
-    paths: ['app.py', 'backup.py', 'restore_db.py', 'static/index.html', 'frontend/**', 'studio_*.py', 'tests/test_studio_structure.py', 'tests/test_repository_dedup.py', 'tests/analytics-internal.test.mjs', 'tests/test_studio_operations.py', 'tests/test_studio_accounting.py', 'requirements.txt', 'pdf_local_ocr.py', 'tests/test_pdf_local_ocr.py', 'tests/test_launch_readiness.py', 'tests/test_payssam_browser.py', 'tests/test_invoice_provider_queue.py', 'requirements-payssam.txt', 'scripts/payssam_browser_login.py', 'tests/test_studio_captions.py', 'tests/test_studio_speech_cache.py', 'tests/test_browser_signup.py', '.github/workflows/launch-readiness.yml']
+    paths: ['app.py', 'backup.py', 'restore_db.py', 'static/index.html', 'frontend/**', 'studio_*.py', 'tests/test_studio_structure.py', 'tests/test_repository_dedup.py', 'tests/analytics-internal.test.mjs', 'tests/test_studio_operations.py', 'tests/test_studio_accounting.py', 'requirements.txt', 'pdf_local_ocr.py', 'tests/test_pdf_local_ocr.py', 'tests/test_launch_readiness.py', 'tests/test_payssam_browser.py', 'tests/test_invoice_provider_queue.py', 'tests/test_invoice_voids.py', 'tests/test_invoice_payments.py', 'tests/test_payment_receipts.py', 'tests/test_payssam_void_browser.py', 'tests/test_payssam_payment_browser.py', 'tests/test_refund_receipt_browser.py', 'requirements-payssam.txt', 'scripts/payssam_browser_login.py', 'tests/test_studio_captions.py', 'tests/test_studio_speech_cache.py', 'tests/test_browser_signup.py', '.github/workflows/launch-readiness.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -54,6 +60,9 @@ jobs:
       - run: python -m unittest discover -s tests -p test_studio_accounting.py -v
       - run: python -m unittest discover -s tests -p test_launch_readiness.py -v
       - run: python -m unittest discover -s tests -p test_invoice_provider_queue.py -v
+      - run: python -m unittest discover -s tests -p test_invoice_voids.py -v
+      - run: python -m unittest discover -s tests -p test_invoice_payments.py -v
+      - run: python -m unittest discover -s tests -p test_payment_receipts.py -v
       - run: python -m unittest discover -s tests -p test_studio_captions.py -v
       - run: python -m unittest discover -s tests -p test_studio_speech_cache.py -v
       - run: python -m unittest discover -s tests -p test_pdf_local_ocr.py -v
@@ -72,3 +81,6 @@ jobs:
       - run: python -m playwright install chromium
       - run: python -m unittest discover -s tests -p test_browser_signup.py -v
       - run: python -m unittest discover -s tests -p test_payssam_browser.py -v
+      - run: python -m unittest discover -s tests -p test_payssam_void_browser.py -v
+      - run: python -m unittest discover -s tests -p test_payssam_payment_browser.py -v
+      - run: python -m unittest discover -s tests -p test_refund_receipt_browser.py -v

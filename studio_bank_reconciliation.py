@@ -9,11 +9,10 @@ from flask import jsonify, request
 
 import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
-import studio_notice_visibility as notice_visibility
 import studio_request_context as context
 import studio_settings as settings
 from studio_bank_relay import bank_candidates, parse_deposits
-from studio_passes import issued_pass_validity
+from studio_paid_orders import complete_paid_order
 from studio_request_context import auth, body, error, teacher_required
 
 
@@ -32,11 +31,9 @@ def reconcile_deposits(c, current, txs, token, op):
         candidates += 1
         if op != 'reconcile' or row['bank_auto'] != 1 or ref in used:
             continue
-        expiry,weeks=issued_pass_validity(row['duration'],row['amount'],row['quantity'],current)
-        changed=c.execute("UPDATE pass_orders SET status='paid',remaining=quantity,expires_at=?,validity_weeks=?,bank_reference=? WHERE id=? AND status='bank_pending' AND bank_auto=1",(expiry,weeks,'bankapi:'+ref,row['id']))
-        if changed.rowcount!=1: continue
-        c.execute("INSERT INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,?,1)",(row['id'],stamp,'Bank transfer'))
-        notice_visibility.queue_content_notification(c,'payment_notice',row['id'],owner=row['student_id'])
+        if not complete_paid_order(c, row, prior='bank_pending', reference='bankapi:' + ref,
+                                   paid_at=stamp, method='Bank transfer', issued_at=current):
+            continue
         cash_receipts.queue(c,row['id'])
         if row['amount'] > 1:
             purchase_keys.append('purchase:' + row['id'])

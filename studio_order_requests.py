@@ -5,6 +5,7 @@ from flask import jsonify
 
 from studio_order_policy import UNPAID_CARD
 import studio_invoice_queue as invoice_queue
+import studio_invoice_voids as invoice_voids
 from studio_notification_state import invoice_notice_key, record_order_notice
 import studio_request_context as context
 from studio_request_context import body, error, teacher_required
@@ -72,17 +73,24 @@ def register_routes(app):
                 c.execute("""UPDATE pass_order_requests SET state='declined',resolved=?
                              WHERE order_id=? AND kind='cancel' AND state='pending'""", (time.time(),ident))
             # A double tap, concurrent browser or network retry returns the same request.
-            c.execute("""INSERT INTO pass_order_requests(order_id,kind,created) VALUES(?,?,?)
+            inserted = c.execute("""INSERT INTO pass_order_requests(order_id,kind,created) VALUES(?,?,?)
                          ON CONFLICT(order_id) WHERE state='pending' DO NOTHING""",(ident,kind,time.time()))
             active=c.execute("SELECT * FROM pass_order_requests WHERE order_id=? AND state='pending'",
                              (ident,)).fetchone()
             if active['kind']!=kind: return error('이미 다른 요청이 접수됐어요.',409)
             keys = []
+            queued = False
             if kind == 'cancel':
+                queued = inserted.rowcount == 1 and invoice_voids.enqueue(c, ident, active['id'])
+                message = ('미납 청구서 자동 파기를 요청했습니다.' if queued else
+                           '결제선생에서 미납 여부와 청구서 파기를 직접 확인해 주세요.')
                 key = record_order_notice(c, ident, 'cancel-request',
-                    '카드 주문 취소 요청이 접수되었습니다.', time.time(), identity=active['id'])
+                    '카드 주문 취소 요청이 접수되었습니다. ' + message, time.time(), identity=active['id'])
                 keys.append(key)
             c.commit()
+            if queued:
+                from studio_card_invoices import _wake
+                _wake.set()
             from studio_notification_dispatch import attach_committed_teacher_notices
             return attach_committed_teacher_notices(jsonify(ok=True, request_id=active['id']), keys)
 
@@ -104,18 +112,23 @@ def register_routes(app):
                              WHERE r.id=? AND r.order_id=?""",(number,ident)).fetchone()
             if not row: return error('요청을 찾을 수 없습니다.',404)
             if row['state']!='pending': return error('이미 처리된 요청입니다.',409)
+            if c.execute("""SELECT 1 FROM card_invoice_voids WHERE request_id=?
+                            AND state='voiding' AND deadline>?""", (number,time.time())).fetchone():
+                return error('결제선생에서 청구서 파기 결과를 확인 중입니다.',409)
             if action=='cancel':
                 if data.get('verified') is not True:
                     return error('미결제 상태와 결제선생 청구서 취소를 확인해 주세요.',409)
                 if row['kind']!='cancel' or not row['unpaid'] or not invoice_queue.can_resolve_cancel(row['invoice_state']):
                     return error('결제와 청구서 상태를 먼저 확인해 주세요.',409)
                 # Retain order and device history. Never issue a refund, delete or resend.
-                c.execute("UPDATE pass_orders SET status='card_cancelled',remaining=0 WHERE id=?",(ident,))
-                c.execute("DELETE FROM teacher_notice_events WHERE id=?",(invoice_notice_key('review', ident),))
+                invoice_queue.close_cancelled_order(c, ident, number, time.time())
             elif row['status']=='refund_pending':
                 return error('진행 중인 환불을 먼저 확인해 주세요.',409)
-            c.execute('UPDATE pass_order_requests SET state=?,resolved=? WHERE id=?',
-                      ('completed' if action=='cancel' else 'declined',time.time(),number))
+            else:
+                c.execute("UPDATE pass_order_requests SET state='declined',resolved=? WHERE id=?",
+                          (time.time(),number))
+            c.execute("""UPDATE card_invoice_voids SET state='stopped',claim=NULL,deadline=0
+                         WHERE request_id=? AND state IN ('queued','checking')""", (number,))
             c.commit()
         from studio_notification_dispatch import attach_committed_teacher_notices
         return attach_committed_teacher_notices(jsonify(ok=True),

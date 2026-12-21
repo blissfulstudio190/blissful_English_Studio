@@ -64,6 +64,16 @@ class BankRelayTests(unittest.TestCase):
                     self.c.rollback()
         def notify(c,kind,object_id,owner):
             c.execute("INSERT INTO notices VALUES(?,?,?)",(kind,object_id,owner))
+        # This suite runs without Flask. Check the archive hook's transaction
+        # and owner here. The Flask receipt suite exercises actual persistence.
+        self.receipt_orders = []
+        def issue_paid_receipt(c, ident, owner):
+            self.assertTrue(c.in_transaction)
+            payment = c.execute("""SELECT p.status,p.student_id,a.live FROM pass_orders p
+                JOIN accounting_payments a ON a.order_id=p.id WHERE p.id=?""", (ident,)).fetchone()
+            self.assertEqual(tuple(payment), ('paid', owner, 1))
+            self.receipt_orders.append(ident)
+            return {'order_id': ident}
         self.ns = dict(os=SimpleNamespace(environ={"BANKAPI_RELAY_TOKEN":TOKEN}),hmac=hmac,hashlib=hashlib,re=re,time=time,unicodedata=unicodedata,defaultdict=defaultdict,
             cash_receipts=cash_receipts,process_cash_receipt_queue=process_cash_receipt_queue,BANK_ENABLED=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,request=self.request,body=lambda:self.payload,db=db,DB="isolated",bank_auto_enabled=lambda:self.enabled,
             issued_pass_validity=lambda duration,amount,quantity,issued:(None,6) if amount!=1 and quantity==4 else (issued+86400,None),queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
@@ -84,17 +94,18 @@ class BankRelayTests(unittest.TestCase):
         self.ns.update({name: getattr(bank_matching, name) for name in ["bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor"]})
         root = Path(__file__).resolve().parents[1]
         modules = ('studio_bank_reconciliation.py', 'studio_bank_orders.py', 'studio_request_context.py',
-                   'studio_payment_results.py', 'studio_workspace_schema.py')
+                   'studio_payment_results.py', 'studio_paid_orders.py', 'studio_workspace_schema.py')
         self.ns.update(settings=SimpleNamespace(DB="isolated", BANK_ENABLED=True, PUBLIC=True,
                                                 STAGING=False, REVIEW_MODE=False),
                        checkout_policy=SimpleNamespace(bank_auto_enabled=lambda: self.enabled,
                                                        process_cash_receipt_queue=process_cash_receipt_queue),
                        notice_visibility=SimpleNamespace(queue_content_notification=notify),
                        context=SimpleNamespace(db=db, student=self.ns['student']))
-        self.ns.update(parse_deposits=bank_relay.parse_deposits, bank_candidates=bank_relay.bank_candidates)
+        self.ns.update(parse_deposits=bank_relay.parse_deposits, bank_candidates=bank_relay.bank_candidates,
+                       issue_paid_receipt=issue_paid_receipt)
         names={"reconcile_deposits","bankapi_preview","student_bank_order_cancel_request","student_bank_order_delete",
                "in_review_scope","is_live_member_environment","owned_bank_order","authenticated_bank_order",
-               "install_teacher_notice_triggers","payment_success"}
+               "install_teacher_notice_triggers","payment_success","complete_paid_order"}
         functions=[n for module in modules for n in ast.walk(ast.parse((root/module).read_text())) if isinstance(n,ast.FunctionDef) and n.name in names]
         self.assertEqual({n.name for n in functions},names)
         self.assertEqual(len(functions),len(names))
@@ -123,6 +134,7 @@ class BankRelayTests(unittest.TestCase):
         cash_receipts.remember(self.c,'a',('PERSONAL','',1))
         self.c.commit()
         self.assertEqual(self.run_relay(self.tx(),operation="preview")["issued"],0)
+        self.assertEqual(self.receipt_orders, [])
         self.assertEqual(self.push_keys, [])
         self.assertEqual(cash_receipts.summary(self.c,'a')['status'],'waiting_payment')
         self.assertEqual(self.processed,0)
@@ -130,6 +142,7 @@ class BankRelayTests(unittest.TestCase):
         self.assertEqual(self.run_relay(self.tx())["issued"],1)
         self.assertEqual(self.push_keys, ['purchase:a'])
         self.assertEqual(self.run_relay(self.tx())["issued"],0)
+        self.assertEqual(self.receipt_orders, ['a'])
         self.assertEqual(self.push_keys, ['purchase:a'])
         self.assertEqual(self.count("accounting_payments"),1)
         self.assertEqual(self.count("notices"),1)
@@ -146,6 +159,7 @@ class BankRelayTests(unittest.TestCase):
         self.assertEqual(self.run_relay(*txs)["issued"], 3)
         self.assertEqual(self.run_relay(*txs)["issued"], 0)
         self.assertCountEqual(self.push_keys, ["purchase:a", "purchase:c"])
+        self.assertCountEqual(self.receipt_orders, ["a", "c"])
 
     def confirm_toss(self, *, live=True, confirmed=True):
         ident = 'bundle_' + 'a' * 32
@@ -169,16 +183,19 @@ class BankRelayTests(unittest.TestCase):
         self.assertEqual(self.ns['payment_success'](), response)
         self.ns['urlopen'].assert_called_once()
         self.assertEqual(self.push_keys, ['purchase:' + ident])
+        self.assertEqual(self.receipt_orders, [ident])
 
     def test_toss_payment_in_review_does_not_notify(self):
         ident, response = self.confirm_toss(confirmed=False)
         self.assertEqual(response, '/?result=review&ref=' + ident)
         self.assertEqual(self.push_keys, [])
+        self.assertEqual(self.receipt_orders, [])
 
     def test_toss_test_payment_does_not_notify(self):
         ident, response = self.confirm_toss(live=False)
         self.assertEqual(response, '/?result=paid&ref=' + ident)
         self.assertEqual(self.push_keys, [])
+        self.assertEqual(self.receipt_orders, [])
 
     def test_member_order_actions_reject_nonproduction_contexts(self):
         self.order()

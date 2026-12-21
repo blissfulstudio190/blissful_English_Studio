@@ -882,6 +882,10 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 @container purchase-row (width < calc(14.5rem + 8px)){
  #passHistoryCard .topup-history-row>.history-actions{grid-template-columns:minmax(0,var(--purchase-action-width))}
 }
+@container purchase-history (width < 13rem){
+ /* At large text sizes keep the amount and its thousands separators together. */
+ #passHistoryCard .purchase-summary{grid-template-columns:minmax(0,1fr)}
+}
 </style>
 
 <style id="bank-depositor-and-cancel-actions">
