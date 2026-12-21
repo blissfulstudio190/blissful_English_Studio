@@ -5557,6 +5557,8 @@ class BrowserDiary(unittest.TestCase):
                 self.assertLessEqual(abs(boxes[0]['y']-boxes[1]['y']),1,(width,boxes))
                 self.assertGreaterEqual(boxes[1]['x'],boxes[0]['x']+boxes[0]['width']+7,(width,boxes))
                 self.assertLessEqual(homework.bounding_box()['y']+homework.bounding_box()['height']-boxes[0]['y']-boxes[0]['height'],10,(width,boxes))
+                # The recent seven-day record belongs to the weekly overview.
+                preview.locator('[data-progress-period=this_week]').click()
                 self.assertTrue(daily.evaluate('''el=>{
                     const boxes=['#mistakeProgress','#todayLearning','#learningTasks','#myProgressReports'].map(s=>el.ownerDocument.querySelector(s).getBoundingClientRect());
                     return boxes.every((box,i)=>box.width>0&&(!i||box.top>=boxes[i-1].bottom-1));
