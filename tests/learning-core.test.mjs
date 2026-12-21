@@ -110,7 +110,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,normalizePdfSpeechPlan,pdfPageSentenceBridge,pdfReadingAreaPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,normalizePdfSpeechPlan,pdfPageSentenceBridge,pdfReadingAreaPlan,pdfNotePlacement,pdfStickyLayout,resizePdfSticky,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -225,6 +225,71 @@ test('PDF annotation finds actual empty space, refuses fully occupied pages, and
   assert.equal(study.pdfNotePlacement(draft,[{x:0,y:0,w:1,h:1}],.75),null);
 });
 
+const stickyRect=(left,top,width,height)=>({left,top,width,height,right:left+width,bottom:top+height});
+test('all eight sticky resize handles keep the opposite edges fixed and stay in the visual viewport',()=>{
+ const start=stickyRect(200,140,350,240),view=stickyRect(25,30,720,510);
+ for(const edge of ['nw','ne','sw','se','n','s','e','w']){
+  for(const delta of [-900,-11,11,900]){
+   const {left,top,width,height}=study.resizePdfSticky(start,edge,delta,delta,view,160);
+   assert.ok(left>=view.left+8 && top>=view.top+8);
+   assert.ok(left+width<=view.right-8 && top+height<=view.bottom-8);
+   assert.ok(width>=268 && height>=160);
+   if(!edge.includes('w'))assert.equal(left,start.left);
+   if(!edge.includes('n'))assert.equal(top,start.top);
+   if(!edge.includes('e'))assert.equal(left+width,start.right);
+   if(!edge.includes('s'))assert.equal(top+height,start.bottom);
+   if(Math.abs(delta)===11){
+    assert.equal(width,start.width+(edge.includes('e')?delta:edge.includes('w')?-delta:0));
+    assert.equal(height,start.height+(edge.includes('s')?delta:edge.includes('n')?-delta:0));
+   }
+  }
+ }
+});
+
+test('sticky popups prefer the closest real page margin, including a slightly narrower one',()=>{
+ const page=stickyRect(325,0,780,1200),viewport=stickyRect(0,0,1480,850);
+ const place=x=>study.pdfStickyLayout({viewport,page,anchor:stickyRect(x,150,24,24),width:340,height:200});
+ assert.deepEqual({...place(345)},{left:8,top:150,width:309,maxHeight:200});
+ assert.deepEqual({...place(1050)},{left:1113,top:150,width:340,maxHeight:200});
+});
+
+test('sticky popups in fullscreen avoid the marked line and use mapped space without rescanning words',()=>{
+ const page=stickyRect(0,0,1100,800),anchor=stickyRect(535,400,24,24);
+ const options={page,viewport:page,anchor,width:320,height:166};
+ const scan=study.pdfStickyLayout(options);
+ assert.equal(scan.top,anchor.bottom+8);
+ let reads=0;
+ const words=new Proxy([{x:.02,y:.5,w:.95,h:.04},{x:.38,y:.65,w:.2,h:.1}],{
+  get(array,key){if(key==='0')reads++;return array[key]}
+ });
+ const above=study.pdfStickyLayout({...options,words});
+ assert.equal(above.top+above.maxHeight,anchor.top-8);
+ const shifted=study.pdfStickyLayout({...options,words,page:stickyRect(0,-40,1100,800),anchor:stickyRect(535,360,24,24)});
+ assert.equal(shifted.top,above.top-40);
+ assert.equal(reads,1);
+ const openSide=study.pdfStickyLayout({...options,words:[{x:.5,y:.5,w:.5,h:.1}]});
+ assert.equal(openSide.left+openSide.width,anchor.left-8);
+ assert.equal(openSide.top,anchor.top);
+});
+
+test('sticky popup stays in an offset visual viewport during zoom and keyboard changes',()=>{
+ const page=stickyRect(-200,-450,1280,1850);
+ const landscape=stickyRect(0,40,800,160),marker=stickyRect(760,110,24,24);
+ const side=study.pdfStickyLayout({viewport:landscape,page,anchor:marker,width:320,height:160});
+ assert.equal(side.left+side.width,marker.left-8);
+ for(const h of [125,180,305,425,810]){
+  const viewport=stickyRect(58,190,320,h);
+  for(const dy of [-96,5,h/2-12,h-29,h+96]){
+   const anchor=stickyRect(345,viewport.top+dy,24,24);
+   const box=study.pdfStickyLayout({viewport,page,anchor,width:380,height:240});
+   assert.ok(box.left>=viewport.left&&box.left+box.width<=viewport.right);
+   assert.ok(box.top>=viewport.top&&box.top+box.maxHeight<=viewport.bottom);
+   assert.ok(box.maxHeight>0&&box.maxHeight<=240);
+   if(h>=305)assert.ok(box.top>=anchor.bottom+8||box.top+box.maxHeight<=anchor.top-8);
+  }
+ }
+});
+
 test('reading bands avoid the player overlay without changing scroll policy', () => {
  const {studyClearReadingBand}=study;
  const bounds={left:0,right:320,top:0,bottom:250};
@@ -257,6 +322,26 @@ test('reading scroll deltas keep the complete word clear without moving already 
  assert.deepEqual({...delta(bounds,word,[{...player,top:0,bottom:250}],range,range)},{dx:0,dy:0});
 });
 
+test('a visible highlight stays put at either edge, including a narrow gap beside the dock',()=>{
+ const {studyReadingScrollDelta:delta}=study;
+ const bounds={left:10,right:310,top:50,bottom:250},range={min:-500,max:500};
+ const word=top=>({left:10,right:90,top,bottom:top+16,width:80,height:16});
+ const scroll=(rect,overlays=[],options)=>delta(bounds,rect,overlays,range,range,options);
+ for(const top of [49.5,50,55,61,74,229,234,234.5]){
+  assert.deepEqual({...scroll(word(top))},{dx:0,dy:0},'top '+top);
+ }
+ const dock={left:0,right:320,top:70,bottom:120};
+ assert.equal(scroll(word(52),[dock]).dy,0);
+ assert.equal(scroll(word(120),[dock]).dy,0);
+ assert.notEqual(scroll(word(80),[dock]).dy,0);
+ assert.ok(scroll(word(240)).dy>0);
+ assert.ok(scroll(word(15)).dy<0);
+ assert.ok(scroll(word(55),[],{force:true}).dy<0);
+ const zoomed=scroll({...word(55),left:310,right:390});
+ assert.ok(zoomed.dx>0);
+ assert.equal(zoomed.dy,0);
+});
+
 test('return to a clipped PDF highlight and resume only when the current word is visible',()=>{
  const body={},root={},viewport={top:0,left:0,bottom:300,right:400,width:400,height:300};
  const box=(top,left,width,height)=>({top,left,width,height,right:left+width,bottom:top+height});
@@ -267,7 +352,7 @@ test('return to a clipped PDF highlight and resume only when the current word is
  const word={nodeType:1,isConnected:true,parentElement:overlay,clientTop:0,clientLeft:0,clientWidth:60,clientHeight:16,overflow:'hidden',
   getBoundingClientRect:()=>box(750-pane.scrollTop,40,60,16)};
  let now=0,onTimer=null,states=[];
- const api=vm.runInNewContext(studySource+'\n;({studyReadingBounds,studyReadingTargetVisible,studyScrollTarget,createStudyReadingFollow})',{
+ const api=vm.runInNewContext(studySource+'\n;({studyReadingBounds,studyReadingTargetVisible,studyScrollTarget,createStudyReadingFollow,studyFollowPlayback})',{
   window:{visualViewport:{offsetTop:0,offsetLeft:0,height:viewport.height,width:viewport.width}},
   innerHeight:300,innerWidth:400,document:{body,documentElement:root,scrollingElement:root,querySelectorAll:()=>[]},
   getComputedStyle:node=>({overflowY:node.overflow||'visible',overflowX:node.overflow||'visible'}),
@@ -280,8 +365,21 @@ test('return to a clipped PDF highlight and resume only when the current word is
  const returned=pane.scrollTop,follow=api.createStudyReadingFollow({target:()=>word,pane:()=>pane,enabled:()=>true,onChange:state=>states.push(state)});
  follow.detach();pane.scrollTop=0;follow.scrolled();now=200;onTimer();
  assert.equal(follow.following,false);
+ assert.equal(api.studyFollowPlayback(word,'playing',follow,pane),false);
+ assert.equal(pane.scrollTop,0);
  pane.scrollTop=returned;follow.scrolled();now=400;onTimer();
  assert.equal(follow.following,true);assert.deepEqual(states,[false,true]);
+ follow.detach();pane.scrollTop=695;follow.scrolled();now=600;onTimer();
+ assert.equal(follow.following,true);
+ assert.equal(api.studyFollowPlayback(word,'playing',follow,pane),false);
+ assert.equal(pane.scrollTop,695);
+ pane.scrollTop=0;
+ for(const state of ['paused','idle','loading']){
+  assert.equal(api.studyFollowPlayback(word,state,follow,pane),false);
+  assert.equal(pane.scrollTop,0);
+ }
+ assert.equal(api.studyFollowPlayback(word,'playing',follow,pane),true);
+ assert.equal(api.studyReadingTargetVisible(word,pane),true);
 });
 
 test('landscape PDF follows and returns via the page when the inner pane has no vertical scroll range',()=>{
@@ -707,8 +805,8 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
-    [0,0,"student:fixture",0,"0fab4b44293311e80cc18135f606f15e75530c9b09daa6aa94c980d4499e5fd1"],
-    [0,1,"student:fixture",0,"0fab4b44293311e80cc18135f606f15e75530c9b09daa6aa94c980d4499e5fd1"],
+    [0,0,"student:fixture",0,"46560768228ebccfba1ed617bcab750f80f09fb4e948720a20f489b445221cd6"],
+    [0,1,"student:fixture",0,"46560768228ebccfba1ed617bcab750f80f09fb4e948720a20f489b445221cd6"],
     [7,0,"student:fixture",1,"34ea500a2d4f8dabd39c16f762c43d47f7ceba06166ca91a0eee4ca3aae796da"],
     [20,0,"student:fixture",2,"53b4c8947cebddb49a12d33ddee45708a5be5b7b112d18ce5a0551e9b7b33dcd"],
     [35,0,"student:fixture",3,"7d3213bdec7e7836b14bacb3f2a1035a0a00d1db41ca8e0dbc096755fe7bdd77"],
@@ -754,12 +852,12 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
     for(let n=0;n<=99;n++){
       const [start,end,target,goal]=intervals.find(([a,b])=>a<=n&&n<b);
       const g=art.growth('C2',n,cycle,null,owner);
-      const units=5*((n-start)/(end-start));
+      const units=target==='sprout'?5*n/4:5*((n-start)/(end-start));
       const expected=Array.from({length:5},(_,i)=>Math.max(0,Math.min(1,units-i)));
       assert.deepEqual(Array.from(g.leaves),expected);
       assert.equal(g.bloomed,n>=43);
       assert.equal(g.target,target);assert.equal(g.goal,goal);
-      const marker=target==='blossom'?'petal':target==='fruit'?'fruit-forming':target==='seed'&&fruit?'fruit-ripening':'leaf';
+      const marker=target==='sprout'?'sprouting':target==='blossom'?'petal':target==='fruit'?'fruit-forming':target==='seed'&&fruit?'fruit-ripening':'leaf';
       assert.equal(g.marker,marker);
       const svg=art.meter(g);
       assert.doesNotMatch(svg,/NaN|undefined|student:fixture/);
@@ -784,6 +882,35 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
     assert.equal(targets.size,intervals.length,'every distinct milestone uses a distinct drawing');
   }
   assert.equal(seen.size,2);
+});
+
+test('Each garden variety sprouts in five distinct frames in the pot and progress strip', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const art=vm.runInNewContext(source+'\n;StudioGardenArt');
+  assert.equal(art.speciesCount,30);
+  const owner='garden-catalog',seen=new Set();
+  for(let cycle=0;cycle<art.speciesCount;cycle++){
+    const state=n=>art.growth('',n,cycle,null,owner);
+    seen.add(state(0).plant.key);
+    const plants=new Set();
+    for(let n=0;n<5;n++){
+      const g=state(n),plant=art.plant(g.stage,n,cycle,owner);
+      assert.equal(g.goal,'Until it sprouts');
+      assert.equal(g.marker,'sprouting');
+      assert.equal(g.leaves.reduce((sum,f)=>sum+f,0),5*n/4);
+      if(n===0)assert.doesNotMatch(plant,/garden-foliage/);
+      else assert.match(plant,/garden-foliage/);
+      plants.add(plant);
+    }
+    assert.equal(plants.size,5);
+    const strip=art.meter(state(4)).split('data-garden-target')[0];
+    assert.equal((strip.match(/data-garden-marker="sprouting"/g)||[]).length,5);
+    assert.doesNotMatch(strip,/garden-leaf-wash|NaN|undefined/);
+    assert.equal((strip.match(/garden-foliage/g)||[]).length,4);
+    assert.equal(state(5).goal,'Until it grows');
+    assert.equal(state(5).progress,0);
+  }
+  assert.equal(seen.size,art.speciesCount);
 });
 
 test('Each fruit-bearing species uses five distinct forming and ripening paintings in order', () => {
@@ -838,7 +965,7 @@ test('Garden cycles through 30 species, five leaves, bloom and fruit or dry seed
       assert.doesNotMatch(current,/growth\.webp|flowers\.webp|fruit\.webp|seeds\.webp|garden-crown/);
       assert.match(art.meter(state(n)),/watering-pot\.webp/);
     }
-    assert.equal(state(90).phase,'Preparing the soil');
+    for(const n of [90,95,99])assert.equal(state(n).phase,'Until a seed is buried');
     assert.doesNotMatch(art.plant(4,89,cycle,owner,'active',0,undefined,true),/watering-pot/);
     assert.doesNotMatch(art.plant(4,99,cycle,owner),/watering-pot/);
     assert.equal((art.meter(state(59)).match(/viewBox="0 0 30 26"/g)||[]).length,5);

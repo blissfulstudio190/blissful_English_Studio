@@ -4,6 +4,7 @@ import time
 
 from studio_board import scrap_snapshot
 from studio_items import StudioActionError, decode_item, studio_save, studio_text
+from studio_question_rules import attempt_id
 from studio_vocab_review import set_vocab_mastered
 from studio_request_context import now
 
@@ -19,6 +20,26 @@ def notebook_items(db, owner):
     return [decode_item(row) for row in rows]
 
 
+def check_notebook_account(owner, data):
+    """Reject stale selection dialogs after another tab changes accounts."""
+    if 'account' in data and data['account'] != owner:
+        raise StudioActionError('로그인을 다시 확인해 주세요.', 403)
+
+
+def speaking_origin(data):
+    # An attempt can be in progress or never archived. Only the owner-scoped
+    # speaking answers endpoint may resolve this opaque reference to an answer.
+    exam, mode, question = (data.get(key) for key in ('source_exam', 'source_mode', 'source_question'))
+    if exam not in ('opic', 'toss') or mode not in ('practice', 'exam'):
+        raise ValueError('Invalid exam.')
+    if type(question) is not int or not 1 <= question <= (15 if exam == 'opic' else 11):
+        raise ValueError('Invalid question number.')
+    if data.get('source_page') is not None:
+        raise ValueError('Invalid source page.')
+    return dict(source_kind='speaking', source_id=attempt_id(data.get('source_id')),
+                source_exam=exam, source_mode=mode, source_question=question)
+
+
 # Links are optional metadata, not permission grants. No private document titles are
 # copied into the teacher-visible notebook; only the expressly selected text is saved.
 def notebook_origin(db, owner, data, restricted):
@@ -27,7 +48,9 @@ def notebook_origin(db, owner, data, restricted):
         return {}
     if restricted:
         raise StudioActionError('Member sign-in required.', 403)
-    if kind not in ('reader', 'journal', 'material', 'lesson_note', 'community'):
+    if kind == 'speaking':
+        return speaking_origin(data)
+    if kind not in ('reader', 'journal', 'material', 'lesson_note', 'community', 'manual'):
         raise ValueError('Invalid notebook source.')
     ident = studio_text(data, 'source_id', 160, required=False)
     if ident:
@@ -42,7 +65,7 @@ def notebook_origin(db, owner, data, restricted):
         else:
             # Public community text is explicitly copied by the user. Do not store
             # an unverified public-post identifier or retrieve a private journal.
-            raise ValueError('Invalid community source.')
+            raise ValueError('Invalid notebook source.')
         if not valid:
             raise StudioActionError('Source not found.', 404)
     origin = dict(source_kind=kind)
@@ -50,7 +73,7 @@ def notebook_origin(db, owner, data, restricted):
         origin['source_id'] = ident
     page = data.get('source_page')
     if page is not None:
-        if kind not in ('reader', 'material') or type(page) is not int or not 1 <= page <= 100000:
+        if kind not in ('reader', 'material', 'lesson_note') or type(page) is not int or not 1 <= page <= 100000:
             raise ValueError('Invalid source page.')
         origin['source_page'] = page
     return origin
@@ -62,7 +85,9 @@ def save_excerpt(db, owner, data, restricted):
     origin = notebook_origin(db, owner, data, restricted)
     rows = db.execute("""SELECT json_extract(payload,'$.source_type') source_type,
         json_extract(payload,'$.text') text,json_extract(payload,'$.source_kind') source_kind,
-        json_extract(payload,'$.source_id') source_id,json_extract(payload,'$.source_page') source_page
+        json_extract(payload,'$.source_id') source_id,json_extract(payload,'$.source_page') source_page,
+        json_extract(payload,'$.source_exam') source_exam,json_extract(payload,'$.source_mode') source_mode,
+        json_extract(payload,'$.source_question') source_question
         FROM studio_items WHERE kind='scrap' AND owner=?""", (owner,))
     count = 0
     for row in rows:
@@ -131,6 +156,7 @@ def add_scrap(db, owner, post_id, daily):
 
 
 def update_notebook(db, owner, action, data, *, restricted, review_scope):
+    check_notebook_account(owner, data)
     if action == 'vocab_add':
         return add_expression(db, owner, data, restricted)
     if action == 'vocab_update':

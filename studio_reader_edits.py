@@ -42,7 +42,7 @@ def restore_item(pages, item, group):
     return dict(value, id=item['id'])
 
 
-def apply_restored_delta(pages, items, group, change, touched):
+def apply_restored_delta(pages, items, group, change, touched, stamp):
     if not isinstance(change, dict) or set(change) != {'before', 'after'}:
         raise ValueError('Invalid edit history.')
     before, after = change['before'], change['after']
@@ -59,10 +59,20 @@ def apply_restored_delta(pages, items, group, change, touched):
     restored = restore_item(pages, after, group)
     if restored['id'] != key:
         raise ValueError('Invalid edit identifier.')
+    if group == 'page_notes':
+        # Restore a deleted note with its original time, but never change or
+        # backfill the timestamp of an existing note through a history edit.
+        created = after.get('created')
+        if before is not None and created != before.get('created'):
+            raise ValueError('Note creation time cannot change.')
+        if 'created' in after:
+            if type(created) is not int or not 0 < created <= stamp:
+                raise ValueError('Invalid note creation time.')
+            restored['created'] = created
     items[key] = restored
 
 
-def restore_edit(row, current, payload, group):
+def restore_edit(row, current, payload, group, stamp):
     changes = payload.get('changes')
     if not isinstance(changes, list) or not 1 <= len(changes) <= 200:
         raise ValueError('Invalid edit history.')
@@ -70,7 +80,7 @@ def restore_edit(row, current, payload, group):
     items = {item['id']: item for item in current}
     touched = set()
     for change in changes:
-        apply_restored_delta(pages, items, group, change, touched)
+        apply_restored_delta(pages, items, group, change, touched, stamp)
     if len(items) > 200:
         raise ValueError('Annotation limit reached (200).')
     return list(items.values())
@@ -85,7 +95,7 @@ def edit_group(action, payload):
     return 'annotations' if action in ANNOTATION_ACTIONS else 'page_notes'
 
 
-def apply_reader_edit(c, key, payload):
+def apply_reader_edit(c, key, payload, stamp):
     """Existing actions remain compatible; tokenized clients receive exact undo deltas."""
     action = payload['action']
     group = edit_group(action, payload)
@@ -98,11 +108,11 @@ def apply_reader_edit(c, key, payload):
     if existing is not None:
         return {group: before, 'changes': existing, 'group': group}
     if action == 'restore_edit':
-        after = restore_edit(row, before, payload, group)
+        after = restore_edit(row, before, payload, group, stamp)
     elif group == 'annotations':
         after = change_reader_annotation(row, payload, action)
     else:
-        after = change_page_note(row, payload, action)
+        after = change_page_note(row, payload, action, stamp=stamp)
     result = {group: after}
     if receipt.active:
         changes = edit_delta(before, after)

@@ -12,6 +12,7 @@ from studio_http import private_json
 import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, visible_post
 from studio_garden_care import appearance, art_seed, care, garden_order, water_schema
+from studio_garden_messages import water_messages
 from studio_garden_progress import garden_level_progress
 
 SCOPES = ('private', 'friends', 'members', 'public')
@@ -236,6 +237,24 @@ def messages(c, me, pair, data):
                    text=r['body'],created=r['created']) for r in reversed(rows[:50])])
 
 
+def _garden_visit(c, me, target, today, water):
+    """Render an authorized visit, including the new message choices only after a new watering."""
+    other = target['owner']
+    mine = me == other
+    result = {}
+    if water:
+        c.execute('DELETE FROM garden_water WHERE owner=? AND day<?', (other, today))
+        # A stale tab may have missed a successful watering earlier today.
+        result['water_added'] = c.execute(
+            'INSERT OR IGNORE INTO garden_water VALUES(?,?,?)', (other, today, me)).rowcount == 1
+        if result['water_added']:
+            result['water_messages'] = [[row['en'], row['ko']] for row in water_messages(c)]
+    growth = garden_level_progress(c, other, persist=False)
+    return private_json(**result, name=target['garden_name'], seed=art_seed(other), mine=mine, can_water=bool(me),
+                        **appearance(growth, garden_order(c, other), own=mine),
+                        **care(c, other, today, me))
+
+
 def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
@@ -290,17 +309,10 @@ def handle(c, me, data, today):
     state = relation(pair,me)
     if state == 'unavailable':
         return context.error('찾을 수 없어요.',404)
-    visit = permitted(target['audience'],me,other,state)
-    name = target['garden_name']
     if action in ('visit','water'):
-        if not visit:
+        if not permitted(target['audience'],me,other,state):
             return context.error('이 정원은 볼 수 없어요.',403)
-        if action == 'water':
-            c.execute('DELETE FROM garden_water WHERE owner=? AND day<?',(other,today))
-            c.execute('INSERT OR IGNORE INTO garden_water VALUES(?,?,?)',(other,today,me))
-        return private_json(name=name,seed=art_seed(other),mine=me==other,can_water=bool(me),
-                       **appearance(garden_level_progress(c,other,persist=False),garden_order(c,other)),
-                       **care(c,other,today,me))
+        return _garden_visit(c, me, target, today, water=action == 'water')
     if me == other:
         return context.error('내 정원이에요.')
     if action == 'author':

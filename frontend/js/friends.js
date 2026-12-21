@@ -6,6 +6,42 @@ window.studioFriends=(()=>{
  dialog.append(header,body,status);
  const line=(...nodes)=>{const row=make('div','friend-line');row.append(...nodes);return row};
  const rpc=(action,data={})=>studioJsonRequest('friends',{action,...data},undefined,{noStore:true});
+ const defaults=()=>JSON.parse(document.getElementById('gardenWaterMessages').textContent);
+ let lastMessage,waterPopup,waterOwner;
+ function pickWaterMessage(extra=[]){
+  const choices=defaults().concat(extra).filter(([en])=>en!==lastMessage);
+  const pair=choices[Math.floor(Math.random()*choices.length)];
+  lastMessage=pair[0];
+  return pair;
+ }
+ function showWaterMessage(d,plant){
+  if(d.water_added&&plant)presentWaterMessage(plant,d.phase,pickWaterMessage(d.water_messages));
+ }
+ // Use the same scene for an administrator's local preview, without consuming a watering.
+ function presentWaterMessage(plant,phase,[english,korean]){
+  const en=make('div','garden-water-en',english),ko=make('div','garden-water-ko',korean);
+  en.lang='en';ko.lang='ko';en.id='gardenWaterEnglish';ko.id='gardenWaterKorean';
+  const popup=make('dialog','studio-compact-dialog garden-water-popup');
+  popup.dataset.ownerView=currentStudioView;
+  popup.setAttribute('aria-label','물주기 완료');
+  popup.setAttribute('aria-describedby',en.id+' '+ko.id);
+  // Use the watered garden's freshly rendered plant, including its variety, phase and wilt.
+  const scene=make('div','garden-water-scene');
+  scene.append(plant.cloneNode(true));
+  if(!plant.querySelector('.garden-watering-pot')){
+   scene.insertAdjacentHTML('beforeend',StudioGardenArt.wateringCan(phase))
+  }
+  popup.append(scene,en,ko);
+  popup.onclick=()=>popup.close();
+  popup.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();popup.close()}};
+  showTemporaryDialog(popup);
+  waterPopup=popup;waterOwner=qaIdentity();
+  const timeout=setTimeout(()=>popup.close(),4500);
+  popup.onclose=()=>{
+   clearTimeout(timeout);
+   if(waterPopup===popup){waterPopup=null;waterOwner=''}
+  }
+ }
  let epoch=0,owner='',timer,strip;
  const valid=id=>id===epoch&&owner===qaIdentity()&&dialog.open;
  function asyncButton(label,fn,cls=''){
@@ -41,7 +77,10 @@ window.studioFriends=(()=>{
   if(d.can_water){
    const water=asyncButton(d.watered?'오늘 물주기 완료':'물주기',async()=>{
     const id=epoch,r=await rpc('water',{code:key});
-    if(valid(id)){garden(r,key,back);if(r.mine)refreshGarden()}
+    if(!valid(id))return;
+    garden(r,key,back);
+    if(r.mine)refreshGarden();
+    showWaterMessage(r,body.querySelector('.garden-visit>svg'))
    },'primary');water.disabled=d.watered;box.append(water)
   }else box.append(make('small','','로그인한 회원만 물을 줄 수 있어요.'));
   if(d.mine)body.append(make('small','garden-care-note','3일 쉬면 조금 시들고 7일째 더 시들어요. 물을 주면 오늘 한 단계, 공부하면 바로 회복돼요.'))
@@ -106,6 +145,7 @@ window.studioFriends=(()=>{
   discover.setAttribute('aria-pressed',String(!!d.discoverable));discover.setAttribute('aria-label','정원 이름 검색 허용');
   const settings=line(select,discover);
   const sharing=line(asyncButton('내 정원',()=>visit(code)),copy('이름 복사',d.garden_name));
+  sharing.classList.add('friend-sharing');
   if(d.audience!=='private')sharing.append(copy('링크 복사',location.origin+'/?page=home#garden='+code));
   body.replaceChildren(searchForm,make('strong','','내 정원 이름'),nameForm,settings,sharing);
   for(const [state,label] of Object.entries({received:'받은 신청',friends:'내 친구',sent:'보낸 신청',blocked:'차단 목록'})){
@@ -181,8 +221,19 @@ window.studioFriends=(()=>{
   if(!strip){strip=make('div','friend-strip');document.getElementById('learningGarden').append(strip)}
   const water=asyncButton(d.watered?'물주기 완료':'물주기',async b=>{
    const who=qaIdentity();
-   try{const mine=await rpc('list');if(who!==qaIdentity())return;await rpc('water',{code:mine.code});if(who===qaIdentity())await refreshGarden()}
-   catch(e){if(who===qaIdentity()){b.previousSibling.textContent=e.message}}
+   try{
+    const mine=await rpc('list');
+    if(who!==qaIdentity())return;
+    const r=await rpc('water',{code:mine.code});
+    if(who!==qaIdentity())return;
+    await refreshGarden();
+    if(who!==qaIdentity())return;
+    // A failed follow-up read must not re-enable today's completed watering.
+    if(b.isConnected&&r.watered)paintGarden({...d,watered:true,drops:r.drops,wilt:r.wilt});
+    if(!document.querySelector('dialog[open]')&&strip?.getClientRects().length){
+     showWaterMessage(r,document.querySelector('#gardenArt .garden-watercolor'))
+    }
+   }catch(e){if(who===qaIdentity()&&b.isConnected)b.previousSibling.textContent=e.message}
   },'primary');water.disabled=!!d.watered;
   strip.dataset.owner=qaIdentity();
   strip.replaceChildren(make('span','',d.wilt?'시들었어요':'오늘 받은 물 '+(d.drops||0)+'회'),water,asyncButton('친구',open))
@@ -192,8 +243,9 @@ window.studioFriends=(()=>{
   if(/^[a-f0-9]{16}$/.test(key||''))visit(key,null)
  }
  function sync(){
+  if(waterPopup&&waterOwner!==qaIdentity())waterPopup.close();
   if(dialog.open&&owner!==qaIdentity())dialog.close();
   if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;paintGardenName('')}
  }
- return {open,author,mount,link,sync}
+ return {open,author,mount,link,sync,defaults,presentWaterMessage,pickWaterMessage}
 })();

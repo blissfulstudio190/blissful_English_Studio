@@ -128,7 +128,7 @@ def register_vocab_practice(app, db, member_id, now, reply, schema,
                 valid = {r['key'] for r in candidates}
                 if (not isinstance(keys, list) or not 1 <= len(keys) <= 8 or
                         any(not isinstance(k, str) or k not in valid for k in keys)):
-                    return reply(400, error='저장할 교정 항목을 선택해 주세요.')
+                    return reply(400, error='저장할 오답을 선택해 주세요.')
                 saved = save_mistakes(c, owner, today, candidates, keys,
                                       **{'source_vocab_id' if kind == 'vocab' else 'source_mistake_id': ident})
                 payload = result(c, owner, ident, expression, kind)
@@ -142,7 +142,7 @@ def register_vocab_practice(app, db, member_id, now, reply, schema,
                 return reply(400, error='영어 문장을 500자 이내로 입력해 주세요.')
             if action == 'correct':
                 if not enabled():
-                    return reply(503, error='현재 AI 교정 기능을 이용할 수 없습니다.')
+                    return reply(503, error='현재 AI 다듬기를 이용할 수 없어요.')
                 if data.get('consent') is not True:
                     return reply(403, error='AI 문장 전송에 동의해 주세요.')
                 if original == state['original'] and state['corrected']:

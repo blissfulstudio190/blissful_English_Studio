@@ -1,0 +1,32 @@
+<style id="garden-water-editor-style">
+ #gardenWaterEditor{container-type:inline-size;min-width:0;overflow-wrap:anywhere}
+ #gardenWaterEditor [hidden],#gardenWaterEditor #gardenWaterStatus:empty{display:none!important}
+ #gardenWaterEditor :is(p,form,h4,label,textarea,button){margin:0}
+ #gardenWaterEditor :is(p,form,section){margin-bottom:var(--studio-control-gap)}
+ #gardenWaterEditor .water-message-fields{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
+  gap:var(--studio-control-gap);margin-bottom:var(--studio-control-gap)
+ }
+ #gardenWaterEditor label{display:grid;gap:4px;min-width:0}
+ #gardenWaterEditor textarea{width:100%;box-sizing:border-box;line-height:1.45}
+ #teacherProfile #gardenWaterEditor :is(h4,summary,label,button,.water-message-copy [lang]){
+  font-family:Georgia,var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none
+ }
+ #gardenWaterEditor :is(h4,summary){font-size:1.075rem;line-height:1.45}
+ #gardenWaterEditor .water-message-row{
+  display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap);
+  padding:8px 0;border-top:1px solid var(--studio-surface-border)
+ }
+ #gardenWaterEditor .water-message-row:first-of-type{margin-top:6px}
+ #gardenWaterEditor .water-message-copy{flex:1 1 18rem;min-width:0;font-size:1.125rem;line-height:1.45;color:var(--studio-sage-ink)}
+ #gardenWaterEditor .water-message-copy [lang=ko]{font-size:1rem;color:var(--studio-ui-secondary);word-break:keep-all}
+ #gardenWaterEditor .water-message-actions{
+  display:flex;justify-content:flex-end;flex-wrap:wrap;gap:var(--studio-control-gap);margin-inline-start:auto
+ }
+ #gardenWaterEditor button{width:auto;min-height:var(--studio-ui-control);max-width:100%;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)}
+ #gardenWaterEditor #gardenWaterDefaults{border-top:1px solid var(--studio-surface-border)}
+ #gardenWaterEditor #gardenWaterDefaults>summary{margin:0;min-height:var(--studio-ui-control)}
+ @container (max-width:18rem){
+  #gardenWaterEditor .water-message-actions button[data-action-icon]::before{display:none}
+ }
+</style>

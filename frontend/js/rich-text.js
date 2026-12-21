@@ -170,7 +170,7 @@ function installRich(id,name){
  }
  for(const event of ['input','keyup','mouseup','touchend'])ed.addEventListener(event,sync);
  f.addEventListener('reset',()=>{photoVersion++;ed.replaceChildren();selection.clear()});
- f.addEventListener('submit',sync,true);studyIcon(imgBtn,'image');
+ f.addEventListener('submit',sync,true);studyIcon(imgBtn,'image',imgBtn.textContent);
  if(id!=='inlineNoteForm')wrapStudyEditingToolbar(bar);
 }
 // Static teacher forms are mounted by initializeTeacherEditors after session verification.
@@ -231,8 +231,9 @@ function renderManualDurations(){
  const f=$('#manualForm'),el=$('#manualDurations'),target=currentManagedStudent();
  el.replaceChildren();
  if(!target||f.dataset.owner!==target.id)return;
- const invited=!!target.invited_pending;
- f.querySelector('button[type=submit]').textContent=invited?'Reserve for invited student':'Reserve using student’s pass';
+ const invited=!!target.invited_pending,reserve=f.querySelector('button[type=submit]');
+ reserve.textContent=invited?'Reserve for invitee':'Reserve with pass';
+ reserve.title=invited?'Reserve for invited student':'Reserve using student’s pass';
  const counts=[25,50,100].map(n=>({n,count:manualPassBalance(target,n)})).filter(r=>r.count>0);
  const availableCounts=counts.filter(r=>r.count>=1);
  if(!availableCounts.some(r=>r.n===Number(f.elements.duration.value)))f.elements.duration.value=availableCounts.length?String(availableCounts[0].n):'';

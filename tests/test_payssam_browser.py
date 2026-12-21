@@ -2,11 +2,12 @@
 import os
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from playwright.sync_api import sync_playwright
 
 import studio_payssam_browser as provider
+from scripts.payssam_browser_login import MERCHANTS, _eligible_pages, verify_merchant
 
 HTML = """
 <!doctype html>
@@ -141,13 +142,93 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
 
     def test_unrelated_title_does_not_validate_merchant(self):
-        self.page.get_by_text(provider.MERCHANT, exact=True).evaluate(
-            "(el) => el.textContent = '다른 스튜디오'")
-        self.page.get_by_role("button", name="청구서 발송", exact=True).evaluate("(el, title) => el.title = title", provider.MERCHANT)
+        self._management_routes(
+            '<a href="/dashboard">다른 스튜디오</a>',
+            returned_label="다른 스튜디오")
+        self.page.get_by_role("button", name="청구서 발송", exact=True).evaluate(
+            "(el, title) => el.title = title", provider.MERCHANT)
         with self.assertRaises(provider.DeliveryBlocked):
             self.run_invoice()
         self.assertFalse(self.grants)
+        self.assertEqual(self.page.url, MERCHANTS)
+        self.assertEqual(self.visited.count(provider.ORIGIN + "/dashboard"), 1)
+
+    def _management_routes(self, cards, *, returned_label="블리스풀 영어 스튜디오..."):
+        self.page.unroute("**/*")
+        self.visited = []
+        dashboard = HTML.replace(provider.MERCHANT, returned_label)
+        management = '<meta charset="utf-8"><h2>내 관리 사업장 1</h2><h3>관리 사업장</h3>' + cards
+
+        def route_page(route):
+            url = route.request.url
+            self.visited.append(url)
+            if url == MERCHANTS:
+                body = management
+            elif url == provider.ORIGIN + "/dashboard":
+                body = dashboard
+            else:
+                return route.abort()
+            route.fulfill(status=200, content_type="text/html; charset=utf-8", body=body)
+        self.page.route("**/*", route_page)
+        self.page.goto(provider.ORIGIN + "/dashboard")
+
+    def test_truncated_dashboard_selects_exact_full_merchant(self):
+        self._management_routes(
+            f'<a href="/dashboard">{provider.MERCHANT}</a>')
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(self.visited.count(MERCHANTS), 1)
+        self.assertEqual(self.grants, [True])
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_unrecognized_short_label_still_requires_exact_card(self):
+        self._management_routes(
+            f'<a href="/dashboard">{provider.MERCHANT}</a>',
+            returned_label="블리스풀 영어 스튜디오...")
+        self.page.get_by_text("블리스풀 영어 스튜디오...", exact=True).evaluate(
+            "(el) => el.textContent = '블리스풀 영어 스…'")
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(self.visited.count(MERCHANTS), 1)
+        self.assertEqual(self.grants, [True])
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_operator_can_start_on_verified_management_screen(self):
+        self._management_routes(
+            f'<a href="/dashboard">{provider.MERCHANT}</a>')
+        self.page.goto(MERCHANTS)
+        self.assertTrue(verify_merchant(self.page))
+        self.assertEqual(self.page.url, provider.ORIGIN + "/dashboard")
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+    def test_wrong_or_ambiguous_full_merchant_never_selected(self):
+        for cards in (
+            '<a href="/dashboard">블리스풀 영어 스튜디오 (Other)</a>',
+            f'<a href="/dashboard">{provider.MERCHANT}</a>' * 2,
+        ):
+            with self.subTest(cards=cards):
+                self._management_routes(cards)
+                with self.assertRaises(provider.DeliveryBlocked):
+                    self.run_invoice()
+                self.assertEqual(self.visited.count(provider.ORIGIN + "/dashboard"), 1)
+                self.assertFalse(self.grants)
+
+    def test_wrong_selected_dashboard_after_exact_card_is_blocked(self):
+        self._management_routes(
+            f'<a href="/dashboard">{provider.MERCHANT}</a>',
+            returned_label="다른 스튜디오")
+        self.page.goto(MERCHANTS)
+        from playwright.sync_api import TimeoutError
+        with self.assertRaises(TimeoutError):
+            verify_merchant(self.page)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+        self.assertFalse(self.grants)
+
+    def test_untrusted_management_origin_is_not_verified(self):
+        self.page.unroute("**/*")
+        self.page.route("**/*", lambda route: route.fulfill(
+            status=200, content_type="text/html; charset=utf-8",
+            body=f'<h3>관리 사업장</h3><a href="/dashboard">{provider.MERCHANT}</a>'))
+        self.page.goto("https://example.test/myinfo/merchants")
+        self.assertFalse(verify_merchant(self.page))
 
     def test_merchant_check_disconnect_retryable_before_grant(self):
         from playwright.sync_api import Error
@@ -159,11 +240,15 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
 
     def test_wrong_merchant_never_authorized(self):
-        self.page.get_by_text(provider.MERCHANT, exact=True).evaluate("(el) => el.textContent = '다른 스튜디오'")
+        self._management_routes(
+            '<a href="/dashboard">다른 스튜디오</a>',
+            returned_label="다른 스튜디오")
         with self.assertRaisesRegex(provider.DeliveryBlocked, "사업장 연결"):
             self.run_invoice()
         self.assertFalse(self.grants)
-        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+        self.assertEqual(self.page.url, MERCHANTS)
+        self.assertEqual(self.visited.count(provider.ORIGIN + "/dashboard"), 1)
+        self.assertEqual(self.page.get_by_role("button", name="발송", exact=True).count(), 0)
 
     def test_wrong_receipt_count_never_returns_success(self):
         self.page.get_by_text("1 건", exact=True).evaluate("(el) => el.textContent = '2 건'")
@@ -194,6 +279,31 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
 
 
+class InteractiveTabTest(unittest.TestCase):
+    def test_operator_input_refreshes_navigation_and_reads_live_url(self):
+        from playwright.sync_api import TimeoutError
+        context = Mock()
+        page = Mock()
+        page.url = provider.ORIGIN + "/login"  # Cached before operator input.
+        page.evaluate.return_value = MERCHANTS
+        context.wait_for_event.side_effect = TimeoutError("no new page")
+        context.pages = [page]
+        report = Mock()
+        self.assertEqual(_eligible_pages(context, report), [page])
+        context.wait_for_event.assert_called_once()
+        page.evaluate.assert_called_once_with("window.location.href")
+        self.assertIn("사업장 관리", report.call_args.args[0])
+
+    def test_operator_detection_ignores_untrusted_urls_and_does_not_log_tokens(self):
+        context = Mock()
+        page = Mock()
+        page.evaluate.return_value = "https://example.test/dashboard?token=SENSITIVE_TEST"
+        context.pages = [page]
+        report = Mock()
+        self.assertEqual(_eligible_pages(context, report), [])
+        self.assertNotIn("SENSITIVE_TEST", report.call_args.args[0])
+
+
 class ConfigTest(unittest.TestCase):
     def test_transport_loss_recovers_but_unknown_screen_stays_blocked(self):
         from playwright.sync_api import Error, TimeoutError
@@ -210,3 +320,4 @@ class ConfigTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -260,6 +260,82 @@ class BrowserSignup(unittest.TestCase):
             expect(page.locator('#memberLedgerRows')).to_contain_text('Ledger unavailable')
             self.assertEqual(len(actions), 1)
 
+    def test_connected_booking_checkout_and_profile_actions(self):
+        """Exercise the real compact page styles, including icons added after navigation."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        member = dict(id='sample', name='Sample', guest_trial=False)
+        order = dict(id='sample-order', status='bank_pending', payment_method='bank', amount=190000,
+                     student_id=member['id'], duration=50, quantity=4, remaining=0, created=1797728400)
+        reads = {
+            '/api/config': dict(business=[], bankTransferEnabled=True, bankAutoEnabled=True,
+                                bankAccount=dict(bank='Sample', holder='Example', account='000')),
+            '/api/student/me': dict(student=None, teacher=False),
+            '/api/student/passes': dict(orders=[order]),
+        }
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != 'studio.test' or route.request.method != 'GET':
+                return route.abort()
+            if url.path == '/':
+                return route.fulfill(body=load_studio_page(), content_type='text/html; charset=utf-8')
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=reads.get(url.path, dict(items=[], orders=[], slots=[], records=[],
+                                                                   notifications=[], events=[], materials=[], garden={})))
+            return route.abort()
+
+        with sync_playwright() as pw, pw.chromium.launch(executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None) as browser:
+            page = browser.new_page(service_workers='block')
+            page.route('**/*', serve)
+
+            def check_row(selector, count, widths, equal_width=True):
+                controls = page.locator(selector)
+                expect(controls).to_have_count(count)
+                for width in widths:
+                    with self.subTest(width=width, selector=selector):
+                        page.set_viewport_size(dict(width=width, height=390 if width == 844 else 850))
+                        boxes = controls.evaluate_all("""items=>items.map(item=>{
+                            const b=item.getBoundingClientRect(), s=getComputedStyle(item);
+                            const text=document.createRange();
+                            text.selectNodeContents(item);
+                            return {x:b.left,right:b.right,y:b.top,w:b.width,h:b.height,font:s.fontSize,
+                              inside:b.left>=0 && b.right<=innerWidth+1 && item.scrollWidth<=item.clientWidth+1,
+                              lines:new Set([...text.getClientRects()].map(r=>Math.round(r.top))).size};
+                        })""")
+                        for index, box in enumerate(boxes):
+                            self.assertTrue(box['inside'], boxes)
+                            self.assertEqual(box['lines'], 1, boxes)
+                            self.assertGreaterEqual(box['h'], 44, boxes)
+                            self.assertEqual(box['font'], boxes[0]['font'], boxes)
+                            for prop in (('y', 'h', 'w') if equal_width else ('y', 'h')):
+                                self.assertAlmostEqual(box[prop], boxes[0][prop], delta=1, msg=boxes)
+                            if index:
+                                self.assertAlmostEqual(box['x'] - boxes[index-1]['right'], 8, delta=1, msg=boxes)
+
+            page.goto('https://studio.test/')
+            page.wait_for_function('sessionReady')
+            page.evaluate("view('about')")
+            check_row('.about-price-actions button', 2, [320, 360, 390], equal_width=False)
+            page.evaluate("view('account')")
+            check_row('.trial-links button', 3, [768, 844], equal_width=False)
+
+            reads['/api/student/me']['student'] = member
+            page.goto('https://studio.test/?page=booking')
+            page.wait_for_function('sessionReady')
+            expect(page.locator('#bookingBuyPass')).to_be_visible()
+            expect(page.locator('#pay')).to_be_disabled()
+            check_row('.booking-action-dock button', 2, [320, 390, 1440])
+            page.evaluate("showBookingSuccess({date:'2026-12-28',start:'15:00',duration:50,lesson_mode:'online'},1,false)")
+            check_row('#bookingSuccessDialog button', 2, [320, 390, 1440], equal_width=False)
+            page.evaluate("clearBookingSuccess();beginPassCheckout({n:50,q:4})")
+            check_row('.checkout-existing-actions button', 3, [320, 360, 390, 1440])
+            page.evaluate("view('purchaseHistory')")
+            check_row('#passOrders .history-actions button', 2, [320, 390, 1440])
+            page.evaluate("selectProfilePane('voice')")
+            check_row('#profileSpeechSettings .compact-voice-row button', 2, [320, 390, 1440])
+
     def test_back_releases_modals_in_hidden_pages_and_learning_tabs(self):
         from urllib.parse import urlsplit
         from studio_page import load_studio_page
@@ -1485,15 +1561,18 @@ class BrowserSignup(unittest.TestCase):
                 function button(text,cls,fn){const e=make('button',cls,text);e.onclick=fn;return e}
                 function makeBankGrowthIndicator(){return document.createElementNS('http://www.w3.org/2000/svg','svg')}
                 """+code)
-                page.evaluate("""()=>{passOrdersOwner='alice';passOrders=[{id:'one',status:'bank_pending'}];detectPaymentApprovals([{id:'one',status:'paid',amount:190000,duration:50,quantity:4}],'alice')}""")
+                page.evaluate("""()=>{passOrdersOwner='alice';passOrders=[{id:'sample',status:'card_pending'}];
+                    detectPaymentApprovals([{id:'sample',status:'paid',payment_live:0,amount:190000,duration:50,quantity:4}],'alice')}""")
+                expect(page.locator('.payment-approved-toast')).to_have_count(0)
+                page.evaluate("""()=>{passOrdersOwner='alice';passOrders=[{id:'one',status:'bank_pending'}];detectPaymentApprovals([{id:'one',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4}],'alice')}""")
                 expect(page.locator('.payment-approved-toast')).to_be_visible()
                 expect(page.locator('dialog.payment-approved-center')).to_have_count(0)
                 page.get_by_role('button',name='결제 완료 알림 닫기').click()
-                page.evaluate("""()=>detectPaymentApprovals([{id:'one',status:'paid',amount:190000,duration:50,quantity:4}],'alice')""")
+                page.evaluate("""()=>detectPaymentApprovals([{id:'one',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4}],'alice')""")
                 expect(page.locator('.payment-approved-toast')).to_have_count(0)
                 page.locator('#editor').fill('My draft')
                 page.locator('#editor').focus()
-                page.evaluate("""()=>{currentStudioView='studentJournalPage';passOrders=[{id:'two',status:'bank_pending'}];detectPaymentApprovals([{id:'two',status:'paid',amount:190000,duration:50,quantity:4}],'alice')}""")
+                page.evaluate("""()=>{currentStudioView='studentJournalPage';passOrders=[{id:'two',status:'bank_pending'}];detectPaymentApprovals([{id:'two',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4}],'alice')}""")
                 expect(page.locator('.payment-approved-toast')).to_be_visible()
                 expect(page.locator('#editor')).to_be_focused()
                 expect(page.locator('#editor')).to_have_value('My draft')
@@ -1813,6 +1892,8 @@ class BrowserSignup(unittest.TestCase):
         component=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
         component+=js[js.index('function invoiceLabel('):js.index('async function openBankIssueOrder(')]
         component+=js[js.index('function canCancelCardOrder('):js.index('function renderBankOrderReceived(')]
+        receipt_js=(ROOT/'frontend/js/booking-receipts.js').read_text()
+        component+=receipt_js[receipt_js.index('function orderReceiptButtons('):receipt_js.index('let previewOrderId=')]
         component+=checkout_rules(js)
         helpers=STUDIO_DATES+"""let student={id:'s'},admin=false,receivedBankOrder=null;
         const local=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
@@ -1912,7 +1993,9 @@ class BrowserSignup(unittest.TestCase):
                             self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(eligible))
                             self.assertEqual(section.get_by_text('취소 요청',exact=True).count(),
                                              int(selector=='#purchaseHistory' and not eligible))
-                            self.assertNotIn('blissful_English',section.inner_text())
+                            support='청구서가 3~5분 이내에 도착하지 않으면 카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 연락해 주세요.'
+                            self.assertEqual(section.text_content().count(support),int(selector=='#orderReceived'))
+                            self.assertEqual(section.text_content().count('연락해 주세요.'),int(selector=='#orderReceived'))
                             self.assertIn('010-****-9876',section.text_content())
                         self.assertEqual(page.locator('#orderReceived h1').text_content(),'주문이 접수됐어요')
                         self.assertTrue(page.locator('.bank-received-card').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
@@ -2124,7 +2207,7 @@ class BrowserSignup(unittest.TestCase):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
         loader='var passOrdersOwner=null'+source.split('let passOrdersOwner=null',1)[1].split('function weeklyDate',1)[0]
-        watcher='function pendingStudentPayment('+source.split('function pendingStudentPayment(',1)[1].split('setInterval(pollBankOrderPayment',1)[0]
+        watcher=source[source.index('function activeBankStatusOrder('):source.index('setInterval(pollBankOrderPayment')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -2149,7 +2232,7 @@ class BrowserSignup(unittest.TestCase):
                 page.add_script_tag(content=(loader+watcher).replace('let passOrders', 'var passOrders'))
                 page.evaluate("()=>loadPasses()")
                 self.assertEqual(page.evaluate("()=>window.passOrders[0].status"),'bank_pending')
-                page.evaluate("()=>{window.nextOrders[0].status='paid';window.nextOrders[0].cash_receipt.status='queued';return pollStudentPaymentHistory()}")
+                page.evaluate("()=>{window.nextOrders[0].status='paid';window.nextOrders[0].payment_live=1;window.nextOrders[0].cash_receipt.status='queued';return pollStudentPaymentHistory()}")
                 self.assertEqual(page.evaluate("()=>window.passOrders[0].status"),'paid')
                 self.assertEqual(page.locator('.payment-approved-toast').count(),1)
                 self.assertEqual(page.evaluate("()=>window.draws"),2)

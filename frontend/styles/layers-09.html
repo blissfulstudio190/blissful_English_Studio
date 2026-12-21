@@ -136,6 +136,14 @@
  main.wrap>#about{--studio-page-max:var(--studio-page-introduction)}
  main.wrap>#teacher{--studio-page-max:var(--studio-calendar-max)}
  main.wrap>#teacherReaderPage{--studio-page-max:none}
+ /* The library view is a wide page. The section stays full width so files can
+    still be dropped beside the list, while its heading and list share one column. */
+ main.wrap>#teacherReaderPage:not(.reader-focus-mode):has(>#readerLibrary:not([hidden])){
+  padding-inline:max(0px,(100% - var(--studio-page-wide))/2)
+ }
+ /* Page headings fill the section's column: title at its left edge, actions at
+    its right edge. Set a page width on the section, never on its heading. */
+ main.wrap>section>.hero{flex-direction:row;flex-wrap:wrap;justify-content:space-between}
  main.wrap>#student,main.wrap>#account{--studio-page-max:var(--studio-page-booking);max-width:var(--studio-page-booking);margin-inline:auto}
  #passes .pass-purchase-layout{width:100%;max-width:100%;margin-inline:auto}
  #guestTrialPage>.guest-trial-form{max-width:900px}
@@ -182,7 +190,7 @@
  #teacherReaderPage .reader-search-tools input{flex:1 1 120px;min-width:0}
  #teacherReaderPage .reader-search-tools button{flex:none}
  #teacherReaderPage .reader-paper-tools #readerSourceLabel{flex:0 1 auto;min-width:0}
- #teacherReaderPage .reader-paper-tools > :is(.reader-layout-tools,.reader-view-actions,#readerSelectionActions):not([hidden]){display:contents}
+ #teacherReaderPage .reader-paper-tools > :is(.reader-layout-tools,.reader-view-actions):not([hidden]){display:contents}
  #teacherReaderPage .reader-paper-tools .reader-layout-settings{margin:0;flex:0 1 auto;max-width:100%}
  #teacherReaderPage .reader-paper-tools .reader-auto{flex:0 1 auto;white-space:normal}
  #teacherReaderPage .reader-pdf-zoom:not([hidden]){display:inline-flex;align-items:center;gap:3px;flex:none}
@@ -224,7 +232,7 @@
  #teacherReaderPage .reader-highlight-palette:disabled button{opacity:.55;cursor:not-allowed}
  @media(max-width:540px){#teacherReaderPage .reader-library-row{gap:4px}#teacherReaderPage .reader-library-document{gap:2px 6px}#teacherReaderPage .reader-library-type{min-width:38px;font-size:10px}#teacherReaderPage .reader-library-meta{font-size:12px}}
 
- #teacherReaderPage .reader-paper-tools button,#teacherReaderPage .reader-progress .study-dock-toggle{box-sizing:border-box;flex:0 0 auto;width:auto;min-height:34px;height:auto;margin:0;padding:4px 8px;font-size:13px;white-space:nowrap}
+ #teacherReaderPage .reader-paper-tools button{box-sizing:border-box;flex:0 0 auto;width:auto;min-height:34px;height:auto;margin:0;padding:4px 8px;font-size:13px;white-space:nowrap}
  #teacherReaderPage .reader-progress{flex-wrap:wrap;gap:6px;padding:2px 0}
  #teacherReaderPage .reader-progress input{flex:1 1 80px}
  #teacherReaderPage .reader-layout-tools .reader-auto input{width:auto;height:auto;min-height:0;flex:none}
@@ -292,7 +300,6 @@
  #teacherReaderPage .reader-paper{padding:12px 12px 160px;height:60dvh}
  #teacherReaderPage .reader-layout-tools{padding:0;gap:5px}
  #teacherReaderPage.reader-focus-mode .reader-paper{padding:12px 12px 40px}
- #teacherReaderPage.reader-focus-mode .reader-progress .study-dock-toggle{font-size:12px;padding:4px 6px}
  #teacherReaderPage .reader-layout-settings .reader-layout-tools label{flex:1 1 100px}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-grid,.teacher-split){grid-template-columns:minmax(0,1fr)!important}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-preview,.teacher-detail-pane){padding:10px!important}
@@ -314,8 +321,6 @@
  #profile .profile-menu>.profile-menu-button>span,
  #extras .student-management-tabs>button>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
  #accountingPage .acct-tabs button{min-height:40px;line-height:1.35}
- #adminStudentDirectory .student-directory-heading{justify-content:flex-start;align-items:center;gap:6px 8px}
- #adminStudentDirectory .student-directory-heading>button{min-height:38px;white-space:normal;overflow-wrap:anywhere;max-width:100%;margin:0}
  #adminStudentDirectory .student-sort-bar{flex-wrap:wrap;justify-content:flex-start;align-items:center;min-width:0}
  #adminStudentDirectory .student-sort-bar select{min-width:0;max-width:100%;flex:0 1 auto}
  #adminStudentDirectory #adminStudentSearch{box-sizing:border-box;width:100%;max-width:100%}
@@ -336,7 +341,6 @@
 }
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  /* Keep common filter and directory inputs easy to tap without expanding icon toolbars. */
- #adminStudentDirectory .student-directory-heading>button,
  #adminStudentDirectory .student-sort-bar select,
  #adminStudentDirectory #adminStudentSearch{min-height:var(--studio-ui-control)!important}
  #adminStudentDirectory .student-sort-bar{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 8px}
@@ -475,7 +479,7 @@
  #teacherReaderPage .reader-inline-controls .reader-toolbar{display:flex;flex:1 1 100%;flex-wrap:wrap;align-items:center;gap:3px;padding:0;margin:0;border:0;background:transparent}
  #teacherReaderPage .reader-toolbar>.reader-transport{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,1.2fr));width:100%;min-width:0;flex:1 1 100%;gap:3px;margin:0}
  #teacherReaderPage .reader-toolbar .reader-transport button{width:100%;min-width:0;min-height:40px;margin:0;padding:2px 1px;white-space:nowrap;font-size:13px}
- #teacherReaderPage .reader-toolbar :is(.study-dock-toggle,.reader-return-position,#readerBackToReading){min-height:36px;min-width:0;margin:0;padding:3px 6px;font-size:12px;white-space:nowrap}
+ #teacherReaderPage .reader-toolbar :is(.reader-return-position,#readerBackToReading){min-height:36px;min-width:0;margin:0;padding:3px 6px;font-size:12px;white-space:nowrap}
  #teacherReaderPage .reader-inline-controls .reader-progress{flex:1 1 100%;min-width:0;gap:5px;margin:0;padding:0;font-size:12px}
  #teacherReaderPage .reader-progress input{min-width:0}
  #teacherReaderPage .reader-paper-tools{gap:4px;padding:4px}
@@ -520,7 +524,7 @@
 #socialCodeRow{margin:12px 0 4px;align-items:end}
 #socialCodeRow label{flex:1 1 10rem;min-width:0}
 #socialVerify input,#socialUnlink input{min-width:0;width:100%;box-sizing:border-box;font-size:1rem;min-height:var(--studio-ui-control)}
-#socialVerify button,#socialPending button,#socialSettings button{min-height:42px;white-space:normal}
+#socialVerify button,#socialPending button,#socialSettings button{min-height:var(--studio-ui-control);white-space:normal}
 #socialSubmit{width:100%}
 #socialStatus,#socialSettingsStatus{color:#48385d;overflow-wrap:anywhere}
 #socialStatus[role=alert],#socialSettingsStatus[role=alert]{color:#95283f}
@@ -528,10 +532,15 @@
 #socialSettings{min-width:0;margin-top:12px}
 #socialLinked>div{border-bottom:1px solid var(--line,#ded8e6);min-height:var(--studio-ui-control)}
 #socialUnlink{margin-top:10px;max-width:28rem}
+#socialUnlink .studio-action-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-control-gap);width:min(100%,19rem)}
+#socialUnlink .studio-action-group button{min-width:0;padding-inline:var(--studio-action-padding-compact);margin:0;min-height:var(--studio-ui-control);font-size:var(--studio-ui-control-font)}
 
 #authPage #studentAuthCard .fields label,#authPage #studentAuthCard .fields input,#authPage #studentAuthCard #forgotPassword{font-size:1rem!important}
-#authPage #studentAuthCard .fields input:not([type=checkbox]){min-height:42px}
-#authPage #studentAuthCard :is(#passwordHint,#signupExistingCode,#signupSend,#signupPhoneSend,.student-login-preferences p){font-size:.9375rem!important;line-height:1.45}
+#authPage #studentAuthCard .fields input:not([type=checkbox]){min-height:var(--studio-ui-control)}
+#authPage #studentAuthCard :is(#passwordHint,.student-login-preferences p){font-size:.9375rem!important;line-height:1.45}
+#authPage .signup-verification-row{display:flex;align-items:center;gap:var(--studio-control-gap)}
+#authPage #studentAuthCard .signup-verification-row button{flex:0 0 6.25rem;max-width:100%;min-height:var(--studio-ui-control);margin:0;padding:var(--studio-action-padding-block) var(--studio-action-padding-compact);font-size:var(--studio-ui-control-font)}
+#authPage #studentAuthCard :is(#signupExistingCode,#signInTab){min-height:var(--studio-ui-control);padding:0;font-size:var(--studio-ui-control-font)}
 #authPage #studentAuthCard #studentForm #registerConsent:not(.hidden){margin-top:10px}
 #authPage #studentAuthCard #studentForm .social-email-verified>div{flex-wrap:wrap}
 #socialVerifiedEmail{overflow-wrap:anywhere;max-width:100%;font-size:1rem}
@@ -560,12 +569,11 @@
 .login-help summary::-webkit-details-marker{display:none}
 #loginDeviceHint{position:absolute;inset-inline:0;bottom:100%;z-index:2;margin:0;background:#393343;color:white;padding:10px 14px;border-radius:9px}
 #loginToSignup:not(.hidden){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 12px}
-#authPage #loginToSignup .recovery-links{margin:0}
+#authPage #loginToSignup .recovery-links{display:flex;align-items:center;margin:0}
 #authPage #loginToSignup .link{min-height:var(--studio-ui-control);font-size:1rem;padding:4px}
 #authPage #loginToSignup #registerTab{display:inline-flex;align-items:center;gap:16px}
 #loginToSignup #registerTab::before{content:"";height:1em;border-left:1px solid var(--line)}
 #authPage #studentAuthCard #signupEmailTools:has(#signupEmailCode:disabled):has(#signupExistingCode.hidden):has(#signupHint:empty){display:none}
-#authPage #studentAuthCard #forgotPassword{min-height:40px}
 @media(max-width:480px){
  #authPage #studentAuthCard #newEnglishNames>.fields{grid-template-columns:minmax(0,1fr)}
 }

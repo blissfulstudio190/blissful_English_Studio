@@ -99,15 +99,8 @@ def studio_shortcut_icon(variant):
         return send_from_directory(app.static_folder,'blissful-icon-512.png' if variant.startswith('512') else 'blissful-icon-192.png',mimetype='image/png')
 
 
-@lru_cache(maxsize=2)
-def studio_favicon_bytes(png):
-    """Lavender browser icon matching the three-leaf Studio introduction symbol."""
-    from PIL import ImageDraw
-    side=768
-    background='#eee6f5'
-    ink='#684687'
-    image=Image.new('RGB',(side,side),background)
-    draw=ImageDraw.Draw(image)
+def draw_studio_leaf_mark(draw, side, ink):
+    """Shared three-leaf geometry for the favicon and notification badge."""
     scale=side/24
     width=round(1.8*scale)
     radius=width/2
@@ -123,6 +116,29 @@ def studio_favicon_bytes(png):
     stroke(cubic((12,16),(6,16),(3,12),(3,7))+cubic((3,7),(8,7),(12,10),(12,16))[1:])
     stroke(cubic((12,12),(12,7),(15,3),(20,3))+cubic((20,3),(20,8),(17,12),(12,12))[1:])
     stroke(cubic((12,19),(12,15),(15,12),(20,12))+cubic((20,12),(20,16),(17,19),(12,19))[1:])
+
+
+@lru_cache(maxsize=1)
+def studio_push_badge_png():
+    """Android Web Push masks the alpha channel: only the leaf strokes are opaque."""
+    from PIL import ImageDraw
+    side=768
+    mask=Image.new('L',(side,side),0)
+    draw_studio_leaf_mark(ImageDraw.Draw(mask),side,255)
+    badge=Image.new('RGBA',(96,96),(255,255,255,0))
+    badge.putalpha(mask.resize(badge.size,Image.Resampling.LANCZOS))
+    out=BytesIO()
+    badge.save(out,format='PNG',optimize=True)
+    return out.getvalue()
+
+
+@lru_cache(maxsize=2)
+def studio_favicon_bytes(png):
+    """Lavender browser icon matching the three-leaf Studio introduction symbol."""
+    from PIL import ImageDraw
+    side=768
+    image=Image.new('RGB',(side,side),'#eee6f5')
+    draw_studio_leaf_mark(ImageDraw.Draw(image),side,'#684687')
     icon=image.resize((192,192),Image.Resampling.LANCZOS)
     out=BytesIO()
     if png:
@@ -153,6 +169,10 @@ def register_routes(app):
     def studio_favicon():
         png=request.path.endswith('.png')
         return Response(studio_favicon_bytes(png),mimetype='image/png' if png else 'image/x-icon')
+
+    @app.get('/blissful-push-badge.png')
+    def studio_push_badge():
+        return Response(studio_push_badge_png(),mimetype='image/png')
 
     @app.get('/blissful-studio.webmanifest')
     @app.get('/manifest.webmanifest')
