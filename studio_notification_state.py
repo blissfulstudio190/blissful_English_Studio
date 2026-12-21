@@ -68,12 +68,22 @@ def teacher_notice_dispatchable(c, event):
     key = event['id']
     if key.startswith((RETIRED_PHONE_NOTICE_PREFIX, 'purchase:bank-request:')):
         return False
-    if key.startswith(('purchase:bank_', 'purchase:bundle_')):
+    if key.startswith(('purchase:bank_', 'purchase:bundle_', 'purchase:card_')):
         # The existing paid-order trigger runs before accounting records whether
         # this was a test. Apply the same rule to immediate and scheduled sends.
         return c.execute("""SELECT 1 FROM pass_orders p JOIN accounting_payments a ON a.order_id=p.id
                             WHERE p.id=? AND p.amount>1 AND a.live=1""",
                          (key.removeprefix('purchase:'),)).fetchone() is not None
+    payment_retry = invoice_notice_key('payment-retry', '')
+    if key.startswith(payment_retry):
+        match = re.fullmatch(r'([1-3]):(.+)', key[len(payment_retry):])
+        if not match:
+            return False
+        attempt, order_id = match.groups()
+        return c.execute("""SELECT 1 FROM card_invoice_payments m JOIN pass_orders p ON p.id=m.order_id
+            WHERE m.order_id=? AND m.state='watching' AND m.failures=? AND p.status='card_pending'
+              AND NOT EXISTS (SELECT 1 FROM pass_order_requests WHERE order_id=m.order_id AND state='pending')""",
+            (order_id, int(attempt))).fetchone() is not None
     if key.startswith(INVOICE_BROWSER_RETRY_PREFIX):
         # Failure notices remain in the web inbox. If a later attempt ran or
         # the order closed before scheduled delivery, don't push a stale
@@ -110,6 +120,8 @@ _TEACHER_TITLE_PREFIXES = (
     (invoice_notice_key('cancelled', ''), '카드 주문 취소 완료'),
     (invoice_notice_key('void-review', ''), '청구서 파기 확인 필요'),
     (invoice_notice_key('void-retry', ''), '청구서 파기 재시도'),
+    (invoice_notice_key('payment-review', ''), '결제선생 납부 확인 필요'),
+    (invoice_notice_key('payment-retry', ''), '결제선생 납부 조회 재시도'),
     (INVOICE_CANCEL_REQUEST_PREFIX, '카드 주문 취소 요청'),
     (invoice_notice_key('bank-cancel-request', ''), '계좌이체 주문 취소 요청'),
     (invoice_notice_key('bank-cancelled', ''), '계좌이체 주문 취소 완료'),

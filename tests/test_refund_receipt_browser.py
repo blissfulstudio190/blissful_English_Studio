@@ -1,6 +1,6 @@
 """Real order history, preview and PDF code with fictional, offline receipt records."""
 import base64
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 import re
 import unittest
@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class RefundReceiptBrowserTest(unittest.TestCase):
-    def test_customer_history_and_archived_pdf(self):
+    @contextmanager
+    def _checkout(self):
         index = (ROOT / 'static/index.html').read_text(encoding='utf-8')
         styles = ''.join((ROOT / path).read_text(encoding='utf-8')
                          for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[\w.-]+)', index))
@@ -33,10 +34,112 @@ class RefundReceiptBrowserTest(unittest.TestCase):
                 content_type='image/svg+xml', body='<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="240"/>'))
             page.route('https://fixture.invalid/', lambda route: route.fulfill(content_type='text/html', body='<!doctype html>'))
             page.goto('https://fixture.invalid/')
-            page.set_content(styles + '<main class="wrap"><section id="purchaseHistory">' + card +
+            page.set_content(styles + '<main class="wrap"><section class="hidden" id="student"></section>'
+                             '<section id="orderReceived"></section><section id="purchaseHistory">' + card +
                              '</section></main><article id="printReceipt" hidden></article>' + dialog)
             for name in ('ui-controls', 'studio-dates', 'studio-browser', 'booking-receipts'):
                 page.add_script_tag(path=js / (name + '.js'))
+            yield page, component
+
+    def test_card_payment_updates_order_history_and_alert_once(self):
+        with self._checkout() as (page, component):
+            # No wall-clock timers or external data. Exercise the actual watchers and
+            # renderer against a server snapshot that changes after the order opens.
+            page.add_script_tag(content="""
+                const $=s=>document.querySelector(s),fmt=n=>'₩'+n.toLocaleString('en-US');
+                const local=false,config={},calls=[],approved=[],routes=[];
+                const pending={id:'card_order',status:'card_pending',payment_method:'card',
+                   duration:50,quantity:4,created:Date.now()/1000,amount:190000,
+                   watch_payment:true,invoice_auto:true,invoice_phone_last4:'0000',
+                   can_request_card_cancel:true};
+                const paid={...pending,status:'paid',remaining:4,payment_live:1,watch_payment:false};
+                let admin=false,student={id:'owner'},passOrders=[],server=[pending];
+                let currentStudioView='orderReceived';
+                function view(route){routes.push(route)}
+                function renderPasses(){renderOrders($('#passOrders'),passOrders)}
+                function renderProgressPasses(){} function renderDur(){} function summary(){}
+                function isTrialPass(row){return row.quantity===1}
+                function sessionStorageKey(key){return key}
+                window.blissfulAnalytics={purchase:order=>approved.push(order.id)};
+                async function api(path){
+                  calls.push(path);
+                  if(path!=='student/passes')throw Error('unexpected request');
+                  return {orders:structuredClone(server)};
+                }
+            """ + component('let passOrdersOwner=', 'function weeklyDate(') +
+                component('function showCardInstructions(', 'function syncCardDelivery(') +
+                component('function appendCashReceipt(', 'async function openBankIssueOrder(') +
+                component('let receivedBankOrder=', 'function editBankDepositor(') +
+                component('function makeBankGrowthIndicator(', 'setInterval(pollBankOrderPayment,') +
+                'rememberBankOrder(pending,{n:50,q:4});renderBankOrderReceived();')
+            section = page.locator('#orderReceived')
+            actions = section.locator('button')
+            self.assertIn('청구서가 곧 도착할 거예요.', section.text_content())
+            self.assertEqual(actions.all_text_contents(), ['구매 내역 확인', '홈으로 돌아가기'])
+            page.evaluate('async()=>{await pollBankOrderPayment();await pollStudentPaymentHistory()}')
+            self.assertEqual(page.evaluate('calls'), ['student/passes'])
+            self.assertEqual(page.evaluate('approved'), [])
+            self.assertEqual(page.locator('#passOrders button').all_text_contents(), ['취소 요청', '주문 보기'])
+            page.evaluate('''async()=>{
+                server=[paid];studentPaymentWatchRetryAt=0;
+                await pollStudentPaymentHistory();await pollStudentPaymentHistory();
+                noticePaymentApprovals([{id:'content:payment_notice:card_order:owner',created:Date.now()/1000}]);
+            }''')
+            self.assertEqual(page.evaluate('calls'), ['student/passes'] * 2)
+            self.assertEqual(page.evaluate('approved'), ['card_order'])
+            self.assertEqual(page.locator('.payment-approved-toast').count(), 1)
+            self.assertEqual(page.locator('#passOrders button').all_text_contents(), ['영수증 보기', '환불 요청'])
+            expected = ['수업 예약하기', '영수증 보기', '구매 내역 확인', '홈으로 돌아가기']
+            self.assertEqual(actions.all_text_contents(), expected)
+            self.assertNotIn('청구서', section.text_content())
+            for width, height, zoom in [(1366, 860, 100), (320, 568, 100), (780, 390, 100), (320, 568, 200)]:
+                page.set_viewport_size(dict(width=width, height=height))
+                page.evaluate("size=>document.documentElement.style.fontSize=size+'%'", zoom)
+                self.assertTrue(section.evaluate("""section=>{
+                    const toast=document.querySelector('.payment-approved-toast');
+                    return !toast||toast.getBoundingClientRect().bottom<=section.getBoundingClientRect().top;
+                }"""))
+                self.assertTrue(actions.evaluate_all("""buttons=>buttons.every((b,i)=>{
+                    const r=b.getBoundingClientRect(),first=buttons[0].getBoundingClientRect();
+                    return r.height>=44 && r.left>=0 && r.right<=innerWidth+1
+                      && Math.abs(r.width-first.width)<1 && Math.abs(r.height-first.height)<1
+                      && b.scrollWidth<=b.clientWidth+1 && b.scrollHeight<=b.clientHeight+1
+                      && (!i||r.top>=buttons[i-1].getBoundingClientRect().bottom+6);
+                })"""))
+            actions.first.click()
+            self.assertEqual(page.evaluate('routes'), ['student'])
+            page.evaluate("passOrders[0].payment_method='bank';renderBankOrderReceived()")
+            self.assertEqual(actions.all_text_contents(), expected)
+            page.evaluate("student.guest_trial=true;renderBankOrderReceived();renderPasses()")
+            self.assertNotIn('영수증 보기', actions.all_text_contents())
+            self.assertEqual(page.locator('#passOrders button').count(), 0)
+            page.evaluate('''()=>{
+               student.guest_trial=false;
+               const review={...pending,invoice_state:'sent',invoice_payment_state:'review'};
+               renderOrders($('#passOrders'),[review]);
+            }''')
+            self.assertNotIn('납부 확인 필요', page.locator('#passOrders').text_content())
+            page.evaluate('''()=>{
+               admin=true;student=null;
+               renderOrders($('#passOrders'),[{...pending,invoice_state:'sent',invoice_payment_state:'review'}],true);
+            }''')
+            self.assertIn('납부 확인 필요', page.locator('#passOrders').text_content())
+            page.evaluate('''async()=>{
+                student={id:'owner'};admin=false;currentStudioView='purchaseHistory';
+                passOrders=[{...pending,id:'late',watch_payment:false,created:pending.created-4000}];
+                server=[{...paid,id:'late'}];studentPaymentWatchRetryAt=0;
+                await pollStudentPaymentHistory();
+                const row={id:'content:payment_notice:late:owner',created:Date.now()/1000};
+                noticePaymentApprovals([row,row]);noticePaymentApprovals([row]);
+            }''')
+            page.wait_for_function("()=>studentOrderById('late')?.status==='paid'")
+            self.assertEqual(page.evaluate('calls'), ['student/passes'] * 3)
+            page.evaluate("""queuePaymentApproval({...paid,id:'test',payment_live:0},'owner');
+                             queuePaymentApproval({...paid,id:'wrong'},'other')""")
+            self.assertEqual(page.evaluate('approved'), ['card_order', 'late'])
+
+    def test_customer_history_and_archived_pdf(self):
+        with self._checkout() as (page, component):
             page.add_script_tag(content="""
                 const $=s=>document.querySelector(s),fmt=n=>'₩'+n.toLocaleString('en-US');
                 const local=false,admin=false,config={business:[

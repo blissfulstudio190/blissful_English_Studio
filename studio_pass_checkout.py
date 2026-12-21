@@ -53,9 +53,10 @@ def trial_phone_eligibility(c, current):
 
 def pending_card_order(c, owner, duration, quantity, amount, requested_phone):
     """Resume the newest matching invoice, including after an older request is declined."""
-    order = c.execute(f"""SELECT p.id,p.created,j.state,j.recipient_phone,
+    order = c.execute(f"""SELECT p.id,p.created,j.state,j.recipient_phone,monitor.state AS payment_state,
                ({order_policy.UNPAID_CARD}) AS unpaid
         FROM pass_orders p LEFT JOIN card_invoice_jobs j ON j.order_id=p.id
+        LEFT JOIN card_invoice_payments monitor ON monitor.order_id=j.order_id
         WHERE p.student_id=? AND p.payment_method='card' AND p.status='card_pending'
           AND p.duration=? AND p.quantity=? AND p.amount=?
           AND NOT {order_policy.RELEASED_CARD}
@@ -68,7 +69,8 @@ def pending_card_order(c, owner, duration, quantity, amount, requested_phone):
         return error('같은 수강권의 미결제 주문이 있어요. 내 프로필의 구매 내역에서 기존 주문을 확인해 주세요.', 409)
     return jsonify(id=order['id'], amount=amount, status='card_pending', payment_method='card',
                    created=order['created'], request_state=None,
-                   **invoice_queue.student_checkout_fields(order['state'], original[-4:] if original else None))
+                   **invoice_queue.student_checkout_fields(order['state'], original[-4:] if original else None,
+                                                           payment_state=order['payment_state']))
 
 
 def trial_order_check(c, current, method, amount):
@@ -80,18 +82,12 @@ def trial_order_check(c, current, method, amount):
     blocker = order_policy.trial_purchase_blocker(c, owner)
     if blocker == 'regular':
         return error('체험 수강권은 처음 수강할 때 정규 수강권을 구매하기 전에만 이용할 수 있습니다.',409)
-    if c.execute(f"""SELECT 1 FROM bookings b WHERE b.student_id=? AND b.status IN ('paid','demo')
-                     AND NOT EXISTS (SELECT 1 FROM pass_orders p WHERE p.student_id=b.student_id
-                                     AND p.id=b.pass_order AND {order_policy.TRIAL_PASS})""", (owner,)).fetchone():
+    if order_policy.has_nontrial_booking(c, owner):
         return error('체험 수강권은 처음 수강할 때만 이용할 수 있습니다.',409)
     # Check all competing orders before resuming one. A declined cancellation
     # can leave more than one invoice open, even at the same timestamp.
     pending_status = _ORDER_TYPES[method][1]
-    pending = c.execute(f"""SELECT p.id,p.status,p.amount,p.customerKey FROM pass_orders p
-        WHERE p.student_id=? AND {order_policy.TRIAL_PASS}
-          AND p.status IN ('pending','bank_pending','card_pending')
-          AND NOT {order_policy.RELEASED_CARD}
-        ORDER BY p.created DESC,p.rowid DESC""", (owner,)).fetchall()
+    pending = order_policy.pending_trial_orders(c, owner)
     if blocker or any(row['status'] != pending_status or row['amount'] != amount for row in pending):
         return error('이미 체험 수강권을 구매했거나 확인 중입니다. 정규 수강권을 선택해 주세요.',409)
     if pending and method == 'toss':

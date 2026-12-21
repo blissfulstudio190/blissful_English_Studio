@@ -3,6 +3,7 @@ import hmac
 import secrets
 
 import studio_request_context as context
+import studio_payssam_browser as browser
 from studio_invoice_timing import BROWSER_FORM_LEASE_SECONDS, BROWSER_RETRY_SECONDS
 from studio_notification_state import invoice_notice_key, record_order_notice
 
@@ -59,13 +60,15 @@ def stop_before_cancel(c, order_id, state):
     return result.rowcount == 1
 
 
-def student_checkout_fields(state, recipient_last4=None, *, unpaid=True):
+def student_checkout_fields(state, recipient_last4=None, *, unpaid=True, payment_state=None):
     """Return actions, not device progress; unpaid status also gates the UI."""
     fields = {'can_cancel_card': bool(unpaid and can_cancel_without_request(state)),
               'can_request_card_cancel': bool(unpaid and can_request_cancel(state))}
     if state:
+        checking = (state == 'sent' and payment_state in ('watching', 'checking')
+                    and browser.payment_requested())
         fields.update(invoice_auto=True,
-                      watch_payment=state in _WATCH_PAYMENT)
+                      watch_payment=bool(unpaid and (state in _WATCH_PAYMENT or checking)))
         if recipient_last4:
             fields['invoice_phone_last4'] = recipient_last4
     return fields
@@ -85,6 +88,17 @@ def install(c):
         c.execute('ALTER TABLE card_invoice_jobs ADD COLUMN invoice_code TEXT')
     c.execute("""CREATE UNIQUE INDEX IF NOT EXISTS card_invoice_code
                  ON card_invoice_jobs(invoice_code) WHERE invoice_code IS NOT NULL""")
+    c.execute("""CREATE TABLE IF NOT EXISTS card_invoice_payments(
+                 order_id TEXT PRIMARY KEY, state TEXT NOT NULL DEFAULT 'watching',
+                 deadline REAL NOT NULL, claim TEXT, failures INTEGER NOT NULL DEFAULT 0,
+                 proof TEXT UNIQUE)""")
+    c.execute("CREATE INDEX IF NOT EXISTS invoice_payment_due ON card_invoice_payments(state,deadline)")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS stop_closed_invoice_payment AFTER UPDATE OF status ON pass_orders
+                 WHEN OLD.status='card_pending' AND NEW.status!='card_pending'
+                 BEGIN UPDATE card_invoice_payments SET state='stopped',claim=NULL,deadline=0
+                     WHERE order_id=OLD.id AND state IN ('watching','checking'); END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS clear_deleted_invoice_payment AFTER DELETE ON card_invoice_jobs
+                 BEGIN DELETE FROM card_invoice_payments WHERE order_id=OLD.order_id; END""")
     # Separate from delivery so a late delivery receipt cannot reset a void.
     c.execute("""CREATE TABLE IF NOT EXISTS card_invoice_voids(
                  request_id INTEGER PRIMARY KEY, order_id TEXT NOT NULL,
@@ -130,6 +144,11 @@ def enqueue(c, order_id, binding, created, recipient_phone, *, provider='macrodr
 def void_busy(c, now):
     return c.execute("""SELECT 1 FROM card_invoice_voids WHERE state IN ('checking','voiding')
                         AND deadline>? LIMIT 1""", (now,)).fetchone() is not None
+
+
+def browser_busy(c, now):
+    return void_busy(c, now) or c.execute("""SELECT 1 FROM card_invoice_payments
+        WHERE state='checking' AND deadline>? LIMIT 1""", (now,)).fetchone() is not None
 
 
 def delivery_busy(c):
@@ -288,7 +307,7 @@ def grant_manual(c, order_id, binding, now, eligible, *, alerts=None):
     job = manual_fallback_job(c, order_id, now)
     if (not job or not hmac.compare_digest(job['binding'], binding)
             or eligible(c, job, now) != 'valid'
-            or delivery_busy(c) or void_busy(c, now)
+            or delivery_busy(c) or browser_busy(c, now)
             or _remaining_cooldown(c, now)):
         c.rollback()
         return
@@ -311,7 +330,7 @@ def dispatch(database, now, eligible, notify, *, alerts=None, provider='macrodro
         c.execute('BEGIN IMMEDIATE')
         # All workers must respect the same gap, including a new order or restart
         # immediately after a confirmation. A duplicate receipt never moves sent_at.
-        if void_busy(c, now):
+        if browser_busy(c, now):
             return
         cooldown = _remaining_cooldown(c, now)
         if cooldown:
@@ -341,6 +360,9 @@ def _record_sent(c, job, now, alerts):
     _clear_delay(c, job)
     c.execute("UPDATE card_invoice_jobs SET state='sent',sent_at=?,deadline=0 WHERE order_id=?",
               (now, job['order_id']))
+    if job['invoice_code'] and browser.payment_requested():
+        c.execute("""INSERT INTO card_invoice_payments(order_id,deadline) VALUES(?,?)
+                     ON CONFLICT(order_id) DO NOTHING""", (job['order_id'], now + 15))
     c.execute("DELETE FROM teacher_notice_events WHERE id=?", (invoice_notice_key('review', job['order_id']),))
     if job['provider'] == 'manual':
         failure = c.execute("SELECT created FROM teacher_notice_events WHERE id=?",

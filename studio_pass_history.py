@@ -12,6 +12,7 @@ _COLUMNS = f"""
     p.bank_depositor, p.bank_auto, p.bank_cancel_requested_at,
     pr.kind AS request_kind, pr.state AS request_state,
     j.state AS invoice_state, substr(j.recipient_phone, -4) AS invoice_phone_last4,
+    monitor.state AS invoice_payment_state,
     ({UNPAID_CARD}) AS card_unpaid,
     a.paid_at, a.method AS payment_detail, a.live AS payment_live,
     refund.amount AS refunded_amount"""
@@ -21,6 +22,7 @@ _COLUMNS = f"""
 _ORDERS = """
     FROM pass_orders p
     LEFT JOIN card_invoice_jobs j ON j.order_id = p.id
+    LEFT JOIN card_invoice_payments monitor ON monitor.order_id = j.order_id
     LEFT JOIN accounting_payments a ON a.order_id = p.id
     LEFT JOIN pass_order_requests pr ON pr.id = (
         SELECT MAX(id) FROM pass_order_requests WHERE order_id = p.id)
@@ -60,11 +62,13 @@ def order_rows(c, ident, *, include_receipts=False):
     for row in rows:
         order = _with_receipt(row) if include_receipts else dict(row)
         state = order.pop('invoice_state')
+        payment_state = order.pop('invoice_payment_state')
         last4 = order.pop('invoice_phone_last4')
         unpaid = bool(order.pop('card_unpaid'))
         watching = order.pop('watch_void')
         if order['status'] == 'card_pending':
-            order.update(invoice_queue.student_checkout_fields(state, last4, unpaid=unpaid))
+            order.update(invoice_queue.student_checkout_fields(state, last4, unpaid=unpaid,
+                                                                payment_state=payment_state))
             if order['request_kind'] == 'cancel' and order['request_state'] == 'pending':
                 order['watch_payment'] = bool(watching)
         orders.append(order)

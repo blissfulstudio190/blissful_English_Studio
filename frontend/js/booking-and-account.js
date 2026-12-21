@@ -252,7 +252,9 @@ async function renderSlots(){
       const [lo,hi]=hours(d),open=new Set(list);let blocked=0;
       const candidates=[];for(let m=lo;m+len<=hi;m+=30){const t=hm(m);if(seoulLessonMillis(d,t)<Date.now()+5*3600000)continue;candidates.push(t)}
       if(slotWatchChoice&&(open.has(slotWatchChoice.start)||!candidates.includes(slotWatchChoice.start)))slotWatchChoice=null;
-      for(const t of candidates){const free=open.has(t);if(!free)blocked++;const b=button(labelTime(t)+(free?' · 예약 가능':''),'slot '+(free?'watch-open':'watch-busy')+(!free&&slotWatchChoice?.start===t?' watch-selected':''),()=>{if(free)return;slotWatchChoice={date:d,start:t,duration:len};for(const child of el.children){const active=child.dataset.time===t;child.classList.toggle('watch-selected',active);child.setAttribute('aria-pressed',String(active))}syncSlotWatch()});b.dataset.time=t;b.disabled=free;b.setAttribute('aria-label',labelTime(t)+(free?' · 현재 예약 가능':' · 빈자리 알림 선택'));b.setAttribute('aria-pressed',String(!free&&slotWatchChoice?.start===t));el.append(b)}
+      for(const t of candidates){const free=open.has(t);if(!free)blocked++;const b=button(labelTime(t),'slot '+(free?'watch-open':'watch-busy')+(!free&&slotWatchChoice?.start===t?' watch-selected':''),()=>{if(free)return;slotWatchChoice={date:d,start:t,duration:len};for(const child of el.children){const active=child.dataset.time===t;child.classList.toggle('watch-selected',active);child.setAttribute('aria-pressed',String(active))}syncSlotWatch()});
+        if(free)b.append(make('span','slot-availability',' 예약 가능'));
+        b.dataset.time=t;b.disabled=free;b.setAttribute('aria-label',labelTime(t)+(free?' · 현재 예약 가능':' · 빈자리 알림 선택'));b.setAttribute('aria-pressed',String(!free&&slotWatchChoice?.start===t));el.append(b)}
       $('#slotHint').textContent=blocked?'보라색 시간에 신청할 수 있어요.':'신청 가능한 시간이 없어요.';syncSlotWatch();return;
     }
     el.classList.add('slot-duration-'+len);
@@ -321,14 +323,13 @@ function syncPaymentNoticeOwner(){
  if(owner!==paymentNoticeOwner){clearPaymentNotice();paymentNoticeOwner=owner;paymentNoticeSessionStart=Date.now()/1000;}
 }
 function queuePaymentApproval(order,owner){
- if(local||admin||config.review||config.demo||config.test||student?.id!==owner||order.status!=='paid'||Number(order.amount)<=0||Number(order.amount)===1||!order.id)return;
+ if(local||admin||config.review||config.demo||config.test||student?.id!==owner||order.status!=='paid'||order.payment_live!==1||!(Number(order.amount)>1)||!order.id)return;
  syncPaymentNoticeOwner();
- // Only actual observed/confirmed payment transitions reach this function.
- void window.blissfulAnalytics?.purchase(order);
  const key='blissful.payment-approved.v1:'+encodeURIComponent(owner)+':'+encodeURIComponent(order.id);
  if(paymentNoticeSeen.has(key))return;
  try{if(localStorage.getItem(key)==='1')return}catch{}
  paymentNoticeSeen.add(key);try{localStorage.setItem(key,'1')}catch{}
+ void window.blissfulAnalytics?.purchase(order);
  paymentNoticeQueue.push({owner,order});showNextPaymentApproval();
 }
 function showNextPaymentApproval(){
@@ -346,27 +347,40 @@ function showNextPaymentApproval(){
  const close=button('닫기','secondary',dismiss);close.setAttribute('aria-label','결제 완료 알림 닫기');surface.append(close);
  paymentNoticeActive=surface;
  const topDialog=[...document.querySelectorAll('dialog[open]')].at(-1);
- if(topDialog){surface.classList.add('studio-payment-inline');topDialog.prepend(surface)}
- else{const host=document.querySelector('main.wrap')||document.body;host.prepend(surface)}
+ if(topDialog||currentStudioView==='orderReceived')surface.classList.add('studio-payment-inline');
+ const host=topDialog||document.querySelector('main.wrap')||document.body;
+ host.prepend(surface);
  paymentNoticeTimer=setTimeout(dismiss,9000);
+}
+function awaitsPaymentApproval(order){
+ return ['bank_pending','card_pending','pending','processing','review'].includes(order.status);
 }
 function detectPaymentApprovals(orders,owner){
  if(admin||student?.id!==owner)return;
  syncPaymentNoticeOwner();
  const previous=studentPassOrders();
- const pending=new Set(previous.filter(o=>['bank_pending','pending','processing','review'].includes(o.status)).map(o=>o.id));
- if(receivedBankOrder?.owner===owner&&receivedBankOrder.status==='bank_pending')pending.add(receivedBankOrder.id);
+ const pending=new Set(previous.filter(awaitsPaymentApproval).map(o=>o.id));
+ if(receivedBankOrder?.owner===owner&&awaitsPaymentApproval(receivedBankOrder)&&!studentOrderById(receivedBankOrder.id))pending.add(receivedBankOrder.id);
  for(const order of orders)if(order.status==='paid'&&(pending.has(order.id)||order.id===paymentReturnRef))queuePaymentApproval(order,owner);
 }
+let paymentNoticeRefreshOwner=null;
 function noticePaymentApprovals(rows){
  if(!student||admin||document.hidden)return;
- syncPaymentNoticeOwner();const owner=student.id;
+ syncPaymentNoticeOwner();const owner=student.id,refresh=new Set();
  for(const row of rows){
   if(row.read||!String(row.id).startsWith('content:payment_notice:')||Number(row.created)<paymentNoticeSessionStart-10)continue;
   const orderId=String(row.id).split(':')[2],order=studentOrderById(orderId);
-  if(order)queuePaymentApproval(order,owner);
-  else if(orderId)void loadPasses().then(()=>{if(student?.id!==owner)return;const found=studentOrderById(orderId);if(found)queuePaymentApproval(found,owner)}).catch(()=>{});
+  if(order?.status==='paid')queuePaymentApproval(order,owner);
+  else if(orderId&&(!order||awaitsPaymentApproval(order)))refresh.add(orderId);
  }
+ // A payment notice can arrive after active polling ends. Resolve the whole
+ // batch against fresh owner-scoped data, never grant or infer credit here.
+ if(!refresh.size||paymentNoticeRefreshOwner===owner)return;
+ paymentNoticeRefreshOwner=owner;
+ void loadPasses('watch').then(()=>{
+  if(student?.id!==owner||admin)return;
+  for(const id of refresh){const found=studentOrderById(id);if(found)queuePaymentApproval(found,owner)}
+ }).catch(()=>{}).finally(()=>{if(paymentNoticeRefreshOwner===owner)paymentNoticeRefreshOwner=null});
 }
 async function loadPasses(onlyBankOrder=false){
  if(!student)return;
@@ -454,8 +468,10 @@ function renderCheckoutExistingBankOrder(){
  if(requested)box.append(make('p','tiny','주문 취소 요청을 확인하고 있습니다.'));
  const actions=make('div','checkout-existing-actions');
  actions.append(button('주문 보기','secondary',()=>openReceivedOrder(order)));
- actions.append(button('구매 내역 확인','secondary',()=>view('purchaseHistory')));
- const refresh=button('상태 새로고침','link',async()=>{refresh.disabled=true;try{await loadPasses()}catch(e){setStudioNotice($('#checkoutError'),e.message||'주문 상태를 확인하지 못했습니다.','error')}finally{refresh.disabled=false;}});actions.append(refresh);box.append(actions);
+ actions.append(button('구매내역','secondary',()=>view('purchaseHistory')));
+ const refresh=button('새로고침','secondary',async()=>{refresh.disabled=true;try{await loadPasses()}catch(e){setStudioNotice($('#checkoutError'),e.message||'주문 상태를 확인하지 못했습니다.','error')}finally{refresh.disabled=false;}});
+ refresh.setAttribute('aria-label','주문 상태 새로고침');
+ actions.append(refresh);box.append(actions);
 }
 function syncPaymentAvailability(){
  const enabled=paymentsEnabled(),choice=$('#paymentChoice');
@@ -783,7 +799,7 @@ function appendOrderRequest(r,left,actions,teacher){
  if(teacher&&declinedOrderRequest(r)){
   left.append(make('p','order-request-note',(r.request_kind==='cancel'?'취소':'환불')+' 요청이 거절됐어요.'));
  }
- if(teacher||local||admin||!student||config.review)return;
+ if(teacher||local||admin||!student||student.guest_trial||config.review)return;
  if(activeCardOrder(r)&&r.can_request_card_cancel===true)
   actions.append(button('취소 요청','secondary',e=>requestOrderChange(r,'cancel',e.currentTarget)));
  if(r.status==='paid'&&r.payment_live===1&&Number(r.amount)>1)
@@ -840,7 +856,7 @@ async function openManualCardInvoice(r){
   }
   d.append(newTabLink('https://manager.payssam.kr','결제선생 열기'));
   const verify=make('input');verify.type='checkbox';
-  const label=make('label');label.append(verify,document.createTextNode(' 발송 이력에 동일 청구서가 없고 입력한 수신자·품목·금액이 정확합니다.'));
+  const label=make('label','check');label.append(verify,document.createTextNode(' 발송 이력에 동일 청구서가 없고 입력한 수신자·품목·금액이 정확합니다.'));
   const finish=async(action)=>{
    if(!grant||busy||!admin||student||qaIdentity()!==identity)return;
    busy=true;sent.disabled=review.disabled=true;close.disabled=true;
@@ -893,13 +909,15 @@ function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.l
   if(bank&&!r.bank_cancel_requested_at)pill.textContent='입금 확인 대기';
   if(bank&&r.bank_cancel_requested_at)pill.textContent='주문 취소 요청 중';
   const showOrder=bank||card;
-  if(showOrder){
+  if(showOrder&&!student.guest_trial){
    if(bank&&!local&&!r.bank_cancel_requested_at)actions.append(button('주문 취소','link',()=>deletePendingBankOrder(r)));
    if(card&&canCancelCardOrder(r))actions.append(button('주문 취소','link',()=>deleteCardOrder(r)));
   }
-  if(Number(r.amount)>0&&['demo','paid'].includes(r.status))actions.append(button('영수증 보기','secondary',()=>viewOrderReceipt(r.id)));
+  if(!student.guest_trial){
+   if(Number(r.amount)>0&&['demo','paid'].includes(r.status))actions.append(button('영수증 보기','secondary',()=>viewOrderReceipt(r.id)));
+  }
   if(r.status==='refunded'){
-   if(r.has_refund_receipt&&!local){
+   if(r.has_refund_receipt&&!local&&!student.guest_trial){
     actions.append(button('결제 영수증','secondary',()=>viewOrderReceipt(r.id,'payment')),
                    button('환불 영수증','secondary',()=>viewOrderReceipt(r.id,'refund')));
    }else actions.append(button('환불 내역 보기','secondary',()=>showRefundHistory(r)));
@@ -922,6 +940,8 @@ function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.l
  actions.append(pill);
  if(r.payment_method==='card')left.append(make('div','tiny','카드결제 · 결제선생'));
  if(admin&&!student&&!local&&!config.review){
+  if(pendingCardOrder(r)&&r.invoice_payment_state==='review')
+   left.append(make('p','order-request-note','납부 확인 필요 · 결제선생에서 청구서와 결제 내역을 대조해 주세요.'));
   if(r.can_manual_invoice)actions.append(button('미발송 확인 · 직접 발송','secondary',()=>openManualCardInvoice(r)));
   else if(r.invoice_state==='failed')left.append(make('div','tiny','직접 발송 불가 · '+manualInvoiceBlockLabel(r)));
  }
@@ -1169,6 +1189,15 @@ function appendOrderNavigation(card,{paid=false,reorder=null}={}){
  actions.append(button('구매 내역 확인',paid||reorder?'secondary':'primary',()=>view('purchaseHistory')),
                 button('홈으로 돌아가기','secondary',()=>view('account')));
  card.append(actions);
+ return actions;
+}
+function appendPaymentNavigation(card,order){
+ const paid=order?.status==='paid';
+ const actions=appendOrderNavigation(card,{paid});
+ if(student&&!student.guest_trial){
+  if(paid&&Number(order.amount)>0)actions.prepend(button('영수증 보기','secondary',()=>viewOrderReceipt(order.id)));
+ }
+ if(paid&&Number(order.amount)!==1)actions.prepend(button('수업 예약하기','primary',()=>view('student')));
 }
 function renderCardOrderReceived(section,card,order){
  const pending=pendingCardOrder(order);
@@ -1192,7 +1221,8 @@ function renderCardOrderReceived(section,card,order){
   if(order.invoice_phone_last4)guide.append(make('p','invoice-destination','수신 번호 · 010-****-'+order.invoice_phone_last4));
   card.append(guide);
  }
- appendOrderNavigation(card,{reorder:cardReorderButton(order,'primary')});
+ if(order.status==='paid')appendPaymentNavigation(card,order);
+ else appendOrderNavigation(card,{reorder:cardReorderButton(order,'primary')});
  section.append(card);
 }
 async function deleteCardOrder(order){
@@ -1220,36 +1250,34 @@ function renderBankOrderReceived(){
  if(cancelRequested){card.append(make('p','sub','취소 요청을 확인하고 있습니다. 추가 입금하지 마세요. 이미 입금하셨다면 고객센터로 문의해 주세요.'));}else if(late){card.append(make('p','sub','입금 가능 시간이 지났습니다. 추가 입금하지 마시고 고객센터로 문의해 주세요. 이미 입금하셨다면 확인 후 안내해 드립니다.'));}else if(pending&&Number(order.bank_auto)===1&&!bankAutoEnabled()){card.append(make('p','sub','현재 자동 입금 확인이 지연되고 있습니다. 추가 입금하지 마시고 잠시 후 확인해 주세요.'));}else if(pending&&Number(order.bank_auto)===1){card.append(make('p','sub','아래 계좌로 주문 금액을 입금해 주세요. 입금 확인은 일반적으로 5~10분 이내에 완료됩니다. 입금이 확인되면 수강권이 자동 지급됩니다. 입금이 지연되거나 확인되지 않으면 고객센터에 문의해 주세요.'));const details=make('div','bank-received-details');if(config.bankAccount){for(const [label,value] of [['은행',config.bankAccount.bank],['계좌번호',config.bankAccount.account],['예금주',config.bankAccount.holder],['입금 금액',fmt(order.amount)]]){const line=make('div','receipt-line bank-received-row'+(label==='입금 금액'?' bank-received-amount':''));line.append(make('span','',label),make('b','',value));details.append(line)}const copies=make('div','bank-received-copy'),copyStatus=make('span','tiny');
   copyStatus.setAttribute('role','status');
   const account=config.bankAccount.account;
-  copies.append(button('계좌번호 복사','secondary compact-action',()=>copyBankValue(account,copyStatus)),
-                button('금액 복사','secondary compact-action',()=>copyBankValue(order.amount,copyStatus)));
+  copies.append(button('계좌번호 복사','secondary',()=>copyBankValue(account,copyStatus)),
+                button('금액 복사','secondary',()=>copyBankValue(order.amount,copyStatus)));
   details.append(copies,copyStatus);
  }card.append(details);}
  else if(pending){card.append(make('p','sub','기존 주문입니다. 추가 입금하지 마시고 고객센터에 문의해 주세요.'),make('p','sub',student.guest_trial?'수강권 지급 여부는 충전 내역에서 확인해 주세요.':'이메일 알림을 설정하신 경우 수강권 지급 완료 시 이메일로 안내해 드립니다.'),make('p','tiny','중복 입금하지 마세요.'));}
 
- if(pending&&!cancelRequested&&Number(order.bank_auto)===1&&!late&&!local){const editRow=make('div','receipt-line bank-depositor-edit');editRow.append(make('span','','입금자명'),make('b','',order.bank_depositor||'—'),button('입금자명 수정','secondary bank-depositor-action',()=>editBankDepositor(order)));(card.querySelector('.bank-received-details')||card).append(editRow);}
+ if(pending&&!cancelRequested&&Number(order.bank_auto)===1&&!late&&!local&&!student.guest_trial){const editRow=make('div','receipt-line bank-depositor-edit');editRow.append(make('span','','입금자명'),make('b','',order.bank_depositor||'—'),button('입금자명 수정','secondary bank-depositor-action',()=>editBankDepositor(order)));(card.querySelector('.bank-received-details')||card).append(editRow);}
  if(pending&&!cancelRequested&&Number(order.bank_auto)===1&&!late&&bankAutoEnabled()){card.append(make('p','tiny bank-received-note','주문 접수 후 24시간 이내에 지정된 입금자명과 금액으로 입금해 주세요. 중복 입금하지 마세요.'));}
  if(pending&&!cancelRequested&&studentPassOrders().some(prior=>prior.id!==order.id&&prior.status==='bank_rejected'&&Number(prior.amount)===Number(order.amount)&&Number(prior.created)<Number(order.created)&&Number(prior.created)+86400>Number(order.created)))card.append(make('p','tiny bank-received-note','같은 금액의 취소 주문이 있어 입금 자동 확인이 지연될 수 있습니다. 이미 입금하셨다면 다시 입금하지 마시고 고객센터에 문의해 주세요.'));
  if(pending&&Number(order.bank_auto)===1){card.append(make('p','tiny bank-received-auto-note','입금이 확인되면 이 화면이 자동으로 갱신됩니다. 새로고침하지 않으셔도 됩니다.'));}
  if(order){const summary=make('div','bank-received-summary');for(const [label,value] of [['주문 수강권',Number(order.amount)===1?'1원 테스트 수강권 ('+order.duration+'분 × '+order.quantity+'회)':order.duration+'분 × '+order.quantity+'회'],['결제 금액',fmt(order.amount)],['주문 상태',pending?(cancelRequested?'주문 취소 요청 중':'입금 확인 중'):paid?'결제 완료':order.status==='bank_rejected'?'입금 신청 취소':'충전 내역 확인']]){const line=make('div','receipt-line bank-received-row');line.append(make('span','',label),make('b','',value));summary.append(line);}card.append(summary);}
- if(paid&&Number(order.amount)!==1){const book=button('수업 예약하기','primary',()=>view('student'));book.style.cssText='width:100%;margin-bottom:10px';card.append(book);}if(paid&&Number(order.amount)>0){const receipt=button('영수증 보기','secondary',()=>viewOrderReceipt(order.id));receipt.style.cssText='width:100%;margin-bottom:8px';card.append(receipt);}
- appendOrderNavigation(card,{paid});
+ appendPaymentNavigation(card,order);
  section.append(card);
 }
 let bankOrderPollBusy=false;
 let bankOrderPollFailures=0,bankOrderPollRetryAt=0;
+function activeBankStatusOrder(){
+ if(currentStudioView!=='orderReceived'||student?.guest_trial)return null;
+ const ref=receivedBankReference();
+ if(!ref?.id||ref.payment_method==='card'||ref.id.startsWith('card_'))return null;
+ const order=receivedOrderById(ref.id);
+ return !order||order.status==='bank_pending'?ref:null;
+}
 async function pollBankOrderPayment(){
- if(bankOrderPollBusy||studentPaymentWatchBusy||local||!student||admin||document.hidden||currentStudioView!=='orderReceived'||Date.now()<bankOrderPollRetryAt)return;
- const owner=student.id,ref=receivedBankReference(),order=receivedOrderById(ref?.id);
- if(!ref?.id)return;
- if(ref.payment_method==='card'||ref.id.startsWith('card_')||order?.payment_method==='card'){
-  if(!order||!pendingStudentPayment(order))return;
-  bankOrderPollBusy=true;
-  try{await loadPasses(true);bankOrderPollFailures=0;bankOrderPollRetryAt=Date.now()+3000}
-  catch(_){bankOrderPollRetryAt=Date.now()+10000}
-  finally{bankOrderPollBusy=false}
-  return;
- }
- if(order&&order.status!=='bank_pending')return;
+ if(bankOrderPollBusy||studentPaymentWatchBusy||local||!student||admin||document.hidden||Date.now()<bankOrderPollRetryAt)return;
+ const ref=activeBankStatusOrder();
+ if(!ref)return;
+ const owner=student.id,order=receivedOrderById(ref.id);
  const valid=()=>student?.id===owner&&!admin&&currentStudioView==='orderReceived'&&receivedBankReference()?.id===ref.id;
  bankOrderPollBusy=true;
  try{
@@ -1269,12 +1297,18 @@ function pendingStudentPayment(order){
 }
 let studentPaymentWatchBusy=false,studentPaymentWatchRetryAt=0,studentPaymentWatchOwner=null,studentPaymentWatchFailures=0;
 async function pollStudentPaymentHistory(){
- if(local||!student||admin||document.hidden||studentPaymentWatchBusy||bankOrderPollBusy||passOrdersOwner!==student.id)return;
+ if(local||!student||admin||document.hidden||studentPaymentWatchBusy||bankOrderPollBusy||paymentNoticeRefreshOwner===student.id)return;
  const owner=student.id;
  if(studentPaymentWatchOwner!==owner){studentPaymentWatchOwner=owner;studentPaymentWatchRetryAt=0;studentPaymentWatchFailures=0;}
- if(Date.now()<studentPaymentWatchRetryAt||!studentPassOrders().some(pendingStudentPayment))return;
+ if(Date.now()<studentPaymentWatchRetryAt)return;
+ // The order screen and history share one pass-list refresh, even before a
+ // new card purchase is in the cache. Bank status has its own light endpoint.
+ const bankId=activeBankStatusOrder()?.id;
+ const current=currentStudioView==='orderReceived'&&receivedOrderById(receivedBankReference()?.id);
+ const needsUpdate=order=>order.id!==bankId&&pendingStudentPayment(order);
+ if(!(current&&needsUpdate(current))&&!studentPassOrders().some(needsUpdate))return;
  studentPaymentWatchBusy=true;
- try{await loadPasses('watch');if(student?.id===owner){studentPaymentWatchFailures=0;studentPaymentWatchRetryAt=0;}}
+ try{await loadPasses('watch');if(student?.id===owner){studentPaymentWatchFailures=0;studentPaymentWatchRetryAt=Date.now()+1000;}}
  catch(_){if(student?.id===owner){studentPaymentWatchFailures++;studentPaymentWatchRetryAt=Date.now()+Math.min(30000,5000*Math.pow(2,Math.min(3,studentPaymentWatchFailures)));}}
  finally{studentPaymentWatchBusy=false;}
 }

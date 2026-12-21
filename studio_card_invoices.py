@@ -1,4 +1,4 @@
-"""Opt-in invoice delivery for new card requests. Receipts never change payment state."""
+"""Deliver, void and reconcile tagged card invoices through the existing worker."""
 import hmac
 import http.client
 import json
@@ -14,6 +14,7 @@ from flask import jsonify, request
 import studio_checkout_policy as checkout_policy
 import studio_invoice_queue as queue
 import studio_invoice_voids as voids
+import studio_invoice_payments as payments
 import studio_member_phone as member_phone
 import studio_order_policy as order_policy
 import studio_payssam_browser as payssam_browser
@@ -191,8 +192,11 @@ def _tick():
                 return
             notify = (lambda delivery: _browser_deliver(delivery, alerts)) if browser_mode else (
                 lambda delivery: _notify(config[0], delivery))
-            return queue.dispatch(settings.DB, time.time(), _eligible, notify, alerts=alerts,
-                                  provider='playwright' if browser_mode else 'macrodroid')
+            pause = queue.dispatch(settings.DB, time.time(), _eligible, notify, alerts=alerts,
+                                   provider='playwright' if browser_mode else 'macrodroid')
+            if not pause and payssam_browser.payment_requested():
+                payments.dispatch(settings.DB, time.time, _sent_details, alerts)
+            return pause
         finally:
             _send_alerts(alerts)
 
@@ -243,14 +247,22 @@ def _order(c, order_id):
 
 def _void_details(c, request_id):
     """Rebuild the exact original item only while its own request and payment are eligible."""
+    request = c.execute("""SELECT r.order_id FROM pass_order_requests r
+        JOIN card_invoice_voids v ON v.request_id=r.id AND v.order_id=r.order_id
+        WHERE r.id=? AND r.kind='cancel' AND r.state='pending'""", (request_id,)).fetchone()
+    if request:
+        return _sent_details(c, request['order_id'])
+
+
+def _sent_details(c, order_id):
+    """Payment and cancellation must match the same bound, delivered invoice."""
     row = c.execute(f"""SELECT p.id AS order_id, p.duration, p.quantity, p.amount, s.id, s.name, s.phone,
                            j.binding, j.invoice_code, j.recipient_phone
-        FROM pass_order_requests r JOIN pass_orders p ON p.id=r.order_id
+        FROM pass_orders p
         JOIN students s ON s.id=p.student_id JOIN card_invoice_jobs j ON j.order_id=p.id
-        JOIN card_invoice_voids v ON v.request_id=r.id AND v.order_id=p.id
-        WHERE r.id=? AND r.kind='cancel' AND r.state='pending' AND {order_policy.UNPAID_CARD}
+        WHERE p.id=? AND {order_policy.UNPAID_CARD}
           AND j.state='sent' AND j.sent_at IS NOT NULL AND j.invoice_code IS NOT NULL
-          AND j.recipient_phone IS NOT NULL AND p.amount>1""", (request_id,)).fetchone()
+          AND j.recipient_phone IS NOT NULL AND p.amount>1""", (order_id,)).fetchone()
     if row and _matches_binding(row, row):
         contact = _contact(row, row['recipient_phone'])
         if contact:

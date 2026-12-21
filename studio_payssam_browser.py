@@ -58,6 +58,11 @@ def void_requested():
     return os.environ.get('PAYSSAM_VOID_ENABLED', '1' if requested() else '0') == '1'
 
 
+def payment_requested():
+    """A Galaxy sender can also opt into the server's read-only payment checks."""
+    return os.environ.get('PAYSSAM_PAYMENT_ENABLED', '1' if requested() else '0') == '1'
+
+
 def _state():
     # A missing/invalid state is a configuration failure, not a login attempt.
     try:

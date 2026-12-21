@@ -73,6 +73,7 @@ class BankRelayTests(unittest.TestCase):
                 JOIN accounting_payments a ON a.order_id=p.id WHERE p.id=?""", (ident,)).fetchone()
             self.assertEqual(tuple(payment), ('paid', owner, 1))
             self.receipt_orders.append(ident)
+            return {'order_id': ident}
         self.ns = dict(os=SimpleNamespace(environ={"BANKAPI_RELAY_TOKEN":TOKEN}),hmac=hmac,hashlib=hashlib,re=re,time=time,unicodedata=unicodedata,defaultdict=defaultdict,
             cash_receipts=cash_receipts,process_cash_receipt_queue=process_cash_receipt_queue,BANK_ENABLED=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,request=self.request,body=lambda:self.payload,db=db,DB="isolated",bank_auto_enabled=lambda:self.enabled,
             issued_pass_validity=lambda duration,amount,quantity,issued:(None,6) if amount!=1 and quantity==4 else (issued+86400,None),queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
@@ -93,7 +94,7 @@ class BankRelayTests(unittest.TestCase):
         self.ns.update({name: getattr(bank_matching, name) for name in ["bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor"]})
         root = Path(__file__).resolve().parents[1]
         modules = ('studio_bank_reconciliation.py', 'studio_bank_orders.py', 'studio_request_context.py',
-                   'studio_payment_results.py', 'studio_workspace_schema.py')
+                   'studio_payment_results.py', 'studio_paid_orders.py', 'studio_workspace_schema.py')
         self.ns.update(settings=SimpleNamespace(DB="isolated", BANK_ENABLED=True, PUBLIC=True,
                                                 STAGING=False, REVIEW_MODE=False),
                        checkout_policy=SimpleNamespace(bank_auto_enabled=lambda: self.enabled,
@@ -104,7 +105,7 @@ class BankRelayTests(unittest.TestCase):
                        issue_paid_receipt=issue_paid_receipt)
         names={"reconcile_deposits","bankapi_preview","student_bank_order_cancel_request","student_bank_order_delete",
                "in_review_scope","is_live_member_environment","owned_bank_order","authenticated_bank_order",
-               "install_teacher_notice_triggers","payment_success"}
+               "install_teacher_notice_triggers","payment_success","complete_paid_order"}
         functions=[n for module in modules for n in ast.walk(ast.parse((root/module).read_text())) if isinstance(n,ast.FunctionDef) and n.name in names]
         self.assertEqual({n.name for n in functions},names)
         self.assertEqual(len(functions),len(names))

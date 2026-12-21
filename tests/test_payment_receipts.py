@@ -10,10 +10,13 @@ from unittest.mock import patch
 
 from flask import Flask, session
 
+import studio_accounting_entries as entries
+from studio_accounting_sources import ledger_orders
 import studio_bank_reconciliation as bank
 import studio_cash_receipts as cash
 import studio_checkout_policy as checkout
 import studio_order_receipts as receipts
+import studio_paid_orders as settlement
 import studio_pass_adjustments as adjustments
 import studio_pass_history as history
 import studio_payment_results as payments
@@ -59,7 +62,7 @@ class PaymentReceiptTests(unittest.TestCase):
             return c.execute("SELECT id,name FROM students WHERE id=?", (session.get('student_id'),)).fetchone()
 
         stack.enter_context(patch.object(context, 'student', student))
-        stack.enter_context(patch.object(adjustments.notice_visibility, 'queue_content_notification'))
+        self.notice = stack.enter_context(patch.object(adjustments.notice_visibility, 'queue_content_notification'))
         stack.enter_context(patch.object(checkout, 'process_cash_receipt_queue'))
         stack.enter_context(patch.object(receipts, 'receipt_issuer_json', return_value='[]'))
         self.order = 'bundle_' + 'a' * 32
@@ -199,6 +202,141 @@ class PaymentReceiptTests(unittest.TestCase):
         self.pay(confirmed=False)
         self.assertEqual(self.counts(), (0, 0))
         self.read(self.owner, 404)
+
+    def prepare_payssam(self):
+        entries.init(self.db)
+        self.order = 'card_' + 'b' * 32
+        self.ref = 'payssam:A0123456789B'
+        self.sent = int(time.time()) - 70
+        self.paid = self.sent + 30
+        self.db.execute("""UPDATE pass_orders SET id=?,status='card_pending',created=?""",
+                        (self.order, self.sent - 90))
+        self.db.execute("""INSERT INTO card_invoice_jobs(order_id,binding,created,state,sent_at,invoice_code)
+                        VALUES(?,'fixture',?,'sent',?,?)""",
+                        (self.order, self.sent - 90, self.sent, self.ref.split(':')[1]))
+
+    def settle(self):
+        with patch.object(settings, 'PUBLIC', True):
+            return settlement.settle_payssam(self.db, self.order, self.paid, self.ref)
+
+    def test_payssam_credits_once_and_links_payment_and_refund(self):
+        self.prepare_payssam()
+        self.db.execute('BEGIN IMMEDIATE')
+        self.assertTrue(self.settle())
+        self.assertFalse(self.settle())
+        self.db.commit()
+        self.notice.assert_called_once_with(self.db, 'payment_notice', self.order, owner='owner')
+        order, = ledger_orders(self.db, 'owner')
+        self.assertEqual((order['source'], order['method'], order['paid_at']), ('live', 'Card', self.paid))
+        self.assertEqual((order['remaining'], order['status']), (4, 'paid'))
+        self.assertEqual(order['expires_at'], self.paid + 49 * 86400)
+        self.assertEqual(self.counts(), (1, 0))
+        original = self.read(self.owner)
+        self.assertEqual(original['paid_on'], datetime.fromtimestamp(self.paid, settings.KST).date().isoformat())
+        self.assertEqual(original['method'], '카드결제')
+        self.assertNotIn(self.ref, str(original))
+        self.assertNotIn(self.ref, str(history.order_rows(self.db, 'owner', include_receipts=True)))
+        self.refund('hold')
+        self.refund('complete')
+        self.db.execute('BEGIN IMMEDIATE')
+        self.assertFalse(self.settle())
+        self.db.commit()
+        refund = self.read(self.owner, kind='refund')
+        self.assertEqual(refund['original_receipt_id'], original['id'])
+        self.assertEqual(self.counts(), (1, 1))
+
+    def test_payssam_blocks_wrong_proof_and_non_production(self):
+        self.prepare_payssam()
+        self.assertFalse(self.settle())  # no write transaction
+        self.db.execute('BEGIN IMMEDIATE')
+        self.assertFalse(settlement.settle_payssam(self.db, self.order, self.paid, self.ref))
+        for flag in ('STAGING', 'REVIEW_MODE'):
+            with patch.object(settings, flag, True):
+                self.assertFalse(self.settle())
+        with patch.object(settings, 'PUBLIC', True):
+            for stamp in (False, None, str(self.paid), float('nan'), self.sent - 61, time.time() + 90):
+                with self.subTest(stamp=stamp):
+                    self.assertFalse(settlement.settle_payssam(self.db, self.order, stamp, self.ref))
+            for ref in (None, 'payssam:', self.ref.lower(), 'payssam:A0123456789C', self.ref + '1'):
+                self.assertFalse(settlement.settle_payssam(self.db, self.order, self.paid, ref))
+            self.db.execute("UPDATE pass_orders SET created=?", (self.sent - 2,))
+            self.assertFalse(settlement.settle_payssam(self.db, self.order, self.sent - 3, self.ref))
+        self.assertEqual(self.counts(), (0, 0))
+        self.notice.assert_not_called()
+        self.db.rollback()
+
+    def test_payssam_rechecks_state_and_matching_manual_records(self):
+        self.prepare_payssam()
+        for sql in (
+            "UPDATE pass_orders SET remaining=1",
+            "UPDATE pass_orders SET amount=1",
+            "UPDATE pass_orders SET amount=189999",
+            "UPDATE pass_orders SET paymentKey='other'",
+            "UPDATE pass_orders SET status='card_cancelled'",
+            "UPDATE card_invoice_jobs SET state='sending'",
+            "UPDATE card_invoice_jobs SET sent_at=NULL",
+            "DELETE FROM students WHERE id='owner'",
+            "INSERT INTO pass_order_requests(order_id,kind,created) SELECT id,'cancel',created FROM pass_orders",
+            "INSERT INTO accounting_payments SELECT id,created,'Card',1 FROM pass_orders",
+            """INSERT INTO pass_orders(id,student_id,duration,quantity,status,created,amount,paymentKey)
+                VALUES('prior','other',50,4,'paid',1,190000,'payssam:A0123456789B')""",
+            """INSERT INTO pass_orders(id,student_id,duration,quantity,status,created,amount)
+                SELECT 'grant_fixture',student_id,duration,quantity,'paid',created+1,0 FROM pass_orders""",
+            """INSERT INTO accounting_entries(id,kind,day,category,description,amount,method,created,student_id)
+                SELECT 'manual','sale','2026-01-01','','',amount,'Card',created+1,student_id FROM pass_orders""",
+            """INSERT INTO manual_payment_receipts(id,student_id,buyer,paid_on,item,amount,method,
+                issued_at,issuer,request_id) SELECT 'MR','owner','','','',amount,'Card',created+1,'[]','id'
+                FROM pass_orders""",
+        ):
+            with self.subTest(sql=sql):
+                self.db.execute('BEGIN IMMEDIATE')
+                self.db.execute(sql)
+                self.assertFalse(self.settle())
+                self.db.rollback()
+        self.notice.assert_not_called()
+        self.db.execute('BEGIN IMMEDIATE')
+        # Identical amount for a different buyer is never a match.
+        self.db.execute("""INSERT INTO accounting_entries(id,kind,day,category,description,amount,method,
+            created,student_id) SELECT 'manual','sale','2026-01-01','','',amount,'Card',created+1,'other'
+            FROM pass_orders""")
+        self.assertTrue(self.settle())
+        self.db.commit()
+
+    def test_payssam_trial_rechecks_checkout_and_uses_payment_time(self):
+        self.prepare_payssam()
+        self.db.execute("UPDATE pass_orders SET quantity=1,amount=24000")
+        for sql in (
+            "INSERT INTO bookings(student_id,status) VALUES('owner','paid')",
+            """INSERT INTO pass_orders(id,student_id,duration,quantity,status,created,amount)
+               VALUES('earlier','owner',50,4,'paid',1,190000)""",
+            """INSERT INTO pass_orders(id,student_id,duration,quantity,status,created,amount)
+               VALUES('replacement','owner',50,1,'bank_pending',1,24000)""",
+        ):
+            self.db.execute('BEGIN IMMEDIATE')
+            self.db.execute(sql)
+            self.assertFalse(self.settle())
+            self.db.rollback()
+        self.db.execute('BEGIN IMMEDIATE')
+        self.paid = self.sent - 30
+        self.assertTrue(self.settle())
+        self.db.commit()
+        order, = ledger_orders(self.db, 'owner')
+        self.assertEqual((order['remaining'], order['expires_at']), (1, self.paid + 21 * 86400))
+
+    def test_payssam_archive_failure_rolls_back_the_grant(self):
+        self.prepare_payssam()
+        with patch.object(settlement, 'issue_paid_receipt', return_value=None):
+            with self.assertRaises(ValueError), self.db:
+                self.db.execute('BEGIN IMMEDIATE')
+                self.settle()
+        self.assertEqual(self.counts(), (0, 0))
+        self.assertIsNone(self.db.execute("SELECT 1 FROM accounting_payments").fetchone())
+        row = self.db.execute('SELECT status,remaining,paymentKey FROM pass_orders').fetchone()
+        self.assertEqual(tuple(row), ('card_pending', 0, None))
+        self.notice.assert_not_called()
+        self.db.execute('BEGIN IMMEDIATE')
+        self.assertTrue(self.settle())
+        self.db.commit()
 
     def test_nonlive_payment_and_refund_do_not_issue(self):
         self.pay(live=False)

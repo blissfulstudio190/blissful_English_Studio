@@ -1,53 +1,11 @@
 """Void one tagged, unpaid Payssam invoice. Never use the payment/refund controls."""
-import re
 
 import studio_payssam_browser as browser
-from scripts.payssam_browser_login import DASHBOARD, ORIGIN, _at
+from studio_payssam_bills import DASHBOARD, _BILLS, _bill_row, _details, _exact, _open_details, _open_history, _status
 from studio_payssam_browser import DeliveryBlocked
 
-_BILLS = ORIGIN + '/bills'
 _REASON = '수강생의 주문 취소 요청'
 _UNCERTAIN = '청구서 파기 결과를 확인할 수 없습니다. 결제선생 발송내역을 확인해 주세요.'
-
-
-def _exact(value):
-    return re.compile(r'^\s*' + re.escape(value) + r'\s*$')
-
-
-def _bill_row(page, item):
-    # Even an identical reorder must carry a different tag. Refuse a reused tag
-    # or a truncated/edited item instead of guessing by name or masked phone.
-    tag = item.rsplit(' ', 1)[-1]
-    row = page.locator('table#table_billing tbody tr:visible').filter(has_text=tag)
-    row.wait_for(state='visible')
-    target = row.locator('td p:visible').filter(has_text=_exact(item))
-    if not _at(page.url, _BILLS) or target.count() != 1:
-        raise DeliveryBlocked('주문과 일치하는 청구서 한 건을 확인할 수 없습니다.')
-    return row, target
-
-
-def _status(row):
-    # Only the status column counts, never a name, note, or unrelated row.
-    return row.locator(':scope > td:nth-child(2)').inner_text().strip()
-
-
-def _details(page, row, status, name, phone, item, amount):
-    drawer = page.locator('.sheet_wrapper.info:visible')
-    summary = drawer.locator('.summary_wrap')
-    if (not _at(page.url, _BILLS) or _status(row) != status
-            or summary.inner_text().split()[:1] != [status]
-            or (status == '미납' and not summary.locator('.state_info.not_pay_box').is_visible())):
-        raise DeliveryBlocked('청구서 상태가 변경되었습니다. 파기를 중단했습니다.')
-
-    def field(label):
-        header = page.locator('th').filter(has_text=_exact(label))
-        return drawer.locator('tr').filter(has=header).locator('td').inner_text().strip()
-
-    if (field('청구 사유') != item or field('이름') != name
-            or field('휴대전화번호').replace('-', '') not in (phone, '010****' + phone[-4:])
-            or field('청구 금액').replace(' ', '') not in (f'{amount}원', f'{amount:,}원')):
-        raise DeliveryBlocked('청구서 품목·이름·연락처 또는 금액이 일치하지 않습니다.')
-    return drawer
 
 
 def _confirmation(dialog):
@@ -62,24 +20,14 @@ def _confirmation(dialog):
 
 
 def _void(page, name, phone, item, amount, authorize):
-    if (not _at(page.url, DASHBOARD) or not re.search(r' \[BES-[A-F0-9]{12}\]\Z', item)
-            or not re.fullmatch(r'010[0-9]{8}', phone) or not name or amount <= 1):
-        raise DeliveryBlocked('자동 파기할 수 있는 주문 식별 정보가 없습니다.')
     granted = False
     try:
-        page.get_by_text('발송 수납내역', exact=True).click()
-        page.wait_for_url(lambda url: _at(url, _BILLS))
+        _open_history(page, name, phone, item, amount)
         row, target = _bill_row(page, item)
         status = _status(row)
         if status not in ('미납', '파기'):
             raise DeliveryBlocked('미납 청구서가 아닙니다. 결제선생 수납 상태를 확인해 주세요.')
-        target.click()
-        # The sheet title renders before its data arrives.
-        sheet = page.locator('.sheet_wrapper.info:visible')
-        sheet.locator('h2').filter(has_text=_exact('청구서 상세')).wait_for()
-        sheet.locator('.summary_wrap').filter(has_text=status).wait_for()
-        sheet.locator('tr td').filter(has_text=_exact(item)).wait_for()
-        drawer = _details(page, row, status, name, phone, item, amount)
+        drawer = _open_details(page, row, target, status, name, phone, item, amount)
         if status == '미납':
             drawer.locator('button').filter(has_text=_exact('청구서 파기')).click()
             dialog = page.locator('.destroy_bill_wrap:visible')

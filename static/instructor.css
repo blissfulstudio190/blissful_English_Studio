@@ -2,18 +2,37 @@
 [hidden]{display:none!important}
 body{margin:0;background:#f9f8f3;color:#253e37;font:17px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
 main{max-width:880px;margin:auto;padding:clamp(14px,4vw,36px)}
-header,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header,.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{justify-content:space-between}
+.actions #add{margin-inline-start:auto}
+#count{font-size:1rem;font-variant-numeric:tabular-nums}
+@media(max-width:480px){
+ #manage .actions button{flex:1 0 auto}
+ section:has(#filter),#editor{padding-inline:8px}
+ #editor fieldset{padding-inline:8px;margin-inline:0}
+}
+@media(max-width:359px){
+ section:has(#filter) .actions button{padding-inline:4px}
+}
 header span{font:400 20px Georgia,serif;color:#52695c}
 h1,h2,summary{font-family:'Gowun Dodum',sans-serif;font-weight:400}
 h1{font-size:1.65rem;margin:.25rem 0}
 h2{font-size:1.25rem}
 form,section,details{padding:16px;margin:12px 0;background:#fff;border:1px solid #ced9d2;border-radius:14px;min-width:0}
-summary{cursor:pointer;padding:5px 0;font-size:1.14rem}
+summary{cursor:pointer;min-height:44px;padding:7px 0;font-size:1.14rem}
 label{display:block;margin:8px 0}fieldset{margin:16px 0;min-width:0;border:1px solid #ced9d2;border-radius:12px}
 #people{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:4px}
 #people label{display:flex;align-items:center;gap:8px;min-height:44px;margin:0}
 input,button,select,textarea{font:inherit;max-width:100%;border:1px solid #79958a;border-radius:9px;min-height:46px;padding:8px 12px;color:inherit;background:white}
 input:not([type=checkbox]),select,textarea{display:block;width:100%;margin-top:4px}input[type=checkbox]{width:21px;min-height:21px}
-button{cursor:pointer;background:#335c4c;color:white;border:0}button:disabled{opacity:.55}
+button,header a,#login a{
+ display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;
+ font:400 1rem/1.35 'Gowun Dodum',system-ui,sans-serif;padding:6px 8px;
+ margin:0;border-radius:8px;word-break:keep-all;overflow-wrap:anywhere;vertical-align:middle
+}
+button{cursor:pointer;background:#655087;color:white;border:1px solid transparent}
+button:disabled{color:#5b6471;background:#f1f3f5;border-color:#d1d5db}
+#prev,#next{background:white;color:#344054;border-color:#aeb6c0}
+button:focus-visible,summary:focus-visible{outline:2px solid #71559a;outline-offset:2px}
 .danger{background:#963e40}a,#status{color:#234f87}#status[data-error=true]{color:#922c2c}
-small{font-size:1rem}article{border-top:1px solid #d9dedb;padding:10px 0}article p{white-space:pre-wrap}#login{max-width:450px;margin:24px auto}#login a{margin-left:20px}
+small{font-size:1rem}article{border-top:1px solid #d9dedb;padding:10px 0}article p{white-space:pre-wrap}#login{max-width:450px;margin:24px auto}#login a{margin-left:8px}

@@ -63,7 +63,7 @@ def _archive_payment(c, order):
     item = f"{label} {order['duration']}분 × {order['quantity']}회"
     rid = _receipt_number('PR', stamp)
     display = order['display_number'] or ('BES-'+ident[-12:].upper()
-        if re.fullmatch(r'(?:bank|bundle)_[a-fA-F0-9]{32}', ident) else ident)
+        if re.fullmatch(r'(?:bank|bundle|card)_[a-fA-F0-9]{32}', ident) else ident)
     c.execute("""INSERT INTO manual_payment_receipts(
         id,student_id,buyer,paid_on,item,amount,method,issued_at,issuer,request_id,order_id,order_number)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",

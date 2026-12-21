@@ -130,7 +130,7 @@ body>header>.global-banner img,body:has(#account:not(.hidden))>header>.global-ba
 <style id="lesson-overview-order-final">
 #lessonOverviewDialog .lesson-overview-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:stretch;padding:12px;border-radius:12px;background:#fff}
 #lessonOverviewDialog .lesson-overview-row>.overview-date{grid-column:1!important}#lessonOverviewDialog .lesson-overview-row>.overview-previous{grid-column:2!important}#lessonOverviewDialog .lesson-overview-row>:is(.overview-content,.overview-today,.overview-private){grid-column:1/-1!important}
-#lessonOverviewDialog .overview-taught-content{margin-top:8px;padding-top:8px;border-top:1px solid #e5dcec;overflow-wrap:anywhere;white-space:pre-wrap;min-width:0}#lessonOverviewDialog .overview-taught-content img{max-width:100%;height:auto}#lessonOverviewDialog .overview-private{background:#f2eef7!important;border:1px solid #e4d9ef!important}#lessonOverviewDialog .overview-private-button{margin-top:6px;background:#fffdf5!important;color:#58734f!important;border:1px solid #a6b89e!important;font-size:12px;padding:5px 9px;border-radius:7px}#lessonOverviewDialog .lesson-overview-row .lesson-hw-text{white-space:pre-wrap;overflow-wrap:anywhere}
+#lessonOverviewDialog .overview-taught-content{margin-top:8px;padding-top:8px;border-top:1px solid #e5dcec;overflow-wrap:anywhere;white-space:pre-wrap;min-width:0}#lessonOverviewDialog .overview-taught-content img{max-width:100%;height:auto}#lessonOverviewDialog .overview-private{background:#f2eef7!important;border:1px solid #e4d9ef!important}#lessonOverviewDialog .overview-private-button{margin-top:var(--studio-control-gap);background:#fffdf5!important;color:#58734f!important;border:1px solid #a6b89e!important;font-size:var(--studio-ui-control-font);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);border-radius:var(--studio-control-radius)}#lessonOverviewDialog .lesson-overview-row .lesson-hw-text{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:520px){#lessonOverviewDialog .lesson-overview-row{grid-template-columns:minmax(0,1fr)}#lessonOverviewDialog .lesson-overview-row>.overview-date,#lessonOverviewDialog .lesson-overview-row>.overview-previous{grid-column:1/-1!important}}
 </style>
 <style id="home-slot-white-final">
@@ -196,10 +196,10 @@ body>header,body>header>.global-banner{background-color:#fff!important}body>head
 #profile #profileSuccess:not(.hidden){padding:6px 8px!important;margin:5px 0!important;font-size:11px!important}
 #profile #profileSpeechSettings:not([hidden]){display:flex;flex-wrap:wrap;margin:8px 0 0!important;padding:6px 8px!important;box-shadow:none!important}
 #profile #profileSpeechSettings h3{font-size:12px!important;margin:0!important;white-space:nowrap}
-#profile #profileSpeechSettings .compact-voice-row{display:flex!important;flex:1 1 200px;gap:4px;align-items:end}
-#profile #profileSpeechSettings .compact-voice-row label{font-size:10px!important;flex:1 1 100px}
-#profile #profileSpeechSettings .compact-voice-row select{height:29px!important;min-height:29px!important;font-size:11px!important;padding:3px 5px!important}
-#profile #profileSpeechSettings :is(.compact-voice-row button,.voice-consent-reset){min-height:27px!important;font-size:11px!important;padding:3px 6px!important}
+#profile #profileSpeechSettings .compact-voice-row{gap:var(--studio-control-gap);align-items:end;justify-content:flex-end}
+#profile #profileSpeechSettings .compact-voice-row label{font-size:var(--studio-ui-caption);flex:1 1 12rem}
+#profile #profileSpeechSettings .compact-voice-row :is(select,button){min-height:var(--studio-ui-control)!important;font-size:var(--studio-ui-control-font)!important;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)!important}
+#profile #profileSpeechSettings .studio-action-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-control-gap);max-width:100%}
 #profile #profileVoiceStatus{font-size:var(--studio-ui-caption,13px)!important;flex:1 1 auto}
 #profile #profileVoiceAudio:not([hidden]){height:30px;max-width:100%}
 
@@ -228,10 +228,10 @@ body>header,body>header>.global-banner{background-color:#fff!important}body>head
 .student-info-line{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .student-assessment-inline{display:grid;grid-template-columns:minmax(110px,.8fr) minmax(0,1.3fr);gap:8px;align-items:start}
 .student-level-inline,.student-goal-inline{min-width:0}
-.student-goal-inline{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.student-goal-inline{display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap)}
 .student-goal-inline label{width:100%;font-size:12px}
 .student-goal-inline textarea{min-height:52px;padding:5px 7px!important;margin-top:3px!important;font-size:12px}
-.student-goal-inline button,#inviteStudentOpen,.inline-overview-heading button{padding:5px 8px!important;font-size:12px!important;min-height:30px!important}
+.student-goal-inline button,.inline-overview-heading button{padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);font-size:var(--studio-ui-control-font);min-height:var(--studio-ui-control)}
 .student-goal-inline p{width:100%;margin:0!important;overflow-wrap:anywhere}
 #adminStudentDetails .student-detail-actions{grid-column:1/-1;margin:0}
 
@@ -244,9 +244,7 @@ body>header,body>header>.global-banner{background-color:#fff!important}body>head
 .student-inline-overview .lesson-overview-row>:is(.overview-content,.overview-today,.overview-private){grid-column:1/-1}
 .student-inline-overview .lesson-hw-text{white-space:pre-wrap;overflow-wrap:anywhere}
 #adminMaterialsPage .teacher-split{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)!important;gap:10px}
-#adminMaterialsPage .teacher-page-heading{gap:6px;justify-content:flex-end}
-#adminMaterialsHeading{margin-right:auto}
-#adminMaterialsPage .teacher-page-heading button{padding:6px 9px;font-size:12px}
+
 #adminMaterialsPage .teacher-list-row{width:100%;min-width:0;text-align:left}
 #adminMaterialsPage .teacher-list-row small{white-space:normal}
 @media(max-width:780px){#extraTeacher #adminStudentList .student-directory-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 18px}#adminStudentDetails .student-identity-grid,

@@ -295,10 +295,13 @@ def handle(c, me, data, today):
     if action in ('visit','water'):
         if not visit:
             return context.error('이 정원은 볼 수 없어요.',403)
+        result = {}
         if action == 'water':
             c.execute('DELETE FROM garden_water WHERE owner=? AND day<?',(other,today))
-            c.execute('INSERT OR IGNORE INTO garden_water VALUES(?,?,?)',(other,today,me))
-        return private_json(name=name,seed=art_seed(other),mine=me==other,can_water=bool(me),
+            # A stale tab may have missed a successful watering earlier today.
+            result['water_added'] = c.execute(
+                'INSERT OR IGNORE INTO garden_water VALUES(?,?,?)',(other,today,me)).rowcount == 1
+        return private_json(**result,name=name,seed=art_seed(other),mine=me==other,can_water=bool(me),
                        **appearance(garden_level_progress(c,other,persist=False),garden_order(c,other)),
                        **care(c,other,today,me))
     if me == other:

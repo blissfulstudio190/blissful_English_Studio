@@ -119,9 +119,11 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(call(b,'chat',one)['items'][0]['text'],'Hello')
         call(guest,'chat',one,403)
         call(self.teacher(),'chat',one,403)
-        self.assertEqual(call(b,'water',one)['drops'],1)
-        self.assertEqual(call(b,'water',one)['drops'],1)
-        self.assertEqual(call(a,'water',one)['drops'],2)
+        for visitor,drops,added in [(b,1,True),(b,1,False),(a,2,True)]:
+            result=call(visitor,'water',one)
+            self.assertEqual(result['drops'],drops)
+            self.assertIs(result['water_added'],added)
+            self.assertTrue(result['watered'])
         call(a,'scope',audience='private')
         self.assertEqual(call(a,'list')['audience'],'private')
         call(b,'visit',one,403)
@@ -3526,7 +3528,9 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn(order['display_number'],rows[0]['detail'])
                 c.execute("UPDATE card_invoice_jobs SET state='sent' WHERE order_id=?",(ident,))
                 self.assertEqual(purchases(self.teacher()),rows)
-                c.execute("UPDATE pass_orders SET status='paid' WHERE id=?",(ident,))
+                c.execute("UPDATE pass_orders SET status='paid',paymentKey='payssam:123456ABCDEF' WHERE id=?",(ident,))
+                c.execute("INSERT INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,'Card',1)",
+                          (ident,time.time()))
                 tally = dict(claimed=0, sent=0, failed_or_uncertain=0)
                 for _ in range(2):
                     dispatch.dispatch_teacher_events(c,tally,time.time(),'admin@example.test')

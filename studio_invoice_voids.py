@@ -58,7 +58,7 @@ def _claim(database, now, details, alerts):
         for job in c.execute("""SELECT * FROM card_invoice_voids WHERE state IN ('checking','voiding')
                                AND deadline<=?""", (now,)).fetchall():
             _failed(c, job, now, alerts, retry=True)
-        if queue.delivery_busy(c) or queue.void_busy(c, now):
+        if queue.delivery_busy(c) or queue.browser_busy(c, now):
             c.commit()
             return
         job = c.execute("""SELECT * FROM card_invoice_voids WHERE state='queued' AND deadline<=?
