@@ -23,7 +23,9 @@ WITHDRAW_RETENTION_SECONDS=365*86400
 
 def prune_withdrawn(c):
     c.execute('DELETE FROM withdrawn_students WHERE withdrawn_at<?',(time.time()-WITHDRAW_RETENTION_SECONDS,))
-    c.execute("UPDATE withdrawn_students SET name='Former student', detail='' WHERE name!='Former student' OR detail!=''")
+    # Never expose names from rows predating explicit consent.
+    c.execute("UPDATE withdrawn_students SET name='Former student', name_consent_at=NULL WHERE name_consent_at IS NULL AND name!='Former student'")
+    c.execute("UPDATE withdrawn_students SET detail='' WHERE detail!=''")
 
 
 def register_routes(app):
@@ -63,16 +65,29 @@ def register_routes(app):
             prune_withdrawn(c)
             total=c.execute('SELECT COUNT(*) FROM withdrawn_students').fetchone()[0]
             page=min(page,max(1,(total+19)//20))
-            rows=[dict(r) for r in c.execute('SELECT name,withdrawn_at,reason,detail FROM withdrawn_students ORDER BY withdrawn_at DESC,id DESC LIMIT 20 OFFSET ?',(20*(page-1),))]
+            rows=[dict(r) for r in c.execute('SELECT id,CASE WHEN name_consent_at IS NOT NULL THEN name ELSE NULL END AS name,withdrawn_at,reason FROM withdrawn_students ORDER BY withdrawn_at DESC,id DESC LIMIT 20 OFFSET ?',(20*(page-1),))]
         response=jsonify(items=rows,total=total,page=page,pages=max(1,(total+19)//20))
         response.headers['Cache-Control']='no-store, private'
         return response
+
+    @app.post('/api/admin/withdrawn-students/anonymize')
+    @context.teacher_required('Admin access required.')
+    def anonymize_withdrawn_student():
+        ident=body().get('id')
+        if not isinstance(ident,str) or not ident or len(ident)>64:
+            return error('Invalid withdrawal record.')
+        with context.db() as c:
+            prune_withdrawn(c)
+            c.execute("UPDATE withdrawn_students SET name='Former student', name_consent_at=NULL WHERE id=?",(ident,))
+        return jsonify(ok=True)
 
     @app.post('/api/student/withdraw')
     def student_withdraw():
         if context.throttled('account-withdraw'): return error('Too many attempts. Try again in five minutes.',429)
         x=body()
         if x.get('confirm') is not True: return error('Confirm that you wish to permanently close your account.')
+        # Only an explicit boolean from the separate optional consent permits retaining the name.
+        retain_name=x.get('retain_name_v1') is True
         reason=x.get('withdraw_reason') or 'prefer_not'; detail=x.get('withdraw_detail','')
         if not isinstance(reason,str) or reason not in WITHDRAW_REASONS or not isinstance(detail,str) or len(detail)>500:
             return error('탈퇴 사유를 확인해 주세요. (최대 500자)')
@@ -103,7 +118,10 @@ def register_routes(app):
             # Log only the disclosed minimal exit feedback, after all withdrawal guards succeed.
             # The entry and account deletion are committed atomically.
             prune_withdrawn(c)
-            c.execute('INSERT INTO withdrawn_students(id,name,withdrawn_at,reason,detail) VALUES(?,?,?,?,?)',(secrets.token_hex(16),'Former student',time.time(),reason,''))
+            withdrawn_at=time.time()
+            c.execute('INSERT INTO withdrawn_students(id,name,withdrawn_at,reason,detail,name_consent_at) VALUES(?,?,?,?,?,?)',
+                      (secrets.token_hex(16),account['name'] if retain_name else 'Former student',
+                       withdrawn_at,reason,'',withdrawn_at if retain_name else None))
             # Keep minimal pseudonymous transaction records for accounting/reconciliation.
             # Delete account credentials, contact details and personal workspace content.
             c.execute("UPDATE bookings SET name='Former student',email='',phone='',focus='',reason='' WHERE student_id=?",(ident,))

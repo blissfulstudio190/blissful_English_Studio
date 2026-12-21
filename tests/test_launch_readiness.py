@@ -51,6 +51,51 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_withdrawal_name_requires_explicit_consent_and_is_admin_only(self):
+        import studio_member_profile as profile
+        s=self.studio
+        password='Synthetic-withdraw-84!'
+        records=(('named-withdraw','Named Example',True),
+                 ('anonymous-withdraw','Anonymous Example',False),
+                 ('invalid-consent-withdraw','Invalid Consent Example','true'))
+        with s.db() as c:
+            for ident,name,_ in records:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          (ident,name,ident+'@example.invalid','',s.password_hash(password),time.time(),1,s.POLICY_VERSION))
+            c.execute('INSERT INTO withdrawn_students(id,name,withdrawn_at,reason,detail) VALUES(?,?,?,?,?)',
+                      ('legacy-name','Legacy Private Name',time.time(),'other','Old private detail'))
+            c.execute('INSERT INTO withdrawn_students(id,name,withdrawn_at,reason,detail,name_consent_at) VALUES(?,?,?,?,?,?)',
+                      ('expired-name','Expired Private Name',time.time()-profile.WITHDRAW_RETENTION_SECONDS-1,'schedule','',time.time()-profile.WITHDRAW_RETENTION_SECONDS-1))
+        endpoint='/api/admin/withdrawn-students'
+        teacher=self.teacher()
+        self.assertEqual(self.member().get(endpoint).status_code,403)
+        self.assertEqual(s.app.test_client().get(endpoint).status_code,403)
+        invalid=self.post(self.member(records[0][0]),'/api/student/withdraw',
+                          dict(password='wrong',confirm=True,retain_name_v1=True))
+        self.assertEqual(invalid.status_code,403)
+        for ident,name,consent in records:
+            response=self.post(self.member(ident),'/api/student/withdraw',
+                               dict(password=password,confirm=True,retain_name_v1=consent,
+                                    withdraw_reason='schedule',withdraw_detail='Not retained',name='Client spoof'))
+            self.assertEqual(response.status_code,200,response.json)
+        result=teacher.get(endpoint)
+        self.assertIn('no-store',result.headers['Cache-Control'])
+        items=result.json['items']
+        named=[r for r in items if r['name']=='Named Example']
+        self.assertEqual(len(named),1)
+        self.assertEqual(named[0]['reason'],'schedule')
+        self.assertTrue(all(r['name'] in (None,'Named Example') for r in items))
+        self.assertNotIn('detail',named[0])
+        self.assertEqual(self.post(self.member(),endpoint+'/anonymize',{'id':named[0]['id']}).status_code,403)
+        self.assertEqual(self.post(teacher,endpoint+'/anonymize',{'id':named[0]['id']}).status_code,200)
+        self.assertTrue(all(r['name'] is None for r in teacher.get(endpoint).json['items']))
+        with s.db() as c:
+            self.assertIsNone(c.execute("SELECT 1 FROM withdrawn_students WHERE id='expired-name'").fetchone())
+            stored=c.execute('SELECT name,detail,name_consent_at FROM withdrawn_students').fetchall()
+            self.assertTrue(all(tuple(r)==('Former student','',None) for r in stored))
+            for ident,_,_ in records:
+                self.assertIsNone(c.execute('SELECT 1 FROM students WHERE id=?',(ident,)).fetchone())
+
     def test_friends_garden_scope_water_and_private_thread(self):
         a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
         def call(client,action,code='',status=200,**extra):
