@@ -828,7 +828,8 @@ function paintTeacherToday(rows){
  $('#teacherUnwrittenTitle').textContent='미작성 수업 노트 · '+count+'건 (오늘 '+todayCount+'건)';
  panel.hidden=false;panel.open=keepOpen;
  metric('미작성 노트',count,()=>{panel.open=true;panel.scrollIntoView({block:'nearest'});renderTeacherUnwrittenNotes()},'lavender');
- const message=metric('읽지 않은 질문',$('#teacherMessageBadge').hidden?0:$('#teacherMessageBadge').textContent,openQuestionInbox,'neutral');message.querySelector('strong').id='teacherTodayUnread';
+ const message=metric('미확인 질문',$('#teacherMessageBadge').hidden?0:$('#teacherMessageBadge').textContent,openQuestionInbox,'neutral');
+ message.querySelector('strong').id='teacherTodayUnread';
  renderTeacherUnwrittenNotes();
 }
 function paintCalendarUpcoming(rows){const el=$('#calendarUpcoming');el.replaceChildren();const upcoming=rows.filter(adminCanChange).sort(compareLessonStart);if(!upcoming.length)el.append(make('p','tiny','예정된 예약이 없습니다.'));for(const r of upcoming){const item=make('div','upcoming-compact');item.append(make('b','',teacherBookingName(r)),make('p','tiny',r.date+' · '+r.start+'–'+r.end),make('p','tiny',lessonModeLabel(r)),button('Lesson notes','secondary',()=>openCalendarNote(r)));el.append(item)}}
