@@ -14,11 +14,11 @@ function button(text,cls,fn){
  return action;
 }
 
+// STUDIO_APP_CONTROLS
 // Shared saved-expression action; wording is identical in Reader and Notebook.
 function studioScrapAddLabel(){return '+스크랩'}
 function scrapAddButton(onClick){return button(studioScrapAddLabel(),'secondary',onClick)}
 
-// STUDIO_APP_CONTROLS
 // Shared icon-only overflow action for buttons and native disclosure summaries.
 // The same graphic rotates on compact screens; keep the control's original
 // event handlers and a readable accessible name even when there is no text.
