@@ -3238,20 +3238,21 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
-                for ident in ('noteForm','materialNoteForm','teacherLibraryNoteForm'):
+                for ident in ('noteForm','materialNoteForm','teacherLibraryNoteForm','boardForm','dailyAdminForm'):
                     for width,height in ((320,720),(844,360),(1280,800)):
                         page=browser.new_page(viewport={'width':width,'height':height})
+                        field='content' if ident in ('boardForm','dailyAdminForm') else 'text'
                         page.set_content(styles+f"""<header id="outside"><button>Navigation</button></header>
                         <main class="wrap" id="studioMain"><section><article class="card teacher-detail-pane">
                         <form id="{ident}"><label>Title<input name="title"></label>
-                        <label>Content<textarea name="text"></textarea></label>
+                        <label>Content<textarea name="{field}"></textarea></label>
                         <input name="attachment" type="file"><button type="submit">Save</button></form>
                         </article></section></main>""")
                         page.add_script_tag(content=UI_CONTROLS+'\nconst $=s=>document.querySelector(s);')
                         page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                         page.add_script_tag(content=study_layout_helpers())
                         page.add_script_tag(content=helpers)
-                        page.evaluate("id=>installRich(id,'text')",ident)
+                        page.evaluate("id=>installRich(id,['boardForm','dailyAdminForm'].includes(id)?'content':'text')",ident)
                         form=page.locator('#'+ident)
                         editor=form.locator('.rich-editor')
                         editor.fill('Keep the draft')
@@ -3278,6 +3279,31 @@ class BrowserDiary(unittest.TestCase):
                         expect(form).not_to_have_class(re.compile('studio-writing-fullscreen'))
                         self.assertFalse(page.locator('#outside').evaluate('e=>e.inert'))
                         page.close()
+            finally:
+                browser.close()
+
+    def test_shared_page_and_dialog_writing_focus_escape(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page()
+                page.set_content('<section id="writer"><button type="button" id="focus">Focus</button><textarea>draft</textarea></section><dialog id="note"><button type="button" id="expand">Expand</button><textarea>private draft</textarea></dialog>')
+                page.add_script_tag(content=study_layout_helpers())
+                page.evaluate("""()=>{bindStudioWritingFocus(document.querySelector('#writer'),document.querySelector('#focus'),'note-editor-focus');bindStudioWritingFocus(document.querySelector('#note'),document.querySelector('#expand'),'note-fullscreen')}""")
+                focus=page.locator('#focus');focus.click()
+                expect(focus).to_have_attribute('aria-pressed','true')
+                page.keyboard.press('Escape')
+                expect(focus).to_have_attribute('aria-pressed','false')
+                expect(page.locator('#writer textarea')).to_have_value('draft')
+                page.locator('#note').evaluate('e=>e.showModal()')
+                toggle=page.locator('#expand');toggle.click()
+                expect(toggle).to_have_attribute('aria-pressed','true')
+                page.keyboard.press('Escape')
+                expect(toggle).to_have_attribute('aria-pressed','false')
+                expect(page.locator('#note')).to_have_attribute('open','')
+                expect(page.locator('#note textarea')).to_have_value('private draft')
+                page.keyboard.press('Escape')
+                expect(page.locator('#note')).not_to_be_visible()
             finally:
                 browser.close()
 
