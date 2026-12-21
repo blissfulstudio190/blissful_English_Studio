@@ -932,6 +932,7 @@ class BrowserDiary(unittest.TestCase):
                     """+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
                         paintLearningTasks([{id:'one',text:'Read chapter 6',urgent:true},{id:'two',text:'Long task '+ 'word'.repeat(45),important:true},{id:'three',text:'Review vocabulary',done:true}]);
                         StudioLearningInsights.paint({insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{minutes:50,read:1,listen:1,shadow:0},days:[]}}});
+                        paintTodayLearning({topic:'What made you smile today?',journal_done:true,insights:{vocab_due:2},recent_note:{booking:'b',title:'Recent class notes',date:'2026-12-01'},expiring_count:2});
                         progressSnapshot={periods:{week:{days:1,lessons:1,journals:1,read:0,listen:7,shadow:11},all:{days:8,lessons:5,journals:6,read:3,listen:17,shadow:22}}};
                         $('#myProgressOverview').hidden=false;paintProgress();
                     """)
@@ -943,12 +944,13 @@ class BrowserDiary(unittest.TestCase):
                     }""")
                     self.assertTrue(result['fits'],(width,result))
                     self.assertAlmostEqual(result['card'],result['shell'],delta=2)
-                    # Tasks span the dashboard immediately after progress, at every viewport size.
+                    # Today's Learning spans the dashboard before the private checklist at every viewport size.
                     self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
                     self.assertAlmostEqual(result['taskX'],result['sideX'],delta=2)
                     self.assertAlmostEqual(result['taskRight'],result['sideX']+result['side'],delta=2)
                     self.assertGreaterEqual(result['taskY'],result['sideBottom']-1,(width,result))
-                    self.assertGreaterEqual(result['dailyY'],result['taskBottom']-1,(width,result))
+                    self.assertGreaterEqual(result['dailyY'],result['sideBottom']-1,(width,result))
+                    self.assertGreaterEqual(result['taskY'],result['dailyBottom']-1,(width,result))
                     self.assertAlmostEqual(result['dailyX'],result['sideX'],delta=2)
                     self.assertAlmostEqual(result['dailyRight'],result['taskRight'],delta=2)
                     expect(page.locator('.journey-top-grid #progressPasses')).to_have_count(0)
@@ -957,7 +959,18 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#learningInsights .insight-next')).to_have_count(0)
                     expect(page.locator('.insight-goals')).to_have_count(0)
                     expect(page.locator('.insight-week-report')).to_be_visible()
-                    page.locator('#todayLearning').evaluate('e=>e.hidden=false')
+                    expect(page.locator('#todayLearning')).to_have_attribute('open','')
+                    expect(page.locator('#todayLearningList .today-learning-label')).to_have_text(['오늘의 일기','오늘의 복습','Homework'])
+                    expect(page.locator('#todayLearningList')).not_to_contain_text('Recent class notes')
+                    expect(page.locator('#learningReferenceList')).to_contain_text('Recent class notes')
+                    expect(page.locator('#todayLearningList [data-homework-state=completed]')).to_have_text('완료')
+                    expect(page.locator('#todayLearningList').get_by_role('button',name='복습하기')).to_be_visible()
+                    self.assertTrue(page.locator('#todayLearningList').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    daily_buttons=page.locator('#todayLearningList>.today-learning-row>button').all()
+                    daily_sizes=[b.bounding_box() for b in daily_buttons]
+                    self.assertTrue(all(b['height']>=44 for b in daily_sizes),daily_sizes)
+                    self.assertLessEqual(max(b['width'] for b in daily_sizes)-min(b['width'] for b in daily_sizes),1)
+                    self.assertLessEqual(max(b['x'] for b in daily_sizes)-min(b['x'] for b in daily_sizes),1)
                     expect(page.locator('#myProgressTitle')).to_have_text('My Progress')
                     self.assertEqual(page.locator('#myProgressList').evaluate('e=>getComputedStyle(e).display'),'grid')
                     tiles=page.locator('#myProgressList .monthly-progress-metric').all()
@@ -994,10 +1007,10 @@ class BrowserDiary(unittest.TestCase):
                         self.assertGreaterEqual(reports['y'],garden['y']+garden['height']-1)
 
                     actions=page.locator('#learningQuickActions>button').all()
-                    self.assertEqual(len(actions),2)
+                    self.assertEqual(len(actions),1)
                     controls=page.locator('.learning-action-row button:visible').all()
                     self.assertEqual([b.evaluate('e=>getComputedStyle(e).fontWeight') for b in controls],['500']*len(controls))
-                    self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['book','edit','repeat','search'])
+                    self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['book','edit','search'])
                     self.assertTrue(all(b.evaluate("e=>getComputedStyle(e,'::before').content !== 'none' && getComputedStyle(e,'::before').maskImage !== 'none'") for b in controls))
                     boxes=[b.bounding_box() for b in controls]
                     self.assertTrue(all(b['height']>=44 for b in boxes),(width,boxes))
@@ -1012,9 +1025,9 @@ class BrowserDiary(unittest.TestCase):
                     self.assertGreaterEqual(actions[0].bounding_box()['y'],page.locator('#todayLearning').bounding_box()['y']+page.locator('#todayLearning').bounding_box()['height'])
                     task_box=page.locator('#learningTasks').bounding_box()
                     daily_box=page.locator('.learning-daily').bounding_box()
-                    self.assertGreaterEqual(daily_box['y'],task_box['y']+task_box['height']-1)
+                    self.assertGreaterEqual(task_box['y'],daily_box['y']+daily_box['height']-1)
                     self.assertAlmostEqual(daily_box['width'],task_box['width'],delta=2)
-                    self.assertGreaterEqual(min(b.bounding_box()['y'] for b in actions),task_box['y']+task_box['height']-1)
+                    self.assertLessEqual(max(b.bounding_box()['y']+b.bounding_box()['height'] for b in actions),task_box['y']+1)
                     page.locator('#learningTaskDisclosure>summary').click()
                     expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed')
                     expect(page.locator('#learningTaskForm')).to_be_hidden()
@@ -4946,7 +4959,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.notebook-mistake-row')).to_have_count(3)
                 expect(page.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
                 page.locator('#learningToolsClose').click()
-                page.get_by_role('button',name='단어장 복습 · 2',exact=True).click()
+                page.locator('#todayLearning').get_by_role('button',name='복습하기',exact=True).click()
                 expect(page.locator('#learningToolsDialog .review-stage-count')).to_have_text(['1','1','1','2','1'])
                 page.locator('#learningToolsDialog .review-stage-button').nth(4).click()
                 expect(page.locator('.vocab-review-item h3')).to_have_text('Expression 5')
@@ -5180,6 +5193,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
                 stages=page.locator('.mistake-stage-tracker .review-stage-button')
                 expect(stages.locator('.review-stage-label')).to_have_text(['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered'])
+                expect(stages.locator('.review-stage-description')).to_have_text(['첫 복습','반복 복습','기억 유지','기억 강화','기억 완료'])
                 heights=stages.evaluate_all('items=>items.map(e=>e.getBoundingClientRect().height)')
                 self.assertEqual(len(heights),5)
                 self.assertTrue(all(h>=44 for h in heights),heights)
@@ -5246,6 +5260,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(progress).to_be_visible()
                 progress.get_by_label('복습 노트').select_option('mistake')
                 expect(metrics.locator('.review-stage-label')).to_have_text(['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered'])
+                expect(metrics.locator('.review-stage-description')).to_have_text(['첫 복습','반복 복습','기억 유지','기억 강화','기억 완료'])
+                expect(progress.get_by_role('heading',name='Review Path')).to_be_visible()
                 expect(metrics.locator('.review-stage-count')).to_have_text(['0','1','2','0','3'])
                 for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                     page.set_viewport_size(dict(width=width,height=height))

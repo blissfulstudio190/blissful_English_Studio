@@ -419,6 +419,38 @@ test('mistake review names keep one shared five-R sequence for the progress filt
   const label=vm.runInNewContext(script+';mistakeReviewStageName');
   assert.deepEqual([0,1,2,3,4].map(stage=>label({review_stage:stage,mastered:stage===4})),['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered']);
   assert.equal(label({review_stage:0,mastered:true}),'⑤ Remembered');
+  assert.deepEqual(Array.from(vm.runInNewContext(script+';reviewStageDescriptions')),['첫 복습','반복 복습','기억 유지','기억 강화','기억 완료']);
+  assert.equal(vm.runInNewContext(script+';reviewPathTitle'),'Review Path');
+});
+
+test('Today’s Learning has a fixed order and direct owner-scoped actions, with references separate', () => {
+  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const script=source.slice(source.indexOf('function paintTodayLearning('),source.indexOf('async function refreshLearningOverview()'));
+  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...items){this.children.push(...items)},replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}});
+  const ids=Object.fromEntries(['todayLearningList','learningReferenceList','learningReferences','todayLearning'].map(id=>['#'+id,make('div')]));
+  const calls=[];let owner='student:one';
+  const paint=vm.runInNewContext(script+';paintTodayLearning',{
+    $:key=>ids[key],make,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
+    window:{StudioLearningInsights:{review:()=>calls.push('review')}},
+    view:(page,_flag,options)=>calls.push([page,options?.journalPane]),
+    showLessonNote:(booking,date,options)=>calls.push([booking,date,options?.noteId,options?.homework]),
+    homeworkAcceptControl:(noteId,accepted)=>Object.assign(make('div'),{noteId,accepted})
+  });
+  paint({topic:'Reflection',journal_done:true,insights:{vocab_due:2},homework:{text:'Write a sentence',booking:'booking',date:'2026-12-21',note_id:'note',status:'in_progress',accepted:false},recent_note:{booking:'class',date:'2026-12-20',title:'Prior lesson'}});
+  const rows=ids['#todayLearningList'].children;
+  assert.deepEqual(rows.map(row=>row.children[0].children[0].textContent),['오늘의 일기','오늘의 복습','Homework']);
+  assert.deepEqual(rows.map(row=>row.children[1].textContent),['일기 쓰기','복습하기','작성하기']);
+  assert.equal(rows[0].children[0].children[1].textContent,'완료');
+  assert.equal(rows[2].children[2].noteId,'note');
+  rows.forEach(row=>row.children[1].click());
+  ids['#learningReferenceList'].children[0].children[1].click();
+  assert.deepEqual(calls,[['studentJournalPage','new'],'review',['booking','2026-12-21','note',true],['class','2026-12-20',undefined,undefined]]);
+  owner='student:two';rows[1].children[1].click();assert.equal(calls.length,4);
+  paint({insights:{vocab_due:0}});
+  assert.equal(ids['#todayLearningList'].children[1].children[1].textContent,'복습 보기');
+  assert.equal(ids['#todayLearningList'].children[2].children.length,1);
+  assert.equal(ids['#learningReferences'].hidden,true);
+  assert.equal(ids['#todayLearning'].hidden,false);
 });
 
 test('progress selector uses rolling periods, gates weekly details and retains legacy privacy', () => {

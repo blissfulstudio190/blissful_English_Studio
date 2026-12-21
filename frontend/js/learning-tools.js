@@ -625,7 +625,7 @@ function paintSpeechPlaybackButton(control,state,{play='읽어주기',resume='�
  const caption=control.querySelector('.speech-control-label');if(caption)caption.textContent=state==='loading'?'음성 준비 중':label;
 }
 let learningOverviewSequence=0;
-function clearLearningOverview(){learningOverviewSequence++;progressSnapshot=null;for(const id of ['continueReader','continueJournal'])$('#'+id).hidden=true;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskDeadline').value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=$('#learningTaskAuto').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#myProgressList').replaceChildren();$('#mistakeProgress')?.remove();$('#learningOverviewStatus').textContent=''}
+function clearLearningOverview(){learningOverviewSequence++;progressSnapshot=null;for(const id of ['continueReader','continueJournal'])$('#'+id).hidden=true;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskDeadline').value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=$('#learningTaskAuto').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#mistakeProgress')?.remove();$('#learningOverviewStatus').textContent=''}
 const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Writing'};
 function homeworkAcceptControl(noteId, accepted=false){
  const host=make('div','homework-accept-control'),status=make('span','tiny'),identity=qaIdentity();
@@ -763,18 +763,21 @@ function paintProgress(){
 $('#myProgressPeriod')?.addEventListener('change',()=>{const selected=$('#myProgressPeriod').value;if(progressPeriods.includes(selected)){progressPeriod=selected;paintProgress()}});
 // Shared 5R tracker and labels; the two review stores keep their own schedules.
 const mistakeReviewStageNames=Object.freeze(['Review','Reiterate','Retain','Reconsolidate','Remembered']);
+const reviewStageDescriptions=Object.freeze(['첫 복습','반복 복습','기억 유지','기억 강화','기억 완료']);
+const reviewPathTitle='Review Path';
 function mistakeReviewStageLabel(index){return `${'①②③④⑤'[index]} ${mistakeReviewStageNames[index]}`}
 function mistakeReviewStageName(item){const index=item.mastered?mistakeReviewStageNames.length-1:Number(item.review_stage);return mistakeReviewStageLabel(mistakeReviewStageNames[index]?index:0)}
 function reviewStageTracker(counts,onSelect,selected=null){
  const wrap=make('div','review-stage-wrap'),grid=make('div','review-stage-grid');
- grid.setAttribute('role','group');grid.setAttribute('aria-label','5R Progress');
+ grid.setAttribute('role','group');grid.setAttribute('aria-label',reviewPathTitle);
  mistakeReviewStageNames.forEach((name,index)=>{
   const control=button('','secondary review-stage-button',()=>onSelect(index));
   control.dataset.reviewStage=String(index);
   control.setAttribute('aria-pressed',String(selected===index));
   const count=String(counts?.[index]??0);
-  control.append(make('span','review-stage-label',mistakeReviewStageLabel(index)),make('span','review-stage-count',count));
-  control.setAttribute('aria-label',mistakeReviewStageLabel(index)+' '+count);
+  const label=make('span','review-stage-label',mistakeReviewStageLabel(index)),description=make('span','review-stage-description',reviewStageDescriptions[index]);
+  control.append(label,description,make('span','review-stage-count',count));
+  control.setAttribute('aria-label',mistakeReviewStageLabel(index)+' '+reviewStageDescriptions[index]+' '+count);
   grid.append(control);
  });
  wrap.append(grid);return wrap;
@@ -815,8 +818,35 @@ function paintMistakeProgress(snapshot,cohorts){
    else void openMyMistakes('',String(index),reviewProgressMonth);
   }));
  }
- controls.append(kind,month);header.append(make('h3','','5R Progress'),controls);
+ controls.append(kind,month);header.append(make('h3','',reviewPathTitle),controls);
  box.append(header,tracker);progress.append(box);paint();
+}
+// Preserve the explicitly chosen order even when one item is complete. References are not daily assignments.
+function paintTodayLearning(d){
+ const list=$('#todayLearningList'),references=$('#learningReferenceList'),identity=qaIdentity();
+ list.replaceChildren();references.replaceChildren();
+ const task=(parent,{title,detail,fn,icon,action='열기',tone='reference',state='',accept=null})=>{
+  const row=make('div','admin-row today-learning-row'),info=make('div','today-learning-info'),label=make('span','today-learning-label',title);
+  row.dataset.learningTone=tone;if(icon)label.dataset.actionIcon=icon;
+  info.append(label);
+  if(state){const badge=make('span','homework-state',({not_started:'시작 전',in_progress:'작성 중',completed:'완료'})[state]||'');badge.dataset.homeworkState=state;info.append(badge)}
+  if(detail){const snippet=make('p','tiny',detail);snippet.title=detail;info.append(snippet)}row.append(info);
+  if(fn){const open=button(action,'secondary compact-action',()=>{if(identity===qaIdentity())fn()});row.append(open)}
+  if(accept)row.append(accept);
+  parent.append(row);
+ };
+ task(list,{title:'오늘의 일기',detail:d.topic||'자유 주제',fn:()=>view('studentJournalPage',false,{journalPane:'new'}),icon:'note',action:'일기 쓰기',tone:'journal',state:d.journal_done?'completed':''});
+ if(Number.isInteger(d.insights?.vocab_due)&&!window.studioStudentPreview){
+  const due=d.insights.vocab_due;
+  task(list,{title:'오늘의 복습',detail:due?'복습할 표현 '+due+'개':'복습할 표현 없음',fn:()=>void window.StudioLearningInsights?.review(),icon:'repeat',action:due?'복습하기':'복습 보기',tone:'review'});
+ }
+ if(d.homework?.text?.trim()){
+  task(list,{title:'Homework',detail:d.homework.text,fn:()=>showLessonNote(d.homework.booking,d.homework.date,{noteId:d.homework.note_id,homework:true}),icon:'todo',action:d.homework.completed?'보기':'작성하기',tone:'homework',state:d.homework.status,accept:homeworkAcceptControl(d.homework.note_id,d.homework.accepted)});
+ }else task(list,{title:'Homework',detail:'등록된 과제 없음',icon:'todo',tone:'homework'});
+ if(d.recent_note?.booking)task(references,{title:'최근 수업 노트',detail:d.recent_note.title,fn:()=>showLessonNote(d.recent_note.booking,d.recent_note.date),icon:'note'});
+ if(d.expiring_count)task(references,{title:'Reader 문서 만료 예정',detail:'7일 이내 '+d.expiring_count+'개',fn:()=>{view('teacherReaderPage');const lib=$('#readerLibrary');if(!lib.open)$('#readerLibraryOpen').click()},icon:'folder'});
+ $('#learningReferences').hidden=!references.childElementCount;
+ $('#todayLearning').hidden=false;
 }
 async function refreshLearningOverview(){
  clearLearningOverview();const seq=learningOverviewSequence,identity=qaIdentity();
@@ -828,17 +858,10 @@ async function refreshLearningOverview(){
   const target=d.latest_document?['문서 이어읽기',()=>view('teacherReaderPage',false,{resumeReader:true})]:(d.last_material_read||d.recent_material)?['수업 자료 이어읽기',()=>openMaterials('',d.last_material_read||d.recent_material.id)]:(d.last_journal_read||d.recent_journal)?['일기 이어읽기',()=>view('studentJournalPage',false,{journalPane:'resume-entry:'+(d.last_journal_read||d.recent_journal.id)})]:null;
   resume.hidden=!target;resume.textContent=target?.[0]||'문서 이어읽기';resume.title=resume.textContent;resume.setAttribute('aria-label',resume.textContent);resume.onclick=()=>{if(identity===qaIdentity()&&target)target[1]()};
   journal.hidden=!d.recent_journal;
-  paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d);const list=$('#todayLearningList');
-  const task=(title,detail,fn,icon,action='열기',actionIcon='folder',tone='reference',homeworkState='')=>{const row=make('div','admin-row today-learning-row'),info=make('div'),label=make('strong','today-learning-label',title);row.dataset.learningTone=tone;if(icon)label.dataset.actionIcon=icon;info.append(label);if(homeworkState){const badge=make('span','homework-state',({not_started:'시작 전',in_progress:'작성 중',completed:'완료'})[homeworkState]||'');badge.dataset.homeworkState=homeworkState;info.append(badge)}info.append(make('p','tiny',detail));const open=button(action,'secondary compact-action',fn);open.dataset.actionIcon=actionIcon;row.append(info,open);list.append(row)};
-  if(d.topic)task('오늘의 일기 주제',d.topic+(d.journal_done?' · 작성 기록 있음':''),()=>view('studentJournalPage',false,{journalPane:'new'}),'note','일기 쓰기','edit','journal');
-  if(d.homework?.text?.trim()){task('최근 숙제',d.homework.text,()=>showLessonNote(d.homework.booking,d.homework.date,{noteId:d.homework.note_id,homework:true}),'todo',d.homework.completed?'숙제 보기':'숙제하기','edit','homework',d.homework.status);list.lastElementChild.append(homeworkAcceptControl(d.homework.note_id,d.homework.accepted));}
-  if(d.recent_note?.booking)task('최근 수업 노트',d.recent_note.title,()=>showLessonNote(d.recent_note.booking,d.recent_note.date),'note');
-  if(d.expiring_count)task('Reader 문서 만료 예정','7일 이내 '+d.expiring_count+'개',()=>{view('teacherReaderPage');const lib=$('#readerLibrary');if(!lib.open)$('#readerLibraryOpen').click()},'folder');
-
-  if(!list.children.length)list.append(make('p','tiny','오늘 표시할 학습 항목이 아직 없어요.'));
+  paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d);paintTodayLearning(d);
   if(progressOwner!==identity){progressOwner=identity;progressPeriod='week'}
   progressSnapshot={periods:d.progress_periods||{month:d.progress},day:d.day,month:d.month};paintProgress();paintMistakeProgress(d.mistake_progress,d.review_cohorts);
-  $('#todayLearning').hidden=false;$('#myProgressOverview').hidden=false;status.textContent='';
+  $('#myProgressOverview').hidden=false;status.textContent='';
  }catch(e){if(current())status.textContent=e.message}
 }
 async function openMyMistakes(onlyId='',initialStage='all',initialMonth='all'){
