@@ -3191,6 +3191,19 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 }
 </style>
 
+<style id="shared-writing-fullscreen">
+/* Shared full-viewport writer for direct lesson notes and both material editors. */
+@media screen {
+ .rich-writing-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+ .rich-writing-heading>[data-rich-writing-focus]{margin-inline-start:auto;flex:none}
+ body:has(form.studio-writing-fullscreen){overflow:hidden!important}
+ form.studio-writing-fullscreen{position:fixed!important;inset:0!important;z-index:1200!important;box-sizing:border-box!important;width:100%!important;max-width:none!important;height:100dvh!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;background:var(--studio-ui-card,#fff)!important;overflow:auto!important;overscroll-behavior:contain;padding:calc(54px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))!important}
+ form.studio-writing-fullscreen .rich-writing-heading>[data-rich-writing-focus]{position:fixed!important;top:max(6px,env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));z-index:1201!important;background:var(--studio-ui-card,#fff)!important}
+ form.studio-writing-fullscreen .rich-editor{min-height:max(240px,55dvh)!important;max-height:none!important;width:100%;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+ form.studio-writing-fullscreen :is(.board-actions,.lesson-note-actions){min-width:0;flex-wrap:wrap}
+}
+</style>
+
 <style id="teacher-note-writing-workspace">
 /* Lesson-note writing: compact context, persistent controls and independent view zoom. */
 @media screen {
