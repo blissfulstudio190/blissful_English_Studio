@@ -32,6 +32,9 @@ class StudioStructure(unittest.TestCase):
                       'function downloadStudioBlob(', 'function bindStudioDropdown(',
                       'function seoulDayKey(', 'function studentDateLabel(', 'function seoulTimestamp(',
                       'function studioTimestampMillis(', 'function seoulDateTimeLabel(',
+                      'function seoulLessonMillis(', 'function lessonHasEnded(', 'function isConfirmedLesson(',
+                      'function isUpcomingLesson(', 'function isCompletedLesson(', 'function compareLessonStart(',
+                      "api('admin/records')", 'function collectPostMedia(',
                       'function studioMonthGrid(', 'function renderBookingMonth(', 'function setStudioCalendarDay(',
                       'function newTabLink(', "target='_blank'", "rel='noopener noreferrer'",
                       "['Sun','Mon','Tue','Wed','Thu','Fri','Sat']"):
@@ -261,7 +264,7 @@ class StudioStructure(unittest.TestCase):
         from types import SimpleNamespace
         nodes = [n for file in ('studio_request_context.py', 'studio_teacher_profile.py')
                  for n in ast.parse((ROOT/file).read_text()).body]
-        names=('board_public_id','teacher_identity','is_live_member_environment','db')
+        names=('board_public_id','teacher_identity','in_review_scope','is_live_member_environment','db')
         defs={}
         for name in names:
             found=[n for n in nodes if isinstance(n,ast.FunctionDef) and n.name==name]

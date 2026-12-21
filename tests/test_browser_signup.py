@@ -45,7 +45,7 @@ class BrowserSignup(unittest.TestCase):
                 <button id="manualPrev"></button><button id="manualNext"></button><div id="manualCalendar"></div></form>
                 <form id="blockForm"><input name="date"></form>
                 <b id="adminMonthLabel"></b><div id="adminCalendarGrid"></div>""")
-            page.add_script_tag(content=UI_CONTROLS + (js / 'home-calendar.js').read_text())
+            page.add_script_tag(content=STUDIO_DATES + UI_CONTROLS + (js / 'home-calendar.js').read_text())
             page.add_script_tag(content="""
                 const $=s=>document.querySelector(s),today=()=>'2028-02-28',pretty=d=>d;
                 const dateKey=d=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
@@ -2436,10 +2436,8 @@ class ProfileHistory(unittest.TestCase):
         helpers = [STUDIO_DATES, source[source.index('const bookingPrettyDayFormatter='):source.index('function load(){')],
                    UI_CONTROLS,
                    source[source.index('function profileHistoryRow('):source.index('function available(')]]
-        for file, name in [('boards-and-checkout', 'boardMonthKey'),
-                           ('workspace-and-students', 'lessonHasEnded')]:
-            helpers.append(next(line for line in (js / (file + '.js')).read_text().splitlines()
-                                if line.startswith('function ' + name + '(')))
+        helpers.append(next(line for line in (js / 'boards-and-checkout.js').read_text().splitlines()
+                            if line.startswith('function boardMonthKey(')))
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page = browser.new_page(timezone_id='America/Toronto')
             page.set_content("""

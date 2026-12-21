@@ -129,8 +129,8 @@ def register_routes(app):
             if x.get('consent') is not True: return jsonify(error='약관에 동의해 주세요.',field='consent'),403
             if x.get('policy_version')!=settings.POLICY_VERSION: return jsonify(error='약관 버전이 변경되었습니다. 최신 약관에 다시 동의해 주세요.',field='policy_version'),409
             with context.db() as c:
-                c.execute('BEGIN IMMEDIATE'); account=context.student(c)
-                if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',403)
+                c.execute('BEGIN IMMEDIATE'); account=context.active_member(c)
+                if not account: return error('회원 로그인 후 이용해 주세요.',403)
                 problem=verify_link_code(c,x,phone,'member',account['id'])
                 if problem: return error(problem,403)
                 claim_verified_phone(c,account['id'],phone,account['name'],account['email']); c.commit()

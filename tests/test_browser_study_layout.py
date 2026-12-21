@@ -1139,6 +1139,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles=''.join((ROOT/path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
         source=(ROOT/'frontend/js/teacher-workspace.js').read_text()
+        workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()
+        loaders=workspace[workspace.index('async function loadTeacherBookings('):workspace.index('async function workspace(')]
         picker=source[source.index('function teacherLessonPickerRows('):
                       source.index('function syncTeacherWorkspaceNav(')]
         harness="""
@@ -1171,7 +1173,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':1024,'height':800})
                 page.set_content(styles+'<body data-studio-session-role="teacher"><main class="wrap"><section id="teacherNotesPage"><div id="teacherNotesBody"></div></section></main></body>')
-                page.add_script_tag(content=harness+picker)
+                page.add_script_tag(content=STUDIO_DATES+loaders+harness+picker)
                 page.evaluate("()=>(currentStudioView='teacherNotesPage',loadTeacherNotesPage())")
                 panel=page.locator('#teacherNotesPage')
                 expect(page.locator('dialog[open]')).to_have_count(0)

@@ -19,6 +19,11 @@ def review_request():
     return settings.REVIEW_ENABLED and has_request_context() and (request.path=='/review' or request.path.startswith('/review/'))
 
 
+def in_review_scope():
+    # Both the URL and the stored session matter when switching views.
+    return bool(review_request() or session.get('review_scope'))
+
+
 def throttled(kind):
     q=settings.ATTEMPTS[(kind,request.remote_addr)]; t=time.monotonic()
     while q and q[0]<t-300: q.popleft()
@@ -32,7 +37,7 @@ def board_public_id(ident):
 
 def is_live_member_environment():
     """Shared production-mode gate; callers retain their own authorization and errors."""
-    return bool(settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE and not review_request() and not session.get('review_scope'))
+    return bool(settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE and not in_review_scope())
 
 
 @contextmanager
@@ -107,16 +112,35 @@ def student(c):
     return _validated_student(c, r)
 
 
+def active_member(c, *, member_lookup=None):
+    """Keep session validation in student(), excluding trial guests for member-only operations."""
+    account = (member_lookup or student)(c)
+    return account if account and not account['guest_trial'] else None
+
+
 def teacher_or_member(c, *, auth_check=None, member_lookup=None):
     """Resolve a teacher or active non-guest member; callers enforce resource permissions."""
     teacher = (auth_check or auth)()
-    member = None if teacher else (member_lookup or student)(c)
-    return teacher, member if member and not member['guest_trial'] else None
+    return teacher, None if teacher else active_member(c, member_lookup=member_lookup)
+
+
+def learning_resource(view):
+    """Open one private resource request. The view checks ownership and write access."""
+    @wraps(view)
+    def authorized(*args, **params):
+        if in_review_scope():
+            return error('Unavailable in review mode.', 403)
+        with db() as connection:
+            teacher, member = teacher_or_member(connection)
+            if not teacher and not member:
+                return error('Sign in first.', 403)
+            return view(connection, teacher, member, *args, **params)
+    return authorized
 
 
 def learning_member_id(c=None):
     """Resolve an active member without loading a booking or billing profile."""
-    if auth() or review_request() or session.get('review_scope') or not session.get('student_id'):
+    if auth() or in_review_scope() or not session.get('student_id'):
         return None
     if c is None:
         with db() as connection:
