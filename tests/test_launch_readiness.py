@@ -4008,6 +4008,9 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member, '/api/student/card-order/delete', {'id':old}).status_code, 409)
             request = self.post(member, '/api/student/order-request', dict(id=old, kind='cancel'))
             self.assertEqual(request.status_code, 200, request.json)
+            watching = next(o for o in member.get('/api/student/passes').json['orders'] if o['id']==old)
+            self.assertTrue(watching['watch_payment'])
+            self.assertFalse({'invoice_code','invoice_void_state','watch_void'} & set(watching))
             new = q.buy(invoice_phone='01000000002').json['id']
             self.assertNotEqual(new, old)
             self.assertEqual(q.buy(invoice_phone='01000000002').json['id'], new)
@@ -4031,9 +4034,12 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual([orders[i]['status'] for i in (old,new,replacement)],
                              ['card_pending','card_cancelled','card_pending'])
             self.assertEqual(orders[old]['request_state'], 'pending')
+            self.assertFalse(orders[old]['watch_payment'])
             self.assertTrue(orders[old]['can_request_card_cancel'])
             self.assertFalse(orders[old]['can_cancel_card'])
             staff = {order['id']:order for order in self.teacher().get('/api/admin/passes').json['orders']}
+            self.assertEqual(staff[old]['invoice_void_state'], 'review')
+            self.assertEqual(staff[old]['invoice_code'], q.row(old)['invoice_code'])
             self.assertTrue(staff[old]['can_resolve_card_cancel'])
             self.assertFalse(staff[new]['can_resolve_card_cancel'])
             self.assertNotIn('can_resolve_card_cancel',orders[old])

@@ -62,9 +62,12 @@ class RefundReceiptBrowserTest(unittest.TestCase):
                 component('function pendingCardOrder(', 'async function openBankIssueOrder(') + 'draw();')
             actions = page.locator('#passOrders button')
             self.assertEqual(actions.all_text_contents(), ['결제 영수증', '환불 영수증'])
-            for width, height, size in [(1366, 860, 100), (320, 568, 100), (780, 390, 100), (390, 820, 200)]:
+            for width, height, size in [(1366, 860, 100), (320, 568, 100), (780, 390, 100),
+                                        (320, 568, 200), (390, 820, 200)]:
                 page.set_viewport_size(dict(width=width, height=height))
                 page.evaluate("size=>document.documentElement.style.fontSize=size+'%'", size)
+                self.assertTrue(page.locator('#passOrders .topup-history-price').evaluate("""p=>
+                    p.scrollWidth<=p.clientWidth+1 && p.clientHeight<=parseFloat(getComputedStyle(p).lineHeight)+1"""))
                 self.assertTrue(actions.evaluate_all("""bs=>bs.every(b=>{
                     const r=b.getBoundingClientRect();
                     return r.width>0 && r.height>=32 && r.left>=0 && r.right<=innerWidth+1

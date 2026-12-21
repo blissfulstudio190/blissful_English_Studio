@@ -769,6 +769,10 @@ function appendOrderRequest(r,left,actions,teacher){
    if(reorder)actions.append(reorder);
   }
   if(teacher&&admin&&!student&&!local&&!config.review){
+   if(r.request_kind==='cancel'&&['queued','checking','voiding'].includes(r.invoice_void_state)){
+    left.append(make('p','order-request-note','결제선생 청구서 취소 처리 중'));
+    return;
+   }
    if(r.request_kind==='cancel'&&r.can_resolve_card_cancel===true){
     actions.append(button('청구서 취소 확인 후 주문 취소','secondary',e=>decideOrderRequest(r,'cancel',e.currentTarget)));
    }
@@ -879,7 +883,8 @@ function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.l
  if(!teacher&&pendingCardOrder(r)&&r.invoice_phone_last4)date.append(' · 수신 번호 010-****-'+r.invoice_phone_last4);
  if(teacher&&r.invoice_state){
   const time=r.invoice_sent_at?new Date(r.invoice_sent_at*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}):'';
-  left.append(make('div','tiny',[invoiceLabel(r),time].filter(Boolean).join(' · ')));
+  const tag=r.invoice_code&&r.invoice_sent_at?'BES-'+r.invoice_code:'';
+  left.append(make('div','tiny',[invoiceLabel(r),time,tag].filter(Boolean).join(' · ')));
  }
  if(!teacher){
   const bank=r.payment_method==='bank'&&r.status==='bank_pending';
@@ -1258,7 +1263,8 @@ async function pollBankOrderPayment(){
  finally{bankOrderPollBusy=false}
 }
 function pendingStudentPayment(order){
- return (order.status==='card_pending'&&order.watch_payment===true&&Date.now()/1000-order.created<2100)||
+ return (order.status==='card_pending'&&order.watch_payment===true&&
+    (pendingOrderRequest(order)==='cancel'||Date.now()/1000-order.created<2100))||
   ['bank_pending','refund_pending'].includes(order.status)||['queued','submitting','PENDING'].includes(order.cash_receipt?.status)||['queued','submitting','PENDING'].includes(order.cash_receipt?.cancel_status);
 }
 let studentPaymentWatchBusy=false,studentPaymentWatchRetryAt=0,studentPaymentWatchOwner=null,studentPaymentWatchFailures=0;

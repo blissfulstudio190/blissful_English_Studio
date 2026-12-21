@@ -4,6 +4,7 @@ import studio_invoice_queue as invoice_queue
 from studio_cash_receipts import SUMMARY_FIELDS
 from studio_order_policy import UNPAID_CARD
 
+_VOID_WATCH_SECONDS = 600
 
 _COLUMNS = f"""
     p.id, p.display_number, p.duration, p.quantity, p.remaining, p.amount, p.status,
@@ -46,19 +47,26 @@ def _with_receipt(row):
 def order_rows(c, ident, *, include_receipts=False):
     """Owner-only history. Certificates and student previews omit cash receipts."""
     columns, source = _COLUMNS, _ORDERS
+    columns += """, EXISTS(SELECT 1 FROM card_invoice_voids v WHERE v.request_id=pr.id
+        AND v.state IN ('queued','checking','voiding') AND pr.state='pending'
+        AND pr.kind='cancel' AND pr.created>=?) AS watch_void"""
     if include_receipts:
         columns += ', ' + _RECEIPT_COLUMNS
         source += ' ' + _RECEIPT_JOIN
     rows = c.execute(f"""SELECT {columns} {source}
-        WHERE p.student_id = ? ORDER BY p.created DESC, p.rowid DESC""", (ident,))
+        WHERE p.student_id = ? ORDER BY p.created DESC, p.rowid DESC""",
+        (time.time()-_VOID_WATCH_SECONDS, ident))
     orders = []
     for row in rows:
         order = _with_receipt(row) if include_receipts else dict(row)
         state = order.pop('invoice_state')
         last4 = order.pop('invoice_phone_last4')
         unpaid = bool(order.pop('card_unpaid'))
+        watching = order.pop('watch_void')
         if order['status'] == 'card_pending':
             order.update(invoice_queue.student_checkout_fields(state, last4, unpaid=unpaid))
+            if order['request_kind'] == 'cancel' and order['request_state'] == 'pending':
+                order['watch_payment'] = bool(watching)
         orders.append(order)
     return orders
 
@@ -85,6 +93,8 @@ def admin_order_rows(c):
     rows = c.execute(f"""SELECT {_COLUMNS}, {_RECEIPT_COLUMNS},
         p.student_id, p.bank_reference, pr.id AS request_id,
         j.sent_at AS invoice_sent_at, j.attempts AS invoice_attempts, j.provider AS invoice_provider,
+        j.invoice_code, (SELECT v.state FROM card_invoice_voids v WHERE v.request_id=pr.id
+            AND (pr.created>=? OR v.deadline>?)) AS invoice_void_state,
         s.name, COALESCE(s.guest_contact_email, s.email) AS email, s.username,
         refund.created AS refunded_at,
         (SELECT prior_status FROM pass_refund_events WHERE order_id = p.id
@@ -92,7 +102,7 @@ def admin_order_rows(c):
         {_ORDERS}
         JOIN students s ON s.id = p.student_id
         {_RECEIPT_JOIN}
-        ORDER BY p.created DESC, p.rowid DESC""")
+        ORDER BY p.created DESC, p.rowid DESC""", (time.time()-_VOID_WATCH_SECONDS, time.time()))
     orders = []
     for row in rows:
         order = _with_receipt(row)
