@@ -124,8 +124,8 @@ function setGuestTrialMode(lookup){
  fields.code.required=verify;
  fields.code.disabled=!verify;
  $('#guestTrialHelp').textContent=verify?'휴대폰 인증번호는 5분 동안 유효합니다.':'기존 구매내역 조회는 본인 확인 또는 고객센터 문의가 필요합니다.';
- $('#guestSmsVerify').textContent=recover?(booking?'인증하고 예약 확인하기':'인증하고 충전 내역 확인하기')
-  :verify?'인증하고 체험 수업 신청하기':'체험 수업 신청하기';
+ $('#guestSmsVerify').textContent=recover?'인증 후 확인하기'
+  :verify?'인증 후 신청하기':'신청하기';
  $('#guestHistoryPrompt').textContent=recover?'새로운 체험 수업을 신청하시나요?':'이미 체험 수업을 구매하셨나요?';
  $('#guestHistoryOpen').textContent=recover?'체험 수업 신청하기':'비회원 충전 내역 확인';
  $('#guestSmsStatus').textContent=local?'':recover
@@ -663,7 +663,7 @@ bindLearningTabKeys($('#myLessonTabs'),myLessonTabsConfig,([tab])=>activateMyLes
 bindLearningTabKeys($('#lessonWorkspaceTabs'),lessonWorkspaceTabsConfig,([tab,id])=>{activateMyLessonTab(tab);$('#'+id).focus();});
 $('#lessonNotesSubTab').onclick=()=>activateMyLessonTab('lessons');
 
-$('#reviewPerksOpen').onclick=()=>$('#reviewPerksDialog').showModal();
+$('#reviewPerksOpen').onclick=()=>{const dialog=$('#reviewPerksDialog');resetStudioFeatureDescriptions(dialog);dialog.showModal();};
 $('#reviewPerksClose').onclick=()=>$('#reviewPerksDialog').close();
 
 // Private, server-backed drafts. The existing Save button is the only publishing action.

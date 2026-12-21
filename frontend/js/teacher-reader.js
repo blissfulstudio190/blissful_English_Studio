@@ -1124,7 +1124,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   const text=raw.trim().slice(0,6000),start=prefix.toString().length+Math.max(0,raw.indexOf(text));showSelectedRange(text,start,start+text.length);pendingUserSelection=true;
  }
  document.addEventListener('selectionchange',readTextSelection);
- const dictionary=button('사전','secondary',()=>lookup(selectedText)),saveScrap=button('스크랩','secondary',()=>{if(member()&&selectedText&&selectedText.length<=4000)openScrapSaveDialog(selectedText,reportSaved('스크랩'),readerNotebookOrigin())});$r('readerSelectionActions').append(dictionary,saveScrap);
+ const dictionary=button('사전','secondary',()=>lookup(selectedText)),saveScrap=scrapAddButton(()=>{if(member()&&selectedText&&selectedText.length<=4000)openScrapSaveDialog(selectedText,reportSaved('스크랩'),readerNotebookOrigin())});$r('readerSelectionActions').append(dictionary,saveScrap);
  function readerNotebookOrigin(){return notebookOrigin('reader',documentId||'',selectedHighlightRanges[0]?.page||page()?.page)}
  saveScrap.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')e.preventDefault()});
  function lookup(text){const term=String(text||'').trim();if(term&&term.length<=80)materialDictionaryPopup(term)}

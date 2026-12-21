@@ -363,8 +363,7 @@ function applePlayer(){
  box.className='journal-apple-player';
  return box;
 }
-// Visible feed slots reserve their footprint independently of the frame. Refreshing metadata must
-// never reload a playing song. Removing the frame stops Apple's own audio.
+// Refresh metadata without reloading an open player. Removing the frame stops Apple's audio.
 function showApple(box,id){
  if(!id){
   // Restore parent focus before detaching a focused player so the next
@@ -377,21 +376,16 @@ function showApple(box,id){
  }else box.firstElementChild.title=appleFrameTitle(id);
 }
 
-// Keep one shared player per attachment. Only the editable attachment has a
-// collapsed Apple disclosure; the feed and picker keep their existing players.
-function mountJournalMusic(controls,credits,id,b,onPlay,onChoose){
+// The editor and feed share a closed-by-default attachment; the catalog preview remains separate.
+function mountJournalMusic(controls,credits,id,b,onPlay,onChoose,onAppleToggle){
  if(isAppleSong(id)){
   const slot=applePlayer();
-  if(!onChoose){
-   slot.classList.add('journal-music-player');
-   controls.prepend(slot);
-   return {slot};
-  }
   const player=document.createElement('div');
   player.className='journal-apple-attachment journal-music-player';
-  const title=b('',()=>setExpanded(slot.hidden),'journal-apple-toggle');
+  const title=b('',()=>onAppleToggle?onAppleToggle(slot.hidden):setExpanded(slot.hidden),'journal-apple-toggle');
+  const songName=document.createElement('span');title.append(songName);
   function refresh(){
-   title.textContent=journalSong(id).title;
+   songName.textContent=journalSong(id).title;
    title.title=appleFrameTitle(id);
    if(!slot.hidden)showApple(slot,id);
   }
@@ -1018,8 +1012,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  library.append(tools,filters,contents);
  clipControls.append(current,lengths,wave,timeline,bounds,hint);
  editor.append(back,clipControls,external);
- const shareNote=node('p','공개 게시판에 음악을 함께 올리려면 게시할 때 선택해 주세요.','tiny');
- contents.append(shareNote);
+ contents.append(studioFeatureDescription('공개 게시판에 음악을 함께 올리려면 게시할 때 선택해 주세요.'));
  heading.append(sound);
  sheet.append(heading,library,editor,volumeRow,error);
  panel.append(credit,audio,notice,sheet);
@@ -1070,14 +1063,19 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  // An embedded Apple player is cross-origin. Observe focus on its frame,
  // without simulating a click or reading anything inside Apple's document.
  const applePosts=new WeakMap();
- let engaged=null,focusCheck=0;
+ let expandedApple=null,engaged=null,focusCheck=0;
  function releaseApple(){
-  if(!engaged)return;
-  const {slot,clip}=engaged;
-  engaged=null;
-  if(!slot.firstChild)return;
-  showApple(slot,null);
-  if(following&&slot.isConnected&&active()&&!document.hidden)showApple(slot,clip.track);
+  expandedApple?.setExpanded(false);
+  expandedApple=null;engaged=null;clearTimeout(focusCheck);
+ }
+ function toggleApple(post,expanded){
+  if(!active())return;
+  if(!expanded){
+   if(expandedApple===post){releaseApple();select(null,true,true);schedule()}
+   return;
+  }
+  releaseApple();follow();select(post,true,true);
+  expandedApple=post;post.setExpanded(true);
  }
  function checkAppleFocus(){
   clearTimeout(focusCheck);
@@ -1099,7 +1097,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   if(post===current)return;
   const version=++selectionVersion;fade.cancel();
   const wasPlaying=!audio.paused;
-  if(engaged!==post)releaseApple();
+  if(expandedApple&&expandedApple!==post)releaseApple();
   label(current,false);current=post;paintSound();
   const begin=()=>{
    if(version!==selectionVersion)return;audio.pause();
@@ -1124,7 +1122,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  function suspend(){
   following=false;muteClips();
   clearTimeout(focusCheck);
-  for(const post of posts.values())if(post?.slot)showApple(post.slot,null);
+  releaseApple();
   window.removeEventListener('blur',checkAppleFocus);
   cancelAnimationFrame(frame);frame=0;
   window.removeEventListener('scroll',schedule,true);
@@ -1159,14 +1157,14 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   for(const [card,post] of posts){
    const {top,bottom}=card.getBoundingClientRect();
    const visible=bottom>topEdge&&top<innerHeight&&bottom>top;
-   if(post?.slot&&visible!==!!post.slot.firstChild)showApple(post.slot,visible?post.clip.track:null);
+   if(post&&post===expandedApple&&!visible)releaseApple();
    if(!visible)continue;
    if(post&&post===current)currentVisible=true;
    const gap=Math.max(top-middle,middle-bottom,0);
    if(gap<distance){best=post;distance=gap}
   }
   // Keep a chosen preview playing until its whole post leaves the viewport.
-  if(engaged&&currentVisible)return;
+  if(expandedApple&&currentVisible)return;
   // A silent post wins the same way as a musical post.
   select(best,false,!currentVisible);
  }
@@ -1180,7 +1178,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  };
  function interrupt(){
   if(!following)return;
-  muteClips();schedule();
+  releaseApple();muteClips();schedule();
  }
  function resume(){
   if(!active()||document.hidden||!posts.size)return;
@@ -1203,7 +1201,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
    let post=null;
    if(clip&&journalSong(clip.track)){
     const credits=controls.closest('.diary-feed-body')||card;
-    post={card,clip,...mountJournalMusic(controls,credits,clip.track,b,()=>listen(post))};
+    post={card,clip,...mountJournalMusic(controls,credits,clip.track,b,()=>listen(post),null,expanded=>toggleApple(post,expanded))};
     if(post.slot)applePosts.set(post.slot,post);
     else{
      post.button.classList.add('feed-music');
@@ -1217,7 +1215,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
    if(!ids.length)return;
    resolveJournalSongs(ids).then(()=>{
     for(const post of posts.values()){
-     if(post?.slot?.firstChild)showApple(post.slot,post.clip.track);
+     post?.refresh?.();
     }
     schedule();
    }).catch(()=>{});

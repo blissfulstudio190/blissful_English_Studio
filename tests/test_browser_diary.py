@@ -1,5 +1,6 @@
 """Browser verification of the actual diary JS, with isolated simulated services."""
 import unittest
+import os
 from contextlib import contextmanager
 from unittest.mock import patch
 from pathlib import Path
@@ -1301,9 +1302,12 @@ class BrowserDiary(unittest.TestCase):
                 for role,width in [('teacher',1000),('student:fixture',390)]:
                     page=browser.new_page(viewport={'width':width,'height':820})
                     page.set_content(styles+'<main class="wrap">'+markup+extra+'</main>')
-                    dropdown=UI_CONTROLS+(ROOT/'frontend/js/compact-navigation.js').read_text(encoding='utf-8').split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0]
+                    dropdown=(ROOT/'frontend/js/compact-navigation.js').read_text(encoding='utf-8').split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0]
+                    # The harness already includes UI_CONTROLS. Loading it twice redeclares shared state.
+                    errors=[];page.on('pageerror',lambda err:errors.append(str(err)))
                     page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                     page.add_script_tag(content=harness+dropdown+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
+                    self.assertEqual(errors,[])
                     page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
                     toggle=page.locator('#readerShadowToggle')
                     expect(toggle).to_be_disabled()
@@ -3197,7 +3201,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=UI_CONTROLS+(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                 page.evaluate("""()=>{
                   const feed=document.querySelector('main');
-                  const b=(text,fn)=>{const el=document.createElement('button');el.onclick=fn;return el};
+                  const b=(text,fn,cls='')=>{const el=document.createElement('button');el.className=cls;el.textContent=text;el.onclick=fn;return el};
                   const players=[];
                   window.Audio=class {
                     constructor(){this.dataset={};this.paused=true;players.push(this)}
@@ -3251,7 +3255,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate('emitTimeUpdate()')
                 self.assertIsNone(page.evaluate('state()[0][0]'))
                 self.assertTrue(page.evaluate('state()[0][2]'))
-                # A visible post has an inline player even if another is closer to the centre.
+                # Visible Apple posts stay closed until explicitly expanded.
                 page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
                     content_type='text/html',body='<button onclick="this.textContent=\'Pause\'">Play</button>'))
                 page.evaluate("""()=>{
@@ -3262,7 +3266,11 @@ class BrowserDiary(unittest.TestCase):
                     player.add(song,{track:'apple:12345678'});
                     player.add(silent,null);
                 }""")
-                expect(page.locator('article').first.locator('button')).to_have_count(0)
+                disclosure=page.locator('article').first.locator('.journal-apple-toggle')
+                expect(disclosure).to_have_attribute('aria-expanded','false')
+                expect(page.locator('iframe')).to_have_count(0)
+                disclosure.click()
+                expect(disclosure).to_have_attribute('aria-expanded','true')
                 expect(page.locator('iframe')).to_be_visible()
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 page.evaluate('player.clear()')
@@ -3276,6 +3284,9 @@ class BrowserDiary(unittest.TestCase):
                     player.add(next,{track:'rain'});scrollTo(0,0);
                 }""")
                 page.wait_for_function('player.toggle.hidden && player.volume.hidden')
+                expect(disclosure).to_have_attribute('aria-expanded','false')
+                expect(page.locator('iframe')).to_have_count(0)
+                disclosure.click()
                 expect(page.locator('iframe')).to_have_count(1)
                 frame=page.frame_locator('iframe')
                 play=frame.get_by_role('button',name='Play')
@@ -3294,10 +3305,14 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 page.evaluate('scrollTo(0,0)')
                 page.wait_for_function('player.toggle.hidden && scrollY===0')
+                expect(disclosure).to_have_attribute('aria-expanded','false')
+                expect(page.locator('iframe')).to_have_count(0)
+                disclosure.click()
                 play.click()
                 expect(pause).to_be_visible()
                 page.evaluate("document.dispatchEvent(new Event('studio:study-playback'))")
-                expect(play).to_be_visible()
+                expect(page.locator('iframe')).to_have_count(0)
+                expect(disclosure).to_have_attribute('aria-expanded','false')
                 page.evaluate('player.clear()')
                 expect(page.locator('iframe')).to_have_count(0)
                 # An unsupported ID must not create a player or displace the Studio clip.
@@ -3436,7 +3451,7 @@ class BrowserDiary(unittest.TestCase):
                     for control in (date,reset):
                         self.assertAlmostEqual(control.bounding_box()['height'],44,delta=1)
                     for control in page.locator('.booking-history-filters input').all():
-                        self.assertAlmostEqual(control.bounding_box()['height'],38,delta=1)
+                        self.assertAlmostEqual(control.bounding_box()['height'],44,delta=1)
                     if width==1000:
                         self.assertAlmostEqual(date.bounding_box()['y'],reset.bounding_box()['y'],delta=1)
                     reset.click()
@@ -3603,7 +3618,7 @@ class BrowserDiary(unittest.TestCase):
                     }""")
                     expect(cards.locator('.diary-feed-share')).to_have_count(0)
                     # A long heading can use the entire width again below the byline.
-                    # Controls float beside the first line but never enter Reader's text.
+                    # Controls occupy a separate row and never shrink Reader's text.
                     def check_music_position(button):
                         self.assertTrue(button.evaluate("""el=>{
                             const post=el.closest('article'),box=s=>post.querySelector(s)?.getBoundingClientRect();
@@ -3622,24 +3637,25 @@ class BrowserDiary(unittest.TestCase):
                                title[0].top>=name.bottom || title[0].bottom<=name.top || date.top<name.bottom ||
                                title.some(r=>r.top<author.bottom && r.right>author.left-7))return false;
                             const tools=box('.diary-feed-tools'),text=lines('.journal-shared-text p');
-                            const music=el.getBoundingClientRect(),actions=box('.post-more'),dots=box('.post-dots');
+                            const music=el.getBoundingClientRect(),actions=box('.post-more'),glyph=box('.post-more .studio-more-icon');
                             if(music.height<44 || music.width<44 || music.left<0 || music.right>innerWidth ||
                                music.top<head.bottom || Math.abs(tools.top-head.bottom-14)>1 ||
-                               Math.abs(tools.right-body.right)>1 || text[0].top>=tools.bottom ||
-                               text.some(r=>r.top<tools.bottom && r.right>tools.left) ||
+                               Math.abs(tools.right-body.right)>1 || text.some(r=>r.top<tools.bottom) ||
+                               Math.abs(box('.journal-shared-text').width-body.width)>1 ||
                                post.querySelector('.journal-shared-text').textContent!==communityRows[0].corrected ||
                                el.scrollWidth>el.clientWidth+1 || post.scrollWidth>post.clientWidth+1)return false;
-                            if(!actions)return Math.abs(body.right-music.right)<1;
-                            return Math.abs(dots.left-music.right-6)<1 && Math.abs(dots.right-body.right)<1 &&
-                                actions.width>=24 && actions.height>=44 && actions.left>=music.right-1 &&
-                                actions.top<music.bottom && actions.bottom>music.top;
+                            if(!actions)return Math.abs(body.right-music.right)<2;
+                            const attachment=box('.journal-apple-attachment')||music;
+                            const spacing=actions.left-attachment.right;
+                            return glyph && actions.width>=44 && actions.height>=44 &&
+                                (Math.abs(spacing-8)<2 && Math.abs(actions.top-music.top)<2 || actions.top>=attachment.bottom);
                         }"""),width)
                     page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
                         content_type='text/html',body='<button>Play</button>'))
                     page.evaluate("""async()=>{
                         const track='apple:12345678';
                         window.communityRows=[{...communityRows[0],visibility:'member_only',can_delete:true,edit_entry_id:'entry',
-                            music:{track},topic_title:'A quiet morning'}];
+                            music:{track},topic_title:'A quiet morning',corrected:'A peaceful morning. I am grateful for the little things in life, and hope to make today a good day.'}];
                         window.fetch=async url=>({ok:true,json:async()=>({comments:[],has_more:false,
                             items:url.includes('/music?')?[{track,title:'Misty',artist:'Ella Fitzgerald'}]:communityRows})});
                         await studioSevenBeatitudes.load();
@@ -3647,7 +3663,13 @@ class BrowserDiary(unittest.TestCase):
                     row=cards.locator('.feed-music')
                     frame=cards.locator('.journal-apple-player iframe')
                     actions=cards.locator('.diary-feed-actions')
+                    disclosure=cards.locator('.journal-apple-toggle')
                     def check_apple_position():
+                        expect(disclosure).to_have_attribute('aria-expanded','false')
+                        expect(frame).to_have_count(0)
+                        check_music_position(disclosure)
+                        disclosure.click()
+                        expect(disclosure).to_have_attribute('aria-expanded','true')
                         expect(frame).to_have_count(1)
                         expect(frame).to_be_visible()
                         expect(row).to_have_count(0)
@@ -3657,10 +3679,18 @@ class BrowserDiary(unittest.TestCase):
                         narrow=cards.locator('.diary-feed-body').bounding_box()['width']<=315
                         self.assertAlmostEqual(frame.bounding_box()['width'],133 if narrow else 152,delta=1)
                         self.assertAlmostEqual(frame.bounding_box()['height'],73 if narrow else 83,delta=1)
-                        check_music_position(frame)
+                        check_music_position(disclosure)
+                        self.assertLessEqual(frame.bounding_box()['x']+frame.bounding_box()['width'], cards.locator('.diary-feed-body').bounding_box()['x']+cards.locator('.diary-feed-body').bounding_box()['width']+1)
                     expect(actions).to_be_visible()
-                    expect(frame).to_have_attribute('title','Apple Music · Misty · Ella Fitzgerald')
+                    expect(disclosure).to_have_text('Misty')
+                    preview=os.environ.get('STUDIO_SCREENSHOTS')
+                    if width==390 and preview:
+                        Path(preview).mkdir(parents=True,exist_ok=True)
+                        cards.screenshot(path=str(Path(preview)/'favbread-closed.png'),animations='disabled')
                     check_apple_position()
+                    if width==390 and preview:
+                        cards.screenshot(path=str(Path(preview)/'favbread-expanded.png'),animations='disabled')
+                    expect(frame).to_have_attribute('title','Apple Music · Misty · Ella Fitzgerald')
                     # The menu is still clickable beside a cross-origin embed.
                     options.click()
                     expect(cards.locator('.diary-feed-edit')).to_be_focused()
@@ -3685,9 +3715,10 @@ class BrowserDiary(unittest.TestCase):
                                 artist:'Example Orchestra'}]:communityRows})});
                             await studioSevenBeatitudes.load();
                         }""")
-                        expect(frame).to_have_attribute('title',re.compile('A Very Long Song Title .*Example Orchestra'))
+                        expect(disclosure).to_have_text(re.compile('A Very Long Song Title '))
                         check_apple_position()
-                    # Without actions, the inline player reaches the right edge of the body.
+                        expect(frame).to_have_attribute('title',re.compile('A Very Long Song Title .*Example Orchestra'))
+                    # Without actions, the disclosure remains aligned with the right edge.
                     page.evaluate("""async()=>{
                         document.documentElement.style.removeProperty('font-size');
                         communityRows[0].can_delete=false;
@@ -3697,6 +3728,8 @@ class BrowserDiary(unittest.TestCase):
                     check_apple_position()
                     page.mouse.click(2,2)
                     expect(frame).to_be_visible()
+                    disclosure.click()
+                    expect(frame).to_have_count(0)
                     # Keep the journal title separate from the playback action and the owner's controls.
                     page.evaluate("""async()=>{
                         document.documentElement.style.removeProperty('font-size');
@@ -3744,7 +3777,8 @@ class BrowserDiary(unittest.TestCase):
                                 const rect=card.querySelector(side).getBoundingClientRect();
                                 return Array.from(range.getClientRects()).some(line=>line.top>=rect.bottom && line.right>rect.left);
                             };
-                            return extendsPast('h3 a','.diary-feed-author') && extendsPast('.journal-shared-text p','.diary-feed-tools');
+                            return extendsPast('h3 a','.diary-feed-author') &&
+                                card.querySelector('.journal-shared-text').getBoundingClientRect().top>=card.querySelector('.diary-feed-tools').getBoundingClientRect().bottom;
                         }"""))
                         toggle=cards.locator('.study-text-expand')
                         toggle.click()
@@ -4148,7 +4182,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
                 heading=page.locator('.journal-practice-heading')
                 expect(page.locator('.diary-writing-heading').get_by_role('heading',name='Writing')).to_have_count(0)
-                expect(heading.locator('summary')).to_be_visible()
+                expect(heading.locator('.journal-format > summary')).to_be_visible()
                 self.assertTrue(heading.evaluate('''el=>{
                     const h=el.querySelector('.diary-title-field textarea').getBoundingClientRect(),
                           t=el.querySelector('.journal-format summary').getBoundingClientRect();
@@ -5875,7 +5909,7 @@ class BrowserDiary(unittest.TestCase):
                                 if w in (1366,390):
                                     song=page.locator('.journal-practice-heading .journal-song')
                                     before=song.bounding_box()
-                                    tools=page.locator('.journal-practice-heading summary')
+                                    tools=page.locator('.journal-practice-heading .journal-format > summary')
                                     tools.click()
                                     self.assert_editor_music_right(page)
                                     self.assertAlmostEqual(song.bounding_box()['y'],before['y'],delta=1)
@@ -6167,6 +6201,10 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-published')).to_contain_text('음악과 함께 게시했어요.')
                 button('게시판에서 보기').click()
                 title='Apple Music · '+song['title']+' · '+song['artist']
+                published=page.locator('#sevenBeatitudesFeed .journal-apple-toggle')
+                expect(published).to_have_attribute('aria-expanded','false')
+                expect(page.locator('#sevenBeatitudesFeed .journal-apple-player iframe')).to_have_count(0)
+                published.click()
                 expect(page.locator('#sevenBeatitudesFeed .journal-apple-player iframe')).to_have_attribute('title',title)
 
                 guest=open_page()
@@ -6189,6 +6227,10 @@ class BrowserDiary(unittest.TestCase):
                 expect(guest.locator('.journal-sound')).to_be_hidden()
                 expect(post.locator('.feed-music')).to_have_count(0)
                 frame=post.locator('.diary-feed-body .journal-apple-player iframe')
+                guest_disclosure=post.locator('.journal-apple-toggle')
+                expect(guest_disclosure).to_have_attribute('aria-expanded','false')
+                expect(frame).to_have_count(0)
+                guest_disclosure.click()
                 expect(frame).to_be_visible()
                 expect(frame).to_have_attribute('title',title)
                 expect(frame).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
@@ -6270,7 +6312,7 @@ class BrowserDiary(unittest.TestCase):
                     f.locator('.rich-editor').fill('Original lesson.')
                     f.locator('[data-note-details=today] > summary').click()
                     f.locator('textarea[name=hw_today]').fill('Practice the passage')
-                    f.locator('.homework-note-options summary').click()
+                    f.locator('.homework-note-options > summary').click()
                     f.locator('[name=hw_goal]').select_option('shadow')
                     f.get_by_role('button',name='Student preview').click()
                     expect(page.locator('#lessonStudentPreview')).to_contain_text('Practice the passage')
@@ -6322,7 +6364,41 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_dynamic_captions_wrap_and_reset_on_shared_dialog_reuse(self):
+    def test_static_feature_descriptions_are_closed_and_expand_without_overflow(self):
+        import re
+        from studio_page import compose_studio_page
+        markup=compose_studio_page(ROOT)
+        layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',(ROOT/'static/index.html').read_text())
+        styles=''.join((ROOT/path).read_text() for path in layers)
+        # Run the production markup and full cascade, without live account data.
+        calendar=(ROOT/'frontend/pages/teacher-calendar.html').read_text()
+        calendar_heading=re.search(r'<div class="month teacher-calendar-toolbar">.*?</div></div>',calendar).group(0)
+        acct=(ROOT/'frontend/pages/teacher-accounting.html').read_text()
+        accounting_headings=re.findall(r'<div class="studio-heading-caption"><h3>(?:Needs attention|Teaching commitments)</h3>.*?</div>',acct)
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page=browser.new_page()
+            page.set_content(styles+'<main class="wrap"><section id="teacher"><div class="card calendar-main">'+calendar_heading+'</div></section><section id="accountingPage"><div class="acct-control-grid">'+''.join('<section>'+part+'</section>' for part in accounting_headings)+'</div></section></main>')
+            # Every explicitly designated optional feature description is native,
+            # lacks an open attribute, and is not nested in an interactive summary.
+            self.assertGreaterEqual(len(re.findall(r'<details class="studio-feature-description">',markup)),10)
+            self.assertNotRegex(markup,r'<details[^>]*studio-feature-description[^>]*\bopen(?:\s|=|>)')
+            self.assertFalse(page.locator('summary details.studio-feature-description').count())
+            for width,height in ((320,760),(390,800),(667,375),(1440,900)):
+                page.set_viewport_size(dict(width=width,height=height))
+                title=page.get_by_role('heading',name='Teaching commitments')
+                self.assertTrue(title.evaluate("""e=>e.getBoundingClientRect().height<=
+                    parseFloat(getComputedStyle(e).lineHeight)*1.15"""),width)
+                for item in page.locator('details.studio-feature-description').all():
+                    trigger=item.locator('summary')
+                    expect(item.locator('p')).to_be_hidden()
+                    trigger.click()
+                    expect(item.locator('p')).to_be_visible()
+                    self.assertTrue(item.evaluate("""e=>e.scrollWidth<=e.clientWidth+1
+                        &&e.getBoundingClientRect().right<=innerWidth+1"""),width)
+                    trigger.click()
+                    expect(item.locator('p')).to_be_hidden()
+
+    def test_dynamic_captions_collapse_and_reset_on_shared_dialog_reuse(self):
         import re
         shell=(ROOT/'static/index.html').read_text()
         styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
@@ -6338,34 +6414,46 @@ class BrowserDiary(unittest.TestCase):
                 </div></section></main>
                 <dialog id="learningToolsDialog" aria-labelledby="learningToolsTitle"><div class="month">
                   <h2 id="learningToolsTitle"></h2><button id="learningToolsClose">닫기</button></div><div id="learningToolsBody"></div></dialog>""")
-            page.add_script_tag(content="""
+            page.add_script_tag(content=UI_CONTROLS+"""
                 const $=s=>document.querySelector(s),learningDialog=$('#learningToolsDialog'),learningBody=$('#learningToolsBody');
-                const make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
                 let learningEpoch=0,learningMode='',owner='teacher';
                 const studyNoticeOwner=()=>owner,StudioStudyNotices={policies:{}};
                 function stopPractice(){} function disposeInlineStudy(){}
             """+dialog+notices)
-            def check_pair(row):
-                expect(row).to_be_visible()
-                for width in (320,390,667,1440):
-                    page.set_viewport_size(dict(width=width,height=760))
-                    self.assertTrue(row.evaluate("""e=>{
-                        const [a,b]=[...e.children].map(x=>x.getBoundingClientRect());
-                        return b.left>a.right && b.top<a.bottom && b.bottom>a.top && e.scrollWidth<=e.clientWidth+1;
-                    }"""),width)
+            def verify_disclosure(detail):
+                expect(detail.locator('summary')).to_be_visible()
+                expect(detail.locator('p')).to_be_hidden()
+                for width,height in ((320,760),(390,800),(667,375),(1440,900)):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    trigger=detail.locator('summary')
+                    self.assertGreaterEqual(trigger.bounding_box()['height'],44)
+                    trigger.focus()
+                    trigger.press('Enter')
+                    expect(detail.locator('p')).to_be_visible()
+                    self.assertTrue(detail.evaluate("""e=>e.scrollWidth<=e.clientWidth+1
+                        &&e.getBoundingClientRect().right<=innerWidth+1"""),width)
+                    trigger.press('Enter')
+                    expect(detail.locator('p')).to_be_hidden()
             page.evaluate("for(let i=0;i<2;i++)renderStudyNoticeSettings($('#teacherProfileSpeechSettings'))")
-            summary=page.locator('#teacherStudyNoticeCard>summary')
-            expect(summary.locator('.tiny')).to_have_count(1)
-            expect(summary.locator('.tiny')).to_be_hidden()
-            summary.click()
-            check_pair(summary.locator('.studio-heading-caption'))
+            setting=page.locator('#teacherStudyNoticeCard')
+            expect(setting.locator('summary .studio-feature-description')).to_have_count(0)
+            detail=setting.locator(':scope > .studio-feature-description')
+            expect(detail).to_have_count(1)
+            expect(detail).to_be_hidden()
+            setting.locator(':scope > summary').click()
+            verify_disclosure(detail)
+            detail.locator('summary').click()
+            page.evaluate("resetStudioFeatureDescriptions($('#teacherProfile'))")
+            expect(detail.locator('p')).to_be_hidden()
             page.evaluate("owner='';renderStudyNoticeSettings($('#teacherProfileSpeechSettings'))")
-            expect(summary.locator('.tiny')).to_be_hidden()
+            expect(detail).to_be_hidden()
             page.evaluate("learningOpen('고객센터','contact','등록된 이메일로 답변을 보내드리며, 이곳에서도 확인하실 수 있습니다.')")
-            check_pair(page.locator('#learningToolsDialog .studio-heading-caption'))
+            verify_disclosure(page.locator('#learningToolsDialog .studio-feature-description'))
             page.evaluate("learningOpen('오답노트','practice')")
             expect(page.get_by_role('dialog',name='오답노트',exact=True)).to_be_visible()
-            expect(page.locator('#learningToolsDialog .studio-heading-caption')).to_have_count(0)
+            expect(page.locator('#learningToolsDialog .studio-feature-description')).to_have_count(0)
+            page.evaluate("learningOpen('고객센터','contact','민감한 개인정보는 작성하지 마세요.',{captionRequired:true})")
+            expect(page.get_by_text('민감한 개인정보는 작성하지 마세요.')).to_be_visible()
 
     def test_learning_notices_are_optional_and_account_scoped(self):
         with sync_playwright() as p:
@@ -6403,11 +6491,9 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<main id="study"></main>')
-                page.add_script_tag(content="""
+                page.add_script_tag(content=UI_CONTROLS+"""
                     const student={id:'alice'}, config={review:false}, learningEpoch=1;
                     const qaIdentity=()=> 'student:alice', canUseVocabulary=()=>true;
-                    const make=(tag,cls='',txt='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el};
-                    const button=(txt,cls,fn)=>{const b=make('button',cls,txt);b.onclick=fn;return b};
                     const speechControlIcon=(icon,label,fn)=>{const b=button(label,'speech-control-icon',fn);b.setAttribute('aria-label',label);return b};
                     const practiceUnits=t=>[{text:t,label:t}],speechSegments=t=>[t];
                     const speechHighlighter=()=>({clear(){},show(){}});
@@ -6460,6 +6546,7 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     def test_mobile_learning_and_community_readability(self):
+        from studio_page import compose_studio_page
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
@@ -6468,7 +6555,7 @@ class BrowserDiary(unittest.TestCase):
         materials=(ROOT/'frontend/pages/student-learning.html').read_text().replace('class="hidden" id="myLessons"','id="myLessons"',1).replace('id="lessonWorkspace" class="hidden"','id="lessonWorkspace"',1).replace('class="hidden" id="studentMaterialsPage"','id="studentMaterialsPage"',1)
         notes=(ROOT/'frontend/pages/teacher-lesson-notes.html').read_text().replace('class="hidden" id="adminAllNotesPage"','id="adminAllNotesPage"',1)
         teacher_materials=(ROOT/'frontend/pages/teacher-materials.html').read_text().replace('class="hidden" id="adminMaterialsPage"','id="adminMaterialsPage"',1)
-        daily=(ROOT/'frontend/pages/daily-beatitudes.html').read_text().replace('class="hidden" id="dailyBeatitudes"','id="dailyBeatitudes"',1)
+        daily=compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/pages/daily-beatitudes.html -->').replace('class="hidden" id="dailyBeatitudes"','id="dailyBeatitudes"',1)
         seven=(ROOT/'frontend/pages/seven-beatitudes.html').read_text().replace('class="hidden" id="sevenBeatitudes"','id="sevenBeatitudes"',1)
         journal='<section id="studentJournalPage" class="diary-compact-dialog"><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Arial</option></select><label><input type="color"></label></div><div class="diary-rich-editor" contenteditable="true">My journal</div><div class="diary-study-actions"><button>저장</button><button>삭제</button></div></section>'
         popup='<dialog id="dailyPostPopup"><div class="daily-popup-header">Post</div><div id="dailyPostPopupBody"><article class="daily-post popup-has-comments"><div class="daily-popup-text-pane"><p class="daily-text">'+('Long post. '*800)+'</p></div><div class="daily-popup-comments"><textarea aria-label="Comment"></textarea><button>댓글 등록</button></div></article></div></dialog>'

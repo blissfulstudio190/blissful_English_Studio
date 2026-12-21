@@ -129,6 +129,38 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_standard_filter_and_booking_action_rhythm(self):
+        from studio_page import load_studio_page
+        html=re.sub(r'<script\b[^>]*>[\s\S]*?</script>','',load_studio_page(),flags=re.I)
+        with sync_playwright() as pw, pw.chromium.launch(headless=True) as browser:
+            page=browser.new_page()
+            page.route('**/*',lambda route:route.abort())
+            page.set_content(html,wait_until='domcontentloaded')
+            page.evaluate("""()=>{
+                const slots=document.querySelector('#homeSlots');
+                for(const time of ['8:00 PM','8:30 PM','9:00 PM']){
+                    const action=document.createElement('button');action.className='preview-time';
+                    action.textContent=time;slots.append(action);
+                }
+            }""")
+            for width,height in ((320,740),(390,844),(844,390),(1366,900)):
+                page.set_viewport_size(dict(width=width,height=height))
+                for section,selector in (
+                    ('account','#homePrev,#homeNext,#homeBook,#homeSlots button'),
+                    ('about','.about-price-actions button'),
+                    ('dailyBeatitudes','#dailyCategory,#dailyMonth,#dailySearch'),
+                    ('accountingPage','.acct-toolbar select,.acct-toolbar input'),
+                ):
+                    page.evaluate("""id=>document.querySelectorAll('main.wrap>section').forEach(
+                        section=>section.classList.toggle('hidden',section.id!==id))""",section)
+                    bounds=page.locator(selector).evaluate_all("""elements=>elements.filter(e=>e.getClientRects().length).map(e=>{
+                        const r=e.getBoundingClientRect();return {id:e.id,height:r.height,left:r.left,right:r.right}
+                    })""")
+                    self.assertTrue(bounds,(section,width))
+                    self.assertTrue(all(b['height']>=43.9 and b['left']>=-1 and b['right']<=width+1 for b in bounds),(section,width,bounds))
+                    self.assertLessEqual(max(b['height'] for b in bounds)-min(b['height'] for b in bounds),2,(section,width,bounds))
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(section,width))
+
     def test_shared_native_controls_preserve_form_intent_and_modal_focus(self):
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -181,15 +213,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_page_and_section_descriptions_stay_beside_their_headings(self):
+    def test_essential_captions_stay_beside_headings_and_optional_help_starts_closed(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         pages = ''.join((ROOT / 'frontend/pages' / (name + '.html')).read_text() for name in (
             'home', 'trial', 'pass-purchase', 'community-board', 'teacher-accounting', 'teacher-profile'))
         selectors = ('#guestIntro h2', '#guestTrialTitle', '.guest-trial-offer-summary h2',
-                     '.pass-page-title', '#board .community-page-heading h1', '.acct-ledger-section h3',
-                     '#teacherQaPrefsLabel', '#teacherCalendarSyncCard summary')
+                     '.pass-page-title', '#board .community-page-heading h1', '.acct-ledger-section h3')
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
@@ -199,10 +230,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     "items=>items.forEach(item=>item.classList.remove('hidden'))")
                 for disclosure in ('#teacherQaPrefs', '#teacherCalendarSyncCard'):
                     card = page.locator(disclosure)
-                    hint = card.locator('.tiny').first
+                    help_panel = card.locator(':scope > details.studio-feature-description')
+                    hint = help_panel.locator('.tiny')
                     expect(hint).to_be_hidden()
-                    card.locator('summary').click()
+                    card.locator(':scope > summary').click()
+                    expect(help_panel.locator(':scope > summary')).to_be_visible()
+                    expect(hint).to_be_hidden()
+                    help_panel.locator(':scope > summary').click()
                     expect(hint).to_be_visible()
+                    help_panel.locator(':scope > summary').click()
+                    expect(hint).to_be_hidden()
                 for width, height in ((320, 740), (390, 844), (844, 390), (1280, 900)):
                     page.set_viewport_size({'width': width, 'height': height})
                     for selector in selectors:
@@ -3692,12 +3729,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 browser.close()
 
     def test_mobile_community_and_journal_spacing(self):
+        from studio_page import compose_studio_page
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
         diary = (ROOT / 'frontend/js/student-diary.js').read_text()
         styles += ''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
-        daily = (ROOT / 'frontend/pages/daily-beatitudes.html').read_text().replace(
+        daily = compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/pages/daily-beatitudes.html -->').replace(
             'class="hidden" id="dailyBeatitudes"', 'id="dailyBeatitudes"',1)
         daily = daily.replace('<h2>게시글</h2>',
             '<h2>게시글</h2><div id="dailyTopActions"><button>＋ 새 게시글 작성</button></div>',1)
@@ -3710,13 +3748,27 @@ class ResponsiveStudyLayout(unittest.TestCase):
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             try:
-                for width,height in ((320,740),(390,844),(844,360)):
+                for width,height in ((320,740),(390,844),(844,360),(1280,800)):
                     page = browser.new_page(viewport={'width':width,'height':height})
                     page.set_content(styles+'<main class="wrap">'+daily+archive+'</main>')
+                    caption = page.locator('#dailyBeatitudes .community-intro')
+                    expect(caption).to_have_text('영어로 만나는 더 넓은 바다')
+                    expect(caption).to_be_visible()
+                    expect(page.locator('#dailyBeatitudes .community-title-icon path')).to_have_count(1)
+                    self.assertTrue(caption.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    if width >= 390:
+                        # At ordinary text size the concise caption fits its available column.
+                        self.assertLessEqual(caption.evaluate('e=>e.getBoundingClientRect().height'),
+                            caption.evaluate('e=>parseFloat(getComputedStyle(e).lineHeight)')*2+2)
+                    for font_size in (16, 32):
+                        page.locator('html').evaluate('(e,size)=>e.style.fontSize=size+"px"',font_size)
+                        self.assertTrue(caption.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    page.locator('html').evaluate('e=>e.style.removeProperty("font-size")')
                     for selector in ('.daily-filters','.journal-heading-actions','#dailyFeed > .month'):
                         self.assertTrue(page.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+2'),(width,selector))
                     search = page.locator('#dailySearch')
-                    self.assertGreaterEqual(search.bounding_box()['width'],page.locator('#dailyCategory').bounding_box()['width']*1.8)
+                    if width <= 844:
+                        self.assertGreaterEqual(search.bounding_box()['width'],page.locator('#dailyCategory').bounding_box()['width']*1.8)
                     for button in page.locator('.journal-heading-actions > button').all():
                         self.assertGreaterEqual(button.bounding_box()['height'],44)
                     ys=[element.bounding_box()['y'] for element in page.locator('.journal-heading-actions > *').all()]
@@ -4900,7 +4952,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page = browser.new_page()
                 page.set_content(styles + '<main class="wrap">' + reviews + '</main>')
                 page.locator('#reviews').evaluate('e=>e.classList.remove("hidden")')
-                page.add_script_tag(content="const $=s=>document.querySelector(s);" + callbacks)
+                page.add_script_tag(content=(ROOT/'frontend/js/ui-controls.js').read_text()+"\nconst $=s=>document.querySelector(s);" + callbacks)
                 dialog = page.locator('#reviewPerksDialog')
                 for width in (1280, 844, 390, 320):
                     with self.subTest(width=width):

@@ -149,15 +149,15 @@ body.mobile-menu-active:is(.mobile-member,.mobile-visitor) #mobileNav:not([hidde
 body>header,body>header>.global-banner{background-color:#fff!important}body>header>nav.header-nav{background-color:#eee5f8!important}
 
 /* Compact board filter rows, wrap only as needed. */
-#boardFeed .board-compact-filters,#dailyBeatitudes .daily-filters{display:flex!important;flex-wrap:wrap!important;align-items:end!important;justify-content:flex-start!important;gap:6px 10px!important;margin:6px 0 12px!important}
+#boardFeed .board-compact-filters,#dailyBeatitudes .daily-filters{display:flex!important;flex-wrap:wrap!important;align-items:end!important;justify-content:flex-start!important;gap:var(--studio-filter-control-gap)!important;margin:6px 0 8px!important}
 #boardFeed .board-compact-filters>.board-tools{display:block!important;margin:0!important;padding:0!important;min-width:0}
 #boardFeed .board-compact-filters label,#dailyBeatitudes .daily-filters label{display:block;margin:0!important;min-width:0;max-width:100%!important;font-size:12px!important;line-height:1.25}
 #boardFeed .board-compact-filters label[hidden],#dailyBeatitudes .daily-filters label[hidden]{display:none!important}
-#boardFeed .board-compact-filters :is(select,input),#dailyBeatitudes .daily-filters :is(select,input){height:32px!important;min-height:32px!important;padding:4px 8px!important;font-size:12px!important;line-height:1.3!important;margin-top:3px!important;border-radius:7px!important;max-width:100%!important;box-sizing:border-box}
+#boardFeed .board-compact-filters :is(select,input),#dailyBeatitudes .daily-filters :is(select,input){height:var(--studio-filter-control-height)!important;min-height:var(--studio-filter-control-height)!important;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)!important;font-size:16px!important;line-height:1.3!important;margin:0!important;border-radius:7px!important;max-width:100%!important;box-sizing:border-box}
 /* Shared desktop filter widths; the compact daily grid supplies a width token. */
 #boardFeed :is(#boardFilter,#boardMonth,#boardSearchActivity),#dailyBeatitudes :is(#dailyCategory,#dailyMonth,#dailySearchActivity){width:var(--daily-filter-width,150px)!important}
 #boardFeed #boardSearch,#dailyBeatitudes #dailySearch{width:var(--daily-filter-width,230px)!important}
-@media(max-width:560px){#boardFeed .board-compact-filters,#dailyBeatitudes .daily-filters{gap:5px 7px!important}#boardFeed .board-compact-filters>*,#dailyBeatitudes .daily-filters>label{flex:1 1 calc(50% - 7px);min-width:0!important}#boardFeed .board-compact-filters :is(select,input),#dailyBeatitudes .daily-filters :is(select,input){width:100%!important}}
+@media(max-width:560px){#boardFeed .board-compact-filters,#dailyBeatitudes .daily-filters{gap:var(--studio-filter-control-gap)!important}#boardFeed .board-compact-filters>*,#dailyBeatitudes .daily-filters>label{flex:1 1 calc(50% - 7px);min-width:0!important}#boardFeed .board-compact-filters :is(select,input),#dailyBeatitudes .daily-filters :is(select,input){width:100%!important}}
 /* Full view: media fits within the viewport; lengthy text and comments scroll separately. */
 #dailyPostPopup[open]{display:flex!important;flex-direction:column;width:min(1600px,calc(100vw - 20px))!important;height:calc(100dvh - 20px)!important;max-height:calc(100dvh - 20px)!important;overflow:hidden!important;padding:0 12px 12px!important}
 #dailyPostPopup .daily-popup-header{position:relative;flex:0 0 auto;margin:0 0 8px!important;padding:8px 0!important}
