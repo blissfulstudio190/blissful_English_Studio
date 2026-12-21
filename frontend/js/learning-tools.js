@@ -311,7 +311,7 @@ function renderStudyNoticeSettings(section){
  const status=make('p','tiny');status.setAttribute('role','status');
  for(const [kind,policy] of Object.entries(StudioStudyNotices.policies)){
   if(kind==='speaking'&&!owner.startsWith('student:'))continue;
-  const label=make('label','check study-notice-option'),check=make('input');check.type='checkbox';check.checked=StudioStudyNotices.remembered(kind,owner);label.append(check,make('span','',kind==='correction'?'일기 AI 교정 동의 기억하기':policy.label+' · 앞으로 표시하지 않기'));
+  const label=make('label','check study-notice-option'),check=make('input');check.type='checkbox';check.checked=StudioStudyNotices.remembered(kind,owner);label.append(check,make('span','',kind==='correction'?'일기 AI 다듬기 동의 기억하기':policy.label+' · 앞으로 표시하지 않기'));
   check.onchange=async()=>{if(studyNoticeOwner()!==owner)return;if(!check.checked){StudioStudyNotices.clear(kind,owner);status.textContent='안내를 다시 표시합니다.';return}check.disabled=true;try{await requestStudyNotice(kind,{preferRemember:true,settings:true,current:()=>studyNoticeOwner()===owner&&root.isConnected});if(studyNoticeOwner()===owner){check.checked=StudioStudyNotices.remembered(kind,owner);status.textContent=check.checked?'이 브라우저에 저장했습니다.':'변경하지 않았습니다.'}}finally{check.disabled=false}};
   root.append(label);
  }
@@ -964,7 +964,7 @@ async function openMyMistakes(onlyId='',initialStage='all',initialMonth='all'){
       }));
      }
     }
-    if(r.manual)actions.append(action(r.after?'수정':'After Edit 추가',()=>{
+    if(r.manual)actions.append(action(r.after?'수정':'다듬기',()=>{
      openMistakeSaveDialog(r.before,()=>{
       if(current()&&row.isConnected)void paint();
      },r,{id:r.id,after:r.after,reason:r.explanation});
@@ -1581,7 +1581,7 @@ function openNotebookSaveDialog(kind,text,onSaved,origin={},options={}){
  if(!canUseVocabulary()||window.studioStudentPreview)return;
  if(String(text||'').length>limit)return centerNotice(limit+'자 이하의 문구를 선택해 주세요.');
  const d=make('dialog','lesson-create-note notebook-save-dialog'),form=make('form'),status=make('p','message');
- const title=mistake?(options.id?'오답노트 수정':'오답노트에 추가'):vocab?'단어장에 추가':'스크랩에 추가';
+ const title=mistake?(options.id?(options.after?'오답노트 수정':'다듬기'):'오답노트에 추가'):vocab?'단어장에 추가':'스크랩에 추가';
  d.setAttribute('aria-label',title);form.append(make('h2','',title));
  if(speaking)form.append(mistake&&origin.source_prompt?notebookPrompt(origin):make('p','tiny',notebookSourceLabel(origin)));
  const expr=notebookDialogField(form,mistake?'Before Edit':vocab?'영어 표현':'저장할 문장',mistake?'before':vocab?'expression':'text',limit,text,vocab?0:3);
@@ -1896,7 +1896,7 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
   save.disabled=busy||!data||conflict||field.value.trim()===data.practice.original;
   draftTools.setDisabled(busy||!data||!field.value.trim());
   correction.disabled=busy||conflict||!!data&&!data.ai_enabled;
-  if(data&&!data.ai_enabled)correction.title='현재 AI 교정 기능을 이용할 수 없습니다.';
+  if(data&&!data.ai_enabled)correction.title='현재 AI 다듬기를 이용할 수 없어요.';
  }
  function paintLinked(items){
   if(kind!=='vocab')return;
@@ -1918,7 +1918,7 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
   const points=blocks.map(x=>x.split('\n')[0]).filter(x=>/^\[(필수 교정|표현 제안)\].*→/.test(x));
   const explanation=blocks.map(x=>/^\[(필수 교정|표현 제안)\].*→/.test(x.split('\n')[0])?x.split('\n').slice(1).join('\n'):x).filter(Boolean).join('\n');
   if(explanation){feedback.append(make('h4','','AI Feedback'),studioFeedbackList(explanation))}
-  if(points.length)feedback.append(studioFeedbackList(points.join('\n'),{kind:'learning',separator:/\n/}));
+  if(points.length)feedback.append(studioFeedbackList(points.map(line=>line.replace('[필수 교정]','[다듬기]')).join('\n'),{kind:'learning',separator:/\n/}));
   result.append(make('strong','','After Edit'),after,writingPractice(after,'After Edit'),feedback);
   const candidates=data.candidates||[];
   if(!candidates.length)return;
@@ -1948,7 +1948,7 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
   if(data)return true;
   if(!loadPromise)loadPromise=(async()=>{
    setStudioNotice(status,'불러오는 중…','info');field.disabled=true;
-   try{const next=await read();if(!current())return false;apply(next);setStudioNotice(status,data.ai_enabled?'':'AI 교정은 운영 승인 후 이용할 수 있어요.','info');return true}
+   try{const next=await read();if(!current())return false;apply(next);setStudioNotice(status,data.ai_enabled?'':'현재 AI 다듬기를 이용할 수 없어요.','info');return true}
    catch(e){if(current())setStudioNotice(status,e.message,'error');return false}
    finally{loadPromise=null;if(current())updateControls()}
   })();
@@ -1963,10 +1963,10 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
   try{
    if(action==='correct'&&!await requestStudyNotice('vocabCorrection',{current}))return;
    if(!current())return;
-   setStudioNotice(status,action==='correct'?'교정 중…':'저장 중…','info');
+   setStudioNotice(status,action==='correct'?'다듬는 중…':'저장 중…','info');
    const next=await write(action,{original,...(action==='correct'?{consent:true}:{})});
    if(!current())return;
-   apply(next);setStudioNotice(status,action==='correct'?'교정이 완료되었어요.':'문장을 저장했어요.','success');
+   apply(next);setStudioNotice(status,action==='correct'?'문장을 다듬었어요.':'문장을 저장했어요.','success');
   }catch(e){
    if(!current())return;
    setStudioNotice(status,e.message,'error');
@@ -1985,7 +1985,7 @@ function attachExpressionWriting(entry,actions,r,allowed,{kind='vocab',practice=
   practice?.closePractice?.();show();if(await ensure()&&current())field.focus()
  });
  writing.setAttribute('aria-expanded','false');writing.setAttribute('aria-controls',panel.id);
- const correction=button('AI Correction','secondary',async()=>{if(!current()||busy)return;await submit('correct')});
+ const correction=button('AI 다듬기','secondary',async()=>{if(!current()||busy)return;await submit('correct')});
  const mistakes=button('오답노트','secondary',async()=>{
   if(!current())return;
   linked.hidden=!linked.hidden;mistakes.setAttribute('aria-expanded',String(!linked.hidden));
