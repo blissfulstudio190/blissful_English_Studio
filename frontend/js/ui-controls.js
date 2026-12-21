@@ -117,31 +117,60 @@ function studioPager(host,{page,total},onChange,mode='numbers'){
  host.append(next);
 }
 
-// Shared concise view for cached and newly returned learning feedback. Never
-// rewrite saved explanations; the rest remains available without another AI call.
-function studioFeedbackNote(text,cls=''){
- const host=make('div','studio-feedback-note '+cls),value=String(text||'').trim();
- const parts=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter('ko',{granularity:'sentence'}).segment(value)].map(x=>x.segment):value.split(/(?<=[.!?])\s+|\n/);
- const first=parts[0]?.trim()||'',rest=value.slice(value.indexOf(first)+first.length).trim();
- if(value.length<=80||!rest){host.append(make('p','',value));return host}
- host.append(make('p','',first));
- const details=make('details');details.append(make('summary','','더 보기'),make('p','',rest));host.append(details);return host;
+// A real three-line preview, measured at the available width and font size.
+// The complete saved text stays in the same DOM node. No character or sentence
+// approximation; a short note needs no disclosure. Lifecycle callbacks avoid
+// retaining observers when a journal, exam or notebook panel is replaced.
+if(typeof customElements!=='undefined'&&!customElements.get('studio-feedback-preview')){
+ customElements.define('studio-feedback-preview',class extends HTMLElement{
+  connectedCallback(){
+   this.measure=()=>{
+    const copy=this.querySelector('.studio-feedback-copy'),toggle=this.querySelector('.studio-feedback-toggle');
+    if(!copy||!toggle||!copy.clientWidth)return;
+    const line=parseFloat(getComputedStyle(copy).lineHeight);
+    const overflow=copy.scrollHeight>line*3+1;
+    toggle.hidden=!overflow;
+    if(!overflow)this.setExpanded(false);
+   };
+   this.setExpanded=expanded=>{
+    this.toggleAttribute('data-expanded',expanded);
+    const toggle=this.querySelector('.studio-feedback-toggle');
+    toggle.setAttribute('aria-expanded',String(expanded));
+    toggle.textContent=expanded?'접기 ⌃':'더 보기 ⌄';
+   };
+   this.observer=new ResizeObserver(this.measure);
+   this.observer.observe(this.querySelector('.studio-feedback-copy'));
+   this.measure();
+  }
+  disconnectedCallback(){this.observer?.disconnect()}
+ });
+}
+let studioFeedbackId=0;
+function studioFeedbackNote(text,cls='',{learning=false}={}){
+ const value=String(text||'').trim();
+ const host=make(learning?'div':'studio-feedback-preview','studio-feedback-note '+cls);
+ const copy=make('p','studio-feedback-copy',value);host.append(copy);
+ if(learning||!value)return host;
+ copy.id='studio-feedback-copy-'+(++studioFeedbackId);
+ const toggle=button('더 보기 ⌄','studio-feedback-toggle',()=>host.setExpanded?.(!host.hasAttribute('data-expanded')));
+ toggle.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',copy.id);
+ host.append(toggle);return host;
 }
 
-// Stored feedback can predate the AI limit. Keep the first three points visible
-// and leave every remaining point accessible; numeric pronunciation scores do
-// not consume a learning-tip slot.
+// Learning guidance never belongs inside the AI feedback disclosure.
+function studioLearningPoint(title='Learning Point',headingTag='h4'){
+ const host=make('section','studio-learning-point');
+ const heading=make(headingTag,'studio-learning-point-heading',title);host.append(heading);
+ return host;
+}
 function studioFeedbackList(text,{kind='',separator=/\n\s*\n/}={}){
  const host=make('div','studio-feedback-list'),points=String(text||'').split(separator).map(x=>x.trim()).filter(Boolean),scores=[];
  if(kind==='pronunciation'){
   while(points.length&&/^(정확도|유창성|완성도)\s+\d+(?:\.\d+)?%?$/.test(points[0]))scores.push(points.shift());
   if(scores.length)host.append(make('p','studio-feedback-scores',scores.join(' · ')));
  }
- for(const point of points.slice(0,3))host.append(studioFeedbackNote(point));
- if(points.length>3){
-  const details=make('details','studio-feedback-overflow');details.append(make('summary','','더 보기'));
-  for(const point of points.slice(3))details.append(studioFeedbackNote(point));
-  host.append(details);
- }
+ if(kind==='learning'||kind==='writing'){
+  if(points.length){const guidance=studioLearningPoint('Learning Points');for(const point of points)guidance.append(studioFeedbackNote(point,'',{learning:true}));host.append(guidance)}
+ }else if(points.length)host.append(studioFeedbackNote(points.join('\n')));
  return host;
 }

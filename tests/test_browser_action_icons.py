@@ -22,18 +22,42 @@ class ActionIcons(unittest.TestCase):
               document.querySelector('.studio-feedback-actions').before(studioFeedbackNote(text,'journal-issue-explanation'));
             }""")
             note=page.locator('.studio-feedback-note')
-            expect(note.locator(':scope > p')).to_have_text('문장 첫 글자를 대문자로 써요.')
-            expect(note.locator('details')).not_to_have_js_property('open',True)
-            note.locator('summary').click()
-            expect(note.locator('details p')).to_contain_text('예: I am ready.')
-            note.locator('summary').click()
+            full=note.locator('.studio-feedback-copy')
+            toggle=note.locator('.studio-feedback-toggle')
+            expect(full).to_contain_text('예: I am ready.')
+            page.evaluate("""() => {
+              const target=document.querySelector('.journal-learning-points');
+              target.classList.add('studio-learning-point');
+              target.querySelector('h3').classList.add('studio-learning-point-heading');
+              target.append(studioFeedbackNote('Always visible learning point.','test-point',{learning:true}));
+              target.append(studioFeedbackNote('Short note.','test-short'));
+              target.append(studioFeedbackNote('A long sentence without punctuation '.repeat(30),'test-long'));
+            }""")
             for width,height in [(320,800),(390,844),(844,390),(1440,900)]:
                 page.set_viewport_size(dict(width=width,height=height))
+                for scale in (100,200):
+                    page.evaluate("scale=>document.querySelector('.journal-learning-points').style.zoom=scale/100",scale)
+                    long_note=page.locator('.test-long')
+                    action=long_note.locator('.studio-feedback-toggle')
+                    text=long_note.locator('p')
+                    expect(action).to_be_visible()
+                    expect(action).to_have_attribute('aria-expanded','false')
+                    self.assertTrue(text.evaluate("""e=>e.clientHeight<=parseFloat(getComputedStyle(e).lineHeight)*3+1 && e.scrollHeight>e.clientHeight"""))
+                    expect(page.locator('.test-short .studio-feedback-toggle')).to_be_hidden()
+                    expect(page.locator('.test-point')).to_be_visible()
+                    action.click()
+                    expect(action).to_have_attribute('aria-expanded','true')
+                    self.assertTrue(text.evaluate("e=>e.clientHeight>=e.scrollHeight-1"))
+                    expect(page.locator('.test-point')).to_be_visible()
+                    action.click()
+                    expect(action).to_have_attribute('aria-expanded','false')
+                page.evaluate("document.querySelector('.journal-learning-points').style.zoom=1")
                 self.assertTrue(page.locator('.studio-feedback-actions').evaluate("""el=>{
                   const [a,b]=[...el.children].map(e=>e.getBoundingClientRect());
                   return a.top===b.top && a.height>=44 && a.height===b.height && b.left-a.right>=8 && b.right<=el.getBoundingClientRect().right;
                 }"""),width)
                 self.assertTrue(page.locator('.studio-feedback-actions>button').evaluate_all("bs=>bs.every(b=>getComputedStyle(b).whiteSpace==='nowrap')"))
+                self.assertEqual(page.locator('.studio-learning-point').evaluate("e=>getComputedStyle(e).backgroundColor"), 'rgb(240, 245, 251)')
             browser.close()
 
     def test_reader_and_dynamic_actions(self):

@@ -1756,6 +1756,7 @@ class BrowserDiary(unittest.TestCase):
                     drawer=page.locator('#readerPronunciationDrawer')
                     expect(drawer).to_be_visible()
                     expect(drawer).not_to_have_attribute('open','')
+                    expect(page.locator('.reader-pronunciation-guidance .studio-learning-point')).to_be_visible()
                     # Explicit result disclosure on compact layouts, outside the recording controls.
                     expect(panel.locator('.pronunciation-results')).to_have_count(0)
                     panel.get_by_role('button',name='결과 보기',exact=True).click()

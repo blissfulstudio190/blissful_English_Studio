@@ -634,7 +634,7 @@
   const wordCount=node('span','','tiny journal-word-count'),visibilityState=node('span','','tiny journal-current-visibility');
   const editorMeta=node('div','','journal-editor-meta');editorMeta.append(wordCount,status,visibilityState);
   const corrected=node('div','','learning-passage diary-corrected-card');corrected.append(node('h3','After Edit'));const correctedText=node('div');corrected.append(correctedText);
-  const feedback=node('section','','learning-feedback journal-learning-points');feedback.append(node('h3','Learning Points'));feedback.hidden=true;
+  const feedback=studioLearningPoint('Learning Points','h3');feedback.classList.add('learning-feedback','journal-learning-points');feedback.hidden=true;
   const versions=node('div','','journal-switch'),comparison=node('div','','journal-comparison');
   function markedText(text,ranges,tag,cls=''){
    const line=node('span','',cls);
@@ -731,19 +731,19 @@
    const generation=++feedbackGeneration;
    const data=journalReview(row);review=data;
    const {optional,issues}=data;
-   feedback.replaceChildren(node('h3','Learning Points'));
-   const extra=node('details','','journal-optional-corrections');extra.append(node('summary','추가 표현 제안 ('+optional.length+')'));
+   feedback.replaceChildren(make('h3','studio-learning-point-heading','Learning Points'));
+   const extra=node('section','','journal-optional-corrections');extra.append(node('h4','추가 표현 제안 ('+optional.length+')'));
    for(const item of issues){
     item.card=node('article','','journal-issue');
     item.state=node('span','','journal-issue-label');
     const change=node('div','','journal-issue-change');
     change.append(markedText(item.before,item.changes.removed,'del'),node('span','→'),markedText(item.after,item.changes.added,'ins'));
-    const reason=studioFeedbackNote(item.notes,'journal-issue-explanation');item.locate=b('원문',()=>focusIssue(item,true),'secondary journal-issue-locate');
+    const reason=studioFeedbackNote(item.notes,'journal-issue-explanation',{learning:true});item.locate=b('원문',()=>focusIssue(item,true),'secondary journal-issue-locate');
     item.actions=node('div','','studio-feedback-actions');item.actions.append(item.locate);
     item.card.append(item.state,change,reason,item.actions);
     (item.priority?feedback:extra).append(item.card);
    }
-   if(!data.issues.length){const note=studioFeedbackNote(data.feedback||'확인할 주요 교정 사항이 없어요.','journal-issue-explanation');feedback.append(note)}
+   if(!data.issues.length){feedback.append(studioFeedbackNote(data.feedback||'확인할 주요 교정 사항이 없어요.','journal-issue-explanation'))}
    if(optional.length)feedback.append(extra);
    feedback.hidden=false;refreshReview();
    if(isTeacher()||!data.issues.length)return;
