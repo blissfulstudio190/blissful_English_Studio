@@ -45,13 +45,27 @@ function buildOrderReceipt(r,el,sample){
 function isSampleReceipt(r){
  return r.status==='demo'||r.payment_live===0||(r.payment_live!==1&&(config.demo||config.test));
 }
+// One policy for receipt links in checkout completion and purchase history.
+function orderReceiptButtons(order){
+ if(!order||!student)return [];
+ const result=[],refunded=order.status==='refunded',holding=order.status==='refund_pending';
+ const member=!student.guest_trial,archived=!!(order.has_payment_receipt||order.has_refund_receipt);
+ if(member&&Number(order.amount)>0&&(['demo','paid'].includes(order.status)||((refunded||holding)&&!local&&archived)))
+  result.push(button(refunded||holding?'결제 영수증':'영수증 보기','secondary',()=>viewOrderReceipt(order.id)));
+ if(refunded){
+  if(member&&!local&&order.has_refund_receipt)
+   result.push(button('환불 영수증','secondary',()=>viewOrderReceipt(order.id,'refund')));
+  else result.push(button('환불 내역 보기','secondary',()=>showRefundHistory(order)));
+ }
+ return result;
+}
 let previewOrderId=null,previewReceiptKind='payment',receiptPreviewEpoch=0;
 async function storedOrderReceipt(order,el,owner,kind){
  if(!order||student?.id!==owner||admin)return false;
  const refund=kind==='refund';
  if(refund&&(local||order.status!=='refunded'||!order.has_refund_receipt))return false;
  const sample=isSampleReceipt(order);
- if(local||(sample&&!order.has_refund_receipt))return buildOrderReceipt(order,el,sample);
+ if(local||(sample&&!order.has_payment_receipt&&!order.has_refund_receipt))return buildOrderReceipt(order,el,sample);
  const out=await api('student/order-receipts',refund?{id:order.id,kind}:{id:order.id});
  if(student?.id!==owner||admin)return false;
  if(out.receipt?.order_id!==order.id||(out.receipt.kind==='refund')!==refund)throw Error('주문과 영수증 정보를 확인해 주세요.');

@@ -4043,6 +4043,14 @@ class LaunchReadiness(unittest.TestCase):
             self.assertFalse(orders[old]['can_cancel_card'])
             staff = {order['id']:order for order in self.teacher().get('/api/admin/passes').json['orders']}
             self.assertEqual(staff[old]['invoice_void_state'], 'review')
+            self.assertFalse(staff[old]['invoice_void_active'])
+            with patch.object(invoices.time, 'time', return_value=time.time()+3600):
+                late_staff = {o['id']: o for o in self.teacher().get('/api/admin/passes').json['orders']}
+                late_member = {o['id']: o for o in member.get('/api/student/passes').json['orders']}
+            self.assertEqual(late_staff[old]['invoice_void_state'], 'review')
+            self.assertFalse(late_staff[old]['invoice_void_active'])
+            self.assertTrue(late_staff[old]['can_resolve_card_cancel'])
+            self.assertFalse({'invoice_void_state','invoice_void_active'} & set(late_member[old]))
             self.assertEqual(staff[old]['invoice_code'], q.row(old)['invoice_code'])
             self.assertTrue(staff[old]['can_resolve_card_cancel'])
             self.assertFalse(staff[new]['can_resolve_card_cancel'])
