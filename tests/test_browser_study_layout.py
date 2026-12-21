@@ -14,6 +14,24 @@ UI_CONTROLS = (ROOT / 'frontend/js/ui-controls.js').read_text()
 STUDIO_DATES = (ROOT / 'frontend/js/studio-dates.js').read_text()
 
 
+def expect_shadowing_state(toggle, active):
+    """Check the visible icon and inset, including after moving or switching players."""
+    state = 'true' if active else 'false'
+    expect(toggle).to_have_attribute('aria-expanded', state)
+    expect(toggle).to_have_attribute('aria-pressed', state)
+    expect(toggle).to_have_css('transition-duration', '0s')
+    if active:
+        expect(toggle).to_have_css('background-color', 'rgb(238, 232, 245)')
+        expect(toggle).to_have_css('border-top-color', 'rgb(101, 80, 135)')
+        expect(toggle).to_have_css('box-shadow', re.compile('inset'))
+    else:
+        expect(toggle).not_to_have_css('box-shadow', re.compile('inset'))
+    ink = toggle.evaluate("b=>getComputedStyle(b,'::before').backgroundColor")
+    expected = 'rgb(89, 69, 120)' if active else 'rgb(64, 64, 64)'
+    if ink != expected:
+        raise AssertionError(f'Expected Shadowing icon {expected}, got {ink}')
+
+
 class ResponsiveStudyLayout(unittest.TestCase):
 
     def test_withdrawals_named_and_anonymous_rows_fit(self):
@@ -745,9 +763,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 if active_section.get_attribute('data-practice')!=mode:
                                     active_section.locator('.reader-dock-settings>summary').click()
                                     active_section.get_by_role('button',name=mode,exact=True).click()
-                                expect(shadow).to_have_attribute('aria-pressed','true')
-                                expect(shadow).to_have_css('background-color','rgb(238, 232, 245)')
-                                self.assertNotEqual(shadow.evaluate("e=>getComputedStyle(e,'::after').content"),'none')
+                                expect_shadowing_state(shadow, True)
                                 expect(lesson.locator(f'section[data-practice="{mode}"] .journal-practice-source')).to_be_visible()
                                 focus = toolbar.locator('.journal-practice-focus')
                                 if height < 500:
@@ -4285,14 +4301,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(feedback.last.locator('.studio-feedback-scores')).to_have_text('정확도 88 · 유창성 78 · 완성도 90')
             first = cards.first.locator('.source-study-tools').first
             second = cards.nth(1).locator('.source-study-tools').last
-            first.get_by_role('button',name='Shadowing',exact=True).click()
+            opic = first.get_by_role('button',name='Shadowing',exact=True)
+            toss = second.get_by_role('button',name='Shadowing',exact=True)
+            opic.click()
+            expect_shadowing_state(opic, True)
             first.locator('.reader-dock-settings>summary').click()
             first.get_by_role('button',name='Reader',exact=True).click()
             expect(first.locator('.read-inline')).to_be_visible()
             cards.nth(1).get_by_text('We went for a walk.',exact=True).evaluate('''p=>{
                 const t=p.firstChild;getSelection().setBaseAndExtent(t,3,t,t.length-1);
             }''')
-            second.get_by_role('button',name='Shadowing',exact=True).click()
+            toss.click()
+            expect_shadowing_state(opic, False)
+            expect_shadowing_state(toss, True)
             expect(first.locator('.source-study-player')).to_be_empty()
             expect(second.locator('.learning-passage')).to_have_text('went for a walk')
             cards.first.locator('summary').first.click()
@@ -4357,16 +4378,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.locator('.lesson-note-link').click()
             lesson_shadow=page.locator('#lessonNoteBody .lesson-note-speech .study-shadow-toggle')
             lesson_shadow.click()
-            expect(lesson_shadow).to_have_attribute('aria-pressed','true')
+            expect_shadowing_state(lesson_shadow, True)
             check('#lessonNoteBody .shadow-control-dock', 1440, 900)
             page.locator('#lessonNoteBody .reader-dock-settings>summary').click()
             page.locator('#lessonNoteBody .study-mode-switch').click()
             check('#lessonNoteBody .study-read-dock', 390, 844)
             lesson_shadow.click()
-            expect(lesson_shadow).to_have_attribute('aria-pressed','false')
+            expect_shadowing_state(lesson_shadow, False)
             expect(page.locator('#lessonNoteBody .source-study-player')).to_be_empty()
             page.evaluate("openMaterials('', 'material')")
-            page.locator('#studentMaterialPreview .study-shadow-toggle').click()
+            material_shadow = page.locator('#studentMaterialPreview .study-shadow-toggle')
+            material_shadow.click()
+            expect_shadowing_state(material_shadow, True)
             page.locator('#studentMaterialPreview .reader-dock-settings>summary').click()
             page.locator('#studentMaterialPreview .study-mode-switch').click()
             check('#studentMaterialPreview .study-read-dock', 320, 740)
@@ -4376,7 +4399,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.evaluate("view('sevenBeatitudes')")
             row = page.locator('#sevenBeatitudesFeed .diary-feed-post')
             expect(row.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
-            row.get_by_role('button',name='Shadowing',exact=True).click()
+            feed_shadow = row.get_by_role('button',name='Shadowing',exact=True)
+            feed_shadow.click()
+            expect_shadowing_state(feed_shadow, True)
             check('#sevenBeatitudesFeed .shadow-control-dock', 844, 390)
             row.locator('.reader-dock-settings>summary').click()
             row.locator('.study-mode-switch').click()
@@ -4940,10 +4965,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         }"""))
                         expect(shadow).to_have_attribute('aria-pressed','false')
                         shadow.click()
-                        expect(shadow).to_have_attribute('aria-pressed','true')
-                        expect(shadow).to_have_css('background-color','rgb(238, 232, 245)')
-                        expect(shadow).to_have_css('border-top-color','rgb(101, 80, 135)')
-                        self.assertEqual(shadow.evaluate("b=>getComputedStyle(b,'::before').backgroundColor"),'rgb(89, 69, 120)')
+                        expect_shadowing_state(shadow, True)
                         expect(player.locator('.learning-practice')).to_have_css('border-top-width','0px')
                         expect(player.locator('.learning-practice')).to_have_css('padding-top','0px')
                         dock = player.locator('.reader-control-dock')
@@ -4967,7 +4989,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                             card.screenshot(path=str(dest/f'notebook-{width}.png'),animations='disabled')
                         shadow.click()
                         expect(player).to_be_hidden()
-                        self.assertEqual(shadow.evaluate("b=>getComputedStyle(b,'::before').backgroundColor"),'rgb(64, 64, 64)')
+                        expect_shadowing_state(shadow, False)
                 expect(card.locator('#vocabCount')).to_have_text('1개')
                 page.locator('[data-vocab-recall=expression]').click()
                 expect(title).to_be_hidden()
@@ -5155,8 +5177,8 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 self.assertEqual(page.evaluate('spoken'),'I made progress.')
                 linked=page.locator('.vocab-linked-row .study-shadow-toggle')
                 linked.click()
-                expect(corrected).to_have_attribute('aria-pressed','false')
-                expect(linked).to_have_attribute('aria-pressed','true')
+                expect_shadowing_state(corrected, False)
+                expect_shadowing_state(linked, True)
                 expect(page.locator('.vocab-linked-row .source-study-player')).to_have_text('I made progress.')
                 page.get_by_role('button',name='오답노트',exact=True).click()
                 expect(linked).to_have_attribute('aria-expanded','false')
