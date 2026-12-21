@@ -7,6 +7,7 @@ from studio_items import studio_read, studio_save, studio_text
 from studio_request_context import now
 from studio_homework_tasks import accept_homework
 from studio_learning_task_settings import update_task_settings
+from studio_learning_progress import journal_daily_state
 
 TASK_KIND = 'learning_task'
 TASK_LIMIT = 100
@@ -42,9 +43,10 @@ def update_task_deadline(item, payload):
 def activity_types_today(c, owner, day):
     """A daily automatic task follows only an activity recorded for this owner."""
     found = {r[0] for r in c.execute('SELECT DISTINCT activity FROM learning_garden WHERE owner=? AND day=?', (owner, day))}
-    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='private_diary'").fetchone():
-        if c.execute("SELECT 1 FROM private_diary WHERE owner=? AND substr(day,1,10)=? AND TRIM(original)<>'' LIMIT 1", (owner, day)).fetchone():
-            found.add('write')
+    # A draft must not automatically check off the daily journal task.
+    found.discard('write')
+    if journal_daily_state(c, owner, day)[0]=='completed':
+        found.add('write')
     return found
 
 

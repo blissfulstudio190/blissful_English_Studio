@@ -523,7 +523,7 @@
   }
   function showPrompt(){
    topicBox.hidden=freeTopic()||hasTopic!==true;
-   titleField.placeholder=freeTopic()?'Free writing':prompt||'제목을 입력해 주세요';
+   titleField.placeholder=freeTopic()||hasTopic===false?studioLearningPrompts.journal:prompt||'제목을 입력해 주세요';
   }
   studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true}).then(({topic:t})=>{
    if(!current(e))return;
@@ -536,7 +536,7 @@
    const example=node('div');
    renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');
    topicBox.append(example);
-  }).catch(()=>{if(current(e)){hasTopic=false;showPrompt()}});
+  }).catch(()=>{if(current(e)){hasTopic=null;showPrompt()}});
   const titleField=node('textarea'),titleLine=node('div','','diary-title-field');
   titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||'';
   titleField.setAttribute('aria-label','Title (Topic)');
@@ -912,7 +912,8 @@
    if(!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return;
    if((dirty||!row)&&!await persist())return;
    if(!current(e))return;
-   if(scope==='private'&&row.visibility==='private'){setStudioNotice(status,'저장되었습니다.','success');return}
+   // Explicit Save also confirms an already-private autosave.
+   // An autosave alone is not a completion.
    if(scope!=='private'){
     await loadDisplayName();if(!current(e)||!displayName)return;
    }

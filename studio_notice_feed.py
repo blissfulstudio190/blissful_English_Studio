@@ -114,7 +114,16 @@ def append_teacher_events(c, rows, names, reads):
         if event['kind'] not in ('cancellation','system_error') and event['owner'] not in names: continue
         key='teacher:'+event['id']; detail=' · '.join(v for v in (('시스템' if event['kind']=='system_error' else names.get(event['owner'],'이전 수강생')),event['detail']) if v)
         if event['id'].startswith('purchase:bank-request:'): continue
-        rows.append(dict(id=key,title=teacher_event_title(event),detail=detail,created=event['created'],read=key in reads,target='teacher_students' if event['id'].startswith(INVOICE_NOTICE_PREFIX) else 'teacher_health' if event['kind']=='system_error' else 'teacher_calendar' if event['kind'] in ('booking','cancellation') else 'teacher_students',note_id=''))
+        target = 'teacher_students'
+        if event['kind'] == 'system_error' and not event['id'].startswith(INVOICE_NOTICE_PREFIX):
+            target = 'teacher_health'
+        elif event['kind'] in ('booking', 'cancellation'):
+            target = 'teacher_calendar'
+        row = dict(id=key, title=teacher_event_title(event), detail=detail, created=event['created'],
+                   read=key in reads, target=target, note_id='')
+        if event['kind'] == 'purchase':
+            row['order_owner'] = event['owner']
+        rows.append(row)
 
 
 def notification_preference(key):

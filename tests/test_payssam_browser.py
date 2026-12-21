@@ -112,6 +112,34 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.grants, [True])
         self.assertEqual(self.page.evaluate("window.clicks"), 1)
 
+    def test_full_merchant_native_title_with_short_label(self):
+        self.page.get_by_text(provider.MERCHANT, exact=True).evaluate(
+            "(el, name) => {el.textContent = '블리스풀 영어 스튜디오...'; el.title = name}", provider.MERCHANT)
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(len(self.grants), 1)
+
+    def test_full_merchant_hover_tooltip_with_short_label(self):
+        self.page.get_by_text(provider.MERCHANT, exact=True).evaluate(
+            """(el, name) => {
+                el.textContent = '블리스풀 영어 스튜디오...';
+                const tooltip = document.createElement('span');
+                tooltip.textContent = name;
+                tooltip.hidden = true;
+                el.after(tooltip);
+                el.addEventListener('mouseenter', () => {tooltip.hidden = false});
+                el.addEventListener('mouseleave', () => {tooltip.hidden = true});
+            }""", provider.MERCHANT)
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(len(self.grants), 1)
+
+    def test_short_label_alone_or_wrong_full_title_is_blocked(self):
+        self.page.get_by_text(provider.MERCHANT, exact=True).evaluate(
+            "(el) => {el.textContent = '블리스풀 영어 스튜디오...'; el.title = '블리스풀 영어 스튜디오 (Other)'}")
+        with self.assertRaises(provider.DeliveryBlocked):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
     def test_wrong_merchant_never_authorized(self):
         self.page.get_by_text(provider.MERCHANT, exact=True).evaluate("(el) => el.textContent = '다른 스튜디오'")
         with self.assertRaisesRegex(provider.DeliveryBlocked, "사업장 연결"):

@@ -29,6 +29,14 @@ function syncStudioJournalLabels(root=document){
    element.textContent=studioJournalLabels[key];
  }
 }
+
+// Shared questions for confirmed empty learning states. Keep factual statuses separate.
+const studioLearningPrompts=Object.freeze({
+ journal:'How do you feel today?',
+ review:'어떤 표현을 기억하고 싶나요?',
+ homework:'오늘은 어떤 글을 읽어볼까요?'
+});
+
 // Shared saved-expression action; wording is identical in Reader and Notebook.
 function studioScrapAddLabel(){return '+스크랩'}
 function scrapAddButton(onClick){return button(studioScrapAddLabel(),'secondary',onClick)}
@@ -72,6 +80,15 @@ function submitButton(text,cls='primary'){
  const submit=make('button',cls,text);
  submit.type='submit';
  return submit;
+}
+
+// Hiding an open native modal's ancestor makes the destination inert.
+// Close only dialogs in the outgoing panel, before changing its visibility.
+function setStudioPanelVisible(panel,visible){
+ if(!visible&&!panel.classList.contains('hidden')){
+  for(const dialog of panel.querySelectorAll('dialog[open]'))dialog.close();
+ }
+ panel.classList.toggle('hidden',!visible);
 }
 
 // Only for single-use dialogs. Reusable dialogs own their state and cleanup.

@@ -85,6 +85,16 @@ def ensure_diary_schema(c):
         AFTER DELETE ON diary_sharing BEGIN
         DELETE FROM diary_member_publications WHERE owner=OLD.owner AND day=OLD.day;
         END""")
+    # Autosaves and explicit Save used the same row in older versions. Only
+    # actual published entries have unambiguous historical confirmation.
+    if 'completed_at' not in {r[1] for r in c.execute('PRAGMA table_info(private_diary)')}:
+        c.execute('ALTER TABLE private_diary ADD COLUMN completed_at TEXT')
+        c.execute("""UPDATE private_diary SET completed_at=(
+            SELECT s.shared_at FROM diary_sharing s WHERE s.owner=private_diary.owner
+              AND s.day=private_diary.day AND (s.visibility='public' OR
+                (s.visibility='member_only' AND EXISTS (SELECT 1 FROM diary_member_publications m
+                 WHERE m.owner=s.owner AND m.day=s.day))))
+            WHERE completed_at IS NULL""")
     # A later change to public must not broaden a commenter's audience.
     c.execute("""CREATE TABLE IF NOT EXISTS diary_member_comments (
         comment_id TEXT PRIMARY KEY)""")

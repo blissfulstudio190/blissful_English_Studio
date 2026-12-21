@@ -1055,6 +1055,78 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#learningTasks').evaluate('e=>e.hidden=true')
                     self.assertAlmostEqual(page.locator('.learning-daily').bounding_box()['width'],task_box['width'],delta=2)
                     self.assertTrue(page.evaluate("""()=>Math.abs(document.querySelector('.learning-dashboard-grid').getBoundingClientRect().width-document.querySelector('.learning-dashboard-side').getBoundingClientRect().width)<2"""))
+                    # Verify no diary, draft resume, and confirmed completion at every width.
+                    page.evaluate("""()=>{
+                        window.view=(page,flag,options)=>window.testJournalPane=options.journalPane;
+                        paintTodayLearning({journal_status:'',journal_done:false,insights:{vocab_due:2}});
+                    }""")
+                    journal=page.locator('#todayLearningList [data-learning-tone=journal]')
+                    expect(journal.locator('.homework-state')).to_have_count(0)
+                    expect(journal.get_by_role('button',name='일기 쓰기')).to_be_visible()
+                    page.evaluate("""()=>paintTodayLearning({journal_status:'in_progress',journal_done:false,
+                       journal_draft_id:'2026-12-21~draft',insights:{vocab_due:2}})""")
+                    expect(journal.locator('.homework-state')).to_have_text('작성 중')
+                    journal.get_by_role('button',name='이어쓰기').click()
+                    self.assertEqual(page.evaluate('window.testJournalPane'),'entry:2026-12-21~draft')
+                    self.assertTrue(journal.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    page.evaluate("""()=>paintTodayLearning({journal_status:'completed',journal_done:true,
+                       insights:{vocab_due:2}})""")
+                    expect(journal.locator('.homework-state')).to_have_text('완료')
+                    expect(journal.get_by_role('button',name='일기 쓰기')).to_be_visible()
+                    # Empty cards use the entire card width for positive one-line questions.
+                    page.evaluate("()=>paintTodayLearning({journal_status:'',insights:{vocab_due:0}})")
+                    prompts=page.locator('#todayLearningList .today-learning-prompt')
+                    expect(prompts).to_have_text(['How do you feel today?','어떤 표현을 기억하고 싶나요?','오늘은 어떤 글을 읽어볼까요?'])
+                    for prompt in prompts.all():
+                        geometry=prompt.evaluate("""e=>{
+                            const b=e.getBoundingClientRect(),row=e.parentElement,r=row.getBoundingClientRect(),cs=getComputedStyle(row),
+                                range=document.createRange();range.selectNodeContents(e);
+                            return {lines:range.getClientRects().length,overflow:e.scrollWidth-e.clientWidth,
+                                left:b.left-r.left-parseFloat(cs.paddingLeft),right:r.right-b.right-parseFloat(cs.paddingRight)};
+                        }""")
+                        self.assertEqual(geometry['lines'],1,(width,geometry))
+                        self.assertLessEqual(geometry['overflow'],1,(width,geometry))
+                        self.assertAlmostEqual(geometry['left'],0,delta=2)
+                        self.assertAlmostEqual(geometry['right'],0,delta=2)
+                    if width==390:
+                        page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
+                        self.assertTrue(prompts.evaluate_all('es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)'))
+                        page.evaluate("document.documentElement.style.removeProperty('font-size')")
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_learning_empty_prompts_in_shared_lesson_and_notebook_views(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        source=(ROOT/'frontend/js/learning-tools.js').read_text()
+        state=source[source.index('function learningContentState('):source.index('async function refreshStudentMaterials(')]
+        lessons=(ROOT/'frontend/js/lesson-management.js').read_text()
+        homework=lessons[lessons.index('function hasLessonHomework('):lessons.index("\n{\n const form=$('#noteForm')",lessons.index('function hasLessonHomework('))]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width,height in ((320,820),(390,844),(844,390),(1366,900)):
+                    page=browser.new_page(viewport={'width':width,'height':height})
+                    page.set_content(styles+'<main class="wrap"><section id="lessonNotesPanel"><div id="lessonNoteBody"></div></section><section id="notesPanel"><div id="vocabList"></div></section></main>')
+                    page.add_script_tag(content=UI_CONTROLS+state+homework+"""
+                      const qaIdentity=()=> 'student:fixture',renderRich=(host,text)=>host.textContent=text||'';
+                      const note=document.querySelector('#lessonNoteBody'),vocab=document.querySelector('#vocabList');
+                      renderLessonBody(note,{text:'Today’s lesson',hw_today:''});
+                      vocab.append(learningContentState('empty',studioLearningPrompts.review));
+                    """)
+                    prompt=page.locator('#lessonNoteBody .lesson-hw-block').last.locator('.lesson-hw-text')
+                    review=page.locator('#vocabList .studio-state-title')
+                    expect(prompt).to_have_text('오늘은 어떤 글을 읽어볼까요?')
+                    expect(review).to_have_text('어떤 표현을 기억하고 싶나요?')
+                    for element in (prompt,review):
+                        self.assertTrue(element.evaluate("e=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length===1&&e.scrollWidth<=e.clientWidth+1}"),(width,element.text_content()))
+                    page.evaluate("renderLessonBody(note,{text:'Today’s lesson',hw_today:'Read chapter 2'})")
+                    expect(prompt).to_have_text('Read chapter 2')
+                    expect(prompt).to_have_attribute('data-lesson-speech','')
+                    page.evaluate("renderLessonBody(note,{},{learner:false})")
+                    expect(prompt).to_have_text('미등록')
                     page.close()
             finally:
                 browser.close()
@@ -4327,15 +4399,19 @@ class BrowserDiary(unittest.TestCase):
 
                 self.assertEqual(page.evaluate('items[0].custom_title'),'A happy moment')
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
+                confirmations="requests.filter(x=>x?.action==='publish').map(x=>[x.visibility,x.share_consent])"
+                self.assertEqual(page.evaluate(confirmations),[])
                 page.get_by_role('button',name='저장',exact=True).click()
                 expect(page.get_by_text('저장되었습니다.',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
+                self.assertEqual(page.evaluate(confirmations),[['private',False]])
                 scope=page.get_by_label('공개 범위',exact=True)
                 scope.select_option('public')
                 expect(page.locator('.diary-publish-panel')).to_contain_text('비회원도')
                 expect(page.get_by_role('button',name='게시하기',exact=True)).to_be_enabled()
                 expect(page.locator('.diary-publish-panel')).not_to_contain_text('먼저 AI 다듬기')
-                self.assertFalse(page.evaluate("requests.some(x=>x?.action==='publish')"))
+                self.assertEqual(page.evaluate(confirmations),[['private',False]])
+                self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 scope.select_option('private')
                 expect(page.get_by_role('button',name='AI 다듬기',exact=True)).to_be_enabled()
                 expect(page.get_by_role('button',name='AI 전송 동의 철회')).to_have_count(0)
@@ -5879,10 +5955,16 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#teacherJournalNav .header-menu-label')).to_have_text('Daily Blessing')
                     expect(page.locator('#scrapSource option[value="journal"]')).to_have_text('Daily Blessing')
                     if teacher:
-                        expect(page.locator('#teacherJournalNav')).to_have_accessible_name('Daily Blessing')
+                        journal_link=page.locator('#teacherJournalNav')
+                        if journal_link.is_hidden():
+                            page.locator('#studioHeaderMenuToggle').click()
+                            journal_link=page.locator('[data-overflow-source="teacherJournalNav"]')
+                        expect(journal_link).to_have_accessible_name('Daily Blessing')
                     else:
-                        expect(page.locator('#todayBlessingOpen')).to_have_accessible_name('My Journal')
-                    page.evaluate("view('studentJournalPage')")
+                        page.locator('#studentNav').click()
+                        journal_link=page.locator('#todayBlessingOpen')
+                        expect(journal_link).to_have_accessible_name('My Journal')
+                    journal_link.click()
                     tabs=page.locator('.blessing-subnav:visible')
                     measurements={}
                     geometry={}

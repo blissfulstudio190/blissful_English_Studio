@@ -10,6 +10,7 @@ const source = readFileSync(new URL('../frontend/js/speech-engine.js', import.me
 const engine = vm.runInNewContext(source + '\n;StudioSpeechEngine', { setInterval, clearInterval });
 
 const uiControls=readFileSync(new URL('../frontend/js/ui-controls.js',import.meta.url),'utf8');
+const sharedLearningPrompts=vm.runInNewContext(uiControls+';studioLearningPrompts');
 
 test('journal display labels are shared by static destinations without changing source keys',()=>{
  const {studioJournalLabels,syncStudioJournalLabels}=vm.runInNewContext(uiControls+'\n;({studioJournalLabels,syncStudioJournalLabels})');
@@ -462,7 +463,7 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   const ids=Object.fromEntries(['todayLearningList','learningReferenceList','learningReferences','todayLearning'].map(id=>['#'+id,make('div')]));
   const calls=[];let owner='student:one';
   const paint=vm.runInNewContext(script+';paintTodayLearning',{
-    $:key=>ids[key],make,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
+    $:key=>ids[key],make,studioLearningPrompts:sharedLearningPrompts,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
     window:{StudioLearningInsights:{review:()=>calls.push('review')}},
     view:(page,_flag,options)=>calls.push([page,options?.journalPane]),
     showLessonNote:(booking,date,options)=>calls.push([booking,date,options?.noteId,options?.homework]),
@@ -473,16 +474,76 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   assert.deepEqual(rows.map(row=>row.children[0].children[0].textContent),['오늘의 일기','오늘의 복습','Homework']);
   assert.deepEqual(rows.map(row=>row.children[1].textContent),['일기 쓰기','복습하기','작성하기']);
   assert.equal(rows[0].children[0].children[1].textContent,'완료');
+  assert.deepEqual(rows.map(row=>row.children.at(-1).textContent),['Reflection','복습할 표현 2개','Write a sentence']);
   assert.equal(rows[2].children[2].noteId,'note');
   rows.forEach(row=>row.children[1].click());
   ids['#learningReferenceList'].children[0].children[1].click();
   assert.deepEqual(calls,[['studentJournalPage','new'],'review',['booking','2026-12-21','note',true],['class','2026-12-20',undefined,undefined]]);
   owner='student:two';rows[1].children[1].click();assert.equal(calls.length,4);
-  paint({insights:{vocab_due:0}});
+  paint({journal_status:'in_progress',journal_done:false,journal_draft_id:'today~draft',insights:{vocab_due:0}});
+  const draft=ids['#todayLearningList'].children[0];
+  assert.equal(draft.children[0].children[1].textContent,'작성 중');
+  assert.equal(draft.children[1].textContent,'이어쓰기');
+  draft.children[1].click();
+  assert.deepEqual(calls.at(-1),['studentJournalPage','entry:today~draft']);
+  paint({journal_status:'',journal_done:false,insights:{vocab_due:0}});
+  assert.equal(ids['#todayLearningList'].children[0].children[0].children.length,1);
+  assert.equal(ids['#todayLearningList'].children[0].children[1].textContent,'일기 쓰기');
   assert.equal(ids['#todayLearningList'].children[1].children[1].textContent,'복습 보기');
-  assert.equal(ids['#todayLearningList'].children[2].children.length,1);
+  assert.equal(ids['#todayLearningList'].children[2].children.length,2);
+  const empty=ids['#todayLearningList'].children;
+  assert.deepEqual(empty.map(row=>row.children.at(-1).textContent),['How do you feel today?','어떤 표현을 기억하고 싶나요?','오늘은 어떤 글을 읽어볼까요?']);
+  assert.ok(empty.every(row=>row.children.at(-1).cls.includes('today-learning-prompt')));
   assert.equal(ids['#learningReferences'].hidden,true);
   assert.equal(ids['#todayLearning'].hidden,false);
+  paint({topic:'   ',insights:{vocab_due:0},homework:{text:'  '}});
+  assert.deepEqual(ids['#todayLearningList'].children.map(row=>row.children.at(-1).textContent),[sharedLearningPrompts.journal,sharedLearningPrompts.review,sharedLearningPrompts.homework]);
+});
+
+test('shared learning questions distinguish empty journal, assigned topic and homework roles',()=>{
+  assert.ok(Object.isFrozen(sharedLearningPrompts));
+  const journal=readFileSync(new URL('../frontend/js/student-diary.js',import.meta.url),'utf8');
+  const control=journal.slice(journal.indexOf('  function showPrompt(){'),journal.indexOf("  studioJsonRequest('student/diary/topic?day='"));
+  const journalState=(topic,free,loaded)=>{const titleField={},topicBox={};vm.runInNewContext(control+';showPrompt()',{
+    studioLearningPrompts:sharedLearningPrompts,prompt:topic,hasTopic:loaded,freeTopic:()=>free,titleField,topicBox
+  });return [titleField.placeholder,topicBox.hidden]};
+  assert.deepEqual(journalState('',false,false),[sharedLearningPrompts.journal,true]);
+  assert.deepEqual(journalState('What did you learn?',false,true),['What did you learn?',false]);
+  assert.deepEqual(journalState('',false,null),['제목을 입력해 주세요',true]);
+  assert.deepEqual(journalState('',true,null),[sharedLearningPrompts.journal,true]);
+  const tools=readFileSync(new URL('../frontend/js/lesson-management.js',import.meta.url),'utf8');
+  const homework=tools.slice(tools.indexOf('function hasLessonHomework('),tools.indexOf("\n{\n const form=$('#noteForm')",tools.indexOf('function hasLessonHomework(')));
+  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},closest(){return null},querySelector(selector){return this.children.find(c=>c.cls.split(' ').includes(selector.slice(1)))}});
+  let owner='student:fixture';
+  const {renderLessonBody,homeworkSidebar}=vm.runInNewContext(homework+';({renderLessonBody,homeworkSidebar})',{
+    make,studioLearningPrompts:sharedLearningPrompts,qaIdentity:()=>owner,renderRich(){},homeworkGoalNames:{}
+  });
+  const host=make('div'),today=()=>host.children.at(-1).children[1];
+  renderLessonBody(host,{hw_today:'  '});assert.equal(today().textContent,sharedLearningPrompts.homework);assert.equal(today().dataset.lessonSpeech,undefined);
+  renderLessonBody(host,{hw_today:'Read chapter 2'});assert.equal(today().textContent,'Read chapter 2');assert.equal(today().dataset.lessonSpeech,'');
+  owner='teacher';renderLessonBody(host,{});assert.equal(today().textContent,'미등록');
+  renderLessonBody(host,{},{learner:true});assert.equal(today().textContent,sharedLearningPrompts.homework);
+  assert.equal(homeworkSidebar({},true).children[1].children[1].textContent,'불러오지 못했습니다.');
+  assert.equal(homeworkSidebar({}).children[1].children[1].textContent,'미등록');
+});
+
+test('review starts with a question, distinguishes filters and only confirms actual completion',async()=>{
+  const script=readFileSync(new URL('../frontend/js/learning-insights.js',import.meta.url),'utf8');
+  const definition=script.slice(script.indexOf(' async function review('),script.indexOf(' function teacherSummary('));
+  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},setAttribute(){},contains(){return false},remove(){}});
+  const host=make('div');const button=(label,cls,click)=>Object.assign(make('button',cls,label),{click});
+  const empty={due:0,items:[],months:[],stages:[0,0,0,0,0],total:0};let data=empty;
+  const review=vm.runInNewContext(definition+';review',{
+    make,button,studioLearningPrompts:sharedLearningPrompts,learningBody:host,URLSearchParams,document:{activeElement:null},
+    openInsight:()=>()=>true,reviewMonthSelect:()=>make('select'),paintReviewMonths(){},reviewStageTracker:()=>make('div'),mistakeReviewStageLabel:()=> 'Review',
+    learningContentState:(kind,message)=>make('div',kind,message),api:async(_endpoint,submission)=>submission?empty:data,currentStudioView:'review'
+  });
+  await review();const card=()=>host.children.at(-1);assert.equal(card().children[0].textContent,sharedLearningPrompts.review);
+  await review(1);assert.equal(card().children[0].textContent,'이 단계의 표현이 없어요.');
+  await review(null,'2026-12');assert.equal(card().children[0].textContent,'선택한 기간에 복습할 표현이 없어요.');
+  data={...empty,due:1,total:1,items:[{id:'a',expression:'I learned.',review_stage:0,due:true,stage:0}]};
+  await review();const item=card().children[0];item.children.at(-1).click();await item.children.at(-1).children[1].click();
+  assert.equal(card().children[0].textContent,'오늘의 복습을 완료했습니다.');assert.equal(card().children[0].cls,'success');
 });
 
 test('progress selector uses rolling periods, gates weekly details and retains legacy privacy', () => {

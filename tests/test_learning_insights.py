@@ -6,7 +6,7 @@ from datetime import date, datetime
 from flask import Flask, jsonify, request
 from studio_diary_schema import ensure_diary_schema
 from studio_learning_insights import init_learning_insights, register_learning_insights, teacher_insights, student_insights
-from studio_learning_progress import journal_summary, monthly_progress, progress_periods, rolling_month_start
+from studio_learning_progress import journal_daily_state, journal_summary, monthly_progress, progress_periods, rolling_month_start
 from studio_reader_library import reader_library_init, reader_library_store, reader_library_list, organize_reader_document
 
 class LearningInsightsTests(unittest.TestCase):
@@ -96,6 +96,35 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM learning_garden').fetchone()[0],3)
         with self.assertRaises(LookupError):
             apply_task_change(self.c,'b',dict(action='check',id=shadow['id'],done=True),day)
+    def test_journal_completion_is_owner_day_and_explicit_save_scoped(self):
+        from studio_learning_tasks import activity_types_today
+        day='2026-12-17'
+        self.assertEqual(journal_daily_state(self.c,'unknown',day),('',None))
+        self.assertEqual(journal_daily_state(self.c,'a','2026-12-18'),('',None))
+        self.assertEqual(journal_daily_state(self.c,'a',day)[0],'in_progress')
+        self.assertNotIn('write',activity_types_today(self.c,'a',day))
+        self.c.execute("UPDATE private_diary SET completed_at='confirmed' WHERE owner='b'")
+        self.assertEqual(journal_daily_state(self.c,'a',day)[0],'in_progress')
+        self.c.execute("UPDATE private_diary SET completed_at='confirmed' WHERE owner='a' AND day=?", (day+'~one',))
+        self.assertEqual(journal_daily_state(self.c,'a',day),('completed',day+'~one'))
+        self.assertIn('write',activity_types_today(self.c,'a',day))
+        self.c.execute("DELETE FROM private_diary WHERE owner='a' AND day=?", (day+'~one',))
+        self.assertEqual(journal_daily_state(self.c,'a',day),('in_progress',day+'~two'))
+        self.assertNotIn('write',activity_types_today(self.c,'a',day))
+        self.c.execute("UPDATE private_diary SET original=? WHERE owner='a'", ('\n\t  ',))
+        self.assertEqual(journal_daily_state(self.c,'a',day),('',None))
+
+    def test_journal_completion_migration_preserves_private_and_public_entries(self):
+        self.c.execute('ALTER TABLE private_diary DROP COLUMN completed_at')
+        self.c.execute("INSERT INTO diary_sharing VALUES('a','2026-12-17~one','public','2026-12-17')")
+        self.c.execute("INSERT INTO diary_sharing VALUES('b','2026-12-17','member_only','2026-12-17')")
+        ensure_diary_schema(self.c)
+        ensure_diary_schema(self.c)
+        self.assertEqual(journal_daily_state(self.c,'a','2026-12-17'),('completed','2026-12-17~one'))
+        self.assertEqual(journal_daily_state(self.c,'b','2026-12-17')[0],'in_progress')
+        self.assertIsNone(self.c.execute("SELECT completed_at FROM private_diary WHERE day='2026-12-17~two'").fetchone()[0])
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM private_diary').fetchone()[0],3)
+
     def test_monthly_progress_excludes_other_students_and_unfinished_lessons(self):
         topic, journals, recent = journal_summary(self.c, 'a', '2026-12-17')
         self.assertIsNone(topic)

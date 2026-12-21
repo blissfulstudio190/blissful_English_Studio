@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 from flask import Response, jsonify, request
 from studio_http import private_json
+from studio_notification_state import MANUAL_PAYMENT_PREFIX, record_teacher_notice
 import studio_accounting as accounting
 
 
@@ -48,7 +49,13 @@ def validated_entry(c, data, current):
 
 def insert_manual_entry(c, data, current):
     entry = validated_entry(c, data, current)
-    accounting.insert(c, 'acct_'+secrets.token_hex(16), entry, current.timestamp())
+    ident = 'acct_' + secrets.token_hex(16)
+    accounting.insert(c, ident, entry, current.timestamp())
+    if entry['kind'] == 'sale' and entry['student_id'] and entry['amount'] > 1:
+        key = MANUAL_PAYMENT_PREFIX + ident
+        record_teacher_notice(c, key, 'purchase', entry['student_id'],
+                              f"{entry['day']} · {entry['amount']:,}원", current.timestamp())
+        return key
 
 
 def replace_manual_entry(c, data, action, current):
@@ -126,6 +133,7 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
         if not auth(): return error('Admin login required.',403)
         try:
             x=body(); current=now(); action=x.get('action','add')
+            notice_key = None
             with connect() as c:
                 c.execute('BEGIN IMMEDIATE')
                 if action=='void':
@@ -144,9 +152,12 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
                 elif action=='repeat':
                     repeat_manual_expense(c,x,current)
                 elif action=='add':
-                    insert_manual_entry(c,x,current)
+                    notice_key = insert_manual_entry(c,x,current)
                 else: return error('Invalid action.',400)
                 c.commit()
+            if notice_key:
+                from studio_notification_dispatch import attach_committed_teacher_notices
+                return attach_committed_teacher_notices(jsonify(ok=True), (notice_key,))
             return jsonify(ok=True)
         except LedgerActionError as exc: return error(str(exc),exc.status)
         except sqlite3.IntegrityError: return error('This settlement reference or monthly repeat already exists.',409)

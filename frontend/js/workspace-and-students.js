@@ -59,7 +59,7 @@ function openPassAdjustment(){
  setStudioNotice($('#adminPassAdjustStatus'));
  const duration=$('#manualForm').elements.duration.value;
  if(duration)form.elements.duration.value=duration;
- $('#adminPassAdjustDialog').showModal();
+ showStudioViewDialog($('#adminPassAdjustDialog'));
 }
 
 function wireExtraForm(id,action,after){
@@ -870,7 +870,7 @@ const lessonWorkspaceTabsConfig=[['lessons','lessonNotesSubTab','lessonNotesTabP
 function paintLearningTabs(tabs,active,focus=false){
  for(const [key,tabId,panelId] of tabs){
   const selected=active===key,tab=$('#'+tabId);
-  $('#'+panelId).classList.toggle('hidden',!selected);
+  setStudioPanelVisible($('#'+panelId),selected);
   tab.setAttribute('aria-selected',String(selected));
   tab.tabIndex=selected?0:-1;
   if(selected&&focus)(tab.getClientRects().length?tab:$('#learningMenuToggle'))?.focus();
