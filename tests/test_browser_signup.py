@@ -710,6 +710,86 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_member_ledger_dialogs_work_while_accounting_is_hidden(self):
+        from datetime import date
+        from urllib.parse import urlsplit
+        from studio_assets import public_scripts, startup_shell
+
+        shell = startup_shell(date(2026, 12, 21), (), 'teacher')
+        assets = {f'/studio-assets/{key}-{digest}.js': body
+                  for key, (digest, body, _) in public_scripts().items()}
+        members = [dict(id='other', name='Another'), dict(id='selected', name='Sample')]
+        order = dict(id='pending', student_id='selected', amount=24000, duration=50,
+                     quantity=1, remaining=0, status='card_pending', created=1797685200)
+        payment = dict(id='purchase:earlier', order='earlier', kind='purchase', name='Sample',
+                       day='2026-11-01', amount=190000, method='Card')
+        ledger = dict(entries=[], payments=[payment], excluded_payments=[])
+        reads = {
+            '/api/config': {'business': []}, '/api/student/me': {'teacher': True, 'student': None},
+            '/api/studio/workspace': dict(students=members, items=[], adjustments=[]),
+            '/api/admin/records': {'records': []}, '/api/admin/passes': {'orders': [order]},
+            '/api/admin/review-gifts': {'students': [dict(gifts=[], reviews=[])]},
+            '/api/admin/student-learning': dict(garden={}, items=[]),
+            '/api/admin/booking-history': {'events': []},
+        }
+        writes = []
+
+        def serve(route):
+            request = route.request
+            url = urlsplit(request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            if url.path == '/':
+                return route.fulfill(body=shell, content_type='text/html; charset=utf-8')
+            if url.path in assets:
+                return route.fulfill(body=assets[url.path], content_type='application/javascript')
+            if url.path == '/api/admin/accounting/student' and url.query == 'owner=selected':
+                return route.fulfill(json=ledger)
+            if request.method == 'POST' and url.path == '/api/admin/accounting/entry':
+                entry = request.post_data_json
+                writes.append(entry)
+                ledger['entries'].append(dict(entry, id='manual', description='Sample payment'))
+                return route.fulfill(json={'ok': True})
+            if url.path.startswith('/api/') and request.method == 'GET':
+                return route.fulfill(json=reads.get(url.path, dict(items=[], slots=[], notifications=[])))
+            return route.abort()
+
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(service_workers='block')
+            page.route('**/*', serve)
+            page.goto('https://studio.test/?page=students')
+            page.locator('.student-directory-name').filter(has_text='Sample').click()
+            page.locator('[data-student-tab="payments"]').click()
+            card = page.locator('.admin-purchases-card')
+            expect(card.locator('.acct-transaction-record')).to_contain_text('₩190,000')
+            dialog = page.locator('#acctDialog')
+            for kind, label, width in [('sale', '+ 수동 결제 등록', 1366), ('refund', '+ 수동 환불 기록', 320)]:
+                page.set_viewport_size(dict(width=width, height=720))
+                card.get_by_role('button', name=label).click()
+                expect(page.locator('#accountingPage')).to_be_hidden()
+                expect(dialog).to_be_visible()
+                expect(dialog.locator('[name=kind]')).to_have_value(kind)
+                expect(dialog.locator('[name=student_id]')).to_have_value('selected')
+                self.assertTrue(dialog.evaluate('d=>d.matches(":modal") && d.contains(document.activeElement)'))
+                self.assertLessEqual(dialog.evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+                if kind == 'sale':
+                    dialog.locator('[name=amount]').fill('24000')
+                    dialog.locator('[type=submit]').click()
+                    expect(card.locator('.acct-editable-row').filter(has_text='Sample payment')).to_be_visible()
+                else:
+                    page.keyboard.press('Escape')
+                expect(dialog).to_be_hidden()
+            self.assertEqual([(e['student_id'], e['kind'], e['amount']) for e in writes],
+                             [('selected', 'sale', 24000)])
+            expect(card).to_contain_text('카드결제 대기')
+            expect(card).to_contain_text('잔여 0회')
+            card.locator('.acct-transaction-record').get_by_role('button', name='Edit', exact=True).click()
+            correction = page.locator('#acctCorrectionDialog')
+            expect(correction).to_be_visible()
+            expect(correction.locator('[name=amount]')).to_have_value('190000')
+            correction.locator('#acctCorrectionClose').click()
+            expect(correction).to_be_hidden()
+
     def test_teacher_workspace_width_alignment_and_message_layout(self):
         import re
         from studio_page import load_studio_page
