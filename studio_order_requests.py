@@ -1,4 +1,5 @@
 """Student requests are separate from externally verified cancellations and refunds."""
+import logging
 import time
 
 from flask import jsonify
@@ -21,7 +22,7 @@ def install(c):
 
 
 def append_open_notices(c, rows, names, reads):
-    # Only the authenticated teacher's web inbox. No extra SMS, email or push.
+    # The authenticated teacher web inbox is the single visible request record.
     for r in c.execute("""SELECT r.*,p.student_id,p.display_number,p.duration,p.quantity
             FROM pass_order_requests r JOIN pass_orders p ON p.id=r.order_id
             WHERE r.state='pending' AND ((r.kind='cancel' AND p.status='card_pending')
@@ -40,6 +41,16 @@ def finish_refund(c, ident, action):
         c.execute("""UPDATE pass_order_requests SET state=?,resolved=?
                      WHERE order_id=? AND kind='refund' AND state='pending'""",
                   ('completed' if action=='complete' else 'declined', time.time(), ident))
+
+
+def _push_card_cancel_request(number):
+    try:
+        from studio_notification_dispatch import push_system_notice
+        with context.db() as c:
+            push_system_notice(c, f'system_error:invoice:cancel-request:{number}',
+                               '관리자 알림함에서 카드 주문 취소 요청을 확인해 주세요.', time.time())
+    except Exception:
+        logging.getLogger(__name__).warning('Card cancellation request push unavailable; web inbox retained.')
 
 
 def register_routes(app):
@@ -70,13 +81,17 @@ def register_routes(app):
                 c.execute("""UPDATE pass_order_requests SET state='declined',resolved=?
                              WHERE order_id=? AND kind='cancel' AND state='pending'""", (time.time(),ident))
             # A double tap, concurrent browser or network retry returns the same request.
-            c.execute("""INSERT INTO pass_order_requests(order_id,kind,created) VALUES(?,?,?)
+            inserted = c.execute("""INSERT INTO pass_order_requests(order_id,kind,created) VALUES(?,?,?)
                          ON CONFLICT(order_id) WHERE state='pending' DO NOTHING""",(ident,kind,time.time()))
             active=c.execute("SELECT * FROM pass_order_requests WHERE order_id=? AND state='pending'",
                              (ident,)).fetchone()
             if active['kind']!=kind: return error('이미 다른 요청이 접수됐어요.',409)
             c.commit()
-            return jsonify(ok=True, request_id=active['id'])
+            result = jsonify(ok=True, request_id=active['id'])
+            if inserted.rowcount and kind == 'cancel':
+                number = active['id']
+                result.call_on_close(lambda: _push_card_cancel_request(number))
+            return result
 
     @app.post('/api/admin/order-request')
     @teacher_required('Admin login required.')
