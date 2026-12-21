@@ -2355,6 +2355,10 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress .today-learning-row>.homework-accept-control>button{min-height:44px}
  /* Use the actual dashboard width, not the viewport alone: wide desktop
     shows three equal cards; narrow columns and text zoom stay stacked. */
+  @container today-learning (43rem <= width < 45rem){
+   /* Reserve 216px per prompt for full-em Hangul fallbacks at the 688px threshold. */
+   #studentProgress #todayLearningList>.today-learning-row{padding-inline:var(--studio-action-padding-compact)}
+  }
   @container today-learning (min-width:43rem){
    #studentProgress .learning-action-row{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--studio-control-gap)}
    #studentProgress #todayLearningList{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}

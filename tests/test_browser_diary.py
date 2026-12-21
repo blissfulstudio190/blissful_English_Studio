@@ -1161,7 +1161,7 @@ class BrowserDiary(unittest.TestCase):
                         geometry=prompt.evaluate("""e=>{
                             const b=e.getBoundingClientRect(),row=e.parentElement,r=row.getBoundingClientRect(),cs=getComputedStyle(row),
                                 range=document.createRange();range.selectNodeContents(e);
-                            return {lines:range.getClientRects().length,overflow:e.scrollWidth-e.clientWidth,
+                            return {lines:range.getClientRects().length,overflow:e.scrollWidth-e.clientWidth,prompt:e.textContent,width:b.width,
                                 left:b.left-r.left-parseFloat(cs.paddingLeft),right:r.right-b.right-parseFloat(cs.paddingRight)};
                         }""")
                         self.assertEqual(geometry['lines'],1,(width,geometry))
@@ -1177,7 +1177,10 @@ class BrowserDiary(unittest.TestCase):
                             panel.evaluate("(el,w)=>{el.style.boxSizing='content-box';el.style.width=w+'px'}",inner_width)
                             self.assertEqual(page.locator('#todayLearningList').evaluate('e=>e.clientWidth'),inner_width)
                             self.assertEqual(len({card.bounding_box()['x'] for card in daily_cards}),columns)
-                            self.assertTrue(prompts.evaluate_all('es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)'))
+                            for prompt in prompts.all():
+                                # 12 full-width Hangul glyphs, three spaces and punctuation.
+                                self.assertGreaterEqual(prompt.bounding_box()['width'],216)
+                                self.assertTrue(prompt.evaluate('e=>e.scrollWidth<=e.clientWidth+1 && e.clientHeight<=Math.ceil(parseFloat(getComputedStyle(e).lineHeight))'))
                             expect(review).to_be_focused()
                         panel.evaluate("el=>{el.style.removeProperty('width');el.style.removeProperty('box-sizing')}")
                     if width in (390,757):
