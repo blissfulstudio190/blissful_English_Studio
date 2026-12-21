@@ -73,7 +73,7 @@ def apply_library_action(c, owner, ident, x, stamp):
         c.execute('UPDATE reader_library SET reading_areas=? WHERE id=? AND owner=?',(json.dumps(areas),*key))
         return dict(reading_areas=areas)
     if action in EDIT_ACTIONS:
-        return apply_reader_edit(c, key, x)
+        return apply_reader_edit(c, key, x, stamp)
     if action=='save_edit':
         return save_study_copy(c,owner,ident,x,stamp)
     if action in ('bookmark','delete_bookmark'):

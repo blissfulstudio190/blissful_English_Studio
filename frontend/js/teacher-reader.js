@@ -467,7 +467,7 @@
  function splitPages(input){const out=[];for(const p of input){const text=String(p.text||'');if(!text){out.push({...p,sourceOffset:0,text:'',label:'페이지 '+p.page+(p.source==='scan'?' · 스캔':' · 비어 있음')});continue;}let at=0,i=0;while(at<text.length){let end=Math.min(text.length,at+6000);if(end<text.length){let cut=text.lastIndexOf('\n',end);if(cut<=at+3000)cut=text.lastIndexOf(' ',end);if(cut>at+3000)end=cut+1;if(/[\uD800-\uDBFF]/.test(text[end-1]||''))end--;}out.push({...p,sourceOffset:at,text:text.slice(at,end),label:'페이지 '+p.page+(text.length>6000?' · '+(++i):'')});at=end;}}return out;}
  // Marking never controls playback. Only actions that change readable content
  // or open an editor block explicit transport; all edit modes still block word seeks.
- function editingStickyNote(){return !!root.querySelector('.pdf-annotation-editor')}
+ function editingStickyNote(){return !!root.querySelector('.pdf-annotation-editor[data-mode=edit]')}
  function playbackEditingLocked(){return !!(placement||areaMode||areaBusy||root.querySelector('.pdf-typewriter-editor')||editingStickyNote())}
  function editingLocked(){return !!(highlightMode||annotationBusy||playbackEditingLocked())}
  function paintButtons(){paintSaveActions();paintBookmarkButton();returnPosition.disabled=!previousReadingPosition||busy||!visible();for(const id of ['readerHighlightColor']){const b=$r(id);b.disabled=!documentId||busy;const trigger=$r('readerHighlightToggle');if(trigger)trigger.disabled=b.disabled;b.title=documentId?'원문 단어 또는 구간을 선택하세요.':'저장된 문서를 열어 주세요.'}skipControls?.update();const usable=visible()&&!!page()?.text.trim()&&!busy;shadowToggle.disabled=!usable;prevSentence.disabled=nextSentence.disabled=markA.disabled=!usable||pending;markB.disabled=!usable||!abRange;cancelAB.disabled=!abRange;paintSpeechPlaybackButton(play,pending&&playingState==='idle'?'loading':playingState,{play:'재생',resume:'이어서 재생',pause:'일시 정지'});play.disabled=!usable||playbackEditingLocked();stopButton.disabled=!pending&&playingState==='idle';previous.disabled=busy||pageIndex<=0;next.disabled=busy||pageIndex>=pages.length-1;progress.disabled=!visible()||!pages.length||busy||speechPlaybackRunning(playingState)||pending;$r('readerOcr').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUpload').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUploadOpen').disabled=$r('readerUpload').disabled;$r('readerUploadOpen').title=busy?'문서를 불러오는 중':$r('readerUpload').disabled?'오늘 문서 업로드 한도에 도달했습니다.':local||window.studioStudentPreview?'파일 열기':'파일 열기 · 계정에 비공개 저장';}
@@ -1801,9 +1801,13 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    if(!result||!valid())return false;
    pendingEdit=null;paintSavedEdit(result);
    if(history&&result.changes?.length){editUndo.push({group:result.group,changes:result.changes});if(editUndo.length>30)editUndo.shift();editRedo=[]}
-   // The saved marker and the editor closing confirm the change in place.
-   // Announce it without adding a row above the line being read.
-   report('저장되었습니다.',editingStickyNote()?'note-saved':null);return true;
+   // Saving a sticky must never add a row above the line being read.
+   report('저장되었습니다.',editingStickyNote()?'note-saved':null);
+   if(action==='page_note'&&data.kind==='note'){
+    const savedId=data.note_id||result.changes?.[0]?.after?.id;
+    return pageNotes.find(note=>note.id===savedId)||false;
+   }
+   return true;
   }catch(e){if(valid()){if(e.httpStatus&&e.httpStatus<500&&![408,429].includes(e.httpStatus))pendingEdit=null;report(e.message+' · 저장되지 않았거나 응답을 확인하지 못했습니다. 다시 시도해 주세요.')}return false}
   finally{if(generation===editGeneration){annotationBusy=false;paintEditHistory();paintButtons()}}
  }
@@ -1831,16 +1835,32 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   savedAnnotations.disabled=!documentId||editing;
   paintEditHistory();paintButtons();
  }
- function editPageNote(n){
-  if(annotationBusy||areaBusy)return;
+ function editPageNote(n,index,mode,marker){
+  if(annotationBusy||areaBusy||mode==='preview'&&(placement||areaMode||highlightMode))return;
   const id=documentId,identity=qaIdentity(),overlay=noteOverlay(n.page);
-  openPdfAnnotationEditor({note:n,surface:overlay,words:()=>overlay?.pdfWordGeometry||[],
+  // If a create response was lost, recover the original ID with the same
+  // receipt before sending any newer draft. Never create a second marker.
+  let unconfirmed=null;
+  async function savePageNote({id:noteId,created,...position}){
+   if(unconfirmed){
+    const prior=await changePageNote('page_note',unconfirmed);
+    if(!prior){if(!pendingEdit)unconfirmed=null;return false}
+    unconfirmed=null;
+    if(prior.text===position.text)return prior;
+    noteId=prior.id;
+   }
+   const data={...position,page:n.page,kind:n.kind,...(noteId?{note_id:noteId}:{})};
+   const result=await changePageNote('page_note',data);
+   if(!result&&pendingEdit&&!noteId&&n.kind==='note')unconfirmed=data;
+   return result;
+  }
+  openPdfAnnotationEditor({note:n,mode,marker,surface:overlay,preferenceKey:'blissful-note-size:'+identity,words:()=>overlay?.pdfWordGeometry||[],
    otherNotes:()=>pageNotes.filter(other=>other.page===n.page&&other.id!==n.id),
    isCurrent:()=>!!id&&id===documentId&&identity===qaIdentity()&&visible(),
    onOpen:()=>{setPlacement('');setHighlightMode('');setAreaMode('');stop()},
    onReady:paintNoteActions,onClose:paintNoteActions,
-   onSave:({id:ignored,...position})=>changePageNote('page_note',{...position,page:n.page,kind:n.kind,...(n.id?{note_id:n.id}:{})}),
-   onDelete:n.id?()=>changePageNote('delete_page_note',{note_id:n.id}):null,
+   onSave:savePageNote,
+   onDelete:n.id||n.kind==='note'?(saved=n)=>changePageNote('delete_page_note',{note_id:saved.id}):null,
    errorMessage:()=>status.textContent});
  }
  async function openSavedPageNote(note){

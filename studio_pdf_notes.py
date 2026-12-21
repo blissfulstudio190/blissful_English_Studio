@@ -4,6 +4,7 @@ payload validation. This supports scanned pages without selectable words.
 """
 import json
 import secrets
+import time
 
 
 def unit_number(value, *, positive=False):
@@ -65,7 +66,7 @@ def pdf_mark_boxes(boxes):
     return [normalized_rectangle(box,'Invalid highlight box.') for box in boxes]
 
 
-def change_page_note(row,data,action):
+def change_page_note(row,data,action,*,stamp=None):
     notes=json.loads(row['page_notes'])
     ident=data.get('note_id')
     old=next((n for n in notes if n['id']==ident),None)
@@ -80,6 +81,10 @@ def change_page_note(row,data,action):
     if ident is not None and old is None:raise LookupError('Page note not found.')
     if old is None:
         if len(notes)>=200:raise ValueError('Page note limit reached (200).')
+        # Creation belongs to the first persisted sticky, never a client field
+        # or the first edit of an older note with no recorded creation time.
+        if value['kind']=='note':
+            value['created']=int(time.time() if stamp is None else stamp)
         notes.append(dict(id=secrets.token_hex(16),page=page,**value))
     else:
         for key in ('width','height'):

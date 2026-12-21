@@ -30,6 +30,21 @@ def journal_dropdown_script():
 
 
 class BrowserDiary(unittest.TestCase):
+    def assert_sticky_note_layout(self, popup):
+        expect(popup).to_be_visible()
+        expect(popup.locator('.pdf-note-close')).to_be_visible()
+        expect(popup.get_by_text('내 노트',exact=True)).to_have_count(0)
+        for label in ('수정','저장'):
+            expect(popup.get_by_role('button',name=label,exact=True)).to_have_count(0)
+        self.assertTrue(popup.evaluate("""el=>{
+            const r=el.getBoundingClientRect(),view=window.visualViewport;
+            return r.left>=view.offsetLeft-1 && r.top>=view.offsetTop-1 &&
+                r.right<=view.offsetLeft+view.width+1 && r.bottom<=view.offsetTop+view.height+1 &&
+                el.scrollWidth<=el.clientWidth+1 &&
+                [...el.querySelectorAll('button,select')].filter(b=>b.getClientRects().length)
+                    .every(b=>Math.min(b.offsetWidth,b.offsetHeight)>=44);
+        }"""),popup.bounding_box())
+
     def assert_scrap_icon(self,button):
         expect(button).to_be_visible()
         expect(button).to_have_attribute('data-notebook-action','scrap')
@@ -1432,7 +1447,7 @@ class BrowserDiary(unittest.TestCase):
 
           return {width:600,height:800,image:canvas.toDataURL('image/jpeg').split(',')[1],words};
         }
-        let delayPdfLayout=false,heldLayout=null;
+        let delayPdfLayout=false,heldLayout=null,releaseNoteSave=null;
         async function api(path,data,method,options={}){
           if((path==='admin/reader/document'||path==='student/reader/document')&&data.name.endsWith('.pdf')){annotationFixture=[];pageNoteFixture=[];readingAreaFixture={'1':{bounds:null,skips:[{x:.85,y:.9,w:.1,h:.05}]}};editTokens.clear();return {id:'pdf-fixture',name:data.name,pages:pdfPages,position_page:0,position_offset:0,annotations:[],reading_areas:structuredClone(readingAreaFixture)}};
           if(path==='reader/library/pdf-fixture/outline'){outlineCalls.push(path);return {items:structuredClone(outlineFixture)}}
@@ -1473,7 +1488,9 @@ class BrowserDiary(unittest.TestCase):
             else if(action==='annotate_ranges'){for(const span of data.ranges)add(span,data.color)}
             else if(action==='page_note'){
               const keys=['page','kind','text','x','y','width','height','font_family','font_color','font_size'],note=Object.fromEntries(keys.filter(key=>data[key]!==undefined).map(key=>[key,data[key]]));
-              const old=items.find(n=>n.id===data.note_id);if(old)Object.assign(old,note);else items.push({...note,id:'note-'+(++nextEditId)});
+              const old=items.find(n=>n.id===data.note_id);
+              if(old)Object.assign(old,note);
+              else items.push({...note,id:'note-'+(++nextEditId),...(note.kind==='note'?{created:1700000000}:{})});
             }else if(action==='delete_page_note'||action==='delete_annotation'){const at=items.findIndex(n=>n.id===(data.note_id||data.annotation_id));if(at>=0)items.splice(at,1)}
             else if(action==='edit_annotation')Object.assign(items.find(a=>a.id===data.annotation_id),{note:data.note,note_color:data.note_color});
             else if(action==='restore_edit'){
@@ -1486,6 +1503,7 @@ class BrowserDiary(unittest.TestCase):
             const old=new Map(before.map(a=>[a.id,clean(a)])),now=new Map(items.map(a=>[a.id,clean(a)]));
             const changes=[...new Set([...old.keys(),...now.keys()])].map(id=>({before:old.get(id)||null,after:now.get(id)||null})).filter(d=>JSON.stringify(d.before)!==JSON.stringify(d.after));
             const reply=structuredClone({[group]:items,group,changes});editTokens.set(data.mutation_id,reply);
+            if(action==='page_note'&&data.text==='First draft')await new Promise(resolve=>{releaseNoteSave=resolve});
             if(failedEditOnce){failedEditOnce=false;throw Error('Synthetic connection interrupted after saving')}
             return reply;
           }
@@ -1517,6 +1535,8 @@ class BrowserDiary(unittest.TestCase):
                     # The harness already includes UI_CONTROLS. Loading it twice redeclares shared state.
                     errors=[];page.on('pageerror',lambda err:errors.append(str(err)))
                     page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
+                    page.add_script_tag(path=ROOT/'frontend/js/studio-dates.js')
+                    page.add_script_tag(path=ROOT/'frontend/js/studio-autosave.js')
                     page.add_script_tag(content=harness+dropdown+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
                     self.assertEqual(errors,[])
                     page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
@@ -2551,38 +2571,86 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerStatus')).to_have_text('메모를 놓을 위치를 선택하세요.')
                     expect(document_tools).not_to_have_attribute('open','')
                     overlay.click(position={'x':20,'y':20},force=True)
-                    note_form=page.locator('#readerPdfPane + form.pdf-annotation-editor')
+                    note_form=page.locator('.pdf-annotation-editor')
+                    note_body=note_form.locator('.pdf-note-body')
+                    note_close=note_form.locator('.pdf-note-close')
                     field=note_form.get_by_role('textbox',name='Sticky Note 내용')
                     expect(field).to_be_focused()
+                    expect(note_form).to_have_attribute('data-mode','edit')
+                    self.assert_sticky_note_layout(note_form)
                     expect(page.locator('dialog:modal')).to_have_count(0)
                     expect(page.locator('.study-mini-dock:visible')).to_have_count(0)
                     expect(page.locator('#readerHighlightToggle')).to_have_js_property('inert',True)
-                    field.fill('Page memo')
-                    self.assertTrue(note_form.evaluate('el=>el.previousElementSibling.getBoundingClientRect().bottom<=el.getBoundingClientRect().top+1'))
-                    self.assertTrue(original_pane.evaluate('el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}'))
+                    # Close with a later change while the first autosave response is
+                    # outstanding. It must update that exact note, not append another.
+                    field.fill('First draft')
+                    page.wait_for_function("!!releaseNoteSave")
+                    original_id=page.evaluate('pageNoteFixture[0].id')
+                    expect(field).to_be_editable()
+                    self.assertTrue(original_pane.evaluate('''el=>{
+                        const r=el.getBoundingClientRect();
+                        return [.1,.5,.9].some(x=>[.1,.5,.9].some(y=>el.contains(
+                            document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))));
+                    }'''))
                     top=original_pane.evaluate('el=>el.scrollTop')
                     pane_top=original_pane.bounding_box()['y']
                     original_pane.evaluate('el=>el.scrollTop+=150')
                     page.wait_for_function('top=>document.querySelector("#readerPdfPane").scrollTop>=top+140',arg=top)
-                    expect(field).to_have_value('Page memo')
-                    note_form.get_by_role('button',name='저장',exact=True).click()
+                    expect(field).to_have_value('First draft')
+                    field.fill('Page memo')
+                    note_close.click()
+                    expect(note_form).to_be_visible()
+                    page.evaluate("releaseNoteSave()")
                     expect(note_form).to_have_count(0)
                     expect(page.locator('#readerHighlightToggle')).to_have_js_property('inert',False)
-                    self.assertEqual(page.evaluate('pageNoteFixture[0].page'),1)
+                    self.assertEqual(page.evaluate('pageNoteFixture.map(n=>[n.id,n.page,n.text,n.created])'),
+                                     [[original_id,1,'Page memo',1700000000]])
                     self.assertAlmostEqual(original_pane.evaluate('el=>el.scrollTop'),top+150,delta=3)
                     self.assertAlmostEqual(original_pane.bounding_box()['y'],pane_top,delta=3)
                     original_pane.evaluate('(el,y)=>el.scrollTop=y',top)
-                    expect(page.get_by_role('button',name='Sticky Note: Page memo')).to_be_visible()
+                    mark=overlay.locator('.pdf-annotation-sticky')
+                    expect(mark).to_be_visible()
+                    self.assertFalse(mark.get_attribute('title'))
                     self.assertEqual(page.evaluate('heard.length'),count)
-                    page.get_by_role('button',name='Sticky Note: Page memo').click()
+                    mark.scroll_into_view_if_needed()
+                    anchor=mark.bounding_box()
+                    mark.hover()
+                    expect(note_form).to_have_attribute('data-mode','preview')
+                    self.assert_sticky_note_layout(note_form)
+                    expect(note_body).to_have_text('Page memo')
+                    expect(field).to_be_hidden()
+                    expect(page.locator('#readerHighlightToggle')).to_have_js_property('inert',False)
+                    self.assertTrue(note_body.evaluate("""el=>{
+                        const s=getComputedStyle(el),size=parseFloat(s.fontSize);
+                        return size>=18 && parseFloat(s.lineHeight)>=size*1.5;
+                    }"""))
+                    stamp=note_form.locator('time')
+                    expect(stamp).to_be_visible()
+                    self.assertEqual(stamp.evaluate('el=>Date.parse(el.dateTime)'),1700000000000)
+                    expect(stamp).to_contain_text('07:13')
+                    note_body.hover()
+                    page.wait_for_timeout(450)  # Wait beyond the hover bridge's grace period.
+                    expect(note_form).to_have_attribute('data-mode','preview')
+                    page.mouse.move(1,1)
+                    expect(note_form).to_have_count(0)
+                    self.assertEqual(mark.bounding_box(),anchor)
+                    mark.click()
+                    expect(note_form).to_have_attribute('data-mode','read')
+                    note_body.click()
+                    expect(field).to_be_hidden()
+                    note_body.dblclick()
+                    expect(field).to_be_focused()
                     expect(field).to_have_value('Page memo')
-                    field.fill('Do not keep')
+                    field.fill('Revised memo')
                     field.press('Escape')
                     expect(note_form).to_have_count(0)
-                    page.get_by_role('button',name='Sticky Note: Page memo').click()
-                    expect(field).to_have_value('Page memo')
+                    mark.click()
+                    expect(note_body).to_have_text('Revised memo')
+                    self.assertEqual(stamp.evaluate('el=>Date.parse(el.dateTime)'),1700000000000)
+                    note_body.dblclick()
+                    expect(field).to_have_value('Revised memo')
                     note_form.get_by_role('button',name='삭제',exact=True).click()
-                    expect(page.get_by_role('button',name='Sticky Note: Page memo')).to_have_count(0)
+                    expect(mark).to_have_count(0)
                     set_tools(True)
                     page.get_by_role('button',name='Typewriter').click()
                     overlay.click(position={'x':20,'y':20},force=True)
@@ -3209,13 +3277,14 @@ class BrowserDiary(unittest.TestCase):
         import re
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
-        code=(ROOT/'frontend/js/learning-tools.js').read_text()
         viewer=(ROOT/'tests/fixtures/legacy-material-pdf-view.js').read_text()
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                page=browser.new_page(viewport={'width':390,'height':820})
+                page=browser.new_page(viewport={'width':390,'height':820},has_touch=True)
                 page.set_content(styles+'<main class="wrap"><div id="material"></div></main>')
+                page.add_script_tag(path=ROOT/'frontend/js/studio-dates.js')
+                page.add_script_tag(path=ROOT/'frontend/js/studio-autosave.js')
                 page.add_script_tag(content=UI_CONTROLS + """
                 const qaIdentity=()=> 'student:fixture';const disposeInlineStudy=()=>{};const openReadAloud=()=>{};let playbackSuspensions=0;const suspendInlineStudy=()=>{playbackSuspensions++};
                 const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
@@ -3280,38 +3349,61 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('playbackSuspensions'),suspensions)
                 page.get_by_role('button',name='Sticky Note',exact=True).click()
                 sheet.click(position={'x':22,'y':65})
-                form=page.locator('.pdf-study-scroll + form.pdf-annotation-editor')
+                form=page.locator('.pdf-annotation-editor')
                 field=form.get_by_role('textbox',name='Sticky Note 내용')
                 expect(field).to_be_focused()
                 expect(page.locator('dialog:modal')).to_have_count(0)
-                field.fill('Second page')
+                # Use the already loaded page. Rotating during editing must keep
+                # the note in the visual viewport without changing PDF geometry.
+                field.fill('Draft before rotation')
+                page.wait_for_function("state[2].notes[0]?.text==='Draft before rotation'")
                 for width,height in ((320,680),(844,390),(768,1024),(1280,800),(390,820)):
                     page.set_viewport_size({'width':width,'height':height})
                     page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
-                    self.assertTrue(form.evaluate('''el=>{
-                        const r=el.getBoundingClientRect(),pane=el.previousElementSibling.getBoundingClientRect();
-                        return pane.height>70 && pane.bottom<=r.top+1 && r.bottom<=innerHeight+1 &&
-                            el.scrollWidth<=el.clientWidth+1 && [...el.querySelectorAll('button')].every(b=>b.offsetHeight>=44)
-                    }'''),(width,height))
-                    expect(field).to_have_value('Second page')
+                    self.assert_sticky_note_layout(form)
+                    self.assertGreater(page.locator('.pdf-study-scroll').bounding_box()['height'],70)
+                    expect(field).to_have_value('Draft before rotation')
+                # Successive keyboard/viewport notifications with unchanged text
+                # cannot use the previous box height to inflate the next one.
+                heights=form.evaluate("""async el=>{
+                    const heights=[el.offsetHeight];
+                    for(let i=0;i<3;i++){
+                        visualViewport.dispatchEvent(new Event('resize'));
+                        await new Promise(requestAnimationFrame);
+                        heights.push(el.offsetHeight);
+                    }
+                    return heights;
+                }""")
+                self.assertLessEqual(max(heights)-min(heights),1,heights)
                 expect(page.get_by_role('button',name='이전 페이지',exact=True)).to_be_disabled()
                 page.evaluate('''()=>{const send=learningApi;learningApi=async (...args)=>{
                     learningApi=send;throw Object.assign(Error('메모 저장 실패'),{httpStatus:409})
                 }}''')
-                field.press('Control+Enter')
-                expect(form.get_by_role('status')).to_have_text('메모 저장 실패')
+                field.fill('Second page')
+                form.locator('.pdf-note-close').tap()
+                expect(form.locator('.pdf-note-status')).to_contain_text('메모 저장 실패')
                 expect(field).to_have_value('Second page')
                 expect(field).to_be_editable()
-                field.press('Control+Enter')
-                saved=page.get_by_role('button',name='Sticky Note: Second page')
+                form.locator('.pdf-note-close').tap()
+                expect(form).to_have_count(0)
+                saved=sheet.locator('.pdf-annotation-sticky')
                 expect(saved).to_be_visible()
                 expect(page.get_by_role('button',name='이전 페이지',exact=True)).to_be_enabled()
-                saved.click()
+                saved.tap()
+                expect(form).to_have_attribute('data-mode','read')
+                expect(field).to_be_hidden()
+                body=form.locator('.pdf-note-body')
+                expect(body).to_have_text('Second page')
+                body.tap()
+                expect(field).to_be_focused()
                 expect(field).to_have_value('Second page')
                 field.fill('Edited')
-                form.get_by_role('button',name='저장',exact=True).click()
-                expect(page.get_by_role('button',name='Sticky Note: Edited')).to_be_visible()
-                self.assertEqual(page.evaluate('({renders,saves,notes:state[2].notes.length})'),{'renders':2,'saves':5,'notes':1})
+                field.press('Control+Enter')
+                expect(form).to_have_count(0)
+                saved.tap()
+                expect(body).to_have_text('Edited')
+                form.locator('.pdf-note-close').tap()
+                self.assertEqual(page.evaluate('({renders,saves,notes:state[2].notes.length})'),{'renders':2,'saves':6,'notes':1})
 
                 page.close()
             finally:

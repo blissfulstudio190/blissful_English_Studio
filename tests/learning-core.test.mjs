@@ -110,7 +110,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,normalizePdfSpeechPlan,pdfPageSentenceBridge,pdfReadingAreaPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,normalizePdfSpeechPlan,pdfPageSentenceBridge,pdfReadingAreaPlan,pdfNotePlacement,pdfStickyLayout,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -223,6 +223,51 @@ test('PDF annotation finds actual empty space, refuses fully occupied pages, and
   const next=study.pdfNotePlacement(draft,words,.75,[placed]);
   assert.ok(next && !hits(next,{x:placed.x,y:placed.y,w:placed.width,h:placed.height}));
   assert.equal(study.pdfNotePlacement(draft,[{x:0,y:0,w:1,h:1}],.75),null);
+});
+
+const stickyRect=(left,top,width,height)=>({left,top,width,height,right:left+width,bottom:top+height});
+test('sticky popups prefer the closest real page margin, including a slightly narrower one',()=>{
+ const page=stickyRect(325,0,780,1200),viewport=stickyRect(0,0,1480,850);
+ const place=x=>study.pdfStickyLayout({viewport,page,anchor:stickyRect(x,150,24,24),width:340,height:200});
+ assert.deepEqual({...place(345)},{left:8,top:150,width:309,maxHeight:200});
+ assert.deepEqual({...place(1050)},{left:1113,top:150,width:340,maxHeight:200});
+});
+
+test('sticky popups in fullscreen avoid the marked line and use mapped space without rescanning words',()=>{
+ const page=stickyRect(0,0,1100,800),anchor=stickyRect(535,400,24,24);
+ const options={page,viewport:page,anchor,width:320,height:166};
+ const scan=study.pdfStickyLayout(options);
+ assert.equal(scan.top,anchor.bottom+8);
+ let reads=0;
+ const words=new Proxy([{x:.02,y:.5,w:.95,h:.04},{x:.38,y:.65,w:.2,h:.1}],{
+  get(array,key){if(key==='0')reads++;return array[key]}
+ });
+ const above=study.pdfStickyLayout({...options,words});
+ assert.equal(above.top+above.maxHeight,anchor.top-8);
+ const shifted=study.pdfStickyLayout({...options,words,page:stickyRect(0,-40,1100,800),anchor:stickyRect(535,360,24,24)});
+ assert.equal(shifted.top,above.top-40);
+ assert.equal(reads,1);
+ const openSide=study.pdfStickyLayout({...options,words:[{x:.5,y:.5,w:.5,h:.1}]});
+ assert.equal(openSide.left+openSide.width,anchor.left-8);
+ assert.equal(openSide.top,anchor.top);
+});
+
+test('sticky popup stays in an offset visual viewport during zoom and keyboard changes',()=>{
+ const page=stickyRect(-200,-450,1280,1850);
+ const landscape=stickyRect(0,40,800,160),marker=stickyRect(760,110,24,24);
+ const side=study.pdfStickyLayout({viewport:landscape,page,anchor:marker,width:320,height:160});
+ assert.equal(side.left+side.width,marker.left-8);
+ for(const h of [125,180,305,425,810]){
+  const viewport=stickyRect(58,190,320,h);
+  for(const dy of [-96,5,h/2-12,h-29,h+96]){
+   const anchor=stickyRect(345,viewport.top+dy,24,24);
+   const box=study.pdfStickyLayout({viewport,page,anchor,width:380,height:240});
+   assert.ok(box.left>=viewport.left&&box.left+box.width<=viewport.right);
+   assert.ok(box.top>=viewport.top&&box.top+box.maxHeight<=viewport.bottom);
+   assert.ok(box.maxHeight>0&&box.maxHeight<=240);
+   if(h>=305)assert.ok(box.top>=anchor.bottom+8||box.top+box.maxHeight<=anchor.top-8);
+  }
+ }
 });
 
 test('reading bands avoid the player overlay without changing scroll policy', () => {
