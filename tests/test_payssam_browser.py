@@ -142,13 +142,16 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
 
     def test_unrelated_title_does_not_validate_merchant(self):
-        self.page.get_by_text(provider.MERCHANT, exact=True).evaluate(
-            "(el) => el.textContent = '다른 스튜디오'")
-        self.page.get_by_role("button", name="청구서 발송", exact=True).evaluate("(el, title) => el.title = title", provider.MERCHANT)
+        self._management_routes(
+            '<a href="/dashboard">다른 스튜디오</a>',
+            returned_label="다른 스튜디오")
+        self.page.get_by_role("button", name="청구서 발송", exact=True).evaluate(
+            "(el, title) => el.title = title", provider.MERCHANT)
         with self.assertRaises(provider.DeliveryBlocked):
             self.run_invoice()
         self.assertFalse(self.grants)
-        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+        self.assertEqual(self.page.url, MERCHANTS)
+        self.assertEqual(self.visited.count(provider.ORIGIN + "/dashboard"), 1)
 
     def _management_routes(self, cards, *, returned_label="블리스풀 영어 스튜디오..."):
         self.page.unroute("**/*")
@@ -172,6 +175,17 @@ class BrowserTest(unittest.TestCase):
     def test_truncated_dashboard_selects_exact_full_merchant(self):
         self._management_routes(
             f'<a href="/dashboard">{provider.MERCHANT}</a>')
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(self.visited.count(MERCHANTS), 1)
+        self.assertEqual(self.grants, [True])
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_unrecognized_short_label_still_requires_exact_card(self):
+        self._management_routes(
+            f'<a href="/dashboard">{provider.MERCHANT}</a>',
+            returned_label="블리스풀 영어 스튜디오...")
+        self.page.get_by_text("블리스풀 영어 스튜디오...", exact=True).evaluate(
+            "(el) => el.textContent = '블리스풀 영어 스…'")
         self.assertTrue(self.run_invoice())
         self.assertEqual(self.visited.count(MERCHANTS), 1)
         self.assertEqual(self.grants, [True])
