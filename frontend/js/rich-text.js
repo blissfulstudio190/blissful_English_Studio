@@ -40,6 +40,56 @@ function richSelection(editors,enabled=()=>true){
  return {save,restore,select,bookmark,restoreBookmark,get range(){return range},clear(){range=null;editor=editors[0]}};
 }
 function richValue(f){const ed=f.querySelector('.rich-editor');if(!ed)return null;const html=sanitizedRichHtml(ed.innerHTML);if(html.length>1500000)throw Error('본문 이미지 용량을 줄여 주세요 (최대 1.5 MB).');return html}
+// Full-viewport writing keeps the original form, file inputs, draft and rich editor
+// mounted. Only the visible form is interactive; restore surrounding controls on exit.
+const richWritingFocusForms=new Set(['noteForm','materialNoteForm','teacherLibraryNoteForm']);
+let richWritingFocus=null;
+function exitRichWritingFullscreen(form,restore=true){
+ const state=richWritingFocus;if(!state||(form&&state.form!==form))return;
+ richWritingFocus=null;state.observer.disconnect();
+ state.form.classList.remove('studio-writing-fullscreen');
+ for(const el of state.blocked)el.inert=false;
+ paintStudyFocusButton(state.toggle,false,'Full screen','Exit full screen');
+ if(restore&&state.toggle.isConnected&&!state.toggle.closest('.hidden,[hidden]'))state.toggle.focus({preventScroll:true});
+}
+function installRichWritingFullscreen(form,wrapper,textarea){
+ const heading=make('div','rich-writing-heading');
+ for(const node of [...wrapper.childNodes])if(node!==textarea)heading.append(node);
+ wrapper.prepend(heading);
+ const toggle=button('Full screen','secondary',()=>{
+  if(richWritingFocus?.form===form){exitRichWritingFullscreen(form);return}
+  exitRichWritingFullscreen(null,false);
+  if(!form.isConnected||form.closest('.hidden,[hidden]'))return;
+  const blocked=[],ancestors=[];
+  for(let node=form;node&&node!==document.body;node=node.parentElement){
+   ancestors.push(node);
+   if(!node.parentElement)break;
+   for(const el of node.parentElement.children){
+    if(el===node||el.inert||el.matches('dialog,script,style,link,template'))continue;
+    el.inert=true;blocked.push(el);
+   }
+  }
+  // Observe only the containing path, not edits to the writing itself.
+  const observer=new MutationObserver(()=>{
+   if(!form.isConnected||form.closest('.hidden,[hidden]')||
+      ancestors.some(el=>el.matches('details:not([open])')))exitRichWritingFullscreen(form,false);
+  });
+  richWritingFocus={form,toggle,blocked,observer};
+  form.classList.add('studio-writing-fullscreen');
+  for(const el of ancestors)observer.observe(el,{attributes:true,attributeFilter:['class','hidden','open'],childList:true});
+  observer.observe(document.body,{childList:true});
+  paintStudyFocusButton(toggle,true,'Full screen','Exit full screen');
+ });
+ toggle.dataset.richWritingFocus='';
+ paintStudyFocusButton(toggle,false,'Full screen','Exit full screen');
+ heading.append(toggle);
+ form.addEventListener('reset',()=>exitRichWritingFullscreen(form,false));
+}
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&richWritingFocus&&!document.querySelector('dialog[open]')){
+  event.preventDefault();exitRichWritingFullscreen();
+ }
+});
 const noteRichForms=new Set(['noteForm','inlineNoteForm']);
 const noteFontSizes=[12,16,18,24,32,40,48,60,72,96,120,144];
 function installRich(id,name){
@@ -47,7 +97,9 @@ function installRich(id,name){
  ed.contentEditable='true';ed.spellcheck=true;ed.lang='en';ed.setAttribute('role','textbox');ed.setAttribute('aria-multiline','true');ed.setAttribute('aria-label','본문 편집');
  ta.hidden=true;ta.style.display='none';ta.required=false;
  const label=ta.closest('label'),wrapper=make('div',label.className);
- while(label.firstChild)wrapper.append(label.firstChild);label.replaceWith(wrapper);ta.before(bar,ed);
+ while(label.firstChild)wrapper.append(label.firstChild);label.replaceWith(wrapper);
+ if(richWritingFocusForms.has(id))installRichWritingFullscreen(f,wrapper,ta);
+ ta.before(bar,ed);
  const selection=richSelection([ed]),saveSelection=selection.save;
  for(const event of ['focus','blur','keyup','mouseup','touchend'])ed.addEventListener(event,saveSelection);
  let requestedSize=16;
