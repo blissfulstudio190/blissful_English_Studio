@@ -7,6 +7,7 @@ from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 
 import studio_payssam_browser as provider
+from scripts.payssam_browser_login import MERCHANTS, verify_merchant
 
 HTML = """
 <!doctype html>
@@ -149,6 +150,72 @@ class BrowserTest(unittest.TestCase):
         self.assertFalse(self.grants)
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
 
+    def _management_routes(self, cards, *, returned_label="블리스풀 영어 스튜디오..."):
+        self.page.unroute("**/*")
+        self.visited = []
+        dashboard = HTML.replace(provider.MERCHANT, returned_label)
+        management = '<meta charset="utf-8"><h2>내 관리 사업장 1</h2><h3>관리 사업장</h3>' + cards
+
+        def route_page(route):
+            url = route.request.url
+            self.visited.append(url)
+            if url == MERCHANTS:
+                body = management
+            elif url == provider.ORIGIN + "/dashboard":
+                body = dashboard
+            else:
+                return route.abort()
+            route.fulfill(status=200, content_type="text/html; charset=utf-8", body=body)
+        self.page.route("**/*", route_page)
+        self.page.goto(provider.ORIGIN + "/dashboard")
+
+    def test_truncated_dashboard_selects_exact_full_merchant(self):
+        self._management_routes(
+            f'<a href="/dashboard">{provider.MERCHANT}</a>')
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(self.visited.count(MERCHANTS), 1)
+        self.assertEqual(self.grants, [True])
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_operator_can_start_on_verified_management_screen(self):
+        self._management_routes(
+            f'<a href="/dashboard">{provider.MERCHANT}</a>')
+        self.page.goto(MERCHANTS)
+        self.assertTrue(verify_merchant(self.page))
+        self.assertEqual(self.page.url, provider.ORIGIN + "/dashboard")
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+    def test_wrong_or_ambiguous_full_merchant_never_selected(self):
+        for cards in (
+            '<a href="/dashboard">블리스풀 영어 스튜디오 (Other)</a>',
+            f'<a href="/dashboard">{provider.MERCHANT}</a>' * 2,
+        ):
+            with self.subTest(cards=cards):
+                self._management_routes(cards)
+                with self.assertRaises(provider.DeliveryBlocked):
+                    self.run_invoice()
+                self.assertEqual(self.visited.count(provider.ORIGIN + "/dashboard"), 1)
+                self.assertFalse(self.grants)
+
+    def test_wrong_selected_dashboard_after_exact_card_is_blocked(self):
+        self._management_routes(
+            f'<a href="/dashboard">{provider.MERCHANT}</a>',
+            returned_label="다른 스튜디오")
+        self.page.goto(MERCHANTS)
+        from playwright.sync_api import TimeoutError
+        with self.assertRaises(TimeoutError):
+            verify_merchant(self.page)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+        self.assertFalse(self.grants)
+
+    def test_untrusted_management_origin_is_not_verified(self):
+        self.page.unroute("**/*")
+        self.page.route("**/*", lambda route: route.fulfill(
+            status=200, content_type="text/html; charset=utf-8",
+            body=f'<h3>관리 사업장</h3><a href="/dashboard">{provider.MERCHANT}</a>'))
+        self.page.goto("https://example.test/myinfo/merchants")
+        self.assertFalse(verify_merchant(self.page))
+
     def test_merchant_check_disconnect_retryable_before_grant(self):
         from playwright.sync_api import Error
         closed = Error("Target page, context or browser has been closed")
@@ -210,3 +277,4 @@ class ConfigTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
