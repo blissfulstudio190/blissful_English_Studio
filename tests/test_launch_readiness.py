@@ -1988,14 +1988,13 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with s.db() as c: c.execute('DELETE FROM reader_library WHERE id=?',(ident,))
 
-    def test_teacher_template_enrollment_undo_and_activity_privacy(self):
+    def test_teacher_enrollment_undo_and_activity_privacy(self):
         s=self.studio
         teacher=self.teacher(); member=self.member()
-        self.assertEqual(member.get('/api/admin/note-template').status_code,403)
+        self.assertEqual(teacher.get('/api/admin/note-template').status_code,404)
+        self.assertEqual(self.post(teacher,'/api/admin/note-template',{'text':'obsolete'}).status_code,404)
         self.assertEqual(member.get('/api/admin/activity-log').status_code,403)
         try:
-            self.assertEqual(self.post(teacher,'/api/admin/note-template',{'text':'Feedback template'}).status_code,200)
-            self.assertEqual(teacher.get('/api/admin/note-template').get_json()['text'],'Feedback template')
             change=dict(student_id='student_a',enrollment_status='inactive',expected_status='active')
             self.assertEqual(self.post(teacher,'/api/admin/student-enrollment-status',change).status_code,200)
             self.assertEqual(self.post(teacher,'/api/admin/student-enrollment-status',change).status_code,409)
@@ -2004,7 +2003,6 @@ class LaunchReadiness(unittest.TestCase):
             self.assertFalse(any(r['kind']=='teacher_enrollment_history' for r in member.get('/api/studio/workspace').get_json()['items']))
         finally:
             with s.db() as c:
-                c.execute("UPDATE teacher_identity SET note_template='' WHERE id=1")
                 c.execute("UPDATE students SET enrollment_status='active' WHERE id='student_a'")
                 c.execute("DELETE FROM studio_items WHERE owner='student_a' AND kind='teacher_enrollment_history'")
 
