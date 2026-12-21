@@ -777,9 +777,35 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#learningGarden')).not_to_contain_text('Today ·')
                 expect(page.locator('#gardenProgress .garden-leaves>svg')).to_have_count(6)
                 meter=page.locator('#gardenProgress .garden-leaves')
-                expect(meter).to_have_attribute('aria-label','Full bloom · 3 of 5 leaves filled')
-                expect(meter.locator('.garden-leaf-wash')).to_have_count(2)
-                expect(meter.locator('svg>svg')).to_have_count(1)
+                expect(meter).to_have_attribute('aria-label','Full bloom · 1 of 5 leaves filled')
+                expect(meter.locator('.garden-leaf-wash')).to_have_count(4)
+                expect(meter.locator(':scope > svg:not(:last-child) > svg')).to_have_count(1)
+                expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
+                page.evaluate("Object.assign(sample,{growth_points:35});refreshGarden()")
+                expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
+                expect(meter.locator('[data-garden-marker=petal]')).to_have_count(5)
+                page.evaluate("Object.assign(sample,{growth_points:90});refreshGarden()")
+                expect(page.locator('#gardenStage')).to_have_text('Until a seed is buried')
+                expect(page.locator('#gardenArt .garden-watering-pot')).to_have_count(1)
+                expect(page.locator('#gardenArt .garden-crown')).to_have_count(0)
+                expect(meter.locator('[data-garden-target=buried] image')).to_have_attribute('href','/static/garden/watering-pot.webp')
+                page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
+                expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
+                page.evaluate("""()=>{
+                    const cycle=Array.from({length:14},(_,i)=>16+i).find(i=>StudioGardenArt.variety(owner,i).fruit);
+                    Object.assign(sample,{growth_points:48,master_count:cycle});refreshGarden()
+                }""")
+                expect(page.locator('#gardenStage')).to_have_text('Until it fruits')
+                expect(meter.locator('[data-garden-marker=fruit-forming]')).to_have_count(5)
+                expect(meter.locator('[data-garden-step="1"] image').first).to_have_attribute('href','/static/garden/flowers.webp')
+                expect(meter.locator('[data-garden-step="5"] image').first).to_have_attribute('href','/static/garden/fruit.webp')
+                page.evaluate("Object.assign(sample,{growth_points:75});refreshGarden()")
+                expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
+                expect(meter.locator('[data-garden-marker=fruit-ripening]')).to_have_count(5)
+                expect(meter).to_have_attribute('aria-label','Growing fruit · 2 of 5 fruit ripening stages filled')
+                page.evaluate("Object.assign(sample,{growth_points:55,master_count:15});refreshGarden()")
+                expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
+                expect(page.locator('#gardenBloom .garden-name')).to_have_text('Dandelion')
                 self.assertTrue(meter.evaluate("""async e=>{
                     const sources=new Set([...e.querySelectorAll('image')].map(i=>i.getAttribute('href')));
                     if(sources.size!==1||!sources.has('/static/garden/meter.webp'))return false;
@@ -852,6 +878,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenBloom')).to_be_empty()
                 expect(page.locator('#gardenArt button')).to_have_count(0)
                 expect(meter.locator('.garden-leaf-wash')).to_have_count(5)
+                expect(page.locator('#gardenStage')).to_have_text('Until it sprouts')
+                expect(meter.locator('[data-garden-target=sprout]')).to_have_count(1)
                 page.evaluate("window.pending=undefined;learningApi=()=>new Promise(r=>window.pending=r);void refreshGarden()")
                 page.evaluate("owner='student:other';learningApi=async()=>{throw Error()};refreshGarden()")
                 page.evaluate("window.pending(sample)")
@@ -874,8 +902,8 @@ class BrowserDiary(unittest.TestCase):
                     renderTeacherGarden(directory,extraOwner,studentDirectoryEpoch);
                 """)
                 card=page.locator('.teacher-garden-card')
-                expect(card.locator('.garden-leaves')).to_have_attribute('aria-label','Leaves · 2 of 5 leaves filled')
-                expect(card.locator('.garden-leaf-wash')).to_have_count(3)
+                expect(card.locator('.garden-leaves')).to_have_attribute('aria-label','Leaves · 0 of 5 leaves filled')
+                expect(card.locator('.garden-leaf-wash')).to_have_count(5)
                 expect(card.locator('button.garden-illustration')).to_have_count(0)
                 page.evaluate("""async()=>{
                     directory.replaceChildren();

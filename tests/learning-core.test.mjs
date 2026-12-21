@@ -648,34 +648,84 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   }
 });
 
-test('Garden watercolors track partial leaves and reset at bloom and seed or fruit formation', () => {
+test('Garden milestones use matching watercolor goals and reset the five leaves', () => {
   const source = readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url), 'utf8');
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   const sheet = readFileSync(new URL('../static/garden/meter.webp',import.meta.url));
   assert.equal(sheet.toString('ascii',8,12),'WEBP');
+  for(const filename of ['petal','watering-pot']){
+    const asset=readFileSync(new URL(`../static/garden/${filename}.webp`,import.meta.url));
+    assert.equal(asset.toString('ascii',8,12),'WEBP');
+  }
   const owner='student:fixture';
   const seen = new Set();
   for(let cycle=0;cycle<30;cycle++){
     const fruit = art.variety(owner,cycle).fruit;
     if(seen.has(fruit))continue;
     seen.add(fruit);
+    const intervals=[
+      [0,5,'sprout','Until it sprouts'],[5,15,'leaves','Until it grows'],
+      [15,35,'bud','Until it buds'],[35,43,'blossom','Until it blooms'],
+      ...(fruit?[[43,60,'fruit','Until it fruits'],[60,90,'seed','Until it seeds']]:[[43,90,'seed','Until it seeds']]),
+      [90,100,'buried','Until a seed is buried']
+    ];
+    const targets=new Set();
     for(let n=0;n<=99;n++){
+      const [start,end,target,goal]=intervals.find(([a,b])=>a<=n&&n<b);
       const g=art.growth('C2',n,cycle,null,owner);
-      const units=5*(n<43?n/43:n<60?(n-43)/17:Math.min(1,(n-60)/30));
+      const units=5*((n-start)/(end-start));
       const expected=Array.from({length:5},(_,i)=>Math.max(0,Math.min(1,units-i)));
       assert.deepEqual(Array.from(g.leaves),expected);
       assert.equal(g.bloomed,n>=43);
-      assert.equal(g.target,n<43?'blossom':fruit?'fruit':'seed');
+      assert.equal(g.target,target);assert.equal(g.goal,goal);
+      const marker=target==='blossom'?'petal':target==='fruit'?'fruit-forming':target==='seed'&&fruit?'fruit-ripening':'leaf';
+      assert.equal(g.marker,marker);
       const svg=art.meter(g);
-      assert.doesNotMatch(svg,/NaN|undefined|<path|student:fixture/);
+      assert.doesNotMatch(svg,/NaN|undefined|student:fixture/);
       assert.equal((svg.match(/garden-leaf-wash/g)||[]).length,5-Math.floor(units));
-      assert.equal((svg.match(/href="\/static\/garden\/meter\.webp"/g)||[]).length,Number.isInteger(units)?6:7);
       const partial=expected.find(fill=>fill>0&&fill<1);
       if(partial)assert.ok(svg.includes(`<svg width="${partial*30}" height="26"`));
-      assert.ok(svg.includes(`x="${n<43?0:fruit?-30:-60}" y="-30"`));
+      assert.ok(svg.includes(`data-garden-target="${target}"`));
+      assert.equal((svg.match(new RegExp(`data-garden-marker="${marker}"`,'g'))||[]).length,5);
+      if(marker==='petal')assert.match(svg,/petal\.webp/);
+      if(marker==='fruit-forming'||marker==='fruit-ripening'){
+        assert.match(svg,/fruit\.webp/);
+        for(let step=1;step<=5;step++)assert.ok(svg.includes(`data-garden-step="${step}"`));
+      }
+      if(marker==='fruit-forming')assert.match(svg,/flowers\.webp/);
+      if(marker==='fruit-ripening')assert.doesNotMatch(svg,/flowers\.webp/);
+      const image=svg.split('data-garden-target=')[1].split('>')[1];
+      assert.ok(image.includes('<'));
+      const goalSvg=svg.slice(svg.lastIndexOf('data-garden-target='));
+      assert.match(goalSvg,/href="\/static\/garden\/(?:growth|flowers|fruit|meter|watering-pot)\.webp"/);
+      if(n===start)targets.add(goalSvg.replace(/data-garden-target="[^"]+"/,''));
     }
+    assert.equal(targets.size,intervals.length,'every distinct milestone uses a distinct drawing');
   }
   assert.equal(seen.size,2);
+});
+
+test('Each fruit-bearing species uses five distinct forming and ripening paintings in order', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const art=vm.runInNewContext(source+'\n;StudioGardenArt');
+  const owner='student:fixture';
+  for(let cycle=0;cycle<30;cycle++){
+    if(!art.variety(owner,cycle).fruit)continue;
+    const state=n=>art.growth('C2',n,cycle,null,owner);
+    const strips=n=>art.meter({...state(n),leaves:[1,1,1,1,1]}).split(/<svg viewBox="0 0 30 26" data-garden-marker="[^"]+" data-garden-step="\d+"/).slice(1).map(x=>x.split('<svg viewBox="0 0 30 30" data-garden-target=')[0]);
+    const forming=strips(43),ripening=strips(60);
+    assert.equal(forming.length,5);assert.equal(ripening.length,5);
+    assert.equal(new Set(forming).size,5);assert.equal(new Set(ripening).size,5);
+    assert.match(forming[0],/flowers\.webp/);
+    assert.doesNotMatch(forming[0],/fruit\.webp/);
+    assert.match(forming[1],/flowers\.webp/);assert.match(forming[1],/fruit\.webp/);
+    for(const icon of forming.slice(2)){assert.match(icon,/fruit\.webp/);assert.doesNotMatch(icon,/flowers\.webp/)}
+    for(const icon of ripening){assert.match(icon,/fruit\.webp/);assert.doesNotMatch(icon,/flowers\.webp/)}
+    assert.match(ripening[0],/grayscale\(1\)/);
+    assert.match(ripening[4],/grayscale\(0\)/);
+    assert.equal(state(43).marker,'fruit-forming');
+    assert.equal(state(60).marker,'fruit-ripening');
+  }
 });
 
 test('Garden cycles through 30 species, five leaves, bloom and fruit or dry seed', () => {
@@ -694,10 +744,22 @@ test('Garden cycles through 30 species, five leaves, bloom and fruit or dry seed
     assert.equal(state(0).master,cycle>0);
     assert.equal(state(0).progress,0);
     assert.equal(state(42).goal,'Until it blooms');
-    assert.equal(state(43).goal,plant.fruit?'Until fruit forms':'Until seeds form');
-    assert.equal(state(59).progress,16/17);
-    assert.equal(state(60).progress,0);
-    assert.equal(state(90).progress,1);
+    assert.equal(state(43).goal,plant.fruit?'Until it fruits':'Until it seeds');
+    assert.equal(state(59).progress,plant.fruit?16/17:16/47);
+    assert.equal(state(60).progress,plant.fruit?0:17/47);
+    assert.equal(state(90).progress,0);
+    assert.equal(state(99).goal,'Until a seed is buried');
+    assert.equal(state(99).progress,.9);
+    for(const n of [90,95,99]){
+      const current=art.plant(4,n,cycle,owner,'active',0,undefined,true);
+      assert.match(current,/garden-watering-pot/);
+      assert.match(current,/watering-pot\.webp/);
+      assert.doesNotMatch(current,/growth\.webp|flowers\.webp|fruit\.webp|seeds\.webp|garden-crown/);
+      assert.match(art.meter(state(n)),/watering-pot\.webp/);
+    }
+    assert.equal(state(90).phase,'Preparing the soil');
+    assert.doesNotMatch(art.plant(4,89,cycle,owner,'active',0,undefined,true),/watering-pot/);
+    assert.doesNotMatch(art.plant(4,99,cycle,owner),/watering-pot/);
     assert.equal((art.meter(state(59)).match(/viewBox="0 0 30 26"/g)||[]).length,5);
     for(const n of [0,4,5,15,34,35,43,50,51,59,60,70,80,89,90,99]){
       const g = state(n);
