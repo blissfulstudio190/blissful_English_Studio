@@ -1,4 +1,5 @@
 """Durable queue tests with a disposable SQLite database and no real providers."""
+from contextlib import contextmanager
 import importlib.util
 import sqlite3
 import sys
@@ -88,6 +89,111 @@ class ProviderQueueTest(unittest.TestCase):
         self.assertEqual(self.state("new"), "review")
         self.assertIsNone(queue._next(self.c, self.now+1000, self.eligible, provider='playwright'))
         self.assertTrue(self.event('sent', delivery, claim))
+
+    def test_transient_failure_retries_three_times_and_notifies_each_failure(self):
+        self.add("new", "playwright")
+        now = self.now + 1
+        for attempt, delay in enumerate((30, 60, 120, None), 1):
+            delivery = queue._next(self.c, now, self.eligible, provider='playwright')
+            self.assertTrue(delivery)
+            claim = queue.transition(self.c, 'claim', delivery, '', now+1, self.eligible, provider='playwright')
+            alerts = []
+            self.assertTrue(queue.transition(self.c, 'retry', delivery, claim, now+2, self.eligible,
+                            provider='playwright', failure_message='temporary', alerts=alerts))
+            self.assertEqual(len(alerts), 1)
+            if delay is None:
+                self.assertEqual(self.state('new'), 'failed')
+                self.assertIn(':failed:', alerts[0])
+                self.assertIsNone(queue._next(self.c, now+500, self.eligible, provider='playwright'))
+                break
+            self.assertIn(f'browser-retry-{attempt}', alerts[0])
+            self.assertEqual(self.state('new'), 'queued')
+            due = now+2+delay
+            self.assertEqual(self.c.execute("SELECT deadline FROM card_invoice_jobs WHERE order_id='new'").fetchone()[0], due)
+            self.assertIsNone(queue._next(self.c, due-1, self.eligible, provider='playwright'))
+            self.assertIsNone(queue.transition(self.c, 'authorize', delivery, claim, now+3, self.eligible, provider='playwright'))
+            if self.c.in_transaction:
+                self.c.rollback()
+            now = due
+
+    def test_waiting_retry_does_not_block_other_order_and_success_alert(self):
+        self.add("new", "playwright")
+        delivery = queue._next(self.c, self.now+1, self.eligible, provider='playwright')
+        claim = self.event('claim', delivery)
+        self.assertTrue(self.event('retry', delivery, claim))
+        self.add("other", "playwright")
+        other = queue._next(self.c, self.now+3, self.eligible, provider='playwright')
+        self.assertTrue(other)
+        other_claim = queue.transition(self.c, 'claim', other, '', self.now+4, self.eligible, provider='playwright')
+        queue.transition(self.c, 'failed', other, other_claim, self.now+5, self.eligible, provider='playwright')
+        delivery = queue._next(self.c, self.now+32, self.eligible, provider='playwright')
+        claim = queue.transition(self.c, 'claim', delivery, '', self.now+33, self.eligible, provider='playwright')
+        queue.transition(self.c, 'authorize', delivery, claim, self.now+34, self.eligible, provider='playwright')
+        alerts = []
+        self.assertTrue(queue.transition(self.c, 'sent', delivery, claim, self.now+35, self.eligible, provider='playwright', alerts=alerts))
+        self.assertEqual(alerts, ['system_error:invoice:retry-success:new'])
+
+    def test_expired_pre_send_lease_recovers_but_granted_lease_does_not(self):
+        self.add("new", "playwright")
+        delivery = queue._next(self.c, self.now+1, self.eligible, provider='playwright')
+        claim = self.event('claim', delivery)
+        alerts = []
+        self.assertIsNone(queue._next(self.c, self.now+93, self.eligible, alerts=alerts, provider='playwright'))
+        self.assertEqual(self.state('new'), 'queued')
+        self.assertEqual(alerts, ['system_error:invoice:browser-retry-1:new'])
+        delivery = queue._next(self.c, self.now+123, self.eligible, provider='playwright')
+        claim = queue.transition(self.c, 'claim', delivery, '', self.now+124, self.eligible, provider='playwright')
+        queue.transition(self.c, 'authorize', delivery, claim, self.now+125, self.eligible, provider='playwright')
+        alerts = []
+        self.assertIsNone(queue._next(self.c, self.now+216, self.eligible, alerts=alerts, provider='playwright'))
+        self.assertEqual(self.state('new'), 'review')
+        self.assertEqual(alerts, ['system_error:invoice:review:new'])
+        self.assertIsNone(queue._next(self.c, self.now+300, self.eligible, provider='playwright'))
+
+    def test_startup_recovery_reports_pending_orders_without_releasing_lease(self):
+        self.add("new", "playwright")
+        self.add("old", "macrodroid")
+        delivery = queue._next(self.c, self.now+1, self.eligible, provider='playwright')
+        claim = self.event('claim', delivery)
+
+        @contextmanager
+        def db(_):
+            yield self.c
+
+        alerts = []
+        with patch.object(queue.context, 'db', db, create=True):
+            queue.recover_pending('test', self.now+3, alerts=alerts)
+            queue.recover_pending('test', self.now+4, alerts=alerts)
+        self.assertEqual(alerts, ['system_error:invoice:recovery:new'])
+        self.assertEqual(self.state('new'), 'claimed')
+        self.assertTrue(self.event('authorize', delivery, claim))
+
+    def test_mismatch_is_immediate_terminal_notice(self):
+        self.add("new", "playwright")
+        delivery = queue._next(self.c, self.now+1, self.eligible, provider='playwright')
+        claim = self.event('claim', delivery)
+        alerts = []
+        self.assertTrue(queue.transition(self.c, 'failed', delivery, claim, self.now+3, self.eligible,
+                         provider='playwright', failure_message='청구서 연락처 불일치', alerts=alerts))
+        self.assertEqual(alerts, ['system_error:invoice:failed:new'])
+        self.assertIn('연락처 불일치', self.c.execute("SELECT message FROM teacher_notice_events WHERE id=?", (alerts[0],)).fetchone()[0])
+        self.assertIsNone(queue._next(self.c, self.now+500, self.eligible, provider='playwright'))
+
+    def test_configuration_failure_creates_immediate_notice(self):
+        self.c.execute("INSERT INTO pass_orders VALUES('new','new','card_pending')")
+        alerts = []
+        queue.record_configuration_failure(self.c, 'new', self.now, alerts=alerts)
+        self.assertEqual(alerts, ['system_error:invoice:configuration:new'])
+
+    def test_cancel_notice_is_atomic_and_deduplicated(self):
+        self.add("new", "playwright")
+        self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id='new'")
+        key = 'system_error:invoice:cancelled:new'
+        self.assertEqual(self.c.execute("SELECT count(*) FROM teacher_notice_events WHERE id=?", (key,)).fetchone()[0], 1)
+        self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id='new'")
+        self.assertEqual(self.c.execute("SELECT count(*) FROM teacher_notice_events WHERE id=?", (key,)).fetchone()[0], 1)
+        self.assertIsNone(queue._next(self.c, self.now+1, self.eligible, provider='playwright'))
+        self.assertEqual(self.state('new'), 'stopped')
 
     def test_old_database_defaults_to_macro(self):
         self.c.execute("DROP TABLE card_invoice_jobs")
