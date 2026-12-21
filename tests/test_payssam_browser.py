@@ -9,6 +9,8 @@ from playwright.sync_api import sync_playwright
 import studio_payssam_browser as provider
 
 HTML = """
+<!doctype html>
+<meta charset="utf-8">
 <p>블리스풀 영어 스튜디오 (Blissful Studio)</p>
 <button onclick="document.querySelector('#editor').hidden=false">청구서 발송</button>
 <section id="editor" hidden>
@@ -50,7 +52,7 @@ class BrowserTest(unittest.TestCase):
         self.context = self.browser.new_context()
         self.page = self.context.new_page()
         self.page.route("**/*", lambda route: route.fulfill(
-            status=200, content_type="text/html", body=HTML) if
+            status=200, content_type="text/html; charset=utf-8", body=HTML) if
             route.request.url == provider.ORIGIN + "/dashboard" else route.abort())
         self.page.goto(provider.ORIGIN + "/dashboard")
         self.page.set_default_timeout(1200)
