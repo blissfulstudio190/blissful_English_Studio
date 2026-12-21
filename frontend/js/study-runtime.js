@@ -111,6 +111,55 @@ function paintStudyFocusButton(button,active,enterLabel='집중 모드',exitLabe
  studyIcon(button,active?'minimize':'maximize',label);
  button.setAttribute('aria-pressed',String(active));
 }
+// Shared writing focus lifecycle for page, form and modal editors. Specialized
+// Reader/Journal modes keep their own playback, scroll and annotation behavior.
+const studioWritingFocusStack=new Set();
+function studioWritingSurfaceVisible(surface){
+ return surface.isConnected&&!surface.closest('.hidden,[hidden],details:not([open]),dialog:not([open])')&&surface.getClientRects().length>0;
+}
+function bindStudioWritingFocus(surface,toggle,modeClass,{onChange=()=>{}}={}){
+ let active=false,observer=null,path=[];
+ function ancestors(){
+  const result=[];
+  for(let node=surface;node&&node!==document.body;node=node.parentElement)result.push(node);
+  return result;
+ }
+ function set(on,restoreFocus=false){
+  on=!!on;
+  if(on===active||on&&!studioWritingSurfaceVisible(surface))return active;
+  active=on;
+  surface.classList.toggle(modeClass,on);
+  paintStudyFocusButton(toggle,on,'Full screen','Exit full screen');
+  if(on){
+   studioWritingFocusStack.add(controller);path=ancestors();
+   observer=new MutationObserver(()=>{
+    const current=ancestors();
+    if(!studioWritingSurfaceVisible(surface)||current.length!==path.length||current.some((el,i)=>el!==path[i]))set(false);
+   });
+   for(const el of [...path,document.body])observer.observe(el,{attributes:true,attributeFilter:['class','hidden','open'],childList:true});
+  }else{
+   studioWritingFocusStack.delete(controller);observer?.disconnect();observer=null;path=[];
+  }
+  onChange(on);
+  if(!on&&restoreFocus&&studioWritingSurfaceVisible(surface)&&toggle.isConnected)toggle.focus({preventScroll:true});
+  return active;
+ }
+ const controller={set,get active(){return active},surface};
+ toggle.dataset.studioWritingFocus='';
+ toggle.onclick=()=>set(!active,true);
+ paintStudyFocusButton(toggle,false,'Full screen','Exit full screen');
+ if(surface.matches('form'))surface.addEventListener('reset',()=>set(false));
+ if(surface.matches('dialog')){
+  surface.addEventListener('close',()=>set(false));
+  surface.addEventListener('cancel',event=>{if(active){event.preventDefault();set(false,true)}});
+ }
+ return controller;
+}
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog[open]'))return;
+ const active=[...studioWritingFocusStack].reverse().find(c=>studioWritingSurfaceVisible(c.surface));
+ if(active){event.preventDefault();active.set(false,true)}
+});
 // Treat focus as a distinct transition even if a phone is already compact.
 // Restore only the disclosure state belonging to the mode we return to.
 function syncStudyDisclosureMode(details,mode){
