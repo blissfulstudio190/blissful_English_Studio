@@ -13,6 +13,30 @@ def journal_days(c, owner, day, start='0000-01-01'):
         (owner, start, day+'~\uffff'))]
 
 
+def journal_daily_state(c, owner, day):
+    """One owner/date-scoped completion decision, separate from writing activity.
+
+    Old private autosaves lack evidence of an explicit Save. Keep their content
+    and historical activity, but never claim that they are completed.
+    """
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='private_diary'").fetchone():
+        return '', None
+    columns = {row[1] for row in c.execute('PRAGMA table_info(private_diary)')}
+    completion = 'completed_at' if 'completed_at' in columns else 'NULL AS completed_at'
+    rows = c.execute(f"""SELECT day, original, {completion} FROM private_diary
+        WHERE owner=? AND day>=? AND day<? AND substr(day,1,10)=?
+        ORDER BY updated DESC, day DESC""", (owner, day, day+'~\uffff', day))
+    draft = None
+    for row in rows:
+        if not row['original'].strip():
+            continue
+        if row['completed_at']:
+            return 'completed', row['day']
+        if draft is None:
+            draft = row['day']
+    return ('in_progress', draft) if draft else ('', None)
+
+
 def journal_summary(c, owner, day):
     """Older fixture databases may omit diary tables; treat those as empty."""
     tables = {row[0] for row in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}

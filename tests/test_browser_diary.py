@@ -1055,6 +1055,24 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#learningTasks').evaluate('e=>e.hidden=true')
                     self.assertAlmostEqual(page.locator('.learning-daily').bounding_box()['width'],task_box['width'],delta=2)
                     self.assertTrue(page.evaluate("""()=>Math.abs(document.querySelector('.learning-dashboard-grid').getBoundingClientRect().width-document.querySelector('.learning-dashboard-side').getBoundingClientRect().width)<2"""))
+                    # Verify no diary, draft resume, and confirmed completion at every width.
+                    page.evaluate("""()=>{
+                        window.view=(page,flag,options)=>window.testJournalPane=options.journalPane;
+                        paintTodayLearning({journal_status:'',journal_done:false,insights:{vocab_due:2}});
+                    }""")
+                    journal=page.locator('#todayLearningList [data-learning-tone=journal]')
+                    expect(journal.locator('.homework-state')).to_have_count(0)
+                    expect(journal.get_by_role('button',name='일기 쓰기')).to_be_visible()
+                    page.evaluate("""()=>paintTodayLearning({journal_status:'in_progress',journal_done:false,
+                       journal_draft_id:'2026-12-21~draft',insights:{vocab_due:2}})""")
+                    expect(journal.locator('.homework-state')).to_have_text('작성 중')
+                    journal.get_by_role('button',name='이어쓰기').click()
+                    self.assertEqual(page.evaluate('window.testJournalPane'),'entry:2026-12-21~draft')
+                    self.assertTrue(journal.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    page.evaluate("""()=>paintTodayLearning({journal_status:'completed',journal_done:true,
+                       insights:{vocab_due:2}})""")
+                    expect(journal.locator('.homework-state')).to_have_text('완료')
+                    expect(journal.get_by_role('button',name='일기 쓰기')).to_be_visible()
                     page.close()
             finally:
                 browser.close()

@@ -840,7 +840,9 @@ function paintTodayLearning(d){
   if(accept)row.append(accept);
   parent.append(row);
  };
- task(list,{title:'오늘의 일기',detail:d.topic||'자유 주제',fn:()=>view('studentJournalPage',false,{journalPane:'new'}),icon:'note',action:'일기 쓰기',tone:'journal',state:d.journal_done?'completed':''});
+ const journalState=d.journal_status??(d.journal_done?'completed':'');
+  const journalDraft=journalState==='in_progress'&&d.journal_draft_id;
+  task(list,{title:'오늘의 일기',detail:d.topic||'자유 주제',fn:()=>view('studentJournalPage',false,{journalPane:journalDraft?'entry:'+journalDraft:'new'}),icon:'note',action:journalDraft?'이어쓰기':'일기 쓰기',tone:'journal',state:journalState});
  if(Number.isInteger(d.insights?.vocab_due)&&!window.studioStudentPreview){
   const due=d.insights.vocab_due;
   task(list,{title:'오늘의 복습',detail:due?'복습할 표현 '+due+'개':'복습할 표현 없음',fn:()=>void window.StudioLearningInsights?.review(),icon:'repeat',action:due?'복습하기':'복습 보기',tone:'review'});

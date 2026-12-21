@@ -913,7 +913,8 @@
    if(!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return;
    if((dirty||!row)&&!await persist())return;
    if(!current(e))return;
-   if(scope==='private'&&row.visibility==='private'){setStudioNotice(status,'저장되었습니다.','success');return}
+   // Explicit Save also confirms an already-private autosave.
+   // An autosave alone is not a completion.
    if(scope!=='private'){
     await loadDisplayName();if(!current(e)||!displayName)return;
    }

@@ -458,7 +458,15 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   ids['#learningReferenceList'].children[0].children[1].click();
   assert.deepEqual(calls,[['studentJournalPage','new'],'review',['booking','2026-12-21','note',true],['class','2026-12-20',undefined,undefined]]);
   owner='student:two';rows[1].children[1].click();assert.equal(calls.length,4);
-  paint({insights:{vocab_due:0}});
+  paint({journal_status:'in_progress',journal_done:false,journal_draft_id:'today~draft',insights:{vocab_due:0}});
+  const draft=ids['#todayLearningList'].children[0];
+  assert.equal(draft.children[0].children[1].textContent,'작성 중');
+  assert.equal(draft.children[1].textContent,'이어쓰기');
+  draft.children[1].click();
+  assert.deepEqual(calls.at(-1),['studentJournalPage','entry:today~draft']);
+  paint({journal_status:'',journal_done:false,insights:{vocab_due:0}});
+  assert.equal(ids['#todayLearningList'].children[0].children[0].children.length,2);
+  assert.equal(ids['#todayLearningList'].children[0].children[1].textContent,'일기 쓰기');
   assert.equal(ids['#todayLearningList'].children[1].children[1].textContent,'복습 보기');
   assert.equal(ids['#todayLearningList'].children[2].children.length,1);
   assert.equal(ids['#learningReferences'].hidden,true);

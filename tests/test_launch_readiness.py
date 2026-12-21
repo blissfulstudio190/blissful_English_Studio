@@ -1836,8 +1836,19 @@ class LaunchReadiness(unittest.TestCase):
             for key in keys:
                 result=self.post(member,'/api/student/diary',dict(action='save',day=day,entry_id=key,original='I go home.'))
                 self.assertEqual(result.status_code,200,result.json)
+            draft=member.get('/api/learning/overview').json
+            # Autosaved text is writing activity, not a confirmed daily diary.
+            self.assertEqual(draft['journal_done'], before['journal_done'])
+            if not before['journal_done']:
+                self.assertEqual(draft['journal_status'],'in_progress')
+                self.assertIn(draft['journal_draft_id'],keys)
+            for key in keys:
+                result=self.post(member,'/api/student/diary',dict(action='publish',day=day,entry_id=key,visibility='private'))
+                self.assertEqual(result.status_code,200,result.json)
             after=member.get('/api/learning/overview').json
             self.assertTrue(after['journal_done'])
+            self.assertEqual(after['journal_status'],'completed')
+            self.assertIsNone(after['journal_draft_id'])
             self.assertEqual(after['progress']['journals'],before['progress']['journals']+2)
             self.assertIn(after['progress']['days']-before['progress']['days'],(0,1))
             with s.db() as c:
