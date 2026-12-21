@@ -1648,11 +1648,11 @@ function openVocabularySaveDialog(expression,onSaved,origin={}){return openNoteb
 function openScrapSaveDialog(text,onSaved,origin={}){return openNotebookSaveDialog('scrap',text,onSaved,origin)}
 // Floating notebook selection. Keep the controls in the source DOM and promote
 // only the active group above clipped reading panes and full-screen dialogs.
-let floatingNotebookTools=null,notebookAnchor=null,notebookFrame=0;
+let floatingNotebookTools=null,notebookAnchor=null,notebookPane=null,notebookEnd=null,notebookFrame=0;
 function hideNotebookSelectionTools(tools){
  if(!tools)return;
  if(tools===floatingNotebookTools){
-  floatingNotebookTools=notebookAnchor=null;
+  floatingNotebookTools=notebookAnchor=notebookPane=notebookEnd=null;
   cancelAnimationFrame(notebookFrame);notebookFrame=0;
  }
  if(tools.hidePopover&&tools.matches(':popover-open'))tools.hidePopover();
@@ -1667,14 +1667,25 @@ function placeNotebookSelectionTools(){
  const node=anchor.commonAncestorContainer||anchor;
  if(!tools.isConnected||node.isConnected===false||!tools.parentElement?.getClientRects().length||
     tools.closest('[hidden],.hidden,dialog:not([open])'))return hideNotebookSelectionTools(tools);
- const box=anchor.getBoundingClientRect?.()||anchor;
+ let box=anchor.getBoundingClientRect?.()||anchor;
  const viewport=window.visualViewport,pad=8;
  const left=(viewport?.offsetLeft||0)+pad,top=(viewport?.offsetTop||0)+pad;
  const right=left+(viewport?.width||innerWidth)-2*pad,bottom=top+(viewport?.height||innerHeight)-2*pad;
- const pane=node.parentElement?.closest('#readerPaper,#readerPdfPane')?.getBoundingClientRect();
- // A scrolling Reader must never leave a save action attached to an off-screen word.
- if(pane&&(box.bottom<=Math.max(pane.top,top-pad)||box.top>=Math.min(pane.bottom,bottom+pad)||
-    box.right<=Math.max(pane.left,left-pad)||box.left>=Math.min(pane.right,right+pad)))return hideNotebookSelectionTools(tools);
+ let paneTop=top;
+ if(notebookPane){
+  const pane=notebookPane.getBoundingClientRect();
+  paneTop=Math.max(top,pane.top);
+  if(notebookEnd!==anchor){
+   const end=notebookEnd.getBoundingClientRect();
+   box={left:Math.min(box.left,end.left),right:Math.max(box.right,end.right),
+        top:Math.min(box.top,end.top),bottom:Math.max(box.bottom,end.bottom)};
+  }
+  if(notebookPane.hidden||notebookEnd.isConnected===false||
+     box.bottom<=Math.max(top-pad,pane.top)||box.top>=Math.min(bottom+pad,pane.bottom)||
+     box.right<=Math.max(left-pad,pane.left)||box.left>=Math.min(right+pad,pane.right)){
+   return hideNotebookSelectionTools(tools);
+  }
+ }
  const zoom=tools.currentCSSZoom||1;
  // CSS zoom changes fixed offsets, while client rectangles use viewport coordinates.
  tools.classList.toggle('notebook-narrow',(right-left)/zoom<260);
@@ -1683,16 +1694,15 @@ function placeNotebookSelectionTools(){
  const rect=tools.getBoundingClientRect();
  const x=(box.left+box.right-rect.width)/2;
  const below=box.bottom+pad,above=box.top-rect.height-pad;
- // Keep the next line readable when there is room above the Reader selection.
- const y=pane&&above>=Math.max(top,pane.top)?above:
-  below+rect.height<=bottom||above<top&&bottom-box.bottom>box.top-top?below:above;
+ const fitsBelow=below+rect.height<=bottom,preferAbove=notebookPane&&above>=paneTop;
+ const y=preferAbove?above:(fitsBelow||above<top&&bottom-box.bottom>box.top-top?below:above);
  tools.style.left=Math.max(left,Math.min(x,right-rect.width))/zoom+'px';
  tools.style.top=Math.max(top,Math.min(y,bottom-rect.height))/zoom+'px';
 }
-function showNotebookSelectionTools(tools,anchor){
+function showNotebookSelectionTools(tools,anchor,pane=null,last=anchor){
  if(!tools?.isConnected||!anchor)return;
  if(floatingNotebookTools!==tools)hideNotebookSelectionTools(floatingNotebookTools);
- floatingNotebookTools=tools;notebookAnchor=anchor;
+ floatingNotebookTools=tools;notebookAnchor=anchor;notebookPane=pane;notebookEnd=last;
  tools.classList.add('notebook-floating');tools.hidden=false;
  if(tools.showPopover&&!tools.matches(':popover-open')){
   tools.popover='manual';tools.showPopover();
@@ -1712,7 +1722,7 @@ document.addEventListener('pointerdown',event=>{
  if(floatingNotebookTools&&!floatingNotebookTools.contains(event.target))hideNotebookSelectionTools(floatingNotebookTools);
 },true);
 document.addEventListener('keydown',event=>{
- if(event.key==='Escape'&&floatingNotebookTools&&!floatingNotebookTools.hidden){
+ if(event.key==='Escape'&&floatingNotebookTools&&!floatingNotebookTools.hidden&&!notebookPane){
   event.preventDefault();hideNotebookSelectionTools(floatingNotebookTools);
  }
 });

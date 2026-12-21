@@ -854,7 +854,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.close()
             finally:browser.close()
 
-    def open_reader_page(self, browser, items, on_api=None, *, has_touch=False):
+    def open_reader_page(self, browser, items, on_api=None, **context):
         """Exercise the full student Reader route with synthetic documents only."""
         from urllib.parse import urlsplit
         from studio_page import load_studio_page
@@ -877,12 +877,116 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 result = data.get(path, dict(items=[], records=[], voices=[], slots=[]))
             return route.fulfill(json=result)
 
-        page = browser.new_page(service_workers='block', has_touch=has_touch)
+        page = browser.new_page(service_workers='block', **context)
         page.set_default_timeout(6000)
         page.route('**/*', serve)
-        page.goto('https://studio.test/?page=reader')
+        page.goto('https://studio.test/?page=reader', timeout=30000 if context else 6000)
         expect(page.locator('#readerLibrary')).to_be_visible()
         return page
+
+    def test_reader_contextual_vocabulary(self):
+        """A restored reading marker is passive. Selecting a word exposes the save action in place."""
+        item = dict(id='sample', name='Sample.pdf', filename='Sample.pdf', size=200, accessed=int(time.time()))
+        passage = 'Find alternatives today'
+        saves = []
+
+        def on_api(path, request):
+            if path == '/api/reader/library/sample/layout':
+                return layout
+            if request.method != 'POST':
+                return
+            data = request.post_data_json
+            if path == '/api/reader/library' and data['action'] == 'open':
+                return dict(item, pages=[dict(page=1, source='embedded', text=passage)],
+                            position_page=0, position_offset=passage.index('alternatives'))
+            if path == '/api/studio/action' and data['action'] == 'vocab_add':
+                saves.append(data)
+            return dict(ok=True)
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                for width, height, touch in ((1366, 820, False), (360, 780, True)):
+                    with self.subTest(width=width):
+                        page = self.open_reader_page(browser, [item], on_api, has_touch=touch,
+                                                     viewport=dict(width=width, height=height))
+                        layout = page.evaluate("""text => {
+                            const canvas = document.createElement('canvas');
+                            canvas.width = 600; canvas.height = 800;
+                            const ctx = canvas.getContext('2d');
+                            ctx.fillStyle = 'white'; ctx.fillRect(0, 0, 600, 800);
+                            ctx.fillStyle = 'black';
+                            ctx.font = '24px sans-serif';
+                            let x = 60;
+                            const words = text.split(' ').map(text => {
+                                const w = ctx.measureText(text).width;
+                                ctx.fillText(text, x, 200);
+                                const word = {text, x:x/600, y:176/800, w:w/600, h:30/800};
+                                x += w + 12;
+                                return word;
+                            });
+                            return {words, width:600, height:800, image:canvas.toDataURL('image/jpeg').split(',')[1]};
+                        }""", passage)
+                        page.locator('.reader-library-document').click()
+                        words = page.locator('.reader-pdf-word')
+                        word = words.nth(1)
+                        bar = page.locator('#readerSelectionActions')
+                        vocab = page.locator('#readerSelectionVocab')
+                        expect(word).to_have_class(re.compile('speech-original-active'))
+                        expect(bar).to_be_hidden()
+                        select = word.tap if touch else word.click
+                        select()
+                        expect(vocab).to_be_visible()
+                        expect(vocab).to_contain_text('단어장')
+                        self.assertTrue(vocab.evaluate("""button => {
+                            const r = button.getBoundingClientRect();
+                            const w = document.querySelector('.reader-pdf-word.speech-original-active').getBoundingClientRect();
+                            return parseFloat(getComputedStyle(button).fontSize) > 0 &&
+                                r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
+                                (r.top >= w.bottom || r.bottom <= w.top || r.right <= w.left || r.left >= w.right) &&
+                                button.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
+                        }"""))
+                        self.assertTrue(bar.evaluate("""bar => [...bar.querySelectorAll('button:not([hidden])')]
+                            .every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44 && b.scrollWidth <= b.clientWidth + 1)"""))
+                        if not touch:
+                            page.locator('#readerPdfPane').focus()
+                            page.keyboard.press('Tab')
+                            expect(vocab).to_be_focused()
+                        page.keyboard.press('Escape')
+                        expect(bar).to_be_hidden()
+                        if not touch:
+                            expect(page.locator('#readerPdfPane')).to_be_focused()
+                        select()
+                        expect(vocab).to_be_visible()
+                        page.locator('.reader-pdf-overlay').click(position=dict(x=8, y=8))
+                        expect(bar).to_be_hidden()
+                        if touch:
+                            select()
+                            vocab.tap()
+                            expression = 'alternatives'
+                        else:
+                            word.drag_to(words.last)
+                            vocab.click()
+                            expression = 'alternatives today'
+                        dialog = page.locator('dialog.notebook-save-dialog')
+                        expect(dialog.locator('input')).to_have_value(expression)
+                        dialog.get_by_role('button', name='저장', exact=True).click()
+                        expect(dialog.get_by_role('button', name='계속 읽기')).to_be_visible()
+                        self.assertEqual(saves.pop(), dict(action='vocab_add', account='student-example', expression=expression, meaning='',
+                                                           source_kind='reader', source_id='sample', source_page=1))
+                        self.assertFalse(saves)
+                        dialog.get_by_role('button', name='계속 읽기').click()
+                        if not touch:
+                            page.locator('#readerTextView').click()
+                            page.locator('#readerPaper [data-offset]').nth(1).click()
+                            expect(vocab).to_be_visible()
+                            vocab.click()
+                            expect(dialog.locator('input')).to_have_value('alternatives')
+                            dialog.get_by_role('button', name='취소').click()
+                            self.assertFalse(saves)
+                        page.close()
+            finally:
+                browser.close()
 
     def test_reader_selection_saves_in_place_without_opening_document_tools(self):
         """A saved text or original PDF should use the same actions, even on a collapsed phone."""
@@ -908,7 +1012,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True)
             try:
-                page=self.open_reader_page(browser,items,on_api,has_touch=True)
+                page=self.open_reader_page(browser,items,on_api,has_touch=True,viewport=dict(width=1366,height=850))
                 errors=[]; page.on('pageerror',lambda error:errors.append(str(error)))
                 page.locator('.reader-library-document').click()
                 word=page.locator('#readerPaper [data-offset]').filter(has_text='garden')

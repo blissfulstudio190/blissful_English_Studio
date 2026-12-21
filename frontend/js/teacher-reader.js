@@ -265,11 +265,16 @@
  }
  focus.id='readerFocusToggle';paintStudyFocusButton(focus,false);
  document.addEventListener('keydown',e=>{
-  if(!visible()||e.defaultPrevented||!['Tab','Escape'].includes(e.key)||e.target.closest('dialog'))return;
-  // Let keyboard users reach the same actions without moving focus during selection.
-  if(e.key==='Tab'&&!e.shiftKey&&!selectionActions.hidden&&
-     (e.target===document.body||paper.contains(e.target)||pdfPane.contains(e.target))){
-   e.preventDefault();selectionActions.querySelector('button:not([hidden])')?.focus({preventScroll:true});
+  if(!visible()||e.defaultPrevented||!['Escape','Tab'].includes(e.key)||document.querySelector('dialog[open]'))return;
+  if(!selectionActions.hidden){
+   if(e.key==='Escape'){
+    e.preventDefault();
+    if(selectionActions.contains(e.target))(pdfPane.hidden?paper:pdfPane).focus({preventScroll:true});
+    hideNotebookSelectionTools(selectionActions);return;
+   }
+   if(e.key==='Tab'&&!e.shiftKey&&!selectionActions.contains(e.target)&&(e.target===document.body||paper.contains(e.target)||pdfPane.contains(e.target))){
+    e.preventDefault();selectionActions.querySelector('button:not([hidden])')?.focus({preventScroll:true});return;
+   }
   }
   if(e.key==='Escape'&&root.classList.contains('reader-focus-mode')){setFocus(false);focus.focus()}
  });
@@ -881,8 +886,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   $r('readerLibraryPolicy').textContent=privateLibrary?(member()?'180일간':'무기한')+' 비공개 보관':'';
  }
  function setLibraryOpen(open){
-  if(open)hideNotebookSelectionTools(selectionActions);
-  if(!open)closeReaderMenus();
+  if(open)hideNotebookSelectionTools(selectionActions);else closeReaderMenus();
   library.hidden=!open;library.open=open;syncLibraryControls();
  }
  async function refreshLibrary(){
@@ -1175,14 +1179,14 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  selectionShadow.onclick=()=>{if(selectedRange){const range=selectedRange;if(range.section!==pageIndex)go(range.section);openShadow(range)}};
  saveVocab.onclick=()=>saveSelection(openVocabularySaveDialog,'단어장');
  saveMistake.onclick=()=>saveSelection(openMistakeSaveDialog,'오답노트');
- function showSelectedRange(text,start,end,anchor,highlightRanges=null,section=pageIndex){
+ function showSelectedRange(text,start,end,anchor,highlightRanges=null,section=pageIndex,last=anchor){
   selectedText=text;selectedRange=text?{start,end,section}:null;
   const p=pages[section];selectedHighlightRanges=highlightRanges||(selectedRange&&p?[{page:p.page,start:p.sourceOffset+start,end:p.sourceOffset+end}]:[]);
   if(!selectedRange||editingLocked())return hideNotebookSelectionTools(selectionActions);
   const allowed=canUseVocabulary()&&!window.studioStudentPreview;
   saveVocab.hidden=!allowed||text.length>200;saveMistake.hidden=!allowed||text.length>12000;
   dictionary.hidden=text.length>120;saveScrap.hidden=!allowed||text.length>4000;
-  showNotebookSelectionTools(selectionActions,anchor);
+  showNotebookSelectionTools(selectionActions,anchor,pdfPane.hidden?paper:pdfPane,last);
  }
  function highlightGestureRanges(nodes,indices,first,last){
   const a=indices.get(first)??-1,b=indices.get(last)??-1;
@@ -1976,7 +1980,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   // Non-contiguous PDF text runs can be reordered in the source stream.
   // Copy the visual selection without including unrelated text between runs.
   const text=selectedRanges.length===1?physicalText(n).slice(range.start,range.end):entries.map(word=>word.textContent).join(' ');
-  showSelectedRange(text,start-offset,limit-offset,entries.at(-1),selectedRanges,i);
+  showSelectedRange(text,start-offset,limit-offset,entries[0],selectedRanges,i,entries.at(-1));
   pendingUserSelection=!playFrom;if(!preserve)void savePosition();
   if(playFrom){clearPdfSelection();if(resume)void begin(null,true)}
   else paintPdfSelection(entries);
@@ -2109,5 +2113,5 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  async function loadPolicy(){const form=$r('readerPolicyForm'),status=$r('readerPolicyStatus'),id=qaIdentity();form.querySelector('button').disabled=true;status.textContent='';if(id!=='teacher'||local||window.studioStudentPreview)return;try{const policy=await api('admin/reader/policy');if(qaIdentity()!==id||currentStudioView!=='teacherProfile')return;for(const key of ['student_limit','teacher_limit'])form.elements[key].value=policy[key];form.querySelector('button').disabled=false}catch(e){if(qaIdentity()===id)status.textContent=e.message}}
  $r('readerPolicyForm').onsubmit=async e=>{e.preventDefault();if(qaIdentity()!=='teacher'||currentStudioView!=='teacherProfile'||local||window.studioStudentPreview)return;const form=e.currentTarget,submit=form.querySelector('button'),status=$r('readerPolicyStatus');submit.disabled=true;try{await api('admin/reader/policy',{student_limit:Number(form.elements.student_limit.value),teacher_limit:Number(form.elements.teacher_limit.value)});if(qaIdentity()==='teacher')status.textContent='저장했습니다.'}catch(err){if(qaIdentity()==='teacher')status.textContent=err.message}finally{if(qaIdentity()==='teacher')submit.disabled=false}};
  async function openSaved(id,targetPage){if(!visible()||local||window.studioStudentPreview)return;const identity=qaIdentity();try{const items=await currentLibraryItems(identity);if(!items)return;const doc=items.find(d=>d.id===id);if(doc){await libraryAction('open',doc);if(id===documentId&&Number.isInteger(targetPage)){const index=pages.findIndex(p=>p.page===targetPage);if(index>=0&&index!==pageIndex)jumpToPage(index)}}else report('문서를 찾을 수 없어요.')}catch(e){if(identity===qaIdentity()&&visible())report(e.message)}}
- window.teacherReader={open,resumeLatest,openSaved,importFile,loadPolicy,stop(){entryDialog.close();titleDialog.close();folderDialog.close();closeReaderMenus();resetReaderFileDrop();closeNotePopover();void savePosition();closeShadow();stop();cancelOriginalRequests();stopReaderTimers()},clear,syncIdentity};
+ window.teacherReader={open,resumeLatest,openSaved,importFile,loadPolicy,stop(){hideNotebookSelectionTools(selectionActions);entryDialog.close();titleDialog.close();folderDialog.close();closeReaderMenus();resetReaderFileDrop();closeNotePopover();void savePosition();closeShadow();stop();cancelOriginalRequests();stopReaderTimers()},clear,syncIdentity};
 })();
