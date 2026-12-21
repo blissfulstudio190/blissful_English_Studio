@@ -781,6 +781,16 @@ class BrowserDiary(unittest.TestCase):
                 expect(meter.locator('.garden-leaf-wash')).to_have_count(4)
                 expect(meter.locator(':scope > svg:not(:last-child) > svg')).to_have_count(1)
                 expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
+                page.evaluate("Object.assign(sample,{growth_points:35});refreshGarden()")
+                expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
+                expect(meter.locator('[data-garden-marker=petal]')).to_have_count(5)
+                page.evaluate("Object.assign(sample,{growth_points:90});refreshGarden()")
+                expect(page.locator('#gardenStage')).to_have_text('Until a seed is buried')
+                expect(page.locator('#gardenArt .garden-watering-pot')).to_have_count(1)
+                expect(page.locator('#gardenArt .garden-crown')).to_have_count(0)
+                expect(meter.locator('[data-garden-target=buried] image')).to_have_attribute('href','/static/garden/watering-pot.webp')
+                page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
+                expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
                 self.assertTrue(meter.evaluate("""async e=>{
                     const sources=new Set([...e.querySelectorAll('image')].map(i=>i.getAttribute('href')));
                     if(sources.size!==1||!sources.has('/static/garden/meter.webp'))return false;

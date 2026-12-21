@@ -23,13 +23,14 @@ function gardenGrowth(level,points,masterCount=0,lockedLevel=null,identity='',or
  const master=cycle>0&&stage===0;
  const plant=gardenVariety(identity,cycle,order),dry=!plant.fruit;
  const [goal,target,start,end]=gardenGoal(n,dry);
+ const marker=target==='blossom'?'petal':target==='fruit'?'fruit':'leaf';
  const bloomed=n>=bloomAt;
  const progress=Math.min(1,(n-start)/(end-start));
  const leaves=leafColumns.map((_,i)=>Math.max(0,Math.min(1,progress*leafColumns.length-i)));
- const phase=stage===0?(master?'New seed':'Seed'):stage===1?'Sprout':stage===2?'Leaves':
-   !bloomed?'Buds':n<51?'In bloom':n<formAt?'Full bloom':dry?(n<ripeAt?'Developing seeds':'Mature seeds'):
-   n<70?'Young fruit':n<80?'Growing fruit':n<ripeAt?'Ripening fruit':'Ripe fruit';
- return {level,stage,n,progress,phase,goal,master,lockedLevel,cycle,plant,bloomed,target,leaves};
+ const phase=n>=ripeAt?'Preparing the soil':stage===0?(master?'New seed':'Seed'):stage===1?'Sprout':stage===2?'Leaves':
+   !bloomed?'Buds':n<51?'In bloom':n<formAt?'Full bloom':dry?'Developing seeds':
+   n<70?'Young fruit':n<80?'Growing fruit':'Ripening fruit';
+ return {level,stage,n,progress,phase,goal,master,lockedLevel,cycle,plant,bloomed,target,marker,leaves};
 }
 
 // One transparent 3 × 2 watercolor sheet. Each square is 30 units wide.
@@ -53,15 +54,22 @@ function goalArtwork(target,plant){
  if(target==='blossom')return tile('flowers',plant.index,0,0,30);
  if(target==='fruit')return tile('fruit',plant.index===19?11:plant.index,0,0,30);
  if(target==='seed')return meterTile(2,true);
- // Show the seed at the soil, not another flower, when starting the next cycle.
- return `<svg width="30" height="30" viewBox="80 150 120 140">${tile('growth',0,93,195,94)}${tile('growth',1,120,178,40)}</svg>`;
+ // Prepare the soil for a hidden seed: bare pot with water falling from above.
+ return wateringPot(30);
 }
-function leafMeter({leaves,target,plant}){
+// Share one fill mechanism; only the marker artwork changes for the current goal.
+function progressMarker(marker,plant,i){
+ if(marker==='petal')return `<image href="/static/garden/petal.webp" x="2" y="0" width="26" height="26" preserveAspectRatio="xMidYMid meet"/>`;
+ if(marker==='fruit')return tile('fruit',plant.index===19?11:plant.index,2,0,26);
+ return meterTile(leafColumns[i]);
+}
+function gardenMeter({leaves,target,marker,plant}){
  const row=leaves.map((fill,i)=>{
-  const leaf=meterTile(leafColumns[i]);
-  const wash=fill<1?`<g class="garden-leaf-wash">${leaf}</g>`:'';
-  const color=fill===1?leaf:fill===0?'':`<svg width="${fill*30}" height="26" overflow="hidden">${leaf}</svg>`;
-  return `<svg viewBox="0 0 30 26" style="filter:${leafTint(plant)}" aria-hidden="true" overflow="hidden">${wash}${color}</svg>`;
+  const art=progressMarker(marker,plant,i);
+  const wash=fill<1?`<g class="garden-leaf-wash">${art}</g>`:'';
+  const color=fill===1?art:fill===0?'':`<svg width="${fill*30}" height="26" overflow="hidden">${art}</svg>`;
+  const tint=marker==='leaf'?` style="filter:${leafTint(plant)}"`:'';
+  return `<svg viewBox="0 0 30 26" data-garden-marker="${marker}"${tint} aria-hidden="true" overflow="hidden">${wash}${color}</svg>`;
  }).join('');
  return row+`<svg viewBox="0 0 30 30" data-garden-target="${target}" aria-hidden="true" overflow="hidden">${goalArtwork(target,plant)}</svg>`;
 }
@@ -194,7 +202,12 @@ function shoot(plant,n){
  return stalk+leaves+`<g transform="translate(${tip.join(' ')})">${head}</g>`;
 }
 
-function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,showHarvestedSeed=false){
+function wateringPot(size){
+ return `<image href="/static/garden/watering-pot.webp" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet"/>`;
+}
+function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,currentCycle=false){
+ // Keep collection specimens at full ripeness; current views prepare a fresh pot.
+ if(currentCycle&&n>=ripeAt)return `<svg class="garden-watercolor" viewBox="0 0 280 280" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g class="garden-watering-pot">${wateringPot(280)}</g></svg>`;
  const plant=gardenVariety(identity,cycle,order);
  const scale=n<5?1:n<15 ? .54+.45*fraction(n,5,14):n<35 ? .65+.35*fraction(n,15,34):1;
  const droop=stage>0?Math.min(2,Math.max(0,Number(wilt)||0)):0;
@@ -203,7 +216,7 @@ function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,showHar
  return `<svg class="garden-watercolor" viewBox="0 ${top} 280 ${288-top}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <g class="garden-pot">${tile('growth',0,93,195,94)}</g>
   <g class="garden-crown" style="transform-origin:140px ${215-top}px"><g transform="translate(140 215) ${lean} scale(${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n)}</g></g>
-${showHarvestedSeed&&n>=ripeAt?`  <g class="garden-harvested-seed">${tile('growth',1,178,224,38)}</g>\n`:''} </svg>`;
+ </svg>`;
 }
-return Object.freeze({growth:gardenGrowth, plant:gardenPlant, variety:gardenVariety, meter:leafMeter});
+return Object.freeze({growth:gardenGrowth, plant:gardenPlant, variety:gardenVariety, meter:gardenMeter});
 })();

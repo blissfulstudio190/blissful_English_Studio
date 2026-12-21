@@ -653,6 +653,10 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   const sheet = readFileSync(new URL('../static/garden/meter.webp',import.meta.url));
   assert.equal(sheet.toString('ascii',8,12),'WEBP');
+  for(const filename of ['petal','watering-pot']){
+    const asset=readFileSync(new URL(`../static/garden/${filename}.webp`,import.meta.url));
+    assert.equal(asset.toString('ascii',8,12),'WEBP');
+  }
   const owner='student:fixture';
   const seen = new Set();
   for(let cycle=0;cycle<30;cycle++){
@@ -674,16 +678,21 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
       assert.deepEqual(Array.from(g.leaves),expected);
       assert.equal(g.bloomed,n>=43);
       assert.equal(g.target,target);assert.equal(g.goal,goal);
+      const marker=target==='blossom'?'petal':target==='fruit'?'fruit':'leaf';
+      assert.equal(g.marker,marker);
       const svg=art.meter(g);
       assert.doesNotMatch(svg,/NaN|undefined|student:fixture/);
       assert.equal((svg.match(/garden-leaf-wash/g)||[]).length,5-Math.floor(units));
       const partial=expected.find(fill=>fill>0&&fill<1);
       if(partial)assert.ok(svg.includes(`<svg width="${partial*30}" height="26"`));
       assert.ok(svg.includes(`data-garden-target="${target}"`));
+      assert.equal((svg.match(new RegExp(`data-garden-marker="${marker}"`,'g'))||[]).length,5);
+      if(marker==='petal')assert.match(svg,/petal\.webp/);
+      if(marker==='fruit')assert.match(svg,/fruit\.webp/);
       const image=svg.split('data-garden-target=')[1].split('>')[1];
       assert.ok(image.includes('<'));
       const goalSvg=svg.slice(svg.lastIndexOf('data-garden-target='));
-      assert.match(goalSvg,/href="\/static\/garden\/(?:growth|flowers|fruit|meter)\.webp"/);
+      assert.match(goalSvg,/href="\/static\/garden\/(?:growth|flowers|fruit|meter|watering-pot)\.webp"/);
       if(n===start)targets.add(goalSvg.replace(/data-garden-target="[^"]+"/,''));
     }
     assert.equal(targets.size,intervals.length,'every distinct milestone uses a distinct drawing');
@@ -713,9 +722,16 @@ test('Garden cycles through 30 species, five leaves, bloom and fruit or dry seed
     assert.equal(state(90).progress,0);
     assert.equal(state(99).goal,'Until a seed is buried');
     assert.equal(state(99).progress,.9);
-    assert.match(art.plant(4,90,cycle,owner,'active',0,undefined,true),/garden-harvested-seed/);
-    assert.doesNotMatch(art.plant(4,89,cycle,owner,'active',0,undefined,true),/garden-harvested-seed/);
-    assert.doesNotMatch(art.plant(4,99,cycle,owner),/garden-harvested-seed/);
+    for(const n of [90,95,99]){
+      const current=art.plant(4,n,cycle,owner,'active',0,undefined,true);
+      assert.match(current,/garden-watering-pot/);
+      assert.match(current,/watering-pot\.webp/);
+      assert.doesNotMatch(current,/growth\.webp|flowers\.webp|fruit\.webp|seeds\.webp|garden-crown/);
+      assert.match(art.meter(state(n)),/watering-pot\.webp/);
+    }
+    assert.equal(state(90).phase,'Preparing the soil');
+    assert.doesNotMatch(art.plant(4,89,cycle,owner,'active',0,undefined,true),/watering-pot/);
+    assert.doesNotMatch(art.plant(4,99,cycle,owner),/watering-pot/);
     assert.equal((art.meter(state(59)).match(/viewBox="0 0 30 26"/g)||[]).length,5);
     for(const n of [0,4,5,15,34,35,43,50,51,59,60,70,80,89,90,99]){
       const g = state(n);
