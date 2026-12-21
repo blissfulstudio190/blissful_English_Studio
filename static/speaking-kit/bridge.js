@@ -1,6 +1,7 @@
 // Network contract and host callbacks live here. Widgets depend only on the injected ports.
 import {planner,archiveList,el,action,plot,pending,pair} from './ui.js';
 export {pair};
+export {reviewCard} from './ui.js';
 for(const path of ['speaking-review.css','speaking-kit/style.css']){
  const href='/static/'+path;
  if(!document.querySelector('link[href="'+href+'"]')){
