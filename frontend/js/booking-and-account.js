@@ -503,7 +503,7 @@ function syncCardDelivery(card){
  $('#invoiceDelivery').hidden=!auto;
  const instructions=$('#invoiceInstructions');
  instructions.hidden=!auto;
- if(auto&&!instructions.childNodes.length)instructions.textContent='카카오톡 또는 문자로 받은 청구서에서 결제해 주세요.';
+ if(auto&&!instructions.childNodes.length)instructions.textContent='청구서가 곧 도착할 거예요. 받으신 청구서에서 카드로 결제해 주세요.';
  const manual=!choice.value;
  choice.hidden=!saved;choice.disabled=!auto||!saved||bundleBusy;
  label.htmlFor=saved?'invoiceRecipient':'invoicePhone';

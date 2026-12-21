@@ -304,16 +304,16 @@
   padding:0 0 6px;border-bottom:1px solid #dce3d7;box-sizing:border-box
  }
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) nav.blessing-subnav>button:not([hidden]){
-  display:flex!important;flex-direction:column;justify-content:center;align-items:center;gap:2px!important;
+  display:flex!important;flex-direction:row;justify-content:center;align-items:center;gap:6px!important;
   width:100%!important;inline-size:100%!important;max-width:100%;min-width:0!important;
   min-height:var(--journal-control)!important;height:auto!important;margin:0!important;padding:6px 4px!important;
   text-align:center;font-size:var(--journal-ui)!important;line-height:1.35;
-  white-space:normal!important;overflow-wrap:anywhere;box-sizing:border-box;
+  white-space:nowrap!important;overflow-wrap:normal;box-sizing:border-box;
   border:0;border-radius:var(--studio-control-radius)
  }
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) nav.blessing-subnav>button[data-action-icon]::before{display:none!important}
- .blessing-subnav .journal-tab-name{font-size:inherit!important;color:inherit}
- .blessing-subnav .journal-tab-label{font-size:max(15px,.9375rem)!important;line-height:1.3;color:inherit}
+ .blessing-subnav .journal-tab-name{font-size:inherit!important;color:inherit;white-space:nowrap}
+ .blessing-subnav .journal-tab-label{font-size:max(15px,.9375rem)!important;line-height:1.3;color:inherit;white-space:nowrap}
  #sevenBeatitudes .blessing-community-navigation[hidden]{display:none!important}
 
  /* Use the same title and first control row for writing, history and the public feed. */
@@ -2901,6 +2901,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 }
 @media screen and (min-width:1350px){
  body.teacher-compact-workspace #teacherWorkspaceSideNav{position:fixed;left:16px;top:var(--teacher-nav-top,140px);width:190px;max-height:calc(100dvh - var(--teacher-nav-top,140px) - 16px);overflow:auto;z-index:5;padding:0}
+ body.teacher-compact-workspace:has(#teacherWorkspaceSideNav:not([hidden],.hidden)) #businessFooter{width:min(1050px,calc(100% - 226px));margin-inline-start:max(218px,calc((100% - 1050px + 206px)/2));margin-inline-end:auto}
  body.teacher-compact-workspace:has(main.wrap>:is(#teacher,#extras,#accountingPage):not(.hidden,[hidden])) #studioMain{width:calc(100% - 226px);max-width:none;margin-left:218px;margin-right:8px}
  .teacher-workspace-nav-items{padding-block:8px 0}
 }
@@ -4612,12 +4613,12 @@ details.studio-feature-description[hidden]{display:none!important}
     and icon-only Reader tools are NOT implicitly resized. The same contract
     applies to dynamically inserted controls as to static page headings. */
  :is(main.wrap,dialog) :is(.teacher-page-heading,.payment-page-heading,.student-directory-heading,.acct-inline,
-  .student-detail-actions,.lesson-note-actions,.board-actions,.daily-actions):not(:is(.reader-dock-settings *,.reader-control-dock *,.pdf-annotation-editor *)) {
-  gap:var(--studio-control-gap);
+  .student-detail-actions,.lesson-note-actions,.board-actions,.daily-actions):not(:is(.reader-dock-settings *,.reader-control-dock *,.pdf-annotation-editor *,.teacher-library-detail .board-actions:not(.teacher-library-detail-actions))) {
+  gap:var(--studio-control-gap);flex-wrap:wrap;align-items:center;min-width:0;
   &>button:is(.primary,.secondary,.danger,.compact-action):not([data-study-icon],.teacher-library-new,.speech-control-icon,.practice-record,.speech-feedback-action) {
    width:auto;max-width:100%;flex:0 0 auto;margin:0;
    padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);
-   min-height:var(--studio-ui-control);white-space:normal;word-break:keep-all;overflow-wrap:anywhere;text-wrap:wrap;
+   min-height:var(--studio-ui-control);white-space:nowrap;word-break:normal;overflow-wrap:normal;text-wrap:nowrap;
   }
  }
  /* Legacy .primary widths and heading flex-bases were forcing actions onto a
@@ -4720,4 +4721,23 @@ details.studio-feature-description[hidden]{display:none!important}
  .studio-learning-point .studio-feedback-copy{color:var(--studio-learning-point-ink)!important}
  #teacherReaderPage .reader-pronunciation-guidance:not([hidden]){max-height:none;overflow:visible;padding:0 8px;min-width:0}
  #teacherReaderPage .reader-pronunciation-guidance[hidden]{display:none!important}
+</style>
+
+<style id="studio-moderation-control-geometry">
+@media screen {
+ #dailyAdminForm label:has(>input[type=checkbox]){display:flex;align-items:center;gap:var(--studio-control-gap);min-height:var(--studio-ui-control);width:fit-content;max-width:100%;margin:0}
+ #dailyAdminForm input[type=checkbox]{appearance:auto;width:18px;height:18px;min-width:18px;flex:none;margin:0;box-shadow:none}
+ #checkout>.payment-page-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--studio-control-gap)}
+ #checkout>.payment-page-heading>div{min-width:0;flex:0 1 auto}
+ #checkout>.payment-page-heading .checkout-actions{flex:0 0 auto;width:auto;margin:0}
+ #checkoutBack{white-space:nowrap;min-height:var(--studio-ui-control)}
+ #teacherIdentityCard .profile-photo-row>div:last-child{min-width:0;max-width:100%}
+ #passes .pass-purchase-heading .studio-heading-caption{align-items:baseline;column-gap:var(--studio-control-gap);row-gap:2px;flex-wrap:wrap}
+ #passes .pass-purchase-heading .studio-heading-caption>p{flex:0 0 auto;max-width:100%;margin:0;white-space:nowrap}
+}
+@media screen and (max-width:480px){
+ #teacherIdentityCard .profile-photo-row{flex-direction:column;align-items:stretch;gap:var(--studio-control-gap)}
+ #teacherIdentityCard .profile-photo-row>.profile-avatar{align-self:flex-start;flex:none}
+ #teacherIdentityCard .profile-photo-row>div:last-child{width:100%}
+}
 </style>

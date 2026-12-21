@@ -915,6 +915,12 @@ test('calendar status severity uses counts, not an error word in a normal status
   await check.onclick();
   assert.equal(status.dataset.noticeState,'error');
   assert.match(status.textContent,/오류 1건/);
+  response={...response,error:'Google authorization rejected (HTTP 400; invalid_grant); reconnect Google Calendar'};
+  await check.onclick();
+  assert.match(status.textContent,/Refresh Token 거부.*invalid_grant/);
+  response={...response,error:'Google authorization rejected (HTTP 401; invalid_client); check Google OAuth client credentials'};
+  await check.onclick();
+  assert.match(status.textContent,/Client ID \/ Client Secret 확인.*invalid_client/);
   response=new Error('Connection lost');
   await check.onclick();
   assert.equal(status.dataset.noticeState,'error');
@@ -1747,6 +1753,23 @@ test('selected student preview serves only its snapshot and rejects writes', asy
  }
 });
 
+test('synthetic student preview opens learning and exam states without external writes', async () => {
+ const boot={config:{},me:{student:{id:'sample',name:'Sample'}}};
+ const win={},document={getElementById:()=>({textContent:JSON.stringify(boot)}),addEventListener(){}};
+ vm.runInNewContext(uiControls+'\n'+readFileSync(new URL('../frontend/js/student-preview-runtime.js',import.meta.url),'utf8'),
+   {window:win,document,URLSearchParams,history:{},Intl,Date});
+ const read=win.studioPreviewRequest;
+ const overview=await read('learning/overview');
+ assert.equal(overview.journal_done,false);
+ assert.equal(overview.progress_periods.week.lessons,1);
+ const survey=await read('studio/opic-survey');
+ assert.equal(survey.account,'sample');
+ assert.equal(survey.answers,null);
+ assert.equal((await read('learning/mistakes')).items.length,0);
+ await assert.rejects(read('student/passes',{action:'buy'},'POST'),/미리보기/);
+ await assert.rejects(read('studio/opic-survey',{answers:[]},'POST'),/미리보기/);
+});
+
 test('Azure boundary delegates only the remaining backward seconds and original clip offset',async()=>{
  const boundary=[];const f=playbackFixture({onBackwardBoundary:(seconds,offset)=>{boundary.push([seconds,offset]);return true}});
  await f.player.start('Alpha Beta Gamma.',null,{offset:6});f.resolve(f.requests[0]);await f.flush();
@@ -1973,4 +1996,58 @@ test('board and daily editors recheck publishing rights after reading media',asy
   assert.equal(await collect({markup:'text',elements:{attachment:'a'},video:'v',allowed},draft),allowed);
   assert.deepEqual(draft,{rich:'text',attachment:'a',post_video:'v'});
  }
+});
+
+test('image-only upload controls offer the native photo picker without forcing a camera',()=>{
+  const source=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+  for(const path of ['frontend/pages/student-profile.html','frontend/pages/teacher-profile.html']){
+    const inputs=source(path).match(/<input[^>]*type="file"[^>]*>/g)||[];
+    const photos=inputs.filter(input=>input.includes('accept="image/*"'));
+    assert.equal(photos.length,1,path);
+    assert.doesNotMatch(photos[0],/\bcapture\b/);
+  }
+  for(const [path,count] of [['frontend/js/student-diary.js',2],['frontend/js/rich-text.js',1]]){
+    const js=source(path);
+    assert.equal((js.match(/StudioPhoto\.createInput\(/g)||[]).length,count,path);
+    assert.doesNotMatch(js,/file\.(?:accept|capture|setAttribute\(['"]capture)/);
+  }
+  const browser=source('frontend/js/studio-browser.js');
+  assert.equal((browser.match(/input\.accept='image\/\*'/g)||[]).length,1);
+  assert.doesNotMatch(browser,/input\.(?:capture|setAttribute\(['"]capture)/);
+  assert.match(source('frontend/pages/teacher-reader.html'),/type="file" accept="\.pdf,\.docx,\.txt"/);
+});
+
+test('shared photo policies keep native selection, separate limits and cleanup',async()=>{
+  const browser=readFileSync(new URL('../frontend/js/studio-browser.js',import.meta.url),'utf8');
+  const revoked=[];let decodable=true,readable=true;
+  class ImageStub{
+    naturalWidth=800;naturalHeight=600;
+    async decode(){if(!decodable)throw Error('invalid image')}
+  }
+  class ReaderStub{
+    readAsDataURL(file){if(!readable){this.onerror();return}this.result='data:'+file.type+';base64,AA==';this.onload()}
+  }
+  const photos=vm.runInNewContext(browser+';StudioPhoto',{
+    document:{createElement:tag=>({tag})},Image:ImageStub,FileReader:ReaderStub,
+    URL:{createObjectURL:()=> 'blob:example',revokeObjectURL:url=>revoked.push(url)}
+  });
+  const single=photos.createInput(),multi=photos.createInput({multiple:true});
+  assert.equal(single.accept,'image/*');assert.equal(single.multiple,false);assert.equal(multi.multiple,true);
+  assert.ok(single.hidden);assert.equal(single.capture,undefined);
+  const jpeg={type:'image/jpeg',size:3*1024*1024};
+  assert.equal(photos.error(jpeg,'avatar'),'');assert.equal(photos.error(jpeg,'journal'),'');
+  assert.match(photos.error(jpeg,'legacy'),/2MB/);assert.match(photos.error(jpeg,'rich'),/650 KB/);
+  const gif={type:'image/gif',size:10};
+  assert.equal(photos.error(gif,'rich'),'');assert.notEqual(photos.error(gif,'journal'),'');
+  assert.match(photos.error({type:'image/heic',size:10},'avatar'),/JPG/);
+  assert.equal(photos.error({type:'image/png',size:15*1024*1024},'journal'),'');
+  assert.match(photos.error({type:'image/png',size:15*1024*1024+1},'journal'),/15MB/);
+  single.files=[jpeg];single.value='selected.jpg';
+  assert.equal(photos.takeFiles(single)[0],jpeg);assert.equal(single.value,'');
+  assert.equal(await photos.read(gif,'rich'),'data:image/gif;base64,AA==');
+  await assert.rejects(photos.read(gif,'legacy'),/JPG/);
+  readable=false;await assert.rejects(photos.read(gif,'rich'),/읽지 못했어요/);
+  assert.equal(await photos.withImage(jpeg,'journal',img=>img.naturalWidth),800);
+  decodable=false;await assert.rejects(photos.withImage(jpeg,'journal',()=>null),/열 수 없어요/);
+  assert.deepEqual(revoked,['blob:example','blob:example']);
 });
