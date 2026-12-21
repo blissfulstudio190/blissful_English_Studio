@@ -136,6 +136,14 @@
  main.wrap>#about{--studio-page-max:var(--studio-page-introduction)}
  main.wrap>#teacher{--studio-page-max:var(--studio-calendar-max)}
  main.wrap>#teacherReaderPage{--studio-page-max:none}
+ /* The library view is a wide page. The section stays full width so files can
+    still be dropped beside the list, while its heading and list share one column. */
+ main.wrap>#teacherReaderPage:not(.reader-focus-mode):has(>#readerLibrary:not([hidden])){
+  padding-inline:max(0px,(100% - var(--studio-page-wide))/2)
+ }
+ /* Page headings fill the section's column: title at its left edge, actions at
+    its right edge. Set a page width on the section, never on its heading. */
+ main.wrap>section>.hero{flex-direction:row;flex-wrap:wrap;justify-content:space-between}
  main.wrap>#student,main.wrap>#account{--studio-page-max:var(--studio-page-booking);max-width:var(--studio-page-booking);margin-inline:auto}
  #passes .pass-purchase-layout{width:100%;max-width:100%;margin-inline:auto}
  #guestTrialPage>.guest-trial-form{max-width:900px}
