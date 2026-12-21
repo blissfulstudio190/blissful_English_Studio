@@ -35,7 +35,7 @@ window.studioFriends=(()=>{
   header.querySelector('strong').textContent=d.name;
   const box=make('div','garden-visit');
   const g=StudioGardenArt.growth('',d.phase,d.variety_offset||(d.new_seed?30:0),null,d.seed);
-  box.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,d.seed,'visit',d.wilt);
+  box.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,d.seed,'visit',d.wilt,undefined,true);
   box.append(make('strong','',g.phase+' · '+['생기 가득','조금 시들었어요','시들었어요'][d.wilt]),make('small','','오늘 받은 물 '+d.drops+'회'));
   body.replaceChildren(box);
   if(d.can_water){
