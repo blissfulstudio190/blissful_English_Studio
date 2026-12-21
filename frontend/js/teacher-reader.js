@@ -419,7 +419,7 @@
  compactStudyMedia.addEventListener('change',syncCompactReader);shallowStudyMedia.addEventListener('change',syncCompactReader);
  document.addEventListener('fullscreenchange',syncCompactReader);
  syncCompactReader();
- for(const [el,icon] of [[bookmarkButton,'bookmark'],[find,'search'],[$r('readerPdfToggle'),'document'],[$r('readerTextView'),'text-view'],[$r('readerSavedAnnotations'),'notes-highlights'],[shadowToggle,'shadowing'],[$r('readerSelectionShadow'),'selection-mic'],[$r('readerSelectionVocab'),'vocab']])studyIcon(el,icon);
+ for(const [el,icon] of [[bookmarkButton,'bookmark'],[find,'search'],[$r('readerPdfToggle'),'document'],[$r('readerTextView'),'text-view'],[$r('readerSavedAnnotations'),'notes-highlights'],[$r('readerSelectionShadow'),'selection-mic'],[$r('readerSelectionVocab'),'vocab']])studyIcon(el,icon);
  // Preserve UTF-16 offsets by replacing only individual newline characters, never changing length.
  function displayText(p){const t=p?.text||'';if(flow.value==='original'||!['embedded','scan','ocr'].includes(p?.source))return t;return t.replace(/[^\n]+\n[^\n]+/g,block=>{const i=block.indexOf('\n'),a=block.slice(0,i),b=block.slice(i+1);return /\S/.test(a)&&/\S/.test(b)&&!/[\t]| {3,}/.test(a)&&!/[\t]| {3,}/.test(b)&&!/^\s*(?:[•▪*]|\d+[.)])\s/.test(b)&&!/[.!?:;]\s*$/.test(a)&&!/^\s*[-–—]/.test(b)?a+' '+b:block}).replace(/(?<=\S)\n(?=\S)/g,(m,at,all)=>{const a=all.slice(all.lastIndexOf('\n',at-1)+1,at),end=all.indexOf('\n',at+1),b=all.slice(at+1,end<0?all.length:end);return !/[.!?:;]\s*$/.test(a)&&!/[\t]| {3,}/.test(a+b)&&!/^\s*(?:[•▪*]|\d+[.)]|[-–—])/.test(b)?' ':m})}
  new MutationObserver(()=>{if(root.classList.contains('hidden')){setPlacement('');setHighlightMode('');setAreaMode('');closeNotePopover();root.querySelector('.pdf-annotation-editor')?.remove();setFocus(false);setRepeat(false);clearAB();setSleep(0)}}).observe(root,{attributes:true,attributeFilter:['class']});
@@ -502,10 +502,17 @@
  }
  function setPosition(pos,scroll=false){const text=page()?.text||'';if(!text)return;pos=Math.max(0,Math.min(text.length,Math.floor(pos)));const word=studyWordAt(words,pos,true)||words.at(-1);position=pos===text.length||pdfSpeechPlans.get(page())?.reordered?pos:word?.start??0;atPageStart=false;selected?.classList.remove('reader-selected');selected=word?.span||null;selected?.classList.add('reader-selected');paintPosition();paintOriginalMarks();if(scroll&&selected&&pdfPane.hidden)studyScrollTarget(selected,paper);}
  function stop(keepFollow=false){activeSpeechPlan=null;pageBridge=null;if(!keepFollow)follow.resume();else follow.cancelPendingCheck();epoch++;const wasPending=pending;pending=false;if(wasPending||playingState!=='idle'||player?.state!=='idle')player?.stop();clearActive();playingState='idle';paintFollow();paintButtons();}
+ function setShadowOpen(open){
+  const label=open?'쉐도잉 닫기':'쉐도잉';
+  shadowHost.hidden=!open;
+  shadowToggle.textContent=label;
+  studyIcon(shadowToggle,'shadowing',label);
+  paintStudyPracticeToggle(shadowToggle,open);
+ }
  function closeShadow(restoreDock=false,repaint=true){
   if(shadowHost.hidden)return;
-  disposeInlineStudy(shadowHost);shadowHost.replaceChildren();shadowHost.hidden=true;resetPronunciationDrawer();pronunciationBody.replaceChildren();
-  shadowToggle.textContent='쉐도잉';studyIcon(shadowToggle,'shadowing','쉐도잉');shadowToggle.setAttribute('aria-expanded','false');shadowToggle.setAttribute('aria-pressed','false');
+  disposeInlineStudy(shadowHost);shadowHost.replaceChildren();setShadowOpen(false);
+  resetPronunciationDrawer();pronunciationBody.replaceChildren();
   const before=shadowViewBefore;shadowViewBefore=null;
   if(before){const changed=pdfVisible!==before.original;pdfVisible=before.original;if(repaint&&changed){paintPdf();resumeOriginalRequests();if(before.viewport&&before.documentId===documentId&&before.page===page())restoreReaderViewport(before.viewport)}}
   if(restoreDock&&visible())dockReader(controls);
@@ -516,11 +523,12 @@
   if(!parts.length){report('영어 연습 구간이 없습니다.');return}
   closeShadow();stop();shadowViewBefore={original:pdfVisible,documentId,page:page(),viewport:pdfPane.hidden?null:captureReaderViewport()};if(!pdfPane.hidden){pdfVisible=false;paintPdf()}
   window.getSelection()?.removeAllRanges();selectedText='';selectedRange=null;selectedHighlightRanges=[];pendingUserSelection=false;$r('readerSelectionActions').hidden=true;report('');
-  shadowHost.hidden=false;documentTools.open=false;playerDisclosure.open=false;shadowToggle.textContent='쉐도잉 닫기';studyIcon(shadowToggle,'shadowing','쉐도잉 닫기');shadowToggle.setAttribute('aria-expanded','true');shadowToggle.setAttribute('aria-pressed','true');
+  setShadowOpen(true);documentTools.open=false;playerDisclosure.open=false;
   const currentPage=page(),identity=qaIdentity();
   const panel=openPractice(fileTitle+' · '+currentPage.label,text,[],false,true,shadowHost,null,true,null,{liveSource:[currentPaper],sourceRanges:parts,seek:true,feedbackView:{host:pronunciationBody,drawer:pronunciationDrawer,reveal:revealPronunciationDrawer,reset:resetPronunciationDrawer,show:showPronunciationDrawer,locate:locatePronunciationWord,clearMarks:clearPronunciationMarks,save:member()?word=>openVocabularySaveDialog(word,reportSaved('단어장'),readerNotebookOrigin()):null},isCurrent:()=>visible()&&page()===currentPage&&identity===qaIdentity()});
   const dock=panel?.querySelector('.shadow-control-dock');if(dock&&activateInlineStudy(panel))dockReader(dock);
  }
+ setShadowOpen(false);
  shadowToggle.onclick=()=>shadowHost.hidden?openShadow():closeShadow(true);
  function appendReaderText(host,p,index){const rendered=displayText(p),frag=document.createDocumentFragment();let at=0;for(const m of rendered.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){frag.append(document.createTextNode(rendered.slice(at,m.index)));const span=make('span','',m[0]);span.dataset.offset=String(m.index);span.dataset.section=String(index);frag.append(span);if(index===pageIndex)words.push({start:m.index,end:m.index+m[0].length,span});at=m.index+m[0].length}frag.append(document.createTextNode(rendered.slice(at)));host.append(frag)}
  function paintPageList(){
@@ -1682,7 +1690,6 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  fileActions.setAttribute('role','group');fileActions.setAttribute('aria-label','책갈피 및 파일');
  bookmarkButton.before(fileActions);
  fileActions.append(shadowToggle,bookmarkButton,downloadDocument,saveDocument);
- shadowToggle.setAttribute('aria-pressed','false');
  viewActions.prepend(annotationTools,documentGroup);viewActions.append(readingMore);
  quickToolbar=createStudyToolOverflow({host:quickStrip,enabled:()=>pages.length>0&&!compactStudyMedia.matches,items:[...editTools.map(node=>({node,width:44})),{node:viewModes,width:()=>fontField.details.hidden?44:94,gapBefore:10}]});
  function paintEditHistory(){
