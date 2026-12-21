@@ -52,11 +52,8 @@ function previousHomeworkSource(data,bookings,owner,booking,nowMs=Date.now(),dra
  return {value:typeof n.hw_today==='string'?n.hw_today:'',date:r.date,start:r.historical?r.recordedStart:r.start};
 }
 // Focus mode temporarily hides chrome; the two independent panel choices survive its exit.
-function setNoteWritingFocus(active){
- const page=$('#adminAllNotesPage'),toggle=page.querySelector('[data-inline-focus]');
- page.classList.toggle('note-editor-focus',active);
- paintStudyFocusButton(toggle,active,'Full screen','Exit full screen');
-}
+let noteWritingFocusController;
+function setNoteWritingFocus(active){noteWritingFocusController?.set(active);}
 function setNoteWorkspaceCollapsed(collapsed){
  const page=$('#adminAllNotesPage'),toggle=page.querySelector('[data-note-workspace-toggle]');
  page.classList.toggle('note-nav-collapsed',collapsed);
@@ -90,8 +87,7 @@ function installNoteWritingLayout(){
  if(heading&&typeof ResizeObserver==='function'){
   new ResizeObserver(()=>f.style.setProperty('--note-heading-height',heading.offsetHeight+'px')).observe(heading);
  }
- paintStudyFocusButton(page.querySelector('[data-inline-focus]'),false,'Full screen','Exit full screen');
- page.querySelector('[data-inline-focus]').onclick=()=>setNoteWritingFocus(!page.classList.contains('note-editor-focus'));
+ noteWritingFocusController=bindStudioWritingFocus(page,page.querySelector('[data-inline-focus]'),'note-editor-focus');
  page.querySelector('[data-note-workspace-toggle]').onclick=()=>setNoteWorkspaceCollapsed(!page.classList.contains('note-nav-collapsed'));
  f.addEventListener('input',()=>syncNoteWritingSummaries(f));
  f.addEventListener('change',()=>syncNoteWritingSummaries(f));
@@ -262,13 +258,10 @@ function inlineStudentGoal(data,owner){
 function addNoteFullscreen(dialog){
  const head=dialog.firstElementChild,close=head.lastElementChild;
  if(head.querySelector('[data-note-fullscreen]'))return;
- const toggle=button('Full screen','secondary',()=>{
-  const expanded=dialog.classList.toggle('note-fullscreen');
-  paintStudyFocusButton(toggle,expanded,'Full screen','Restore size');
- });
- toggle.dataset.noteFullscreen='1';paintStudyFocusButton(toggle,false,'Full screen','Restore size');
+ const toggle=button('Full screen','secondary');
+ toggle.dataset.noteFullscreen='1';
  close.before(toggle);dialog.classList.add('expandable-note-dialog');
- dialog.addEventListener('close',()=>{dialog.classList.remove('note-fullscreen');paintStudyFocusButton(toggle,false,'Full screen','Restore size')});
+ bindStudioWritingFocus(dialog,toggle,'note-fullscreen');
 }
 const privateDraftDialog=managementDialog('privateDraftDialog',"Private note");
 addNoteFullscreen(privateDraftDialog);
