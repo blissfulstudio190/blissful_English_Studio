@@ -5586,13 +5586,14 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('#sevenBeatitudesFilters>:not([hidden])', 3)
             # Reproduce the wider fallback glyphs on Linux and keep the volume
             # control beside the toggle with a desktop-style scrollbar gutter.
-            page.set_viewport_size(dict(width=320, height=900))
             page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')
             sound = page.locator('#sevenBeatitudesFilters .journal-sound')
             expect(sound.locator('input[type=range]')).to_be_visible()
-            self.assertTrue(sound.evaluate('''el=>{
-                const a=el.querySelector('button').getBoundingClientRect();
-                const b=el.querySelector('input').getBoundingClientRect();
-                return a.height===44 && b.width>0 && a.right<b.left && b.right<=el.getBoundingClientRect().right+1
-                    && Math.abs(a.top+a.height/2-b.top-b.height/2)<1 && el.scrollWidth<=el.clientWidth+1;
-            }'''))
+            for width in (320, 541, 1440):
+                page.set_viewport_size(dict(width=width, height=900))
+                self.assertTrue(sound.evaluate('''el=>{
+                    const a=el.querySelector('button').getBoundingClientRect();
+                    const b=el.querySelector('input').getBoundingClientRect();
+                    return a.height===44 && b.width>0 && Math.abs(b.left-a.right-8)<1 && b.right<=el.getBoundingClientRect().right+1
+                        && Math.abs(a.top+a.height/2-b.top-b.height/2)<1 && el.scrollWidth<=el.clientWidth+1;
+                }'''), width)
