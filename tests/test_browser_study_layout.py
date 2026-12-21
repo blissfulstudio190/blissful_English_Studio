@@ -5540,6 +5540,9 @@ class VocabularyPracticeLayout(unittest.TestCase):
 
         with sync_playwright() as pw, pw.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH')) as browser:
             page = browser.new_page(service_workers='block')
+            # The fixture has no external media. A playback rejection would
+            # hide the volume slider before the geometry check on slower runs.
+            page.add_init_script("HTMLMediaElement.prototype.play = async function() {}")
             page.route('**/*', serve)
             page.goto('https://studio.test/?page=passes')
             page.wait_for_function('sessionReady')
@@ -5581,3 +5584,15 @@ class VocabularyPracticeLayout(unittest.TestCase):
             page.locator('.blessing-subnav:visible button').last.click()
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
             check('#sevenBeatitudesFilters>:not([hidden])', 3)
+            # Reproduce the wider fallback glyphs on Linux and keep the volume
+            # control beside the toggle with a desktop-style scrollbar gutter.
+            page.set_viewport_size(dict(width=320, height=900))
+            page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')
+            sound = page.locator('#sevenBeatitudesFilters .journal-sound')
+            expect(sound.locator('input[type=range]')).to_be_visible()
+            self.assertTrue(sound.evaluate('''el=>{
+                const a=el.querySelector('button').getBoundingClientRect();
+                const b=el.querySelector('input').getBoundingClientRect();
+                return a.height===44 && b.width>0 && a.right<b.left && b.right<=el.getBoundingClientRect().right+1
+                    && Math.abs(a.top+a.height/2-b.top-b.height/2)<1 && el.scrollWidth<=el.clientWidth+1;
+            }'''))
