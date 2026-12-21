@@ -105,6 +105,20 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.grants, [True])
         self.assertEqual(self.page.evaluate("window.clicks"), 1)
 
+    def test_mismatched_contact_never_authorized(self):
+        self.page.locator("#amount").evaluate("(el) => el.addEventListener('input', () => {phone.value = '01011111111'})")
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "연락처 불일치"):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+    def test_mismatched_amount_never_authorized(self):
+        self.page.locator("#amount").evaluate("(el) => el.addEventListener('input', () => {el.value = '1'})")
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "금액 불일치"):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
     def test_mismatched_preview_never_authorized(self):
         self.page.locator("#amount").evaluate("(el) => el.oninput = () => {preview_amount.textContent = '1 원'}")
         with self.assertRaises(provider.DeliveryBlocked):
