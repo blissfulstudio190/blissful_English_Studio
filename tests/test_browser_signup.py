@@ -1892,6 +1892,8 @@ class BrowserSignup(unittest.TestCase):
         component=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
         component+=js[js.index('function invoiceLabel('):js.index('async function openBankIssueOrder(')]
         component+=js[js.index('function canCancelCardOrder('):js.index('function renderBankOrderReceived(')]
+        receipt_js=(ROOT/'frontend/js/booking-receipts.js').read_text()
+        component+=receipt_js[receipt_js.index('function orderReceiptButtons('):receipt_js.index('let previewOrderId=')]
         component+=checkout_rules(js)
         helpers=STUDIO_DATES+"""let student={id:'s'},admin=false,receivedBankOrder=null;
         const local=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
@@ -1991,7 +1993,9 @@ class BrowserSignup(unittest.TestCase):
                             self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(eligible))
                             self.assertEqual(section.get_by_text('취소 요청',exact=True).count(),
                                              int(selector=='#purchaseHistory' and not eligible))
-                            self.assertNotIn('blissful_English',section.inner_text())
+                            support='청구서가 3~5분 이내에 도착하지 않으면 카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 연락해 주세요.'
+                            self.assertEqual(section.text_content().count(support),int(selector=='#orderReceived'))
+                            self.assertEqual(section.text_content().count('연락해 주세요.'),int(selector=='#orderReceived'))
                             self.assertIn('010-****-9876',section.text_content())
                         self.assertEqual(page.locator('#orderReceived h1').text_content(),'주문이 접수됐어요')
                         self.assertTrue(page.locator('.bank-received-card').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))

@@ -30,7 +30,9 @@ _ORDERS = """
         SELECT MAX(id) FROM pass_refund_events WHERE order_id = p.id AND action = 'complete')"""
 
 _RECEIPT_COLUMNS = ', '.join(f'b.{key} AS receipt_{key}' for key in SUMMARY_FIELDS)
-_RECEIPT_COLUMNS += """, CASE WHEN p.status='refunded' THEN EXISTS(
+_RECEIPT_COLUMNS += """, EXISTS(SELECT 1 FROM manual_payment_receipts m
+    WHERE m.order_id=p.id AND m.student_id=p.student_id
+    ) AS has_payment_receipt, CASE WHEN p.status='refunded' THEN EXISTS(
     SELECT 1 FROM manual_payment_receipts m
     JOIN refund_receipts rr ON rr.original_receipt_id=m.id
     WHERE m.order_id=p.id AND m.student_id=p.student_id AND rr.refund_event_id=refund.id
@@ -98,8 +100,11 @@ def admin_order_rows(c):
     rows = c.execute(f"""SELECT {_COLUMNS}, {_RECEIPT_COLUMNS},
         p.student_id, p.bank_reference, pr.id AS request_id,
         j.sent_at AS invoice_sent_at, j.attempts AS invoice_attempts, j.provider AS invoice_provider,
-        j.invoice_code, (SELECT v.state FROM card_invoice_voids v WHERE v.request_id=pr.id
-            AND (pr.created>=? OR v.deadline>?)) AS invoice_void_state,
+        j.invoice_code, (SELECT v.state FROM card_invoice_voids v WHERE v.request_id=pr.id)
+            AS invoice_void_state,
+        EXISTS(SELECT 1 FROM card_invoice_voids v WHERE v.request_id=pr.id
+            AND v.state IN ('queued','checking','voiding')
+            AND (pr.created>=? OR v.deadline>?)) AS invoice_void_active,
         s.name, COALESCE(s.guest_contact_email, s.email) AS email, s.username,
         refund.created AS refunded_at,
         (SELECT prior_status FROM pass_refund_events WHERE order_id = p.id

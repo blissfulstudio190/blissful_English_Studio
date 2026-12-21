@@ -75,6 +75,13 @@ class RefundReceiptBrowserTest(unittest.TestCase):
             section = page.locator('#orderReceived')
             actions = section.locator('button')
             self.assertIn('청구서가 곧 도착할 거예요.', section.text_content())
+            self.assertIn('청구서가 3~5분 이내에 도착하지 않으면 카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 연락해 주세요.', section.text_content())
+            self.assertIn('연락해 주세요.', section.text_content())
+            for width,height,zoom in [(1366,860,100),(320,568,100),(780,390,100),(320,568,200)]:
+                page.set_viewport_size(dict(width=width,height=height))
+                page.evaluate("size=>document.documentElement.style.fontSize=size+'%'",zoom)
+                self.assertTrue(section.locator('.bank-card-payment-guide').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+            page.evaluate("document.documentElement.style.fontSize=''")
             self.assertEqual(actions.all_text_contents(), ['구매 내역 확인', '홈으로 돌아가기'])
             page.evaluate('async()=>{await pollBankOrderPayment();await pollStudentPaymentHistory()}')
             self.assertEqual(page.evaluate('calls'), ['student/passes'])
@@ -148,7 +155,7 @@ class RefundReceiptBrowserTest(unittest.TestCase):
                   {label:'전화번호',value:'010-0000-0000'},{label:'이메일',value:'studio@fixture.invalid'}]};
                 let student={id:'owner'},passOrdersOwner='owner';
                 const passOrders=[{id:'order',status:'refunded',payment_live:1,duration:50,quantity:4,
-                  created:1797292800,amount:190000,refunded_amount:80000,has_refund_receipt:1}];
+                  created:1797292800,amount:190000,refunded_amount:80000,has_payment_receipt:1,has_refund_receipt:1}];
                 const original={id:'PR-original',order_id:'order',order_number:'BS-1234',buyer:'민지',
                   paid_on:'2026-12-15',item:'영어 수업 50분 × 4회',amount:190000,method:'카드결제'};
                 const refund={...original,id:'RR-test',kind:'refund',original_amount:original.amount,
@@ -212,12 +219,21 @@ class RefundReceiptBrowserTest(unittest.TestCase):
             page.locator('#closeReceiptPreview').click()
             canvas.wait_for(state='detached')
             page.evaluate('passOrders[0].has_refund_receipt=0;draw()')
-            self.assertEqual(actions.all_text_contents(), ['환불 내역 보기'])
+            self.assertEqual(actions.all_text_contents(), ['결제 영수증', '환불 내역 보기'])
             page.evaluate("passOrders[0].status='refund_pending';draw()")
+            self.assertEqual(actions.all_text_contents(), ['결제 영수증'])
+            actions.first.click()
+            canvas.wait_for()
+            self.assertIn('Payment Receipt', body.locator('h1').text_content())
+            page.locator('#closeReceiptPreview').click()
+            canvas.wait_for(state='detached')
+            page.evaluate("passOrders[0].has_payment_receipt=0;draw()")
             self.assertEqual(actions.count(), 0)
-            page.evaluate("passOrders[0].status='refunded';passOrders[0].has_refund_receipt=1;"
+            page.evaluate("passOrders[0].status='refunded';draw()")
+            self.assertEqual(actions.all_text_contents(), ['환불 내역 보기'])
+            page.evaluate("passOrders[0].has_refund_receipt=1;"
                           "student.id='elsewhere';viewOrderReceipt('order','refund')")
-            self.assertEqual(page.evaluate('calls.length'), 4)
+            self.assertEqual(page.evaluate('calls.length'), 5)
             self.assertEqual(page.evaluate('receiptArchiveSummary(refund)'), '환불 영수증 · 2026-12-21 · ₩190,000')
             page.evaluate('''async()=>{
                 const article=make('article','receipt-preview-body');

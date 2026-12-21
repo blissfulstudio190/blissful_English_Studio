@@ -688,8 +688,11 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("card_pending:'카드결제 대기'",page)
         self.assertNotIn('카드결제 청구서 대기',page)
         self.assertIn('bank-card-payment-guide',page)
-        contact='카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 주문하신 수강권을 알려 주세요.'
+        contact='카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)'
         self.assertIn(contact,page,'Order confirmation must retain the payment contact instructions.')
+        self.assertIn("contact+'로 주문하신 수강권을 알려 주세요.'",page)
+        self.assertIn('청구서가 3~5분 이내에 도착하지 않으면',page)
+        self.assertIn('연락해 주세요.',page)
         checkout=(ROOT/'frontend/pages/checkout.html').read_text(encoding='utf-8')
         self.assertIn('카카오톡 <b>blissful_English</b>',checkout)
         self.assertIn('문자 <b>010-7309-9010</b>',checkout)
@@ -748,14 +751,16 @@ class StudioStructure(unittest.TestCase):
         page=load_studio_page()
         renderer=page.split('function renderOrders(',1)[1].split('async function openBankIssueOrder(',1)[0]
         student=renderer.split('if(!teacher){',1)[1].split('return;',1)[0]
-        self.assertIn("if(Number(r.amount)>0&&['demo','paid'].includes(r.status))actions.append(button('영수증 보기'",student)
-        self.assertEqual(renderer.count('viewOrderReceipt(r.id)'),1)
+        self.assertIn('actions.append(...orderReceiptButtons(r))',student)
+        policy=page.split('function orderReceiptButtons(',1)[1].split('let previewOrderId=',1)[0]
+        self.assertIn("Number(order.amount)>0&&(['demo','paid'].includes(order.status)",policy)
+        self.assertEqual(policy.count('viewOrderReceipt(order.id)'),1)
         self.assertIn("'1원 결제 테스트 수강권 ('+r.duration+'분 × '+r.quantity+'회 · 실제 수업 예약 불가)'",page)
         self.assertIn('id="bankTestDuration"',page)
         self.assertIn('<option value="50">50분 × 4회</option>',page)
         self.assertIn('<option value="100">100분 × 4회</option>',page)
         self.assertIn('실제 1원 결제 확인용',page)
-        self.assertIn("if(paid&&Number(order.amount)>0)",page)
+        self.assertIn("if(paid)actions.prepend(...orderReceiptButtons(order))",page)
 
     def test_pending_cash_receipt_keeps_disabled_status_button(self):
         page=load_studio_page()

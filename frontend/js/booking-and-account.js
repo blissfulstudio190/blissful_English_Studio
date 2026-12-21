@@ -785,9 +785,13 @@ function appendOrderRequest(r,left,actions,teacher){
    if(reorder)actions.append(reorder);
   }
   if(teacher&&admin&&!student&&!local&&!config.review){
-   if(r.request_kind==='cancel'&&['queued','checking','voiding'].includes(r.invoice_void_state)){
-    left.append(make('p','order-request-note','결제선생 청구서 취소 처리 중'));
-    return;
+   if(r.request_kind==='cancel'){
+    if(r.invoice_void_active){
+     left.append(make('p','order-request-note','결제선생 청구서 취소 처리 중'));
+     return;
+    }
+    if(['review','uncertain','queued','checking','voiding'].includes(r.invoice_void_state))
+     left.append(make('p','order-request-note','결제선생 청구서 취소 결과 확인 필요'));
    }
    if(r.request_kind==='cancel'&&r.can_resolve_card_cancel===true){
     actions.append(button('청구서 취소 확인 후 주문 취소','secondary',e=>decideOrderRequest(r,'cancel',e.currentTarget)));
@@ -913,15 +917,7 @@ function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.l
    if(bank&&!local&&!r.bank_cancel_requested_at)actions.append(button('주문 취소','link',()=>deletePendingBankOrder(r)));
    if(card&&canCancelCardOrder(r))actions.append(button('주문 취소','link',()=>deleteCardOrder(r)));
   }
-  if(!student.guest_trial){
-   if(Number(r.amount)>0&&['demo','paid'].includes(r.status))actions.append(button('영수증 보기','secondary',()=>viewOrderReceipt(r.id)));
-  }
-  if(r.status==='refunded'){
-   if(r.has_refund_receipt&&!local&&!student.guest_trial){
-    actions.append(button('결제 영수증','secondary',()=>viewOrderReceipt(r.id,'payment')),
-                   button('환불 영수증','secondary',()=>viewOrderReceipt(r.id,'refund')));
-   }else actions.append(button('환불 내역 보기','secondary',()=>showRefundHistory(r)));
-  }
+  actions.append(...orderReceiptButtons(r));
   appendOrderRequest(r,left,actions,teacher);
   if(showOrder)
    actions.append(button('주문 보기','secondary',()=>openReceivedOrder(r)));
@@ -1194,9 +1190,7 @@ function appendOrderNavigation(card,{paid=false,reorder=null}={}){
 function appendPaymentNavigation(card,order){
  const paid=order?.status==='paid';
  const actions=appendOrderNavigation(card,{paid});
- if(student&&!student.guest_trial){
-  if(paid&&Number(order.amount)>0)actions.prepend(button('영수증 보기','secondary',()=>viewOrderReceipt(order.id)));
- }
+ if(paid)actions.prepend(...orderReceiptButtons(order));
  if(paid&&Number(order.amount)!==1)actions.prepend(button('수업 예약하기','primary',()=>view('student')));
 }
 function renderCardOrderReceived(section,card,order){
@@ -1211,14 +1205,16 @@ function renderCardOrderReceived(section,card,order){
  }else if(pending&&!cancelRequested){
   const guide=make('aside','bank-card-payment-guide');
   const instructions=make('p','card-instructions');
+  const contact='카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)';
   if(!order.invoice_auto){
-   guide.append(make('p','','카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 주문하신 수강권을 알려 주세요.'));
+   guide.append(make('p','',contact+'로 주문하신 수강권을 알려 주세요.'));
   }else{
    guide.append(make('p','','청구서가 곧 도착할 거예요.'));
   }
   showCardInstructions(instructions);
   guide.append(instructions);
   if(order.invoice_phone_last4)guide.append(make('p','invoice-destination','수신 번호 · 010-****-'+order.invoice_phone_last4));
+  if(order.invoice_auto)guide.append(make('p','','청구서가 3~5분 이내에 도착하지 않으면 '+contact+'로 연락해 주세요.'));
   card.append(guide);
  }
  if(order.status==='paid')appendPaymentNavigation(card,order);
