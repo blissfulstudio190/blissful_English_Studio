@@ -2331,12 +2331,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 booking = (ROOT / 'frontend/js/booking-and-account.js').read_text()
                 painter = STUDIO_DATES + booking[booking.index('function studentPassOrders('):booking.index('function receivedOrderById(')]
                 painter += learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
+                # The shared controls were already registered by controller above.
+                # Re-evaluating the module redeclares its shared feedback state.
+                pass_script_errors=[]
+                page.on('pageerror', lambda error: pass_script_errors.append(str(error)))
                 page.add_script_tag(content="""
                     const passOrders=[{duration:100,status:'paid',amount:1,quantity:4,remaining:1.5,created:3,expires_at:1},
                       {duration:50,status:'paid',amount:1,quantity:4,remaining:4,created:2,expires_at:1},
                       {duration:25,status:'paid',amount:1,quantity:4,remaining:2,created:1,expires_at:1},
                       {duration:25,status:'paid',amount:1,quantity:4,remaining:0,created:0,expires_at:1}];
-                    """ + UI_CONTROLS + """
                     const passOrdersOwner=student.id;
                     function balance(n){return studentPassOrders().find(r=>r.duration===n)?.remaining||0}
                     function activePass(){return true}
@@ -2345,6 +2348,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("student.id='another';renderProgressPasses()")
                 expect(page.locator('#progressPasses .journey-bundle')).to_have_count(0)
                 page.evaluate("student.id=passOrdersOwner;renderProgressPasses()")
+                self.assertEqual(pass_script_errors, [])
                 pass_blocks=page.locator('#progressPasses .pass-block')
                 self.assertEqual(pass_blocks.count(),12)
                 expect(page.locator('#progressPasses .journey-bundle')).to_have_count(3)
