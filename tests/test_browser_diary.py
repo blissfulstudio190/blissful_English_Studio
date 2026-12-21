@@ -57,14 +57,15 @@ class BrowserDiary(unittest.TestCase):
         rich=(ROOT/'frontend/js/rich-text.js').read_text()
         card=(ROOT/'frontend/js/journal-card.js').read_text()
         style=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
-        editor=diary[diary.index(' function appendPicture('):diary.index(' function renderIllustrated(')]+diary[diary.index(' function diaryRichPicture('):diary.index(' function blessingTabs(')]
+        editor=diary[diary.index(' function appendPicture('):diary.index(' function renderIllustrated(')]+diary[diary.index(' function pictureField('):diary.index(' function blessingTabs(')]
         picture_png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAALUlEQVR4nO3NIQEAMAgAsPPmeBKRjgo4zFZgUZ3vwj9ZxWKxWCwWi8VisVi8MulXAgPqgkL0AAAAAElFTkSuQmCC')
         with sync_playwright() as p:
-            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page=browser.new_page(viewport={'width':390,'height':800})
                 errors=[];page.on('pageerror',lambda err:errors.append(str(err)))
                 page.set_content(style+'<main id="studentJournalPage" class="diary-compact-dialog"></main>')
+                page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-placement.js').read_text())
                 page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')]+rich[rich.index('const richSizes='):rich.index('function richValue(')])
                 page.add_script_tag(content=journal_dropdown_script())
@@ -168,6 +169,9 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size({'width':390,'height':800})
                 with page.expect_file_chooser() as chooser:
                     page.get_by_role('button',name='사진',exact=True).click()
+                self.assertEqual(chooser.value.element.get_attribute('accept'),'image/*')
+                self.assertIsNone(chooser.value.element.get_attribute('capture'))
+                self.assertTrue(chooser.value.is_multiple())
                 chooser.value.set_files({'name':'garden.png','mimeType':'image/png','buffer':picture_png})
                 image=editor_box.locator('[data-journal-photo]')
                 expect(image).to_have_count(1)
@@ -215,11 +219,54 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='선택 항목 삭제').click()
                 expect(image).to_have_count(0)
                 self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
+                # The phone gallery can select more than one picture, including
+                # a full-size original over the previous 2 MiB input limit.
+                from io import BytesIO
+                from random import Random
+                from PIL import Image
+                original=BytesIO()
+                Image.frombytes('RGB',(1500,1500),Random(42).randbytes(1500*1500*3)).save(original,'PNG')
+                self.assertGreater(len(original.getvalue()),2*1024*1024)
+                with page.expect_file_chooser() as chooser:
+                    page.get_by_role('button',name='사진',exact=True).click()
+                chooser.value.set_files([
+                    {'name':'phone.png','mimeType':'image/png','buffer':original.getvalue()},
+                    {'name':'garden.png','mimeType':'image/png','buffer':picture_png}])
+                expect(image).to_have_count(2,timeout=15000)
+                self.assertTrue(image.evaluate_all("imgs=>imgs.every(i=>i.src.startsWith('data:image/jpeg;')&&i.src.length<=145000)"))
+                self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
+                self.assertEqual(len(clean_diary_rich(page.evaluate('pic.rich'))[0].split('data-journal-photo='))-1,2)
+                # Desktop uses the same native file chooser, retaining the
+                # existing three-photo storage cap.
+                page.set_viewport_size({'width':1366,'height':850})
+                with page.expect_file_chooser() as chooser:
+                    page.get_by_role('button',name='사진',exact=True).click()
+                chooser.value.set_files([{'name':'a.png','mimeType':'image/png','buffer':picture_png},
+                                         {'name':'b.png','mimeType':'image/png','buffer':picture_png}])
+                expect(image).to_have_count(3)
+                expect(page.get_by_text('본문 최대 3장',exact=False)).to_be_visible()
+                self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
                 page.evaluate("""rich=>{const copy=diaryRichPicture(node('textarea'),{original:pic.text,rich},()=>{},()=>true);document.querySelector('main').append(copy.root)}""",clean_diary_rich(page.evaluate('pic.rich')))
                 restored=page.get_by_role('textbox',name='영어 일기').last.locator('[data-journal-sticker=bounce]')
                 expect(restored).to_have_count(1)
                 expect(restored).to_have_attribute('data-journal-placement',placement)
                 expect(restored).to_have_css('position','absolute')
+                # Topic/example pictures use the same native picker but the
+                # existing single-photo/2 MiB storage policy.
+                page.evaluate("""()=>{
+                  const text=node('textarea');text.value='Topic example';text.maxLength=2000;
+                  const field=pictureField(text,'',-1,()=>{},()=>true);
+                  field.root.id='topic-photo-fixture';document.querySelector('main').append(field.root)
+                }""")
+                topic=page.locator('#topic-photo-fixture')
+                with page.expect_file_chooser() as chooser:
+                    topic.get_by_role('button',name='사진 삽입').click()
+                self.assertFalse(chooser.value.is_multiple())
+                self.assertEqual(chooser.value.element.get_attribute('accept'),'image/*')
+                chooser.value.set_files(dict(name='topic.png',mimeType='image/png',buffer=picture_png))
+                expect(topic.locator('img')).to_be_visible()
+                topic.get_by_role('button',name='사진 삭제').click()
+                expect(topic.locator('img')).to_have_count(0)
                 self.assertEqual(errors,[])
             finally:
                 browser.close()
@@ -295,11 +342,11 @@ class BrowserDiary(unittest.TestCase):
                         const box=e=>e.getBoundingClientRect(),outer=box(filters),errors=[];
                         const chips=[...filters.children];
                         if(filters.scrollWidth>filters.clientWidth+2)errors.push('horizontal music overflow');
-                        if(getComputedStyle(filters).flexWrap!=='wrap')errors.push('music filters do not wrap');
+                        if(getComputedStyle(filters).display!=='grid')errors.push('music filter grid missing');
                         if(new Set(chips.map(c=>Math.round(box(c).top))).size<2)errors.push('no music filter wrapping');
                         for(const chip of chips){
                             const r=box(chip);
-                            if(r.left<outer.left-1||r.right>outer.right+1)errors.push('music chip outside row');
+                            if(r.left<outer.left-1||r.right>outer.right+1||chip.scrollWidth>chip.clientWidth+1)errors.push('music chip outside row or clipped');
                             if(width<=760&&r.height<43)errors.push('small music chip touch target');
                         }
                         if(getComputedStyle(sheet.querySelector('.music-cancel')).whiteSpace!=='nowrap')errors.push('cancel label wraps');
@@ -1602,7 +1649,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertGreaterEqual(page.locator('#readerProgress').bounding_box()['width'],100)
                     # Sentence navigation is never hidden in playback settings.
                     sentence_nav=transport
-                    expected_icons=['play','stop','10초 뒤로','10초 앞으로','skip-back','skip-forward']
+                    expected_icons=['play','stop','skip-back','10초 뒤로','10초 앞으로','skip-forward']
                     for layout_width in (1440,1024,761,760,390,320):
                         page.set_viewport_size({'width':layout_width,'height':900})
                         page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
@@ -1614,10 +1661,10 @@ class BrowserDiary(unittest.TestCase):
                                 expect(page.locator('.reader-paper-tools')).to_be_hidden()
                                 expand.click()
                         self.assertEqual(transport.locator(':scope > button:visible').evaluate_all("els=>els.map(e=>e.dataset.speechAction||e.dataset.studyIcon||e.getAttribute('aria-label'))"),expected_icons)
-                        self.assertEqual(transport.locator('.reader-transport-group-start').evaluate_all("els=>els.map(e=>e.dataset.studyIcon||e.getAttribute('aria-label'))"),['10초 뒤로','skip-back'])
+                        self.assertEqual(transport.locator('.reader-transport-group-start').evaluate_all("els=>els.map(e=>e.dataset.studyIcon||e.getAttribute('aria-label'))"),['skip-back'])
                         controls=transport.locator(':scope > button:visible').evaluate_all("els=>els.map(e=>e.getBoundingClientRect().toJSON())")
                         self.assertGreater(controls[2]['x']-controls[1]['right'],controls[3]['x']-controls[2]['right'])
-                        self.assertGreater(controls[4]['x']-controls[3]['right'],controls[5]['x']-controls[4]['right'])
+                        self.assertAlmostEqual(controls[4]['x']-controls[3]['right'],controls[5]['x']-controls[4]['right'],delta=1)
                         settings_button=page.locator('.document-reader-dock .reader-dock-settings>summary')
                         self.assertGreaterEqual(settings_button.bounding_box()['x'],controls[5]['right']-1)
                         self.assertAlmostEqual(settings_button.bounding_box()['y']+settings_button.bounding_box()['height']/2,controls[5]['y']+controls[5]['height']/2,delta=3,msg=f'width={layout_width}')
@@ -3528,6 +3575,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                     page.add_script_tag(content=study_layout_helpers())
                     page.add_script_tag(content=(ROOT/'frontend/js/compact-navigation.js').read_text())
+                    page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                     page.add_script_tag(content=STUDIO_DATES+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
@@ -4239,7 +4287,7 @@ class BrowserDiary(unittest.TestCase):
 
     def test_diary_flow_and_shadowing(self):
         with sync_playwright() as p:
-            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page=browser.new_page(viewport={'width':390,'height':800})
                 errors=[]
@@ -4299,6 +4347,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=journal_dropdown_script())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                 page.add_script_tag(content=study_layout_helpers())
+                page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                 page.add_script_tag(content=STUDIO_DATES+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
                 scoped=(ROOT/'frontend/styles/readability.html').read_text().split('<style id="journal-inline-review-workspace">',1)[1].split('</style>',1)[0]
                 page.add_style_tag(content=(ROOT/'frontend/styles/journal-music.html').read_text().split('>',1)[1].split('</style>',1)[0])
@@ -4700,7 +4749,7 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='Moonlight 선택').click()
                 sheet.get_by_role('button',name='취소').click()
                 song_title.click()
-                expect(sheet.locator('.music-filters button')).to_have_text(['All','Apple Music','Studio','Favorites','Recent'])
+                expect(sheet.locator('.music-filters button')).to_have_text(['All','Trending Now','Apple Music','Studio','Favorites','Recent'])
                 expect(sheet.get_by_text('Studio 음원 보기',exact=True)).to_have_count(0)
                 sheet.get_by_role('button',name='Recent',exact=True).click()
                 expect(sheet.locator('.journal-track')).to_have_count(3)
@@ -6165,6 +6214,9 @@ class BrowserDiary(unittest.TestCase):
                 picker.toggle.click();
             }""")
             sheet=page.locator('.music-sheet')
+            sheet.get_by_role('button',name='Trending Now',exact=True).click()
+            expect(sheet.get_by_role('status')).to_contain_text('현재 순위를 확인할 수 없어요')
+            sheet.get_by_role('button',name='All',exact=True).click()
             genre=sheet.get_by_label('음악 장르')
             genre.select_option('piano')
             page.wait_for_function('!!window.late')
@@ -6256,21 +6308,26 @@ class BrowserDiary(unittest.TestCase):
                 sheet=page.locator('.music-sheet')
                 expect(sheet.locator('.music-trending .journal-track:visible')).to_have_count(4)
                 tabs=sheet.locator('.music-filters button')
-                expect(tabs).to_have_text(['All','Apple Music','Studio','Favorites','Recent'])
+                expect(tabs).to_have_text(['All','Trending Now','Apple Music','Studio','Favorites','Recent'])
                 for width,height in ((320,640),(390,844),(844,390),(1366,850)):
                     page.set_viewport_size(dict(width=width,height=height))
                     self.assertTrue(tabs.evaluate_all("""buttons=>{
                         const boxes=buttons.map(b=>b.getBoundingClientRect());
-                        return buttons.every((b,i)=>boxes[i].height>=44 && boxes[i].width>=44 &&
-                            b.scrollWidth<=b.clientWidth+1 && boxes[i].top===boxes[0].top &&
-                            (!i || boxes[i-1].right<=boxes[i].left));
+                        const rows=[...new Set(boxes.map(b=>b.top))];
+                        return rows.length>=2&&rows.length<=3&&
+                            Math.max(...boxes.map(b=>b.width))-Math.min(...boxes.map(b=>b.width))<=1&&
+                            buttons.every((b,i)=>boxes[i].height>=44 && boxes[i].width>=44 &&
+                            b.scrollWidth<=b.clientWidth+1 && (!i || boxes[i-1].top<boxes[i].top ||
+                            boxes[i-1].right<=boxes[i].left));
                     }"""),width)
                     self.assertTrue(sheet.evaluate('el=>el.scrollWidth<=el.clientWidth+1'),width)
                 page.set_viewport_size(dict(width=320,height=640))
                 page.evaluate("document.documentElement.style.fontSize='125%'")
                 self.assertTrue(tabs.evaluate_all("""buttons=>{
-                    const [a,b,c,d,e]=buttons.map(b=>b.getBoundingClientRect());
-                    return a.top===b.top && b.top===c.top && d.top===e.top && d.top>=a.bottom &&
+                    const boxes=buttons.map(b=>b.getBoundingClientRect());
+                    const rows=[...new Set(boxes.map(b=>b.top))];
+                    return rows.length>=3&&boxes.every(b=>b.height>=44&&b.width>=44)&&
+                        Math.max(...boxes.map(b=>b.width))-Math.min(...boxes.map(b=>b.width))<=1&&
                         buttons.every(b=>b.scrollWidth<=b.clientWidth+1);
                 }"""))
                 page.evaluate("document.documentElement.style.removeProperty('font-size')")

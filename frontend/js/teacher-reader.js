@@ -660,10 +660,10 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   play.classList.add('reader-play');$r('readerTransport').append(play,stopButton);
   skipControls=speechSkipControls($r('readerTransport'),()=>player,{idleSeek:seekIdleReader,canIdleSeek:canIdleReaderSeek});
   const transport=$r('readerTransport');transport.setAttribute('role','group');transport.setAttribute('aria-label','재생');const [skipBack,skipForward]=transport.querySelectorAll('.speech-skip');
-  // Keep time seek and sentence navigation as adjacent, distinct pairs.
-  skipBack.classList.add('reader-transport-group-start');
+  // Preserve the owner-approved transport order and existing handlers.
   prevSentence.classList.add('reader-transport-group-start');
-  skipForward.after(prevSentence,nextSentence);
+  skipBack.before(prevSentence);
+  skipForward.after(nextSentence);
   skipControls.update();
  function onReaderWord(pos){if(!visible())return;if(pos==null){clearActive();return;}bridgeWord(pos);selected?.classList.remove('reader-selected');selected=null;atPageStart=false;position=activeSpeechPlan?.sourceAt(base+pos)??base+pos;paintPosition();mark(position,true);paintOriginalMarks();checkpointPosition()}
  function onReaderComplete(continuation){if(!visible()||playbackEditingLocked())return;

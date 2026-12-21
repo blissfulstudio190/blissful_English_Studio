@@ -16,18 +16,76 @@ async function copyStudioText(value){
  await navigator.clipboard.writeText(String(value));
 }
 
+// The wildcard is an OS photo-picker hint, not validation. Each storage
+// destination retains its existing accepted formats and size budget.
+const StudioPhoto=(()=>{
+ const formats=Object.freeze(['image/jpeg','image/png','image/webp']);
+ const makePolicy=(maxBytes,types,sizeError,formatError=sizeError)=>Object.freeze({maxBytes,types,sizeError,formatError});
+ const legacyError='JPG, PNG, WebP 사진을 2MB 이하로 첨부해 주세요.';
+ const journalError='JPG, PNG, WebP 사진을 15MB 이하로 첨부해 주세요.';
+ const policies=Object.freeze({
+  avatar:makePolicy(5*1024*1024,formats,'5MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.'),
+  legacy:makePolicy(2*1024*1024,formats,legacyError),
+  journal:makePolicy(15*1024*1024,formats,journalError),
+  rich:makePolicy(650000,Object.freeze([...formats,'image/gif']),'본문 이미지 한 장은 약 650 KB 이하로 줄여 주세요.','지원되는 이미지 형식: PNG, JPEG, WEBP, GIF')
+ });
+ function createInput({multiple=false}={}){
+  const input=document.createElement('input');
+  input.type='file';input.accept='image/*';input.hidden=true;input.multiple=multiple;
+  return input;
+ }
+ function takeFiles(input){
+  // Snapshot before clearing, including after cancelling/reselecting a file.
+  const files=Array.from(input.files||[]);input.value='';return files;
+ }
+ function error(file,kind){
+  const policy=policies[kind];
+  if(!file||!Number.isFinite(file.size)||file.size<0||file.size>policy.maxBytes)return policy.sizeError;
+  if(!policy.types.includes(file.type))return policy.formatError;
+  return '';
+ }
+ function validate(file,kind){const problem=error(file,kind);if(problem)throw Error(problem)}
+ async function read(file,kind){
+  validate(file,kind);
+  return new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onload=()=>resolve(String(reader.result));
+   reader.onerror=reader.onabort=()=>reject(Error('사진을 읽지 못했어요.'));
+   reader.readAsDataURL(file);
+  });
+ }
+ async function withImage(file,kind,transform){
+  validate(file,kind);
+  const url=URL.createObjectURL(file);
+  try{
+   const img=new Image();img.src=url;await img.decode();
+   if(!img.naturalWidth||!img.naturalHeight)throw Error();
+   return transform(img);
+  }catch{throw Error('사진을 열 수 없어요. 다른 파일을 선택해 주세요.')}
+  finally{URL.revokeObjectURL(url)}
+ }
+ async function journalImage(file){
+  // Decode originals locally and sequentially at the call site; retain the
+  // existing saved inline-photo dimensions and data-URL budget.
+  return withImage(file,'journal',img=>{
+   const canvas=document.createElement('canvas');
+   for(const bound of [1000,800,640,512]){
+    const scale=Math.min(1,bound/Math.max(img.naturalWidth,img.naturalHeight));
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    for(let quality=.8;quality>=.24;quality-=.08){const result=canvas.toDataURL('image/jpeg',quality);if(result.length<=145000)return result}
+   }
+   throw Error('사진 용량');
+  });
+ }
+ return Object.freeze({createInput,takeFiles,error,read,withImage,journalImage});
+})();
+
 async function prepareAvatar(file,{quality=.85}={}){
- if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)
-  throw Error('5MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.');
- const url=URL.createObjectURL(file);
- try{
-  const img=new Image();img.src=url;await img.decode();
+ return StudioPhoto.withImage(file,'avatar',img=>{
   const n=Math.min(img.naturalWidth,img.naturalHeight);
-  if(!n)throw Error();
   const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
   canvas.getContext('2d').drawImage(img,(img.naturalWidth-n)/2,(img.naturalHeight-n)/2,n,n,0,0,256,256);
   return canvas.toDataURL('image/jpeg',quality);
- }catch{
-  throw Error('사진을 열 수 없어요. 다른 파일을 선택해 주세요.');
- }finally{URL.revokeObjectURL(url)}
+ });
 }

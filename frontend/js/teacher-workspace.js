@@ -174,7 +174,7 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
  scope.setAttribute('aria-label','Material filter');
  const rows=make('div','teacher-library-rows'),detail=make('div','teacher-library-detail'),pager=make('div','journey-pager'),chosen=new Set(),actions=make('div','board-actions teacher-library-actions'),assignPane=make('section','teacher-library-assignment');
  const grid=make('div','teacher-library-layout'),list=make('div','teacher-library-list');list.append(rows,pager);grid.append(list,detail);
- status.setAttribute('role','status');const fresh=button('New material','primary',()=>editor());fresh.classList.add('teacher-library-new');fresh.title='New material';fresh.setAttribute('aria-label','New material');const toggle=button('Cards','secondary',()=>{const cards=rows.classList.toggle('teacher-library-cards');toggle.textContent=cards?'List':'Cards';toggle.setAttribute('aria-pressed',String(cards))});toggle.setAttribute('aria-pressed','false');toolbar.append(search,scope,toggle);assignPane.hidden=true;actions.hidden=true;host.append(toolbar,grid,actions,assignPane,status);
+ status.setAttribute('role','status');const fresh=button('New material','primary',()=>editor());fresh.classList.add('teacher-library-new');fresh.title='New material';fresh.setAttribute('aria-label','New material');const toggle=button('Cards','secondary',()=>{const cards=rows.classList.toggle('teacher-library-cards');toggle.textContent=cards?'List':'Cards';toggle.setAttribute('aria-label',cards?'List':'Cards');toggle.title=cards?'List':'Cards';toggle.setAttribute('aria-pressed',String(cards))});toggle.setAttribute('aria-pressed','false');toolbar.append(search,scope,toggle);assignPane.hidden=true;actions.hidden=true;host.append(toolbar,grid,actions,assignPane,status);
  let page=1,listSeq=0,detailSeq=0,selected='',timer,dirty=false,busy=false,assigning=false;
  const guard=()=>!dirty||confirm('Discard unsaved material edits?');
  const session={panel,host,contextual:!!form,url:location.href,
@@ -212,7 +212,10 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
     const row=make('div','teacher-library-row'),selection=make('label','teacher-library-select'),check=make('input');check.type='checkbox';check.checked=chosen.has(r.id);selection.hidden=!!form||scope.value==='archived';check.setAttribute('aria-label','Select '+r.title);check.onchange=()=>{check.checked?chosen.add(r.id):chosen.delete(r.id);renderActions()};selection.append(check);
     const open=button('','teacher-list-row',()=>preview(r.id));open.dataset.materialId=r.id;
     if(r.filename){const file=make('span','teacher-library-file',(r.filename.split('.').pop()||'FILE').toUpperCase());file.setAttribute('aria-hidden','true');open.append(file)}
-    open.append(make('strong','',r.title),make('small','tiny',[r.tags,r.filename].filter(Boolean).join(' · ')));
+    open.append(make('strong','',r.title));
+    const stem=(r.filename||'').replace(/\.[^.]+$/,'').trim().toLocaleLowerCase();
+    const meta=[r.tags,stem===(r.title||'').trim().toLocaleLowerCase()?null:r.filename].filter(Boolean).join(' · ');
+    if(meta)open.append(make('small','tiny',meta));
     open.classList.toggle('selected',r.id===selected);if(r.id===selected)open.setAttribute('aria-current','true');row.append(selection,open);rows.append(row);
    }
    if(!data.items.length)rows.append(make('p','tiny','No matching materials.'));
@@ -253,7 +256,11 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
   const f=make('form');f.id='teacherLibraryNoteForm';
   f.innerHTML='<label>Title<input name="title" maxlength="160"></label><label>Topic / level / tags<input name="tags" maxlength="200" placeholder="OPIc, Intermediate"></label><label>Content<textarea name="text" rows="7" maxlength="12000"></textarea></label><label>Attachment<input name="attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.docx,.xlsx,.pptx"></label><label class="check"><input name="remove_attachment" type="checkbox">Remove existing attachment</label>';
   f.elements.title.value=r?.title||'';f.elements.tags.value=r?.tags||'';f.elements.remove_attachment.closest('label').hidden=!r?.attachment;detail.append(f);installRich(f.id,'text');setRichEditor(f,r?.text||'',r?.rich);if(r?.attachment)f.append(make('p','tiny',r.attachment.name));
-  const save=submitButton('Save to library');f.append(save);f.elements.title.focus();f.oninput=()=>{dirty=true};f.onchange=f.oninput;
+  const save=submitButton('Save to library'),cancel=button('Cancel','secondary',()=>{
+   if(busy||!guard())return;dirty=false;detailSeq++;
+   if(r?.id)void preview(r.id);else if(selected)void preview(selected);else{detail.replaceChildren();fresh.focus()}
+  });
+  const editorActions=make('div','board-actions teacher-library-detail-actions');editorActions.append(cancel,save);f.append(editorActions);f.elements.title.focus();f.oninput=()=>{dirty=true};f.onchange=f.oninput;
   f.onsubmit=async e=>{e.preventDefault();if(!valid()||busy)return;busy=true;save.disabled=true;
    try{const d=await mutate({action:'save',id:r?.id||'',title:f.elements.title.value,tags:f.elements.tags.value,text:f.elements.text.value,rich:richValue(f),attachment:await readAttachment(f.elements.attachment),remove_attachment:f.elements.remove_attachment.checked});if(!valid())return;dirty=false;busy=false;scope.value='all';search.value='';page=1;await preview(d.id);await refresh();message('Saved to library.','success')}
    catch(e){if(valid())message(e.message)}finally{busy=false;save.disabled=false}

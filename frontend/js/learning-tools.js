@@ -858,7 +858,7 @@ function paintTodayLearning(d){
 }
 async function refreshLearningOverview(){
  clearLearningOverview();const seq=learningOverviewSequence,identity=qaIdentity();
- if(!canUseVocabulary()||local||(window.studioStudentPreview&&!window.studioSelectedStudentPreview))return;
+ if(!canUseVocabulary()||local)return;
  const current=()=>seq===learningOverviewSequence&&identity===qaIdentity()&&currentStudioView==='myLessons';
  const status=$('#learningOverviewStatus');status.textContent='학습 현황 불러오는 중…';
  try{const d=await api('learning/overview');if(!current())return;
@@ -873,7 +873,11 @@ async function refreshLearningOverview(){
  }catch(e){if(current())status.textContent=e.message}
 }
 async function openMyMistakes(onlyId='',initialStage='all',initialMonth='all'){
- if(!canUseVocabulary()||local||window.studioStudentPreview)return;
+ if(!canUseVocabulary()||local)return;
+ if(window.studioStudentPreview){
+  learningOpen('오답노트','practice');
+  learningBody.append(learningContentState('empty',window.studioSelectedStudentPreview?'학생의 개인 복습 기록은 미리보기에 표시되지 않아요.':'샘플 화면에는 저장된 오답이 없어요.'));return;
+ }
  const identity=qaIdentity(),epoch=learningOpen('오답노트','practice'),host=learningBody;
  const current=()=>epoch===learningEpoch&&identity===qaIdentity();
  const status=make('p','tiny','불러오는 중…'),list=make('div'),filters=make('div','mistake-review-tabs');

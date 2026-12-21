@@ -478,9 +478,8 @@ const profilePhotos=(()=>{
  }
  function current(id){return id===version&&owner!==null&&student?.id===owner}
  picker.onchange=async()=>{
-  const file=picker.files[0];
+  const [file]=StudioPhoto.takeFiles(picker);
   if(!file||saving||!current(version))return;
-  picker.value='';
   const id=++version;
   save.disabled=remove.disabled=true;error.textContent='';
   try{

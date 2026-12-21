@@ -12,8 +12,15 @@
    const r=await api('admin/calendar/status');
    if(!admin||student)return;
    const when=r.last_synced?seoulTimestamp(r.last_synced)+' KST':'아직 없음';
-   const errors=r.error?.startsWith('Google authorization failed')?'Google 인증 갱신 필요'+(r.error.match(/HTTP [0-9]+/)?.[0]?' · '+r.error.match(/HTTP [0-9]+/)[0]:''):r.error||'';
-   const state=r.enabled?'자동 연동 사용 중':r.configured?'연동 비활성화':'Google 인증 미설정';
+   const authRejected=r.error?.startsWith('Google authorization rejected')||/^Google authorization failed.*HTTP (400|401|403)\b/.test(r.error||'');
+   const authCode=authRejected?r.error.match(/\b(invalid_grant|invalid_client|unauthorized_client|invalid_request|invalid_scope|unsupported_grant_type|access_denied|admin_policy_enforced|temporarily_unavailable|server_error)\b/)?.[0]:null;
+   const guidance=authCode==='invalid_grant'?'Refresh Token 거부 · 만료, 철회 또는 Client ID 불일치 확인':
+    ['invalid_client','unauthorized_client'].includes(authCode)?'Google OAuth Client ID / Client Secret 확인':
+    ['invalid_request','invalid_scope','unsupported_grant_type'].includes(authCode)?'Google OAuth 요청 및 권한 설정 확인':
+    ['access_denied','admin_policy_enforced'].includes(authCode)?'Google 계정 권한 및 조직 정책 확인':
+    'Google 인증 갱신 필요 · 상세 원인은 OAuth 응답 확인';
+   const errors=authRejected?[guidance,r.error.match(/HTTP [0-9]+/)?.[0],authCode].filter(Boolean).join(' · '):r.error||'';
+   const state=r.enabled?(r.failed>0?'자동 연동에 오류 발생':'자동 연동 사용 중'):r.configured?'연동 비활성화':'Google 인증 미설정';
    setStatus(state+' · 미반영 '+r.pending+'건 · 오류 '+r.failed+'건 · 마지막 반영 '+when+(errors?' · '+errors:'')+(r.reason?' · '+r.reason:''),Number(r.failed)>0||errors?'error':'info');
   }catch(e){if(admin&&!student)setStatus(e.message||'연동 상태 확인 실패','error')}
   finally{busy=false;retry.disabled=false}

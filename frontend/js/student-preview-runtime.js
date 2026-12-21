@@ -56,7 +56,18 @@
       const {items,page,total:pages}=studioListPage(filtered,target>=0?Math.floor(target/10)+1:q.get('page'),10);
       return copy({items,page,pages,total:filtered.length});
     }
-    case 'learning/overview':return snapshot?copy(snapshot.overview):unavailable();
+    case 'learning/overview':{
+      if(snapshot)return copy(snapshot.overview);
+      const journal=entries.find(e=>e.day===today&&e.original?.trim());
+      const metrics={lessons:1,minutes:50,journals:journal?1:0,days:2,read:1,listen:1,shadow:0};
+      return {day:today,month:today.slice(0,7),tasks:[],insights:{vocab_due:0},
+        topic:topic.topic,journal_status:journal?'in_progress':'not_started',journal_done:false,
+        journal_draft_id:journal?.entry_id||null,homework:null,recent_note:null,recent_material:null,
+        vocabulary:1,mistakes_due:0,mistake_progress:{due:0,waiting:0,completed:0,stages:[0,0,0,0,0]},
+        progress:metrics,progress_periods:{week:metrics,month:metrics}};
+    }
+    case 'studio/opic-survey':return {account:String(owner),version:1,revision:0,answers:null};
+    case 'learning/mistakes':return {today,items:[],months:[],progress:{due:0,waiting:0,completed:0,stages:[0,0,0,0,0]}};
     case 'student/diary':return copy({items:entries,today,ai_enabled:false});
     case 'student/diary/topic':return copy({topic:{...topic,day:q.get('day')||today}});
     case 'student/diary/recordings':return {items:[]};

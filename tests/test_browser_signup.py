@@ -1162,7 +1162,7 @@ class BrowserSignup(unittest.TestCase):
                 self.assertNotIn('blissful_English',page.locator('#cardCheckoutGuide').inner_text())
                 self.assertIn('010-****-0123',page.locator('#invoiceRecipient').inner_text())
                 self.assertEqual(page.locator('#checkoutPay').inner_text(),'주문하기')
-                self.assertEqual(page.locator('#invoiceInstructions').inner_text(),'카카오톡 또는 문자로 받은 청구서에서 결제해 주세요.')
+                self.assertEqual(page.locator('#invoiceInstructions').inner_text(),'청구서가 곧 도착할 거예요. 받으신 청구서에서 카드로 결제해 주세요.')
                 self.assertEqual(page.locator('#checkout #orderCustomer, #checkout .rule, #checkout .checkout-payment h2').count(),0)
                 self.assertNotIn('sample@example.test',page.locator('#checkout').inner_text())
                 self.assertEqual(page.locator('#checkout .check a').all_inner_texts(),['이용약관','환불규정'])
