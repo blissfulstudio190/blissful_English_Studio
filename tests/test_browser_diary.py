@@ -4975,6 +4975,78 @@ class BrowserDiary(unittest.TestCase):
                 thread.join(timeout=5)
                 server.server_close()
 
+    def test_today_reflection_opens_in_place_and_starts_only_a_new_journal(self):
+        import time
+        from studio_diary_schema import ensure_diary_schema
+        from studio_diary_topics import save_topic
+        with self.studio_server() as (studio, origin), sync_playwright() as pw:
+            day = studio.now().date().isoformat()
+            prompt = dict(topic='If you wrote a letter about today, what feeling would come through?',
+                          hint='오늘의 마음은 어땠나요?', example='Paul wrote about joy.',
+                          reflection=dict(title='A Letter of Joy', quote='Rejoice!', reference='Philippians 4:4',
+                                          thought='What would you say?', starters=['I felt', 'I remember']))
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('reflect', 'Student', 'reflect@example.org', '', 'unused', time.time(), 1, studio.POLICY_VERSION))
+                ensure_diary_schema(c)
+                save_topic(c, day, prompt, 'approve', studio.now, 2000)
+                c.commit()
+            client = studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='reflect', student_version=0, review_scope=False)
+            cookie = client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True) as browser:
+                page = browser.new_page(service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key, value=cookie.value, url=origin)])
+                page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
+                page.goto(origin+'/?page=my-lessons', wait_until='domcontentloaded', timeout=60000)
+                today = page.locator('#todayLearningList')
+                card = today.locator('[data-learning-tone=journal]')
+                toggle = card.locator('.reflection-toggle')
+                panel = today.locator('#todayJournalReading')
+                expect(toggle).to_be_visible(timeout=20000)
+                expect(toggle).to_contain_text(prompt['topic'])
+                expect(toggle).to_have_attribute('aria-expanded','false')
+                expect(panel).to_be_hidden()
+                toggle.click()
+                expect(panel).to_contain_text('Philippians 4:4')
+                expect(panel.locator('.reflection-translation')).to_be_hidden()
+                panel.get_by_role('button',name='한국어').click()
+                expect(panel.locator('.reflection-translation')).to_be_visible()
+                panel.locator('.reflection-thought summary').click()
+                expect(panel.get_by_text('What would you say?',exact=True)).to_be_visible()
+                panel.locator('.reflection-starters summary').click()
+                for width, height, scale in [(1366,900,100), (844,390,100), (320,700,100), (390,844,200), (390,844,100)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    page.evaluate("n=>document.documentElement.style.setProperty('font-size',n+'%','important')",scale)
+                    self.assertTrue(today.evaluate("""e=>[e,...e.querySelectorAll('button,summary,section,p')].every(
+                        el=>!el.clientWidth||el.scrollWidth<=el.clientWidth+1)"""),(width,scale))
+                    self.assertGreaterEqual(toggle.bounding_box()['height'],44)
+                    boxes = [b.bounding_box() for b in today.locator('.today-learning-row>button').all()]
+                    if width==1366:
+                        self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
+                    if width==320:
+                        self.assertLess(panel.bounding_box()['y'],today.locator('[data-learning-tone=review]').bounding_box()['y'])
+                toggle.click()
+                expect(panel).to_be_hidden()
+                toggle.click()
+                self.assertFalse(client.get('/api/learning/overview').json['journal_status'])
+                panel.locator('.reflection-starter').first.click()
+                content = page.locator('#studentJournalPage .diary-rich-editor').first
+                expect(content).to_have_text('I felt',timeout=15000)
+                expect(page.get_by_label('공개 범위', exact=True)).to_have_value('private')
+                content.press('End')
+                page.keyboard.type(' calm.')
+                expect(page.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
+                page.evaluate("view('myLessons',false,{learningTab:'journey'})")
+                resume = card.get_by_role('button',name='이어쓰기')
+                expect(resume).to_be_visible(timeout=15000)
+                toggle.click()
+                expect(panel.locator('.reflection-starter')).to_have_count(0)
+                resume.click()
+                expect(content).to_have_text('I felt calm.',timeout=15000)
+                expect(page.locator('#studentJournalPage .diary-topic-box>summary')).to_contain_text('A Letter of Joy')
+
     def test_learning_search_is_compact_and_reuses_dialog_safely(self):
         """Use the real dashboard and search route. No production data or providers."""
         import time

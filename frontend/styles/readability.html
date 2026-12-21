@@ -2329,6 +2329,62 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   }
  }
 
+ /* The journal keeps its own cell and action. Only the reading spans the row. */
+ #studentProgress #todayLearningList>.journal-reflection{grid-column:1/-1;background:var(--studio-sage-surface);padding:12px 16px;border-radius:var(--studio-control-radius)}
+ #studentProgress #todayLearningList .today-learning-detail:has(.reflection-toggle){overflow:visible;white-space:normal;text-overflow:clip}
+ #studentProgress #todayLearningList .reflection-toggle{
+  display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;
+  width:100%!important;min-width:0!important;max-width:100%;min-height:var(--studio-ui-control);height:auto!important;
+  padding:0!important;margin:0!important;border:0!important;background:transparent!important;color:#263e32!important;
+  white-space:normal!important;text-align:left;box-shadow:none!important;font:400 16px/1.4 var(--studio-display-font)!important
+ }
+ #studentProgress #todayLearningList .reflection-toggle::after{
+  content:"";grid-area:1/2;display:block;width:8px;height:8px;border:solid var(--studio-nav-strong);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 5px 4px 0
+ }
+ #studentProgress #todayLearningList .reflection-toggle[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:-4px}
+ #studentProgress #todayLearningList .reflection-toggle>span{font:400 1rem/1.4 var(--studio-display-font)!important;min-width:0;overflow-wrap:anywhere;white-space:normal}
+ #studentProgress #todayLearningList .reflection-toggle>.reflection-name{font-size:1.125rem!important;grid-column:1;color:var(--studio-nav-strong)}
+ #studentProgress .reflection-toggle:hover .reflection-name{text-decoration:underline;text-underline-offset:3px}
+ #studentProgress .reflection-toggle[aria-expanded=true] .reflection-lead{display:none}
+ #studentProgress .reflection-lead{grid-column:1/-1;color:#41464b}
+ @media (min-width:768px) and (pointer:fine){
+  @container today-learning (min-width:46rem){
+   #studentProgress #todayLearningList:has(.journal-reflection)>.today-learning-row{
+    grid-row:1/span 3;grid-template-rows:subgrid;row-gap:6px
+   }
+   #studentProgress #todayLearningList:has(.reflection-toggle[aria-expanded=true])>.today-learning-row>.today-learning-detail{align-self:center}
+   #studentProgress #todayLearningList:has(.journal-reflection):has(.homework-accept-control)>.today-learning-row{grid-row-end:span 4}
+  }
+ }
+ :is(#todayLearningList,#studentJournalPage,#diaryTopicManager) .journal-reflection{
+  min-width:0;overflow-wrap:anywhere;white-space:normal;font:400 1.125rem/1.55 var(--studio-display-font);color:#283f35
+ }
+ :is(#todayLearningList,#studentJournalPage,#diaryTopicManager) .journal-reflection :is(.reflection-kicker,.reflection-question,.reflection-quote,.reflection-reading,summary,cite,p:not(.reflection-translation)){font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none}
+ .journal-reflection[hidden],.journal-reflection [hidden]{display:none!important}
+ .journal-reflection .reflection-reading p,.journal-reflection .reflection-question{text-wrap:pretty}
+ .journal-reflection .reflection-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .journal-reflection .reflection-kicker{font-size:1.125rem;color:var(--studio-nav-strong)}
+ :is(#todayLearningList,#studentJournalPage,#diaryTopicManager) .journal-reflection p{margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+ .journal-reflection .reflection-quote{border:0;border-inline-start:3px solid #95af98;margin:10px 0;padding:0 0 0 12px;color:#355b48;font-style:italic}
+ .journal-reflection cite{display:block;font:400 1rem/1.5 var(--studio-display-font);color:#4d6458;white-space:pre-wrap}
+ :is(#todayLearningList,#studentJournalPage,#diaryTopicManager) .journal-reflection .reflection-question{font-size:1.25rem;margin-top:12px}
+ :is(#todayLearningList,#studentJournalPage,#diaryTopicManager) .journal-reflection .reflection-translation{font:400 1rem/1.6 'Gowun Dodum',sans-serif;color:#43574e;word-break:keep-all}
+ :is(#todayLearningList,#studentJournalPage,#diaryTopicManager) .journal-reflection button{
+  min-height:var(--studio-ui-control)!important;width:auto!important;max-width:100%;height:auto!important;padding:6px 10px!important;
+  font:400 1rem/1.45 var(--studio-display-font)!important;white-space:normal!important;overflow-wrap:anywhere;text-align:left
+ }
+ :is(#todayLearningList,#studentJournalPage,#diaryTopicManager) .journal-reflection button[aria-pressed=true]{background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important}
+ :is(#todayLearningList,#studentJournalPage,#diaryTopicManager) .journal-reflection details{margin:0;padding:0;border:none;background:none;min-width:0}
+ :is(#todayLearningList,#studentJournalPage,#diaryTopicManager) .journal-reflection details>summary{
+  display:flex;align-items:center;gap:8px;min-height:var(--studio-ui-control);padding:0;list-style:none;cursor:pointer;
+  font:400 1.0625rem/1.4 var(--studio-display-font);color:var(--studio-lavender-ink)
+ }
+ .journal-reflection summary::-webkit-details-marker{display:none}
+ .journal-reflection details>summary::before{content:"+";font:400 1.25rem/1 var(--studio-display-font)}
+ .journal-reflection details[open]>summary::before{content:"−"}
+ #studentJournalPage .diary-topic-box .journal-reflection summary::after{content:none}
+ :is(#todayLearningList,#studentJournalPage,#diaryTopicManager) .journal-reflection .reflection-starter{display:block!important;margin:0 0 8px!important}
+
  .homework-state,[data-homework-state]{font-size:11px;font-weight:600;white-space:nowrap;color:#525860}
  #todayLearningList .homework-state{margin-inline-start:6px}
  [data-homework-state=in_progress]{color:#87631d}

@@ -81,12 +81,12 @@ class WeeklyTopicsUI(unittest.TestCase):
         for w, h in ((1366, 820), (320, 768), (390, 840), (740, 360)):
             self.page.set_viewport_size(dict(width=w, height=h))
             problem = self.dialog.evaluate("""d=>{
-                const boxes=[d,...d.querySelectorAll('button, .topic-row, .topic-review, .topic-actions')];
+                const boxes=[d,...d.querySelectorAll('button, .topic-row, .topic-review, .topic-actions, .topic-mode, .topic-options>summary, .topic-field textarea')];
                 const nav=d.querySelector('.topic-navigation');
                 if(nav&&new Set([...nav.children].map(e=>e.offsetTop)).size!==1)return ['stacked calendar controls'];
                 if(getComputedStyle(d.querySelector('h2')).fontWeight!=='400')return ['heading weight'];
                 return boxes.filter(e=>e.getClientRects().length && (e.scrollWidth>e.clientWidth+2 ||
-                  (e.matches('button')&&Math.min(e.offsetHeight,e.offsetWidth)<44))).map(e=>[e.className,e.scrollWidth,e.clientWidth,e.offsetHeight]);
+                  (e.matches('button,.topic-mode,.topic-options>summary')&&Math.min(e.offsetHeight,e.offsetWidth)<44))).map(e=>[e.className,e.scrollWidth,e.clientWidth,e.offsetHeight]);
             }""")
             self.assertEqual(problem, [], w)
         self.page.set_viewport_size(dict(width=1366, height=820))
@@ -155,4 +155,59 @@ class WeeklyTopicsUI(unittest.TestCase):
             dialog.get_by_role('button', name='7일치 생성').click()
             expect(dialog.locator('.topic-move')).to_have_count(7)
         expect(dialog).to_contain_text('Sample 6')
+        self.assertEqual(self.errors, [])
+
+    def test_reflection_template_draft_review_and_reuse(self):
+        page, dialog = self.page, self.dialog
+        page.locator('#sevenBeatitudesFilters input[type=date]').fill('2026-12-22')
+        expect(page.locator('#sevenBeatitudesTopic')).to_contain_text('A kind word')
+        page.evaluate("window.openDiaryTopics('2026-12-22')")
+        mode = dialog.get_by_role('checkbox', name='묵상형')
+        template = dialog.get_by_role('button', name='A Letter of Joy 불러오기')
+        question = dialog.get_by_label('영어 일기 주제')
+        expect(template).to_be_hidden()
+        mode.check()
+        dialog.get_by_role('button', name='초안 저장').click()
+        expect(dialog.get_by_label('묵상 제목')).to_be_focused()
+        page.once('dialog', lambda d: d.dismiss())
+        template.click()
+        expect(question).to_have_value('A second thought')
+        page.once('dialog', lambda d: d.accept())
+        template.click()
+        expect(question).to_have_value('If you wrote a letter about today, what feeling would come through?')
+        expect(dialog.get_by_label('출처', exact=True)).to_have_value('Philippians 4:4 · NLT')
+        dialog.locator('.topic-options').get_by_text('한국어 번역').click()
+        dialog.locator('.topic-options').get_by_text('첫 문장 힌트', exact=True).click()
+        dialog.get_by_label('첫 문장 힌트 2').fill('The moment I remember is')
+        self.fits()
+        dialog.get_by_role('button', name='초안 저장').click()
+        today = dialog.locator('[data-day="2026-12-22"] .topic-open')
+        expect(today).to_contain_text('A Letter of Joy')
+        expect(page.locator('#sevenBeatitudesTopic')).to_contain_text('A kind word')
+        today.click()
+        expect(mode).to_be_checked()
+        expect(dialog.get_by_label('첫 문장 힌트 2')).to_have_value('The moment I remember is')
+        dialog.get_by_role('button', name='미리보기').click()
+        expect(dialog.locator('.topic-review')).to_contain_text('A Letter of Joy')
+        expect(dialog.locator('.topic-scope')).to_contain_text('로그인한 회원')
+        dialog.get_by_role('button', name='한국어').click()
+        dialog.get_by_text('One More Thought', exact=True).click()
+        dialog.get_by_text('첫 문장 힌트', exact=True).click()
+        expect(dialog.get_by_text('오늘 하루 중 어떤 순간을 하나님께 들려드리고 싶나요?')).to_be_visible()
+        expect(dialog.get_by_text('The moment I remember is')).to_be_visible()
+        self.fits()
+        dialog.get_by_role('button', name='승인 · 게시').click()
+        expect(page.locator('#sevenBeatitudesTopic')).to_contain_text('Paul was in chains')
+        expect(page.locator('#sevenBeatitudesTopic')).not_to_contain_text('Philippians')
+        dialog.locator('[data-day="2026-12-27"] .topic-open').click()
+        dialog.get_by_label('이전 주제 불러오기').select_option('2026-12-22')
+        expect(mode).to_be_checked()
+        expect(dialog.get_by_label('묵상 제목')).to_have_value('A Letter of Joy')
+        expect(dialog.get_by_label('첫 문장 힌트 2')).to_have_value('The moment I remember is')
+        page.once('dialog', lambda d: d.accept())
+        mode.uncheck()
+        dialog.get_by_role('button', name='초안 저장').click()
+        dialog.locator('[data-day="2026-12-27"] .topic-open').click()
+        expect(mode).not_to_be_checked()
+        expect(question).to_have_value('If you wrote a letter about today, what feeling would come through?')
         self.assertEqual(self.errors, [])

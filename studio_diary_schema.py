@@ -71,6 +71,18 @@ def ensure_diary_schema(c):
     c.execute("""CREATE TABLE IF NOT EXISTS diary_topic_drafts (
         day TEXT PRIMARY KEY, topic TEXT NOT NULL, hint TEXT NOT NULL,
         example TEXT NOT NULL, updated TEXT NOT NULL)""")
+    # Keep the original topic records compatible with five-column writers.
+    # Replacing a prompt always drops its previous member-only details, even
+    # for a plain topic saved by an older server during a rolling update.
+    c.execute("""CREATE TABLE IF NOT EXISTS diary_topic_reflections (
+        scope TEXT NOT NULL CHECK(scope IN ('topic','draft')), day TEXT NOT NULL,
+        payload TEXT NOT NULL, PRIMARY KEY(scope,day))""")
+    for scope, table in (('topic', 'diary_topics'), ('draft', 'diary_topic_drafts')):
+        for event in ('UPDATE', 'DELETE'):
+            c.execute(f"""CREATE TRIGGER IF NOT EXISTS diary_reflection_{scope}_{event}
+                AFTER {event} ON {table} BEGIN
+                DELETE FROM diary_topic_reflections WHERE scope='{scope}' AND day=OLD.day;
+                END""")
     c.execute("""CREATE TABLE IF NOT EXISTS diary_topic_ai_usage (
         day TEXT PRIMARY KEY, uses INTEGER NOT NULL)""")
     c.execute("""CREATE TABLE IF NOT EXISTS diary_sharing (

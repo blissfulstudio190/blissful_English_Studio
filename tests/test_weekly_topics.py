@@ -11,6 +11,7 @@ from flask import Flask, request
 from PIL import Image
 
 from studio_diary import register_diary
+from studio_learning_progress import journal_summary
 from studio_request_context import db
 
 
@@ -175,8 +176,59 @@ class WeeklyTopics(unittest.TestCase):
         self.operate('approve_many', days=[ref(revision)])
         self.assertNotIn('image_url', self.week(TODAY)['items'][0]['topic'])
 
+    def test_reflections_follow_reviewed_drafts_without_changing_published_details(self):
+        old = dict(title='Old title')
+        new = dict(title='Revised', quote='First line', reference='Letter', quote_ko='첫 문장',
+                   reading_ko='한 통의 편지', thought='What would you say?', thought_ko='무엇을 말할까요?',
+                   starters=['I remember', 'I felt', 'I hope'])
+        self.write(TODAY, 'Question', 'approve', reflection=old)
+        initial = self.write(TOMORROW, 'Question', reflection=old)
+        changed = self.write(TOMORROW, 'Question', reflection=new)
+        self.operate('approve_many', 409, days=[ref(initial)])
+        today = self.week(TODAY)['items'][0]
+        self.operate('move', source=ref(changed), target=ref(today))
+        today, tomorrow = self.week(TODAY)['items'][:2]
+        self.assertIsNone(tomorrow['draft'])
+        self.assertEqual(today['draft']['reflection'], new)
+        self.assertEqual(today['topic']['reflection'], old)
+        self.assertEqual(self.week()['history'][0]['reflection'], old)
+        self.operate('approve_many', days=[dict(ref(today), reflection=old)])
+        self.assertEqual(self.week()['history'][0]['reflection'], new)
+        self.write(TODAY, 'Later draft', reflection=old)
+        self.write(TODAY, '', 'discard')
+        with self.db() as c:
+            self.assertEqual([tuple(row) for row in c.execute(
+                'SELECT scope,day FROM diary_topic_reflections')], [('topic', TODAY)])
+        plain = self.write(TODAY, 'Plain', 'approve', reflection=None)
+        self.assertNotIn('reflection', plain['topic'])
+        self.write(TODAY, 'Restored', 'approve', reflection=new)
+        self.write(TODAY, '', 'delete')
+        with self.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_topic_reflections').fetchone()[0], 0)
+
+    def test_reflection_fields_are_bounded_text(self):
+        saved = self.write(TODAY, 'Question', reflection=dict(title='  My title  ', quote='', starters=[]))
+        self.assertEqual(saved['draft']['reflection'], dict(title='My title'))
+        for invalid in ([], {}, {'title': ' '}, {'title': 'x'*101}, {'title':'A', 'other': 'x'},
+                        {'title':'B', 'thought': 1}, {'title':'C', 'reading_ko':'x'*701},
+                        *[dict(title='D', starters=s) for s in ('text', [1], [''], ['x'*161], ['x']*4)]):
+            data = dict(action='save_draft', day=TODAY, topic='Question', example='Read', reflection=invalid)
+            self.assertEqual(self.client.post(DAILY, json=data, headers=ADMIN).status_code, 400)
+        self.assertEqual(self.week(TODAY)['items'][0]['version'], saved['version'])
+
+    def test_overview_before_lazy_schema_upgrade_preserves_original_question_and_photo(self):
+        self.write(TODAY, 'Question', 'approve', image=photo('red'), image_position=1)
+        with self.db() as c:
+            c.execute('DROP TABLE diary_topic_reflections')
+            self.assertEqual(journal_summary(c, 'alice', TODAY)[0], 'Question')
+            prompt = journal_summary(c, 'alice', TODAY, include_prompt=True)[0]
+            self.assertEqual(prompt['topic'], 'Question')
+            self.assertEqual(prompt['image_position'], 1)
+            self.assertEqual(prompt['image_url'], '/api/diary/topic/image?day=' + TODAY)
+            self.assertNotIn('reflection', prompt)
+
     def test_generation_rechecks_all_days_before_replacing_a_draft(self):
-        self.write(TODAY, 'Original', image=photo('red'))
+        self.write(TODAY, 'Original', image=photo('red'), reflection=dict(title='Draft'))
         versions = [ref(item) for item in self.week(TODAY)['items']]
         request_data = dict(day=TODAY, action='generate', days=versions)
         generated = [('Generated ' + str(i), 'Hint', 'Example') for i in range(7)]
@@ -193,9 +245,11 @@ class WeeklyTopics(unittest.TestCase):
             week = self.week(TODAY)['items']
             self.assertEqual(week[1]['draft']['topic'], 'Newer version')
             self.assertIn('image_url', week[0]['draft'])
+            self.assertEqual(week[0]['draft']['reflection']['title'], 'Draft')
             recommend.side_effect = None
             recommend.return_value = generated
             request_data['days'] = [ref(item) for item in week]
             self.assertEqual(self.client.post(DAILY, json=request_data, headers=ADMIN).status_code, 200)
             self.assertNotIn('image_url', self.week(TODAY)['items'][0]['draft'])
+            self.assertNotIn('reflection', self.week(TODAY)['items'][0]['draft'])
             self.assertEqual(self.week()['pending_count'], 7)

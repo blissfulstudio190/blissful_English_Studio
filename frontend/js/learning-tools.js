@@ -846,11 +846,28 @@ function paintTodayLearning(d){
   if(fn){const open=button(action,'secondary compact-action',()=>{if(identity===qaIdentity())fn()});row.append(open)}
   if(accept)row.append(accept);
   if(detail){const snippet=make('p','tiny today-learning-detail'+(prompt?' today-learning-prompt':''),detail);snippet.title=detail;row.append(snippet)}
-  parent.append(row);
+  parent.append(row);return row;
  };
  const journalState=d.journal_status??(d.journal_done?'completed':''),journalTopic=d.topic?.trim();
-  const journalDraft=journalState==='in_progress'&&d.journal_draft_id;
-  task(list,{title:'오늘의 일기',detail:journalTopic||studioLearningPrompts.journal,prompt:!journalTopic,fn:()=>view('studentJournalPage',false,{journalPane:journalDraft?'entry:'+journalDraft:'new'}),icon:'note',action:journalDraft?'이어쓰기':'일기 쓰기',tone:'journal',state:journalState});
+ const journalDraft=journalState==='in_progress'&&d.journal_draft_id;
+ const journal=task(list,{title:'오늘의 일기',detail:journalTopic||studioLearningPrompts.journal,prompt:!journalTopic,
+  fn:()=>view('studentJournalPage',false,{journalPane:journalDraft?'entry:'+journalDraft:'new'}),
+  icon:'note',action:journalDraft?'이어쓰기':'일기 쓰기',tone:'journal',state:journalState});
+ const topic=d.journal_prompt;
+ if(topic?.reflection&&topic.day===d.day&&journalTopic&&window.studentJournal?.renderReflection&&!window.studioStudentPreview){
+  const detail=journal.querySelector('.today-learning-detail');
+  const toggle=button('','reflection-toggle',()=>{
+   panel.hidden=!panel.hidden;
+   toggle.setAttribute('aria-expanded',String(!panel.hidden));
+  });
+  toggle.append(make('span','reflection-name',topic.reflection.title),make('span','reflection-lead',journalTopic));
+  const panel=window.studentJournal.renderReflection(topic,journalDraft?null:starter=>{
+   if(identity===qaIdentity()&&journal.isConnected)view('studentJournalPage',false,{journalPane:{day:d.day,starter}});
+  });
+  panel.id='todayJournalReading';panel.hidden=true;
+  toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false');
+  detail.removeAttribute('title');detail.replaceChildren(toggle);list.append(panel);
+ }
  if(Number.isInteger(d.insights?.vocab_due)&&!window.studioStudentPreview){
   const due=d.insights.vocab_due;
   task(list,{title:'오늘의 복습',detail:due?'복습할 표현 '+due+'개':studioLearningPrompts.review,prompt:!due,fn:()=>void window.StudioLearningInsights?.review(),icon:'repeat',action:due?'복습하기':'복습 보기',tone:'review'});
