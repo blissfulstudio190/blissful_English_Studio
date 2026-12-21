@@ -1,0 +1,311 @@
+/* Synthetic student only. All state belongs to one preview frame. */
+function studioSampleLearning(state){
+ if(state.snapshot)return ()=>undefined;
+ const {owner,today,dateAt,completed,notes,homework,unavailable}=state;
+ const note=notes.find(r=>r.kind==='note'),sample=notes.find(r=>r.kind==='vocab');
+ const copy=value=>JSON.parse(JSON.stringify(value)),now=()=>Date.now()/1000;
+ const byKind=kind=>notes.filter(r=>r.kind===kind);
+ const required=item=>item||unavailable();
+ const text=value=>String(value||'').trim();
+ const fields=(data,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(data,k)).map(k=>[k,data[k]]));
+ let serial=0;
+ const nextId=()=> 'sample-learning-'+(++serial);
+ const material={id:'sample-material',owner,kind:'lesson_material',title:'A little kindness',lesson_id:completed.id,
+   lesson_date:completed.date,lesson_start:completed.start,created:note.created,
+   text:'On the bus, a stranger made room for me. Now I look forward to my morning ride. What small kindness do you remember?'};
+ const tasks=[],positions=[],practice=new Map(),recordings=new Map(),credits=new Set();
+ const counts={read:1,listen:1,shadow:0,homework:0};
+ const mistakes=[{id:'sample-mistake',kind:'mistake',source_kind:'vocab',source_vocab_id:sample.id,source_day:completed.date,
+   before:'I look forward to see you.',after:'I look forward to seeing you.',explanation:'look forward to 뒤에는 명사나 동명사를 써요.',
+   created:sample.created,next_review:today,review_stage:0,mastered:false,archived:false}];
+ const schedule=new Map([[sample.id,state.review]]);
+ const journals=()=>state.entries.filter(e=>text(e.original));
+ const monthOf=row=>row.id===sample.id||row.id==='sample-mistake'?completed.date.slice(0,7):today.slice(0,7);
+ function award(activity,key){
+   const token=activity+':'+key;
+   if(credits.size>=10||credits.has(token))return false;
+   credits.add(token);counts[activity]++;return true;
+ }
+ state.garden=()=>({level:'unassessed',points:24+credits.size,growth_points:24+credits.size,master_count:0,
+   today:2+credits.size,limit:12,counts:{...counts},garden_name:state.me.student.garden_name||''});
+ function taskList(){
+   const written=journals().some(e=>e.day===today&&e.completed);
+   return tasks.map(t=>{
+     const done=t.done??(t.auto_activity&&(t.category==='write'?written:counts[t.category]>0));
+     const expired=!!(t.deadline&&t.deadline<today&&!done&&!t.reopened&&!t.urgent&&!t.important);
+     return {...t,done:!!done,expired};
+   });
+ }
+ function changeTask(data){
+   const {action,id}=data;
+   if(action==='accept_homework'){
+     if(data.note_id!==note.id)return unavailable();
+     if(!homework.accepted)tasks.unshift({id:nextId(),text:note.hw_today,note_id:note.id,done:homework.completed});
+     homework.accepted=true;return;
+   }
+   const t=action==='add'?{id:nextId()}:required(tasks.find(r=>r.id===id));
+   if(action==='delete'){
+     if(t.note_id)homework.accepted=false;
+     tasks.splice(tasks.indexOf(t),1);return;
+   }
+   if(['check','reopen'].includes(action)){
+     t.done=action==='check'&&!!data.done;t.completed_at=t.done?new Date().toISOString():null;t.reopened=!t.done;return;
+   }
+   if(!['add','edit','priority','deadline','settings'].includes(action))return unavailable();
+   const next={...t,...fields(data,['category','deadline','repeat_daily','auto_activity','urgent','important'])};
+   if(action==='add'||action==='edit')next.text=required(text(data.text));
+   if(next.repeat_daily&&(next.note_id||next.deadline))return unavailable();
+   if(next.auto_activity){
+     if(!next.repeat_daily||!['read','listen','shadow','write'].includes(next.category))return unavailable();
+     if(tasks.some(r=>r!==t&&r.auto_activity&&r.category===next.category))throw Error('같은 학습 유형의 자동 완료 할 일이 이미 있습니다.');
+   }
+   if(next.deadline!==t.deadline)next.reopened=false;
+   if(next.repeat_daily!==t.repeat_daily||next.auto_activity!==t.auto_activity||(next.repeat_daily&&next.category!==t.category)){
+     next.done=undefined;next.completed_at=null;
+   }
+   Object.assign(t,next);if(action==='add')tasks.unshift(t);
+ }
+ function homeworkRequest(data,write){
+   if(data.note_id!==note.id)return unavailable();
+   let awarded=false;
+   if(write){
+     if(!['save','complete'].includes(data.action)||typeof data.text!=='string')return unavailable();
+     if(data.expected_updated!==undefined&&data.expected_updated!==homework.updated)throw Error('숙제를 다시 열어 확인해 주세요.');
+     if(data.action==='complete'){
+       homework.submitted_text=required(text(data.text));homework.completed=true;
+       const linked=tasks.find(t=>t.note_id===note.id);if(linked)changeTask({action:'check',id:linked.id,done:true});
+       awarded=award('homework',note.id);
+     }
+     homework.text=data.text;homework.updated=(homework.updated||0)+1;
+   }
+   return {...homework,awarded};
+ }
+ function addItem(kind,values){
+   const item={...values,id:nextId(),owner,kind,created:now()};
+   notes.unshift(item);return item;
+ }
+ const postFor=(daily,id)=>(daily?state.daily:state.board)?.find(p=>p.id===id);
+ function notebook(data){
+   const {action,id,note_id}=data;
+   const origin=fields(data,['source_kind','source_id','source_page','material_id']);
+   if(action==='vocab_add'){
+     const expression=required(text(data.expression)),meaning=text(data.meaning);
+     if(byKind('vocab').some(r=>r.expression.toLowerCase()===expression.toLowerCase()&&(!meaning||r.meaning===meaning)))return {already_saved:true};
+     const item=addItem('vocab',{expression,meaning,...origin});
+     schedule.set(item.id,{stage:0,review_stage:0,next_review:today,due:true});
+     return {ok:true,id:item.id};
+   }
+   if(action==='scrap_excerpt'){
+     const value=required(text(data.text));
+     if(byKind('scrap').some(r=>r.text===value&&r.source_kind===origin.source_kind&&r.source_id===origin.source_id&&r.source_page===origin.source_page))return {already_saved:true};
+     const item=addItem('scrap',{...origin,text:value,title:'Saved excerpt',source_type:'excerpt',memo:text(data.memo)});
+     return {ok:true,id:item.id};
+   }
+   if(action==='scrap_add'||action==='daily_scrap_add'){
+     const daily=action==='daily_scrap_add',p=required(postFor(daily,data.post_id)),post_id=(daily?'daily:':'')+p.id;
+     if(byKind('scrap').some(r=>r.post_id===post_id))return {already_saved:true};
+     const item=addItem('scrap',{post_id,source_type:daily?'daily':'board',post_created:p.created,text:p.content,title:p.title,expression:p.expression});
+     p.scrapped=true;return {ok:true,id:item.id};
+   }
+   if(['vocab_update','scrap_update','vocab_delete','scrap_delete'].includes(action)){
+     const item=required(byKind(action.split('_')[0]).find(r=>r.id===id));
+     if(action==='vocab_update'){
+       const expression=required(text(data.expression));
+       if(expression!==item.expression)practice.delete(id);
+       item.expression=expression;item.meaning=text(data.meaning);
+     }else if(action==='scrap_update')item.memo=text(data.memo);
+     else{
+       if(item.post_id){const p=postFor(item.source_type==='daily',item.post_id.replace(/^daily:/,''));if(p)p.scrapped=false}
+       notes.splice(notes.indexOf(item),1);schedule.delete(id);practice.delete(id);recordings.delete(id);
+     }
+     return {ok:true};
+   }
+   if(action==='lesson_annotation'||action==='student_lesson_note_edit'){
+     const annotation=action==='lesson_annotation';
+     if(note_id!==note.id&&!(annotation&&note_id===material.id))return unavailable();
+     const item=byKind(action).find(r=>r.note_id===note_id)||addItem(action,{note_id});
+     Object.assign(item,copy(fields(data,annotation?['revision','marks']:['text','hw_today','hw_previous'])),{updated:now()});
+     return {ok:true};
+   }
+ }
+ const vocabRows=()=>byKind('vocab').map(r=>({...schedule.get(r.id),...fields(r,['id','expression','meaning','created'])}));
+ function cohorts(rows){
+   const group={all:[0,0,0,0,0]};
+   for(const row of rows){
+     const month=monthOf(row);group[month]??=[0,0,0,0,0];
+     group[month][row.review_stage]++;group.all[row.review_stage]++;
+   }
+   return group;
+ }
+ function reviewItems(kind,q,data,write){
+   const vocab=kind==='vocab';
+   if(write){
+     const row=required(vocab?schedule.get(data.id):mistakes.find(r=>r.id===data.id));
+     if(!vocab&&data.action==='delete'){
+       mistakes.splice(mistakes.indexOf(row),1);practice.delete(row.id);return {ok:true};
+     }
+     if(typeof data.remembered!=='boolean'||row.mastered||row.next_review>today||
+        (vocab?data.stage!==row.stage:data.action!=='review'))return unavailable();
+     const stage=data.remembered?row.review_stage+1:0;
+     row.review_stage=stage;row.next_review=stage===4?'':dateAt((vocab?[1,1,3,7]:[1,7,21,30])[stage]);
+     if(vocab){row.stage=stage;row.due=false}
+     else{row.mastered=stage===4;row.archived||=data.remembered;return {ok:true}}
+   }
+   const rows=vocab?vocabRows():mistakes,groups=cohorts(rows),month=q.get('month')||'all';
+   const months=Object.keys(groups).filter(k=>k!=='all'),stages=groups[month]||[0,0,0,0,0];
+   const selected=rows.filter(r=>month==='all'||monthOf(r)===month);
+   const due=selected.filter(r=>r.review_stage<4&&r.next_review<=today);
+   if(vocab){
+     const pool=q.has('stage')?selected.filter(r=>r.review_stage===Number(q.get('stage'))):due;
+     const offset=Number(q.get('offset'))||0;
+     return {items:pool.slice(offset,offset+20),due:due.length,total:pool.length,months,stages};
+   }
+   return {today,items:selected,months,progress:{stages,due:due.length,completed:stages[4],waiting:selected.length-stages[4]-due.length}};
+ }
+ function writing(data,write){
+   const {id,kind}=data;
+   const item=required((kind==='vocab'?byKind(kind):mistakes).find(r=>r.id===id&&r.kind===kind));
+   const draft=practice.get(id)||{revision:0,original:'',corrected:'',feedback:''};
+   let saved=0;
+   if(write){
+     if(data.revision!==draft.revision)return unavailable();
+     if(data.action==='save_mistakes'){
+       const link=kind==='vocab'?{source_vocab_id:id}:{source_mistake_id:id};
+       saved=saveCorrections(corrections(draft),data.keys,{source_day:today,source_kind:kind,...link}).saved;
+     }else{
+       const original=text(data.original),correct=data.action==='correct';
+       if(correct?(!original||!data.consent||!state.sampleCorrection):data.action!=='save')return unavailable();
+       const result=correct?state.sampleCorrection(original):{corrected:'',feedback:''};
+       Object.assign(draft,{original,revision:draft.revision+1},result);practice.set(id,draft);
+     }
+   }
+   const linked=mistakes.filter(r=>r.source_vocab_id===id||r.source_mistake_id===id||r.after===item.expression);
+   return {ai_enabled:!!state.sampleCorrection,practice:draft,candidates:corrections(draft),mistakes:linked,saved};
+ }
+ function corrections(row){
+   const candidates=[];
+   for(const block of text(row?.feedback).split(/\n\s*\n/)){
+     const [heading,...notes]=block.split('\n');
+     const [before,after]=heading.replace(/^\[(필수 교정|표현 제안)\]\s*/,'').split('→').map(text);
+     if(!before||!after||before===after||!row.original.includes(before)||!row.corrected.includes(after))continue;
+     const key=JSON.stringify([before,after]);
+     candidates.push({key,before,after,explanation:notes.join('\n'),saved:mistakes.some(r=>r.key===key)});
+   }
+   return candidates;
+ }
+ function saveCorrections(candidates,keys,source){
+   let saved=0;
+   for(const item of candidates){
+     if(!keys.includes(item.key)||mistakes.some(r=>r.key===item.key))continue;
+     mistakes.unshift({...item,...source,id:nextId(),kind:'mistake',created:now(),next_review:today,
+       review_stage:0,mastered:false,archived:false});saved++;
+   }
+   return {saved};
+ }
+ function search(term){
+   const phrase=text(term).toLowerCase(),items=[],totals=new Map();
+   const add=(kind,id,title,detail,extra={})=>{
+     if((totals.get(kind)||0)>=8||![title,detail].join(' ').toLowerCase().includes(phrase))return;
+     items.push({kind,id,title,detail:text(detail).slice(0,200),...extra});totals.set(kind,(totals.get(kind)||0)+1);
+   };
+   for(const r of journals())add('journal',r.entry_id,r.topic_title||r.day,r.original);
+   for(const r of notes){
+     if(r.kind==='vocab')add(r.kind,r.id,r.expression,r.meaning);
+     if(r.kind==='note')add(r.kind,r.id,r.title,r.text,{booking:r.booking,date:completed.date});
+     if(r.kind==='scrap')add(r.kind,r.id,r.title,[r.expression,r.text,r.memo].join(' '));
+   }
+   for(const r of mistakes)add('mistake',r.id,r.after,r.before);
+   add(material.kind,material.id,material.title,material.text);
+   return {items:items.concat(state.readerSearch?.(phrase)||[])};
+ }
+ function progress(start){
+   const dates=journals().map(r=>r.day).filter(d=>d>=start&&d<=today);
+   const lessons=Number(completed.date>=start);
+   return {...counts,lessons,minutes:lessons*completed.duration,journals:dates.length,
+     days:new Set([today,...dates,...(lessons?[completed.date]:[])]).size};
+ }
+ function rollingPeriod(months){
+   const [year,month,day]=today.split('-').map(Number);
+   const last=new Date(Date.UTC(year,month-months,0)).getUTCDate();
+   const from=new Date(Date.UTC(year,month-1-months,Math.min(day,last)+1));
+   return progress(from.toISOString().slice(0,10));
+ }
+ const visible=p=>p.kind==='material'?p.id===material.id:state.entries.some(e=>e.entry_id===p.id);
+ state.overview=info=>{
+   const vocab=vocabRows(),mistake=reviewItems('mistake',new URLSearchParams(),null,false).progress;
+   const all=progress(''),week=progress(dateAt(-6)),month=progress(today.slice(0,7)+'-01');
+   const days=Array.from({length:7},(_,i)=>{
+     const date=dateAt(i-6),lessons=Number(date===completed.date);
+     return {date,lessons,minutes:lessons*completed.duration,read:0,listen:0,shadow:0,...(date===today?counts:{}),
+       write:journals().filter(r=>r.day===date).length};
+   });
+   info.insights={...info.insights,vocab_due:vocab.filter(r=>r.due).length,week:{days,total:{...week,active_days:week.days}}};
+   return Object.assign(info,{tasks:taskList(),vocabulary:vocab.length,mistake_progress:mistake,mistakes_due:mistake.due,
+     review_cohorts:{vocab:cohorts(vocab),mistake:cohorts(mistakes)},progress:month,
+     progress_periods:{today:progress(today),week,month,all,months_1:rollingPeriod(1),months_3:rollingPeriod(3),
+       months_6:rollingPeriod(6),months_12:rollingPeriod(12)},
+     recent_material:{id:material.id,title:material.title},last_material_read:positions.find(p=>p.kind==='material')?.id,
+     last_journal_read:positions.find(p=>p.kind==='journal'&&visible(p))?.id});
+ };
+ function handle(key,q,data,write){
+   const input=write?data:Object.fromEntries(q);
+   if(key.startsWith('studio/shared-recording/')){
+     const id=key.slice('studio/shared-recording/'.length);
+     if(!notes.some(r=>r.id===id&&['vocab','scrap'].includes(r.kind)))return unavailable();
+     if(write){
+       if(data.action==='delete')recordings.delete(id);
+       else if(data.action==='share'&&data.consent===true&&typeof data.audio==='string'&&data.audio.length<=1300000&&/^[a-zA-Z0-9+/]+=*$/.test(data.audio)){
+         recordings.set(id,{reference:required(text(data.reference)),created:now(),sample_audio:'data:audio/wav;base64,'+data.audio});
+       }else return unavailable();
+     }
+     return {recording:recordings.get(id)||null};
+   }
+   switch(key){
+    case 'studio/workspace':if(!write)return {items:notes,students:[],adjustments:[],code:'SAMPLE'};break;
+    case 'studio/action':if(write)return notebook(data);break;
+    case 'studio/garden':{
+      if(write&&(!['read','listen','shadow'].includes(data.activity)||!data.item_hash))return unavailable();
+      const awarded=write&&award(data.activity,data.item_hash);
+      return {...state.garden(),...state.gardenPreferences,awarded};
+    }
+    case 'studio/materials':{
+      if(write)return unavailable();
+      if(input.id){
+        if(input.id!==material.id)return unavailable();
+        return {item:material,annotations:byKind('lesson_annotation').filter(r=>r.note_id===material.id),
+          student_notes:byKind('vocab').filter(r=>r.material_id===material.id)};
+      }
+      const matches=(!input.lesson||input.lesson===material.lesson_id)&&
+        [material.title,material.text,material.lesson_date].join(' ').toLowerCase().includes(text(input.q).toLowerCase());
+      return {items:matches?[material]:[],page:1,pages:1,total:Number(matches)};
+    }
+    case 'learning/tasks':if(write)changeTask(data);return {items:taskList()};
+    case 'learning/homework':return homeworkRequest(input,write);
+    case 'learning/search':if(!write)return search(input.q);break;
+    case 'learning/vocab-practice':return writing(input,write);
+    case 'learning/vocab-review':return reviewItems('vocab',q,data,write);
+    case 'learning/mistakes':{
+      if(write?data.action==='save':input.day||input.entry_id){
+        const row=state.entries.find(e=>e.entry_id===(input.entry_id||input.day));
+        const candidates=corrections(write?required(row):row);
+        return write?saveCorrections(candidates,data.keys,{source_day:row.day,source_kind:'journal'}):{candidates};
+      }
+      return reviewItems('mistake',q,data,write);
+    }
+    case 'learning/position':{
+      const {kind,id,part,offset,fingerprint}=input;
+      if(!['journal','material'].includes(kind))return;
+      if(!visible(input))return unavailable();
+      const i=positions.findIndex(p=>p.id===id&&p.kind===kind&&(!part||part===p.part));
+      if(!write)return {position:i<0?null:fields(positions[i],['part','offset','fingerprint'])};
+      if(!part||!Number.isInteger(offset)||offset<0||!fingerprint)return unavailable();
+      if(i>=0)positions.splice(i,1);
+      positions.unshift({kind,id,part,offset,fingerprint});return {position:{part,offset,fingerprint}};
+    }
+   }
+ }
+ return (key,q,data,write)=>{
+   const response=handle(key,q,data,write);
+   return response===undefined?undefined:copy(response);
+ };
+}

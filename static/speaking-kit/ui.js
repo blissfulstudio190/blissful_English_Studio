@@ -106,7 +106,8 @@ export function player(src,label){
 export function pair(before,after){
  const grid=el('div','','sk-pair');
  for(const [name,item] of [['Before',before],['After',after]]){
-  const column=el('div');column.append(el('h5',name),player(item.url,name));
+  const column=el('div');column.append(el('h5',name));
+  if(item.url)column.append(player(item.url,name));
   if(item.transcript)column.append(el('p',item.transcript));
   if(item.pronunciation)column.append(note(item.pronunciation));
   grid.append(column);
@@ -142,14 +143,14 @@ export function reviewCard(r,i,a,ports,opened=false){
   const image=el('img');image.src=a.picture;image.alt='사진 묘사 문항';card.append(image);
  }
  if(a.context)card.append(note(a.context));
- if(a.recorded){
+ if(a.recorded&&a.url){
   const audio=player(a.url,(i+1)+'번 답변 녹음');
   audio.onerror=()=>audio.replaceWith(note('녹음을 재생할 수 없습니다. 로그인을 확인하세요.'));
   if(a.before){
    const before=pair(a.before,{...a,transcript:''});
    card.append(before);
   }else card.append(audio);
- }else card.append(note('녹음 없음'));
+ }else card.append(note(a.recorded?'텍스트 답변 · 미리보기':'녹음 없음'));
  if(!ports.teacher){
   const controls=bar();
   if(a.recorded){

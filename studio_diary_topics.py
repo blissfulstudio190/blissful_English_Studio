@@ -11,7 +11,7 @@ from studio_ai_budget import record_openai_usage
 from studio_diary_images import image_from_payload, image_position, set_image
 from studio_diary_schema import ensure_diary_schema as schema
 from studio_diary_topic_plan import (
-    ChangedTopic, duplicate_dates, move_drafts, pending_count, put_topic, reviewed_items,
+    REFLECTION_LIMITS, ChangedTopic, duplicate_dates, move_drafts, pending_count, put_topic, reviewed_items,
     seven_days, teacher_items, teacher_topic, topic_for, weekly_plan,
 )
 
@@ -24,6 +24,24 @@ def clean_topic(data):
     if not 1<=len(topic)<=200 or len(hint)>300 or not 1<=len(example)<=500:
         raise ValueError('주제 200자, 한국어 설명 300자, 예문 500자 이내로 작성해 주세요.')
     return topic,hint,example
+
+
+def clean_reflection(value):
+    """Only bounded teacher text belongs to a reflection. Plain prompts omit it."""
+    if value is None:
+        return None
+    if not isinstance(value, dict) or value.keys() - REFLECTION_LIMITS.keys():
+        raise ValueError('묵상 주제 형식을 확인해 주세요.')
+    result = {}
+    for name, limit in REFLECTION_LIMITS.items():
+        text = value.get(name, '')
+        if not isinstance(text, str) or len(text.strip()) > limit:
+            raise ValueError('묵상 내용과 글자 수를 확인해 주세요.')
+        if text.strip():
+            result[name] = text.strip()
+    if 'title' not in result:
+        raise ValueError('묵상 제목을 입력해 주세요.')
+    return result
 
 
 def reserve_topic_request(db, today):
@@ -69,6 +87,7 @@ def recommend_topics(db, today, day, open_url):
 
 def save_topic(c, day, data, action, now, max_chars):
     values = clean_topic(data)
+    reflection = clean_reflection(data.get('reflection'))
     picture = image_from_payload(data)
     position = image_position(data, max_chars) if 'image_position' in data else None
     saving_draft = action == 'save_draft'
@@ -82,7 +101,7 @@ def save_topic(c, day, data, action, now, max_chars):
             picture = published['image']
             if position is None:
                 position = published['position']
-    put_topic(c, day, values, now().isoformat(), draft=saving_draft)
+    put_topic(c, day, values, now().isoformat(), draft=saving_draft, reflection=reflection)
     if saving_draft:
         set_image(c, 'draft', '', day, picture, position)
         return
@@ -215,7 +234,7 @@ def register_diary_topics(app, db, diary_owner, teacher_allowed, now, reply, val
             return reply(400,error='날짜를 확인해 주세요.')
         with db() as c:
             schema(c)
-            return reply(topic=topic_for(c,day))
+            return reply(topic=topic_for(c, day, include_reflection=True))
 
 
     @app.route('/api/admin/diary/topic', methods=['GET','POST'])

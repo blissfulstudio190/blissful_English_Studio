@@ -907,13 +907,14 @@ function paintLearningTabs(tabs,active,focus=false){
  }
 }
 function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy();
+ if(tab==='speaking'&&window.studioSelectedStudentPreview)tab='journey';
  const allowed=canViewMyNotes(),materialsAllowed=allowed&&!config.review&&!publicPage,active=allowed&&(tab==='materials'||myLessonTabsConfig.some(([key])=>key===tab))&&(!['materials','speaking'].includes(tab)||materialsAllowed)?tab:'journey';
  if(allowed&&active!=='materials')rememberNavigationChoice('learning',active);
  window.blissfulAnalytics?.learningTab(active);
  $('#myLessonTabs').classList.toggle('hidden',!allowed);
  $('#learningInboxOpen').classList.toggle('hidden',!materialsAllowed);
  $('#lessonWorkspaceTabs').classList.toggle('hidden',!materialsAllowed);
- $('#speakingSimulationTab').classList.toggle('hidden',!materialsAllowed);
+ $('#speakingSimulationTab').classList.toggle('hidden',!materialsAllowed||!!window.studioSelectedStudentPreview);
  $('#vocabForm').querySelectorAll('input,textarea,button').forEach(el=>el.disabled=!!config.review);
  $('#notesReviewHint').classList.toggle('hidden',!config.review);
  const panel=$('#lessonNotesPanel'),journey=$('#journeyPanel'),target=student?.guest_trial?journey:$('#lessonNotesTabPanel');if(panel.parentElement!==target)target.append(panel);
@@ -1063,8 +1064,9 @@ $('#teacherLogout').addEventListener('click',()=>$('#adminSpeakingSummary')?.rem
 // Shared summaries use the same labels and calculations in My Progress and the student directory.
 function speakingProgress(owner,teacher=false){
  const box=make('details','insight-detail'),heading=make('summary','','모의고사 결과');
+ if(!teacher)heading.dataset.actionIcon='clipboard';
  const body=make('div');box.append(heading,body);
- const valid=()=>box.isConnected&&box.open&&(teacher?isManagedStudent(owner):!admin&&student?.id===owner&&!window.studioStudentPreview);
+ const valid=()=>box.isConnected&&box.open&&(teacher?isManagedStudent(owner):!admin&&student?.id===owner&&studioLearningInteractive());
  const labels={task:'문항 요구사항',grammar:'문법',vocabulary:'어휘',organization:'답변 구성',detail:'구체적 근거',transcript_match:'지문 일치'};
  let version=0;
  function paint(rows){
@@ -1078,7 +1080,7 @@ function speakingProgress(owner,teacher=false){
    body.append(make('h4','',name));
    const comparisons=make('div'),attempts=new Map();
    body.append(comparisons);
-   const kit=import('/static/speaking-review.js').then(view=>{
+   const kit=studioSpeakingKit(true).then(view=>{
     if(!valid()||!comparisons.isConnected)return;
     const ports=teacher?null:speakingStudentPorts(view,owner,()=>valid()&&comparisons.isConnected);
     const chart=make('div');comparisons.append(chart);
@@ -1153,7 +1155,7 @@ function speakingProgress(owner,teacher=false){
 
 // Studio integration boundary. Portable speaking widgets never receive global session objects.
 function speakingStudentPorts(view,owner,valid){
- const check=()=>valid()&&String(student?.id)===String(owner)&&!admin&&!window.studioStudentPreview;
+ const check=()=>valid()&&String(student?.id)===String(owner)&&!admin&&studioLearningInteractive();
  const run=async options=>{
   if(!check())return;
   activateMyLessonTab('speaking',true);
@@ -1163,6 +1165,7 @@ function speakingStudentPorts(view,owner,valid){
  };
  const passages=speakingPassages(check);
  return view.bridge(owner,check,{
+  ...(window.studioSampleSession?{request:(path,data)=>api('studio/speaking-'+path,data)}:{}),
   refresh:()=>{if(check())void refreshLearningOverview();},
   practice:(exam,task,r,minutes)=>run({exam,task,r,minutes}),
   retry:(r,i,a)=>run({exam:r.exam,r,i,a}),

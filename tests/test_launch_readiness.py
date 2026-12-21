@@ -1874,6 +1874,38 @@ class LaunchReadiness(unittest.TestCase):
             with self.studio.db() as c:
                 c.executemany('DELETE FROM studio_items WHERE id=?', [(x,) for x in created])
 
+    def test_diary_reflection_only_on_approved_member_learning_surfaces(self):
+        teacher, member, guest = self.teacher(), self.member(), self.studio.app.test_client()
+        day = self.studio.now().date().isoformat()
+        admin = '/api/admin/diary/topic'
+        student = '/api/student/diary/topic'
+        overview = '/api/learning/overview'
+        self.assertEqual(guest.get(overview).status_code, 403)
+        self.assertEqual(guest.get(student).status_code, 403)
+        prompt = dict(day=day, topic='A question?', hint='질문', example='A letter.',
+                      reflection=dict(title='Member reflection', thought='What do you remember?'))
+        try:
+            self.assertEqual(self.post(teacher, admin, dict(prompt, action='save_draft')).status_code, 200)
+            self.assertIsNone(member.get(overview).json['journal_prompt'])
+            self.assertEqual(self.post(teacher, admin, dict(prompt, action='approve')).status_code, 200)
+            revised = dict(prompt, action='save_draft', reflection=dict(title='Private revision'))
+            self.assertEqual(self.post(teacher, admin, revised).status_code, 200)
+            result = member.get(overview)
+            self.assertIn('no-store', result.headers['Cache-Control'])
+            self.assertEqual(result.json['topic'], prompt['topic'])
+            self.assertEqual(result.json['journal_prompt'], dict(prompt, source='teacher'))
+            self.assertEqual(member.get(student).json['topic'], result.json['journal_prompt'])
+            for viewer in (guest, member, teacher):
+                for suffix in ('', '?day=' + day):
+                    feed = viewer.get('/api/diary/community' + suffix)
+                    self.assertEqual(feed.status_code, 200)
+                    self.assertIsNone(feed.json['topic'])
+                    for text in (prompt['topic'], prompt['example'], prompt['reflection']['title']):
+                        self.assertNotIn(text, feed.get_data(as_text=True))
+        finally:
+            for action in ('discard', 'delete'):
+                self.post(teacher, admin, dict(day=day, action=action))
+
     def test_diary_overview_counts_entries_but_not_duplicate_learning_dates(self):
         import uuid
         s=self.studio

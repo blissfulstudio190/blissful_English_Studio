@@ -216,6 +216,7 @@ function favbreadImages(item,image){
 async function shareFavbreadPost(item,card,active,feedback){
  if(item.visibility!=='public'||!active())return;
  const notify=text=>{if(active())feedback.textContent=text};
+ if(window.studioSampleSession)return notify('샘플 공유를 완료했어요. 외부로 전송되지 않아요.');
  const bridge=window.StudioNativeBridge;
  const native=bridge?.canSharePost?.();
  const unavailable='이 기기에서는 이미지 공유를 지원하지 않아요. 휴대폰의 Safari나 Chrome에서 열어 주세요.';

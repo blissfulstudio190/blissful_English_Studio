@@ -3,6 +3,8 @@ from collections import Counter
 from calendar import monthrange
 from datetime import timedelta
 
+from studio_diary_topic_plan import topic_for
+
 
 def journal_days(c, owner, day, start='0000-01-01'):
     if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='private_diary'").fetchone():
@@ -37,13 +39,18 @@ def journal_daily_state(c, owner, day):
     return ('in_progress', draft) if draft else ('', None)
 
 
-def journal_summary(c, owner, day):
-    """Older fixture databases may omit diary tables; treat those as empty."""
+def journal_summary(c, owner, day, *, include_prompt=False):
+    """Use the member projection on My Progress, retaining the title-only default."""
     tables = {row[0] for row in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     topic = None
-    if 'diary_topics' in tables:
+    if include_prompt and {'diary_topics', 'diary_images'} <= tables:
+        # The diary schema is created lazily. An existing installation can
+        # load its dashboard before anyone opens the updated diary editor.
+        topic = topic_for(c, day, include_reflection='diary_topic_reflections' in tables)
+    elif 'diary_topics' in tables:
         row = c.execute('SELECT topic FROM diary_topics WHERE day=?', (day,)).fetchone()
-        topic = row['topic'] if row else None
+        if row:
+            topic = dict(row) if include_prompt else row['topic']
     if 'private_diary' not in tables:
         return topic, [], None
     dates = journal_days(c, owner, day, day[:7]+'-01')

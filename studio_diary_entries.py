@@ -6,6 +6,9 @@ from studio_diary_sharing import FEED_SCOPES, MEMBER_POST
 def journal_item(row):
     item = dict(row)
     unpack_design(item)
+    # The private editor may resume unfinished entries only, independently
+    # for the daily prompt and free writing. Do not expose the timestamp.
+    item['completed'] = bool(item.pop('completed_at'))
     if item.pop('share_music') and item['visibility'] in FEED_SCOPES:
         item['share_music']=True
     if item.pop('free_topic'):
@@ -26,7 +29,7 @@ def journal_entries(c, owner, day=None):
     # only this owner's recordings without loading audio or image content.
     count_recordings = """(SELECT COUNT(*) FROM diary_recordings a
                            WHERE a.owner=d.owner AND a.day=d.day) AS recording_count,""" if day is None else ''
-    query = f"""SELECT d.day, d.original, d.corrected, d.feedback, d.updated,
+    query = f"""SELECT d.day, d.original, d.corrected, d.feedback, d.updated, d.completed_at,
         CASE WHEN {MEMBER_POST} THEN 'member_only'
              WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility,
         COALESCE(t.title,'') AS custom_title,

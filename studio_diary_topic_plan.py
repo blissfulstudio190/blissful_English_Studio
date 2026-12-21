@@ -7,6 +7,10 @@ from unicodedata import normalize
 from studio_diary_images import set_image
 
 
+REFLECTION_LIMITS = dict(title=100, quote=500, reference=120, quote_ko=500,
+                         reading_ko=700, thought=300, thought_ko=300)
+
+
 class ChangedTopic(ValueError):
     """A different editor has changed one of the selected dates."""
 
@@ -20,18 +24,31 @@ def seven_days(start):
     return [(start + timedelta(days=offset)).isoformat() for offset in range(7)]
 
 
-def _topics(c, first, last, *, admin, draft):
+def _record(row):
+    record = dict(row)
+    reflection = record.pop('reflection', None)
+    if reflection:
+        fields = json.loads(reflection)
+        record['reflection'] = {key: fields[key] for key in REFLECTION_LIMITS if key in fields}
+    return record
+
+
+def _topics(c, first, last, *, admin, draft, include_reflection=False):
     # One metadata read per scope, even for a whole week. Never pull the photo
     # bytes into the calendar or reveal draft URLs in a public response.
     table = 'diary_topic_drafts' if draft else 'diary_topics'
     scope = 'draft' if draft else 'topic'
-    rows = c.execute(f"""SELECT t.day,t.topic,t.hint,t.example,t.updated,i.position AS image_position
+    # Favbread calls the public projection, which never selects a reflection.
+    extra = ',r.payload AS reflection' if admin or include_reflection else ''
+    join = 'LEFT JOIN diary_topic_reflections r ON r.scope=:scope AND r.day=t.day' if extra else ''
+    rows = c.execute(f"""SELECT t.day,t.topic,t.hint,t.example,t.updated,i.position AS image_position{extra}
         FROM {table} t LEFT JOIN diary_images i
-        ON i.scope=? AND i.owner='' AND i.day=t.day WHERE t.day BETWEEN ? AND ?""",
-        (scope, first, last))
+        ON i.scope=:scope AND i.owner='' AND i.day=t.day
+        {join} WHERE t.day BETWEEN :first AND :last""",
+        dict(scope=scope, first=first, last=last))
     topics = {}
     for row in rows:
-        item = dict(row)
+        item = _record(row)
         day = item['day']
         position = item.pop('image_position')
         if not draft:
@@ -44,8 +61,8 @@ def _topics(c, first, last, *, admin, draft):
     return topics
 
 
-def topic_for(c, day, *, admin=False, draft=False):
-    item = _topics(c, day, day, admin=admin, draft=draft).get(day)
+def topic_for(c, day, *, admin=False, draft=False, include_reflection=False):
+    item = _topics(c, day, day, admin=admin, draft=draft, include_reflection=include_reflection).get(day)
     if item:
         item.pop('updated')
     return item
@@ -100,10 +117,12 @@ def weekly_plan(c, start, today):
     matches = duplicate_dates(c, prompts)
     for item in items:
         item['duplicates'] = matches.get(item['day'], [])
-    history = c.execute("""SELECT day,topic,hint,example FROM diary_topics
-                            WHERE day<=? ORDER BY day DESC LIMIT 120""", (today,))
+    history = c.execute("""SELECT t.day,t.topic,t.hint,t.example,r.payload AS reflection
+                            FROM diary_topics t LEFT JOIN diary_topic_reflections r
+                              ON r.scope='topic' AND r.day=t.day
+                            WHERE t.day<=? ORDER BY t.day DESC LIMIT 120""", (today,))
     return dict(day=days[0], today=today, items=items,
-                history=[dict(row) for row in history], pending_count=pending_count(c))
+                history=[_record(row) for row in history], pending_count=pending_count(c))
 
 
 def reviewed_items(c, refs, valid_day):
@@ -125,7 +144,7 @@ def reviewed_items(c, refs, valid_day):
     return list(selected.values())
 
 
-def put_topic(c, day, values, updated, *, draft):
+def put_topic(c, day, values, updated, *, draft, reflection=None):
     table = 'diary_topic_drafts' if draft else 'diary_topics'
     # Even on a coarse clock, replacing a photo without changing the text must
     # invalidate earlier reviews. Avoid reading image blobs for version checks.
@@ -137,6 +156,9 @@ def put_topic(c, day, values, updated, *, draft):
     c.execute(f"""INSERT INTO {table}(day,topic,hint,example,updated) VALUES(?,?,?,?,?)
         ON CONFLICT(day) DO UPDATE SET topic=excluded.topic,hint=excluded.hint,
         example=excluded.example,updated=excluded.updated""", (day, *values, updated))
+    if reflection:
+        c.execute("""INSERT INTO diary_topic_reflections(scope,day,payload) VALUES(?,?,?)""",
+                  ('draft' if draft else 'topic', day, json.dumps(reflection, ensure_ascii=False)))
 
 
 def move_drafts(c, source, target, updated):
@@ -148,7 +170,8 @@ def move_drafts(c, source, target, updated):
     for old, day in ((source, target['day']), (target, source['day'])):
         draft = old['draft']
         if draft:
-            put_topic(c, day, (draft['topic'], draft['hint'], draft['example']), updated, draft=True)
+            put_topic(c, day, (draft['topic'], draft['hint'], draft['example']), updated,
+                      draft=True, reflection=draft.get('reflection'))
         else:
             c.execute('DELETE FROM diary_topic_drafts WHERE day=?', (day,))
         photo = photos.get(old['day']) if draft else None

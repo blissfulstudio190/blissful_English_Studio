@@ -352,6 +352,11 @@ function appleFrameTitle(id){
 }
 function appleFrame(id){
  if(!isAppleSong(id))throw Error('음악 번호를 확인해 주세요.');
+ if(globalThis.studioSampleSession){
+  const player=document.createElement('audio');
+  player.controls=true;player.preload='metadata';player.title='샘플 음악';player.style.maxWidth='100%';
+  player.src=studioSampleSong();return player;
+ }
  const frame=document.createElement('iframe');
  frame.title=appleFrameTitle(id);
  frame.src='https://embed.music.apple.com/us/song/'+id.slice(6);
@@ -365,6 +370,7 @@ function applePlayer(){
 }
 // Refresh metadata without reloading an open player. Removing the frame stops Apple's audio.
 function showApple(box,id){
+ if(globalThis.studioSampleSession&&box.dataset.track!==id)box.querySelector('audio')?.pause();
  if(!id){
   // Restore parent focus before detaching a focused player so the next
   // embedded Play action can interrupt other audio after scrolling back.
@@ -425,6 +431,7 @@ function journalClipPointerStart(total,length,pointer,grabOffset){
  return journalClipStart(total,length,pointer*total-grabOffset);
 }
 function journalClipSources(track,song){
+ if(globalThis.studioSampleSession)return [studioSampleSong(song.seconds)];
  if(!song.source)return ['/static/journal/'+track+'.mp3'];
  const original=studioOriginal(song);
  if(!song.commons)return [original];
@@ -786,7 +793,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   if(trending.length){
    const short=value=>value.slice(5).replace('-','.');
    date.textContent=short(dates.kr);date.dateTime=dates.kr;
-   sources.textContent='Apple Music KR · '+dates.kr+' / Billboard Hot 100 · '+dates.billboard;
+   sources.textContent=globalThis.studioSampleSession?'샘플 목록':'Apple Music KR · '+dates.kr+' / Billboard Hot 100 · '+dates.billboard;
    date.title=sources.textContent;
    setExpanded(false);
    renderRows(trending.slice(0,4),true,firstTracks);
@@ -1022,6 +1029,9 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  editor.append(back,clipControls,external);
  contents.append(studioFeatureDescription('공개 게시판에 음악을 함께 올리려면 게시할 때 선택해 주세요.'));
  heading.append(sound);
+ if(globalThis.studioSampleSession){
+  for(const area of [contents,editor])area.prepend(node('p','샘플 목록이며 모든 곡에 같은 연습용 멜로디가 재생돼요.','tiny'));
+ }
  sheet.append(heading,library,editor,volumeRow,error);
  panel.append(credit,audio,notice,sheet);
 

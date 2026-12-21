@@ -19,7 +19,8 @@ _MEMBER_FEED_FILTER = _ELIGIBLE_POST + f" AND (s.visibility='public' OR ({MEMBER
 PUBLIC_DIARY_TEXT = """CASE WHEN EXISTS(SELECT 1 FROM diary_manual_publications m
     WHERE m.owner=d.owner AND m.day=d.day) THEN d.original
     WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END"""
-PUBLIC_DIARY_TITLE = "COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE t.topic END)"
+# Only the author's own title can replace the neutral feed and search labels.
+PUBLIC_DIARY_TITLE = "COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE '' END)"
 
 
 def feed_filter(viewer):
@@ -63,8 +64,8 @@ def visible_post(c, key, today, teacher_owner, *, viewer, owner=None):
     return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
 
 
-def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_display_name,
-                             teacher_owner, now, reply, topic_for, valid_day):
+def register_diary_community(app, db, diary_owner, teacher_display_name,
+                             teacher_owner, now, reply, valid_day):
 
     @app.get('/api/diary/community')
     def diary_community():
@@ -90,7 +91,6 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 image.position AS image_position
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
                 LEFT JOIN students u ON u.id=s.owner
-                LEFT JOIN diary_topics t ON t.day=substr(d.day,1,10)
                 LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
                 LEFT JOIN diary_rich_publications rp ON rp.owner=d.owner AND rp.day=d.day
                 LEFT JOIN diary_rich_text rich ON rich.owner=rp.owner AND rich.day=rp.day
@@ -123,7 +123,7 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                     item['image_position']=position
                 items.append(item)
             return reply(items=items,has_more=len(rows)>20,
-                         member=member,today=today,topic=topic_for(c,day or today))
+                         member=member,today=today,topic=None)
 
 
     @app.post('/api/diary/community/delete')

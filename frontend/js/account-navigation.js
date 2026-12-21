@@ -39,6 +39,7 @@ function renderCertificate(d,el){
  logo.addEventListener('error',()=>{logo.hidden=true;},{once:true});
  brand.append(logo,make('div','certificate-brand-name','Blissful English Studio'));
  el.append(brand,make('h1','',include?'수강 및 출석확인증':'수강확인증'),make('p','certificate-english',include?'Certificate of Enrollment and Attendance':'Certificate of Enrollment'));
+ if(window.studioSampleSession)el.append(make('strong','receipt-notice','샘플 · 증빙 사용 불가'));
  const rows=[['성명',d.name],['수강과목',d.course]];
  if(d.subject_detail)rows.push(['세부 과목 (본인 지정)',d.subject_detail]);
  rows.push(['수강기간',d.start+' ~ '+d.end]);if(!d.period)rows.push(['등록 수강 횟수',d.duration+'분 × '+d.quantity+'회']);
@@ -91,6 +92,7 @@ $('#certificatePreview').onclick=async()=>{
 $('#certificateClose').onclick=clearCertificatePreview;
 $('#certificateDialog').addEventListener('close',()=>{certificateData=null;certificateOwner=null;$('#certificatePreviewBody').replaceChildren();});
 $('#certificatePrint').onclick=async()=>{
+ if(window.studioSampleSession)return alert('샘플 확인증은 인쇄하거나 제출할 수 없어요.');
  if(!certificateData||!student||student.id!==certificateOwner||admin)return;
  const data=certificateData,owner=certificateOwner,btn=$('#certificatePrint'),el=$('#printReceipt');
  if(btn.disabled)return;
@@ -232,6 +234,11 @@ $('#profileNav').onclick=()=>openProfile();
 $('#withdrawForm').onsubmit=async e=>{
  e.preventDefault();if(!student)return;const f=e.target,password=f.elements.password.value,withdraw_reason=f.elements.withdraw_reason.value||'prefer_not',withdraw_detail='',retain_name_v1=f.elements.retain_name_v1.checked,btn=$('#withdrawSubmit'),errBox=$('#withdrawError');if(btn.disabled)return;errBox.textContent='';if(!f.elements.confirm.checked){errBox.textContent='Please confirm account closure. / 탈퇴에 동의해 주세요.';return;}btn.disabled=true;
  try{
+  if(window.studioSampleSession){
+   f.reset();btn.disabled=false;
+   errBox.textContent='탈퇴 절차를 체험했어요. 샘플 계정은 그대로 유지됩니다.';
+   return;
+  }
   if(local){const id=student.id,rows=localStudents(),r=rows.find(x=>x.id===id);if(!r||r.hash!==await digest(r.salt+':'+password))throw Error('현재 비밀번호가 올바르지 않습니다.');const orders=allOrders(),bookings=load();const isDemoOrder=o=>o.student_id===id&&o.status==='demo'&&!o.paymentKey;const isDemoBooking=b=>b.student_id===id&&b.status==='demo'&&!b.paymentKey&&(!b.pass_order||orders.some(o=>o.id===b.pass_order&&isDemoOrder(o)));const upcoming=b=>seoulLessonMillis(b.date,b.end)>Date.now();if(orders.some(x=>x.student_id===id&&['pending','processing','review'].includes(x.status))||bookings.some(x=>x.student_id===id&&['pending','processing','review'].includes(x.status)))throw Error('A payment is pending or under review. Contact the studio first.');if(bookings.some(x=>x.student_id===id&&isConfirmedLesson(x)&&upcoming(x)&&!isDemoBooking(x)))throw Error('예정된 수업을 먼저 정리해 주세요.');if(orders.some(x=>x.student_id===id&&['paid','demo'].includes(x.status)&&x.remaining>0&&!isDemoOrder(x)))throw Error('남은 수강권을 먼저 정리해 주세요.');saveOrders(orders.map(o=>isDemoOrder(o)?{...o,remaining:0}:o));save(bookings.map(x=>x.student_id===id?{...x,status:isDemoBooking(x)&&upcoming(x)?'cancelled':x.status,name:'Former student',email:'',phone:'',focus:'',reason:''}:x));saveComments(localComments().filter(x=>x.student_id!==id));extraSave(extraRows().filter(x=>x.owner!==id&&x.referrer!==id));StudioWithdrawals.saveLocal([...StudioWithdrawals.readLocal(),{id:crypto.randomUUID(),name:retain_name_v1?r.name:null,name_consent_at:retain_name_v1?Date.now()/1000:null,withdrawn_at:Date.now()/1000,reason:withdraw_reason}]);setLocalStudents(rows.filter(x=>x.id!==id));}
   else {const result=await api('student/withdraw',{password,confirm:true,withdraw_reason,withdraw_detail,retain_name_v1});if(!result.ok)throw Error('회원탈퇴를 확인할 수 없습니다.');}
  }catch(err){errBox.textContent=err.message;btn.disabled=false;return;}
@@ -242,7 +249,7 @@ $('#withdrawForm').onsubmit=async e=>{
  f.reset();$('#withdrawDetails').open=false;$('#studentForm').reset();setTrialIntent(false);resetEdit();mode(false);view('account');showAccountMessage('회원탈퇴가 완료되었습니다.');btn.disabled=false;
 };
 
-function syncProfileEmailPassword(){const f=$('#profileForm'),changed=!!student&&f.elements.email.value.trim().toLowerCase()!==String(student.email||'').toLowerCase();$('#profileEmailPassword').hidden=!changed;if(!changed)f.elements.password.value='';}
+function syncProfileEmailPassword(){const f=$('#profileForm'),changed=!!student&&f.elements.email.value.trim().toLowerCase()!==String(student.email||'').toLowerCase();$('#profileEmailPassword').hidden=!changed||!!window.studioSampleSession;if(!changed)f.elements.password.value='';}
 $('#profileForm').elements.email.addEventListener('input',syncProfileEmailPassword);
 $('#profileForm').onsubmit=async e=>{e.preventDefault();if(!student)return;let f=e.target,x=Object.fromEntries(new FormData(f));x.name=x.name.trim();x.email=x.email.trim().toLowerCase();x.phone=x.phone.trim();$('#profileError').textContent='';$('#profileSuccess').classList.add('hidden');$('#profileSave').disabled=true;try{if(!x.name||x.name.length>100||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email)||x.email.length>200||x.phone.length>40)throw Error('연락처를 확인해 주세요.');if(local){let rows=localStudents(),r=rows.find(r=>r.id===student.id);if(!r)throw Error('다시 로그인해 주세요.');if(x.email!==r.email){if(!x.password||r.hash!==await digest(r.salt+':'+x.password))throw Error('이메일을 변경하려면 현재 비밀번호를 입력해 주세요.');if(rows.some(o=>o.id!==r.id&&o.email===x.email))throw Error('사용할 수 없는 이메일입니다.');}Object.assign(r,{name:x.name,email:x.email,phone:x.phone});setLocalStudents(rows);student=safeStudent(r)}else {let response=await api('student/profile',x);if(response.verificationRequired){student=null;passOrders=[];view('account');mode(false);showAccountMessage(response.delivery?'새 이메일 인증 후 다시 로그인해 주세요.':'이메일이 변경되었습니다. 인증메일을 재발송해 새 주소를 인증해 주세요.');return}student=response.student;}f.elements.password.value='';syncProfileEmailPassword();$('#profileSuccess').classList.remove('hidden')}catch(err){$('#profileError').textContent=err.message}finally{$('#profileSave').disabled=false}};
 function syncAdminNavigation(){
@@ -315,6 +322,10 @@ function restoreCurrentRoute(){
  url.searchParams.set('page',studioRoutes[currentStudioView]);
  history.replaceState({},'',url.href);
 }
+// History may remember the writing choice, never a date, entry ID or journal contents.
+function dailyJournalMode(id,mode){
+ return id==='studentJournalPage'&&student?.id&&!admin&&(mode==='topic'||mode==='free')?mode:null;
+}
 function writeStudioRoute(id,replaceRoute,options,fromLearning,lookup){
  if(window.studioStudentPreview||local||publicPage||publicInitializing)return;
  const route=studioRoutes[id],url=new URL(location.href);
@@ -335,7 +346,10 @@ function writeStudioRoute(id,replaceRoute,options,fromLearning,lookup){
  else if(id!=='myLessons')query.delete('tab');
  else if(['journey','vocab','lessons','speaking'].includes(options.learningTab))query.set('tab',options.learningTab);
  else if(!replaceRoute&&!['journey','vocab','lessons','speaking'].includes(query.get('tab')))query.set('tab',navigationPreferences().learning);
- if(url.href!==location.href)history[replaceRoute||!route?'replaceState':'pushState']({},'',url.href);
+ if(url.href!==location.href){
+  const journalMode=dailyJournalMode(id,options.journalPane?.mode);
+  history[replaceRoute||!route?'replaceState':'pushState'](journalMode?{journalMode}:{},'',url.href);
+ }
 }
 function view(id,replaceRoute=false,options={}){
  // Generic routes never include a student's name, query, note or material.
@@ -360,6 +374,10 @@ function view(id,replaceRoute=false,options={}){
  if(id==='cart')id='checkout';
  if(id==='board'||id==='moderator')id='sevenBeatitudes';
  const params=replaceRoute?new URLSearchParams(location.search):null;
+ if(id==='studentJournalPage'&&params?.get('page')===studioRoutes.studentJournalPage&&!options.journalPane&&!window.studioStudentPreview){
+  const mode=dailyJournalMode(id,history.state?.journalMode);
+  if(mode)options={...options,journalPane:{mode}};
+ }
  const requestedLookup=options.lookup??params?.get('lookup');
  const lookup=id==='guestTrialPage'&&['booking','passes'].includes(requestedLookup)?requestedLookup:'';
  if(id==='guestTrialPage'&&(student||admin)){
