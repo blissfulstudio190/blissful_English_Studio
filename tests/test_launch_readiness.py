@@ -3103,6 +3103,32 @@ class LaunchReadiness(unittest.TestCase):
         worker=(Path(self.studio.app.static_folder)/'service-worker.js').read_text()
         self.assertIn("icon:'/blissful-studio-icon-192.png?v=4'",worker)
         self.assertNotIn("icon:'/static/blissful-icon-192.png'",worker)
+        self.assertIn("badge:'/blissful-push-badge.png?v=1'",worker)
+        self.assertNotIn("badge:'/blissful-bookmark-icon.png",worker)
+        badge=client.get('/blissful-push-badge.png?v=1')
+        self.assertEqual(badge.status_code,200)
+        self.assertEqual(badge.mimetype,'image/png')
+        self.assertIn('public',badge.headers['Cache-Control'])
+        with Image.open(io.BytesIO(badge.data)) as image:
+            self.assertEqual(image.size,(96,96))
+            self.assertEqual(image.mode,'RGBA')
+            alpha=image.getchannel('A')
+            self.assertEqual(alpha.getextrema(),(0,255))
+            self.assertEqual(alpha.getpixel((0,0)),0)
+            self.assertEqual(alpha.getpixel((95,95)),0)
+            self.assertGreater(alpha.getbbox()[0],0)
+            self.assertLess(alpha.getbbox()[2],96)
+            opaque=sum(a>127 for a in alpha.getdata())
+            self.assertGreater(opaque,96*96//10)
+            self.assertLess(opaque,96*96//2)
+            # The exact same three-leaf shape is recognizable at badge size.
+            with Image.open(io.BytesIO(client.get('/blissful-bookmark-icon.png').data)) as favicon:
+                red=favicon.convert('RGB').resize((96,96),Image.Resampling.LANCZOS).getchannel('R')
+                mark=[a>127 for a in alpha.getdata()]
+                browser_mark=[r<171 for r in red.getdata()]
+                self.assertGreater(sum(a==b for a,b in zip(mark,browser_mark))/len(mark),.98)
+        with patch.multiple('studio_settings',STAGING=True,REVIEW_MODE=False):
+            self.assertEqual(client.get('/blissful-push-badge.png').status_code,401)
         for url in ['/apple-touch-icon.png','/apple-touch-icon-precomposed.png']:
             response=client.get(url)
             self.assertEqual(response.status_code,200)
