@@ -1,6 +1,6 @@
 """Owner-scoped student preview projections; no changes, credentials or private content."""
 from studio_request_context import now
-from studio_booking_slots import order_rows
+from studio_pass_history import order_rows
 from studio_lesson_note_store import attach_note_metadata
 from studio_learning_progress import monthly_progress
 from studio_garden_progress import garden_progress

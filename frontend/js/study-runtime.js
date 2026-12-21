@@ -31,38 +31,42 @@ function bindStudySelection(button,getRoots){
  button.addEventListener('click',()=>setTimeout(clear,0));
  return ()=>{const text=pending||read();clear();return text};
 }
-// One launcher for the journal editor and read-only passages. A direct
-// Shadowing launch closes back to the text. From Practice it resumes reading.
-function studyPracticeControls(panel,getRoots,render,expanded=false){
- function control(label,css){
-  const el=button(label,'secondary '+css);
-  el.title=label;el.setAttribute('aria-label',label);el.setAttribute('aria-controls',panel.id);
-  return el;
- }
- const listen=control('Practice','study-practice-toggle'),shadow=control('Shadowing','study-shadow-toggle');
- listen.replaceChildren(make('span','',listen.title));
- shadow.dataset.actionIcon='practice';
- const selection=bindStudySelection(shadow,getRoots);
- let mode=expanded?'Reader':'',returnToReading=false;
+// Shared passage launcher: one entry for listening, recording and feedback.
+// Continuous Reader playback remains an alternate mode in playback settings.
+function studyPracticeControls(panel,getRoots,render,{expanded=false,shadowing=true}={}){
+ const label=shadowing?'Shadowing':'Reader';
+ const launcher=button(label,'secondary '+(shadowing?'study-shadow-toggle':'study-practice-toggle'));
+ launcher.title=label;launcher.setAttribute('aria-label',label);launcher.setAttribute('aria-controls',panel.id);
+ if(shadowing)launcher.dataset.actionIcon='practice';else launcher.replaceChildren(make('span','',label));
+ const selection=bindStudySelection(launcher,getRoots);
+ let mode=expanded?'Reader':'';
  function paint(){
-  listen.setAttribute('aria-expanded',String(mode==='Reader'||returnToReading));
-  shadow.setAttribute('aria-pressed',String(mode==='Shadowing'));
-  shadow.setAttribute('aria-expanded',String(mode==='Shadowing'));
+  launcher.setAttribute('aria-expanded',String(!!mode));
+  if(shadowing)launcher.setAttribute('aria-pressed',String(!!mode));
  }
- function change(next){
+ function change(next,selected){
   if(mode===next)return;
   const previous=mode;
   mode=next;
-  if(render(next,next==='Shadowing'?selection():'',previous)===false){mode=previous;return}
-  returnToReading=next==='Shadowing'&&previous==='Reader';
+  if(render(next,next==='Shadowing'?(selected??selection()):'',previous)===false){mode=previous;return}
   paint();
  }
- const close=()=>change('');
- const startShadowing=()=>change('Shadowing');
- listen.onclick=()=>mode==='Reader'||returnToReading?close():change('Reader');
- shadow.onclick=()=>mode!=='Shadowing'?startShadowing():returnToReading?change('Reader'):close();
+ const close=()=>change(''),startReading=()=>change('Reader'),startShadowing=selected=>change(shadowing?'Shadowing':'Reader',selected);
+ launcher.onclick=()=>mode?close():startShadowing();
  paint();
- return {listen,shadow,close,startShadowing,get mode(){return mode}};
+ return {launcher,close,startReading,startShadowing,bindSelection:button=>bindStudySelection(button,getRoots),get mode(){return mode}};
+}
+function mountStudyModeAction(panel,controls,mode){
+ const settings=panel.querySelector('.reader-dock-settings');
+ if(!settings)return;
+ const next=mode==='Reader'?'Shadowing':'Reader';
+ const action=button(next,'secondary study-mode-switch',()=>{
+  settings.open=false;
+  if(next==='Reader')controls.startReading();else controls.startShadowing(readSelection());
+  if(!action.isConnected||!action.offsetParent)controls.launcher.focus({preventScroll:true});
+ });
+ const readSelection=controls.bindSelection(action);
+ studySettingsHost(settings).append(action);
 }
 // View-only typography, independent of saved rich text. Account-scoped local
 // preference is shared by inline reading surfaces; no content or API writes.
@@ -76,7 +80,13 @@ function studyReadingSizeControl(roots,{label='읽기 글자 크기'}={}){
  function clear(){for(const root of targets){root.classList.remove('studio-readable-source');root.style.removeProperty('--study-reading-size')}targets=[]}
  function apply(){clear();targets=[...new Set((roots()||[]).filter(Boolean))];for(const root of targets){root.classList.add('studio-readable-source');root.style.setProperty('--study-reading-size',select.value+'px')}}
  function refresh(){let value='22';try{value=localStorage.getItem(key())||value}catch{}select.value=values.includes(Number(value))?value:'22';apply()}
- select.addEventListener('change',()=>{try{localStorage.setItem(key(),select.value)}catch{}apply()});
+ select.addEventListener('change',()=>{
+  const summary=select.closest('.reader-dock-settings[open]')?.querySelector(':scope > summary');
+  try{localStorage.setItem(key(),select.value)}catch{}apply();
+  // Enlarging the expression can move the active settings below the viewport.
+  // Keep the open control reachable so the member can adjust the size again.
+  if(summary){const rect=summary.getBoundingClientRect();if(rect.bottom<=0||rect.top>=innerHeight)summary.scrollIntoView({block:'center',inline:'nearest'})}
+ });
  // Do not apply to the journal's editing surface until practice is opened.
  select.value='22';
  return {element,refresh,clear};
@@ -417,7 +427,10 @@ function offerStudyDock(dock){
   const row=settings.parentElement,size=row.querySelector(':scope > .study-reading-size');
   if(size&&row.matches('.reader-dock-row')&&!dock.matches('.journal-playback')){
    const group=make('div','study-dock-end');
-   size.before(group);group.append(size,toggle,settings);
+   // Reading size belongs to the same native settings disclosure as voice
+   // and speed; keep the actual control and its account-local preference.
+   size.before(group);group.append(toggle,settings);
+   studySettingsHost(settings).append(size);
   }
   syncCompactStudyDock(dock);
   dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button,.reader-dock-settings [data-speech-action],.reader-dock-settings [data-study-secondary]');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)});

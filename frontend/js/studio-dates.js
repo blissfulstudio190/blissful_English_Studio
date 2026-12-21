@@ -6,6 +6,16 @@ function seoulDayKey(instant=new Date()){
  return `${year}-${month}-${day}`;
 }
 
+// Month filters already hold YYYY-MM calendar keys. Never parse them as local dates.
+const studioMonthFormatters=new Map();
+function studioMonthLabel(month,locale='ko-KR'){
+ if(!studioMonthFormatters.has(locale)){
+  studioMonthFormatters.set(locale,new Intl.DateTimeFormat(locale,{year:'numeric',month:'long',timeZone:'UTC'}));
+ }
+ const date=new Date(month+'-01T00:00:00Z');
+ return Number.isFinite(date.getTime())?studioMonthFormatters.get(locale).format(date):'Invalid Date';
+}
+
 let studentDayFormatter;
 function studentDateLabel(day){
  studentDayFormatter??=new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Seoul'});
@@ -21,16 +31,20 @@ function studioTimestampMillis(value){
  return t<1e12?t*1000:t;
 }
 
-// Receipts use a two-digit month and day. Pass cards keep compact dates.
 let seoulMinuteFormatter;
-function seoulDateTimeLabel(millis,{padded=false}={}){
- const date=new Date(millis);
- if(!Number.isFinite(date.getTime()))return '';
+function seoulMinuteParts(date){
  seoulMinuteFormatter??=new Intl.DateTimeFormat('ko-KR',{
   timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',
   hour:'2-digit',minute:'2-digit',hourCycle:'h23'
  });
- const {year,month,day,hour,minute}=Object.fromEntries(seoulMinuteFormatter.formatToParts(date).map(({type,value})=>[type,value]));
+ return Object.fromEntries(seoulMinuteFormatter.formatToParts(date).map(({type,value})=>[type,value]));
+}
+
+// Receipts use a two-digit month and day. Pass cards keep compact dates.
+function seoulDateTimeLabel(millis,{padded=false}={}){
+ const date=new Date(millis);
+ if(!Number.isFinite(date.getTime()))return '';
+ const {year,month,day,hour,minute}=seoulMinuteParts(date);
  return `${year}년 ${padded?month:Number(month)}월 ${padded?day:Number(day)}일 ${hour}:${minute}`;
 }
 

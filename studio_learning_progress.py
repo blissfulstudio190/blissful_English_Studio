@@ -71,7 +71,7 @@ def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
     periods = {}
     today = current.date()
     bounds = {'all': '0000-01-01', 'year': year, 'month': month,
-              'week': (today-timedelta(days=6)).isoformat()}
+              'today': day, 'week': (today-timedelta(days=6)).isoformat()}
     bounds.update({f'months_{months}': rolling_month_start(today, months)
                    for months in (1, 3, 6, 12)})
     for name, lower in bounds.items():

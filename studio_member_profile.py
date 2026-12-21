@@ -8,6 +8,7 @@ from flask import jsonify, request, session
 
 import studio_account_mail as account_mail
 import studio_member_phone as member_phone
+import studio_order_policy as order_policy
 import studio_request_context as context
 import studio_settings as settings
 from studio_items import studio_read
@@ -89,9 +90,9 @@ def register_routes(app):
             if settings.STAGING and settings.DEMO:
                 c.execute("UPDATE bookings SET status='cancelled' WHERE student_id=? AND status='demo' AND COALESCE(paymentKey,'')='' AND (date || 'T' || end)>? AND (pass_order IS NULL OR pass_order IN (SELECT id FROM pass_orders WHERE student_id=? AND status='demo' AND COALESCE(paymentKey,'')=''))",(ident,context.now().strftime('%Y-%m-%dT%H:%M'),ident))
                 c.execute("UPDATE pass_orders SET remaining=0 WHERE student_id=? AND status='demo' AND COALESCE(paymentKey,'')=''",(ident,))
-            if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('pending','bank_pending','card_pending','processing','review','refund_pending')",(ident,)).fetchone():
+            if order_policy.has_pending_payment(c, ident):
                 return error('A payment is pending or under review. Contact the studio before closing your account.',409)
-            if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('pending','processing','review')",(ident,)).fetchone():
+            if order_policy.has_pending_booking(c, ident):
                 return error('A reservation is awaiting payment review. Contact the studio first.',409)
             if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (date || 'T' || end)>?",(ident,context.now().strftime('%Y-%m-%dT%H:%M'))).fetchone():
                 return error('You have upcoming or ongoing lessons. Please contact the studio to settle your reservations first.',409)

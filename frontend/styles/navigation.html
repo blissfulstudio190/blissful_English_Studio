@@ -41,4 +41,39 @@
  }
  .blessing-subnav,.teacher-message-filters{--studio-nav-rest:transparent}
 }
+/* Shared minimal overflow icon; do not rotate the site hamburger or paging ellipsis. */
+[data-studio-more]>.studio-more-icon{
+ display:block!important;width:18px!important;height:18px!important;flex:none!important;transform:none;pointer-events:none
+}
+summary[data-studio-more]::-webkit-details-marker{display:none}
+@media screen and (max-width:760px),screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px),screen and (pointer:coarse){
+ /* Keep one 44px touch target, with no redundant text, padding or marker. */
+ :is(main.wrap,dialog,#teacherReaderPage,#learningToolsDialog,#studioFriendsDialog) :is(button,summary)[data-studio-more]:not([hidden]):not(.hidden):not([data-adaptive-unused]),
+ main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) [data-adaptive-nav]>.studio-adaptive-trigger[data-studio-more]:not([hidden]):not(.hidden):not([data-adaptive-unused]){
+  box-sizing:border-box!important;display:inline-grid!important;place-items:center!important;flex:0 0 44px!important;
+  width:44px!important;min-width:44px!important;max-width:44px!important;height:44px!important;min-height:44px!important;max-height:44px!important;
+  margin:0!important;padding:0!important;gap:0!important;list-style:none;line-height:1!important
+ }
+ [data-studio-more]>.studio-more-icon{width:15px!important;height:15px!important;transform:rotate(90deg)!important}
+}
+@media screen {
+/* Shared opt-in justification: keep the intrinsic measuring pass and full
+   desktop labels. Compact fixed strips keep all short destinations visible. */
+.studio-adaptive-short-label{display:none!important}
+main.wrap [data-adaptive-nav][data-adaptive-justify][data-adaptive-fixed]>button>.studio-adaptive-label{display:none!important}
+main.wrap [data-adaptive-nav][data-adaptive-justify][data-adaptive-fixed]>button>.studio-adaptive-short-label{display:inline!important;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;text-overflow:clip;overflow:visible}
+main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) [data-adaptive-nav][data-adaptive-justify]:not([data-adaptive-measuring]):has(>.studio-adaptive-trigger[data-adaptive-unused]){align-items:stretch!important}
+main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) [data-adaptive-nav][data-adaptive-justify]:not([data-adaptive-measuring]):has(>.studio-adaptive-trigger[data-adaptive-unused])>button:not(.studio-adaptive-trigger):not(.hidden):not([hidden]){
+ flex:1 1 0!important;width:0!important;min-width:0!important;max-width:100%!important;white-space:normal!important;padding-inline:3px!important;flex-wrap:wrap!important;align-content:center!important;text-align:center!important
+}
+/* At extreme zoom, two balanced rows preserve the 44px target rather than
+   hiding an essential destination behind More. */
+main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) [data-adaptive-nav][data-adaptive-justify][data-adaptive-fixed][data-adaptive-narrow]:not(.hidden):not([hidden]):has(>.studio-adaptive-trigger[data-adaptive-unused]){
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important
+}
+main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) [data-adaptive-nav][data-adaptive-justify][data-adaptive-fixed][data-adaptive-narrow]:not([data-adaptive-measuring]):has(>.studio-adaptive-trigger[data-adaptive-unused])>button:not(.studio-adaptive-trigger):not(.hidden):not([hidden]){
+ width:100%!important
+}
+
+}
 </style>

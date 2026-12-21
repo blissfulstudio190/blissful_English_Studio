@@ -77,8 +77,9 @@
 @media screen and (max-width:374px){
  #myLessons #myLessonTabs:not(.hidden,[hidden]){grid-template-columns:auto auto auto 44px}
  #myLessons #myLessonTabs #learningMenuToggle{flex-direction:column-reverse}
-}
-@media screen and (max-width:350px){
- #myLessons #myLessonTabs:not(.hidden,[hidden]){grid-template-columns:1.1fr .9fr 1.08fr 44px}
+ /* The full accessible names remain My Journal/My Notebook. At the smallest
+    widths the redundant My is omitted visually, not wrapped onto its own line. */
+ #myLessons #myLessonTabs > button > [data-compact-label]{font-size:0}
+ #myLessons #myLessonTabs > button > [data-compact-label]::after{content:attr(data-compact-label);font-size:max(15px,.9375rem);white-space:normal;text-wrap:wrap}
 }
 </style>

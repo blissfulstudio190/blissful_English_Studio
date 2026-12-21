@@ -65,6 +65,11 @@ def learning_material_detail(c, owner, ident, teacher):
     row=c.execute("SELECT * FROM studio_items WHERE kind='lesson_material' AND owner=? AND id=?",(owner,ident)).fetchone()
     if not row: return error('Material not found.',404)
     item=dict(json.loads(row['payload']),id=row['id'],kind=row['kind'],owner=row['owner'],created=row['created'])
+    if not teacher and str((item.get('attachment') or {}).get('name','')).lower().endswith('.pdf'):
+        from studio_material_pdf import load_material_pdf, material_annotation_records
+        document = load_material_pdf(c, owner, ident, 1)
+        item['legacy_pdf_annotations'] = any(
+            entry.get('marks') or entry.get('notes') for entry in material_annotation_records(c, document))
     notes=studio_read(c, 'vocab', owner, payload_match=('$.material_id', ident))
     annotations=[] if teacher else studio_read(c, 'lesson_annotation', owner, payload_match=('$.note_id', ident))
     return jsonify(item=item,student_notes=notes,annotations=annotations)

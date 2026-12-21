@@ -2,7 +2,7 @@
 /* Student lists share a quiet background and a distinct filter surface.
    Leave the material preview, study players and authored content alone. */
 @media screen {
-  #myLessons :is(#scrapCard.card, #lessonNotesCard.card, #studentMaterialsPage) {
+  #myLessons :is(#vocabCard.card, #scrapCard.card, #lessonNotesCard.card, #studentMaterialsPage) {
     background: var(--studio-page-bg);
     border-color: transparent;
     border-radius: 0;
@@ -13,7 +13,7 @@
     border: 0;
     padding: 0 !important;
   }
-  #myLessons #scrapCard {
+  #myLessons :is(#vocabCard,#scrapCard) {
     padding: 0 !important;
   }
   #myLessons :is(#scrapMonth, #scrapSource, #lessonNotesYear, #learningTaskCategory, #learningTaskCategoryEdit) {

@@ -14,6 +14,8 @@ from urllib.error import HTTPError
 BASE = 'https://api.paysync.kr/v2/cash-receipts'
 STATES = {'PENDING', 'ISSUED', 'FAILED', 'CANCELED'}
 SELF_THRESHOLD = 100000
+# Only this allowlist is visible in receipt lookups and pass order histories.
+SUMMARY_FIELDS = ('status', 'cancel_status', 'approval', 'self_issued', 'email_status', 'cancel_email_status')
 
 
 def configured():
@@ -224,8 +226,8 @@ def process_one(c, call=_api):
 
 
 def summary(c, order_id):
-    r = c.execute("""SELECT status,cancel_status,approval,self_issued,email_status,cancel_email_status
-        FROM bank_cash_receipts WHERE order_id=?""",(order_id,)).fetchone()
+    r = c.execute(f"SELECT {','.join(SUMMARY_FIELDS)} FROM bank_cash_receipts WHERE order_id=?",
+                  (order_id,)).fetchone()
     return dict(r) if r else None
 
 
