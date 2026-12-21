@@ -191,7 +191,7 @@ def _add_processing_checks(add, issue_count, counts, calendar_enabled):
         if counts['calendar_failed']:
             detail=f"{counts['calendar_failed']} failed · {counts['calendar_delayed'] or 0} delayed over 30 minutes"
             if counts['calendar_auth_rejected']:
-                detail+=' · Google authorization rejected; reconnect Calendar'
+                detail+=' · Google authorization rejected; check Calendar settings for the OAuth error code'
             add('calendar_delay','Calendar synchronization','warning',detail)
         else:
             issue_count('calendar_delay','Calendar sync pending over 30 minutes',counts['calendar_delayed'])

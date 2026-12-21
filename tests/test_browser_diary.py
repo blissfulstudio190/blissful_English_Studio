@@ -295,11 +295,11 @@ class BrowserDiary(unittest.TestCase):
                         const box=e=>e.getBoundingClientRect(),outer=box(filters),errors=[];
                         const chips=[...filters.children];
                         if(filters.scrollWidth>filters.clientWidth+2)errors.push('horizontal music overflow');
-                        if(getComputedStyle(filters).flexWrap!=='wrap')errors.push('music filters do not wrap');
+                        if(getComputedStyle(filters).display!=='grid')errors.push('music filter grid missing');
                         if(new Set(chips.map(c=>Math.round(box(c).top))).size<2)errors.push('no music filter wrapping');
                         for(const chip of chips){
                             const r=box(chip);
-                            if(r.left<outer.left-1||r.right>outer.right+1)errors.push('music chip outside row');
+                            if(r.left<outer.left-1||r.right>outer.right+1||chip.scrollWidth>chip.clientWidth+1)errors.push('music chip outside row or clipped');
                             if(width<=760&&r.height<43)errors.push('small music chip touch target');
                         }
                         if(getComputedStyle(sheet.querySelector('.music-cancel')).whiteSpace!=='nowrap')errors.push('cancel label wraps');

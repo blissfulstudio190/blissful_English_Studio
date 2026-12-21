@@ -76,9 +76,27 @@ _calendar_retry_after=0.0
 
 def google_authorization_failure(exc):
     if isinstance(exc,HTTPError):
+        # Never record Google's free-form error_description or response body:
+        # it can contain account or credential information. Only known OAuth
+        # error names are permitted in logs, the durable outbox, and admin UI.
+        code=''
+        try:
+            candidate=json.loads(exc.read(8192)).get('error')
+            if isinstance(candidate,str) and candidate in {
+                'invalid_grant','invalid_client','unauthorized_client','invalid_request',
+                'invalid_scope','unsupported_grant_type','access_denied','admin_policy_enforced',
+                'temporarily_unavailable','server_error',
+            }:
+                code=candidate
+        except (OSError,ValueError,AttributeError,TypeError):
+            pass
+        detail='HTTP '+str(exc.code)+('; '+code if code else '')
         if exc.code in (400,401,403):
-            return ('Google authorization rejected (HTTP '+str(exc.code)+'); reconnect Google Calendar',300)
-        return ('Google authorization failed (HTTP '+str(exc.code)+')',60)
+            action=('reconnect Google Calendar' if code=='invalid_grant' else
+                    'check Google OAuth client credentials' if code in ('invalid_client','unauthorized_client') else
+                    'check Google OAuth configuration')
+            return ('Google authorization rejected ('+detail+'); '+action,300)
+        return ('Google authorization failed ('+detail+')',60)
     return ('Google authorization failed (network/configuration)',60)
 
 

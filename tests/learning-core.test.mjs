@@ -915,6 +915,12 @@ test('calendar status severity uses counts, not an error word in a normal status
   await check.onclick();
   assert.equal(status.dataset.noticeState,'error');
   assert.match(status.textContent,/오류 1건/);
+  response={...response,error:'Google authorization rejected (HTTP 400; invalid_grant); reconnect Google Calendar'};
+  await check.onclick();
+  assert.match(status.textContent,/Refresh Token 거부.*invalid_grant/);
+  response={...response,error:'Google authorization rejected (HTTP 401; invalid_client); check Google OAuth client credentials'};
+  await check.onclick();
+  assert.match(status.textContent,/Client ID \/ Client Secret 확인.*invalid_client/);
   response=new Error('Connection lost');
   await check.onclick();
   assert.equal(status.dataset.noticeState,'error');
