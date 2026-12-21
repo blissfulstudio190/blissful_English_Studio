@@ -648,7 +648,7 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   }
 });
 
-test('Garden watercolors track partial leaves and reset at bloom and seed or fruit formation', () => {
+test('Garden milestones use matching watercolor goals and reset the five leaves', () => {
   const source = readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url), 'utf8');
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   const sheet = readFileSync(new URL('../static/garden/meter.webp',import.meta.url));
@@ -659,21 +659,34 @@ test('Garden watercolors track partial leaves and reset at bloom and seed or fru
     const fruit = art.variety(owner,cycle).fruit;
     if(seen.has(fruit))continue;
     seen.add(fruit);
+    const intervals=[
+      [0,5,'sprout','Until it sprouts'],[5,15,'leaves','Until it grows'],
+      [15,35,'bud','Until it buds'],[35,43,'blossom','Until it blooms'],
+      ...(fruit?[[43,60,'fruit','Until it fruits'],[60,90,'seed','Until it seeds']]:[[43,90,'seed','Until it seeds']]),
+      [90,100,'buried','Until a seed is buried']
+    ];
+    const targets=new Set();
     for(let n=0;n<=99;n++){
+      const [start,end,target,goal]=intervals.find(([a,b])=>a<=n&&n<b);
       const g=art.growth('C2',n,cycle,null,owner);
-      const units=5*(n<43?n/43:n<60?(n-43)/17:Math.min(1,(n-60)/30));
+      const units=5*((n-start)/(end-start));
       const expected=Array.from({length:5},(_,i)=>Math.max(0,Math.min(1,units-i)));
       assert.deepEqual(Array.from(g.leaves),expected);
       assert.equal(g.bloomed,n>=43);
-      assert.equal(g.target,n<43?'blossom':fruit?'fruit':'seed');
+      assert.equal(g.target,target);assert.equal(g.goal,goal);
       const svg=art.meter(g);
-      assert.doesNotMatch(svg,/NaN|undefined|<path|student:fixture/);
+      assert.doesNotMatch(svg,/NaN|undefined|student:fixture/);
       assert.equal((svg.match(/garden-leaf-wash/g)||[]).length,5-Math.floor(units));
-      assert.equal((svg.match(/href="\/static\/garden\/meter\.webp"/g)||[]).length,Number.isInteger(units)?6:7);
       const partial=expected.find(fill=>fill>0&&fill<1);
       if(partial)assert.ok(svg.includes(`<svg width="${partial*30}" height="26"`));
-      assert.ok(svg.includes(`x="${n<43?0:fruit?-30:-60}" y="-30"`));
+      assert.ok(svg.includes(`data-garden-target="${target}"`));
+      const image=svg.split('data-garden-target=')[1].split('>')[1];
+      assert.ok(image.includes('<'));
+      const goalSvg=svg.slice(svg.lastIndexOf('data-garden-target='));
+      assert.match(goalSvg,/href="\/static\/garden\/(?:growth|flowers|fruit|meter)\.webp"/);
+      if(n===start)targets.add(goalSvg.replace(/data-garden-target="[^"]+"/,''));
     }
+    assert.equal(targets.size,intervals.length,'every distinct milestone uses a distinct drawing');
   }
   assert.equal(seen.size,2);
 });
@@ -694,10 +707,15 @@ test('Garden cycles through 30 species, five leaves, bloom and fruit or dry seed
     assert.equal(state(0).master,cycle>0);
     assert.equal(state(0).progress,0);
     assert.equal(state(42).goal,'Until it blooms');
-    assert.equal(state(43).goal,plant.fruit?'Until fruit forms':'Until seeds form');
-    assert.equal(state(59).progress,16/17);
-    assert.equal(state(60).progress,0);
-    assert.equal(state(90).progress,1);
+    assert.equal(state(43).goal,plant.fruit?'Until it fruits':'Until it seeds');
+    assert.equal(state(59).progress,plant.fruit?16/17:16/47);
+    assert.equal(state(60).progress,plant.fruit?0:17/47);
+    assert.equal(state(90).progress,0);
+    assert.equal(state(99).goal,'Until a seed is buried');
+    assert.equal(state(99).progress,.9);
+    assert.match(art.plant(4,90,cycle,owner,'active',0,undefined,true),/garden-harvested-seed/);
+    assert.doesNotMatch(art.plant(4,89,cycle,owner,'active',0,undefined,true),/garden-harvested-seed/);
+    assert.doesNotMatch(art.plant(4,99,cycle,owner),/garden-harvested-seed/);
     assert.equal((art.meter(state(59)).match(/viewBox="0 0 30 26"/g)||[]).length,5);
     for(const n of [0,4,5,15,34,35,43,50,51,59,60,70,80,89,90,99]){
       const g = state(n);
