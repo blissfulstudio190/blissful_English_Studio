@@ -74,7 +74,7 @@
   const [note,vocab]=notes;
   const review={id:vocab.id,expression:vocab.expression,meaning:vocab.meaning,stage:0,review_stage:0,next_review:today,due:true};
   const homework={text:'',submitted_text:'',completed:false,accepted:false,updated:null};
-  const state={me,owner,today,dateAt,ts,order,completed,upcoming,notes,entries,topic,homework,review,unavailable,
+  const state={encouragements:boot.encouragements,me,owner,today,dateAt,ts,order,completed,upcoming,notes,entries,topic,homework,review,unavailable,
    board:[],daily:[{id:'sample-expression',source:'직접 작성',category:'Daily English',
     title:vocab.meaning,expression:vocab.expression,content:'I look forward to our next lesson.',created:ts,published:true,shareable:false,comments:[],url:''}]};
   const handlers=[studioSampleAccount,studioSampleBooking,studioSampleLearning,studioSampleReader,

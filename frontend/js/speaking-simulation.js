@@ -134,7 +134,10 @@
   writeLocal(key,sessions);return data.weakTaskTrends(sessions);
  }
  const isPractice=()=>mode==='practice';
+ const questionNotes=make('div');
+ ui.Prompt.parentElement.after(questionNotes);
  function show(screen){
+  questionNotes.replaceChildren();
   for(const name of ['Setup','Survey','Assessment','Orientation','Adjustment','Question','PracticeReview','Review'])ui[name].hidden=name.toLowerCase()!==screen;
   const focused=!isPractice()&&['question','adjustment'].includes(screen);
   panel.classList.toggle('speaking-exam-active',focused);panel.dataset.exam=exam;
@@ -407,7 +410,7 @@
   }else ui.Picture.removeAttribute('src');
  }
  function appendPictureReview(item,q){
-  const details=make('div','board-actions'),reason=make('select'),send=button('신고하기','secondary'),note=make('span');
+  const details=make('div','board-actions speaking-review-actions'),reason=make('select'),send=button('신고하기','secondary'),note=make('span');
   reason.setAttribute('aria-label','신고 이유');note.setAttribute('role','status');
   for(const [key,label] of Object.entries({wording:'어색한 표현',facts:'잘못된 정보',duplicate:'비슷한 문항',image:'사진 오류',level:'난이도'}))reason.add(new Option(label,key));
   const token=session;
@@ -428,6 +431,30 @@
   toggle.onclick=()=>{example.hidden=!example.hidden;toggle.textContent=example.hidden?'예시 답변 보기':'예시 답변 접기';toggle.setAttribute('aria-expanded',String(!example.hidden));};
   item.append(photo,toggle,example);
  }
+ function questionNotebook(q,i,valid){
+  return window.speakingNotebook?.({exam,mode,attempt:trendSession},i,q.prompt,valid);
+ }
+ // Practice has an untimed question screen. Remove note actions before the
+ // timer/microphone starts and never mount them during a full simulation.
+ function practiceNotes(){
+  questionNotes.replaceChildren();
+  if(!isPractice())return;
+  const q=question(),token=session;
+  const notes=questionNotebook(q,index,()=>current(token)&&question()===q&&['ready','error'].includes(phase));
+  if(notes)questionNotes.append(notes.selection([ui.Prompt,ui.Information]),notes.actions());
+ }
+ function reviewNotes(item,q,i,valid,transcript){
+  const notes=questionNotebook(q,i,valid);
+  if(!notes)return;
+  const prompt=item.querySelector('.speaking-review-prompt');
+  const roots=[prompt,transcript,item.querySelector('.speaking-picture-example')].filter(Boolean);
+  item.querySelector('.speaking-review-actions').prepend(notes.selection(roots),notes.actions(()=>{
+   const before=transcript?.value.trim()||'',result=results[i];
+   const ai=result?.suggestionTranscript===before?result.suggestion:null;
+   return {before,after:ai?.corrected_answer,reason:ai?.diagnostics.map(p=>p.note).join('\n')};
+  }));
+  return notes;
+ }
  function renderQuestion(){
   const q=question();if(!q||expired){review();return;}
   if(!q.picture)rememberQuestion(q);show('question');phase='ready';status();ui.QuestionNumber.textContent=(index+1)+' / '+questions.length;ui.QuestionType.textContent=exam==='opic'&&!(isPractice()&&adjusted)?(index<OPIC_FIRST_SESSION?'1st Session':'2nd Session'):q.type;
@@ -447,7 +474,7 @@
    });
    return;
   }
-  ui.Advance.onclick=advanceDefault;
+  ui.Advance.onclick=advanceDefault;practiceNotes();
   if(q.picture){ui.Advance.disabled=true;status('사진 준비 중…');return;}
   if(!isPractice()){if(exam==='toss')beginTossQuestion();else if(!(listens[index]||0)&&speechAvailable())listenOpic();else if(!speechAvailable())status('시험 음성을 사용할 수 없어 화면의 문제를 표시합니다.');}
  }
@@ -462,6 +489,7 @@
   speak(voiceText(q),ui.Listen,beginPreparation);
  }
  function beginTossQuestion(){
+  questionNotes.replaceChildren();
   const q=question();
   if(q.reading){phase='reading';ui.Skip.hidden=true;ui.Prompt.hidden=!isPractice();ui.Phase.textContent='자료 읽기';ui.Advance.textContent='준비 시작';countdown(q.reading,playTossPrompt);}else playTossPrompt();
  }
@@ -481,8 +509,9 @@
   if(exam==='opic'&&index===OPIC_FIRST_SESSION&&!adjusted&&!expired){renderAdjustment();return;}
   renderQuestion();
  }
- function captureFailed(message){releaseCapture();if(expired){review();return;}phase='error';ui.Phase.textContent='녹음 대기';ui.Advance.hidden=false;ui.Advance.disabled=false;ui.Advance.textContent='녹음 다시 시도';ui.Skip.hidden=false;ui.Skip.disabled=false;status(message);}
+ function captureFailed(message){releaseCapture();if(expired){review();return;}phase='error';practiceNotes();ui.Phase.textContent='녹음 대기';ui.Advance.hidden=false;ui.Advance.disabled=false;ui.Advance.textContent='녹음 다시 시도';ui.Skip.hidden=false;ui.Skip.disabled=false;status(message);}
  async function record(){
+  questionNotes.replaceChildren();
   if(sample)return;
   clearTimer();stopSpeech();const q=question(),token=session;
   const limit=exam==='opic'?remaining():q.answer;
@@ -542,6 +571,7 @@
   const pronunciation=isPractice()?button('발음 피드백','secondary'):null,pronunciationFeedback=make('div','speaking-pronunciation-feedback'),pronunciationMessage=make('p','tiny');
   pronunciationMessage.setAttribute('role','status');let pronunciationEnabled=false;
   const still=()=>current(token)&&phase===screen&&item.isConnected;
+  const notes=reviewNotes(item,q,i,still,transcript);
   const complete=()=>result.suggestion&&result.suggestionTranscript===transcript.value.trim();
   const prompt=item.querySelector('.speaking-review-prompt');
   const readPrompt=data.readAloud(q);
@@ -551,22 +581,22 @@
   function renderFeedback(){
    reviewTools.stop(feedback);feedback.replaceChildren();if(!complete())return;
    const response=result.suggestion;
-   feedback.append(make('h4','','AI 교정 답변'),make('p','speaking-model-answer speaking-corrected-answer',response.corrected_answer),
+   feedback.append(make('h4','','After Edit'),make('p','speaking-model-answer speaking-corrected-answer',response.corrected_answer),
     make('h4','','AI 추천 답변 · '+goalLabel()),make('p','speaking-model-answer speaking-suggested-answer',response.suggested_answer));
    const guidance=studioLearningPoint('Learning Points');
    const list=make('ul');
    for(const point of response.diagnostics){
     const li=make('li');if(point.before&&point.after)li.append(make('span','speaking-evidence',point.before+' → '+point.after));
     li.append(studioFeedbackNote(point.note,'',{learning:true}));list.append(li);
-    if(point.after&&point.after.length<=100&&typeof openVocabularySaveDialog==='function'){
-     const save=button('표현 저장','secondary');
-     save.onclick=()=>{if(still()&&complete())openVocabularySaveDialog(point.after,()=>{save.disabled=true;save.textContent='저장 완료';});};
-     li.append(save);
+    if(notes&&point.before&&point.after){
+     li.append(notes.selection([li.querySelector('.speaking-evidence')]),notes.actions(()=>({
+      before:point.before,after:point.after,reason:point.note,word:point.after.length<=200?point.after:''
+     })));
     }
    }
    if(list.children.length){guidance.append(list);feedback.append(guidance)}
    for(const answer of feedback.querySelectorAll('.speaking-model-answer')){
-    reviewTools.mount(answer.previousElementSibling,answer);
+    reviewTools.mount(answer.previousElementSibling,answer,{origin:notes?.origin});
    }
    readingSize?.refresh();
   }
@@ -889,9 +919,10 @@
     for(const b of panel.querySelectorAll('[data-speaking-mode]'))b.setAttribute('aria-pressed',String(b.dataset.speakingMode===mode));
     renderQuestion();
    };
-   item.append(retry);
+   item.querySelector('.speaking-review-actions').prepend(retry);
    if(sample&&results[i])sample.feedback(item,q,results[i],firstTakes[i]);
    else if(results[i])controllers.push(addAnalysis(item,q,i,results[i],token,()=>enabled,{locked:()=>batch,changed:updateBatch}));
+   else reviewNotes(item,q,i,valid);
   });
   readingSize?.refresh();
   ui.ToggleAll.onclick=()=>{const open=!items().every(item=>item.open);for(const item of items())item.open=open;updateToggle();};

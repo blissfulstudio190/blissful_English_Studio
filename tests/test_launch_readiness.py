@@ -119,9 +119,11 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(call(b,'chat',one)['items'][0]['text'],'Hello')
         call(guest,'chat',one,403)
         call(self.teacher(),'chat',one,403)
-        self.assertEqual(call(b,'water',one)['drops'],1)
-        self.assertEqual(call(b,'water',one)['drops'],1)
-        self.assertEqual(call(a,'water',one)['drops'],2)
+        for visitor,drops,added in [(b,1,True),(b,1,False),(a,2,True)]:
+            result=call(visitor,'water',one)
+            self.assertEqual(result['drops'],drops)
+            self.assertIs(result['water_added'],added)
+            self.assertTrue(result['watered'])
         call(a,'scope',audience='private')
         self.assertEqual(call(a,'list')['audience'],'private')
         call(b,'visit',one,403)
@@ -142,6 +144,97 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'unblock',two)
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
+
+    def test_garden_water_messages_require_admin_and_current_text(self):
+        path = '/api/admin/garden/water-messages'
+        admin, member = self.teacher(), self.member()
+        guest, review, mixed = self.studio.app.test_client(), self.teacher(), self.teacher()
+        with review.session_transaction() as session:
+            session['review_scope'] = True
+        with mixed.session_transaction() as session:
+            session['student_id'] = 'student_a'
+        phrase = dict(en='One leaf at a time.', ko='잎사귀 하나씩.')
+        added = dict(action='add', **phrase)
+        for client in (member, guest, review, mixed):
+            self.assertEqual(client.get(path).status_code, 403)
+            self.assertEqual(self.post(client, path, added).status_code, 403)
+        self.assertEqual(admin.post(path, json=added).status_code, 403)
+        self.assertEqual(self.post(admin, path, []).status_code, 400)
+        for bad in ({'action':'wrong'}, {'en':None}, {'ko':[]}, {'ko':'  '}, {'en':'🌿'},
+                    {'ko':'English'}, {'en':'<i>Hi</i>'}, {'en':'a'*161}, {'ko':'잎'*161}):
+            self.assertEqual(self.post(admin, path, {**added, **bad}).status_code, 400)
+        default = dict(added, en='  WHERE water   flows, learning grows. ')
+        self.assertEqual(self.post(admin, path, default).status_code, 409)
+        self.assertEqual(admin.get(path).json['items'], [])
+        try:
+            response = self.post(admin, path, dict(added, en=' One   leaf at a time. '))
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('no-store', response.headers['Cache-Control'])
+            item, = response.json['items']
+            ident = item['id']
+            self.assertEqual(item, dict(phrase, id=ident))
+            current = self.teacher().get(path)
+            self.assertIn('no-store', current.headers['Cache-Control'])
+            self.assertEqual(current.json['items'], [item])
+            self.assertEqual(self.post(admin, path, dict(added, en=phrase['en'].upper())).status_code, 409)
+            with patch('studio_garden_messages.MESSAGE_LIMIT', 1):
+                self.assertEqual(self.post(admin, path, dict(added, en='A different leaf.')).status_code, 409)
+            edit = dict(action='update', id=ident, previous=phrase, **phrase)
+            self.assertEqual(self.post(admin, path, dict(edit, en=default['en'])).status_code, 409)
+            changed = dict(edit, ko='잎사귀를 하나씩.')
+            result = self.post(admin, path, changed)
+            self.assertEqual(result.json['items'], [dict(item, ko=changed['ko'])])
+            remove = dict(action='delete', id=ident, previous=phrase)
+            for stale in (edit, remove, dict(remove, previous=None)):
+                self.assertEqual(self.post(admin, path, stale).status_code, 409)
+            remove['previous'] = dict(phrase, ko=changed['ko'])
+            self.assertEqual(self.post(member, path, remove).status_code, 403)
+            self.assertEqual(self.post(admin, path, remove).json['items'], [])
+            self.assertEqual(self.post(admin, path, edit).status_code, 404)
+        finally:
+            with self.studio.db() as c:
+                c.execute('DELETE FROM garden_water_messages WHERE en=?', (phrase['en'],))
+
+    def test_garden_water_messages_and_owner_only_seed_steps(self):
+        owner = 'water-message-fixture'
+        student, visitor = self.member(owner), self.member('student_b')
+        admin, guest = self.teacher(), self.studio.app.test_client()
+        path = '/api/admin/garden/water-messages'
+        phrase = dict(en='A seed needs time.', ko='씨앗에는 시간이 필요해요.')
+        with self.studio.db() as c:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                      (owner, owner, owner+'@example.invalid', '', 'unused', time.time(), 1, self.studio.POLICY_VERSION))
+        try:
+            item, = self.post(admin, path, dict(action='add', **phrase)).json['items']
+            code = self.post(student, '/api/friends', dict(action='scope', audience='public')).json['code']
+            def visit(client, action='visit'):
+                return self.post(client, '/api/friends', dict(action=action, code=code)).json
+            for n in range(5):
+                if n:
+                    with self.studio.db() as c:
+                        c.execute('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                                  (owner, '2025-01-01', 'read', format(n,'064x'), time.time()))
+                self.assertEqual(visit(student)['phase'], n)
+                for other in (guest, visitor):
+                    public = visit(other)
+                    self.assertEqual(public['phase'], 0)
+                    self.assertNotIn('water_messages', public)
+                    self.assertNotIn('growth_points', public)
+            own = visit(student, 'water')
+            self.assertEqual(own['phase'], 4)
+            self.assertEqual(own['water_messages'], [[phrase['en'], phrase['ko']]])
+            self.assertNotIn('water_messages', visit(student, 'water'))
+            updated = dict(phrase, en='A seed takes time.')
+            self.assertEqual(self.post(admin, path, dict(action='update', id=item['id'], previous=phrase, **updated)).status_code, 200)
+            received = visit(visitor, 'water')
+            self.assertEqual(received['phase'], 0)
+            self.assertEqual(received['water_messages'], [[updated['en'], updated['ko']]])
+            self.assertEqual(student.get('/api/studio/garden').json['growth_points'], 4)
+        finally:
+            with self.studio.db() as c:
+                c.execute('DELETE FROM garden_water_messages WHERE ko=?', (phrase['ko'],))
+                c.execute('DELETE FROM learning_garden WHERE owner=?', (owner,))
+                c.execute('DELETE FROM students WHERE id=?', (owner,))
 
     def test_garden_name_migration_backfills_without_replacing_legacy_tokens(self):
         import sqlite3
@@ -1441,6 +1534,85 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with self.studio.db() as c:
                 c.executemany('DELETE FROM studio_items WHERE id=?',[(ident,) for ident in ids])
+
+    def test_current_review_periods_count_saved_or_reviewed_items(self):
+        from datetime import date, datetime
+        owner='review-period-fixture'
+        member=self.member(owner)
+        clock=datetime.fromisoformat('2026-12-22T09:00:00+09:00')
+        stamp=lambda day:datetime.fromisoformat(day+'T12:00:00+09:00').timestamp()
+        # suffix, save day, last review, stage
+        rows=[('today','2026-12-22','',0),('week','2026-12-21','',0),('sunday','2026-12-20','',1),
+              ('reviewed','2026-10-05','2026-12-22',3),('old','2026-10-06','2026-11-30',2)]
+        expected={'today':[1,0,0,1,0],'this_week':[2,0,0,1,0],'month':[2,1,0,1,0],'all':[2,1,1,1,0],'2026-10':[0,0,1,1,0]}
+        ids=[]
+        try:
+            with self.studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          (owner,owner,owner+'@example.invalid','','unused',time.time(),1,self.studio.POLICY_VERSION))
+                for suffix,saved,reviewed,stage in rows:
+                    for kind in ('mistake','vocab'):
+                        ident=f'period-{kind}-{suffix}';ids.append(ident)
+                        payload=dict(expression=ident) if kind=='vocab' else dict(key=ident,before='I go',after='I went',source_day=saved,
+                            review_stage=stage,review_cycle=5,next_review='2099-01-01',**({'last_review':reviewed} if reviewed else {}))
+                        self.studio.studio_save(c,kind,owner,payload,ident)
+                        c.execute('UPDATE studio_items SET created=? WHERE id=?',(stamp(saved),ident))
+                    if stage:
+                        c.execute('INSERT INTO vocab_review_schedule VALUES(?,?,?,?)',('period-vocab-'+suffix,stage,'2099-01-01',reviewed))
+            with patch('studio_request_context.now',return_value=clock):
+                overview=member.get('/api/learning/overview').json
+                self.assertEqual(overview['progress_default'],'today')
+                self.assertEqual(overview['progress_starts'],dict(today='2026-12-22',this_week='2026-12-21',month='2026-12-01'))
+                for period,stages in expected.items():
+                    for kind in ('mistake','vocab'):
+                        self.assertEqual(overview['review_cohorts'][kind][period],stages,(kind,period))
+                    # The opened list must match the count that was selected.
+                    self.assertEqual(member.get('/api/learning/mistakes?month='+period).json['progress']['stages'],stages)
+                    data=member.get('/api/learning/vocab-review?month='+period).json
+                    self.assertEqual(data['stages'],stages)
+                    self.assertEqual(data['months'],['2026-12','2026-10'])
+                self.assertEqual(member.get('/api/learning/mistakes?month=week').status_code,400)
+        finally:
+            with self.studio.db() as c:
+                c.executemany('DELETE FROM studio_items WHERE id=?',[(ident,) for ident in ids])
+                c.execute('DELETE FROM students WHERE id=?',(owner,))
+        from studio_review_periods import default_period
+        for day,period in [('2026-12-22','today'),('2026-12-27','this_week'),('2026-12-31','month'),
+                           ('2027-01-31','month'),('2028-02-28','today'),('2028-02-29','month')]:
+            self.assertEqual(default_period(date.fromisoformat(day)),period,day)
+
+    def test_encouragement_is_owner_written_and_empty_until_saved(self):
+        path='/api/admin/learning/encouragements'
+        admin,member,guest,review=self.teacher(),self.member(),self.studio.app.test_client(),self.teacher()
+        with review.session_transaction() as session:
+            session['review_scope']=True
+        blank=lambda:{period:{state:dict(en='',ko='') for state in ('recorded','empty')} for period in ('today','this_week','month')}
+        shown=lambda:member.get('/api/learning/overview').json['encouragements']
+        self.assertEqual(admin.get(path).json['items'],{})
+        self.assertEqual(shown(),{})
+        items=blank()
+        items['today']['empty']=dict(en='  Begin   small. ',ko='작게 시작해요.')
+        items['month']['recorded']['ko']='한 달 동안 <잘> 했어요.'
+        saved={'today':{'empty':dict(en='Begin small.',ko='작게 시작해요.')},'month':{'recorded':dict(en='',ko='한 달 동안 <잘> 했어요.')}}
+        try:
+            for client in (member,guest,review):
+                self.assertEqual(client.get(path).status_code,403)
+                self.assertEqual(self.post(client,path,dict(items=items,previous={})).status_code,403)
+            self.assertEqual(admin.post(path,json=dict(items=items,previous={})).status_code,403)
+            long,control,missing=blank(),blank(),blank()
+            long['today']['empty']['en']='a'*161;control['today']['empty']['en']='a\x00b';del missing['month']
+            for bad in ({},dict(items=[]),dict(items=dict(blank(),today='x')),dict(items=long),dict(items=control),dict(items=missing)):
+                self.assertEqual(self.post(admin,path,dict(bad,previous={})).status_code,400)
+            result=self.post(admin,path,dict(items=items,previous={}))
+            self.assertEqual(result.json['items'],saved)
+            self.assertIn('no-store',result.headers['Cache-Control'])
+            self.assertEqual(shown(),saved)
+            self.assertEqual(self.post(admin,path,dict(items=blank(),previous={})).status_code,409)
+            self.assertEqual(self.post(admin,path,dict(items=blank(),previous=saved)).json['items'],{})
+            self.assertEqual(shown(),{})
+        finally:
+            with self.studio.db() as c:
+                c.execute('DELETE FROM learning_encouragements')
 
     def test_legacy_mistakes_keep_dates_and_archive_after_retry(self):
         from datetime import timedelta
@@ -3562,7 +3734,9 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn(order['display_number'],rows[0]['detail'])
                 c.execute("UPDATE card_invoice_jobs SET state='sent' WHERE order_id=?",(ident,))
                 self.assertEqual(purchases(self.teacher()),rows)
-                c.execute("UPDATE pass_orders SET status='paid' WHERE id=?",(ident,))
+                c.execute("UPDATE pass_orders SET status='paid',paymentKey='payssam:123456ABCDEF' WHERE id=?",(ident,))
+                c.execute("INSERT INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,'Card',1)",
+                          (ident,time.time()))
                 tally = dict(claimed=0, sent=0, failed_or_uncertain=0)
                 for _ in range(2):
                     dispatch.dispatch_teacher_events(c,tally,time.time(),'admin@example.test')
@@ -4012,6 +4186,49 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(q.row(ident)['state'], 'review')
             q.connection.assert_not_called()
 
+    def test_playwright_pregrant_exhaustion_routes_only_tagged_job_to_opt_in_galaxy(self):
+        import studio_card_invoices as invoices
+        import studio_payssam_browser as browser
+        with self.galaxy_queue() as q, patch.dict(os.environ,
+                PAYSSAM_PLAYWRIGHT_ENABLED='1', PAYSSAM_MACRODROID_FALLBACK_ENABLED='1'), \
+                patch('studio_payssam_browser.configured', return_value=True), \
+                patch('studio_payssam_attempt.send_isolated',
+                      side_effect=browser.DeliveryRetryable('fixture transient')):
+            ident = q.buy(invoice_phone='01000000001').json['id']
+            initial = q.row(ident)
+            for _ in range(4):
+                with patch.object(invoices.time, 'time', return_value=max(time.time(), q.row(ident)['deadline']+0.01)):
+                    invoices._tick()
+            fallback = q.row(ident)
+            self.assertEqual((fallback['provider'],fallback['state'],fallback['attempts']),
+                             ('macrodroid_fallback','queued',0))
+            self.assertEqual(fallback['invoice_code'], initial['invoice_code'])
+            self.assertEqual(fallback['binding'], initial['binding'])
+            q.connection.assert_not_called()
+            with patch.object(invoices.time, 'time', return_value=fallback['deadline']+1):
+                invoices._tick()
+                ref = q.connection.return_value.request.call_args.args[1].split('?orderId=')[1]
+                self.assertEqual(q.event('claim', '0'*32).status_code, 409)
+                claimed = q.event('claim', ref)
+                self.assertEqual(claimed.status_code, 200)
+                self.assertEqual(claimed.json['item'],
+                                 f"영어 수강권 50분 × 4회 [BES-{initial['invoice_code']}]")
+                self.assertEqual(claimed.json['phone'], '01000000001')
+                claim = claimed.json['claim']
+                self.assertEqual(q.event('authorize', ref, claim).status_code, 200)
+                self.assertEqual(q.event('authorize', ref, claim).status_code, 409)
+                # A disable after a grant prevents new work, not truthful late receipts.
+                with patch.dict(os.environ, PAYSSAM_MACRODROID_FALLBACK_ENABLED='0'):
+                    self.assertEqual(q.event('claim', ref).status_code, 404)
+                    self.assertEqual(q.event('sent', ref, claim).status_code, 200)
+            self.assertEqual(q.row(ident)['state'], 'sent')
+            self.assertTrue(any('device-fallback-success:' in n['id'] for n in q.notices()))
+            q.connection.assert_called_once()
+            orders = self.member('galaxy_fixture').get('/api/student/passes').json['orders']
+            order = next(r for r in orders if r['id']==ident)
+            self.assertEqual(order['status'],'card_pending')
+            self.assertFalse({'invoice_provider','invoice_code','invoice_state'} & set(order))
+
     def test_playwright_reorder_preserves_cancellation_and_never_sends_twice(self):
         import studio_card_invoices as invoices
         sent = []
@@ -4032,10 +4249,21 @@ class LaunchReadiness(unittest.TestCase):
             self.assertTrue(first.json['can_cancel_card'])
             invoices._tick()
             self.assertEqual(q.row(old)['state'], 'sent')
-            self.assertEqual(sent, [('01000000001', '영어 수강권 50분 × 4회', 190000)])
+            def item(ident):
+                code = q.row(ident)['invoice_code']
+                self.assertRegex(code, r'^[0-9A-F]{12}$')
+                return f'영어 수강권 50분 × 4회 [BES-{code}]'
+            self.assertEqual(sent, [('01000000001', item(old), 190000)])
+            # This test covers the fallback when external cancellation can't be verified.
+            blocked = patch('studio_payssam_attempt.void_isolated', return_value=False)
+            void = blocked.start()
+            self.addCleanup(blocked.stop)
             self.assertEqual(self.post(member, '/api/student/card-order/delete', {'id':old}).status_code, 409)
             request = self.post(member, '/api/student/order-request', dict(id=old, kind='cancel'))
             self.assertEqual(request.status_code, 200, request.json)
+            watching = next(o for o in member.get('/api/student/passes').json['orders'] if o['id']==old)
+            self.assertTrue(watching['watch_payment'])
+            self.assertFalse({'invoice_code','invoice_void_state','watch_void'} & set(watching))
             new = q.buy(invoice_phone='01000000002').json['id']
             self.assertNotEqual(new, old)
             self.assertEqual(q.buy(invoice_phone='01000000002').json['id'], new)
@@ -4049,17 +4277,30 @@ class LaunchReadiness(unittest.TestCase):
             with patch.object(invoices.time, 'time', return_value=time.time()+6):
                 invoices._tick()
                 invoices._tick()
-            self.assertEqual(sent, [('01000000001', '영어 수강권 50분 × 4회', 190000),
-                                    ('01000000003', '영어 수강권 50분 × 4회', 190000)])
+            self.assertEqual(sent, [('01000000001', item(old), 190000),
+                                    ('01000000003', item(replacement), 190000)])
+            self.assertNotEqual(item(old), item(replacement))
+            void.assert_called_once()
             self.assertEqual(q.row(replacement)['state'], 'sent')
             q.connection.assert_not_called()
             orders = {order['id']: order for order in member.get('/api/student/passes').json['orders']}
             self.assertEqual([orders[i]['status'] for i in (old,new,replacement)],
                              ['card_pending','card_cancelled','card_pending'])
             self.assertEqual(orders[old]['request_state'], 'pending')
+            self.assertFalse(orders[old]['watch_payment'])
             self.assertTrue(orders[old]['can_request_card_cancel'])
             self.assertFalse(orders[old]['can_cancel_card'])
             staff = {order['id']:order for order in self.teacher().get('/api/admin/passes').json['orders']}
+            self.assertEqual(staff[old]['invoice_void_state'], 'review')
+            self.assertFalse(staff[old]['invoice_void_active'])
+            with patch.object(invoices.time, 'time', return_value=time.time()+3600):
+                late_staff = {o['id']: o for o in self.teacher().get('/api/admin/passes').json['orders']}
+                late_member = {o['id']: o for o in member.get('/api/student/passes').json['orders']}
+            self.assertEqual(late_staff[old]['invoice_void_state'], 'review')
+            self.assertFalse(late_staff[old]['invoice_void_active'])
+            self.assertTrue(late_staff[old]['can_resolve_card_cancel'])
+            self.assertFalse({'invoice_void_state','invoice_void_active'} & set(late_member[old]))
+            self.assertEqual(staff[old]['invoice_code'], q.row(old)['invoice_code'])
             self.assertTrue(staff[old]['can_resolve_card_cancel'])
             self.assertFalse(staff[new]['can_resolve_card_cancel'])
             self.assertNotIn('can_resolve_card_cancel',orders[old])

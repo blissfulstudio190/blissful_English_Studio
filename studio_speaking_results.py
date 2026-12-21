@@ -1,7 +1,7 @@
 """Saved summaries are available to the owning student and the authenticated teacher."""
 import json
-import re
 
+from studio_question_rules import attempt_id
 from studio_request_context import active_member
 import studio_speaking_archive as archive
 from studio_speaking_review import register_review
@@ -106,9 +106,7 @@ def list_results(c, owner):
 def update_result(c, owner, data, created):
     ensure_table(c)
     action = checked(data.get('action'), ('save', 'delete'))
-    attempt = data.get('attempt')
-    if not isinstance(attempt, str) or not re.fullmatch('[a-z0-9-]{8,72}', attempt):
-        raise ValueError('Invalid session')
+    attempt = attempt_id(data.get('attempt'))
     archive.install(c)
     # Decode media before taking the write lock. No raw content is
     # interpolated into the summary returned by list_results.

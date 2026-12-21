@@ -26,6 +26,8 @@ def garden_order(c, owner):
 def water_schema(c):
     c.execute("""CREATE TABLE IF NOT EXISTS garden_water(
         owner TEXT, day TEXT, visitor TEXT, PRIMARY KEY(owner,day,visitor))""")
+    c.execute("""CREATE TABLE IF NOT EXISTS garden_water_messages(
+        id TEXT PRIMARY KEY NOT NULL, en TEXT NOT NULL, ko TEXT NOT NULL, en_key TEXT NOT NULL UNIQUE)""")
 
 
 def care(c, owner, today, visitor):
@@ -46,9 +48,11 @@ def art_seed(owner):
     return value
 
 
-def appearance(growth, order):
+def appearance(growth, order, *, own=False):
     n = growth['growth_points']
-    # Only the visual phase is shared, never the actual score or assessment.
-    return dict(phase=max(i for i in (0,5,15,35,43,51,60,70,80,90) if n >= i),
+    # Only the owner sees the individual sprouting steps. Other visitors
+    # still get the broad visual phase without the score or assessment.
+    phase = n if own and n < 5 else max(i for i in (0,5,15,35,43,51,60,70,80,90) if n >= i)
+    return dict(phase=phase,
                 new_seed=bool(growth['master_count'] and n < 5),
                 variety_offset=order[growth['master_count'] % len(order)])

@@ -1,0 +1,213 @@
+"""Synthetic checkout → delivery → settlement → receipts with real SQLite transactions."""
+from contextlib import ExitStack
+import os
+import sys
+import tempfile
+import time
+import types
+import unittest
+from unittest.mock import Mock, patch
+
+from flask import Flask
+
+import studio_accounting_entries as ledger
+import studio_card_invoices as invoices
+import studio_cash_receipts as cash
+import studio_invoice_payments as monitor
+import studio_invoice_queue as queue
+import studio_notification_state as notices
+import studio_order_requests as requests
+import studio_pass_adjustments as adjustments
+import studio_pass_checkout as checkout
+import studio_pass_history as history
+import studio_payssam_attempt as attempts
+import studio_payssam_browser as browser
+import studio_request_context as context
+import studio_schema_orders as schema
+import studio_settings as settings
+
+
+class InvoicePayments(unittest.TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        directory = stack.enter_context(tempfile.TemporaryDirectory())
+        stack.enter_context(patch.multiple(settings, DB=directory+'/fixture.db', PUBLIC=True, STAGING=False,
+                                           REVIEW_MODE=False, REVIEW_ENABLED=False, SESSION_KEY='synthetic-only'))
+        stack.enter_context(patch.dict(os.environ, PAYSSAM_PLAYWRIGHT_ENABLED='1'))
+        os.environ.pop('PAYSSAM_PAYMENT_ENABLED', None)
+        self.now = time.time()
+        self.clock = types.SimpleNamespace(time=lambda: self.now)
+        for module in (invoices, monitor.paid_orders):
+            stack.enter_context(patch.object(module, 'time', self.clock))
+        self.c = stack.enter_context(context.db())
+        self.c.executescript("""
+            CREATE TABLE bookings(student_id, status, date, end);
+            CREATE TABLE students(id TEXT PRIMARY KEY, name, phone, email, guest_contact_email, username,
+                english_first_name, english_last_name, verified, payment_notice, refund_notice);
+            INSERT INTO students VALUES('owner','테스트','01000000000','test@example.org',NULL,NULL,'Test','Buyer',1,1,1);
+            CREATE TABLE content_notification_events(id TEXT PRIMARY KEY,kind,student_id,object_id,created);
+            CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind,owner,detail,created);
+        """)
+        ledger.init(self.c)
+        schema.pass_orders(self.c, None)
+        schema.payment_receipts(self.c)
+        cash.init(self.c)
+        self.app = Flask(__name__)
+        self.app.config.update(TESTING=True, SECRET_KEY='offline-only')
+        adjustments.register_routes(self.app)
+        self.teacher = self.app.test_client()
+        with self.teacher.session_transaction() as s:
+            s['teacher'] = True
+        dispatch = types.SimpleNamespace(attach_committed_teacher_notices=lambda response, keys: response)
+        stack.enter_context(patch.dict(sys.modules, studio_notification_dispatch=dispatch))
+        stack.enter_context(patch.object(browser, 'configured', return_value=True))
+        stack.enter_context(patch.object(adjustments.checkout_policy, 'process_cash_receipt_queue'))
+        self.push = stack.enter_context(patch.object(invoices, '_send_alerts'))
+        self.send = stack.enter_context(patch.object(attempts, 'send_isolated',
+                                                  side_effect=lambda *args, **kw: kw['authorize']()))
+        self.read = stack.enter_context(patch.object(attempts, 'payment_isolated'))
+        self.void = stack.enter_context(patch.object(attempts, 'void_isolated'))
+        self.ident = self.create()
+        self.now += 1
+        invoices._tick()
+        self.read.assert_not_called()
+        self.assertEqual(self.state(), ('card_pending',0,'watching'))
+        self.now += 16
+        self.paid = dict(paid_at=int(self.now)-2, proof='a'*64)
+        self.read.return_value = self.paid
+
+    def create(self):
+        owner = self.c.execute("SELECT * FROM students").fetchone()
+        with self.app.test_request_context('/'):
+            self.c.execute('BEGIN IMMEDIATE')
+            return checkout.place_order(self.c, owner, dict(invoice_phone='01000001234'),
+                                        'card', 50, 4, False, '').json['id']
+
+    def state(self):
+        return tuple(self.c.execute("""SELECT p.status,p.remaining,m.state FROM pass_orders p
+            JOIN card_invoice_payments m ON m.order_id=p.id WHERE p.id=?""", (self.ident,)).fetchone())
+
+    def test_new_payment_is_atomic_visible_once_and_refundable(self):
+        self.assertEqual(self.create(), self.ident)
+        self.c.rollback()  # Resuming an existing checkout exits the request transaction.
+        row, = history.order_rows(self.c, 'owner', include_receipts=True)
+        self.assertTrue(row['watch_payment'])
+        self.assertFalse({'invoice_code','invoice_payment_state','proof','paymentKey'} & set(row))
+        invoices._tick()
+        self.assertEqual(self.send.call_args.args, self.read.call_args.args)
+        self.assertEqual(self.state(), ('paid',4,'matched'))
+        self.assertEqual(self.push.call_args.args[0], ['purchase:'+self.ident])
+        self.assertTrue(notices.teacher_notice_dispatchable(self.c, {'id':'purchase:'+self.ident}))
+        invoices._tick()
+        self.read.assert_called_once()
+        self.send.assert_called_once()
+        self.void.assert_not_called()
+        self.assertEqual(tuple(self.c.execute('SELECT order_id,paid_at,method,live FROM accounting_payments').fetchone()),
+                         (self.ident, self.paid['paid_at'], 'Card', 1))
+        row, = history.order_rows(self.c, 'owner', include_receipts=True)
+        self.assertEqual((row['remaining'],row['payment_live'],row['validity_weeks']), (4,1,6))
+        self.assertEqual(row['validity_start_at'],self.paid['paid_at']+7*86400)
+        self.assertNotIn('watch_payment',row)
+        self.assertEqual(self.c.execute('SELECT count(*) FROM manual_payment_receipts').fetchone()[0], 1)
+        for action in ('hold','complete'):
+            result=self.teacher.post('/api/admin/pass-refund', json=dict(id=self.ident, action=action,
+                    amount=80000, verified=True, reference='fictional-refund'))
+            self.assertEqual(result.status_code,200,result.json)
+        invoices._tick()
+        self.assertEqual(self.state(), ('refunded',0,'matched'))
+        self.assertEqual(self.c.execute('SELECT amount FROM refund_receipts').fetchone()[0],80000)
+        self.assertEqual([r[0] for r in self.c.execute('SELECT kind FROM content_notification_events')],
+                         ['payment_notice','refund_notice'])
+        self.assertTrue(history.order_rows(self.c,'owner',include_receipts=True)[0]['has_refund_receipt'])
+
+    def test_recovery_and_unpaid_backoff(self):
+        self.read.side_effect = [None, browser.DeliveryRetryable('offline'), self.paid]
+        invoices._tick()
+        self.assertEqual(self.state(), ('card_pending',0,'watching'))
+        self.now+=29
+        invoices._tick()
+        self.read.assert_called_once()
+        self.now+=1
+        invoices._tick()
+        self.assertIn('payment-retry',self.push.call_args.args[0][0])
+        self.now+=10
+        invoices._tick()
+        self.assertEqual(self.state(), ('paid',4,'matched'))
+
+    def test_crash_invalidates_lease_and_excludes_concurrent_worker(self):
+        job, claim, _ = monitor._claim(settings.DB,self.now,invoices._sent_details,[])
+        self.assertEqual(job['order_id'],self.ident)
+        self.assertTrue(claim)
+        invoices._tick()
+        self.read.assert_not_called()
+        self.now+=46
+        invoices._tick()
+        self.assertEqual(self.state(),('card_pending',0,'watching'))
+        self.now+=10
+        invoices._tick()
+        self.assertEqual(self.state(),('paid',4,'matched'))
+
+    def test_cancel_during_lookup_prevents_grant_and_second_browser(self):
+        def cancel(*args):
+            request_id=self.c.execute("""INSERT INTO pass_order_requests(order_id,kind,created)
+                                   VALUES(?,'cancel',?)""",(self.ident,self.now)).lastrowid
+            self.assertTrue(requests.invoice_voids.enqueue(self.c,self.ident,request_id))
+            invoices._tick()
+            self.void.assert_not_called()
+            return self.paid
+        self.read.side_effect=cancel
+        invoices._tick()
+        self.assertEqual(self.state(),('card_pending',0,'watching'))
+        self.void.side_effect=browser.DeliveryBlocked('already paid')
+        invoices._tick()
+        self.void.assert_called_once()
+        self.read.assert_called_once()
+        self.assertFalse(self.c.execute('SELECT 1 FROM accounting_payments').fetchone())
+        self.assertFalse(self.c.execute('SELECT 1 FROM manual_payment_receipts').fetchone())
+
+    def test_observed_order_must_still_match_signed_snapshot(self):
+        def changed(*args):
+            self.c.execute("UPDATE card_invoice_jobs SET recipient_phone='01000005678'")
+            return self.paid
+        self.read.side_effect=changed
+        invoices._tick()
+        self.assertEqual(self.state(),('card_pending',0,'review'))
+        self.assertIn('payment-review',self.push.call_args.args[0][0])
+        self.assertEqual(history.admin_order_rows(self.c)[0]['invoice_payment_state'],'review')
+        self.assertFalse(history.order_rows(self.c,'owner')[0]['watch_payment'])
+
+    def test_disabled_and_non_production_do_not_read(self):
+        with patch.dict(os.environ,PAYSSAM_PAYMENT_ENABLED='0'):
+            invoices._tick()
+        for env in (dict(STAGING=True),dict(REVIEW_MODE=True),dict(PUBLIC=False)):
+            with patch.multiple(settings,**env):
+                invoices._tick()
+        self.read.assert_not_called()
+
+    def test_failure_within_settlement_rolls_back_all_writes(self):
+        with patch.object(monitor.paid_orders,'issue_paid_receipt',side_effect=ValueError('sensitive')):
+            invoices._tick()
+        self.assertEqual(self.state(), ('card_pending',0,'review'))
+        for table in ('accounting_payments','manual_payment_receipts','content_notification_events'):
+            self.assertFalse(self.c.execute('SELECT 1 FROM '+table).fetchone())
+        self.assertNotIn('sensitive',str([r[0] for r in self.c.execute('SELECT detail FROM teacher_notice_events')]))
+
+    def test_duplicate_approval_stops_another_order(self):
+        self.c.execute("""INSERT INTO card_invoice_payments(order_id,state,deadline,proof)
+                       VALUES('previous','matched',0,?)""",(self.paid['proof'],))
+        invoices._tick()
+        self.assertEqual(self.state(),('card_pending',0,'review'))
+        self.assertFalse(self.c.execute('SELECT 1 FROM accounting_payments').fetchone())
+
+    def test_untrusted_or_partial_child_response_cannot_grant(self):
+        for event in (dict(event='authorize'),dict(event='result',status='sent'),
+                      dict(event='result',status='paid',payment={'paid_at':1234567890}),
+                      dict(event='result',status='paid',payment={**self.paid,'card':'secret'})):
+            chan=Mock()
+            chan.receive.return_value=event
+            with self.assertRaises(browser.DeliveryBlocked):
+                attempts._exchange(chan,{'operation':'payment'},None,None,5,5)
+            chan.send.assert_called_once_with({'operation':'payment'})
+        chan.receive.return_value=dict(event='result',status='paid',payment=self.paid)
+        self.assertEqual(attempts._exchange(chan,{'operation':'payment'},None,None,5,5),self.paid)

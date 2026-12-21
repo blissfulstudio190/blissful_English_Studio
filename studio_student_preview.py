@@ -6,6 +6,7 @@ from studio_http import private_response
 import studio_settings as settings
 import studio_site_content as site_content
 from studio_request_context import auth, db, error
+from studio_learning_encouragement import encouragements
 from studio_student_preview_data import preview_options, selected_snapshot
 
 
@@ -67,6 +68,10 @@ def register_routes(app):
         if snapshot is None:
             preview_settings.update(cardInvoiceAuto=True, cashReceiptEnabled=True)
         payload=dict(config=preview_settings,me=dict(student=preview_student,teacher=False),preview=snapshot)
+        if snapshot is None:
+            # The sample student shows the owner's saved lines, never learner data.
+            with db() as c:
+                payload['encouragements'] = encouragements(c)
         page=site_content.studio_page_with_business().replace('<script src="/analytics-client.js"></script>','',1)
         # Inject before all page scripts so even early authentication code sees the mock identity.
         scripts = Path(__file__).resolve().parent / 'frontend' / 'js'

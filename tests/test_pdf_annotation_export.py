@@ -27,6 +27,22 @@ def sample_pdf(rotation=0):
 
 
 class PdfAnnotationExport(unittest.TestCase):
+    def test_only_stamped_stickies_export_their_original_utc_creation_time(self):
+        raw = sample_pdf()
+        base = dict(page=1, kind='note', x=.1, y=.3, text='Sticky')
+        notes = [dict(base, created=1797878562), dict(base, y=.4),
+                 dict(base, y=.5, created=True), dict(base, y=.6, created=10**14),
+                 dict(base, y=.7, kind='type', created=1797878562)]
+        output, warnings = build_annotated_pdf(raw, notes)
+        self.assertTrue(output.startswith(raw))
+        self.assertEqual(warnings, 0)
+        page = PdfReader(io.BytesIO(output)).pages[0]
+        sticky, *others = [a.get_object() for a in page['/Annots']]
+        self.assertEqual(sticky['/CreationDate'], 'D:20261221184242Z')
+        self.assertEqual(sticky['/Contents'], 'Sticky')
+        for annotation in others:
+            self.assertNotIn('/CreationDate', annotation)
+
     def test_preserves_source_and_real_annotations(self):
         raw = sample_pdf()
         notes = [
