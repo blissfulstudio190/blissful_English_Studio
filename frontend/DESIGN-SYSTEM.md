@@ -125,6 +125,20 @@ Use the shared source-first Reader/Shadowing controls inside notebook rows; keep
 
 ### Compact shared actions
 
+For two or more related commands in a mixed row, wrap the buttons in a
+`.studio-action-group` inside the existing layout. The outer flex row can
+move this group intact when an audio player, title or other sibling needs
+space. The group owns the 8px gap. Its buttons have no external margin,
+a minimum height of 44px and 16px labels. Keep the primary and secondary
+actions in reading and keyboard order. Use intrinsic widths for different
+labels and equal grid columns for paired form actions such as Save and
+Save & Exit. Let the group or labels reflow if the entire available width
+is too narrow at enlarged text sizes. Respect `hidden` on the group and
+on individual controls, including when loading or revealing a result.
+Keep compact player transport, editor tools, calendar cells and navigation
+on their component-specific rules. Check both the row count and label
+line count against the previous version at narrow widths.
+
 Use the common action padding tokens (6px block / 8px inline, 4px inline for compact choices) and 8px group gap. Inline actions in headings, student directories, record lists, board actions, lesson actions and accounting use intrinsic widths and wrap **between** actions only when they cannot fit. Keep the 44px action height; do not shrink text or hide essential labels. Full-width form submits, payment/pass cards, metric/assessment cards and dedicated Reader toolbars retain their semantic layouts. At phone widths, shorten the visible trial duration to 체험 50분 and the My Learning destination labels to Journal and Notebook only where needed, keeping the full accessible names. At widths up to 540px the student header uses an 8px destination gap (6px between notification and menu), preserving the single row, five direct destinations and logo. The narrowest widths cannot physically fit seven 44px-wide controls plus the logo; preserve 44px height, non-overlapping extended hit areas, and wider painted targets instead of hiding a destination. The separately approved Studio introduction tabs are unchanged.
 
 ### Compact expression and shared inline practice controls

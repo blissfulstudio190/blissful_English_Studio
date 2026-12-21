@@ -1941,6 +1941,19 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.reader-pronunciation-guidance .studio-learning-point')).to_be_visible()
                     # Explicit result disclosure on compact layouts, outside the recording controls.
                     expect(panel.locator('.pronunciation-results')).to_have_count(0)
+                    # Check the transition where the player used to strand the result button.
+                    original_viewport=page.viewport_size
+                    for screen_width in (320,390,480,520,540,560,761,768):
+                        page.set_viewport_size(dict(width=screen_width,height=820))
+                        results=panel.locator('.reader-shadow-recording-results')
+                        first,second=results.locator('button:visible').all()
+                        a,b=first.bounding_box(),second.bounding_box()
+                        self.assertAlmostEqual(a['y'],b['y'],delta=1)
+                        self.assertAlmostEqual(a['height'],b['height'],delta=1)
+                        self.assertGreaterEqual(a['height'],44)
+                        self.assertAlmostEqual(b['x']-a['x']-a['width'],8,delta=1)
+                        self.assertTrue(results.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    page.set_viewport_size(original_viewport)
                     panel.get_by_role('button',name='결과 보기',exact=True).click()
                     expect(drawer).to_have_attribute('open','')
                     expect(drawer.locator('.pronunciation-kind').first).to_have_text('누락된 단어')

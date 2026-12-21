@@ -16,6 +16,102 @@ STUDIO_DATES = (ROOT / 'frontend/js/studio-dates.js').read_text()
 
 class ResponsiveStudyLayout(unittest.TestCase):
 
+    def test_teacher_actions(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+        html = load_studio_page()
+        person = dict(id='fixture', name='Example', enrollment_status='active')
+        empty = dict(records=[], orders=[], events=[], students=[person], items=[], voices=[],
+                     slots=[], threads=[], lessons=[], page=1, pages=1)
+        report = dict(start='2026-01-01', end='2026-01-31', totals={}, payments=[], passes=[],
+                      monthly={}, expense_categories={}, bundles={}, templates=[],
+                      entries=[dict(id='fixture', description='Test expense', kind='expense',
+                                    category='Other', day='2026-01-10', amount=5000)])
+        responses = {
+            '/api/student/me': dict(student=None, teacher=True),
+            '/api/config': {},
+            '/api/admin/accounting': report,
+            '/api/admin/accounting/student': report,
+        }
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path.startswith('/api/'):
+                return route.fulfill(json=responses.get(path, empty))
+            return route.abort()
+
+        def check_row(selector, count, *, same_line=False, equal_width=False):
+            boxes = page.locator(selector).evaluate_all("""buttons => buttons.map(b=>{
+                const r=b.getBoundingClientRect(), s=getComputedStyle(b), range=new Range();
+                range.selectNodeContents(b);
+                const lines=new Set([...range.getClientRects()].filter(t=>t.width && t.height)
+                    .map(t=>Math.round(t.y)));
+                return {label:b.textContent, w:r.width, h:r.height, x:r.left, right:r.right, top:r.top,
+                        lines:lines.size, size:parseFloat(s.fontSize),
+                        fits:r.left>=-1 && r.right<=innerWidth+1 && b.scrollWidth<=b.clientWidth+1};
+            })""")
+            self.assertEqual(len(boxes), count, selector)
+            for box in boxes:
+                self.assertTrue(box['fits'] and box['h'] >= 43.9, box)
+                self.assertEqual(box['lines'], 1, box)
+                self.assertEqual(box['size'], 16, box)
+            for a, b in zip(boxes, boxes[1:]):
+                if equal_width:
+                    self.assertAlmostEqual(a['w'], b['w'], delta=1, msg=boxes)
+                if same_line:
+                    self.assertAlmostEqual(a['top'], b['top'], delta=1, msg=boxes)
+                if abs(a['top'] - b['top']) < 1:
+                    self.assertAlmostEqual(b['x'] - a['right'], 8, delta=1, msg=boxes)
+
+        with sync_playwright() as pw, pw.chromium.launch(headless=True) as browser:
+            page = browser.new_page(service_workers='block', reduced_motion='reduce')
+            page.route('**/*', serve)
+            page.goto('https://studio.test/')
+            page.wait_for_selector('#teacher')
+            page.evaluate("view('accountingPage')")
+            page.wait_for_selector('#acctExpenses .acct-entry-actions', state='attached')
+            widths = (320, 390, 412, 1440)
+            for width in widths:
+                with self.subTest(view='accounting', width=width):
+                    page.set_viewport_size(dict(width=width, height=840))
+                    for tab in ('transactions', 'reports'):
+                        page.evaluate('tab=>acctSwitch(tab)', tab)
+                        row = f'[data-acct-panel="{tab}"]>.acct-inline:first-child'
+                        heading = page.locator(row + '>h3')
+                        self.assertTrue(heading.evaluate("""h=>{
+                            const r=new Range(); r.selectNodeContents(h);
+                            return r.getClientRects().length===1 && h.scrollWidth<=h.clientWidth+1
+                        }"""), tab)
+                        check_row(row + ' button', 3)
+                    page.evaluate("acctSwitch('expenses')")
+                    check_row('#acctExpenses .acct-entry-actions button', 2, same_line=True,
+                              equal_width=True)
+
+            page.evaluate("view('extras', false, {studentOwner:'fixture'})")
+            page.wait_for_selector('.student-detail-actions[data-student-pane=lessons]', state='attached')
+            for tab, count in (('lessons', 3), ('learning', 2)):
+                page.evaluate('tab=>selectStudentManagementTab(tab)', tab)
+                for width in widths:
+                    with self.subTest(view=tab, width=width):
+                        page.set_viewport_size(dict(width=width, height=840))
+                        check_row(f'.student-detail-actions[data-student-pane={tab}] button', count)
+
+            page.evaluate("openTeacherMaterials('fixture')")
+            page.locator('#adminNewMaterial').click()
+            image = page.locator('#materialNoteForm button[data-study-icon=image]')
+            for width in widths:
+                with self.subTest(view='materials', width=width):
+                    page.set_viewport_size(dict(width=width, height=840))
+                    check_row('#adminMaterialsPage>.teacher-page-heading .studio-action-group button',
+                              2, same_line=True)
+                    self.assertTrue(image.evaluate("""b=>{
+                        const r=b.getBoundingClientRect();
+                        return r.width>=43.9 && r.height>=43.9 && b.scrollWidth<=b.clientWidth+1
+                            && b.getAttribute('aria-label') && parseFloat(getComputedStyle(b).fontSize)===0
+                    }"""))
+
     def test_withdrawals_named_and_anonymous_rows_fit(self):
         from urllib.parse import urlsplit
         from studio_page import load_studio_page
@@ -1556,6 +1652,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreater(ed.bounding_box()['height'],300)
                     self.assertEqual(f.locator('.note-writing-toolbar').evaluate('el=>getComputedStyle(el).position'),'sticky')
                     self.assertEqual(f.locator('.lesson-note-actions').evaluate('el=>getComputedStyle(el).position'),'sticky' if width>660 else 'static')
+                    save,exit_button=f.locator('.lesson-note-actions button[type=submit]').all()
+                    a,b=save.bounding_box(),exit_button.bounding_box()
+                    self.assertAlmostEqual(a['y'],b['y'],delta=1)
+                    self.assertAlmostEqual(a['width'],b['width'],delta=1)
+                    self.assertAlmostEqual(a['height'],b['height'],delta=1)
+                    self.assertGreaterEqual(a['height'],44)
+                    self.assertAlmostEqual(b['x']-a['x']-a['width'],8,delta=1)
             finally:
                 browser.close()
 
@@ -2311,6 +2414,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if teacher and width == 1440:
                             # The general 8px control gap must not override compact teacher navigation.
                             expect(page.locator('#studioHeaderNav')).to_have_css('column-gap', '6px')
+                        if teacher:
+                            bell = page.locator('#siteNoticeBell').bounding_box()
+                            toggle = page.locator('#studioHeaderMenuToggle').bounding_box()
+                            self.assertGreaterEqual(bell['height'], 44)
+                            self.assertAlmostEqual(bell['width'], bell['height'], delta=1)
+                            if toggle:
+                                self.assertAlmostEqual(toggle['height'], bell['height'], delta=1)
+                                self.assertAlmostEqual(toggle['y'], bell['y'], delta=1)
+                                self.assertLessEqual(toggle['x'] + toggle['width'], bell['x'])
                         panels = [('#siteNoticeBell', '#siteNoticeDialog')]
                         if not teacher and width in (320, 1440):
                             panels.extend([('#studioHeaderMenuToggle', '#studioHeaderNav .studio-adaptive-menu'),
@@ -2757,6 +2869,51 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(page.locator('.studio-adaptive-menu')).to_be_visible()
                         more.evaluate('e=>e.click()')
                         expect(page.locator('.studio-adaptive-menu')).to_be_hidden()
+            finally:
+                browser.close()
+
+    def test_dictionary_calendar_and_note_dialog_action_spacing(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        calendar = re.search(r'<dialog id="calendarSubscriptionDialog".*?</dialog>', shell, re.S).group()
+        source = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        dictionary = re.search(r'function materialDictionaryPopup\(q\).*', source).group()
+        notes = (ROOT / 'frontend/js/lesson-management.js').read_text()
+        runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
+        controls = ''.join(re.search(r'function '+name+r'\(.*?\n\}', source, re.S).group()
+                           for name, source in [('studyIcon', runtime), ('paintStudyFocusButton', runtime),
+                                                ('managementDialog', notes), ('addNoteFullscreen', notes)])
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(reduced_motion='reduce')
+                page.set_content('<!doctype html><html lang="ko">'+styles+calendar)
+                page.add_script_tag(content=UI_CONTROLS+dictionary+'\n'+controls+"""
+                 const note=managementDialog('privateLessonMemoDialog','Private note');
+                 addNoteFullscreen(note);
+                """)
+                for width in (320, 390, 1440):
+                    page.set_viewport_size(dict(width=width, height=810))
+                    for command, selector in [
+                        ("materialDictionaryPopup('Example')", '.pdf-dictionary-dialog>button'),
+                        ("document.getElementById('calendarSubscriptionDialog').showModal()",
+                         '#calendarSubscriptionDialog .board-actions:last-of-type button'),
+                        ("note.showModal()", '#privateLessonMemoDialog .month button'),
+                        ("note.showModal(); note.querySelector('[data-note-fullscreen]').click()",
+                         '#privateLessonMemoDialog.note-fullscreen .month button')
+                    ]:
+                        page.evaluate(command)
+                        boxes = page.locator(selector).evaluate_all(
+                            "els=>els.map(el=>el.getBoundingClientRect().toJSON())")
+                        self.assertGreaterEqual(len(boxes), 2)
+                        for left, right in zip(boxes, boxes[1:]):
+                            self.assertGreaterEqual(left['height'], 44)
+                            self.assertAlmostEqual(left['height'], right['height'], delta=1)
+                            self.assertAlmostEqual(left['y'], right['y'], delta=1)
+                            self.assertAlmostEqual(right['x']-left['right'], 8, delta=1)
+                        self.assertTrue(page.locator('dialog[open]').evaluate('d=>d.scrollWidth<=d.clientWidth+1'))
+                        page.evaluate("document.querySelector('dialog[open]').close()")
             finally:
                 browser.close()
 
@@ -4285,6 +4442,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
             first = cards.first.locator('.source-study-tools').first
             second = cards.nth(1).locator('.source-study-tools').last
             first.get_by_role('button',name='Shadowing',exact=True).click()
+            actions=first.locator('.shadow-control-dock .learning-actions button:visible')
+            expect(actions.filter(has_text='Feedback')).to_be_visible()
+            self.assertEqual({round(b.bounding_box()['height']) for b in actions.all()},{44})
             first.locator('.reader-dock-settings>summary').click()
             first.get_by_role('button',name='Reader',exact=True).click()
             expect(first.locator('.read-inline')).to_be_visible()
@@ -5284,3 +5444,76 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         self.assertIn('Gowun Dodum', item.evaluate('e=>getComputedStyle(e).fontFamily'))
             finally:
                 browser.close()
+
+    def test_related_learning_actions_stay_in_one_row(self):
+        """Exercise the real late journal styles, notebook disclosures and saved survey."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        learner = dict(id='fixture', name='Example', enrollment_status='active')
+        day = '2026-12-19'
+        responses = {
+            '/api/student/me': dict(student=learner),
+            '/api/studio/workspace': dict(students=[learner], items=[
+                dict(id='word', owner='fixture', kind='vocab', expression='hello', meaning='안녕', created=int(time.time()))]),
+            '/api/studio/opic-survey': dict(account='fixture', version=1, revision=1, answers=[[0],[0],[0],[0,2],[0],[0],[0]]),
+            '/api/studio/speaking-results': dict(account='fixture', rows=[], library={}),
+            '/api/student/diary': dict(today=day, items=[
+                dict(entry_id='demo', day=day, original='I go.', corrected='I went.', visibility='private', free_topic=True)]),
+            '/api/diary/community': dict(items=[
+                dict(post_key='demo', day=day, display_name='Example', corrected='Hello.', music=dict(track='morning', start=0, length=5))]),
+        }
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if path.startswith('/static/speaking-kit/') or path == '/static/speaking-review.css':
+                return route.fulfill(path=ROOT / path.lstrip('/'))
+            if path.startswith('/api/'):
+                return route.fulfill(json=responses.get(path, dict(items=[], comments=[], slots=[], voices=[], records=[], orders=[])))
+            return route.abort()
+
+        with sync_playwright() as pw, pw.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH')) as browser:
+            page = browser.new_page(service_workers='block')
+            page.route('**/*', serve)
+            page.goto('https://studio.test/?page=passes')
+            page.wait_for_function('sessionReady')
+
+            def check(selector, count, equal=False):
+                actions = page.locator(selector)
+                expect(actions).to_have_count(count)
+                for width in (320, 360, 390, 1440):
+                    page.set_viewport_size(dict(width=width, height=900))
+                    boxes = actions.evaluate_all('''buttons => buttons.map(button => {
+                        const r = button.getBoundingClientRect();
+                        return {x:r.left, y:r.top, right:r.right, h:r.height, w:r.width,
+                                overflow:button.scrollWidth-button.clientWidth};
+                    })''')
+                    for i, box in enumerate(boxes):
+                        context = (selector, width, boxes)
+                        self.assertLessEqual(box['overflow'], 1, context)
+                        self.assertLessEqual(box['right'], width + 1, context)
+                        self.assertAlmostEqual(box['h'], 44, delta=1, msg=context)
+                        self.assertAlmostEqual(box['y'], boxes[0]['y'], delta=1, msg=context)
+                        if equal:
+                            self.assertAlmostEqual(box['w'], boxes[0]['w'], delta=1, msg=context)
+                        if i:
+                            self.assertAlmostEqual(box['x'] - boxes[i-1]['right'], 8, delta=1, msg=context)
+
+            page.evaluate("view('myLessons',false,{learningTab:'speaking'})")
+            expect(page.locator('#speakingSurveyNew')).to_be_visible()
+            expect(page.locator('#speakingLibrary .sk-nav button')).to_have_count(3)
+            expect(page.locator('#speakingLibrary .sk-short-label').first).to_be_hidden()
+            check('#speakingSetup>.speaking-actions button', 3)
+            check('#speakingLibrary .sk-nav button', 3)
+            page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
+            check('.notebook-creation-actions>details', 2)
+            check('#vocabRecallControls>button', 3)
+            check('.notebook-vocab-entry>.notebook-entry-actions>button, .vocab-management>summary', 2, equal=True)
+            page.evaluate("view('studentJournalPage',false,{journalPane:'entry:demo'})")
+            check('.journal-media-tools .journal-media-action', 4)
+            check('.diary-writing-heading .journal-switch>button', 3)
+            page.locator('.blessing-subnav:visible button').last.click()
+            expect(page.locator('.feed-sound-toggle')).to_be_visible()
+            check('#sevenBeatitudesFilters>:not([hidden])', 3)
