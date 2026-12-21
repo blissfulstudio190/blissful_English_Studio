@@ -4550,10 +4550,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#new')).to_have_attribute('data-action-icon','trash')
                 page.locator('#new').evaluate("b=>b.textContent='수정'")
                 expect(page.locator('#new')).to_have_attribute('data-action-icon','edit')
-                page.set_content('<main><button id="booking">수업 예약하기</button><button id="search">통합 검색</button><button id="vocab">단어장 복습 · 0</button><button id="mistakes">오답노트 · 3</button><button id="urgent" aria-pressed="true">Urgent</button><button id="important">Important</button><button id="reader" data-study-icon="play">Reader</button><div contenteditable="true"><button id="authored">저장</button></div></main>')
+                # Each fixture loads the shared controls once in its own JS context.
+                page.close()
+                page=browser.new_page()
+                page.set_content('<main><button id="journal">Daily Blessing</button><button id="learningJournal">My Journal</button><button id="booking">수업 예약하기</button><button id="search">통합 검색</button><button id="vocab">단어장 복습 · 0</button><button id="mistakes">오답노트 · 3</button><button id="urgent" aria-pressed="true">Urgent</button><button id="important">Important</button><button id="reader" data-study-icon="play">Reader</button><div contenteditable="true"><button id="authored">저장</button></div></main>')
                 page.add_script_tag(content=UI_CONTROLS+action_script)
                 for selector,icon,label in [
                     ('#booking','calendar','수업 예약하기'),('#search','search','통합 검색'),
+                    ('#journal','note','Daily Blessing'),('#learningJournal','note','My Journal'),
                     ('#vocab','repeat','단어장 복습 · 0'),('#mistakes','mistakes','오답노트 · 3'),
                     ('#urgent','urgent','Urgent'),('#important','star','Important'),
                 ]:

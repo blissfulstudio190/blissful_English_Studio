@@ -3868,6 +3868,43 @@ class LaunchReadiness(unittest.TestCase):
             self.assertNotEqual(second,ref)
             self.assertEqual(q.event('claim',second).json['phone'],'01000000002')
 
+    def test_playwright_watchdog_retries_before_grant_but_never_after(self):
+        import studio_card_invoices as invoices
+        import studio_payssam_browser as browser
+        calls = []
+
+        def fake_attempt(name, phone, item, amount, *, authorize, capacity):
+            calls.append(phone)
+            if len(calls) == 1:
+                raise browser.DeliveryRetryable('fixture pre-grant timeout')
+            self.assertTrue(capacity(False))
+            self.assertTrue(authorize())
+            raise browser.DeliveryRetryable('fixture post-grant timeout')
+
+        with self.galaxy_queue() as q, patch.dict(os.environ, PAYSSAM_PLAYWRIGHT_ENABLED='1'), \
+                patch('studio_payssam_browser.configured', return_value=True), \
+                patch('studio_payssam_attempt.send_isolated', side_effect=fake_attempt):
+            order = q.buy(invoice_phone='01000000001')
+            self.assertEqual(order.status_code, 200, order.json)
+            ident = order.json['id']
+            invoices._tick()
+            job = q.row(ident)
+            self.assertEqual((job['state'], job['attempts']), ('queued', 1))
+            due = job['deadline']
+            self.assertTrue(any('browser-retry-1:' in n['id'] for n in q.notices()))
+            with patch.object(invoices.time, 'time', return_value=due-1):
+                invoices._tick()
+            self.assertEqual(len(calls), 1)
+            with patch.object(invoices.time, 'time', return_value=due+1):
+                invoices._tick()
+            self.assertEqual((q.row(ident)['state'], q.row(ident)['attempts']), ('review', 2))
+            self.assertTrue(any(':review:' in n['id'] for n in q.notices()))
+            with patch.object(invoices.time, 'time', return_value=due+100):
+                invoices._tick()
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(q.row(ident)['state'], 'review')
+            q.connection.assert_not_called()
+
     def test_playwright_reorder_preserves_cancellation_and_never_sends_twice(self):
         import studio_card_invoices as invoices
         sent = []
@@ -3879,7 +3916,7 @@ class LaunchReadiness(unittest.TestCase):
             return True
         with self.galaxy_queue() as q, patch.dict(os.environ, PAYSSAM_PLAYWRIGHT_ENABLED='1'), \
                 patch('studio_payssam_browser.configured', return_value=True), \
-                patch('studio_payssam_browser.send_invoice', side_effect=fake_send):
+                patch('studio_payssam_attempt.send_isolated', side_effect=fake_send):
             member = self.member('galaxy_fixture')
             first = q.buy(invoice_phone='01000000001')
             self.assertEqual(first.status_code, 200, first.json)

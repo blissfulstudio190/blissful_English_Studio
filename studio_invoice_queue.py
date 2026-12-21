@@ -3,18 +3,21 @@ import hmac
 import secrets
 
 import studio_request_context as context
+from studio_invoice_timing import BROWSER_FORM_LEASE_SECONDS, BROWSER_RETRY_SECONDS
 from studio_notification_state import invoice_notice_key, record_order_notice
 
 
 # No attempt can come back from 'sending' to the pre-send lane.
 _ACTIVE = "('offered','claimed','sending')"
 ORDER_WINDOW = 30 * 60
+# A staff member must revalidate current unpaid status and the provider history.
+MANUAL_WINDOW = 24 * 60 * 60
 _OFFER_SECONDS = 30
 _FORM_SECONDS = 90
 _SEND_SECONDS = 90
 _AFTER_SENT = 5
 _RETRY_SECONDS = (30, 60, 120, 300)
-_BROWSER_RETRY_SECONDS = (30, 60, 120)
+_BROWSER_RETRY_SECONDS = BROWSER_RETRY_SECONDS
 
 # The same phase policy drives checkout/history and both cancellation routes.
 _PRE_SEND = frozenset(('queued', 'offered', 'claimed', 'failed', 'stopped'))
@@ -128,8 +131,9 @@ def recover_pending(database, now, *, alerts=None):
     """Report existing work on worker startup without stealing live leases."""
     with context.db(database) as c:
         c.execute('BEGIN IMMEDIATE')
-        for job in c.execute(f"""SELECT * FROM card_invoice_jobs WHERE provider='playwright'
-                            AND (state='queued' OR state IN {_ACTIVE})""").fetchall():
+        for job in c.execute(f"""SELECT * FROM card_invoice_jobs WHERE (provider='playwright'
+                            AND (state='queued' OR state IN {_ACTIVE}))
+                            OR (provider='manual' AND state='sending')""").fetchall():
             message = ('서버 재시작 후 미처리 청구서를 확인했습니다. 최종 발송 승인 여부와 주문 상태를 확인하여 안전하게 복구합니다.'
                        if job['state'] != 'sending' else
                        '서버 재시작 후 발송 승인된 청구서를 확인했습니다. 결과가 불확실하면 자동 재발송하지 않습니다.')
@@ -226,6 +230,49 @@ def _next(c, now, eligible, alerts=None, *, provider='macrodroid'):
         return delivery
 
 
+def _remaining_cooldown(c, now):
+    last = c.execute("SELECT MAX(sent_at) FROM card_invoice_jobs WHERE sent_at IS NOT NULL").fetchone()[0]
+    return max(0, last + _AFTER_SENT - now) if last is not None else 0
+
+
+def manual_fallback_job(c, order_id, now):
+    """Only a terminal Playwright failure before final authorization may recover."""
+    return c.execute("""SELECT * FROM card_invoice_jobs
+        WHERE order_id=? AND provider='playwright' AND state='failed'
+          AND sent_at IS NULL AND created BETWEEN ? AND ?""",
+        (order_id, now - MANUAL_WINDOW, now)).fetchone()
+
+
+def _grant(c, job, now):
+    # All providers commit this irreversible phase before allowing a final click.
+    c.execute("UPDATE card_invoice_jobs SET state='sending',deadline=? WHERE order_id=?",
+              (now+_SEND_SECONDS, job['order_id']))
+
+
+def grant_manual(c, order_id, binding, now, eligible, *, alerts=None):
+    """One-shot, exclusive fallback. The caller has verified external non-delivery.
+
+    Re-read the order and its preview binding inside the same write transaction.
+    A lost grant response is an uncertain result, never another grant.
+    """
+    c.execute('BEGIN IMMEDIATE')
+    job = manual_fallback_job(c, order_id, now)
+    if (not job or not hmac.compare_digest(job['binding'], binding)
+            or eligible(c, job, now) != 'valid'
+            or c.execute(f"SELECT 1 FROM card_invoice_jobs WHERE state IN {_ACTIVE}").fetchone()
+            or _remaining_cooldown(c, now)):
+        c.rollback()
+        return
+    delivery, claim = secrets.token_hex(16), secrets.token_hex(16)
+    c.execute("""UPDATE card_invoice_jobs SET provider='manual',delivery=?,claim=?
+                 WHERE order_id=?""", (delivery, claim, order_id))
+    _grant(c, job, now)
+    _alert(c, job, 'manual-granted',
+           '미발송 내역 확인 후 직접 발송을 시작했습니다. 다른 발송은 하지 마세요.', now, alerts)
+    c.commit()
+    return delivery, claim, now + _SEND_SECONDS
+
+
 def dispatch(database, now, eligible, notify, *, alerts=None, provider='macrodroid'):
     with context.db(database) as c:
         # Avoid taking a write lock on every idle tick.
@@ -235,9 +282,9 @@ def dispatch(database, now, eligible, notify, *, alerts=None, provider='macrodro
         c.execute('BEGIN IMMEDIATE')
         # All workers must respect the same gap, including a new order or restart
         # immediately after a confirmation. A duplicate receipt never moves sent_at.
-        last = c.execute("SELECT MAX(sent_at) FROM card_invoice_jobs WHERE sent_at IS NOT NULL").fetchone()[0]
-        if last is not None and last + _AFTER_SENT > now:
-            return last + _AFTER_SENT - now
+        cooldown = _remaining_cooldown(c, now)
+        if cooldown:
+            return cooldown
         delivery = _next(c, now, eligible, alerts, provider=provider)
         c.commit()
     if delivery:
@@ -251,6 +298,30 @@ def dispatch(database, now, eligible, notify, *, alerts=None, provider='macrodro
                 if job and eligible(c, job, now) == 'valid':
                     _delayed(c, job, now, alerts)
                 c.commit()
+
+
+def _record_sent(c, job, now, alerts):
+    """Record a confirmed receipt once, independent of the delivery operator."""
+    state = job['state']
+    if state == 'sent':
+        return True
+    if state not in ('sending', 'review'):
+        return
+    _clear_delay(c, job)
+    c.execute("UPDATE card_invoice_jobs SET state='sent',sent_at=?,deadline=0 WHERE order_id=?",
+              (now, job['order_id']))
+    c.execute("DELETE FROM teacher_notice_events WHERE id=?", (invoice_notice_key('review', job['order_id']),))
+    if job['provider'] == 'manual':
+        failure = c.execute("SELECT created FROM teacher_notice_events WHERE id=?",
+                            (invoice_notice_key('failed', job['order_id']),)).fetchone()
+        elapsed = max(0, int(now - (failure['created'] if failure else job['created'])))
+        _alert(c, job, 'manual-success',
+               f'미발송 확인 후 직접 청구서를 발송했습니다. {"최종 실패" if failure else "주문"} 후 {elapsed//60}분 {elapsed%60}초. 추가 발송하지 마세요.',
+               now, alerts)
+    if job['provider'] == 'playwright' and job['attempts'] > 1:
+        _alert(c, job, 'retry-success', f"청구서 재시도 {job['attempts'] - 1}/3 성공. 추가 발송하지 마세요.", now, alerts)
+    c.commit()
+    return True
 
 
 def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provider='macrodroid', failure_message=None):
@@ -267,18 +338,7 @@ def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provide
     elif not job['claim'] or not hmac.compare_digest(job['claim'].encode(), claim.encode()):
         return
     if event == 'sent':
-        if state == 'sent':
-            return True
-        if state not in ('sending', 'review'):
-            return
-        _clear_delay(c, job)
-        c.execute("UPDATE card_invoice_jobs SET state='sent',sent_at=?,deadline=0 WHERE order_id=?",
-                  (now, job['order_id']))
-        c.execute("DELETE FROM teacher_notice_events WHERE id=?", (invoice_notice_key('review', job['order_id']),))
-        if job['provider'] == 'playwright' and job['attempts'] > 1:
-            _alert(c, job, 'retry-success', f"청구서 재시도 {job['attempts'] - 1}/3 성공. 추가 발송하지 마세요.", now, alerts)
-        c.commit()
-        return True
+        return _record_sent(c, job, now, alerts)
     # Only explicitly transient errors before the final grant may retry.
     # A stale claim may have been recovered by another worker; never reuse it.
     if event == 'retry':
@@ -293,6 +353,9 @@ def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provide
         return True
     # Terminal validation failures and uncertain results require operator review.
     if event in ('failed', 'review'):
+        if event == 'review' and state == 'review' and provider == 'manual':
+            c.commit()
+            return True
         expected = 'sending' if event == 'review' else 'claimed'
         if state != expected:
             return
@@ -307,12 +370,12 @@ def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provide
         c.commit()
         return
     if event == 'claim':
+        lease = BROWSER_FORM_LEASE_SECONDS if provider == 'playwright' else _FORM_SECONDS
         c.execute("UPDATE card_invoice_jobs SET state='claimed',claim=?,deadline=? WHERE order_id=?",
-                  (claim, min(now+_FORM_SECONDS, job['created']+ORDER_WINDOW), job['order_id']))
+                  (claim, min(now+lease, job['created']+ORDER_WINDOW), job['order_id']))
     elif event == 'authorize':
         # Commit BEFORE replying. A lost response must never grant a second click.
-        c.execute("UPDATE card_invoice_jobs SET state='sending',deadline=? WHERE order_id=?",
-                  (now+_SEND_SECONDS, job['order_id']))
+        _grant(c, job, now)
     elif event in ('low', 'sufficient'):
         _capacity(c, job, event == 'low', now, alerts)
     else:

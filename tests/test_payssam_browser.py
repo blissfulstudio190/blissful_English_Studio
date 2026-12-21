@@ -140,6 +140,24 @@ class BrowserTest(unittest.TestCase):
         self.assertFalse(self.grants)
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
 
+    def test_unrelated_title_does_not_validate_merchant(self):
+        self.page.get_by_text(provider.MERCHANT, exact=True).evaluate(
+            "(el) => el.textContent = '다른 스튜디오'")
+        self.page.get_by_role("button", name="청구서 발송", exact=True).evaluate("(el, title) => el.title = title", provider.MERCHANT)
+        with self.assertRaises(provider.DeliveryBlocked):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+    def test_merchant_check_disconnect_retryable_before_grant(self):
+        from playwright.sync_api import Error
+        closed = Error("Target page, context or browser has been closed")
+        with patch.object(provider, "verify_merchant", side_effect=closed):
+            with self.assertRaises(provider.DeliveryRetryable):
+                self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
     def test_wrong_merchant_never_authorized(self):
         self.page.get_by_text(provider.MERCHANT, exact=True).evaluate("(el) => el.textContent = '다른 스튜디오'")
         with self.assertRaisesRegex(provider.DeliveryBlocked, "사업장 연결"):
@@ -177,6 +195,13 @@ class BrowserTest(unittest.TestCase):
 
 
 class ConfigTest(unittest.TestCase):
+    def test_transport_loss_recovers_but_unknown_screen_stays_blocked(self):
+        from playwright.sync_api import Error, TimeoutError
+        with self.assertRaises(provider.DeliveryRetryable):
+            provider._blocked_or_disconnected(Error("Target page, context or browser has been closed"), "fixture")
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "fixture"):
+            provider._blocked_or_disconnected(TimeoutError("missing merchant"), "fixture")
+
     def test_missing_session_stops(self):
         with patch.dict(os.environ, {"PAYSSAM_PLAYWRIGHT_ENABLED":"1"}), patch.object(
                 provider, "STATE_FILE", Path("/nonexistent/payssam-session-test")):
