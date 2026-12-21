@@ -58,6 +58,23 @@ def order_rows(c, ident, *, include_receipts=False):
     return orders
 
 
+def manual_invoice_block_reason(order, unpaid, now):
+    """Explain failed-order fallback restrictions to admins without exposing credentials."""
+    if order['invoice_state'] != 'failed':
+        return None
+    if not unpaid:
+        return 'not_unpaid'
+    if order['invoice_provider'] != 'playwright':
+        return 'previous_provider'
+    if order['invoice_sent_at'] is not None:
+        return 'sent_timestamp'
+    if not now - invoice_queue.MANUAL_WINDOW <= order['created'] <= now:
+        return 'outside_window'
+    if order['request_state'] == 'pending' and order['request_kind'] == 'cancel':
+        return 'cancel_request'
+    return None
+
+
 def admin_order_rows(c):
     """Teacher history with the request identifiers and delivery state for staff actions."""
     rows = c.execute(f"""SELECT {_COLUMNS}, {_RECEIPT_COLUMNS},
@@ -77,9 +94,8 @@ def admin_order_rows(c):
         unpaid = bool(order.pop('card_unpaid'))
         order['can_resolve_card_cancel'] = bool(unpaid and
                                                invoice_queue.can_resolve_cancel(order['invoice_state']))
-        order['can_manual_invoice'] = bool(
-            unpaid and order['invoice_state'] == 'failed' and order['invoice_provider'] == 'playwright'
-            and not order['invoice_sent_at'] and order['created'] >= time.time() - invoice_queue.MANUAL_WINDOW
-            and not (order['request_state'] == 'pending' and order['request_kind'] == 'cancel'))
+        reason = manual_invoice_block_reason(order, unpaid, time.time())
+        order['manual_invoice_block_reason'] = reason
+        order['can_manual_invoice'] = order['invoice_state'] == 'failed' and reason is None
         orders.append(order)
     return orders
