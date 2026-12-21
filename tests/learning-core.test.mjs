@@ -501,19 +501,28 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   assert.deepEqual(ids['#todayLearningList'].children.map(row=>row.children.at(-1).textContent),[sharedLearningPrompts.journal,sharedLearningPrompts.review,sharedLearningPrompts.homework]);
 });
 
-test('shared learning questions distinguish empty journal, assigned topic and homework roles',()=>{
-  assert.ok(Object.isFrozen(sharedLearningPrompts));
+test('journal prompts stay in the disclosure and never supply the title',()=>{
   const journal=readFileSync(new URL('../frontend/js/student-diary.js',import.meta.url),'utf8');
-  const control=journal.slice(journal.indexOf('  function showPrompt(){'),journal.indexOf('  function showTopic(t){'));
-  const journalState=(topic,free,loaded,guided=false)=>{const titleField={},topicBox={};vm.runInNewContext(control+';showPrompt()',{
-    studioLearningPrompts:sharedLearningPrompts,prompt:topic,hasTopic:loaded,freeTopic:()=>free,titleField,topicBox,guided
-  });return [titleField.placeholder,topicBox.hidden]};
-  assert.deepEqual(journalState('',false,false),[sharedLearningPrompts.journal,true]);
-  assert.deepEqual(journalState('What did you learn?',false,true),['What did you learn?',false]);
-  assert.deepEqual(journalState('What did you learn?',false,true,true),['제목 (선택)',false]);
-  assert.deepEqual(journalState('What did you learn?',true,true),[sharedLearningPrompts.journal,false]);
-  assert.deepEqual(journalState('',false,null),['제목을 입력해 주세요',true]);
-  assert.deepEqual(journalState('',true,null),[sharedLearningPrompts.journal,true]);
+  const control=journal.slice(journal.indexOf('  function showTopic(t){'),journal.indexOf('  if(guided)showTopic(approvedTopic)'));
+  for(const guided of [true,false]){
+    for(const title of ['','My own words']){
+      const ctx={node:()=>({setAttribute(){},append(){}}),row:{custom_title:title},current:()=>true,e:1,
+        topicBox:{hidden:true,open:false},guided,renderJournalPrompt(box,t){box.question=t.topic}};
+      const {showTopic,titleField}=vm.runInNewContext(control+';({showTopic,titleField})',ctx);
+      for(const topic of [null,'   ','What did you learn?']){
+        showTopic({topic});
+        assert.equal(ctx.topicBox.hidden,!topic?.trim());
+        assert.equal(titleField.value,title);
+        assert.equal(titleField.placeholder,'제목 (선택)');
+      }
+      assert.equal(ctx.topicBox.open,guided);
+      assert.equal(ctx.topicBox.question,'What did you learn?');
+    }
+  }
+});
+
+test('shared learning questions distinguish empty homework for teachers and learners',()=>{
+  assert.ok(Object.isFrozen(sharedLearningPrompts));
   const tools=readFileSync(new URL('../frontend/js/lesson-management.js',import.meta.url),'utf8');
   const homework=tools.slice(tools.indexOf('function hasLessonHomework('),tools.indexOf("\n{\n const form=$('#noteForm')",tools.indexOf('function hasLessonHomework(')));
   const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},closest(){return null},querySelector(selector){return this.children.find(c=>c.cls.split(' ').includes(selector.slice(1)))}});

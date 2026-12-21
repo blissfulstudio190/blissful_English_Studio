@@ -558,7 +558,6 @@
   nav.append(dayField.wrapper,newButton);nav.after(focus);
   const guided=mode==='topic';
   const topicBox=node('details','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.hidden=true;dialog.append(topicBox);
-  let prompt='',hasTopic=null;
   // Keep a draft in its original writing mode even when resumed from the archive.
   const draftMode=mode||(row?.completed===false?(row.free_topic?'free':'topic'):'');
   function freeTopic(){
@@ -566,24 +565,21 @@
    const title=titleField.value.trim();
    return row&&title===(row.custom_title||'')?!!row.free_topic:!!title;
   }
-  function showPrompt(){
-   topicBox.hidden=hasTopic!==true;
-   titleField.placeholder=guided?'제목 (선택)':freeTopic()||hasTopic===false?studioLearningPrompts.journal:prompt||'제목을 입력해 주세요';
-  }
   function showTopic(t){
    if(!current(e))return;
-   prompt=t?.topic?.trim()||'';hasTopic=Boolean(prompt);showPrompt();
-   if(!hasTopic)return;
+   topicBox.hidden=!t?.topic?.trim();
+   if(topicBox.hidden)return;
    renderJournalPrompt(topicBox,t);
    if(guided)topicBox.open=true;
   }
   const titleField=node('textarea'),titleLine=node('div','','diary-title-field');
   titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||'';
+  titleField.placeholder='제목 (선택)';
   titleField.setAttribute('aria-label','Title (Topic)');
   titleField.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)event.preventDefault()};
-  titleLine.append(titleField);showPrompt();
+  titleLine.append(titleField);
   if(guided)showTopic(approvedTopic);
-  else loadTopic(day).then(({topic})=>showTopic(topic)).catch(()=>{if(current(e)){hasTopic=null;showPrompt()}});
+  else loadTopic(day).then(({topic})=>showTopic(topic)).catch(()=>showTopic(null));
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
   let scope=Object.hasOwn(visibilityLabels,row?.visibility)?row.visibility:'private',displayName='',consentedClip='',nameRequest=null;
   const visLabel=node('section','','diary-publish-panel journal-inline-publish'),settings=node('div','','diary-publish-settings');
@@ -1085,7 +1081,7 @@
     titleField.value=titleField.value.replace(/\n/g,' ');
     titleField.setSelectionRange(caret,caret);
    }
-   showPrompt();changed();
+   changed();
   };
   const notebookTools=typeof notebookSelectionTools==='function'&&canUseVocabulary()?notebookSelectionTools([...picture.readingRoots,correctedText],()=>({source_kind:'journal',...(row?{source_id:entryId}:{})})):null;
   del.classList.add('journal-delete-action');

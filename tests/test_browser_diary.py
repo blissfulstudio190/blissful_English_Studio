@@ -1088,9 +1088,21 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#myProgressPeriod').select_option('week')
                     expect(page.locator('.insight-week-report')).to_be_visible()
                     expect(page.locator('#learningGoalActions .insight-week-report')).to_have_count(1)
-                    page.locator('#learningGarden').evaluate("e=>e.classList.remove('hidden')")
+                    page.locator('#learningGarden').evaluate("e=>{e.classList.remove('hidden');e.style.minHeight='240px'}")
+                    page.locator('#progressNext').evaluate('''e=>{
+                        const lesson=button('','journey-next-feature');
+                        lesson.append(make('strong','journey-next-when','12월 25일 (금) · 15:00–15:50'),
+                          make('span','journey-next-meta','영등포구청역 · 예약 확정'),make('span','journey-next-tag','D-3'));
+                        e.replaceChildren(lesson);
+                    }''')
                     garden=page.locator('#learningGarden').bounding_box()
                     lesson=page.locator('.journey-top-grid .progress-next').bounding_box()
+                    details=page.locator('#progressNext .journey-next-feature').bounding_box()
+                    calendar=page.locator('.journey-next-head .journey-calendar-icon').bounding_box()
+                    self.assertGreaterEqual(min(details['height'],calendar['height'],calendar['width']),44)
+                    self.assertLessEqual(lesson['y']+lesson['height']-details['y']-details['height'],10,(width,lesson,details))
+                    self.assertTrue(details['x']+details['width']<=calendar['x']+1 or
+                                    details['y']>=calendar['y']+calendar['height']-1,(width,details,calendar))
                     reports=page.locator('.learning-study-grid').bounding_box()
                     if width>=650:
                         self.assertAlmostEqual(garden['y'],lesson['y'],delta=2)
@@ -5079,6 +5091,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(panel.locator('.reflection-question')).to_have_text(prompt['topic'])
                 expect(content).to_have_text('')
                 expect(journal.get_by_label('공개 범위',exact=True)).to_have_value('private')
+                title_input=journal.get_by_label('Title (Topic)',exact=True)
+                expect(title_input).to_have_value('')
+                expect(title_input).to_have_attribute('placeholder','제목 (선택)')
                 # Writing a title in this editor must not dismiss the reading.
                 journal.get_by_label('Title (Topic)',exact=True).fill('A moment of joy')
                 expect(panel).to_have_js_property('open',True)
@@ -5111,6 +5126,8 @@ class BrowserDiary(unittest.TestCase):
                 # The free draft stays independent as the learner opens and closes today's reading.
                 open_editor(free,False)
                 expect(content).to_have_text('')
+                expect(title_input).to_have_value('')
+                expect(title_input).to_have_attribute('placeholder','제목 (선택)')
                 content.fill('A different day.')
                 summary = panel.locator(':scope > summary')
                 summary.click()
@@ -5205,6 +5222,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(panel).to_be_visible()
                     expect(panel).to_have_js_property('open',expanded)
                     expect(panel.locator('.reflection-question')).to_be_visible(visible=expanded)
+                    title_input=editor.get_by_label('Title (Topic)',exact=True)
+                    expect(title_input).to_have_value('')
+                    expect(title_input).to_have_attribute('placeholder','제목 (선택)')
                     expect(content).to_have_text(text if resume else '')
                     if not resume:
                         content.fill(text)
