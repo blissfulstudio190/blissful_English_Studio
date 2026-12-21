@@ -1,14 +1,16 @@
 """Pass history projections. Only the teacher query selects member or operational details."""
 import studio_invoice_queue as invoice_queue
 from studio_cash_receipts import SUMMARY_FIELDS
+from studio_order_policy import UNPAID_CARD
 
 
-_COLUMNS = """
+_COLUMNS = f"""
     p.id, p.display_number, p.duration, p.quantity, p.remaining, p.amount, p.status,
     p.created, p.expires_at, p.validity_weeks, p.validity_start_at, p.payment_method,
     p.bank_depositor, p.bank_auto, p.bank_cancel_requested_at,
     pr.kind AS request_kind, pr.state AS request_state,
     j.state AS invoice_state, substr(j.recipient_phone, -4) AS invoice_phone_last4,
+    ({UNPAID_CARD}) AS card_unpaid,
     a.paid_at, a.method AS payment_detail, a.live AS payment_live,
     refund.amount AS refunded_amount"""
 
@@ -48,8 +50,9 @@ def order_rows(c, ident, *, include_receipts=False):
         order = _with_receipt(row) if include_receipts else dict(row)
         state = order.pop('invoice_state')
         last4 = order.pop('invoice_phone_last4')
+        unpaid = bool(order.pop('card_unpaid'))
         if order['status'] == 'card_pending':
-            order.update(invoice_queue.student_checkout_fields(state, last4))
+            order.update(invoice_queue.student_checkout_fields(state, last4, unpaid=unpaid))
         orders.append(order)
     return orders
 
@@ -67,4 +70,10 @@ def admin_order_rows(c):
         JOIN students s ON s.id = p.student_id
         {_RECEIPT_JOIN}
         ORDER BY p.created DESC, p.rowid DESC""")
-    return [_with_receipt(row) for row in rows]
+    orders = []
+    for row in rows:
+        order = _with_receipt(row)
+        order['can_resolve_card_cancel'] = bool(order.pop('card_unpaid') and
+                                               invoice_queue.can_resolve_cancel(order['invoice_state']))
+        orders.append(order)
+    return orders

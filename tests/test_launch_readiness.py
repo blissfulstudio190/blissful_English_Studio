@@ -3740,6 +3740,12 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual([orders[i]['status'] for i in (old,new,replacement)],
                              ['card_pending','card_cancelled','card_pending'])
             self.assertEqual(orders[old]['request_state'], 'pending')
+            self.assertTrue(orders[old]['can_request_card_cancel'])
+            self.assertFalse(orders[old]['can_cancel_card'])
+            staff = {order['id']:order for order in self.teacher().get('/api/admin/passes').json['orders']}
+            self.assertTrue(staff[old]['can_resolve_card_cancel'])
+            self.assertFalse(staff[new]['can_resolve_card_cancel'])
+            self.assertNotIn('can_resolve_card_cancel',orders[old])
             self.assertEqual([orders[i]['remaining'] for i in (old,new,replacement)], [0,0,0])
             self.assertTrue(all('invoice_state' not in orders[i] for i in (old,new,replacement)))
 

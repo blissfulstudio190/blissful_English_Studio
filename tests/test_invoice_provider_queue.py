@@ -76,9 +76,15 @@ class ProviderQueueTest(unittest.TestCase):
     def test_shared_cancellation_policy_and_replacement(self):
         for phase in ('queued', 'offered', 'claimed', 'failed', 'stopped', 'sending', 'review', 'sent'):
             direct = phase in ('queued', 'offered', 'claimed', 'failed', 'stopped')
-            self.assertEqual(queue.student_checkout_fields(phase)['can_cancel_card'], direct)
+            actions = queue.student_checkout_fields(phase)
+            self.assertEqual(actions['can_cancel_card'], direct)
+            self.assertEqual(actions['can_request_card_cancel'], not direct)
+            blocked = queue.student_checkout_fields(phase, unpaid=False)
+            self.assertFalse(blocked['can_cancel_card'] or blocked['can_request_card_cancel'])
             self.assertEqual(queue.can_request_cancel(phase), not direct)
             self.assertEqual(queue.can_resolve_cancel(phase), phase in ('review', 'sent'))
+        self.assertTrue(queue.student_checkout_fields(None)['can_cancel_card'])
+        self.assertFalse(queue.student_checkout_fields(None, unpaid=False)['can_cancel_card'])
         self.assertTrue(queue.stop_before_cancel(self.c, 'legacy', None))
         for provider in ('macrodroid', 'playwright'):
             ident = provider + '-old'

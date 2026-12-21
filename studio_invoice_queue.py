@@ -27,6 +27,11 @@ def can_cancel(state):
     return state in _PRE_SEND
 
 
+def can_cancel_without_request(state):
+    """Manual or pre-send orders can be cancelled directly if unpaid."""
+    return state is None or can_cancel(state)
+
+
 def can_request_cancel(state):
     """An external invoice may exist; staff must verify cancellation."""
     return state in _AFTER_GRANT
@@ -44,20 +49,23 @@ def stop_before_cancel(c, order_id, state):
     """
     if state is None:
         return True
-    if not can_cancel(state):
+    if not can_cancel_without_request(state):
         return False
     result = c.execute("UPDATE card_invoice_jobs SET state='stopped',deadline=0 WHERE order_id=? AND state=?",
                        (order_id, state))
     return result.rowcount == 1
 
 
-def student_checkout_fields(state, recipient_last4=None):
-    """Students need payment instructions and controls, never device progress."""
-    if not state:
-        return {}
-    return {'invoice_auto': True, 'can_cancel_card': can_cancel(state),
-            **({'invoice_phone_last4': recipient_last4} if recipient_last4 else {}),
-            'watch_payment': state in _WATCH_PAYMENT}
+def student_checkout_fields(state, recipient_last4=None, *, unpaid=True):
+    """Return actions, not device progress; unpaid status also gates the UI."""
+    fields = {'can_cancel_card': bool(unpaid and can_cancel_without_request(state)),
+              'can_request_card_cancel': bool(unpaid and can_request_cancel(state))}
+    if state:
+        fields.update(invoice_auto=True,
+                      watch_payment=state in _WATCH_PAYMENT)
+        if recipient_last4:
+            fields['invoice_phone_last4'] = recipient_last4
+    return fields
 
 
 def install(c):
