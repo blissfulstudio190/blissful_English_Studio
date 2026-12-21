@@ -9,7 +9,7 @@ def public_cache_policy(status):
         return 'no-store'
     if request.endpoint == 'studio_asset':
         return 'public, max-age=31536000, immutable'
-    if request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon','studio_footer_wordmark','studio_footer_wordmark_mobile'):
+    if request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon','studio_push_badge','studio_footer_wordmark','studio_footer_wordmark_mobile'):
         return 'public, max-age=86400'
     if request.endpoint == 'static' and request.view_args.get('filename') in (
         'home-banner-1900x140.webp', 'top-banner.webp', 'top-banner-1024.webp', 'top-banner-1536.webp', 'teacher-karen.webp', 'blissful-icon-192.png', 'blissful-icon-512.png',
