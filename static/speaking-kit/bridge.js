@@ -66,8 +66,10 @@ export function hub(host,exam,ports){
    }else archiveList(panel,history,ports);
   }catch{if(token===version)panel.textContent='불러올 수 없습니다. 다시 열어 주세요.';}
  }
- for(const [key,text] of [['plan','My Study Plan'],['history','Previous Results'],['best','My Best Answers']]){
-  const b=action(text,control=>toggle(control,key));b.setAttribute('aria-expanded','false');nav.append(b);
+ for(const [key,text,short] of [['plan','My Study Plan','Plan'],['history','Previous Results','Results'],['best','My Best Answers','Best Answers']]){
+  const b=action('',control=>toggle(control,key));
+  b.setAttribute('aria-label',text);b.setAttribute('aria-expanded','false');
+  b.append(el('span',text,'sk-full-label'),el('span',short,'sk-short-label'));nav.append(b);
  }
  host.replaceChildren(nav,panel);
 }

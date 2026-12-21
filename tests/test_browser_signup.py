@@ -260,6 +260,82 @@ class BrowserSignup(unittest.TestCase):
             expect(page.locator('#memberLedgerRows')).to_contain_text('Ledger unavailable')
             self.assertEqual(len(actions), 1)
 
+    def test_connected_booking_checkout_and_profile_actions(self):
+        """Exercise the real compact page styles, including icons added after navigation."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        member = dict(id='sample', name='Sample', guest_trial=False)
+        order = dict(id='sample-order', status='bank_pending', payment_method='bank', amount=190000,
+                     student_id=member['id'], duration=50, quantity=4, remaining=0, created=1797728400)
+        reads = {
+            '/api/config': dict(business=[], bankTransferEnabled=True, bankAutoEnabled=True,
+                                bankAccount=dict(bank='Sample', holder='Example', account='000')),
+            '/api/student/me': dict(student=None, teacher=False),
+            '/api/student/passes': dict(orders=[order]),
+        }
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != 'studio.test' or route.request.method != 'GET':
+                return route.abort()
+            if url.path == '/':
+                return route.fulfill(body=load_studio_page(), content_type='text/html; charset=utf-8')
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=reads.get(url.path, dict(items=[], orders=[], slots=[], records=[],
+                                                                   notifications=[], events=[], materials=[], garden={})))
+            return route.abort()
+
+        with sync_playwright() as pw, pw.chromium.launch(executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None) as browser:
+            page = browser.new_page(service_workers='block')
+            page.route('**/*', serve)
+
+            def check_row(selector, count, widths, equal_width=True):
+                controls = page.locator(selector)
+                expect(controls).to_have_count(count)
+                for width in widths:
+                    with self.subTest(width=width, selector=selector):
+                        page.set_viewport_size(dict(width=width, height=390 if width == 844 else 850))
+                        boxes = controls.evaluate_all("""items=>items.map(item=>{
+                            const b=item.getBoundingClientRect(), s=getComputedStyle(item);
+                            const text=document.createRange();
+                            text.selectNodeContents(item);
+                            return {x:b.left,right:b.right,y:b.top,w:b.width,h:b.height,font:s.fontSize,
+                              inside:b.left>=0 && b.right<=innerWidth+1 && item.scrollWidth<=item.clientWidth+1,
+                              lines:new Set([...text.getClientRects()].map(r=>Math.round(r.top))).size};
+                        })""")
+                        for index, box in enumerate(boxes):
+                            self.assertTrue(box['inside'], boxes)
+                            self.assertEqual(box['lines'], 1, boxes)
+                            self.assertGreaterEqual(box['h'], 44, boxes)
+                            self.assertEqual(box['font'], boxes[0]['font'], boxes)
+                            for prop in (('y', 'h', 'w') if equal_width else ('y', 'h')):
+                                self.assertAlmostEqual(box[prop], boxes[0][prop], delta=1, msg=boxes)
+                            if index:
+                                self.assertAlmostEqual(box['x'] - boxes[index-1]['right'], 8, delta=1, msg=boxes)
+
+            page.goto('https://studio.test/')
+            page.wait_for_function('sessionReady')
+            page.evaluate("view('about')")
+            check_row('.about-price-actions button', 2, [320, 360, 390], equal_width=False)
+            page.evaluate("view('account')")
+            check_row('.trial-links button', 3, [768, 844], equal_width=False)
+
+            reads['/api/student/me']['student'] = member
+            page.goto('https://studio.test/?page=booking')
+            page.wait_for_function('sessionReady')
+            expect(page.locator('#bookingBuyPass')).to_be_visible()
+            expect(page.locator('#pay')).to_be_disabled()
+            check_row('.booking-action-dock button', 2, [320, 390, 1440])
+            page.evaluate("showBookingSuccess({date:'2026-12-28',start:'15:00',duration:50,lesson_mode:'online'},1,false)")
+            check_row('#bookingSuccessDialog button', 2, [320, 390, 1440], equal_width=False)
+            page.evaluate("clearBookingSuccess();beginPassCheckout({n:50,q:4})")
+            check_row('.checkout-existing-actions button', 3, [320, 360, 390, 1440])
+            page.evaluate("view('purchaseHistory')")
+            check_row('#passOrders .history-actions button', 2, [320, 390, 1440])
+            page.evaluate("selectProfilePane('voice')")
+            check_row('#profileSpeechSettings .compact-voice-row button', 2, [320, 390, 1440])
+
     def test_back_releases_modals_in_hidden_pages_and_learning_tabs(self):
         from urllib.parse import urlsplit
         from studio_page import load_studio_page

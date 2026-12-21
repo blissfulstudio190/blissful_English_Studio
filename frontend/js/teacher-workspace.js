@@ -89,7 +89,9 @@ function showTeacherMaterial(r){
      }catch(e){if(current())header.append(make('p','message',e.message))}
      finally{copy.disabled=false}
     });
-    header.append(meta,button('Edit · 수정','secondary',()=>editTeacherMaterial(r)),copy);p.append(header);
+    const actions=make('div','studio-action-group');
+    actions.append(button('Edit · 수정','secondary',()=>editTeacherMaterial(r)),copy);
+    header.append(meta,actions);p.append(header);
     const body=make('div','extra-text teacher-material-body');renderRich(body,r.text,r.rich);
     const text=body.textContent.trim();
     if(text||body.querySelector('img')){p.append(body);if(text)mountTeacherMaterialStudy(p,r.title,body)}
@@ -332,7 +334,7 @@ function setNoteLibrarySelection(form,r){
  const status=form.querySelector('[data-note-library-status]');if(status)status.textContent=r.attachment?'Selected: '+r.attachment.name:'Selected: '+r.title;
  form.dispatchEvent(new Event('input',{bubbles:true}));
 }
-$('#adminMaterialsHeading').closest('.teacher-page-heading').append(button('Material Library','secondary',()=>openTeacherMaterialLibrary({owner:materialPageOwner})));
+$('#adminMaterialLibrary').onclick=()=>openTeacherMaterialLibrary({owner:materialPageOwner});
 
 // Build a single date index from booked lessons and previously saved notes.
 // Use the existing note editor/preview instead of duplicating its persistence.

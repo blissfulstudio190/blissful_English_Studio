@@ -156,6 +156,7 @@ window.studioFriends=(()=>{
   discover.setAttribute('aria-pressed',String(!!d.discoverable));discover.setAttribute('aria-label','정원 이름 검색 허용');
   const settings=line(select,discover);
   const sharing=line(asyncButton('내 정원',()=>visit(code)),copy('이름 복사',d.garden_name));
+  sharing.classList.add('friend-sharing');
   if(d.audience!=='private')sharing.append(copy('링크 복사',location.origin+'/?page=home#garden='+code));
   body.replaceChildren(searchForm,make('strong','','내 정원 이름'),nameForm,settings,sharing);
   for(const [state,label] of Object.entries({received:'받은 신청',friends:'내 친구',sent:'보낸 신청',blocked:'차단 목록'})){

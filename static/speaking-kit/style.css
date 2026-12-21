@@ -13,7 +13,13 @@
 .sk-box textarea{display:block;width:100%}
 button.sk-btn.secondary{display:inline-flex;align-items:center;justify-content:center;flex:none;width:auto;max-width:100%;height:auto;min-height:44px;padding:8px 13px;font:400 1rem/1.35 system-ui,sans-serif;color:#28493b;background:#fcfdfb;border:1px solid #a4bdb0;border-radius:12px;white-space:normal;overflow-wrap:anywhere}
 .sk-nav button.sk-btn,.sk-bar:has(>button:nth-child(3))>button.sk-btn{width:9.8rem;font-family:Georgia,'Gowun Dodum',serif}
-.sk-nav button.sk-btn{width:10.5rem}
+.sk-nav{container-type:inline-size;gap:var(--studio-control-gap,8px)}
+.sk-short-label{display:none}
+@container (width < 31rem){
+ .sk-nav .sk-full-label{display:none}
+ .sk-nav .sk-short-label{display:inline}
+ .sk-bar.sk-nav:has(>button:nth-child(3))>button.sk-btn{width:auto;flex:1 1 auto;padding-inline:var(--studio-action-padding-compact,4px)}
+}
 .sk-bar button.sk-btn[aria-expanded=true],.sk-bar button.sk-btn[aria-pressed=true],button.sk-btn:hover{background:#335c4c;color:white}
 button.sk-btn:disabled{opacity:.65}
 .sk-chip{background:#e8e2f2;color:#554375;border-radius:20px;padding:4px 13px}

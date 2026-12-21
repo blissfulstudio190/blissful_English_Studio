@@ -151,7 +151,7 @@ function enhanceTeacherNoteForm(f,n,data,owner,booking,bookings=[]){
    const source=make('textarea');source.name='teacher_private';source.maxLength=8000;
    block.append(source);f.querySelector('.lesson-note-actions').before(block);installPrivateNotePopup(f);
   }
-  if(booking&&n){const privateNote=(data.items||[]).find(x=>x.kind==='teacher_lesson_note'&&x.owner===owner&&x.booking===booking);const privateButton=button('Private note','secondary',()=>openPrivateLessonMemo({id:booking,student_id:owner,date:n.lesson_date,name:n.student_name||''},privateNote));privateButton.dataset.inlinePrivate='';f.querySelector('.lesson-note-actions').append(privateButton)}
+  if(booking&&n){const privateNote=(data.items||[]).find(x=>x.kind==='teacher_lesson_note'&&x.owner===owner&&x.booking===booking);const privateButton=button('Private note','secondary',()=>openPrivateLessonMemo({id:booking,student_id:owner,date:n.lesson_date,name:n.student_name||''},privateNote));privateButton.dataset.inlinePrivate='';f.querySelector('.note-save-actions').before(privateButton)}
  }
  if(!f.querySelector('[data-preview-note]')){
   const preview=button('Student preview','secondary',()=>{
