@@ -96,7 +96,7 @@
  main.wrap #studentJournalPage.diary-compact-dialog{padding:0!important;margin-block:0}
  .journal-switch{display:flex;padding:4px 0 8px;gap:5px;overflow:auto}
  .journal-switch button{white-space:nowrap;flex:0 0 auto;width:auto;min-height:38px;border-radius:18px}
- .journal-lesson>.journal-switch button[aria-pressed=true]{background:#624886;color:white}
+ .journal-lesson>.journal-switch .journal-practice-focus[aria-pressed=true]{background:#624886;color:white}
  #studentJournalPage .journal-gallery{grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:14px;align-items:start}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-gallery .journal-row{
   display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start;padding:14px!important;
@@ -2462,16 +2462,20 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 </style>
 
 <style id="expanded-controls">
-/* The existing accent tokens mark expanded button controls; do not alter sizing or spacing. */
-:is(main.wrap,dialog,header) :is(button[aria-expanded=true]:not(:where(.study-shadow-toggle,[data-study-icon="shadowing"])),details[open]>summary[data-study-icon]):not(:disabled){
- background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1);box-shadow:inset 0 0 0 1px var(--studio-ui-accent,#9781c1)
+/* Shared disclosure colors. The inset keeps the selected outline inside the hit target. */
+:is(main.wrap,dialog,header) :is(button[aria-expanded=true],details[open]>summary[data-study-icon]):not(:disabled),
+.source-study-actions>button[aria-expanded=true]:enabled{
+ background:var(--studio-lavender-surface);color:var(--studio-lavender-ink);
+ border-color:var(--studio-ui-accent);box-shadow:inset 0 0 0 1px var(--studio-ui-accent)
 }
-/* Open and active Reader tools retain an immediate visible state in the toolbar
-   or its overflow. Do not animate the state indication behind the disclosure. */
+/* Inline Shadowing follows Reader immediately, even when its launcher moves. */
+button.study-shadow-toggle,
 #teacherReaderPage :is(button[aria-expanded],button[aria-pressed],details>summary[data-study-icon]){transition:none!important}
-#teacherReaderPage :is(button[data-study-icon][aria-expanded=true],button[data-study-icon][aria-pressed=true],details[open]>summary[data-study-icon]):not(:disabled):not([data-color],:where([data-study-icon="shadowing"])),
-#teacherReaderPage #readerSavedAnnotations[aria-expanded=true]:not(:disabled){
- background:var(--studio-lavender-surface,#eee8fa)!important;color:var(--studio-lavender-ink,#463360)!important;border-color:var(--studio-ui-accent,#9781c1)!important;box-shadow:inset 0 0 0 1px var(--studio-ui-accent,#9781c1)
+button.study-shadow-toggle[aria-pressed=true]:enabled,
+#teacherReaderPage :is(button[data-study-icon][aria-expanded=true],button[data-study-icon][aria-pressed=true],details[open]>summary[data-study-icon]):not(:disabled):not([data-color]),
+#teacherReaderPage #readerSavedAnnotations[aria-expanded=true]:enabled{
+ background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important;
+ border-color:var(--studio-ui-accent)!important;box-shadow:inset 0 0 0 1px var(--studio-ui-accent)
 }
 </style>
 
@@ -2767,44 +2771,66 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   font-size:var(--studio-ui-control-font);white-space:nowrap;
  }
  /* Preserve the display face within the legacy Reader, simulation and dialog layers. */
- body :is(#readerSelectionActions,.notebook-selection-tools.notebook-floating,.notebook-quick-actions,.notebook-dialog-actions)>button:not([data-study-icon]),
+ body :is(.notebook-selection-tools.notebook-floating,.notebook-quick-actions,.notebook-dialog-actions)>button:not([data-study-icon]),
  body dialog.notebook-save-dialog :is(h2,label,summary),#learningToolsDialog .notebook-mistake-row .notebook-mistake-actions>button{
   font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none
  }
  :is(#speakingSimulationPanel,.sr-answers,body) :is(.notebook-quick-actions,.notebook-dialog-actions)>button{min-width:6em}
- .notebook-selection-tools.notebook-floating>button:not(#readerSelectionShadow){min-width:5.9em}
+ .notebook-selection-tools.notebook-floating>button{min-width:5.9em}
  .notebook-selection-tools.notebook-floating>button:not([data-study-icon])::before,.notebook-quick-actions>button::before{display:none}
- #readerSelectionActions.notebook-floating #readerSelectionVocab{
-  color:#493565;background:#eee7f8;border-color:#ac99c9
- }
- #readerSelectionActions.notebook-floating #readerSelectionVocab:is(:hover,:focus-visible){background:#e1d5f4}
- #readerSelectionActions.notebook-floating #readerSelectionShadow{
-  inline-size:var(--studio-ui-control)!important;min-inline-size:var(--studio-ui-control)!important;
-  min-block-size:var(--studio-ui-control)!important;flex:0 0 var(--studio-ui-control)
- }
  @media(max-width:485px){
   .notebook-selection-tools.notebook-floating:not([hidden]){width:calc(19em + 4px);max-width:calc(100vw - 16px)}
-  .notebook-selection-tools.notebook-floating>button:not(#readerSelectionShadow){flex:1 1 40%}
-  .notebook-selection-tools.notebook-floating:has(#readerSelectionShadow:not([hidden])){padding-right:58px}
-  .notebook-floating #readerSelectionShadow{position:absolute;right:6px;top:calc(50% - 22px)}
- }
- /* All five Reader actions fit on one line on standard phones. Keep the
-    two-row layout for narrower screens and the column at high zoom. */
- @media(min-width:360px) and (max-width:509px){
-  #readerSelectionActions.notebook-floating:not(.notebook-narrow):not([hidden]){
-   width:max-content;padding:4px;gap:clamp(4px,calc(10vw - 33px),6px)
-  }
-  #readerSelectionActions.notebook-floating:not(.notebook-narrow)>button:not(#readerSelectionShadow){
-   flex:0 0 auto;min-width:var(--studio-ui-control);padding-inline:clamp(3px,calc(10vw - 34px),5px)
-  }
-  #readerSelectionActions.notebook-floating:not(.notebook-narrow) #readerSelectionShadow{position:static}
+  .notebook-selection-tools.notebook-floating>button{flex:1 1 40%}
  }
  .notebook-selection-tools.notebook-floating.notebook-narrow{
   padding:4px;gap:4px;flex-direction:column;flex-wrap:nowrap;
  }
- .notebook-selection-tools.notebook-floating.notebook-narrow>button:not(#readerSelectionShadow){flex:none;width:100%}
- .notebook-selection-tools.notebook-floating.notebook-narrow:has(#readerSelectionShadow:not([hidden])){padding:4px}
- .notebook-floating.notebook-narrow #readerSelectionShadow{position:relative;inset:auto}
+ .notebook-selection-tools.notebook-floating.notebook-narrow>button{flex:none;width:100%}
+ /* Keep the Reader's selection tools in reach when the transport is collapsed. */
+ #teacherReaderPage #readerSelectionActions:not([hidden]){
+  display:flex;flex:none;align-items:center;justify-content:center;flex-wrap:wrap;
+  gap:var(--studio-control-gap);padding:4px;min-width:0
+ }
+ #teacherReaderPage #readerSelectionActions>button:not([hidden]){
+  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+  inline-size:44px!important;min-inline-size:44px!important;block-size:44px!important;
+  flex:0 0 44px;padding:0!important;margin:0;line-height:1
+ }
+ #teacherReaderPage .reader-paper-tools>#readerSelectionActions:not([hidden]){
+  padding:0 10px 0 0;border-right:1px solid var(--studio-surface-border,#dedbd9);flex-wrap:nowrap
+ }
+ #teacherReaderPage.reader-mobile-collapsed .reader-main:not(:has(>#readerShadowPanel:not([hidden]),>#readerAnnotations:not([hidden]))){
+  /* The paper is the scroll container. Focusing a word must not scroll the toolbar underneath the player. */
+  display:flex;flex-direction:column;overflow:clip;
+  max-height:calc(100dvh / var(--reader-layout-zoom,1) - 134px)
+ }
+ #teacherReaderPage.reader-mobile-collapsed .reader-main>:is(#readerPaper,#readerPdfPane){
+  min-height:96px;flex-shrink:1
+ }
+ #readerSelectionActions svg{
+  display:block;flex:none;width:24px;height:24px;fill:none;stroke:currentColor;
+  stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;pointer-events:none
+ }
+ #readerSelectionActions #readerSelectionDictionary svg{stroke-width:1.35}
+ #readerSelectionActions #readerSelectionVocab{gap:1px}
+ #readerSelectionActions #readerSelectionVocab::before{
+  content:"+";display:block;flex:none;margin:0;font:400 18px/1 Arial,sans-serif;color:inherit
+ }
+ #readerSelectionActions #readerSelectionVocab:enabled{color:#493565;background:#eee7f8;border-color:#ac99c9}
+ #readerSelectionActions #readerSelectionVocab:enabled:is(:hover,:focus-visible){background:#e1d5f4}
+ #readerSelectionActions>button:focus-visible{outline:2px solid #70528f;outline-offset:1px}
+ @supports (anchor-name:--reader-action){
+  #readerSelectionVocab:focus-visible{anchor-name:--reader-action}
+  #readerSelectionActions:has(#readerSelectionVocab:focus-visible)::after{
+   position:fixed;position-anchor:--reader-action;bottom:anchor(top);left:anchor(left);
+   z-index:60;content:'단어장에 추가';pointer-events:none;white-space:nowrap;
+   color:white;background:#493565;font:400 15px/1.5 var(--studio-display-font);
+   padding:3px 8px;border-radius:6px
+  }
+ }
+ @media(max-width:700px){
+  #readerSelectionActions svg{width:20px;height:20px}
+ }
  .notebook-save-dialog form{display:grid;gap:var(--studio-control-gap);grid-template-columns:minmax(0,1fr)}
  .notebook-save-dialog :is(input,textarea){display:block;margin:4px 0 0;min-width:0;min-height:var(--studio-ui-control)}
  .notebook-save-dialog .notebook-prompt,.notebook-mistake-row .notebook-prompt{
@@ -4025,7 +4051,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 
  .source-study-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px var(--studio-control-gap)}
  .source-study-actions>button,.study-text-expand{flex:0 0 auto;width:auto!important;min-height:var(--studio-ui-control);max-width:100%;margin:0!important}
- .source-study-actions>button[aria-expanded=true]:not(:where(.study-shadow-toggle)){background:var(--studio-lavender-surface,#eee8fa);border-color:var(--studio-ui-accent,#9781c1);color:var(--studio-lavender-ink,#463360)}
  .reader-control-dock .reader-dock-settings.study-settings-dropdown[open]{
   flex:0 1 auto;order:0;padding:0;border:0;background:transparent;max-height:none;overflow:visible
  }
@@ -4139,6 +4164,9 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   --shadowing-ink:#404040;
   &::before{color:var(--shadowing-ink)}
   &:disabled::before{color:GrayText}
+  @media (forced-colors:none){
+   &:is(.study-shadow-toggle,[data-study-icon="shadowing"])[aria-pressed=true]:enabled::before{color:inherit}
+  }
   @media (forced-colors:active){
    --shadowing-ink:ButtonText;
    &::before{forced-color-adjust:none}
@@ -4176,13 +4204,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
    }
   }
  }
- button:is(.study-shadow-toggle,[data-study-icon="shadowing"]){position:relative}
- button:is(.study-shadow-toggle,[data-study-icon="shadowing"])[aria-pressed=true]:not(:disabled){
-  background:#f2f2f2;color:#404040;border-color:#404040;box-shadow:none
- }
- button:is(.study-shadow-toggle,[data-study-icon="shadowing"])[aria-pressed=true]::after{
-  content:"";position:absolute;inset:0;border:1px solid currentColor;border-radius:inherit;pointer-events:none
- }
  /* Keep the selection outline outside the masked glyph. */
  button[data-study-icon="selection-mic"]{position:relative}
  button[data-study-icon="selection-mic"]::after{
@@ -4195,7 +4216,8 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
    display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;
    width:44px!important;min-width:var(--studio-ui-control)!important;max-width:44px!important;flex:0 0 44px!important;
    height:44px!important;min-height:var(--studio-ui-control)!important;padding:0!important;gap:0!important;
-   font-size:0!important;line-height:0!important;box-shadow:none!important
+   font-size:0!important;line-height:0!important;
+   &:not(.study-shadow-toggle[aria-pressed=true]:enabled){box-shadow:none!important}
   }
   button[data-action-icon="practice"]:not([type="submit"])::before{
    width:32px!important;height:32px!important;margin:0!important;flex:none!important

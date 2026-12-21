@@ -100,14 +100,15 @@ class ActionIcons(unittest.TestCase):
                 icons = shadowing.evaluate_all("""(buttons, pressed) => buttons.map(button => {
                     button.setAttribute('aria-pressed', pressed);
                     const icon = getComputedStyle(button, '::before');
-                    return [icon.maskImage, icon.backgroundImage, icon.backgroundColor];
+                    return [icon.maskImage, icon.backgroundImage, icon.backgroundColor, button.dataset.studyIcon];
                 })""", pressed)
                 self.assertEqual(len(icons), 5)
-                self.assertEqual(len({mask for mask, _, _ in icons}), 1, icons)
-                for mask, image, ink in icons:
+                self.assertEqual(len({row[0] for row in icons}), 1, icons)
+                for mask, image, ink, kind in icons:
                     self.assertIn('svg', mask)
                     self.assertEqual(image, 'none')
-                    self.assertEqual(ink, 'rgb(64, 64, 64)')
+                    selected = kind == 'shadowing' and pressed == 'true'
+                    self.assertEqual(ink, 'rgb(89, 69, 120)' if selected else 'rgb(64, 64, 64)')
             # At 32px the closed lips have a fine seam, without an open mouth.
             seam = dynamic.evaluate("""async button => {
                 const icon = new Image();
@@ -123,6 +124,9 @@ class ActionIcons(unittest.TestCase):
             selection = page.locator('[data-study-icon="selection-mic"]')
             self.assertEqual(selection.evaluate("b => getComputedStyle(b,'::after').borderStyle"), 'dashed')
             page.emulate_media(forced_colors='active')
+            reader_toggle = page.locator('[data-study-icon="shadowing"]')
+            reader_toggle.evaluate("b => b.setAttribute('aria-pressed', 'true')")
+            expect(reader_toggle).to_have_css('outline-style', 'solid')
             self.assertTrue(shadowing.evaluate_all("""buttons => buttons.every(button =>
                 getComputedStyle(button, '::before').backgroundColor !== getComputedStyle(button).backgroundColor
             )"""))

@@ -2119,6 +2119,30 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerBackToReading')).to_be_hidden()
                     page.evaluate('readerOptions.onWord(1000)')
                     page.wait_for_function("studyReadingTargetVisible(document.querySelector('#readerPaper .speech-word-active'),document.querySelector('#readerPaper'))")
+                    def assert_stable_top_line(pane, next_offset, next_word):
+                        # Manually leave the highlighted line just below the top of the reading area.
+                        active=pane.locator('.speech-word-active,.speech-original-active')
+                        top=active.evaluate("""word=>{
+                            const pane=studyFollowPane(word);
+                            pane.dispatchEvent(new WheelEvent('wheel',{deltaY:100,bubbles:true}));
+                            pane.scrollTop+=word.getBoundingClientRect().top-studyReadingBounds(pane).top-5;
+                            return pane.scrollTop;
+                        }""")
+                        expect(page.locator('#readerBackToReading')).to_be_hidden()
+                        self.assertTrue(active.evaluate("""word=>{
+                            const pane=studyFollowPane(word),gap=word.getBoundingClientRect().top-studyReadingBounds(pane).top;
+                            return gap>=0&&gap<12&&studyReadingTargetVisible(word,pane);
+                        }"""))
+                        page.evaluate('pos=>readerOptions.onWord(pos)',next_offset)
+                        expect(active).to_have_text(next_word)
+                        self.assertEqual(pane.evaluate('el=>el.scrollTop'),top)
+                        return top
+                    top=assert_stable_top_line(paper,1002,'line')
+                    # A delayed media event after pause must not scroll to an offscreen word.
+                    page.evaluate("()=>{readerOptions.onState('paused');readerOptions.onWord(0)}")
+                    expect(paper.locator('.speech-word-active')).to_have_attribute('data-offset','0')
+                    self.assertEqual(paper.evaluate('el=>el.scrollTop'),top)
+                    page.evaluate("readerOptions.onState('playing')")
                     page.get_by_role('button',name='집중 모드 종료').click()
                     if width<=760:
                         expect(page.locator('#readerPageSidebar')).to_be_hidden()
@@ -2298,6 +2322,12 @@ class BrowserDiary(unittest.TestCase):
                         toggle.click()
                         expect(panel).to_be_visible()
                         expect(toggle).to_have_attribute('aria-pressed','true')
+                        expect(toggle).to_have_attribute('aria-expanded','true')
+                        expect(toggle).to_have_accessible_name('쉐도잉 닫기')
+                        expect(toggle).to_have_css('box-shadow',re.compile('inset'))
+                        expect(toggle).to_have_css('background-color','rgb(238, 232, 245)')
+                        expect(toggle).to_have_css('border-top-color','rgb(101, 80, 135)')
+                        self.assertEqual(toggle.evaluate("b=>getComputedStyle(b,'::before').backgroundColor"),'rgb(89, 69, 120)')
                         expect(panel.locator('input[type=checkbox]:visible')).to_have_count(0)
                         expect(original_pane).to_be_hidden()
                         assert_original_mode(False)
@@ -2305,6 +2335,10 @@ class BrowserDiary(unittest.TestCase):
                         toggle.click()
                         expect(panel).to_be_hidden()
                         expect(toggle).to_have_attribute('aria-pressed','false')
+                        expect(toggle).to_have_attribute('aria-expanded','false')
+                        expect(toggle).to_have_accessible_name('쉐도잉')
+                        expect(toggle).not_to_have_css('box-shadow',re.compile('inset'))
+                        self.assertEqual(toggle.evaluate("b=>getComputedStyle(b,'::before').backgroundColor"),'rgb(64, 64, 64)')
                         assert_original_mode(was_original)
                         if was_original:
                             expect(original_pane).to_be_visible()
@@ -2569,6 +2603,8 @@ class BrowserDiary(unittest.TestCase):
                     choose_highlight(color_button)
                     expect(color_button).to_have_attribute('aria-pressed','false')
                     set_tools(False)
+                    # The middle page leaves enough document below the word even on a tall phone.
+                    assert_stable_top_line(page.locator('#readerPdfPane'),6,'sentence.')
                     stop_reader()
                     second=page.locator('#readerPdfImages [data-page="2"]')
                     expect(second.locator('.reader-pdf-word').first).to_be_visible()

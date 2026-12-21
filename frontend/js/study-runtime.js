@@ -31,6 +31,13 @@ function bindStudySelection(button,getRoots){
  button.addEventListener('click',()=>setTimeout(clear,0));
  return ()=>{const text=pending||read();clear();return text};
 }
+// Document and inline practice expose the same open state. Reader-only
+// disclosures expand without acting as a pressed Shadowing button.
+function paintStudyPracticeToggle(launcher,open,shadowing=true){
+ const state=String(open);
+ launcher.setAttribute('aria-expanded',state);
+ if(shadowing)launcher.setAttribute('aria-pressed',state);
+}
 // Shared passage launcher: one entry for listening, recording and feedback.
 // Continuous Reader playback remains an alternate mode in playback settings.
 function studyPracticeControls(panel,getRoots,render,{expanded=false,shadowing=true}={}){
@@ -40,10 +47,7 @@ function studyPracticeControls(panel,getRoots,render,{expanded=false,shadowing=t
  if(shadowing)launcher.dataset.actionIcon='practice';else launcher.replaceChildren(make('span','',label));
  const selection=bindStudySelection(launcher,getRoots);
  let mode=expanded?'Reader':'';
- function paint(){
-  launcher.setAttribute('aria-expanded',String(!!mode));
-  if(shadowing)launcher.setAttribute('aria-pressed',String(!!mode));
- }
+ function paint(){paintStudyPracticeToggle(launcher,!!mode,shadowing)}
  function change(next,selected){
   if(mode===next)return;
   const previous=mode;

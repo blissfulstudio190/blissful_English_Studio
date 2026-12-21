@@ -1026,7 +1026,10 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  studyIcon(back,'target','읽던 위치로 가기');back.hidden=true;
  function paintFollow(){const hidden=follow.following||!studyFollowElement(activeTarget)?.getClientRects().length||readingState==='idle';if(back.hidden!==hidden)back.hidden=hidden}
  function resetFollowing(){followEvents?.abort();followEvents=null;activeTarget=null;follow.resume();paintFollow()}
- function scrollWord(target){activeTarget=target;paintFollow();if(follow.check())studyScrollTarget(target)}
+ function scrollWord(target){
+  activeTarget=target;paintFollow();
+  studyFollowPlayback(target,readingState,follow);
+ }
  const highlight=wordSource?mappedSpeechHighlighter(wordSource,scrollWord):liveSource?visibleSpeechHighlighter(liveSource,text,scrollWord):richSource?richSpeechHighlighter(source,scrollWord):speechHighlighter(source,scrollWord),supported=true;if(richSource&&!liveSource)text=highlight.text||text;
  const resumeSource=!local&&!config.review&&identity.startsWith('student:')&&!window.studioStudentPreview?options.resumeSource:null;
  const anchors=resumeSource&&liveSource?.length?StudioReadingPosition.textAnchor(text,liveSource):null;
@@ -1038,7 +1041,7 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
     // may move the viewport; each part still retains its own playback offset.
     const latest=await api('learning/position?'+new URLSearchParams({kind:resumeSource.kind,id:resumeSource.id})).then(r=>r.position).catch(()=>null);
     if(!current()||position.interacted||position.offset!==offset||readingState!=='idle'||latest?.part!==resumeSource.part)return;
-    if(anchors)anchors.restore(offset);else highlight.show(offset);
+    if(anchors)anchors.restore(offset);else studyScrollTarget(highlight.show(offset));
     status.textContent='이전 읽기 위치 복원됨';
    }});
  const manual=anchors?StudioReadingPosition.trackManual({roots:()=>liveSource,active:()=>current()&&readingState==='idle',
@@ -1059,6 +1062,7 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  seekControl=diarySeekControl(dock,actions);dock.append(status);panel.classList.add('reader-panel');if(source.parentNode===panel)source.before(dock);else panel.append(dock);offerStudyDock(dock);
  function paint(state){
   readingState=state;options.onPlaybackState?.(state);
+  if(state==='playing'&&activeTarget)studyFollowPlayback(activeTarget,state,follow);
   if(state==='idle'||state==='paused')void position.flush();
   if(state==='idle')resetFollowing()
   else if(!followEvents){followEvents=new AbortController();bindStudyFollowGestures(document,follow,{pane:()=>studyFollowPane(studyFollowElement(activeTarget)),capture:true,signal:followEvents.signal})}
@@ -1321,7 +1325,7 @@ function openParallelReading(title,text){
  const paragraphs=String(text||'').split(/\r?\n\s*\r?\n|\r?\n/).map(p=>p.trim()).filter(Boolean);
  for(const [i,p] of paragraphs.entries()){
   const row=make('section','reading-row'),left=make('div','reading-copy'),right=make('div','shadow-panel');const passage=make('p','learning-passage',p);left.append(make('p','tiny','Paragraph '+(i+1)),passage);right.append(make('h3','','따라 말하기 연습'));row.append(left,right);panel.append(row);
-  const partRanges=/[A-Za-z]/.test(p)&&!/[가-힣]/.test(p)?speechSlices(p,500,45):[],parts=partRanges.map(r=>r.text),reader=parts.length?speechHighlighter(passage):null;
+  const partRanges=/[A-Za-z]/.test(p)&&!/[가-힣]/.test(p)?speechSlices(p,500,45):[],parts=partRanges.map(r=>r.text),reader=parts.length?speechHighlighter(passage,target=>studyFollowPlayback(target,player?.state)):null;
   if(!parts.length){right.append(make('p','tiny','영어 연습 문장이 없습니다.'));continue}
   const select=shadowSegmentNavigation('연습 구간',parts.length);right.append(select);
   const audio=make('audio');audio.controls=true;audio.hidden=true;audio.preload='none';audio.volume=Number(volume.value)/100;audio.playbackRate=Number(speed.value);const status=make('p','message'),feedback=make('div','learning-feedback'),actions=make('div','learning-actions');const recorder=createStudyRecorder(status);let recordingPart=0,pending=false;const recordings=new Map();
@@ -1350,7 +1354,8 @@ function studentRecordingShare(panel,item,identity,getBlob,getText,isCurrent){
  function paint(){saved.replaceChildren();if(!metadata)return;sharedRecordingPlayer(saved,item.id,metadata);saved.append(button('공유 녹음 삭제','secondary',async()=>{if(!valid()||busy||!confirm('공유 녹음을 삭제할까요?'))return;busy=true;touched=true;refresh();try{await api(path,{action:'delete'});if(valid()){metadata=null;paint();status.textContent='공유 녹음이 삭제되었습니다.'}}catch(e){if(valid())status.textContent=e.message}finally{busy=false;if(valid())refresh()}}))}
  box.append(make('p','tiny','공유한 녹음만 수업 담당자가 확인할 수 있습니다. 항목당 최신 1개가 저장됩니다.'),share,saved,status);panel.append(box);refresh();if(!local)api(path).then(r=>{if(valid()&&!touched){metadata=r.recording;paint()}}).catch(e=>{if(valid())status.textContent=e.message});return refresh;
 }
-function openPractice(title,text,examples=[],paragraphMode=false,_reserved=false,inlineParent=null,shareItem=null,shadowByDefault=false,diaryDay=null,options={}){if(paragraphMode)return openParallelReading(title,text);const documentMode=Array.isArray(options.sourceRanges),compactPractice=documentMode||!!diaryDay||!!options.hideHeading,inline=!!inlineParent,epoch=inline?learningEpoch:learningOpen(title,'practice'),identity=qaIdentity();let speechReady=false,assessing=false,recorderResultsDisclosure=null;const current=()=>!dead&&identity===qaIdentity()&&(!options.isCurrent||options.isCurrent())&&(inline?panel.isConnected&&(canUseVocabulary()||identity==='teacher'):epoch===learningEpoch);let refreshSharedRecording=()=>{};let listeningText='',blob=null,url=null,dead=false,recordingText='',previousAssessments=new Map();const panel=make('div','learning-practice'+(inline?' inline-study shadow-inline':'')+(diaryDay?' diary-speech-compact':'')+(documentMode?' reader-shadow-compact':''));(inlineParent||learningBody).append(panel);if(inline&&!documentMode&&!options.externalReadingSize&&!options.hideHeading)panel.append(make('h3','',diaryDay?'Shadowing':'Shadowing · 듣기 · 녹음 · Feedback'));const source=make('p','learning-passage',text),liveRoots=options.liveSource?.length?options.liveSource:null;if(!liveRoots)panel.append(source);const units=documentMode?options.sourceRanges:practiceUnits(options.selectedText||text,examples,false).flatMap(u=>speechSegments(u.text,150,28).map(t=>({text:t}))),candidates=units.map(u=>u.text);const select=shadowSegmentNavigation('연습 구간',units.length,{compact:documentMode||!!diaryDay});const selectedUnit=()=>units[Number(select.value)],selectedText=()=>selectedUnit()?.text||'';const selectedOffset=()=>documentMode?selectedUnit()?.start??null:null;panel.append(select);const selectedPassage=make('p','learning-selected-passage',liveRoots?'':selectedText());selectedPassage.hidden=true;panel.append(selectedPassage);const liveHighlight=visibleSpeechHighlighter(liveRoots||[source],text),sourceReader=liveRoots?null:speechHighlighter(source);let reader=sourceReader,readerBase=0,markedShadow=null;function clearShadowMark(){clearMarkedShadow(markedShadow);markedShadow=null}function markCurrent(){clearShadowMark();markedShadow=markShadowSource(liveRoots||[source],selectedText(),documentMode?text:null,selectedOffset())}function selectReader(t){clearShadowMark();reader?.clear();if(liveRoots||(!String(text).includes(t)&&String(text).replace(/\s/gu,'').includes(t.replace(/\s/gu,'')))){readerBase=0;reader={clear:liveHighlight.clear,show:pos=>liveHighlight.show(pos,t,selectedOffset())};selectedPassage.hidden=true;return}readerBase=String(text).indexOf(t);selectedPassage.hidden=readerBase>=0;if(readerBase>=0)reader=sourceReader;else{readerBase=0;selectedPassage.textContent=t;reader=speechHighlighter(selectedPassage)}}selectReader(selectedText());if(!candidates.length){panel.append(make('p','tiny','영어 문장이 없습니다.'));return}const controls=make('div','learning-controls');const {speed,volume,voice}=createStudyAudioSettings();const vl=make('label','','음량');vl.append(volume);const spl=make('label','','속도');spl.append(speed);controls.append(spl,vl);panel.append(controls);const voiceLabel=make('label','','영어 음성');voiceLabel.append(voice);panel.append(voiceLabel);
+function openPractice(title,text,examples=[],paragraphMode=false,_reserved=false,inlineParent=null,shareItem=null,shadowByDefault=false,diaryDay=null,options={}){if(paragraphMode)return openParallelReading(title,text);const documentMode=Array.isArray(options.sourceRanges),compactPractice=documentMode||!!diaryDay||!!options.hideHeading,inline=!!inlineParent,epoch=inline?learningEpoch:learningOpen(title,'practice'),identity=qaIdentity();let speechReady=false,assessing=false,recorderResultsDisclosure=null;const current=()=>!dead&&identity===qaIdentity()&&(!options.isCurrent||options.isCurrent())&&(inline?panel.isConnected&&(canUseVocabulary()||identity==='teacher'):epoch===learningEpoch);let refreshSharedRecording=()=>{};let listeningText='',blob=null,url=null,dead=false,recordingText='',previousAssessments=new Map();const panel=make('div','learning-practice'+(inline?' inline-study shadow-inline':'')+(diaryDay?' diary-speech-compact':'')+(documentMode?' reader-shadow-compact':''));(inlineParent||learningBody).append(panel);if(inline&&!documentMode&&!options.externalReadingSize&&!options.hideHeading)panel.append(make('h3','',diaryDay?'Shadowing':'Shadowing · 듣기 · 녹음 · Feedback'));const source=make('p','learning-passage',text),liveRoots=options.liveSource?.length?options.liveSource:null;if(!liveRoots)panel.append(source);const units=documentMode?options.sourceRanges:practiceUnits(options.selectedText||text,examples,false).flatMap(u=>speechSegments(u.text,150,28).map(t=>({text:t}))),candidates=units.map(u=>u.text);const select=shadowSegmentNavigation('연습 구간',units.length,{compact:documentMode||!!diaryDay});const selectedUnit=()=>units[Number(select.value)],selectedText=()=>selectedUnit()?.text||'';const selectedOffset=()=>documentMode?selectedUnit()?.start??null:null;panel.append(select);const selectedPassage=make('p','learning-selected-passage',liveRoots?'':selectedText());selectedPassage.hidden=true;panel.append(selectedPassage);const scrollWord=target=>studyFollowPlayback(target,player?.state);
+ const liveHighlight=visibleSpeechHighlighter(liveRoots||[source],text,scrollWord),sourceReader=liveRoots?null:speechHighlighter(source,scrollWord);let reader=sourceReader,readerBase=0,markedShadow=null;function clearShadowMark(){clearMarkedShadow(markedShadow);markedShadow=null}function markCurrent(){clearShadowMark();markedShadow=markShadowSource(liveRoots||[source],selectedText(),documentMode?text:null,selectedOffset())}function selectReader(t){clearShadowMark();reader?.clear();if(liveRoots||(!String(text).includes(t)&&String(text).replace(/\s/gu,'').includes(t.replace(/\s/gu,'')))){readerBase=0;reader={clear:liveHighlight.clear,show:pos=>liveHighlight.show(pos,t,selectedOffset())};selectedPassage.hidden=true;return}readerBase=String(text).indexOf(t);selectedPassage.hidden=readerBase>=0;if(readerBase>=0)reader=sourceReader;else{readerBase=0;selectedPassage.textContent=t;reader=speechHighlighter(selectedPassage,scrollWord)}}selectReader(selectedText());if(!candidates.length){panel.append(make('p','tiny','영어 문장이 없습니다.'));return}const controls=make('div','learning-controls');const {speed,volume,voice}=createStudyAudioSettings();const vl=make('label','','음량');vl.append(volume);const spl=make('label','','속도');spl.append(speed);controls.append(spl,vl);panel.append(controls);const voiceLabel=make('label','','영어 음성');voiceLabel.append(voice);panel.append(voiceLabel);
  const releaseVoiceOptions=bindStudyVoiceOptions(voice,true);const status=make('p','message'),actions=make('div','learning-actions'),feedback=make('div','learning-feedback'),audio=make('audio');audio.controls=true;audio.hidden=true;audio.preload='none';const recordingResults=documentMode?make('div','reader-shadow-recording-results'):null,recordingNotice=documentMode?make('p','tiny reader-shadow-recording-notice','임시 녹음 · 구간 이동 또는 닫기 시 삭제'):null;if(recordingResults)recordingResults.hidden=true;
  const feedbackReveal=options.feedbackView?button('결과 보기','secondary compact-action',()=>options.feedbackView.reveal()):null;
  const syncFeedbackReveal=()=>{if(feedbackReveal)feedbackReveal.hidden=options.feedbackView.drawer.hidden||options.feedbackView.drawer.open};
@@ -1648,11 +1653,11 @@ function openVocabularySaveDialog(expression,onSaved,origin={}){return openNoteb
 function openScrapSaveDialog(text,onSaved,origin={}){return openNotebookSaveDialog('scrap',text,onSaved,origin)}
 // Floating notebook selection. Keep the controls in the source DOM and promote
 // only the active group above clipped reading panes and full-screen dialogs.
-let floatingNotebookTools=null,notebookAnchor=null,notebookPane=null,notebookEnd=null,notebookFrame=0;
+let floatingNotebookTools=null,notebookAnchor=null,notebookFrame=0;
 function hideNotebookSelectionTools(tools){
  if(!tools)return;
  if(tools===floatingNotebookTools){
-  floatingNotebookTools=notebookAnchor=notebookPane=notebookEnd=null;
+  floatingNotebookTools=notebookAnchor=null;
   cancelAnimationFrame(notebookFrame);notebookFrame=0;
  }
  if(tools.hidePopover&&tools.matches(':popover-open'))tools.hidePopover();
@@ -1667,26 +1672,11 @@ function placeNotebookSelectionTools(){
  const node=anchor.commonAncestorContainer||anchor;
  if(!tools.isConnected||node.isConnected===false||!tools.parentElement?.getClientRects().length||
     tools.closest('[hidden],.hidden,dialog:not([open])'))return hideNotebookSelectionTools(tools);
- let box=anchor.getBoundingClientRect?.()||anchor;
+ const box=anchor.getBoundingClientRect?.()||anchor;
  const viewport=window.visualViewport,pad=8;
  const left=(viewport?.offsetLeft||0)+pad,top=(viewport?.offsetTop||0)+pad;
  const right=Math.min(document.documentElement.getBoundingClientRect().right,(viewport?.offsetLeft||0)+(viewport?.width||innerWidth))-pad;
  const bottom=top+(viewport?.height||innerHeight)-2*pad;
- let paneTop=top;
- if(notebookPane){
-  const pane=notebookPane.getBoundingClientRect();
-  paneTop=Math.max(top,pane.top);
-  if(notebookEnd!==anchor){
-   const end=notebookEnd.getBoundingClientRect();
-   box={left:Math.min(box.left,end.left),right:Math.max(box.right,end.right),
-        top:Math.min(box.top,end.top),bottom:Math.max(box.bottom,end.bottom)};
-  }
-  if(notebookPane.hidden||notebookEnd.isConnected===false||
-     box.bottom<=Math.max(top-pad,pane.top)||box.top>=Math.min(bottom+pad,pane.bottom)||
-     box.right<=Math.max(left-pad,pane.left)||box.left>=Math.min(right+pad,pane.right)){
-   return hideNotebookSelectionTools(tools);
-  }
- }
  const zoom=tools.currentCSSZoom||1;
  // CSS zoom changes fixed offsets, while client rectangles use viewport coordinates.
  tools.classList.toggle('notebook-narrow',(right-left)/zoom<260);
@@ -1695,15 +1685,15 @@ function placeNotebookSelectionTools(){
  const rect=tools.getBoundingClientRect();
  const x=(box.left+box.right-rect.width)/2;
  const below=box.bottom+pad,above=box.top-rect.height-pad;
- const fitsBelow=below+rect.height<=bottom,preferAbove=notebookPane&&above>=paneTop;
- const y=preferAbove?above:(fitsBelow||above<top&&bottom-box.bottom>box.top-top?below:above);
+ const fitsBelow=below+rect.height<=bottom;
+ const y=fitsBelow||above<top&&bottom-box.bottom>box.top-top?below:above;
  tools.style.left=Math.max(left,Math.min(x,right-rect.width))/zoom+'px';
  tools.style.top=Math.max(top,Math.min(y,bottom-rect.height))/zoom+'px';
 }
-function showNotebookSelectionTools(tools,anchor,pane=null,last=anchor){
+function showNotebookSelectionTools(tools,anchor){
  if(!tools?.isConnected||!anchor)return;
  if(floatingNotebookTools!==tools)hideNotebookSelectionTools(floatingNotebookTools);
- floatingNotebookTools=tools;notebookAnchor=anchor;notebookPane=pane;notebookEnd=last;
+ floatingNotebookTools=tools;notebookAnchor=anchor;
  tools.classList.add('notebook-floating');tools.hidden=false;
  if(tools.showPopover&&!tools.matches(':popover-open')){
   tools.popover='manual';tools.showPopover();
@@ -1723,7 +1713,7 @@ document.addEventListener('pointerdown',event=>{
  if(floatingNotebookTools&&!floatingNotebookTools.contains(event.target))hideNotebookSelectionTools(floatingNotebookTools);
 },true);
 document.addEventListener('keydown',event=>{
- if(event.key==='Escape'&&floatingNotebookTools&&!floatingNotebookTools.hidden&&!notebookPane){
+ if(event.key==='Escape'&&floatingNotebookTools&&!floatingNotebookTools.hidden){
   event.preventDefault();hideNotebookSelectionTools(floatingNotebookTools);
  }
 });
