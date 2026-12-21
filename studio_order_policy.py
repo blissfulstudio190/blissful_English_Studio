@@ -29,6 +29,23 @@ def trial_purchase_blocker(c, owner):
     return row[0] if row else None
 
 
+def has_nontrial_booking(c, owner):
+    """Check again when an external trial invoice settles after checkout."""
+    return c.execute(f"""SELECT 1 FROM bookings b WHERE b.student_id=? AND b.status IN ('paid','demo')
+                         AND NOT EXISTS (SELECT 1 FROM pass_orders p WHERE p.student_id=b.student_id
+                                         AND p.id=b.pass_order AND {TRIAL_PASS}) LIMIT 1""",
+                     (owner,)).fetchone() is not None
+
+
+def pending_trial_orders(c, owner):
+    """Unresolved trial orders across methods, excluding released cancellations."""
+    return c.execute(f"""SELECT p.id,p.status,p.amount,p.customerKey FROM pass_orders p
+        WHERE p.student_id=? AND {TRIAL_PASS}
+          AND p.status IN ('pending','bank_pending','card_pending')
+          AND NOT {RELEASED_CARD}
+        ORDER BY p.created DESC,p.rowid DESC""", (owner,)).fetchall()
+
+
 def has_pending_payment(c, owner):
     return c.execute("""SELECT 1 FROM pass_orders WHERE student_id=?
         AND status IN ('pending','bank_pending','card_pending','processing','review','refund_pending')

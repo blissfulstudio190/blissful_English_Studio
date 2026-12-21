@@ -68,12 +68,22 @@ def teacher_notice_dispatchable(c, event):
     key = event['id']
     if key.startswith((RETIRED_PHONE_NOTICE_PREFIX, 'purchase:bank-request:')):
         return False
-    if key.startswith(('purchase:bank_', 'purchase:bundle_')):
+    if key.startswith(('purchase:bank_', 'purchase:bundle_', 'purchase:card_')):
         # The existing paid-order trigger runs before accounting records whether
         # this was a test. Apply the same rule to immediate and scheduled sends.
         return c.execute("""SELECT 1 FROM pass_orders p JOIN accounting_payments a ON a.order_id=p.id
                             WHERE p.id=? AND p.amount>1 AND a.live=1""",
                          (key.removeprefix('purchase:'),)).fetchone() is not None
+    payment_retry = invoice_notice_key('payment-retry', '')
+    if key.startswith(payment_retry):
+        match = re.fullmatch(r'([1-3]):(.+)', key[len(payment_retry):])
+        if not match:
+            return False
+        attempt, order_id = match.groups()
+        return c.execute("""SELECT 1 FROM card_invoice_payments m JOIN pass_orders p ON p.id=m.order_id
+            WHERE m.order_id=? AND m.state='watching' AND m.failures=? AND p.status='card_pending'
+              AND NOT EXISTS (SELECT 1 FROM pass_order_requests WHERE order_id=m.order_id AND state='pending')""",
+            (order_id, int(attempt))).fetchone() is not None
     if key.startswith(INVOICE_BROWSER_RETRY_PREFIX):
         # Failure notices remain in the web inbox. If a later attempt ran or
         # the order closed before scheduled delivery, don't push a stale
@@ -86,6 +96,13 @@ def teacher_notice_dispatchable(c, event):
                             WHERE j.order_id=? AND j.provider='playwright' AND j.state='queued'
                               AND j.attempts=? AND p.status='card_pending'""",
                          (order_id, int(attempt))).fetchone() is not None
+    for category in ('device-fallback', 'device-fallback-wait'):
+        prefix = invoice_notice_key(category, '')
+        if key.startswith(prefix):
+            return c.execute("""SELECT 1 FROM card_invoice_jobs j JOIN pass_orders p ON p.id=j.order_id
+                WHERE j.order_id=? AND j.provider='macrodroid_fallback'
+                  AND j.state IN ('queued','offered','claimed','sending') AND p.status='card_pending'""",
+                (key[len(prefix):],)).fetchone() is not None
     if key.startswith(invoice_notice_key('manual-granted', '')):
         order_id = key[len(invoice_notice_key('manual-granted', '')):]
         return c.execute("SELECT 1 FROM card_invoice_jobs WHERE order_id=? AND provider='manual' AND state='sending'",
@@ -108,12 +125,19 @@ _TEACHER_TITLE_PREFIXES = (
     ('purchase:', '수강권 결제 완료'),
     (RETIRED_PHONE_NOTICE_PREFIX, '결제선생 전용폰 화면 꺼짐'),
     (invoice_notice_key('cancelled', ''), '카드 주문 취소 완료'),
+    (invoice_notice_key('void-review', ''), '청구서 파기 확인 필요'),
+    (invoice_notice_key('void-retry', ''), '청구서 파기 재시도'),
+    (invoice_notice_key('payment-review', ''), '결제선생 납부 확인 필요'),
+    (invoice_notice_key('payment-retry', ''), '결제선생 납부 조회 재시도'),
     (INVOICE_CANCEL_REQUEST_PREFIX, '카드 주문 취소 요청'),
     (invoice_notice_key('bank-cancel-request', ''), '계좌이체 주문 취소 요청'),
     (invoice_notice_key('bank-cancelled', ''), '계좌이체 주문 취소 완료'),
     (invoice_notice_key('recovery', ''), '서버 재시작 · 청구서 복구 확인'),
     (INVOICE_BROWSER_RETRY_PREFIX, '청구서 발송 실패 · 자동 재시도 안내'),
     (invoice_notice_key('retry-success', ''), '청구서 재시도 성공'),
+    (invoice_notice_key('device-fallback', ''), '청구서 전용폰 대체 발송'),
+    (invoice_notice_key('device-fallback-wait', ''), '청구서 전용폰 응답 확인 필요'),
+    (invoice_notice_key('device-fallback-success', ''), '청구서 전용폰 대체 발송 완료'),
     (invoice_notice_key('manual-granted', ''), '청구서 직접 발송 중'),
     (invoice_notice_key('manual-success', ''), '청구서 직접 발송 완료'),
     (invoice_notice_key('retry', ''), '청구서 발송 지연 · 자동 재시도 중'),

@@ -1,0 +1,39 @@
+<details id="gardenAdmin" class="card" hidden>
+ <summary data-action-icon="book">Garden 관리</summary>
+ <div class="garden-admin-tabs" role="group" aria-label="Garden 관리">
+  <button type="button" class="secondary" aria-controls="gardenAtlas" aria-pressed="true">식물 도감</button>
+  <button type="button" class="secondary" aria-controls="gardenStages" aria-pressed="false">성장 단계</button>
+  <button type="button" class="secondary" aria-controls="gardenWaterEditor" aria-pressed="false">물주기 문구</button>
+ </div>
+ <div id="gardenAtlas">
+  <div class="garden-admin-tools">
+   <p class="tiny" id="gardenAtlasHint"></p>
+   <button id="gardenMeaningToggle" type="button" class="secondary" aria-pressed="false">꽃말 보기</button>
+  </div>
+  <div class="garden-admin-grid"></div>
+ </div>
+ <div id="gardenStages" hidden>
+  <div class="garden-admin-tools">
+   <select id="gardenPlantSelect" aria-label="식물 선택"></select>
+   <select id="gardenWilt" aria-label="식물 상태">
+    <option value="0">생기 가득</option><option value="1">조금 시들었어요</option><option value="2">시들었어요</option>
+   </select>
+   <button type="button" id="gardenPreviewWater" class="secondary">물주기 미리보기</button>
+  </div>
+  <p id="gardenPreviewStatus" class="tiny" role="status"></p>
+  <div class="garden-admin-stage">
+   <div id="gardenStageArt"></div>
+   <div class="garden-admin-info">
+    <p id="gardenStageMeaning"></p>
+    <h3 id="gardenStageGoal" lang="en"></h3>
+    <div id="gardenStageMeter"></div>
+    <div class="garden-admin-slider">
+     <input type="range" id="gardenPoints" min="0" max="99" value="2" step="1" aria-label="성장 점수 미리보기">
+     <output for="gardenPoints" id="gardenPointsLabel"></output>
+    </div>
+   </div>
+  </div>
+  <div class="garden-admin-grid" aria-label="단계별 그림" role="group"></div>
+ </div>
+ <div id="gardenWaterEditor" hidden></div>
+</details>

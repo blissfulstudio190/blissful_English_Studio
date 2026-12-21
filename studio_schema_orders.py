@@ -50,6 +50,13 @@ def payment_receipts(c):
             c.execute('ALTER TABLE manual_payment_receipts ADD COLUMN '+column+' TEXT')
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS archived_receipt_order ON manual_payment_receipts(order_id) WHERE order_id IS NOT NULL')
     c.execute('CREATE INDEX IF NOT EXISTS manual_receipts_owner ON manual_payment_receipts(student_id,issued_at DESC)')
+    # A completed refund closes the order, even for a partial amount. Keep the
+    # original payment snapshot intact and link a distinct proof of refund.
+    c.execute("""CREATE TABLE IF NOT EXISTS refund_receipts(
+        id TEXT PRIMARY KEY, original_receipt_id TEXT NOT NULL UNIQUE REFERENCES manual_payment_receipts(id),
+        refund_event_id INTEGER NOT NULL UNIQUE REFERENCES pass_refund_events(id),
+        amount INTEGER NOT NULL CHECK(amount>0), refunded_on TEXT NOT NULL,
+        issued_at REAL NOT NULL, issuer TEXT NOT NULL)""")
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_order ON pass_refund_events(order_id,id DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_created ON pass_refund_events(created,action)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_order_created ON pass_orders(created,status)')

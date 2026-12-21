@@ -144,7 +144,7 @@ async function renderPdfStudy(r,parent,bytes){
   if(await save(entry.marks,entry.notes,false)){from.pop();to.push(before);showSelection();drawNotes();paintHistory()}
  }
  async function mark(on){if(!data||busy)return;collectSelection();if(!selected.size)return;let marks=new Set(data.marks);for(const i of selected)on?marks.add(i):marks.delete(i);if(await save([...marks],data.notes)){selected.clear();window.getSelection()?.removeAllRanges();showSelection()}}
- function editPageNote(index,x,y){
+ function editPageNote(index,x,y,mode,marker){
   if(!valid()||!data||busy)return;
   const initial=data,note=index===null?{kind:overlayKind,x,y}:data.notes[index];
   if(!note)return;
@@ -160,15 +160,21 @@ async function renderPdfStudy(r,parent,bytes){
    for(const b of paused)b.disabled=locked;
    paintHistory();
   }
-  openPdfAnnotationEditor({note,pageNumber:initial.page,surface:sheet,words:()=>initial.words,
+  openPdfAnnotationEditor({note,mode,marker,pageNumber:initial.page,surface:sheet,words:()=>initial.words,
    otherNotes:()=>initial.notes.filter((_,i)=>i!==index),isCurrent:current,
    onOpen:()=>{clearMode();suspendInlineStudy();status.textContent=''},
    onReady:()=>lockPage(true),onClose:()=>lockPage(false),
-   onSave:position=>saveNotes(index===null?[...initial.notes,position]:initial.notes.map((n,i)=>i===index?position:n)),
-   onDelete:index===null?null:()=>saveNotes(initial.notes.filter((_,i)=>i!==index)),
+   onSave:async position=>{
+    const target=index??initial.notes.length,notes=[...initial.notes];
+    notes[target]=position;
+    if(!await saveNotes(notes))return false;
+    index=target;
+    return notes[target];
+   },
+   onDelete:index===null&&note.kind==='type'?null:()=>index!==null&&saveNotes(initial.notes.filter((_,i)=>i!==index)),
    errorMessage:()=>status.textContent});
  }
- function drawNotes(){paintPdfPageNotes(sheet,data.notes,(n,i)=>editPageNote(i,n.x,n.y))}
+ function drawNotes(){paintPdfPageNotes(sheet,data.notes,(n,i,mode,marker)=>editPageNote(i,n.x,n.y,mode,marker))}
  sheet.addEventListener('click',e=>{if(!noteMode||!data||e.target.closest('.pdf-annotation-marker,.pdf-typewriter-editor'))return;const {x,y}=pdfNormalizedPoint(sheet,e);editPageNote(null,x,y)});
  sheet.addEventListener('pointerdown',e=>{
   if(noteMode||busy||!e.isPrimary||e.button!==0||!e.target.closest('.pdf-word')||sheet.querySelector('.pdf-typewriter-editor'))return;

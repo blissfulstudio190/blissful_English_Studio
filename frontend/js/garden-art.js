@@ -3,7 +3,7 @@ const StudioGardenArt = (() => {
 const bloomAt=43, formAt=60, ripeAt=90;
 const leafColumns=[0,1,2,0,1];
 // Keep the stored growth thresholds and species paths intact. Each next milestone
-// has its own label, illustration and five-leaf interval.
+// has its own label, illustration and five progress illustrations.
 function gardenGoal(n,dry){
  if(n<5)return ['Until it sprouts','sprout',0,5];
  if(n<15)return ['Until it grows','leaves',5,15];
@@ -23,11 +23,12 @@ function gardenGrowth(level,points,masterCount=0,lockedLevel=null,identity='',or
  const master=cycle>0&&stage===0;
  const plant=gardenVariety(identity,cycle,order),dry=!plant.fruit;
  const [goal,target,start,end]=gardenGoal(n,dry);
- const marker=target==='blossom'?'petal':target==='fruit'?'fruit-forming':target==='seed'&&plant.fruit?'fruit-ripening':'leaf';
+ const marker=target==='sprout'?'sprouting':target==='blossom'?'petal':target==='fruit'?'fruit-forming':target==='seed'&&plant.fruit?'fruit-ripening':'leaf';
  const bloomed=n>=bloomAt;
- const progress=Math.min(1,(n-start)/(end-start));
+ // The last seed frame fills the fifth drawing before the meter resets at 5.
+ const progress=target==='sprout'?n/(end-1):(n-start)/(end-start);
  const leaves=leafColumns.map((_,i)=>Math.max(0,Math.min(1,progress*leafColumns.length-i)));
- const phase=n>=ripeAt?'Preparing the soil':stage===0?(master?'New seed':'Seed'):stage===1?'Sprout':stage===2?'Leaves':
+ const phase=target==='buried'?goal:stage===0?(master?'New seed':'Seed'):stage===1?'Sprout':stage===2?'Leaves':
    !bloomed?'Buds':n<51?'In bloom':n<formAt?'Full bloom':dry?'Developing seeds':
    n<70?'Young fruit':n<80?'Growing fruit':'Ripening fruit';
  return {level,stage,n,progress,phase,goal,master,lockedLevel,cycle,plant,bloomed,target,marker,leaves};
@@ -43,7 +44,7 @@ function leafTint(plant){
  return `hue-rotate(${(plant.index*17)%33-5}deg) saturate(${.67+(plant.index%5)*.035})`;
 }
 // The goal uses the same watercolor parts as the current plant; buds and
-// open blooms are deliberately different pictures. The five leaves are unchanged.
+// open blooms are deliberately different pictures.
 function goalArtwork(target,plant){
  if(target==='sprout'||target==='leaves'){
   const young=target==='sprout';
@@ -77,6 +78,10 @@ function ripeningFruitMarker(plant,i){
 }
 // Share one fill mechanism; only the marker artwork changes for the current goal.
 function progressMarker(marker,plant,i){
+ if(marker==='sprouting'){
+  const box=['104 161 72 62','95 158 90 64','98 147 96 76','90 130 110 91','81 107 118 113'][i];
+  return `<svg width="30" height="26" viewBox="${box}" overflow="hidden">${seedling(plant,i)}</svg>`;
+ }
  if(marker==='petal')return `<image href="/static/garden/petal.webp" x="2" y="0" width="26" height="26" preserveAspectRatio="xMidYMid meet"/>`;
  if(marker==='fruit-forming')return formingFruitMarker(plant,i);
  if(marker==='fruit-ripening')return ripeningFruitMarker(plant,i);
@@ -102,38 +107,38 @@ function gardenMeter({leaves,target,marker,plant}){
 // The order is part of the saved cycle mapping. Keep the v1 wheel stable.
 const species=[
  //                         English name, meaning, Korean name, meaning, fruit, bud color, bloom and harvest diameters
- ['akebia','Chocolate Vine','Talent','으름꽃','재능',true,3,80,76], // 26
- ['cherry','Cherry Blossom','Inner beauty','벚꽃','정신의 아름다움',true,0,87,88], // 31
- ['cornel','Japanese Cornel','Constancy','산수유꽃','불변',true,2,79,72], // 31
- ['plum','Plum Blossom','Purity of heart','매화','깨끗한 마음',true,4,78,81], // 27
- ['pomegranate','Pomegranate Blossom','Mature elegance','석류꽃','원숙한 아름다움',true,4,94,76], // 8
- ['yuzu','Yuzu Blossom','Good news','유자꽃','기쁜 소식',true,1,85,80], // 2
- ['rose','Rugosa Rose','Gentleness','해당화','온화',true,0,93,70], // 24
- ['pear','Pear Blossom','Comfort','서양배꽃','위로',true,1,83,78],
- ['lemon','Lemon Blossom','Fidelity in love','레몬꽃','변치 않는 사랑',true,1,85,83],
- ['olive','Olive','Peace','올리브꽃','평화',true,1,77,68],
- ['arbutus','Strawberry Tree','Esteem and love','딸기나무꽃','존중과 사랑',true,0,82,71],
+ ['akebia','Chocolate Vine','The chocolate vine represents talent.','으름꽃','으름꽃은 타고난 재능을 상징해요.',true,3,80,76], // 26
+ ['cherry','Cherry Blossom','Cherry blossoms symbolize inner beauty.','벚꽃','벚꽃은 마음의 아름다움을 상징해요.',true,0,87,88], // 31
+ ['cornel','Japanese Cornel','The Japanese cornel symbolizes constancy.','산수유꽃','산수유꽃은 변함없는 마음을 뜻해요.',true,2,79,72], // 31
+ ['plum','Plum Blossom','Plum blossoms symbolize a pure heart.','매화','매화는 깨끗한 마음을 상징해요.',true,4,78,81], // 27
+ ['pomegranate','Pomegranate Blossom','The pomegranate blossom represents the elegance that comes with age.','석류꽃','석류꽃은 세월이 흐르며 깊어지는 아름다움을 뜻해요.',true,4,94,76], // 8
+ ['yuzu','Yuzu Blossom','Yuzu blossoms signal good news.','유자꽃','유자꽃은 기쁜 소식을 전해요.',true,1,85,80], // 2
+ ['rose','Rugosa Rose','The rugosa rose symbolizes gentleness.','해당화','해당화는 온화한 마음을 상징해요.',true,0,93,70], // 24
+ ['pear','Pear Blossom','Pear blossoms offer a message of comfort.','서양배꽃','서양배꽃은 위로의 마음을 전해요.',true,1,83,78],
+ ['lemon','Lemon Blossom','The lemon blossom represents faithfulness in love.','레몬꽃','레몬꽃은 사랑의 약속을 지키는 마음을 뜻해요.',true,1,85,83],
+ ['olive','Olive','The olive blossom stands for peace.','올리브꽃','올리브꽃은 평화를 상징해요.',true,1,77,68],
+ ['arbutus','Strawberry Tree','The strawberry tree blossom symbolizes respect and love.','딸기나무꽃','딸기나무꽃은 존중과 사랑을 상징해요.',true,0,82,71],
  // Dry seed heads and capsules have their own post-bloom path.
- ['dandelion','Dandelion','Wishes','민들레','소원',false,2,90,95],
- ['sunflower','Dwarf Sunflower','Adoration','키 작은 해바라기','깊은 애정',false,2,104,92],
- ['daisy','Daisy','Innocence','데이지','순수',false,1,87,56],
- ['poppy','Red Poppy','Consolation','붉은 개양귀비','위로',false,4,87,56],
- ['violet','Blue Violet','Faithfulness','푸른 제비꽃','한결같은 마음',false,3,78,56],
- ['zinnia','Zinnia','Thoughts of absent friends','백일홍','멀리 있는 친구를 향한 그리움',false,0,93,61],
- ['flax','Flax','I feel your kindness','아마꽃','당신의 친절을 느껴요',false,5,78,54],
- ['pansy','Pansy','Thoughts','팬지','생각',false,3,86,56],
+ ['dandelion','Dandelion','A dandelion carries a wish.','민들레','민들레는 소원을 담고 있어요.',false,2,90,95],
+ ['sunflower','Dwarf Sunflower','The dwarf sunflower symbolizes adoration.','키 작은 해바라기','키 작은 해바라기는 누군가를 깊이 사랑하는 마음을 뜻해요.',false,2,104,92],
+ ['daisy','Daisy','The daisy represents innocence.','데이지','데이지는 순수함을 상징해요.',false,1,87,56],
+ ['poppy','Red Poppy','The red poppy offers comfort in times of sorrow.','붉은 개양귀비','붉은 개양귀비는 슬플 때 위로를 전해요.',false,4,87,56],
+ ['violet','Blue Violet','The blue violet stands for faithfulness.','푸른 제비꽃','푸른 제비꽃은 한결같은 마음을 뜻해요.',false,3,78,56],
+ ['zinnia','Zinnia','A zinnia says, “I miss you.”','백일홍','백일홍은 멀리 있는 사람을 그리워하는 마음을 전해요.',false,0,93,61],
+ ['flax','Flax','A flax flower says, “I feel your kindness.”','아마꽃','아마꽃은 “당신의 친절이 느껴져요”라는 뜻을 담고 있어요.',false,5,78,54],
+ ['pansy','Pansy','A pansy says, “I am thinking of you.”','팬지','팬지는 “당신을 생각하고 있어요”라는 마음을 전해요.',false,3,86,56],
  // Studio themes for the second palette, presented in English and Korean.
- ['garden-rose','Rose','Love','장미','사랑',true,4,94,66],
- ['azalea','Korean Azalea','The joy of love','진달래','사랑의 기쁨',false,0,86,52],
- ['hibiscus','Rose of Sharon','Perseverance','무궁화','끈기',false,0,93,60],
- ['magnolia','Magnolia','Dignity','목련','고귀함',false,1,99,61],
- ['lilac','Lilac','First love','라일락','첫사랑',false,3,95,67],
- ['hydrangea','Hydrangea','A sincere heart','수국','진심',false,5,103,85],
- ['peony','Peony','Shyness','작약','수줍음',false,0,102,63],
- ['forsythia','Forsythia','Hope','개나리','희망',false,2,84,49],
- ['royal-azalea','Royal Azalea','The joy of love','철쭉','사랑의 기쁨',false,0,90,52],
- ['pasque','Korean Pasque Flower','Memories','할미꽃','추억',false,3,82,89],
- ['balsam','Garden Balsam','A gentle touch','봉숭아','다정한 손길',false,0,79,61]
+ ['garden-rose','Rose','A rose is a symbol of love.','장미','장미는 사랑을 상징해요.',true,4,94,66],
+ ['azalea','Korean Azalea','The Korean azalea represents the joy of love.','진달래','진달래는 사랑의 기쁨을 뜻해요.',false,0,86,52],
+ ['hibiscus','Rose of Sharon','The rose of Sharon symbolizes perseverance.','무궁화','무궁화는 끝까지 포기하지 않는 끈기를 상징해요.',false,0,93,60],
+ ['magnolia','Magnolia','The magnolia stands for dignity.','목련','목련은 품위를 상징해요.',false,1,99,61],
+ ['lilac','Lilac','Lilacs remind us of our first love.','라일락','라일락은 첫사랑을 떠올리게 해요.',false,3,95,67],
+ ['hydrangea','Hydrangea','A hydrangea expresses heartfelt sincerity.','수국','수국은 진심 어린 마음을 전해요.',false,5,103,85],
+ ['peony','Peony','The peony symbolizes shyness.','작약','작약은 수줍음을 상징해요.',false,0,102,63],
+ ['forsythia','Forsythia','Forsythia blossoms are a sign of hope.','개나리','개나리꽃은 희망을 상징해요.',false,2,84,49],
+ ['royal-azalea','Royal Azalea','The royal azalea celebrates the joy of love.','철쭉','철쭉은 사랑의 기쁨을 표현해요.',false,0,90,52],
+ ['pasque','Korean Pasque Flower','The Korean pasque flower brings back memories.','할미꽃','할미꽃은 지난날의 추억을 떠올리게 해요.',false,3,82,89],
+ ['balsam','Garden Balsam','Garden balsam represents a gentle touch.','봉숭아','봉숭아는 다정한 손길을 뜻해요.',false,0,79,61]
 ].map(([key,name,meaning,ko,koMeaning,fruit,bud,diameter,harvest])=>({key,name,meaning,ko,koMeaning,fruit,bud,diameter,harvest}));
 
 // The first 19 positions retain the original mapping. The second palette
@@ -159,15 +164,27 @@ function tile(sheet,index,x,y,size){
 const stem=d=>`<path d="${d}" fill="none" stroke="#88934e" stroke-width="3.6" stroke-linecap="round"/>`;
 const fraction=(n,start,end)=>Math.min(1,Math.max(0,(n-start)/(end-start)));
 
+function blade(shape,x,y,side,angle,size){
+ const origin=shape===2?-.36:shape===3?-.51:-.08;
+ return `<g transform="translate(${x} ${y}) scale(${side} 1) rotate(${angle})">${tile('growth',shape,size*origin,-size*.95,size)}</g>`;
+}
+// The pot and the meter share the same five watercolor frames.
+function seedling(plant,step){
+ if(step===0)return '<svg x="114" y="167" width="52" height="52" viewBox="60 30 30 30" overflow="hidden"><image width="90" height="60" href="/static/garden/meter.webp"/></svg>';
+ const t=step/4,x=140+10*Math.sin(Math.PI*t),y=191-39*t;
+ const size=48-26*fraction(t,.34,1),shape=4+plant.index%4;
+ const hull=step<4?`<g opacity="${1-fraction(t,.68,1)}">${tile('growth',1,140-size/2,217-size,size)}</g>`:'';
+ const left=fraction(t,.23,1),right=fraction(t,.38,1);
+ const leaves=blade(shape,x,y,-1,-34+39*left,8+32*left)+(right?blade(shape,x,y,1,-39+34*right,6+39*right):'');
+ return stem(`M140 215 Q161 ${y+12} ${x} ${y}`)+hull+`<g class="garden-foliage" style="filter:${leafTint(plant)}">${leaves}</g>`;
+}
+
 // Vary the natural washes independently of the flowers and fruit.
 function foliage(plant,n,hanging){
  const sprout=n<15,basal=['dandelion','pasque'].includes(plant.key);
  const shape=sprout?4+plant.index%4:plant.key==='dandelion'?2:['violet','pansy','lilac'].includes(plant.key)?3:
   ['olive','flax','balsam','pasque'].includes(plant.key)?8:4+plant.index%4;
- function leaf(x,y,side,angle,size){
-  const origin=shape===2?-.36:shape===3?-.51:-.08;
-  return `<g transform="translate(${x} ${y}) scale(${side} 1) rotate(${angle})">${tile('growth',shape,size*origin,-size*.95,size)}</g>`;
- }
+ const leaf=(...args)=>blade(shape,...args);
  let leaves;
  if(sprout){
   leaves=leaf(140,132,-1,5,55)+leaf(140,132,1,-6,63);
@@ -212,7 +229,7 @@ function harvest(plant,n){
  return `<g class="garden-${fruit?'fruit':'seeds'}" style="filter:${pigment}">${art}</g>`;
 }
 function shoot(plant,n){
- if(n<5)return tile('growth',1,120,178,40);
+ if(n<5)return seedling(plant,n);
  if(n<15)return stem('M140 215 C126 179 154 154 140 132')+foliage(plant,n);
  const bearing=n>=formAt;
  const hanging=n>=35&&(bearing?plant.fruit:['pasque','arbutus'].includes(plant.key));
@@ -230,18 +247,30 @@ function shoot(plant,n){
 function wateringPot(size){
  return `<image href="/static/garden/watering-pot.webp" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet"/>`;
 }
+function wateringCan(phase){
+ // Crop just the can from the existing watercolor. The plant remains a separate layer.
+ const fall=phase<5?62:phase<15?42:30;
+ const drops=[0,1,2,3].map(i=>`<path class="water-drop" transform="translate(${-12*(i+1)} ${fall*(i+1)/4})"
+  style="animation-delay:-${i*.16}s" d="M0 -5 Q-6 4 0 4 Q6 4 0 -5" fill="#73add5"/>`).join('');
+ return `<svg class="garden-water-can" viewBox="0 0 300 180" aria-hidden="true">
+  <g transform="translate(182 62)">
+   <g class="water-spout"><svg x="-1" y="-54" width="75" height="70" viewBox="176 12 165 154" overflow="hidden">${wateringPot(400)}</svg></g>
+   <g style="--drop-fall:${fall}px">${drops}</g>
+  </g>
+ </svg>`;
+}
 function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,currentCycle=false){
  // Keep collection specimens at full ripeness; current views prepare a fresh pot.
  if(currentCycle&&n>=ripeAt)return `<svg class="garden-watercolor" viewBox="0 0 280 280" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g class="garden-watering-pot">${wateringPot(280)}</g></svg>`;
  const plant=gardenVariety(identity,cycle,order);
- const scale=n<5?1:n<15 ? .54+.45*fraction(n,5,14):n<35 ? .65+.35*fraction(n,15,34):1;
+ const scale=n<5 ? .70:n<15 ? .54+.45*fraction(n,5,14):n<35 ? .65+.35*fraction(n,15,34):1;
  const droop=stage>0?Math.min(2,Math.max(0,Number(wilt)||0)):0;
  const lean=droop?`rotate(${6*droop}) scale(1 ${1-.13*droop})`:'';
- const top=n<5?150:n<15?Math.floor(205-scale*145):n<35?Math.floor(205-scale*155):0;
+ const top=n<5?127:n<15?Math.floor(205-scale*145):n<35?Math.floor(205-scale*155):0;
  return `<svg class="garden-watercolor" viewBox="0 ${top} 280 ${288-top}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <g class="garden-pot">${tile('growth',0,93,195,94)}</g>
   <g class="garden-crown" style="transform-origin:140px ${215-top}px"><g transform="translate(140 215) ${lean} scale(${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n)}</g></g>
  </svg>`;
 }
-return Object.freeze({growth:gardenGrowth, plant:gardenPlant, variety:gardenVariety, meter:gardenMeter});
+return Object.freeze({speciesCount:species.length, growth:gardenGrowth, plant:gardenPlant, variety:gardenVariety, meter:gardenMeter, wateringCan});
 })();

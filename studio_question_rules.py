@@ -1,8 +1,18 @@
 """Shared identity, review and size constraints for speaking exercises."""
+import re
+
 from studio_speaking_history import HISTORY_KEY
 
 NEW = ('opic:related', 'toss:read', 'toss:opinion')
 REASONS = ('wording', 'facts', 'duplicate', 'image', 'level')
+
+
+def attempt_id(value):
+    """A client-generated reference, scoped to the signed-in learner on every read."""
+    if not isinstance(value, str) or not re.fullmatch('[a-z0-9-]{8,72}', value):
+        raise ValueError('Invalid session')
+    return value
+
 
 # IDs combine an existing rotation key with the zero-based prompt position.
 # A linked stimulus can contain three tasks, but a standalone prompt only has slot zero.

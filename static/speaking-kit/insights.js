@@ -10,7 +10,7 @@ const topics={
  agreement:['주어와 동사의 일치','주어에 맞춰 동사의 형태를 확인하세요.'],
  preposition:['전치사','시간과 장소 앞에 쓴 전치사를 다시 확인하세요.'],
  plural:['단수·복수','수량과 명사의 단수·복수 형태를 맞추세요.'],
- grammar:['문법','교정된 문장과 비교하고 같은 형태로 새 문장을 만드세요.'],
+ grammar:['문법','다듬은 문장과 비교하고 같은 형태로 새 문장을 만드세요.'],
  vocabulary:['어휘·표현','반복한 단어 하나를 다른 표현으로 바꿔 보세요.'],
  organization:['답변 구성','결론을 먼저 말하고 이유와 예시를 연결하세요.'],
  detail:['구체적인 근거','언제, 어디서, 무슨 일이 있었는지 예시를 추가하세요.'],
@@ -49,7 +49,7 @@ export function studyPlan(exam,history,today,day){
  const minutes=soon?5:days>2&&days<=7?10:15;
  const tip=findings.main?.tip||(exam==='opic'?'사건의 순서와 그때 느낀 점을 구체적으로 말하세요.':'의견을 말하고 이유와 예시를 하나씩 덧붙이세요.');
  const steps=[task+' · '+(soon?'익숙한 문항에 가볍게 답하세요.':'답변을 녹음하고 텍스트로 변환하세요.'),tip,
-   soon?'녹음을 한 번 듣고 마무리하세요.':'교정 문장을 따라 읽고 다시 녹음해 두 답변을 비교하세요.'];
+   soon?'녹음을 한 번 듣고 마무리하세요.':'다듬은 문장을 따라 읽고 다시 녹음해 두 답변을 비교하세요.'];
  const homework=names[exam]+' · '+task+' '+(soon?'1문항':'3문항')+' 연습. '+tip+' 답변을 다시 녹음해 처음과 비교하세요.';
  return {...findings,task,days,minutes,steps,homework,tip};
 }

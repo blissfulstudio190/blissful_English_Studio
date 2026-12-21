@@ -21,6 +21,49 @@ class ReaderEdits(unittest.TestCase):
             with self.assertRaises(ValueError):page_note_payload(bad)
         self.assertEqual(change_page_note(row,{'note_id':values[0]['id']},'delete_page_note'),[])
         with self.assertRaises(ValueError):change_page_note(row,dict(n,page=2),'page_note')
+
+    def test_sticky_creation_is_server_assigned_and_survives_retries_edits_and_history(self):
+        c = sqlite3.connect(':memory:')
+        self.addCleanup(c.close)
+        c.row_factory = sqlite3.Row
+        c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)')
+        reader_library_init(c)
+        ident = reader_library_store(c, 'a', 'sample.pdf', b'%PDF-test', [{'page': 1, 'text': ''}], 1)
+        write = dict(action='page_note', page=1, x=.15, y=.2, kind='note', text='Hello',
+                     created=99, mutation_id='a'*32)
+        first = apply_library_action(c, 'a', ident, write, 100.75)
+        note = first['page_notes'][0]
+        self.assertEqual(note['created'], 100)
+        self.assertEqual(first['changes'][0]['after'], note)
+        self.assertEqual(apply_library_action(c, 'a', ident, write, 110), first)
+        update = dict(write, note_id=note['id'], text='다시 읽기', created=120, mutation_id='b'*32)
+        with self.assertRaises(LookupError):
+            apply_library_action(c, 'b', ident, update, 120)
+        changed = apply_library_action(c, 'a', ident, update, 120)
+        revised = dict(note, text='다시 읽기')
+        self.assertEqual(changed['page_notes'], [revised])
+
+        def restore(before, after):
+            payload = dict(action='restore_edit', group='page_notes', changes=[dict(before=before, after=after)])
+            return apply_library_action(c, 'a', ident, payload, 130)['page_notes']
+
+        with self.assertRaises(ValueError):
+            restore(revised, dict(note, created=101))
+        self.assertEqual(restore(revised, note), [note])
+        self.assertEqual(restore(note, None), [])
+        for invalid in (True, -1, 140, 'yesterday'):
+            with self.assertRaises(ValueError):
+                restore(None, dict(note, created=invalid))
+        self.assertEqual(restore(None, note), [note])
+        self.assertEqual(restore(note, revised), [revised])
+        self.assertEqual(apply_library_action(c, 'a', ident, dict(action='open'), 140)['page_notes'], [revised])
+
+    def test_legacy_sticky_edits_do_not_invent_a_creation_time(self):
+        legacy = dict(id='a'*32, page=1, x=.15, y=.2, kind='note', text='Older note')
+        row = dict(page_notes=json.dumps([legacy]), pages=json.dumps([dict(page=1, text='')]))
+        edit = dict(legacy, note_id=legacy['id'], created=120, text='Still mine')
+        self.assertEqual(change_page_note(row, edit, 'page_note', stamp=130), [dict(legacy, text='Still mine')])
+
     def test_docx_study_copy_preserves_simple_formatting_and_disallows_markup(self):
         raw,rich=editable_docx('<p><span style="color:#aa1122;background-color:#ffee11;font-family:Arial;font-size:24px">Hello</span></p><p><b>World</b></p><script>alert(1)</script>','Hello\nWorld')
         self.assertEqual(document_text(raw),'Hello\n\nWorld')
@@ -53,6 +96,7 @@ class ReaderEdits(unittest.TestCase):
             value={'action':'page_note','page':1,'x':.1,'y':.2,'kind':'type','text':'typed'}
             with self.assertRaises(LookupError):apply_library_action(c,'b',pdf,value,3)
             notes=apply_library_action(c,'a',pdf,value,3)['page_notes']
+            self.assertNotIn('created', notes[0])  # Typewriter records keep their original shape.
             self.assertEqual(apply_library_action(c,'a',pdf,{'action':'open'},4)['page_notes'],notes)
         finally:c.close()
 

@@ -84,9 +84,60 @@ function studioJournalActions(topic,start){
  return actions;
 }
 
-// Shared saved-expression action; wording is identical in Reader and Notebook.
-function studioScrapAddLabel(){return '+스크랩'}
-function scrapAddButton(onClick){return button(studioScrapAddLabel(),'secondary',onClick)}
+// Notebook graphics are fixed artwork. All user content stays in text nodes.
+// Use the same paths for menu labels and compact actions. Shadowing keeps
+// the existing shared playback glyph and its separate selected-range outline.
+const notebookShapes=Object.freeze({
+ vocab:
+  `<rect x="5.1" y="3.5" width="17.35" height="13.5" rx="2.3" fill="var(--notebook-tint)"/>
+   <rect x="1.55" y="7.15" width="17.35" height="13.5" rx="2.3" fill="white"/>
+   <path d="M4.3 10.15h3.1m-.9.08 2.3 7.2 2.05-6.5m-1.25-.78h2.8m-1.64.06 2.32 7.22 2.2-7.18m-1.1-.1h2.37" fill="none" stroke-width="1.12"/>`,
+ mistake:
+  `<rect x="4.1" y="2.1" width="16.5" height="19.8" rx="2.4" fill="white"/>
+<path d="M6.1 2.8h1.5v18.4H6.1q-1.3 0-1.3-1.6V4.5q0-1.7 1.3-1.7Z" fill="var(--notebook-tint)" stroke="none"/>
+<path d="M2 6.5h4.2M2 12h4.2M2 17.5h4.2" stroke-width="1.7"/>
+<path d="m10.6 5.5 5.2 5.15m0-5.15-5.2 5.15" stroke-linecap="round" stroke-width="1.7"/>
+<circle cx="13.2" cy="16.3" r="2.95" fill="var(--notebook-tint)" stroke-width="1.65"/>`,
+ dictionary:
+  `<path d="M1.2 6.4H3v11.5l4-1 5 1.5 5-1.5 4 1V6.4h1.8v13.7h-9.2l-1.6.65-1.6-.65H1.2Z" fill="var(--notebook-tint)"/>
+<path d="M12 5Q7.5 2.4 2.8 4.9v13q4.7-2.2 9.2.5 4.5-2.6 9.2-.5v-13Q16.5 2.4 12 5Zm0 0v13M5.4 8.5h3.9M5.4 12h3.9" fill="white"/>
+<path d="M16.9 15.2v5.3" stroke-width="2.45"/>
+   <circle cx="16.9" cy="10.65" r="4.5" fill="white"/>
+<path d="M15.34 9.34a1.53 1.43 0 1 1 2.39 1.17q-.87.52-.87 1.23" stroke-width="1.26"/>
+   <circle cx="16.86" cy="13.27" r=".7" fill="currentColor" stroke="none"/>`,
+ scrap:
+  `<path stroke-width="1.35" fill="#e4d8f7" d="M1.05 6.4h1.7v10.55q4.3-1.5 9.25.85 4.95-2.35 9.25-.85V6.4h1.7v13.25h-8.4L12 20.7l-2.55-1.05h-8.4Z"/>
+   <path stroke-width="1.4" fill="#fff" d="M12 5.6Q7.8 2.9 2.55 4.5v12.85q5.25-1.6 9.45 1.15 4.2-2.75 9.45-1.15V4.5Q16.2 2.9 12 5.6Z"/>
+   <path stroke-width="1.15" d="M12 5.8v12.35"/>
+   <path fill="currentColor" stroke="none" transform="translate(4.073 8.18) scale(1.06) rotate(180 1.3 2.72)" d="M0 0H2.6v2.08c0 1.35-.66 2.65-2.14 3.36L0 4.51q1.32-.9 1.3-2.1H0Z"/>
+   <path fill="currentColor" stroke="none" transform="translate(17.171 8.18) scale(1.06)" d="M0 0H2.6v2.08c0 1.35-.66 2.65-2.14 3.36L0 4.51q1.32-.9 1.3-2.1H0Z"/>
+   <path fill="currentColor" stroke="none" transform="translate(7.571 8.18) scale(1.06) rotate(180 1.3 2.72)" d="M0 0H2.6v2.08c0 1.35-.66 2.65-2.14 3.36L0 4.51q1.32-.9 1.3-2.1H0Z"/>
+   <path fill="currentColor" stroke="none" transform="translate(13.673 8.18) scale(1.06)" d="M0 0H2.6v2.08c0 1.35-.66 2.65-2.14 3.36L0 4.51q1.32-.9 1.3-2.1H0Z"/>`
+});
+function notebookGlyph(kind){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+ svg.setAttribute('width','20');svg.setAttribute('height','20');svg.classList.add('notebook-glyph');
+ svg.dataset.glyph=kind;
+ svg.innerHTML=notebookShapes[kind];
+ return svg;
+}
+function notebookLabel(control,kind){
+ control.removeAttribute('data-action-icon');
+ control.prepend(notebookGlyph(kind));
+ return control;
+}
+function notebookAction(control,kind,label,dialog=false){
+ control.dataset.notebookAction=kind;
+ control.setAttribute('aria-label',label);control.title=label;
+ if(dialog)control.setAttribute('aria-haspopup','dialog');
+ control.replaceChildren(notebookGlyph(kind));
+ return control;
+}
+function notebookDialogButton(kind,onClick){
+ const label={vocab:'단어장에 추가',mistake:'오답노트에 추가',dictionary:'사전',scrap:'스크랩에 추가'}[kind];
+ return notebookAction(button('','secondary',onClick),kind,label,true);
+}
 
 // Shared icon-only overflow action for buttons and native disclosure summaries.
 // The same graphic rotates on compact screens; keep the control's original

@@ -139,6 +139,14 @@ function studioSampleLearning(state){
  }
  function reviewItems(kind,q,data,write){
    const vocab=kind==='vocab';
+   if(write&&!vocab&&['add','update'].includes(data.action)){
+     const before=required(text(data.before)),values={before,after:text(data.after),explanation:text(data.explanation)};
+     const old=data.action==='update'?required(mistakes.find(r=>r.id===data.id)):mistakes.find(r=>r.manual&&r.before===before&&r.source_id===data.source_id&&r.source_question===data.source_question);
+     if(old){if(data.action==='add')return {saved:0,id:old.id};Object.assign(old,values);return {saved:1,id:old.id}}
+     const item={id:nextId(),kind:'mistake',manual:true,source_kind:'manual',...fields(data,['source_kind','source_id','source_page','source_exam','source_mode','source_question','source_prompt']),
+       ...values,source_day:today,created:now(),next_review:dateAt(1),review_stage:0,mastered:false,archived:false};
+     mistakes.unshift(item);return {saved:1,id:item.id};
+   }
    if(write){
      const row=required(vocab?schedule.get(data.id):mistakes.find(r=>r.id===data.id));
      if(!vocab&&data.action==='delete'){

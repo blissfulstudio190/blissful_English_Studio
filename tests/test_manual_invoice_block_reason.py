@@ -35,6 +35,8 @@ class ManualInvoiceBlockReasonTest(unittest.TestCase):
 
     def test_eligible_failed_order(self):
         self.assertIsNone(self.reason())
+        self.assertIsNone(self.reason(invoice_provider='macrodroid_fallback', invoice_code='ABCDEF123456'))
+        self.assertEqual(self.reason(invoice_provider='macrodroid_fallback'), 'previous_provider')
 
     def test_explains_all_disqualifications(self):
         self.assertEqual(self.reason(False), 'not_unpaid')

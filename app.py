@@ -195,7 +195,6 @@ certificate_routes.register_routes(app)
 register_lesson_note_draft_routes(app, connect=lambda: context.db(settings.DB), auth=lambda: auth(),
                                  error=error, body=body)
 subscription_routes.register_routes(app)
-pass_checkout.register_routes(app)
 booking_routes.register_routes(app)
 booking_changes.register_routes(app)
 payment_results.register_routes(app)
@@ -205,6 +204,8 @@ bank_reconciliation.register_routes(app)
 pass_adjustments.register_routes(app)
 workspace_schema.init_workspace(settings.DB)
 workspace_schema.install_teacher_notice_triggers(settings.DB)
+# Start the invoice worker only after the payment event triggers are ready.
+pass_checkout.register_routes(app)
 
 teacher_bookings.register_routes(app)
 daily_posts.register_routes(app)
