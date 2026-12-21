@@ -2644,7 +2644,13 @@ class BrowserDiary(unittest.TestCase):
                     field.fill('Revised memo')
                     field.press('Escape')
                     expect(note_form).to_have_count(0)
-                    mark.click()
+                    set_tools(True)
+                    page.locator('#readerSavedAnnotations').click()
+                    saved_entry=page.locator('#readerAnnotationList .reader-annotation-entry').filter(has_text='Revised memo')
+                    expect(saved_entry.locator('time')).to_contain_text('07:13')
+                    self.assertIsNone(saved_entry.get_attribute('title'))
+                    saved_entry.click()
+                    expect(note_form).to_have_attribute('data-mode','read')
                     expect(note_body).to_have_text('Revised memo')
                     self.assertEqual(stamp.evaluate('el=>Date.parse(el.dateTime)'),1700000000000)
                     note_body.dblclick()
@@ -3355,14 +3361,27 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('dialog:modal')).to_have_count(0)
                 # Use the already loaded page. Rotating during editing must keep
                 # the note in the visual viewport without changing PDF geometry.
-                field.fill('Draft before rotation')
-                page.wait_for_function("state[2].notes[0]?.text==='Draft before rotation'")
+                # A pending timer must not flush a partially composed Korean syllable.
+                field.evaluate('''el=>{
+                    el.value='ㅎ';
+                    el.dispatchEvent(new Event('input'));
+                    el.dispatchEvent(new CompositionEvent('compositionstart'));
+                    el.value='하';
+                    el.dispatchEvent(new InputEvent('input',{isComposing:true}));
+                }''')
+                page.wait_for_timeout(850)
+                self.assertEqual(page.evaluate('state[2].notes.length'),0)
+                field.evaluate('''el=>{
+                    el.value='한글 노트';
+                    el.dispatchEvent(new CompositionEvent('compositionend'));
+                }''')
+                page.wait_for_function("state[2].notes[0]?.text==='한글 노트'")
                 for width,height in ((320,680),(844,390),(768,1024),(1280,800),(390,820)):
                     page.set_viewport_size({'width':width,'height':height})
                     page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
                     self.assert_sticky_note_layout(form)
                     self.assertGreater(page.locator('.pdf-study-scroll').bounding_box()['height'],70)
-                    expect(field).to_have_value('Draft before rotation')
+                    expect(field).to_have_value('한글 노트')
                 # Successive keyboard/viewport notifications with unchanged text
                 # cannot use the previous box height to inflate the next one.
                 heights=form.evaluate("""async el=>{

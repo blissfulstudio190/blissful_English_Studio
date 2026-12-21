@@ -683,6 +683,10 @@ function pdfNotePlacement(note,words,aspect,otherNotes=[]){
 }
 const pdfNoteWindows=new WeakMap();
 const pdfNotePainted=new WeakMap();
+// Document or identity change: discard only this pane's transient listeners
+// and timers. Its previous owner must never write into the next document.
+function closePdfSticky(pane){pdfNoteWindows.get(pane)?.close(false)}
+function pdfStickyEditing(pane){return !!pdfNoteWindows.get(pane)?.editing()}
 
 function pdfPageNoteMarker(note,surface,open){
  const aspect=surface.pdfAspect||surface.clientWidth/Math.max(1,surface.clientHeight),{w,h}=pdfNoteExtent(note,aspect);
@@ -1063,8 +1067,8 @@ function openPdfSticky({note,surface,words,otherNotes,isCurrent,onOpen,onReady,o
  body.onclick=e=>{if(e.detail===0||pointer==='touch'||pointer==='pen')activate('edit')};
  body.ondblclick=()=>activate('edit');
  body.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();activate('edit')}};
- field.oncompositionstart=()=>{composing=true;queue.cancel()};
- field.oncompositionend=()=>{composing=false;queue.schedule()};
+ field.addEventListener('compositionstart',()=>{composing=true;queue.cancel()},{signal});
+ field.addEventListener('compositionend',()=>{composing=false;queue.schedule()},{signal});
  field.oninput=e=>{
   say(!field.value.trim()&&saved.text?'기존 내용 유지':'');
   if(!e.isComposing&&!composing)queue.schedule();
