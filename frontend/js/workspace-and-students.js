@@ -24,11 +24,15 @@ function currentManagedStudent(){
  return extraData?.students.find(s=>s.id===extraOwner);
 }
 
+const reselectStudentMessage='학생 목록에서 학생을 다시 선택해 주세요.';
 function openPassAdjustment(){
  const target=currentManagedStudent(),form=$('#adjustForm');
- if(form.dataset.saving)return;
  if(!target){
-  setStudioNotice($('#extraStatus'),'학생 목록에서 학생을 다시 선택해 주세요.','error');
+  setStudioNotice($('#extraStatus'),reselectStudentMessage,'error');
+  return;
+ }
+ if(form.dataset.saving){
+  setStudioNotice($('#extraStatus'),'앞서 요청한 수강권 조정 결과를 확인하고 있습니다.');
   return;
  }
  // Derive both the label and the submitted ID from this single roster entry.
@@ -47,6 +51,7 @@ function wireExtraForm(id,action,after){
   e.preventDefault();
   if(f.dataset.saving)return;
   const unlock=action==='note'?lockLessonNoteActions(f):()=>{};
+  const dialog=adjusting?$('#adminPassAdjustDialog'):null;
   const status=$('#'+(id==='referralForm'?'referralStatus':adjusting?'adminPassAdjustStatus':'extraStatus'));
   const submit=f.querySelector('button[type="submit"]');
   if(adjusting)f.dataset.saving='1';
@@ -56,8 +61,8 @@ function wireExtraForm(id,action,after){
    x.action=action;
    if(action!=='referral'){
     const target=currentManagedStudent();
-    if(!target||(adjusting&&(!$('#adminPassAdjustDialog').open||f.dataset.owner!==target.id))){
-     throw Error('학생 목록에서 학생을 다시 선택해 주세요.');
+    if(!target||(adjusting&&(!dialog.open||f.dataset.owner!==target.id))){
+     throw Error(reselectStudentMessage);
     }
     x.owner=target.id;
    }
@@ -73,6 +78,7 @@ function wireExtraForm(id,action,after){
     if(!StudioLessonNoteFields.hasContent(x))throw Error('수업 내용, 교재 또는 숙제를 입력해 주세요.');
     await pauseNoteDraft(f);
    }
+   if(adjusting)setStudioNotice(status,'수강권 조정 결과를 확인하고 있습니다.');
    await extraAction(x);
    if(action==='note'){
     forgetNoteDraft(f);
@@ -85,20 +91,22 @@ function wireExtraForm(id,action,after){
    }
    f.reset();
    if(adjusting){
-    $('#adminPassAdjustDialog').close();
+    dialog.close();
     if(currentManagedStudent()?.id!==x.owner)return;
     setStudioNotice($('#extraStatus'),'수강권이 조정되었습니다.','success');
-    try{await after()}catch{
+    // Release the submit lock once the write is acknowledged, even if refreshing is slow.
+    return after().catch(()=>{
      if(currentManagedStudent()?.id===x.owner)setStudioNotice($('#extraStatus'),'수강권 조정은 완료됐지만 잔액을 불러오지 못했습니다. 새로고침해 주세요.','error');
-    }
-    return;
+    });
    }
    setStudioNotice(status,'Saved successfully.','success');
    await after();
   }catch(err){
    if(action==='note')resumeNoteDraft(f);
+   const closed=adjusting&&!dialog.open;
+   if(closed&&currentManagedStudent()?.id!==f.dataset.owner)return;
    const missing=adjusting&&err.message==='Choose a student.';
-   setStudioNotice(status,missing?'학생 목록에서 학생을 다시 선택해 주세요.':err.message||'Could not save.','error');
+   setStudioNotice(closed?$('#extraStatus'):status,missing?reselectStudentMessage:err.message||'Could not save.','error');
   }finally{
    if(adjusting)delete f.dataset.saving;
    submit.disabled=action==='manual'&&!f.elements.start.value;

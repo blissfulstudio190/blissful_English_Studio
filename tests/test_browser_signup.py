@@ -47,6 +47,8 @@ class BrowserSignup(unittest.TestCase):
                 return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
             if url.path == '/api/studio/action':
                 actions.append(route.request.post_data_json)
+                if actions[-1]['delta'] == '-1':
+                    return route.fulfill(status=400, json={'error': 'Not enough unused passes.'})
                 return route.fulfill(json={'ok': True})
             if url.path.startswith('/api/'):
                 return route.fulfill(json=responses.get(url.path, dict(items=[], rows=[], messages=[], notifications=[])))
@@ -89,6 +91,18 @@ class BrowserSignup(unittest.TestCase):
             expect(dialog.locator('#adminPassAdjustStatus')).to_contain_text('다시 선택')
             expect(form.locator('[name=delta]')).to_have_value('-1')
             self.assertEqual(len(actions), 1)
+
+            # Closing during a pending write must not hide a rejection or retry the write.
+            page.keyboard.press('Escape')
+            page.evaluate("view('extras',false,{studentOwner:'b'});selectStudentManagementTab('manual')")
+            expect(page.locator('#manualOwner')).to_contain_text('테스트 나')
+            page.locator('#adminPassAdjustOpen').click()
+            expect(dialog.locator('#adminPassAdjustOwner')).to_contain_text('테스트 나')
+            form.locator('select').select_option('100')
+            form.locator('[name=delta]').fill('-1')
+            form.evaluate("f=>{f.requestSubmit();f.closest('dialog').close()}")
+            expect(page.locator('#extraStatus')).to_have_text('Not enough unused passes.')
+            self.assertEqual(actions[1:], [dict(action='adjust', owner='b', duration='100', delta='-1', reason='')])
 
     def test_month_grid_preserves_booking_and_teacher_actions(self):
         js = Path(__file__).resolve().parents[1] / 'frontend/js'
