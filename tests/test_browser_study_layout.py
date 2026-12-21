@@ -1329,6 +1329,103 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_page_headings_share_their_content_edges(self):
+        """Titles start and actions end at the content edges on every shared page shell."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        person = dict(id='example', name='Example', enrollment_status='active')
+        items = [dict(id=name, name=name, filename=name, size=50, accessed=10) for name in ('One.txt', 'Two.txt')]
+        report = dict(start='2026-01-01', end='2026-01-31', totals={}, payments=[], passes=[], monthly={},
+                      expense_categories={}, bundles={}, templates=[], entries=[])
+        session = {}
+        data = {
+            '/api/student/me': session,
+            '/api/config': {},
+            '/api/reader/library': dict(items=items, limit=30, expiring=[]),
+            '/api/admin/accounting': report,
+            '/api/admin/material-library': dict(items=[], page=1, pages=1),
+        }
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path.startswith('/api/'):
+                return route.fulfill(json=data.get(path, dict(
+                    items=[], records=[], orders=[], events=[], students=[person], voices=[], slots=[],
+                    threads=[], lessons=[], entries=[], options=[], reviews=[], page=1, pages=1)))
+            return route.abort()
+
+        # page, heading row, title, last action, content below the heading, desktop content width
+        reader = ('teacherReaderPage', '.reader-hero', '.reader-page-title', '#readerAddToggle', '#readerLibrary', 1200)
+        reviews = ('reviews', '.reviews-hero', 'h1', '#reviewPerks', ':scope > .card:not(.hidden,[hidden])', 790)
+        pages = {
+            'teacher': (
+                reader, reviews,
+                ('extras', '.hero', 'h1', None, '#extraTeacher', 1200),
+                ('accountingPage', '.teacher-page-heading', 'h2', '#acctAdd', '.acct-panel', 1200),
+                ('teacherLibraryPage', '.teacher-page-heading', 'h2', '.teacher-library-new', '.teacher-library-body', 790),
+                ('teacherMessagesPage', '.teacher-page-heading', 'h2', '.studio-action-group', '.teacher-split', 790),
+            ),
+            'student': (
+                reader, reviews,
+                ('myLessons', '.hero', 'h1', None, '#journeyPanel', 790),
+                ('profile', '.hero', 'h1', None, '.profile-grid', 790),
+            ),
+        }
+        measure = """([id, row, title, action, body]) => {
+            const root=document.getElementById(id), seen=e=>e && e.getClientRects().length;
+            const one=s=>s && [...root.querySelectorAll(s)].find(seen).getBoundingClientRect().toJSON();
+            return {row:one(row), title:one(title), action:one(action), body:one(body),
+                    overflow:document.documentElement.scrollWidth-innerWidth};
+        }"""
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for role, targets in pages.items():
+                    session.clear()
+                    session.update(student=person if role == 'student' else None, teacher=role == 'teacher')
+                    page = browser.new_page(service_workers='block')
+                    page.set_default_timeout(6000)
+                    page.route('**/*', serve)
+                    page.goto('https://studio.test/')
+                    expect(page.locator('body')).to_have_attribute('data-studio-session-role', role)
+                    for target in targets:
+                        page.evaluate('id=>{view(id)}', target[0])
+                        expect(page.locator('#' + target[0])).to_be_visible()
+                        for width, height in ((1917, 1000), (1280, 800), (768, 1024), (844, 390), (390, 844), (320, 740)):
+                            with self.subTest(role=role, page=target[0], width=width):
+                                page.set_viewport_size(dict(width=width, height=height))
+                                box = page.evaluate(measure, list(target[:5]))
+                                row, title, action, body = (box[key] for key in ('row', 'title', 'action', 'body'))
+                                self.assertLessEqual(box['overflow'], 1)
+                                self.assertAlmostEqual(row['left'], body['left'], delta=1)
+                                self.assertAlmostEqual(row['right'], body['right'], delta=1)
+                                self.assertAlmostEqual(title['left'], body['left'], delta=1)
+                                self.assertLess(title['height'], 50, 'the title stays on one line')
+                                if width == 1917:
+                                    self.assertAlmostEqual(body['width'], target[5], delta=1)
+                                if action:
+                                    self.assertAlmostEqual(action['right'], body['right'], delta=1)
+                                    if width >= 390:
+                                        self.assertLess(action['top'], title['bottom'])
+                                        self.assertGreater(action['bottom'], title['top'])
+                    page.close()
+                # An open document returns to the full-width workspace, with files still droppable beside the list.
+                page = self.open_reader_page(browser, items, viewport=dict(width=1917, height=1000))
+                self.assertGreater(page.locator('#teacherReaderPage').bounding_box()['width'], 1800)
+                page.locator('#readerAddToggle').click()
+                page.locator('#readerEntryOpen').click()
+                page.locator('#readerText').fill('A short passage to read.')
+                page.locator('#readerLoadText').click()
+                expect(page.locator('#readerLibrary')).to_be_hidden()
+                for selector in ('.reader-hero', '.reader-workspace'):
+                    self.assertGreater(page.locator(selector).bounding_box()['width'], 1800)
+            finally:
+                browser.close()
+
     def test_reader_library_toolbar_dropdowns_and_filter_reset(self):
         items = [dict(id=name, name=name, filename=name, size=50, accessed=100-i, favorite=i == 0)
                  for i, name in enumerate(('Zebra.pdf', 'Apple.txt'))]
