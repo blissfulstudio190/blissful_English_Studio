@@ -1006,8 +1006,8 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width,height in ((320,820),(390,844),(844,390),(1024,768),(1366,900),(1920,1080)):
-                    page=browser.new_page(viewport={'width':width,'height':height})
+                for width,height in ((320,820),(390,844),(757,720),(844,390),(1024,768),(1366,900),(1920,1080)):
+                    page=browser.new_page(viewport={'width':width,'height':height},has_touch=width==844)
                     page.set_content(styles+'<main class="wrap"><section id="myLessons">'+markup[start:end]+'</section></main>')
                     page.add_script_tag(content="""
                         const $=s=>document.querySelector(s),canUseVocabulary=()=>true,qaIdentity=()=>'student:fixture';
@@ -1057,11 +1057,11 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLessEqual(max(b['width'] for b in daily_sizes)-min(b['width'] for b in daily_sizes),1)
                     daily_cards=page.locator('#todayLearningList>.today-learning-row').all()
                     cards=[b.bounding_box() for b in daily_cards]
-                    if width>=1024:
+                    if width>=757:
                         self.assertLessEqual(max(b['y'] for b in cards)-min(b['y'] for b in cards),1)
                         self.assertLessEqual(max(b['width'] for b in cards)-min(b['width'] for b in cards),1)
                         self.assertLessEqual(max(b['y'] for b in daily_sizes)-min(b['y'] for b in daily_sizes),1)
-                    elif width<=390:
+                    else:
                         self.assertLessEqual(max(b['x'] for b in daily_sizes)-min(b['x'] for b in daily_sizes),1)
                         self.assertTrue(all(a['y']<b['y'] for a,b in zip(cards,cards[1:])))
                     expect(page.locator('#myProgressTitle')).to_have_text('My Progress')
@@ -1112,6 +1112,11 @@ class BrowserDiary(unittest.TestCase):
                         for other in boxes[i+1:]:
                             if abs(box['y']-other['y'])<=2:
                                 self.assertGreaterEqual(other['x'],box['x']+box['width']-1,(width,boxes))
+                    if width>=757 and len(boxes)==3:
+                        self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
+                        for card,box in zip(cards,boxes):
+                            self.assertAlmostEqual(card['x'],box['x'],delta=1)
+                            self.assertAlmostEqual(card['width'],box['width'],delta=1)
                     page.locator('#continueReader').evaluate('e=>e.hidden=true')
                     expect(page.locator('#continueReader')).to_be_hidden()
                     page.locator('#continueReader').evaluate('e=>e.hidden=false')
@@ -1163,8 +1168,21 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(geometry['overflow'],1,(width,geometry))
                         self.assertAlmostEqual(geometry['left'],0,delta=2)
                         self.assertAlmostEqual(geometry['right'],0,delta=2)
-                    if width==390:
+                    if width==757:
+                        # Resize the panel in place, including both sides of the 43rem boundary.
+                        panel=page.locator('.learning-daily')
+                        review=page.locator('#todayLearningList [data-learning-tone=review] > button')
+                        review.focus()
+                        for inner_width,columns in ((687,1),(688,3)):
+                            panel.evaluate("(el,w)=>{el.style.boxSizing='content-box';el.style.width=w+'px'}",inner_width)
+                            self.assertEqual(page.locator('#todayLearningList').evaluate('e=>e.clientWidth'),inner_width)
+                            self.assertEqual(len({card.bounding_box()['x'] for card in daily_cards}),columns)
+                            self.assertTrue(prompts.evaluate_all('es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)'))
+                            expect(review).to_be_focused()
+                        panel.evaluate("el=>{el.style.removeProperty('width');el.style.removeProperty('box-sizing')}")
+                    if width in (390,757):
                         page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
+                        self.assertEqual(len({card.bounding_box()['x'] for card in daily_cards}),1)
                         self.assertTrue(prompts.evaluate_all('es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)'))
                         page.evaluate("document.documentElement.style.removeProperty('font-size')")
                     page.close()
