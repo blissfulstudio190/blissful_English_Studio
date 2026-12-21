@@ -8,6 +8,7 @@ from flask import redirect, request
 
 import studio_checkout_policy as checkout_policy
 import studio_notice_visibility as notice_visibility
+from studio_order_receipts import issue_paid_receipt
 import studio_request_context as context
 import studio_settings as settings
 from studio_passes import issued_pass_validity
@@ -39,6 +40,8 @@ def payment_success():
             live=not review_request() and not settings.STAGING and not settings.REVIEW_MODE and settings.CLIENT.startswith('live_') and settings.SECRET.startswith('live_')
             method=str(result.get('method') or 'Unknown')[:60]
             c.execute("INSERT OR IGNORE INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,?,?)",(ident,time.time(),method,int(live)))
+            if live and r['amount'] > 1:
+                issue_paid_receipt(c, ident, r['student_id'])
             if not review_request(): notice_visibility.queue_content_notification(c,'payment_notice',ident,owner=r['student_id'])
             notify_teacher = live and settings.PUBLIC and r['amount'] > 1
         c.commit()

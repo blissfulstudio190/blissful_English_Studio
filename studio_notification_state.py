@@ -108,6 +108,8 @@ _TEACHER_TITLE_PREFIXES = (
     ('purchase:', '수강권 결제 완료'),
     (RETIRED_PHONE_NOTICE_PREFIX, '결제선생 전용폰 화면 꺼짐'),
     (invoice_notice_key('cancelled', ''), '카드 주문 취소 완료'),
+    (invoice_notice_key('void-review', ''), '청구서 파기 확인 필요'),
+    (invoice_notice_key('void-retry', ''), '청구서 파기 재시도'),
     (INVOICE_CANCEL_REQUEST_PREFIX, '카드 주문 취소 요청'),
     (invoice_notice_key('bank-cancel-request', ''), '계좌이체 주문 취소 요청'),
     (invoice_notice_key('bank-cancelled', ''), '계좌이체 주문 취소 완료'),

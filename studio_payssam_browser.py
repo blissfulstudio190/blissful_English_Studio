@@ -4,12 +4,13 @@ No password or verification-code handling. An operator signs in directly to
 Payssam and supplies a private Playwright storage-state secret. Never log DOM,
 screenshots, storage state, contact details, or exceptions from the browser.
 """
+from contextlib import contextmanager
 import json
 import os
 import re
 from pathlib import Path
 
-from scripts.payssam_browser_login import DASHBOARD, MERCHANT, ORIGIN, _at, verify_merchant
+from scripts.payssam_browser_login import DASHBOARD, MERCHANT, MERCHANTS, ORIGIN, _at, verify_merchant
 
 STATE_FILE = Path("/etc/secrets/payssam-browser.json")
 _CONFIRM = re.compile(r"^1건의 청구서를\s*발송하시겠습니까\?$")
@@ -50,6 +51,11 @@ def _blocked_or_disconnected(exc, reason):
 
 def requested():
     return os.environ.get("PAYSSAM_PLAYWRIGHT_ENABLED") == "1"
+
+
+def void_requested():
+    # Allow a Galaxy sender to use the same server browser for cancellations.
+    return os.environ.get('PAYSSAM_VOID_ENABLED', '1' if requested() else '0') == '1'
 
 
 def _state():
@@ -94,7 +100,7 @@ def _unique_visible(locator):
 
 
 def _merchant(page):
-    if not _at(page.url, DASHBOARD):
+    if not (_at(page.url, DASHBOARD) or _at(page.url, MERCHANTS)):
         raise DeliveryBlocked("결제선생 로그인이 필요합니다. 관리자에서 인증 상태를 확인해 주세요.")
     if not verify_merchant(page):
         raise DeliveryBlocked("결제선생 사업장 정보가 일치하지 않습니다.")
@@ -184,6 +190,13 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
 
 
 def send_invoice(name, phone, item, amount, *, authorize, capacity):
+    with manager_page(verify=False) as page:
+        # _fill_and_confirm performs its own verification before entering data.
+        return _fill_and_confirm(page, name, phone, item, amount, capacity, authorize)
+
+
+@contextmanager
+def manager_page(*, verify=True):
     state = _state()
     if not state:
         raise DeliveryBlocked("결제선생 로그인 연결이 필요합니다.")
@@ -211,7 +224,9 @@ def send_invoice(name, phone, item, amount, *, authorize, capacity):
                     if transient_browser_error(exc):
                         raise DeliveryRetryable("결제선생 접속에 일시적인 오류가 발생했습니다.") from None
                     raise
-                return _fill_and_confirm(page, name, phone, item, amount, capacity, authorize)
+                if verify:
+                    _merchant(page)
+                yield page
             finally:
                 context.close()
         finally:

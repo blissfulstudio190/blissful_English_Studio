@@ -72,12 +72,12 @@ class _Channel:
         raise DeliveryRetryable(_TEMPORARY)
 
 
-def _result(message, authorized):
+def _result(message, authorized, expected='sent'):
     status = message.get('status')
     reason = message.get('reason')
     if not isinstance(reason, str) or len(reason) > 200:
         reason = _PROTOCOL
-    if status == 'sent' and authorized:
+    if status == expected and authorized:
         return True
     if status == 'retry':
         raise DeliveryRetryable(reason)
@@ -91,7 +91,7 @@ def _exchange(channel, payload, authorize, capacity, attempt_seconds, result_sec
     while True:
         message = channel.receive(deadline)
         event = message.get('event')
-        if event == 'capacity' and not authorized and type(message.get('low')) is bool:
+        if event == 'capacity' and capacity is not None and not authorized and type(message.get('low')) is bool:
             channel.send({'ok': bool(capacity(message['low']))})
         elif event == 'authorize' and not authorized:
             # The existing durable order transaction, not the browser, owns
@@ -101,7 +101,7 @@ def _exchange(channel, payload, authorize, capacity, attempt_seconds, result_sec
                 deadline = time.monotonic() + result_seconds
             channel.send({'ok': authorized})
         elif event == 'result':
-            return _result(message, authorized)
+            return _result(message, authorized, 'voided' if payload.get('operation') == 'void' else 'sent')
         else:
             raise DeliveryBlocked(_PROTOCOL)
 
@@ -142,6 +142,12 @@ def send_isolated(name, phone, item, amount, *, authorize, capacity):
                 BROWSER_ATTEMPT_SECONDS, BROWSER_RESULT_SECONDS)
 
 
+def void_isolated(name, phone, item, amount, *, authorize):
+    payload = dict(operation='void', name=name, phone=phone, item=item, amount=amount)
+    return _run(payload, authorize, None, [sys.executable, str(Path(__file__).resolve())],
+                BROWSER_ATTEMPT_SECONDS, BROWSER_RESULT_SECONDS)
+
+
 def _child_request(event, **fields):
     _write(sys.stdout.buffer, dict(event=event, **fields))
     reply = _decode(sys.stdin.buffer.readline(_LIMIT))
@@ -160,12 +166,22 @@ def _child():
     from studio_payssam_browser import send_invoice
     try:
         payload = _decode(sys.stdin.buffer.readline(_LIMIT))
-        sent = send_invoice(payload['name'], payload['phone'], payload['item'], payload['amount'],
-                            capacity=lambda low: _child_request('capacity', low=low),
-                            authorize=lambda: _child_request('authorize'))
-        if sent is not True:
+        args = payload['name'], payload['phone'], payload['item'], payload['amount']
+        def authorize():
+            return _child_request('authorize')
+        if payload.get('operation') == 'void':
+            from studio_payssam_void import void_invoice
+            confirmed = void_invoice(*args, authorize=authorize)
+            status = 'voided'
+        elif 'operation' not in payload:
+            confirmed = send_invoice(*args, capacity=lambda low: _child_request('capacity', low=low),
+                                     authorize=authorize)
+            status = 'sent'
+        else:
             raise DeliveryBlocked(_PROTOCOL)
-        result = dict(status='sent', reason='')
+        if confirmed is not True:
+            raise DeliveryBlocked(_PROTOCOL)
+        result = dict(status=status, reason='')
     except DeliveryRetryable as exc:
         result = dict(status='retry', reason=str(exc))
     except DeliveryBlocked as exc:

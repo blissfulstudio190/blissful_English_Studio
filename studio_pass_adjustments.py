@@ -7,6 +7,7 @@ import studio_order_requests as order_requests
 import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
 import studio_notice_visibility as notice_visibility
+from studio_order_receipts import issue_refund_receipt
 import studio_request_context as context
 import studio_settings as settings
 from studio_passes import active_pass_bookings, lesson_end
@@ -70,16 +71,18 @@ def register_routes(app):
                     h=c.execute("SELECT * FROM pass_refund_events WHERE order_id=? AND action='hold' ORDER BY id DESC LIMIT 1",(ident,)).fetchone()
                     if not h: return error('환불 보류 기록을 확인해 주세요.',409)
                     if action=='complete':
-                        amount=x.get('amount'); reference=str(x.get('reference','')).strip()
+                        amount=x.get('amount')
+                        reference=x['reference'].strip() if isinstance(x.get('reference'),str) else ''
                         if type(amount) is not int or not 0<amount<=r['amount'] or not 1<=len(reference)<=200 or x.get('verified') is not True: return error('확인된 실제 환불 금액과 환불 거래 참조번호를 입력해 주세요.')
                         status='refunded'
                     else:
                         if x.get('verified') is not True: return error('실제 환불이 진행되지 않았음을 먼저 확인해 주세요.')
                         status=h['prior_status']
                 c.execute('UPDATE pass_orders SET status=?,remaining=? WHERE id=?',(status,0 if action in ('complete','revoke') else remaining,ident))
-                c.execute('INSERT INTO pass_refund_events(order_id,action,amount,remaining,reason,reference,created,prior_status) VALUES(?,?,?,?,?,?,?,?)',(ident,action,amount,remaining,reason,reference,time.time(),prior))
+                event=c.execute('INSERT INTO pass_refund_events(order_id,action,amount,remaining,reason,reference,created,prior_status) VALUES(?,?,?,?,?,?,?,?)',(ident,action,amount,remaining,reason,reference,time.time(),prior))
                 order_requests.finish_refund(c,ident,action)
                 if action=='complete' and h['prior_status']=='paid':
+                    issue_refund_receipt(c, ident, r['student_id'], event.lastrowid)
                     notice_visibility.queue_content_notification(c,'refund_notice',ident,owner=r['student_id'])
                     if r['payment_method']=='bank': cash_receipts.refund(c,ident,amount)
                 c.commit()

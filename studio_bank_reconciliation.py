@@ -10,6 +10,7 @@ from flask import jsonify, request
 import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
 import studio_notice_visibility as notice_visibility
+from studio_order_receipts import issue_paid_receipt
 import studio_request_context as context
 import studio_settings as settings
 from studio_bank_relay import bank_candidates, parse_deposits
@@ -39,6 +40,7 @@ def reconcile_deposits(c, current, txs, token, op):
         notice_visibility.queue_content_notification(c,'payment_notice',row['id'],owner=row['student_id'])
         cash_receipts.queue(c,row['id'])
         if row['amount'] > 1:
+            issue_paid_receipt(c, row['id'], row['student_id'])
             purchase_keys.append('purchase:' + row['id'])
         used.add(ref); issued+=1
     return candidates, issued, purchase_keys

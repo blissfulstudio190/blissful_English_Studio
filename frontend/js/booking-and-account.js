@@ -893,7 +893,12 @@ function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.l
    if(card&&canCancelCardOrder(r))actions.append(button('주문 취소','link',()=>deleteCardOrder(r)));
   }
   if(Number(r.amount)>0&&['demo','paid'].includes(r.status))actions.append(button('영수증 보기','secondary',()=>viewOrderReceipt(r.id)));
-  if(r.status==='refunded')actions.append(button('환불 내역 보기','secondary',()=>showRefundHistory(r)));
+  if(r.status==='refunded'){
+   if(r.has_refund_receipt&&!local){
+    actions.append(button('결제 영수증','secondary',()=>viewOrderReceipt(r.id,'payment')),
+                   button('환불 영수증','secondary',()=>viewOrderReceipt(r.id,'refund')));
+   }else actions.append(button('환불 내역 보기','secondary',()=>showRefundHistory(r)));
+  }
   appendOrderRequest(r,left,actions,teacher);
   if(showOrder)
    actions.append(button('주문 보기','secondary',()=>openReceivedOrder(r)));

@@ -3996,7 +3996,15 @@ class LaunchReadiness(unittest.TestCase):
             self.assertTrue(first.json['can_cancel_card'])
             invoices._tick()
             self.assertEqual(q.row(old)['state'], 'sent')
-            self.assertEqual(sent, [('01000000001', '영어 수강권 50분 × 4회', 190000)])
+            def item(ident):
+                code = q.row(ident)['invoice_code']
+                self.assertRegex(code, r'^[0-9A-F]{12}$')
+                return f'영어 수강권 50분 × 4회 [BES-{code}]'
+            self.assertEqual(sent, [('01000000001', item(old), 190000)])
+            # This test covers the fallback when external cancellation can't be verified.
+            blocked = patch('studio_payssam_attempt.void_isolated', return_value=False)
+            void = blocked.start()
+            self.addCleanup(blocked.stop)
             self.assertEqual(self.post(member, '/api/student/card-order/delete', {'id':old}).status_code, 409)
             request = self.post(member, '/api/student/order-request', dict(id=old, kind='cancel'))
             self.assertEqual(request.status_code, 200, request.json)
@@ -4013,8 +4021,10 @@ class LaunchReadiness(unittest.TestCase):
             with patch.object(invoices.time, 'time', return_value=time.time()+6):
                 invoices._tick()
                 invoices._tick()
-            self.assertEqual(sent, [('01000000001', '영어 수강권 50분 × 4회', 190000),
-                                    ('01000000003', '영어 수강권 50분 × 4회', 190000)])
+            self.assertEqual(sent, [('01000000001', item(old), 190000),
+                                    ('01000000003', item(replacement), 190000)])
+            self.assertNotEqual(item(old), item(replacement))
+            void.assert_called_once()
             self.assertEqual(q.row(replacement)['state'], 'sent')
             q.connection.assert_not_called()
             orders = {order['id']: order for order in member.get('/api/student/passes').json['orders']}

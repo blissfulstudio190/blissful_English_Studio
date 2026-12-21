@@ -27,6 +27,11 @@ _ORDERS = """
         SELECT MAX(id) FROM pass_refund_events WHERE order_id = p.id AND action = 'complete')"""
 
 _RECEIPT_COLUMNS = ', '.join(f'b.{key} AS receipt_{key}' for key in SUMMARY_FIELDS)
+_RECEIPT_COLUMNS += """, CASE WHEN p.status='refunded' THEN EXISTS(
+    SELECT 1 FROM manual_payment_receipts m
+    JOIN refund_receipts rr ON rr.original_receipt_id=m.id
+    WHERE m.order_id=p.id AND m.student_id=p.student_id AND rr.refund_event_id=refund.id
+    ) ELSE 0 END AS has_refund_receipt"""
 _RECEIPT_JOIN = 'LEFT JOIN bank_cash_receipts b ON b.order_id = p.id'
 
 
