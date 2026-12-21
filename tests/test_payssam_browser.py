@@ -9,6 +9,8 @@ from playwright.sync_api import sync_playwright
 import studio_payssam_browser as provider
 
 HTML = """
+<!doctype html>
+<meta charset="utf-8">
 <p>블리스풀 영어 스튜디오 (Blissful Studio)</p>
 <button onclick="document.querySelector('#editor').hidden=false">청구서 발송</button>
 <section id="editor" hidden>
@@ -50,7 +52,7 @@ class BrowserTest(unittest.TestCase):
         self.context = self.browser.new_context()
         self.page = self.context.new_page()
         self.page.route("**/*", lambda route: route.fulfill(
-            status=200, content_type="text/html", body=HTML) if
+            status=200, content_type="text/html; charset=utf-8", body=HTML) if
             route.request.url == provider.ORIGIN + "/dashboard" else route.abort())
         self.page.goto(provider.ORIGIN + "/dashboard")
         self.page.set_default_timeout(1200)
@@ -104,6 +106,20 @@ class BrowserTest(unittest.TestCase):
             self.run_invoice()
         self.assertEqual(self.grants, [True])
         self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_mismatched_contact_never_authorized(self):
+        self.page.locator("#amount").evaluate("(el) => el.addEventListener('input', () => {phone.value = '01011111111'})")
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "연락처 불일치"):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+    def test_mismatched_amount_never_authorized(self):
+        self.page.locator("#amount").evaluate("(el) => el.addEventListener('input', () => {el.value = '1'})")
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "금액 불일치"):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
 
     def test_mismatched_preview_never_authorized(self):
         self.page.locator("#amount").evaluate("(el) => el.oninput = () => {preview_amount.textContent = '1 원'}")

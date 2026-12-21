@@ -15,6 +15,7 @@ from studio_documents import READER_WARNING_SECONDS, reader_library_expiring
 from studio_items import studio_read
 from studio_notification_state import (
     NOTIFICATION_KINDS, teacher_event_title, dismissed_notice_ids, teacher_notice_prefs,
+    INVOICE_NOTICE_PREFIX, INVOICE_CANCEL_REQUEST_PREFIX,
 )
 
 
@@ -109,11 +110,11 @@ def append_direct_messages(c, rows, teacher, owner, names, reads):
 
 def append_teacher_events(c, rows, names, reads):
     order_requests.append_open_notices(c, rows, names, reads)
-    for event in c.execute("SELECT * FROM teacher_notice_events WHERE kind IN ('signup','booking','purchase','refund','cancellation','system_error') ORDER BY created DESC LIMIT 300"):
+    for event in c.execute("SELECT * FROM teacher_notice_events WHERE kind IN ('signup','booking','purchase','refund','cancellation','system_error') AND id NOT GLOB ? ORDER BY created DESC LIMIT 300", (INVOICE_CANCEL_REQUEST_PREFIX+'*',)):
         if event['kind'] not in ('cancellation','system_error') and event['owner'] not in names: continue
         key='teacher:'+event['id']; detail=' · '.join(v for v in (('시스템' if event['kind']=='system_error' else names.get(event['owner'],'이전 수강생')),event['detail']) if v)
         if event['id'].startswith('purchase:bank-request:'): continue
-        rows.append(dict(id=key,title=teacher_event_title(event),detail=detail,created=event['created'],read=key in reads,target='teacher_students' if event['id'].startswith('system_error:invoice:') else 'teacher_health' if event['kind']=='system_error' else 'teacher_calendar' if event['kind'] in ('booking','cancellation') else 'teacher_students',note_id=''))
+        rows.append(dict(id=key,title=teacher_event_title(event),detail=detail,created=event['created'],read=key in reads,target='teacher_students' if event['id'].startswith(INVOICE_NOTICE_PREFIX) else 'teacher_health' if event['kind']=='system_error' else 'teacher_calendar' if event['kind'] in ('booking','cancellation') else 'teacher_students',note_id=''))
 
 
 def notification_preference(key):

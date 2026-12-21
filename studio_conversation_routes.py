@@ -9,6 +9,7 @@ import studio_request_context as context
 from studio_conversations import (
     direct_message_students, mark_messages_read, question_threads, send_note_question,
 )
+from studio_notification_state import record_teacher_notice
 from studio_items import StudioActionError, studio_read, studio_save, studio_text
 from studio_lesson_note_store import attach_note_metadata
 from studio_request_context import body, error, review_request, teacher_required
@@ -41,7 +42,7 @@ def register_routes(app):
                         if teacher:
                             notice_visibility.queue_content_notification(c,'direct_message_notice',message_id,owner=owner)
                         else:
-                            c.execute('INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)',('direct_message:'+message_id,'direct_message',owner,'',time.time()))
+                            record_teacher_notice(c,'direct_message:'+message_id,'direct_message',owner,'',time.time())
                     elif x.get('action')=='read':
                         mark_messages_read(c, 'direct_message', owner, messages, teacher, x.get('ids',[]), 2000)
                     else: return error('Invalid action.')

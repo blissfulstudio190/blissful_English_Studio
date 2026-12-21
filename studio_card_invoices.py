@@ -95,7 +95,9 @@ def checkout_recipient(data, profile_phone):
 def prepare_alert(c, order_id, student, duration, quantity, amount, created, recipient_phone):
     if payssam_browser.requested():
         if not automatic() or not recipient_phone:
-            return
+            alerts = []
+            queue.record_configuration_failure(c, order_id, created, alerts=alerts)
+            return lambda: _send_alerts(alerts)
         reference = _reference(order_id, student, duration, quantity, amount, recipient_phone)
         queue.enqueue(c, order_id, reference, created, recipient_phone, provider='playwright')
         return _wake.set
@@ -114,8 +116,8 @@ def _send_alerts(keys):
     if not keys:
         return
     try:
-        from studio_notification_dispatch import push_invoice_alerts
-        push_invoice_alerts(keys, time.time())
+        from studio_notification_dispatch import push_committed_system_notices
+        push_committed_system_notices(keys, time.time())
     except Exception:
         _LOG.warning('Immediate invoice push unavailable. Scheduled dispatch will check stored notices.')
 
@@ -129,15 +131,15 @@ def _browser_deliver(delivery, alerts):
     if not claim:
         return False
     row, destination = selected[0]
-    contact = _contact(row, destination)
-    if not contact:
-        return False
-
     def transition(event, failure_message=None):
         with context.db(settings.DB) as c:
             return queue.transition(c, event, delivery, claim, time.time(), _eligible, alerts=alerts,
                                     provider='playwright', failure_message=failure_message)
 
+    contact = _contact(row, destination)
+    if not contact:
+        transition('failed', failure_message='청구서 연락처 또는 이름 검증에 실패하여 발송을 중단했습니다.')
+        return False
     authorized = False
 
     def authorize():
@@ -161,6 +163,8 @@ def _browser_deliver(delivery, alerts):
             transition('review')
         else:
             transition('failed')
+    except payssam_browser.DeliveryRetryable as exc:
+        transition('review' if authorized else 'retry', failure_message=str(exc))
     except payssam_browser.DeliveryBlocked as exc:
         transition('review' if authorized else 'failed', failure_message=str(exc))
     except Exception:
@@ -187,10 +191,19 @@ def _tick():
 
 
 def _worker():
+    # Keep retrying the startup scan if DB initialization was not ready.
+    recovery_pending = payssam_browser.requested()
     while True:
         _wake.clear()
         pause = None
         try:
+            if recovery_pending:
+                alerts = []
+                try:
+                    queue.recover_pending(settings.DB, time.time(), alerts=alerts)
+                    recovery_pending = False
+                finally:
+                    _send_alerts(alerts)
             pause = _tick()
         except Exception:
             _LOG.warning('Invoice dispatch deferred. Check the queue and database.')
@@ -229,7 +242,7 @@ def _eligible(c, job, now, *, selected=None):
     destination = job['recipient_phone']
     expected = _reference(row['order_id'], row, row['duration'], row['quantity'], row['amount'], destination)
     if not hmac.compare_digest(expected, job['binding']) or not _contact(row, destination):
-        return 'failed'
+        return 'mismatch' if job['provider'] == 'playwright' else 'failed'
     if selected is not None:
         selected.append((row, destination))
     return 'valid'

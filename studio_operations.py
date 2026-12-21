@@ -1,4 +1,6 @@
 """Aggregate operational diagnostics. Read-only queries; never expose account identifiers."""
+from studio_notification_state import record_teacher_notice
+
 def operational_integrity(c, current):
     day=current.strftime('%Y-%m-%d')
     clock=current.strftime('%H:%M')
@@ -238,6 +240,5 @@ def record_health_alerts(c, checks, current):
         # Budget warnings already have their own 80/90/100 percent deduplication.
         if check['key'] in ('tts_budget','openai_budget'):
             continue
-        c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",
-                  ('system_error:health:'+check['key']+':'+day,'system_error','__system__',
-                   check['label']+' · '+check['detail'],current.timestamp()))
+        record_teacher_notice(c, 'system_error:health:'+check['key']+':'+day,
+                              'system_error','__system__',check['label']+' · '+check['detail'],current.timestamp())

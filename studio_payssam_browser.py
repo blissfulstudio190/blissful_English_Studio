@@ -20,6 +20,23 @@ class DeliveryBlocked(Exception):
     """A safe-to-display fixed reason; never use raw provider errors."""
 
 
+class DeliveryRetryable(Exception):
+    """A known temporary pre-send problem, safe to retry only before authorization."""
+
+
+def transient_browser_error(exc):
+    from playwright.sync_api import Error, TimeoutError
+    if isinstance(exc, TimeoutError):
+        return True
+    if isinstance(exc, Error):
+        return any(code in str(exc) for code in (
+            'net::ERR_CONNECTION_RESET', 'net::ERR_CONNECTION_CLOSED',
+            'net::ERR_CONNECTION_TIMED_OUT', 'net::ERR_TIMED_OUT',
+            'net::ERR_NETWORK_CHANGED', 'net::ERR_INTERNET_DISCONNECTED',
+            'net::ERR_NAME_NOT_RESOLVED', 'net::ERR_CONNECTION_REFUSED'))
+    return False
+
+
 def requested():
     return os.environ.get("PAYSSAM_PLAYWRIGHT_ENABLED") == "1"
 
@@ -79,7 +96,12 @@ def _check_form(page, name, phone, item, amount):
         if selector in ("#phone", "#amount"):
             value = _digits(value)
         if value != expected:
-            raise DeliveryBlocked("결제선생 청구서 입력값이 일치하지 않습니다.")
+            raise DeliveryBlocked({
+                "#phone": "청구서 연락처 불일치로 발송을 중단했습니다.",
+                "#amount": "청구서 금액 불일치로 발송을 중단했습니다.",
+                "#name": "청구서 이름 불일치로 발송을 중단했습니다.",
+                "#reason": "청구서 품목 불일치로 발송을 중단했습니다.",
+            }[selector])
     rows = page.get_by_role("table").get_by_role("row")
     item_row = rows.filter(has=page.get_by_role("cell", name="품목", exact=True))
     amount_row = rows.filter(has=page.get_by_role("cell", name="금액", exact=True))
@@ -152,7 +174,7 @@ def send_invoice(name, phone, item, amount, *, authorize, capacity):
         maximum = Path("/sys/fs/cgroup/memory.max").read_text().strip()
         current = int(Path("/sys/fs/cgroup/memory.current").read_text())
         if maximum != "max" and int(maximum) - current < 300 * 1024 * 1024:
-            raise DeliveryBlocked("서버 메모리 여유가 부족해 청구서 발송을 중단했습니다.")
+            raise DeliveryRetryable("서버 메모리 여유가 부족합니다.")
     except (OSError, ValueError):
         pass
     from playwright.sync_api import sync_playwright
@@ -165,7 +187,12 @@ def send_invoice(name, phone, item, amount, *, authorize, capacity):
             try:
                 page = context.new_page()
                 page.set_default_timeout(8_000)
-                page.goto(ORIGIN + "/dashboard", wait_until="domcontentloaded", timeout=20_000)
+                try:
+                    page.goto(ORIGIN + "/dashboard", wait_until="domcontentloaded", timeout=20_000)
+                except Exception as exc:
+                    if transient_browser_error(exc):
+                        raise DeliveryRetryable("결제선생 접속에 일시적인 오류가 발생했습니다.") from None
+                    raise
                 return _fill_and_confirm(page, name, phone, item, amount, capacity, authorize)
             finally:
                 context.close()

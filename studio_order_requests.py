@@ -4,6 +4,7 @@ import time
 from flask import jsonify
 
 from studio_order_policy import UNPAID_CARD
+from studio_notification_state import invoice_notice_key, record_order_notice
 import studio_request_context as context
 from studio_request_context import body, error, teacher_required
 
@@ -21,7 +22,7 @@ def install(c):
 
 
 def append_open_notices(c, rows, names, reads):
-    # Only the authenticated teacher's web inbox. No extra SMS, email or push.
+    # The authenticated teacher web inbox is the single visible request record.
     for r in c.execute("""SELECT r.*,p.student_id,p.display_number,p.duration,p.quantity
             FROM pass_order_requests r JOIN pass_orders p ON p.id=r.order_id
             WHERE r.state='pending' AND ((r.kind='cancel' AND p.status='card_pending')
@@ -75,8 +76,14 @@ def register_routes(app):
             active=c.execute("SELECT * FROM pass_order_requests WHERE order_id=? AND state='pending'",
                              (ident,)).fetchone()
             if active['kind']!=kind: return error('이미 다른 요청이 접수됐어요.',409)
+            keys = []
+            if kind == 'cancel':
+                key = record_order_notice(c, ident, 'cancel-request',
+                    '카드 주문 취소 요청이 접수되었습니다.', time.time(), identity=active['id'])
+                keys.append(key)
             c.commit()
-            return jsonify(ok=True, request_id=active['id'])
+            from studio_notification_dispatch import attach_committed_system_notices
+            return attach_committed_system_notices(jsonify(ok=True, request_id=active['id']), keys)
 
     @app.post('/api/admin/order-request')
     @teacher_required('Admin login required.')
@@ -103,10 +110,12 @@ def register_routes(app):
                     return error('결제와 청구서 상태를 먼저 확인해 주세요.',409)
                 # Retain order and device history. Never issue a refund, delete or resend.
                 c.execute("UPDATE pass_orders SET status='card_cancelled',remaining=0 WHERE id=?",(ident,))
-                c.execute("DELETE FROM teacher_notice_events WHERE id=?",('system_error:invoice:review:'+ident,))
+                c.execute("DELETE FROM teacher_notice_events WHERE id=?",(invoice_notice_key('review', ident),))
             elif row['status']=='refund_pending':
                 return error('진행 중인 환불을 먼저 확인해 주세요.',409)
             c.execute('UPDATE pass_order_requests SET state=?,resolved=? WHERE id=?',
                       ('completed' if action=='cancel' else 'declined',time.time(),number))
             c.commit()
-        return jsonify(ok=True)
+        from studio_notification_dispatch import attach_committed_system_notices
+        return attach_committed_system_notices(jsonify(ok=True),
+                   (invoice_notice_key('cancelled', ident),) if action == 'cancel' else ())
