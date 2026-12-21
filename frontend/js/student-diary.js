@@ -117,9 +117,8 @@
   if(image&&!image.complete){image.addEventListener('load',showCard,{once:true});image.addEventListener('error',showCard,{once:true})}
  }
  function pictureField(input,initial,initialPosition,onChange,active){
-  const root=node('div','','diary-illustrated-editor'),toolbar=node('div','','board-actions'),file=node('input'),preview=node('div'),tail=node('textarea'),message=node('p','','tiny');
+  const root=node('div','','diary-illustrated-editor'),toolbar=node('div','','board-actions'),file=StudioPhoto.createInput(),preview=node('div'),tail=node('textarea'),message=node('p','','tiny');
   tail.rows=3;tail.maxLength=input.maxLength;tail.setAttribute('aria-label','사진 아래 글');tail.placeholder='이어서 글을 써 보세요…';tail.hidden=true;
-  file.type='file';file.accept='image/*';file.hidden=true;
   let value,source='',generation=0,anchor=0,disabled=false;
   const choose=b('사진 삽입',()=>{anchor=input.selectionStart??input.value.length;file.click()});
   const remove=b('사진 삭제',()=>{generation++;input.value=text();tail.value='';value='';source='';file.value='';message.textContent='';paint();onChange()});
@@ -127,15 +126,24 @@
   function position(){return source?(input.value?input.value.split('\n').length:0):-1}
   function paint(){preview.replaceChildren();appendPicture(preview,source);preview.hidden=!source;tail.hidden=!source;remove.hidden=!source;choose.textContent=source?'사진 교체':'사진 삽입'}
   function reset(src,pos){generation++;value=undefined;source=src||'';tail.value='';file.value='';message.textContent='';if(source){const lines=input.value.split('\n'),i=pos>=0?Math.min(pos,lines.length):lines.length;input.value=lines.slice(0,i).join('\n');tail.value=lines.slice(i).join('\n')}paint()}
-  file.onchange=()=>{const f=file.files?.[0];file.value='';if(!f)return;const token=++generation;if(f.size>2*1024*1024||!['image/jpeg','image/png','image/webp'].includes(f.type)){message.textContent='JPG, PNG, WebP 사진을 2MB 이하로 첨부해 주세요.';return}const reader=new FileReader();reader.onload=()=>{if(token!==generation||!active()||disabled)return;if(!source){const whole=input.value;input.value=whole.slice(0,anchor).replace(/\n$/,'');tail.value=whole.slice(anchor).replace(/^\n/,'')}source=String(reader.result);value=source.split(',')[1];message.textContent='';paint();onChange();tail.focus()};reader.onerror=()=>{if(active())message.textContent='사진을 읽지 못했어요.'};reader.readAsDataURL(f)};
+  file.onchange=async()=>{
+   const [f]=StudioPhoto.takeFiles(file);if(!f)return;
+   const token=++generation,current=()=>token===generation&&active()&&!disabled;
+   try{
+    const src=await StudioPhoto.read(f,'legacy');
+    if(!current())return;
+    if(!source){const whole=input.value;input.value=whole.slice(0,anchor).replace(/\n$/,'');tail.value=whole.slice(anchor).replace(/^\n/,'')}
+    source=src;value=source.split(',')[1];message.textContent='';paint();onChange();tail.focus();
+   }catch(err){if(current())message.textContent=err.message||'사진을 읽지 못했어요.'}
+  };
   tail.oninput=()=>onChange();toolbar.append(choose,remove,file);root.append(input,preview,tail,toolbar,message);reset(initial,initialPosition);
   return {root,get value(){return value},get position(){return position()},get text(){return text()},get hasImage(){return !!source},acknowledge(sent){if(value===sent)value=undefined},reset,disable(flag){disabled=flag;file.disabled=choose.disabled=remove.disabled=tail.disabled=flag;if(flag)generation++}};
  }
  function diaryRichPicture(input,row,onChange,active){
-  const root=node('div','','diary-illustrated-editor diary-rich-wrap'),bar=node('div','','diary-rich-toolbar'),file=node('input'),preview=node('div'),message=node('p','','tiny');
+  const root=node('div','','diary-illustrated-editor diary-rich-wrap'),bar=node('div','','diary-rich-toolbar'),file=StudioPhoto.createInput({multiple:true}),preview=node('div'),message=node('p','','tiny');
   const front=node('div','','diary-rich-editor'),tail=node('div','','diary-rich-editor diary-rich-tail');
   for(const [ed,label] of [[front,'영어 일기'],[tail,'사진 아래 글']]){ed.contentEditable='true';ed.spellcheck=true;ed.lang='en';ed.setAttribute('role','textbox');ed.setAttribute('aria-multiline','true');ed.setAttribute('aria-label',label);}
-  input.hidden=true;input.removeAttribute('aria-label');file.type='file';file.accept='image/*';file.hidden=true;
+  input.hidden=true;input.removeAttribute('aria-label');
   let source=row?.image_url||'',value,generation=0,disabled=false;const selection=richSelection([front,tail],()=>!disabled&&active());
   const safe=html=>sanitizedRichHtml(html,true,true);
   const original=journalOriginalParts(row);
@@ -299,29 +307,10 @@
    ed.addEventListener('focusin',e=>{const item=e.target.closest(journalDecorSelector);if(item)selectMedia(item)});
    ed.addEventListener('input',()=>{if(selectedMedia)selectMedia(null)});
   }
-  async function inlinePhoto(file){
-   // Decode the original locally without a large base64 copy. Keep the existing
-   // saved-image dimensions/byte budget, even for full-size phone photos.
-   const url=URL.createObjectURL(file);
-   try{
-    const img=new Image();img.src=url;await img.decode();
-    const canvas=document.createElement('canvas');
-    // Highly detailed phone photos may still exceed the byte limit at 1000px.
-    // Reduce resolution as a fallback instead of rejecting a valid photo.
-    for(const bound of [1000,800,640,512]){
-     const scale=Math.min(1,bound/Math.max(img.naturalWidth,img.naturalHeight));
-     canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
-     const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
-     for(let quality=.8;quality>=.24;quality-=.08){const result=canvas.toDataURL('image/jpeg',quality);if(result.length<=145000)return result}
-    }
-    throw Error('사진 용량');
-   }finally{URL.revokeObjectURL(url)}
-  }
   const gallery=node('div','','journal-photo-gallery'),thumbs=node('div','','journal-photo-thumbnails'),galleryHead=node('div','','journal-photo-gallery-heading');
   galleryHead.append(node('span','첨부할 사진 선택'),b('닫기',()=>{gallery.hidden=true;thumbs.replaceChildren();paint()}));
-  gallery.append(galleryHead,thumbs);gallery.hidden=true;file.multiple=true;
+  gallery.append(galleryHead,thumbs);gallery.hidden=true;
   function attachPhoto(src){combine();source=src;value=src.split(',')[1];message.textContent='';gallery.hidden=true;thumbs.replaceChildren();paint();sync()}
-  function readPhoto(f){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(f)})}
 
   function combine(){
    if(legacy&&plain(tail)){
@@ -339,13 +328,11 @@
    journalMediaLabel(choose,'photo','사진');
   }
   file.onchange=async()=>{
-   const files=Array.from(file.files||[]);file.value='';if(!files.length)return;
+   const files=StudioPhoto.takeFiles(file);if(!files.length)return;
    const embed=inlineUpload;inlineUpload=false;
-   // A wildcard accept hint lets the mobile browser offer the system photo
-   // picker. Validation is still required: the picker is not a security filter.
-   const maxMB=embed?15:2;
-   const token=++generation,valid=files.filter(f=>f.size<=maxMB*1024*1024&&['image/jpeg','image/png','image/webp'].includes(f.type)).slice(0,8);
-   if(!valid.length){message.textContent='JPG, PNG, WebP 사진을 '+maxMB+'MB 이하로 첨부해 주세요.';return}
+   const kind=embed?'journal':'legacy';
+   const token=++generation,valid=files.filter(f=>!StudioPhoto.error(f,kind)).slice(0,8);
+   if(!valid.length){message.textContent=StudioPhoto.error(files[0],kind);return}
    try{
     if(embed){
      const remaining=3-root.querySelectorAll('[data-journal-photo]').length;
@@ -354,7 +341,7 @@
      const prepared=[];
      // Decode one original at a time to limit memory on mobile devices.
      for(const selected of valid.slice(0,remaining)){
-      try{prepared.push(await inlinePhoto(selected))}catch{}
+      try{prepared.push(await StudioPhoto.journalImage(selected))}catch{}
       if(token!==generation||!active()||disabled)return;
      }
      let inserted=0;
@@ -365,7 +352,7 @@
      message.textContent=inserted===files.length?'':inserted?('사진 '+inserted+'장을 첨부했어요. 본문 최대 3장 · JPG, PNG, WebP · 15MB 이하'):'사진을 읽지 못했어요.';
      return;
     }
-    const results=await Promise.allSettled(valid.map(readPhoto));
+    const results=await Promise.allSettled(valid.map(f=>StudioPhoto.read(f,kind)));
     if(token!==generation||!active()||disabled)return;
     const images=results.flatMap((r,i)=>r.status==='fulfilled'?[{src:r.value,name:valid[i].name}]:[]);
     if(!images.length){message.textContent='사진을 읽지 못했어요.';return}

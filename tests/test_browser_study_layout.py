@@ -1381,12 +1381,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
         layout = controller[controller.index('function setNoteWritingFocus('):controller.index('let noteContextSerial=')]
         list_controls = controller[controller.index('function setLearningListCollapsed('):controller.index('function collapseLearningListOnMobile(')]
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'], executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width': 1440, 'height': 900})
                 page.set_content(styles + '<body class="teacher-compact-workspace"><header>Header</header>'
                                  '<aside id="teacherWorkspaceSideNav">Workspace</aside><main class="wrap" id="studioMain">'
                                  + markup.replace('class="hidden"', '') + '</main><footer>Footer</footer></body>')
+                page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     """ + UI_CONTROLS + """
@@ -1450,6 +1451,62 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreater(ed.bounding_box()['height'],300)
                     self.assertEqual(f.locator('.note-writing-toolbar').evaluate('el=>getComputedStyle(el).position'),'sticky')
                     self.assertEqual(f.locator('.lesson-note-actions').evaluate('el=>getComputedStyle(el).position'),'sticky' if width>660 else 'static')
+            finally:
+                browser.close()
+
+    def test_rich_photo_picker_shared_across_teacher_editors(self):
+        from io import BytesIO
+        from PIL import Image
+        from studio_page import load_studio_page
+        rich=(ROOT/'frontend/js/rich-text.js').read_text().split('// Static teacher forms')[0]
+        buf=BytesIO();Image.new('RGB',(64,48),'teal').save(buf,'PNG')
+        photo=dict(name='example.png',mimeType='image/png',buffer=buf.getvalue())
+        forms=[('noteForm','text'),('boardForm','content'),('dailyAdminForm','content'),
+               ('inlineNoteForm','text'),('materialNoteForm','text')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.set_content('<main></main>')
+                page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
+                page.add_script_tag(content="const $=s=>document.querySelector(s);"+UI_CONTROLS+
+                    "function studyIcon(){};function wrapStudyEditingToolbar(){};"+rich)
+                # Use the real mounted form markup without starting authenticated APIs.
+                page.evaluate("""({html,forms})=>{
+                    const doc=new DOMParser().parseFromString(html,'text/html');
+                    for(const [id,name] of forms){
+                        const form=doc.getElementById(id);form.hidden=false;form.classList.remove('hidden');
+                        document.querySelector('main').append(form);installRich(id,name);
+                    }
+                }""",dict(html=load_studio_page(),forms=forms))
+                for i,(id,name) in enumerate(forms):
+                    page.set_viewport_size({'width':390 if i%2==0 else 1366,'height':844})
+                    form=page.locator('#'+id)
+                    editor=form.locator('.rich-editor')
+                    picker=form.locator('.rich-toolbar input[type=file]')
+                    expect(picker).to_have_attribute('accept','image/*')
+                    self.assertIsNone(picker.get_attribute('capture'))
+                    editor.fill('Synthetic example')
+                    editor.press('End')
+                    for count in (1,2):
+                        with page.expect_file_chooser() as chooser:
+                            form.get_by_role('button',name='이미지 삽입',exact=True).click()
+                        self.assertFalse(chooser.value.is_multiple())
+                        chooser.value.set_files(photo)
+                        expect(editor.locator('img')).to_have_count(count)
+                        expect(picker).to_have_js_property('value','')
+                    errors=[]
+                    page.once('dialog',lambda d:(errors.append(d.message),d.dismiss()))
+                    with page.expect_file_chooser() as chooser:
+                        form.get_by_role('button',name='이미지 삽입',exact=True).click()
+                    chooser.value.set_files(dict(name='bad.pdf',mimeType='application/pdf',buffer=b'not an image'))
+                    page.wait_for_function("document.querySelector('#"+id+" .rich-toolbar input[type=file]').value === ''")
+                    self.assertEqual(len(errors),1)
+                    self.assertIn('지원되는 이미지 형식',errors[0])
+                    expect(editor.locator('img')).to_have_count(2)
+                    self.assertIn('Synthetic example',editor.inner_text())
+                    form.evaluate('el=>el.reset()')
+                    expect(editor.locator('img')).to_have_count(0)
             finally:
                 browser.close()
 

@@ -108,7 +108,25 @@ function installRich(id,name){
   const apply=tool('Highlight','hiliteColor','Highlight',highlight.value);
   apply.onclick=()=>command('hiliteColor',highlight.value);highlight.onmousedown=saveSelection;highlight.onchange=()=>command('hiliteColor',highlight.value);bar.append(highlight);
  }
- const file=make('input');file.type='file';file.accept='image/*';file.hidden=true;const imgBtn=button('이미지 삽입','secondary',()=>{saveSelection();file.click()});bar.append(imgBtn,file);async function insertImage(blob){if(blob.size>650000){alert('본문 이미지 한 장은 약 650 KB 이하로 줄여 주세요.');return}if(!/^image\/(png|jpeg|webp|gif)$/.test(blob.type)){alert('지원되는 이미지 형식: PNG, JPEG, WEBP, GIF');return}const url=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});command('insertImage',url)}file.onchange=async()=>{try{if(file.files[0])await insertImage(file.files[0])}catch(e){alert(e.message)}file.value=''};ed.addEventListener('paste',async e=>{e.preventDefault();saveSelection();const image=[...e.clipboardData.items].find(i=>i.kind==='file'&&i.type.startsWith('image/'));if(image){try{await insertImage(image.getAsFile())}catch(err){alert(err.message)}return}const html=e.clipboardData.getData('text/html');if(html){const temp=make('div');temp.append(richFragment(html));command('insertHTML',temp.innerHTML)}else command('insertText',e.clipboardData.getData('text/plain'))});
+ const file=StudioPhoto.createInput(),imgBtn=button('이미지 삽입','secondary',()=>{saveSelection();file.click()});
+ bar.append(imgBtn,file);
+ let photoVersion=0;
+ async function insertImage(blob){
+  const version=++photoVersion;
+  try{
+   const url=await StudioPhoto.read(blob,'rich');
+   if(version===photoVersion&&ed.isConnected)command('insertImage',url);
+  }catch(err){if(version===photoVersion&&ed.isConnected)alert(err.message)}
+ }
+ file.onchange=()=>{const [photo]=StudioPhoto.takeFiles(file);if(photo)void insertImage(photo)};
+ ed.addEventListener('paste',e=>{
+  e.preventDefault();saveSelection();
+  const image=[...e.clipboardData.items].find(i=>i.kind==='file'&&i.type.startsWith('image/'));
+  if(image){void insertImage(image.getAsFile());return}
+  const html=e.clipboardData.getData('text/html');
+  if(html){const temp=make('div');temp.append(richFragment(html));command('insertHTML',temp.innerHTML)}
+  else command('insertText',e.clipboardData.getData('text/plain'));
+ });
  if(lesson){
   const zoom=make('select','note-editor-zoom');zoom.setAttribute('aria-label','Editor zoom');zoom.title='Editor zoom (not saved in lesson content)';
   for(const n of [75,100,125,150,175,200])zoom.add(new Option(n+'% view',String(n)));
@@ -118,7 +136,7 @@ function installRich(id,name){
   f.addEventListener('reset',()=>{requestedSize=16;bar.querySelector('.note-font-custom').value='16';bar.querySelector('.note-font-preset').value='16';});
  }
  for(const event of ['input','keyup','mouseup','touchend'])ed.addEventListener(event,sync);
- f.addEventListener('reset',()=>{ed.replaceChildren();selection.clear()});
+ f.addEventListener('reset',()=>{photoVersion++;ed.replaceChildren();selection.clear()});
  f.addEventListener('submit',sync,true);studyIcon(imgBtn,'image');
  if(id!=='inlineNoteForm')wrapStudyEditingToolbar(bar);
 }
