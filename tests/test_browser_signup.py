@@ -1993,7 +1993,7 @@ class BrowserSignup(unittest.TestCase):
                             self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(eligible))
                             self.assertEqual(section.get_by_text('취소 요청',exact=True).count(),
                                              int(selector=='#purchaseHistory' and not eligible))
-                            support='청구서가 5분 이내에 도착하지 않으면 카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 연락해 주세요.'
+                            support='청구서가 3~5분 이내에 도착하지 않으면 카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 연락해 주세요.'
                             self.assertEqual(section.text_content().count(support),int(selector=='#orderReceived'))
                             self.assertEqual(section.text_content().count('연락해 주세요.'),int(selector=='#orderReceived'))
                             self.assertIn('010-****-9876',section.text_content())

@@ -691,7 +691,7 @@ class StudioStructure(unittest.TestCase):
         contact='카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)'
         self.assertIn(contact,page,'Order confirmation must retain the payment contact instructions.')
         self.assertIn("contact+'로 주문하신 수강권을 알려 주세요.'",page)
-        self.assertIn('청구서가 5분 이내에 도착하지 않으면',page)
+        self.assertIn('청구서가 3~5분 이내에 도착하지 않으면',page)
         self.assertIn('연락해 주세요.',page)
         checkout=(ROOT/'frontend/pages/checkout.html').read_text(encoding='utf-8')
         self.assertIn('카카오톡 <b>blissful_English</b>',checkout)

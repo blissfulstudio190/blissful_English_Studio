@@ -1214,7 +1214,7 @@ function renderCardOrderReceived(section,card,order){
   showCardInstructions(instructions);
   guide.append(instructions);
   if(order.invoice_phone_last4)guide.append(make('p','invoice-destination','수신 번호 · 010-****-'+order.invoice_phone_last4));
-  if(order.invoice_auto)guide.append(make('p','','청구서가 5분 이내에 도착하지 않으면 '+contact+'로 연락해 주세요.'));
+  if(order.invoice_auto)guide.append(make('p','','청구서가 3~5분 이내에 도착하지 않으면 '+contact+'로 연락해 주세요.'));
   card.append(guide);
  }
  if(order.status==='paid')appendPaymentNavigation(card,order);
