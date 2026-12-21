@@ -63,9 +63,10 @@ def verify_merchant(page, report=lambda _message: None):
     """Validate actual merchant identity before allowing an authenticated session."""
     from playwright.sync_api import TimeoutError
 
-    if _at(page.url, MERCHANTS):
+    current_url = page.evaluate("window.location.href")
+    if _at(current_url, MERCHANTS):
         return _select_verified_merchant(page, report)
-    if not _at(page.url, DASHBOARD):
+    if not _at(current_url, DASHBOARD):
         report("로그인된 대시보드 또는 사업장 관리 화면이 아닙니다.")
         return False
 
@@ -108,6 +109,41 @@ def verify_merchant(page, report=lambda _message: None):
     return _select_verified_merchant(page, report)
 
 
+def _eligible_pages(context, report=lambda _message: None):
+    """Refresh Playwright's event queue after the blocking operator input."""
+    from playwright.sync_api import Error, TimeoutError
+
+    # While Python input() blocks, the sync Playwright dispatcher does not
+    # process navigation/new-tab events. Let it run before enumerating tabs.
+    try:
+        context.wait_for_event("page", timeout=300)
+    except TimeoutError:
+        pass
+    candidates = list(context.pages)
+    eligible = []
+    statuses = []
+    for candidate in candidates:
+        try:
+            # Read the LIVE URL instead of relying on the cached page.url.
+            # Never print actual URLs (query strings can contain auth data).
+            url = candidate.evaluate("window.location.href")
+        except Error:
+            statuses.append("읽기 실패")
+            continue
+        if _at(url, MERCHANTS):
+            eligible.append(candidate)
+            statuses.append("사업장 관리")
+        elif _at(url, DASHBOARD):
+            eligible.append(candidate)
+            statuses.append("대시보드")
+        elif urlsplit(url).netloc == urlsplit(ORIGIN).netloc:
+            statuses.append("결제선생 기타 화면")
+        else:
+            statuses.append("기타 화면")
+    report(f"자동화 브라우저 탭 {len(candidates)}개: " + ", ".join(statuses))
+    return eligible
+
+
 def main():
     from playwright.sync_api import Error, sync_playwright
 
@@ -127,10 +163,9 @@ def main():
                 answer = input("사업장 카드가 보이면 Enter (종료: q): ").strip().lower()
                 if answer == "q":
                     raise SystemExit("인증 저장을 취소했습니다. 이전 연결을 유지합니다.")
-                eligible = [candidate for candidate in context.pages if
-                            _at(candidate.url, MERCHANTS) or _at(candidate.url, DASHBOARD)]
+                eligible = _eligible_pages(context, report=lambda message: print("[확인] " + message))
                 if len(eligible) != 1:
-                    print(f"인증된 사업장 화면: {len(eligible)}개. 올바른 화면 하나만 열어 주세요.")
+                    print(f"인증된 사업장 화면: {len(eligible)}개. 스크립트가 새로 연 브라우저에서 올바른 화면 하나만 열어 주세요.")
                     continue
                 page = eligible[0]
                 try:
