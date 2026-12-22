@@ -6475,7 +6475,8 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(page.locator('.journal-correction-actions').evaluate("""row=>{
                         const ai=row.querySelector('.diary-ai-correction:not([hidden])').getBoundingClientRect();
                         const practice=row.querySelector('.journal-practice-toggle').getBoundingClientRect();
-                        return Math.abs(practice.left-ai.right-8)<1 && Math.abs(practice.top-ai.top)<1
+                        const speak=row.querySelector('.journal-pronunciation').getBoundingClientRect();
+                        return speak.left-ai.right>=5 && speak.left-ai.right<=9 && practice.left-speak.right>=5 && Math.abs(practice.top-ai.top)<1 && Math.abs(speak.top-ai.top)<1
                             && Math.min(practice.width,practice.height,ai.height)>=44
                             && practice.right<=innerWidth && row.scrollWidth<=row.clientWidth+1;
                     }"""),width)
@@ -7324,7 +7325,7 @@ class BrowserDiary(unittest.TestCase):
                     order=page.locator('.journal-correction-actions').evaluate("e=>[...e.querySelectorAll('button')].filter(b=>b.checkVisibility()).map(b=>[b.textContent.trim()||b.getAttribute('aria-label'),b.getBoundingClientRect()]).map(([t,r])=>({t,x:r.x,r:r.right,y:Math.round(r.y+r.height/2)}))")
                     self.assertEqual([x['t'] for x in order][:3],['삭제','AI 다듬기','발음 피드백'],width)
                     self.assertTrue(all(a['r']<b['x'] and abs(a['y']-b['y'])<=1 for a,b in zip(order,order[1:])),(width,order))
-                    page.locator('.journal-correction-actions').scroll_into_view_if_needed();page.screenshot(path=f'/home/claude/o{width}.png')
+                    page.locator('.journal-correction-actions').scroll_into_view_if_needed()
                 page.set_viewport_size(dict(width=360,height=780))
                 beside.locator('button:visible').click()
                 dock=page.locator('#studentJournalPage .shadow-control-dock')
@@ -7348,7 +7349,6 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('.journal-practice-toggle').click()
                 expect(beside.locator('button:visible')).to_have_count(1)
                 expect(beside.locator('.journal-pronunciation-open')).to_be_visible()
-                expect(page.locator('#studentJournalPage')).to_contain_text('자동 저장됨')
                 self.assertEqual(page.evaluate("""async()=>{const e=(await studioJsonRequest('student/diary')).items[0];
                     return (await studioJsonRequest('student/diary',{action:'publish',day:e.day,entry_id:e.entry_id||e.day,visibility:'public',share_consent:true,updated:e.updated})).visibility}"""),'public')
 

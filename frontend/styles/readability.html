@@ -3783,6 +3783,11 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  }
  /* 삭제, AI 다듬기, 발음 피드백 and Shadowing share one row. */
  #studentJournalPage .journal-correction-actions>button{margin:0!important}
+ @media(max-width:480px){main.wrap #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-editor-meta{flex-basis:100%} #studentJournalPage .journal-correction-actions>.journal-pronunciation{margin-inline-end:auto}}
+ @media(max-width:390px){
+  main.wrap #studentJournalPage .journal-correction-actions>.journal-delete-action{padding-inline:6px!important;min-width:44px!important}
+  main.wrap #studentJournalPage .journal-editor-meta .journal-pronunciation button{padding-inline:6px!important}
+ }
  #studentJournalPage .journal-pronunciation{display:flex}
  #studentJournalPage :is(.journal-pronunciation.practicing>.journal-pronunciation-open,.journal-pronunciation:not(.practicing)>.speech-feedback-action){display:none!important}
  #studentJournalPage .journal-editor-meta .journal-pronunciation button{
