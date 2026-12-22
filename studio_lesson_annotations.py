@@ -1,4 +1,5 @@
 """Student-owned edits and annotations for authorized lesson notes and materials."""
+import json
 import time
 
 from studio_items import studio_save, studio_text
@@ -26,7 +27,7 @@ def annotation_marks(marks):
 
 def save_student_note_changes(db, owner, action, data):
     note_id = studio_text(data, 'note_id', 100)
-    row = db.execute("SELECT kind FROM studio_items WHERE id=? AND owner=? AND kind IN ('note','lesson_material')",
+    row = db.execute("SELECT kind,payload FROM studio_items WHERE id=? AND owner=? AND kind IN ('note','lesson_material')",
                      (note_id, owner)).fetchone()
     if action == 'student_lesson_note_edit':
         if not row or row['kind'] != 'note':
@@ -45,11 +46,20 @@ def save_student_note_changes(db, owner, action, data):
         payload = dict(revision=revision, marks=marks) if marks else None
     else:
         raise ValueError('Invalid note action.')
-    prior = db.execute("""SELECT id FROM studio_items WHERE kind=? AND owner=?
+    prior = db.execute("""SELECT id,payload FROM studio_items WHERE kind=? AND owner=?
                           AND json_extract(payload,'$.note_id')=? ORDER BY created DESC LIMIT 1""",
                        (action, owner, note_id)).fetchone()
     if payload is not None:
         payload['note_id'] = note_id
+        if action == 'student_lesson_note_edit':
+            # Keep the original this version started from, so later teacher edits
+            # are never shown as the student's changes.
+            base = json.loads(prior['payload']).get('base') if prior else None
+            if base is None and not prior:
+                source = json.loads(row['payload'])
+                base = {key: source.get(key) or '' for key in ('text', 'hw_previous', 'hw_today')}
+            if base is not None:
+                payload['base'] = base
         studio_save(db, action, owner, payload, prior['id'] if prior else None)
     elif prior:
         db.execute('DELETE FROM studio_items WHERE id=? AND owner=? AND kind=?', (prior['id'], owner, action))
