@@ -86,6 +86,7 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 CASE WHEN style.share_music=1 THEN style.clip_length END AS music_length,
                 style.published_card, rich.before_image AS published_before, rich.after_image AS published_after,
                 {PUBLIC_DIARY_TITLE} AS topic_title,
+                (t.topic IS NOT NULL AND COALESCE(dt.title,'')='' AND COALESCE(style.free_topic,0)=0) AS uses_topic,
                 search.post_key AS search_post_key,
                 image.position AS image_position
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
@@ -104,6 +105,8 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
             items=[]
             for row in rows[:20]:
                 item = feed_item(row, viewer, labels.get(row['owner'], 'Member'))
+                if row['uses_topic']:
+                    item['uses_topic'] = True
                 if viewer and row['owner'] == teacher_owner:
                     item['studio_author'] = True
                 clip = music_clip(row['music_id'], row['music_start'], row['music_length'])

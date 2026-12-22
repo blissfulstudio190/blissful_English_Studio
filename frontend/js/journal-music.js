@@ -382,23 +382,29 @@ function mountJournalMusic(controls,credits,id,b,onPlay,onChoose,onAppleToggle){
   const slot=applePlayer();
   const player=document.createElement('div');
   player.className='journal-apple-attachment journal-music-player';
-  const title=b('',()=>onAppleToggle?onAppleToggle(slot.hidden):setExpanded(slot.hidden),'journal-apple-toggle');
+  const title=b('',()=>onAppleToggle?onAppleToggle(!isExpanded()):setExpanded(!isExpanded()),'journal-apple-toggle');
   const songName=document.createElement('span');title.append(songName);
+  const isExpanded=()=>title.getAttribute('aria-expanded')==='true';
   function refresh(){
    songName.textContent=journalSong(id).title;
    title.title=appleFrameTitle(id);
    if(!slot.hidden)showApple(slot,id);
   }
+  // Closing only folds the view. The frame stays mounted, so playback and position
+  // continue, and its own play/pause button remains visible beside the title.
   function setExpanded(expanded){
-   slot.hidden=!expanded;
+   const mini=!expanded&&!!slot.dataset.track;
+   slot.hidden=!expanded&&!mini;
+   slot.classList.toggle('journal-apple-mini',mini);
    title.setAttribute('aria-expanded',String(expanded));
-   if(!expanded)showApple(slot,null);
    refresh();
   }
+  function stop(){showApple(slot,null);setExpanded(false)}
+  player.addEventListener('journal-stop',stop);
   player.append(title,slot);
   controls.prepend(player);
   setExpanded(false);
-  return {player,slot,title,refresh,setExpanded};
+  return {player,slot,title,refresh,setExpanded,stop};
  }
  const button=b('',onPlay,'journal-song'),action=document.createElement('span');
  const player=onChoose?document.createElement('div'):button;
@@ -915,7 +921,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   (attached.title||toggle).focus({preventScroll:true});
  }
  function open(){
-  attached.setExpanded?.(false);
+  attached.stop?.();
   suggested=recommend();selectFilter('all');error.textContent=notice.textContent='';
   selectedActions.hidden=!selection.track;
   currentChoice.textContent=selection.track?(isAppleSong(selection.track)?'선택한 곡 · ':'구간 편집 · ')+journalSong(selection.track).title:'';
@@ -1023,7 +1029,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  if(isAppleSong(selection.track))resolveJournalSongs([selection.track]).then(()=>{if(active())paintAttached()}).catch(()=>{});
  return {panel,toggle,get selection(){return selection},pause(){
   pause();
-  attached.setExpanded?.(false);
+  attached.stop?.();
  }};
 }
 
@@ -1067,15 +1073,16 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  const applePosts=new WeakMap();
  let expandedApple=null,engaged=null,focusCheck=0;
  function releaseApple(){
-  expandedApple?.setExpanded(false);
+  expandedApple?.stop();
   expandedApple=null;engaged=null;clearTimeout(focusCheck);
  }
  function toggleApple(post,expanded){
   if(!active())return;
   if(!expanded){
-   if(expandedApple===post){releaseApple();select(null,true,true);schedule()}
+   if(expandedApple===post)post.setExpanded(false);
    return;
   }
+  if(expandedApple===post){post.setExpanded(true);return}
   releaseApple();follow();select(post,true,true);
   expandedApple=post;post.setExpanded(true);
  }
