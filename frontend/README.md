@@ -162,3 +162,6 @@ Remove redundant descriptions. For useful optional help, use the native closed `
 - Overview order: next lesson, My Progress (total time and three figures in one row, the rest under 더 보기), Garden, Today’s Learning, Review Path, To-do List, then 학습 검색, 최근 자료 and 모의고사 결과. The result section appears only after a saved mock exam.
 - Homework added to the To-do List uses the teacher's due date, or the next booked lesson when none is set.
 - My Progress opens on Today, on This Week every Sunday and on This Month on the last day of the month. Its menu also has All Time and every past month with a record. Review Path follows the same choice.
+
+### Journal writing choice and titles
+New journals and drafts offer 주제로 일기쓰기 and 자유주제로 일기쓰기 inside the editor; a date without a topic offers only the free one. Choosing the topic fills the editable title with its English question and never the writing. An explicit save without a title uses the entry's date, for example `December 23, 2026 Reflection`. Finished entries keep their saved title, including older untitled ones. Opening an entry starts at the top of the page; only the caret is remembered.

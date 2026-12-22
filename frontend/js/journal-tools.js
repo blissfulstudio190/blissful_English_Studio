@@ -213,8 +213,6 @@ function fillJournalPart(el,part){
 function journalOriginal(node,item){
  const page=node('span','','journal-preview journal-original rich-render');
  if(item.design?.layout)page.dataset.journalLayout=item.design.layout;
- const mood=journalMoodBadge(item.design?.mood);
- if(mood)page.append(mood);
  const {front,tail}=journalOriginalParts(item);
  const append=part=>{
   if(!part.html&&!part.plain)return;

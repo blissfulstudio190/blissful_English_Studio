@@ -412,8 +412,7 @@ function setLearningListCollapsed(page,collapsed){
  const toggle=page?.querySelector('[data-learning-list-toggle]');
  if(!toggle)return null;
  page.classList.toggle('learning-list-collapsed',collapsed);
- toggle.textContent=collapsed?toggle.dataset.expandLabel:toggle.dataset.collapseLabel;
- toggle.setAttribute('aria-expanded',String(!collapsed));
+ studioFoldControl(toggle,!collapsed,toggle.dataset.listLabel);
  return toggle;
 }
 function collapseLearningListOnMobile(pageId){
@@ -423,16 +422,16 @@ function collapseLearningListOnMobile(pageId){
  setLearningListCollapsed(page,true)?.focus();
 }
 // A compact list toggle shared by the student and teacher document workspaces.
-for(const [pageId,listClass,showLabel,hideLabel] of [
- ['studentMaterialsPage','student-material-list','자료 목록 보기','자료 목록 접기'],
- ['adminMaterialsPage','teacher-list-pane','Show materials','Hide materials'],
- ['adminAllNotesPage','teacher-list-pane','Show notes','Hide notes']
+for(const [pageId,listClass,label] of [
+ ['studentMaterialsPage','student-material-list','자료 목록'],
+ ['adminMaterialsPage','teacher-list-pane','Materials'],
+ ['adminAllNotesPage','teacher-list-pane','Notes']
 ]){
  const page=document.getElementById(pageId),pane=page?.querySelector('.'+listClass),heading=page?.querySelector('.teacher-page-heading');
  if(!pane||!heading||heading.querySelector('[data-learning-list-toggle]'))continue;
  pane.id=pane.id||pageId+'ListPane';
- const toggle=button(hideLabel,'secondary compact-action',()=>setLearningListCollapsed(page,!page.classList.contains('learning-list-collapsed')));
- toggle.dataset.learningListToggle='1';toggle.dataset.expandLabel=showLabel;toggle.dataset.collapseLabel=hideLabel;
+ const toggle=button(label,'secondary compact-action',()=>setLearningListCollapsed(page,!page.classList.contains('learning-list-collapsed')));
+ toggle.dataset.learningListToggle='1';toggle.dataset.listLabel=label;
  toggle.setAttribute('aria-controls',pane.id);
  // Keep the disclosure directly adjacent to the list/detail workspace.
  if(pageId==='studentMaterialsPage'||pageId==='adminAllNotesPage')heading.append(toggle);else pane.parentElement.before(toggle);

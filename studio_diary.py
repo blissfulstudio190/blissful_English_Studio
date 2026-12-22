@@ -137,7 +137,7 @@ def draft_text_fields(data, old_title):
     return title.strip(), original, rich
 
 
-def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teacher_display_name=lambda c: 'Blissful', save_important_mistakes=lambda c,owner,day,original,corrected,feedback: None):
+def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teacher_display_name=lambda c: 'Blissful', author_photos=lambda c,owners: {}, save_important_mistakes=lambda c,owner,day,original,corrected,feedback: None):
     def diary_owner():
         return TEACHER_DIARY_OWNER if teacher_allowed() else member_id()
 
@@ -212,7 +212,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_display_name,
                             TEACHER_DIARY_OWNER, now, reply)
     register_diary_community(app, db, diary_owner, teacher_display_name,
-                             TEACHER_DIARY_OWNER, now, reply, valid_day)
+                             TEACHER_DIARY_OWNER, now, reply, valid_day, author_photos)
 
 
     register_diary_recordings(app, db, diary_owner, now, reply, diary_entry_key)

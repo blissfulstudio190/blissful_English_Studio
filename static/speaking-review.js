@@ -57,15 +57,19 @@ export function compare(host,history,ports){
  section.append(heading,pickers,grid,matches,note,help);host.append(section);
 }
 export function answerView(host,owner,result,valid,ports=bridge(owner,valid,{teacher:true})){
- const button=element('button','답변 보기','secondary'),panel=element('div','','sr-answers');
- button.type='button';button.setAttribute('aria-expanded','false');
+ const button=element('button','답변','secondary studio-fold'),panel=element('div','','sr-answers');
+ const fold=open=>{
+  button.setAttribute('aria-expanded',String(open));
+  button.title='답변 '+(open?'접기':'펼치기');button.setAttribute('aria-label',button.title);
+ };
+ button.type='button';fold(false);
 
  let opened=false;
  button.onclick=async()=>{
   if(!valid())return;
   if(opened){
    for(const a of panel.querySelectorAll('audio'))a.pause();
-   ports.stop?.();panel.replaceChildren();button.textContent='답변 보기';button.setAttribute('aria-expanded','false');opened=false;return;
+   ports.stop?.();panel.replaceChildren();fold(false);opened=false;return;
   }
   button.disabled=true;
   try{
@@ -74,7 +78,7 @@ export function answerView(host,owner,result,valid,ports=bridge(owner,valid,{tea
    if(!answers.length)throw Error();
    panel.replaceChildren();
    answers.forEach((a,i)=>panel.append(reviewCard(result,i,a,ports,i===0)));
-   button.textContent='답변 접기';button.setAttribute('aria-expanded','true');opened=true;
+   fold(true);opened=true;
   }catch{panel.textContent='답변을 불러오지 못했습니다. 다시 확인해 주세요.';}
   finally{button.disabled=false;}
  };

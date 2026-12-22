@@ -2289,8 +2289,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     """ + UI_CONTROLS + """
                     """ + study_layout_helpers() + """
                     function wrapStudyEditingToolbar(){}
-                    const page=$('#adminAllNotesPage'),toggle=button('Hide notes','secondary',()=>setLearningListCollapsed(page,!page.classList.contains('learning-list-collapsed')));
-                    toggle.dataset.learningListToggle='1';toggle.dataset.expandLabel='Show notes';toggle.dataset.collapseLabel='Hide notes';page.querySelector('.teacher-page-heading').append(toggle);
+                    const page=$('#adminAllNotesPage'),toggle=button('Notes','secondary',()=>setLearningListCollapsed(page,!page.classList.contains('learning-list-collapsed')));
+                    toggle.dataset.learningListToggle='1';toggle.dataset.listLabel='Notes';page.querySelector('.teacher-page-heading').append(toggle);
                 """ + list_controls + layout + rich + """
                     installRich('inlineNoteForm','text');
                     const form=$('#inlineNoteForm');form.elements.title.value='Sample lesson';form.elements.teaching_materials.value='Sample book';
@@ -2320,12 +2320,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertLess(title['y']-clock['y']-clock['height'],40)
                             self.assertAlmostEqual(title['x']+title['width'],clock['x']+clock['width'],delta=1)
                         self.assertTrue(f.locator('[name=lesson_date]').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                        self.assertIn('접기',summary.evaluate("e=>getComputedStyle(e,'::after').content"))
+                        self.assertEqual(summary.evaluate("e=>getComputedStyle(e,'::after').transform"),'matrix(-1, 0, 0, -1, 0, 0)')
                         row=summary.bounding_box()
                         self.assertGreaterEqual(row['height'],44)
                         summary.click(position={'x':row['width']-20,'y':row['height']/2})
                         expect(f.locator('[name=lesson_date]')).to_be_hidden()
-                        self.assertIn('펼치기',summary.evaluate("e=>getComputedStyle(e,'::after').content"))
+                        self.assertEqual(summary.evaluate("e=>[getComputedStyle(e,'::after').transform,getComputedStyle(e,'::after').width]"),['none','18px'])
                         expect(f.locator('[data-note-summary=lesson]')).to_have_text('Sample lesson · 2026-12-22 · 17:00')
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width+1)
                         if os.environ.get('NOTE_SHOTS'):
@@ -2336,7 +2336,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_viewport_size({'width':1440,'height':900})
                 page.get_by_role('button',name='Show workspace').click()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
-                page.get_by_role('button',name='Show notes').click()
+                page.get_by_role('button',name='Notes 펼치기').click()
                 expect(page.locator('.teacher-list-pane')).to_be_visible()
                 page.get_by_role('button',name='Full screen',exact=True).click()
                 expect(page.locator('header')).to_be_hidden()
@@ -4336,6 +4336,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             const icon=getComputedStyle(button, '::before');
                             return [button.textContent, fits, rect.height, rect.width === 44 && parseFloat(icon.width) >= 20 && icon.maskImage !== 'none' && icon.backgroundColor === 'rgb(64, 64, 64)'];
                         }
+                        if (button.matches('.studio-fold')) {
+                            const icon=getComputedStyle(button, '::after');
+                            return [button.textContent, fits, rect.height, icon.width==='18px' && icon.maskImage!=='none' && style.borderTopWidth==='0px'];
+                        }
                         return [button.textContent, fits, rect.height, style.fontSize === '16px' &&
                                 style.paddingLeft === '8px' && style.paddingRight === '8px'];
                     })""")
@@ -4497,7 +4501,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     reviewed=page.locator('#speakingRecordings details').nth(number-1)
                     expect(reviewed.locator('img.speaking-picture')).to_have_attribute('src',f'/static/toss-picture-{number:02}.webp')
                     expect(reviewed.locator('.speaking-picture-example')).to_be_hidden()
-                    reviewed.get_by_role('button',name='예시 답변 보기').click()
+                    reviewed.get_by_role('button',name='예시 답변 펼치기').click()
                     expect(reviewed.locator('.speaking-picture-example')).to_contain_text(phrase)
                 self.assertTrue(page.evaluate("sent.some(x=>x.action==='suggest'&&x.context.includes('four adults'))"))
                 self.assertTrue(page.evaluate("sent.some(x=>x.action==='suggest'&&x.context.includes('five adults'))"))
@@ -5688,8 +5692,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
             row = page.locator('#sevenBeatitudesFeed .diary-feed-post')
             expect(row.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
             feed_shadow = row.get_by_role('button',name='Shadowing',exact=True)
+            row.get_by_role('button',name='게시글 더보기').click()
             feed_shadow.click()
-            expect_shadowing_state(feed_shadow, True)
+            # The launcher stays in the closed ⋮ menu, so read its state directly.
+            expect(row.locator('.study-shadow-toggle')).to_have_attribute('aria-pressed','true')
             check('#sevenBeatitudesFeed .shadow-control-dock', 844, 390)
             row.locator('.reader-dock-settings>summary').click()
             row.locator('.study-mode-switch').click()
@@ -6703,7 +6709,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
             # Neighbors lives in the community menu, leaving two controls in this row.
             expect(page.locator('#sevenBeatitudesFilters').get_by_role('button',name='친구',exact=True)).to_have_count(0)
-            check('#sevenBeatitudesFilters>:not([hidden])', 2)
+            check('#sevenBeatitudesFilters>:not([hidden],.journal-modes)', 2)
             # Reproduce the wider fallback glyphs on Linux and keep the volume
             # control beside the toggle with a desktop-style scrollbar gutter.
             page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')

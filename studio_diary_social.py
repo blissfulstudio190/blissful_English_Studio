@@ -15,7 +15,8 @@ def feed_item(row, viewer, display_name):
     own = viewer is not None and viewer == row['owner']
     item = dict(day=day[:10], corrected=row['corrected'], visibility=row['visibility'],
                 shared_at=row['shared_at'], topic_title=row['topic_title'],
-                display_name=display_name, can_delete=own, post_key=post_key(row['owner'], day))
+                display_name=display_name, can_delete=own, post_key=post_key(row['owner'], day),
+                likes=row['likes'], liked=bool(row['liked']), comments=row['comments'])
     if own:
         item['edit_entry_id'] = day
     return item

@@ -99,7 +99,7 @@ window.studioGardenAdmin=(()=>{
  item('gardenMeaningToggle').onclick=event=>{
   const showing=atlas.classList.toggle('show-meanings');
   event.currentTarget.setAttribute('aria-pressed',String(showing));
-  event.currentTarget.textContent=showing?'꽃말 접기':'꽃말 보기';
+  studioFoldControl(event.currentTarget,showing,'꽃말');
  };
  select.onchange=showStages;
  slider.oninput=()=>showPoint(Number(slider.value));

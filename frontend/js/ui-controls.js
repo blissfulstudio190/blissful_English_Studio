@@ -157,6 +157,17 @@ function studioMoreControl(control,label,title=label){
  return control;
 }
 
+// One icon-only fold control for the whole site. The chevron comes from CSS and follows
+// aria-expanded. `subject` stays visible when the icon alone would be ambiguous.
+function studioFoldControl(control,open,subject=''){
+ const action=open?'접기':'펼치기',label=subject?subject+' '+action:action;
+ control.classList.add('studio-fold');
+ control.setAttribute('aria-expanded',String(open));
+ control.setAttribute('aria-label',label);control.title=label;
+ if(control.textContent!==subject)control.textContent=subject;
+ return control;
+}
+
 // Optional explanatory copy only. Essential instructions, warnings, terms,
 // feedback and authored content must not be hidden behind this disclosure.
 function studioFeatureDescription(text,label='설명'){
@@ -281,8 +292,7 @@ if(typeof customElements!=='undefined'&&!customElements.get('studio-feedback-pre
    this.setExpanded=expanded=>{
     this.toggleAttribute('data-expanded',expanded);
     const toggle=this.querySelector('.studio-feedback-toggle');
-    toggle.setAttribute('aria-expanded',String(expanded));
-    toggle.textContent=expanded?'접기 ⌃':'더 보기 ⌄';
+    studioFoldControl(toggle,expanded);
    };
    this.observer=new ResizeObserver(this.measure);
    this.observer.observe(this.querySelector('.studio-feedback-copy'));
@@ -298,8 +308,8 @@ function studioFeedbackNote(text,cls='',{learning=false}={}){
  const copy=make('p','studio-feedback-copy',value);host.append(copy);
  if(learning||!value)return host;
  copy.id='studio-feedback-copy-'+(++studioFeedbackId);
- const toggle=button('더 보기 ⌄','studio-feedback-toggle',()=>host.setExpanded?.(!host.hasAttribute('data-expanded')));
- toggle.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',copy.id);
+ const toggle=button('','studio-feedback-toggle',()=>host.setExpanded?.(!host.hasAttribute('data-expanded')));
+ toggle.hidden=true;studioFoldControl(toggle,false);toggle.setAttribute('aria-controls',copy.id);
  host.append(toggle);return host;
 }
 
