@@ -232,7 +232,7 @@ async function readAccountingEntry(f,entry){
  };
  const file=f.receipt.files[0];
  if(file){
-  if(file.size>1000000)throw Error('Receipt max. 1 MB.');
+  if(file.size>STUDIO_UPLOAD_MAX)throw Error('Receipt max. 3 MB.');
   data.receipt_name=file.name;
   data.receipt=await new Promise((resolve,reject)=>{
    const rd=new FileReader();

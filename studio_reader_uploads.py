@@ -9,6 +9,7 @@ from xml.etree import ElementTree as ET
 
 from flask import request, session
 
+from studio_upload_limits import UPLOAD_MAX_ENCODED
 from studio_http import private_json
 import studio_request_context as context
 import studio_speech_service as speech_service
@@ -42,14 +43,14 @@ def reader_library_owner():
 
 def reader_upload_payload(x):
     name, data, scan_page = x.get('name'), x.get('data'), x.get('scan_page')
-    if not isinstance(name,str) or len(name)>255 or not isinstance(data,str) or len(data)>2800000:
+    if not isinstance(name,str) or len(name)>255 or not isinstance(data,str) or len(data)>UPLOAD_MAX_ENCODED:
         raise ValueError('Invalid document.')
     extension=Path(name).suffix.lower()
     if scan_page is not None and (type(scan_page) is not int or extension!='.pdf'):
         raise ValueError('Invalid scan page.')
     raw=base64.b64decode(data,validate=True)
     if not raw or len(raw)>READER_FILE_MAX or extension not in ('.pdf','.docx','.txt'):
-        raise ValueError('Choose a PDF, DOCX or TXT file of at most 2 MB.')
+        raise ValueError('Choose a PDF, DOCX or TXT file of at most 3 MB.')
     save = x.get('save') is True
     title = reader_document_title(x['title']) if save and extension == '.txt' and 'title' in x else None
     return name, raw, extension, scan_page, save, title, x.get('folder', '')

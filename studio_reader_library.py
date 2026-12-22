@@ -3,8 +3,9 @@ import hashlib
 import json
 import secrets
 from unicodedata import normalize
+from studio_upload_limits import UPLOAD_MAX_BYTES
 
-READER_FILE_MAX=2*1024*1024
+READER_FILE_MAX=UPLOAD_MAX_BYTES
 READER_STUDENT_LIMIT=30
 READER_TEACHER_LIMIT=200
 
