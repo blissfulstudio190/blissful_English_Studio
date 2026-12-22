@@ -19,6 +19,18 @@ def homework_status(record):
     return 'in_progress' if record.get('text', '').strip() else 'not_started'
 
 
+def attach_homework_status(c, owner, notes):
+    """Let the student's lesson list name the next step without exposing the response text."""
+    assigned = [note for note in notes if (note.get('hw_today') or '').strip()]
+    if not assigned:
+        return
+    records = {}
+    for record in studio_read(c, 'student_homework', owner):
+        records.setdefault(record.get('note_id'), record)
+    for note in assigned:
+        note['homework_status'] = homework_status(records.get(note['id']))
+
+
 def public_response(record, *, teacher=False):
     record = record or {}
     submitted = record.get('submitted_text', record.get('text', '') if record.get('completed_at') else '')
