@@ -6064,7 +6064,9 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('.diary-writing-heading .journal-switch>button', 3)
             page.locator('.blessing-subnav:visible button').last.click()
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
-            check('#sevenBeatitudesFilters>:not([hidden])', 3)
+            # The 친구 button is hidden for now, leaving two controls in this row.
+            expect(page.locator('#sevenBeatitudesFilters').get_by_role('button',name='친구',exact=True)).to_have_count(0)
+            check('#sevenBeatitudesFilters>:not([hidden])', 2)
             # Reproduce the wider fallback glyphs on Linux and keep the volume
             # control beside the toggle with a desktop-style scrollbar gutter.
             page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')
