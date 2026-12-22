@@ -1131,7 +1131,7 @@ class BrowserSignup(unittest.TestCase):
                         box = section.bounding_box()
                         self.assertIsNotNone(box,name)
                         widths[name] = box['width']
-                        self.assertLessEqual(box['width'],1201,name)
+                        self.assertLessEqual(box['width'],1281,name)
                         self.assertGreaterEqual(box['x'],0,name)
                         self.assertLessEqual(box['x']+box['width'],width+1,name)
                         if name == 'teacher-profile':
@@ -1146,6 +1146,9 @@ class BrowserSignup(unittest.TestCase):
                             self.assertAlmostEqual(measured, widths['student-management'], delta=1)
                             if width >= 1366:
                                 self.assertAlmostEqual(measured, 1200, delta=1, msg=name)
+                        elif name in ('teacher-lesson-notes', 'teacher-materials') and width > 1100:
+                            # Lesson notes and materials share the 예약가능시간 width.
+                            self.assertAlmostEqual(measured, min(1280, width*.88), delta=1, msg=name)
                         else:
                             self.assertAlmostEqual(measured, widths['pass-purchase'], delta=1, msg=name)
                             if width >= 1366:

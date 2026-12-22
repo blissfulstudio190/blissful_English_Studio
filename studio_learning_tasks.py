@@ -8,7 +8,6 @@ from studio_request_context import now
 from studio_homework_tasks import accept_homework
 from studio_learning_task_settings import update_task_settings
 from studio_learning_insights import next_lesson
-from studio_learning_progress import journal_daily_state
 
 TASK_KIND = 'learning_task'
 TASK_LIMIT = 100
@@ -41,22 +40,20 @@ def update_task_deadline(item, payload):
     item['deadline'] = value
 
 
-def activity_types_today(c, owner, day):
-    """A daily automatic task follows only an activity recorded for this owner."""
-    found = {r[0] for r in c.execute('SELECT DISTINCT activity FROM learning_garden WHERE owner=? AND day=?', (owner, day))}
-    # A draft must not automatically check off the daily journal task.
-    found.discard('write')
-    if journal_daily_state(c, owner, day)[0]=='completed':
-        found.add('write')
-    return found
+def effective_task_done(item, day):
+    return bool(item.get('done')) and (not item.get('repeat_daily') or item.get('completion_day') == day)
 
 
-def effective_task_done(item, day, activities):
-    if not item.get('repeat_daily'):
-        return bool(item.get('done'))
-    if item.get('completion_day') == day:
-        return bool(item.get('done'))
-    return bool(item.get('auto_activity') and item.get('category') in activities)
+def reorder_tasks(c, owner, ids):
+    """Save the member's own order. Every id must belong to this owner."""
+    if (not isinstance(ids, list) or not 0 < len(ids) <= TASK_LIMIT
+            or not all(isinstance(ident, str) for ident in ids) or len(set(ids)) != len(ids)):
+        raise ValueError('할 일 순서를 확인해 주세요.')
+    for position, ident in enumerate(ids):
+        changed = c.execute("""UPDATE studio_items SET payload=json_set(payload,'$.position',?)
+            WHERE kind=? AND owner=? AND id=?""", (position, TASK_KIND, owner, ident)).rowcount
+        if not changed:
+            raise LookupError('할 일을 찾을 수 없어요.')
 
 
 def normalize_legacy_expiry(c, owner):
@@ -95,10 +92,9 @@ def learning_tasks(c, owner, day=None):
     day = day or now().date().isoformat()
     archive_expired_tasks(c, owner, day)
     rows = studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT)
-    activities = activity_types_today(c, owner, day) if any(r.get('auto_activity') for r in rows) else set()
-    return [dict(id=r['id'], text=r['text'], done=effective_task_done(r, day, activities), deadline=r.get('deadline'),
+    return [dict(id=r['id'], text=r['text'], done=effective_task_done(r, day), deadline=r.get('deadline'),
                  expired=r.get('expired') is True, note_id=r.get('note_id'), goal=r.get('goal'), category=r.get('category', ''),
-                 repeat_daily=r.get('repeat_daily') is True, auto_activity=r.get('auto_activity') is True,
+                 repeat_daily=r.get('repeat_daily') is True, position=r.get('position'),
                  completed_at=(r.get('completed_at') if not r.get('repeat_daily') or r.get('completion_day') == day else None),
                  **task_priority(r)) for r in rows]
 
@@ -140,8 +136,11 @@ def apply_task_change(c, owner, payload, day=None):
         item = dict(text=text, done=False, expired=False, urgent=False, important=False)
         update_task_priority(item, payload)
         update_task_deadline(item, payload)
-        update_task_settings(c, owner, item, payload)
+        update_task_settings(item, payload)
         studio_save(c, TASK_KIND, owner, item)
+        return
+    if action == 'reorder':
+        reorder_tasks(c, owner, payload.get('ids'))
         return
     ident = studio_text(payload, 'id', 100)
     normalize_legacy_expiry(c, owner)
@@ -159,15 +158,15 @@ def apply_task_change(c, owner, payload, day=None):
         item['text'] = studio_text(payload, 'text', 300)
         update_task_priority(item, payload)
         update_task_deadline(item, payload)
-        update_task_settings(c, owner, item, payload, ident)
+        update_task_settings(item, payload)
     elif action == 'settings':
         update_task_deadline(item, payload)
-        update_task_settings(c, owner, item, payload, ident)
+        update_task_settings(item, payload)
     elif action == 'deadline':
         if 'deadline' not in payload:
             raise ValueError('마감일을 선택해 주세요.')
         update_task_deadline(item, payload)
-        update_task_settings(c, owner, item, payload, ident)
+        update_task_settings(item, payload)
     elif action == 'priority':
         update_task_priority(item, payload)
     else:

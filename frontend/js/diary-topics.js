@@ -511,15 +511,9 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    box.open=true;renderJournalPrompt(box,item.draft);
    if(payload){
     // Preview writing is transient. It is never a field of the approval request.
-    const body=make('textarea','topic-try-entry'),drafts={topic:'',free:''};
+    const body=make('textarea','topic-try-entry');
     body.setAttribute('aria-label','영어 일기 미리보기');body.rows=4;body.maxLength=2000;
-    let mode='topic';
-    const choices=studioJournalActions(next=>{
-     drafts[mode]=body.value;mode=next;body.value=drafts[mode];
-     box.open=mode==='topic';
-     if(box.open)box.scrollIntoView({block:'nearest'});
-     else body.focus();
-    });
+    const choices=studioJournalActions(()=>{box.open=true;body.focus()});
     section.append(choices,box,body,make('p','tiny','여기서 쓴 일기는 저장되거나 게시되지 않아요.'));
    }else section.append(box);
    return section;
