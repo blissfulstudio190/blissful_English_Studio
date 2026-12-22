@@ -50,8 +50,6 @@ def teacher_notifications(c):
     c.execute("CREATE TRIGGER IF NOT EXISTS clear_withdrawn_teacher_notices AFTER DELETE ON students BEGIN DELETE FROM teacher_notice_events WHERE owner=OLD.id; END")
 
     c.execute("CREATE TABLE IF NOT EXISTS teacher_identity(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL DEFAULT 'Blissful',avatar TEXT)")
-    if 'note_template' not in {r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}:
-        c.execute("ALTER TABLE teacher_identity ADD COLUMN note_template TEXT NOT NULL DEFAULT ''")
     cols={r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}
     if 'speech_voice' not in cols:
         c.execute(f"ALTER TABLE teacher_identity ADD COLUMN speech_voice TEXT NOT NULL DEFAULT '{DEFAULT_READING_VOICE}'")

@@ -82,7 +82,7 @@ window.studioGardenAdmin=(()=>{
   if(section===stages)showStages();
   if(section===editor){
    if(cleanup)cleanup.refresh();
-   else cleanup=mountGardenWaterEditor(editor,{defaults:window.studioFriends.defaults(),preview});
+   else cleanup=mountGardenWaterEditor(editor,{preview});
   }
  }
  function sync(){
@@ -109,8 +109,8 @@ window.studioGardenAdmin=(()=>{
   if(!visible()||water.disabled)return;
   water.disabled=true;status.textContent='';
   try{
-   const {items}=await studioJsonRequest('admin/garden/water-messages',undefined,'GET',{noStore:true});
-   if(visible()&&active===stages)preview(...window.studioFriends.pickWaterMessage(items.map(({en,ko})=>[en,ko])));
+   const {message}=await studioJsonRequest('admin/garden/water-messages',{action:'preview'},undefined,{noStore:true});
+   if(visible()&&active===stages)preview(...message);
   }catch(error){if(visible())status.textContent=error.message}
   finally{water.disabled=false}
  };

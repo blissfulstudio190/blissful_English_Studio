@@ -2,20 +2,32 @@
 window.studioFriends=(()=>{
  'use strict';
  const dialog=studioFormDialog('studioFriendsDialog','friendTitle'),header=make('div','friend-line friend-top'),body=make('section'),status=make('div');
- dialog.classList.add('friend-sheet');status.setAttribute('role','status');
+ dialog.classList.add('friend-sheet','neighbor-surface');status.setAttribute('role','status');
  dialog.append(header,body,status);
  const line=(...nodes)=>{const row=make('div','friend-line');row.append(...nodes);return row};
  const rpc=(action,data={})=>studioJsonRequest('friends',{action,...data},undefined,{noStore:true});
- const defaults=()=>JSON.parse(document.getElementById('gardenWaterMessages').textContent);
- let lastMessage,waterPopup,waterOwner;
- function pickWaterMessage(extra=[]){
-  const choices=defaults().concat(extra).filter(([en])=>en!==lastMessage);
-  const pair=choices[Math.floor(Math.random()*choices.length)];
-  lastMessage=pair[0];
-  return pair;
- }
+ let waterPopup,waterOwner;
+ // The server keeps each visitor's turn, so a reload or another device never restarts the round.
  function showWaterMessage(d,plant){
-  if(d.water_added&&plant)presentWaterMessage(plant,d.phase,pickWaterMessage(d.water_messages));
+  if(d.water_message&&plant)presentWaterMessage(plant,d.phase,d.water_message);
+ }
+ // The usual sizes come from CSS. When a long message or enlarged text would need scrolling,
+ // share the reduction between the picture and the words, and only as much as it takes.
+ function fitWaterMessage(popup,korean){
+  if(!popup.open)return;
+  const size=(name,value)=>popup.style.setProperty('--water-'+name,String(value));
+  let picture=1,text=1;
+  size('picture',picture);size('text',text);
+  const smallest=Math.min(1,13/parseFloat(getComputedStyle(korean).fontSize));
+  // Measure whole words: shrink an enlarged word instead of splitting it.
+  popup.style.overflowWrap='normal';
+  const words=korean.parentNode;
+  const overflows=()=>[popup,words].some(e=>e.scrollHeight>e.clientHeight||e.scrollWidth>e.clientWidth);
+  for(const [pictureLimit,textLimit] of [[.8,Math.max(.8,smallest)],[.6,smallest]]){
+   while(overflows()&&picture>pictureLimit)size('picture',picture=Math.round(picture*20-1)/20);
+   while(overflows()&&text>textLimit)size('text',text=Math.max(textLimit,text-.04));
+  }
+  popup.style.overflowWrap='';
  }
  // Use the same scene for an administrator's local preview, without consuming a watering.
  function presentWaterMessage(plant,phase,[english,korean]){
@@ -31,23 +43,29 @@ window.studioFriends=(()=>{
   if(!plant.querySelector('.garden-watering-pot')){
    scene.insertAdjacentHTML('beforeend',StudioGardenArt.wateringCan(phase))
   }
-  popup.append(scene,en,ko);
+  const words=make('div','garden-water-text');
+  words.append(en,ko);
+  popup.append(scene,words);
   popup.onclick=()=>popup.close();
   popup.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();popup.close()}};
   showTemporaryDialog(popup);
+  const fit=()=>fitWaterMessage(popup,ko);
+  fit();document.fonts?.ready.then(fit);addEventListener('resize',fit);
   waterPopup=popup;waterOwner=qaIdentity();
   const timeout=setTimeout(()=>popup.close(),4500);
   popup.onclose=()=>{
-   clearTimeout(timeout);
+   clearTimeout(timeout);removeEventListener('resize',fit);
    if(waterPopup===popup){waterPopup=null;waterOwner=''}
   }
  }
  let epoch=0,owner='',timer,strip,settingsButton;
  const valid=id=>id===epoch&&owner===qaIdentity()&&dialog.open;
- function asyncButton(label,fn,cls=''){
+ // A surface is the dialog or the Neighbors page. It owns its notices, freshness check and return path.
+ const sheet={status,token:()=>epoch,valid,back:null,done:async()=>{}};
+ function asyncButton(label,fn,cls='',surface=sheet){
   const b=button(label,cls,async()=>{
-   const id=epoch;b.disabled=true;setStudioNotice(status);
-   try{await fn(b)}catch(e){if(valid(id))setStudioNotice(status,e.message,'error')}
+   const id=surface.token();b.disabled=true;setStudioNotice(surface.status);
+   try{await fn(b)}catch(e){if(surface.valid(id))setStudioNotice(surface.status,e.message,'error')}
    finally{b.disabled=false}
   });return b
  }
@@ -58,18 +76,16 @@ window.studioFriends=(()=>{
   const close=asyncButton('×',()=>dialog.close());close.setAttribute('aria-label','닫기');
   header.append(heading,close);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;close.focus();return epoch
  }
- dialog.onclose=()=>{epoch++;clearInterval(timer);body.replaceChildren();header.replaceChildren();setStudioNotice(status)};
+ dialog.onclose=()=>{epoch++;clearInterval(timer);body.replaceChildren();header.replaceChildren();setStudioNotice(status);if(onPage())void loadPage()};
  async function load(title,action,args,render,back){
   const id=screen(title,back);setStudioNotice(status,'불러오는 중…');
   try{const result=await rpc(action,args);if(valid(id)){setStudioNotice(status);render(result)}}
   catch(e){if(valid(id))setStudioNotice(status,e.message,'error')}
  }
  function paintGardenName(name){const heading=document.querySelector('#learningGarden .garden-heading>span');if(heading)heading.textContent=name||'Garden'}
- // The 친구 buttons are hidden for now. Set this to true to show them again; saved friends and messages are kept.
- const entryVisible=false;
- const open=()=>load('친구','list',{},directory);
+ const open=()=>{if(dialog.open)dialog.close();view('neighborsPage')};
  const openSettings=()=>load('정원 설정','list',{},gardenPreferences);
- const visit=(key,back=open)=>load('정원','visit',{code:key},d=>garden(d,key,back),back);
+ const visit=(key,back=null)=>load('정원','visit',{code:key},d=>garden(d,key,back),back);
  function garden(d,key,back){
   header.querySelector('strong').textContent=d.name;
   const box=make('div','garden-visit');
@@ -88,22 +104,23 @@ window.studioFriends=(()=>{
   }else box.append(make('small','','로그인한 회원만 물을 줄 수 있어요.'));
   if(d.mine)body.append(make('small','garden-care-note','3일 쉬면 조금 시들고 7일째 더 시들어요. 물을 주면 오늘 한 단계, 공부하면 바로 회복돼요.'))
  }
- function person(p){
+ function person(p,surface=sheet){
   const row=line(make('strong','',p.name));row.classList.add('person');
+  const control=(label,fn,cls='')=>asyncButton(label,fn,cls,surface);
   function action(label,kind,primary=false){
-   row.append(asyncButton(label,async()=>{
-    if(['remove','block'].includes(kind)&&!confirm(label+' 시 다시 친구가 될 때까지 대화할 수 없어요. 계속할까요?'))return;
-    const id=epoch;await rpc(kind,{code:p.code});if(valid(id))await open()
+   row.append(control(label,async()=>{
+    if(['remove','block'].includes(kind)&&!confirm(label+' 시 다시 이웃이 될 때까지 대화할 수 없어요. 계속할까요?'))return;
+    const id=surface.token();await rpc(kind,{code:p.code});if(surface.valid(id))await surface.done()
    },primary?'primary':''))
   }
-  if(p.state==='none')action('친구 신청','request',true);
+  if(p.state==='none')action('이웃 신청','request',true);
   if(p.state==='received'){action('수락','accept',true);action('거절','decline')}
   if(p.state==='sent')action('신청 취소','cancel');
-  if(p.state==='friends')row.append(asyncButton('메시지'+(p.unread?' '+p.unread:''),()=>chat(p),'primary'));
-  if(p.visit)row.append(asyncButton('정원',()=>visit(p.code)));
+  if(p.state==='friends')row.append(control('메시지'+(p.unread?' '+p.unread:''),()=>chat(p,surface.back),'primary'));
+  if(p.visit)row.append(control('정원',()=>visit(p.code,surface.back)));
   if(p.state==='blocked')action('차단 해제','unblock');
   else{
-   const more=studioMoreControl(asyncButton('',()=>{more.remove();if(p.state==='friends')action('친구 해제','remove');action('차단','block')}),p.name+' 관리');
+   const more=studioMoreControl(control('',()=>{more.remove();if(p.state==='friends')action('이웃 해제','remove');action('차단','block')}),p.name+' 관리');
    row.append(more)
   }
   return row
@@ -129,7 +146,7 @@ window.studioFriends=(()=>{
    if(d.audience!=='private')sharing.append(copy('링크 복사',location.origin+'/?page=home#garden='+code));
   }
   const select=make('select');select.setAttribute('aria-label','정원 공개 범위');
-  for(const [value,title] of Object.entries({private:'나만 보기',friends:'친구만',members:'회원 전체',public:'전체 공개 (비회원 포함)'}))select.add(new Option(title,value));
+  for(const [value,title] of Object.entries({private:'나만 보기',friends:'이웃만',members:'회원 전체',public:'전체 공개 (비회원 포함)'}))select.add(new Option(title,value));
   select.value=d.audience;
   select.onchange=async()=>{
    const id=epoch;select.disabled=true;
@@ -155,47 +172,117 @@ window.studioFriends=(()=>{
   syncSharing();
   body.replaceChildren(make('strong','','내 정원 이름'),nameForm,make('strong','','정원 공개 범위'),settings,sharing);
  }
- function directory(d){
-  const {form:searchForm}=searchField('',searchScreen);
-  body.replaceChildren(searchForm);
-  if(!d.people.length)body.append(make('small','','친구의 정원 이름으로 검색해 보세요.'));
-  for(const [state,label] of Object.entries({received:'받은 신청',friends:'내 친구',sent:'보낸 신청',blocked:'차단 목록'})){
-   const people=d.people.filter(p=>p.state===state);if(!people.length)continue;
-   body.append(make('strong','',label+' '+people.length),...people.map(person))
+ // Neighbors page: one list request feeds all three tabs and the menu count.
+ const tabNames={neighbors:'My Neighbors',find:'이웃 찾기',requests:'이웃 신청'};
+ const pageHost=document.getElementById('neighborsPage'),navButton=document.getElementById('neighborsNav');
+ const member=()=>qaIdentity().startsWith('student:')&&!student?.guest_trial&&!local&&!config.review;
+ const onPage=()=>!!pageHost&&currentStudioView==='neighborsPage'&&member();
+ let pageEpoch=0,pageTab='neighbors',pageOwner='',people=[],pageReady=false,navOwner='',panels,tabs,findQuery;
+ const page={status:make('p','tiny'),token:()=>pageEpoch,valid:id=>id===pageEpoch&&pageOwner===qaIdentity()&&onPage(),back:null,done:()=>loadPage()};
+ page.status.setAttribute('role','status');
+ const rows=state=>people.filter(p=>p.state===state);
+ function group(state,label){const found=rows(state);return found.length?[make('strong','',label+' '+found.length),...found.map(p=>person(p,page))]:[]}
+ function setCount(count){
+  for(const target of [navButton,document.querySelector('#headerCommunity>summary')]){
+   if(!target)continue;
+   target.querySelector('.neighbor-count')?.remove();
+   if(count){const badge=make('span','neighbor-count',count>9?'9+':count);badge.setAttribute('aria-label','새 소식 '+count+'개');target.append(badge)}
   }
  }
- function searchField(query,onSearch){
-  const form=make('form','friend-search friend-line'),input=make('input'),find=submitButton('찾기','primary');
+ const countNews=list=>list.reduce((n,p)=>n+(p.state==='received'?1:0)+(p.unread||0),0);
+ function selectTab(key,focus=false){
+  pageTab=key;
+  for(const [name,tab] of Object.entries(tabs)){
+   const chosen=name===key;tab.setAttribute('aria-selected',String(chosen));tab.tabIndex=chosen?0:-1;panels[name].hidden=!chosen;
+   if(chosen&&focus)tab.focus()
+  }
+  setStudioNotice(page.status)
+ }
+ function buildPage(){
+  if(tabs)return;
+  const list=make('nav','neighbor-tabs'),keys=Object.keys(tabNames);
+  list.setAttribute('role','tablist');list.setAttribute('aria-label','Neighbors');tabs={};panels={};
+  for(const key of keys){
+   const tab=button(tabNames[key],'secondary',()=>selectTab(key)),panel=make('section');
+   tab.id='neighborTab-'+key;panel.id='neighborPanel-'+key;
+   tab.setAttribute('role','tab');tab.setAttribute('aria-controls',panel.id);
+   panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);
+   tab.onkeydown=e=>{
+    const step={ArrowRight:1,ArrowLeft:-1}[e.key];if(!step)return;
+    e.preventDefault();selectTab(keys[(keys.indexOf(key)+step+keys.length)%keys.length],true)
+   };
+   tabs[key]=tab;panels[key]=panel;list.append(tab)
+  }
+  const board=pageHost.querySelector('#neighborsBoard');
+  board.append(list,...Object.values(panels),page.status);
+  buildSearch()
+ }
+ function buildSearch(){
+  const form=make('form','friend-search friend-line'),input=make('input'),find=submitButton('찾기','primary'),results=make('div','friend-results');
   input.type='search';input.placeholder='정원 이름';input.setAttribute('aria-label',input.placeholder);
-  input.value=query;input.maxLength=32;input.required=true;input.minLength=2;input.autocomplete='off';
-  form.append(input,find);form.onsubmit=e=>{e.preventDefault();if(form.reportValidity())onSearch(input.value.trim())};
-  return {form,input,find}
- }
- function searchScreen(query){
-  const id=screen('친구 찾기',open),results=make('div','friend-results');
-  const {form,input,find}=searchField(query,search);body.append(form,results);
+  input.maxLength=32;input.required=true;input.minLength=2;input.autocomplete='off';
+  form.append(input,find);panels.find.append(form,results);
   let request=0;
-  async function search(){
-   const current=++request;find.disabled=true;input.readOnly=true;results.replaceChildren();setStudioNotice(status,'찾는 중…');
+  findQuery=async(quiet=false)=>{
+   const query=input.value.trim(),current=++request,id=pageEpoch;if(query.length<2){results.replaceChildren();return}
+   find.disabled=true;input.readOnly=true;if(!quiet){results.replaceChildren();setStudioNotice(page.status,'찾는 중…')}
    try{
-    const r=await rpc('search',{query:input.value.trim()});
-    if(!valid(id)||current!==request)return;
-    setStudioNotice(status);
-    if(!r.people.length)results.append(make('small','','검색 결과가 없어요. 정원 이름을 확인해 주세요.'));
-    else results.append(...r.people.map(person));
-   }catch(e){if(valid(id)&&current===request)setStudioNotice(status,e.message,'error')}
-   finally{if(valid(id)&&current===request){find.disabled=false;input.readOnly=false}}
-  }
-  search();input.focus()
+    const r=await rpc('search',{query});
+    if(!page.valid(id)||current!==request)return;
+    setStudioNotice(page.status);
+    results.replaceChildren(...(r.people.length?r.people.map(p=>person(p,page)):[make('small','','검색 결과가 없어요. 정원 이름을 확인해 주세요.')]))
+   }catch(e){if(page.valid(id)&&current===request)setStudioNotice(page.status,e.message,'error')}
+   finally{if(current===request){find.disabled=false;input.readOnly=false}}
+  };
+  findQuery.clear=()=>{request++;input.value='';input.readOnly=find.disabled=false;results.replaceChildren()};
+  form.onsubmit=e=>{e.preventDefault();if(form.reportValidity())void findQuery()}
  }
+ function paintPage(){
+  const mine=group('friends','My Neighbors').slice(1),blocked=group('blocked','차단 목록').slice(1),incoming=rows('received').length;
+  if(!mine.length)mine.push(make('small','','아직 이웃이 없어요.'));
+  if(blocked.length){const box=make('details','neighbor-blocked');box.append(make('summary','','차단 목록 '+blocked.length),...blocked);mine.push(box)}
+  panels.neighbors.replaceChildren(...mine);
+  const requests=[...group('received','받은 신청'),...group('sent','보낸 신청')];
+  panels.requests.replaceChildren(...(requests.length?requests:[make('small','','받거나 보낸 신청이 없어요.')]));
+  tabs.requests.textContent=tabNames.requests+(incoming?' '+incoming:'');
+  setCount(countNews(people))
+ }
+ async function loadPage(){
+  if(!onPage())return;
+  buildPage();
+  if(pageOwner!==qaIdentity()){pageOwner=qaIdentity();people=[];pageReady=false;findQuery.clear();for(const panel of [panels.neighbors,panels.requests])panel.replaceChildren();selectTab('neighbors')}
+  const id=++pageEpoch;if(!pageReady)setStudioNotice(page.status,'불러오는 중…');
+  try{
+   const d=await rpc('list');if(!page.valid(id))return;
+   people=d.people;pageReady=true;setStudioNotice(page.status);paintPage();
+   await findQuery(true)
+  }catch(e){if(page.valid(id))setStudioNotice(page.status,e.message,'error')}
+ }
+ async function refreshCount(){
+  const identity=qaIdentity();
+  try{const d=await rpc('count');if(identity===qaIdentity()&&member())setCount(d.count)}catch{}
+ }
+ function syncPage(){
+  if(!navButton)return;
+  const identity=member()?qaIdentity():'';
+  navButton.hidden=!identity;navButton.classList.toggle('hidden',!identity);
+  if(identity===navOwner)return;
+  navOwner=identity;setCount(0);
+  // Another member must never see the previous lists.
+  if(tabs&&pageOwner!==identity){pageEpoch++;pageOwner='';people=[];pageReady=false;findQuery.clear();panels.neighbors.replaceChildren();panels.requests.replaceChildren()}
+  if(identity)void refreshCount()
+ }
+ if(navButton)navButton.onclick=()=>{if(tabs)selectTab('neighbors');view('neighborsPage')};
+ document.getElementById('headerCommunity')?.addEventListener('toggle',e=>{if(e.target.open&&member())void refreshCount()});
  function author(row,post,name){
-  row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',name+' 친구 및 정원');
-  row.onclick=()=>load(name,'author',{post},p=>body.append(person(p)),open);
+  row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',name+' 이웃 및 정원');
+  const show=()=>load(name,'author',{post},p=>body.append(person(p,{...sheet,back:show,done:show})));
+  row.onclick=show;
   row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();row.click()}}
  }
- function chat(p){
-  const id=screen(p.name,open),list=make('div','thread'),input=make('input'),items=new Map();
-  list.setAttribute('role','log');input.placeholder='친구에게 메시지 입력';input.maxLength=2000;input.setAttribute('aria-label',input.placeholder);
+ function chat(p,back=null){
+  const id=screen(p.name,back),list=make('div','thread'),input=make('input'),items=new Map();
+  list.setAttribute('role','log');input.placeholder='이웃에게 메시지 입력';input.maxLength=2000;input.setAttribute('aria-label',input.placeholder);
   let busy=false,queued=false;
   const older=asyncButton('이전 메시지',()=>update('chat',true));older.hidden=true;
   async function update(action='chat',past=false){
@@ -255,16 +342,17 @@ window.studioFriends=(()=>{
    }catch(e){if(who===qaIdentity()&&b.isConnected)b.previousSibling.textContent=e.message}
   },'primary');water.disabled=!!d.watered;
   strip.dataset.owner=qaIdentity();
-  strip.replaceChildren(make('span','',d.wilt?'시들었어요':'오늘 받은 물 '+(d.drops||0)+'회'),water,...(entryVisible?[asyncButton('친구',open)]:[]))
+  strip.replaceChildren(make('span','',d.wilt?'시들었어요':'오늘 받은 물 '+(d.drops||0)+'회'),water)
  }
  function link(){
   const key=new URLSearchParams(location.hash.slice(1)).get('garden');
   if(/^[a-f0-9]{16}$/.test(key||''))visit(key,null)
  }
  function sync(){
+  syncPage();
   if(waterPopup&&waterOwner!==qaIdentity())waterPopup.close();
   if(dialog.open&&owner!==qaIdentity())dialog.close();
   if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;settingsButton.remove();settingsButton=null;paintGardenName('')}
  }
- return {entryVisible,open,author,mount,link,sync,defaults,presentWaterMessage,pickWaterMessage}
+ return {open,openPage:loadPage,author,mount,link,sync,presentWaterMessage}
 })();

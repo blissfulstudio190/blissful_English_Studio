@@ -93,12 +93,12 @@ function gardenView(d,owner,scope){
  }
  return {g,show};
 }
-function gardenLeaves(g){
+function gardenLeaves(g,live=false){
  const row=make('div','garden-leaves');
  const filled=g.leaves.filter(fill=>fill===1).length;
  row.setAttribute('role','img');
  row.setAttribute('aria-label',g.phase+' · '+filled+' of '+g.leaves.length+' '+({sprouting:'sprouting stages',petal:'petals','fruit-forming':'fruit formation stages','fruit-ripening':'fruit ripening stages',leaf:'leaves'}[g.marker])+' filled');
- row.innerHTML=StudioGardenArt.meter(g);
+ row.innerHTML=StudioGardenArt.meter(g,live);
  return row;
 }
 function gardenLevel(g){
@@ -136,7 +136,130 @@ $('#gardenMore').onclick=()=>{
  addGardenBatch();
  $('#gardenList').children[first]?.querySelector('button')?.focus();
 };
+// Animate each gain once, from the amount last shown on this device to the new amount.
+// A gain earned elsewhere waits, at its previous amount, until the meter is on screen.
+const gardenMotion=(()=>{
+ const host=$('#gardenArt'),meter=$('#gardenProgress'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ let shown=null,latest=null,steps=[],run=0,running=false,visible=false;
+ const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  visible=entries.at(-1).isIntersecting;
+  play();
+ },{threshold:.6}):null;
+ const key=()=>'blissful-garden-shown:'+gardenOwner;
+ function lastShown(){
+  let stored=null;
+  try{stored=localStorage.getItem(key())}catch{}
+  // Another tab may already have played this gain.
+  return /^\d{1,9}$/.test(stored??'')?Math.max(Number(stored),shown??0):shown;
+ }
+ function remember(){
+  shown=latest.total;
+  if(!window.studioStudentPreview)try{localStorage.setItem(key(),String(shown))}catch{}
+ }
+ function drawMeter(g,live){
+  $('#gardenStage').textContent=g.goal;
+  meter.replaceChildren(gardenLeaves(g,live));
+ }
+ // A finished plant is taller than the new seed below it. Keep its space until it has faded.
+ function keepRoom(){
+  const tallest=Math.max(0,...Array.from(host.querySelectorAll('.garden-before'),layer=>layer.offsetHeight));
+  const room=tallest-(host.firstElementChild?.offsetHeight||0);
+  host.style.paddingTop=room>0?room+'px':'';
+ }
+ // The current plant is already in place. Earlier plants lie over it and fade away.
+ function growPlant(state,wilt){
+  const before=[...host.querySelectorAll('.garden-before')];
+  if(state){
+   const layer=make('div','garden-before');
+   layer.setAttribute('aria-hidden','true');
+   layer.innerHTML=StudioGardenArt.plant(state.stage,state.n,state.cycle,gardenOwner,'before',wilt,gardenOrder,true);
+   if(before.length)before[0].before(layer);else host.append(layer);
+  }
+  keepRoom();
+  host.classList.toggle('garden-growing',!!state);
+  if(before.length)host.classList.add('garden-rise');
+  for(const layer of before)layer.animate({opacity:[1,0]},{duration:600,easing:'ease-in-out',fill:'forwards'}).onfinish=()=>{layer.remove();keepRoom()};
+ }
+ function stop(){
+  run++;running=false;steps=[];visible=false;
+  observer?.disconnect();
+  host.style.paddingTop='';
+  host.classList.remove('garden-growing','garden-rise');
+  for(const layer of host.querySelectorAll('.garden-before'))layer.remove();
+ }
+ function settle(){
+  stop();
+  drawMeter(latest.g);
+  remember();
+ }
+ const stateAt=step=>StudioGardenArt.growth('',step.n,step.cycle,null,gardenOwner,gardenOrder);
+ function hold(){
+  drawMeter(stateAt(steps[0]),true);
+  growPlant(stateAt(steps[0]),latest.wilt);
+  observer.observe(meter);
+ }
+ const beat=(id,ms,draw)=>new Promise(done=>{
+  let start;
+  const tick=now=>{
+   if(id!==run)return;
+   start??=now;
+   const part=reduced.matches?1:Math.min(1,(now-start)/ms);
+   draw?.(part);
+   if(part<1)requestAnimationFrame(tick);else done();
+  };
+  requestAnimationFrame(tick);
+ });
+ function fill(units){
+  meter.querySelectorAll('.garden-fill').forEach((layer,i)=>{
+   const amount=Math.max(0,Math.min(1,units-i));
+   if(amount===1&&Number(layer.getAttribute('width'))<30)layer.parentNode.classList.add('garden-step-filled');
+   layer.setAttribute('width',amount*30);
+  });
+ }
+ async function play(){
+  if(running||!steps.length||!visible||document.hidden||document.querySelector('dialog[open]')||gardenOwner!==qaIdentity())return;
+  if(reduced.matches){settle();return}
+  const id=run,wilt=latest.wilt,goalTime=520;
+  running=true;
+  // Count the gain as shown before it moves, so an interrupted motion never repeats.
+  remember();
+  const times=steps.map(step=>step.end===step.start?1:Math.min(1400,450+420*(step.end-step.start)));
+  const total=times.reduce((sum,ms,i)=>sum+ms+(steps[i].complete?goalTime:0),0),pace=Math.min(1,3000/total);
+  for(const [i,step] of steps.entries()){
+   if(i)drawMeter(stateAt(step),true);
+   if(!step.complete)growPlant(null);
+   await beat(id,times[i]*pace,part=>fill(step.start+(step.end-step.start)*(1-(1-part)**2)));
+   if(step.complete){
+    meter.querySelector('[data-garden-target]').classList.add('garden-goal-met');
+    growPlant(steps[i+1]&&stateAt(steps[i+1]),wilt);
+    await beat(id,goalTime*pace);
+   }
+  }
+  await beat(id,650);
+  // More progress can arrive while this gain is moving.
+  running=false;
+  show(latest);
+ }
+ function show(next){
+  latest=next;
+  if(running){
+   if(!host.querySelector('.garden-before'))host.classList.remove('garden-growing');
+   return;
+  }
+  const from=lastShown();
+  stop();
+  steps=from===null||reduced.matches||!observer?[]:StudioGardenArt.gain(from,latest.total,gardenOwner,gardenOrder);
+  if(steps.length)hold();else settle();
+ }
+ document.addEventListener('visibilitychange',play);
+ document.addEventListener('close',play,true);
+ return {
+  show:(g,wilt)=>show({g,wilt,total:g.cycle*100+g.n}),
+  reset(){stop();shown=latest=null}
+ };
+})();
 function resetGarden(owner=''){
+ gardenMotion.reset();
  gardenOwner=owner;
  gardenOrder=undefined;
  gardenSeenMaster=null;
@@ -160,14 +283,13 @@ function paintGarden(d){
   $('#gardenToggle').textContent='My collection ('+g.cycle+')';
   setGardenOpen(!!g.cycle&&!$('#gardenCollection').hidden);
  }
- $('#gardenStage').textContent=g.goal;
- $('#gardenProgress').replaceChildren(gardenLeaves(g));
  $('#gardenLevel').textContent=gardenLevel(g);
  $('#gardenHomework').textContent=d.counts?.homework?'Homework '+d.counts.homework:'';
  const bloom=$('#gardenBloom');
  const label=show($('#gardenArt'),'gardenCurrentMeaning',bloom.firstElementChild);
  if(!label)bloom.replaceChildren();
  else if(!bloom.firstElementChild)bloom.append(label);
+ gardenMotion.show(g,d.wilt);
  $('#gardenSource').textContent=(g.master||newMaster)?
   'Grown from a seed left by your '+StudioGardenArt.variety(gardenOwner,g.cycle-1,gardenOrder).name+'.':'';
  $('#gardenMasterMessage').hidden=!(g.master||newMaster);

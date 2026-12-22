@@ -683,6 +683,11 @@
    line.append(text.slice(pos));
    return line;
   }
+  function comparisonTitle(word){
+   const title=node('h3');
+   title.append(node('span',word,'journal-compare-word'));
+   return title;
+  }
   let version='original';
   function switchVersion(id){
    version=id;
@@ -691,16 +696,31 @@
    if(id==='compare'&&!comparison.childElementCount){
     const originalPane=node('section','','journal-compare-original'),changedPane=node('section','','journal-compare-changes');
     const {removed,added}=review.diff;
-    originalPane.append(node('h3','Before Edit'),markedText(row.original,removed,'del','journal-diff'));
-    changedPane.append(node('h3','After Edit'),markedText(row.corrected,added,'ins','journal-diff'));
+    originalPane.append(comparisonTitle('Before'),markedText(row.original,removed,'del','journal-diff'));
+    changedPane.append(comparisonTitle('After'),markedText(row.corrected,added,'ins','journal-diff'));
     comparison.replaceChildren(originalPane,changedPane);
    }
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===id));
    if(typeof suspendInlineStudy==='function')suspendInlineStudy();
    mountStudy(id!=='original');placePracticeSource();refreshReview();
   }
+  // Keep the pressed tab in place when the versions differ in height.
+  const versionSpace=node('div');versionSpace.hidden=true;versionSpace.setAttribute('aria-hidden','true');
+  function selectVersion(id,button){
+   const fullscreen=dialog.classList.contains('practice-focus'),scroller=fullscreen?dialog:window;
+   const top=button.getBoundingClientRect().top,moved=()=>button.getBoundingClientRect().top-top;
+   versionSpace.hidden=true;
+   switchVersion(id);
+   if(Math.abs(moved())>=1)scroller.scrollBy({top:moved(),behavior:'instant'});
+   // A shorter version can end above the current scroll position. Reserve only the missing space.
+   const missing=moved();
+   if(missing>=1){
+    versionSpace.style.height=Math.ceil(missing)+'px';versionSpace.hidden=false;
+    scroller.scrollBy({top:moved(),behavior:'instant'});
+   }
+  }
   for(const [id,label] of [['original','내가 쓴 글'],['corrected','다듬은 글'],['compare','달라진 부분']]){
-   const button=b(label,()=>switchVersion(id));
+   const button=b(label,()=>selectVersion(id,button));
    button.dataset.version=id;versions.append(button);
   }
   let feedbackGeneration=0,review=null;
@@ -1098,6 +1118,7 @@
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
   dialog.append(visLabel,actions,feedback);
   if(notebookTools)dialog.append(notebookTools);
+  dialog.append(versionSpace);
   if(row)setStudioNotice(status,'저장됨','success');
   paint();
   rememberCursor=()=>{
@@ -1631,14 +1652,12 @@
   dateFilter.addEventListener('change',()=>loadCommunity());
   const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'),journalSoundPreferences(qaIdentity));
   const sound=node('div','','journal-sound');sound.hidden=true;sound.append(soundtrack.toggle,soundtrack.volume);
-  const friendsButton=b('친구',()=>window.studioFriends?.open(),'secondary');
-  friendsButton.hidden=true;
   const editTopic=b('',()=>window.openDiaryTopics(dateFilter.value||seoulDayKey()));
   editTopic.dataset.studyIcon='edit';editTopic.hidden=true;
   editTopic.title='일기 주제 관리';editTopic.setAttribute('aria-label',editTopic.title);
-  filters.replaceChildren(dateField.wrapper,resetDate,editTopic,sound,friendsButton);
+  filters.replaceChildren(dateField.wrapper,resetDate,editTopic,sound);
   const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();more.hidden=true;status.textContent=''};
-  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();friendsButton.hidden=!id.startsWith('student:')||!window.studioFriends?.entryVisible;if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
+  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
   function addComments(card,item){
    const section=node('div','','diary-comments'),list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');
    const toggle=b('댓글 더 보기',()=>{expanded=!expanded;render()});toggle.hidden=true;toggle.setAttribute('aria-expanded','false');

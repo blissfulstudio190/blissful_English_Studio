@@ -33,7 +33,7 @@ async function browserPushSubscription(timeoutMs = 0) {
   const isSignIn = () => get('authHeading')?.textContent.trim() === '로그인';
   const setPending = value => { pending = value; window.studioAuthActionPending = value; };
   const status = (id, message) => { const el = get(id); if (el) { el.textContent = message; if (message) el.hidden = false; } };
-  const safeRoutes = new Set(['booking','my-lessons','profile','passes','cart','order','order-received','materials']);
+  const safeRoutes = new Set(['booking','my-lessons','profile','passes','cart','order','order-received','materials','neighbors']);
   const query = () => new URLSearchParams(location.search);
   function visible(id, show) { const el = get(id); if (el) { el.hidden = !show; el.classList.toggle('hidden', !show); } }
   function storageSet(store, key, value) { try { if (value === null) store.removeItem(key); else store.setItem(key, value); } catch {} }

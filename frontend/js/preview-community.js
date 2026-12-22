@@ -175,6 +175,7 @@ function studioSampleCommunity(state){
   const {code,action}=d;
   switch(action){
    case 'list':return {...mine,code:own,audience,discoverable,people:people.filter(p=>p.state!=='none').map(person)};
+   case 'count':return {count:people.reduce((n,p)=>n+(p.state==='received')+(p.unread||0),0)};
    case 'search':{
     const query=d.query.trim().toLowerCase();
     return {people:people.filter(p=>p.state!=='blocked'&&p.name.toLowerCase().includes(query)).map(person)};

@@ -52,13 +52,8 @@ function previousHomeworkSource(data,bookings,owner,booking,nowMs=Date.now(),dra
  return {value:typeof n.hw_today==='string'?n.hw_today:'',date:r.date,start:r.historical?r.recordedStart:r.start};
 }
 // Focus mode temporarily hides chrome; the two independent panel choices survive its exit.
-function setNoteWritingFocus(active){
- const page=$('#adminAllNotesPage'),toggle=page.querySelector('[data-inline-focus]');
- page.classList.toggle('note-editor-focus',active);
- toggle.textContent=active?'Exit focus mode':'Focus mode';
- toggle.setAttribute('aria-pressed',String(active));
- studyIcon(toggle,active?'minimize':'maximize');
-}
+let noteWritingFocusController;
+function setNoteWritingFocus(active){noteWritingFocusController?.set(active);}
 function setNoteWorkspaceCollapsed(collapsed){
  const page=$('#adminAllNotesPage'),toggle=page.querySelector('[data-note-workspace-toggle]');
  page.classList.toggle('note-nav-collapsed',collapsed);
@@ -92,8 +87,7 @@ function installNoteWritingLayout(){
  if(heading&&typeof ResizeObserver==='function'){
   new ResizeObserver(()=>f.style.setProperty('--note-heading-height',heading.offsetHeight+'px')).observe(heading);
  }
- studyIcon(page.querySelector('[data-inline-focus]'),'maximize');
- page.querySelector('[data-inline-focus]').onclick=()=>setNoteWritingFocus(!page.classList.contains('note-editor-focus'));
+ noteWritingFocusController=bindStudioWritingFocus(page,page.querySelector('[data-inline-focus]'),'note-editor-focus');
  page.querySelector('[data-note-workspace-toggle]').onclick=()=>setNoteWorkspaceCollapsed(!page.classList.contains('note-nav-collapsed'));
  f.addEventListener('input',()=>syncNoteWritingSummaries(f));
  f.addEventListener('change',()=>syncNoteWritingSummaries(f));
@@ -215,7 +209,7 @@ function managementDialog(id,title){
  return dialog;
 }
 const inviteStudentDialog=managementDialog('inviteStudentDialog','Invite student');
-$('#inviteStudentOpen').onclick=()=>{if(!admin||student)return;const el=$('#inviteStudentDialogBody'),form=make('form'),name=make('input'),email=make('input'),nl=make('label','','Name (optional)'),em=make('label','','Email'),status=make('p','message'),send=submitButton('Send invitation', 'secondary');name.maxLength=100;email.type='email';email.required=true;email.maxLength=200;nl.append(name);em.append(email);status.setAttribute('role','status');form.append(nl,em,send,status);el.replaceChildren(make('p','tiny','Send a Korean account creation invitation with a link to the signup page. The recipient completes their own email verification.'),form);form.onsubmit=async e=>{e.preventDefault();if(!admin||student||send.disabled)return;if(local){status.textContent='Email invitations are available on the live server only.';return}const recipient=email.value.trim();if(!confirm('Send account invitation to '+recipient+'?'))return;send.disabled=true;try{await api('admin/account-invitation',{name:name.value.trim(),email:recipient,confirmed:true});if(admin&&!student&&inviteStudentDialog.open){status.textContent='Invitation accepted by the email service.';form.reset();invitedStudentDirectory=true;studentDirectoryPage=1;await loadExtras()}}catch(err){status.textContent=err.message}finally{send.disabled=false}};inviteStudentDialog.showModal()};
+$('#inviteStudentOpen').onclick=()=>{if(!admin||student)return;const el=$('#inviteStudentDialogBody'),form=make('form'),name=make('input'),email=make('input'),nl=make('label','','Name (optional)'),em=make('label','','Email'),status=make('p','message'),send=submitButton('Send invitation', 'secondary');name.maxLength=100;email.type='email';email.required=true;email.maxLength=200;nl.append(name);em.append(email);status.setAttribute('role','status');form.append(nl,em,send,status);el.replaceChildren(form);form.onsubmit=async e=>{e.preventDefault();if(!admin||student||send.disabled)return;if(local){status.textContent='Email invitations are available on the live server only.';return}const recipient=email.value.trim();if(!confirm('Send account invitation to '+recipient+'?'))return;send.disabled=true;try{await api('admin/account-invitation',{name:name.value.trim(),email:recipient,confirmed:true});if(admin&&!student&&inviteStudentDialog.open){status.textContent='Invitation accepted by the email service.';form.reset();invitedStudentDirectory=true;studentDirectoryPage=1;await loadExtras()}}catch(err){status.textContent=err.message}finally{send.disabled=false}};inviteStudentDialog.showModal()};
 inviteStudentDialog.addEventListener('close',()=>$('#inviteStudentDialogBody').replaceChildren());
 inviteStudentDialog.classList.add('studio-compact-dialog');
 $('#teacherLogout').addEventListener('click',()=>{if(inviteStudentDialog.open)inviteStudentDialog.close();$('#inviteStudentDialogBody').replaceChildren()});
@@ -264,13 +258,10 @@ function inlineStudentGoal(data,owner){
 function addNoteFullscreen(dialog){
  const head=dialog.firstElementChild,close=head.lastElementChild;
  if(head.querySelector('[data-note-fullscreen]'))return;
- const toggle=button('Full screen','secondary',()=>{
-  const expanded=dialog.classList.toggle('note-fullscreen');
-  paintStudyFocusButton(toggle,expanded,'Full screen','Restore size');
- });
- toggle.dataset.noteFullscreen='1';paintStudyFocusButton(toggle,false,'Full screen','Restore size');
+ const toggle=button('Full screen','secondary');
+ toggle.dataset.noteFullscreen='1';
  close.before(toggle);dialog.classList.add('expandable-note-dialog');
- dialog.addEventListener('close',()=>{dialog.classList.remove('note-fullscreen');paintStudyFocusButton(toggle,false,'Full screen','Restore size')});
+ bindStudioWritingFocus(dialog,toggle,'note-fullscreen');
 }
 const privateDraftDialog=managementDialog('privateDraftDialog',"Private note");
 addNoteFullscreen(privateDraftDialog);

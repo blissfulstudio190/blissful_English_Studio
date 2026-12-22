@@ -1,58 +1,60 @@
 <style id="studio-friends-style">
  .friend-strip,.friend-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
- .friend-sheet .friend-line{gap:var(--studio-control-gap)}
+ .neighbor-surface .friend-line{gap:var(--studio-control-gap)}
  #learningGarden .friend-strip{grid-column:1/-1;justify-content:flex-end}
  .friend-strip span,.friend-line>strong{flex:1;overflow-wrap:anywhere}
  .friend-strip span{font-size:14px;color:#40574a}
  dialog.friend-sheet{--studio-dialog-limit:440px;--studio-dialog-gutter:20px;--studio-dialog-height-gutter:24px;max-width:calc(100% - 20px);border:1px solid #d6e1d5;border-radius:19px;background:#fffefa;color:#253e35;margin:auto;font:16px/1.5 system-ui,sans-serif}
  dialog.friend-sheet{--studio-dialog-backdrop:#1a302e55}
- .friend-sheet :is(input,select),.friend-sheet button,#learningGarden .friend-strip button{margin:0;box-sizing:border-box;min-width:0;width:auto;max-width:100%;border:1px solid #ccdad0;border-radius:12px;padding:7px 11px;background:#fff;color:#234939;font:inherit;font-size:16px;min-height:var(--studio-ui-control);line-height:1.4;white-space:normal;box-shadow:none}
- .friend-sheet button:hover,#learningGarden .friend-strip button:hover{background:#eaf2eb}
- .friend-sheet button.primary,#learningGarden .friend-strip button.primary{background:#315f50;color:white}
- .friend-sheet button:disabled,#learningGarden .friend-strip button:disabled{opacity:.72}
- .friend-sheet input{flex:1 1 118px}
- .friend-sheet :is(.friend-search,.friend-name-form){flex-wrap:nowrap;gap:var(--studio-control-gap,8px)}
- .friend-sheet :is(.friend-search,.friend-name-form) input{width:100%;flex:1 1 0;min-width:0}
- .friend-sheet :is(.friend-search,.friend-name-form) button{flex:none;white-space:nowrap}
- .friend-sheet button[aria-pressed=true]{background:#e4ede3;border-color:#315f50}
- .friend-sheet .friend-results .person+ .person{margin-top:0}
- .friend-sheet .friend-line+*,.friend-sheet section>*+*{margin-top:10px}
- .friend-sheet .friend-top strong{font:400 22px/1.4 var(--studio-display-font)}
- .friend-sheet .friend-top button{min-width:var(--studio-ui-control)}
- .friend-sheet .friend-line>select{flex:1 1 120px}
- .friend-sheet .friend-line>button{border-radius:var(--studio-control-radius);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)}
- .friend-sheet .person{padding:10px 0;border-top:1px solid #dae2d8}
- .friend-sheet .person strong{flex-basis:52px}
- .friend-sheet section>strong{display:block;margin-top:14px}
- .friend-sheet .person button{min-width:var(--studio-ui-control)}
+ .neighbor-surface :is(input,select),.neighbor-surface button,#learningGarden .friend-strip button{margin:0;box-sizing:border-box;min-width:0;width:auto;max-width:100%;border:1px solid #ccdad0;border-radius:12px;padding:7px 11px;background:#fff;color:#234939;font:inherit;font-size:16px;min-height:var(--studio-ui-control);line-height:1.4;white-space:normal;box-shadow:none}
+ .neighbor-surface button:hover,#learningGarden .friend-strip button:hover{background:#eaf2eb}
+ .neighbor-surface button.primary,#learningGarden .friend-strip button.primary{background:#315f50;color:white}
+ .neighbor-surface button:disabled,#learningGarden .friend-strip button:disabled{opacity:.72}
+ .neighbor-surface input{flex:1 1 118px}
+ .neighbor-surface :is(.friend-search,.friend-name-form){flex-wrap:nowrap;gap:var(--studio-control-gap,8px)}
+ .neighbor-surface :is(.friend-search,.friend-name-form) input{width:100%;flex:1 1 0;min-width:0}
+ .neighbor-surface :is(.friend-search,.friend-name-form) button{flex:none;white-space:nowrap}
+ .neighbor-surface button[aria-pressed=true]{background:#e4ede3;border-color:#315f50}
+ .neighbor-surface .friend-results .person+ .person{margin-top:0}
+ .neighbor-surface .friend-line+*,.neighbor-surface section>*+*{margin-top:10px}
+ .neighbor-surface .friend-top strong{font:400 22px/1.4 var(--studio-display-font)}
+ .neighbor-surface .friend-top button{min-width:var(--studio-ui-control)}
+ .neighbor-surface .friend-line>select{flex:1 1 120px}
+ .neighbor-surface .friend-line>button{border-radius:var(--studio-control-radius);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)}
+ .neighbor-surface .person{padding:10px 0;border-top:1px solid #dae2d8}
+ .neighbor-surface .person strong{flex-basis:52px}
+ .neighbor-surface section>strong{display:block;margin-top:14px}
+ .neighbor-surface .person button{min-width:var(--studio-ui-control)}
  @media(max-width:400px){
-  .friend-sheet .friend-sharing>button{padding-inline:var(--studio-action-padding-compact)}
-  .friend-sheet .friend-sharing>button[data-action-icon]::before{display:none}
+  .neighbor-surface .friend-sharing>button{padding-inline:var(--studio-action-padding-compact)}
+  .neighbor-surface .friend-sharing>button[data-action-icon]::before{display:none}
  }
  @media(max-width:359px){
   dialog.friend-sheet{padding:12px}
-  .friend-sheet .person button{padding-inline:var(--studio-action-padding-compact)}
-  .friend-sheet .person:has(>button:nth-of-type(4)) strong{flex-basis:100%}
+  .neighbor-surface .person button{padding-inline:var(--studio-action-padding-compact)}
+  .neighbor-surface .person:has(>button:nth-of-type(4)) strong{flex-basis:100%}
  }
- .friend-sheet small{display:block;color:#51655b;font-size:14px}
- .friend-sheet .garden-visit{text-align:center;padding:12px;background:linear-gradient(#eff5ed,#f9f5e8);border-radius:16px}
- .friend-sheet .garden-care-note{text-align:center;word-break:keep-all;overflow-wrap:anywhere}
+ .neighbor-surface small{display:block;color:#51655b;font-size:14px}
+ .neighbor-surface .garden-visit{text-align:center;padding:12px;background:linear-gradient(#eff5ed,#f9f5e8);border-radius:16px}
+ .neighbor-surface .garden-care-note{text-align:center;word-break:keep-all;overflow-wrap:anywhere}
  .garden-visit>svg{width:min(180px,52vw);max-height:36dvh;display:block;margin:auto}
  dialog.garden-water-popup{
-  --studio-dialog-limit:360px;--studio-dialog-backdrop:rgb(39 61 47 / 20%);--studio-font:var(--studio-display-font);
+  --studio-dialog-limit:400px;--studio-dialog-backdrop:rgb(39 61 47 / 20%);--studio-font:var(--studio-display-font);
   background:#fffef9;border:1px solid #d9e1d6;border-radius:22px;text-align:center;
   color:#355941;cursor:pointer;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance
  }
  .garden-water-popup:focus-visible{outline:2px solid #79947c;outline-offset:1px}
  .garden-water-popup::backdrop{backdrop-filter:blur(2px)}
  .garden-water-scene{
-  width:min(100%,300px,60dvh);aspect-ratio:5/3;margin:0 auto 8px;position:relative;
+  width:calc(100% * var(--water-picture,1));aspect-ratio:300/206;margin:0 auto 10px;position:relative;overflow:hidden;
   background:radial-gradient(ellipse,#f2f6e8,transparent 70%)
  }
  .garden-water-scene>svg{position:absolute;inset:0;width:100%;height:100%}
- .garden-water-scene>svg.garden-watercolor:has(+.garden-water-can){width:60%;height:auto;left:6%;top:auto}
- .garden-water-en{font-size:1.45rem;line-height:1.3}
- .garden-water-ko{font-size:1.1rem;line-height:1.5;color:#465e4c;margin:6px 0}
+ /* Trim the empty edges of the drawing so the plant and can use the whole width. */
+ .garden-water-scene>svg.garden-water-can{inset:auto auto 0 -7%;width:114%;height:auto}
+ .garden-water-scene>svg.garden-watercolor:has(+.garden-water-can){width:68.4%;height:auto;left:-.2%;top:auto}
+ .garden-water-en{font-size:calc(1.6rem * var(--water-text,1));line-height:1.3}
+ .garden-water-ko{font-size:calc(1.3rem * var(--water-text,1));line-height:1.45;color:#3d5543;margin:6px 0 2px}
  @keyframes garden-pour{from,to{transform:rotate(12deg)}30%,75%{transform:rotate(0)}}
  @keyframes garden-drop{
   from{transform:translate(0,0) rotate(45deg);opacity:0}
@@ -64,7 +66,14 @@
   .garden-water-scene .water-drop{animation:garden-drop .64s linear 5 forwards}
   .garden-water-scene .garden-crown{animation:garden-breeze 1.45s .35s ease-in-out}
  }
- @media(max-height:420px){.garden-water-scene{width:min(100%,45dvh)}}
+ /* A short, wide screen has room beside the picture, not below it. */
+ @media(orientation:landscape) and (max-height:540px){
+  dialog.garden-water-popup{--studio-dialog-limit:720px}
+  dialog.garden-water-popup[open]{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px}
+  .garden-water-scene{width:calc(min(44vw,360px,(100dvh - 72px) * 1.456) * var(--water-picture,1));margin:0}
+  .garden-water-en{font-size:calc(1.9rem * var(--water-text,1))}
+  .garden-water-ko{font-size:calc(1.5rem * var(--water-text,1))}
+ }
  .friend-sheet .thread{display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:48dvh;padding:4px}
  .friend-sheet .bubble{max-width:82%;align-self:flex-start;border-radius:14px 14px 14px 3px;padding:9px 12px;background:#f0ecf6;white-space:pre-wrap}
  .friend-sheet .mine{align-self:flex-end;border-radius:14px 14px 3px 14px;background:#dfeee3}
@@ -75,4 +84,18 @@
  .diary-feed-byline[role=button]:is(:hover,:focus-visible) strong{text-decoration:underline}
  @media(max-height:450px){dialog.friend-sheet{padding:10px}.friend-sheet .thread{max-height:35dvh}}
 
+ #neighborsBoard{padding:12px;font-size:16px}
+ .neighbor-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0 0 4px}
+ #neighborsBoard .neighbor-tabs>button{margin:0;width:100%;padding:4px;text-align:center;justify-content:center}
+ #neighborsBoard [role=tabpanel][hidden]{display:none}
+ #neighborsBoard [role=tabpanel]>.friend-search{margin-top:10px}
+ #neighborsBoard [role=tabpanel]>:first-child:is(.person){border-top:0}
+ #neighborsBoard [role=tabpanel]>small{padding:14px 4px}
+ #neighborsBoard .neighbor-blocked{border-top:1px solid #dae2d8}
+ #neighborsBoard .neighbor-blocked>summary{min-height:var(--studio-ui-control);display:flex;align-items:center;cursor:pointer;color:#51655b;font-size:14px}
+ #neighborsBoard>[role=status]:empty{display:none}
+ .neighbor-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#a34a5f;color:#fff;font:600 12px/1 system-ui,sans-serif;flex:none}
+ #headerCommunity>summary{position:relative}
+ #headerCommunity>summary>.neighbor-count{position:absolute;top:-6px;right:-6px}
+ #neighborsNav>.neighbor-count{margin-inline-start:auto}
 </style>

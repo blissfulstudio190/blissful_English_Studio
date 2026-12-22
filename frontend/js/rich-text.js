@@ -40,6 +40,37 @@ function richSelection(editors,enabled=()=>true){
  return {save,restore,select,bookmark,restoreBookmark,get range(){return range},clear(){range=null;editor=editors[0]}};
 }
 function richValue(f){const ed=f.querySelector('.rich-editor');if(!ed)return null;const html=sanitizedRichHtml(ed.innerHTML);if(html.length>1500000)throw Error('본문 이미지 용량을 줄여 주세요 (최대 1.5 MB).');return html}
+// Apply the shared focus lifecycle to every generic rich-text editor. The inline
+// All Lesson Notes workspace already exposes the same control in its page header.
+let richWritingFocus=null;
+function exitRichWritingFullscreen(form,restore=true){
+ if(richWritingFocus&&(!form||richWritingFocus.form===form))richWritingFocus.controller.set(false,restore);
+}
+function installRichWritingFullscreen(form,wrapper,textarea){
+ const heading=make('div','rich-writing-heading');
+ for(const node of [...wrapper.childNodes])if(node!==textarea)heading.append(node);
+ wrapper.prepend(heading);
+ const toggle=button('Full screen','secondary');toggle.dataset.richWritingFocus='';heading.append(toggle);
+ const blocked=[];
+ const controller=bindStudioWritingFocus(form,toggle,'studio-writing-fullscreen',{onChange:on=>{
+  if(on){
+   exitRichWritingFullscreen(null,false);
+   richWritingFocus={form,controller};
+   // Keep the actual form mounted so existing save, file and autosave controls
+   // work unchanged, including keyboard focus and private-note dialogs.
+   for(let node=form;node&&node!==document.body;node=node.parentElement){
+    if(!node.parentElement)break;
+    for(const el of node.parentElement.children){
+     if(el===node||el.inert||el.matches('dialog,script,style,link,template'))continue;
+     el.inert=true;blocked.push(el);
+    }
+   }
+  }else{
+   if(richWritingFocus?.form===form)richWritingFocus=null;
+   for(const el of blocked.splice(0))el.inert=false;
+  }
+ }});
+}
 const noteRichForms=new Set(['noteForm','inlineNoteForm']);
 const noteFontSizes=[12,16,18,24,32,40,48,60,72,96,120,144];
 function installRich(id,name){
@@ -47,7 +78,9 @@ function installRich(id,name){
  ed.contentEditable='true';ed.spellcheck=true;ed.lang='en';ed.setAttribute('role','textbox');ed.setAttribute('aria-multiline','true');ed.setAttribute('aria-label','본문 편집');
  ta.hidden=true;ta.style.display='none';ta.required=false;
  const label=ta.closest('label'),wrapper=make('div',label.className);
- while(label.firstChild)wrapper.append(label.firstChild);label.replaceWith(wrapper);ta.before(bar,ed);
+ while(label.firstChild)wrapper.append(label.firstChild);label.replaceWith(wrapper);
+ if(id!=='inlineNoteForm')installRichWritingFullscreen(f,wrapper,ta);
+ ta.before(bar,ed);
  const selection=richSelection([ed]),saveSelection=selection.save;
  for(const event of ['focus','blur','keyup','mouseup','touchend'])ed.addEventListener(event,saveSelection);
  let requestedSize=16;

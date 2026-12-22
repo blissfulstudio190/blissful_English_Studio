@@ -118,7 +118,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
  const primary={student:['studentNav','bookNav','passNav','profileNav','headerCommunity'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['aboutNav','passNav','headerStudentSignIn']};
- const community={dailyBeatitudes:'dailyNav',sevenBeatitudes:'sevenBeatitudesNav',reviews:'reviewNav'};
+ const community={dailyBeatitudes:'dailyNav',sevenBeatitudes:'sevenBeatitudesNav',neighborsPage:'neighborsNav',reviews:'reviewNav'};
  const purchases={passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
   student:{...community,...purchases,about:'aboutNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},

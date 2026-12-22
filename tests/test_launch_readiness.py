@@ -165,17 +165,19 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(admin, path, {**added, **bad}).status_code, 400)
         default = dict(added, en='  WHERE water   flows, learning grows. ')
         self.assertEqual(self.post(admin, path, default).status_code, 409)
-        self.assertEqual(admin.get(path).json['items'], [])
+        initial = admin.get(path).json['items']
+        self.assertEqual(len(initial), 17)
         try:
             response = self.post(admin, path, dict(added, en=' One   leaf at a time. '))
             self.assertEqual(response.status_code, 200)
             self.assertIn('no-store', response.headers['Cache-Control'])
-            item, = response.json['items']
+            *defaults, item = response.json['items']
+            self.assertEqual(defaults, initial)
             ident = item['id']
-            self.assertEqual(item, dict(phrase, id=ident))
+            self.assertEqual(item, dict(phrase, id=ident, enabled=True, frequency=1))
             current = self.teacher().get(path)
             self.assertIn('no-store', current.headers['Cache-Control'])
-            self.assertEqual(current.json['items'], [item])
+            self.assertEqual(current.json['items'], [*initial, item])
             self.assertEqual(self.post(admin, path, dict(added, en=phrase['en'].upper())).status_code, 409)
             with patch('studio_garden_messages.MESSAGE_LIMIT', 1):
                 self.assertEqual(self.post(admin, path, dict(added, en='A different leaf.')).status_code, 409)
@@ -183,13 +185,13 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(admin, path, dict(edit, en=default['en'])).status_code, 409)
             changed = dict(edit, ko='잎사귀를 하나씩.')
             result = self.post(admin, path, changed)
-            self.assertEqual(result.json['items'], [dict(item, ko=changed['ko'])])
+            self.assertEqual(result.json['items'], [*initial, dict(item, ko=changed['ko'])])
             remove = dict(action='delete', id=ident, previous=phrase)
             for stale in (edit, remove, dict(remove, previous=None)):
                 self.assertEqual(self.post(admin, path, stale).status_code, 409)
             remove['previous'] = dict(phrase, ko=changed['ko'])
             self.assertEqual(self.post(member, path, remove).status_code, 403)
-            self.assertEqual(self.post(admin, path, remove).json['items'], [])
+            self.assertEqual(self.post(admin, path, remove).json['items'], initial)
             self.assertEqual(self.post(admin, path, edit).status_code, 404)
         finally:
             with self.studio.db() as c:
@@ -205,7 +207,9 @@ class LaunchReadiness(unittest.TestCase):
             c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
                       (owner, owner, owner+'@example.invalid', '', 'unused', time.time(), 1, self.studio.POLICY_VERSION))
         try:
-            item, = self.post(admin, path, dict(action='add', **phrase)).json['items']
+            *defaults, item = self.post(admin, path, dict(action='add', **phrase)).json['items']
+            for default in defaults:
+                self.post(admin, path, dict(action='enable', id=default['id'], enabled=False))
             code = self.post(student, '/api/friends', dict(action='scope', audience='public')).json['code']
             def visit(client, action='visit'):
                 return self.post(client, '/api/friends', dict(action=action, code=code)).json
@@ -218,23 +222,138 @@ class LaunchReadiness(unittest.TestCase):
                 for other in (guest, visitor):
                     public = visit(other)
                     self.assertEqual(public['phase'], 0)
-                    self.assertNotIn('water_messages', public)
+                    self.assertNotIn('water_message', public)
                     self.assertNotIn('growth_points', public)
             own = visit(student, 'water')
             self.assertEqual(own['phase'], 4)
-            self.assertEqual(own['water_messages'], [[phrase['en'], phrase['ko']]])
-            self.assertNotIn('water_messages', visit(student, 'water'))
+            self.assertEqual(own['water_message'], [phrase['en'], phrase['ko']])
+            self.assertNotIn('water_message', visit(student, 'water'))
             updated = dict(phrase, en='A seed takes time.')
             self.assertEqual(self.post(admin, path, dict(action='update', id=item['id'], previous=phrase, **updated)).status_code, 200)
             received = visit(visitor, 'water')
             self.assertEqual(received['phase'], 0)
-            self.assertEqual(received['water_messages'], [[updated['en'], updated['ko']]])
+            self.assertEqual(received['water_message'], [updated['en'], updated['ko']])
             self.assertEqual(student.get('/api/studio/garden').json['growth_points'], 4)
         finally:
             with self.studio.db() as c:
                 c.execute('DELETE FROM garden_water_messages WHERE ko=?', (phrase['ko'],))
+                c.execute('UPDATE garden_water_messages SET enabled=1')
+                c.execute("DELETE FROM garden_water_turns WHERE visitor='student_b'")
                 c.execute('DELETE FROM learning_garden WHERE owner=?', (owner,))
                 c.execute('DELETE FROM students WHERE id=?', (owner,))
+                self.assertIsNone(c.execute('SELECT 1 FROM garden_water_turns WHERE visitor=?', (owner,)).fetchone())
+
+    def garden_message_db(self):
+        import sqlite3
+        c = sqlite3.connect(':memory:', isolation_level=None)
+        self.addCleanup(c.close)
+        c.row_factory = sqlite3.Row
+        c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)')
+        return c
+
+    def test_garden_water_message_migration_keeps_saved_text_and_deletions(self):
+        from studio_garden_messages import manage_water_messages, message_order, message_schema, water_messages
+        c = self.garden_message_db()
+        # The table exactly as PR #498 created it, with two saved messages.
+        c.execute('''CREATE TABLE garden_water_messages(
+            id TEXT PRIMARY KEY NOT NULL, en TEXT NOT NULL, ko TEXT NOT NULL, en_key TEXT NOT NULL UNIQUE)''')
+        saved = [('a'*32, 'First leaf.', '첫 잎.'), ('b'*32, 'Second leaf.', '둘째 잎.')]
+        c.executemany('INSERT INTO garden_water_messages VALUES(?,?,?,lower(?))', [(*row, row[1]) for row in saved])
+        message_schema(c)
+        items = water_messages(c)
+        self.assertEqual(len(items), 19)
+        self.assertEqual([tuple(item[k] for k in ('id','en','ko')) for item in items[17:]], saved)
+        self.assertTrue(all(item['enabled'] and item['frequency'] == 1 for item in items))
+        self.assertEqual(message_order(c), 'random')
+        default = items[0]
+        manage_water_messages(c, dict(action='delete', id=default['id'], previous=default))
+        manage_water_messages(c, dict(action='order', order='sequence'))
+        message_schema(c)
+        self.assertEqual(water_messages(c), items[1:])
+        self.assertEqual(message_order(c), 'sequence')
+
+    def test_garden_water_messages_finish_a_round_before_repeating(self):
+        from collections import Counter
+        from studio_garden_messages import manage_water_messages, message_schema, next_water_message, water_messages
+        c = self.garden_message_db()
+        message_schema(c)
+        items = water_messages(c)
+        texts = {item['en'] for item in items}
+        draw = lambda who='member': next_water_message(c, who)[0]
+        previous = None
+        for _ in range(30):
+            chosen = [draw() for _ in items]
+            self.assertEqual(set(chosen), texts)
+            self.assertNotEqual(chosen[0], previous)
+            previous = chosen[-1]
+        # Another visitor and the administrator's preview have separate turns.
+        first = [draw() for _ in range(8)]
+        for _ in range(5):
+            draw('visitor')
+            manage_water_messages(c, dict(action='preview'))
+        self.assertEqual(set(first + [draw() for _ in range(9)]), texts)
+        # Turning a shown message off and on again must not repeat it early.
+        shown = draw()
+        ident = next(item['id'] for item in items if item['en'] == shown)
+        manage_water_messages(c, dict(action='enable', id=ident, enabled=False))
+        draw()
+        manage_water_messages(c, dict(action='enable', id=ident, enabled=True))
+        manage_water_messages(c, dict(action='add', en='A new leaf.', ko='새 잎.'))
+        rest = [draw() for _ in range(16)]
+        self.assertEqual(len(set(rest)), 16)
+        self.assertNotIn(shown, rest)
+        self.assertIn('A new leaf.', rest)
+        # Frequent messages return only after every message has appeared once.
+        items = water_messages(c)
+        for item, frequency in zip(items, (2, 3)):
+            manage_water_messages(c, dict(action='frequency', id=item['id'], frequency=frequency))
+        c.execute('DELETE FROM garden_water_turns')
+        for _ in range(30):
+            chosen = [draw() for _ in range(18)]
+            self.assertEqual(len(set(chosen)), 18)
+            chosen += [draw() for _ in range(2)]
+            counts = Counter(chosen)
+            self.assertLessEqual(counts[items[0]['en']], 2)
+            self.assertLessEqual(counts[items[1]['en']], 3)
+            c.execute('DELETE FROM garden_water_turns')
+        long = [draw() for _ in range(2100)]
+        self.assertTrue(all(a != b for a, b in zip(long, long[1:])))
+        counts = Counter(long)
+        ordinary = counts[items[5]['en']]
+        self.assertAlmostEqual(counts[items[0]['en']] / ordinary, 2, delta=.2)
+        self.assertAlmostEqual(counts[items[1]['en']] / ordinary, 3, delta=.2)
+
+    def test_garden_water_message_order_visibility_and_limits(self):
+        from studio_garden_messages import manage_water_messages, message_schema, next_water_message, water_messages
+        from studio_items import StudioActionError
+        c = self.garden_message_db()
+        message_schema(c)
+        ids = lambda: [item['id'] for item in water_messages(c)]
+        first, second, third, *others = ids()
+        change = lambda action, **data: manage_water_messages(c, dict(action=action, **data))
+        change('order', order='sequence')
+        change('move', id=third, direction='up')
+        change('move', id=first, direction='up')
+        change('move', id=others[-1], direction='down')
+        self.assertEqual(ids(), [first, third, second, *others])
+        expected = [[item['en'], item['ko']] for item in water_messages(c)]
+        self.assertEqual([next_water_message(c, 'member') for _ in range(34)], expected * 2)
+        for bad in (dict(action='order', order='wrong'), dict(action='move', id=first, direction='left'),
+                    dict(action='enable', id=first, enabled=1), dict(action='frequency', id=first, frequency=4),
+                    dict(action='frequency', id=first, frequency=True), dict(action=['add']),
+                    dict(action='enable', id='x', enabled=True)):
+            with self.assertRaises(StudioActionError) as caught:
+                manage_water_messages(c, bad)
+            self.assertEqual(caught.exception.status, 400)
+        for ident in [first, third, *others]:
+            change('enable', id=ident, enabled=False)
+        only = next(item for item in water_messages(c) if item['enabled'])
+        for bad in (dict(action='enable', id=second, enabled=False), dict(action='delete', id=second, previous=only)):
+            with self.assertRaises(StudioActionError) as caught:
+                manage_water_messages(c, bad)
+            self.assertEqual(caught.exception.status, 409)
+        # One enabled message is the only case in which neighbours may match.
+        self.assertEqual([next_water_message(c, 'member') for _ in range(3)], [[only['en'], only['ko']]] * 3)
 
     def test_garden_name_migration_backfills_without_replacing_legacy_tokens(self):
         import sqlite3
@@ -329,15 +448,20 @@ class LaunchReadiness(unittest.TestCase):
             call(c,'rename',name='나의 정원')
             call(c,'discoverability',enabled=True)
             self.assertEqual(results('나의 정원')[0]['code'],third['code'])
+            self.assertEqual(call(b,'count').json,{'count':0})
             call(a,'request',code=other['code'])
+            self.assertEqual((call(a,'count').json['count'],call(b,'count').json['count'],call(c,'count').json['count']),(0,1,0))
             self.assertEqual(results('May Garden')[0]['state'],'sent')
             call(b,'accept',code=own['code'])
+            self.assertEqual(call(b,'count').json['count'],0)
             call(b,'rename',name='새 정원 27')
             self.assertEqual(results('May Garden'),[])
             self.assertEqual(results('새 정원 27')[0]['state'],'friends')
             self.assertEqual(call(a,'list').json['people'][0]['name'],'새 정원 27')
             self.assertEqual(b.get('/api/studio/garden').json['garden_name'],'새 정원 27')
             call(a,'send',code=other['code'],text='Still friends')
+            self.assertEqual((call(a,'count').json['count'],call(b,'count').json['count']),(0,1))
+            call(self.studio.app.test_client(),'count',status=403)
             self.assertEqual(call(b,'chat',code=own['code']).json['items'][0]['text'],'Still friends')
             call(b,'block',code=own['code'])
             self.assertEqual(results('새 정원 27'),[])
@@ -2196,14 +2320,13 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with s.db() as c: c.execute('DELETE FROM reader_library WHERE id=?',(ident,))
 
-    def test_teacher_template_enrollment_undo_and_activity_privacy(self):
+    def test_teacher_enrollment_undo_and_activity_privacy(self):
         s=self.studio
         teacher=self.teacher(); member=self.member()
-        self.assertEqual(member.get('/api/admin/note-template').status_code,403)
+        self.assertEqual(teacher.get('/api/admin/note-template').status_code,404)
+        self.assertEqual(self.post(teacher,'/api/admin/note-template',{'text':'obsolete'}).status_code,404)
         self.assertEqual(member.get('/api/admin/activity-log').status_code,403)
         try:
-            self.assertEqual(self.post(teacher,'/api/admin/note-template',{'text':'Feedback template'}).status_code,200)
-            self.assertEqual(teacher.get('/api/admin/note-template').get_json()['text'],'Feedback template')
             change=dict(student_id='student_a',enrollment_status='inactive',expected_status='active')
             self.assertEqual(self.post(teacher,'/api/admin/student-enrollment-status',change).status_code,200)
             self.assertEqual(self.post(teacher,'/api/admin/student-enrollment-status',change).status_code,409)
@@ -2212,7 +2335,6 @@ class LaunchReadiness(unittest.TestCase):
             self.assertFalse(any(r['kind']=='teacher_enrollment_history' for r in member.get('/api/studio/workspace').get_json()['items']))
         finally:
             with s.db() as c:
-                c.execute("UPDATE teacher_identity SET note_template='' WHERE id=1")
                 c.execute("UPDATE students SET enrollment_status='active' WHERE id='student_a'")
                 c.execute("DELETE FROM studio_items WHERE owner='student_a' AND kind='teacher_enrollment_history'")
 

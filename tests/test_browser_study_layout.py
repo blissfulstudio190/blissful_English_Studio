@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
+from test_browser_diary import study_layout_helpers
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -487,18 +488,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_content(styles + '<main class="wrap">' + pages + '</main>')
                 page.locator('main>section, [data-acct-panel="transactions"]').evaluate_all(
                     "items=>items.forEach(item=>item.classList.remove('hidden'))")
-                for disclosure in ('#teacherQaPrefs', '#teacherCalendarSyncCard'):
-                    card = page.locator(disclosure)
-                    help_panel = card.locator(':scope > details.studio-feature-description')
-                    hint = help_panel.locator('.tiny')
-                    expect(hint).to_be_hidden()
-                    card.locator(':scope > summary').click()
-                    expect(help_panel.locator(':scope > summary')).to_be_visible()
-                    expect(hint).to_be_hidden()
-                    help_panel.locator(':scope > summary').click()
-                    expect(hint).to_be_visible()
-                    help_panel.locator(':scope > summary').click()
-                    expect(hint).to_be_hidden()
+                for card in ('#teacherQaPrefs', '#teacherCalendarSyncCard', '#databaseBackupPanel'):
+                    expect(page.locator(card + ' details.studio-feature-description')).to_have_count(0)
+                form = page.locator('#readerPolicyForm')
+                help_panel = form.locator(':scope > details.studio-feature-description')
+                hint = help_panel.locator('.tiny')
+                expect(hint).to_be_hidden()
+                form.locator('xpath=..').locator(':scope > summary').click()
+                expect(help_panel.locator(':scope > summary')).to_be_visible()
+                expect(hint).to_be_hidden()
+                help_panel.locator(':scope > summary').click()
+                expect(hint).to_be_visible()
+                help_panel.locator(':scope > summary').click()
+                expect(hint).to_be_hidden()
                 for width, height in ((320, 740), (390, 844), (844, 390), (1280, 900)):
                     page.set_viewport_size({'width': width, 'height': height})
                     for selector in selectors:
@@ -817,6 +819,178 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
+
+    def test_selected_song_row_has_even_spacing_and_icon_removal(self):
+        """The highlight surrounds the whole row; removal is a labelled trash icon."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+        songs = [dict(track=f'apple:{8234500+i}', title=title, artist='Example')
+                 for i, title in enumerate(
+                     ('First song', 'Second song', 'Last Christmas (Single Version)', *(f'Song {n}' for n in range(9))))]
+        responses = {'/api/student/me': {'student': {'id': 'fixture', 'name': 'Test'}},
+                     '/api/diary/music': dict(items=songs, dates=dict(kr='2026-12-19', billboard='2026-12-19')),
+                     '/api/student/diary': dict(today='2026-12-19', items=[dict(
+                         entry_id='example', day='2026-12-19', original='Hello.', visibility='private',
+                         design=dict(track='apple:8234502'), free_topic=True)])}
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=responses.get(url.path, dict(items=[], slots=[], voices=[], records=[])))
+            return route.abort()
+
+        with sync_playwright() as pw, pw.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH')) as browser:
+            for width in (320, 430, 1280):
+                page = browser.new_page(viewport=dict(width=width, height=800), service_workers='block')
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=passes')
+                page.wait_for_function('sessionReady')
+                page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
+                expect(page.locator('.journal-apple-toggle')).to_be_visible()
+                page.locator('.journal-media-tools .journal-media-action').nth(2).click()
+                sheet = page.locator('.music-sheet')
+                row = sheet.locator('.music-row:has(>.music-pick[aria-pressed=true])')
+                expect(row).to_have_count(1)
+                geometry = row.evaluate("""el=>{
+                    const r=el.getBoundingClientRect(),s=getComputedStyle(el,'::before'),list=el.closest('.music-results');
+                    const icon=el.querySelector('.music-note').getBoundingClientRect();
+                    const left=r.left+parseFloat(s.left),right=r.right-parseFloat(s.right),box=list.getBoundingClientRect();
+                    return {color:s.backgroundColor,before:icon.left-left,after:right-el.querySelector('.music-pick').getBoundingClientRect().right,
+                        clipped:left<box.left-1||right>box.right+1,overflow:list.scrollWidth>list.clientWidth+1};
+                }""")
+                self.assertEqual(geometry['color'], 'rgb(238, 230, 250)')
+                self.assertAlmostEqual(geometry['before'], 8, delta=1)
+                self.assertAlmostEqual(geometry['after'], 8, delta=1)
+                self.assertFalse(geometry['clipped'] or geometry['overflow'], (width, geometry))
+                remove = sheet.get_by_role('button', name='음악 제거', exact=True)
+                expect(remove).to_have_text('')
+                expect(remove).to_have_attribute('data-study-icon', 'trash')
+                box = remove.bounding_box()
+                self.assertAlmostEqual(box['width'], 44, delta=1)
+                self.assertAlmostEqual(box['height'], 44, delta=1)
+                self.assertTrue(remove.evaluate("e=>parseFloat(getComputedStyle(e,'::before').width)>=16"))
+                remove.click()
+                expect(sheet).to_be_hidden()
+                expect(page.locator('.journal-apple-toggle')).to_have_count(0)
+                page.close()
+
+    def test_attached_song_does_not_squeeze_a_long_title(self):
+        """A short title shares the row with the song; a long one keeps the full width."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+        long = ('When unexpected chaos strikes your day, what is your reaction? It is reasonable to feel '
+                'frustrated but it does not have to ruin your day. How do you choose gratefulness in times of hardship?')
+
+        with sync_playwright() as pw, pw.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH')) as browser:
+            # The daily topic is shown as a placeholder until the learner writes a title.
+            for title, topic in ((long, ''), ('', long), ('A walk', '')):
+                item = dict(entry_id='example', day='2026-12-19', original='Hello.', visibility='private',
+                            custom_title=title, topic_title=topic, design=dict(track='apple:8234500'), free_topic=not topic)
+                responses = {'/api/student/me': {'student': {'id': 'fixture', 'name': 'Test'}},
+                             '/api/diary/music': dict(items=[dict(track='apple:8234500', title='Love Options', artist='Example')]),
+                             '/api/student/diary/topic': dict(topic=dict(day='2026-12-19', source='teacher', topic=topic, hint='', example='') if topic else None),
+                             '/api/student/diary': dict(today='2026-12-19', items=[item])}
+
+                def serve(route):
+                    url = urlsplit(route.request.url)
+                    if url.hostname != 'studio.test':
+                        return route.abort()
+                    if route.request.resource_type == 'document':
+                        return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+                    if url.path.startswith('/api/'):
+                        return route.fulfill(json=responses.get(url.path, dict(items=[], slots=[], voices=[], records=[])))
+                    return route.abort()
+
+                page = browser.new_page(viewport=dict(width=430, height=800), service_workers='block')
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=passes')
+                page.wait_for_function('sessionReady')
+                page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
+                expect(page.locator('.journal-apple-toggle')).to_have_text('Love Options')
+                if topic:
+                    expect(page.get_by_label('Title (Topic)')).to_have_attribute('placeholder', long)
+                for width in (320, 430, 667):
+                    page.set_viewport_size(dict(width=width, height=800))
+                    for expanded in (False, True):
+                        toggle = page.locator('.journal-apple-toggle')
+                        if toggle.get_attribute('aria-expanded') != str(expanded).lower():
+                            toggle.click()
+                        box = page.locator('.journal-practice-heading').evaluate("""row=>{
+                            const box=e=>{const r=e.getBoundingClientRect();return {x:r.left,y:r.top,right:r.right,bottom:r.bottom,w:r.width}};
+                            return {row:box(row),title:box(row.querySelector('textarea')),edit:box(row.querySelector('summary')),
+                                song:box(row.querySelector('.journal-apple-toggle')),overflow:row.scrollWidth>row.clientWidth+1};
+                        }""")
+                        context = (bool(title), width, expanded, box)
+                        self.assertFalse(box['overflow'], context)
+                        self.assertAlmostEqual(box['song']['right'], box['row']['right'], delta=1, msg=context)
+                        # Beside a short title, an opened player may move below the edit button.
+                        self.assertTrue(box['edit']['right'] <= box['song']['x'] + 1 or
+                                        box['edit']['bottom'] <= box['song']['y'] + 1, context)
+                        if title == 'A walk':
+                            if not expanded:
+                                self.assertLess(box['song']['y'], box['title']['bottom'], context)
+                        else:
+                            self.assertAlmostEqual(box['title']['w'], box['row']['w'], delta=1, msg=context)
+                            self.assertGreaterEqual(box['song']['y'], box['title']['bottom'] - 1, context)
+                            self.assertAlmostEqual(box['edit']['y'], box['song']['y'], delta=2, msg=context)
+                page.close()
+
+    def test_journal_version_tabs_stay_in_place(self):
+        """Switching versions must not move the tabs, whatever is above or below them."""
+        from studio_page import load_studio_page
+        diary = dict(today='2026-12-19', items=[dict(
+            entry_id='example', day='2026-12-19', original='I will gove it to someone special.',
+            corrected='I will give it to someone special.', feedback='[필수 교정] gove → give',
+            visibility='private', free_topic=True,
+            custom_title='Setbacks do not have to ruin your day. How do you choose gratefulness in times of hardship?')])
+        responses = {'/api/student/me': {'student': {'id': 'fixture', 'name': 'Test'}},
+                     '/api/student/diary': diary}
+
+        def serve(route):
+            request = route.request
+            if request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if request.url.startswith('https://studio.test/api/'):
+                path = request.url.removeprefix('https://studio.test').split('?')[0]
+                return route.fulfill(json=responses.get(path, dict(items=[], slots=[], voices=[], records=[])))
+            return route.abort()
+
+        with sync_playwright() as pw, pw.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH')) as browser:
+            for width, height in ((390, 670), (844, 390), (1280, 800)):
+                for state in ('plain', 'formatting', 'practice', 'fullscreen'):
+                    page = browser.new_page(viewport=dict(width=width, height=height), service_workers='block')
+                    page.route('**/*', serve)
+                    page.goto('https://studio.test/?page=passes')
+                    page.wait_for_function('sessionReady')
+                    page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
+                    tabs = page.locator('.journal-switch>[data-version]')
+                    expect(tabs).to_have_count(3)
+                    if state == 'formatting':
+                        page.locator('.journal-practice-heading .journal-format>summary').click()
+                        expect(page.locator('.diary-rich-toolbar')).to_be_visible()
+                    if state in ('practice', 'fullscreen'):
+                        page.locator('.journal-practice-toggle').click()
+                        expect(page.locator('#journalPractice')).to_be_visible()
+                    if state == 'fullscreen':
+                        page.locator('.journal-practice-focus').click()
+                    # Scroll as far as the tabs stay clear of the sticky header and dock.
+                    if state != 'fullscreen':
+                        tabs.first.evaluate("e=>window.scrollBy({top:e.getBoundingClientRect().top-280,behavior:'instant'})")
+                    top = lambda: tabs.first.evaluate('e=>e.getBoundingClientRect().top')
+                    start = top()
+                    for version in ('compare', 'corrected', 'original', 'corrected', 'compare', 'original'):
+                        page.locator(f'.journal-switch>[data-version={version}]').evaluate('e=>e.click()')
+                        page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+                        self.assertAlmostEqual(top(), start, delta=1, msg=(width, state, version))
+                        edit = page.locator('.journal-practice-heading>.journal-format>summary')
+                        if state == 'plain':
+                            (expect(edit).to_be_visible if version == 'original' else expect(edit).to_be_hidden)()
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+                    page.close()
 
     def test_populated_journal_playback_menus(self):
         """Exercise both real docks in the composed page, including late diary CSS."""
@@ -1974,7 +2148,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         # Load only the real editor and layout primitives, without authenticated APIs.
         rich = rich[:rich.index('function installRich(')] + rich[rich.index('function installRich('):rich.index('\n}', rich.index('function installRich('))+2]
         controller = (ROOT / 'frontend/js/lesson-management.js').read_text()
-        layout = controller[controller.index('function setNoteWritingFocus('):controller.index('let noteContextSerial=')]
+        layout = controller[controller.index('let noteWritingFocusController;'):controller.index('let noteContextSerial=')]
         list_controls = controller[controller.index('function setLearningListCollapsed('):controller.index('function collapseLearningListOnMobile(')]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=['--no-sandbox'], executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -1987,7 +2161,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     """ + UI_CONTROLS + """
-                    function studyIcon(){}
+                    """ + study_layout_helpers() + """
                     function wrapStudyEditingToolbar(){}
                     const page=$('#adminAllNotesPage'),toggle=button('Hide notes','secondary',()=>setLearningListCollapsed(page,!page.classList.contains('learning-list-collapsed')));
                     toggle.dataset.learningListToggle='1';toggle.dataset.expandLabel='Show notes';toggle.dataset.collapseLabel='Hide notes';page.querySelector('.teacher-page-heading').append(toggle);
@@ -2005,7 +2179,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
                 page.get_by_role('button',name='Show notes').click()
                 expect(page.locator('.teacher-list-pane')).to_be_visible()
-                page.get_by_role('button',name='Focus mode',exact=True).click()
+                page.get_by_role('button',name='Full screen',exact=True).click()
                 expect(page.locator('header')).to_be_hidden()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
                 expect(page.locator('.teacher-list-pane')).to_be_hidden()
@@ -2033,7 +2207,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 ed.press('A')
                 self.assertIn('72px',page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"))
                 f.get_by_label('Editor zoom',exact=True).select_option('100')
-                page.get_by_role('button',name='Exit focus mode').click()
+                page.get_by_role('button',name='Exit full screen',exact=True).click()
                 expect(page.locator('header')).to_be_visible()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
                 expect(page.locator('.teacher-list-pane')).to_be_visible()
@@ -2073,7 +2247,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_content('<main></main>')
                 page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                 page.add_script_tag(content="const $=s=>document.querySelector(s);"+UI_CONTROLS+
-                    "function studyIcon(){};function wrapStudyEditingToolbar(){};"+rich)
+                    study_layout_helpers()+"function wrapStudyEditingToolbar(){};"+rich)
                 # Use the real mounted form markup without starting authenticated APIs.
                 page.evaluate("""({html,forms})=>{
                     const doc=new DOMParser().parseFromString(html,'text/html');
@@ -3297,10 +3471,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         calendar = re.search(r'<dialog id="calendarSubscriptionDialog".*?</dialog>', shell, re.S).group()
         source = (ROOT / 'frontend/js/learning-tools.js').read_text()
         notes = (ROOT / 'frontend/js/lesson-management.js').read_text()
-        runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
-        controls = '\n'.join(re.search(r'function '+name+r'\(.*?\n\}', script, re.S).group()
+        controls = study_layout_helpers() + '\n'.join(re.search(r'function '+name+r'\(.*?\n\}', script, re.S).group()
                              for name, script in [('notebookDictionaryButtons', source), ('materialDictionaryPopup', source),
-                                                  ('studyIcon', runtime), ('paintStudyFocusButton', runtime),
                                                   ('managementDialog', notes), ('addNoteFullscreen', notes)])
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -3354,16 +3526,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':320,'height':640}, reduced_motion='reduce')
-                page.set_content(styles+'<main class="wrap"><div id="learningGarden"></div></main>')
+                page.set_content(styles+'<main class="wrap">'+(ROOT/'frontend/pages/neighbors.html').read_text().replace('class="hidden"','')+'</main>')
                 page.add_script_tag(content=UI_CONTROLS+"""
-                  function qaIdentity(){return 'example'}
+                  const student={},local=false,config={},currentStudioView='neighborsPage';
+                  function qaIdentity(){return 'student:example'}
                   function setStudioNotice(node,text=''){node.textContent=text}
                   async function studioJsonRequest(){return {code:'example',audience:'private',people:[
                     {name:'Example Friend',code:'example-friend',state:'friends',visit:true}
                   ]}}
                 """+(ROOT/'frontend/js/friends.js').read_text())
-                page.evaluate('studioFriends.open()')
-                row = page.locator('.friend-sheet .person')
+                page.evaluate('studioFriends.openPage()')
+                row = page.locator('#neighborsBoard .person')
                 more = row.get_by_role('button',name='Example Friend 관리')
                 expect(more).to_be_visible()
                 expect(more.locator('svg.studio-more-icon')).to_have_css('transform','matrix(0, 1, -1, 0, 0, 0)')
@@ -3371,7 +3544,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertAlmostEqual(more.bounding_box()['height'],44,delta=1)
                 more.click()
                 expect(more).to_have_count(0)
-                expect(row.get_by_role('button',name='친구 해제')).to_be_visible()
+                expect(row.get_by_role('button',name='이웃 해제')).to_be_visible()
                 expect(row.get_by_role('button',name='차단',exact=True)).to_be_visible()
                 self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
             finally:
@@ -6064,7 +6237,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('.diary-writing-heading .journal-switch>button', 3)
             page.locator('.blessing-subnav:visible button').last.click()
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
-            # The 친구 button is hidden for now, leaving two controls in this row.
+            # Neighbors lives in the community menu, leaving two controls in this row.
             expect(page.locator('#sevenBeatitudesFilters').get_by_role('button',name='친구',exact=True)).to_have_count(0)
             check('#sevenBeatitudesFilters>:not([hidden])', 2)
             # Reproduce the wider fallback glyphs on Linux and keep the volume

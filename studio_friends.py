@@ -12,7 +12,7 @@ from studio_http import private_json
 import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, visible_post
 from studio_garden_care import appearance, art_seed, care, garden_order, water_schema
-from studio_garden_messages import water_messages
+from studio_garden_messages import message_schema, next_water_message
 from studio_garden_progress import garden_level_progress
 
 SCOPES = ('private', 'friends', 'members', 'public')
@@ -21,6 +21,7 @@ GARDEN_NAME_MAX = 32
 
 def schema(c):
     water_schema(c)
+    message_schema(c)
     c.execute("""CREATE TABLE IF NOT EXISTS friend_profiles(
         owner TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, audience TEXT NOT NULL DEFAULT 'friends')""")
     # Existing members are never enrolled in name discovery automatically.
@@ -164,6 +165,18 @@ def directory(c, me):
                         discoverable=bool(mine['discoverable']))
 
 
+def news_count(c, me):
+    """Waiting requests and unread messages shown by the list, without creating a garden profile."""
+    count = 0
+    for row in c.execute("""SELECT f.*,(SELECT COUNT(*) FROM friend_messages m WHERE m.thread=f.thread
+          AND m.sender<>? AND m.seen=0) AS unread FROM friend_pairs f
+        JOIN friend_profiles p ON p.owner=CASE WHEN f.a=? THEN f.b ELSE f.a END
+        WHERE f.a=? OR f.b=?""", (me, me, me, me)):
+        state = relation(row, me)
+        count += (state == 'received') + (row['unread'] if state == 'friends' else 0)
+    return count
+
+
 def person(c, me, target):
     other = target['owner']
     pair = c.execute('SELECT * FROM friend_pairs WHERE a=? AND b=?',
@@ -208,7 +221,7 @@ def change(c, me, other, pair, state, action):
                      ON CONFLICT(a,b) DO UPDATE SET state=excluded.state,sender=excluded.sender,
                         changed=excluded.changed""",(a,b,me,state,secrets.token_hex(16),now))
     else:
-        return context.error('친구 상태가 변경됐어요. 목록을 다시 확인해 주세요.',409)
+        return context.error('이웃 상태가 변경됐어요. 목록을 다시 확인해 주세요.',409)
     return private_json(ok=True)
 
 
@@ -238,7 +251,7 @@ def messages(c, me, pair, data):
 
 
 def _garden_visit(c, me, target, today, water):
-    """Render an authorized visit, including the new message choices only after a new watering."""
+    """Render an authorized visit, including the next message only after a new watering."""
     other = target['owner']
     mine = me == other
     result = {}
@@ -248,7 +261,7 @@ def _garden_visit(c, me, target, today, water):
         result['water_added'] = c.execute(
             'INSERT OR IGNORE INTO garden_water VALUES(?,?,?)', (other, today, me)).rowcount == 1
         if result['water_added']:
-            result['water_messages'] = [[row['en'], row['ko']] for row in water_messages(c)]
+            result['water_message'] = next_water_message(c, me)
     growth = garden_level_progress(c, other, persist=False)
     return private_json(**result, name=target['garden_name'], seed=art_seed(other), mine=mine, can_water=bool(me),
                         **appearance(growth, garden_order(c, other), own=mine),
@@ -259,12 +272,14 @@ def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
-    if action not in ('list','search','rename','discoverability','scope','author','visit','water','request','accept','decline','cancel','remove','block','unblock','chat','send'):
+    if action not in ('list','count','search','rename','discoverability','scope','author','visit','water','request','accept','decline','cancel','remove','block','unblock','chat','send'):
         return context.error('요청을 확인해 주세요.')
     if not me and action != 'visit':
         return context.error('로그인 후 이용해 주세요.',403)
     if action == 'list':
         return directory(c, me)
+    if action == 'count':
+        return private_json(count=news_count(c, me))
     if action == 'search':
         return search(c, me, data.get('query'))
     if action == 'rename':
@@ -319,7 +334,7 @@ def handle(c, me, data, today):
         return private_json(**person_view(target, me, state))
     if action in ('chat','send'):
         if state != 'friends':
-            return context.error('친구끼리만 대화할 수 있어요.',403)
+            return context.error('이웃끼리만 대화할 수 있어요.',403)
         return messages(c,me,pair,data)
     return change(c,me,other,pair,state,action)
 

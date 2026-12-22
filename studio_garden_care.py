@@ -26,8 +26,6 @@ def garden_order(c, owner):
 def water_schema(c):
     c.execute("""CREATE TABLE IF NOT EXISTS garden_water(
         owner TEXT, day TEXT, visitor TEXT, PRIMARY KEY(owner,day,visitor))""")
-    c.execute("""CREATE TABLE IF NOT EXISTS garden_water_messages(
-        id TEXT PRIMARY KEY NOT NULL, en TEXT NOT NULL, ko TEXT NOT NULL, en_key TEXT NOT NULL UNIQUE)""")
 
 
 def care(c, owner, today, visitor):

@@ -776,18 +776,11 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   rows[start]?.pick.focus();
  }
  const trends=node('section','','music-trending'),trendHeader=node('div','','music-trend-header');
- const firstTracks=node('div'),otherTracks=node('div'),sources=node('p','','tiny');
- const expand=b('',()=>setExpanded(otherTracks.hidden),'music-expand');
+ const trendTracks=node('div'),sources=node('p','','tiny');
  const date=node('time');
  let trending=[],dates=null,trendState='loading';
- function setExpanded(open){
-  if(!open&&otherTracks.contains(applePreview))pause();
-  otherTracks.hidden=!open;
-  expand.textContent=open?'접기 ⌃':trending.length+'곡 보기 ⌄';
-  expand.setAttribute('aria-expanded',String(open));
- }
- trendHeader.append(node('strong','Trending Now'),date,expand);
- trends.append(trendHeader,firstTracks,otherTracks);
+ trendHeader.append(node('strong','Trending Now'),date);
+ trends.append(trendHeader,trendTracks);
  const recommendations=node('div'),studioTitle=node('strong','Studio','music-section-title');
  function showTrending(only=false){
   if(trending.length){
@@ -795,10 +788,9 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
    date.textContent=short(dates.kr);date.dateTime=dates.kr;
    sources.textContent=globalThis.studioSampleSession?'샘플 목록':'Apple Music KR · '+dates.kr+' / Billboard Hot 100 · '+dates.billboard;
    date.title=sources.textContent;
-   setExpanded(false);
-   renderRows(trending.slice(0,4),true,firstTracks);
-   renderRows(trending.slice(4),true,otherTracks);
-   otherTracks.append(sources);
+   // The Trending Now tab scrolls through the full chart. Other tabs keep a short preview.
+   renderRows(only?trending:trending.slice(0,4),true,trendTracks);
+   if(only)trendTracks.append(sources);
    trends.hidden=false;
   }
   if(only){
@@ -816,14 +808,16 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
    if(request!==chartRequest||!sheet.open||!active())return;
    if(songs.length<4||![datesForRequest?.kr,datesForRequest?.billboard].every(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)))throw Error('Chart unavailable');
    trendState='ready';
+   const firstLoad=!trending.length;
    trending=songs.map(song=>song.track);
    dates=datesForRequest;
-   if(filter==='trending'&&!editing){refreshLibrary();return}
-   if(!editing&&!search.value.trim()&&!genre.value&&!artist.value&&['all','apple'].includes(filter)
+   if(filter==='trending'&&firstLoad&&!editing){refreshLibrary();return}
+   // A later snapshot must not reset a list that is being scrolled or previewed.
+   if(!editing&&!search.value.trim()&&!genre.value&&!artist.value&&['all','trending','apple'].includes(filter)
       &&!playing&&!previewButton&&!contents.scrollTop&&!contents.querySelector('.journal-track:focus-within'))refreshLibrary();
   }catch{
    // The last genuine snapshot, Apple search and local music remain available.
-   if(request===chartRequest&&sheet.open&&active()){trendState='unavailable';if(filter==='trending'&&!editing)refreshLibrary()}
+   if(request===chartRequest&&sheet.open&&active()){trendState='unavailable';if(filter==='trending'&&!trending.length&&!editing)refreshLibrary()}
   }
  }
  let chartRequest=0;
@@ -845,7 +839,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   search.placeholder=apple?'Apple Music 곡명·가수 검색':'곡명·가수 검색';
   progress.textContent='';contents.scrollTop=0;
   trends.hidden=true;studioTitle.hidden=!featured||apple;
-  firstTracks.replaceChildren();otherTracks.replaceChildren();recommendations.replaceChildren();
+  trendTracks.replaceChildren();recommendations.replaceChildren();
   if(chartOnly){studioTitle.hidden=true;renderCatalog([]);empty.hidden=true;showTrending(true);return}
   const preferred=preferences.get('preferredGenre','');
   const rank=id=>Number(tracks[id].genre===suggested)*4+Number(tracks[id].genre===preferred)*2+Number(recent.includes(id));
@@ -937,7 +931,8 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  }
  const selectedActions=node('div','','music-selected-actions');
  const currentChoice=b('',()=>edit({...selection}),'music-current-choice');
- const remove=b('음악 제거',()=>commit({}),'music-remove');
+ const remove=b('',()=>commit({}),'music-remove');
+ remove.dataset.studyIcon='trash';remove.title='음악 제거';remove.setAttribute('aria-label','음악 제거');
  selectedActions.append(currentChoice,remove);
  sheet.onclose=()=>{
   if(sheet.open)return;
@@ -1027,7 +1022,6 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  library.append(tools,filters,contents);
  clipControls.append(current,lengths,wave,timeline,bounds,hint);
  editor.append(back,clipControls,external);
- contents.append(studioFeatureDescription('공개 게시판에 음악을 함께 올리려면 게시할 때 선택해 주세요.'));
  heading.append(sound);
  if(globalThis.studioSampleSession){
   for(const area of [contents,editor])area.prepend(node('p','샘플 목록이며 모든 곡에 같은 연습용 멜로디가 재생돼요.','tiny'));
