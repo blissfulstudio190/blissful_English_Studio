@@ -4,6 +4,7 @@ import json
 from studio_question_rules import attempt_id
 from studio_request_context import active_member
 import studio_speaking_archive as archive
+import studio_speaking_report as reports
 from studio_speaking_review import register_review
 
 TASKS = {
@@ -85,6 +86,10 @@ def ensure_table(c):
     c.execute("""CREATE TABLE IF NOT EXISTS speaking_results (
         owner TEXT REFERENCES students(id) ON DELETE CASCADE,
         attempt TEXT NOT NULL, created INTEGER NOT NULL, summary TEXT NOT NULL, PRIMARY KEY(owner,attempt))""")
+    # Exams are saved automatically, and the studio's connections do not enforce
+    # foreign keys. Closing an account must still remove every saved recording.
+    c.execute("""CREATE TRIGGER IF NOT EXISTS remove_speaking_results AFTER DELETE ON students
+        BEGIN DELETE FROM speaking_results WHERE owner=OLD.id; END""")
 
 
 def has_results(c, owner):
@@ -107,12 +112,14 @@ def update_result(c, owner, data, created):
     ensure_table(c)
     action = checked(data.get('action'), ('save', 'delete'))
     attempt = attempt_id(data.get('attempt'))
-    archive.install(c)
+    for part in (archive, reports):
+        part.install(c)
     # Decode media before taking the write lock. No raw content is
     # interpolated into the summary returned by list_results.
     if action == 'save':
         result = summary(data)
         answers = archive.prepare(data, result)
+        report = reports.prepare(data, result, answers)
     with c:
         c.execute('BEGIN IMMEDIATE')
         if action == 'save':
@@ -122,7 +129,8 @@ def update_result(c, owner, data, created):
             c.execute("""INSERT INTO speaking_results(owner,attempt,created,summary) VALUES(?,?,?,?)
                          ON CONFLICT(owner,attempt) DO UPDATE SET summary=excluded.summary""",
                       (owner, attempt, created, payload))
-            archive.replace(c, owner, attempt, answers)
+            archive.replace(c, owner, attempt, answers, result['tasks'])
+            reports.replace(c, owner, attempt, report)
             c.execute("""DELETE FROM speaking_results WHERE owner=? AND rowid NOT IN (
                 SELECT rowid FROM speaking_results WHERE owner=? ORDER BY created DESC,rowid DESC LIMIT 60)""",
                       (owner, owner))

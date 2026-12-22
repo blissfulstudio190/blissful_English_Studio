@@ -2,6 +2,7 @@
 import {planner,archiveList,el,action,plot,pending,pair} from './ui.js';
 export {pair};
 export {reviewCard} from './ui.js';
+export {examReport} from './exam-report.js';
 for(const path of ['speaking-review.css','speaking-kit/style.css']){
  const href='/static/'+path;
  if(!document.querySelector('link[href="'+href+'"]')){
@@ -29,15 +30,21 @@ export function bridge(owner,valid,options={}){
    const value=await request('plan',{...data,owner});
    cache=Promise.resolve(value);return value;
   },
-  async answers(r){
+  // Sample sessions keep text only and never expose an audio address.
+  audio(r,i){
+   if(options.request||!r.archived||!r.tasks[i]?.recorded)return '';
+   return '/api/studio/speaking-answers?'+new URLSearchParams({owner,attempt:r.attempt,audio:i});
+  },
+  async detail(r){
    const url='answers?'+new URLSearchParams({owner,attempt:r.attempt});
    const data=await request(url);
-   if(data.textOnly)return data.answers;
-   return data.answers.map((a,i)=>{
+   if(data.textOnly)return data;
+   return {...data,answers:data.answers.map((a,i)=>{
     const src='/api/studio/speaking-'+url+'&audio='+i;
     return {...a,url:src,before:a.before?{...a.before,url:src+'&before=1'}:null};
-   });
+   })};
   },
+  async answers(r){return (await this.detail(r)).answers;},
   async results(){
    const value=await request('results');
    if(value.account!==String(owner))throw Error('계정을 확인하세요.');

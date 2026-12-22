@@ -1,4 +1,5 @@
 import {studyPlan,names,series,score,matching} from './insights.js';
+import {reportWithAnswers} from './exam-report.js';
 export const el=(tag,text='',cls='')=>{
  const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;
 };
@@ -207,12 +208,14 @@ export function archiveList(host,history,ports,stars=null){
    if(!r.archived){stage.append(note('요약만 저장된 기록입니다.'));return;}
    stage.append(note('불러오는 중…'));
    try{
-    const answers=await ports.answers(r);
+    const detail=await ports.detail(r);
     if(!ports.valid()||!stage.isConnected||token!==version)return;
     stage.replaceChildren();
-    answers.forEach((a,i)=>{
-     if(!chosen||chosen.some(x=>x.position===i))stage.append(reviewCard(r,i,a,ports,!stage.childElementCount));
+    const cards=host=>detail.answers.forEach((a,i)=>{
+     if(!chosen||chosen.some(x=>x.position===i))host.append(reviewCard(r,i,a,ports,!host.childElementCount));
     });
+    if(chosen||r.mode!=='exam')cards(stage);
+    else reportWithAnswers(stage,r,detail,ports,history,cards);
    }catch{stage.replaceChildren(note('답변을 불러올 수 없습니다. 다시 열어 주세요.'));}
   };
  }

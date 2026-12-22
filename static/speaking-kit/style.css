@@ -38,3 +38,39 @@ button.sk-btn:disabled{opacity:.65}
 .sk-value{margin:8px 0 0;min-height:44px}
 .sk-plot .sk-value{margin-top:8px}
 .sk-point:focus-visible,.sk-btn:focus-visible{outline:3px solid #5c4488;outline-offset:2px}
+/* Mock exam report: shared by the exam review, My Progress and the lead instructor. */
+.sk-report{container-type:inline-size;min-width:0;color:var(--studio-ui-ink,#1f2937);font-size:17px;line-height:1.6;overflow-wrap:anywhere;word-break:keep-all;text-align:left}
+.speaking-report-heading{margin-bottom:12px}
+.speaking-report-heading h3{font-size:var(--studio-page-title-size,1.5rem);line-height:1.3;margin:0}
+.speaking-report-heading p{margin:4px 0 0}
+#speakingReport .speaking-report{margin-top:16px}
+#speakingReport .speaking-report>[role=status]:not(:empty){margin-top:8px}
+.sk-report>section{padding:20px 0;border:0;border-top:1px solid var(--studio-surface-border,#cbd0d7);min-width:0;background:none;border-radius:0;margin:0}
+.sk-report>section:first-child{border-top:0}
+.sk-report>section.sk-range,.sk-report>section.sk-teacher{border:0;border-radius:var(--studio-card-radius,10px);padding:18px 16px}
+.sk-report>.sk-range{background:var(--studio-nav-selected,#e4ede3);color:var(--studio-nav-strong,#304f3b)}
+.sk-report>.sk-range+section,.sk-report>.sk-teacher+section{border-top:0}
+.sk-report p{margin:0;white-space:normal}
+.sk-report h4,.sk-comment>label{font:400 1.375rem/1.35 var(--studio-display-font,Georgia,'Gowun Dodum',serif);margin:0 0 10px;color:inherit}
+.sk-report h5{font:600 17px/1.5 var(--studio-ui-font,system-ui,sans-serif);margin:0 0 6px;color:inherit}
+.sk-report .sk-note{font-size:16px;margin:0;color:var(--studio-ui-muted,#404b57)}
+.sk-report .sk-band{font:400 clamp(2.4rem,14cqi,3.25rem)/1.1 var(--studio-display-font,Georgia,serif);margin:0 0 14px;overflow-wrap:normal}
+.sk-level{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;margin-bottom:12px;font-size:13px;line-height:1.3;text-align:center}
+.sk-level span::before{content:'';display:block;height:10px;margin-bottom:4px;background:var(--studio-sage,#b6c9ae)}
+.sk-level span[data-on=true]{font-weight:700}
+.sk-level span[data-on=true]::before{background:var(--studio-nav-strong,#304f3b)}
+.sk-level[data-exam=toss]{margin-bottom:0;gap:2px}
+.sk-scale{display:flex;justify-content:space-between;margin-bottom:12px;font-size:13px}
+.sk-quote,.sk-fix{font:400 20px/1.5 var(--studio-reader-font,Georgia,serif)}
+.sk-report .sk-quote{margin-top:6px;color:var(--studio-ui-muted,#404b57)}
+.sk-report .sk-fix{margin-bottom:6px}
+.sk-fix del{display:block;color:var(--studio-ui-error,#9d3f36)}
+.sk-fix ins{display:block;color:#285c4a;text-decoration:none}
+.sk-report article{border:0;padding:0}
+.sk-report article+article{margin-top:22px}
+.sk-report .sk-bar{margin:10px 0 0}
+.sk-report button.sk-again{width:auto;flex:none;padding:8px 13px}
+.sk-play::before{content:'';width:0;height:0;margin-right:8px;border-left:11px solid var(--studio-ui-play,#365b40);border-block:7px solid transparent}
+.sk-play[aria-pressed=true]::before{width:10px;height:12px;border:0;background:currentColor}
+.sk-report .sk-play[aria-pressed=true]{background:#335c4c;color:#fff}
+@container (width < 15rem){.sk-level[data-exam=opic]{font-size:0}.sk-level span::before{margin-bottom:0}}
