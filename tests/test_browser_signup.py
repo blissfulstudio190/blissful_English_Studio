@@ -197,6 +197,37 @@ class BrowserSignup(unittest.TestCase):
             self.assertEqual([actions[0][k] for k in ('action', 'owner', 'duration', 'start')],
                              ['manual', 'b', '50', '15:00'])
 
+    def test_lesson_note_student_list_matches_default_student_directory(self):
+        people = [
+            dict(id='b', name='테스트 나'),
+            dict(id='z', name='Zoe', enrollment_status='active'),
+            dict(id='a', name='테스트 가'),
+            dict(id='m', name='amy'),
+            dict(id='pending', name='Pending', invited_at=1, invited_pending=1, invitation_delivery='sent'),
+            dict(id='private', name='Private', invited_at=1, invited_pending=1, invitation_delivery='private'),
+            dict(id='joined', name='Joined', invited_at=1, invited_pending=0, invitation_delivery='sent'),
+            dict(id='inactive', name='Inactive', enrollment_status='inactive'),
+            dict(id='withdrawn', name='Withdrawn', enrollment_status='withdrawn'),
+        ]
+        roster = [dict(dict(email=p['id']+'@example.invalid', created=1700000000), **p) for p in people]
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page, _ = self._student_directory(browser)
+            page.route('**/api/studio/workspace*', lambda route: route.fulfill(
+                json=dict(students=roster, items=[], adjustments=[])))
+            page.evaluate('loadExtras()')
+            names = page.locator('#adminStudentList .directory-name-link')
+            expect(names).to_have_count(6)
+            directory = names.all_text_contents()
+            self.assertEqual(set(directory), {'테스트 가', '테스트 나', 'Zoe', 'amy', 'Private', 'Joined'})
+
+            page.evaluate("view('teacherNotesPage')")
+            notes = page.locator('#teacherNotesBody')
+            notes.get_by_role('button', name='학생별').click()
+            picker = notes.locator('.teacher-picker-students button')
+            expect(picker).to_have_text(directory)
+            notes.get_by_role('searchbox').fill('Withdrawn')
+            expect(picker).to_have_count(0)
+
     def test_member_ledger_keeps_owner_on_submit_and_allows_unlinked_general_entries(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page, actions = self._student_directory(browser)

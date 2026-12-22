@@ -137,22 +137,47 @@ window.studioFriends=(()=>{
    }
   })
  }
+ // Garden settings and My Profile edit the same saved audience through this one control.
+ function audienceSelect(d,notice,current,saved=()=>{}){
+  const select=make('select');select.setAttribute('aria-label','정원 공개 범위');select.dataset.menuIcons='lock people people globe';
+  for(const [value,title] of Object.entries({private:'나만 보기',friends:'이웃만',members:'회원 전체',public:'전체 공개 (비회원 포함)'}))select.add(new Option(title,value));
+  select.value=d.audience;
+  select.onchange=async()=>{
+   select.disabled=true;
+   try{const changed=await rpc('scope',{audience:select.value});if(current()){d.audience=changed.audience;saved();setStudioNotice(notice,'공개 범위를 저장했어요.','success')}}
+   catch(e){if(current()){select.value=d.audience;setStudioNotice(notice,e.message,'error')}}
+   finally{select.disabled=false}
+  };
+  return select
+ }
+ const profileGarden=document.getElementById('profileGarden');
+ let profileEpoch=0,profileOwner='';
+ function clearProfile(){
+  profileEpoch++;profileOwner='';if(!profileGarden)return;
+  profileGarden.hidden=true;profileGarden.querySelector('#profileGardenAudience').replaceChildren();
+  setStudioNotice(profileGarden.querySelector('[role=status]'))
+ }
+ async function openProfile(){
+  clearProfile();
+  if(!profileGarden||!member()||!studioLearningInteractive())return;
+  const id=profileEpoch,identity=profileOwner=qaIdentity(),notice=profileGarden.querySelector('[role=status]');
+  const current=()=>id===profileEpoch&&identity===qaIdentity();
+  profileGarden.hidden=false;setStudioNotice(notice,'불러오는 중…');
+  try{
+   const d=await rpc('list');if(!current())return;
+   setStudioNotice(notice);
+   profileGarden.querySelector('#profileGardenAudience').replaceChildren(audienceSelect(d,notice,current))
+  }catch(e){if(current())setStudioNotice(notice,e.message,'error')}
+ }
  function gardenPreferences(d){
-  const code=d.code,sharing=line();sharing.classList.add('friend-sharing');
+  const id=epoch,code=d.code,sharing=line();sharing.classList.add('friend-sharing');
   // Change only the link controls. An unsaved name must survive an audience change.
   function syncSharing(){
    body.querySelector('.copy-field')?.remove();
    sharing.replaceChildren(asyncButton('내 정원',()=>visit(code,openSettings)),copy('이름 복사',d.garden_name));
    if(d.audience!=='private')sharing.append(copy('링크 복사',location.origin+'/?page=home#garden='+code));
   }
-  const select=make('select');select.setAttribute('aria-label','정원 공개 범위');select.dataset.menuIcons='lock people people globe';
-  for(const [value,title] of Object.entries({private:'나만 보기',friends:'이웃만',members:'회원 전체',public:'전체 공개 (비회원 포함)'}))select.add(new Option(title,value));
-  select.value=d.audience;
-  select.onchange=async()=>{
-   const id=epoch;select.disabled=true;
-   try{const changed=await rpc('scope',{audience:select.value});if(valid(id)){d.audience=changed.audience;select.disabled=false;syncSharing();setStudioNotice(status,'공개 범위를 저장했어요.','success')}}
-   catch(e){if(valid(id)){select.value=d.audience;select.disabled=false;setStudioNotice(status,e.message,'error')}}
-  };
+  const select=audienceSelect(d,status,()=>valid(id),syncSharing);
   const nameForm=make('form','friend-name-form friend-line'),name=make('input'),save=submitButton('저장','primary');
   name.type='text';name.value=d.garden_name;name.setAttribute('aria-label','내 정원 이름');name.placeholder='내 정원 이름';
   name.maxLength=32;name.minLength=2;name.required=true;name.autocomplete='off';save.disabled=true;
@@ -350,9 +375,10 @@ window.studioFriends=(()=>{
  }
  function sync(){
   syncPage();
+  if(profileOwner&&profileOwner!==qaIdentity())clearProfile();
   if(waterPopup&&waterOwner!==qaIdentity())waterPopup.close();
   if(dialog.open&&owner!==qaIdentity())dialog.close();
   if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;settingsButton.remove();settingsButton=null;paintGardenName('')}
  }
- return {open,openPage:loadPage,author,mount,link,sync,presentWaterMessage}
+ return {open,openPage:loadPage,openProfile,author,mount,link,sync,presentWaterMessage}
 })();

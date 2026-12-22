@@ -12,6 +12,8 @@ from studio_shortcut_icons import studio_footer_wordmark_png, studio_footer_word
 
 
 class MemberSettings(unittest.TestCase):
+    maxDiff = None
+
     def test_sibling_tabs_deep_links_populated_controls_and_reflow(self):
         shell = startup_shell(date(2026, 12, 22), (), 'student')
         assets = {f'/studio-assets/{key}-{digest}.js': body
@@ -22,6 +24,16 @@ class MemberSettings(unittest.TestCase):
                 id='sample', name='Sample', email='sample@example.invalid', verified=True)),
             '/api/student/passes': dict(orders=[]),
         }
+        garden = dict(audience='friends', fail=False, calls=[])
+        def friends(route):
+            data = route.request.post_data_json
+            garden['calls'].append(data)
+            if data['action'] == 'scope':
+                if garden['fail']:
+                    return route.fulfill(status=503,json=dict(error='잠시 후 다시 시도해 주세요.'))
+                garden['audience'] = data['audience']
+            return route.fulfill(json=dict(code='0'*16,garden_name='S-Garden',audience=garden['audience'],
+                                           discoverable=False,people=[],count=0))
         def serve(route):
             url = urlsplit(route.request.url)
             if url.hostname != 'studio.test':
@@ -34,6 +46,8 @@ class MemberSettings(unittest.TestCase):
                 return route.fulfill(content_type='image/png',body=studio_footer_wordmark_png())
             if url.path in assets:
                 return route.fulfill(body=assets[url.path],content_type='application/javascript')
+            if url.path == '/api/friends':
+                return friends(route)
             if url.path.startswith('/api/'):
                 return route.fulfill(json=responses.get(url.path,dict(
                     items=[],records=[],orders=[],messages=[],notifications=[])))
@@ -61,10 +75,30 @@ class MemberSettings(unittest.TestCase):
             tabs.get_by_text('개인정보').click()
             name = page.locator('#profileForm input[name=name]')
             name.fill('Pending name')
+            audience = page.locator('#profileGarden select')
+            expect(audience).to_have_value('friends')
+            expect(audience.locator('option')).to_have_text(['나만 보기','이웃만','회원 전체','전체 공개 (비회원 포함)'])
+            for scope in ['private','members','public','friends','private']:
+                audience.select_option(scope)
+                expect(page.locator('#profileGarden [role=status]')).to_contain_text('저장했어요')
+                expect(audience).to_be_enabled()
+                self.assertEqual(garden['audience'],scope)
+            # A failed save must show the audience that is still in effect.
+            garden['fail'] = True
+            audience.select_option('public')
+            expect(page.locator('#profileGarden [role=status]')).to_contain_text('다시 시도')
+            expect(audience).to_have_value('private')
+            garden['fail'] = False
+            expect(name).to_have_value('Pending name')
+            # Garden settings opens with the audience chosen in the profile.
+            page.evaluate("()=>{const d=document.querySelector('#learningGarden');window.studioFriends.mount({garden_name:'S-Garden'});d.querySelector('.garden-settings').click()}")
+            expect(page.locator('#studioFriendsDialog select')).to_have_value('private')
+            page.locator('#studioFriendsDialog').get_by_role('button',name='닫기').click()
             tabs.get_by_text('알림').click()
             self.assertTrue(page.url.endswith('&tab=notifications'))
             expect(page.locator('#notificationCard')).to_be_visible()
             expect(page.locator('#withdrawDetails')).to_be_hidden()
+            expect(page.locator('#profileGarden')).to_be_hidden()
             expect(name).to_be_hidden()
             for width,height in [(1366,850),(320,740),(390,844),(844,390),(640,420)]:
                 page.set_viewport_size(dict(width=width,height=height))
@@ -89,14 +123,44 @@ class MemberSettings(unittest.TestCase):
                             }
                         }""",pane)
                         self.assertEqual(metrics,dict(active=pane,pressed=[pane],fits=True),(width,pane,metrics))
-                        if os.environ.get('STUDIO_MEMBER_PREVIEW') and width in (390,1366) and pane=='learning':
+                        if pane == 'personal':
+                            box = audience.bounding_box()
+                            self.assertGreaterEqual(box['height'],44)
+                        if os.environ.get('STUDIO_MEMBER_PREVIEW') and width in (390,1366) and pane in ('personal','learning'):
                             page.mouse.move(0,0)
                             page.screenshot(path=str(Path(os.environ['STUDIO_MEMBER_PREVIEW']) /
-                                                     f'Member_settings_{width}.png'))
+                                                     f'Member_settings_{pane}_{width}.png'))
             page.evaluate("selectProfilePane('personal')")
             expect(name).to_have_value('Pending name')
             page.evaluate("view('profile',false,{settingsTab:'notifications'})")
             expect(page.locator('#profileNotifications')).to_be_visible()
-            page.evaluate("student.id='another';navigationPreferences()")
+            # Neighbors tabs match the My Profile destination buttons at rest, hover and selected.
+            page.evaluate("()=>{document.documentElement.style.zoom=''}")
+            look = '''e=>{const s=getComputedStyle(e);return Object.fromEntries(
+                ['backgroundColor','color','borderTopColor','borderBottomColor','borderBottomWidth',
+                 'borderTopLeftRadius','boxShadow','outlineStyle','outlineColor'].map(k=>[k,s[k]]))}'''
+            def states(selected, idle):
+                page.mouse.move(0,0)
+                page.wait_for_timeout(300)  # Let color transitions finish.
+                found = [selected.evaluate(look),idle.evaluate(look)]
+                idle.hover()
+                page.wait_for_timeout(300)
+                return found+[idle.evaluate(look)]
+            for width in (1366,390):
+                page.set_viewport_size(dict(width=width,height=800))
+                page.evaluate("view('profile');selectProfilePane('history')")
+                menu = page.locator('#profileMainMenu')
+                expected = states(menu.locator('[data-profile-pane=history]'),menu.locator('[data-profile-pane=certificates]'))
+                page.evaluate("view('neighborsPage')")
+                tabs = page.locator('.neighbor-tabs>button')
+                actual = states(tabs.nth(0),tabs.nth(1))
+                self.assertEqual(actual,expected,width)
+                self.assertNotEqual(actual[1]['backgroundColor'],actual[2]['backgroundColor'])
+                self.assertEqual(actual[0]['boxShadow'],'none')
+                self.assertTrue(tabs.evaluate_all("es=>es.every(e=>e.offsetHeight>=44&&e.scrollWidth<=e.clientWidth+1)"))
+                if os.environ.get('STUDIO_MEMBER_PREVIEW'):
+                    page.screenshot(path=str(Path(os.environ['STUDIO_MEMBER_PREVIEW'])/f'Neighbors_{width}.png'))
+            page.evaluate("student.id='another';navigationPreferences();window.studioFriends.sync()")
+            expect(page.locator('#profileGarden select')).to_have_count(0)
             self.assertEqual(page.evaluate('navigationPreferences().profile'),'history')
             self.assertEqual(errors,[])

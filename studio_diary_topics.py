@@ -16,13 +16,18 @@ from studio_diary_topic_plan import (
 )
 
 
+# Keep in step with topicLimits in frontend/js/diary-topics.js.
+TOPIC_LIMITS = dict(topic=1000, hint=1000, example=500)
+
+
 def clean_topic(data, example_required=True):
     fields=[data.get(k,'') for k in ('topic','hint','example')]
     if not all(isinstance(x,str) for x in fields):
         raise ValueError('주제와 예문을 확인해 주세요.')
     topic,hint,example=(x.strip() for x in fields)
-    if not 1<=len(topic)<=200 or len(hint)>300 or len(example)>500 or (example_required and not example):
-        raise ValueError('주제 200자, 한국어 설명 300자, 예문 500자 이내로 작성해 주세요.')
+    too_long=any(len(text)>TOPIC_LIMITS[name] for name,text in (('topic',topic),('hint',hint),('example',example)))
+    if not topic or too_long or (example_required and not example):
+        raise ValueError('주제 {topic:,}자, 한국어 설명 {hint:,}자, 예문 {example:,}자 이내로 작성해 주세요.'.format(**TOPIC_LIMITS))
     return topic,hint,example
 
 
@@ -151,7 +156,7 @@ def _weekly_change(c, data, valid_day, now, max_chars):
 def _week_read(c, today, valid_day, data):
     if request.method == 'POST':
         day, topic = data.get('day'), data.get('topic')
-        if not valid_day(day) or not isinstance(topic, str) or not 1 <= len(topic.strip()) <= 200:
+        if not valid_day(day) or not isinstance(topic, str) or not 1 <= len(topic.strip()) <= TOPIC_LIMITS['topic']:
             raise ValueError('날짜와 주제를 확인해 주세요.')
         return dict(duplicates=duplicate_dates(c, {day: topic})[day])
     current = date.fromisoformat(today)

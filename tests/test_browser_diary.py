@@ -8216,6 +8216,32 @@ class BrowserDiary(unittest.TestCase):
                 page.once('dialog',lambda d:d.accept())
                 page.get_by_role('button',name='1개 저장',exact=True).click()
                 expect(page.locator('[data-day="2028-03-01"] .topic-date-key .tiny')).to_have_text('')
+                # A long prompt fits the fields, then folds on Favbread.
+                long=('When something unexpected happens, how do you choose gratitude? '*16).strip()[:1000]
+                field=page.get_by_label('2028-03-01 영어 주제',exact=True)
+                field.fill(long)
+                page.get_by_label('2028-03-01 한국어 설명',exact=True).fill('뜻밖의 일이 생겼을 때 어떻게 감사를 선택하나요? '*20)
+                self.assertTrue(field.evaluate('e=>e.value.length>900&&e.scrollHeight<=e.clientHeight+2'))
+                page.get_by_role('button',name='1개 저장',exact=True).click()
+                expect(page.get_by_text('1개 날짜를 저장했어요.')).to_be_visible()
+                with studio.db() as c:
+                    self.assertEqual(c.execute("SELECT topic FROM diary_topics WHERE day='2028-03-01'").fetchone()[0],long)
+                    c.execute("UPDATE diary_topics SET day=? WHERE day='2028-03-01'",(studio.now().date().isoformat(),))
+                for w in (320,390,1366):
+                    page.set_viewport_size(dict(width=w,height=844))
+                    page.goto(origin+'/?page=seven-days-beatitudes',wait_until='domcontentloaded')
+                    prompt=page.locator('#sevenBeatitudesTopic')
+                    more=prompt.get_by_role('button',name='더 보기',exact=True)
+                    expect(more).to_be_visible()
+                    folded=prompt.bounding_box()['height']
+                    self.assertLess(folded,270)
+                    more.click()
+                    expect(prompt.get_by_role('button',name='접기',exact=True)).to_have_attribute('aria-expanded','true')
+                    self.assertTrue(prompt.locator('h3').evaluate('e=>e.scrollHeight<=e.clientHeight+1'))
+                    self.assertGreater(prompt.bounding_box()['height'],folded)
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+                with studio.db() as c:
+                    c.execute("DELETE FROM diary_topics WHERE day=?",(studio.now().date().isoformat(),))
                 with studio.db() as c:
                     self.assertEqual([x[0] for x in c.execute('SELECT day FROM diary_topics ORDER BY day')],['2028-02-01','2028-02-29'])
 

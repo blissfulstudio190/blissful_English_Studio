@@ -552,7 +552,9 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
  function beginTick(){cancelFrame();if(state==='playing'&&media&&!media.paused){sync();raf=requestAnimationFrame(tick)}}
  function clearMedia(){
   endedWhilePaused=false;cancelFrame();
-  if(media){const clip=media;media=null;clip.onended=clip.onerror=clip.onplaying=clip.ontimeupdate=clip.onloadedmetadata=clip.onseeked=clip.onpause=null;if(clip.native)clip.onsleep=null;clip.pause();clip.removeAttribute('src')}
+  if(media){const clip=media;media=null;clip.onended=clip.onerror=clip.onplay=clip.onplaying=clip.ontimeupdate=clip.onloadedmetadata=clip.onseeked=clip.onpause=null;if(clip.native)clip.onsleep=null;clip.pause();clip.removeAttribute('src');
+   // Removing src alone keeps the decoded clip playable from system media controls.
+   if(!clip.native)clip.load?.()}
   if(url){URL.revokeObjectURL(url);url=null}words=[];last=-1;opts.onProgress?.(0,0);
  }
  function cancelBuffer(buffer){if(buffer&&!buffer.settled)buffer.controller.abort()}
@@ -628,6 +630,9 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   const current=()=>clip===media&&valid(token);
   const progress=()=>{if(current())opts.onProgress?.(clip.currentTime,clip.duration)};
   media.onplaying=()=>{if(current()&&(playingIntent()||clip.native&&state==='paused')){setState('playing');beginTick();prefetchNext(token,clip)}};
+  // Bluetooth disconnects and system media keys can start the element directly.
+  // After an in-app pause, only the in-app play button may start it again.
+  if(!clip.native)media.onplay=()=>{if(current()&&state==='paused')clip.pause()};
   if(clip.native){media.onpause=()=>{if(current()&&state==='playing'){sync();cancelFrame();cancelSpeculation();setState('paused')}};media.onsleep=()=>{if(current())opts.onSleep?.()}};
   media.onloadedmetadata=()=>{if(!current())return;if(seekOffset!==null){const target=seekOffset;seekOffset=null;moveAzure((target.fromEnd?clip.duration:0)+target.delta)}progress()};
   media.ontimeupdate=()=>{if(current()){sync();progress();prefetchNext(token,clip)}};
