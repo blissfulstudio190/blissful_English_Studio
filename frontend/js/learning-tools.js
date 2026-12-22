@@ -160,22 +160,25 @@ const gardenMotion=(()=>{
   $('#gardenStage').textContent=g.goal;
   meter.replaceChildren(gardenLeaves(g,live));
  }
+ // A finished plant is taller than the new seed below it. Keep its space until it has faded.
+ function keepRoom(){
+  const tallest=Math.max(0,...Array.from(host.querySelectorAll('.garden-before'),layer=>layer.offsetHeight));
+  const room=tallest-(host.firstElementChild?.offsetHeight||0);
+  host.style.paddingTop=room>0?room+'px':'';
+ }
  // The current plant is already in place. Earlier plants lie over it and fade away.
  function growPlant(state,wilt){
   const before=[...host.querySelectorAll('.garden-before')];
-  let room=0;
   if(state){
    const layer=make('div','garden-before');
    layer.setAttribute('aria-hidden','true');
    layer.innerHTML=StudioGardenArt.plant(state.stage,state.n,state.cycle,gardenOwner,'before',wilt,gardenOrder,true);
    if(before.length)before[0].before(layer);else host.append(layer);
-   // A finished plant is taller than the new seed below it. Keep its space until it fades.
-   room=Math.max(0,layer.offsetHeight-host.firstElementChild.offsetHeight);
   }
-  host.style.paddingTop=room?room+'px':'';
+  keepRoom();
   host.classList.toggle('garden-growing',!!state);
   if(before.length)host.classList.add('garden-rise');
-  for(const layer of before)layer.animate({opacity:[1,0]},{duration:600,easing:'ease-in-out',fill:'forwards'}).onfinish=()=>layer.remove();
+  for(const layer of before)layer.animate({opacity:[1,0]},{duration:600,easing:'ease-in-out',fill:'forwards'}).onfinish=()=>{layer.remove();keepRoom()};
  }
  function stop(){
   run++;running=false;steps=[];visible=false;

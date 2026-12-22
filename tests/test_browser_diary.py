@@ -6550,8 +6550,15 @@ class BrowserDiary(unittest.TestCase):
                 paintGarden({...d,growth_points:98});cover.showModal();paintGarden({...d,growth_points:2,master_count:1})}""")
             self.assertTrue(page.evaluate("""()=>document.querySelector('.garden-before').getBoundingClientRect().top>=
                 document.querySelector('#learningGarden .garden-heading').getBoundingClientRect().bottom-1"""))
-            page.evaluate('cover.close()')
+            page.evaluate("""()=>{window.lowest=Infinity;(function look(){
+                const layers=[...document.querySelectorAll('.garden-before')];
+                if(!layers.length)return;
+                const heading=document.querySelector('#learningGarden .garden-heading').getBoundingClientRect().bottom;
+                lowest=Math.min(lowest,...layers.map(e=>e.getBoundingClientRect().top-heading));
+                requestAnimationFrame(look);
+            })();cover.close()}""")
             settled('Until it sprouts','New seed · 2 of 5 sprouting stages filled')
+            self.assertGreaterEqual(page.evaluate('lowest'),-1,'A fading plant must stay below the heading.')
             self.assertEqual(page.locator('#gardenArt').evaluate('e=>e.style.paddingTop'),'')
 
             # Reduced motion shows the final state at once.
