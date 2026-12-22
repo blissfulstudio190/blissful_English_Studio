@@ -118,12 +118,11 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
  const primary={student:['studentNav','bookNav','passNav','profileNav','headerCommunity'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['aboutNav','passNav','headerStudentSignIn']};
- const community={dailyBeatitudes:'dailyNav',sevenBeatitudes:'sevenBeatitudesNav',neighborsPage:'neighborsNav',reviews:'reviewNav'};
- const purchases={passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
+ const shared={dailyBeatitudes:'dailyNav',sevenBeatitudes:'sevenBeatitudesNav',neighborsPage:'neighborsNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
-  student:{...community,...purchases,about:'aboutNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
-  teacher:{...community,...purchases,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
-  guest:{...community,...purchases,about:'aboutNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
+  student:{...shared,student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
+  teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
+  guest:{...shared,loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link,#headerCommunity')];

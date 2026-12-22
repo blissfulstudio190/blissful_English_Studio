@@ -11,6 +11,7 @@ from studio_http import private_json
 
 import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, visible_post
+from studio_friend_rules import news_count, permitted, person_view, relation
 from studio_garden_care import appearance, art_seed, care, garden_order, water_schema
 from studio_garden_messages import message_schema, next_water_message
 from studio_garden_progress import garden_level_progress
@@ -125,30 +126,6 @@ def profile(c, owner):
     return c.execute('SELECT * FROM friend_profiles WHERE owner=?', (owner,)).fetchone()
 
 
-def relation(pair, me):
-    if not pair or pair['state'] == 'inactive':
-        return 'none'
-    if pair['state'] == 'pending':
-        return 'sent' if pair['sender'] == me else 'received'
-    if pair['state'] == 'blocked' and pair['sender'] != me:
-        return 'unavailable'
-    return pair['state']
-
-
-def permitted(scope, me, owner, state):
-    if state in ('blocked', 'unavailable'):
-        return False
-    return (me == owner or scope == 'public' or (scope == 'members' and bool(me))
-            or (scope == 'friends' and state == 'friends'))
-
-
-def person_view(target, me, state):
-    """The shared minimal friend projection excludes private profile fields."""
-    other = target['owner']
-    return dict(name=target['garden_name'], code=target['code'], state=state,
-                visit=permitted(target['audience'], me, other, state))
-
-
 def directory(c, me):
     mine = profile(c, me)
     people = []
@@ -163,18 +140,6 @@ def directory(c, me):
                                unread=row['unread'] if state == 'friends' else 0))
     return private_json(code=mine['code'], garden_name=mine['garden_name'], audience=mine['audience'], people=people,
                         discoverable=bool(mine['discoverable']))
-
-
-def news_count(c, me):
-    """Waiting requests and unread messages shown by the list, without creating a garden profile."""
-    count = 0
-    for row in c.execute("""SELECT f.*,(SELECT COUNT(*) FROM friend_messages m WHERE m.thread=f.thread
-          AND m.sender<>? AND m.seen=0) AS unread FROM friend_pairs f
-        JOIN friend_profiles p ON p.owner=CASE WHEN f.a=? THEN f.b ELSE f.a END
-        WHERE f.a=? OR f.b=?""", (me, me, me, me)):
-        state = relation(row, me)
-        count += (state == 'received') + (row['unread'] if state == 'friends' else 0)
-    return count
 
 
 def person(c, me, target):
