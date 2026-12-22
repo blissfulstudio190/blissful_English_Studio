@@ -917,9 +917,12 @@
   };
   const practiceRoots=()=>version==='original'?picture.readingRoots:
    version==='compare'?[...comparison.querySelectorAll('.journal-compare-changes .journal-diff')]:[correctedText];
+  // Pronunciation feedback sits beside AI 다듬기. Outside Shadowing the button opens it;
+  // during Shadowing the player's own feedback button takes its place.
+  const pronunciation=node('div','','journal-pronunciation');
   const practiceControls=studyPracticeControls(lesson,practiceRoots,(mode,selected,previous)=>{
    if(previous&&typeof suspendInlineStudy==='function')suspendInlineStudy();
-   lesson.hidden=!mode;
+   lesson.hidden=!mode;pronunciation.classList.toggle('practicing',mode==='Shadowing');
    if(mode)mountStudy(version!=='original',mode==='Shadowing'?selected:undefined);
    placePracticeSource();
    if(mode&&!previous)playerModes.scrollIntoView({block:'nearest'});
@@ -1091,6 +1094,12 @@
    switchVersion('corrected');
    corrected.scrollIntoView({block:'center'});
   },'secondary diary-ai-correction');
+  const openPronunciation=b('발음 피드백',()=>{
+   if(busy||!picture.text.trim())return;
+   practiceControls.startShadowing();
+   if(!pronunciation.querySelector('.speech-feedback-action:not(:disabled)'))setStudioNotice(status,'녹음한 뒤 발음 피드백을 눌러 주세요.','info');
+  },'secondary journal-pronunciation-open');
+  pronunciation.append(openPronunciation);
   const checkCorrection=b('',()=>run(async()=>{
    const data=await call();
    if(!current(e))return;
@@ -1103,6 +1112,7 @@
    savedCorrection.hidden=!saved||!versions.hidden;
    correct.hidden=saved;
    correct.disabled=!canCorrect();
+   openPronunciation.disabled=!picture.text.trim();
    correct.title=!aiAvailable?'현재 AI 다듬기를 사용할 수 없어요.':'';
    checkCorrection.hidden=aiAvailable||saved||!picture.text.trim()||!!window.studioStudentPreview;
   }
@@ -1129,13 +1139,13 @@
      for(const icon of icons){const control=b(({play:'▶',pause:'Ⅱ',stop:'■',record:'●'})[icon],()=>{});control.disabled=true;control.setAttribute('aria-label',icon);controls.append(control)}
      toolbar.append(controls);panel.append(toolbar);section.append(panel);
     }
-    const results=node('div','','learning-actions diary-recording-actions');for(const label of ['녹음 저장','발음 피드백']){const control=b(label,()=>{});control.disabled=true;results.append(control)}shadow.firstChild.append(results);
+    const results=node('div','','learning-actions diary-recording-actions');for(const label of ['녹음 저장']){const control=b(label,()=>{});control.disabled=true;results.append(control)}shadow.firstChild.append(results);
     const feedback=node('div','','learning-feedback');feedback.append(journalCaptionedHeading('Feedback','일기를 작성하면 듣기와 녹음 연습을 할 수 있어요.'));shadow.firstChild.append(feedback);attachRecordings(shadow);finishMount();
     return;
    }
    const liveSource=practiceRoots();
    openReadAloud(studioJournalLabels.diary+' · Reader · '+day,text,reading,useCorrected?correctedText:null,{liveSource,diaryReader:true,externalReadingSize:true,resumeSource:{kind:'journal',id:entryId,part:useCorrected?'corrected':'original'}});
-   openPractice(studioJournalLabels.diary+' · Shadowing · '+day,text,[],false,true,shadow,null,true,day,{liveSource,selectedText:mountedSelection,diaryEntryId:entryId,externalReadingSize:true});
+   openPractice(studioJournalLabels.diary+' · Shadowing · '+day,text,[],false,true,shadow,null,true,day,{liveSource,selectedText:mountedSelection,diaryEntryId:entryId,externalReadingSize:true,feedbackHost:pronunciation});
    mountStudyModeAction(reading,practiceControls,'Reader');mountStudyModeAction(shadow,practiceControls,'Shadowing');
    attachRecordings(shadow);finishMount();
   }
@@ -1175,11 +1185,12 @@
   };
   const notebookTools=typeof notebookSelectionTools==='function'&&canUseVocabulary()?notebookSelectionTools([...picture.readingRoots,correctedText],()=>({source_kind:'journal',...(row?{source_id:entryId}:{})})):null;
   del.classList.add('journal-delete-action');
-  const footer=node('div','','journal-save-controls');footer.append(del,scopeOptions,publish);
+  const footer=node('div','','journal-save-controls');footer.append(scopeOptions,publish);
   actions.append(editorMeta,footer);
   const correctionActions=node('div','','journal-correction-actions');
-  correctionActions.append(checkCorrection,correct,savedCorrection,practiceToggle);
-  editorMeta.append(retryDraft,correctionActions);
+  // Left to right: 삭제, AI 다듬기, 발음 피드백, then Shadowing.
+  correctionActions.append(del,correct,savedCorrection,pronunciation,practiceToggle);
+  editorMeta.append(checkCorrection,retryDraft,correctionActions);
   dialog.append(picture.media,picture.message,titleRow,workspace);
   picture.heading.prepend(versions);
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
@@ -1588,7 +1599,7 @@
  #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-editor-meta{min-width:0;flex:1 1 auto;justify-content:flex-start;gap:6px 10px;margin:0}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .diary-save-status{margin:0;min-height:0;text-align:left;overflow-wrap:anywhere}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .diary-save-status:empty{display:none!important}
- #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions{display:flex;align-items:center;gap:8px;margin-inline-start:auto}
+ #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions{display:flex;align-items:center;gap:8px;flex:1 0 100%;margin:0}
  #studentJournalPage.diary-compact-dialog .journal-correction-actions:not(:has(button:not([hidden]))){display:none}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta button[data-study-icon=refresh]{min-width:44px!important;padding:0!important}
  #studentJournalPage.diary-compact-dialog .journal-save-controls{display:flex;align-items:center;gap:var(--studio-control-gap,8px);flex-wrap:wrap;max-width:100%;justify-content:flex-end}
