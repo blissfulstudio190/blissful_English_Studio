@@ -33,7 +33,7 @@
    journal.onclick=run(()=>view('studentJournalPage',false,{journalPane:'resume'}));journal.hidden=false;
   }
   quick.append(
-   button('다른 사람 일기 읽어보기','secondary',run(()=>window.studioSevenBeatitudes.openLatest())),
+   button('공유일기 읽기','secondary',run(()=>window.studioSevenBeatitudes.openLatest())),
    button('새로운 표현 배워보기','secondary',run(()=>view('dailyBeatitudes')))
   );
   quick.hidden=false;searchOpen.onclick=run(search);searchOpen.hidden=false;

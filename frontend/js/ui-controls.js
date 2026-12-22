@@ -76,11 +76,10 @@ function studioJoyTopic(){
 function studioTopicTitle(topic){
  return topic.reflection?.title?.trim()||topic.topic.trim();
 }
-function studioJournalActions(topic,start){
+function studioJournalActions(start){
  const actions=make('div','today-journal-actions');
- const guided=button('','secondary compact-action today-journal-topic',()=>start('topic'));
- guided.append(make('span','today-topic-label',studioJournalLabels.topic),make('span','today-topic-title',studioTopicTitle(topic)));
- actions.append(guided,button('일기쓰기','secondary compact-action today-journal-free',()=>start('free')));
+ // The topic itself opens in the editor. The button stays the same as free writing.
+ actions.append(button(studioJournalLabels.topic,'secondary compact-action today-journal-topic',()=>start('topic')),button('일기쓰기','secondary compact-action today-journal-free',()=>start('free')));
  return actions;
 }
 

@@ -231,13 +231,13 @@ function studioSampleLearning(state){
    add(material.kind,material.id,material.title,material.text);
    return {items:items.concat(state.readerSearch?.(phrase)||[])};
  }
- function progress(start){
-   const dates=journals().map(r=>r.day).filter(d=>d>=start&&d<=today);
-   const lessons=Number(completed.date>=start);
+ function progress(start,end=today){
+   const dates=journals().map(r=>r.day).filter(d=>d>=start&&d<=end),current=end===today;
+   const lessons=Number(completed.date>=start&&completed.date<=end);
    // Example minutes for the sample screen; nothing is timed in the preview.
    const areas={journal:18,community:9,reader:24,speaking:22,notebook:12,materials:6,notes:7};
-   return {...counts,study_areas:areas,study_minutes:98,lessons,minutes:lessons*completed.duration,journals:dates.length,
-     days:new Set([today,...dates,...(lessons?[completed.date]:[])]).size};
+   return {...(current?counts:{read:3,listen:2,shadow:1}),study_areas:areas,study_minutes:98,lessons,minutes:lessons*completed.duration,journals:dates.length,
+     days:new Set([current?today:end,...dates,...(lessons?[completed.date]:[])]).size};
  }
  function rollingPeriod(months){
    const [year,month,day]=today.split('-').map(Number);
@@ -260,7 +260,11 @@ function studioSampleLearning(state){
      review_cohorts:{vocab:cohorts(vocab),mistake:cohorts(mistakes)},progress:month,
      progress_starts:starts,progress_default:dateAt(1).endsWith('-01')?'month':weekday===0?'this_week':'today',encouragements:state.encouragements||{},
      progress_periods:{today:progress(today),this_week:progress(starts.this_week),week,month,all,months_1:rollingPeriod(1),months_3:rollingPeriod(3),
-       months_6:rollingPeriod(6),months_12:rollingPeriod(12)},
+       months_6:rollingPeriod(6),months_12:rollingPeriod(12),
+       ...Object.fromEntries([1,2].map(back=>{
+         const [year,number]=today.split('-').map(Number),first=new Date(Date.UTC(year,number-1-back,1)),last=new Date(Date.UTC(year,number-back,0));
+         return [first.toISOString().slice(0,7),progress(first.toISOString().slice(0,10),last.toISOString().slice(0,10))];
+       }))},
      recent_material:{id:material.id,title:material.title},last_material_read:positions.find(p=>p.kind==='material')?.id,
      last_journal_read:positions.find(p=>p.kind==='journal'&&visible(p))?.id});
  };

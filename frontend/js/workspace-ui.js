@@ -70,7 +70,7 @@
   ['filter',/^(?:filter|필터)$/i],['exit',/^(?:log out|로그아웃)$/i],
   ['user',/^(?:로그인|회원 로그인|회원가입|teacher profile|account|invited students|학생 화면 보기|withdrawals)$/i],
   ['bell',/^(?:빈자리 알림 (?:신청|저장)|알림\s?신청|이 기기 연결|이 기기 휴대폰 알림 연결)$/i],
-  ['message',/^(?:favbread(?:\s*공개 게시판)?|다른 사람 일기 읽어보기|게시판에서 보기|댓글 더 보기)$/i],
+  ['message',/^(?:favbread(?:\s*공개 게시판)?|공유일기 읽기|게시판에서 보기|댓글 더 보기)$/i],
   ['report',/^(?:reports|overview|미리보기|수강후기)$/i],
  ];
  const controlSelector='button';

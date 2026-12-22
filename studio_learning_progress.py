@@ -114,15 +114,19 @@ def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
               'week': (today-timedelta(days=6)).isoformat()}
     bounds.update({f'months_{months}': rolling_month_start(today, months)
                    for months in (1, 3, 6, 12)})
-    for name, lower in bounds.items():
+    spans = {name: (lower, day) for name, lower in bounds.items()}
+    # Past months with a record can be opened one by one. The current one is 'month'.
+    for past in {when[:7] for when in daily} - {day[:7]}:
+        spans[past] = (past+'-01', past+'-31')
+    for name, (lower, upper) in spans.items():
         counts = Counter()
         seconds = Counter()
         for when, areas in studied.items():
-            if when >= lower:
+            if lower <= when <= upper:
                 seconds.update(areas)
         days = 0
         for when, values in daily.items():
-            if when >= lower:
+            if lower <= when <= upper:
                 counts.update(values)
                 days += 1
         periods[name] = dict(lessons=counts['lessons'], minutes=counts['minutes'],

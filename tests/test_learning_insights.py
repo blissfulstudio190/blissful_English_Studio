@@ -197,6 +197,10 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertEqual(values['today'],dict(days=1,lessons=0,minutes=0,journals=2,read=1,listen=1,shadow=0,
             study_minutes=0,study_areas=dict.fromkeys(STUDY_AREAS,0)))
         self.assertEqual(values['all']['journals'],2)
+        # Past months are listed one by one, without the current or future month.
+        months={k:v for k,v in values.items() if k[:2]=='20'}
+        self.assertEqual(sorted(months),['2025-12','2026-11'])
+        self.assertEqual((months['2026-11']['days'],months['2026-11']['lessons'],months['2026-11']['shadow'],months['2026-11']['read']),(1,1,1,0))
         self.assertEqual(values['all']['shadow'],1)
         self.assertEqual(values['all']['read'],1)
         self.assertEqual([values[k]['days'] for k in ('week','months_1','months_3','months_6','months_12','all')],[2,2,3,3,4,4])

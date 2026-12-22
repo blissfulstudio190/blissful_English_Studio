@@ -149,3 +149,4 @@ Remove redundant descriptions. For useful optional help, use the native closed `
 - `studio_study_time.py` stores one total per member, day and area. Credit cannot exceed the clock time since the previous report, so two tabs do not double count. Lesson minutes stay separate. At least one minute of study counts as a study day.
 - Overview order: next lesson, My Progress (total time and three figures in one row, the rest under 더 보기), Garden, Today’s Learning, Review Path, To-do List, then 학습 검색, 최근 자료 and 모의고사 결과. The result section appears only after a saved mock exam.
 - Homework added to the To-do List uses the teacher's due date, or the next booked lesson when none is set.
+- My Progress opens on Today, on This Week every Sunday and on This Month on the last day of the month. Its menu also has All Time and every past month with a record. Review Path follows the same choice.

@@ -398,7 +398,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
     const body=make('textarea','topic-try-entry'),drafts={topic:'',free:''};
     body.setAttribute('aria-label','영어 일기 미리보기');body.rows=4;body.maxLength=2000;
     let mode='topic';
-    const choices=studioJournalActions(item.draft,next=>{
+    const choices=studioJournalActions(next=>{
      drafts[mode]=body.value;mode=next;body.value=drafts[mode];
      box.open=mode==='topic';
      if(box.open)box.scrollIntoView({block:'nearest'});

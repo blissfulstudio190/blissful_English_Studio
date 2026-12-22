@@ -1141,8 +1141,8 @@ class BrowserDiary(unittest.TestCase):
                     daily_buttons=page.locator('#todayLearningList>.today-learning-row>button').all()
                     daily_sizes=[b.bounding_box() for b in daily_buttons]
                     self.assertTrue(all(b['height']>=44 for b in daily_sizes),daily_sizes)
-                    if width<757:self.assertTrue(all(b['width']<=100 for b in daily_sizes),daily_sizes)
-                    self.assertAlmostEqual(daily_sizes[0]['width'],daily_sizes[1]['width'],delta=1)
+                    self.assertTrue(all(b['width']<=100 for b in daily_sizes),daily_sizes)
+                    self.assertLessEqual(max(b['width'] for b in daily_sizes)-min(b['width'] for b in daily_sizes),1)
                     expect(daily_buttons[2]).to_have_text('+ To-do List')
                     daily_cards=page.locator('#todayLearningList>.today-learning-row').all()
                     cards=[b.bounding_box() for b in daily_cards]
@@ -1168,17 +1168,19 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual([t.text_content() for t in more.all()[:4]],['Reading0회','Listening7회','Shadowing11회','내 일기5분'])
                     expect(page.locator('#learningGarden')).not_to_contain_text('Reading')
                     title_box=page.locator('#myProgressTitle').bounding_box()
-                    period_box=page.locator('#myProgressPeriod').bounding_box()
+                    period_box=page.locator('#myProgressMenu').bounding_box()
                     # A narrow card moves the whole control below the title.
                     self.assertTrue(period_box['x']>=title_box['x']+title_box['width']-1 or period_box['y']>=title_box['y']+title_box['height']-1)
                     expect(page.locator('.insight-week-report')).not_to_have_attribute('open','')
                     page.locator('.insight-week-report>summary').click()
                     expect(page.locator('.insight-week-report')).to_have_attribute('open','')
                     page.locator('.insight-week-report>summary').click()
+                    page.locator('#myProgressMenu>summary').click()
                     page.locator('[data-progress-period=all]').click()
                     expect(page.locator('.insight-week-report')).not_to_be_visible()
                     expect(page.locator('#myProgressList')).to_contain_text('8일')
                     expect(page.locator('#myProgressMoreList')).to_contain_text('Shadowing22회')
+                    page.locator('#myProgressMenu>summary').click()
                     page.locator('[data-progress-period=this_week]').click()
                     expect(page.locator('.insight-week-report')).to_be_visible()
                     report=page.locator('#myProgressMore .insight-week-report>summary')
@@ -1220,7 +1222,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertGreaterEqual(garden['y'],reports['y']+reports['height']-1)
 
                     actions=page.locator('#learningQuickActions>button').all()
-                    self.assertEqual([b.inner_text() for b in actions],['다른 사람 일기 읽어보기','새로운 표현 배워보기'])
+                    self.assertEqual([b.inner_text() for b in actions],['공유일기 읽기','새로운 표현 배워보기'])
                     controls=page.locator('.learning-action-row button:visible').all()
                     self.assertEqual([b.evaluate('e=>getComputedStyle(e).fontWeight') for b in controls],['400']*len(controls))
                     self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['book','edit','message','vocab'])
@@ -5376,16 +5378,14 @@ class BrowserDiary(unittest.TestCase):
                 card = today.locator('[data-learning-tone=journal]')
                 guided = card.locator('.today-journal-topic')
                 free = card.locator('.today-journal-free')
-                label = guided.locator('.today-topic-label')
-                title = guided.locator('.today-topic-title')
                 journal = page.locator('#studentJournalPage')
                 panel = journal.locator('.diary-topic-box')
                 content = journal.locator('.diary-rich-editor').first
                 expect(guided).to_be_visible(timeout=20000)
                 expect(card.get_by_role('button')).to_have_count(2)
-                expect(label).to_have_text('오늘의 주제')
-                expect(title).to_have_text('A Letter of Joy')
-                expect(card.get_by_text('A Letter of Joy',exact=True)).to_have_count(1)
+                expect(guided).to_have_text('오늘의 주제')
+                # The topic appears in the editor, not on the dashboard card.
+                expect(card).not_to_contain_text('A Letter of Joy')
                 expect(free).to_have_text('일기쓰기')
                 expect(today.locator('.journal-reflection')).to_have_count(0)
                 sizes = [(1366,900,100),(844,390,100),(320,700,100),(390,844,200),(390,844,100)]
@@ -5411,16 +5411,16 @@ class BrowserDiary(unittest.TestCase):
 
                 for width,height,scale in sizes:
                     resize(width,height,scale)
-                    self.assertTrue(today.evaluate("""e=>[e,...e.querySelectorAll('button,.today-topic-label,.today-topic-title')].every(
+                    self.assertTrue(today.evaluate("""e=>[e,...e.querySelectorAll('button')].every(
                         el=>!el.clientWidth||el.scrollWidth<=el.clientWidth+1)"""),(width,scale))
                     a,b = guided.bounding_box(),free.bounding_box()
                     self.assertGreaterEqual(min(a['height'],b['height']),44,(width,scale,a,b))
                     self.assertTrue(a['x']+a['width']<=b['x']+1 or a['y']+a['height']<=b['y']+1,(width,scale,a,b))
-                    top,bottom = label.bounding_box(),title.bounding_box()
-                    self.assertGreaterEqual(bottom['y'],top['y']+top['height']-1,(width,scale,top,bottom))
-                    # The topic and free writing are one pair of equal buttons under the question.
-                    self.assertAlmostEqual(a['width'],b['width'],delta=1)
-                    self.assertAlmostEqual(a['height'],b['height'],delta=1)
+                    # Every action on the three cards has one size and one color.
+                    looks=today.locator('.today-learning-row button').evaluate_all('''items=>items.filter(e=>e.offsetWidth).map(e=>{
+                        const s=getComputedStyle(e);return [e.offsetWidth,e.offsetHeight,s.backgroundColor,s.borderTopColor,s.color].join()})''')
+                    self.assertGreaterEqual(len(looks),4)
+                    self.assertEqual(len(set(looks)),1,(width,scale,looks))
                     expect(card.locator('.today-learning-prompt')).to_have_text('How do you feel today?')
                     if width==1366:
                         actions = today.locator('.today-learning-row:not([data-learning-tone=journal])>button').all()
@@ -5504,7 +5504,7 @@ class BrowserDiary(unittest.TestCase):
                 open_editor(free,False)
                 expect(content).to_have_text('A different day.',timeout=15000)
 
-                for label,section,heading in [('다른 사람 일기 읽어보기','sevenBeatitudes','Favbread'),
+                for label,section,heading in [('공유일기 읽기','sevenBeatitudes','Favbread'),
                                               ('새로운 표현 배워보기','dailyBeatitudes','Toofish')]:
                     return_to_dashboard()
                     page.locator('#learningQuickActions').get_by_role('button',name=label,exact=True).click()
@@ -5595,7 +5595,7 @@ class BrowserDiary(unittest.TestCase):
             editor=preview.locator('#studentJournalPage')
             content=editor.locator('.diary-rich-editor').first
             panel=editor.locator('.diary-topic-box')
-            expect(guided.locator('.today-topic-title')).to_have_text('A Letter of Joy',timeout=25000)
+            expect(guided).to_have_text('오늘의 주제',timeout=25000)
             expect(free).to_have_text('일기쓰기')
             reports=preview.locator('#myProgressReports')
             expect(reports.locator('summary')).to_have_text(['최근 자료','모의고사 결과'])
@@ -5605,26 +5605,24 @@ class BrowserDiary(unittest.TestCase):
             review=daily.get_by_role('button',name='복습하기',exact=True)
             for width in (320,390,844,1366):
                 page.set_viewport_size({'width':width,'height':900})
-                topic_box,free_box=guided.bounding_box(),free.bounding_box()
-                self.assertAlmostEqual(topic_box['width'],free_box['width'],delta=1)
-                self.assertAlmostEqual(topic_box['height'],free_box['height'],delta=1)
-                buttons=(review,do,add)
+                buttons=(guided,free,review,do,add)
                 controls=[button.bounding_box() for button in buttons]
                 for button,box in zip(buttons,controls):
-                    # Wide cards fill to the topic button's height. Stacked cards keep compact actions.
-                    if width<=390 and button is not add:self.assertAlmostEqual(box['width'],controls[0]['width'],delta=1)
-                    self.assertAlmostEqual(box['height'],44 if width<=390 else topic_box['height'],delta=1)
+                    self.assertAlmostEqual(box['width'],controls[0]['width'],delta=1)
+                    self.assertLessEqual(box['width'],100)
+                    self.assertAlmostEqual(box['height'],44,delta=1)
                     self.assertTrue(button.evaluate("e=>e.scrollWidth<=e.clientWidth+1&&getComputedStyle(e).fontWeight==='400'"))
                 if width==1366:
                     self.assertLessEqual(max(b['y'] for b in controls)-min(b['y'] for b in controls),1)
                 elif width<=390:
-                    edges=[b['x']+b['width'] for b in (controls[0],controls[2])]
+                    edges=[b['x']+b['width'] for b in (controls[1],controls[2],controls[4])]
                     self.assertLessEqual(max(edges)-min(edges),1,(width,controls))
-                boxes=controls[1:]
+                boxes=controls[3:]
                 self.assertLessEqual(abs(boxes[0]['y']-boxes[1]['y']),1,(width,boxes))
                 self.assertGreaterEqual(boxes[1]['x'],boxes[0]['x']+boxes[0]['width']+7,(width,boxes))
                 self.assertLessEqual(homework.bounding_box()['y']+homework.bounding_box()['height']-boxes[0]['y']-boxes[0]['height'],10,(width,boxes))
                 # The recent seven-day record belongs to the weekly overview.
+                preview.locator('#myProgressMenu>summary').click()
                 preview.locator('[data-progress-period=this_week]').click()
                 self.assertTrue(daily.evaluate('''el=>{
                     const boxes=['#myProgressOverview','#todayLearning','#mistakeProgress','#learningTasks','#myProgressReports'].map(s=>el.ownerDocument.querySelector(s).getBoundingClientRect());
@@ -5660,7 +5658,7 @@ class BrowserDiary(unittest.TestCase):
                     dashboard()
 
             quick=preview.locator('#learningQuickActions')
-            quick.get_by_role('button',name='다른 사람 일기 읽어보기',exact=True).click()
+            quick.get_by_role('button',name='공유일기 읽기',exact=True).click()
             expect(preview.locator('#sevenBeatitudesTopic')).to_have_count(0)
             expect(preview.locator('#sevenBeatitudes')).not_to_contain_text('If you wrote a letter about today')
             shared=preview.locator('#sevenBeatitudesFeed .diary-feed-post').filter(has_text='A little joy on the bus')
@@ -5838,7 +5836,12 @@ class BrowserDiary(unittest.TestCase):
                 member.evaluate("view('myLessons',false,{learningTab:'journey'})")
                 member.evaluate('refreshLearningOverview()')
                 expect(member.locator('#myProgressOverview')).to_be_visible()
-            def choice(name):return member.get_by_role('group',name='학습 성과 기간').get_by_role('button',name=name,exact=True)
+            current=member.locator('#myProgressCurrent')
+            def pick(name):
+                member.locator('#myProgressMenu>summary').click()
+                member.locator('#myProgressPeriod').get_by_role('button',name=name,exact=True).click()
+                expect(member.locator('#myProgressPeriod')).to_be_hidden()
+                expect(current).to_have_text(name)
             span,note=member.locator('#myProgressSpan'),member.locator('#myProgressEncouragement')
             counts=member.locator('#mistakeProgress .review-stage-count')
             overview()
@@ -5846,13 +5849,21 @@ class BrowserDiary(unittest.TestCase):
             expect(note).to_be_hidden()
             for name,label,saved in (('This Week','Weekly Overview · 12월 21일 – 12월 22일 (화)','2'),
                                      ('This Month','Monthly Overview · 12월 1일 – 12월 22일 (화)','3'),('All Time','All Records','4')):
-                choice(name).click()
-                expect(choice(name)).to_have_attribute('aria-pressed','true')
+                pick(name)
+                expect(current).to_have_text(name)
                 expect(span).to_have_text(label)
                 expect(counts.first).to_have_text(saved)
                 expect(note).to_be_hidden()
+            # Past months with a record follow All Time, and Review Path uses the same month.
+            member.locator('#myProgressMenu>summary').click()
+            expect(member.locator('#myProgressPeriod button')).to_have_text(['Today','This Week','This Month','All Time','2026년 10월'])
+            member.keyboard.press('Escape')
+            pick('2026년 10월')
+            expect(span).to_have_text('Monthly Overview · 2026년 10월')
+            expect(member.locator('#myProgressList')).to_contain_text('학습일1일')
+            expect(counts.first).to_have_text('1')
             # The opened review list contains the same items as the selected count.
-            choice('This Week').click()
+            pick('This Week')
             member.locator('#mistakeProgress .review-stage-button').first.click()
             dialog=member.locator('#learningToolsDialog')
             expect(dialog.get_by_label('학습 기간')).to_have_value('this_week')
@@ -5881,13 +5892,13 @@ class BrowserDiary(unittest.TestCase):
                 if preview and zoom==1:card.screenshot(path=str(Path(preview)/f'encouragement-admin-{w}.png'),animations='disabled')
             overview()
             # The choice made today is kept after a refresh.
-            expect(choice('This Week')).to_have_attribute('aria-pressed','true')
+            expect(current).to_have_text('This Week')
             expect(note.locator('p')).to_have_text(list(lines['This Week · 학습 기록이 있을 때']))
-            choice('Today').click()
+            pick('Today')
             expect(note.locator('p')).to_have_text(list(lines['Today · 학습 기록이 없을 때']))
-            choice('This Month').click()
+            pick('This Month')
             expect(note).to_be_hidden()
-            choice('This Week').click()
+            pick('This Week')
             tracker,grid=member.locator('#mistakeProgress'),member.locator('#mistakeProgress .review-stage-grid')
             for w,h,zoom in ((1920,1080,1),(1366,900,1),(320,740,1),(390,844,1),(844,390,1),(780,800,2)):
                 member.set_viewport_size(dict(width=w,height=h))
@@ -5902,12 +5913,13 @@ class BrowserDiary(unittest.TestCase):
             for day,name in (('2026-12-27','This Week'),('2026-12-31','This Month'),('2027-01-04','Today')):
                 clock[0]=datetime.fromisoformat(day+'T09:00:00+09:00')
                 overview()
-                expect(choice(name)).to_have_attribute('aria-pressed','true')
+                expect(current).to_have_text(name)
             # The sample student shows the same saved lines.
             sample=new_page(teacher=True)
             sample.goto(origin+'/teacher/student-preview',wait_until='domcontentloaded')
             sample.wait_for_function('()=>!!window.studentJournal && !!qaIdentity()')
             sample.evaluate("view('myLessons',false,{learningTab:'journey'})")
+            sample.locator('#myProgressMenu>summary').click()
             sample.locator('[data-progress-period=this_week]').click()
             expect(sample.locator('#myProgressEncouragement')).to_contain_text('Your week is taking root.')
 
@@ -6451,6 +6463,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLess(max(x['w'] for x in geometry_info)-min(x['w'] for x in geometry_info),1)
                 self.assertEqual(metrics.nth(4).evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(223, 234, 248)')
                 for period in ('today','this_week','all','month'):
+                    page.locator('#myProgressMenu>summary').click()
                     page.locator(f'[data-progress-period={period}]').click()
                     expect(metrics.locator('.review-stage-count')).to_have_text(['0','1','2','0','3'])
                 page.evaluate('openMyMistakes()')
