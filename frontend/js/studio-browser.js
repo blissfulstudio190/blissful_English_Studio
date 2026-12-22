@@ -16,16 +16,19 @@ async function copyStudioText(value){
  await navigator.clipboard.writeText(String(value));
 }
 
+// Every member and teacher file upload shares this limit with studio_upload_limits.py.
+const STUDIO_UPLOAD_MAX=3*1024*1024,STUDIO_UPLOAD_ENCODED=4*Math.ceil(STUDIO_UPLOAD_MAX/3);
+
 // The wildcard is an OS photo-picker hint, not validation. Each storage
 // destination retains its existing accepted formats and size budget.
 const StudioPhoto=(()=>{
  const formats=Object.freeze(['image/jpeg','image/png','image/webp']);
  const makePolicy=(maxBytes,types,sizeError,formatError=sizeError)=>Object.freeze({maxBytes,types,sizeError,formatError});
- const legacyError='JPG, PNG, WebP 사진을 2MB 이하로 첨부해 주세요.';
+ const legacyError='JPG, PNG, WebP 사진을 3MB 이하로 첨부해 주세요.';
  const journalError='JPG, PNG, WebP 사진을 15MB 이하로 첨부해 주세요.';
  const policies=Object.freeze({
   avatar:makePolicy(5*1024*1024,formats,'5MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.'),
-  legacy:makePolicy(2*1024*1024,formats,legacyError),
+  legacy:makePolicy(STUDIO_UPLOAD_MAX,formats,legacyError),
   journal:makePolicy(15*1024*1024,formats,journalError),
   rich:makePolicy(650000,Object.freeze([...formats,'image/gif']),'본문 이미지 한 장은 약 650 KB 이하로 줄여 주세요.','지원되는 이미지 형식: PNG, JPEG, WEBP, GIF')
  });
