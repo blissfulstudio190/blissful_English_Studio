@@ -2174,6 +2174,39 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('.teacher-list-pane')).to_be_hidden()
                 self.assertFalse(f.locator('[data-note-details=materials]').evaluate('(el)=>el.open'))
                 expect(f.locator('[data-note-summary=materials]')).to_have_text('Sample book')
+                # Date and time share a row, and tapping anywhere on the heading row folds the section.
+                section=f.locator('[data-note-details=lesson]')
+                section.locator('summary').click()
+                f.locator('[name=lesson_date]').fill('2026-12-22')
+                f.locator('[name=lesson_start]').fill('17:00')
+                for width in (320,390,560,844,1440):
+                    with self.subTest(section_width=width):
+                        page.set_viewport_size({'width':width,'height':900})
+                        summary=section.locator('summary')
+                        section.evaluate('e=>e.open=true')
+                        date,clock,title=[f.locator('[name=%s]'%n).bounding_box() for n in ('lesson_date','lesson_start','title')]
+                        if width>=360:
+                            self.assertAlmostEqual(date['y'],clock['y'],delta=1)
+                            self.assertGreaterEqual(clock['x'],date['x']+date['width'])
+                        if width<=660:
+                            self.assertGreater(title['y'],clock['y']+clock['height'])
+                            self.assertLess(title['y']-clock['y']-clock['height'],40)
+                            self.assertAlmostEqual(title['x']+title['width'],clock['x']+clock['width'],delta=1)
+                        self.assertTrue(f.locator('[name=lesson_date]').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        self.assertIn('접기',summary.evaluate("e=>getComputedStyle(e,'::after').content"))
+                        row=summary.bounding_box()
+                        self.assertGreaterEqual(row['height'],44)
+                        summary.click(position={'x':row['width']-20,'y':row['height']/2})
+                        expect(f.locator('[name=lesson_date]')).to_be_hidden()
+                        self.assertIn('펼치기',summary.evaluate("e=>getComputedStyle(e,'::after').content"))
+                        expect(f.locator('[data-note-summary=lesson]')).to_have_text('Sample lesson · 2026-12-22 · 17:00')
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width+1)
+                        if os.environ.get('NOTE_SHOTS'):
+                            page.screenshot(path='/tmp/note-%s-folded.png'%width)
+                            section.evaluate('e=>e.open=true')
+                            page.screenshot(path='/tmp/note-%s-open.png'%width)
+                            section.evaluate('e=>e.open=false')
+                page.set_viewport_size({'width':1440,'height':900})
                 page.get_by_role('button',name='Show workspace').click()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
                 page.get_by_role('button',name='Show notes').click()

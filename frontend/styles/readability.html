@@ -3466,15 +3466,21 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #inlineNoteForm .note-writing-section,#inlineNoteForm .note-compact-context{min-width:0;margin:0;padding:0 10px;border:1px solid var(--line);border-radius:8px}
  #inlineNoteForm .note-writing-section{background:var(--studio-ui-card,#fff)}
  #inlineNoteForm .note-compact-context{display:block;background:#f8f6fb}
- #inlineNoteForm .note-writing-section>summary,#inlineNoteForm .note-compact-context>summary{cursor:pointer;min-height:38px;padding:8px 0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+ #inlineNoteForm .note-writing-section>summary,#inlineNoteForm .note-compact-context>summary{position:relative;display:block;box-sizing:border-box;list-style:none;cursor:pointer;min-height:44px;padding:10px 76px 10px 0;line-height:24px;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+ #inlineNoteForm :is(.note-writing-section,.note-compact-context)>summary::-webkit-details-marker{display:none}
+ /* The whole row folds; the visible word says what a tap will do. */
+ #inlineNoteForm :is(.note-writing-section,.note-compact-context)>summary::after{content:"펼치기 ▾";position:absolute;inset-inline-end:0;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:14px;font-weight:500;color:var(--studio-lavender-ink,#463360)}
+ #inlineNoteForm :is(.note-writing-section,.note-compact-context)[open]>summary::after{content:"접기 ▴"}
  #inlineNoteForm .note-writing-section>summary>span{margin-inline-start:8px;color:var(--studio-ui-muted,#60636d);font-weight:400}
  #inlineNoteForm .note-writing-section[open],#inlineNoteForm .note-compact-context[open]{padding-bottom:10px}
  #inlineNoteForm .note-student-context-body{display:flex;align-items:center;justify-content:space-between;gap:10px}
  #inlineNoteForm .note-student-meta{min-width:0}
  #inlineNoteForm .note-writing-section label{margin:4px 0}
- #inlineNoteForm .note-lesson-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:8px;align-items:end}
+ #inlineNoteForm .note-lesson-fields{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:6px 8px;align-items:end}
+ #inlineNoteForm .note-lesson-fields label{display:grid;gap:4px;margin:0;min-width:0}
+ #inlineNoteForm .note-lesson-fields input{width:100%;min-width:0;height:var(--studio-ui-control);margin:0;box-sizing:border-box}
  #inlineNoteForm .note-lesson-fields:has(#inlinePastFields.hidden){grid-template-columns:minmax(0,1fr)}
- #inlineNoteForm .note-lesson-fields #inlinePastFields{gap:8px}
+ #inlineNoteForm .note-lesson-fields #inlinePastFields:not(.hidden){display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:6px 8px;margin:0}
  #inlineNoteForm .note-main-writing{min-width:0;margin:6px 0}
  #inlineNoteForm .note-writing-toolbar{position:sticky;top:var(--teacher-nav-top,80px);z-index:4;background:var(--studio-ui-card,#fff);padding:6px 0;margin:4px 0;gap:5px;border-bottom:1px solid var(--line);min-width:0}
  #adminAllNotesPage.note-editor-focus>.teacher-page-heading{position:sticky;top:0;z-index:6;min-height:56px;box-sizing:border-box;background:var(--studio-ui-card,#fff);padding:6px 0;flex-wrap:nowrap}
@@ -3507,6 +3513,9 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   #adminAllNotesPage.note-writing-active>.teacher-page-heading [data-inline-focus]{justify-self:center}
  }
  #inlineNoteForm .note-draft-panel{margin:0;padding:4px 0;gap:6px}
+}
+@media screen and (max-width:359px){
+ #inlineNoteForm .note-lesson-fields #inlinePastFields:not(.hidden){grid-template-columns:minmax(0,1fr)}
 }
 @media screen and (max-width:660px){
  #inlineNoteForm .note-lesson-fields{grid-template-columns:minmax(0,1fr)}
