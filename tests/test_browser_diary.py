@@ -1141,7 +1141,7 @@ class BrowserDiary(unittest.TestCase):
                     daily_buttons=page.locator('#todayLearningList>.today-learning-row>button').all()
                     daily_sizes=[b.bounding_box() for b in daily_buttons]
                     self.assertTrue(all(b['height']>=44 for b in daily_sizes),daily_sizes)
-                    self.assertTrue(all(b['width']<=100 for b in daily_sizes),daily_sizes)
+                    if width<757:self.assertTrue(all(b['width']<=100 for b in daily_sizes),daily_sizes)
                     self.assertAlmostEqual(daily_sizes[0]['width'],daily_sizes[1]['width'],delta=1)
                     expect(daily_buttons[2]).to_have_text('+ To-do List')
                     daily_cards=page.locator('#todayLearningList>.today-learning-row').all()
@@ -1161,7 +1161,8 @@ class BrowserDiary(unittest.TestCase):
                     more=page.locator('#myProgressMoreList .monthly-progress-metric')
                     expect(more.first).to_be_hidden()
                     page.locator('#myProgressMore>summary').click()
-                    for row in (tiles[1:],more.all()[:3]):
+                    # Four figures share one row. A very narrow phone uses two by two.
+                    for row in ((tiles,) if width>=390 else (tiles[:2],tiles[2:]))+(more.all()[:3],):
                         tile_boxes=[tile.bounding_box() for tile in row]
                         self.assertLess(max(b['y'] for b in tile_boxes)-min(b['y'] for b in tile_boxes),2)
                     self.assertEqual([t.text_content() for t in more.all()[:4]],['Reading0회','Listening7회','Shadowing11회','내 일기5분'])
@@ -1212,6 +1213,8 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(reports['y'],lesson['y']+lesson['height']+16)
                         self.assertAlmostEqual(reports['width'],lesson['width'],delta=2)
                         self.assertGreaterEqual(garden['x'],reports['x']+reports['width']-1)
+                        # Both columns end together, with no empty area under the garden.
+                        self.assertAlmostEqual(garden['y']+garden['height'],reports['y']+reports['height'],delta=1)
                     else:
                         self.assertGreaterEqual(reports['y'],lesson['y']+lesson['height']-1)
                         self.assertGreaterEqual(garden['y'],reports['y']+reports['height']-1)
@@ -5608,8 +5611,9 @@ class BrowserDiary(unittest.TestCase):
                 buttons=(review,do,add)
                 controls=[button.bounding_box() for button in buttons]
                 for button,box in zip(buttons,controls):
-                    if button is not add:self.assertAlmostEqual(box['width'],controls[0]['width'],delta=1)
-                    self.assertAlmostEqual(box['height'],44,delta=1)
+                    # Wide cards fill to the topic button's height. Stacked cards keep compact actions.
+                    if width<=390 and button is not add:self.assertAlmostEqual(box['width'],controls[0]['width'],delta=1)
+                    self.assertAlmostEqual(box['height'],44 if width<=390 else topic_box['height'],delta=1)
                     self.assertTrue(button.evaluate("e=>e.scrollWidth<=e.clientWidth+1&&getComputedStyle(e).fontWeight==='400'"))
                 if width==1366:
                     self.assertLessEqual(max(b['y'] for b in controls)-min(b['y'] for b in controls),1)
@@ -5619,9 +5623,9 @@ class BrowserDiary(unittest.TestCase):
                 boxes=controls[1:]
                 self.assertLessEqual(abs(boxes[0]['y']-boxes[1]['y']),1,(width,boxes))
                 self.assertGreaterEqual(boxes[1]['x'],boxes[0]['x']+boxes[0]['width']+7,(width,boxes))
-                # Three cards in a row share the height of the two-line topic button.
-                tail=10 if width<=390 else 10+topic_box['height']-boxes[0]['height']
-                self.assertLessEqual(homework.bounding_box()['y']+homework.bounding_box()['height']-boxes[0]['y']-boxes[0]['height'],tail,(width,boxes))
+                self.assertLessEqual(homework.bounding_box()['y']+homework.bounding_box()['height']-boxes[0]['y']-boxes[0]['height'],10,(width,boxes))
+                # The recent seven-day record belongs to the weekly overview.
+                preview.locator('[data-progress-period=this_week]').click()
                 self.assertTrue(daily.evaluate('''el=>{
                     const boxes=['#myProgressOverview','#todayLearning','#mistakeProgress','#learningTasks','#myProgressReports'].map(s=>el.ownerDocument.querySelector(s).getBoundingClientRect());
                     return boxes.every((box,i)=>box.width>0&&(!i||box.top>=boxes[i-1].bottom-1));
@@ -5960,7 +5964,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(month).to_be_focused()
                 progress.get_by_role('button',name='오답노트',exact=True).click()
                 expect(stages.locator('.review-stage-count')).to_have_text(['12','8','5','3','24'])
-                for width,height,columns in [(320,740,None),(390,844,2),(844,390,3),(1366,900,3)]:
+                for width,height,columns in [(320,740,None),(390,844,2),(844,390,5),(1366,900,5)]:
                     page.set_viewport_size(dict(width=width,height=height))
                     info=stages.evaluate_all("""items=>items.map(e=>{
                         const b=e.getBoundingClientRect(),l=e.querySelector('.review-stage-label').getBoundingClientRect(),
@@ -5994,6 +5998,10 @@ class BrowserDiary(unittest.TestCase):
                         self.assertAlmostEqual(info[3]['x'],info[2]['x'],delta=1)
                         self.assertAlmostEqual(info[4]['x'],info[1]['x'],delta=1)
                         self.assertEqual([r['arrow'] for r in info[:4]],['"→"','"→"','"↓"','"←"'])
+                    elif columns==5:
+                        self.assertLess(max(r['y'] for r in info)-min(r['y'] for r in info),1)
+                        self.assertEqual([r['x'] for r in info],sorted(r['x'] for r in info))
+                        self.assertEqual([r['arrow'] for r in info[:4]],['"→"']*4)
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'))
                     if preview and width in (390,1366):progress.screenshot(path=str(Path(preview)/f'5r-{width}.png'))
                 page.set_viewport_size(dict(width=390,height=844))

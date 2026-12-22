@@ -765,7 +765,7 @@ let progressOwner='',progressPeriod='today',progressSnapshot=null,paintReviewPat
 function practiceMetrics(counts,missing=null){
  return [['Reading',counts.read??missing],['Listening',counts.listen??missing],['Shadowing',counts.shadow??missing]];
 }
-const studyAreaNames=[['journal','내 일기'],['community','공유 일기 · Toofish'],['reader','Reader'],['speaking','OPIc / TOSS'],['notebook','노트 복습'],['materials','수업 자료'],['notes','수업 노트']];
+const studyAreaNames=[['journal','내 일기'],['community','공유 일기 · Toofish'],['reader','Reader'],['speaking','OPIc / TOSS'],['notebook','노트 복습'],['materials','수업 자료 · 노트']];
 function studyDuration(minutes){
  if(minutes==null)return '—';
  const hours=Math.floor(minutes/60),rest=minutes%60;
@@ -803,7 +803,7 @@ function paintProgress(){
  const total=progressMetric('총 학습 시간',studyDuration(values.study_minutes));total.className+=' progress-total';
  host.replaceChildren(total,...metrics.map(([title,value])=>progressMetric(title,value)));
  $('#myProgressMoreList').replaceChildren(...practiceMetrics(values).map(([name,count])=>progressMetric(name,count==null?'—':count+'회')),
-  ...(values.study_areas?studyAreaNames.map(([area,name])=>progressMetric(name,studyDuration(values.study_areas[area]))):[]));
+  ...(values.study_areas?studyAreaNames.map(([area,name])=>progressMetric(name,studyDuration(area==='materials'?(values.study_areas.materials||0)+(values.study_areas.notes||0):values.study_areas[area]))):[]));
  note.replaceChildren(...encouragementLines(encouragements?.[progressPeriod]?.[values.days?'recorded':'empty']));
  note.hidden=!note.childElementCount;
  if(details)details.hidden=progressPeriod!=='this_week'||!details.childElementCount;

@@ -147,5 +147,5 @@ Remove redundant descriptions. For useful optional help, use the native closed `
 ### Study time and My Progress
 - `study-time.js` measures active time for signed-in members on the journal, shared journals and Toofish, Reader, OPIc / TOSS, notebook review, lesson materials and lesson notes. It stops after two idle minutes (playback and a running mock exam count as active) and while the page is hidden. It sends only the area name and seconds, about once a minute and when the area changes.
 - `studio_study_time.py` stores one total per member, day and area. Credit cannot exceed the clock time since the previous report, so two tabs do not double count. Lesson minutes stay separate. At least one minute of study counts as a study day.
-- Overview order: next lesson, My Progress (total time and three figures, the rest under 더 보기), Garden, Today’s Learning, Review Path, To-do List, then 학습 검색, 최근 자료 and 모의고사 결과. The result section appears only after a saved mock exam.
+- Overview order: next lesson, My Progress (total time and three figures in one row, the rest under 더 보기), Garden, Today’s Learning, Review Path, To-do List, then 학습 검색, 최근 자료 and 모의고사 결과. The result section appears only after a saved mock exam.
 - Homework added to the To-do List uses the teacher's due date, or the next booked lesson when none is set.

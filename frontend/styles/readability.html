@@ -851,7 +851,12 @@
  /* My Progress fills the space under the next lesson. Garden keeps the second column. */
  #studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:auto 1fr}
  #studentProgress .journey-top-grid>:is(.progress-next,.learning-study-grid){grid-column:1}
- #studentProgress .journey-top-grid>#learningGarden{grid-column:2;grid-row:1/span 2;align-self:start}
+ /* Garden matches the left column. Its plant takes the spare height, and more when My Progress opens. */
+ #studentProgress .journey-top-grid>#learningGarden{grid-column:2;grid-row:1/span 2;display:flex;flex-direction:column}
+ #studentProgress .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px}
+ #studentProgress #learningGarden #gardenArt{width:min(56%,176px)}
+ #studentProgress .journey-top-grid:has(#myProgressMore[open])>#learningGarden #gardenArt{width:min(90%,320px)}
+ #studentProgress #learningGarden .garden-current{display:block;width:min(100%,242px);text-align:center}
  #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>:is(.progress-next,.learning-study-grid){grid-column:1/-1}
  #studentProgress .journey-top-grid>#gardenCollection{grid-column:1/-1}
 }
@@ -1045,7 +1050,11 @@
 #studentProgress .monthly-progress-metric>strong{font-size:23px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;color:var(--studio-ui-ink);overflow-wrap:anywhere}
 /* Group the two reports below the task list. Only the weekly report follows the period filter. */
 #studentProgress #myProgressReports{min-width:0;border:1px solid var(--studio-surface-border);border-radius:10px;background:var(--studio-surface,#fff)}
-#studentProgress .monthly-progress-metric.progress-total{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-inline:10px!important;text-align:start;background:var(--studio-sage-surface)}
+/* Total time sits in the same row as the three headline figures. */
+#studentProgress #myProgressOverview{container-type:inline-size}
+#studentProgress #myProgressList{grid-template-columns:1.4fr repeat(3,minmax(0,1fr))}
+#studentProgress #myProgressList .progress-total{background:var(--studio-sage-surface)}
+@container (max-width:18.5rem){#studentProgress #myProgressList{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #studentProgress #myProgressMore{margin:0;padding:0;border:0;background:none}
 #studentProgress #myProgressMore>summary{display:flex;align-items:center;justify-content:center;gap:6px;min-height:var(--studio-ui-control);margin:0;padding:0;cursor:pointer;list-style:none;font:400 1rem/1.35 'Gowun Dodum',sans-serif;color:var(--studio-ui-muted)}
 #studentProgress #myProgressMore>summary::-webkit-details-marker{display:none}
@@ -2509,7 +2518,10 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
    #studentProgress .learning-action-row{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--studio-control-gap)}
    #studentProgress #todayLearningList{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
    #studentProgress #todayLearningList>.today-learning-row{grid-template-columns:minmax(0,1fr);grid-row:1/span 3;grid-template-rows:subgrid;align-content:start;align-items:start;gap:4px}
-   #studentProgress #todayLearningList>.today-learning-row>button{grid-column:1;grid-row:3;align-self:start;justify-self:center}
+   /* Every action fills its card at the topic button's height, leaving no empty strip. */
+   #studentProgress #todayLearningList>.today-learning-row>button{grid-column:1;grid-row:3;align-self:stretch;justify-self:stretch;width:100%!important;height:auto!important}
+   #studentProgress #todayLearningList>.today-learning-row>:is(.homework-accept-control,.today-journal-actions){align-self:stretch}
+   #studentProgress #todayLearningList .homework-accept-control>button{flex:1 1 auto;height:auto!important;align-self:stretch}
    #studentProgress #todayLearningList .today-learning-detail{align-self:center}
    #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control){--homework-column:minmax(0,1fr)}
   }
@@ -2525,7 +2537,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control){grid-template-columns:minmax(0,1fr) var(--homework-column,auto);column-gap:var(--studio-control-gap)}
  #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control)>.today-learning-info{grid-column:1/-1}
  #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control)>button{grid-column:1;grid-row:3;justify-self:end}
- #studentProgress #todayLearningList>.today-learning-row>.homework-accept-control{grid-column:2;grid-row:3;align-self:start;justify-content:flex-start}
+ #studentProgress #todayLearningList>.today-learning-row>.homework-accept-control{grid-column:2;grid-row:3;justify-content:flex-start}
  #studentProgress #todayLearningList .homework-accept-control>.tiny:not(:empty){
   width:calc(4.5 * var(--studio-ui-control-font) + 2 * var(--studio-action-padding-compact) + 2px);max-width:100%;text-align:center
  }
@@ -4043,7 +4055,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #readerTitleDialog .board-actions{justify-content:flex-end;gap:6px;margin:0}
  #readerTitleDialog button{margin:0;width:auto}
  #readerTitleDialog #readerTitleError{margin:0;color:var(--studio-ui-error);overflow-wrap:anywhere}
- #teacherReaderPage #readerLibrary{container:reader-library / inline-size;position:relative;width:100%;max-width:var(--studio-page-wide,1200px);margin-inline:auto;box-sizing:border-box}
+ #teacherReaderPage #readerLibrary{container:reader-library / inline-size;position:relative;width:100%;box-sizing:border-box}
  #teacherReaderPage #readerLibrary>summary{display:flex;align-items:center;width:fit-content;max-width:calc(100% - 44px);min-height:var(--studio-ui-control);margin:0;gap:6px;text-align:start;text-wrap:wrap;cursor:pointer;font-family:var(--studio-display-font,"Gowun Dodum",sans-serif);font-size:24px;font-weight:400;line-height:1.4}
  #teacherReaderPage #readerLibrary>summary::-webkit-details-marker{display:none}
  #teacherReaderPage #readerLibrary>summary::before{content:"▸";font-size:18px}
@@ -5078,6 +5090,11 @@ details.studio-feature-description[hidden]{display:none!important}
   .review-stage-button[data-review-stage="1"]::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
   .review-stage-button[data-review-stage="2"]::after{content:"↓";top:100%;left:50%;right:auto;transform:translateX(-50%)}
   .review-stage-button[data-review-stage="3"]::after{content:"←";right:100%;left:auto;top:50%;transform:translateY(-50%)}
+ }
+ /* The dashboard has room for all five steps in one row. */
+ @container (min-width:46rem){
+  #reviewPathOverview .review-stage-grid{grid-template-columns:repeat(5,minmax(max-content,1fr));grid-template-areas:"s0 s1 s2 s3 s4"}
+  #reviewPathOverview .review-stage-grid>button.review-stage-button:not([data-review-stage="4"])::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
  }
  /* An extremely narrow content column or enlarged text must not split words or scroll sideways. */
  @container (max-width:20rem){
