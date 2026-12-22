@@ -135,7 +135,7 @@ window.studioFriends=(()=>{
  }
  function directory(d){
   const code=d.code;
-  const select=make('select');select.setAttribute('aria-label','정원 공개 범위');
+  const select=make('select');select.setAttribute('aria-label','정원 공개 범위');select.dataset.menuIcons='lock people people globe';
   for(const [value,title] of Object.entries({private:'나만 보기',friends:'친구만',members:'회원 전체',public:'전체 공개 (비회원 포함)'}))select.add(new Option(title,value));
   select.value=d.audience;
   select.onchange=async()=>{

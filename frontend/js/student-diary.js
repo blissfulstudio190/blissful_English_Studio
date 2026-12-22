@@ -553,6 +553,7 @@
   const scopeOptions=node('select'),visibilityNote=node('p');
   visLabel.setAttribute('aria-label','공개 설정');
   scopeOptions.setAttribute('aria-label','공개 범위');
+  scopeOptions.dataset.menuIcons='lock people globe';scopeOptions.dataset.menuSide='top';
   visibilityNote.id='journalVisibilityNote';
   scopeOptions.setAttribute('aria-describedby',visibilityNote.id);
   for(const [value,label] of Object.entries(visibilityLabels))scopeOptions.add(new Option(label,value));
