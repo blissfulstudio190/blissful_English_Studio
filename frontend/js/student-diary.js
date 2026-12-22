@@ -1638,7 +1638,7 @@
   editTopic.title='일기 주제 관리';editTopic.setAttribute('aria-label',editTopic.title);
   filters.replaceChildren(dateField.wrapper,resetDate,editTopic,sound,friendsButton);
   const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();more.hidden=true;status.textContent=''};
-  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();friendsButton.hidden=!id.startsWith('student:')||!window.studioFriends;if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
+  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();friendsButton.hidden=!id.startsWith('student:')||!window.studioFriends?.entryVisible;if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
   function addComments(card,item){
    const section=node('div','','diary-comments'),list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');
    const toggle=b('댓글 더 보기',()=>{expanded=!expanded;render()});toggle.hidden=true;toggle.setAttribute('aria-expanded','false');

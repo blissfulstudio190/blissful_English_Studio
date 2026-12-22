@@ -6970,7 +6970,10 @@ class BrowserDiary(unittest.TestCase):
             expect(a.get_by_label('정원 공개 범위')).to_have_value('friends')
             expect(a.get_by_placeholder('정원 이름',exact=True)).to_have_count(0)
             btn(a,'닫기').click()
-            a.locator('#learningGarden').get_by_text('친구',exact=True).click()
+            # The entry is hidden for now, while the existing friend features keep working.
+            expect(a.locator('#learningGarden')).to_be_visible(timeout=7000)
+            expect(a.locator('#learningGarden').get_by_role('button',name='친구',exact=True)).to_have_count(0)
+            a.evaluate('void window.studioFriends.open()')
             expect(a.get_by_label('정원 공개 범위')).to_have_count(0)
             field=a.get_by_placeholder('정원 이름',exact=True)
             name=b.get_by_label('내 정원 이름',exact=True)
@@ -7015,7 +7018,10 @@ class BrowserDiary(unittest.TestCase):
             btn(a,'친구 신청').click()
             expect(btn(a,'신청 취소')).to_be_visible()
             btn(b,'닫기').click()
-            b.locator('#learningGarden').get_by_text('친구',exact=True).click()
+            # The entry is hidden for now, while the existing friend features keep working.
+            expect(b.locator('#learningGarden')).to_be_visible(timeout=7000)
+            expect(b.locator('#learningGarden').get_by_role('button',name='친구',exact=True)).to_have_count(0)
+            b.evaluate('void window.studioFriends.open()')
             btn(b,'수락').click()
             btn(b,'메시지').click()
             b.locator('.friend-sheet input').fill('Hi Alice!')
@@ -7060,7 +7066,10 @@ class BrowserDiary(unittest.TestCase):
             first_message=water_and_dismiss(dashboard.get_by_text('물주기',exact=True),'#gardenArt .garden-watercolor')
             expect(dashboard.get_by_text('물주기 완료',exact=True)).to_be_disabled()
             a.evaluate("view('sevenBeatitudes')")
-            a.locator('#sevenBeatitudesFilters').get_by_text('친구',exact=True).click(timeout=7000)
+            # The entry is hidden for now, while the existing friend features keep working.
+            expect(a.locator('#sevenBeatitudesFilters')).to_be_visible(timeout=7000)
+            expect(a.locator('#sevenBeatitudesFilters').get_by_role('button',name='친구',exact=True)).to_have_count(0)
+            a.evaluate('void window.studioFriends.open()')
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 a.set_viewport_size(dict(width=width,height=height))
                 expect(btn(a,'정원')).to_be_visible()

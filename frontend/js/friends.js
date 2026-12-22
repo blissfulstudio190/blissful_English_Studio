@@ -65,6 +65,8 @@ window.studioFriends=(()=>{
   catch(e){if(valid(id))setStudioNotice(status,e.message,'error')}
  }
  function paintGardenName(name){const heading=document.querySelector('#learningGarden .garden-heading>span');if(heading)heading.textContent=name||'Garden'}
+ // The 친구 buttons are hidden for now. Set this to true to show them again; saved friends and messages are kept.
+ const entryVisible=false;
  const open=()=>load('친구','list',{},directory);
  const openSettings=()=>load('정원 설정','list',{},gardenPreferences);
  const visit=(key,back=open)=>load('정원','visit',{code:key},d=>garden(d,key,back),back);
@@ -253,7 +255,7 @@ window.studioFriends=(()=>{
    }catch(e){if(who===qaIdentity()&&b.isConnected)b.previousSibling.textContent=e.message}
   },'primary');water.disabled=!!d.watered;
   strip.dataset.owner=qaIdentity();
-  strip.replaceChildren(make('span','',d.wilt?'시들었어요':'오늘 받은 물 '+(d.drops||0)+'회'),water,asyncButton('친구',open))
+  strip.replaceChildren(make('span','',d.wilt?'시들었어요':'오늘 받은 물 '+(d.drops||0)+'회'),water,...(entryVisible?[asyncButton('친구',open)]:[]))
  }
  function link(){
   const key=new URLSearchParams(location.hash.slice(1)).get('garden');
@@ -264,5 +266,5 @@ window.studioFriends=(()=>{
   if(dialog.open&&owner!==qaIdentity())dialog.close();
   if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;settingsButton.remove();settingsButton=null;paintGardenName('')}
  }
- return {open,author,mount,link,sync,defaults,presentWaterMessage,pickWaterMessage}
+ return {entryVisible,open,author,mount,link,sync,defaults,presentWaterMessage,pickWaterMessage}
 })();
