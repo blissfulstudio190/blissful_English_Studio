@@ -171,7 +171,7 @@ class ExamReportFlow(unittest.TestCase):
         folder = os.environ.get('EXAM_REPORT_SCREENSHOTS')
         if folder:
             Path(folder).mkdir(parents=True, exist_ok=True)
-            target.screenshot(path=str(Path(folder) / (name + '.png')), animations='disabled', style='header{display:none!important}')
+            target.screenshot(path=str(Path(folder) / (name + '.png')), animations='disabled', style='header{opacity:0!important}')
 
     def assert_fits(self, page, report):
         page.wait_for_timeout(350)  # Measure settled colors, not a hover or press transition.
