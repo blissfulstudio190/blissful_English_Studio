@@ -2,6 +2,7 @@
 import base64
 from io import BytesIO
 from PIL import Image, ImageOps
+from studio_upload_limits import UPLOAD_MAX_BYTES, UPLOAD_MAX_ENCODED
 
 
 def image_from_payload(data):
@@ -10,11 +11,11 @@ def image_from_payload(data):
     value=data['image']
     if value=='':
         return b''
-    if not isinstance(value,str) or len(value)>2800000:
-        raise ValueError('이미지는 2MB 이하로 첨부해 주세요.')
+    if not isinstance(value,str) or len(value)>UPLOAD_MAX_ENCODED:
+        raise ValueError('이미지는 3MB 이하로 첨부해 주세요.')
     try:
         raw=base64.b64decode(value,validate=True)
-        if not raw or len(raw)>2*1024*1024:
+        if not raw or len(raw)>UPLOAD_MAX_BYTES:
             raise ValueError()
         with Image.open(BytesIO(raw)) as source:
             if source.format not in ('JPEG','PNG','WEBP') or source.width*source.height>16000000:
@@ -30,7 +31,7 @@ def image_from_payload(data):
                 raise ValueError()
             return result
     except (ValueError,OSError,Image.DecompressionBombError,TypeError,OverflowError):
-        raise ValueError('JPG, PNG 또는 WebP 사진을 2MB 이하로 첨부해 주세요.')
+        raise ValueError('JPG, PNG 또는 WebP 사진을 3MB 이하로 첨부해 주세요.')
 
 
 def image_position(data, max_chars):

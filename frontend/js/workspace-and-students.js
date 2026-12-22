@@ -17,7 +17,7 @@ function attachButton(a,area='other'){return button('Download '+a.name,'secondar
  downloadStudioBlob(new Blob([bytes],{type:'application/octet-stream'}),a.name);
  if(!local&&!admin&&!config.review)window.blissfulAnalytics?.download(a.name,area);
 })}
-async function readAttachment(input){let f=input?.files?.[0];if(!f)return null;if(f.size>2*1024*1024||!(/\.(pdf|png|jpe?g|txt|docx|xlsx|pptx)$/i.test(f.name)))throw Error('Supported files only, up to 2 MB.');return {name:f.name,data:await new Promise((res,rej)=>{let r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=rej;r.readAsDataURL(f)})}}
+async function readAttachment(input){let f=input?.files?.[0];if(!f)return null;if(f.size>STUDIO_UPLOAD_MAX||!(/\.(pdf|png|jpe?g|txt|docx|xlsx|pptx)$/i.test(f.name)))throw Error('Supported files only, up to 3 MB.');return {name:f.name,data:await new Promise((res,rej)=>{let r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=rej;r.readAsDataURL(f)})}}
 function formData(f){return Object.fromEntries(new FormData(f).entries())}
 // A roster lookup is independent of the active page. Only the student directory
 // should rely on its selection; lesson editors have their own explicit owner.
