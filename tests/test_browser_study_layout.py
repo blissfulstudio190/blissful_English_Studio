@@ -2890,6 +2890,141 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_teacher_note_typing_clipboard_and_material_upload(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        person = dict(id='learner', name='Example', enrollment_status='active')
+        lesson = dict(id='lesson', student_id='learner', name='Example', date='2025-05-16', start='14:00', end='14:50',
+                      duration=50, amount=47500, status='paid', focus='Daily conversation')
+        note = dict(id='note', owner='learner', kind='note', booking='lesson', title='', text='Start', lesson_date='2025-05-16',
+                    student_name='Example')
+        writes, assign_status = [], [200]
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path == '/api/student/me':
+                return route.fulfill(json=dict(student=None, teacher=True))
+            if path == '/api/studio/workspace':
+                return route.fulfill(json=dict(items=[note], students=[person]))
+            if path == '/api/admin/material-library' and route.request.method == 'POST':
+                data = route.request.post_data_json
+                writes.append(data)
+                if data['action'] == 'save':
+                    return route.fulfill(json=dict(id='material-1'))
+                return route.fulfill(status=assign_status[0], json=dict(assigned=1, error='Temporary failure'))
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], students=[person], records=[lesson], bookings=[lesson], slots=[], voices=[]))
+            return route.abort()
+
+        paste = """(e, [html, text, image]) => {
+            const data = new DataTransfer();
+            if (html) data.setData('text/html', html);
+            if (text) data.setData('text/plain', text);
+            if (image) data.items.add(new File([new Uint8Array(8)], 'copied.png', {type: 'image/png'}));
+            e.replaceChildren(); e.focus();
+            e.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+        }"""
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                context = browser.new_context(viewport=dict(width=1440, height=900), service_workers='block',
+                                              permissions=['clipboard-read', 'clipboard-write'])
+                page = context.new_page()
+                page.set_default_timeout(6000)
+                errors = []
+                page.on('pageerror', lambda exc: errors.append(str(exc)))
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=teacher-lesson-notes')
+                expect(page.locator('#teacherNotesPage')).to_be_visible()
+                page.evaluate("openAllStudentNotes('learner', false, 'lesson')")
+                form = page.locator('#inlineNoteForm')
+                editor = form.locator('.rich-editor')
+                expect(editor).to_have_text('Start')
+
+                # Every new line stays above the sticky save bar or the bottom of a short, keyboard-sized view.
+                for width, height in ((1440, 900), (1024, 700), (560, 900), (390, 480)):
+                    with self.subTest(width=width, height=height):
+                        page.set_viewport_size(dict(width=width, height=height))
+                        editor.evaluate('e => { e.replaceChildren(); e.focus(); }')
+                        for _ in range(30):
+                            page.keyboard.type('line')
+                            page.keyboard.press('Enter')
+                        page.keyboard.type('last')
+                        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                        caret, limit = page.evaluate("""() => {
+                            const range = getSelection().getRangeAt(0), bar = document.querySelector('#inlineNoteForm .lesson-note-actions');
+                            return [range.startContainer.parentElement.getBoundingClientRect().bottom,
+                                    getComputedStyle(bar).position === 'sticky' ? bar.getBoundingClientRect().top : innerHeight];
+                        }""")
+                        self.assertLessEqual(caret, limit)
+
+                page.set_viewport_size(dict(width=1440, height=900))
+                for name, content, expected in (
+                        ('office text with a picture', ['<p>Word text</p>', 'Word text', True], 'Word text'),
+                        ('plain lines', [None, 'one\ntwo', False], 'one\ntwo'),
+                        ('table cells', ['<table><tr><td>one</td><td>two</td></tr><tr><td>three</td><td>four</td></tr></table>', 'x', False], 'one\ttwo\nthree\tfour'),
+                        ('source newlines', ['<html><body>\n<!--StartFragment--><div>one</div>\n\n<div>two</div>\n<!--EndFragment--></body></html>', 'x', False], 'one\ntwo'),
+                        ('kept line breaks', ['<span style="white-space: pre-wrap">one\ntwo</span>', 'x', False], 'one\ntwo')):
+                    with self.subTest(paste=name):
+                        editor.evaluate(paste, content)
+                        self.assertEqual(editor.inner_text().strip(), expected)
+                        expect(editor.locator('img')).to_have_count(0)
+                editor.evaluate(paste, [None, None, True])
+                expect(editor.locator('img')).to_have_count(1)
+
+                # The visible buttons copy the note and paste it back at the caret with its formatting.
+                editor.evaluate("e => { e.innerHTML = '<div><b>Bold</b> line</div><div>Second</div>'; e.focus(); getSelection().selectAllChildren(e); }")
+                form.get_by_role('button', name='복사', exact=True).click()
+                expect(form.get_by_role('button', name='복사됨', exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('navigator.clipboard.readText()').strip(), 'Bold line\nSecond')
+                editor.evaluate("e => { e.replaceChildren(); e.focus(); }")
+                form.get_by_role('button', name='붙여넣기', exact=True).click()
+                expect(editor).to_contain_text('Second')
+                self.assertEqual(editor.inner_text().strip(), 'Bold line\nSecond')
+                expect(editor.locator('b')).to_have_text('Bold')
+
+                materials = form.locator('[data-note-details=materials]')
+                materials.evaluate('e => e.open = true')
+                picker, share = materials.get_by_label('새 수업 자료 파일'), materials.get_by_role('checkbox')
+                file = dict(name='Unit 57.pdf', mimeType='application/pdf', buffer=b'%PDF-1.4')
+                expect(share).to_be_checked()
+                picker.set_input_files(file)
+                expect(materials.get_by_role('status').last).to_contain_text('학생의 수업 자료에서 바로')
+                expect(materials.get_by_role('status').last).not_to_contain_text('이전 파일')
+                if os.environ.get('NOTE_SHOTS'):
+                    page.set_viewport_size(dict(width=560, height=1000))
+                    materials.scroll_into_view_if_needed()
+                    page.screenshot(path='/tmp/up-ok.png')
+                    page.set_viewport_size(dict(width=1440, height=900))
+                self.assertEqual([w['action'] for w in writes], ['save', 'assign'])
+                self.assertEqual((writes[0]['title'], writes[0]['attachment']['name']), ('Unit 57', 'Unit 57.pdf'))
+                self.assertEqual((writes[1]['ids'], writes[1]['owners'], writes[1]['lesson_id']), (['material-1'], ['learner'], 'lesson'))
+                self.assertEqual(form.locator('[name=library_material_id]').input_value(), 'material-1')
+                self.assertEqual(form.locator('[name=teaching_materials]').input_value(), 'Unit 57')
+                expect(editor).to_contain_text('Second')
+
+                share.uncheck()
+                picker.set_input_files(file)
+                expect(materials.get_by_role('status').last).to_contain_text('이전 파일은 새 파일로')
+                self.assertEqual([w['action'] for w in writes[2:]], ['save'])
+                share.check()
+                assign_status[0] = 500
+                picker.set_input_files(file)
+                expect(materials.get_by_role('status').last).to_contain_text('학생에게 보내지 못했어요')
+                for width in (320, 390, 560, 1440):
+                    page.set_viewport_size(dict(width=width, height=900))
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width + 1)
+                    if os.environ.get('NOTE_SHOTS'):
+                        materials.scroll_into_view_if_needed()
+                        page.screenshot(path='/tmp/up-%s.png' % width)
+                self.assertEqual(errors, [])
+            finally:
+                browser.close()
+
     def test_teacher_workspace_dropdown_preserves_content_position_and_desktop_rail(self):
         from urllib.parse import urlsplit
         from studio_page import load_studio_page
