@@ -3731,6 +3731,11 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
    grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"actions menu" "seek seek";gap:4px 6px!important
   }
   :is(#studentJournalPage .journal-lesson,#studentMaterialPreview .pdf-study-reading) .journal-playback.shadow-control-dock{grid-template-areas:"actions menu" "segment seek";grid-template-columns:auto minmax(0,1fr)}
+  /* The diary keeps 발음 피드백 beside the record button, so the second row has its own widths. */
+  #studentJournalPage .journal-lesson .journal-playback.diary-playback-toolbar.shadow-control-dock:not(.study-mini-dock){grid-template-areas:"actions actions menu" "segment seek seek";grid-template-columns:auto minmax(0,1fr) auto}
+  #studentJournalPage .journal-playback.shadow-control-dock .learning-actions{flex-wrap:nowrap!important}
+  #studentJournalPage .journal-playback.shadow-control-dock .reader-dock-settings>summary{width:44px;min-width:44px;justify-content:center}
+  #studentJournalPage .journal-playback.shadow-control-dock .reader-dock-settings>summary span{display:none}
   :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings>summary[data-study-icon]{padding:5px!important;gap:3px}
   :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings>summary .journal-playback-prefix{display:none}
   :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings>summary::before{width:22px;height:22px}
@@ -3739,6 +3744,18 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  @container journal-player (max-width:280px){
   :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings>summary span{display:none}
   :is(#studentJournalPage .journal-lesson,#studentMaterialPreview .pdf-study-reading) .journal-playback.shadow-control-dock{grid-template-areas:"actions menu" "segment segment" "seek seek";grid-template-columns:minmax(0,1fr) auto}
+ }
+ /* Shadowing controls share one box, one height and one gap in both rows. */
+ #studentJournalPage .journal-lesson .journal-playback.diary-playback-toolbar.shadow-control-dock:not(.study-mini-dock){gap:8px 6px!important}
+ #studentJournalPage .journal-playback.shadow-control-dock :is(.learning-actions,.shadow-segment-navigation,.diary-seek){gap:6px!important;margin:0!important}
+ #studentJournalPage .journal-playback.shadow-control-dock :is(.learning-actions,.shadow-segment-navigation,.diary-seek)>button{
+  box-sizing:border-box;height:44px!important;min-height:44px!important;margin:0!important;border:1px solid var(--studio-ui-control-border)!important;border-radius:var(--studio-control-radius)!important
+ }
+ #studentJournalPage .journal-playback.shadow-control-dock .learning-actions>button:not(.speech-feedback-action){flex:0 0 44px!important;width:44px!important;min-width:44px!important;padding:0!important}
+ #studentJournalPage .journal-playback .learning-actions>button.speech-feedback-action{flex:0 0 auto!important;width:auto!important;max-width:none!important;padding:0 8px!important;font-size:14px!important;line-height:1.25!important;white-space:nowrap!important}
+ @container journal-player (max-width:300px){
+  #studentJournalPage .journal-playback.shadow-control-dock :is(.learning-actions,.shadow-segment-navigation,.diary-seek){gap:3px!important}
+  #studentJournalPage .journal-playback .learning-actions>button.speech-feedback-action{padding:0 4px!important;font-size:13px!important}
  }
  #studentJournalPage .journal-practice-focus::before{width:24px;height:24px;margin:0}
  /* Viewport fullscreen works on desktop and iPhone without native fullscreen permission. */
@@ -5118,7 +5135,7 @@ details.studio-feature-description[hidden]{display:none!important}
  @media(max-width:400px){
   main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools,
   #studentJournalPage .journal-practice-heading .journal-attachments{gap:1px!important}
-  main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools .journal-media-action{padding:0 3px!important;gap:2px!important;font-size:14px!important}
+  main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools .journal-media-action{padding:0 2px!important;gap:1px!important;font-size:14px!important;letter-spacing:-.02em}
   main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools .journal-media-action svg{width:15px;height:15px}
  }
  .journal-dictionary{--studio-dialog-limit:380px;border:0;border-radius:14px}

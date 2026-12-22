@@ -7280,6 +7280,75 @@ class BrowserDiary(unittest.TestCase):
                 expect(strip.get_by_role('button',name='음악',exact=True)).to_be_visible()
                 self.assertTrue(strip.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),strip.evaluate('e=>[e.scrollWidth,e.clientWidth]'))
 
+    def test_shadowing_offers_pronunciation_feedback_before_and_after_recording(self):
+        """Real site, synthetic member and microphone. The assessment provider is never called."""
+        import re, time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('speaker','Sample','speaker@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'vocab','speaker',dict(expression='Take a moment',meaning='잠시 시간을 내다'),'v1')
+                studio.studio_save(c,'scrap','speaker',dict(title='Take a walk',text='Take a walk by the river.'),'s1')
+                studio.studio_save(c,'mistake','speaker',dict(before='I go yesterday.',after='I went yesterday.',explanation='Past',source_day='2026-12-20',review_stage=0),'m1')
+            client=studio.app.test_client()
+            with client.session_transaction() as session:session.update(student_id='speaker',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True,args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']) as browser:
+                page=browser.new_page(viewport=dict(width=360,height=780),service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.route('**/api/studio/pronunciation',lambda r:r.fulfill(json=dict(enabled=True)))
+
+                def record(name,scope):
+                    with self.subTest(place=name):
+                        feedback=scope.locator('.speech-feedback-action')
+                        expect(feedback).to_be_visible()
+                        expect(feedback).to_be_disabled()
+                        expect(feedback).to_have_text(re.compile('발음 피드백|Feedback'))
+                        mic=scope.locator('.diary-record-icon')
+                        mic.click()
+                        page.wait_for_timeout(600)
+                        mic.click()
+                        expect(feedback).to_be_enabled()
+
+                page.goto(origin+'/?page=my-journal',wait_until='domcontentloaded')
+                editor=page.locator('.diary-rich-editor').first
+                editor.click()
+                page.keyboard.type('Today I felt grateful for my family. We ate dinner together.')
+                page.locator('.journal-practice-toggle').click()
+                dock=page.locator('#studentJournalPage .shadow-control-dock')
+                record('journal',dock)
+                for width in (320,360,390,1280):
+                    page.set_viewport_size(dict(width=width,height=780))
+                    boxes=dock.evaluate("""e=>{const limit=e.parentElement.getBoundingClientRect();
+                        return [...e.querySelectorAll('.learning-actions>button,.shadow-segment-navigation>button,.diary-seek>button,.reader-dock-settings>summary')]
+                          .map(b=>b.getBoundingClientRect()).map(r=>({x:r.x,y:r.y,r:r.right,b:r.bottom,h:r.height,inside:r.x>=limit.x-1&&r.right<=limit.right+1}))}""")
+                    self.assertTrue(all(b['inside'] and abs(b['h']-44)<1 for b in boxes),(width,boxes))
+                    for i,a in enumerate(boxes):
+                        for b in boxes[i+1:]:
+                            self.assertFalse(a['x']<b['r']-1 and b['x']<a['r']-1 and a['y']<b['b']-1 and b['y']<a['b']-1,(width,a,b))
+                page.set_viewport_size(dict(width=360,height=780))
+                expect(page.locator('#studentJournalPage')).to_contain_text('자동 저장됨')
+                self.assertEqual(page.evaluate("""async()=>{const e=(await studioJsonRequest('student/diary')).items[0];
+                    return (await studioJsonRequest('student/diary',{action:'publish',day:e.day,entry_id:e.entry_id||e.day,visibility:'public',share_consent:true,updated:e.updated})).visibility}"""),'public')
+
+                page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
+                page.wait_for_function("()=>!!student&&!!document.querySelector('#vocabTab')")
+                page.locator('#vocabTab').evaluate('e=>e.click()')
+                page.locator('#vocabList .study-shadow-toggle').first.click()
+                record('vocabulary',page.locator('#vocabList'))
+                page.get_by_role('button',name='스크랩').first.click()
+                page.locator('#scrapList .study-shadow-toggle').first.click()
+                record('scrapbook',page.locator('#scrapList'))
+                page.evaluate('openMyMistakes()')
+                mistakes=page.locator('#learningToolsDialog')
+                mistakes.locator('.study-shadow-toggle').first.click()
+                record('mistakes',mistakes)
+                page.goto(origin+'/?page=seven-days-beatitudes',wait_until='domcontentloaded')
+                post=page.locator('.diary-feed-post').first
+                post.locator('.study-shadow-toggle').click()
+                record('Favbread',post)
+
     def test_teacher_plans_topics_by_month(self):
         with self.studio_server() as (studio,origin), sync_playwright() as pw:
             client=studio.app.test_client()
