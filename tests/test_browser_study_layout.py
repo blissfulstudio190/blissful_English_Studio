@@ -819,6 +819,125 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_selected_song_row_has_even_spacing_and_icon_removal(self):
+        """The highlight surrounds the whole row; removal is a labelled trash icon."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+        songs = [dict(track=f'apple:{8234500+i}', title=title, artist='Example')
+                 for i, title in enumerate(
+                     ('First song', 'Second song', 'Last Christmas (Single Version)', *(f'Song {n}' for n in range(9))))]
+        responses = {'/api/student/me': {'student': {'id': 'fixture', 'name': 'Test'}},
+                     '/api/diary/music': dict(items=songs, dates=dict(kr='2026-12-19', billboard='2026-12-19')),
+                     '/api/student/diary': dict(today='2026-12-19', items=[dict(
+                         entry_id='example', day='2026-12-19', original='Hello.', visibility='private',
+                         design=dict(track='apple:8234502'), free_topic=True)])}
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=responses.get(url.path, dict(items=[], slots=[], voices=[], records=[])))
+            return route.abort()
+
+        with sync_playwright() as pw, pw.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH')) as browser:
+            for width in (320, 430, 1280):
+                page = browser.new_page(viewport=dict(width=width, height=800), service_workers='block')
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=passes')
+                page.wait_for_function('sessionReady')
+                page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
+                expect(page.locator('.journal-apple-toggle')).to_be_visible()
+                page.locator('.journal-media-tools .journal-media-action').nth(2).click()
+                sheet = page.locator('.music-sheet')
+                row = sheet.locator('.music-row:has(>.music-pick[aria-pressed=true])')
+                expect(row).to_have_count(1)
+                geometry = row.evaluate("""el=>{
+                    const r=el.getBoundingClientRect(),s=getComputedStyle(el,'::before'),list=el.closest('.music-results');
+                    const icon=el.querySelector('.music-note').getBoundingClientRect();
+                    const left=r.left+parseFloat(s.left),right=r.right-parseFloat(s.right),box=list.getBoundingClientRect();
+                    return {color:s.backgroundColor,before:icon.left-left,after:right-el.querySelector('.music-pick').getBoundingClientRect().right,
+                        clipped:left<box.left-1||right>box.right+1,overflow:list.scrollWidth>list.clientWidth+1};
+                }""")
+                self.assertEqual(geometry['color'], 'rgb(238, 230, 250)')
+                self.assertAlmostEqual(geometry['before'], 8, delta=1)
+                self.assertAlmostEqual(geometry['after'], 8, delta=1)
+                self.assertFalse(geometry['clipped'] or geometry['overflow'], (width, geometry))
+                remove = sheet.get_by_role('button', name='음악 제거', exact=True)
+                expect(remove).to_have_text('')
+                expect(remove).to_have_attribute('data-study-icon', 'trash')
+                box = remove.bounding_box()
+                self.assertAlmostEqual(box['width'], 44, delta=1)
+                self.assertAlmostEqual(box['height'], 44, delta=1)
+                self.assertTrue(remove.evaluate("e=>parseFloat(getComputedStyle(e,'::before').width)>=16"))
+                remove.click()
+                expect(sheet).to_be_hidden()
+                expect(page.locator('.journal-apple-toggle')).to_have_count(0)
+                page.close()
+
+    def test_attached_song_does_not_squeeze_a_long_title(self):
+        """A short title shares the row with the song; a long one keeps the full width."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+        long = ('When unexpected chaos strikes your day, what is your reaction? It is reasonable to feel '
+                'frustrated but it does not have to ruin your day. How do you choose gratefulness in times of hardship?')
+
+        with sync_playwright() as pw, pw.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH')) as browser:
+            # The daily topic is shown as a placeholder until the learner writes a title.
+            for title, topic in ((long, ''), ('', long), ('A walk', '')):
+                item = dict(entry_id='example', day='2026-12-19', original='Hello.', visibility='private',
+                            custom_title=title, topic_title=topic, design=dict(track='apple:8234500'), free_topic=not topic)
+                responses = {'/api/student/me': {'student': {'id': 'fixture', 'name': 'Test'}},
+                             '/api/diary/music': dict(items=[dict(track='apple:8234500', title='Love Options', artist='Example')]),
+                             '/api/student/diary/topic': dict(topic=dict(day='2026-12-19', source='teacher', topic=topic, hint='', example='') if topic else None),
+                             '/api/student/diary': dict(today='2026-12-19', items=[item])}
+
+                def serve(route):
+                    url = urlsplit(route.request.url)
+                    if url.hostname != 'studio.test':
+                        return route.abort()
+                    if route.request.resource_type == 'document':
+                        return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+                    if url.path.startswith('/api/'):
+                        return route.fulfill(json=responses.get(url.path, dict(items=[], slots=[], voices=[], records=[])))
+                    return route.abort()
+
+                page = browser.new_page(viewport=dict(width=430, height=800), service_workers='block')
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=passes')
+                page.wait_for_function('sessionReady')
+                page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
+                expect(page.locator('.journal-apple-toggle')).to_have_text('Love Options')
+                if topic:
+                    expect(page.get_by_label('Title (Topic)')).to_have_attribute('placeholder', long)
+                for width in (320, 430, 667):
+                    page.set_viewport_size(dict(width=width, height=800))
+                    for expanded in (False, True):
+                        toggle = page.locator('.journal-apple-toggle')
+                        if toggle.get_attribute('aria-expanded') != str(expanded).lower():
+                            toggle.click()
+                        box = page.locator('.journal-practice-heading').evaluate("""row=>{
+                            const box=e=>{const r=e.getBoundingClientRect();return {x:r.left,y:r.top,right:r.right,bottom:r.bottom,w:r.width}};
+                            return {row:box(row),title:box(row.querySelector('textarea')),edit:box(row.querySelector('summary')),
+                                song:box(row.querySelector('.journal-apple-toggle')),overflow:row.scrollWidth>row.clientWidth+1};
+                        }""")
+                        context = (bool(title), width, expanded, box)
+                        self.assertFalse(box['overflow'], context)
+                        self.assertAlmostEqual(box['song']['right'], box['row']['right'], delta=1, msg=context)
+                        # Beside a short title, an opened player may move below the edit button.
+                        self.assertTrue(box['edit']['right'] <= box['song']['x'] + 1 or
+                                        box['edit']['bottom'] <= box['song']['y'] + 1, context)
+                        if title == 'A walk':
+                            if not expanded:
+                                self.assertLess(box['song']['y'], box['title']['bottom'], context)
+                        else:
+                            self.assertAlmostEqual(box['title']['w'], box['row']['w'], delta=1, msg=context)
+                            self.assertGreaterEqual(box['song']['y'], box['title']['bottom'] - 1, context)
+                            self.assertAlmostEqual(box['edit']['y'], box['song']['y'], delta=2, msg=context)
+                page.close()
+
     def test_journal_version_tabs_stay_in_place(self):
         """Switching versions must not move the tabs, whatever is above or below them."""
         from studio_page import load_studio_page

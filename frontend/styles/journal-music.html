@@ -74,7 +74,11 @@
  .journal-practice-heading>.journal-music{display:contents}
  #studentJournalPage .journal-practice-heading:has(>.journal-music>.journal-music-player){
   gap:4px var(--studio-control-gap,8px);
-  &>.diary-title-field{flex-basis:min(13rem,46%)}
+  /* A title that fits stays beside the song. A longer one takes the full row,
+     with the edit button and song together underneath. */
+  &>.diary-title-field{flex:1 1 max-content;max-width:100%}
+  &>.journal-music>.journal-music-player{max-width:calc(100% - var(--studio-ui-control,44px) - var(--studio-control-gap,8px))}
+  &:has(.journal-apple-toggle[aria-expanded=true])>.journal-format{align-self:flex-start}
  }
  #studentJournalPage .journal-music>.journal-music-player{order:1;margin-inline-start:auto}
  .journal-practice-heading .journal-music>:is(.journal-song-credit,p){order:2;flex-basis:100%;min-width:0;text-align:end}
@@ -127,7 +131,7 @@
   width:100%;min-width:44px;min-height:var(--studio-ui-control,44px);max-width:100%;white-space:nowrap;margin:0;
   padding:0 4px;border-radius:0;font-size:max(14px,.94rem)
  }
- .journal-music .music-results{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:5px 0}
+ .journal-music .music-results{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin-inline:-8px;padding:5px 8px}
  .music-sheet .music-list{overscroll-behavior:contain}
  .music-sheet .music-facet,.music-sheet .music-quick,.music-sheet .music-trend-header{
   display:flex;align-items:center;gap:5px;min-width:0;color:#50485d;font-size:max(14px,.9rem)
@@ -218,7 +222,11 @@
  .music-sheet input[type=search]{width:100%;margin:0 0 10px;padding:11px 14px;background:#f3f2f6;border:0;border-radius:12px;font-size:16px}
  .journal-music .music-row[hidden],.music-sheet .music-clip[hidden]{display:none}
  .journal-music .music-pick{text-align:left;min-width:0;background:transparent;border:0;color:inherit;box-shadow:none}
- .journal-music .music-pick[aria-pressed=true],.music-lengths .music-length[aria-pressed=true]{background:#eee6fa;color:#50317e}
+ .journal-music .music-row:has(>.music-pick[aria-pressed=true]){isolation:isolate}
+ /* The highlight covers the whole row, with room around the icon and the action. */
+ .journal-music .music-row:has(>.music-pick[aria-pressed=true])::before{content:'';position:absolute;inset:2px -8px;z-index:-1;border-radius:12px;background:#eee6fa}
+ .journal-music .music-row>.music-pick[aria-pressed=true]{color:#50317e}
+ .music-lengths .music-length[aria-pressed=true]{background:#eee6fa;color:#50317e}
  .music-cover[data-track=rain]{background:repeating-linear-gradient(110deg,#c5e5f5 0 2px,transparent 2px 8px),linear-gradient(#587591,#bacdd6)}
  .music-cover{width:46px;height:46px;border-radius:9px;flex:none;background:radial-gradient(circle at 65% 37%,#fff4b4 0 14%,transparent 15%),radial-gradient(ellipse 95% 55% at 15% 102%,#964d69 99%,transparent),linear-gradient(160deg,#ee8897,#ffce72 70%,#b86268 71%)}
  .music-cover[data-genre=jazz]{background:radial-gradient(circle at 32% 64%,#edbc70 0 18%,transparent 19%),linear-gradient(125deg,#382940 46%,#985063 47%)}
@@ -243,9 +251,12 @@
  .journal-music .music-play[aria-busy=true]::before{box-sizing:border-box;width:18px;height:18px;clip-path:none;background:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%}
  @media(prefers-reduced-motion:no-preference){.journal-music .music-play[aria-busy=true]::before{animation:music-loading .75s linear infinite}}
  @keyframes music-loading{to{transform:rotate(360deg)}}
- .music-selected-actions:not([hidden]){display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;margin:6px 0}
+ .music-selected-actions:not([hidden]){display:flex;align-items:stretch;gap:8px;margin:8px 0}
  .music-sheet .music-selected-actions .music-current-choice{flex:1 1 10em;min-width:0;min-height:44px;margin:0;overflow-wrap:anywhere}
- .journal-music .music-remove{flex:0 0 auto;min-height:44px;margin:0;padding:4px 10px;font-size:15px;background:transparent;color:#84433f;border:1px solid #d9c4c2;border-radius:10px}
+ .journal-music .music-sheet .music-remove{flex:none;align-self:center;margin:0;background:transparent;color:#84433f;border:1px solid #d9c4c2;border-radius:10px}
+ @layer studioIconSizing{
+  #studentJournalPage .music-sheet .music-remove{width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important}
+ }
  .music-clip{text-align:center}
  .music-sheet p.tiny{line-height:1.6;word-break:keep-all;overflow-wrap:anywhere;margin:8px 0 0;text-align:left}
  .music-sheet .music-clip p.tiny{margin:8px 0 0}

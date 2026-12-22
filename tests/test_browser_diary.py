@@ -377,7 +377,10 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(entry_title.evaluate("""el=>{
                         const row=el.closest('.journal-practice-heading'), a=el.getBoundingClientRect(),
                               b=row.querySelector('.journal-music-player').getBoundingClientRect();
-                        return b.left>=a.right+7 && b.top<a.bottom && b.height>=44 &&
+                        const beside=b.left>=a.right+7 && b.top<a.bottom;
+                        // When both do not fit, the title keeps the full row and the song moves below.
+                        const below=innerWidth<=320 && b.top>=a.bottom-1 && Math.abs(a.width-row.getBoundingClientRect().width)<=1;
+                        return (beside||below) && b.height>=44 &&
                             Math.abs(b.right-row.getBoundingClientRect().right)<=1 &&
                             el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1;
                     }"""),width)
