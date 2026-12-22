@@ -21,16 +21,25 @@
   display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;width:100%;min-width:0;
   font:400 max(13px,.8125rem)/1.5 'Gowun Dodum',var(--studio-ui-font,sans-serif)!important;color:#59635a
  }
- .journal-card-meta>:is(time,span),.journal-card-meta strong{margin:0;font:inherit!important;color:inherit!important}
+ .journal-card-meta :is(time,.journal-visibility,.diary-feed-visibility),.journal-card-meta strong{margin:0;font:inherit!important;color:inherit!important}
  .journal-card-meta .diary-feed-byline>strong{color:#2f3b2c!important;font-weight:400!important}
- .journal-card-meta>time{font-variant-numeric:tabular-nums}
+ .journal-card-meta time{font-variant-numeric:tabular-nums}
  .journal-card-meta>.journal-visibility{margin-inline-start:auto}
- .journal-card>.journal-card-body{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:none;margin:0;padding:12px var(--card-inset)}
+ .journal-card-meta>.journal-mood-badge{margin-inline-start:auto}
+ .journal-card-meta>.journal-mood-badge+.journal-visibility{margin-inline-start:0}
+ .journal-card .journal-card-meta>.journal-mood-badge{
+  flex:none;min-height:0;padding:0;border:0;background:none;box-shadow:none;gap:4px;font:inherit!important;font-size:max(14px,.875rem)!important;color:#35582e
+ }
+ .journal-card .journal-card-meta .journal-mood-icon{width:18px;height:18px}
+ .journal-card .journal-card-body{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:none;margin:0;padding:12px var(--card-inset)}
  #studentJournalPage .journal-list{gap:12px}
  #sevenBeatitudes #sevenBeatitudesFeed{display:flex;flex-direction:column;gap:12px}
  #studentJournalPage .journal-gallery.journal-gallery,#sevenBeatitudes #sevenBeatitudesFeed.journal-gallery{
-  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr));gap:12px;align-items:start
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr));gap:12px;align-items:stretch
  }
+ /* Gallery cards in one row share their heading height, writing start and bottom edge. */
+ #sevenBeatitudes #sevenBeatitudesFeed.journal-gallery>.journal-card.journal-card,
+ #studentJournalPage .journal-gallery>.journal-card.journal-card{display:grid!important;grid-row:span 2;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr)!important;justify-items:stretch!important;align-content:stretch;row-gap:0}
  #studentJournalPage .journal-card:hover{border-color:#b9a7d3!important}
  #studentJournalPage .journal-card:focus-visible{outline:2px solid var(--studio-fold-hover);outline-offset:2px}
 
@@ -56,7 +65,10 @@
 
  /* Shared feed only */
  #sevenBeatitudesFeed .diary-feed-heading{position:relative;min-height:44px}
- #sevenBeatitudesFeed .diary-feed-identity{min-height:24px;padding-inline-end:36px;box-sizing:border-box}
+ #sevenBeatitudesFeed .diary-feed-identity{min-height:24px;padding-inline-end:30px;box-sizing:border-box;flex-wrap:nowrap}
+ #sevenBeatitudesFeed .diary-feed-written{display:flex;flex:1 1 0;flex-wrap:wrap;align-items:center;gap:0 8px;min-width:0}
+ #sevenBeatitudesFeed .diary-feed-main{display:flex;flex-direction:column;min-width:0}
+ #sevenBeatitudesFeed .diary-feed-main>.diary-feed-body{flex:none}
  #sevenBeatitudesFeed .diary-feed-byline{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;overflow-wrap:anywhere}
  #sevenBeatitudesFeed .diary-feed-photo{width:24px!important;height:24px!important;margin:0!important;flex:none;border-radius:50%;object-fit:cover}
  #sevenBeatitudesFeed .diary-feed-actions{position:absolute;inset-block-start:0;inset-inline-end:2px}
@@ -77,9 +89,9 @@
  #sevenBeatitudesFeed .diary-feed-tools{display:flex;flex-wrap:wrap;min-width:0;max-width:100%;margin:8px 0 0}
  #sevenBeatitudesFeed .diary-feed-tools :is(.journal-apple-attachment,.feed-music){max-width:100%;min-width:0;flex:0 1 auto}
  #sevenBeatitudesFeed .diary-feed-body>.study-text-expand{margin:2px 0 -12px -13px!important}
- #sevenBeatitudesFeed .journal-card>.source-study-tools{padding-inline:var(--card-inset)}
- #sevenBeatitudesFeed .journal-card>.source-study-tools>.source-study-actions:empty{display:none}
- #sevenBeatitudesFeed .diary-feed-reactions{display:flex;gap:4px;padding:0 8px 4px}
+ #sevenBeatitudesFeed .diary-feed-main>.source-study-tools{padding-inline:var(--card-inset)}
+ #sevenBeatitudesFeed .diary-feed-main>.source-study-tools>.source-study-actions:empty{display:none}
+ #sevenBeatitudesFeed .diary-feed-reactions{display:flex;gap:4px;margin-top:auto;padding:0 8px 4px}
  #sevenBeatitudesFeed .diary-feed-reactions>button{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto!important;min-width:44px;min-height:44px;margin:0;padding:0 8px!important;
   background:none!important;border:0!important;border-radius:8px;box-shadow:none!important;color:#5d5868!important;opacity:1;font:400 max(14px,.875rem)/1 'Gowun Dodum',sans-serif;font-variant-numeric:tabular-nums
@@ -91,8 +103,8 @@
  @media(hover:hover){#sevenBeatitudesFeed .diary-feed-reactions>button:enabled:hover{color:var(--studio-fold-hover)!important}}
  #sevenBeatitudesFeed .diary-comments:not([hidden]){margin:0 var(--card-inset);padding:4px 0 12px;border-top:1px solid #e8e6ec}
  #sevenBeatitudesFeed .diary-comments[hidden]{display:none!important}
- #sevenBeatitudesFeed .journal-card>p[role=status]{margin:0 var(--card-inset) 8px}
- #sevenBeatitudesFeed .journal-card>p[role=status]:empty{display:none}
+ #sevenBeatitudesFeed .diary-feed-main>p[role=status]{margin:0 var(--card-inset) 8px}
+ #sevenBeatitudesFeed .diary-feed-main>p[role=status]:empty{display:none}
  #sevenBeatitudesMore.studio-fold.studio-fold:not([hidden]){display:flex!important;margin:8px auto}
 
  /* Today's topic: lavender, English first */
@@ -102,7 +114,8 @@
  .community-topic-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 4px;align-items:start}
  .community-topic-heading>.studio-fold{margin:-10px -12px 0 0!important}
  #sevenBeatitudesTopic .community-topic-date{margin:0 0 2px;font:400 max(13px,.8125rem)/1.5 'Gowun Dodum',sans-serif!important;color:#6b5a86!important}
- #sevenBeatitudes #sevenBeatitudesTopic h3{margin:0;font:400 max(21px,1.3125rem)/1.4 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#51386f;overflow-wrap:anywhere;text-wrap:pretty}
+ #sevenBeatitudes #sevenBeatitudesTopic h3{margin:0;font:400 max(21px,1.3125rem)/1.4 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#51386f;overflow-wrap:anywhere;text-wrap:pretty;white-space:pre-line}
+ #sevenBeatitudes #sevenBeatitudesTopic .community-topic-folded h3{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
  #sevenBeatitudesTopic .community-topic-hint{margin:6px 0 0;font:400 max(15px,.9375rem)/1.6 'Gowun Dodum',sans-serif!important;color:#5b4c70!important;word-break:keep-all}
  #sevenBeatitudesTopic .community-topic-hint[hidden]{display:none}
  .community-topic-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}

@@ -606,7 +606,7 @@ test('a topic fills an empty new title only when the writer chose the topic',()=
   const control=journal.slice(journal.indexOf('  function showTopic(t){'),journal.indexOf('  if(guided)showTopic(approvedTopic)'));
   for(const guided of [true,false]){
     for(const row of [undefined,{custom_title:''},{custom_title:'My own words'}]){
-      const ctx={node:()=>({setAttribute(){},append(){}}),row,current:()=>true,e:1,topicTitle:'',filledTitle:'',
+      const ctx={node:()=>({setAttribute(){},append(){}}),row,current:()=>true,e:1,topicTitle:'',filledTitle:'',journalTopicTitle:topic=>String(topic||'').trim(),
         dialog:{append(){}},writingModes:{},paintWriting(){},
         topicBox:{hidden:true,open:false},guided,renderJournalPrompt(box,t){box.question=t.topic}};
       const {showTopic,titleField}=vm.runInNewContext(control+';({showTopic,titleField})',ctx);
@@ -620,6 +620,16 @@ test('a topic fills an empty new title only when the writer chose the topic',()=
       assert.equal(ctx.topicBox.question,'What did you learn?');
     }
   }
+});
+
+test('a long topic lends its question to the title within the title limit',()=>{
+  const journal=readFileSync(new URL('../frontend/js/student-diary.js',import.meta.url),'utf8');
+  const start=journal.indexOf(' const journalTopicTitle='),title=vm.runInNewContext(journal.slice(start,journal.indexOf('\n };',start)+4)+';journalTopicTitle');
+  assert.equal(title('What are you\ngrateful for?'),'What are you grateful for?');
+  assert.equal(title(undefined),'');
+  assert.equal(title('The season is busy. '.repeat(12)+'What matters most? Tell us.'),'What matters most?');
+  const cut=title('word '.repeat(100));
+  assert.ok(cut.length<=200&&cut.endsWith('word…'));
 });
 
 test('an untitled journal is named after the date it is written for',()=>{
@@ -1807,6 +1817,23 @@ test('pause and stop abort foreground Azure requests and unused prefetched chunk
  player.pause();assert.ok(speculative.every(r=>r.signal.aborted));speculative.forEach(r=>resolve(r));await flush();
  assert.equal(player.state,'paused');assert.equal(plays.length,2);
  player.resume();await flush();assert.equal(plays.length,3);player.stop();
+});
+
+test('system media controls or a Bluetooth disconnect cannot restart Reader audio after an in-app pause or stop',async()=>{
+ const f=playbackFixture(),{player,requests,clips,states,flush,resolve}=f;
+ await player.start('Alpha Beta Gamma.');resolve(requests[0]);await flush();
+ const clip=clips[0];let loads=0;clip.load=()=>loads++;
+ // The play event of a requested start never pauses it.
+ clip.onplay();assert.equal(clip.paused,false);assert.equal(player.state,'playing');
+ clip.currentTime=3;clip.ontimeupdate();player.pause();assert.equal(clip.paused,true);
+ const before=states.length;
+ for(let i=0;i<2;i++){clip.paused=false;clip.onplay();assert.equal(clip.paused,true)}
+ assert.equal(player.state,'paused');assert.equal(states.length,before);assert.equal(player.position,6);
+ // The in-app play button still resumes the same clip at the same word.
+ player.resume();clip.onplay();await flush();
+ assert.equal(clip.paused,false);assert.equal(player.state,'playing');assert.equal(clip.currentTime,3);assert.equal(requests.length,1);
+ // Stop unloads the audio so no system control can restart it.
+ player.stop();assert.equal(loads,1);assert.equal(clip.onplay,null);assert.equal(clip.paused,true);
 });
 
 test('Reader speed stays at 1.2 across mounted surfaces, reloads and account switches',async()=>{

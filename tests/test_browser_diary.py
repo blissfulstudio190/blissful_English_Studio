@@ -4244,7 +4244,13 @@ class BrowserDiary(unittest.TestCase):
                     expect(mine.locator('.diary-feed-identity')).to_have_text('Alice2026-12-15')
                     for part in ('.diary-feed-identity strong','.diary-feed-date'):
                         expect(mine.locator(part)).to_have_css('font-size','13px')
-                    expect(mine.locator('.journal-mood-badge')).to_be_visible()
+                    # The mood has no box and sits on the name's line, just left of ⋮.
+                    self.assertTrue(mine.evaluate('''e=>{
+                        const mood=e.querySelector('.journal-mood-badge'),css=getComputedStyle(mood),mid=r=>(r.top+r.bottom)/2;
+                        const [m,d,o]=[mood,e.querySelector('.diary-feed-date'),e.querySelector('.post-more')].map(x=>x.getBoundingClientRect());
+                        return m.width>0&&css.backgroundColor==='rgba(0, 0, 0, 0)'&&css.borderTopWidth==='0px'&&
+                            Math.abs(mid(m)-mid(d))<=2&&Math.abs(mid(m)-mid(o))<=2&&m.left>=d.right&&m.right<=o.left+14;
+                    }'''),width)
                     self.assertEqual(mine.evaluate('e=>[getComputedStyle(e).borderTopWidth,getComputedStyle(e).borderTopStyle,getComputedStyle(e).boxShadow]'),['1px','solid','none'])
                     expect(mine.locator('.journal-shared-text')).to_have_css('border-top-width','0px')
                     heading=mine.locator('.diary-feed-heading')
@@ -8185,6 +8191,32 @@ class BrowserDiary(unittest.TestCase):
                 page.once('dialog',lambda d:d.accept())
                 page.get_by_role('button',name='1개 저장',exact=True).click()
                 expect(page.locator('[data-day="2028-03-01"] .topic-date-key .tiny')).to_have_text('')
+                # A long prompt fits the fields, then folds on Favbread.
+                long=('When something unexpected happens, how do you choose gratitude? '*16).strip()[:1000]
+                field=page.get_by_label('2028-03-01 영어 주제',exact=True)
+                field.fill(long)
+                page.get_by_label('2028-03-01 한국어 설명',exact=True).fill('뜻밖의 일이 생겼을 때 어떻게 감사를 선택하나요? '*20)
+                self.assertTrue(field.evaluate('e=>e.value.length>900&&e.scrollHeight<=e.clientHeight+2'))
+                page.get_by_role('button',name='1개 저장',exact=True).click()
+                expect(page.get_by_text('1개 날짜를 저장했어요.')).to_be_visible()
+                with studio.db() as c:
+                    self.assertEqual(c.execute("SELECT topic FROM diary_topics WHERE day='2028-03-01'").fetchone()[0],long)
+                    c.execute("UPDATE diary_topics SET day=? WHERE day='2028-03-01'",(studio.now().date().isoformat(),))
+                for w in (320,390,1366):
+                    page.set_viewport_size(dict(width=w,height=844))
+                    page.goto(origin+'/?page=seven-days-beatitudes',wait_until='domcontentloaded')
+                    prompt=page.locator('#sevenBeatitudesTopic')
+                    more=prompt.locator('.studio-fold')
+                    expect(more).to_have_attribute('aria-label','펼치기')
+                    folded=prompt.bounding_box()['height']
+                    self.assertLess(folded,270)
+                    more.click()
+                    expect(more).to_have_attribute('aria-label','접기')
+                    self.assertTrue(prompt.locator('h3').evaluate('e=>e.scrollHeight<=e.clientHeight+1'))
+                    self.assertGreater(prompt.bounding_box()['height'],folded)
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+                with studio.db() as c:
+                    c.execute("DELETE FROM diary_topics WHERE day=?",(studio.now().date().isoformat(),))
                 with studio.db() as c:
                     self.assertEqual([x[0] for x in c.execute('SELECT day FROM diary_topics ORDER BY day')],['2028-02-01','2028-02-29'])
 
@@ -8551,6 +8583,17 @@ class BrowserDiary(unittest.TestCase):
                 # Reopening keeps the saved title, hides the choice and starts at the top.
                 page.get_by_role('button',name=re.compile('내 일기장')).first.click()
                 last=page.locator('.journal-row').filter(has_text='My garden.')
+                # Gallery cards in one row share the heading's height, the writing's start and the bottom edge.
+                page.set_viewport_size(dict(width=1280,height=700))
+                page.locator('.journal-archive-tools').get_by_role('button',name='갤러리',exact=True).click()
+                self.assertTrue(page.locator('.journal-row').evaluate_all('''rows=>{
+                    const cards=rows.map(row=>[row,row.querySelector('.journal-card-heading'),row.querySelector('.journal-card-body')].map(e=>e.getBoundingClientRect()));
+                    const [a,b]=cards,same=(x,y)=>Math.abs(x-y)<=1;
+                    return same(a[0].top,b[0].top)&&same(a[0].bottom,b[0].bottom)&&same(a[1].bottom,b[1].bottom)&&same(a[2].top,b[2].top)&&
+                        cards.every(([card,head])=>same(head.width,card.width-2));
+                }'''))
+                page.locator('.journal-archive-tools').get_by_role('button',name='목록',exact=True).click()
+                page.set_viewport_size(dict(width=390,height=700))
                 page.evaluate("document.querySelector('.journal-list').style.paddingTop='1200px'")
                 last.scroll_into_view_if_needed()
                 self.assertGreater(page.evaluate('scrollY'),300)

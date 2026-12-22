@@ -414,7 +414,9 @@ function mountTeacherLessonPicker(host,data,bookings){
  }
  function paintStudents(){
   teacherNotesFilters={date:date.value,query:q.value,mode:'student'};
-  renderTeacherStudentPicker(students,data.students,q.value,openAllStudentNotes);
+  // Match the default Students list: active accounts, sorted by name.
+  const roster=data.students.filter(s=>isDirectoryAccount(s)&&enrollmentStatus(s)==='active').sort(compareStudentNames);
+  renderTeacherStudentPicker(students,roster,q.value,openAllStudentNotes);
  }
  function changeView(mode){
   const calendar=mode==='date';
