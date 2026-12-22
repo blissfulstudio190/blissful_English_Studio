@@ -539,7 +539,8 @@
    for(const item of batch.items){
     const row=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-row'),left=node('span','','journal-copy');
     const date=node('time',item.day,'journal-entry-date');date.dateTime=item.day;
-    const topic=node('span',item.topic_title||studioJournalLabels.diary,'journal-topic journal-entry-topic');topic.title=topic.textContent;left.append(topic,mode==='gallery'?journalOriginal(node,item):node('span',item.original,'journal-preview'));
+    const topic=node('span',item.topic_title||studioJournalLabels.diary,'journal-topic journal-entry-topic');topic.title=topic.textContent;
+    topic.classList.toggle('journal-topic-title',!!item.topic_title&&!item.custom_title&&!item.free_topic);left.append(topic,mode==='gallery'?journalOriginal(node,item):node('span',item.original,'journal-preview'));
     const vis=node('span',visibilityLabel(item.visibility),'journal-visibility');
     if(mode!=='gallery'){
      const mood=journalMoodBadge(item.design?.mood);
@@ -1544,7 +1545,14 @@
  #studentJournalPage.diary-compact-dialog .diary-topic-box{background:var(--studio-sage-surface,#f3f6f0);border:0;box-shadow:none;border-radius:12px;padding:10px 14px!important;margin:8px 0!important;color:#2f3b2c;min-width:0}
  #studentJournalPage .diary-topic-box summary{display:grid;gap:2px;min-height:44px;cursor:pointer;list-style:none}
  #studentJournalPage .diary-topic-box summary::-webkit-details-marker{display:none}
- .journal-topic-heading{display:flex;align-items:center;gap:8px;color:var(--studio-sage-ink,#40583b);font:400 15px/1.5 var(--studio-display-font,Georgia,serif)}
+ /* Daily topics: Studio mark and purple. The writer's own titles: green. */
+ #studentJournalPage .journal-entry-topic{color:#3b6233!important}
+ #studentJournalPage .journal-entry-topic.journal-topic-title{color:#62438a!important}
+ .journal-topic-title::before,#sevenBeatitudesFeed .diary-topic-entry .diary-feed-heading h3::before{
+  content:'';display:inline-block;width:1.1em;height:1.1em;margin-inline-end:.35em;vertical-align:-.2em;border-radius:.3em;
+  background:url('/blissful-bookmark-icon.png') center/cover no-repeat
+ }
+ .journal-topic-heading{display:flex;align-items:center;gap:8px;color:#51386f;font:400 15px/1.5 var(--studio-display-font,Georgia,serif)}
  .journal-topic-heading img{display:block;width:26px;height:26px;margin:0;flex:none;border-radius:7px}
  #studentJournalPage .diary-topic-box .journal-prompt{font-family:Georgia,'Gowun Dodum',serif!important;font-weight:400!important;font-size:1rem;line-height:1.6;font-synthesis:none;min-width:0;overflow-wrap:anywhere}
  #studentJournalPage .diary-topic-box:not([open]) .journal-prompt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
@@ -1851,18 +1859,24 @@
    #sevenBeatitudesFeed .journal-card-disclosure{margin-top:6px;border-top:1px solid #e2deea}
    #sevenBeatitudesFeed .diary-feed-post .diary-comments:has(.diary-comment-composer,.diary-comment-row,[role=status]:not(:empty)){border-top:1px solid rgba(120,137,112,.22);padding-top:6px}
    #sevenBeatitudesFeed .diary-feed-post details summary {cursor:pointer}
-   #sevenBeatitudes #sevenBeatitudesTopic:not([hidden],.hidden){display:grid;grid-template-columns:32px minmax(0,1fr);gap:0 10px;align-items:start;padding:12px;margin:6px 0 12px;border:0;border-radius:14px;background:#f1ebf9;box-shadow:none}
+   /* The prompt and entries written from it share the ordinary entry card. Only the heading is lavender. */
+   #sevenBeatitudes #sevenBeatitudesTopic:not([hidden],.hidden){display:block;padding:0;margin:6px 0 10px;overflow:hidden}
+   .community-topic-heading{display:grid;grid-template-columns:32px minmax(0,1fr);gap:0 10px;align-items:start;padding:14px 16px}
+   #sevenBeatitudesFeed .diary-topic-entry .diary-feed-heading,.community-topic-heading{background:#efe8f8;border-bottom:1px solid #dccfeb}
+   #sevenBeatitudes .community-topic-heading:last-child,#sevenBeatitudes .community-topic-heading:has(+[hidden]){border-bottom:0}
+   #sevenBeatitudesFeed :is(.diary-feed-heading h3,.diary-feed-heading h3 a){color:#3b6233!important}
+   #sevenBeatitudesFeed .diary-topic-entry :is(.diary-feed-heading h3,.diary-feed-heading h3 a){color:#62438a!important}
    .community-topic-mark{display:block;width:32px;height:32px;border-radius:9px}
-   #sevenBeatitudes #sevenBeatitudesTopic h3{font:400 18px/1.5 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#3f2b5c}
+   #sevenBeatitudes #sevenBeatitudesTopic h3{font:400 18px/1.5 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#51386f}
    #sevenBeatitudes #sevenBeatitudesTopic .studio-heading-caption>p{font-size:14px!important;line-height:1.5;color:#6b5f7b!important}
-   #sevenBeatitudes #sevenBeatitudesTopic .community-topic-example:not([hidden]){grid-column:1/-1;display:flow-root;margin-top:10px!important;padding:10px 12px;border-radius:10px;background:#fffffff2;color:#374151;font-size:15px;line-height:1.6}
+   #sevenBeatitudes #sevenBeatitudesTopic .community-topic-example:not([hidden]){display:flow-root;margin:0!important;padding:12px 16px;color:#374151;font-size:15px;line-height:1.6}
    #sevenBeatitudes #sevenBeatitudesTopic .community-topic-example[hidden]{display:none}
    #sevenBeatitudesTopic p,#sevenBeatitudesTopic h3{margin:3px 0}
    /* Topics are full sentences, so the translation goes below instead of in a side column. */
-   #sevenBeatitudesTopic>.studio-heading-caption{display:block}
-   #sevenBeatitudesTopic>.studio-heading-caption>*{max-width:none}
-   #sevenBeatitudesTopic>.studio-heading-caption>p{margin-top:4px;word-break:keep-all}
-   #sevenBeatitudesTopic>.studio-heading-caption+div{margin-top:8px}
+   #sevenBeatitudesTopic .studio-heading-caption{display:block}
+   #sevenBeatitudesTopic .studio-heading-caption>*{max-width:none}
+   #sevenBeatitudesTopic .studio-heading-caption>p{margin-top:4px;word-break:keep-all}
+   #sevenBeatitudesTopic .studio-heading-caption+div{margin-top:8px}
    #sevenBeatitudes .board-actions{gap:6px;margin:4px 0}
    #sevenBeatitudes .board-actions label{margin:0}
    #sevenBeatitudes .board-actions input{padding:5px 8px}
@@ -2020,10 +2034,11 @@
      mark.src='/blissful-bookmark-icon.png';mark.alt=dateFilter.value?dateFilter.value+' 주제':'오늘의 주제';mark.width=mark.height=32;
      renderIllustrated(example,data.topic.example,data.topic.image_url,data.topic.image_position,'주제 사진');
      example.hidden=!String(data.topic.example||'').trim()&&!data.topic.image_url;
-     topic.replaceChildren(mark,question,example);topic.hidden=false}
+     const head=node('div','','community-topic-heading');head.append(mark,question);topic.replaceChildren(head,example);topic.hidden=false}
     for(const item of data.items){
      if(seenPosts.has(item.post_key))continue;seenPosts.add(item.post_key);
      const card=node('article','','card diary-feed-post'),heading=node('div','','diary-feed-heading');
+     card.classList.toggle('diary-topic-entry',!!item.uses_topic);
      const name=item.display_name||'회원';
      const dateLabel=item.day;
      const headingTitle=node('h3',item.topic_title||'Daily Beatitude');

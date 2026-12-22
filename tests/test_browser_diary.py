@@ -4179,7 +4179,7 @@ class BrowserDiary(unittest.TestCase):
                     heading=mine.locator('.diary-feed-heading')
                     expect(heading).to_have_css('background-color','rgb(239, 244, 236)')
                     expect(heading).to_have_css('border-bottom-color','rgb(214, 224, 209)')
-                    expect(heading.locator('h3')).to_have_css('color','rgb(41, 40, 50)')
+                    expect(heading.locator('h3')).to_have_css('color','rgb(59, 98, 51)')
                     comments=mine.locator('.diary-comments')
                     field=comments.get_by_role('textbox',name='댓글 작성')
                     send=comments.get_by_role('button',name='댓글 등록')
@@ -4423,7 +4423,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(title.get_by_role('link')).to_have_count(1)
                     expect(title).to_have_css('font-size','23px')
                     expect(title.get_by_role('link')).to_have_css('font-size','23px')
-                    expect(title.get_by_role('link')).to_have_css('color','rgb(41, 40, 50)')
+                    expect(title.get_by_role('link')).to_have_css('color','rgb(59, 98, 51)')
                     expect(title.get_by_role('link')).to_have_css('font-weight','400')
                     expect(cards.locator('.journal-shared-text p')).to_have_css('font-size','18px')
                     expect(row.locator('span').first).to_have_css('font-size','14px')
@@ -7200,7 +7200,7 @@ class BrowserDiary(unittest.TestCase):
                 page.route('**/api/diary/community?*',lambda r:r.fulfill(json=dict(
                     topic=dict(topic=topic,hint='행복은 만들어 내는 거라는 말에 동의하시나요?',example='My best way to stay grateful is reminding myself.',image_url='',image_position=-1),
                     items=[dict(post_key=str(i),display_name='Student',day='2026-12-18',topic_title=t,original=x,corrected=x,shared_text=x,
-                                visibility='member_only',can_delete=False,comments=[],**(dict(journal_rich=['<b>'+x[:40]+'</b>'+x[40:],'']) if rich else {}))
+                                visibility='member_only',can_delete=False,comments=[],uses_topic=t==topic,**(dict(journal_rich=['<b>'+x[:40]+'</b>'+x[40:],'']) if rich else {}))
                            for i,(t,x,rich) in enumerate([(topic,long_text,False),('Short','Hello.',False),(topic,long_text,True)])],has_more=False)))
                 page.goto(origin,wait_until='domcontentloaded')
                 page.wait_for_function("()=>!!window.studentJournal && qaIdentity()==='student:writer'")
@@ -7235,6 +7235,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#studentJournalPage iframe')).to_have_count(0)
                 row=page.locator('.journal-row').first
                 expect(row).to_be_visible()
+                titles="n=>n.map(e=>[getComputedStyle(e).color,getComputedStyle(e,'::before').backgroundImage.includes('/blissful-bookmark-icon.png')])"
+                topic_title,own_title=['rgb(98, 67, 138)',True],['rgb(59, 98, 51)',False]
+                self.assertEqual(page.locator('.journal-row .journal-entry-topic').evaluate_all(titles),[topic_title,own_title])
                 measure="""root=>{const title=root.querySelector('.journal-entry-topic,.diary-feed-heading h3'),text=root.querySelector('.journal-preview,.journal-shared-text');
                     const lines=e=>Math.round(e.clientHeight/parseFloat(getComputedStyle(e).lineHeight));return [lines(title),lines(text)]}"""
                 for w in (320,360,1366):
@@ -7255,9 +7258,15 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size(dict(width=360,height=780))
                 prompt=page.locator('#sevenBeatitudesTopic')
                 expect(prompt).not_to_contain_text("Today's Blessing")
-                self.assertTrue(prompt.evaluate("""e=>{const first=e.firstElementChild,title=e.querySelector('h3'),css=getComputedStyle(title);
+                self.assertTrue(prompt.evaluate("""e=>{const head=e.firstElementChild,first=head.firstElementChild,title=e.querySelector('h3'),css=getComputedStyle(title);
                     return first.matches('img')&&first.getAttribute('src')==='/blissful-bookmark-icon.png'&&css.fontFamily.startsWith('Georgia')&&css.fontWeight==='400'
-                        &&getComputedStyle(e).backgroundColor==='rgb(241, 235, 249)'&&getComputedStyle(e.querySelector('.community-topic-example')).backgroundColor!==getComputedStyle(e).backgroundColor}"""))
+                        &&getComputedStyle(head).backgroundColor==='rgb(239, 232, 248)'
+                        &&getComputedStyle(e).backgroundColor===getComputedStyle(document.querySelector('.diary-feed-post')).backgroundColor}"""))
+                # Entries written from a topic keep the ordinary card; only the heading differs.
+                self.assertEqual(page.locator('.diary-feed-heading h3').evaluate_all(titles),[topic_title,own_title,topic_title])
+                strips=page.locator('.diary-feed-heading').evaluate_all('n=>n.map(e=>getComputedStyle(e).backgroundColor)')
+                self.assertEqual(strips,['rgb(239, 232, 248)','rgb(239, 244, 236)','rgb(239, 232, 248)'])
+                self.assertEqual(len(set(page.locator('.diary-feed-post').evaluate_all('n=>n.map(e=>getComputedStyle(e).backgroundColor+getComputedStyle(e).borderColor)'))),1)
                 expect(page.locator('.diary-feed-post').nth(1).locator('.study-text-expand')).to_be_hidden()
                 self.assertEqual(page.locator('.diary-feed-post').nth(2).evaluate(measure),[1,2])
                 post.locator('.journal-shared-text').click()
@@ -7615,7 +7624,7 @@ class BrowserDiary(unittest.TestCase):
                         const parts=[...el.querySelectorAll('.studio-heading-caption>*'),el.lastElementChild].map(e=>e.getBoundingClientRect());
                         const right=box.right-parseFloat(css.paddingRight)-parseFloat(css.borderRightWidth);
                         // The question and translation share a column beside the mark; the example spans the card.
-                        return {full:parts.every(p=>Math.abs(p.right-right)<=1)&&Math.abs(parts[2].width-inner)<=1,stacked:parts.every((p,i)=>!i||p.top>=parts[i-1].bottom),
+                        return {full:parts.slice(0,2).every(p=>Math.abs(p.right-right+16)<=1)&&Math.abs(parts[2].width-inner)<=1,stacked:parts.every((p,i)=>!i||p.top>=parts[i-1].bottom),
                             left:Math.abs(parts[1].left-parts[0].left)<=1,fits:el.scrollWidth<=el.clientWidth+1};
                     }""")
                     self.assertEqual(layout,dict(full=True,stacked=True,left=True,fits=True),width)

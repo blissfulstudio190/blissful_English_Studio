@@ -1063,6 +1063,19 @@ class DiaryTests(unittest.TestCase):
             self.assertTrue(valid_design(dict(base,layout=layout)))
         self.assertFalse(valid_design(dict(base,layout='unknown')))
 
+    def test_feed_marks_entries_written_from_the_daily_topic(self):
+        feed='/api/diary/community?page=1'
+        self.assertEqual(self.post(action='save',day='2026-12-15',original='Shared entry').status_code,200)
+        self.assertEqual(self.publish().status_code,200)
+        first=self.client.get(feed).json['items'][0]
+        self.assertNotIn('uses_topic',first)
+        with self.db() as c:
+            c.execute("INSERT OR REPLACE INTO diary_topics(day,topic,hint,example,updated) VALUES(?,?,?,?,?)",(first['day'],'Daily prompt','','',''))
+        self.assertIs(self.client.get(feed).json['items'][0]['uses_topic'],True)
+        with self.db() as c:
+            c.execute("INSERT OR REPLACE INTO diary_titles(owner,day,title) SELECT owner,day,'My title' FROM private_diary")
+        self.assertNotIn('uses_topic',self.client.get(feed).json['items'][0])
+
     def test_sticker_catalog_matches_the_server_allowlist(self):
         import re
         from pathlib import Path
