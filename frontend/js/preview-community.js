@@ -28,7 +28,7 @@ function studioSampleCommunity(state){
    const post=favbread.find(p=>p.edit_entry_id===key(row))||{post_key:(sequence++).toString(16).padStart(64,'0')};
    if(!post.edit_entry_id)favbread.unshift(post);
    Object.assign(post,{day:row.day,visibility:d.visibility,display_name:name(),
-    topic_title:row.custom_title||(row.free_topic?'Free writing':''),
+    topic_title:row.topic_title,
     corrected:d.manual_review?row.original:row.corrected||row.original,journal_rich:d.rich_presentation?row.rich:null,
     image_url:row.image_url,image_position:row.image_position,edit_entry_id:key(row),can_delete:true,
     card_design:d.card_design,music:d.music||null});
@@ -117,7 +117,7 @@ function studioSampleCommunity(state){
   if(route==='diary/community'&&!write){
    const day=q.get('day'),rows=favbread.filter(item=>!day||item.day===day);
    const page=Math.max(1,Number(q.get('page'))||1),pages=Math.max(1,Math.ceil(rows.length/10));
-   return {items:rows.slice(10*(page-1),10*page),topic:null,
+   return {items:rows.slice(10*(page-1),10*page),topic:!day||day===today?{day:today,topic:topic().topic}:null,
     page,pages,total:rows.length,has_more:page<pages};
   }
   const post=favbread.find(row=>row.post_key===(d.post||q.get('post')));

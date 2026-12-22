@@ -16,12 +16,12 @@ from studio_diary_topic_plan import (
 )
 
 
-def clean_topic(data):
+def clean_topic(data, example_required=True):
     fields=[data.get(k,'') for k in ('topic','hint','example')]
     if not all(isinstance(x,str) for x in fields):
         raise ValueError('주제와 예문을 확인해 주세요.')
     topic,hint,example=(x.strip() for x in fields)
-    if not 1<=len(topic)<=200 or len(hint)>300 or not 1<=len(example)<=500:
+    if not 1<=len(topic)<=200 or len(hint)>300 or len(example)>500 or (example_required and not example):
         raise ValueError('주제 200자, 한국어 설명 300자, 예문 500자 이내로 작성해 주세요.')
     return topic,hint,example
 
@@ -85,8 +85,8 @@ def recommend_topics(db, today, day, open_url):
     return cleaned
 
 
-def save_topic(c, day, data, action, now, max_chars):
-    values = clean_topic(data)
+def save_topic(c, day, data, action, now, max_chars, *, example_required=True):
+    values = clean_topic(data, example_required)
     reflection = clean_reflection(data.get('reflection'))
     picture = image_from_payload(data)
     position = image_position(data, max_chars) if 'image_position' in data else None

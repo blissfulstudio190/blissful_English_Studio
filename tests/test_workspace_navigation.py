@@ -20,6 +20,7 @@ class WorkspaceNavigation(unittest.TestCase):
             '/api/student/me': dict(teacher=True, student=None),
             '/api/config': dict(demo=True, business=[]),
             '/api/admin/workspace-attention': attention, '/api/admin/diary/topics': week,
+            '/api/admin/diary/topics/month': dict(month='2026-12', today=days[1]['day'], items=[]),
             '/api/studio/workspace': dict(students=[dict(id='test', name='Casey', public_id='ClassMate',
                                                          created=1700000000)], adjustments=[], items=[
                 dict(kind='note', id='old', owner='test', booking='old', historical=True, title='Old lesson',
@@ -98,6 +99,8 @@ class WorkspaceNavigation(unittest.TestCase):
             })'''))
             tools.locator('[data-workspace-action=topics]').click()
             planner = page.locator('#diaryTopicManager')
+            expect(planner.locator('.topic-date')).to_have_count(31)
+            planner.get_by_role('button', name='주간 · AI 추천').click()
             expect(planner.locator('.topic-row')).to_have_count(7)
             if os.environ.get('WORKSPACE_UI_PREVIEW'):
                 page.screenshot(path=os.environ['WORKSPACE_UI_PREVIEW']+'/weekly.png')

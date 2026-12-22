@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
-from test_browser_diary import study_layout_helpers
+from test_browser_diary import journal_dropdown_script, study_layout_helpers
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1040,7 +1040,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.wait_for_function('sessionReady')
                 page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                 expect(page.locator('.journal-apple-toggle')).to_have_text('Love Options')
-                expect(page.get_by_label('Title (Topic)')).to_have_attribute('placeholder', '제목 (선택)')
+                self.assertFalse(page.get_by_label('Title (Topic)').get_attribute('placeholder'))
                 for width in (320, 430, 667):
                     page.set_viewport_size(dict(width=width, height=800))
                     for expanded in (False, True):
@@ -1058,13 +1058,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         # Beside a short title, an opened player may move below the edit button.
                         self.assertTrue(box['edit']['right'] <= box['song']['x'] + 1 or
                                         box['edit']['bottom'] <= box['song']['y'] + 1, context)
-                        if title == 'A walk':
-                            if not expanded:
-                                self.assertLess(box['song']['y'], box['title']['bottom'], context)
-                        else:
-                            self.assertAlmostEqual(box['title']['w'], box['row']['w'], delta=1, msg=context)
-                            self.assertGreaterEqual(box['song']['y'], box['title']['bottom'] - 1, context)
-                            self.assertAlmostEqual(box['edit']['y'], box['song']['y'], delta=2, msg=context)
+                        # The title, the tool row and the song each keep their own row.
+                        self.assertAlmostEqual(box['title']['w'], box['row']['w'], delta=1, msg=context)
+                        self.assertGreaterEqual(box['edit']['y'], box['title']['bottom'] - 1, context)
+                        self.assertGreaterEqual(box['song']['y'], box['edit']['bottom'] - 1, context)
                 page.close()
 
     def test_journal_version_tabs_stay_in_place(self):
@@ -2275,6 +2272,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         rich = (ROOT / 'frontend/js/rich-text.js').read_text().split('// Static teacher forms')[0]
         # Load only the real editor and layout primitives, without authenticated APIs.
         rich = rich[:rich.index('function installRich(')] + rich[rich.index('function installRich('):rich.index('\n}', rich.index('function installRich('))+2]
+        rich = journal_dropdown_script() + rich
         controller = (ROOT / 'frontend/js/lesson-management.js').read_text()
         layout = controller[controller.index('let noteWritingFocusController;'):controller.index('let noteContextSerial=')]
         list_controls = controller[controller.index('function setLearningListCollapsed('):controller.index('function collapseLearningListOnMobile(')]
@@ -2397,6 +2395,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         from PIL import Image
         from studio_page import load_studio_page
         rich=(ROOT/'frontend/js/rich-text.js').read_text().split('// Static teacher forms')[0]
+        rich=journal_dropdown_script()+rich
         buf=BytesIO();Image.new('RGB',(64,48),'teal').save(buf,'PNG')
         photo=dict(name='example.png',mimeType='image/png',buffer=buf.getvalue())
         forms=[('noteForm','text'),('boardForm','content'),('dailyAdminForm','content'),
@@ -6663,7 +6662,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
             page.goto('https://studio.test/?page=passes')
             page.wait_for_function('sessionReady')
 
-            def check(selector, count, equal=False):
+            def check(selector, count, equal=False, compact=False):
                 actions = page.locator(selector)
                 expect(actions).to_have_count(count)
                 for width in (320, 360, 390, 1440):
@@ -6682,7 +6681,10 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         if equal:
                             self.assertAlmostEqual(box['w'], boxes[0]['w'], delta=1, msg=context)
                         if i:
-                            self.assertAlmostEqual(box['x'] - boxes[i-1]['right'], 8, delta=1, msg=context)
+                            gap = box['x'] - boxes[i-1]['right']
+                            # Borderless journal tools carry their spacing inside each 44px target.
+                            if compact: self.assertTrue(-.5 <= gap <= 5, context)
+                            else: self.assertAlmostEqual(gap, 8, delta=1, msg=context)
 
             page.evaluate("view('myLessons',false,{learningTab:'speaking'})")
             expect(page.locator('#speakingSurveyNew')).to_be_visible()
@@ -6695,7 +6697,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('#vocabRecallControls>button', 3)
             check('.notebook-vocab-entry>.notebook-entry-actions>button, .vocab-management>summary', 2, equal=True)
             page.evaluate("view('studentJournalPage',false,{journalPane:'entry:demo'})")
-            check('.journal-media-tools .journal-media-action', 4)
+            check('.journal-media-tools .journal-media-action', 5, compact=True)
             check('.diary-writing-heading .journal-switch>button', 3)
             page.locator('.blessing-subnav:visible button').last.click()
             expect(page.locator('.feed-sound-toggle')).to_be_visible()

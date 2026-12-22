@@ -1901,10 +1901,13 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   const selection=richSelection([ed],()=>d.open&&id===documentId&&identity===qaIdentity());
   for(const event of ['focus','blur','keyup','mouseup','touchend','input'])ed.addEventListener(event,selection.save);
   const cmd=(name,value)=>{if(selection.restore()){document.execCommand(name,false,value);selection.save()}};
-  function control(label,name,values){const l=make('label','',label),s=make('select');s.setAttribute('aria-label',label);for(const [v,t] of values)s.append(new Option(t,v));s.onpointerdown=selection.save;s.onchange=()=>cmd(name,s.value);l.append(s);bar.append(l)}
-  for(const [label,name] of [['굵게','bold'],['밑줄','underline']]){const b=button(label,'secondary',()=>cmd(name));b.onmousedown=e=>{selection.save();e.preventDefault()};bar.append(b)}
+  const rows=richToolRows(bar);
+  function control(label,name,values){const s=make('select');s.setAttribute('aria-label',label);s.title=label;for(const [v,t] of values)s.append(new Option(t,v));s.onpointerdown=selection.save;s.onchange=()=>cmd(name,s.value);rows.primary.append(s)}
+  function action(label,name,aria,row){const b=button(label,'secondary',()=>cmd(name));b.setAttribute('aria-label',aria);b.title=aria;b.onmousedown=e=>{selection.save();e.preventDefault()};row.append(b);return b}
   control('글꼴','fontName',richFonts.slice(0,7).map(v=>[v,v]));control('글자 크기','fontSize',richSizes.map((v,i)=>[String(i+1),v+' px']));
-  for(const [label,name,initial] of [['글자색','foreColor','#26242f'],['형광펜 색','hiliteColor','#fff1a8']]){const l=make('label','',label),c=make('input');c.type='color';c.value=initial;c.setAttribute('aria-label',label);c.onpointerdown=selection.save;c.onchange=()=>cmd(name,c.value);l.append(c);bar.append(l)}
+  for(const [label,name,aria] of [['↶','undo','실행 취소'],['↷','redo','다시 실행']])studyIcon(action(label,name,aria,rows.primary),name,aria);
+  for(const [label,name,aria] of [['B','bold','굵게'],['I','italic','기울임'],['U','underline','밑줄']])action(label,name,aria,rows.format).dataset.richMark=name;
+  for(const [label,command,initial] of [['글자색','foreColor','#26242f'],['형광펜 색','hiliteColor','#fff1a8']])rows.format.append(richColorTool({label,command,initial,save:selection.save,apply:value=>cmd(command,value)}));
   ed.addEventListener('paste',e=>{e.preventDefault();selection.save();cmd('insertText',e.clipboardData.getData('text/plain'))});
   form.append(make('h2','','문서 편집'),make('p','tiny',sample?'미리보기에서만 편집본을 보관해요.':'새 DOCX 편집본으로 저장합니다. 원본 표·그림·복잡한 배치는 유지되지 않을 수 있습니다.'),bar,ed,msg,save,button('취소','secondary',()=>d.close()));
   form.onsubmit=async e=>{e.preventDefault();if(!d.open||!visible()||id!==documentId||identity!==qaIdentity()||save.disabled)return;save.disabled=true;try{const result=await api('reader/library',{action:'save_edit',id,text:ed.innerText,rich:sanitizedRichHtml(ed.innerHTML,false)});if(id!==documentId||identity!==qaIdentity()||!visible())return;d.close();await libraryAction('open',{id:result.id})}catch(e){msg.textContent=e.message;save.disabled=false}};

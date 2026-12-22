@@ -4,9 +4,18 @@ import re
 from html import escape
 from studio_markup import RichCleaner, valid_image
 
-JOURNAL_STICKERS = frozenset(('bear', 'rabbit', 'cat', 'flower', 'tea', 'heart',
-                              'bounce', 'wave', 'love', 'sparkle', 'dance', 'sleep'))
+JOURNAL_STICKERS = frozenset((
+    'bear', 'rabbit', 'cat', 'flower', 'tea', 'heart',
+    'bounce', 'wave', 'love', 'sparkle', 'dance', 'sleep',
+    'leaf', 'tulip', 'daisy', 'clover', 'mushroom', 'tree', 'sun', 'cloud', 'umbrella',
+    'snowman', 'rainbow', 'moon', 'coffee', 'cake', 'toast', 'strawberry', 'icecream', 'cookie',
+    'book', 'pencil', 'camera', 'headphones', 'gift', 'letter', 'tape-lavender', 'tape-sage',
+    'tape-peach', 'ribbon', 'clip', 'star', 'word-thanks', 'word-goodday', 'word-grateful',
+    'word-yay', 'word-hope', 'word-rest',
+    'memo-yellow', 'memo-pink', 'memo-grid', 'label', 'torn', 'bubble', 'postage', 'postmark',
+    'wax', 'check', 'bookmark', 'doodle'))
 PHOTO_LAYOUTS = frozenset(('left', 'right', 'wide'))
+PHOTO_FRAMES = frozenset(('polaroid', 'tape', 'rounded'))
 # Keep each feed page bounded even when all entries have inline photos.
 MAX_RICH_SIZE = 480_000
 MAX_INLINE_PHOTOS = 3
@@ -59,7 +68,9 @@ class DiaryRichCleaner(RichCleaner):
                     or len(src) > 145_000 or not valid_image(src)):
                 return
             self.budget['photos'] += 1
-            self.out.append(f'<img src="{escape(src, quote=True)}" alt="일기 사진" data-journal-photo="{layout}"{decoration_placement(attrs.get("data-journal-placement"), photo=True)}>')
+            frame = attrs.get('data-journal-frame')
+            frame = f' data-journal-frame="{frame}"' if frame in PHOTO_FRAMES else ''
+            self.out.append(f'<img src="{escape(src, quote=True)}" alt="일기 사진" data-journal-photo="{layout}"{frame}{decoration_placement(attrs.get("data-journal-placement"), photo=True)}>')
             return
         if tag == 'span' and 'data-journal-sticker' in attrs:
             sticker = attrs['data-journal-sticker']
