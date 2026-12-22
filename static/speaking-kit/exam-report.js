@@ -54,7 +54,29 @@ export function combineChecks(checks){
  if(accuracy===null)return {delivery:null,sound:null};
  return {delivery:{checked:checks.length,accuracy,...(fluency===null?{}:{fluency})},sound:weakestSound(checks)};
 }
+// History is newest first. Only a full exam of the same type is comparable.
+export function previousExam(history,r){
+ const at=history.findIndex(row=>row.attempt===r.attempt);
+ return at<0?null:history.slice(at+1).find(row=>row.exam===r.exam&&row.mode==='exam')||null;
+}
+export function comparisonRows(before,after){
+ const rows=[];
+ const add=(label,a,b,rank)=>{if(a&&b)rows.push({label,before:a,after:b,better:rank(b)>rank(a)});};
+ add('예상 범위',before.band,after.band,value=>bands[after.exam].indexOf(value));
+ for(const [kind,label] of [['accuracy','발음'],['fluency','유창성']])
+  add(label,deliveryLabel(kind,before.delivery?.[kind]),deliveryLabel(kind,after.delivery?.[kind]),value=>Number(value==='Clear'));
+ return rows;
+}
+export function sharedTypes(before,after){
+ const types=new Map();
+ after.tasks.forEach((task,i)=>{
+  const j=before.tasks.findIndex(t=>t.task===task.task&&t.recorded);
+  if(task.recorded&&j>=0&&!types.has(task.task))types.set(task.task,{task:task.task,before:j,after:i});
+ });
+ return [...types.values()];
+}
 const clockText=seconds=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
+const dayText=r=>new Date(r.created*1000).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric'});
 // Browser recordings often have no duration until they are scanned once, and
 // cannot seek before that. Start muted inside the tap, then move and unmute.
 export function playFrom(audio,url,seconds=0){
@@ -162,6 +184,33 @@ function teacherSection(comment){
  const section=el('section','','sk-teacher');section.append(el('h4','From your teacher'),el('p',comment));
  return section;
 }
+function comparisonSection(view,play){
+ const {previous,r}=view;if(!previous)return null;
+ const rows=comparisonRows(previous,r),pairs=sharedTypes(previous,r).filter(p=>view.before(previous,p.before)&&view.audio(p.after));
+ if(!rows.length&&!pairs.length)return null;
+ const section=el('section');
+ section.append(el('h4','Since your last mock exam'),el('p',dayText(previous)+'과 비교했어요.','sk-note'));
+ for(const row of rows){
+  const line=el('div','','sk-change'),after=el('span',row.after);after.dataset.better=String(row.better);
+  const value=el('p');value.append(...(row.before===row.after?[after,', 지난번과 같아요']:[row.before+' → ',after]));
+  line.append(el('span',row.label,'sk-note'),value);section.append(line);
+ }
+ if(pairs.length){
+  const stage=el('div','','sk-listen'),pick=el('select');
+  pick.setAttribute('aria-label','비교할 문항 유형');
+  for(const p of pairs)pick.add(new Option(p.task,p.task));
+  const preferred=pairs.findIndex(p=>p.task===r.tasks[(view.report?.fix?.question||0)-1]?.task);
+  pick.selectedIndex=preferred>=0?preferred:Math.max(0,pairs.findIndex(p=>p.task!=='Read aloud'));
+  const show=()=>{
+   const p=pairs[pick.selectedIndex];
+   stage.replaceChildren(play('지난번','지난번 '+p.task+' 답변 듣기',()=>view.before(previous,p.before)),
+    play('이번','이번 '+p.task+' 답변 듣기',()=>view.audio(p.after)));
+  };
+  pick.onchange=()=>{section.parentElement?.querySelector(':scope > audio')?.pause();show();};show();
+  section.append(el('h5','같은 유형의 답변 들어 보기'),pick,stage);
+ }
+ return section;
+}
 export function commentForm(r,comment,ports){
  const form=el('form','','sk-comment'),label=el('label','From your teacher'),field=el('textarea');
  const save=el('button','저장'),remove=el('button','삭제'),status=el('p','','sk-note'),bar=el('div','','sk-bar');
@@ -192,15 +241,15 @@ export function examReport(view){
   const well=el('section'),quote=el('p',report.strength.quote,'sk-quote');quote.lang='en';
   well.append(el('h4','What you did well'),el('p',report.strength.note),quote);sections.push(well);
  }
- sections.push(practiceSection(view,play),view.form||teacherSection(view.comment));
+ sections.push(practiceSection(view,play),view.form||teacherSection(view.comment),comparisonSection(view,play));
  const shown=sections.filter(Boolean);root.append(...shown);
  return shown.length?root:null;
 }
 // A saved exam, for My Progress, Previous Results and the lead instructor.
 export function savedReport(r,detail,ports,history){
  const audio=(row,i)=>ports.audio?.(row,i)||'';
- return examReport({r,report:detail.report,comment:detail.comment,
-  audio:i=>audio(r,i),
+ return examReport({r,report:detail.report,comment:detail.comment,previous:previousExam(history,r),
+  audio:i=>audio(r,i),before:audio,
   form:ports.teacher&&ports.comment?commentForm(r,detail.comment,ports):null,
   retry:ports.retry&&!ports.teacher&&!ports.readOnly?i=>ports.retry(r,i,detail.answers[i]):null});
 }

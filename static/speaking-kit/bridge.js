@@ -2,7 +2,7 @@
 import {planner,archiveList,el,action,plot,pending,pair} from './ui.js';
 export {pair};
 export {reviewCard} from './ui.js';
-export {examReport,pickChecks,combineChecks} from './exam-report.js';
+export {examReport,previousExam,pickChecks,combineChecks} from './exam-report.js';
 for(const path of ['speaking-review.css','speaking-kit/style.css']){
  const href='/static/'+path;
  if(!document.querySelector('link[href="'+href+'"]')){

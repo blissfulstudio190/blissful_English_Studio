@@ -79,6 +79,12 @@ button.sk-btn:disabled{opacity:.65}
 .sk-play[aria-pressed=true]::before{width:10px;height:12px;border:0;background:currentColor}
 .sk-report .sk-play[aria-pressed=true]{background:#335c4c;color:#fff}
 .sk-teacher p{font:400 1.18rem/1.65 var(--studio-display-font,Georgia,'Gowun Dodum',serif);white-space:pre-wrap}
+.sk-change{margin-top:12px}
+.sk-change p{font:400 1.25rem/1.4 var(--studio-display-font,Georgia,'Gowun Dodum',serif)}
+.sk-change [data-better=true]{color:#285c4a}
+.sk-listen{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:8px;margin-top:8px}
+.sk-report .sk-change+h5,.sk-report .sk-note+h5{margin-top:18px}
+.sk-report select{width:100%;max-width:100%;min-height:44px;padding:7px 9px;border:1px solid var(--studio-ui-control-border,#aeb6c0);border-radius:8px;background:#fff;color:inherit;font:inherit}
 .sk-comment{margin:14px 0}
 .sk-comment textarea{display:block;width:100%;margin-top:8px;font:400 1rem/1.6 system-ui,sans-serif}
 @container (width < 15rem){.sk-level[data-exam=opic]{font-size:0}.sk-level span::before{margin-bottom:0}}

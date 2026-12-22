@@ -905,10 +905,11 @@
    start.hidden=busy||!available||!!current()&&checked||failed&&!complete()&&checked;
    start.textContent=estimate||failed?'리포트 다시 확인':'리포트 만들기';
    if(!kit?.examReport)return;
-   const signature=JSON.stringify([report,delivery,deliveryNote,band()]);
+   const saved=rows.find(item=>item.attempt===trendSession),previous=saved?kit.previousExam(rows,saved):null;
+   const signature=JSON.stringify([report,delivery,deliveryNote,band(),previous?.attempt]);
    if(signature===painted)return;painted=signature;
-   const view=kit.examReport({r:row,report,deliveryNote,comment:'',
-    audio:i=>results[i]?.url||'',retry});
+   const view=kit.examReport({r:row,report,deliveryNote,comment:'',previous,
+    audio:i=>results[i]?.url||'',before:(r,i)=>ports?.audio(r,i)||'',retry});
    stage.replaceChildren();if(!view)return;
    const all=button(questions.length+'개 답변 모두 보기','secondary',()=>{
     for(const item of ui.Recordings.children)item.open=true;
