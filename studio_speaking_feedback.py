@@ -60,13 +60,9 @@ TASK_TARGETS = {
 MAX_RECORDING_SECONDS = 120
 MAX_WAV_BYTES = 44 + 16000 * 2 * MAX_RECORDING_SECONDS
 MAX_TRANSCRIPT = 12000
-# Forty minutes split into 120-second chunks across up to 15 questions
-# can consume up to 34 requests; allow a small margin for failures.
-PERSONAL_DAILY_LIMITS = {'transcribe': 40, 'suggest': 30}
 FEEDBACK_CATEGORIES = (
     'task', 'grammar', 'vocabulary', 'organization', 'detail', 'transcript_match',
 )
-STUDIO_DAILY_LIMIT = 100
 
 
 def validated_recording(encoded):
@@ -215,8 +211,8 @@ def validated_diagnostics(points, fields, corrected, answer):
     return valid
 
 
-def reserve_usage(c, owner, day, action):
-    """Atomic daily attempt ceilings; no audio or transcript is persisted."""
+def record_usage(c, owner, day, action):
+    """Count today's requests. The owner set no limit; no audio or transcript is persisted."""
     if action not in ('transcribe', 'suggest'):
         raise ValueError('Invalid action')
     c.execute('BEGIN IMMEDIATE')
@@ -225,17 +221,9 @@ def reserve_usage(c, owner, day, action):
                     owner TEXT NOT NULL, day TEXT NOT NULL, action TEXT NOT NULL,
                     uses INTEGER NOT NULL, PRIMARY KEY(owner,day,action))''')
         c.execute('DELETE FROM speaking_ai_daily WHERE day<?', (day,))
-        own = c.execute('SELECT uses FROM speaking_ai_daily WHERE owner=? AND day=? AND action=?',
-                        (owner, day, action)).fetchone()
-        total = c.execute('SELECT COALESCE(SUM(uses),0) FROM speaking_ai_daily WHERE day=? AND action=?',
-                          (day, action)).fetchone()[0]
-        if (own and own[0] >= PERSONAL_DAILY_LIMITS[action]) or total >= STUDIO_DAILY_LIMIT:
-            c.rollback()
-            return False
         c.execute('''INSERT INTO speaking_ai_daily VALUES(?,?,?,1)
                   ON CONFLICT(owner,day,action) DO UPDATE SET uses=uses+1''', (owner, day, action))
         c.commit()
-        return True
     except Exception:
         c.rollback()
         raise

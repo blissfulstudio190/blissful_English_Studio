@@ -727,7 +727,7 @@ class LaunchReadiness(unittest.TestCase):
                 patch('studio_tts_routes.SpeechCache', side_effect=lambda db, secret: cache):
             from studio_speech_cache import SpeechCache
             cache = SpeechCache(Path(tmp)/'synthetic.db', 'local-only')
-            with patch('studio_speech_service.tts_reserve') as reserve, patch.object(cache, 'prune', wraps=cache.prune) as prune:
+            with patch('studio_speech_service.record_tts_usage') as reserve, patch.object(cache, 'prune', wraps=cache.prune) as prune:
                 self.assertEqual(self.post(first, path, dict(data, consent=False)).status_code, 403)
                 with cache.lock():
                     self.assertEqual(self.post(first, path, data).status_code, 429)
@@ -766,7 +766,7 @@ class LaunchReadiness(unittest.TestCase):
             return io.BytesIO(json.dumps(dict(RecognitionStatus='Success', NBest=[result])).encode())
 
         with patch.multiple('studio_speech_service', SPEECH_READY=True, SPEECH_REGION='test', pronunciation_allowed=lambda: True), \
-                patch.multiple('studio_pronunciation_routes', learning_intro_active=lambda day: False), patch('studio_pronunciation_routes.urlopen', side_effect=provider) as send:
+                patch('studio_pronunciation_routes.urlopen', side_effect=provider) as send:
             with s.db() as c:
                 c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
                 c.execute('INSERT INTO speech_daily VALUES(?,?,3)', ('student_a', s.now().date().isoformat()))
@@ -783,16 +783,17 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn('again', ' '.join(feedback['tips']))
                 send.side_effect = TimeoutError()
                 self.assertEqual(self.post(first, path, data).status_code, 502)
-                self.assertEqual(self.post(first, path, data).status_code, 429)
-                self.assertEqual(send.call_count, 2)
+                # Already past the former five a day: the next check still reaches the service.
+                self.assertEqual(self.post(first, path, data).status_code, 502)
+                self.assertEqual(send.call_count, 3)
                 with s.db() as c:
-                    self.assertEqual(c.execute("SELECT uses FROM speech_daily WHERE owner='student_a'").fetchone()[0], 5)
+                    self.assertEqual(c.execute("SELECT uses FROM speech_daily WHERE owner='student_a'").fetchone()[0], 6)
                     self.assertEqual(c.execute('SELECT count(*) FROM assessment_requests').fetchone()[0], 0)
             finally:
                 with s.db() as c:
                     c.execute("DELETE FROM speech_daily WHERE owner='student_a'")
 
-    def test_speaking_pronunciation_separate_mode_consent_and_shared_quota(self):
+    def test_speaking_pronunciation_separate_mode_consent_and_no_daily_limit(self):
         import base64
         import io
         import wave
@@ -809,7 +810,6 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(audio,wav.getvalue())
             return jsonify(metrics={'accuracy':87,'fluency':76,'completeness':None},words=[],tips=[])
         with patch.multiple('studio_speech_service',SPEECH_READY=True,SPEECH_REGION='test',pronunciation_allowed=lambda:True), \
-                patch.multiple('studio_pronunciation_routes',learning_intro_active=lambda day:False), \
                 patch('studio_pronunciation_routes.request_unscripted_assessment',side_effect=unscripted) as assess, \
                 patch('studio_pronunciation_routes.request_assessment',side_effect=lambda *args,**kwargs:jsonify(metrics={'accuracy':86,'fluency':76,'completeness':None},words=[],tips=[])) as scripted:
             with s.db() as c:
@@ -829,8 +829,8 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(self.post(member,path,dict(reading,consent=False)).status_code,403)
                 self.assertEqual(self.post(member,path,reading).status_code,200)
                 scripted.assert_called_once_with(reading['reference'],wav.getvalue(),partial=True)
-                self.assertEqual(self.post(member,path,payload).status_code,429)
-                assess.assert_called_once()
+                self.assertEqual(self.post(member,path,payload).status_code,200)
+                self.assertEqual(assess.call_count,2)
                 with s.db() as c:
                     self.assertEqual(c.execute('SELECT count(*) FROM assessment_requests').fetchone()[0],0)
             finally:
@@ -3095,7 +3095,7 @@ class LaunchReadiness(unittest.TestCase):
         payload=dict(name='handout.txt',save=True,data='SGFuZG91dA==',folder='Handouts')
         self.assertEqual(self.post(a,path,dict(action='create_folder',folder='Handouts')).status_code,200)
         self.addCleanup(self.post,a,path,dict(action='delete_folder',folder='Handouts'))
-        with patch('studio_reader_uploads.reserve_reader_document') as quota:
+        with patch('studio_reader_uploads.record_reader_document') as quota:
             for client,folder in [(b,'Handouts'),(a,None),(a,' '),(a,[])]:
                 rejected=self.post(client,upload,dict(payload,folder=folder))
                 self.assertEqual(rejected.status_code,400)
@@ -5383,37 +5383,33 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(client.get('/healthz').status_code,503)
             self.assertFalse(missing.exists())
 
-    def test_intro_reader_keeps_monthly_ceiling_and_restores_daily_limits(self):
+    def test_reader_and_voices_have_no_limits_and_still_warn_the_owner(self):
         from datetime import datetime
         s=self.studio
         owner='student_a'
         with s.db() as c:
-            s.reader_usage(c,owner,'2026-12-15')
-            s.reader_document_count(c,owner,'2026-12-15')
-            c.execute("DELETE FROM tts_usage WHERE day LIKE '2026-12-%'")
-            c.execute("DELETE FROM reader_document_usage")
+            s.ensure_speech_usage(c)
+            c.execute("DELETE FROM tts_usage WHERE day LIKE '2027-02-%'")
+            c.execute("DELETE FROM teacher_notice_events WHERE id LIKE 'system_error:ai-budget:azure-tts:2027-02:%'")
         try:
-            with patch('studio_request_context.now', return_value=datetime(2026,12,15,12,tzinfo=s.KST)):
-                s.tts_reserve(owner,s.TTS_DAILY_STUDENT+1)
-                for _ in range(s.READER_DAILY_DOCUMENTS+1):
-                    self.assertTrue(s.reserve_reader_document(owner))
+            # February 2027 is after the former introductory period.
+            with patch('studio_request_context.now', return_value=datetime(2027,2,1,12,tzinfo=s.KST)):
+                for chars in (20000,s.TTS_MONTHLY_NOTICE,1000):
+                    s.record_tts_usage(owner,chars)
+                for _ in range(20):
+                    s.record_reader_document(owner)
                 usage=self.member(owner).get('/api/student/reader/usage').json
                 self.assertTrue(usage['introductory_unlimited'])
                 self.assertIsNone(usage['document_remaining'])
-                self.assertEqual(usage['voice_remaining'],s.TTS_MONTHLY_TOTAL-s.TTS_DAILY_STUDENT-1)
-                with self.assertRaises(ValueError):
-                    s.tts_reserve(owner,s.TTS_MONTHLY_TOTAL)
-            with patch('studio_request_context.now', return_value=datetime(2027,2,1,12,tzinfo=s.KST)):
-                with self.assertRaises(ValueError):
-                    s.tts_reserve(owner,s.TTS_DAILY_STUDENT+1)
-                for _ in range(s.READER_DAILY_DOCUMENTS):
-                    self.assertTrue(s.reserve_reader_document(owner))
-                self.assertFalse(s.reserve_reader_document(owner))
-                self.assertFalse(self.member(owner).get('/api/student/reader/usage').json['introductory_unlimited'])
+            with s.db() as c:
+                self.assertEqual(c.execute('SELECT chars FROM tts_usage WHERE owner=? AND day=?',(owner,'2027-02-01')).fetchone()[0],s.TTS_MONTHLY_NOTICE+21000)
+                self.assertEqual(c.execute('SELECT requests FROM reader_document_usage WHERE owner=?',(owner,)).fetchone()[0],20)
+                self.assertEqual(c.execute("SELECT count(*) FROM teacher_notice_events WHERE id LIKE 'system_error:ai-budget:azure-tts:2027-02:%'").fetchone()[0],3)
         finally:
             with s.db() as c:
-                c.execute("DELETE FROM tts_usage WHERE owner=? AND day IN ('2026-12-15','2027-02-01')",(owner,))
+                c.execute("DELETE FROM tts_usage WHERE day LIKE '2027-02-%'")
                 c.execute("DELETE FROM reader_document_usage WHERE owner=?",(owner,))
+                c.execute("DELETE FROM teacher_notice_events WHERE id LIKE 'system_error:ai-budget:azure-tts:2027-02:%'")
 
     def test_core_launch_pronunciation_requires_separate_approval(self):
         s=self.studio

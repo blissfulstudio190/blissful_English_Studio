@@ -212,7 +212,7 @@ def _add_provider_checks(add, configured, counts, tts_ceiling, openai_warning_bu
             'Configured; live provider availability not verified' if configured.get(key) else 'Not configured or not enabled')
     add('tts_budget','Azure monthly generated characters',
         'warning' if tts_ceiling and tts_used>=.8*tts_ceiling else 'ok',
-        f'{tts_used:,} / {tts_ceiling:,} characters (local usage)')
+        f'{tts_used:,} / {tts_ceiling:,} characters before the monthly notice (local usage, no limit)')
     add('openai_budget','OpenAI monthly estimated cost',
         'unknown' if warning_budget is None else 'warning' if openai_used>=.8*warning_budget else 'ok',
         f'USD {openai_used:.2f} estimated' + (f' / {warning_budget:.2f} warning budget' if warning_budget else '') + '; not actual provider billing')

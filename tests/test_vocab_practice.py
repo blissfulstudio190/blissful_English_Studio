@@ -52,8 +52,6 @@ class VocabPracticeTests(unittest.TestCase):
         self.client=app.test_client()
         env=patch.dict(os.environ,{'DIARY_AI_APPROVED':'0','VOCAB_AI_APPROVED':'0','OPENAI_API_KEY':'mock'})
         env.start();self.addCleanup(env.stop)
-        limits=patch('studio_diary.learning_intro_active',return_value=False)
-        limits.start();self.addCleanup(limits.stop)
 
     def get(self, ident='a-vocab', owner='alice', **fields):
         return self.client.get('/api/learning/vocab-practice',query_string={'id':ident,**fields},headers={'X-Test-Member':owner})
@@ -239,9 +237,8 @@ class VocabPracticeTests(unittest.TestCase):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_requests').fetchone()[0],0)
             self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],1)
             c.execute("UPDATE diary_ai_usage SET uses=10 WHERE owner='alice'")
-        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}), patch('studio_diary.urlopen') as send:
-            self.assertEqual(self.post('correct',1,original=ORIGINAL,consent=True).status_code,429)
-            send.assert_not_called()
+        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}), patch('studio_diary.urlopen',side_effect=lambda *a,**k:provider_response()):
+            self.assertEqual(self.post('correct',1,original=ORIGINAL,consent=True).status_code,200)
 
     def test_late_result_does_not_overwrite_edits(self):
         def edit(req,timeout):

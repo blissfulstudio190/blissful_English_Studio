@@ -936,7 +936,7 @@
    for(const i of picks.filter(i=>!heard.has(i))){
     try{
      const audio=await speakingPronunciationWav(results[i].blob);if(!valid())return;
-     const response=await api('studio/pronunciation',{...data.pronunciationRequest(questions[i],audio),exam:trendSession});
+     const response=await api('studio/pronunciation',data.pronunciationRequest(questions[i],audio));
      if(!valid())return;
      if(Number.isFinite(response.metrics?.accuracy))heard.set(i,{...response,question:i+1});
     }catch{

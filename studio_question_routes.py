@@ -32,7 +32,7 @@ def draft_prompt(data, provider, record):
     return value
 
 
-def register_bank(app,context,reply,enabled,provider,reserve,record):
+def register_bank(app,context,reply,enabled,provider,count,record):
     # The instructor portal signs in separately. Only a full administrative
     # session can manage the bank, including the scripts for the editor.
     def allowed():
@@ -94,10 +94,9 @@ def register_bank(app,context,reply,enabled,provider,reserve,record):
         if data.get('consent') is not True:
             return context.error('초안 요청을 확인해 주세요.',403)
         # Release the write lock before calling the external provider. A failed
-        # attempt still consumes budget, consistent with student suggestions.
+        # attempt is still counted, consistent with student suggestions.
         with context.db() as db:
-            if not reserve(db,'admin:question-bank',day,'suggest'):
-                return context.error('오늘의 AI 사용 한도에 도달했습니다.',429)
+            count(db,'admin:question-bank',day,'suggest')
         def log(model,response):
             with context.db() as db:
                 record(db,day,model,response)

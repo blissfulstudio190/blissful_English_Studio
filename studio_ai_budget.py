@@ -1,15 +1,8 @@
-"""Temporary usage-limit waiver; provider billing and cost safeguards remain independent."""
-from datetime import date
+"""Cost warnings for learning services. The owner set no usage limits, so nothing is refused here."""
 from decimal import Decimal, InvalidOperation
 import os
 import time
 from studio_notification_state import record_teacher_notice
-
-INTRO_START = date(2026, 12, 15)
-INTRO_END = date(2027, 2, 1)  # Exclusive, Korean calendar dates.
-
-def learning_intro_active(day):
-    return INTRO_START <= day < INTRO_END
 
 def _warning(c, day, service, threshold, detail):
     # The main application owns this table; isolated diary instances may not have it.
@@ -22,7 +15,7 @@ def warn_tts_budget(c, day, used, ceiling):
     for percent in (80, 90, 100):
         if used * 100 >= ceiling * percent:
             _warning(c, day, 'azure-tts', percent,
-                     f'Azure Reader 월간 음성 생성 한도 {percent}% 도달 · {used:,}/{ceiling:,}자')
+                     f'Azure Reader 월간 음성 생성 알림 기준 {percent}% 도달 · {used:,}/{ceiling:,}자 (이용은 제한되지 않음)')
 
 def warn_provider_quota(c, day):
     _warning(c, day, 'openai-provider', 100, 'OpenAI API 결제 또는 할당량 오류 · 실제 Billing 잔액 및 한도를 확인해 주세요.')

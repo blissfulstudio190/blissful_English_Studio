@@ -14,7 +14,7 @@ from flask import Flask, jsonify, request, session
 import studio_instructors as accounts
 import studio_speaking_comments as comments
 from studio_pronunciation import assessment_feedback
-from studio_pronunciation_routes import reserve_assessment, reserve_practice
+from studio_pronunciation_routes import reserve_assessment
 from studio_speaking_estimate import estimate_payload, full_mock, parse_estimate
 from studio_speaking_results import TASKS, register_results
 
@@ -218,18 +218,18 @@ class ExamEvidence(unittest.TestCase):
                 self.assertEqual(self.parse(fix=dict(good, **change)), dict(band='120–160', strength=None, fix=None))
         self.assertEqual(self.parse(band='insufficient')['band'], 'insufficient')
 
-    def test_exam_checks_have_no_daily_limit_and_leave_practice_alone(self):
-        from datetime import date, datetime
+    def test_pronunciation_checks_are_counted_but_never_limited(self):
+        from datetime import datetime
         db = sqlite3.connect(':memory:', isolation_level=None)
         self.addCleanup(db.close)
         db.row_factory = sqlite3.Row
-        normal = date(2027, 3, 1)
+        # After the former introductory month, when five a day used to apply.
         with Flask(__name__).app_context(), patch('studio_pronunciation_routes.context.now', return_value=datetime(2027, 3, 1, 12)):
             for n in range(12):
-                claim, failure = reserve_assessment(db, 'a', '', b'audio%d' % n, exam=f'exam-{n // 3}')
+                claim, failure = reserve_assessment(db, 'a', '', b'audio%d' % n)
                 self.assertTrue(claim)
                 self.assertIsNone(failure)
-        self.assertEqual([bool(reserve_practice(db, 'a', normal)) for _ in range(6)], [False] * 5 + [True])
+        self.assertEqual(db.execute('SELECT uses FROM speech_daily').fetchone()[0], 12)
 
     def test_sounds_keep_the_start_of_their_word(self):
         best = dict(AccuracyScore=70, FluencyScore=70, Words=[

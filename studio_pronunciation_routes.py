@@ -14,10 +14,8 @@ from flask import jsonify, request
 import studio_request_context as context
 import studio_settings as settings
 import studio_speech_service as speech_service
-from studio_ai_budget import learning_intro_active
 from studio_items import studio_text
 from studio_pronunciation import assessment_feedback
-from studio_question_rules import attempt_id
 from studio_request_context import body, error, review_request
 from studio_web import app
 
@@ -39,19 +37,7 @@ def pronunciation_recording(x=None):
     except (ValueError,TypeError,wave.Error,EOFError): return None, error('녹음을 다시 시도해 주세요.')
 
 
-def reserve_practice(c, owner, day):
-    """Count one practice check inside the caller's transaction, or explain the limit."""
-    stamp = day.isoformat()
-    c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
-    if not learning_intro_active(day):
-        row = c.execute('SELECT uses FROM speech_daily WHERE owner=? AND day=?', (owner,stamp)).fetchone()
-        if row and row['uses'] >= 5:
-            return '오늘의 발음 평가 5회를 모두 사용했습니다.'
-    c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1', (owner,stamp))
-    return None
-
-
-def reserve_assessment(c, owner, reference, audio, exam=None):
+def reserve_assessment(c, owner, reference, audio):
     # Claim only an exact in-flight match. Never persist the recording, text,
     # or a reusable public hash. An interrupted worker leaves a bounded lease.
     secret = (settings.SESSION_KEY or app.secret_key).encode()
@@ -66,12 +52,10 @@ def reserve_assessment(c, owner, reference, audio, exam=None):
     if not claim.rowcount:
         c.rollback()
         return None, error('이미 발음 평가 중입니다. 잠시 기다려 주세요.', 409)
-    day = context.now().date()
-    # The owner set no daily limit for mock exam checks. Practice keeps its five a day.
-    limit = None if exam else reserve_practice(c, owner, day)
-    if limit:
-        c.rollback()
-        return None, error(limit, 429)
+    # Count each check so spending stays visible. The owner set no daily limit.
+    c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
+    c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',
+              (owner, context.now().date().isoformat()))
     c.commit()
     return (digest, token), None
 
@@ -137,15 +121,7 @@ def register_routes(app):
             if failure:
                 return failure
             if payload.get('mode') in ('speaking','speaking-read-aloud') and (teacher or not a): return error('Member sign-in required.',403)
-            exam = payload.get('exam')
-            if exam is not None:
-                try:
-                    attempt_id(exam)
-                except ValueError:
-                    return error('모의고사 정보를 확인해 주세요.')
-                if payload.get('mode') not in ('speaking','speaking-read-aloud'):
-                    return error('발음 평가 유형을 확인해 주세요.')
-            claim, failure = reserve_assessment(c, owner, *recording, exam=exam)
+            claim, failure = reserve_assessment(c, owner, *recording)
             if failure:
                 return failure
         try:

@@ -16,7 +16,7 @@ import studio_request_context as context
 from studio_speaking_survey import survey_snapshot
 from studio_speaking_history import merge_history, valid_history
 from studio_ai_budget import record_openai_usage, warn_provider_quota
-from studio_speaking_feedback import (MAX_TRANSCRIPT, parse_suggestion, reserve_usage,
+from studio_speaking_feedback import (MAX_TRANSCRIPT, parse_suggestion, record_usage,
                                      suggestion_fields, suggestion_payload, validated_recording)
 
 
@@ -66,7 +66,7 @@ def suggest(fields, day):
 def register_routes(app):
     register_results(app, context, private_json)
     register_plan(app, context, private_json)
-    register_bank(app, context, private_json, enabled, provider_request, reserve_usage, record_openai_usage)
+    register_bank(app, context, private_json, enabled, provider_request, record_usage, record_openai_usage)
 
     @app.route('/api/studio/opic-survey', methods=['GET', 'POST'])
     def opic_survey():
@@ -131,7 +131,7 @@ def register_routes(app):
                     parameters = validated_recording(data.get('audio'))
                 elif action == 'estimate':
                     parameters = full_mock(data)
-                    action = 'suggest'  # Use the same account and studio budget.
+                    action = 'suggest'  # Counted with the other text requests.
                 elif action == 'suggest':
                     parameters = suggestion_fields(data)
                 else:
@@ -139,8 +139,7 @@ def register_routes(app):
             except (ValueError, TypeError):
                 return context.error('녹음 또는 답변 형식을 확인해 주세요. 녹음은 최대 120초입니다.')
             day = context.now().date().isoformat()
-            if not reserve_usage(c, student['id'], day, action):
-                return context.error('오늘 AI 분석 이용 한도에 도달했습니다. 내일 다시 이용해 주세요.', 429)
+            record_usage(c, student['id'], day, action)
         try:
             result = transcribe(parameters) if action == 'transcribe' else suggest(parameters, day)
             return private_json(result)

@@ -108,8 +108,12 @@ Upcoming reservations and the waiting list share a two-column desktop grid on Bo
 
 ### Optional notebook writing correction
 
-Expression writing and saved drafts work without an AI key. AI Correction requires an explicitly approved workflow: set `VOCAB_AI_APPROVED=1` and the existing server-side `OPENAI_API_KEY` only after confirming provider budget and reviewing the privacy notice. It uses the existing `OPENAI_PROOFREAD_MODEL`, per-member/studio proofreading limits, retry and usage ledger; it does not enable journal AI. No provider request is made until a member explicitly requests correction and agrees to processing. Disable the flag to stop new requests without deleting saved drafts or corrections. All Time / This Year / This Month aggregate owner-scoped learning records using the studio clock.
+Expression writing and saved drafts work without an AI key. AI Correction requires an explicitly approved workflow: set `VOCAB_AI_APPROVED=1` and the existing server-side `OPENAI_API_KEY` only after confirming provider budget and reviewing the privacy notice. It uses the existing `OPENAI_PROOFREAD_MODEL`, retry and usage ledger; it does not enable journal AI. No provider request is made until a member explicitly requests correction and agrees to processing. Disable the flag to stop new requests without deleting saved drafts or corrections. All Time / This Year / This Month aggregate owner-scoped learning records using the studio clock.
 
 ### Journal AI Correction
 
 My Journal uses the existing diary correction endpoint and requires `DIARY_AI_APPROVED=1` and the server-side `OPENAI_API_KEY`. Enable these only after confirming the provider budget and privacy notice. A fresh correction requires explicit user action and account-scoped transfer consent. Disabling the flag prevents new corrections; existing saved versions remain available.
+
+## Learning usage
+
+The owner removed usage limits from every learning feature on 2026-12-23: speaking transcription and feedback, pronunciation checks, diary and vocabulary corrections, diary topic suggestions, question drafts, generated voices and Reader documents. Requests are still counted (`speaking_ai_daily`, `speech_daily`, `diary_ai_usage`, `diary_topic_ai_usage`, `tts_usage`, `reader_document_usage`) but never refused. The administrator is notified at 80, 90 and 100 percent of `TTS_MONTHLY_NOTICE` and `OPENAI_BUDGET_WARNING_USD`. Transcription and pronunciation costs are not part of these estimates; check the provider billing pages. Recording lengths, file sizes, storage limits, duplicate-request guards and sign-in, SMS and email limits are unchanged.

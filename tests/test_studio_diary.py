@@ -40,10 +40,6 @@ class DiaryTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {'DIARY_AI_APPROVED':'0'})
         self.env.start()
         self.addCleanup(self.env.stop)
-        # Existing quota tests exercise normal operation outside the introductory window.
-        normal=patch('studio_diary.learning_intro_active',return_value=False)
-        normal.start()
-        self.addCleanup(normal.stop)
 
     def get(self, owner='alice'):
         return self.client.get('/api/student/diary',headers={'X-Test-Member':owner})
@@ -805,24 +801,19 @@ class DiaryTests(unittest.TestCase):
         self.post(action='save',original='New original.')
         self.assertEqual(self.get().json['items'][0]['corrected'],'')
 
-    def test_introductory_month_waives_both_diary_daily_caps(self):
+    def test_diary_corrections_have_no_daily_cap(self):
         result={'status':'completed','output':[{'type':'message','content':[
             {'type':'output_text','text':json.dumps({'corrected':'Hello.','feedback':'OK'})}]}]}
         self.post(action='save',original='A fresh entry.')
         with self.db() as c:
-            c.execute("INSERT INTO diary_ai_usage VALUES('alice','2026-12-15',200)")
-        with patch('studio_diary.learning_intro_active',return_value=True), patch.dict(os.environ,{'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}), patch('studio_diary.urlopen',return_value=BytesIO(json.dumps(result).encode())):
+            c.execute("INSERT INTO diary_ai_usage VALUES('alice','2026-12-15',500)")
+        with patch.dict(os.environ,{'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}), patch('studio_diary.urlopen',return_value=BytesIO(json.dumps(result).encode())):
             self.assertEqual(self.post(action='correct',consent=True).status_code,200)
         with self.db() as c:
-            self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0],201)
+            self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0],501)
 
-    def test_introductory_dates_and_budget_thresholds(self):
-        from datetime import date
-        from studio_ai_budget import learning_intro_active, record_openai_usage, warn_tts_budget
-        self.assertFalse(learning_intro_active(date(2026,12,14)))
-        self.assertTrue(learning_intro_active(date(2026,12,15)))
-        self.assertTrue(learning_intro_active(date(2027,1,31)))
-        self.assertFalse(learning_intro_active(date(2027,2,1)))
+    def test_budget_warning_thresholds(self):
+        from studio_ai_budget import record_openai_usage, warn_tts_budget
         with self.db() as c:
             c.execute('CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL)')
             with patch.dict(os.environ,{'OPENAI_BUDGET_WARNING_USD':'1'}):
@@ -834,7 +825,7 @@ class DiaryTests(unittest.TestCase):
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],5)
                 self.assertEqual(c.execute('SELECT nanodollars FROM studio_openai_cost').fetchone()[0],1000000000)
 
-    def test_daily_limit_and_provider_failure(self):
+    def test_repeated_corrections_and_provider_failure(self):
         result = {'status':'completed','output':[{'type':'message','content':[
             {'type':'output_text','text':json.dumps({'corrected':'Hello.','feedback':'OK'})}]}]}
         with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}):
@@ -844,19 +835,18 @@ class DiaryTests(unittest.TestCase):
                     self.assertEqual(self.post(action='save',day=day,original=f'Hello {n}').status_code,200)
                     self.assertEqual(self.post(action='correct',day=day,consent=True).status_code,200)
                 self.post(action='save',original='Hello again')
-                blocked=self.post(action='correct',consent=True)
-                self.assertEqual(blocked.status_code,429)
-                self.assertEqual(blocked.json['code'],'diary_personal_limit')
-                self.assertEqual(send.call_count,10)
+                self.assertEqual(self.post(action='correct',consent=True).status_code,200)
+                self.assertEqual(send.call_count,11)
+                # An unchanged entry still reuses its saved result.
                 self.assertEqual(self.post(action='correct',day='2026-12-01',consent=True).status_code,200)
-                self.assertEqual(send.call_count,10)
+                self.assertEqual(send.call_count,11)
             self.post('bob',action='save',original='Hi')
             with patch('studio_diary.urlopen',side_effect=OSError('offline')):
                 self.assertEqual(self.post('bob',action='correct',consent=True).status_code,502)
             self.assertEqual(self.get('bob').json['items'][0]['corrected'],'')
             self.assertEqual(self.get('bob').json['items'][0]['original'],'Hi')
 
-    def test_failed_correction_restores_quota_and_logs_safe_provider_code(self):
+    def test_failed_correction_restores_count_and_logs_safe_provider_code(self):
         self.post(action='save',original='nice to meet tu.')
         result = {'status':'completed','output':[{'type':'message','content':[
             {'type':'output_text','text':json.dumps({'corrected':'Nice to meet you.','feedback':'철자를 고쳤어요.'})}]}]}
@@ -879,11 +869,8 @@ class DiaryTests(unittest.TestCase):
             self.post('bob',action='save',original='Hello')
             with self.db() as c:
                 c.execute('UPDATE diary_ai_failed_calls SET uses=199')
-            with patch('studio_diary.urlopen') as send:
-                blocked=self.post('bob',action='correct',consent=True)
-                self.assertEqual(blocked.status_code,429)
-                self.assertEqual(blocked.json['code'],'diary_studio_limit')
-                send.assert_not_called()
+            with patch('studio_diary.urlopen',return_value=BytesIO(json.dumps(result).encode())):
+                self.assertEqual(self.post('bob',action='correct',consent=True).status_code,200)
 
     def test_provider_429_diagnostics_are_allowlisted_and_no_retry(self):
         self.post(action='save',original='Private diary text')
@@ -950,12 +937,13 @@ class DiaryTests(unittest.TestCase):
                 self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],3)
                 c.execute('UPDATE diary_ai_failed_calls SET uses=198')
             self.post(action='save',original='third sentence')
-            with patch('studio_diary.urlopen',side_effect=failure(503)) as send, patch('studio_diary.time.sleep'):
+            with patch('studio_diary.urlopen',side_effect=[failure(503),failure(503)]) as send, patch('studio_diary.time.sleep'):
+                # A high failure count no longer blocks the single retry.
                 self.assertEqual(self.post(action='correct',consent=True).status_code,502)
-                send.assert_called_once()
+                self.assertEqual(send.call_count,2)
             with self.db() as c:
                 self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage').fetchone()[0],1)
-                self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],199)
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],200)
 
     def test_saved_correction_reuse_is_private_and_survives_edits(self):
         original='I has a book.'
