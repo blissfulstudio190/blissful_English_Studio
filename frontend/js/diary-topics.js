@@ -1,5 +1,7 @@
 // Date-based prompts are shared content. Never use a personal diary entry as a draft.
 function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
+ // Keep in step with TOPIC_LIMITS in studio_diary_topics.py.
+ const topicLimits={topic:1000,hint:1000,example:500};
  const weekly='admin/diary/topics',monthly=weekly+'/month',daily='admin/diary/topic';
  const request=(path,data)=>studioJsonRequest(path,data,undefined,{noStore:true,failureMessage:'일기 주제를 확인하지 못했습니다.'});
  const offset=(day,n)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
@@ -160,7 +162,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    const line=make('div','topic-date'),key=make('div','topic-date-key'),fields=make('div','topic-date-fields');
    const topic=make('textarea'),hint=make('textarea'),state=make('span','tiny');
    line.dataset.day=day;line.classList.toggle('topic-date-today',day===plan.today);
-   topic.rows=hint.rows=1;topic.maxLength=200;hint.maxLength=300;topic.lang='en';
+   topic.rows=hint.rows=1;topic.maxLength=topicLimits.topic;hint.maxLength=topicLimits.hint;topic.lang='en';
    topic.value=value.topic;hint.value=value.hint;topic.placeholder='영어 주제';hint.placeholder='한국어 설명 (선택)';
    topic.setAttribute('aria-label',day+' 영어 주제');hint.setAttribute('aria-label',day+' 한국어 설명');
    const mark=()=>{
@@ -207,7 +209,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    const match=line.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})\s*[=:\t]\s*(.+)$/);
    const day=match&&[match[1],match[2].padStart(2,'0'),match[3].padStart(2,'0')].join('-');
    const topic=match?.[4].trim().replace(/^(["'])(.*)\1$/,'$2'),real=day&&new Date(day+'T00:00:00Z');
-   if(!topic||topic.length>200||Number.isNaN(+real)||real.toISOString().slice(0,10)!==day){
+   if(!topic||topic.length>topicLimits.topic||Number.isNaN(+real)||real.toISOString().slice(0,10)!==day){
     status('형식을 확인해 주세요: '+line.slice(0,60),true);return;
    }
    parsed.push([day,topic]);
@@ -409,7 +411,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    const target=data.items.find(item=>item.day===next);
    if(target)edit(target);else load(monday(next),next);
   };
-  const prompt=input('영어 일기 주제',200),hint=input('한국어 주제 설명',300),example=input('영어 본문 또는 예문',500,3);
+  const prompt=input('영어 일기 주제',topicLimits.topic),hint=input('한국어 주제 설명',topicLimits.hint),example=input('영어 본문 또는 예문',topicLimits.example,3);
   const picture=pictureField(example,'',-1,()=>{dirty=true},()=>valid()&&form.isConnected&&!panel.disabled);
   const matches=make('p','topic-duplicate',matchText(item.duplicates));
   matches.setAttribute('role','status');
