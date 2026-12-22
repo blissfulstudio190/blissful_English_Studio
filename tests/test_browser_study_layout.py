@@ -799,7 +799,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#studentNotePage')).to_be_visible()
                     answer = page.locator('.lesson-homework-form textarea')
                     expect(answer).to_be_focused()
-                    page.locator('#lessonNoteBody').get_by_label('수업 일지와 숙제 글자 크기').select_option('28')
+                    page.locator('#lessonNoteBody').get_by_label('수업 일지 글자 크기').select_option('28')
                     for selector in ('.lesson-note-main', '.lesson-homework-assignment .lesson-hw-text', '.lesson-homework-form textarea'):
                         expect(page.locator('#lessonNoteBody ' + selector)).to_have_css('font-size', '28px')
                     # 480px approximates a phone with its keyboard open.
@@ -2887,6 +2887,172 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(remove).to_be_hidden()
                 page.locator('#profile h1').click()
                 expect(editor).to_be_hidden()
+            finally:
+                browser.close()
+
+    def test_teacher_menu_starts_the_current_lesson_note(self):
+        from datetime import datetime, timezone, timedelta
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        people = [dict(id='one', name='Example One', enrollment_status='active'), dict(id='two', name='Example Two', enrollment_status='active')]
+        def lesson(ident, owner, day, start, end, **extra):
+            return dict(id=ident, student_id=owner, name=owner, date=day, start=start, end=end, duration=50, amount=1,
+                        status='paid', focus='Daily conversation', **extra)
+        lessons = [lesson('past', 'one', '2025-05-09', '14:00', '14:50'),
+                   lesson('now', 'one', '2025-05-16', '14:00', '14:50', lesson_mode='online', meeting_url='https://meet.google.com/abc-defg-hij'),
+                   lesson('later', 'two', '2025-05-16', '15:20', '16:10')]
+        items = [dict(id='n-past', kind='note', owner='one', booking='past', title='', text='x', hw_today='Read chapter 3.', lesson_date='2025-05-09')]
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path == '/api/student/me':
+                return route.fulfill(json=dict(student=None, teacher=True))
+            if path == '/api/studio/workspace':
+                return route.fulfill(json=dict(items=items, students=people))
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], students=people, records=lessons, bookings=lessons, slots=[], voices=[]))
+            return route.abort()
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport=dict(width=1440, height=900), service_workers='block')
+                page.set_default_timeout(6000)
+                errors = []
+                page.on('pageerror', lambda exc: errors.append(str(exc)))
+                page.clock.install(time=datetime(2025, 5, 16, 13, 45, tzinfo=timezone(timedelta(hours=9))))
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=teacher')
+                card = page.locator('#teacherLiveLesson')
+                expect(page.locator('#teacherTodayLessons .teacher-today-row')).to_have_count(2)
+                expect(card).to_be_hidden()
+                page.clock.run_for(6 * 60000)
+                expect(card).to_contain_text('분 뒤 시작')
+                expect(card).to_contain_text('지난 숙제 · Read chapter 3.')
+                page.clock.run_for(12 * 60000)
+                expect(card).to_contain_text('수업 중')
+                expect(card.get_by_role('link', name='수업 입장')).to_have_attribute('href', 'https://meet.google.com/abc-defg-hij')
+                start = card.get_by_role('button', name='일지 바로 쓰기')
+                start.focus()
+                page.clock.run_for(60000)
+                expect(start).to_be_focused()
+                for width in (320, 390, 560, 1440):
+                    page.set_viewport_size(dict(width=width, height=900))
+                    page.wait_for_function('() => document.documentElement.scrollWidth <= innerWidth + 1')
+                    self.assertGreaterEqual(start.bounding_box()['height'], 48)
+                    self.assertLess(start.bounding_box()['y'] + start.bounding_box()['height'], 900)
+                    if os.environ.get('NOTE_SHOTS'):
+                        page.screenshot(path='/tmp/live-%s.png' % width)
+                start.click()
+                form = page.locator('#inlineNoteForm')
+                expect(form.locator('.rich-editor')).to_be_focused()
+                expect(page.locator('#adminAllNotesPage')).to_have_class(re.compile('note-editor-focus'))
+                self.assertEqual(form.locator('[name=hw_previous]').input_value(), 'Read chapter 3.')
+                page.keyboard.type('Started right away')
+                expect(form.locator('.rich-editor')).to_have_text('Started right away')
+                self.assertTrue(form.locator('.rich-editor').evaluate("e => e.getBoundingClientRect().top < innerHeight / 2"))
+                if os.environ.get('NOTE_SHOTS'):
+                    page.screenshot(path='/tmp/live-note.png')
+                # A lesson whose note is still missing stays available after it ends, then clears.
+                result = page.evaluate("""rows => {
+                    const at = t => seoulLessonMillis('2025-05-16', t);
+                    const pick = (t, written) => { const x = teachingLesson(rows, new Set(written || []), at(t)); return x && [x.row.id, x.state]; };
+                    return [pick('13:49'), pick('13:50'), pick('14:00'), pick('14:49'), pick('14:50'), pick('14:50', ['one:now']), pick('15:10'), pick('15:20'), pick('16:41')];
+                }""", lessons)
+                self.assertEqual(result, [None, ['now', 'soon'], ['now', 'live'], ['now', 'live'], ['now', 'ended'], None,
+                                          ['later', 'soon'], ['later', 'live'], None])
+                self.assertEqual(errors, [])
+            finally:
+                browser.close()
+
+    def test_student_note_version_is_separate_marked_and_resizable(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        lesson = dict(id='lesson', student_id='learner', date='2025-05-16', start='14:00', end='14:50', duration=50,
+                      amount=1, status='paid', focus='Daily conversation', pass_order='order')
+        note = dict(id='note', owner='learner', kind='note', booking='lesson', title='', lesson_date='2025-05-16',
+                    text='I goed to school yesterday.\nLarge words',
+                    rich='<div>I goed to school yesterday.</div><div><font style="font-size: 32px">Large words</font></div>')
+        writes, items = [], [note]
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path == '/api/student/me':
+                return route.fulfill(json=dict(student=dict(id='learner', name='Example')))
+            if path == '/api/studio/workspace':
+                return route.fulfill(json=dict(items=items, students=[]))
+            if path == '/api/student/history':
+                return route.fulfill(json=dict(records=[lesson], events=[]))
+            if path == '/api/studio/action':
+                writes.append(route.request.post_data_json)
+                return route.fulfill(json=dict(ok=True))
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], records=[], slots=[], voices=[]))
+            return route.abort()
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block')
+                page.set_default_timeout(6000)
+                errors = []
+                page.on('pageerror', lambda exc: errors.append(str(exc)))
+                page.route('**/*', serve)
+                def open_note():
+                    page.goto('https://studio.test/?page=my-lessons&tab=lessons')
+                    page.locator('.lesson-note-link').first.click()
+                    expect(page.locator('#lessonNoteBody .lesson-note-main').first).to_be_visible()
+                open_note()
+                body = page.locator('#lessonNoteBody')
+                original = body.locator('.extra-item > .extra-text .lesson-note-main')
+                # The size control needs no homework or open player, and hand-sized words keep their proportion.
+                size = body.get_by_label('수업 일지 글자 크기')
+                expect(size).to_be_visible()
+                expect(original).to_have_css('font-size', '22px')
+                expect(original.locator('font')).to_have_css('font-size', '44px')
+                size.select_option('32')
+                expect(original).to_have_css('font-size', '32px')
+                expect(original.locator('font')).to_have_css('font-size', '64px')
+                size.select_option('16')
+                expect(original.locator('font')).to_have_css('font-size', '32px')
+
+                section = body.locator('.student-lesson-edit')
+                section.get_by_role('button', name='일지 수정하기').click()
+                field = section.locator('textarea[name=text]')
+                expect(field).to_have_value(note['text'])
+                field.fill('I went to school with friends yesterday.\nLarge words')
+                section.get_by_role('button', name='내 수정본 저장').click()
+                expect(section.locator('del')).to_have_text(['뺀 부분', 'goed'])
+                expect(section.locator('ins')).to_have_text(['추가한 부분', 'went', ' with friends'])
+                expect(original).to_contain_text('I goed to school yesterday.')
+                self.assertEqual(writes[0]['action'], 'student_lesson_note_edit')
+                self.assertNotIn('goed', writes[0]['text'])
+                for width in (320, 390, 1280):
+                    page.set_viewport_size(dict(width=width, height=844))
+                    page.wait_for_function('() => document.documentElement.scrollWidth <= innerWidth + 1')
+                    if os.environ.get('NOTE_SHOTS'):
+                        page.screenshot(path='/tmp/ver-%s.png' % width, full_page=True)
+                section.get_by_role('button', name='수정본만').click()
+                expect(section.locator('ins, del')).to_have_count(0)
+                expect(section.locator('.lesson-note-main')).to_contain_text('I went to school with friends yesterday.')
+
+                # A later change to the original is announced, not shown as the student's own change.
+                items[:] = [dict(note, text='Rewritten original.', rich=None),
+                            dict(id='edit', kind='student_lesson_note_edit', owner='learner', note_id='note', text='I went to school yesterday.',
+                                 hw_previous='', hw_today='', updated=1747375200, base=dict(text='I goed to school yesterday.', hw_previous='', hw_today=''))]
+                open_note()
+                expect(section).to_contain_text('원본이 바뀌었어요')
+                expect(section.locator('del')).to_have_text(['뺀 부분', 'goed'])
+                expect(section.locator('ins')).to_have_text(['추가한 부분', 'went'])
+                self.assertEqual(errors, [])
             finally:
                 browser.close()
 
