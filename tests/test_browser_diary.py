@@ -4241,7 +4241,7 @@ class BrowserDiary(unittest.TestCase):
                     delete=mine.get_by_role('button',name='게시글 삭제')
                     expect(mine.locator('.journal-shared-text')).to_be_visible()
                     # One name per card, on the date's line. No initial stands in for a missing photo.
-                    expect(mine.locator('.diary-feed-identity')).to_have_text('Alice2026-12-15')
+                    expect(mine.locator('.diary-feed-written')).to_have_text('Alice2026-12-15')
                     for part in ('.diary-feed-identity strong','.diary-feed-date'):
                         expect(mine.locator(part)).to_have_css('font-size','13px')
                     # The mood has no box and sits on the name's line, just left of ⋮.
@@ -5449,7 +5449,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-gallery .journal-original')).to_have_count(2)
                 badge=page.locator('.journal-gallery .journal-mood-badge')
                 expect(badge).to_have_text('Happy')
-                expect(badge).to_have_css('background-color','rgba(255, 255, 255, 0.75)')
+                expect(badge).to_have_css('background-color','rgba(0, 0, 0, 0)')
                 expect(badge).to_have_css('box-shadow','none')
                 expect(badge.locator('svg')).to_have_css('opacity','1')
                 expect(page.locator('.journal-gallery canvas,.journal-gallery img')).to_have_count(0)
@@ -8772,7 +8772,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(post.locator('.journal-shared-text')).to_have_attribute('data-journal-layout','botanical')
                 badge=post.locator('.diary-feed-heading .journal-mood-badge')
                 expect(badge).to_have_text('Cozy')
-                expect(badge).to_have_css('background-color','rgba(255, 255, 255, 0.75)')
+                expect(badge).to_have_css('background-color','rgba(0, 0, 0, 0)')
                 expect(post.locator('.journal-shared-text .journal-mood-badge, h3 a .journal-mood-badge')).to_have_count(0)
                 guest.set_viewport_size({'width':1366,'height':900})
                 self.assertLessEqual(post.bounding_box()['width'],760)
