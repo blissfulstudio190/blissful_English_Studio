@@ -1675,8 +1675,7 @@
  #studentJournalPage .journal-media-tools .journal-mood-icon{width:22px;height:22px}
  .journal-mood-badge{
   display:inline-flex;align-items:center;gap:6px;width:fit-content;max-width:100%;min-width:0;justify-self:start;
-  padding:3px 8px;border:1px solid rgba(79,65,98,.22);border-radius:8px;box-shadow:none;
-  background:rgba(255,255,255,.75);color:#362f41;font:400 15px/1.35 var(--studio-ui-font,sans-serif);
+  padding:0;border:0;box-shadow:none;background:none;color:#362f41;font:400 15px/1.35 var(--studio-ui-font,sans-serif);
   box-sizing:border-box;vertical-align:middle;overflow-wrap:anywhere
  }
  .journal-preview-heading .journal-mood-badge{margin-inline-start:3px;vertical-align:middle}
