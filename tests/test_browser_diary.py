@@ -7081,6 +7081,36 @@ class BrowserDiary(unittest.TestCase):
             expect(page.get_by_role('button',name='음악',exact=True)).to_be_focused()
             self.assertEqual(page.evaluate('picker.selection'),{})
 
+    def test_community_topic_translation_uses_the_full_width_below_the_question(self):
+        from datetime import datetime, timedelta
+        topic='When an unexpected chaos strikes your day, what is your reaction? How do you choose gratefulness in times of hardship?'
+        hint='행복은 일어나는 게 아니라 만들어 내는 거라는 말에 동의하시나요?'
+        example='My best way to stay grateful is reminding myself how everything in the world can be flip sides of a coin.'
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            studio.app.test_client().get('/api/diary/community?page=1') # Creates the diary tables.
+            with studio.db() as c:
+                # Cover both sides of midnight in either server time zone.
+                for offset in (-1,0,1):
+                    c.execute('INSERT OR REPLACE INTO diary_topics(day,topic,hint,example,updated) VALUES(?,?,?,?,?)',
+                              ((datetime.now()+timedelta(days=offset)).strftime('%Y-%m-%d'),topic,hint,example,'1'))
+            with pw.chromium.launch(headless=True,args=['--no-sandbox']) as browser:
+                page=browser.new_page(service_workers='block')
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin+'/?page=seven-days-beatitudes')
+                card=page.locator('#sevenBeatitudesTopic')
+                expect(card.get_by_role('heading',name=topic)).to_be_visible()
+                for width,height,font in ((320,640,'125%'),(360,772,''),(844,390,''),(1366,850,'')):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    page.evaluate('f=>document.documentElement.style.fontSize=f',font)
+                    layout=card.evaluate("""el=>{
+                        const css=getComputedStyle(el),box=el.getBoundingClientRect();
+                        const inner=box.width-['paddingLeft','paddingRight','borderLeftWidth','borderRightWidth'].reduce((n,k)=>n+parseFloat(css[k]),0);
+                        const parts=[...el.querySelectorAll('.studio-heading-caption>*'),el.lastElementChild].map(e=>e.getBoundingClientRect());
+                        return {full:parts.every(p=>Math.abs(p.width-inner)<=1),stacked:parts.every((p,i)=>!i||p.top>=parts[i-1].bottom),
+                            left:parts.every(p=>Math.abs(p.left-parts[0].left)<=1),fits:el.scrollWidth<=el.clientWidth+1};
+                    }""")
+                    self.assertEqual(layout,dict(full=True,stacked=True,left=True,fits=True),width)
+
     def test_public_journal_with_apple_music_and_card(self):
         import time
         song=dict(track='apple:12345678',title='Fly Me to the Moon',artist='Frank Sinatra',art='')
