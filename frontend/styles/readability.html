@@ -3884,6 +3884,10 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .diary-writing-heading>.journal-switch:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:0 1 auto;gap:var(--studio-control-gap)!important;margin:0 auto 0 0!important;width:auto!important;min-width:0;order:0}
  #studentJournalPage .diary-writing-heading>.journal-switch>button{width:100%;min-width:0;margin:0!important;text-align:center;white-space:normal;word-break:keep-all}
  @media(max-width:760px){#studentJournalPage .diary-writing-heading>.journal-switch:not([hidden]){flex:1 0 100%}}
+ /* Keep all three tab labels on one line with the wider fallback fonts. */
+ @media(max-width:350px){
+  main.wrap #studentJournalPage .diary-writing-heading>.journal-switch>button{padding-inline:0!important;letter-spacing:-.04em}
+ }
  #studentJournalPage .diary-writing-heading .journal-format[open]{display:contents}
  #studentJournalPage .diary-writing-heading .journal-format>summary{font-size:15px!important;flex:0 0 auto!important;gap:5px;white-space:nowrap;width:auto!important;inline-size:auto!important;min-inline-size:var(--studio-ui-control)!important;max-inline-size:100%!important;min-height:var(--studio-ui-control)!important;padding:6px 10px!important;margin:0!important}
  #studentJournalPage .diary-writing-heading .journal-format[open]>summary{order:2;margin:0!important}
