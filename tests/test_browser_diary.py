@@ -5068,10 +5068,25 @@ class BrowserDiary(unittest.TestCase):
                 expect(trends.locator('.journal-track:visible')).to_have_count(4)
                 expect(trends.locator('.music-copy strong:visible')).to_have_text([
                     'KR 1','Hot 1','KR 2','Hot 2'])
-                trends.locator('.music-expand').click()
+                expect(sheet.locator('.music-expand,.studio-feature-description')).to_have_count(0)
+                sheet.get_by_role('button',name='Trending Now',exact=True).click()
                 expect(trends.locator('.journal-track:visible')).to_have_count(20)
+                # The full chart scrolls inside the picker, down to its last song and sources.
+                results=sheet.locator('.music-results')
+                self.assertTrue(results.evaluate('el=>el.scrollHeight>el.clientHeight'))
+                self.assertTrue(results.evaluate("""el=>{
+                    el.scrollTop=el.scrollHeight;
+                    const view=el.getBoundingClientRect(),last=[...el.querySelectorAll('.music-trending .journal-track')].at(-1).getBoundingClientRect();
+                    return last.top>=view.top-1&&last.bottom<=view.bottom+1;
+                }"""))
+                # Returning from a song keeps the reading position.
+                position=results.evaluate('el=>el.scrollTop')
+                trends.get_by_role('button',name='Hot 10 선택',exact=True).click()
+                sheet.get_by_role('button',name='‹ 곡 목록').click()
+                self.assertAlmostEqual(results.evaluate('el=>el.scrollTop'),position,delta=2)
                 expect(trends).to_contain_text('Apple Music KR · 2026-12-20 / Billboard Hot 100 · 2026-12-19')
-                trends.locator('.music-expand').click()
+                sheet.get_by_role('button',name='All',exact=True).click()
+                expect(trends.locator('.journal-track:visible')).to_have_count(4)
                 apple_tab=sheet.get_by_role('button',name='Apple Music',exact=True)
                 apple_tab.click()
                 expect(sheet.locator('.journal-track .music-play')).to_have_count(0)
