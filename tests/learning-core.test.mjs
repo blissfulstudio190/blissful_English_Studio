@@ -467,8 +467,8 @@ test('shared action icons preserve labels and skip existing and authored control
     removeAttribute(name) {if (name === 'data-action-icon') delete this.dataset.actionIcon},
   });
   const cases = [
-    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','repeat'], ['이어읽기','book'], ['일기 이어읽기','book'], ['수업 자료 이어읽기','book'], ['일기 이어쓰기','edit'], ['내 학습 검색','search'],
-    ['다른 사람 일기 읽어보기','message'], ['새로운 표현 배워보기','vocab'],
+    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','repeat'], ['이어읽기','book'], ['일기 이어읽기','book'], ['수업 자료 이어읽기','book'], ['일기 이어쓰기','edit'], ['내 학습 검색','search'], ['학습 검색','search'],
+    ['공유일기 읽기','message'], ['새로운 표현 배워보기','vocab'],
     ['오답노트 · 3','mistakes'], ['Urgent','urgent'], ['Important','star'],
     ['예약 확인','calendar'], ['수강권 충전','ticket'], ['저장','save'], ['삭제','trash'],
     ['이메일 보내기','mail'], ['Reader','book'], ['Shadowing','practice'], ['결제하기','wallet'],
@@ -564,6 +564,7 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   const paint=vm.runInNewContext(script+';paintTodayLearning',{
     $:key=>ids[key],make,studioLearningPrompts:sharedLearningPrompts,studioLearningInteractive:()=>true,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
     window:{StudioLearningInsights:{review:()=>calls.push('review')}},
+    studioTaskAddLabel:'+ To-do List',openLearningTaskForm:date=>calls.push(['task',date]),
     view:(page,_flag,options)=>calls.push([page,options?.journalPane]),
     showLessonNote:(booking,date,options)=>calls.push([booking,date,options?.noteId,options?.homework]),
     homeworkAcceptControl:(noteId,accepted)=>Object.assign(make('div'),{noteId,accepted})
@@ -589,13 +590,14 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   assert.equal(ids['#todayLearningList'].children[0].children[0].children.length,1);
   assert.equal(ids['#todayLearningList'].children[0].children[1].textContent,'일기 쓰기');
   assert.equal(ids['#todayLearningList'].children[1].children[1].textContent,'복습 보기');
-  assert.equal(ids['#todayLearningList'].children[2].children.length,2);
+  assert.equal(ids['#todayLearningList'].children[2].children[1].textContent,'+ To-do List');
   const empty=ids['#todayLearningList'].children;
   assert.deepEqual(empty.map(row=>row.children.at(-1).textContent),['How do you feel today?','어떤 표현을 기억하고 싶나요?','오늘은 어떤 글을 읽어볼까요?']);
   assert.ok(empty.every(row=>row.children.at(-1).cls.includes('today-learning-prompt')));
   assert.equal(ids['#learningReferences'].hidden,true);
   assert.equal(ids['#todayLearning'].hidden,false);
-  paint({topic:'   ',insights:{vocab_due:0},homework:{text:'  '}});
+  paint({topic:'   ',insights:{vocab_due:0,next_lesson:{date:'2026-12-25'}},homework:{text:'  '}});
+  ids['#todayLearningList'].children[2].children[1].click();assert.deepEqual(calls.at(-1),['task','2026-12-25']);
   assert.deepEqual(ids['#todayLearningList'].children.map(row=>row.children.at(-1).textContent),[sharedLearningPrompts.journal,sharedLearningPrompts.review,sharedLearningPrompts.homework]);
 });
 
@@ -664,10 +666,10 @@ test('progress periods show their dates and only the encouragement the owner wro
     append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children}});
   const choices=['today','this_week','month','all'].map(progressPeriod=>({dataset:{progressPeriod},hidden:false,setAttribute(_key,value){this.pressed=value}}));
   const selector={querySelectorAll:()=>choices,addEventListener(_event,fn){this.click=key=>fn({target:{closest:()=>choices.find(c=>c.dataset.progressPeriod===key)}})}};
-  const host=make('div'),span=make('p'),note=make('div'),details={childElementCount:1,hidden:true};
-  const nodes={'#myProgressPeriod':selector,'#myProgressList':host,'#myProgressDetails':details,'#myProgressSpan':span,'#myProgressEncouragement':note};
+  const host=make('div'),more=make('div'),span=make('p'),note=make('div'),details={childElementCount:1,hidden:true};
+  const nodes={'#myProgressPeriod':selector,'#myProgressList':host,'#myProgressMoreList':more,'#myProgressDetails':details,'#myProgressSpan':span,'#myProgressEncouragement':note};
   const api=vm.runInNewContext('let reviewProgressMonth="2026-10";'+script+`;({paint(value){progressSnapshot=value;paintProgress()},month:()=>reviewProgressMonth})`,{$:key=>nodes[key],make});
-  const values=(days,rest={})=>({days,lessons:1,journals:2,read:3,listen:4,shadow:5,...rest});
+  const values=(days,rest={})=>({days,lessons:1,journals:2,read:3,listen:4,shadow:5,study_minutes:65,study_areas:{journal:5,reader:60},...rest});
   const snapshot={day:'2026-12-22',starts:{today:'2026-12-22',this_week:'2026-12-21',month:'2026-12-01'},
     periods:{today:values(0),this_week:values(2),month:values(9),all:values(40)},encouragements:{}};
   api.paint(snapshot);
@@ -679,7 +681,8 @@ test('progress periods show their dates and only the encouragement the owner wro
   assert.equal(span.textContent,'Weekly Overview · 12월 21일 – 12월 22일 (화)');
   assert.equal(details.hidden,false);
   assert.deepEqual(choices.map(c=>c.pressed),['false','true','false','false']);
-  assert.deepEqual(host.children.map(t=>t.children[1].textContent),['2일','1회','2편','3회','4회','5회']);
+  assert.deepEqual(host.children.map(t=>t.children[1].textContent),['1시간 5분','2일','1회','2편']);
+  assert.deepEqual(more.children.slice(0,6).map(t=>t.children[1].textContent),['3회','4회','5회','5분','—','1시간']);
   api.paint({...snapshot,encouragements:{today:{empty:{en:'Begin small.',ko:''}},this_week:{recorded:{en:'Well done.',ko:'잘했어요.'}}}});
   assert.deepEqual(note.children.map(p=>[p.lang,p.textContent]),[['en','Well done.'],['ko','잘했어요.']]);
   selector.click('today');
@@ -687,10 +690,11 @@ test('progress periods show their dates and only the encouragement the owner wro
   selector.click('month');
   assert.equal(note.hidden,true);
   assert.equal(details.hidden,true);
-  api.paint({day:'2026-12-22',periods:{month:values(3,{journals:null,read:undefined})}});
+  api.paint({day:'2026-12-22',periods:{month:values(3,{journals:null,read:undefined,study_minutes:undefined})}});
   assert.deepEqual(choices.map(c=>c.hidden),[true,true,false,true]);
-  assert.equal(host.children[2].children[1].textContent,'비공개');
-  assert.equal(host.children[3].children[1].textContent,'—');
+  assert.equal(host.children[0].children[1].textContent,'—');
+  assert.equal(host.children[3].children[1].textContent,'비공개');
+  assert.equal(more.children[0].children[1].textContent,'—');
 });
 
 test('teacher material assignment has its own screen, preserves failed selections and returns after success', async () => {

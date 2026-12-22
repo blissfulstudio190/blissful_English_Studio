@@ -3,9 +3,9 @@ from collections import Counter
 from calendar import monthrange
 from datetime import timedelta
 
-
 from studio_diary_topic_plan import topic_for
 from studio_review_periods import period_starts
+from studio_study_time import STUDY_AREAS, study_time_rows
 
 
 def journal_days(c, owner, day, start='0000-01-01'):
@@ -101,21 +101,38 @@ def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
             record(row['day'], 'other', row['n'])
     for when in (journal_days(c, owner, day, start) if journals is None else journals):
         record(when, 'journals', 1)
+    studied = {}
+    for row in study_time_rows(c, owner, start, day):
+        studied.setdefault(row['day'], Counter())[row['area']] += row['seconds']
+    for when, areas in studied.items():
+        # Opening a page for a moment does not make a study day.
+        if sum(areas.values()) >= 60:
+            daily.setdefault(when, Counter())
     periods = {}
     today = current.date()
     bounds = {'all': '0000-01-01', 'year': year, **period_starts(today),
               'week': (today-timedelta(days=6)).isoformat()}
     bounds.update({f'months_{months}': rolling_month_start(today, months)
                    for months in (1, 3, 6, 12)})
-    for name, lower in bounds.items():
+    spans = {name: (lower, day) for name, lower in bounds.items()}
+    # Past months with a record can be opened one by one. The current one is 'month'.
+    for past in {when[:7] for when in daily} - {day[:7]}:
+        spans[past] = (past+'-01', past+'-31')
+    for name, (lower, upper) in spans.items():
         counts = Counter()
+        seconds = Counter()
+        for when, areas in studied.items():
+            if lower <= when <= upper:
+                seconds.update(areas)
         days = 0
         for when, values in daily.items():
-            if when >= lower:
+            if lower <= when <= upper:
                 counts.update(values)
                 days += 1
         periods[name] = dict(lessons=counts['lessons'], minutes=counts['minutes'],
                              journals=counts['journals'], days=days,
+                             study_minutes=sum(seconds.values()) // 60,
+                             study_areas={area: seconds[area] // 60 for area in STUDY_AREAS},
                              **{kind: counts[kind] for kind in ('read','listen','shadow')})
     return periods
 

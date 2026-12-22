@@ -7,6 +7,7 @@ from studio_items import studio_read, studio_save, studio_text
 from studio_request_context import now
 from studio_homework_tasks import accept_homework
 from studio_learning_task_settings import update_task_settings
+from studio_learning_insights import next_lesson
 from studio_learning_progress import journal_daily_state
 
 TASK_KIND = 'learning_task'
@@ -127,7 +128,9 @@ def apply_task_change(c, owner, payload, day=None):
     day = day or now().date().isoformat()
     action = payload.get('action')
     if action == 'accept_homework':
-        return accept_homework(c, owner, payload, TASK_LIMIT, update_task_deadline)
+        lesson = next_lesson(c, owner, now())
+        return accept_homework(c, owner, payload, TASK_LIMIT, update_task_deadline,
+                               lesson['date'] if lesson else None)
     if action == 'add':
         text = studio_text(payload, 'text', 300)
         count = c.execute('SELECT COUNT(*) FROM studio_items WHERE kind=? AND owner=?',

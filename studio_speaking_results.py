@@ -87,6 +87,11 @@ def ensure_table(c):
         attempt TEXT NOT NULL, created INTEGER NOT NULL, summary TEXT NOT NULL, PRIMARY KEY(owner,attempt))""")
 
 
+def has_results(c, owner):
+    ensure_table(c)
+    return c.execute('SELECT 1 FROM speaking_results WHERE owner=? LIMIT 1', (owner,)).fetchone() is not None
+
+
 def list_results(c, owner):
     ensure_table(c)
     archive.install(c)

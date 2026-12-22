@@ -8,11 +8,12 @@
  const addMetrics=(parent,values)=>{const grid=make('div','insight-metrics');for(const [key,value] of values)grid.append(metric(key,value));parent.append(grid)};
  const heading=(parent,text,icon)=>{const title=make('h3','',text);if(icon)title.dataset.actionIcon=icon;parent.append(title)};
  let savedExams,assignments;
+ const searchOpen=document.getElementById('learningSearchOpen');
  const resume=document.getElementById('continueReader'),journal=document.getElementById('continueJournal');
  function clear(){
   assignments?.remove();assignments=null;savedExams?.remove();savedExams=null;
   host.replaceChildren();actions.replaceChildren();actions.hidden=true;host.hidden=true;
-  quick.replaceChildren();quick.hidden=true;
+  quick.replaceChildren();quick.hidden=true;searchOpen.hidden=true;searchOpen.onclick=null;
   for(const item of [resume,journal]){item.hidden=true;item.onclick=null}
  }
  // Bind the whole row to the same overview and remove old handlers when the owner changes.
@@ -32,18 +33,17 @@
    journal.onclick=run(()=>view('studentJournalPage',false,{journalPane:'resume'}));journal.hidden=false;
   }
   quick.append(
-   button('다른 사람 일기 읽어보기','secondary',run(()=>window.studioSevenBeatitudes.openLatest())),
-   button('새로운 표현 배워보기','secondary',run(()=>view('dailyBeatitudes'))),
-   button('내 학습 검색','secondary',run(search))
+   button('공유일기 읽기','secondary',run(()=>window.studioSevenBeatitudes.openLatest())),
+   button('새로운 표현 배워보기','secondary',run(()=>view('dailyBeatitudes')))
   );
-  quick.hidden=false;
+  quick.hidden=false;searchOpen.onclick=run(search);searchOpen.hidden=false;
  }
  function weekPanel(week,studentMode){
   const details=make('details',studentMode?'insight-detail insight-week-report':'insight-detail'),summary=make('summary','',studentMode?'최근 7일 학습 기록':'최근 7일 학습 리포트');
   summary.dataset.actionIcon='report';details.append(summary);
   addMetrics(details,[...(!studentMode?[['학습한 날',week.total.active_days+'일']]:[]),['수업 시간',week.total.minutes+'분'],['읽기',week.total.read+'회'],['듣기',week.total.listen+'회'],['따라 읽기',week.total.shadow+'회'],...(week.total.homework?[['숙제',week.total.homework+'회']]:[])]);
   const table=make('div','insight-days');for(const d of week.days){const row=make('div','insight-day');row.append(make('span','',d.date.slice(5)),make('span','',d.lessons?d.minutes+'분 수업':'—'),make('span','',d.read+' 읽기 · '+d.listen+' 듣기 · '+d.shadow+' 쉐도잉'+(d.homework?' · '+d.homework+' 숙제':'')+(studentMode?' · '+d.write+' 일기':'')));table.append(row)}details.append(table);
-  details.append(make('p','tiny','수업 시간과 Garden에 기록된 활동 횟수입니다. 실제 개인 학습 시간을 추정하지 않습니다.'));return details;
+  details.append(make('p','tiny','수업 시간과 Garden에 기록된 활동 횟수입니다.'));return details;
  }
  function nextCard(data){
   const box=make('section','insight-next');const next=data.next_lesson;
@@ -58,16 +58,22 @@
   const d=data.insights;if(!d)return;
   // The separate daily-goals editor is retired; tasks are the single planning surface.
   if(d.week)actions.append(weekPanel(d.week,true));
-  // Saved attempts span all periods. Keep them independent of the weekly report.
+  exams(data);
   if(typeof speakingProgress==='function'&&!local&&student?.id&&studioLearningInteractive()){
-   savedExams=speakingProgress(student.id);actions.after(savedExams);
    const pending=assignments=make('div'),owner=student.id;
-   document.getElementById('myProgressOverview').append(pending);
+   document.getElementById('todayLearning').after(pending);
    const valid=()=>pending.isConnected&&student?.id===owner&&studioLearningInteractive();
    studioSpeakingKit().then(view=>{
     if(valid())return view.inbox(pending,speakingStudentPorts(view,owner,valid));
    }).catch(()=>{});
   }
+ }
+ // Saved attempts span all periods. Members without a saved mock exam see no empty section.
+ function exams(data){
+  const show=!!data.has_speaking_results&&typeof speakingProgress==='function'&&!local&&!!student?.id&&studioLearningInteractive();
+  if(!show){savedExams?.remove();savedExams=null;return}
+  if(savedExams?.isConnected)return;
+  savedExams=speakingProgress(student.id);document.getElementById('myProgressReports').append(savedExams);
  }
  function openInsight(title,mode){
   if(!canUseVocabulary()||local||!studioLearningInteractive())return;
@@ -205,5 +211,5 @@
    });box.append(build)}
   parent.append(box);
  }
- window.StudioLearningInsights=Object.freeze({paint,clear,teacherSummary,review});
+ window.StudioLearningInsights=Object.freeze({paint,clear,exams,teacherSummary,review});
 })();

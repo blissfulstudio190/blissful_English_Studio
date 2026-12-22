@@ -5786,7 +5786,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                     <div id="studentProgress"><div id="myProgressPeriod" class="studio-segments"><button data-progress-period="today">Today</button>
                     <button data-progress-period="this_week">This Week</button><button data-progress-period="month">This Month</button>
                     <button data-progress-period="all">All Time</button></div><p id="myProgressSpan"></p><div id="myProgressEncouragement" hidden></div>
-                    <div id="myProgressDetails" hidden></div><div id="myProgressList"></div></div></section></main>''')
+                    <div id="myProgressDetails" hidden></div><div id="myProgressList"></div><div id="myProgressMoreList"></div></div></section></main>''')
                 page.add_script_tag(path=ROOT / "frontend/js/shared-notifications.js")
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);

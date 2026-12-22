@@ -38,7 +38,7 @@
   ['mistakes',/^(?:오답노트|my mistakes)(?:\s*·\s*\d+)?$/i],
   ['repeat',/^단어장 복습(?:\s*·\s*\d+)?$/i],
   ['vocab',/^(?:단어장(?: 복습|에 추가)?|나의 단어장|my notebook|saved expressions|새로운 표현 배워보기|뜻 확인)(?:\s*·\s*\d+)?$/i],
-  ['search',/^(?:search|검색(?:하기)?|통합 검색|내 학습 검색|일기 검색|찾기|다음 찾기)$/i],
+  ['search',/^(?:search|검색(?:하기)?|통합 검색|(?:내 )?학습 검색|일기 검색|찾기|다음 찾기)$/i],
   ['urgent',/^urgent$/i],['star',/^important$/i],
   ['calendar',/^(?:예약하기|수업 예약(?:하기)?|예약하러 가기|체험\s*수업 (?:신청하기|예약하기)|신청하기|인증 후 신청하기|일반 예약|예약 확인|나의 수업 확인하기|reserve using student['’]s pass|reserve with pass|reserve for invited student|manual booking|calendar|캘린더 연동|체험 예약 확인)$/i],
   ['ticket',/^(?:수강권 (?:충전|안내|구매)|lesson passes|pass balances|충전 내역 확인|비회원 충전 내역 확인)$/i],
@@ -70,7 +70,7 @@
   ['filter',/^(?:filter|필터)$/i],['exit',/^(?:log out|로그아웃)$/i],
   ['user',/^(?:로그인|회원 로그인|회원가입|teacher profile|account|invited students|학생 화면 보기|withdrawals)$/i],
   ['bell',/^(?:빈자리 알림 (?:신청|저장)|알림\s?신청|이 기기 연결|이 기기 휴대폰 알림 연결)$/i],
-  ['message',/^(?:favbread(?:\s*공개 게시판)?|다른 사람 일기 읽어보기|게시판에서 보기|댓글 더 보기)$/i],
+  ['message',/^(?:favbread(?:\s*공개 게시판)?|공유일기 읽기|게시판에서 보기|댓글 더 보기)$/i],
   ['report',/^(?:reports|overview|미리보기|수강후기)$/i],
  ];
  const controlSelector='button';
