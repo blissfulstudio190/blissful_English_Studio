@@ -14,7 +14,7 @@ from flask import Flask, jsonify, request, session
 import studio_instructors as accounts
 import studio_speaking_comments as comments
 from studio_pronunciation import assessment_feedback
-from studio_pronunciation_routes import reserve_exam, reserve_practice
+from studio_pronunciation_routes import reserve_assessment, reserve_practice
 from studio_speaking_estimate import estimate_payload, full_mock, parse_estimate
 from studio_speaking_results import TASKS, register_results
 
@@ -218,16 +218,17 @@ class ExamEvidence(unittest.TestCase):
                 self.assertEqual(self.parse(fix=dict(good, **change)), dict(band='120–160', strength=None, fix=None))
         self.assertEqual(self.parse(band='insufficient')['band'], 'insufficient')
 
-    def test_exam_checks_are_separate_from_practice(self):
-        from datetime import date
-        db = sqlite3.connect(':memory:')
+    def test_exam_checks_have_no_daily_limit_and_leave_practice_alone(self):
+        from datetime import date, datetime
+        db = sqlite3.connect(':memory:', isolation_level=None)
         self.addCleanup(db.close)
         db.row_factory = sqlite3.Row
-        intro, normal = date(2026, 12, 22), date(2027, 3, 1)
-        for day in (intro, normal):
-            self.assertEqual([bool(reserve_exam(db, 'a', day, 'exam-one')) for _ in range(4)], [False] * 3 + [True])
-            self.assertTrue(reserve_exam(db, 'a', day, 'exam-two'))
-            self.assertIsNone(reserve_exam(db, 'b', day, 'exam-two'))
+        normal = date(2027, 3, 1)
+        with Flask(__name__).app_context(), patch('studio_pronunciation_routes.context.now', return_value=datetime(2027, 3, 1, 12)):
+            for n in range(12):
+                claim, failure = reserve_assessment(db, 'a', '', b'audio%d' % n, exam=f'exam-{n // 3}')
+                self.assertTrue(claim)
+                self.assertIsNone(failure)
         self.assertEqual([bool(reserve_practice(db, 'a', normal)) for _ in range(6)], [False] * 5 + [True])
 
     def test_sounds_keep_the_start_of_their_word(self):

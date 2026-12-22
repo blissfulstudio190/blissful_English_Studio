@@ -162,7 +162,7 @@ class ExamReportFlow(unittest.TestCase):
 
     def clear(self):
         with self.studio.db() as c:
-            for table in ('speaking_results', 'speaking_exam_checks', 'speaking_ai_daily', 'content_notification_events'):
+            for table in ('speaking_results', 'speaking_ai_daily', 'content_notification_events'):
                 if c.execute('SELECT 1 FROM sqlite_master WHERE name=?', (table,)).fetchone():
                     c.execute('DELETE FROM ' + table)
             c.commit()
@@ -258,7 +258,7 @@ class ExamReportFlow(unittest.TestCase):
             self.assertEqual(self.errors, [])
             self.shot(desk, 'lead', desk.locator('.sr-answers'))
 
-            # A second exam compares with the first. The day's exam check is already used.
+            # A second exam compares with the first.
             page = self.open(browser, student)
             notice = student.get('/api/studio/notification-center').json['items'][0]
             self.assertEqual((notice['target'], notice['note_id']), ('exam_report', first['attempt']))
@@ -277,7 +277,6 @@ class ExamReportFlow(unittest.TestCase):
             page.evaluate("document.documentElement.style.zoom=''")
             with self.studio.db() as c:
                 c.execute("UPDATE speaking_results SET created=created-2419200, summary=json_set(summary,'$.band','IM1–IM2','$.delivery.accuracy',60)")
-                c.execute('DELETE FROM speaking_exam_checks')
                 c.commit()
             page = self.open(browser, student)
             report = self.sit_exam(page)
@@ -327,7 +326,9 @@ class ExamReportFlow(unittest.TestCase):
             self.offline = set()
             report.get_by_role('button', name='리포트 다시 확인').click()
             expect(report.locator('.sk-band')).to_have_text('IM2–IM3')
-            self.assertEqual(self.calls.count('transcribe'), 12)
+            expect(report).to_contain_text('답변 3개의 앞부분을 최대 30초씩')
+            expect(report.get_by_role('button', name='리포트 다시 확인')).to_have_count(0)
+            self.assertEqual((self.calls.count('transcribe'), self.calls.count('pronunciation')), (12, 6))
             # An edited answer invalidates the analysis until it is checked again.
             expect(report.get_by_role('button', name='저장 완료')).to_be_visible()
             report.get_by_role('button', name='12개 답변 모두 보기').click()
@@ -339,12 +340,13 @@ class ExamReportFlow(unittest.TestCase):
             expect(report.locator('.sk-band')).to_be_visible()
             self.assertEqual(self.errors, [])
 
-            # A skipped question gives a reason instead of a range. The daily exam check is used up.
+            # A skipped question gives a reason instead of a range.
             page = self.open(browser, student)
             report = self.sit_exam(page, skip=(5,))
             expect(report.get_by_role('button', name='저장 완료')).to_be_visible()
             expect(report).to_contain_text('녹음하지 않았거나')
-            expect(report).to_contain_text('오늘의 모의고사 발음 확인을 모두 사용했습니다.')
+            # A second exam on the same day still gets its delivery checks.
+            expect(report).to_contain_text('답변 3개의 앞부분을 최대 30초씩')
             self.assertEqual(self.calls.count('estimate'), 2)
             self.assertEqual(self.errors, [])
 

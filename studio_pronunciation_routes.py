@@ -22,11 +22,6 @@ from studio_request_context import body, error, review_request
 from studio_web import app
 
 
-# A full mock exam has its own allowance, apart from the five daily practice checks.
-EXAM_CHECKS = 3
-EXAMS_PER_DAY = 1
-
-
 def pronunciation_recording(x=None):
     try:
         if x is None: x=body()
@@ -56,21 +51,6 @@ def reserve_practice(c, owner, day):
     return None
 
 
-def reserve_exam(c, owner, day, exam):
-    """Count one exam check. The introductory waiver covers practice only."""
-    stamp = day.isoformat()
-    c.execute('''CREATE TABLE IF NOT EXISTS speaking_exam_checks(owner TEXT NOT NULL, day TEXT NOT NULL,
-                 exam TEXT NOT NULL, uses INTEGER NOT NULL, PRIMARY KEY(owner,day,exam))''')
-    c.execute('DELETE FROM speaking_exam_checks WHERE day<?', (stamp,))
-    used = dict(tuple(row) for row in c.execute(
-        'SELECT exam,uses FROM speaking_exam_checks WHERE owner=? AND day=?', (owner, stamp)))
-    if used.get(exam, 0) >= EXAM_CHECKS or (exam not in used and len(used) >= EXAMS_PER_DAY):
-        return '오늘의 모의고사 발음 확인을 모두 사용했습니다.'
-    c.execute('''INSERT INTO speaking_exam_checks VALUES(?,?,?,1)
-                 ON CONFLICT(owner,day,exam) DO UPDATE SET uses=uses+1''', (owner, stamp, exam))
-    return None
-
-
 def reserve_assessment(c, owner, reference, audio, exam=None):
     # Claim only an exact in-flight match. Never persist the recording, text,
     # or a reusable public hash. An interrupted worker leaves a bounded lease.
@@ -87,7 +67,8 @@ def reserve_assessment(c, owner, reference, audio, exam=None):
         c.rollback()
         return None, error('이미 발음 평가 중입니다. 잠시 기다려 주세요.', 409)
     day = context.now().date()
-    limit = reserve_exam(c, owner, day, exam) if exam else reserve_practice(c, owner, day)
+    # The owner set no daily limit for mock exam checks. Practice keeps its five a day.
+    limit = None if exam else reserve_practice(c, owner, day)
     if limit:
         c.rollback()
         return None, error(limit, 429)

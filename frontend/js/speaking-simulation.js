@@ -925,27 +925,27 @@
    if(!valid()||typeof response.band!=='string')return;
    estimate=response;ratedText=text;failed=false;
   }
+  const heard=new Map();
   async function listen(){
    if(checked||!kit)return;
-   checked=true;
+   checked=true;deliveryNote='';
    if(!await pronunciationAvailable()){deliveryNote='발음 확인 서비스를 지금 사용할 수 없어요.';return;}
    const picks=kit.pickChecks(questions.map((_,i)=>({recorded:!!results[i]?.blob,seconds:(results[i]?.elapsed||0)/1000,transcript:results[i]?.transcript})));
    if(!picks.length){deliveryNote='답변이 너무 짧아 발음을 확인하지 않았어요.';return;}
-   const checks=[];let limit='';
-   for(const i of picks){
+   // A repeat asks only for the answers that have no result yet.
+   for(const i of picks.filter(i=>!heard.has(i))){
     try{
      const audio=await speakingPronunciationWav(results[i].blob);if(!valid())return;
      const response=await api('studio/pronunciation',{...data.pronunciationRequest(questions[i],audio),exam:trendSession});
      if(!valid())return;
-     if(Number.isFinite(response.metrics?.accuracy))checks.push({...response,question:i+1});
-    }catch(error){
+     if(Number.isFinite(response.metrics?.accuracy))heard.set(i,{...response,question:i+1});
+    }catch{
      if(!valid())return;
-     deliveryNote='일부 답변의 발음은 확인하지 못했어요.';
-     if(error.httpStatus===429){limit=error.message;break;}
+     checked=false;deliveryNote='일부 답변의 발음은 확인하지 못했어요.';
     }
    }
-   ({delivery,sound}=kit.combineChecks(checks));
-   if(!delivery)deliveryNote=limit||'발음을 확인하지 못했어요.';
+   ({delivery,sound}=kit.combineChecks(picks.flatMap(i=>heard.has(i)?[heard.get(i)]:[])));
+   if(!delivery)deliveryNote='발음을 확인하지 못했어요.';
   }
   async function generate(approved=false){
    if(!valid()||busy||!available)return;
