@@ -11,6 +11,24 @@ window.studioFriends=(()=>{
  function showWaterMessage(d,plant){
   if(d.water_message&&plant)presentWaterMessage(plant,d.phase,d.water_message);
  }
+ // The usual sizes come from CSS. When a long message or enlarged text would need scrolling,
+ // share the reduction between the picture and the words, and only as much as it takes.
+ function fitWaterMessage(popup,korean){
+  if(!popup.open)return;
+  const size=(name,value)=>popup.style.setProperty('--water-'+name,String(value));
+  let picture=1,text=1;
+  size('picture',picture);size('text',text);
+  const smallest=Math.min(1,13/parseFloat(getComputedStyle(korean).fontSize));
+  // Measure whole words: shrink an enlarged word instead of splitting it.
+  popup.style.overflowWrap='normal';
+  const words=korean.parentNode;
+  const overflows=()=>[popup,words].some(e=>e.scrollHeight>e.clientHeight||e.scrollWidth>e.clientWidth);
+  for(const [pictureLimit,textLimit] of [[.8,Math.max(.8,smallest)],[.6,smallest]]){
+   while(overflows()&&picture>pictureLimit)size('picture',picture=Math.round(picture*20-1)/20);
+   while(overflows()&&text>textLimit)size('text',text=Math.max(textLimit,text-.04));
+  }
+  popup.style.overflowWrap='';
+ }
  // Use the same scene for an administrator's local preview, without consuming a watering.
  function presentWaterMessage(plant,phase,[english,korean]){
   const en=make('div','garden-water-en',english),ko=make('div','garden-water-ko',korean);
@@ -25,14 +43,18 @@ window.studioFriends=(()=>{
   if(!plant.querySelector('.garden-watering-pot')){
    scene.insertAdjacentHTML('beforeend',StudioGardenArt.wateringCan(phase))
   }
-  popup.append(scene,en,ko);
+  const words=make('div','garden-water-text');
+  words.append(en,ko);
+  popup.append(scene,words);
   popup.onclick=()=>popup.close();
   popup.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();popup.close()}};
   showTemporaryDialog(popup);
+  const fit=()=>fitWaterMessage(popup,ko);
+  fit();document.fonts?.ready.then(fit);addEventListener('resize',fit);
   waterPopup=popup;waterOwner=qaIdentity();
   const timeout=setTimeout(()=>popup.close(),4500);
   popup.onclose=()=>{
-   clearTimeout(timeout);
+   clearTimeout(timeout);removeEventListener('resize',fit);
    if(waterPopup===popup){waterPopup=null;waterOwner=''}
   }
  }

@@ -884,6 +884,34 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
   assert.equal(seen.size,2);
 });
 
+test('garden gains split at each milestone and end on the real meter state', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const art=vm.runInNewContext(source+'\n;StudioGardenArt');
+  const owner='student:gain',plain=value=>JSON.parse(JSON.stringify(value));
+  const units=(cycle,n)=>art.growth('',n,cycle,null,owner).leaves.reduce((a,b)=>a+b,0);
+  assert.deepEqual(plain(art.gain(6,9,owner)),[{cycle:0,n:6,start:.5,end:2,complete:false}]);
+  assert.deepEqual(plain(art.gain(12,17,owner)),[
+    {cycle:0,n:12,start:3.5,end:5,complete:true},{cycle:0,n:15,start:0,end:.5,complete:false}]);
+  // Landing exactly on a milestone finishes the old meter, and a new plant follows a buried seed.
+  assert.deepEqual(plain(art.gain(14,15,owner)).map(s=>s.complete),[true]);
+  assert.deepEqual(plain(art.gain(98,102,owner)).map(s=>[s.cycle,s.n]),[[0,98],[1,0]]);
+  for(const [from,to] of [[5,5],[9,5],[-1,4],[NaN,4],[null,4],[2,Infinity]])assert.equal(art.gain(from,to,owner).length,0);
+  assert.equal(art.gain(0,5000,owner).length,6);
+  for(let from=0;from<300;from++)for(const add of [1,4,30]){
+    const steps=art.gain(from,from+add,owner),last=steps.at(-1);
+    steps.forEach((step,i)=>{
+      assert.ok(step.end>=step.start&&step.end<=5);
+      assert.ok(Math.abs(step.start-units(step.cycle,step.n))<1e-9);
+      if(i)assert.ok(steps[i-1].complete&&step.start===0);
+    });
+    if(!last.complete)assert.ok(Math.abs(last.end-units(Math.floor((from+add)/100),(from+add)%100))<1e-9);
+  }
+  // A live meter keeps five fill layers. The ordinary meter is unchanged.
+  const g=art.growth('',9,0,null,owner);
+  assert.equal((art.meter(g,true).match(/class="garden-fill"/g)||[]).length,5);
+  assert.doesNotMatch(art.meter(g),/garden-fill/);
+});
+
 test('Each garden variety sprouts in five distinct frames in the pot and progress strip', () => {
   const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
   const art=vm.runInNewContext(source+'\n;StudioGardenArt');
