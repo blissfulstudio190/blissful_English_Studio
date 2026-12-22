@@ -6988,6 +6988,122 @@ class BrowserDiary(unittest.TestCase):
                 });
         }"""),page.viewport_size)
 
+    def test_compact_select_menu_replaces_the_device_picker(self):
+        import time
+        shots=os.environ.get('SELECT_MENU_SCREENSHOTS')
+        inside="""e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&e.scrollWidth<=e.clientWidth+1}"""
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('writer','Student','writer@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='writer',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            for name,width,height,touch,zoom in (('phone',360,772,True,''),('landscape',740,360,True,''),('large-text',360,772,True,'200%'),('desktop',1280,800,False,'')):
+                with self.subTest(name), browser.new_context(service_workers='block',has_touch=touch,is_mobile=touch,viewport=dict(width=width,height=height)) as context:
+                    context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                    page=context.new_page()
+                    errors=[]
+                    page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                    page.goto(origin,wait_until='domcontentloaded')
+                    page.wait_for_function("()=>!!window.studentJournal && qaIdentity()==='student:writer'")
+                    published=[]
+                    def diary(route):
+                        body=route.request.post_data_json if route.request.method=='POST' else {}
+                        if body.get('action')=='publish':
+                            published.append(body)
+                        route.fulfill(json=dict(today='2026-12-18',ai_enabled=False,display_name='Student',items=[dict(
+                            day='2026-12-18',original='I will give it to someone special.',topic_title='Morning',visibility='private',corrected='')]))
+                    page.route('**/api/student/diary',diary)
+                    page.locator('#studentNav').click()
+                    page.locator('#todayBlessingOpen').click()
+                    scope=page.locator('select[aria-label="공개 범위"]')
+                    expect(scope).to_be_visible()
+                    if zoom:
+                        page.evaluate("z=>document.documentElement.style.setProperty('font-size',z,'important')",zoom)
+                    scope.evaluate("e=>{e.scrollIntoView({block:'center'});window.changes=[];e.addEventListener('change',()=>changes.push(e.value))}")
+                    press=lambda target: target.tap() if touch else target.click()
+                    menu=page.locator('#studioSelectMenu')
+                    before=scope.bounding_box()
+                    press(scope)
+                    expect(menu).to_be_visible()
+                    options=menu.get_by_role('option')
+                    expect(options).to_have_text(['나만 보기','회원만 공개','전체 공개'])
+                    expect(menu.get_by_role('option',selected=True)).to_have_text('나만 보기')
+                    expect(options.first).to_have_css('background-color','rgb(238, 232, 245)')
+                    expect(options.first.locator('.select-menu-check')).to_be_visible()
+                    expect(options.nth(1).locator('.select-menu-check')).to_be_hidden()
+                    self.assertTrue(menu.evaluate(inside))
+                    self.assertEqual(scope.bounding_box(),before)
+                    box=menu.bounding_box()
+                    self.assertTrue(all(h>=44 for h in options.evaluate_all('els=>els.map(e=>e.offsetHeight)')))
+                    if name in ('phone','desktop'):
+                        self.assertLessEqual(box['y']+box['height'],before['y'])
+                        self.assertLess(box['width'],260)
+                    if shots:
+                        Path(shots).mkdir(exist_ok=True,parents=True)
+                        page.screenshot(path=str(Path(shots)/(name+'.png')))
+                    press(options.nth(1))
+                    expect(menu).to_have_count(0)
+                    expect(scope).to_have_value('member_only')
+                    self.assertEqual(page.evaluate('changes'),['member_only'])
+                    # Choosing an audience must not publish by itself.
+                    expect(page.get_by_role('button',name='게시하기',exact=True)).to_be_visible()
+                    self.assertEqual(published,[])
+                    # Tapping again, tapping outside and Escape all keep the value.
+                    scope.evaluate("e=>e.scrollIntoView({block:'center'})")
+                    press(scope);expect(menu).to_be_visible()
+                    press(scope);expect(menu).to_have_count(0)
+                    press(scope);expect(menu).to_be_visible()
+                    page.evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))")
+                    expect(menu).to_have_count(0)
+                    scope.focus()
+                    page.keyboard.press('Space');expect(menu).to_be_visible()
+                    page.keyboard.press('ArrowDown')
+                    page.keyboard.press('Escape');expect(menu).to_have_count(0)
+                    expect(scope).to_be_focused()
+                    expect(scope).to_have_value('member_only')
+                    page.keyboard.press('ArrowDown');expect(menu).to_be_visible()
+                    page.keyboard.press('ArrowDown');page.keyboard.press('Enter')
+                    expect(scope).to_have_value('public')
+                    self.assertEqual(page.evaluate('changes'),['member_only','public'])
+                    self.assertEqual(published,[])
+                    # The font menu must keep the text selected in the editor.
+                    tools=page.locator('.journal-format')
+                    if not tools.evaluate('e=>e.open'):
+                        press(tools.locator('summary'))
+                    font=page.locator('.diary-rich-toolbar select[aria-label="글꼴"]')
+                    expect(font).to_be_visible()
+                    page.locator('.diary-rich-editor').first.evaluate("e=>{e.focus();const r=document.createRange();r.selectNodeContents(e);const s=getSelection();s.removeAllRanges();s.addRange(r)}")
+                    font.evaluate("e=>e.scrollIntoView({block:'center'})")
+                    press(font);expect(menu).to_be_visible()
+                    self.assertTrue(tools.evaluate('e=>e.open'))
+                    self.assertTrue(menu.evaluate(inside))
+                    press(menu.get_by_role('option',name='Arial',exact=True))
+                    expect(page.locator('.diary-rich-editor').first.locator('[face="Arial"],[style*="Arial"]')).not_to_have_count(0)
+                    # Long, grouped and disabled choices inside a modal dialog.
+                    page.evaluate("""()=>{const d=document.createElement('dialog');d.id='menuDialog';d.innerHTML='<label>수강권<select id="menuLong"><option disabled>선택</option><optgroup label="50분"></optgroup></select></label>';
+                        const g=d.querySelector('optgroup');for(let i=1;i<=40;i++)g.append(new Option('수강권 '+i,i));document.body.append(d);d.showModal();d.querySelector('select').value='30'}""")
+                    long=page.locator('#menuLong')
+                    press(long);expect(menu).to_be_visible()
+                    self.assertTrue(menu.evaluate(inside))
+                    expect(menu.get_by_role('option',selected=True)).to_be_in_viewport()
+                    expect(menu.get_by_role('option',name='선택',exact=True)).to_have_attribute('aria-disabled','true')
+                    if shots:
+                        page.screenshot(path=str(Path(shots)/(name+'-long.png')))
+                    press(menu.get_by_role('option',name='수강권 31',exact=True))
+                    expect(long).to_have_value('31')
+                    press(long);expect(menu).to_be_visible()
+                    page.keyboard.press('Escape');expect(menu).to_have_count(0)
+                    self.assertTrue(page.locator('#menuDialog').evaluate('e=>e.open'))
+                    # A replaced list or a removed control closes its menu.
+                    press(long);expect(menu).to_be_visible()
+                    long.evaluate("e=>e.replaceChildren(new Option('새 목록','x'))")
+                    expect(menu).to_have_count(0)
+                    self.assertEqual(errors,[])
+
     def test_journal_tabs_and_titles_match_in_the_running_app(self):
         import time
         with self.studio_server() as (studio,origin), sync_playwright() as pw:
