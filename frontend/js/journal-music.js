@@ -924,7 +924,8 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  }
  const selectedActions=node('div','','music-selected-actions');
  const currentChoice=b('',()=>edit({...selection}),'music-current-choice');
- const remove=b('음악 제거',()=>commit({}),'music-remove');
+ const remove=b('',()=>commit({}),'music-remove');
+ remove.dataset.studyIcon='trash';remove.title='음악 제거';remove.setAttribute('aria-label','음악 제거');
  selectedActions.append(currentChoice,remove);
  sheet.onclose=()=>{
   if(sheet.open)return;

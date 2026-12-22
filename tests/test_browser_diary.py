@@ -377,7 +377,10 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(entry_title.evaluate("""el=>{
                         const row=el.closest('.journal-practice-heading'), a=el.getBoundingClientRect(),
                               b=row.querySelector('.journal-music-player').getBoundingClientRect();
-                        return b.left>=a.right+7 && b.top<a.bottom && b.height>=44 &&
+                        const beside=b.left>=a.right+7 && b.top<a.bottom;
+                        // When both do not fit, the title keeps the full row and the song moves below.
+                        const below=innerWidth<=320 && b.top>=a.bottom-1 && Math.abs(a.width-row.getBoundingClientRect().width)<=1;
+                        return (beside||below) && b.height>=44 &&
                             Math.abs(b.right-row.getBoundingClientRect().right)<=1 &&
                             el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1;
                     }"""),width)
@@ -764,8 +767,8 @@ class BrowserDiary(unittest.TestCase):
             page=browser.new_page(viewport={'width':390,'height':844})
             page.set_content(styles+"""<main class="wrap"><section id="studentJournalPage">
                 <div class="journal-comparison">
-                    <section><h3>Before Edit</h3><span class="journal-diff studio-readable-source"><del>h</del>ello</span></section>
-                    <section><h3>After Edit</h3><span class="journal-diff studio-readable-source"><ins>H</ins>ello</span></section>
+                    <section class="journal-compare-original"><h3><span class="journal-compare-word">Before</span></h3><span class="journal-diff studio-readable-source"><del>h</del>ello</span></section>
+                    <section class="journal-compare-changes"><h3><span class="journal-compare-word">After</span></h3><span class="journal-diff studio-readable-source"><ins>H</ins>ello</span></section>
                 </div>
                 <section class="journal-learning-points"><h3>Learning Points</h3>
                     <div class="journal-issue-change"><span><del>h</del>ello</span><span>→</span><span><ins>H</ins>ello</span></div>
@@ -773,6 +776,19 @@ class BrowserDiary(unittest.TestCase):
             for heading in page.locator('#studentJournalPage h3').all():
                 expect(heading).to_have_css('font-weight','400')
                 expect(heading).to_have_css('font-family',re.compile('Georgia'))
+            # The titles share the colors of the removed/added marks.
+            for word,background,color in (
+                ('Before','rgb(255, 229, 229)','rgb(137, 54, 56)'),
+                ('After','rgb(215, 239, 225)','rgb(21, 79, 40)'),
+            ):
+                heading=page.get_by_role('heading',name=word,exact=True)
+                label=heading.locator('.journal-compare-word')
+                expect(label).to_have_text(word)
+                expect(label).to_have_css('background-color',background)
+                expect(label).to_have_css('color',color)
+                for prop in ('font-family','font-size','font-weight'):
+                    expect(label).to_have_css(prop,heading.evaluate('(el,prop)=>getComputedStyle(el).getPropertyValue(prop)',prop))
+                expect(heading).to_have_css('background-color','rgba(0, 0, 0, 0)')
             for mark in page.locator('#studentJournalPage :is(ins,del)').all():
                 family=mark.evaluate('el=>getComputedStyle(el.parentElement).fontFamily')
                 self.assertIn('Georgia',family)
@@ -5376,6 +5392,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor.locator('del,ins')).to_have_count(0)
                 page.locator('.journal-practice-toggle').click()
                 page.get_by_role('button',name='달라진 부분',exact=True).click()
+                expect(page.locator('.journal-compare-original h3')).to_have_text('Before')
+                expect(page.locator('.journal-compare-changes h3')).to_have_text('After')
                 expect(page.locator('.journal-compare-original .journal-diff')).to_have_text(before)
                 expect(page.locator('.journal-compare-changes .journal-diff')).to_have_text(after)
                 expect(page.locator('.journal-diff del')).to_have_text(['h','i'])
