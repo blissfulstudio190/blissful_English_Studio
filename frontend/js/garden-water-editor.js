@@ -165,7 +165,6 @@ function mountGardenWaterEditor(host,{preview}){
   if(message&&active())preview(...message);
  }
  host.replaceChildren(
-  make('p','tiny','표시로 켠 문구가 모두 한 번씩 나온 뒤에 다시 시작해요. 자주로 정한 문구는 그 뒤에 더 나와요.'),
   settings,form,status,reload,list);
  request();
  function dispose(){

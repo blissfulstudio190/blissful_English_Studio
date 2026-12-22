@@ -602,11 +602,7 @@ class BrowserSignup(unittest.TestCase):
                     self.assertTrue(page.locator('#teacherQaPrefs').is_visible())
                     self.assertTrue(page.locator('#notificationCard').is_visible())
                     self.assertEqual(page.locator('#teacherQaPrefs .notice-channel-grid').count(),1)
-                    help_panel=page.locator('#teacherQaPrefs > details.studio-feature-description')
-                    self.assertFalse(help_panel.locator('#teacherQaPrefsHint').is_visible())
-                    help_panel.locator('summary').click()
-                    self.assertTrue(help_panel.locator('#teacherQaPrefsHint').is_visible())
-                    help_panel.locator('summary').click()
+                    self.assertEqual(page.locator('#teacherQaPrefs details.studio-feature-description').count(),0)
                     self.assertEqual(page.locator('#notificationCard .notice-channel-grid').count(),4)
                     for grid in page.locator('.notice-channel-grid').all():
                         self.assertTrue(grid.is_visible())

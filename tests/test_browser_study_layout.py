@@ -488,18 +488,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_content(styles + '<main class="wrap">' + pages + '</main>')
                 page.locator('main>section, [data-acct-panel="transactions"]').evaluate_all(
                     "items=>items.forEach(item=>item.classList.remove('hidden'))")
-                for disclosure in ('#teacherQaPrefs', '#teacherCalendarSyncCard'):
-                    card = page.locator(disclosure)
-                    help_panel = card.locator(':scope > details.studio-feature-description')
-                    hint = help_panel.locator('.tiny')
-                    expect(hint).to_be_hidden()
-                    card.locator(':scope > summary').click()
-                    expect(help_panel.locator(':scope > summary')).to_be_visible()
-                    expect(hint).to_be_hidden()
-                    help_panel.locator(':scope > summary').click()
-                    expect(hint).to_be_visible()
-                    help_panel.locator(':scope > summary').click()
-                    expect(hint).to_be_hidden()
+                for card in ('#teacherQaPrefs', '#teacherCalendarSyncCard', '#databaseBackupPanel'):
+                    expect(page.locator(card + ' details.studio-feature-description')).to_have_count(0)
+                form = page.locator('#readerPolicyForm')
+                help_panel = form.locator(':scope > details.studio-feature-description')
+                hint = help_panel.locator('.tiny')
+                expect(hint).to_be_hidden()
+                form.locator('xpath=..').locator(':scope > summary').click()
+                expect(help_panel.locator(':scope > summary')).to_be_visible()
+                expect(hint).to_be_hidden()
+                help_panel.locator(':scope > summary').click()
+                expect(hint).to_be_visible()
+                help_panel.locator(':scope > summary').click()
+                expect(hint).to_be_hidden()
                 for width, height in ((320, 740), (390, 844), (844, 390), (1280, 900)):
                     page.set_viewport_size({'width': width, 'height': height})
                     for selector in selectors:

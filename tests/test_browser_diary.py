@@ -7629,7 +7629,7 @@ class BrowserDiary(unittest.TestCase):
             page.set_content(styles+'<main class="wrap"><section id="teacher"><div class="card calendar-main">'+calendar_heading+'</div></section><section id="accountingPage"><div class="acct-control-grid">'+''.join('<section>'+part+'</section>' for part in accounting_headings)+'</div></section></main>')
             # Every explicitly designated optional feature description is native,
             # lacks an open attribute, and is not nested in an interactive summary.
-            self.assertGreaterEqual(len(re.findall(r'<details class="studio-feature-description">',markup)),10)
+            self.assertGreaterEqual(len(re.findall(r'<details class="studio-feature-description">',markup)),9)
             self.assertNotRegex(markup,r'<details[^>]*studio-feature-description[^>]*\bopen(?:\s|=|>)')
             self.assertFalse(page.locator('summary details.studio-feature-description').count())
             for width,height in ((320,760),(390,800),(667,375),(1440,900)):
