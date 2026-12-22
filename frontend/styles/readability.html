@@ -933,6 +933,27 @@
 @media (prefers-reduced-motion:no-preference) and (hover:hover){
  .garden-illustration:hover .garden-crown{animation:garden-breeze 1.45s ease-in-out}
 }
+/* A gain fills the meter once. Each drawing finishes in its own way, then the goal answers. */
+.garden-before{position:absolute;inset:auto 0 0;pointer-events:none}
+.garden-before>svg{display:block;width:100%;height:auto}
+.garden-growing .garden-illustration>svg{visibility:hidden}
+@keyframes garden-rise{from{transform:scale(.9)}65%{transform:scale(1.025)}to{transform:none}}
+@keyframes garden-sprouting{from{transform:scale(1,.72)}60%{transform:scale(.96,1.12)}to{transform:none}}
+@keyframes garden-unfurl{from{transform:rotate(-14deg) scale(.86)}60%{transform:rotate(6deg) scale(1.1)}to{transform:none}}
+@keyframes garden-petal{from{transform:translateY(-5px) rotate(-22deg)}60%{transform:rotate(9deg) scale(1.08)}to{transform:none}}
+@keyframes garden-swell{from{transform:scale(.82)}55%{transform:scale(1.16)}to{transform:none}}
+@keyframes garden-ripen{from{transform:scale(.94);filter:brightness(1)}45%{transform:scale(1.12);filter:brightness(1.18)}to{transform:none;filter:brightness(1)}}
+@keyframes garden-goal{35%{transform:scale(1.32) rotate(-6deg)}70%{transform:scale(1.12) rotate(4deg)}to{transform:none}}
+@media (prefers-reduced-motion:no-preference){
+ .garden-rise{transition:padding-top .5s ease-in-out}
+ .garden-rise .garden-illustration .garden-crown{animation:garden-rise .7s ease-out}
+ .garden-step-filled{animation:garden-unfurl .5s ease-out;transform-origin:10% 90%}
+ .garden-step-filled[data-garden-marker=sprouting]{animation-name:garden-sprouting;transform-origin:50% 100%}
+ .garden-step-filled[data-garden-marker=petal]{animation-name:garden-petal;transform-origin:50% 100%}
+ .garden-step-filled[data-garden-marker=fruit-forming]{animation-name:garden-swell;transform-origin:50% 30%}
+ .garden-step-filled[data-garden-marker=fruit-ripening]{animation-name:garden-ripen;transform-origin:50% 30%}
+ .garden-goal-met{animation:garden-goal .52s ease-out}
+}
 .teacher-garden-card{margin:10px 0}
 .teacher-garden-card .garden-main{grid-template-columns:min(32%,124px) minmax(0,1fr)}
 @container (max-width:20rem){

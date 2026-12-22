@@ -1,5 +1,6 @@
 """Browser verification of the actual diary JS, with isolated simulated services."""
 import unittest
+import json
 import os
 from contextlib import contextmanager
 from unittest.mock import patch
@@ -6460,6 +6461,189 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-original [data-journal-sticker=bounce]')).to_have_css('width',size+'px')
                 expect(page.locator('.journal-original .journal-sticker-resize')).to_have_count(0)
                 self.assertEqual(errors,[])
+
+    @contextmanager
+    def garden_member(self,points=3,**context):
+        """Open My Learning as a synthetic member with this many garden points."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('sprout','Sam','sprout@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+            def earn(start,end):
+                with studio.db() as c:
+                    c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                                  [('sprout','2025-01-%02d'%(i//12+1),'read',format(i,'064x'),time.time()) for i in range(start,end)])
+            earn(0,points)
+            client=studio.app.test_client()
+            with client.session_transaction() as data:
+                data.update(review_scope=False,student_id='sprout',student_version=0)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            page=browser.new_page(service_workers='block',**context)
+            page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            # Count every live meter, including one that has already settled.
+            page.add_init_script("""window.liveMeters=0;new MutationObserver(list=>{
+                for(const {addedNodes} of list)for(const node of addedNodes)
+                    if(node.querySelector?.('.garden-fill')||node.matches?.('.garden-leaves:has(.garden-fill)'))window.liveMeters++;
+            }).observe(document,{childList:true,subtree:true})""")
+            def visit():
+                page.goto(origin,wait_until='domcontentloaded')
+                page.wait_for_function('()=>!!window.studentJournal && !!qaIdentity()')
+                page.evaluate("view('myLessons',false,{learningTab:'journey'})")
+                expect(page.locator('#gardenProgress .garden-leaves')).to_be_visible()
+            visit()
+            yield page,earn,visit
+
+    def test_garden_gain_plays_once_from_the_previous_amount(self):
+        with self.garden_member(3,viewport={'width':390,'height':844}) as (page,earn,visit):
+            errors=[]
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            goal,meter=page.locator('#gardenStage'),page.locator('#gardenProgress .garden-leaves')
+            live=lambda:page.evaluate('window.liveMeters')
+            def settled(text,label):
+                expect(goal).to_have_text(text)
+                expect(meter).to_have_attribute('aria-label',label)
+                expect(page.locator('.garden-before,.garden-fill')).to_have_count(0)
+                expect(page.locator('#gardenArt')).to_have_class('garden-picture')
+            settled('Until it sprouts','Seed · 3 of 5 sprouting stages filled')
+            self.assertEqual(live(),0,'The first visit shows the saved amount without motion.')
+
+            # An open dialog holds the gain at its previous amount.
+            cover="document.body.append(Object.assign(document.createElement('dialog'),{id:'cover'}));"
+            page.evaluate(cover+"cover.showModal()")
+            earn(3,7)
+            page.evaluate('refreshGarden()')
+            expect(page.locator('.garden-fill')).to_have_count(5)
+            page.wait_for_timeout(300)
+            expect(goal).to_have_text('Until it sprouts')
+            fills=lambda:page.locator('.garden-fill').evaluate_all('all=>all.map(e=>Number(e.getAttribute("width")))')
+            self.assertEqual([round(x,1) for x in fills()],[30,30,30,22.5,0])
+            expect(page.locator('#gardenArt .garden-before')).to_have_count(1)
+            # Record the motion itself, rather than depending on when the test looks.
+            page.evaluate("""()=>{window.seen=[];(function look(){
+                const all=[...document.querySelectorAll('.garden-fill')].map(e=>Number(e.getAttribute('width')));
+                if(!all.length)return;
+                seen.push([gardenStage.textContent,all.reduce((a,b)=>a+b,0),!!document.querySelector('.garden-goal-met'),
+                    document.querySelectorAll('.garden-step-filled').length]);
+                requestAnimationFrame(look);
+            })();cover.close()}""")
+            settled('Until it grows','Sprout · 1 of 5 leaves filled')
+            seen=page.evaluate('seen')
+            for text,start in (('Until it sprouts',112.5),('Until it grows',0)):
+                amounts=[row[1] for row in seen if row[0]==text]
+                self.assertEqual(amounts,sorted(amounts))
+                self.assertAlmostEqual(amounts[0],start,delta=25)
+                self.assertGreater(len(set(amounts)),3,text)
+            self.assertTrue(any(row[2] for row in seen))
+            self.assertTrue(any(row[3] for row in seen))
+            played=live()
+            self.assertGreater(played,0)
+
+            # Refreshing, returning and reloading do not repeat it.
+            page.evaluate('refreshGarden()')
+            page.evaluate("view('booking');view('myLessons',false,{learningTab:'journey'})")
+            page.wait_for_timeout(400)
+            self.assertEqual(live(),played)
+            visit()
+            settled('Until it grows','Sprout · 1 of 5 leaves filled')
+            page.wait_for_timeout(400)
+            self.assertEqual(live(),0)
+
+            # A gain earned while the page was closed plays once on the next visit.
+            earn(7,9)
+            visit()
+            settled('Until it grows','Sprout · 2 of 5 leaves filled')
+            self.assertGreater(live(),0)
+
+            # More progress during the motion follows it instead of restarting it.
+            page.evaluate("""async()=>{const d=await learningApi('garden');
+                paintGarden({...d,growth_points:11});setTimeout(()=>paintGarden({...d,growth_points:13}),250)}""")
+            settled('Until it grows','Sprout · 4 of 5 leaves filled')
+
+            # A new plant follows the finished one without covering the garden heading.
+            page.evaluate(cover)
+            page.evaluate("""async()=>{const d=await learningApi('garden');gardenMotion.reset();
+                Object.keys(localStorage).filter(k=>k.startsWith('blissful-garden-shown:')).forEach(k=>localStorage.removeItem(k));
+                paintGarden({...d,growth_points:98});cover.showModal();paintGarden({...d,growth_points:2,master_count:1})}""")
+            self.assertTrue(page.evaluate("""()=>document.querySelector('.garden-before').getBoundingClientRect().top>=
+                document.querySelector('#learningGarden .garden-heading').getBoundingClientRect().bottom-1"""))
+            page.evaluate("""()=>{window.lowest=Infinity;(function look(){
+                const layers=[...document.querySelectorAll('.garden-before')];
+                if(!layers.length)return;
+                const heading=document.querySelector('#learningGarden .garden-heading').getBoundingClientRect().bottom;
+                lowest=Math.min(lowest,...layers.map(e=>e.getBoundingClientRect().top-heading));
+                requestAnimationFrame(look);
+            })();cover.close()}""")
+            settled('Until it sprouts','New seed · 2 of 5 sprouting stages filled')
+            self.assertGreaterEqual(page.evaluate('lowest'),-1,'A fading plant must stay below the heading.')
+            self.assertEqual(page.locator('#gardenArt').evaluate('e=>e.style.paddingTop'),'')
+
+            # Reduced motion shows the final state at once.
+            page.emulate_media(reduced_motion='reduce')
+            before=live()
+            state=page.evaluate("""async()=>{const d=await learningApi('garden');paintGarden({...d,growth_points:17,master_count:1});
+                return [gardenStage.textContent,document.querySelectorAll('.garden-fill,.garden-before').length]}""")
+            self.assertEqual(state,['Until it buds',0])
+            self.assertEqual(live(),before)
+            page.emulate_media(reduced_motion='no-preference')
+            page.evaluate("(async()=>paintGarden({...await learningApi('garden'),growth_points:17,master_count:1}))()")
+            self.assertEqual(live(),before)
+            self.assertEqual(errors,[])
+
+    def test_watering_popup_picture_and_words_fit_every_screen(self):
+        messages=json.loads((ROOT/'frontend/shared/garden-water-messages.json').read_text())
+        long=['Every small sentence you read today is water for a bigger dream, so keep going gently and watch the garden you planted grow taller with each morning.',
+              '오늘 읽은 작은 문장 하나하나가 더 큰 꿈을 키우는 물이 되어 주니, 서두르지 말고 천천히 이어 가며 매일 아침 조금씩 자라는 나만의 정원을 지켜봐 주세요.']
+        with self.garden_member(3,reduced_motion='reduce') as (page,_,_visit):
+            popup=page.locator('.garden-water-popup')
+            # width, height, root text size, smallest plant, smallest English and Korean text
+            screens=((320,640,16,155,25,20),(390,844,16,200,25,20),(844,390,16,220,30,24),(667,375,16,170,28,22),
+                     (1366,900,16,240,25,20),(320,640,32,120,40,32),(390,844,32,160,46,37),(844,390,32,140,44,35),
+                     (195,422,16,50,19,15),(422,195,16,65,19,15))
+            for width,height,root,plant,english,korean in screens:
+                page.set_viewport_size(dict(width=width,height=height))
+                page.evaluate("size=>document.documentElement.style.setProperty('font-size',size+'px','important')",root)
+                for pair in messages+([long] if width>=320 and height>=300 else []):
+                    result=page.evaluate("""pair=>{
+                        const box=document.createElement('div');
+                        box.innerHTML=StudioGardenArt.plant(3,57,2,'popup','test',0,undefined,true);
+                        studioFriends.presentWaterMessage(box.firstElementChild,57,pair);
+                        const d=document.querySelector('.garden-water-popup'),q=s=>d.querySelector(s);
+                        const outer=d.getBoundingClientRect(),words=q('.garden-water-text').getBoundingClientRect();
+                        const scene=q('.garden-water-scene').getBoundingClientRect();
+                        const inside=r=>r.left>=outer.left&&r.right<=outer.right&&r.top>=outer.top&&r.bottom<=outer.bottom;
+                        // A word split across lines has more than one rectangle.
+                        const split=[...d.querySelectorAll('[lang]')].some(e=>[...e.textContent.matchAll(/\\S+/g)].some(m=>{
+                            const range=document.createRange();range.setStart(e.firstChild,m.index);range.setEnd(e.firstChild,m.index+m[0].length);
+                            return new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size>1}));
+                        const size=s=>parseFloat(getComputedStyle(q(s)).fontSize);
+                        const value={scroll:d.scrollHeight>d.clientHeight||d.scrollWidth>d.clientWidth,split,
+                            inside:inside(words)&&inside(scene)&&outer.top>=0&&outer.bottom<=innerHeight,
+                            apart:words.top>=scene.bottom||words.left>=scene.right,
+                            plant:q('.garden-watercolor').getBoundingClientRect().width,
+                            en:size('.garden-water-en'),ko:size('.garden-water-ko')};
+                        d.close();
+                        return value;
+                    }""",pair)
+                    where=(width,height,root,pair[0],result)
+                    self.assertFalse(result['scroll'] or result['split'],where)
+                    self.assertTrue(result['inside'] and result['apart'],where)
+                    self.assertGreaterEqual(result['en'],19 if pair is not long else 16,where)
+                    if pair is not long:
+                        self.assertGreaterEqual(result['plant'],plant,where)
+                        self.assertGreaterEqual(result['en'],english,where)
+                        self.assertGreaterEqual(result['ko'],korean,where)
+            # Turning the phone fits the open popup again.
+            page.evaluate("document.documentElement.style.removeProperty('font-size')")
+            page.set_viewport_size(dict(width=390,height=844))
+            page.evaluate("""pair=>{const box=document.createElement('div');box.innerHTML=StudioGardenArt.plant(3,57,2,'popup','test',0,undefined,true);
+                studioFriends.presentWaterMessage(box.firstElementChild,57,pair)}""",long)
+            for width,height in ((667,375),(390,844)):
+                page.set_viewport_size(dict(width=width,height=height))
+                page.wait_for_function("()=>{const d=document.querySelector('.garden-water-popup');return d.scrollHeight<=d.clientHeight&&d.scrollWidth<=d.clientWidth}")
+            popup.press('Escape')
+            expect(popup).to_have_count(0)
 
     def test_garden_admin_atlas_meanings_and_water_messages(self):
         import time

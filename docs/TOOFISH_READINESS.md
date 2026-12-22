@@ -88,3 +88,8 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 - The 17 original messages are copied into the existing table once, keeping messages saved after PR #498. They can then be edited, hidden or deleted like any other; deleted defaults do not return on restart. At least one message must stay visible.
 - Every visible message appears once before any repeats. Frequency 2 or 3 adds turns after that first pass. The order is random or the saved list order. A visitor's turn is stored with their account, survives reloads and devices, and is removed with the account. The administrator preview has a separate turn and never records a watering.
 - The schema change only adds columns, a settings row and a turn table. The previous release can still read the message table.
+
+### Garden growth motion and watering popup
+- Each earned gain on My Learning moves once from the amount last shown on that device to the new amount: the meter fills, each drawing finishes in its own way, the goal responds, and the plant changes with the milestone. A gain earned on another screen waits until the meter is visible with no dialog open. Thresholds, saved progress, species order and watering message order are unchanged; the only new stored value is a per-account display marker in the browser.
+- The watering popup uses a larger picture and larger English and Korean text, places them side by side in landscape, and fits enlarged text without scrolling. A custom message near the 160-character limit in both languages can still scroll at 200% browser zoom on a phone.
+- Next: owner review of the motion speed on a real iPhone and Android phone.
