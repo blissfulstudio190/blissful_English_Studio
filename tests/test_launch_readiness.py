@@ -1393,6 +1393,8 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(self.teacher(),path,dict(annot,owner=owner)).status_code,403)
             self.assertEqual(self.post(member,path,dict(edit,note_id=material)).status_code,404)
             self.assertEqual(self.post(member,path,edit).status_code,200)
+            with studio.db() as db:
+                studio.studio_save(db,'note',owner,dict(text='Teacher changed this later',title='Fixture'),note)
             self.assertEqual(self.post(member,path,dict(edit,text='Revision')).status_code,200)
             self.assertEqual(self.post(member,path,annot).status_code,200)
             self.assertEqual(self.post(member,path,dict(annot,marks=[dict(start=False,end=1,type='underline')])).status_code,400)
@@ -1415,9 +1417,10 @@ class LaunchReadiness(unittest.TestCase):
             with studio.db() as db:
                 edits = [r for r in original(db,'student_lesson_note_edit',owner) if r.get('note_id') == note]
                 self.assertEqual([(r['text'],r['hw_today']) for r in edits], [('Revision','My homework')])
+                self.assertEqual(edits[0]['base'], dict(text='Original',hw_previous='',hw_today=''))
                 self.assertFalse(db.execute('SELECT 1 FROM studio_items WHERE id=?',(annotation['id'],)).fetchone())
                 self.assertEqual(db.execute("SELECT json_extract(payload,'$.text') FROM studio_items WHERE id=?",
-                                            (note,)).fetchone()[0], 'Original')
+                                            (note,)).fetchone()[0], 'Teacher changed this later')
             self.assertEqual({k:decoded[k] for k in ('vocab','lesson_annotation')}, {'vocab':1,'lesson_annotation':1})
         finally:
             with studio.db() as db:

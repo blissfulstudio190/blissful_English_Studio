@@ -166,33 +166,107 @@ function mountLessonNoteSpeech(parent,n,label,body){
  if(!text)return;
  const english=scrapEnglish(text);
  const tools=passagePractice(label,roots,{
-  reader:{seek:true,settings:n.text?.trim()?()=>[studyTextReaderButton(n.title,n.text,notebookOrigin('lesson_note',n.id))]:null},
-  shadowing:!!english,shadowText:english,seek:true
+  reader:{seek:true,externalReadingSize:true,settings:n.text?.trim()?()=>[studyTextReaderButton(n.title,n.text,notebookOrigin('lesson_note',n.id))]:null},
+  shadowing:!!english,shadowText:english,seek:true,externalReadingSize:true
  });
  tools.classList.add('lesson-note-speech');
  parent.append(notebookSelectionTools(roots,notebookOrigin('lesson_note',n.id)),tools);
 }
+// The student's version is stored apart from the original. Marks are drawn from
+// both texts and never saved: kept + added = after, kept + removed = before.
+function lessonTextChanges(before,after){
+    const tokens=text=>text.match(/\s+|[\p{L}\p{M}\p{N}'’]+|[^\s]/gu)||[],a=tokens(before),b=tokens(after),changes=[];
+    const add=(type,text)=>{if(!text)return;const last=changes.at(-1);if(last?.type===type)last.text+=text;else changes.push({type,text})};
+    let start=0,left=a.length,right=b.length;
+    while(start<left&&start<right&&a[start]===b[start])start++;
+    while(left>start&&right>start&&a[left-1]===b[right-1]){left--;right--}
+    add('same',a.slice(0,start).join(''));
+    const old=a.slice(start,left),next=b.slice(start,right);
+    // Mark a very large rewrite as one passage instead of blocking the page.
+    if(old.length*next.length>6000000){add('del',old.join(''));add('ins',next.join(''))}
+    else{
+        const rows=Array.from({length:old.length+1},()=>new Uint16Array(next.length+1));
+        for(let i=old.length-1;i>=0;i--)for(let j=next.length-1;j>=0;j--)rows[i][j]=old[i]===next[j]?rows[i+1][j+1]+1:Math.max(rows[i+1][j],rows[i][j+1]);
+        let i=0,j=0;
+        while(i<old.length||j<next.length){
+            if(i<old.length&&j<next.length&&old[i]===next[j]){add('same',old[i]);i++;j++}
+            else if(j===next.length||(i<old.length&&rows[i+1][j]>=rows[i][j+1]))add('del',old[i++]);
+            else add('ins',next[j++]);
+        }
+    }
+    add('same',a.slice(left).join(''));
+    return changes;
+}
+function lessonChangeBody(base,current){
+    const body=make('div','lesson-change-body');
+    for(const [key,label] of [['hw_previous','HW from previous class:'],['text',''],['hw_today',"HW from today's class:"]]){
+        const before=(base[key]||'').replace(/\r\n?/g,'\n').trim(),after=(current[key]||'').replace(/\r\n?/g,'\n').trim();
+        if(!before&&!after)continue;
+        if(label)body.append(make('div','lesson-hw-label',label));
+        const text=make('div','lesson-change-text');
+        for(const change of lessonTextChanges(before,after))text.append(change.type==='same'?document.createTextNode(change.text):make(change.type,'',change.text));
+        body.append(text);
+    }
+    return body;
+}
 function renderStudentLessonEdit(parent,n,saved,editable=false){
     const section=make('section','card student-lesson-edit'),content=make('div'),status=make('p','message');
-    section.append(make('h3','',editable?'My Edits · 내 편집본':'Student edit · 학생 편집본'),content,status);parent.append(section);
-    let current=saved;
+    status.setAttribute('role','status');
+    section.append(make('h3','',editable?'내 수정본':'학생 수정본'),content,status);parent.append(section);
+    let current=saved,view='changes';
     const paint=()=>{
         disposeInlineStudy(content);content.replaceChildren();setStudioNotice(status);
-        if(current){if(current.updated)content.append(make('p','tiny','수정 · '+qaTimestamp(current.updated)));const body=make('div','extra-text');renderLessonBody(body,current);content.append(body);if(editable)mountLessonNoteSpeech(content,{...current,id:n.id},'My Edits',body);}
-        else content.append(make('p','tiny','아직 편집한 내용이 없습니다.'));
-        if(editable)content.append(button(current?'편집본 수정':'수업일지 편집','secondary',edit));
+        if(current){
+            const base=current.base||n,bar=make('div','lesson-edit-views'),key=make('p','lesson-change-key');
+            bar.setAttribute('role','group');bar.setAttribute('aria-label','수정본 보기');
+            for(const [id,label] of [['changes','바꾼 부분'],['final','수정본만']]){
+                const tab=button(label,'secondary',()=>{view=id;paint();content.querySelector('[data-edit-view="'+id+'"]').focus({preventScroll:true})});
+                tab.dataset.editView=id;tab.setAttribute('aria-pressed',String(view===id));bar.append(tab);
+            }
+            if(current.updated)bar.append(make('span','lesson-edit-time','저장 · '+qaTimestamp(current.updated)));
+            content.append(bar);
+            if(current.base&&['text','hw_previous','hw_today'].some(field=>(current.base[field]||'').trim()!==(n[field]||'').trim()))
+                content.append(make('p','lesson-edit-notice','이 수정본을 만든 뒤 원본이 바뀌었어요. 원본도 확인해 주세요.'));
+            if(view==='changes'){
+                const body=lessonChangeBody(base,current);
+                key.append(make('ins','','추가한 부분'),make('del','','뺀 부분'));
+                content.append(body.querySelector('ins,del')?key:make('p','tiny','원본과 다른 부분이 없어요.'),body);
+            }else{
+                const body=make('div','extra-text');renderLessonBody(body,current);content.append(body);
+                if(editable)mountLessonNoteSpeech(content,{...current,id:n.id},'My Edits',body);
+            }
+        }else content.append(make('p','tiny','일지를 내 방식대로 고쳐 보세요. 원본은 그대로 남고, 내 수정본은 따로 저장돼요.'));
+        if(editable)content.append(button(current?'이어서 수정하기':'일지 수정하기','secondary lesson-edit-open',edit));
     };
     function edit(){
         if(!canUseVocabulary())return;const owner=student.id;disposeInlineStudy(content);content.replaceChildren();
-        const f=make('form','learning-form'),source=current||n;const fields={};
-        for(const [key,label,max,rows] of [['hw_previous','HW from previous class:',4000,3],['text','Notes & feedback',8000,8],['hw_today',"HW from today's class:",4000,3]]){
+        const f=make('form','learning-form lesson-edit-form'),source=current||n;const fields={};
+        for(const [key,label,max,rows] of [['hw_previous','HW from previous class:',4000,2],['text','Notes & feedback',8000,10],['hw_today',"HW from today's class:",4000,2]]){
+            if(key!=='text'&&!source[key]&&!n[key])continue;
             const l=make('label','',label),t=make('textarea');t.name=key;t.maxLength=max;t.rows=rows;t.value=source[key]||'';l.append(t);f.append(l);fields[key]=t;
         }
-        f.append(make('p','tiny','원본은 그대로 유지됩니다.'));
-        const save=submitButton('저장');f.append(save,button('취소','secondary',paint));content.append(f);fields.text.focus();
-        f.onsubmit=async e=>{e.preventDefault();if(!canUseVocabulary()||student.id!==owner)return;const values=Object.fromEntries(Object.entries(fields).map(([k,t])=>[k,t.value.trim()]));save.disabled=true;try{await api('studio/action',{action:'student_lesson_note_edit',note_id:n.id,...values});if(!section.isConnected||student?.id!==owner||!canUseVocabulary())return;current={...values,updated:Date.now()/1000};paint();setStudioNotice(status,'편집본을 저장했어요.','success')}catch(err){if(section.isConnected)setStudioNotice(status,err.message,'error')}finally{save.disabled=false}};
+        const save=submitButton('내 수정본 저장'),actions=make('div','board-actions');actions.append(save,button('취소','secondary',paint));
+        f.append(make('p','tiny','원본은 바뀌지 않아요.'),actions);content.append(f);fields.text.focus();
+        f.onsubmit=async e=>{e.preventDefault();if(!canUseVocabulary()||student.id!==owner)return;const values=Object.fromEntries(Object.entries(fields).map(([k,t])=>[k,t.value.trim()]));save.disabled=true;
+            try{
+                await api('studio/action',{action:'student_lesson_note_edit',note_id:n.id,...values});
+                if(!section.isConnected||student?.id!==owner||!canUseVocabulary())return;
+                const base=current?.base||(current?null:{text:n.text||'',hw_previous:n.hw_previous||'',hw_today:n.hw_today||''});
+                current={...values,...(base?{base}:{}),updated:Date.now()/1000};view='changes';paint();setStudioNotice(status,'내 수정본을 따로 저장했어요.','success');
+            }catch(err){if(section.isConnected)setStudioNotice(status,err.message,'error')}finally{save.disabled=false}};
     }
     paint();
+}
+// Text the teacher sized by hand follows the reader's size, keeping its proportion
+// to the editor's 16px default. Oversized words stop growing before they overflow.
+function scaleLessonText(root){
+    const legacy=[10,13,16,18,24,32,48];
+    for(const el of root?.querySelectorAll('[style*="font-size"],font[size]')||[]){
+        const px=parseFloat(el.style.fontSize)||legacy[Number(el.getAttribute('size'))-1];
+        if(!px||(el.style.fontSize&&!/px$/.test(el.style.fontSize)))continue;
+        el.removeAttribute('size');
+        el.style.fontSize='clamp(14px, calc(var(--study-reading-size, 22px) * '+px/16+'), '+Math.max(px,64)+'px)';
+    }
 }
 // Keep the answer beside the note, or above it on a phone, and within the space left by the keyboard.
 function fitLessonHomework(section){
@@ -206,9 +280,9 @@ function fitLessonHomework(section){
     }
     window.addEventListener('resize',fit);viewport?.addEventListener('resize',fit);queueMicrotask(fit);
 }
-// The shared account preference sizes the note, the assignment and the answer together.
+// The shared account preference sizes the note, both versions and the homework together.
 function lessonTextSize(workspace){
-    const size=studyReadingSizeControl(()=>[],{label:'수업 일지와 숙제 글자 크기'}),select=size.element.querySelector('select');
+    const size=studyReadingSizeControl(()=>[],{label:'수업 일지 글자 크기'}),select=size.element.querySelector('select');
     const apply=()=>workspace.style.setProperty('--study-reading-size',select.value+'px');
     select.addEventListener('change',apply);size.refresh();apply();
     return size.element;
@@ -224,7 +298,7 @@ function mountLessonHomework(parent,n,{teacher=false,homework=false,beside=false
     status.setAttribute('role','status');
     if(!teacher){
         const assignment=make('div','lesson-homework-assignment'),head=make('div','lesson-homework-assignment-head');
-        head.append(make('span','','이번 숙제'),lessonTextSize(parent));
+        head.append(make('span','','이번 숙제'));
         assignment.append(head,make('div','lesson-hw-text',n.hw_today));content.append(assignment);fitLessonHomework(section);
     }
     section.append(content,status);parent.append(section);
@@ -290,11 +364,11 @@ function mountLessonHomework(parent,n,{teacher=false,homework=false,beside=false
     section.addEventListener('toggle',()=>{if(section.open)void load()});
     if(homework||beside||teacher){section.open=homework||beside;queueMicrotask(load)}
 }
-function noteWithQuestions(n,fallback,annotation,studentEdit,options={}){const workspace=make('div','lesson-homework-workspace');if(canUseVocabulary())mountLessonHomework(workspace,n,{...options,beside:n.homework_status!=='completed'&&matchMedia('(min-width:1240px)').matches});const card=make('div','card extra-item');card.append(make('div','lesson-auto-heading',n.student_name&&n.lesson_date?defaultNoteTitle(n.student_name,n.lesson_date):fallback));if(n.title&&n.title!==card.firstChild.textContent)card.append(make('div','lesson-topic',n.title));card.append(make('h3','','Original · 원본'));const body=make('div','extra-text');card.append(body);renderLessonBody(body,n);if(canUseVocabulary()){mountLessonAnnotation(card,body.querySelector('.lesson-note-main'),n,annotation);mountLessonNoteSpeech(card,n,'Lesson Note',body);}if(n.attachment){
+function noteWithQuestions(n,fallback,annotation,studentEdit,options={}){const workspace=make('div','lesson-homework-workspace');if(canUseVocabulary())mountLessonHomework(workspace,n,{...options,beside:n.homework_status!=='completed'&&matchMedia('(min-width:1240px)').matches});const card=make('div','card extra-item'),learner=canUseVocabulary();card.append(make('div','lesson-auto-heading',n.student_name&&n.lesson_date?defaultNoteTitle(n.student_name,n.lesson_date):fallback));if(n.title&&n.title!==card.firstChild.textContent)card.append(make('div','lesson-topic',n.title));const original=make('div','lesson-original-heading');original.append(make('h3','','원본'));if(learner)original.append(lessonTextSize(workspace.children.length?workspace:card));card.append(original);const body=make('div','extra-text');card.append(body);renderLessonBody(body,n);if(learner){scaleLessonText(body);mountLessonAnnotation(card,body.querySelector('.lesson-note-main'),n,annotation);mountLessonNoteSpeech(card,n,'Lesson Note',body);renderStudentLessonEdit(card,n,studentEdit,true)}if(n.attachment){
  const source={title:n.title,origin:notebookOrigin('lesson_note',n.id),targetPage:options.targetPage};
  card.append(lessonAttachmentActions(n.attachment,'lesson_note',source));
  if(Number.isInteger(options.targetPage)&&isReaderAttachment(n.attachment)&&canUseVocabulary())void openLessonAttachment(n.attachment,null,source);
-}if(canUseVocabulary()){if(n.booking)card.append(button('수업 자료 보기','secondary',async()=>{if(!canUseVocabulary())return;if(await finishStudentHomework())await openMaterials('', '',null,n.booking)}));renderStudentLessonEdit(card,n,studentEdit,true)}if(qaAllowed())card.append(questionButton(n));if(!workspace.children.length)return card;workspace.append(card);return workspace}
+}if(canUseVocabulary()){if(n.booking)card.append(button('수업 자료 보기','secondary',async()=>{if(!canUseVocabulary())return;if(await finishStudentHomework())await openMaterials('', '',null,n.booking)}))}if(qaAllowed())card.append(questionButton(n));if(!workspace.children.length)return card;workspace.append(card);return workspace}
 $('#teacherMessagesNav').onclick=openQuestionInbox;$('#qaBack').onclick=openQuestionInbox;$('#qaClose').onclick=()=>$('#noteQuestionDialog').close();$('#qaRefresh').onclick=()=>qaMode==='inbox'?openQuestionInbox():qaNoteId&&openQuestionConversation(qaNoteId,true);$('#noteQuestionDialog').addEventListener('close',()=>{qaEpoch++;qaMode='';qaNoteId=null;$('#qaForm').reset();$('#qaMessages').replaceChildren();$('#qaNoteContent').replaceChildren();$('#qaAttachment').replaceChildren();$('#qaInboxList').replaceChildren();refreshQuestionBadge()});
 $('#qaForm').onsubmit=async e=>{e.preventDefault();const id=qaNoteId,identity=qaIdentity(),epoch=qaEpoch,text=e.target.elements.text.value.trim();if(!id||!identity||!text)return;$('#qaSend').disabled=true;try{await qaRequest('note-conversation',{action:'send',note_id:id,text});notifyTeacherAttentionChanged();if(epoch!==qaEpoch||identity!==qaIdentity())return;e.target.reset();await openQuestionConversation(id);setStudioNotice($('#qaStatus'),identity==='teacher'?'답변을 보냈습니다.':'질문을 보냈습니다.','success')}catch(err){if(epoch===qaEpoch){setStudioNotice($('#qaStatus'),err.message,'error');$('#qaSend').disabled=false}}};
 
