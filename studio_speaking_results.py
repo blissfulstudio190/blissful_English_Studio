@@ -66,6 +66,19 @@ def task_rows(rows, exam):
     return output
 
 
+def delivery(data, mode):
+    """Average exam pronunciation numbers. A missing check is absent, never zero."""
+    row = data.get('delivery')
+    if row is None:
+        return {}
+    if mode != 'exam' or not isinstance(row, dict) or number(row.get('checked'), 3) < 1:
+        raise ValueError('Invalid delivery')
+    result = dict(checked=row['checked'], accuracy=number(row.get('accuracy'), 100))
+    if row.get('fluency') is not None:
+        result['fluency'] = number(row['fluency'], 100)
+    return dict(delivery=result)
+
+
 def summary(data):
     exam = checked(data.get('exam'), TASKS)
     mode = checked(data.get('mode'), ('exam', 'practice'))
@@ -79,7 +92,7 @@ def summary(data):
                [('seconds', 36000), ('words', 50000), ('distinct', 50000), ('fillers', 50000),
                 ('wpm', 2000), ('pauses', 10000), ('samples', 15), ('audioSamples', 15)]}
     return dict(exam=exam, mode=mode, goal=checked(data.get('goal'), GOALS[exam]),
-                tasks=rows, band=band, **metrics)
+                tasks=rows, band=band, **metrics, **delivery(data, mode))
 
 
 def ensure_table(c):

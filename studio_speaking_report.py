@@ -1,6 +1,6 @@
 """Mock exam report: grounded AI evidence and private storage. No Flask or provider calls.
 
-The shared summary keeps only the range. Anything that
+The shared summary keeps only the range and the delivery numbers. Anything that
 quotes the learner lives here, beside the answers, under the same access check.
 """
 import json
@@ -77,6 +77,19 @@ def grounded(row, check, transcripts):
         return None
 
 
+def sound(row, total):
+    number, start = row.get('question'), row.get('start')
+    if type(number) is not int or not 1 <= number <= total:
+        raise ValueError('Unknown question')
+    if start is not None and (type(start) not in (int, float) or not 0 <= start <= 30):
+        raise ValueError('Invalid start time')
+    words = row.get('words')
+    if not isinstance(words, list) or not 1 <= len(words) <= 3:
+        raise ValueError('Invalid words')
+    return dict(question=number, start=start, sound=text(row, 'sound', 20), guide=text(row, 'guide', 200),
+                words=[text(dict(word=word), 'word', 100) for word in words])
+
+
 def prepare(data, summary, answers):
     """Validate a report against the answers saved in the same request."""
     report = data.get('report')
@@ -93,6 +106,8 @@ def prepare(data, summary, answers):
     for key, check in (('strength', strength), ('fix', language_fix)):
         if report.get(key) is not None:
             saved[key] = check(report[key], transcripts)
+    if report.get('sound') is not None:
+        saved['sound'] = sound(report['sound'], len(transcripts))
     return saved
 
 

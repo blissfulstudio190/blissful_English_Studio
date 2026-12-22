@@ -878,13 +878,14 @@
   update();
   return {update,store};
  }
- // The report above the answers. A failed check never hides the recordings.
+ // The report above the answers. Text and audio checks run once per exam, and each
+ // can fail without hiding the other or the recordings.
  function examReport(valid,transcribeAll,retry){
   const heading=make('div','speaking-report-heading'),progress=make('p','tiny'),start=button('리포트 만들기','primary'),stage=make('div');
   progress.setAttribute('role','status');
   heading.append(make('h3','','Mock Exam Report'),make('p','',(exam==='opic'?'OPIc':'TOEIC Speaking')+' · '+new Date().toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric'})+' · '+questions.length+'문항'));
   ui.Report.replaceChildren(heading,progress,start,stage);ui.Report.hidden=false;
-  let kit=null,ports=null,busy=false,available=false,estimate=null,ratedText='',failed=false,rows=[],painted='',tools=null;
+  let kit=null,ports=null,busy=false,available=false,estimate=null,ratedText='',failed=false,delivery=null,sound=null,deliveryNote='',checked=false,rows=[],painted='',tools=null;
   const edited='답변을 수정했어요. 리포트를 다시 확인해 주세요.';
   const loading=typeof studioSpeakingKit==='function'?studioSpeakingKit().then(module=>{
    kit=module;if(typeof speakingStudentPorts==='function')ports=speakingStudentPorts(module,owner,valid);
@@ -896,17 +897,17 @@
   const current=()=>estimate&&ratedText===JSON.stringify(evidence())?estimate:null;
   const band=()=>{const value=current()?.band;return value&&value!=='insufficient'?value:'';};
   const reason=()=>band()?'':current()?'insufficient':!failed?'':complete()?'unavailable':'incomplete';
-  const evidenceFields=()=>({reason:reason(),strength:current()?.strength||null,fix:current()?.fix||null});
+  const evidenceFields=()=>({reason:reason(),strength:current()?.strength||null,fix:current()?.fix||null,sound});
   function refresh(){
    if(!busy&&estimate&&!current())tell(progress,edited);
    else if(progress.textContent===edited)progress.textContent='';
-   const report=evidenceFields(),row={...reportData(band()),created:Date.now()/1000,archived:false};
-   start.hidden=busy||!available||!!current()||failed&&!complete();
+   const report=evidenceFields(),row={...reportData(band()),created:Date.now()/1000,archived:false,...(delivery?{delivery}:{})};
+   start.hidden=busy||!available||!!current()&&checked||failed&&!complete()&&checked;
    start.textContent=estimate||failed?'리포트 다시 확인':'리포트 만들기';
    if(!kit?.examReport)return;
-   const signature=JSON.stringify([report,band()]);
+   const signature=JSON.stringify([report,delivery,deliveryNote,band()]);
    if(signature===painted)return;painted=signature;
-   const view=kit.examReport({r:row,report,
+   const view=kit.examReport({r:row,report,deliveryNote,
     audio:i=>results[i]?.url||'',retry});
    stage.replaceChildren();if(!view)return;
    const all=button(questions.length+'개 답변 모두 보기','secondary',()=>{
@@ -923,6 +924,28 @@
    if(!valid()||typeof response.band!=='string')return;
    estimate=response;ratedText=text;failed=false;
   }
+  async function listen(){
+   if(checked||!kit)return;
+   checked=true;
+   if(!await pronunciationAvailable()){deliveryNote='발음 확인 서비스를 지금 사용할 수 없어요.';return;}
+   const picks=kit.pickChecks(questions.map((_,i)=>({recorded:!!results[i]?.blob,seconds:(results[i]?.elapsed||0)/1000,transcript:results[i]?.transcript})));
+   if(!picks.length){deliveryNote='답변이 너무 짧아 발음을 확인하지 않았어요.';return;}
+   const checks=[];let limit='';
+   for(const i of picks){
+    try{
+     const audio=await speakingPronunciationWav(results[i].blob);if(!valid())return;
+     const response=await api('studio/pronunciation',{...data.pronunciationRequest(questions[i],audio),exam:trendSession});
+     if(!valid())return;
+     if(Number.isFinite(response.metrics?.accuracy))checks.push({...response,question:i+1});
+    }catch(error){
+     if(!valid())return;
+     deliveryNote='일부 답변의 발음은 확인하지 못했어요.';
+     if(error.httpStatus===429){limit=error.message;break;}
+    }
+   }
+   ({delivery,sound}=kit.combineChecks(checks));
+   if(!delivery)deliveryNote=limit||'발음을 확인하지 못했어요.';
+  }
   async function generate(approved=false){
    if(!valid()||busy||!available)return;
    if(!approved&&(!await requestStudyNotice('speakingExam',{preferRemember:true,current:valid})||!valid()))return;
@@ -933,7 +956,7 @@
     if(!complete()){tell(progress,'답변을 텍스트로 바꾸고 있어요…');await transcribeAll(approved);}
     if(!valid())return;
     tell(progress,'리포트를 만들고 있어요…');
-    await analyze().catch(error=>{message=error.message||'분석을 마치지 못했어요.';});
+    await Promise.all([analyze().catch(error=>{message=error.message||'분석을 마치지 못했어요.';}),listen()]);
    }finally{
     busy=false;
     if(valid()){tell(progress,message,!!message);tools.update();void tools.store();}
@@ -943,7 +966,7 @@
   return {refresh,band,busy:()=>busy,generate,attach(value){tools=value;},
    enable(value){available=value;if(!value)progress.textContent='';refresh();},
    history(value){rows=value;},
-   fields:()=>({report:evidenceFields()})};
+   fields:()=>({...(delivery?{delivery}:{}),report:evidenceFields()})};
  }
  function review(){
   releaseCapture();clearOverallTimer();show('review');status();ui.PracticeContent.replaceChildren();ui.Recordings.replaceChildren();ui.BatchStatus.textContent='';

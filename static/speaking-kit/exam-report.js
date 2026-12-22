@@ -1,7 +1,11 @@
 // Mock exam report. The host supplies one saved or finished exam and its private evidence.
 import {el,action} from './ui.js';
 import {bands,score} from './insights.js';
+// Owner-adjustable: at or above these averages a label reads Clear.
+export const clearFrom={accuracy:80,fluency:80};
+export const minimumSeconds=5,minimumWords=5;
 const opicLevels=['NL','NM','NH','IL','IM1','IM2','IM3','IH','AL'];
+const soundNames={'θ':'th','ð':'th','ɹ':'r','r':'r','ʃ':'sh','ʒ':'s','tʃ':'ch','dʒ':'j','ŋ':'ng','j':'y','ɡ':'g'};
 const reasons={
  insufficient:'답변이 짧거나 내용이 분명하지 않아 예상 범위를 정하지 않았어요.',
  incomplete:'녹음하지 않았거나 텍스트로 바꾸지 못한 답변이 있어 예상 범위를 표시하지 않았어요.',
@@ -12,6 +16,43 @@ export function levelCells(exam,band){
  const [from,to]=band.split('–');
  if(exam==='opic')return opicLevels.map((label,i)=>({label,on:i>=opicLevels.indexOf(from)&&i<=opicLevels.indexOf(to)}));
  return Array.from({length:20},(_,i)=>({label:'',on:i*10>=Number(from)&&(i+1)*10<=Number(to)}));
+}
+export function deliveryLabel(kind,value){
+ const n=score({accuracy:value});
+ return n===null?'':n>=clearFrom[kind]?'Clear':'Needs practice';
+}
+// Start, middle and end of the exam. Very short answers say little about delivery.
+export function pickChecks(answers){
+ const usable=answers.flatMap((a,i)=>a?.recorded&&a.seconds>=minimumSeconds&&
+  (!a.transcript||a.transcript.trim().split(/\s+/).length>=minimumWords)?[i]:[]);
+ if(usable.length<=3)return usable;
+ const first=usable[0],last=usable.at(-1),center=(answers.length-1)/2;
+ const middle=usable.slice(1,-1).sort((a,b)=>Math.abs(a-center)-Math.abs(b-center)||a-b)[0];
+ return [first,middle,last];
+}
+// A sound heard in two different words is stronger evidence than a single low score.
+export function weakestSound(checks){
+ const groups=new Map();
+ for(const check of checks)for(const hit of check.sounds||[]){
+  if(!hit.guide||score({accuracy:hit.score})===null)continue;
+  if(!groups.has(hit.sound))groups.set(hit.sound,[]);
+  groups.get(hit.sound).push({...hit,question:check.question});
+ }
+ const ranked=[...groups.values()].map(hits=>({hits:hits.sort((a,b)=>a.score-b.score),
+  words:[...new Set(hits.map(h=>h.word.toLowerCase()))],mean:hits.reduce((n,h)=>n+h.score,0)/hits.length}));
+ ranked.sort((a,b)=>Number(b.words.length>1)-Number(a.words.length>1)||a.mean-b.mean);
+ if(!ranked.length)return null;
+ const {hits,words}=ranked[0],worst=hits[0];
+ return {question:worst.question,start:worst.start??null,sound:worst.sound,guide:worst.guide,words:words.slice(0,3)};
+}
+export function combineChecks(checks){
+ const average=key=>{
+  const values=checks.map(c=>score({accuracy:c.metrics?.[key]})).filter(n=>n!==null);
+  return values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length):null;
+ };
+ const accuracy=average('accuracy'),fluency=average('fluency');
+ if(accuracy===null)return {delivery:null,sound:null};
+ return {delivery:{checked:checks.length,accuracy,...(fluency===null?{}:{fluency})},sound:weakestSound(checks)};
 }
 const clockText=seconds=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 // Browser recordings often have no duration until they are scanned once, and
@@ -77,11 +118,30 @@ function rangeSection(r,reason){
  section.append(el('p','말한 내용만 보고 예상한 비공식 결과예요. 발음은 따로 확인하세요.'));
  return section;
 }
+function deliverySection(delivery,failed){
+ if(!delivery&&!failed)return null;
+ const section=el('section');section.append(el('h4','Delivery'));
+ if(!delivery){section.append(el('p',failed,'sk-note'));return section;}
+ const text={accuracy:['발음','대부분의 단어가 또렷하게 들려요.','몇몇 단어를 더 또렷하게 말하는 연습이 필요해요.'],
+  fluency:['유창성','말이 자연스럽게 이어져요.','말을 끊지 않고 이어 가는 연습이 필요해요.']};
+ for(const [kind,[label,clear,practice]] of Object.entries(text)){
+  const value=deliveryLabel(kind,delivery[kind]);if(!value)continue;
+  const row=el('div','','sk-delivery'),state=el('strong',value);state.dataset.clear=String(value==='Clear');
+  row.append(el('span',label),state,el('p',value==='Clear'?clear:practice,'sk-note'));section.append(row);
+ }
+ section.append(el('p','답변 '+delivery.checked+'개의 앞부분을 최대 30초씩 확인했어요.'+(failed?' '+failed:''),'sk-note'));
+ return section;
+}
 function practiceSection(view,play){
- const {fix}=view.report||{},{r}=view,points=[];
+ const {fix,sound}=view.report||{},{r}=view,points=[];
  if(fix){
   const line=el('p','','sk-fix');line.lang='en';line.append(el('del',fix.before),el('ins',fix.after));
   points.push([fix.title,[line,el('p',fix.note)],fix.question-1,'처음부터',0]);
+ }
+ if(sound){
+  const name=soundNames[sound.sound]||(/^[a-z]$/.test(sound.sound)&&!'aeiou'.includes(sound.sound)?sound.sound:'');
+  points.push([sound.words.join(', ')+'의 '+(name?name+' 소리':'모음 소리'),[el('p',sound.guide)],sound.question-1,
+   sound.start===null?'처음부터':clockText(sound.start),sound.start]);
  }
  if(!points.length)return null;
  const section=el('section');section.append(el('h4',points.length===2?'Practise these two':'Practise this one'));
@@ -100,7 +160,7 @@ function practiceSection(view,play){
 // Returns null when an older exam has nothing to report.
 export function examReport(view){
  const root=el('div','','sk-report'),play=recordings(root),{r,report}=view;
- const sections=[rangeSection(r,report?.reason)];
+ const sections=[rangeSection(r,report?.reason),deliverySection(r.delivery,view.deliveryNote)];
  if(report?.strength){
   const well=el('section'),quote=el('p',report.strength.quote,'sk-quote');quote.lang='en';
   well.append(el('h4','What you did well'),el('p',report.strength.note),quote);sections.push(well);
