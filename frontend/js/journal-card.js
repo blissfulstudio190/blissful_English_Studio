@@ -4,6 +4,8 @@ function journalMediaLabel(button,kind,label){
  const paths={
   photo:'M3 5Q3 3 5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19ZM3 17L9 11L14 16L17 13L21 17M16 7a1.5 1.5 0 1 0 .01 0',
   music:'M9 17V6L20 3V15M9 10L20 7M9 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0M20 15a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
+  sticker:'M14 21H7Q3 21 3 17V7Q3 3 7 3H17Q21 3 21 7V14ZM14 21V17Q14 14 17 14H21M8 9h.1M15 9h.1M8 13Q10 16 12.500 15',
+  dictionary:'M5 4Q5 3 6 3H19V21H6Q5 21 5 20ZM5 18Q5 17 6 17H19M9 7H15M9 11H13',
   design:'M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2V8M16 5H22'
  };
  const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
@@ -20,22 +22,116 @@ function journalDropdown(node,label,panel,align='end'){
  return {menu,trigger,close};
 }
 
-function journalDecorationPicker(node,b,stickers,saveSelection){
- const panel=node('div','','journal-decor-panel'),tabs=node('div','','journal-decor-tabs');
- const borders=node('div','','journal-border-list');
+function journalDecorationPicker(node,saveSelection){
+ const panel=node('div','','journal-decor-panel'),borders=node('div','','journal-border-list');
  const picker=journalDropdown(node,'다꾸',panel);
  journalMediaLabel(picker.trigger,'design','다꾸');
  picker.trigger.onmousedown=saveSelection;
- function show(sticking){
-  borders.hidden=sticking;stickers.hidden=!sticking;
-  borderTab.setAttribute('aria-pressed',String(!sticking));
-  stickerTab.setAttribute('aria-pressed',String(sticking));
-  panel.scrollTop=0;
- }
- const borderTab=b('테두리',()=>show(false)),stickerTab=b('스티커',()=>show(true));
- tabs.append(borderTab,stickerTab);panel.append(tabs,borders,stickers);show(false);
- picker.menu.addEventListener('toggle',()=>{if(!picker.menu.open)show(false)});
+ panel.append(borders);
  return {...picker,borders};
+}
+
+// One search box for both directions: the language typed decides which way it looks up.
+function journalDictionary(node,b,seed=''){
+ const dialog=node('dialog','','journal-dictionary studio-compact-dialog'),form=node('form'),field=node('input'),status=node('p','영어를 넣으면 영한, 한국어를 넣으면 한영으로 찾아요.','tiny');
+ const search=b('영한 · 한영 찾기',()=>{},'primary'),close=b('닫기',()=>dialog.close());
+ dialog.setAttribute('aria-label','영한 · 한영 사전');
+ field.type='search';field.maxLength=120;field.required=true;field.placeholder='영어 또는 한국어';field.autocomplete='off';field.setAttribute('aria-label','사전 검색어');
+ field.value=seed.replace(/\s+/g,' ').trim().slice(0,120);search.type='submit';
+ function direction(){
+  const word=field.value.trim();
+  search.textContent=!word?'영한 · 한영 찾기':/[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(word)?'한영사전에서 찾기':'영한사전에서 찾기';
+  search.disabled=!word;
+ }
+ field.oninput=direction;direction();
+ form.onsubmit=event=>{
+  event.preventDefault();const word=field.value.trim();
+  // Naver's English dictionary answers in both directions from the same address.
+  if(word)window.open('https://en.dict.naver.com/#/search?query='+encodeURIComponent(word),'_blank','noopener,noreferrer');
+ };
+ dialog.onclose=()=>dialog.remove();
+ dialog.onclick=event=>{if(event.target===dialog)dialog.close()};
+ const actions=node('div','','journal-dictionary-actions');actions.append(close,search);
+ form.append(node('h3','영한 · 한영 사전'),field,status,actions);dialog.append(form);
+ document.body.append(dialog);dialog.showModal();field.focus();
+}
+
+// Stickers live in the writing toolbar, next to the text they decorate.
+function journalStickerPicker(node,stickers,saveSelection){
+ const picker=journalDropdown(node,'',stickers);
+ picker.menu.classList.add('journal-sticker-menu');
+ journalMediaLabel(picker.trigger,'sticker','');
+ picker.trigger.setAttribute('aria-label','스티커');picker.trigger.title='스티커';
+ picker.trigger.onmousedown=event=>{saveSelection();event.preventDefault()};
+ return picker;
+}
+
+// Draw on the page with a finger, pen or mouse. The result is an ordinary journal
+// picture, so placement, saving and privacy follow the existing photo rules.
+function journalSketch(node,b,insert){
+ const dialog=node('dialog','','journal-sketch'),canvas=node('canvas'),tools=node('div','','journal-sketch-tools'),actions=node('div','','journal-sketch-actions'),status=node('p','','message');
+ dialog.setAttribute('aria-label','직접 그리기');canvas.width=720;canvas.height=540;
+ canvas.setAttribute('role','img');canvas.setAttribute('aria-label','손가락이나 펜으로 그리는 영역');status.setAttribute('role','status');
+ const ctx=canvas.getContext('2d'),strokes=[];
+ let color='#332b3e',mode='pen',width=6,active=null;
+ function paint(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.lineCap=ctx.lineJoin='round';
+  for(const stroke of strokes){
+   ctx.globalCompositeOperation=stroke.mode==='eraser'?'destination-out':'source-over';
+   ctx.globalAlpha=stroke.mode==='marker'?.4:1;ctx.strokeStyle=stroke.color;ctx.lineWidth=stroke.width;
+   ctx.beginPath();ctx.moveTo(...stroke.points[0]);
+   for(const point of stroke.points)ctx.lineTo(...point);
+   ctx.stroke();
+  }
+  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+  undo.disabled=clear.disabled=done.disabled=!strokes.length;
+ }
+ const point=event=>{const box=canvas.getBoundingClientRect();return [(event.clientX-box.left)*canvas.width/box.width,(event.clientY-box.top)*canvas.height/box.height]};
+ canvas.onpointerdown=event=>{
+  if(active||event.button)return;
+  event.preventDefault();canvas.setPointerCapture(event.pointerId);
+  active={id:event.pointerId,mode,color,width:mode==='pen'?width:width*4,points:[point(event)]};strokes.push(active);paint();
+ };
+ canvas.onpointermove=event=>{if(active?.id===event.pointerId){active.points.push(point(event));paint()}};
+ canvas.onpointerup=canvas.onpointercancel=event=>{if(active?.id===event.pointerId)active=null};
+ function choice(group,label,name,selected,pick){
+  const button=b(label,()=>{pick();for(const other of group.children)other.setAttribute('aria-pressed',String(other===button))});
+  button.setAttribute('aria-label',name);button.title=name;button.setAttribute('aria-pressed',String(selected));group.append(button);return button;
+ }
+ const modes=node('div','','journal-sketch-group'),colors=node('div','','journal-sketch-group'),widths=node('div','','journal-sketch-group');
+ for(const [value,label] of [['pen','펜'],['marker','형광펜'],['eraser','지우개']])choice(modes,label,'그리기 '+label,value===mode,()=>{mode=value});
+ for(const [value,name] of [['#332b3e','먹색'],['#c2525e','빨강'],['#e3a83b','노랑'],['#6f9562','초록'],['#4d74b8','파랑'],['#8d6bb8','보라']])
+  choice(colors,'','그리기 색 '+name,value===color,()=>{color=value}).style.setProperty('--swatch',value);
+ colors.classList.add('journal-sketch-colors');
+ for(const [value,label] of [[3,'가늘게'],[6,'보통'],[12,'굵게']])choice(widths,label,'선 '+label,value===width,()=>{width=value});
+ const undo=b('되돌리기',()=>{strokes.pop();paint()}),clear=b('모두 지우기',()=>{strokes.length=0;paint()}),done=b('일기에 붙이기',finish,'primary');
+ function finish(){
+  // Crop to the drawing, then keep it inside the existing inline picture limit.
+  const {data}=ctx.getImageData(0,0,canvas.width,canvas.height);
+  let left=canvas.width,top=canvas.height,right=-1,bottom=-1;
+  for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++)if(data[(y*canvas.width+x)*4+3]){
+   left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+  }
+  if(right<0){status.textContent='그림을 먼저 그려 주세요.';return}
+  left=Math.max(0,left-8);top=Math.max(0,top-8);right=Math.min(canvas.width,right+9);bottom=Math.min(canvas.height,bottom+9);
+  const crop=document.createElement('canvas');
+  // Free placement accepts proportions up to 5:1.
+  const w=Math.max(right-left,(bottom-top)/4),h=Math.max(bottom-top,(right-left)/4);
+  for(let scale=1;scale>.2;scale*=.8){
+   crop.width=Math.ceil(w*scale);crop.height=Math.ceil(h*scale);
+   crop.getContext('2d').drawImage(canvas,left,top,right-left,bottom-top,(w-right+left)*scale/2,(h-bottom+top)*scale/2,(right-left)*scale,(bottom-top)*scale);
+   const src=crop.toDataURL('image/png');
+   if(src.length<=145000){
+    dialog.close();
+    if(insert(src)){strokes.length=0;paint()}
+    return;
+   }
+  }
+  status.textContent='그림이 너무 복잡해요. 조금 지운 뒤 다시 붙여 주세요.';
+ }
+ tools.append(modes,colors,widths);actions.append(undo,clear,b('닫기',()=>dialog.close()),done);
+ dialog.append(node('h3','직접 그리기'),canvas,tools,status,actions);paint();
+ return {dialog,open(){status.textContent='';dialog.showModal()}};
 }
 
 function journalMoodPicker(node,b,initial,changed){
@@ -69,7 +165,7 @@ function journalMoodPicker(node,b,initial,changed){
 function journalDecorations({node,b,picker,initial,readText,changed,active}){
  const mood=journalMoodPicker(node,b,initial?.mood,changed);
  const {menu:toggle,close,borders:list}=picker;
- const layouts={plain:'기본',botanical:'Botanical',letter:'Vintage Letter',cafe:'Cozy Café',lavender:'Lavender',scrapbook:'Memories',daydream:'Daydream',auto:'자동',signature:'Signature',paper:'Paper',handwritten:'손글씨',editorial:'매거진',minimal:'미니멀'};
+ const layouts={plain:'기본',lined:'줄 노트',grid:'모눈 노트',dotted:'도트 노트',kraft:'크라프트지',botanical:'Botanical',letter:'Vintage Letter',cafe:'Cozy Café',lavender:'Lavender',scrapbook:'Memories',daydream:'Daydream',auto:'자동',signature:'Signature',paper:'Paper',handwritten:'손글씨',editorial:'매거진',minimal:'미니멀'};
  let layout=Object.hasOwn(layouts,initial?.layout)?initial.layout:'plain';
  for(const [id,label] of Object.entries(layouts)){
   const option=b('',()=>{
@@ -130,7 +226,7 @@ function journalLines(ctx,text,width){
 function drawJournalCard(canvas,{text,title,day,image,style},index,scale=1){
  const {layout,font,ratio}=style;
  const themes={
-  plain:['#ffffff','#222b35',''], signature:['#ebe5f8','#403458','✦'],
+  plain:['#ffffff','#222b35',''],lined:['#fffefa','#2f3340',''],grid:['#ffffff','#2f3340',''],dotted:['#ffffff','#2f3340',''],kraft:['#e6d3b5','#463626',''],signature:['#ebe5f8','#403458','✦'],
   paper:['#fff9eb','#453b2f',''], botanical:['#e2efe0','#214638','❧'],
   letter:['#fbe6e0','#693c45','✉'],
   handwritten:['#fff8eb','#574335','✎'],editorial:['#f9f7f2','#27272a',''],minimal:['#fff','#222',''],

@@ -11,6 +11,8 @@ from studio_ai_budget import record_openai_usage
 from studio_diary_images import image_from_payload, image_position, set_image
 from studio_diary_schema import ensure_diary_schema as schema
 
+MAX_BULK_TOPICS = 100
+
 
 def topic_for(c, day, *, admin=False, draft=False):
     table = 'diary_topic_drafts' if draft else 'diary_topics'
@@ -36,12 +38,12 @@ def teacher_topic(c, day, today):
                 draft=topic_for(c, day, admin=True, draft=True), today=today)
 
 
-def clean_topic(data):
+def clean_topic(data, example_required=True):
     fields=[data.get(k,'') for k in ('topic','hint','example')]
     if not all(isinstance(x,str) for x in fields):
         raise ValueError('주제와 예문을 확인해 주세요.')
     topic,hint,example=(x.strip() for x in fields)
-    if not 1<=len(topic)<=200 or len(hint)>300 or not 1<=len(example)<=500:
+    if not 1<=len(topic)<=200 or len(hint)>300 or len(example)>500 or (example_required and not example):
         raise ValueError('주제 200자, 한국어 설명 300자, 예문 500자 이내로 작성해 주세요.')
     return topic,hint,example
 
@@ -87,8 +89,8 @@ def recommend_topics(db, today, day, open_url):
     return cleaned
 
 
-def save_topic(c, day, data, action, now, max_chars):
-    topic, hint, example = clean_topic(data)
+def save_topic(c, day, data, action, now, max_chars, *, example_required=True):
+    topic, hint, example = clean_topic(data, example_required)
     picture = image_from_payload(data)
     position = image_position(data, max_chars) if 'image_position' in data else None
     table = 'diary_topics' if action == 'approve' else 'diary_topic_drafts'
@@ -122,6 +124,56 @@ def update_topic(c, day, action, data, now, max_chars):
         save_topic(c,day,data,action,now,max_chars)
     else:
         raise ValueError('잘못된 요청입니다.')
+
+
+def month_topics(c, month, today):
+    """Every configured date in a month, without loading examples or photo bytes."""
+    items = {}
+    for row in c.execute("SELECT day,topic,hint FROM diary_topics WHERE substr(day,1,7)=?", (month,)):
+        items[row['day']] = dict(day=row['day'], topic=row['topic'], hint=row['hint'],
+                                 status='published', pending=False)
+    for row in c.execute("SELECT day,topic,hint FROM diary_topic_drafts WHERE substr(day,1,7)=?", (month,)):
+        if row['day'] in items:
+            items[row['day']]['pending'] = True
+        else:
+            items[row['day']] = dict(day=row['day'], topic=row['topic'], hint=row['hint'],
+                                     status='draft', pending=False)
+    return dict(month=month, today=today, items=[items[day] for day in sorted(items)])
+
+
+def clean_month_items(items, valid_day):
+    if not isinstance(items, list) or not 1 <= len(items) <= MAX_BULK_TOPICS:
+        raise ValueError(f'한 번에 {MAX_BULK_TOPICS}개 날짜까지 저장할 수 있습니다.')
+    cleaned = {}
+    for item in items:
+        if not isinstance(item, dict) or not valid_day(item.get('day')) or item['day'] in cleaned:
+            raise ValueError('날짜를 확인해 주세요.')
+        if item.get('delete') is True:
+            cleaned[item['day']] = None
+            continue
+        try:
+            topic, hint, _ = clean_topic(dict(topic=item.get('topic', ''), hint=item.get('hint', '')), False)
+        except ValueError as exc:
+            raise ValueError(item['day']+' · '+str(exc)) from None
+        cleaned[item['day']] = topic, hint
+    return cleaned
+
+
+def save_month_topics(c, cleaned, now, max_chars):
+    """Publish each date. Examples and photos already on a date are kept."""
+    for day, values in cleaned.items():
+        if values is None:
+            update_topic(c, day, 'delete', {}, now, max_chars)
+            update_topic(c, day, 'discard', {}, now, max_chars)
+            continue
+        topic, hint = values
+        updated = c.execute('UPDATE diary_topics SET topic=?,hint=?,updated=? WHERE day=?',
+                            (topic, hint, now().isoformat(), day)).rowcount
+        if updated:
+            continue
+        draft = c.execute('SELECT example FROM diary_topic_drafts WHERE day=?', (day,)).fetchone()
+        data = dict(topic=topic, hint=hint, example=draft['example'] if draft else '')
+        save_topic(c, day, data, 'approve', now, max_chars, example_required=False)
 
 
 def register_diary_topics(app, db, diary_owner, teacher_allowed, now, reply, valid_day, max_chars, open_url):
@@ -160,6 +212,29 @@ def register_diary_topics(app, db, diary_owner, teacher_allowed, now, reply, val
             schema(c)
             return reply(topic=topic_for(c,day))
 
+
+    @app.route('/api/admin/diary/topics', methods=['GET','POST'])
+    def teacher_diary_month():
+        if not teacher_allowed():
+            return reply(403,error='관리자 로그인 후 이용해 주세요.')
+        today = now().date().isoformat()
+        data = optional_post_object()
+        if data is None:
+            return reply(400,error='잘못된 요청입니다.')
+        month = data.get('month',request.args.get('month',today[:7]))
+        if not isinstance(month,str) or not valid_day(month+'-01'):
+            return reply(400,error='월을 확인해 주세요.')
+        with db() as c:
+            schema(c)
+            if request.method == 'POST':
+                try:
+                    cleaned = clean_month_items(data.get('items'),valid_day)
+                    c.execute('BEGIN IMMEDIATE')
+                    save_month_topics(c,cleaned,now,max_chars)
+                except ValueError as exc:
+                    return reply(400,error=str(exc))
+                c.commit()
+            return reply(**month_topics(c,month,today))
 
     @app.route('/api/admin/diary/topic', methods=['GET','POST'])
     def teacher_diary_topic():

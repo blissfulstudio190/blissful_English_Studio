@@ -30,7 +30,16 @@
  }
  :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-apple-toggle[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:0}
  :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-apple-toggle:focus-visible{outline:3px solid #624886;outline-offset:2px}
+ #studentJournalPage .journal-apple-toggle{max-width:100%}
+ #studentJournalPage .journal-apple-toggle>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
  .journal-apple-attachment>.journal-apple-player[hidden]{display:none!important}
+ /* Folded: a 44px window onto Apple's own play/pause button at the lower left of
+    its 320 × 175 player. The frame is never moved, removed or reloaded. */
+ .journal-apple-attachment:has(>.journal-apple-mini){flex-direction:row-reverse!important;align-items:center!important}
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-apple-attachment>.journal-apple-mini{
+  --apple-scale:1;position:relative;flex:none;width:44px;min-width:44px;height:44px;aspect-ratio:auto;overflow:hidden;border-radius:10px
+ }
+ .journal-apple-mini iframe{position:absolute;left:-5px;top:-118px;width:320px;max-width:none;height:175px;border-radius:0}
 
  /* Shared Studio button, playback state and recording attribution. */
  #studentJournalPage .journal-song-editor,
@@ -45,7 +54,8 @@
   font:inherit!important;background:transparent;color:inherit;box-shadow:none
  }
  #studentJournalPage .journal-song-editor>.journal-song{justify-content:flex-end;width:var(--studio-ui-control,44px);max-width:none}
- #studentJournalPage .journal-song-editor>.journal-song-title{min-width:0;overflow-wrap:anywhere;white-space:normal;text-align:left}
+ #studentJournalPage .journal-song-editor>.journal-song{flex:none}
+ #studentJournalPage .journal-song-editor>.journal-song-title{display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
  #sevenBeatitudesFeed .journal-song span:first-child{
   display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis
  }
@@ -68,19 +78,26 @@
  .music-credit:empty{display:none}
  .music-credit a{text-decoration:underline;color:#52388a}
 
- /* The title and formatting stay together when the attachment wraps.
+ /* The title owns its full row. Formatting and the attachment share the next,
+    so adding music never narrows the title or the entry.
     Only a committed player can reserve space, never a preview in the picker. */
  #studentJournalPage .journal-attachments .journal-media-action[hidden]{display:none!important}
  .journal-practice-heading>.journal-music{display:contents}
  #studentJournalPage .journal-practice-heading:has(>.journal-music>.journal-music-player){
-  gap:4px var(--studio-control-gap,8px);
-  /* A title that fits stays beside the song. A longer one takes the full row,
-     with the edit button and song together underneath. */
-  &>.diary-title-field{flex:1 1 max-content;max-width:100%}
-  &>.journal-music>.journal-music-player{max-width:calc(100% - var(--studio-ui-control,44px) - var(--studio-control-gap,8px))}
-  &:has(.journal-apple-toggle[aria-expanded=true])>.journal-format{align-self:flex-start}
+  gap:4px var(--studio-control-gap,8px)
  }
  #studentJournalPage .journal-music>.journal-music-player{order:1;margin-inline-start:auto}
+ #studentJournalPage .journal-practice-heading>.journal-music>.journal-music-player{
+  flex:0 1 auto;min-width:0;max-width:calc(100% - var(--studio-ui-control,44px) - var(--studio-control-gap,8px))
+ }
+ /* The open player uses a full row below the controls instead of leaving a gap beside it. */
+ #studentJournalPage .journal-practice-heading>.journal-music>.journal-apple-attachment{display:contents}
+ #studentJournalPage .journal-practice-heading .journal-apple-toggle{
+  order:2;flex:0 1 auto;margin-inline-start:auto;max-width:calc(100% - var(--studio-ui-control,44px) - var(--studio-control-gap,8px))
+ }
+ #studentJournalPage .journal-practice-heading .journal-apple-player{order:2;flex:1 0 100%;width:100%;aspect-ratio:auto;height:round(up,175px * var(--apple-scale),1px);margin:2px 0 6px}
+ #studentJournalPage .journal-practice-heading .journal-apple-mini{order:1;flex:none;width:44px;height:44px;margin:0 0 0 auto}
+ #studentJournalPage .journal-practice-heading:has(.journal-apple-mini) .journal-apple-toggle{margin-inline-start:0}
  .journal-practice-heading .journal-music>:is(.journal-song-credit,p){order:2;flex-basis:100%;min-width:0;text-align:end}
  .journal-song-credit:empty{display:none}
  .diary-music-consent:not([hidden]){

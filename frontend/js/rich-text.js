@@ -1,7 +1,46 @@
 // Rich text editor: sanitized DOM reconstruction, never render arbitrary stored HTML.
 const sharedTarget={page:new URLSearchParams(location.search).get('page'),post:new URLSearchParams(location.search).get('post')};
 const richFonts=['Gowun Dodum','Georgia','Arial','Times New Roman','Verdana','Tahoma','Courier New','sans-serif','serif'];
-function richFragment(html,journal=false){const input=document.createElement('template');input.innerHTML=String(html||'');const out=document.createDocumentFragment(),tags=new Set('B STRONG I EM U S STRIKE DIV P BR SPAN FONT UL OL LI IMG H1 H2 H3 H4 BLOCKQUOTE SUB SUP'.split(' '));let imgs=0;function walk(src,dst){for(const node of src.childNodes){if(node.nodeType===3){dst.append(document.createTextNode(node.data));continue}if(node.nodeType!==1)continue;const tag=node.tagName;if(['SCRIPT','STYLE','IFRAME','OBJECT','SVG','MATH','TEMPLATE'].includes(tag))continue;if(!tags.has(tag)){walk(node,dst);continue}const el=document.createElement(tag.toLowerCase());if(journal&&tag==='SPAN'&&node.hasAttribute('data-journal-sticker')){const sticker=journalSticker(node.dataset.journalSticker,node.dataset.journalPlacement,node.dataset.journalSize);if(sticker)dst.append(sticker);continue}if(tag==='IMG'){const u=node.getAttribute('src')||'';if(!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(u)||u.length>900000||++imgs>6)continue;if(journal){const layout=node.getAttribute('data-journal-photo');if(!/^(left|right|wide)$/.test(layout)||u.length>145000||imgs>3)continue;el.dataset.journalPhoto=layout;journalPlacement(el,node.dataset.journalPlacement);el.draggable=false;el.contentEditable='false'}el.src=u;el.alt=journal?'일기 사진':'첨부 이미지'}if(tag==='FONT'){const face=(node.getAttribute('face')||'').replace(/["']/g,'');if(richFonts.includes(face))el.setAttribute('face',face);const size=node.getAttribute('size')||'';if(/^[1-7]$/.test(size))el.style.fontSize=[10,13,16,18,24,32,48][Number(size)-1]+'px';const c=node.getAttribute('color')||'';if(/^#[0-9a-f]{3,6}$/i.test(c))el.setAttribute('color',c)}const font=node.style.fontFamily.replace(/["']/g,'');if(richFonts.includes(font))el.style.fontFamily=font;const size=node.style.fontSize;if(/^(?:[8-9]|[1-9][0-9]|1[0-3][0-9]|14[0-4])px$|^(small|medium|large|x-large|xx-large)$/.test(size))el.style.fontSize=size;const color=node.style.color;if(/^#[0-9a-f]{3,6}$|^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(color))el.style.color=color;const bg=node.style.backgroundColor;if(/^#[0-9a-f]{3,6}$|^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(bg))el.style.backgroundColor=bg;if(['bold','normal','400','700'].includes(node.style.fontWeight))el.style.fontWeight=node.style.fontWeight;if(['italic','normal'].includes(node.style.fontStyle))el.style.fontStyle=node.style.fontStyle;if(tag!=='IMG'&&tag!=='BR')walk(node,el);dst.append(el)}}walk(input.content,out);return out}
+function richFragment(html,journal=false){const input=document.createElement('template');input.innerHTML=String(html||'');const out=document.createDocumentFragment(),tags=new Set('B STRONG I EM U S STRIKE DIV P BR SPAN FONT UL OL LI IMG H1 H2 H3 H4 BLOCKQUOTE SUB SUP'.split(' '));let imgs=0;function walk(src,dst){for(const node of src.childNodes){if(node.nodeType===3){dst.append(document.createTextNode(node.data));continue}if(node.nodeType!==1)continue;const tag=node.tagName;if(['SCRIPT','STYLE','IFRAME','OBJECT','SVG','MATH','TEMPLATE'].includes(tag))continue;if(!tags.has(tag)){walk(node,dst);continue}const el=document.createElement(tag.toLowerCase());if(journal&&tag==='SPAN'&&node.hasAttribute('data-journal-sticker')){const sticker=journalSticker(node.dataset.journalSticker,node.dataset.journalPlacement,node.dataset.journalSize);if(sticker)dst.append(sticker);continue}if(tag==='IMG'){const u=node.getAttribute('src')||'';if(!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(u)||u.length>900000||++imgs>6)continue;if(journal){const layout=node.getAttribute('data-journal-photo');if(!/^(left|right|wide)$/.test(layout)||u.length>145000||imgs>3)continue;el.dataset.journalPhoto=layout;if(/^(polaroid|tape|rounded)$/.test(node.dataset.journalFrame||''))el.dataset.journalFrame=node.dataset.journalFrame;journalPlacement(el,node.dataset.journalPlacement);el.draggable=false;el.contentEditable='false'}el.src=u;el.alt=journal?'일기 사진':'첨부 이미지'}if(tag==='FONT'){const face=(node.getAttribute('face')||'').replace(/["']/g,'');if(richFonts.includes(face))el.setAttribute('face',face);const size=node.getAttribute('size')||'';if(/^[1-7]$/.test(size))el.style.fontSize=[10,13,16,18,24,32,48][Number(size)-1]+'px';const c=node.getAttribute('color')||'';if(/^#[0-9a-f]{3,6}$/i.test(c))el.setAttribute('color',c)}const font=node.style.fontFamily.replace(/["']/g,'');if(richFonts.includes(font))el.style.fontFamily=font;const size=node.style.fontSize;if(/^(?:[8-9]|[1-9][0-9]|1[0-3][0-9]|14[0-4])px$|^(small|medium|large|x-large|xx-large)$/.test(size))el.style.fontSize=size;const color=node.style.color;if(/^#[0-9a-f]{3,6}$|^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(color))el.style.color=color;const bg=node.style.backgroundColor;if(/^#[0-9a-f]{3,6}$|^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(bg))el.style.backgroundColor=bg;if(['bold','normal','400','700'].includes(node.style.fontWeight))el.style.fontWeight=node.style.fontWeight;if(['italic','normal'].includes(node.style.fontStyle))el.style.fontStyle=node.style.fontStyle;if(tag!=='IMG'&&tag!=='BR')walk(node,el);dst.append(el)}}walk(input.content,out);return out}
+// Shared by the journal, lesson-note, board and document editors: type and history
+// stay on the first row, formatting on the second. Wide screens join the rows.
+function richToolRows(bar){
+ bar.classList.add('rich-tools');
+ const rows=['rich-tools-row rich-tools-primary','rich-tools-row rich-tools-format'].map(cls=>{
+  const row=document.createElement('div');row.className=cls;bar.append(row);return row;
+ });
+ return {primary:rows[0],format:rows[1]};
+}
+const richPalettes={
+ foreColor:[['#332b3e','먹색'],['#6b7280','회색'],['#a13d45','빨강'],['#a65b1f','주황'],['#4f6b45','세이지'],['#2f6170','청록'],['#33559b','파랑'],['#624886','라벤더'],['#a04a78','분홍']],
+ hiliteColor:[['#fff1a8','노랑'],['#ffdcc2','살구'],['#fbd5e0','분홍'],['#e6dcf7','라벤더'],['#d5e6f8','하늘'],['#dcebd2','세이지'],['transparent','없음']]
+};
+// One button holds the icon, the current color and its palette.
+function richColorTool({label,command,initial,apply,save}){
+ const el=(tag,cls='')=>{const n=document.createElement(tag);if(cls)n.className=cls;return n};
+ const menu=el('details','rich-color-tool'),trigger=el('summary'),panel=el('div','rich-color-panel');
+ trigger.dataset.richColor=command;trigger.setAttribute('role','button');trigger.setAttribute('aria-label',label);trigger.title=label;
+ trigger.onmousedown=e=>{save();e.preventDefault()};
+ menu.append(trigger,panel);
+ const close=bindStudioDropdown(menu,panel,{align:'start'});
+ const custom=el('input'),customLabel=el('label','rich-color-custom');
+ function paint(color){
+  menu.style.setProperty('--tool-color',color);if(color.startsWith('#'))custom.value=color;
+  for(const swatch of panel.querySelectorAll('button'))swatch.setAttribute('aria-pressed',String(swatch.dataset.color===color));
+ }
+ function choose(color){close();paint(color);apply(color)}
+ for(const [color,name] of richPalettes[command]){
+  const swatch=el('button','rich-color-swatch');
+  swatch.type='button';swatch.dataset.color=color;swatch.style.setProperty('--swatch',color);
+  swatch.setAttribute('aria-label',label+' '+name);swatch.title=name;
+  swatch.onmousedown=e=>e.preventDefault();swatch.onclick=()=>choose(color);panel.append(swatch);
+ }
+ custom.type='color';custom.defaultValue=initial;custom.setAttribute('aria-label',label+' 직접 선택');
+ custom.onchange=()=>choose(custom.value);
+ customLabel.append(custom,document.createTextNode('직접 선택'));panel.append(customLabel);
+ paint(initial);
+ return menu;
+}
 function renderRich(el,text,rich){el.classList.add('rich-render');if(rich)el.replaceChildren(richFragment(rich));else el.textContent=text||'';return el}
 function setRichEditor(f,text,rich){const ed=f.querySelector('.rich-editor'),ta=f.elements[f.getAttribute('id').includes('Note')||f.getAttribute('id')==='noteForm'?'text':'content'];ta.value=text||'';if(ed){if(rich)ed.replaceChildren(richFragment(rich));else ed.textContent=text||''}}
 // Shared primitives for all rich editors, including the split journal editor.
@@ -93,18 +132,19 @@ function installRich(id,name){
  }
  function sync(){normalizeFontSize();ta.value=ed.innerText.trim()||(ed.querySelector('img')?'[이미지]':'');saveSelection()}
  function command(cmd,val){if(!selection.restore())return;document.execCommand(cmd,false,val);sync()}
- function tool(label,cmd,aria,value){
+ const rows=richToolRows(bar);
+ function tool(label,cmd,aria,value,row=rows.format){
   const b=button(label,'secondary',()=>command(cmd,value));
   b.onmousedown=e=>{saveSelection();e.preventDefault()};b.setAttribute('aria-label',aria);
-  bar.append(b);return b;
+  row.append(b);return b;
  }
  for(const [label,cmd,aria] of [['B','bold','Bold · 굵게'],['I','italic','Italic · 기울임'],['U','underline','Underline · 밑줄']]){
-  const b=tool(label,cmd,aria);if(cmd==='italic')b.style.fontStyle='italic';
+  const b=tool(label,cmd,aria);b.dataset.richMark=cmd;
  }
  const fonts=make('select');fonts.setAttribute('aria-label','글꼴');
  const defaultFont=new Option('기본 글꼴 · 고운돋움','',true,true);defaultFont.disabled=true;fonts.add(defaultFont);
  for(const font of richFonts.slice(0,7))fonts.add(new Option(font,font));
- fonts.onmousedown=saveSelection;fonts.onchange=()=>command('fontName',fonts.value);bar.append(fonts);
+ fonts.onmousedown=saveSelection;fonts.onchange=()=>command('fontName',fonts.value);rows.primary.append(fonts);
  if(lesson){
   const sizes=make('select');sizes.setAttribute('aria-label','글씨 크기');sizes.classList.add('note-font-preset');
   for(const n of noteFontSizes)sizes.add(new Option(n+' px',String(n)));
@@ -126,23 +166,22 @@ function installRich(id,name){
   }
   sizes.onmousedown=custom.onmousedown=saveSelection;sizes.onchange=()=>applySize(sizes.value);
   custom.onchange=()=>applySize(custom.value);custom.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();applySize(custom.value)}};
-  bar.append(sizes,custom);
-  for(const [label,cmd,aria,icon] of [['↶','undo','Undo','undo'],['↷','redo','Redo','redo'],['•','insertUnorderedList','Bulleted list','list'],['1.','insertOrderedList','Numbered list','list-ordered']]){
+  rows.primary.append(sizes,custom);
+  for(const [label,cmd,aria,icon] of [['•','insertUnorderedList','Bulleted list','list'],['1.','insertOrderedList','Numbered list','list-ordered']]){
    const b=tool(label,cmd,aria);studyIcon(b,icon);
   }
  }else{
   const sizes=make('select');sizes.setAttribute('aria-label','글씨 크기');
   for(const [i,n] of richSizes.entries())sizes.add(new Option(n+' px',String(i+1)));
-  sizes.value='3';sizes.onmousedown=saveSelection;sizes.onchange=()=>command('fontSize',sizes.value);bar.append(sizes);
+  sizes.value='3';sizes.onmousedown=saveSelection;sizes.onchange=()=>command('fontSize',sizes.value);rows.primary.append(sizes);
  }
- const color=make('input');color.type='color';color.defaultValue='#332b3e';color.setAttribute('aria-label','글자 색상');color.onmousedown=saveSelection;color.onchange=()=>command('foreColor',color.value);bar.append(color);
- if(lesson||id==='materialNoteForm'){
-  const highlight=make('input');highlight.type='color';highlight.defaultValue='#fff1a8';highlight.setAttribute('aria-label','Highlight · 형광펜 색상');
-  const apply=tool('Highlight','hiliteColor','Highlight',highlight.value);
-  apply.onclick=()=>command('hiliteColor',highlight.value);highlight.onmousedown=saveSelection;highlight.onchange=()=>command('hiliteColor',highlight.value);bar.append(highlight);
- }
+ for(const [label,cmd,aria] of [['↶','undo','Undo'],['↷','redo','Redo']])studyIcon(tool(label,cmd,aria,undefined,rows.primary),cmd);
+ const color=(label,cmd,initial)=>richColorTool({label,command:cmd,initial,save:saveSelection,apply:value=>command(cmd,value)});
+ const marks=[color('글자 색상','foreColor','#332b3e')];
+ if(lesson||id==='materialNoteForm')marks.push(color('Highlight · 형광펜 색상','hiliteColor','#fff1a8'));
+ rows.format.querySelector('[data-rich-mark=underline]').after(...marks);
  const file=StudioPhoto.createInput(),imgBtn=button('이미지 삽입','secondary',()=>{saveSelection();file.click()});
- bar.append(imgBtn,file);
+ rows.format.append(imgBtn,file);
  let photoVersion=0;
  async function insertImage(blob){
   const version=++photoVersion;
@@ -164,7 +203,7 @@ function installRich(id,name){
   const zoom=make('select','note-editor-zoom');zoom.setAttribute('aria-label','Editor zoom');zoom.title='Editor zoom (not saved in lesson content)';
   for(const n of [75,100,125,150,175,200])zoom.add(new Option(n+'% view',String(n)));
   zoom.value='100';zoom.selectedOptions[0].defaultSelected=true;zoom.onchange=()=>{for(const opt of zoom.options)opt.defaultSelected=opt.value===zoom.value;ed.style.setProperty('--note-editor-zoom',String(Number(zoom.value)/100));};
-  bar.append(zoom);
+  rows.format.append(zoom);
   bar.classList.add('note-writing-toolbar');bar.setAttribute('role','group');bar.setAttribute('aria-label','Text formatting');
   f.addEventListener('reset',()=>{requestedSize=16;bar.querySelector('.note-font-custom').value='16';bar.querySelector('.note-font-preset').value='16';});
  }

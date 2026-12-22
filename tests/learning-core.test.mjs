@@ -605,10 +605,11 @@ test('shared learning questions distinguish empty journal, assigned topic and ho
   const journalState=(topic,free,loaded)=>{const titleField={},topicBox={};vm.runInNewContext(control+';showPrompt()',{
     studioLearningPrompts:sharedLearningPrompts,prompt:topic,hasTopic:loaded,freeTopic:()=>free,titleField,topicBox
   });return [titleField.placeholder,topicBox.hidden]};
-  assert.deepEqual(journalState('',false,false),[sharedLearningPrompts.journal,true]);
-  assert.deepEqual(journalState('What did you learn?',false,true),['What did you learn?',false]);
-  assert.deepEqual(journalState('',false,null),['제목을 입력해 주세요',true]);
-  assert.deepEqual(journalState('',true,null),[sharedLearningPrompts.journal,true]);
+  // The topic belongs to its own card. It never fills or hints the title.
+  assert.deepEqual(journalState('',false,false),[undefined,true]);
+  assert.deepEqual(journalState('What did you learn?',false,true),[undefined,false]);
+  assert.deepEqual(journalState('',false,null),[undefined,true]);
+  assert.deepEqual(journalState('',true,null),[undefined,true]);
   const tools=readFileSync(new URL('../frontend/js/lesson-management.js',import.meta.url),'utf8');
   const homework=tools.slice(tools.indexOf('function hasLessonHomework('),tools.indexOf("\n{\n const form=$('#noteForm')",tools.indexOf('function hasLessonHomework(')));
   const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},closest(){return null},querySelector(selector){return this.children.find(c=>c.cls.split(' ').includes(selector.slice(1)))}});

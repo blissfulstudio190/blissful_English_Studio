@@ -1014,6 +1014,63 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.post(path,json=dict(payload,action='delete'),headers=teacher_headers).status_code,200)
         self.assertIsNone(self.client.get(student_path,headers=student_headers).json['topic'])
 
+    def test_month_topics_save_together_and_keep_examples_and_photos(self):
+        path='/api/admin/diary/topics'
+        teacher={'X-Test-Teacher':'1'}
+        self.assertEqual(self.client.get(path,headers={'X-Test-Member':'alice'}).status_code,403)
+        self.assertEqual(self.client.post(path,json={'items':[]},headers={'X-Test-Member':'alice'}).status_code,403)
+        self.assertEqual(self.client.get(path+'?month=2026-13',headers=teacher).status_code,400)
+        self.get()
+        with self.db() as c:
+            c.execute("INSERT INTO diary_topics VALUES('2027-03-01','Old','옛 설명','Kept example.','')")
+            c.execute("INSERT INTO diary_images VALUES('topic','','2027-03-01',zeroblob(64),3)")
+            c.execute("INSERT INTO diary_topic_drafts VALUES('2027-03-02','Draft','초안','Draft example.','')")
+            c.execute("INSERT INTO diary_images VALUES('draft','','2027-03-02',zeroblob(32),0)")
+        listed=self.client.get(path+'?month=2027-03',headers=teacher).json
+        self.assertEqual([(x['day'],x['status']) for x in listed['items']],[('2027-03-01','published'),('2027-03-02','draft')])
+        items=[dict(day='2027-03-01',topic='New',hint='새 설명'),dict(day='2027-03-02',topic='Draft',hint='초안'),
+               dict(day='2030-01-31',topic='Far ahead')]
+        saved=self.client.post(path,json=dict(month='2027-03',items=items),headers=teacher)
+        self.assertEqual(saved.status_code,200)
+        self.assertEqual({x['status'] for x in saved.json['items']},{'published'})
+        with self.db() as c:
+            self.assertEqual(tuple(c.execute("SELECT topic,hint,example FROM diary_topics WHERE day='2027-03-01'").fetchone()),('New','새 설명','Kept example.'))
+            self.assertEqual(c.execute("SELECT example FROM diary_topics WHERE day='2027-03-02'").fetchone()[0],'Draft example.')
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM diary_topic_drafts").fetchone()[0],0)
+            self.assertEqual([tuple(x) for x in c.execute("SELECT day,length(image) FROM diary_images WHERE scope='topic' ORDER BY day")],[('2027-03-01',64),('2027-03-02',32)])
+            self.assertEqual(c.execute("SELECT topic FROM diary_topics WHERE day='2030-01-31'").fetchone()[0],'Far ahead')
+        # One invalid date rejects the whole save.
+        bad=[dict(day='2027-03-05',topic='Fine'),dict(day='2027-03-06',topic='x'*201)]
+        self.assertEqual(self.client.post(path,json=dict(items=bad),headers=teacher).status_code,400)
+        for items in ([dict(day='2027-03-05',topic='')],[dict(day='2027-02-30',topic='x')],[dict(day='2027-03-05',topic='a')]*2,'x',None):
+            self.assertEqual(self.client.post(path,json=dict(items=items),headers=teacher).status_code,400)
+        gone=self.client.post(path,json=dict(month='2027-03',items=[dict(day='2027-03-01',delete=True)]),headers=teacher)
+        self.assertEqual([x['day'] for x in gone.json['items']],['2027-03-02'])
+        with self.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM diary_images WHERE day='2027-03-01'").fetchone()[0],0)
+
+    def test_photo_frames_and_notebook_papers_are_allowlisted(self):
+        import base64
+        from PIL import Image
+        from studio_diary_design import valid_design
+        from studio_diary_rich import clean_diary_rich
+        buf=BytesIO();Image.new('RGB',(8,8),'teal').save(buf,'PNG')
+        img='<img src="data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode()+'" data-journal-photo="wide" data-journal-frame="%s">'
+        self.assertIn('data-journal-frame="tape"',clean_diary_rich([img%'tape',''])[0])
+        self.assertNotIn('data-journal-frame',clean_diary_rich([img%'evil',''])[0])
+        base=dict(font='serif',ratio='square',photo='fit')
+        for layout in ('lined','grid','dotted','kraft'):
+            self.assertTrue(valid_design(dict(base,layout=layout)))
+        self.assertFalse(valid_design(dict(base,layout='unknown')))
+
+    def test_sticker_catalog_matches_the_server_allowlist(self):
+        import re
+        from pathlib import Path
+        from studio_diary_rich import JOURNAL_STICKERS
+        source=(Path(__file__).resolve().parents[1]/'frontend/js/journal-placement.js').read_text(encoding='utf-8')
+        packs=source[source.index('const journalStickerPacks='):source.index('const journalStickerCategories=')]
+        self.assertEqual(set(re.findall(r"\['([a-z-]+)','",packs)),set(JOURNAL_STICKERS))
+
     def test_original_or_corrected_text_is_shared_and_visibility_is_revocable(self):
         feed='/api/diary/community'
         self.assertEqual(self.post(action='save',original='Before edit private').status_code,200)

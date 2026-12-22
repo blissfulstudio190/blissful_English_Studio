@@ -1300,15 +1300,34 @@ function notebookPractice(title,expression,examples=[]){
 }
 // A single deliberate expansion for long text. Study tools expand the same
 // DOM source before reading it; folding closes any active embedded player.
-function expandableStudyText(root,container,{minLength=420,close=()=>{}}={}){
- if(!root||root.textContent.trim().length<=minLength||root.querySelector('img,video,table'))return ()=>{};
- root.classList.add('community-text-preview');
+function expandableStudyText(root,container,{minLength=420,close=()=>{},card,title}={}){
+ // Shared journals preview every entry: one title line and two lines of writing.
+ // Only the view is folded. The full text stays in the page.
+ if(!root||(!card&&(root.textContent.trim().length<=minLength||root.querySelector('img,video,table'))))return ()=>{};
+ const media=!!card&&!!root.querySelector('img,video,table,[data-journal-sticker]');
  const toggle=button('더 보기','study-text-expand',()=>{
-  if(root.classList.contains('community-text-preview'))expand();
-  else{close();root.classList.add('community-text-preview');toggle.textContent='더 보기';toggle.setAttribute('aria-expanded','false')}
+  if(root.classList.contains('community-text-preview'))expand();else fold();
  });
- toggle.setAttribute('aria-expanded','false');container.append(toggle);
- function expand(){root.classList.remove('community-text-preview');toggle.textContent='접기';toggle.setAttribute('aria-expanded','true')}
+ function fold(){
+  close();root.classList.add('community-text-preview');card?.classList.add('community-card-preview');
+  toggle.textContent='더 보기';toggle.setAttribute('aria-expanded','false');measure();
+ }
+ function expand(){
+  root.classList.remove('community-text-preview');card?.classList.remove('community-card-preview');
+  toggle.textContent='접기';toggle.setAttribute('aria-expanded','true');
+ }
+ function measure(){
+  if(!card||!root.classList.contains('community-text-preview')||!root.clientWidth)return;
+  toggle.hidden=!media&&root.scrollHeight<=root.clientHeight+1&&(!title||title.scrollWidth<=title.clientWidth+1);
+ }
+ container.append(toggle);fold();
+ if(card){
+  new ResizeObserver(measure).observe(root);
+  root.addEventListener('click',event=>{
+   if(toggle.hidden||!root.classList.contains('community-text-preview')||getSelection()?.toString()||event.target.closest('a,button,input,select'))return;
+   expand();
+  });
+ }
  return expand;
 }
 function startRecordingClock(status,seconds=30){const started=performance.now();const format=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');const update=()=>{const s=Math.min(seconds,Math.floor((performance.now()-started)/1000));status.textContent='녹음 중 · '+format(s)+' / '+format(seconds);};update();return setInterval(update,200);}
