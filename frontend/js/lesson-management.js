@@ -175,7 +175,32 @@ function homeworkBlock(label,value,empty='미등록'){
  const assigned=hasLessonHomework(value),text=make('div',assigned?'lesson-hw-text':'lesson-hw-text studio-learning-empty',assigned?value:empty);
  box.append(make('div','lesson-hw-label',label),text);return box;
 }
-function homeworkSidebar(n,failed=false){const side=make('aside','lesson-hw-side');side.append(homeworkBlock('HW from previous class:',n?.hw_previous,failed?'불러오지 못했습니다.':undefined),homeworkBlock("HW from today's class:",n?.hw_today,failed?'불러오지 못했습니다.':undefined));return side}
+// The current assignment leads the student's lesson list; the previous one stays available on request.
+function lessonHomeworkSummary(n,failed=false){
+ const box=make('div','lesson-hw-side');
+ box.append(homeworkBlock('이번 숙제',n?.hw_today,failed?'불러오지 못했습니다.':'등록된 숙제가 없어요.'));
+ if(hasLessonHomework(n?.hw_previous)){
+  const previous=make('details','lesson-hw-previous');
+  previous.append(make('summary','','지난 숙제'),make('div','lesson-hw-text',n.hw_previous));
+  box.append(previous);
+ }
+ return box;
+}
+const lessonHomeworkActions={in_progress:'이어서 작성',completed:'숙제 보기'};
+function lessonRecordBody(r,n,{failed=false,canAnswer=false}={}){
+ const body=make('div','lesson-record-body');
+ if(!n&&!failed){body.append(make('p','tiny','아직 등록된 수업 일지가 없어요.'));return body}
+ const actions=make('div','lesson-record-actions'),when=studentDateLabel(r.date);
+ const open=button('수업 일지 보기','secondary lesson-note-link',()=>showLessonNote(r.id,r.date));
+ open.setAttribute('aria-label',when+' 수업 일지 보기');actions.append(open);
+ if(canAnswer&&hasLessonHomework(n?.hw_today)){
+  const label=lessonHomeworkActions[n.homework_status]||'숙제하기';
+  const answer=button(label,(n.homework_status==='completed'?'secondary':'primary')+' lesson-homework-link',()=>showLessonNote(r.id,r.date,{homework:true}));
+  answer.setAttribute('aria-label',when+' '+label);actions.append(answer);
+ }
+ body.append(lessonHomeworkSummary(n,failed),actions);
+ return body;
+}
 function renderLessonBody(el,n,{learner=qaIdentity().startsWith('student:')}={}){el.replaceChildren();if(n.student_name&&n.lesson_date&&!el.closest('.extra-item'))el.append(make('div','lesson-auto-heading',defaultNoteTitle(n.student_name,n.lesson_date)));const content=make('div','lesson-note-main');renderRich(content,n.text,n.rich);if(n.teaching_materials)el.append(homeworkBlock('교재 (Teaching Materials)',n.teaching_materials));const previous=homeworkBlock('HW from previous class:',n.hw_previous),today=homeworkBlock("HW from today's class:",n.hw_today,learner?studioLearningPrompts.homework:undefined);if(hasLessonHomework(n.hw_previous))previous.querySelector('.lesson-hw-text').dataset.lessonSpeech='';content.dataset.lessonSpeech='';if(hasLessonHomework(n.hw_today)){today.querySelector('.lesson-hw-text').dataset.lessonSpeech='';if(n.hw_goal||n.hw_deadline)today.append(make('p','tiny',[homeworkGoalNames[n.hw_goal],n.hw_deadline?'Due '+n.hw_deadline:''].filter(Boolean).join(' · ')))}el.append(previous,content,today);return el}
 {
  const form=$('#noteForm'),save=form.querySelector('[data-save-private]');
