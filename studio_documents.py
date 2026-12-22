@@ -33,7 +33,7 @@ def pdf_page_text(page, scan_requested):
 
 def teacher_reader_document(raw, extension, scan_page=None):
     """Extract bounded private document text; no document is persisted."""
-    if not raw or len(raw)>READER_FILE_MAX: raise ValueError('Choose a file of at most 2 MB.')
+    if not raw or len(raw)>READER_FILE_MAX: raise ValueError('Choose a file of at most 3 MB.')
     if extension=='.txt':
         text=raw.decode('utf-8-sig')
         if '\x00' in text: raise ValueError('Choose a UTF-8 text file.')
