@@ -171,7 +171,7 @@ class ExamReportFlow(unittest.TestCase):
         folder = os.environ.get('EXAM_REPORT_SCREENSHOTS')
         if folder:
             Path(folder).mkdir(parents=True, exist_ok=True)
-            target.screenshot(path=str(Path(folder) / (name + '.png')), animations='disabled', style='header{opacity:0!important}')
+            (page if name.endswith('menu') else target).screenshot(path=str(Path(folder) / (name + '.png')), animations='disabled', style='header{opacity:0!important}')
 
     def assert_fits(self, page, report):
         page.wait_for_timeout(350)  # Measure settled colors, not a hover or press transition.
@@ -286,6 +286,14 @@ class ExamReportFlow(unittest.TestCase):
             expect(change).to_contain_text('IM1–IM2 → IM2–IM3')
             expect(change).to_contain_text('Needs practice → Clear')
             expect(change).to_contain_text('Needs practice, 지난번과 같아요')
+            # The site opens selects as its own menu. Choosing another type replaces both recordings.
+            pick = change.get_by_label('비교할 문항 유형')
+            pick.click()
+            self.shot(page, 'compared-menu', page.locator('body'))
+            page.keyboard.press('Escape')
+            kind = pick.locator('option').last.inner_text()
+            pick.select_option(kind)
+            expect(change.get_by_role('button', name=f'이번 {kind} 답변 듣기')).to_be_visible()
             before = change.get_by_role('button', name='지난번', exact=False)
             before.click()
             page.wait_for_function("(a=>a.src.includes('/speaking-answers?')&&a.currentTime>0)(document.querySelector('#speakingReport .sk-report>audio'))")
