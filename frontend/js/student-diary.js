@@ -1554,6 +1554,11 @@
    #sevenBeatitudesFeed .diary-feed-post details summary {cursor:pointer}
    #sevenBeatitudesTopic{padding:10px 12px;margin:6px 0}
    #sevenBeatitudesTopic p,#sevenBeatitudesTopic h3{margin:3px 0}
+   /* Topics are full sentences, so the translation goes below instead of in a side column. */
+   #sevenBeatitudesTopic>.studio-heading-caption{display:block}
+   #sevenBeatitudesTopic>.studio-heading-caption>*{max-width:none}
+   #sevenBeatitudesTopic>.studio-heading-caption>p{margin-top:4px;word-break:keep-all}
+   #sevenBeatitudesTopic>.studio-heading-caption+div{margin-top:8px}
    #sevenBeatitudes .board-actions{gap:6px;margin:4px 0}
    #sevenBeatitudes .board-actions label{margin:0}
    #sevenBeatitudes .board-actions input{padding:5px 8px}
