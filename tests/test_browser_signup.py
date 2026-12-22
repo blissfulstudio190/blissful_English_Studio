@@ -127,6 +127,40 @@ class BrowserSignup(unittest.TestCase):
             expect(page.locator('#extraStatus')).to_have_text('Not enough unused passes.')
             self.assertEqual(actions[1:], [dict(action='adjust', owner='b', duration='100', delta='-1', reason='')])
 
+    def test_review_management_omits_descriptions_and_keeps_actions(self):
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page, _ = self._student_directory(browser)
+            gifts, reviews = [], []
+            student = dict(id='a', name='테스트 가', email='a@example.invalid', created=1700000000)
+            page.route('**/api/admin/review-gifts', lambda route: route.fulfill(json=dict(students=gifts)))
+            page.route('**/api/studio/workspace', lambda route: route.fulfill(
+                json=dict(students=[student], items=reviews, adjustments=[])))
+            page.evaluate("view('reviews')")
+            panel = page.locator('#reviewModeration')
+            expect(panel).to_be_visible()
+            page.evaluate('loadReviews()')
+            expect(panel.locator('h2')).to_have_count(2)
+            expect(panel.locator('p, details')).to_have_count(0)
+            shots = os.environ.get('STUDIO_SHOTS')
+            if shots:
+                page.set_viewport_size(dict(width=390, height=844))
+                page.screenshot(path=shots + '/empty.png')
+
+            reviews.append(dict(id='r', owner='a', kind='review', rating=5, state='pending',
+                                text='좋은 수업이었습니다.', created=1700000000))
+            gifts.append(dict(owner='a', name='테스트 가', phone='', reviews=[], groups=[['r']], gifts=[
+                dict(id='g1', status='selected', drink='아메리카노', approved_at=1700000000),
+                dict(id='g2', status='sent', drink='아메리카노', approved_at=1700000000, sent_at=1700000000)]))
+            page.evaluate('loadReviews()')
+            for name in ('Publish', 'Hide', '기프티콘 지급 승인', '발송 완료 처리', '수신 확인 기록'):
+                expect(panel.get_by_role('button', name=name, exact=True)).to_be_visible()
+            for width, height in ((320, 740), (390, 844), (844, 390), (1280, 900)):
+                page.set_viewport_size(dict(width=width, height=height))
+                self.assertTrue(panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1'), width)
+            if shots:
+                page.set_viewport_size(dict(width=390, height=844))
+                page.screenshot(path=shots + '/filled.png', full_page=True)
+
     def test_booking_picker_keeps_passes_and_submission_with_selected_student(self):
         orders = [dict(id='pass-b', student_id='b', amount=190000, status='demo',
                        created=1700000000, duration=50, quantity=4, remaining=1)]
