@@ -52,6 +52,8 @@ on:
       - 'studio_speaking_*.py'
       - 'tests/test_learning_core.py'
       - 'tests/learning-core.test.mjs'
+      - 'tests/exam-report.test.mjs'
+      - 'static/speaking-kit/**'
       - 'scripts/verify-learning-core.sh'
       - '.github/workflows/learning-core.yml'
   push:
@@ -107,6 +109,8 @@ on:
       - 'studio_speaking_*.py'
       - 'tests/test_learning_core.py'
       - 'tests/learning-core.test.mjs'
+      - 'tests/exam-report.test.mjs'
+      - 'static/speaking-kit/**'
       - 'scripts/verify-learning-core.sh'
       - '.github/workflows/learning-core.yml'
   workflow_dispatch:

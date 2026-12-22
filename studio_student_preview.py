@@ -13,7 +13,7 @@ from studio_student_preview_data import preview_options, selected_snapshot
 def sample_speaking_kit():
     """Reuse the public speaking widgets without cross-origin ES module requests in a sandbox."""
     static = Path(__file__).resolve().parent / 'static'
-    files = ('speaking-kit/insights.js', 'speaking-kit/ui.js',
+    files = ('speaking-kit/insights.js', 'speaking-kit/ui.js', 'speaking-kit/exam-report.js',
              'speaking-kit/bridge.js', 'speaking-review.js')
     # These four local modules only use named imports and single-line re-exports.
     body = '\n'.join(line.removeprefix('export ') for file in files

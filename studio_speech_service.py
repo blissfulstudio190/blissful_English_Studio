@@ -1,13 +1,12 @@
 """Reserve speech usage and obtain timed audio under the configured Azure region and quotas."""
 import os
 import re
-from datetime import date
 
 import studio_request_context as context
 import studio_settings as settings
-from studio_ai_budget import learning_intro_active, warn_tts_budget
+from studio_ai_budget import warn_tts_budget
 from studio_learning_rules import tts_word_positions
-from studio_reader_usage import daily_speech_usage, ensure_speech_usage, monthly_speech_usage
+from studio_reader_usage import ensure_speech_usage, monthly_speech_usage
 from studio_speech_config import TTS_VOICES, plain_speech, speech_wave_duration, tts_ssml
 from studio_web import app
 
@@ -15,9 +14,8 @@ from studio_web import app
 SPEECH_KEY=os.environ.get('AZURE_SPEECH_KEY','').strip()
 SPEECH_REGION=os.environ.get('AZURE_SPEECH_REGION','').strip().lower()
 SPEECH_READY=bool(SPEECH_KEY and re.fullmatch(r'[a-z0-9-]{2,40}',SPEECH_REGION))
-TTS_DAILY_TOTAL=306000
-TTS_DAILY_STUDENT=10000
-TTS_MONTHLY_TOTAL=2400000
+# The owner is warned at 80, 90 and 100 percent. Generation continues.
+TTS_MONTHLY_NOTICE=2400000
 
 
 # Confirm paid-tier commercial output rights and processing region before public use.
@@ -50,26 +48,17 @@ def pronunciation_allowed():
     return (not (settings.PUBLIC or settings.CORE_LAUNCH)) or (PRONUNCIATION_PUBLIC_APPROVED and SPEECH_REGION in SPEECH_COUNTRIES)
 
 
-TTS_DAILY_TEACHER=6000
-READER_DAILY_DOCUMENTS=5
-READER_DAILY_ALL_DOCUMENTS=150
 
 
-def tts_reserve(owner, chars):
-    # Combined app-wide daily character ceiling; counts attempted requests too.
+def record_tts_usage(owner, chars):
+    # Count attempted requests too, so the monthly notice matches the likely bill.
     with context.db() as c:
         ensure_speech_usage(c)
         c.execute('BEGIN IMMEDIATE')
         day = context.now().date().isoformat()
-        own, total = daily_speech_usage(c, owner, day)
         monthly = monthly_speech_usage(c, day)
-        if monthly+chars>TTS_MONTHLY_TOTAL:
-            warn_tts_budget(c,day,monthly,TTS_MONTHLY_TOTAL)
-            c.commit()
-            raise ValueError('이번 달 새 음성 생성 한도에 도달했습니다. 저장된 음성이나 기기 음성을 이용해 주세요.')
-        if not learning_intro_active(date.fromisoformat(day)) and (total+chars>TTS_DAILY_TOTAL or own+chars>(TTS_DAILY_TEACHER if owner=='teacher' else TTS_DAILY_STUDENT)): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
         c.execute('INSERT INTO tts_usage VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET chars=chars+excluded.chars',(owner,day,chars))
-        warn_tts_budget(c,day,monthly+chars,TTS_MONTHLY_TOTAL)
+        warn_tts_budget(c,day,monthly+chars,TTS_MONTHLY_NOTICE)
         c.commit()
 
 

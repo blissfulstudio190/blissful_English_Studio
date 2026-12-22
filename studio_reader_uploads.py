@@ -3,7 +3,6 @@ import base64
 import hashlib
 import json
 import time
-from datetime import date
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -13,27 +12,24 @@ from studio_upload_limits import UPLOAD_MAX_ENCODED
 from studio_http import private_json
 import studio_request_context as context
 import studio_speech_service as speech_service
-from studio_ai_budget import INTRO_END, learning_intro_active
 from studio_documents import (
     READER_FILE_MAX, reader_library_has_capacity, reader_library_prune, reader_library_store,
     teacher_reader_document,
 )
 from studio_items import StudioActionError
 from studio_reader_library import check_reader_upload_folder, reader_document_title
-from studio_reader_usage import monthly_speech_usage, reader_document_count, reader_usage
+from studio_reader_usage import ensure_document_usage
 from studio_request_context import auth, body, error, review_request
 
 
-def reserve_reader_document(owner):
+def record_reader_document(owner):
     day=context.now().date().isoformat()
     with context.db() as c:
+        ensure_document_usage(c)
         c.execute('BEGIN IMMEDIATE')
-        own,total=reader_document_count(c,owner,day)
         c.execute('DELETE FROM reader_document_usage WHERE day<>?',(day,))
-        if not learning_intro_active(date.fromisoformat(day)) and (own>=speech_service.READER_DAILY_DOCUMENTS or total>=speech_service.READER_DAILY_ALL_DOCUMENTS): return False
         c.execute('INSERT INTO reader_document_usage VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET requests=requests+1',(owner,day))
         c.commit()
-    return True
 
 
 def reader_library_owner():
@@ -125,13 +121,9 @@ def register_routes(app):
     def student_reader_usage():
         owner=context.learning_member_id()
         if not owner: return error('Member sign-in required.',403)
-        day=context.now().date().isoformat()
-        with context.db() as c:
-            own,total=reader_usage(c,owner,day)
-            docs,all_docs=reader_document_count(c,owner,day)
-            monthly = monthly_speech_usage(c, day)
-        introductory=learning_intro_active(date.fromisoformat(day))
-        return private_json(day=day,introductory_unlimited=introductory,introductory_until=INTRO_END.isoformat() if introductory else None,voice_limit=speech_service.TTS_MONTHLY_TOTAL if introductory else speech_service.TTS_DAILY_STUDENT,voice_remaining=max(0,speech_service.TTS_MONTHLY_TOTAL-monthly) if introductory else max(0,min(speech_service.TTS_DAILY_STUDENT-own,speech_service.TTS_DAILY_TOTAL-total,speech_service.TTS_MONTHLY_TOTAL-monthly)),document_limit=None if introductory else speech_service.READER_DAILY_DOCUMENTS,document_remaining=None if introductory else max(0,min(speech_service.READER_DAILY_DOCUMENTS-docs,speech_service.READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),document_enabled=True)
+        # Pages opened before limits were removed still read introductory_unlimited.
+        return private_json(introductory_unlimited=True,document_remaining=None,
+                            voice_enabled=bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),document_enabled=True)
 
     @app.post('/api/admin/reader/document')
     @app.post('/api/student/reader/document')
@@ -140,8 +132,6 @@ def register_routes(app):
         owner=reader_upload_owner(student_route)
         if not owner:
             return error('Sign in first.',403)
-        if context.throttled('student-reader-document' if student_route else 'teacher-reader-document'):
-            return error('Too many document requests. Try again shortly.',429)
         try:
             name, raw, extension, scan_page, save, title, folder = reader_upload_payload(body())
             library_owner=owner
@@ -150,8 +140,8 @@ def register_routes(app):
                 cached=cached_reader_upload(library_owner,digest,len(raw),scan_page,folder)
                 if cached is not None:
                     return cached
-            if student_route and not reserve_reader_document(owner):
-                return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
+            if student_route:
+                record_reader_document(owner)
             pages=teacher_reader_document(raw,extension,scan_page)
             saved=persist_reader_upload(library_owner,digest,name,raw,scan_page,pages,title,folder) if save else dict(id=None)
             return private_json(pages=pages,**saved)

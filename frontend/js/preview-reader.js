@@ -156,7 +156,7 @@ function studioSampleReader(state){
   return {ok:true};
  }
  function request(key,q,x,write){
-  if(key==='student/reader/usage'&&!write)return {voice_enabled:false,document_enabled:true,introductory_unlimited:true,document_remaining:limit};
+  if(key==='student/reader/usage'&&!write)return {voice_enabled:false,document_enabled:true,introductory_unlimited:true};
   if(key==='studio/tts'&&!write)return {enabled:false};
   if(key==='studio/pronunciation'){
    if(!write)return {enabled:true,sample:true};

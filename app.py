@@ -117,8 +117,8 @@ from studio_passes import (
     refresh_pass_windows, refund_pass, usable_orders,
 )
 from studio_reader_routes import register_reader_library_routes
-from studio_reader_uploads import reserve_reader_document
-from studio_reader_usage import reader_document_count, reader_usage
+from studio_reader_uploads import record_reader_document
+from studio_reader_usage import ensure_document_usage, ensure_speech_usage
 from studio_reading_preferences import register_reading_preference_routes, teacher_reading_voice
 from studio_request_context import auth, body, db, error, now, parse_date, review_request, slots
 from studio_schedule import hm, hours, is_blocked, mins
@@ -129,10 +129,7 @@ from studio_sessions import REMEMBER_SECONDS
 from studio_settings import ADMIN, BUNDLE_PRICES, DB, KST, POLICY_VERSION, VALID_DURATIONS
 from studio_social_publishing import regular_social_media
 from studio_speech_config import TTS_VOICES
-from studio_speech_service import (
-    READER_DAILY_DOCUMENTS, TTS_DAILY_STUDENT, TTS_MONTHLY_TOTAL, tts_public_allowed,
-    tts_reserve,
-)
+from studio_speech_service import TTS_MONTHLY_NOTICE, record_tts_usage, tts_public_allowed
 from studio_web import app
 from studio_http import private_json
 from studio_workspace_schema import init_workspace, install_teacher_notice_triggers

@@ -48,7 +48,7 @@ def collect_health_checks(c, current, latest, bank_sync, disk_warning):
                     'openai':bool(os.environ.get('OPENAI_API_KEY','').strip()),
                     'azure':bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),
                     'toss':bool(settings.CLIENT.startswith('live_') and settings.SECRET.startswith('live_'))},
-        tts_ceiling=speech_service.TTS_MONTHLY_TOTAL,openai_warning_budget=os.environ.get('OPENAI_BUDGET_WARNING_USD','25'),
+        tts_ceiling=speech_service.TTS_MONTHLY_NOTICE,openai_warning_budget=os.environ.get('OPENAI_BUDGET_WARNING_USD','25'),
         disk_warning=disk_warning)
 
 

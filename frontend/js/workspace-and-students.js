@@ -1131,7 +1131,7 @@ function speakingProgress(owner,teacher=false){
  const body=make('div');box.append(heading,body);
  const valid=()=>box.isConnected&&box.open&&(teacher?isManagedStudent(owner):!admin&&student?.id===owner&&studioLearningInteractive());
  const labels={task:'문항 요구사항',grammar:'문법',vocabulary:'어휘',organization:'답변 구성',detail:'구체적 근거',transcript_match:'지문 일치'};
- let version=0;
+ let version=0,wanted=null;
  function paint(rows){
   body.replaceChildren();
   if(!rows.length){body.append(make('p','tiny',teacher?'저장된 결과가 없습니다.':'시험 종료 후 결과를 저장하면 여기에 표시됩니다.'));return;}
@@ -1192,7 +1192,11 @@ function speakingProgress(owner,teacher=false){
      if(r.archived){
       const answers=make('div');row.append(answers);
       kit.then(module=>{
-       if(module&&valid()&&answers.isConnected)module.view.answerView(answers,owner,r,valid,module.ports);
+       if(!module||!valid()||!answers.isConnected)return;
+       const saved=module.view.answerView(answers,owner,r,valid,module.ports,history);
+       if(wanted!==r.attempt)return;
+       wanted=null;row.open=true;
+       void saved.open().then(()=>{if(row.isConnected)row.scrollIntoView({block:'start'});});
       }).catch(()=>{answers.textContent='답변을 불러올 수 없습니다.';});
      }else row.append(make('p','tiny','요약만 저장된 기록입니다.'));
      tools.append(button('삭제','secondary',()=>{
@@ -1213,6 +1217,8 @@ function speakingProgress(owner,teacher=false){
   }catch{if(valid()&&version===seq)body.replaceChildren(make('p','','결과를 확인할 수 없습니다. 잠시 후 다시 열어 주세요.'));}
  }
  box.ontoggle=()=>{if(valid())void load();else{version++;body.replaceChildren();}};
+ // A notice opens its own report. Setting open starts the usual load.
+ box.openAttempt=attempt=>{wanted=attempt;if(box.open)void load();else box.open=true;};
  return box;
 }
 

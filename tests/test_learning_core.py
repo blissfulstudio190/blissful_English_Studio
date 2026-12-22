@@ -309,7 +309,7 @@ class SpeakingFeedbackTests(unittest.TestCase):
 
     def test_validated_audio_is_bounded_and_daily_usage_is_private(self):
         import base64, sqlite3
-        from studio_speaking_feedback import validated_recording, reserve_usage, PERSONAL_DAILY_LIMITS, STUDIO_DAILY_LIMIT
+        from studio_speaking_feedback import validated_recording, record_usage
         buf=BytesIO()
         with wave.open(buf,'wb') as w:
             w.setparams((1,2,16000,0,'NONE','not compressed'))
@@ -319,17 +319,11 @@ class SpeakingFeedbackTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validated_recording(base64.b64encode(b'not wav').decode())
         with sqlite3.connect(':memory:',isolation_level=None) as c:
-            for _ in range(PERSONAL_DAILY_LIMITS['transcribe']):
-                self.assertTrue(reserve_usage(c,'test-owner','2026-12-18','transcribe'))
-            self.assertFalse(reserve_usage(c,'test-owner','2026-12-18','transcribe'))
-            self.assertTrue(reserve_usage(c,'test-owner','2026-12-18','suggest'))
-            for _ in range(PERSONAL_DAILY_LIMITS['suggest']-1):
-                self.assertTrue(reserve_usage(c,'test-owner','2026-12-18','suggest'))
-            self.assertFalse(reserve_usage(c,'test-owner','2026-12-18','suggest'))
-            for n in range(STUDIO_DAILY_LIMIT-PERSONAL_DAILY_LIMITS['transcribe']):
-                self.assertTrue(reserve_usage(c,'other-'+str(n),'2026-12-18','transcribe'))
-            self.assertFalse(reserve_usage(c,'new-owner','2026-12-18','transcribe'))
-            self.assertTrue(reserve_usage(c,'test-owner','2026-12-19','transcribe'))
+            # Far past the former 40, 30 and 100 a day: counted, never refused.
+            for owner, action, uses in (('test-owner','transcribe',150),('test-owner','suggest',60),('other','transcribe',5)):
+                for _ in range(uses):
+                    record_usage(c,owner,'2026-12-18',action)
+                self.assertEqual(c.execute('SELECT uses FROM speaking_ai_daily WHERE owner=? AND action=?',(owner,action)).fetchone()[0],uses)
             self.assertEqual([r[1] for r in c.execute('PRAGMA table_info(speaking_ai_daily)')],['owner','day','action','uses'])
 
 

@@ -46,7 +46,7 @@ def recording(row, expected):
     return mime, data
 
 
-def answer(row, task):
+def answer_details(row, task):
     if not isinstance(row, dict) or row.get('id') != task.get('id'):
         raise ValueError('Invalid prompt')
     # Snapshot the question so a later editorial change cannot rewrite a result.
@@ -61,8 +61,12 @@ def answer(row, task):
         if not isinstance(first, dict) or not task['recorded']:
             raise ValueError('Unexpected comparison')
         details['before'] = {k: bounded(first, k, 12000) for k in ('transcript', 'pronunciation')}
-    return (json.dumps(details, ensure_ascii=False), *recording(row, task['recorded']),
-            *recording(first, first is not None))
+    return json.dumps(details, ensure_ascii=False)
+
+
+def answer(row, task):
+    details, first = answer_details(row, task), row.get('before')
+    return (details, *recording(row, task['recorded']), *recording(first, first is not None))
 
 
 def prepare(data, summary):
@@ -73,17 +77,31 @@ def prepare(data, summary):
     rows = data['answers']
     if data.get('archive') is not True or not isinstance(rows, list) or len(rows) != len(summary['tasks']):
         raise ValueError('Invalid answer count')
+    # A finished report repeats the text only. The stored recordings are kept as they are.
+    if data.get('keep') is True:
+        return [(answer_details(row, task),) for row, task in zip(rows, summary['tasks'])]
     prepared = [answer(row, task) for row, task in zip(rows, summary['tasks'])]
     if sum(len(row[2] or b'') + len(row[4] or b'') for row in prepared) > 48 * 1024 * 1024:
         raise ValueError('Recording limit')
     return prepared
 
 
-def replace(db, owner, attempt, rows):
+def rewrite(db, owner, attempt, rows, tasks):
+    for i, ((details,), task) in enumerate(zip(rows, tasks)):
+        changed = db.execute("""UPDATE speaking_answers SET details=? WHERE owner=? AND attempt=?
+                                AND position=? AND (mime IS NOT NULL)=?""",
+                             (details, owner, attempt, i, task['recorded'])).rowcount
+        if changed != 1:
+            raise ValueError('Recordings are no longer saved')
+
+
+def replace(db, owner, attempt, rows, tasks):
     # Called inside the summary transaction. A failed upload leaves the entire
     # earlier exam intact, including its recordings.
     if rows is None:
         return
+    if rows and len(rows[0]) == 1:
+        return rewrite(db, owner, attempt, rows, tasks)
     db.execute('DELETE FROM speaking_answers WHERE owner=? AND attempt=?', (owner, attempt))
     db.executemany('INSERT INTO speaking_answers VALUES(?,?,?,?,?,?)',
                    [(owner, attempt, i, *row[:3]) for i, row in enumerate(rows)])

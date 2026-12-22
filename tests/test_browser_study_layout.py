@@ -4242,7 +4242,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
           function disposeInlineStudy(host){host.textContent=''}
           let student={id:'fake-student'},admin=false,config={review:false},publicPage=false,
               currentStudioView='myLessons',stopped=0,sent=[],spoken=[],notices=[],allowSpeaking=true,allowPronunciation=false,failed=false;
-          const exposureRequests=[];
+          const exposureRequests=[],saves=[],estimates=[];
           const recordings=new WeakMap();let recordingCount=0;
           async function api(path,data){
             if(!data)return {enabled:true};
@@ -4250,6 +4250,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
               exposureRequests.push(data);
               return {keys:[...new Set([...data.seed,...data.pending])]};
             }
+            if(path==='studio/speaking-results'){saves.push(data);return {account:student.id,rows:[]};}
+            if(data.action==='estimate'){estimates.push(data);return {band:'120–160',strength:null,fix:null};}
             sent.push(data);
             if(path==='studio/pronunciation')return {metrics:{accuracy:88,fluency:78,completeness:null},words:[],tips:['think — 연습할 소리 /θ/']};
             if(data.action==='transcribe'){
@@ -4415,9 +4417,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.evaluate("spoken.find(x=>x.text.includes('Could you tell me')).text.split('Could you tell me').length"),3)
                 self.assertTrue(page.evaluate("spoken.every(x=>x.voice==='male'&&x.tone==='toss-instructions')"))
                 self.assertEqual(page.evaluate("spoken.find(x=>x.text.includes('Could you tell me')).text.split('\\n').length"),2)
-                self.assertEqual(page.evaluate("notices.slice(0,2)"),['listening','speaking'])
+                self.assertEqual(page.evaluate("notices.slice(0,2)"),['listening','speakingExam'])
                 expect(page.locator('#speakingSummary')).to_have_text('11 / 11문항 녹음 완료')
                 self.assertEqual(page.locator('#speakingRecordings audio').count(),11)
+                # The report comes first, so a full exam opens with its answers folded.
+                expect(page.locator('#speakingReport')).to_be_visible()
+                self.assertEqual(page.locator('#speakingRecordings > details[open]').count(),0)
+                page.locator('#speakingToggleAll').click()
                 expect(page.get_by_role('button',name='발음 피드백',exact=True)).to_have_count(0)
                 first = page.locator('#speakingRecordings details').first
                 expect(page.locator('#speakingBatchStatus')).to_contain_text('0/11 완료')
@@ -4438,6 +4444,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#speakingTranscribeAll').click()
                 expect(page.locator('#speakingBatchStatus')).to_have_text('11문항 음성 변환 완료')
                 expect(first.locator('textarea')).to_have_value('I visit the cafe every Friday. It is relaxing.')
+                # One consent covers one analysis and the saves. Later saves keep the stored audio.
+                page.wait_for_function("saves.at(-1)?.band==='120–160'")
+                self.assertEqual(page.evaluate('estimates.length'),1)
+                self.assertTrue(page.evaluate("saves[0].answers.every(a=>a.audio)&&saves.slice(1).every(s=>s.keep&&s.answers.every(a=>!a.audio))"))
+                self.assertEqual(page.evaluate("notices.filter(x=>x!=='listening')"),['speakingExam','speaking'])
                 self.assertEqual(page.evaluate("sent.filter(x=>x.audio==='1-1').length"),1)
                 self.assertEqual(page.evaluate("sent.filter(x=>x.audio==='1-2').length"),2)
                 def expect_shadowing(review,text=None):

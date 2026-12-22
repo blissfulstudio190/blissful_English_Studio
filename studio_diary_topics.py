@@ -44,17 +44,13 @@ def clean_reflection(value):
     return result
 
 
-def reserve_topic_request(db, today):
+def record_topic_request(db, today):
     with db() as c:
         schema(c)
         c.execute('BEGIN IMMEDIATE')
-        uses = c.execute('SELECT uses FROM diary_topic_ai_usage WHERE day=?',(today,)).fetchone()
-        if uses and uses[0] >= 3:
-            return False
         c.execute('DELETE FROM diary_topic_ai_usage WHERE day<?',(today,))
         c.execute('INSERT INTO diary_topic_ai_usage VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
         c.commit()
-        return True
 
 
 def recommend_topics(db, today, day, open_url):
@@ -182,8 +178,7 @@ def register_diary_topics(app, db, diary_owner, teacher_allowed, now, reply, val
                 versions = _generation_snapshot(c, days, data)
             except ChangedTopic as exc:
                 return reply(409, error=str(exc))
-        if not reserve_topic_request(db,today):
-            return reply(429,error='오늘의 AI 주제 추천 한도에 도달했습니다.')
+        record_topic_request(db,today)
         try:
             cleaned = recommend_topics(db,today,day,open_url)
         except (OSError,ValueError,KeyError,IndexError,TypeError,AttributeError):

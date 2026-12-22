@@ -35,12 +35,3 @@ def find_correction(c, owner, day, original):
     return c.execute("""SELECT corrected,feedback FROM diary_correction_cache
         WHERE owner=? AND text_hash=? ORDER BY (day=?) DESC,saved_at DESC LIMIT 1""",
         (owner,key,day)).fetchone()
-
-
-def correction_usage(c, owner, today):
-    """Return personal, shared and failed uses in one query."""
-    return c.execute("""SELECT
-        COALESCE(SUM(CASE WHEN owner=? THEN uses ELSE 0 END),0),
-        COALESCE(SUM(uses),0),
-        (SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?)
-        FROM diary_ai_usage WHERE day=?""", (owner,today,today)).fetchone()

@@ -61,6 +61,14 @@ def score(value):
     return None
 
 
+def start_seconds(word):
+    """The provider reports offsets in 100-nanosecond ticks from the start of the clip."""
+    ticks = word.get('Offset')
+    if type(ticks) in (int, float) and math.isfinite(ticks) and ticks >= 0:
+        return round(ticks / 10_000_000, 2)
+    return None
+
+
 def flagged_words(results):
     words = []
     for w in results:
@@ -72,7 +80,17 @@ def flagged_words(results):
         phones.sort(key=lambda v:v['score'])
         if word and (tag in ('Omission','Insertion','Mispronunciation') or (n is not None and n<75) or phones):
             words.append({'word':word,'score':n,'issue':tag,'phonemes':phones[:3]})
+            start=start_seconds(w)
+            if start is not None: words[-1]['start']=start
     return words
+
+
+def practice_sounds(words):
+    """Sounds with a known tip, for comparing several clips. Weakest first."""
+    rows = [dict(sound=phone['sound'], guide=PHONEME_GUIDES[phone['sound']], score=phone['score'],
+                 word=word['word'], start=word.get('start'))
+            for word in words for phone in word['phonemes'] if phone['sound'] in PHONEME_GUIDES]
+    return sorted(rows, key=lambda row: row['score'])[:20]
 
 
 def practice_advice(words):
@@ -115,4 +133,4 @@ def assessment_feedback(best, *, unscripted=False, partial=False):
     if metrics['fluency'] is not None and metrics['fluency']<85: tips.append('유창성: 짧은 구절로 나누고 한 구절씩 이어 읽으세요.')
     if metrics['completeness'] is not None and metrics['completeness']<90: tips.append('완성도: 원문을 보며 한 단어도 빠뜨리지 않고 읽으세요.')
     if not tips: tips.append('뚜렷한 개선점은 없어요. 자연스럽게 한 번 더 '+('말해 보세요.' if unscripted else '읽어 보세요.'))
-    return dict(metrics=metrics, words=words[:20], tips=tips)
+    return dict(metrics=metrics, words=words[:20], tips=tips, sounds=practice_sounds(words))

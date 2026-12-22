@@ -14,7 +14,6 @@ from flask import jsonify, request
 import studio_request_context as context
 import studio_settings as settings
 import studio_speech_service as speech_service
-from studio_ai_budget import learning_intro_active
 from studio_items import studio_text
 from studio_pronunciation import assessment_feedback
 from studio_request_context import body, error, review_request
@@ -53,15 +52,10 @@ def reserve_assessment(c, owner, reference, audio):
     if not claim.rowcount:
         c.rollback()
         return None, error('이미 발음 평가 중입니다. 잠시 기다려 주세요.', 409)
-    day = context.now().date()
-    stamp = day.isoformat()
+    # Count each check so spending stays visible. The owner set no daily limit.
     c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
-    if not learning_intro_active(day):
-        row = c.execute('SELECT uses FROM speech_daily WHERE owner=? AND day=?', (owner,stamp)).fetchone()
-        if row and row['uses'] >= 5:
-            c.rollback()
-            return None, error('오늘의 발음 평가 5회를 모두 사용했습니다.',429)
-    c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1', (owner,stamp))
+    c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',
+              (owner, context.now().date().isoformat()))
     c.commit()
     return (digest, token), None
 

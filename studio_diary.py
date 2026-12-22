@@ -24,21 +24,19 @@ from studio_diary_comments import register_diary_comments
 from studio_diary_topic_months import register_diary_topic_months
 from studio_diary_topics import register_diary_topics
 from studio_diary_correction_store import (
-    apply_correction_if_unchanged, correction_usage, find_correction, remember_correction,
+    apply_correction_if_unchanged, find_correction, remember_correction,
 )
 from studio_diary_recordings import register_diary_recordings
 from studio_diary_schema import ensure_diary_schema as schema
 # Compatibility export for existing application callers.
 from studio_learning_rules import mistake_candidates
 from studio_correction import proofreading_payload, parse_proofreading_response
-from studio_ai_budget import learning_intro_active, record_openai_usage, warn_provider_quota
+from studio_ai_budget import record_openai_usage, warn_provider_quota
 
 
 from datetime import date
 
 DIARY_MAX_CHARS = 2000
-DIARY_PERSONAL_DAILY_LIMIT = 10
-DIARY_STUDIO_DAILY_LIMIT = 200
 
 def diary_provider_diagnostics(app, exc):
     # Record only allowlisted categories and bounded numeric headers, not raw bodies,
@@ -319,30 +317,18 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                           (owner, day, token, stamp))
         if not claim.rowcount:
             return None, reply(409, error='이미 글을 다듬고 있어요. 잠시 후 확인해 주세요.')
-        own, total, failed = correction_usage(c, owner, today)
-        limited = not learning_intro_active(date.fromisoformat(today))
-        if limited and own>=DIARY_PERSONAL_DAILY_LIMIT:
-            return None, reply(429, error=f'오늘의 개인 AI 다듬기 한도({DIARY_PERSONAL_DAILY_LIMIT}회)를 모두 사용했어요. 내일 다시 이용할 수 있어요.', code='diary_personal_limit')
-        if limited and total+failed>=DIARY_STUDIO_DAILY_LIMIT:
-            app.logger.warning('Diary correction shared daily ceiling reached: successful_or_pending=%s failed=%s', total, failed)
-            return None, reply(429, error='오늘 스튜디오 전체 AI 다듬기 서비스 이용 한도에 도달했어요. 개인 사용 횟수와는 별개이며, 내일 다시 이용할 수 있어요.', code='diary_studio_limit')
+        # Count requests so spending stays visible. The owner set no daily limit.
         c.execute('DELETE FROM diary_ai_usage WHERE day<?',(today,))
         c.execute('DELETE FROM diary_ai_failed_calls WHERE day<?',(today,))
         c.execute('INSERT INTO diary_ai_usage VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(owner,today))
         c.commit()
         return token, None
 
-    def reserve_retry(today):
+    def record_retry(today):
         with db() as c:
             schema(c)
-            c.execute('BEGIN IMMEDIATE')
-            _, total, failed = correction_usage(c, None, today)
-            if not learning_intro_active(date.fromisoformat(today)) and total+failed>=DIARY_STUDIO_DAILY_LIMIT:
-                c.commit()
-                return False
             c.execute('INSERT INTO diary_ai_failed_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
             c.commit()
-        return True
 
     def request_correction(original, today, *, target_expression=None):
         # Reuse the previously configured Content Studio proofreading key,
@@ -372,8 +358,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                     raise
                 # The existing reservation covers the eventual success or final failure.
                 # Record the first failed attempt before issuing any additional API call.
-                if not reserve_retry(today):
-                    raise
+                record_retry(today)
                 app.logger.info('Diary correction retry: HTTP %s; delay=%s',exc.code,delay)
         with db() as c:
             record_openai_usage(c,today,payload['model'],result)
@@ -395,10 +380,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 warn_provider_quota(c,today)
             c.commit()
         if isinstance(exc, HTTPError) and provider_reason == 'quota_or_billing':
-            return reply(502,error='현재 AI 다듬기 서비스 이용 한도 또는 결제 설정에 문제가 있어요. 사용 횟수는 차감되지 않았습니다.',code='diary_provider_quota')
+            return reply(502,error='현재 AI 다듬기 서비스 이용 한도 또는 결제 설정에 문제가 있어요.',code='diary_provider_quota')
         if isinstance(exc, HTTPError) and exc.code in (429,503):
-            return reply(502,error='현재 AI 다듬기 서비스가 일시적으로 응답하지 못하고 있어요. 사용 횟수는 차감되지 않았습니다. 잠시 후 다시 시도해 주세요.',code='diary_provider_busy')
-        return reply(502,error='문장을 다듬지 못했어요. 사용 횟수는 차감되지 않았습니다. 다시 시도해 주세요.')
+            return reply(502,error='현재 AI 다듬기 서비스가 일시적으로 응답하지 못하고 있어요. 잠시 후 다시 시도해 주세요.',code='diary_provider_busy')
+        return reply(502,error='문장을 다듬지 못했어요. 다시 시도해 주세요.')
 
     def complete_correction(owner, day, today, original, token, manual_review=False):
         try:

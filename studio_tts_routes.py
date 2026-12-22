@@ -26,9 +26,7 @@ def cached_speech(owner, teacher, text, options):
             return hit, True
         if not speech_service.SPEECH_READY:
             raise StudioActionError('Azure 음성 서비스 준비 중입니다.',503)
-        if context.throttled('tts'):
-            raise StudioActionError('잠시 후 다시 시도해 주세요.',429)
-        speech_service.tts_reserve(owner,billable_speech_chars(text))
+        speech_service.record_tts_usage(owner,billable_speech_chars(text))
         raw,words=speech_service.tts_audio_timed(text,options)
         raw,mime=compress_speech(raw)
         # A concurrent withdrawal must not leave a new private audio file.
