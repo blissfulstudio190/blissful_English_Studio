@@ -3988,16 +3988,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':320,'height':640}, reduced_motion='reduce')
-                page.set_content(styles+'<main class="wrap"><div id="learningGarden"></div></main>')
+                page.set_content(styles+'<main class="wrap">'+(ROOT/'frontend/pages/neighbors.html').read_text().replace('class="hidden"','')+'</main>')
                 page.add_script_tag(content=UI_CONTROLS+"""
-                  function qaIdentity(){return 'example'}
+                  const student={},local=false,config={},currentStudioView='neighborsPage';
+                  function qaIdentity(){return 'student:example'}
                   function setStudioNotice(node,text=''){node.textContent=text}
                   async function studioJsonRequest(){return {code:'example',audience:'private',people:[
                     {name:'Example Friend',code:'example-friend',state:'friends',visit:true}
                   ]}}
                 """+(ROOT/'frontend/js/friends.js').read_text())
-                page.evaluate('studioFriends.open()')
-                row = page.locator('.friend-sheet .person')
+                page.evaluate('studioFriends.openPage()')
+                row = page.locator('#neighborsBoard .person')
                 more = row.get_by_role('button',name='Example Friend 관리')
                 expect(more).to_be_visible()
                 expect(more.locator('svg.studio-more-icon')).to_have_css('transform','matrix(0, 1, -1, 0, 0, 0)')
@@ -4005,7 +4006,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertAlmostEqual(more.bounding_box()['height'],44,delta=1)
                 more.click()
                 expect(more).to_have_count(0)
-                expect(row.get_by_role('button',name='친구 해제')).to_be_visible()
+                expect(row.get_by_role('button',name='이웃 해제')).to_be_visible()
                 expect(row.get_by_role('button',name='차단',exact=True)).to_be_visible()
                 self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
             finally:
@@ -6709,7 +6710,9 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('.diary-writing-heading .journal-switch>button', 3)
             page.locator('.blessing-subnav:visible button').last.click()
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
-            check('#sevenBeatitudesFilters>:not([hidden])', 3)
+            # Neighbors lives in the community menu, leaving two controls in this row.
+            expect(page.locator('#sevenBeatitudesFilters').get_by_role('button',name='친구',exact=True)).to_have_count(0)
+            check('#sevenBeatitudesFilters>:not([hidden])', 2)
             # Reproduce the wider fallback glyphs on Linux and keep the volume
             # control beside the toggle with a desktop-style scrollbar gutter.
             page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')
