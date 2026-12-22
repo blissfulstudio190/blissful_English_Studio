@@ -2704,7 +2704,9 @@ class BrowserDiary(unittest.TestCase):
                     left,right=source_toggle.bounding_box(),size_button.bounding_box()
                     self.assertAlmostEqual(left['y']+left['height']/2,right['y']+right['height']/2,delta=2)
                     if width<=760:
-                        self.assertAlmostEqual(right['x'],search_box['x']+46,delta=1)
+                        # The menu button holds the last slot of the first row, so this pair starts one slot later.
+                        self.assertAlmostEqual(right['x'],search_box['x']+92,delta=1)
+                        self.assertAlmostEqual(right['x']-left['x'],46,delta=1)
                     else:
                         self.assertAlmostEqual(right['x']-left['x']-left['width'],6,delta=1)
                     choices=view_modes.locator('.reader-size-choices')

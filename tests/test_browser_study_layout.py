@@ -1358,11 +1358,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
         self.assertEqual(icons, expected)
 
     def assert_reader_selection_idle(self, bar):
-        expect(bar).to_be_visible()
-        expect(bar.locator('button:visible:disabled')).to_have_count(5)
+        """Idle tools fold away on a collapsed phone and stay inactive elsewhere."""
+        collapsed = bar.evaluate("el=>!!el.closest('.reader-mobile-collapsed')")
+        expect(bar.locator('button:enabled')).to_have_count(0)
+        if collapsed:
+            expect(bar).to_be_hidden()
+        else:
+            expect(bar).to_be_visible()
+            expect(bar.locator('button:visible:disabled')).to_have_count(5)
 
     def test_reader_contextual_vocabulary(self):
-        """Restoring a marker leaves the toolbar visible but inactive until a real selection."""
+        """Restoring a marker does not activate the toolbar until a real selection."""
         item = dict(id='sample', name='Sample.pdf', filename='Sample.pdf', size=200, accessed=int(time.time()))
         passage = 'Find alternatives today'
         saves = []
@@ -1411,24 +1417,24 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         vocab = page.locator('#readerSelectionVocab')
                         expect(word).to_have_class(re.compile('speech-original-active'))
                         self.assert_reader_selection_idle(bar)
-                        expect(vocab).to_have_accessible_name('단어장에 추가')
-                        self.assertEqual(vocab.evaluate("b => getComputedStyle(b, '::before').content"), '"+"')
                         self.assertEqual(vocab.inner_text().strip(), '')
-                        icon = vocab.locator('svg')
-                        expect(icon).to_be_visible()
-                        self.assert_notebook_icons(bar, ['vocab', 'mistake', 'dictionary', 'scrap'])
                         expect(page.locator('#readerBookmark')).to_have_attribute('data-study-icon', 'bookmark')
                         expect(bar.locator('[data-study-icon="bookmark"]')).to_have_count(0)
-                        before = bar.bounding_box()
+                        before = word.bounding_box()
                         select = word.tap if touch else word.click
                         select()
                         expect(vocab).to_be_visible()
                         expect(vocab).to_be_enabled()
-                        self.assertEqual(bar.bounding_box(), before)
+                        # Showing the folded tools must not move the text being selected.
+                        self.assertEqual(word.bounding_box(), before)
+                        expect(vocab).to_have_accessible_name('단어장에 추가')
+                        self.assertEqual(vocab.evaluate("b => getComputedStyle(b, '::before').content"), '"+"')
+                        expect(vocab.locator('svg')).to_be_visible()
+                        self.assert_notebook_icons(bar, ['vocab', 'mistake', 'dictionary', 'scrap'])
                         self.assertTrue(vocab.evaluate("""button => {
                             const r = button.getBoundingClientRect();
                             const pane = document.querySelector('#readerPdfPane').getBoundingClientRect();
-                            return r.bottom <= pane.top + 1 &&
+                            return (innerWidth <= 760 ? r.top >= pane.bottom - 1 : r.bottom <= pane.top + 1) &&
                                 r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
                                 button.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
                         }"""))
@@ -1470,9 +1476,78 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(dialog.locator('input')).to_have_value('alternatives')
                             dialog.get_by_role('button', name='취소').click()
                             self.assertFalse(saves)
+                        if touch:
+                            # The expand button also brings the idle tools back.
+                            page.locator('#readerMobileExpand').click()
+                            self.assert_reader_selection_idle(bar)
+                            expect(bar).to_be_visible()
+                            page.locator('.reader-mobile-tools > summary').click()
+                            for size, columns in ((dict(width=360, height=780), 4), (dict(width=320, height=640), 4),
+                                                  (dict(width=740, height=360), 8)):
+                                page.set_viewport_size(size)
+                                tools = page.locator('.reader-mobile-tools')
+                                if not tools.evaluate('el => el.open'):
+                                    tools.locator(':scope > summary').click()
+                                more = page.locator('#readerReadingMore')
+                                group = [page.locator(q).bounding_box() for q in
+                                         ('#readerZoomOut', '#readerZoomFit', '#readerZoomIn')]
+                                for left, right in zip(group, group[1:]):
+                                    self.assertAlmostEqual(left['y'], right['y'], delta=1, msg=(size, group))
+                                    self.assertAlmostEqual(right['x'] - left['x'], 46, delta=1, msg=(size, group))
+                                rows, count = tools.locator('.reader-view-actions').evaluate('''el => {
+                                    const shown = [...el.querySelectorAll('button,summary')].filter(b => b.offsetWidth);
+                                    return [new Set(shown.map(b => Math.round(b.getBoundingClientRect().y))).size, shown.length];
+                                }''')
+                                self.assertEqual(rows, -(-count // columns), (size, count))
+                                find = tools.locator('.reader-search-tools button').bounding_box()
+                                menu = more.bounding_box()
+                                self.assertAlmostEqual(menu['x'], find['x'], delta=1, msg=size)
+                                self.assertAlmostEqual(menu['y'], find['y'] + 46, delta=1, msg=size)
+                                more.click()
+                                options = page.locator('#readerReadingOptions').bounding_box()
+                                self.assertAlmostEqual(options['y'], group[2]['y'] + 46, delta=2)
+                                more.click()
                         page.close()
             finally:
                 browser.close()
+
+    def test_reader_return_target_while_idle_and_collapsed(self):
+        """Scrolling away from the reading position shows the target without playback or an open toolbar."""
+        text = 'We came across a quiet garden. ' * 120
+        item = dict(id='saved-example', name='A walk', filename='Story.txt', size=len(text), accessed=int(time.time()))
+
+        def on_api(path, request):
+            if request.method == 'POST' and path == '/api/reader/library' and request.post_data_json['action'] == 'open':
+                return dict(item, pages=[dict(page=1, text=text, source='text')])
+
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page = self.open_reader_page(browser, [item], on_api, has_touch=True, viewport=dict(width=360, height=740))
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.locator('.reader-library-document').click()
+            paper, target = page.locator('#readerPaper'), page.locator('#readerBackToReading')
+            expand = page.locator('#readerMobileExpand')
+            for width, height, expanded in ((360, 740, False), (320, 640, False), (360, 740, True), (1366, 820, None)):
+                with self.subTest(width=width, expanded=expanded):
+                    page.set_viewport_size(dict(width=width, height=height))
+                    if expanded:
+                        expand.click()
+                    paper.evaluate('el => el.scrollTop = 0')
+                    expect(target).to_be_hidden()
+                    box = paper.bounding_box()
+                    paper.evaluate('el => el.scrollTop = 1200')
+                    expect(target).to_be_visible()
+                    if width <= 760:
+                        self.assertEqual(paper.bounding_box(), box)
+                    self.assertTrue(target.evaluate("""b => {
+                        const r = b.getBoundingClientRect();
+                        return r.width >= 43 && r.height >= 43 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
+                            b.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
+                    }"""))
+                    target.click()
+                    expect(target).to_be_hidden()
+                    self.assertLess(paper.evaluate('el => el.scrollTop'), 200)
+            self.assertFalse(errors)
 
     def test_reader_selection_saves_in_place_without_opening_document_tools(self):
         """A saved text or original PDF should use the same actions, even on a collapsed phone."""
@@ -1519,7 +1594,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertTrue(tools.evaluate('''el=>{
                         const rect=el.getBoundingClientRect();
                         const paper=document.querySelector('#readerPaper').getBoundingClientRect();
-                        return !el.matches('.notebook-floating,[popover]') && rect.bottom<=paper.top+1 &&
+                        return !el.matches('.notebook-floating,[popover]') &&
+                            (el.closest('.reader-mobile-collapsed')
+                                ?rect.top>=paper.top+96&&rect.bottom<=innerHeight+1
+                                :rect.bottom<=paper.top+1) &&
                             rect.left>=0&&rect.right<=document.documentElement.getBoundingClientRect().right+1;
                     }'''),width)
                     if scale==1:

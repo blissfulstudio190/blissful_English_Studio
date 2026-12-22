@@ -3144,7 +3144,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   content:"✓";position:absolute;right:1px;bottom:1px;width:16px;height:16px;
   border-radius:50%;background:#45644d;color:#fff;font:400 13px/16px sans-serif
  }
- /* Keep the Reader's selection tools in reach when the transport is collapsed. */
+ /* Reader selection tools. */
  #teacherReaderPage #readerSelectionActions:not([hidden]){
   display:flex;flex:none;align-items:center;justify-content:center;flex-wrap:wrap;
   gap:var(--studio-control-gap);padding:4px;min-width:0
@@ -3160,6 +3160,20 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage.reader-mobile-collapsed .reader-main>:is(#readerPaper,#readerPdfPane){
   min-height:96px;flex-shrink:1
  }
+ /* Collapsed phones fold idle selection tools away. A selection brings them back below
+    the paper, so the words being selected do not move. */
+ #teacherReaderPage.reader-mobile-collapsed #readerSelectionActions:not(:has(button:enabled)){display:none}
+ #teacherReaderPage.reader-mobile-collapsed .reader-main>#readerSelectionActions{
+  order:1;position:sticky;bottom:0;z-index:3;background:var(--studio-surface,#fff)
+ }
+ /* The return target floats over the page corner, so showing it never shifts a toolbar. */
+ #teacherReaderPage .reader-main:has(>#readerBackToReading){overflow:clip}
+ #teacherReaderPage .reader-main>#readerBackToReading:not([hidden]){
+  display:flex!important;flex:none;align-self:flex-end;position:sticky;bottom:12px;z-index:4;
+  width:44px!important;min-width:44px!important;max-width:44px!important;height:44px!important;min-height:44px!important;
+  margin:-56px 12px 12px auto!important;box-shadow:0 2px 8px #0003
+ }
+ #teacherReaderPage.reader-mobile-collapsed .reader-main:has(>#readerSelectionActions button:enabled)>#readerBackToReading{bottom:64px}
  #readerSelectionActions #readerSelectionVocab:enabled{color:#493565;background:#eee7f8;border-color:#ac99c9}
  #readerSelectionActions #readerSelectionVocab:enabled:is(:hover,:focus-visible){background:#e1d5f4}
  #readerSelectionShadow:focus-visible{outline:2px solid #70528f;outline-offset:1px}
@@ -4754,8 +4768,13 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   #teacherReaderPage .reader-mobile-tool-fields .reader-view-actions{
    display:grid;grid-template-columns:repeat(var(--reader-tool-columns,4),var(--reader-control-size));gap:var(--reader-action-gap)
   }
-  #teacherReaderPage .reader-mobile-tool-fields .reader-view-actions :is(.reader-ordered-annotations,.reader-ordered-document,.reader-view-modes,.reader-pdf-zoom):not([hidden]){display:contents}
-  #teacherReaderPage .reader-mobile-tool-fields #readerReadingMore{grid-column:auto}
+  #teacherReaderPage .reader-mobile-tool-fields .reader-view-actions :is(.reader-ordered-annotations,.reader-ordered-document,.reader-view-modes):not([hidden]){display:contents}
+  #teacherReaderPage .reader-mobile-tool-fields #readerReadingMore{grid-column:-2;grid-row:1}
+  /* The menu button sits directly under the search button. -, scale and + move as one
+     item, which never needs more rows than three free-flowing buttons. */
+  #teacherReaderPage .reader-mobile-tool-fields .reader-pdf-zoom:not([hidden]){
+   display:grid;grid-column:span 3;grid-template-columns:repeat(3,var(--reader-control-size));gap:var(--reader-action-gap)
+  }
   #teacherReaderPage .reader-mobile-tool-fields .reader-pdf-zoom :is(button,#readerZoomFit){
    width:var(--reader-control-size);height:var(--reader-control-size);min-width:0;padding-inline:0
   }
