@@ -2227,9 +2227,9 @@ class LaunchReadiness(unittest.TestCase):
                 for suffix in ('', '?day=' + day):
                     feed = viewer.get('/api/diary/community' + suffix)
                     self.assertEqual(feed.status_code, 200)
-                    self.assertIsNone(feed.json['topic'])
-                    for text in (prompt['topic'], prompt['example'], prompt['reflection']['title']):
-                        self.assertNotIn(text, feed.get_data(as_text=True))
+                    self.assertEqual(feed.json['topic']['topic'], prompt['topic'])
+                    self.assertNotIn('reflection', feed.json['topic'])
+                    self.assertNotIn(prompt['reflection']['title'], feed.get_data(as_text=True))
         finally:
             for action in ('discard', 'delete'):
                 self.post(teacher, admin, dict(day=day, action=action))

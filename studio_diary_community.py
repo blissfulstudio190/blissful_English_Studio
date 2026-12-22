@@ -6,6 +6,7 @@ import studio_settings as settings
 from studio_diary_design import read_published_card
 from studio_diary_schema import ensure_diary_schema as schema
 from studio_diary_sharing import MEMBER_POST, set_visibility
+from studio_diary_topic_plan import topic_for
 from studio_journal_tracks import music_clip
 
 
@@ -19,8 +20,10 @@ _MEMBER_FEED_FILTER = _ELIGIBLE_POST + f" AND (s.visibility='public' OR ({MEMBER
 PUBLIC_DIARY_TEXT = """CASE WHEN EXISTS(SELECT 1 FROM diary_manual_publications m
     WHERE m.owner=d.owner AND m.day=d.day) THEN d.original
     WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END"""
-# Only the author's own title can replace the neutral feed and search labels.
+# Only the author's own title can replace the neutral label in search results.
 PUBLIC_DIARY_TITLE = "COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE '' END)"
+# The board shows the shared prompt too, so an untitled entry can carry its question.
+FEED_DIARY_TITLE = "COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE COALESCE(t.topic,'') END)"
 
 
 def feed_filter(viewer):
@@ -86,11 +89,13 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
                 CASE WHEN style.share_music=1 THEN style.clip_start END AS music_start,
                 CASE WHEN style.share_music=1 THEN style.clip_length END AS music_length,
                 style.published_card, rich.before_image AS published_before, rich.after_image AS published_after,
-                {PUBLIC_DIARY_TITLE} AS topic_title,
+                {FEED_DIARY_TITLE} AS topic_title,
+                (t.topic IS NOT NULL AND COALESCE(dt.title,'')='' AND COALESCE(style.free_topic,0)=0) AS uses_topic,
                 search.post_key AS search_post_key,
                 image.position AS image_position
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
                 LEFT JOIN students u ON u.id=s.owner
+                LEFT JOIN diary_topics t ON t.day=substr(d.day,1,10)
                 LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
                 LEFT JOIN diary_rich_publications rp ON rp.owner=d.owner AND rp.day=d.day
                 LEFT JOIN diary_rich_text rich ON rich.owner=rp.owner AND rich.day=rp.day
@@ -104,6 +109,8 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
             items=[]
             for row in rows[:20]:
                 item = feed_item(row, viewer, labels.get(row['owner'], 'Member'))
+                if row['uses_topic']:
+                    item['uses_topic'] = True
                 if viewer and row['owner'] == teacher_owner:
                     item['studio_author'] = True
                 clip = music_clip(row['music_id'], row['music_start'], row['music_length'])
@@ -123,7 +130,7 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
                     item['image_position']=position
                 items.append(item)
             return reply(items=items,has_more=len(rows)>20,
-                         member=member,today=today,topic=None)
+                         member=member,today=today,topic=topic_for(c,day or today))
 
 
     @app.post('/api/diary/community/delete')

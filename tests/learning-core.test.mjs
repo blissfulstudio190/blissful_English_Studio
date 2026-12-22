@@ -613,7 +613,7 @@ test('journal prompts stay in the disclosure and never supply the title',()=>{
         showTopic({topic});
         assert.equal(ctx.topicBox.hidden,!topic?.trim());
         assert.equal(titleField.value,title);
-        assert.equal(titleField.placeholder,'제목 (선택)');
+        assert.equal(titleField.placeholder,undefined);
       }
       assert.equal(ctx.topicBox.open,guided);
       assert.equal(ctx.topicBox.question,'What did you learn?');
@@ -1985,7 +1985,7 @@ test('synthetic student preview opens learning and exam states without external 
  assert.equal((await read('learning/overview')).journal_done,true);
  assert.equal((await read('student/diary')).items[1].completed,false);
  const feed=await read('diary/community');
- assert.ok(feed.items[0].corrected);assert.equal(feed.topic,null);
+ assert.ok(feed.items[0].corrected);assert.equal(feed.topic.topic,'If you wrote a letter about today, what feeling would come through?');
  assert.ok(!JSON.stringify(feed).includes('My own story.'));
  assert.ok((await read('daily-beatitudes')).posts[0].content);
  assert.equal((await read('learning/search?q=Quiet')).items[0].id,guided);

@@ -59,9 +59,10 @@ test('explicit publication, audience, retraction and comment permissions',()=>{
  save('publish',{...options,share_consent:true});
  const [post,sample]=request('diary/community').items;
  assert.equal(post.corrected,item.original);
- assert.equal(request('diary/community').topic,null);
- assert.equal(request('diary/community?day='+today).topic,null);
- assert.equal(post.topic_title,'');
+ assert.equal(request('diary/community').topic.topic,'Joy?');
+ assert.equal(request('diary/community?day='+today).topic.topic,'Joy?');
+ assert.equal(request('diary/community?day=2026-11-03').topic,null);
+ assert.equal(post.topic_title,'Joy?');
  assert.equal(sample.topic_title,'A little joy on the bus');
  assert.equal(request('student/diary').items[0].topic_title,'Joy?');
  assert.equal(request('student/diary').items[0].completed,true);

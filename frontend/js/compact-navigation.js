@@ -259,7 +259,8 @@ function bindStudioDropdown(details,panel,{align='end',enabled=()=>true,dock=nul
   const rect=summary.getBoundingClientRect(),gap=2,edge=6;
   if(!rect.width||rect.bottom<=0||rect.top>=innerHeight){close();return}
   // Viewport rectangles include CSS zoom. Fixed coordinates use the panel's CSS units.
-  const scale=rect.width/summary.offsetWidth;
+  // offsetWidth is rounded, so a tiny difference is not zoom.
+  const zoom=rect.width/summary.offsetWidth,scale=Math.abs(zoom-1)<.02?1:zoom;
   const width=document.documentElement.clientWidth/scale,height=innerHeight/scale;
   const left=rect.left/scale,top=rect.top/scale,bottom=rect.bottom/scale;
   // Source playback must remain anchored under its sticky toolbar. The other
