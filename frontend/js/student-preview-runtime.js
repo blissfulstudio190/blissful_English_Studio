@@ -67,6 +67,7 @@
         progress:metrics,progress_periods:{week:metrics,month:metrics}};
     }
     case 'studio/opic-survey':return {account:String(owner),version:1,revision:0,answers:null};
+    case 'learning/homework':if(snapshot)return unavailable();return {accepted:false,text:'',submitted_text:'',completed:false,status:'not_started',updated:null};
     case 'learning/mistakes':return {today,items:[],months:[],progress:{due:0,waiting:0,completed:0,stages:[0,0,0,0,0]}};
     case 'student/diary':return copy({items:entries,today,ai_enabled:false});
     case 'student/diary/topic':return copy({topic:{...topic,day:q.get('day')||today}});

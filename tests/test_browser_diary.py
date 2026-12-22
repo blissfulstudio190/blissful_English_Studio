@@ -1378,11 +1378,11 @@ class BrowserDiary(unittest.TestCase):
                     function paintLearningTasks(items){window.items=items}
                 """+control+"""document.querySelector('main').append(homeworkAcceptControl('note',false));""")
                 self.assertEqual(page.evaluate('calls.length'),0)
-                page.get_by_role('button',name='Accept · To-do List').click()
-                expect(page.get_by_text('Added to My To-do List')).to_be_visible()
+                page.get_by_role('button',name='To-do List에 추가').click()
+                expect(page.get_by_text('To-do List에 추가했어요')).to_be_visible()
                 self.assertEqual(page.evaluate('calls'),[{'path':'learning/tasks','data':{'action':'accept_homework','note_id':'note'}}])
                 self.assertEqual(page.evaluate('window.items[0].goal'),'shadow')
-                expect(page.get_by_role('button',name='Accept · To-do List')).to_be_hidden()
+                expect(page.get_by_role('button',name='To-do List에 추가')).to_be_hidden()
             finally:
                 browser.close()
 

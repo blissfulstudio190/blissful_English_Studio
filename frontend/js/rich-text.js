@@ -110,6 +110,57 @@ function installRichWritingFullscreen(form,wrapper,textarea){
   }
  }});
 }
+// Pasted HTML from office apps separates blocks with source newlines, which a
+// pre-wrap editor would show as blank lines, and keeps cells only as a table.
+function pastedRichHtml(html){
+ const source=document.createElement('template');
+ source.innerHTML=String(html||'').replace(/^[\s\S]*?<!--StartFragment-->/i,'').replace(/<!--EndFragment-->[\s\S]*$/i,'');
+ const root=source.content,blocks='P,DIV,UL,OL,LI,H1,H2,H3,H4,H5,H6,TABLE,THEAD,TBODY,TFOOT,TR,TD,TH,BLOCKQUOTE,PRE,BR';
+ const keepsSpace=node=>{
+  for(let el=node.parentElement;el;el=el.parentElement){
+   const style=el.getAttribute('style')||'';
+   if(el.tagName==='PRE'||/white-space(?:-collapse)?\s*:\s*(?:pre|break-spaces|preserve)/i.test(style))return true;
+   if(/white-space\s*:\s*(?:normal|nowrap)/i.test(style))return false;
+  }
+  return false;
+ };
+ const isBlock=node=>!node||(node.nodeType===1&&node.matches(blocks)),walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),texts=[];
+ while(walker.nextNode())texts.push(walker.currentNode);
+ for(const text of texts){
+  if(keepsSpace(text))continue;
+  if(!text.data.trim()&&/[\r\n]/.test(text.data)&&(isBlock(text.previousSibling)||isBlock(text.nextSibling)))text.remove();
+  else text.data=text.data.replace(/[ \t\r\n]+/g,' ');
+ }
+ for(const row of root.querySelectorAll('tr')){
+  const line=document.createElement('div');
+  [...row.cells].forEach((cell,index)=>{
+   if(index)line.append('\t');
+   for(const block of cell.querySelectorAll('p,div'))block.replaceWith(...block.childNodes);
+   line.append(...cell.childNodes);
+  });
+  row.replaceWith(line);
+ }
+ const result=make('div');result.append(richFragment(source.innerHTML));return result.innerHTML;
+}
+// Keep the writing line above a sticky save bar or an on-screen keyboard.
+function followRichCaret(ed,form){
+ const selection=getSelection();
+ if(document.activeElement!==ed||!selection.rangeCount||!selection.isCollapsed)return;
+ const range=selection.getRangeAt(0);
+ if(!ed.contains(range.startContainer))return;
+ const node=range.startContainer,child=node.nodeType===1?node.childNodes[range.startOffset]||node.lastChild:null;
+ const target=child?.nodeType===1?child:node.nodeType===1?node:node.parentElement;
+ const caret=range.getClientRects()[0]||(target===ed?null:target.getBoundingClientRect());
+ if(!caret)return;
+ const viewport=window.visualViewport,actions=form.querySelector('.lesson-note-actions');
+ let bottom=(viewport?.offsetTop||0)+(viewport?.height||innerHeight),scroller=null;
+ if(actions&&getComputedStyle(actions).position==='sticky')bottom=Math.min(bottom,actions.getBoundingClientRect().top);
+ for(let el=ed;el&&el!==document.body;el=el.parentElement){
+  if(el.scrollHeight>el.clientHeight+1&&/auto|scroll/.test(getComputedStyle(el).overflowY)){scroller=el;bottom=Math.min(bottom,el.getBoundingClientRect().bottom);break}
+ }
+ const hidden=caret.bottom+32-bottom;
+ if(hidden>0)(scroller||window).scrollBy({top:Math.ceil(hidden),behavior:'instant'});
+}
 const noteRichForms=new Set(['noteForm','inlineNoteForm']);
 const noteFontSizes=[12,16,18,24,32,40,48,60,72,96,120,144];
 function installRich(id,name){
@@ -191,14 +242,49 @@ function installRich(id,name){
   }catch(err){if(version===photoVersion&&ed.isConnected)alert(err.message)}
  }
  file.onchange=()=>{const [photo]=StudioPhoto.takeFiles(file);if(photo)void insertImage(photo)};
+ // Office apps also put a picture of copied text on the clipboard; prefer the text.
+ function insertClipboard({html='',text='',image=null}){
+  if(image&&!text.trim()){void insertImage(image);return}
+  const rich=html?pastedRichHtml(html):'';
+  if(rich)command('insertHTML',rich);else if(text)command('insertText',text);
+  requestAnimationFrame(()=>followRichCaret(ed,f));
+ }
  ed.addEventListener('paste',e=>{
   e.preventDefault();saveSelection();
   const image=[...e.clipboardData.items].find(i=>i.kind==='file'&&i.type.startsWith('image/'));
-  if(image){void insertImage(image.getAsFile());return}
-  const html=e.clipboardData.getData('text/html');
-  if(html){const temp=make('div');temp.append(richFragment(html));command('insertHTML',temp.innerHTML)}
-  else command('insertText',e.clipboardData.getData('text/plain'));
+  insertClipboard({html:e.clipboardData.getData('text/html'),text:e.clipboardData.getData('text/plain'),image:image?.getAsFile()});
  });
+ ed.addEventListener('input',e=>{if(/^insert/.test(e.inputType||''))requestAnimationFrame(()=>followRichCaret(ed,f))});
+ window.visualViewport?.addEventListener('resize',()=>followRichCaret(ed,f));
+ if(lesson){
+  const copy=button('복사','secondary',async()=>{
+   const range=selection.range,part=make('div');
+   part.append(range&&!range.collapsed&&ed.contains(range.commonAncestorContainer)?range.cloneContents():richFragment(ed.innerHTML));
+   // Lay the copy out once so its plain text keeps the editor's line breaks.
+   part.className='rich-editor';part.style.cssText='position:fixed;left:-9999px;top:0;white-space:pre-wrap';part.inert=true;
+   document.body.append(part);const text=part.innerText,html='<div style="white-space:pre-wrap">'+sanitizedRichHtml(part.innerHTML)+'</div>';part.remove();
+   try{
+    if(!text.trim()&&!html.includes('<img '))return;
+    if(window.ClipboardItem&&navigator.clipboard?.write)await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([text],{type:'text/plain'}),'text/html':new Blob([html],{type:'text/html'})})]);
+    else await copyStudioText(text);
+    copy.textContent='복사됨';setTimeout(()=>{copy.textContent='복사'},1500);
+   }catch{alert('복사하지 못했어요. 본문을 길게 눌러 복사해 주세요.')}
+  });
+  const paste=button('붙여넣기','secondary',async()=>{
+   try{
+    const data={};
+    if(navigator.clipboard?.read){
+     for(const item of await navigator.clipboard.read())for(const type of item.types){
+      const blob=await item.getType(type);
+      if(type==='text/html')data.html=await blob.text();else if(type==='text/plain')data.text=await blob.text();else if(type.startsWith('image/'))data.image=blob;
+     }
+    }else data.text=await navigator.clipboard.readText();
+    insertClipboard(data);
+   }catch{alert('브라우저가 붙여넣기를 허용하지 않았어요. 본문을 길게 누르고 붙여넣기를 선택해 주세요.')}
+  });
+  copy.title='선택한 글 복사 (선택하지 않으면 전체)';paste.title='커서 위치에 붙여넣기';
+  for(const control of [copy,paste]){control.onmousedown=e=>{saveSelection();e.preventDefault()};control.setAttribute('aria-live','polite');bar.append(control)}
+ }
  if(lesson){
   const zoom=make('select','note-editor-zoom');zoom.setAttribute('aria-label','Editor zoom');zoom.title='Editor zoom (not saved in lesson content)';
   for(const n of [75,100,125,150,175,200])zoom.add(new Option(n+'% view',String(n)));
