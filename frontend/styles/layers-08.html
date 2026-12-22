@@ -71,6 +71,9 @@ footer :is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{ou
  footer .business-footer dl :is(dt,dd){display:inline;word-break:keep-all}
  footer .business-footer dl dt{margin-right:5px}
 }
+/* Leave room for wider device fonts on the smallest phones and on tablets. */
+@media(max-width:340px){footer .business-footer dl>[data-field="상호명"]{letter-spacing:-.035em}}
+@media(min-width:761px) and (max-width:960px){footer .business-footer dl{grid-template-columns:repeat(2,minmax(0,1fr))}footer .business-footer dl>[data-field]{grid-area:auto}}
 @media(max-width:360px){footer .footer-business-row .policyLinks a{font-size:10px!important;padding:2px 5px!important}}
 </style>
 
