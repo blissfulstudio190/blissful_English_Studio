@@ -1493,7 +1493,7 @@
  }
  .journal-topic-heading{display:flex;align-items:center;gap:8px;color:#51386f;font:400 15px/1.5 var(--studio-display-font,Georgia,serif)}
  .journal-topic-heading img{display:block;width:26px;height:26px;margin:0;flex:none;border-radius:7px}
- #studentJournalPage .diary-topic-box .journal-prompt{font-family:Georgia,'Gowun Dodum',serif!important;font-weight:400!important;font-size:1rem;line-height:1.6;font-synthesis:none;min-width:0;overflow-wrap:anywhere}
+ #studentJournalPage .diary-topic-box .journal-prompt{font-family:Georgia,'Gowun Dodum',serif!important;font-weight:400!important;font-size:1rem;line-height:1.6;font-synthesis:none;min-width:0;overflow-wrap:anywhere;white-space:pre-line}
  #studentJournalPage .diary-topic-box:not([open]) .journal-prompt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
  .journal-topic-more{justify-self:start;color:var(--studio-sage-ink,#40583b);font-size:14px;line-height:1.6;text-decoration:underline;text-underline-offset:3px}
  .journal-topic-more::before{content:'더 보기'}
@@ -1805,6 +1805,10 @@
    #sevenBeatitudes .community-topic-heading:last-child,#sevenBeatitudes .community-topic-heading:has(+[hidden]){border-bottom:0}
    #sevenBeatitudesFeed :is(.diary-feed-heading h3,.diary-feed-heading h3 a){color:#3b6233!important}
    #sevenBeatitudesFeed .diary-topic-entry :is(.diary-feed-heading h3,.diary-feed-heading h3 a){color:#62438a!important}
+   #sevenBeatitudes .community-topic-more{grid-column:2;justify-self:start;margin:0;padding-inline:0!important}
+   #sevenBeatitudesTopic h3{white-space:pre-line;overflow-wrap:anywhere}
+   #sevenBeatitudesTopic .community-topic-folded :is(h3,.studio-heading-caption>p){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+   #sevenBeatitudesTopic .community-topic-folded .studio-heading-caption>p{-webkit-line-clamp:2}
    .community-topic-mark{display:block;width:32px;height:32px;border-radius:9px}
    #sevenBeatitudes #sevenBeatitudesTopic h3{font:400 18px/1.5 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#51386f}
    #sevenBeatitudes #sevenBeatitudesTopic .studio-heading-caption>p{font-size:14px!important;line-height:1.5;color:#6b5f7b!important}
@@ -1970,6 +1974,14 @@
    renderIllustrated(example,t.example,t.image_url,t.image_position,'주제 사진');
    example.hidden=!String(t.example||'').trim()&&!t.image_url;
    const head=node('div','','community-topic-heading');head.append(mark,question);topic.append(head,example);
+   // A long prompt starts folded so shared journals stay within reach.
+   if(t.topic.length>200||(t.hint||'').length>300){
+    const more=b('더 보기',()=>{
+     const folded=head.classList.toggle('community-topic-folded');
+     more.textContent=folded?'더 보기':'접기';more.setAttribute('aria-expanded',String(!folded));
+    },'study-text-expand community-topic-more');
+    more.setAttribute('aria-expanded','false');head.classList.add('community-topic-folded');head.append(more);
+   }
   }
   // Update the prompt in place. Keep feed playback, scroll and unposted comments.
   window.addEventListener('studio-topics-changed',async event=>{

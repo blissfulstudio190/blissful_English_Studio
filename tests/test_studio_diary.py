@@ -1065,8 +1065,18 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(c.execute("SELECT COUNT(*) FROM diary_topic_drafts").fetchone()[0],0)
             self.assertEqual([tuple(x) for x in c.execute("SELECT day,length(image) FROM diary_images WHERE scope='topic' ORDER BY day")],[('2027-03-01',64),('2027-03-02',32)])
             self.assertEqual(c.execute("SELECT topic FROM diary_topics WHERE day='2030-01-31'").fetchone()[0],'Far ahead')
+        # Long prompts keep every character, from the list and from the single-date editor.
+        long=dict(topic='q'*1000,hint='가'*1000)
+        self.assertEqual(self.client.post(path,json=dict(month='2027-05',items=[dict(day='2027-05-01',**long)]),headers=teacher).status_code,200)
+        one='/api/admin/diary/topic'
+        self.assertEqual(self.client.post(one,json=dict(day='2027-05-02',action='approve',example='An example.',**long),headers=teacher).status_code,200)
+        for day in ('2027-05-01','2027-05-02'):
+            kept=self.client.get(one+'?day='+day,headers=teacher).json['topic']
+            self.assertEqual((kept['topic'],kept['hint']),(long['topic'],long['hint']))
+        for extra in (dict(topic='q'*1001),dict(hint='가'*1001)):
+            self.assertEqual(self.client.post(one,json=dict(day='2027-05-03',action='approve',example='An example.',**{**long,**extra}),headers=teacher).status_code,400)
         # One invalid date rejects the whole save.
-        bad=[dict(day='2027-03-05',topic='Fine'),dict(day='2027-03-06',topic='x'*201)]
+        bad=[dict(day='2027-03-05',topic='Fine'),dict(day='2027-03-06',topic='x'*1001)]
         self.assertEqual(self.client.post(path,json=dict(items=bad),headers=teacher).status_code,400)
         for items in ([dict(day='2027-03-05',topic='')],[dict(day='2027-02-30',topic='x')],[dict(day='2027-03-05',topic='a')]*2,'x',None):
             self.assertEqual(self.client.post(path,json=dict(items=items),headers=teacher).status_code,400)
