@@ -87,10 +87,13 @@ function setStudioCalendarDay(button,date,selected,min,max){
   paintedSlots=null;title.textContent=dayLabel(d);slots.replaceChildren();hint.classList.remove('login-required');hint.textContent='예약 가능 시간 확인 중…';
   try{
    let result;
+   const path='slots?date='+encodeURIComponent(d)+'&duration=50'+(findFirst?'&first_available=1':'');
    if(callbacks.getSlots)result=await callbacks.getSlots(d,findFirst);
-   else{
+   else if(window.studioStudentPreview){
+    result=await window.studioPreviewRequest(path);
+   }else{
     const base=location.pathname.startsWith('/review')||location.pathname==='/studio'?'/review/api/':'/api/';
-    const response=await fetch(base+'slots?date='+encodeURIComponent(d)+'&duration=50'+(findFirst?'&first_available=1':''),{credentials:'same-origin',cache:'no-store'});
+    const response=await fetch(base+path,{credentials:'same-origin',cache:'no-store'});
     if(!response.ok)throw Error('Slot lookup failed');result=await response.json();
    }
    if(request!==seq)return;const times=result?.slots;if(!Array.isArray(times))throw Error('Invalid slot response');

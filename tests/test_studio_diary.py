@@ -126,6 +126,32 @@ class DiaryTests(unittest.TestCase):
             for table in ('diary_member_comments','diary_member_publications'):
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0],0)
 
+    def test_search_titles_never_fall_back_to_the_approved_prompt(self):
+        from studio_diary_search import SEARCH_POLICY, search_publications
+
+        day = '2026-12-15'
+        question = 'What changed your mind today?'
+        prompt = dict(day=day, action='approve', topic=question, example='A conversation.')
+        self.assertEqual(self.client.post('/api/admin/diary/topic', json=prompt,
+                                          headers={'X-Test-Teacher':'1'}).status_code, 200)
+        for title, free, shared_title in (('', False, ''), ('A second look', False, 'A second look'),
+                                          ('', True, 'Free writing')):
+            with self.subTest(title=title, free=free):
+                row = self.post(action='save', day=day, title=title, free_topic=free,
+                                original='I listened to my friend.').json['item']
+                self.assertEqual(row['topic_title'], shared_title or question)
+                published = self.post(action='publish', day=day, visibility='public',
+                                      share_consent=True, search_policy=SEARCH_POLICY, updated=row['updated'])
+                self.assertEqual(published.status_code, 200)
+                for suffix in ('', '?day=' + day):
+                    feed = self.client.get('/api/diary/community' + suffix).json
+                    self.assertEqual(feed['topic']['topic'], question)
+                    post, = feed['items']
+                    self.assertEqual(post['topic_title'], shared_title or question)
+                with self.db() as c:
+                    result, = search_publications(c, day, post['post_key'])
+                self.assertEqual(result['title'], shared_title)
+
     def test_search_publication_requires_current_explicit_public_choice(self):
         from studio_diary_search import SEARCH_POLICY, search_publications
 
@@ -1015,7 +1041,7 @@ class DiaryTests(unittest.TestCase):
         self.assertIsNone(self.client.get(student_path,headers=student_headers).json['topic'])
 
     def test_month_topics_save_together_and_keep_examples_and_photos(self):
-        path='/api/admin/diary/topics'
+        path='/api/admin/diary/topics/month'
         teacher={'X-Test-Teacher':'1'}
         self.assertEqual(self.client.get(path,headers={'X-Test-Member':'alice'}).status_code,403)
         self.assertEqual(self.client.post(path,json={'items':[]},headers={'X-Test-Member':'alice'}).status_code,403)
@@ -1044,6 +1070,18 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.post(path,json=dict(items=bad),headers=teacher).status_code,400)
         for items in ([dict(day='2027-03-05',topic='')],[dict(day='2027-02-30',topic='x')],[dict(day='2027-03-05',topic='a')]*2,'x',None):
             self.assertEqual(self.client.post(path,json=dict(items=items),headers=teacher).status_code,400)
+        # Editing a reflection from the list changes two fields and keeps the rest, published or drafted.
+        reflection=dict(title='A Letter of Joy',quote='Rejoice always.')
+        for day,action in (('2027-04-01','approve'),('2027-04-02','save_draft')):
+            made=self.client.post('/api/admin/diary/topic',headers=teacher,json=dict(
+                day=day,action=action,topic='Joy?',hint='기쁨',example='A reading.',reflection=reflection))
+            self.assertEqual(made.status_code,200)
+        edited=self.client.post(path,headers=teacher,json=dict(month='2027-04',items=[
+            dict(day='2027-04-01',topic='New joy?',hint='새 기쁨'),dict(day='2027-04-02',topic='Joy again?',hint='기쁨')]))
+        self.assertEqual(edited.status_code,200)
+        for day,topic in (('2027-04-01','New joy?'),('2027-04-02','Joy again?')):
+            kept=self.client.get('/api/admin/diary/topic?day='+day,headers=teacher).json['topic']
+            self.assertEqual((kept['topic'],kept['example'],kept['reflection']),(topic,'A reading.',reflection))
         gone=self.client.post(path,json=dict(month='2027-03',items=[dict(day='2027-03-01',delete=True)]),headers=teacher)
         self.assertEqual([x['day'] for x in gone.json['items']],['2027-03-02'])
         with self.db() as c:

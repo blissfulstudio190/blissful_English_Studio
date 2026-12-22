@@ -45,7 +45,7 @@
  function activePage(){return currentStudioView==='studentJournalPage'&&!dialog.classList.contains('hidden')}
  function current(e){return e===epoch&&activePage()&&eligible()&&identity===qaIdentity()}
  async function call(data){return studioJsonRequest('student/diary',data,undefined,{noStore:true,failureMessage:'일기를 불러오지 못했습니다.'})}
- function sync(){const valid=eligible();if(cursorOwner&&cursorOwner!==qaIdentity()){journalCursors.clear();cursorOwner=''}entry.hidden=!valid||isTeacher();entry.classList.toggle('hidden',!valid||isTeacher());if(journeyTab&&lessonTabs)lessonTabs.classList.toggle('has-blessing-shortcut',valid&&!isTeacher());if(identity&&(!valid||identity!==qaIdentity()||!activePage())){clear();identity='';dialog.classList.add('hidden')}}
+ function sync(){topicManager?.sync();const valid=eligible();if(cursorOwner&&cursorOwner!==qaIdentity()){journalCursors.clear();cursorOwner=''}entry.hidden=!valid||isTeacher();entry.classList.toggle('hidden',!valid||isTeacher());if(journeyTab&&lessonTabs)lessonTabs.classList.toggle('has-blessing-shortcut',valid&&!isTeacher());if(identity&&(!valid||identity!==qaIdentity()||!activePage())){clear();identity='';dialog.classList.add('hidden')}}
  const observer=new MutationObserver(sync);observer.observe(reader,{attributes:true,attributeFilter:['hidden','class']});
  const learning=document.getElementById('myLessons');if(learning)observer.observe(learning,{attributes:true,attributeFilter:['class','hidden']});
  function closePage(){view(isTeacher()?'teacher':'myLessons')}
@@ -58,7 +58,45 @@
   return true;
  }
  window.addEventListener('beforeunload',e=>{if(dirty&&activePage()){e.preventDefault();e.returnValue=''}});
- async function openPage(pane='diary'){if(!eligible()||!activePage()||identity===qaIdentity())return;clear();identity=qaIdentity();if(cursorOwner!==identity){journalCursors.clear();cursorOwner=identity}const e=epoch;dialog.append(node('p','불러오는 중…'));try{const data=await call();if(!current(e))return;items=data.items;today=data.today;aiAvailable=data.ai_enabled===true;if(typeof pane==='string'&&(pane.startsWith('entry:')||pane.startsWith('community-entry:')||pane.startsWith('resume-entry:'))){const fromCommunity=pane.startsWith('community-entry:'),key=pane.slice(pane.indexOf(':')+1);const found=items.find(r=>entryKey(r)===key);if(found)editor(found.day,entryKey(found),fromCommunity,pane.startsWith('resume-entry:'));else journal()}else if(pane==='archive')journal();else if(pane==='new')newJournal();else if(pane==='resume'){const recent=items.slice().sort((a,b)=>String(b.updated||b.day).localeCompare(String(a.updated||a.day)))[0];editor(recent?.day||today,recent?entryKey(recent):undefined)}else editor(today)}catch(err){if(current(e)){dialog.replaceChildren(node('p',err.message),b(returnLabel(),closePage))}}}
+ function loadTopic(day){
+  return studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true});
+ }
+ async function openPage(pane='diary'){
+  if(!eligible()||!activePage()||identity===qaIdentity())return;
+  clear();identity=qaIdentity();
+  if(cursorOwner!==identity){journalCursors.clear();cursorOwner=identity}
+  const e=epoch;dialog.append(node('p','불러오는 중…'));
+  try{
+   const guided=pane?.mode==='topic';
+   const [data,initialReading]=await Promise.all([call(),guided&&pane.day?loadTopic(pane.day):null]);
+   if(!current(e))return;
+   // A restored history entry carries just the mode. Resolve today on the server.
+   const reading=guided&&!pane.day?await loadTopic(data.today):initialReading;
+   if(!current(e))return;
+   items=data.items;today=data.today;aiAvailable=data.ai_enabled===true;
+   if(guided||pane?.mode==='free'){
+    if(guided&&((pane.day&&pane.day!==today)||reading?.topic?.day!==today||!reading.topic.topic?.trim())){
+     throw Error('오늘의 주제가 변경됐어요. My Progress에서 다시 확인해 주세요.');
+    }
+    const draft=items.find(item=>item.day===today&&item.completed===false&&item.visibility==='private'&&
+      !!item.free_topic===(pane.mode==='free')&&item.original.trim());
+    editor(today,draft?entryKey(draft):newEntryKey(today),false,false,pane.mode,reading?.topic);
+   }else if(typeof pane==='string'&&(pane.startsWith('entry:')||pane.startsWith('community-entry:')||pane.startsWith('resume-entry:'))){
+    const fromCommunity=pane.startsWith('community-entry:'),key=pane.slice(pane.indexOf(':')+1);
+    const found=items.find(r=>entryKey(r)===key);
+    if(found)editor(found.day,entryKey(found),fromCommunity,pane.startsWith('resume-entry:'));
+    else journal();
+   }else if(pane==='archive')journal();
+   else if(pane==='new')newJournal(today);
+   else if(pane==='resume'){
+    const recent=items.slice().sort((a,b)=>String(b.updated||b.day).localeCompare(String(a.updated||a.day)))[0];
+    editor(recent?.day||today,recent?entryKey(recent):undefined);
+   }else editor(today);
+  }catch(err){if(current(e)){
+   const error=node('p',err.message);error.setAttribute('role','alert');dialog.replaceChildren(error);
+   dialog.append(b(returnLabel(),closePage));
+  }}
+ }
  window.studentJournal={open:openPage,sync,beforeLeave,close(){clear();identity='';dialog.classList.add('hidden')}};
  entry.onclick=()=>{if(eligible())view('studentJournalPage')};
  function appendPicture(parent,src,alt='첨부 사진'){
@@ -137,7 +175,7 @@
    }catch(err){if(current())message.textContent=err.message||'사진을 읽지 못했어요.'}
   };
   tail.oninput=()=>onChange();toolbar.append(choose,remove,file);root.append(input,preview,tail,toolbar,message);reset(initial,initialPosition);
-  return {root,get value(){return value},get position(){return position()},get text(){return text()},get hasImage(){return !!source},acknowledge(sent){if(value===sent)value=undefined},reset,disable(flag){disabled=flag;file.disabled=choose.disabled=remove.disabled=tail.disabled=flag;if(flag)generation++}};
+  return {root,get value(){return value},get source(){return source},get position(){return position()},get text(){return text()},get hasImage(){return !!source},acknowledge(sent){if(value===sent)value=undefined},reset,disable(flag){disabled=flag;file.disabled=choose.disabled=remove.disabled=tail.disabled=flag;if(flag)generation++}};
  }
  function diaryRichPicture(input,row,onChange,active){
   const root=node('div','','diary-illustrated-editor diary-rich-wrap'),bar=node('div','','diary-rich-toolbar'),file=StudioPhoto.createInput({multiple:true}),preview=node('div'),message=node('p','','tiny');
@@ -566,7 +604,7 @@
    label.textContent='지난 녹음 ('+rows.length+')';header.hidden=!rows.length;
    if(!rows.length){list.hidden=true;play.setAttribute('aria-expanded','false')}
    const item=items.find(x=>entryKey(x)===entryId);if(item)item.recording_count=rows.length;
-   for(const item of rows){const line=node('div','','diary-recording-item');line.append(node('p',item.reference,'tiny'),node('p',item.created.replace('T',' ').slice(0,16),'tiny'));const audio=node('audio');audio.controls=true;audio.preload='none';audio.src='/api/student/diary/recordings/audio?id='+encodeURIComponent(item.id);audio.addEventListener('play',()=>{for(const other of list.querySelectorAll('audio'))if(other!==audio)other.pause()});line.append(audio,b('삭제',()=>{if(confirm('녹음을 삭제할까요?'))load({action:'delete',id:item.id})}));list.append(line)}
+   for(const item of rows){const line=node('div','','diary-recording-item');line.append(node('p',item.reference,'tiny'),node('p',item.created.replace('T',' ').slice(0,16),'tiny'));const audio=node('audio');audio.controls=true;audio.preload='none';audio.src=window.studioSampleSession?item.audio_url:'/api/student/diary/recordings/audio?id='+encodeURIComponent(item.id);audio.addEventListener('play',()=>{for(const other of list.querySelectorAll('audio'))if(other!==audio)other.pause()});line.append(audio,b('삭제',()=>{if(confirm('녹음을 삭제할까요?'))load({action:'delete',id:item.id})}));list.append(line)}
   }
   async function load(data){
    if(!current(e))return;const token=++requestId;
@@ -576,12 +614,12 @@
   section.addEventListener('diary-recordings-changed',event=>{if((event.detail?.entry_id||event.detail?.day)===entryId&&current(e)){requestId++;render(event.detail.items)}});
   load();return section;
  }
- function editor(day,entryId,fromCommunity=false,resumeReading=false){
+ function editor(day,entryId,fromCommunity=false,resumeReading=false,mode='',approvedTopic=null){
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
   let row=entryId?items.find(x=>entryKey(x)===entryId):items.filter(x=>x.day===day).sort(journalOrder)[0];
   entryId=entryId||(row?entryKey(row):newEntryKey(day));
   const cursorKey=entryId,initialCursor=cursorOwner===identity?journalCursors.get(cursorKey):null;
-  const {header,actions:nav}=journalHeading('diary',next=>leave(next));
+  const {actions:nav}=journalHeading('diary',next=>leave(next));
   const focus=b('집중 모드',()=>{
    const on=dialog.classList.toggle('writing-focus');
    paintStudyFocusButton(focus,on,'집중 모드','집중 모드 끝내기');
@@ -605,41 +643,29 @@
   const newButton=b('새 일기',()=>leave(()=>newJournal(day)),'primary');
   focus.classList.add('journal-writing-focus');
   nav.append(dayField.wrapper,newButton);nav.after(focus);
+  const guided=mode==='topic';
   const topicBox=node('details','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.hidden=true;dialog.append(topicBox);
-  let prompt='',hasTopic=null;
-  // Custom titles imply free writing. Retain the existing mode for unchanged
-  // legacy entries, including a free-writing entry with no custom title.
+  // Keep a draft in its original writing mode even when resumed from the archive.
+  const draftMode=mode||(row?.completed===false?(row.free_topic?'free':'topic'):'');
   function freeTopic(){
+   if(draftMode)return draftMode==='free';
    const title=titleField.value.trim();
    return row&&title===(row.custom_title||'')?!!row.free_topic:!!title;
   }
-  function showPrompt(){
-   topicBox.hidden=freeTopic()||hasTopic!==true;
-  }
-  studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true}).then(({topic:t})=>{
+  function showTopic(t){
    if(!current(e))return;
-   prompt=t?.topic?.trim()||'';hasTopic=Boolean(prompt);showPrompt();
-   if(!hasTopic)return;
-   const summary=node('summary'),head=node('span','','journal-topic-heading'),question=node('span',prompt,'journal-prompt'),more=node('span','','journal-topic-more');
-   const sprout=node('img');sprout.src='/blissful-bookmark-icon.png';sprout.alt='';sprout.width=sprout.height=26;
-   head.append(sprout,node('span',"Today's Reflection"));question.lang='en';
-   summary.append(head,question,more);topicBox.append(summary);
-   const example=node('div','','journal-topic-detail');
-   appendPicture(example,t.image_url,'오늘의 주제 사진');
-   if(t.hint)example.append(node('p',t.hint,'tiny'));
-   if(t.example){const sample=node('p',t.example,'journal-topic-example');sample.lang='en';example.append(sample)}
-   const extra=example.childElementCount>0;
-   // Without details or hidden lines there is nothing left to open.
-   const fitTopic=()=>{if(!topicBox.open)topicBox.classList.toggle('journal-topic-complete',!extra&&question.scrollHeight<=question.clientHeight+1)};
-   new ResizeObserver(fitTopic).observe(question);
-   summary.addEventListener('click',event=>{if(topicBox.classList.contains('journal-topic-complete'))event.preventDefault()});
-   topicBox.append(example);
-  }).catch(()=>{if(current(e)){hasTopic=null;showPrompt()}});
+   topicBox.hidden=!t?.topic?.trim();
+   if(topicBox.hidden)return;
+   renderJournalPrompt(topicBox,t);
+   if(guided)topicBox.open=true;
+  }
   const titleField=node('textarea'),titleLine=node('div','','diary-title-field');
   titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||'';
   titleField.setAttribute('aria-label','Title (Topic)');
   titleField.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)event.preventDefault()};
-  titleLine.append(titleField);showPrompt();
+  titleLine.append(titleField);
+  if(guided)showTopic(approvedTopic);
+  else loadTopic(day).then(({topic})=>showTopic(topic)).catch(()=>showTopic(null));
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
   let scope=Object.hasOwn(visibilityLabels,row?.visibility)?row.visibility:'private',displayName='',consentedClip='',nameRequest=null;
   const visLabel=node('section','','diary-publish-panel journal-inline-publish'),settings=node('div','','diary-publish-settings');
@@ -1182,7 +1208,7 @@
     titleField.value=titleField.value.replace(/\n/g,' ');
     titleField.setSelectionRange(caret,caret);
    }
-   showPrompt();changed();
+   changed();
   };
   const notebookTools=typeof notebookSelectionTools==='function'&&canUseVocabulary()?notebookSelectionTools([...picture.readingRoots,correctedText],()=>({source_kind:'journal',...(row?{source_id:entryId}:{})})):null;
   del.classList.add('journal-delete-action');
@@ -1206,7 +1232,7 @@
    journalCursors.set(cursorKey,{mark,scroll:window.scrollY});
    if(journalCursors.size>40)journalCursors.delete(journalCursors.keys().next().value);
   };
-  if(row&&initialCursor&&!resumeReading)requestAnimationFrame(()=>{
+  if(row&&initialCursor&&!resumeReading&&!mode)requestAnimationFrame(()=>{
    if(!current(e)||version!=='original'||!lesson.hidden||dirty)return;
    if(picture.restoreBookmark?.(initialCursor.mark))window.scrollTo(0,initialCursor.scroll);
   });
@@ -1215,147 +1241,69 @@
     .then(data=>{if(current(e)&&!dirty&&data.position?.part==='corrected'&&!versions.hidden)switchVersion('corrected')}).catch(()=>{});
   }
  }
- const dashboard=document.getElementById('dashboard'),teacherPage=document.getElementById('teacher');
- if(dashboard&&teacherPage){
-  const openTopics=b('일기 주제 관리',()=>topicDialog.showModal());dashboard.prepend(openTopics);
-  const topicDialog=document.createElement('dialog');topicDialog.setAttribute('aria-label','일기 주제 관리');topicDialog.classList.add('diary-compact-dialog');topicDialog.classList.add('topic-planner-dialog');topicDialog.style.width='min(860px, 96vw)';document.body.append(topicDialog);
-  let topicEpoch=0,topicDirty=false;
-  const closeTopics=()=>{if(!topicDirty&&!edits.size||confirm('저장하지 않은 변경사항을 버릴까요?'))topicDialog.close()};
-  const hd=node('div','','month');hd.append(node('h2','일기 주제 관리'),b('닫기',closeTopics));
-  const dateField=node('input');dateField.type='date';dateField.setAttribute('aria-label','주제 날짜');
-  const topicField=node('textarea');topicField.rows=2;topicField.maxLength=200;topicField.setAttribute('aria-label','영어 일기 주제');
-  const hintField=node('textarea');hintField.rows=2;hintField.maxLength=300;hintField.setAttribute('aria-label','한국어 주제 설명');
-  const exampleField=node('textarea');exampleField.rows=3;exampleField.maxLength=500;exampleField.setAttribute('aria-label','짧은 영어 예문');
-  const label=(text,el)=>{const l=node('label',text);l.append(el);return l};
-  const source=node('p','','tiny'),msg=node('p','','message');msg.setAttribute('role','status');
-  let loadedDay='',isTeacher=false,hasDraft=false;
-  async function topicRequest(data,day){return studioJsonRequest('admin/diary/topic'+(day?'?day='+encodeURIComponent(day):''),data,undefined,{noStore:true,failureMessage:'주제를 불러오지 못했습니다.'})}
-  const saveTopic=b('승인 · 게시',()=>changeTopic('approve'),'primary'),draftTopic=b('초안 저장',()=>changeTopic('save_draft')),generateTopic=b('AI 주제 7개 추천',()=>{if(loadedDay&&confirm('선택한 날짜부터 7일간의 AI 추천 초안을 생성할까요? 기존 승인 주제는 유지되지만 초안은 대체됩니다.'))changeTopic('generate')}),deleteTopic=b('게시 취소',()=>{if(confirm('승인된 주제를 게시 취소할까요?'))changeTopic('delete')});
-  const planner=node('section','','topic-planner'),detail=node('section','','topic-detail');
-  const month=node('input'),days=node('div','','topic-planner-days'),edits=new Map(),plannerStatus=node('p','','message');
-  month.type='month';month.setAttribute('aria-label','주제 월');plannerStatus.setAttribute('role','status');
-  days.setAttribute('role','group');days.setAttribute('aria-label','날짜별 일기 주제');
-  const tellPlanner=(text,failed=false)=>{plannerStatus.className=failed?'message':'tiny';plannerStatus.textContent=text};
-  let monthEpoch=0,shownMonth='',monthRows=new Map(),monthBusy=false;
-  const saveMonthButton=b('저장',()=>saveMonth(),'primary');
-  const previousMonth=b('‹',()=>shiftMonth(-1)),nextMonth=b('›',()=>shiftMonth(1));
-  previousMonth.setAttribute('aria-label','이전 달');nextMonth.setAttribute('aria-label','다음 달');
-  const paste=node('details','','topic-paste'),pasteText=node('textarea');
-  pasteText.rows=4;pasteText.setAttribute('aria-label','여러 날짜 붙여넣기');pasteText.placeholder='2026-12-25=What are you grateful for today?\n2026-12-26=What made you smile?';
-  paste.append(node('summary','여러 날짜 한 번에 붙여넣기'),node('p','한 줄에 하나씩 날짜=주제 형식으로 넣어 주세요. 저장을 누르기 전에는 반영되지 않아요.','tiny'),pasteText,b('목록에 넣기',()=>pasteTopics()));
-  function paintMonthActions(){
-   saveMonthButton.textContent=edits.size?edits.size+'개 저장':'저장';
-   saveMonthButton.disabled=monthBusy||!edits.size;
-   for(const el of [month,previousMonth,nextMonth])el.disabled=monthBusy;
-   for(const el of days.querySelectorAll('textarea,button'))el.disabled=monthBusy;
+ // Use the same approved reading for the writing screen and teacher preview.
+ function renderReflection(t){
+  const r=t.reflection,root=node('section','','journal-reflection');
+  root.setAttribute('aria-label','Today’s Reflection');
+  const heading=node('div','','reflection-header'),translations=[];
+  root.append(heading);
+  function translated(parent,text){
+   if(!text)return;
+   const line=node('p',text,'reflection-translation');
+   line.lang='ko';line.hidden=true;translations.push(line);parent.append(line);
   }
-  function stage(day,values){
-   const saved=monthRows.get(day);
-   if(saved&&values.topic.trim()===(saved.topic||'')&&values.hint.trim()===(saved.hint||''))edits.delete(day);
-   else edits.set(day,values);
-   paintMonthActions();
+  if(r.quote||r.reference||r.quote_ko){
+   const verse=node('blockquote','','reflection-quote');
+   if(r.quote)verse.append(node('p',r.quote));
+   translated(verse,r.quote_ko);
+   if(r.reference)verse.append(node('cite',r.reference));
+   root.append(verse);
   }
-  function paintMonth(){
-   days.replaceChildren();
-   const [y,m]=shownMonth.split('-').map(Number),count=new Date(y,m,0).getDate();
-   for(let d=1;d<=count;d++){
-    const day=shownMonth+'-'+String(d).padStart(2,'0'),saved=monthRows.get(day)||{},value=edits.get(day)||{topic:saved.topic||'',hint:saved.hint||''};
-    const line=node('div','','topic-day'),key=node('div','','topic-day-key'),fields=node('div','','topic-day-fields');
-    const weekday=new Intl.DateTimeFormat('ko-KR',{weekday:'short'}).format(new Date(y,m-1,d));
-    const topic=node('textarea'),hint=node('textarea'),state=node('span','','tiny');
-    line.dataset.day=day;line.classList.toggle('topic-day-today',day===topicToday);
-    topic.rows=hint.rows=1;topic.maxLength=200;hint.maxLength=300;topic.lang='en';
-    topic.value=value.topic;hint.value=value.hint;topic.placeholder='영어 주제';hint.placeholder='한국어 설명 (선택)';
-    topic.setAttribute('aria-label',day+' 영어 주제');hint.setAttribute('aria-label',day+' 한국어 설명');
-    const mark=()=>{
-     const changed=edits.has(day);line.classList.toggle('topic-day-changed',changed);
-     state.textContent=changed?'저장 전':saved.status==='draft'?'초안':saved.status==='published'?(saved.pending?'게시 · 새 초안':day>topicToday?'예약됨':'게시됨'):'';
-    };
-    topic.oninput=hint.oninput=()=>{stage(day,{topic:topic.value,hint:hint.value});mark()};
-    for(const field of [topic,hint])field.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)event.preventDefault()};
-    const open=b('상세',()=>openDetail(day));open.setAttribute('aria-label',day+' 예문과 사진 편집');
-    key.append(node('strong',String(d)+'일'),node('span',weekday),state);fields.append(topic,hint);line.append(key,fields,open);days.append(line);mark();
-   }
-   paintMonthActions();
+  const reading=node('div','','reflection-reading');
+  renderIllustrated(reading,t.example,t.image_url,t.image_position,'오늘의 주제 사진');
+  translated(reading,r.reading_ko);
+  root.append(reading,node('p',t.topic,'reflection-question'));
+  translated(root,t.hint);
+  if(r.thought||r.thought_ko){
+   const more=node('details','','reflection-thought');
+   more.append(node('summary','One More Thought'),node('p',r.thought||r.thought_ko));
+   if(r.thought)translated(more,r.thought_ko);
+   root.append(more);
   }
-  let topicToday='';
-  async function loadMonth(value){
-   const token=++monthEpoch;monthBusy=true;paintMonthActions();tellPlanner('불러오는 중…');
-   try{
-    const data=await studioJsonRequest('admin/diary/topics'+(value?'?month='+encodeURIComponent(value):''),undefined,undefined,{noStore:true,failureMessage:'주제를 불러오지 못했습니다.'});
-    if(token!==monthEpoch||!topicDialog.open)return;
-    showMonth(data);tellPlanner('');
-   }catch(err){if(token===monthEpoch&&topicDialog.open){month.value=shownMonth;tellPlanner(err.message,true)}}
-   finally{if(token===monthEpoch){monthBusy=false;paintMonthActions()}}
+  if(translations.length){
+   const toggle=b('한국어',()=>{
+    const show=toggle.getAttribute('aria-pressed')!=='true';
+    toggle.setAttribute('aria-pressed',String(show));
+    for(const line of translations)line.hidden=!show;
+   },'secondary compact-action');
+   toggle.setAttribute('aria-pressed','false');heading.append(toggle);
   }
-  function showMonth(data){
-   shownMonth=month.value=data.month;topicToday=data.today;monthRows=new Map(data.items.map(item=>[item.day,item]));paintMonth();
-  }
-  function shiftMonth(step){
-   if(!shownMonth)return;
-   const [y,m]=shownMonth.split('-').map(Number),next=new Date(y,m-1+step,1);
-   loadMonth(next.getFullYear()+'-'+String(next.getMonth()+1).padStart(2,'0'));
-  }
-  month.onchange=()=>{if(/^\d{4}-\d{2}$/.test(month.value))loadMonth(month.value);else month.value=shownMonth};
-  async function saveMonth(){
-   if(!edits.size||monthBusy)return;
-   const items=[...edits].map(([day,value])=>value.topic.trim()?{day,topic:value.topic,hint:value.hint}:{day,delete:true});
-   const removed=items.filter(item=>item.delete);
-   if(removed.length&&!confirm(removed.length+'개 날짜의 주제를 삭제할까요? 예문과 사진도 함께 삭제돼요.\n'+removed.map(item=>item.day).join(', ')))return;
-   const token=++monthEpoch;monthBusy=true;paintMonthActions();tellPlanner('저장 중…');
-   try{
-    const data=await studioJsonRequest('admin/diary/topics',{month:shownMonth,items},undefined,{noStore:true,failureMessage:'주제를 저장하지 못했습니다.'});
-    if(token!==monthEpoch||!topicDialog.open)return;
-    edits.clear();showMonth(data);tellPlanner(items.length+'개 날짜를 저장했어요. 각 날짜에 맞춰 표시됩니다.');
-   }catch(err){if(token===monthEpoch&&topicDialog.open)tellPlanner(err.message,true)}
-   finally{if(token===monthEpoch){monthBusy=false;paintMonthActions()}}
-  }
-  function pasteTopics(){
-   const lines=pasteText.value.split('\n').map(line=>line.trim()).filter(Boolean),parsed=[],bad=[];
-   for(const line of lines){
-    const match=line.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})\s*[=:\t]\s*(.+)$/);
-    const day=match&&[match[1],match[2].padStart(2,'0'),match[3].padStart(2,'0')].join('-');
-    const topic=match?.[4].trim().replace(/^(["'])(.*)\1$/,'$2');
-    const real=day&&new Date(day+'T00:00:00Z');
-    if(!topic||topic.length>200||Number.isNaN(+real)||real.toISOString().slice(0,10)!==day)bad.push(line);else parsed.push([day,topic]);
-   }
-   if(!parsed.length&&!bad.length)return;
-   if(bad.length){tellPlanner('형식을 확인해 주세요: '+bad[0].slice(0,60),true);return}
-   for(const [day,topic] of parsed)stage(day,{topic,hint:edits.get(day)?.hint??monthRows.get(day)?.hint??''});
-   pasteText.value='';paste.open=false;paintMonth();
-   const elsewhere=parsed.filter(([day])=>!day.startsWith(shownMonth)).length;
-   tellPlanner(parsed.length+'개를 목록에 넣었어요. 저장을 눌러 주세요.'+(elsewhere?' (다른 달 '+elsewhere+'개 포함)':''));
-  }
-  function showPlanner(){detail.hidden=true;planner.hidden=false}
-  function openDetail(day){
-   if(edits.has(day)&&!confirm('이 날짜의 저장 전 변경사항을 버리고 상세 편집을 열까요?'))return;
-   edits.delete(day);paintMonthActions();planner.hidden=true;detail.hidden=false;loadTopic(day);
-  }
-  const backToMonth=b('월별 목록',()=>{
-   if(topicDirty&&!confirm('저장하지 않은 변경사항을 버릴까요?'))return;
-   topicEpoch++;topicDirty=false;const target=loadedDay?loadedDay.slice(0,7):shownMonth;showPlanner();loadMonth(target);
-  });
-  const monthNav=node('div','','topic-month-nav'),plannerActions=node('div','','topic-planner-actions');
-  monthNav.append(previousMonth,month,nextMonth);plannerActions.append(plannerStatus,saveMonthButton);
-  planner.append(monthNav,paste,days,plannerActions);
-  const topicPicture=pictureField(exampleField,'',-1,()=>{topicDirty=true},()=>topicDialog.open);
-  const fields=[dateField,topicField,hintField,exampleField];
-  function busyTopics(flag){fields.forEach(el=>el.disabled=flag);topicPicture.disable(flag);saveTopic.disabled=flag||!loadedDay;deleteTopic.disabled=flag||!isTeacher;draftTopic.disabled=flag||!loadedDay;generateTopic.disabled=flag||!loadedDay}
-  function displayTopic(data){loadedDay=dateField.value=data.day;const t=data.draft||data.topic||{};topicField.value=t.topic||'';hintField.value=t.hint||'';exampleField.value=t.example||'';topicPicture.reset(t.image_url,t.image_position);isTeacher=!!data.topic;hasDraft=!!data.draft;topicDirty=false;source.textContent=hasDraft?'승인 대기 · 아직 공개되지 않았어요.':isTeacher?'게시 중':'등록된 주제 없음'}
-  async function loadTopic(day){const token=++topicEpoch;loadedDay='';isTeacher=false;busyTopics(true);msg.textContent='불러오는 중…';try{const data=await topicRequest(null,day);if(token!==topicEpoch||!topicDialog.open)return;displayTopic(data);msg.textContent=''}catch(err){if(token===topicEpoch&&topicDialog.open)msg.textContent=err.message}finally{if(token===topicEpoch&&topicDialog.open)busyTopics(false)}}
-  async function changeTopic(action){if(!loadedDay)return;const token=++topicEpoch;busyTopics(true);msg.textContent='저장 중…';try{const data=await topicRequest({action,day:loadedDay,topic:topicField.value,hint:hintField.value,example:topicPicture.text,...(topicPicture.hasImage?{image_position:topicPicture.position}:{}),...(topicPicture.value===undefined?{}:{image:topicPicture.value})});if(token!==topicEpoch||!topicDialog.open)return;displayTopic(data);msg.textContent=action==='generate'?'7일치 추천 초안이 준비됐어요. 날짜를 바꿔 각각 검토하고 승인하세요.':action==='approve'?'승인되었습니다. 지정 날짜에 표시됩니다.':'저장되었습니다.'}catch(err){if(token===topicEpoch&&topicDialog.open)msg.textContent=err.message}finally{if(token===topicEpoch&&topicDialog.open)busyTopics(false)}}
-  dateField.onchange=()=>{if(!dateField.value){dateField.value=loadedDay;return}if(topicDirty&&!confirm('저장하지 않은 변경사항을 버릴까요?')){dateField.value=loadedDay;return}loadTopic(dateField.value)};
-  for(const field of [topicField,hintField,exampleField])field.oninput=()=>{topicDirty=true};
-  const topicActions=node('div','','topic-actions'),draftActions=node('div','','studio-action-group'),publishActions=node('div','','studio-action-group');
-  draftActions.append(generateTopic,draftTopic);publishActions.append(saveTopic,deleteTopic);topicActions.append(draftActions,publishActions);
-  detail.append(backToMonth,studioFeatureDescription('AI가 추천한 7일치 주제와 예문을 날짜별로 검토하고 승인하세요. 승인된 주제만 해당 날짜에 표시됩니다.'),label('날짜',dateField),source,label('영어 주제',topicField),label('한국어 설명 (선택)',hintField),label('짧은 영어 예문',topicPicture.root),topicActions,msg);
-  topicDialog.append(hd,planner,detail);
-  openTopics.onclick=()=>{if(dashboard.classList.contains('hidden')||teacherPage.classList.contains('hidden'))return;topicDialog.showModal();showPlanner();loadMonth()};
-  topicDialog.addEventListener('cancel',event=>{if((topicDirty||edits.size)&&!confirm('저장하지 않은 변경사항을 버릴까요?'))event.preventDefault()});
-  topicDialog.addEventListener('close',()=>{if(!topicDialog.open){topicEpoch++;monthEpoch++;edits.clear();monthBusy=false;days.replaceChildren();pasteText.value='';tellPlanner('');topicDirty=false;loadedDay='';fields.forEach(el=>el.value='');topicPicture.reset('')}});
-  const guardTopics=()=>{if(topicDialog.open&&(dashboard.classList.contains('hidden')||teacherPage.classList.contains('hidden')))topicDialog.close()};
-  const topicObserver=new MutationObserver(guardTopics);topicObserver.observe(dashboard,{attributes:true,attributeFilter:['class','hidden']});topicObserver.observe(teacherPage,{attributes:true,attributeFilter:['class','hidden']});
+  return root;
  }
+ // One card for the writing screen and the teacher preview: the question first, the reading inside.
+ function renderJournalPrompt(box,t){
+  const summary=node('summary'),head=node('span','','journal-topic-heading'),question=node('span',studioTopicTitle(t),'journal-prompt');
+  const sprout=node('img');sprout.src='/blissful-bookmark-icon.png';sprout.alt='';sprout.width=sprout.height=26;
+  head.append(sprout,node('span',"Today's Reflection"));question.lang='en';
+  summary.append(head,question,node('span','','journal-topic-more'));
+  const detail=node('div','','journal-topic-detail');
+  if(t.reflection)detail.append(renderReflection(t));
+  else{
+   appendPicture(detail,t.image_url,'오늘의 주제 사진');
+   if(t.hint)detail.append(node('p',t.hint,'tiny'));
+   if(t.example){const sample=node('p',t.example,'journal-topic-example');sample.lang='en';detail.append(sample)}
+  }
+  const extra=detail.childElementCount>0;
+  // Without details or hidden lines there is nothing left to open.
+  const fitTopic=()=>{if(!box.open)box.classList.toggle('journal-topic-complete',!extra&&question.scrollHeight<=question.clientHeight+1)};
+  new ResizeObserver(fitTopic).observe(question);
+  summary.addEventListener('click',event=>{if(box.classList.contains('journal-topic-complete'))event.preventDefault()});
+  box.replaceChildren(summary,detail);
+ }
+ const topicManager=typeof studioDiaryTopics==='function'?studioDiaryTopics({
+  allowed:()=>isTeacher()&&eligible()&&!window.studioStudentPreview,
+  pictureField,renderJournalPrompt
+ }):null;
  dialog.classList.add('diary-compact-dialog');
  const compactStyle=node('style',`
  .diary-compact-dialog .teacher-journal-version{margin:8px 0 0;overflow-wrap:anywhere}
@@ -1373,28 +1321,7 @@
  .diary-compact-dialog .diary-study-flow .diary-recording-actions{justify-content:flex-end!important}
 
  .diary-compact-dialog{padding:14px;max-height:90dvh}
- .topic-planner-dialog .topic-month-nav{display:flex;align-items:center;justify-content:center;gap:8px;margin:4px 0 8px}
- .topic-planner-dialog .topic-month-nav button{width:44px;min-height:44px;margin:0;padding:0;font-size:22px}
- .topic-planner-dialog .topic-month-nav input{width:auto;min-height:44px;margin:0}
- .topic-planner-dialog .topic-paste>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:#5d457c;text-decoration:underline;text-underline-offset:3px}
- .topic-planner-dialog .topic-paste textarea{width:100%;box-sizing:border-box;margin:4px 0;font-size:16px}
- .topic-day{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px;border-top:1px solid #e5e3ea}
- .topic-day-key{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;color:#3a3442}
- .topic-day-key strong{font-weight:400}
- .topic-day-key .tiny{flex:1 0 100%;color:#5f5868}
- .topic-day-today{background:var(--studio-sage-surface,#f3f6f0)}
- .topic-day-changed{box-shadow:inset 3px 0 #795e97}
- .topic-day-fields{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:6px}
- .topic-planner-dialog .topic-day textarea{width:100%;min-height:44px;margin:0;padding:9px 10px;box-sizing:border-box;resize:none;field-sizing:content;font-size:16px;line-height:1.5}
- .topic-planner-dialog .topic-day button{width:auto;min-height:44px;margin:0;padding:6px 10px}
- .topic-planner-actions{position:sticky;bottom:-14px;z-index:1;display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:10px 0;background:var(--studio-ui-card,#fff);border-top:1px solid #d8d4de}
- .topic-planner-actions p{flex:1 1 auto;margin:0;min-width:0}
- .topic-planner-actions button{width:auto;min-height:44px;margin:0;flex:none}
- @media(max-width:620px){
-  .topic-day{grid-template-columns:minmax(0,1fr) auto}
-  .topic-day-key .tiny{flex:0 1 auto}
-  .topic-day-fields{grid-column:1/-1;grid-row:2;grid-template-columns:minmax(0,1fr)}
- }
+
  #studentJournalPage.diary-compact-dialog{width:100%;max-height:none;overflow:visible;box-sizing:border-box;background:transparent;border:0;box-shadow:none}
  #studentJournalPage.hidden{display:none!important}
  #studentJournalPage .journal-list{max-height:none;overflow:visible}
@@ -1917,11 +1844,12 @@
   dateFilter.addEventListener('change',()=>loadCommunity());
   const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'),journalSoundPreferences(qaIdentity));
   const sound=node('div','','journal-sound');sound.hidden=true;sound.append(soundtrack.toggle,soundtrack.volume);
-  const friendsButton=b('친구',()=>window.studioFriends?.open(),'secondary');
-  friendsButton.hidden=true;
-  filters.replaceChildren(dateField.wrapper,resetDate,sound,friendsButton);
+  const editTopic=b('',()=>window.openDiaryTopics(dateFilter.value||seoulDayKey()));
+  editTopic.dataset.studyIcon='edit';editTopic.hidden=true;
+  editTopic.title='일기 주제 관리';editTopic.setAttribute('aria-label',editTopic.title);
+  filters.replaceChildren(dateField.wrapper,resetDate,editTopic,sound);
   const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
-  function syncCommunity(){const id=qaIdentity();friendsButton.hidden=!id.startsWith('student:')||!window.studioFriends;if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
+  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
   function addComments(card,item){
    const section=node('div','','diary-comments'),list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');
    const toggle=b('댓글 더 보기',()=>{expanded=!expanded;render()});toggle.hidden=true;toggle.setAttribute('aria-expanded','false');
@@ -2033,6 +1961,25 @@
    remove.setAttribute('aria-label','게시글 삭제');buttons.push(remove);
    return postOptions(buttons);
   }
+  function showTopic(t){
+   topic.hidden=!t;topic.replaceChildren();
+   if(!t)return;
+   // The teacher's prompt opens with the Studio mark, on its own lavender surface.
+   const mark=node('img','','community-topic-mark'),question=journalCaptionedHeading(t.topic,t.hint),example=node('div','','community-topic-example');
+   mark.src='/blissful-bookmark-icon.png';mark.alt=dateFilter.value?dateFilter.value+' 주제':'오늘의 주제';mark.width=mark.height=32;
+   renderIllustrated(example,t.example,t.image_url,t.image_position,'주제 사진');
+   example.hidden=!String(t.example||'').trim()&&!t.image_url;
+   const head=node('div','','community-topic-heading');head.append(mark,question);topic.append(head,example);
+  }
+  // Update the prompt in place. Keep feed playback, scroll and unposted comments.
+  window.addEventListener('studio-topics-changed',async event=>{
+   const day=dateFilter.value||seoulDayKey(),token=communityEpoch;
+   if(!event.detail?.published?.includes(day)||currentStudioView!=='sevenBeatitudes'||!isTeacher())return;
+   try{
+    const data=await studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true});
+    if(token===communityEpoch&&isTeacher())showTopic(data.topic);
+   }catch(err){if(token===communityEpoch&&isTeacher())status.textContent=err.message}
+  });
   async function loadCommunity(append=false){
    syncCommunity();if(!append)clearFeed();if(loading||currentStudioView!=='sevenBeatitudes')return;
    if(!append){dateField.sync();resetDate.hidden=!dateFilter.value;soundtrack.restore()}
@@ -2040,13 +1987,7 @@
    try{
     const data=await studioJsonRequest('diary/community?page='+pageNumber+(dateFilter.value?'&day='+encodeURIComponent(dateFilter.value):''),undefined,undefined,{noStore:true,failureMessage:'게시판을 불러오지 못했습니다.'});
     if(token!==communityEpoch||identity!==qaIdentity()||currentStudioView!=='sevenBeatitudes')return;
-    if(data.topic){
-     // The teacher's prompt opens with the Studio mark, on its own lavender surface.
-     const mark=node('img','','community-topic-mark'),question=journalCaptionedHeading(data.topic.topic,data.topic.hint),example=node('div','','community-topic-example');
-     mark.src='/blissful-bookmark-icon.png';mark.alt=dateFilter.value?dateFilter.value+' 주제':'오늘의 주제';mark.width=mark.height=32;
-     renderIllustrated(example,data.topic.example,data.topic.image_url,data.topic.image_position,'주제 사진');
-     example.hidden=!String(data.topic.example||'').trim()&&!data.topic.image_url;
-     const head=node('div','','community-topic-heading');head.append(mark,question);topic.replaceChildren(head,example);topic.hidden=false}
+    if(!append)showTopic(data.topic);
     for(const item of data.items){
      if(seenPosts.has(item.post_key))continue;seenPosts.add(item.post_key);
      const card=node('article','','card diary-feed-post'),heading=node('div','','diary-feed-heading');

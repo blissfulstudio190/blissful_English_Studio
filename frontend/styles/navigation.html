@@ -3,10 +3,10 @@
  /* Page destinations share colors and typography. Each workspace owns layout and visibility.
     Target direct buttons only, so embedded editors, playback and transaction controls keep their states. */
  :is(#profileMainMenu,#profileMoreMenu,#myLessonTabs,#learningMoreMenu,.booking-tab-menu,.about-tabbar,
-     .student-management-tabs,.admin-community-tabs,.teacher-workspace-nav-items,.teacher-note-picker-tabs,
+     .student-management-tabs,.admin-community-tabs,.teacher-workspace-nav-items,.teacher-workspace-group,.teacher-note-picker-tabs,
      .notebook-navigation,.notebook-review-filter,.mistake-review-tabs,.blessing-subnav,.journal-modes,
      .journal-switch:has(>button[data-version]),.music-filters,
-     .teacher-message-filters,.profile-submenu,#lessonWorkspaceTabs,.withdraw-tabs,.acct-tabs){
+     .teacher-message-filters,.profile-submenu,.neighbor-tabs,#lessonWorkspaceTabs,.withdraw-tabs,.acct-tabs){
   --studio-ui-focus:var(--studio-nav-accent);
   &>button,&>.studio-adaptive-menu>button{
    font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important;
@@ -29,7 +29,7 @@
   &>.studio-adaptive-menu>button{border:0;outline-offset:-2px}
  }
  /* Underlined subtabs reserve the same space whether or not they are selected. */
- :is(.profile-submenu,#lessonWorkspaceTabs,.withdraw-tabs,.acct-tabs,.music-filters){
+ :is(.profile-submenu,.neighbor-tabs,#lessonWorkspaceTabs,.withdraw-tabs,.acct-tabs,.music-filters){
   --studio-nav-rest:transparent;
   &>button:not(.studio-adaptive-trigger){
    border:0;border-bottom:2px solid transparent;

@@ -11,6 +11,7 @@ from studio_http import private_json
 
 import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, visible_post
+from studio_friend_rules import news_count, permitted, person_view, relation
 from studio_garden_care import appearance, art_seed, care, garden_order, water_schema
 from studio_garden_messages import message_schema, next_water_message
 from studio_garden_progress import garden_level_progress
@@ -125,30 +126,6 @@ def profile(c, owner):
     return c.execute('SELECT * FROM friend_profiles WHERE owner=?', (owner,)).fetchone()
 
 
-def relation(pair, me):
-    if not pair or pair['state'] == 'inactive':
-        return 'none'
-    if pair['state'] == 'pending':
-        return 'sent' if pair['sender'] == me else 'received'
-    if pair['state'] == 'blocked' and pair['sender'] != me:
-        return 'unavailable'
-    return pair['state']
-
-
-def permitted(scope, me, owner, state):
-    if state in ('blocked', 'unavailable'):
-        return False
-    return (me == owner or scope == 'public' or (scope == 'members' and bool(me))
-            or (scope == 'friends' and state == 'friends'))
-
-
-def person_view(target, me, state):
-    """The shared minimal friend projection excludes private profile fields."""
-    other = target['owner']
-    return dict(name=target['garden_name'], code=target['code'], state=state,
-                visit=permitted(target['audience'], me, other, state))
-
-
 def directory(c, me):
     mine = profile(c, me)
     people = []
@@ -209,7 +186,7 @@ def change(c, me, other, pair, state, action):
                      ON CONFLICT(a,b) DO UPDATE SET state=excluded.state,sender=excluded.sender,
                         changed=excluded.changed""",(a,b,me,state,secrets.token_hex(16),now))
     else:
-        return context.error('친구 상태가 변경됐어요. 목록을 다시 확인해 주세요.',409)
+        return context.error('이웃 상태가 변경됐어요. 목록을 다시 확인해 주세요.',409)
     return private_json(ok=True)
 
 
@@ -260,12 +237,14 @@ def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
-    if action not in ('list','search','rename','discoverability','scope','author','visit','water','request','accept','decline','cancel','remove','block','unblock','chat','send'):
+    if action not in ('list','count','search','rename','discoverability','scope','author','visit','water','request','accept','decline','cancel','remove','block','unblock','chat','send'):
         return context.error('요청을 확인해 주세요.')
     if not me and action != 'visit':
         return context.error('로그인 후 이용해 주세요.',403)
     if action == 'list':
         return directory(c, me)
+    if action == 'count':
+        return private_json(count=news_count(c, me))
     if action == 'search':
         return search(c, me, data.get('query'))
     if action == 'rename':
@@ -320,7 +299,7 @@ def handle(c, me, data, today):
         return private_json(**person_view(target, me, state))
     if action in ('chat','send'):
         if state != 'friends':
-            return context.error('친구끼리만 대화할 수 있어요.',403)
+            return context.error('이웃끼리만 대화할 수 있어요.',403)
         return messages(c,me,pair,data)
     return change(c,me,other,pair,state,action)
 

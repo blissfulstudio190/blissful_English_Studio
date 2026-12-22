@@ -1015,8 +1015,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 'frustrated but it does not have to ruin your day. How do you choose gratefulness in times of hardship?')
 
         with sync_playwright() as pw, pw.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH')) as browser:
-            # The daily topic is shown as a placeholder until the learner writes a title.
-            for title, topic in ((long, ''), ('', long), ('A walk', '')):
+            # The title is optional here: the daily topic stays in its own reading, not in this field.
+            for title, topic in ((long, ''), ('A walk', '')):
                 item = dict(entry_id='example', day='2026-12-19', original='Hello.', visibility='private',
                             custom_title=title, topic_title=topic, design=dict(track='apple:8234500'), free_topic=not topic)
                 responses = {'/api/student/me': {'student': {'id': 'fixture', 'name': 'Test'}},
@@ -1040,8 +1040,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.wait_for_function('sessionReady')
                 page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                 expect(page.locator('.journal-apple-toggle')).to_have_text('Love Options')
-                if topic:
-                    self.assertFalse(page.get_by_label('Title (Topic)').get_attribute('placeholder'))
+                self.assertFalse(page.get_by_label('Title (Topic)').get_attribute('placeholder'))
                 for width in (320, 430, 667):
                     page.set_viewport_size(dict(width=width, height=800))
                     for expanded in (False, True):
@@ -3202,6 +3201,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 return route.fulfill(content_type='text/html; charset=utf-8', body=html)
             if path == '/api/student/me':
                 return route.fulfill(json=dict(student=None, teacher=True))
+            if path == '/api/admin/workspace-attention':
+                return route.fulfill(json=dict(notes=125, messages=105, topics=0))
             if path.startswith('/api/'):
                 return route.fulfill(json=dict(items=[], students=[], records=[], slots=[], voices=[]))
             return route.abort()
@@ -3215,9 +3216,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 trigger = page.locator('.teacher-workspace-nav-details > summary')
                 panel = page.locator('.teacher-workspace-nav-items')
                 expect(panel).to_be_visible()
-                expect(panel.locator('button > [data-action-icon]')).to_have_count(9)
+                expect(panel.locator('button > [data-action-icon]')).to_have_count(11)
+                expect(panel.locator('[data-nav-view=content]')).to_have_text('학습 콘텐츠')
+                expect(panel.locator('[data-nav-view=search]')).to_have_text('통합 검색')
+                expect(panel.locator('[data-nav-view=teacherNotesPage] .teacher-task-count')).to_have_text('99+')
                 expect(page.locator('#teacherWorkspaceSideNav')).to_have_css('position', 'fixed')
-                for width, height in ((1349, 900), (390, 844), (320, 740), (844, 390)):
+                for width, height in ((1349, 900), (390, 844), (320, 740), (667, 375), (800, 375), (844, 390)):
                     page.set_viewport_size(dict(width=width, height=height))
                     expect(panel).to_be_hidden()
                     geometry = """() => ['#teacherWorkspaceSideNav', '#studioMain'].map(id => {
@@ -3232,11 +3236,25 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(panel.get_by_role('button').first).to_have_css('padding-left', '5px')
                     expect(panel).to_have_css('position', 'fixed')
                     expect(panel.get_by_role('button').first).to_have_css('display', 'flex')
+                    expect(panel.locator('.teacher-workspace-label')).to_have_text(['수업','학습','소통','관리'])
+                    # A button can stay 44px high even if its label wraps onto two lines.
+                    wraps = panel.evaluate("""panel => Array.from(panel.querySelectorAll('button')).filter(button=>{
+                        const range=document.createRange();
+                        const text=[...button.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());
+                        if(!text)return true;
+                        range.selectNodeContents(text);
+                        return new Set([...range.getClientRects()].map(rect=>Math.round(rect.top))).size>1;
+                    }).map(b=>b.dataset.navView)""")
+                    self.assertEqual(wraps, [], width)
                     self.assertEqual(page.evaluate(geometry), before, width)
                     self.assertTrue(panel.evaluate("""e => {
                         const r = e.getBoundingClientRect();
                         return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1
-                            && e.scrollWidth <= e.clientWidth + 1 && [...e.children].every(b => b.offsetHeight >= 44);
+                            && e.scrollWidth <= e.clientWidth + 1 && [...e.children].every(b => b.offsetHeight >= 44)
+                            && [...e.querySelectorAll('button')].every(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth + 1)
+                            && [...e.querySelectorAll('.teacher-workspace-label')].every(label =>
+                                label.offsetHeight > 0 && getComputedStyle(label).fontWeight === '400'
+                                && getComputedStyle(label).fontFamily.includes('Gowun Dodum'));
                     }"""), width)
                     page.keyboard.press('Escape')
                     expect(panel).to_be_hidden()
@@ -3774,26 +3792,30 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual(field.bounding_box()['height'],before['height'])
                     field.blur()
                     expect(field).to_have_css('background-color',rest)
-                expect(notifications).to_be_visible()
+                expect(notifications).to_be_hidden()
                 expect(page.locator('#notificationCard')).to_be_hidden()
-                notifications.locator('summary').click()
+                for selector in ('#savePublicId','#profileSave'):
+                    self.assertGreaterEqual(page.locator(selector).bounding_box()['height'],44)
+                notice_tab=page.locator('#profile [data-profile-pane=notifications]')
+                notice_tab.click()
+                expect(notice_tab).to_have_attribute('aria-pressed','true')
+                expect(settings).to_have_attribute('aria-pressed','true')
                 expect(page.locator('#notificationCard')).to_be_visible()
                 notice_box=page.locator('#notificationCard').bounding_box()
                 profile_box=page.locator('#profile').bounding_box()
                 self.assertAlmostEqual(notice_box['width'],profile_box['width'],delta=2)
-                for selector in ('#savePublicId','#profileSave'):
-                    self.assertGreaterEqual(page.locator(selector).bounding_box()['height'],44)
                 page.set_viewport_size({'width':390,'height':844})
                 page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                 expect(notifications).to_be_visible()
                 expect(page.locator('#notificationCard')).to_be_visible()
-                personal_box=page.locator('#profileForm').bounding_box()
-                notice_box=notifications.bounding_box()
-                self.assertGreaterEqual(notice_box['y'],personal_box['y']+personal_box['height']-1)
-                self.assertGreaterEqual(page.locator('#withdrawDetails').bounding_box()['y'],notice_box['y']+notice_box['height']-1)
-                notifications.locator('summary').click()
+                expect(page.locator('#profileForm')).to_be_hidden()
+                expect(page.locator('#withdrawDetails')).to_be_hidden()
+                page.locator('#profile .profile-submenu [data-profile-pane=personal]').click()
+                expect(page.locator('#profileForm')).to_be_visible()
+                expect(page.locator('#withdrawDetails')).to_be_visible()
+                expect(notifications).to_be_hidden()
                 page.evaluate("selectProfilePane('notifications')")
-                expect(page.locator('#profile')).to_have_attribute('data-active-pane','personal')
+                expect(page.locator('#profile')).to_have_attribute('data-active-pane','notifications')
                 expect(page.locator('#notificationCard')).to_be_visible()
                 for id in ('myLessons','student','profile','checkout'):
                     show(id)
@@ -3965,16 +3987,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':320,'height':640}, reduced_motion='reduce')
-                page.set_content(styles+'<main class="wrap"><div id="learningGarden"></div></main>')
+                page.set_content(styles+'<main class="wrap">'+(ROOT/'frontend/pages/neighbors.html').read_text().replace('class="hidden"','')+'</main>')
                 page.add_script_tag(content=UI_CONTROLS+"""
-                  function qaIdentity(){return 'example'}
+                  const student={},local=false,config={},currentStudioView='neighborsPage';
+                  function qaIdentity(){return 'student:example'}
                   function setStudioNotice(node,text=''){node.textContent=text}
                   async function studioJsonRequest(){return {code:'example',audience:'private',people:[
                     {name:'Example Friend',code:'example-friend',state:'friends',visit:true}
                   ]}}
                 """+(ROOT/'frontend/js/friends.js').read_text())
-                page.evaluate('studioFriends.open()')
-                row = page.locator('.friend-sheet .person')
+                page.evaluate('studioFriends.openPage()')
+                row = page.locator('#neighborsBoard .person')
                 more = row.get_by_role('button',name='Example Friend 관리')
                 expect(more).to_be_visible()
                 expect(more.locator('svg.studio-more-icon')).to_have_css('transform','matrix(0, 1, -1, 0, 0, 0)')
@@ -3982,7 +4005,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertAlmostEqual(more.bounding_box()['height'],44,delta=1)
                 more.click()
                 expect(more).to_have_count(0)
-                expect(row.get_by_role('button',name='친구 해제')).to_be_visible()
+                expect(row.get_by_role('button',name='이웃 해제')).to_be_visible()
                 expect(row.get_by_role('button',name='차단',exact=True)).to_be_visible()
                 self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
             finally:
@@ -6394,11 +6417,10 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page = browser.new_page(viewport={'width':900,'height':1000})
                 page.set_content(styles + '''<main class="wrap"><section id="myLessons"><div id="notesPanel"><div id="entry" class="notebook-vocab-entry">
                     <div id="actions" class="notebook-entry-actions"></div></div></div>
-                    <div id="studentProgress"><select id="myProgressPeriod"><option value="week">Last 7 Days</option>
-                    <option value="months_1">Last 1 Month</option><option value="months_3">Last 3 Months</option>
-                    <option value="months_6">Last 6 Months</option><option value="months_12">Last 1 Year</option>
-                    <option value="all">All Time</option><option value="month" hidden disabled>This Month</option></select>
-                    <div id="myProgressDetails" hidden></div><div id="myProgressList"></div></div></section></main>''')
+                    <div id="studentProgress"><div id="myProgressPeriod" class="studio-segments"><button data-progress-period="today">Today</button>
+                    <button data-progress-period="this_week">This Week</button><button data-progress-period="month">This Month</button>
+                    <button data-progress-period="all">All Time</button></div><p id="myProgressSpan"></p><div id="myProgressEncouragement" hidden></div>
+                    <div id="myProgressDetails" hidden></div><div id="myProgressList"></div><div id="myProgressMoreList"></div></div></section></main>''')
                 page.add_script_tag(path=ROOT / "frontend/js/shared-notifications.js")
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
@@ -6428,7 +6450,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 """ + toggles + writing + progress + """
                     attachExpressionWriting($('#entry'),$('#actions'),{id:'test'},()=>allowed);
                     progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{
-                        week:{days:3,lessons:2,journals:1},months_1:{days:6,lessons:3,journals:2},months_3:{days:9,lessons:4,journals:3},months_6:{days:12,lessons:6,journals:4},months_12:{days:16,lessons:8,journals:6},all:{days:20,lessons:10,journals:8},month:{days:4,lessons:2,journals:1}}};
+                        today:{days:1,lessons:0,journals:1},this_week:{days:3,lessons:2,journals:1},month:{days:4,lessons:2,journals:1},all:{days:20,lessons:10,journals:8}}};
                     paintProgress();
                 """)
                 self.assertEqual(page.evaluate('calls.length'),0)
@@ -6483,15 +6505,16 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 self.assertEqual(page.evaluate('disposed'),6)
                 self.assertEqual(page.evaluate('calls'),['read','read','correct','save_mistakes'])
                 page.get_by_role('button',name='영작하기',exact=True).click()
-                expect(page.locator('#myProgressPeriod')).to_have_value('week')
-                expect(page.locator('#myProgressList')).to_contain_text('3일')
-                for period, days in [('months_1',6),('months_3',9),('months_6',12),('months_12',16),('all',20),('week',3)]:
-                    page.locator('#myProgressPeriod').select_option(period)
+                choice=lambda name:page.locator(f'#myProgressPeriod [data-progress-period={name}]')
+                expect(choice('today')).to_have_attribute('aria-pressed','true')
+                for period, days in [('this_week',3),('month',4),('all',20),('today',1)]:
+                    choice(period).click()
+                    expect(choice(period)).to_have_attribute('aria-pressed','true')
                     expect(page.locator('#myProgressList')).to_contain_text(f'{days}일')
                 page.evaluate("progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{month:{days:3,lessons:2,journals:null}}};progressPeriod='all';paintProgress()")
                 expect(page.locator('#myProgressList')).to_contain_text('비공개')
-                expect(page.locator('#myProgressPeriod')).to_have_value('month')
-                self.assertTrue(page.locator('#myProgressPeriod option[value=all]').is_disabled())
+                expect(choice('month')).to_have_attribute('aria-pressed','true')
+                expect(choice('all')).to_be_hidden()
                 for width in (900,375):
                     page.set_viewport_size({'width':width,'height':1000})
                     self.assertTrue(page.locator('#entry').evaluate(
@@ -6678,7 +6701,9 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('.diary-writing-heading .journal-switch>button', 3)
             page.locator('.blessing-subnav:visible button').last.click()
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
-            check('#sevenBeatitudesFilters>:not([hidden])', 3)
+            # Neighbors lives in the community menu, leaving two controls in this row.
+            expect(page.locator('#sevenBeatitudesFilters').get_by_role('button',name='친구',exact=True)).to_have_count(0)
+            check('#sevenBeatitudesFilters>:not([hidden])', 2)
             # Reproduce the wider fallback glyphs on Linux and keep the volume
             # control beside the toggle with a desktop-style scrollbar gutter.
             page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')

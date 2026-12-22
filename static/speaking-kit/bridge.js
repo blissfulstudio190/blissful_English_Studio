@@ -13,6 +13,9 @@ export function bridge(owner,valid,options={}){
  const check=()=>{if(!valid())throw Error('계정을 다시 확인하세요.');};
  async function request(path,data){
   check();
+  if(options.request){
+   const value=await options.request(path,data);check();return value;
+  }
   const response=await fetch('/api/studio/speaking-'+path,{method:data?'POST':'GET',cache:'no-store',credentials:'same-origin',
    headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:data?JSON.stringify(data):undefined});
   const value=await response.json();check();
@@ -29,6 +32,7 @@ export function bridge(owner,valid,options={}){
   async answers(r){
    const url='answers?'+new URLSearchParams({owner,attempt:r.attempt});
    const data=await request(url);
+   if(data.textOnly)return data.answers;
    return data.answers.map((a,i)=>{
     const src='/api/studio/speaking-'+url+'&audio='+i;
     return {...a,url:src,before:a.before?{...a.before,url:src+'&before=1'}:null};

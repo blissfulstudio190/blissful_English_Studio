@@ -22,7 +22,7 @@ from studio_diary_community import TEACHER_DIARY_OWNER, diary_display_names, vis
 from studio_diary_search import record_search_publication
 from studio_diary_comments import register_diary_comments
 from studio_diary_topic_months import register_diary_topic_months
-from studio_diary_topics import register_diary_topics, topic_for
+from studio_diary_topics import register_diary_topics
 from studio_diary_correction_store import (
     apply_correction_if_unchanged, correction_usage, find_correction, remember_correction,
 )
@@ -211,8 +211,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     register_diary_topic_months(app, db, teacher_allowed, now, reply, valid_day, DIARY_MAX_CHARS)
     register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_display_name,
                             TEACHER_DIARY_OWNER, now, reply)
-    register_diary_community(app, db, diary_owner, teacher_allowed, teacher_display_name,
-                             TEACHER_DIARY_OWNER, now, reply, topic_for, valid_day)
+    register_diary_community(app, db, diary_owner, teacher_display_name,
+                             TEACHER_DIARY_OWNER, now, reply, valid_day)
 
 
     register_diary_recordings(app, db, diary_owner, now, reply, diary_entry_key)

@@ -50,6 +50,22 @@ on:
       - 'studio_tts_routes.py'
       - 'studio_conversation_routes.py'
       - 'studio_workspace_actions.py'
+      - 'frontend/js/diary-topics.js'
+      - 'frontend/js/teacher-workspace.js'
+      - 'frontend/js/teacher-calendar-records.js'
+      - 'studio_pass_orders.py'
+      - 'frontend/js/teacher-student-preview.js'
+      - 'frontend/js/account-navigation.js'
+      - 'frontend/js/system-status.js'
+      - 'frontend/js/friends.js'
+      - 'frontend/js/supplementary-03.js'
+      - 'studio_workspace_view.py'
+      - 'studio_conversations.py'
+      - 'tests/test_workspace_*.py'
+      - 'tests/test_weekly_topics*.py'
+      - 'tests/test_member_settings.py'
+      - 'tests/test_teacher_settings_tabs.py'
+      - 'tests/test_directory_shortcuts.py'
       - 'frontend/js/student-diary.js'
       - 'frontend/js/studio-browser.js'
       - 'frontend/js/rich-text.js'
@@ -113,6 +129,22 @@ on:
       - 'studio_tts_routes.py'
       - 'studio_conversation_routes.py'
       - 'studio_workspace_actions.py'
+      - 'frontend/js/diary-topics.js'
+      - 'frontend/js/teacher-workspace.js'
+      - 'frontend/js/teacher-calendar-records.js'
+      - 'studio_pass_orders.py'
+      - 'frontend/js/teacher-student-preview.js'
+      - 'frontend/js/account-navigation.js'
+      - 'frontend/js/system-status.js'
+      - 'frontend/js/friends.js'
+      - 'frontend/js/supplementary-03.js'
+      - 'studio_workspace_view.py'
+      - 'studio_conversations.py'
+      - 'tests/test_workspace_*.py'
+      - 'tests/test_weekly_topics*.py'
+      - 'tests/test_member_settings.py'
+      - 'tests/test_teacher_settings_tabs.py'
+      - 'tests/test_directory_shortcuts.py'
       - 'frontend/js/student-diary.js'
       - 'frontend/js/studio-browser.js'
       - 'frontend/js/rich-text.js'
@@ -128,6 +160,20 @@ on:
 permissions:
   contents: read
 jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install Flask playwright 'Pillow>=13.0,<14'
+      - run: python -m playwright install --with-deps chromium
+      - run: |
+          for suite in weekly_topics weekly_topics_ui workspace_attention workspace_navigation teacher_settings_tabs directory_shortcuts member_settings; do
+            python -m unittest discover -s tests -p "test_${suite}.py" -v
+          done
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15

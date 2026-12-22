@@ -31,15 +31,17 @@ function initReceiptBody(el,title,amount,order=false,totalLabel='총 결제금�
  const total=make('div','receipt-line receipt-total');total.append(make('span','',totalLabel),make('b','',amount));el.append(total);
 }
 function appendReceiptField(el,label,value){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
-function buildOrderReceipt(r,el,sample){
+function buildOrderReceipt(r,el,sample,cash=false){
  if(!r.amount||!['demo','paid'].includes(r.status))return;
- initReceiptBody(el,sample?'테스트 영수증 — 실제 결제 없음':'영수증 · Payment Receipt',sample?'₩0 (테스트)':fmt(r.amount),true);
+ const preview=globalThis.studioSampleSession;
+ if(preview)initReceiptBody(el,cash?'샘플 현금영수증 · 증빙 불가':'샘플 영수증 · 증빙 불가',fmt(r.amount),true);
+ else initReceiptBody(el,sample?'테스트 영수증 — 실제 결제 없음':'영수증 · Payment Receipt',sample?'₩0 (테스트)':fmt(r.amount),true);
  const business=Array.isArray(config.business)?config.business:[];
  appendReceiptVat(el,sample?0:r.amount);
  const fields=[[r.paid_at?'결제 확인일시':'주문일시',receiptOrderDate({created:r.paid_at||r.created})],['구매자',student.name],['구매 항목',Number(r.amount)===1?'1원 결제 테스트 수강권 ('+r.duration+'분 × '+r.quantity+'회 · 실제 수업 예약 불가)':'영어 수업 '+r.duration+'분 × '+r.quantity+'회'],['결제수단',receiptPaymentMethod(r)],['주문번호',receiptDisplayNumber(r)]];
  for(const [label,value] of fields){appendReceiptField(el,label,value)}
- appendReceiptIssuer(el,business);
- el.append(make('p','receipt-notice',sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가':'위 금액을 정히 영수하였습니다.'));
+ if(!preview)appendReceiptIssuer(el,business);
+ el.append(make('p','receipt-notice',preview?'실제 결제나 영수증 발급이 이루어지지 않았습니다.':sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가':'위 금액을 정히 영수하였습니다.'));
  return true
 }
 function isSampleReceipt(r){
@@ -62,6 +64,7 @@ function orderReceiptButtons(order){
 let previewOrderId=null,previewReceiptKind='payment',receiptPreviewEpoch=0;
 async function storedOrderReceipt(order,el,owner,kind){
  if(!order||student?.id!==owner||admin)return false;
+ if(globalThis.studioSampleSession)return buildOrderReceipt(order,el,false,kind==='cash');
  const refund=kind==='refund';
  if(refund&&(local||order.status!=='refunded'||!order.has_refund_receipt))return false;
  const sample=isSampleReceipt(order);
@@ -83,6 +86,7 @@ async function viewOrderReceipt(id,kind='payment'){
   dialog.setAttribute('aria-label',title);
   if(heading)heading.textContent=title;
   if(!dialog.open)dialog.showModal();
+  if(globalThis.studioStudentPreview){$('#printReceiptPreview').hidden=true;return;}
   const canvas=await renderReceiptCanvas(el);
   if(epoch!==receiptPreviewEpoch||student?.id!==owner||previewOrderId!==id||!dialog.open||admin)return;
   el.append(canvas);el.classList.add('receipt-rendered');
@@ -260,6 +264,7 @@ async function exportReceiptPDF(el,filename,owner){
  return downloadReceiptPDF(el,filename,()=>student?.id===owner&&!admin);
 }
 async function printOrder(id){
+ if(globalThis.studioStudentPreview)return;
  const button=$('#printReceiptPreview');if(button.disabled||admin)return;
  const el=$('#printReceipt');
  const order=studentOrderById(id);if(!order)return;

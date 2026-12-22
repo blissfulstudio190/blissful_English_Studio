@@ -6,6 +6,7 @@ import studio_settings as settings
 from studio_diary_design import read_published_card
 from studio_diary_schema import ensure_diary_schema as schema
 from studio_diary_sharing import MEMBER_POST, set_visibility
+from studio_diary_topic_plan import topic_for
 from studio_journal_tracks import music_clip
 
 
@@ -19,7 +20,10 @@ _MEMBER_FEED_FILTER = _ELIGIBLE_POST + f" AND (s.visibility='public' OR ({MEMBER
 PUBLIC_DIARY_TEXT = """CASE WHEN EXISTS(SELECT 1 FROM diary_manual_publications m
     WHERE m.owner=d.owner AND m.day=d.day) THEN d.original
     WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END"""
-PUBLIC_DIARY_TITLE = "COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE t.topic END)"
+# Only the author's own title can replace the neutral label in search results.
+PUBLIC_DIARY_TITLE = "COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE '' END)"
+# The board shows the shared prompt too, so an untitled entry can carry its question.
+FEED_DIARY_TITLE = "COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE COALESCE(t.topic,'') END)"
 
 
 def feed_filter(viewer):
@@ -63,8 +67,8 @@ def visible_post(c, key, today, teacher_owner, *, viewer, owner=None):
     return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
 
 
-def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_display_name,
-                             teacher_owner, now, reply, topic_for, valid_day):
+def register_diary_community(app, db, diary_owner, teacher_display_name,
+                             teacher_owner, now, reply, valid_day):
 
     @app.get('/api/diary/community')
     def diary_community():
@@ -85,7 +89,7 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 CASE WHEN style.share_music=1 THEN style.clip_start END AS music_start,
                 CASE WHEN style.share_music=1 THEN style.clip_length END AS music_length,
                 style.published_card, rich.before_image AS published_before, rich.after_image AS published_after,
-                {PUBLIC_DIARY_TITLE} AS topic_title,
+                {FEED_DIARY_TITLE} AS topic_title,
                 (t.topic IS NOT NULL AND COALESCE(dt.title,'')='' AND COALESCE(style.free_topic,0)=0) AS uses_topic,
                 search.post_key AS search_post_key,
                 image.position AS image_position

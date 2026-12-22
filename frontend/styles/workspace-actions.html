@@ -1,0 +1,75 @@
+<style id="teacher-workspace-actions">
+@media screen{
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items button{
+  display:flex;align-items:center;justify-content:flex-start;gap:6px;min-height:44px;
+  box-sizing:border-box;position:relative;min-width:0;font-size:16px;line-height:1.25;
+ }
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items button>[data-action-icon]{flex:none}
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items button>[data-action-icon]::before,
+ .teacher-tool-items [data-action-icon]::before{display:block;margin:0}
+ .teacher-workspace-group{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;align-content:start}
+ #teacherWorkspaceSideNav .teacher-workspace-label{
+  display:flex;align-items:center;gap:6px;color:#415c4c;
+  font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none;
+  font-size:1rem;line-height:1.35;white-space:nowrap
+ }
+ #teacherWorkspaceSideNav .teacher-workspace-group button:focus-visible{outline-offset:-2px}
+ .teacher-task-count{
+  display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;
+  min-width:22px;min-height:22px;padding:0 5px;margin-left:auto;border-radius:20px;
+  color:#533675;background:#ede4fa;font:400 14px/1.25 var(--studio-display-font);font-variant-numeric:tabular-nums
+ }
+ #directTeacherOpen .teacher-task-count{margin-inline-start:6px}
+ @media(min-width:1350px){
+  #teacherWorkspaceSideNav .teacher-workspace-nav-items button{padding:5px 6px}
+  .teacher-workspace-group{gap:4px}
+  .teacher-workspace-label::after{content:"";height:1px;flex:1;background:var(--studio-nav-line)}
+ }
+ @media(width<1350px){
+  .teacher-workspace-group{border-top:1px solid var(--studio-nav-line)}
+  .teacher-workspace-label{justify-content:center;background:#edf3eb}
+ }
+ @media(width<660px), (width<1350px) and (height>580px){
+  .teacher-workspace-group{grid-template-columns:max-content minmax(0,1fr)}
+  .teacher-workspace-label{grid-area:1/1;min-width:3em;border-radius:6px}
+  .teacher-workspace-group>button{grid-column:2}
+ }
+ @media(660px<=width<1350px) and (height<=580px){
+  /* Leave room for the full lesson labels even with a 99+ badge. */
+  #teacherWorkspaceSideNav .teacher-workspace-nav-items{
+   width:min(55rem,calc(100vw - 12px));
+   grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) repeat(2,minmax(0,.9fr))
+  }
+  .teacher-workspace-nav-items>button,.teacher-workspace-label{grid-column:1/-1}
+  .teacher-workspace-label{padding-block:2px}
+  @media(min-width:800px){
+   #teacherWorkspaceSideNav .teacher-workspace-nav-items{
+    grid-template-columns:minmax(0,2.3fr) minmax(0,1fr) repeat(2,minmax(0,.85fr))
+   }
+   .teacher-workspace-group:has(>button:nth-of-type(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+ }
+ .teacher-tool-dialog{
+  color:#41433e;background:#fffefa;width:min(480px,calc(100vw - 24px));max-width:100%;
+  max-height:calc(100dvh - 32px);box-sizing:border-box;padding:14px;border-radius:16px;
+  border:1px solid var(--studio-nav-line);overscroll-behavior:contain
+ }
+ .teacher-tool-dialog .month{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
+ :is(#teacherLearningContent,#teacherGlobalSearch) :is(h2,h3,button,a){font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none}
+ .teacher-tool-dialog h2{font-size:22px;margin:0}
+ .teacher-tool-dialog h3{font-size:17px;margin:4px 0}
+ .teacher-tool-dialog :is(button,a,input){box-sizing:border-box;min-height:44px;margin:0;font-size:16px}
+ .teacher-tool-dialog input{width:100%;margin-bottom:8px}
+ .teacher-tool-items{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+ .teacher-tool-items :is(a,button){
+  display:flex;width:100%;align-items:center;justify-content:flex-start;gap:8px;
+  padding:7px 10px;background:var(--studio-nav-surface,#fff);color:var(--studio-nav-ink);
+  text-decoration:none;border:1px solid var(--studio-nav-line);border-radius:10px;
+  text-align:start;overflow-wrap:anywhere;white-space:normal
+ }
+ .teacher-tool-items :is(a,button):is(:hover,:focus-visible){background:var(--studio-nav-hover)}
+ .teacher-tool-items small{margin-left:auto;color:#52604d}
+ #teacherNextPending:not([hidden]){margin-top:8px;width:100%;color:#553f76;background:#f1ebf8}
+ #teacherGlobalStatus:empty{display:none}
+}
+</style>

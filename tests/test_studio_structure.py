@@ -467,7 +467,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("view('myLessons',false,{learningTab:tab,focusTab:focus});return;",page)
         self.assertIn("view('extras',false,{studentOwner:owner})",page)
         self.assertIn("resetStudentDirectory(!options.studentOwner)",page)
-        self.assertIn("selectProfilePane(navigationPreferences().profile,false)",page)
+        self.assertIn("selectProfilePane(explicit?.dataset.profilePane||navigationPreferences().profile,false)",page)
         self.assertIn("if(owner!==navigationStudent)",page)
         self.assertIn("navigationChoices={learning:'journey',profile:'history'}",page)
 
@@ -891,9 +891,12 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('data-profile-submenu="settings"',page)
         self.assertNotIn('id="notificationJump"',page)
         profile=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8')
-        self.assertNotIn('data-profile-pane="notifications"',profile)
-        settings=profile.split('id="profileForm"',1)[1].split('id="withdrawDetails"',1)[0]
-        notifications=settings.split('id="profileNotifications"',1)[1].split('</details>',1)[0]
+        settings=profile.split('data-profile-submenu="settings"',1)[1].split('</nav>',1)[0]
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',settings),
+                         ['personal','voice','learning','notifications'])
+        self.assertIn('aria-controls="profileStudyNoticeSettings"',settings)
+        self.assertIn('aria-controls="profileNotifications"',settings)
+        notifications=profile.split('id="profileNotifications"',1)[1].split('id="withdrawDetails"',1)[0]
         self.assertIn('id="notificationCard"',notifications)
         self.assertIn('id="notificationForm"',notifications)
         self.assertIn("allowed=!!student&&!admin&&!student.guest_trial",page)
@@ -901,7 +904,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("String(person?.english_first_name||'').trim()",page)
         self.assertIn("fallbackAvatar(el,studentAvatarName(student))",page)
         self.assertIn("paintAvatar(avatar,s.avatar,studentAvatarName(s))",page)
-        self.assertIn("if(id==='profile'){selectProfilePane(navigationPreferences().profile,false)",page)
+        self.assertIn("selectProfilePane(explicit?.dataset.profilePane||navigationPreferences().profile,false)",page)
         self.assertIn("navigationChoices={learning:'journey',profile:'history'}",page)
         self.assertIn("rememberNavigationChoice('profile',pane)",page)
         self.assertIn('<section class="hidden" id="profile">',page)
@@ -1234,10 +1237,12 @@ class StudioStructure(unittest.TestCase):
         page=load_studio_page()
         self.assertNotIn('id="progressNextCount"',page)
         self.assertLess(page.index('id="progressNext"'),page.index('id="learningGarden"'))
-        self.assertLess(page.index('id="learningGarden"'),page.index('id="learningInsights"'))
+        self.assertLess(page.index('id="progressNext"'),page.index('id="myProgressOverview"'))
+        self.assertLess(page.index('id="myProgressOverview"'),page.index('id="learningGarden"'))
         self.assertLess(page.index('id="todayLearning"'),page.index('id="continueLearningActions"'))
         self.assertLess(page.index('id="myProgressOverview"'),page.index('id="learningTasks"'))
-        self.assertLess(page.index('id="todayLearning"'),page.index('id="learningTasks"'))
+        order=['id="todayLearning"','id="reviewPathOverview"','id="learningTasks"','id="learningSearchOpen"','id="learningReferences"']
+        self.assertEqual(order,sorted(order,key=page.index))
         self.assertIn('id="todayLearning" open hidden',page)
         self.assertNotIn('id="progressMinutes"',page)
         self.assertNotIn('id="progressBookedMinutes"',page)

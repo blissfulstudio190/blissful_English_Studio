@@ -1,0 +1,32 @@
+<style id="student-directory-shortcuts">
+@media screen {
+ #adminStudentDirectory #teacherSamplePreview,
+ #adminStudentDetails .managed-student-shortcuts :is(button,button>span),
+ #teacherStudentPreviewDialog :is(h2,button,a){font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important}
+ #adminStudentDirectory .student-invitation-row{gap:var(--studio-control-gap);flex-wrap:wrap;align-items:center}
+ #adminStudentDirectory .student-invitation-row button{margin:0}
+ #adminStudentDirectory #teacherSamplePreview{margin-right:auto}
+ #adminStudentDetails .managed-student-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--studio-control-gap);margin:0 0 var(--studio-control-gap)}
+ #adminStudentDetails .managed-student-shortcuts:not(:has(:nth-child(3))){grid-template-columns:repeat(2,minmax(0,1fr))}
+ #adminStudentDetails .managed-student-shortcuts button{display:inline-flex;justify-content:center;align-items:center;gap:var(--studio-menu-icon-gap);min-height:var(--studio-ui-control);min-width:0;margin:0;padding:var(--studio-action-padding-block) var(--studio-action-padding-compact);white-space:nowrap}
+ #teacherStudentPreviewDialog[open]{display:flex;flex-direction:column;box-sizing:border-box;width:min(1240px,98vw);height:94dvh;max-height:96dvh;max-width:98vw;padding:12px}
+ #teacherStudentPreviewDialog .month{display:flex;align-items:center;flex-wrap:wrap;gap:var(--studio-control-gap);margin:0}
+ #teacherStudentPreviewDialog h2{flex:1 1 auto;margin:0;overflow-wrap:anywhere}
+ #teacherStudentPreviewDialog .board-actions{display:flex;flex-wrap:wrap;gap:var(--studio-control-gap);margin:0}
+ #teacherStudentPreviewDialog .board-actions>*{display:inline-flex;justify-content:center;align-items:center;min-height:var(--studio-ui-control);margin:0;white-space:nowrap}
+ #teacherStudentPreviewDialog .board-actions [aria-pressed="true"]{background:#e8dff0;color:#503b67}
+ #teacherStudentPreviewDialog p{margin:4px 0}
+ #teacherStudentPreviewDialog iframe{display:block;flex:1 1 auto;min-height:0;box-sizing:border-box;width:100%;border:1px solid var(--line);border-radius:10px;margin:4px auto 0;background:white}
+ #teacherStudentPreviewDialog iframe.mobile-preview{width:min(390px,100%)}
+}
+@media screen and (max-width:720px) {
+ #adminStudentDetails .managed-student-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #teacherStudentPreviewDialog .board-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media screen and (max-width:400px) {
+ #adminStudentDetails .managed-student-shortcuts [data-icon]{display:none}
+}
+@media screen and (max-width:300px) {
+ #adminStudentDetails .managed-student-shortcuts:has(button){grid-template-columns:minmax(0,1fr)}
+}
+</style>

@@ -1,0 +1,45 @@
+<style id="member-settings">
+/* Use the full profile width across four peer settings. Hide only decorative
+   icons on phones, and let the group reflow when the user enlarges text. */
+#profile .profile-submenu[data-profile-submenu=settings]:not([hidden]){
+ display:grid;container:member-tabs / inline-size;grid-template-columns:repeat(auto-fit,minmax(min(100%,4rem),1fr))
+}
+#profile .profile-submenu[data-profile-submenu=settings]>button[hidden]{display:none}
+#profile #profileStudyNoticeSettings .studio-heading-caption{margin:0}
+#profile #profileStudyNoticeSettings .studio-heading-caption h4{
+ font-family:var(--studio-display-font);font-weight:400;font-size:1.125rem;color:#344f42
+}
+#profile #profileStudyNoticeSettings .study-notice-preferences{margin:0;border:0;padding:0;gap:0}
+#profile #profileStudyNoticeSettings .study-notice-option{
+ align-items:center;min-height:var(--studio-ui-control);border-bottom:1px solid var(--studio-nav-line);cursor:pointer
+}
+#profile #profileStudyNoticeSettings .study-notice-option input{margin:0;min-width:18px;min-height:18px}
+#profile #profileStudyNoticeSettings .study-notice-option span{font-weight:400;word-break:keep-all;overflow-wrap:anywhere}
+#profile #profileStudyNoticeSettings [role=status]:empty{display:none}
+#profile .profile-details #profileSpeechSettings:not([hidden]){margin-top:0!important}
+#profile .profile-details #profileSpeechSettings h3{font-size:1.125rem!important;font-weight:400!important}
+#profile .profile-details #profileSpeechSettings .compact-voice-row label{min-width:0;font-size:1rem!important}
+#profile .profile-details #profileSpeechSettings .compact-voice-row :is(select,button){
+ min-height:var(--studio-ui-control)!important;height:auto!important;font-size:1rem!important
+}
+#profile #profileSpeechSettings .compact-voice-row{gap:var(--studio-control-gap);flex-wrap:wrap}
+#profile .profile-details #profileSpeechSettings .compact-voice-row label select{width:100%;max-width:100%}
+#learningGarden .garden-heading>span:first-child{flex:1;min-width:0}
+#learningGarden .garden-heading .garden-settings{
+ flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;
+ width:auto;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control);
+ margin:0;padding:4px 8px;border:1px solid #ccdad0;border-radius:var(--studio-control-radius);
+ background:var(--studio-surface);color:#234939;white-space:nowrap
+}
+#learningGarden .garden-heading .garden-settings:hover{background:#eaf2eb}
+#studioFriendsDialog .garden-privacy select{flex:1 1 auto}
+#studioFriendsDialog .garden-privacy button{white-space:nowrap}
+@container member-tabs (max-width:28rem){
+ #profile .profile-submenu[data-profile-submenu=settings]>button{padding-inline:2px}
+ #profile .profile-submenu[data-profile-submenu=settings]>button svg{display:none}
+}
+@media screen and (max-width:490px){
+ #profile .profile-details #profileSpeechSettings .compact-voice-row label{flex-basis:100%}
+ #profile .profile-details #profileSpeechSettings .compact-voice-row button{flex:1 1 auto}
+}
+</style>

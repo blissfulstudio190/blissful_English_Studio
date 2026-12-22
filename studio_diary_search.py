@@ -28,8 +28,7 @@ def search_publications(c, today, key=None):
         text = PUBLIC_DIARY_TEXT if manual_table else "CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END"
         fields += f", substr(d.day,1,10) AS day, {text} AS content, {PUBLIC_DIARY_TITLE} AS title"
         args += (key,)
-        details = """LEFT JOIN diary_topics t ON t.day=substr(d.day,1,10)
-            LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
+        details = """LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
             LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day"""
     sql = f"""SELECT {fields} FROM diary_search_publications search
         JOIN diary_sharing s ON search.owner=s.owner AND search.day=s.day

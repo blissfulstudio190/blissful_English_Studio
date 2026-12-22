@@ -310,7 +310,7 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
    students.replaceChildren();
    // Keep every recipient visible when a search or the result limit hides their row.
    const selected=eligible.filter(s=>selectedOwners.has(s.id));
-   const matches=eligible.filter(s=>!selectedOwners.has(s.id)&&matchesSearch(filter.value,s.name)).slice(0,100);
+   const matches=eligible.filter(s=>!selectedOwners.has(s.id)&&matchesTeacherStudent(filter.value,s)).slice(0,100);
    for(const s of [...selected,...matches]){
     const label=make('label','check'),check=make('input');check.type='checkbox';check.checked=selectedOwners.has(s.id);check.onchange=()=>{check.checked?selectedOwners.add(s.id):selectedOwners.delete(s.id);updateSend()};label.append(check,document.createTextNode(teacherStudentName(s,roster)));students.append(label)
    }
@@ -324,6 +324,12 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
 }
 function isTeacherPickerStudent(person){
  return !!person?.id&&!String(person.id).startsWith('trialguest_');
+}
+function matchesTeacherStudent(query,s,...extra){
+ return matchesSearch(query,s.name,s.english_first_name,s.english_last_name,s.username,s.public_id,s.email,s.phone,...extra);
+}
+function matchesTeacherNote(query,n,...extra){
+ return matchesSearch(query,n.title,n.teaching_materials,n.text,n.hw_previous,n.hw_today,n.lesson_date,...extra);
 }
 function setNoteLibrarySelection(form,r){
  let field=form.elements.library_material_id;
@@ -380,7 +386,7 @@ async function loadTeacherNotesPage(){
 }
 function renderTeacherStudentPicker(list,students,query,choose){
  list.replaceChildren();
- const matches=students.filter(s=>isTeacherPickerStudent(s)&&matchesSearch(query,s.name,s.email)).slice(0,100);
+ const matches=students.filter(s=>isTeacherPickerStudent(s)&&matchesTeacherStudent(query,s)).slice(0,100);
  for(const s of matches)list.append(button(teacherStudentName(s,students),'secondary',()=>choose(s.id)));
  if(!matches.length)list.append(make('p','tiny','No matching students.'));
 }
@@ -397,7 +403,7 @@ function mountTeacherLessonPicker(host,data,bookings){
  datebar.append(prev,date,next,todayButton);tabs.append(byDate,byStudent);host.replaceChildren(tabs,datebar,q,list,students);
  function paintLessons(){
   teacherNotesFilters={date:date.value,query:q.value,mode:'date'};
-  list.replaceChildren();const rows=lessons.filter(r=>r.date===date.value&&matchesSearch(q.value,r.student.name,teacherStudentName(r.student,data.students)));
+  list.replaceChildren();const rows=lessons.filter(r=>r.date===date.value&&matchesTeacherStudent(q.value,r.student,teacherStudentName(r.student,data.students)));
   for(const row of rows){
    const entry=make('div','teacher-note-picker-lesson'),time=make('span','teacher-note-picker-time',row.start+(row.end?'–'+row.end:'')||(row.note?'시간 미기록':'')),info=make('div','teacher-note-picker-person');
    info.append(make('strong','',teacherStudentName(row.student,data.students)),make('span',row.note?'teacher-note-written':'tiny',row.note?'작성 완료':'미작성'));
@@ -436,11 +442,13 @@ async function openTeacherBookingPicker(){
 }
 function syncTeacherWorkspaceNav(){
  window.studioGardenAdmin?.sync();
+ window.studioEncouragementAdmin?.sync();
  const main=$('#studioMain');
  let nav=$('#teacherWorkspaceSideNav');
  const views=['teacher','extras','teacherNotesPage','teacherLibraryPage','adminAllNotesPage','adminMaterialsPage','teacherMessagesPage','teacherProfile','accountingPage'];
  const enabled=!!admin&&!student&&views.includes(currentStudioView)&&!config.review;
  document.body.classList.toggle('teacher-compact-workspace',enabled);
+ if(!admin||student||config.review)teacherWorkspaceActions.reset();
  if(!enabled){
   if(nav){
    if(window.innerWidth<1350)nav.querySelector('details').open=false;
@@ -459,19 +467,216 @@ function syncTeacherWorkspaceNav(){
   disclosure.open=rail.matches;
   disclosure.addEventListener('toggle',()=>{if(rail.matches)railOpen=disclosure.open});
   rail.addEventListener('change',()=>{disclosure.open=rail.matches&&railOpen});
-  for(const [key,label,icon,action] of [
-   ['teacher','수업예약','calendar',()=>view('teacher')],['extras','수강생','user',()=>view('extras')],['teacherNotesPage','Lesson Notes','note',()=>view('teacherNotesPage')],
-   ['teacherLibraryPage','Lesson Materials','folder',()=>openTeacherMaterialLibrary()],['teacherReaderPage','Reader','book',()=>view('teacherReaderPage')],
-   ['teacherMessagesPage','메시지','mail',()=>$('#teacherMessagesNav').click()],['accountingPage','Accounting','wallet',()=>view('accountingPage')],['sevenBeatitudes','커뮤니티','message',()=>view('sevenBeatitudes')],['teacherProfile','설정','tools',()=>view('teacherProfile')]
-  ]){
-   const b=button(label,'secondary',()=>{if(!rail.matches)disclosure.open=false;return action()});
-   const glyph=make('span');glyph.dataset.icon='';glyph.dataset.actionIcon=icon;glyph.setAttribute('aria-hidden','true');
-   b.dataset.navView=key;b.prepend(glyph);content.append(b);
+  const groups=new Map();
+  for(const {key,group} of teacherWorkspaceActions.destinations){
+   if(!teacherWorkspaceActions.available(key))continue;
+   if(group&&!groups.has(group)){
+    const section=make('div','teacher-workspace-group'),title=make('span','teacher-workspace-label',group);
+    title.id='teacherWorkspaceGroup-'+key;
+    section.setAttribute('role','group');section.setAttribute('aria-labelledby',title.id);
+    section.append(title);content.append(section);groups.set(group,section);
+   }
+   const b=teacherWorkspaceActions.actionControl(key,()=>{
+    if(!rail.matches){disclosure.open=false;disclosure.querySelector('summary').focus({preventScroll:true})}
+   });
+   b.dataset.navView=key;
+   if(['content','search'].includes(key))b.setAttribute('aria-haspopup','dialog');
+   (groups.get(group)||content).append(b);
   }
   disclosure.append(content);nav.append(disclosure);main.parentNode.insertBefore(nav,main);
   bindStudioDropdown(disclosure,content,{align:'start',enabled:()=>!rail.matches});
   const header=document.querySelector('body > header');if(header&&typeof ResizeObserver==='function'){const update=()=>document.body.style.setProperty('--teacher-nav-top',Math.ceil(header.getBoundingClientRect().height+12)+'px');new ResizeObserver(update).observe(header);update();}
  }
  const active=({adminAllNotesPage:'teacherNotesPage',adminMaterialsPage:'teacherLibraryPage'})[currentStudioView]||currentStudioView;
+ teacherWorkspaceActions.enter(active);
  nav.hidden=false;for(const b of nav.querySelectorAll('[data-nav-view]')){if(active===b.dataset.navView)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
 }
+
+// One catalog drives workspace navigation, feature search and recent destinations.
+// Keep only opaque route keys for the signed-in session. Never store a student's identity or search text.
+const teacherWorkspaceActions=(()=>{
+ function entry(key,label,icon,open,tags,group,url){return {key,label,icon,open,tags,group,url}}
+ const destinations=[
+  entry('search','통합 검색','search',openSearch,''),
+  entry('teacher','수업예약','calendar',()=>view('teacher'),'예약 캘린더 일정 예약가능시간 Calendar','수업'),
+  entry('extras','수강생','user',()=>view('extras'),'학생 화면 보기 학생화면보기 샘플 화면 보기 미리보기 관리 Students Account 탈퇴','수업'),
+  entry('teacherNotesPage','Lesson Notes','note',()=>view('teacherNotesPage'),'수업 일지 수업노트 미작성 피드백','수업'),
+  entry('teacherLibraryPage','Lesson Materials','folder',()=>openTeacherMaterialLibrary(),'수업 자료 교재 자료실','수업'),
+  entry('content','학습 콘텐츠','book',openContent,'학습컨텐츠 콘텐츠 관리','학습'),
+  entry('teacherReaderPage','Reader','book',()=>view('teacherReaderPage'),'리더 내 문서함','학습'),
+  entry('teacherMessagesPage','메시지','mail',()=>openQuestionInbox(),'질문 답장 Messages 미답변','소통'),
+  entry('sevenBeatitudes','커뮤니티','message',()=>view('sevenBeatitudes'),studioJournalLabels.community+' 공유 일기장','소통'),
+  entry('accountingPage','Accounting','wallet',()=>view('accountingPage'),'회계 수입 지출 정산 매출 세금 수강권 결제 환불','관리'),
+  entry('teacherProfile','설정','tools',()=>view('teacherProfile'),'Settings','관리')
+ ];
+ const learning=[
+  entry('topics','일기 주제 관리','note',()=>window.openDiaryTopics(),studioJournalLabels.diary+' journal topic 글쓰기 주제 예문 초안 일기주제 AI','학습 콘텐츠'),
+  entry('bank','모의고사 문제은행','book',null,'OPIc 오픽 TOSS TOEIC Speaking 토익 스피킹 시험 문제 출제 검수','학습 콘텐츠','/admin/question-bank')
+ ];
+ const settings=(key,label,tags)=>entry('setting-'+key,label,'tools',()=>view('teacherProfile',false,{settingsTab:key}),tags,'설정');
+ const catalog=new Map([...destinations,...learning,
+  settings('profile','프로필','이름 사진 계정'),
+  settings('learning','학습 설정','읽기 음성 팝업 학습 동의 AI 리더 Reader 저장 한도'),
+  settings('notifications','알림 설정','이메일 푸시 웹 휴대폰 알림'),
+  settings('integrations','연동','Google Calendar 구글 캘린더 동기화 결제 서비스 결제 테스트 계정'),
+  settings('system','시스템','관리자 변경 기록 database backup DB 백업 복구 System health 상태'),
+  entry('dailyBeatitudes','Toofish','book',()=>view('dailyBeatitudes'),'오늘의 글','커뮤니티'),
+  entry('reviews','수강후기','message',()=>view('reviews'),'후기 리뷰 리뷰 관리','커뮤니티'),
+  entry('direct','개인 메시지','mail',()=>window.openDirectMessage(),'쪽지 채팅 개인메시지 대화','메시지'),
+  entry('manual','수동 예약','calendar',()=>openTeacherBookingPicker(),'예약 추가 수동예약','수업예약')
+ ].map(item=>[item.key,item]));
+ const allowed=()=>qaIdentity()==='teacher'&&!window.studioStudentPreview;
+ const available=key=>!local||!['content','topics','bank'].includes(key);
+ let recent=[],lastView='',values={},pending=null,lastCheck=0,epoch=0;
+ const badgeInfo={teacherNotesPage:['notes','미작성 노트'],content:['topics','미승인 주제'],topics:['topics','미승인 주제'],teacherMessagesPage:['messages','미답변 대화'],direct:['direct','미답변 개인 메시지']};
+ function remember(key){
+  if(key==='search'||!catalog.has(key))return;
+  recent=[key,...recent.filter(k=>k!==key)].slice(0,4);
+ }
+ function decorate(control,key){
+  const pair=badgeInfo[key];
+  if(!pair)return;
+  const [kind,name]=pair;
+  const count=Number(values[kind])||0;
+  let badge=control.querySelector('.teacher-task-count');
+  if(!count){if(badge){badge.remove();control.removeAttribute('title')}return}
+  if(!badge){badge=make('span','teacher-task-count');control.append(badge)}
+  badge.setAttribute('aria-label',name+' '+count+'건');
+  badge.textContent=count>99?'99+':String(count);
+  control.title=name+' '+count+'건';
+ }
+ function paint(){
+  document.querySelectorAll('[data-workspace-action]').forEach(el=>decorate(el,el.dataset.workspaceAction));
+  const direct=$('#directTeacherOpen');
+  if(direct)decorate(direct,'direct');
+  const next=$('#teacherNextPending');
+  if(next){
+   next.hidden=!values.next_pending;
+   next.textContent=values.next_pending?values.next_pending+' · 미승인 주제 열기':'';
+  }
+ }
+ async function refresh(force=false){
+  if(!allowed()||local)return;
+  if(document.hidden){if(force)lastCheck=0;return}
+  if(!force&&(pending||Date.now()-lastCheck<30000))return;
+  const request=++epoch;
+  pending=request;lastCheck=Date.now();
+  try{
+   const data=await api('admin/workspace-attention',undefined,undefined,{noStore:true});
+   if(request!==epoch||!allowed())return;
+   values=data;paint();
+   if(Number.isInteger(data.notes))void syncTeacherDashboardNotes(data.notes);
+  }catch{
+   if(request===epoch){values={};paint()}
+  }finally{if(request===epoch)pending=null}
+ }
+ function reset(){
+  epoch++;recent=[];values={};pending=null;lastCheck=0;lastView='';
+  document.querySelectorAll('dialog.teacher-tool-dialog[open]').forEach(dialog=>dialog.close());
+  paint();
+ }
+ function visit(key,close){
+  if(!allowed()||!available(key))return;
+  const item=catalog.get(key);if(!item)return;
+  close?.();remember(key);item.open?.();
+ }
+ function quickAction(key){
+  return button(catalog.get(key).label,'secondary',()=>visit(key));
+ }
+ function actionControl(key,close){
+  const {label,icon,url}=catalog.get(key);
+  const control=url?newTabLink(url,label):button(label,'secondary');
+  control.dataset.workspaceAction=key;
+  if(url)control.setAttribute('aria-label',label+' (새 탭)');
+  control.addEventListener('click',event=>{
+   if(!allowed()||!available(key)){event.preventDefault();return}
+   visit(key,close);
+  });
+  control.prepend(teacherActionIcon(icon));decorate(control,key);return control;
+ }
+ function toolDialog(id,title){
+  const d=make('dialog','teacher-tool-dialog');
+  d.id=id;d.setAttribute('aria-labelledby',id+'Title');
+  const heading=make('h2','',title),header=make('div','month');
+  heading.id=id+'Title';header.append(heading,button('닫기','secondary',()=>d.close()));
+  d.append(header);return d;
+ }
+ function openContent(){
+  if($('#teacherLearningContent')?.open)return;
+  const d=toolDialog('teacherLearningContent','학습 콘텐츠'),items=make('div','teacher-tool-items');
+  for(const {key} of learning)items.append(actionControl(key,()=>d.close()));
+  const next=button('','secondary',()=>{
+   if(!allowed()||!values.next_pending)return;
+   d.close();remember('topics');window.openDiaryTopics(values.next_pending);
+  });
+  next.id='teacherNextPending';next.hidden=true;
+  d.append(items,next);showTemporaryDialog(d);paint();void refresh();
+ }
+ function openSearch(){
+  if($('#teacherGlobalSearch')?.open)return;
+  const d=toolDialog('teacherGlobalSearch','통합 검색'),q=make('input'),host=make('div','teacher-tool-items'),status=make('p','tiny');
+  q.type='search';q.maxLength=100;q.placeholder='기능, 수강생, 수업, 노트, Reader 문서';q.setAttribute('aria-label','통합 검색어');
+  q.id='teacherGlobalQuery';q.autofocus=true;host.id='teacherGlobalResults';status.id='teacherGlobalStatus';status.setAttribute('role','status');
+  d.append(q,host,status);
+  let timer,version=0,records=null,library=null;
+  function render(){
+   clearTimeout(timer);
+   const current=++version,query=q.value.trim(),valid=()=>d.open&&allowed()&&current===version;
+   host.replaceChildren();status.textContent='';
+   const items=query?[...catalog.values()].filter(({key,label,tags,group})=>{
+    const terms=[label,tags,group].join(' ');
+    return key!=='search'&&available(key)&&matchesSearch(query,terms,terms.replace(/\s/g,''));
+   }).map(item=>item.key):recent.filter(key=>available(key));
+   if(items.length)host.append(make('h3','',query?'기능':'최근 사용 메뉴'));
+   for(const key of items)host.append(actionControl(key,()=>d.close()));
+   if(!query)return;
+   const result=(title,detail,action)=>{
+    const row=button('','secondary',()=>{if(valid()){d.close();action()}});
+    row.append(make('span','',title),make('small','',detail));host.append(row);
+   };
+   timer=setTimeout(async()=>{
+    if(!valid())return;
+    status.textContent='검색 중…';
+    const errors=[];
+    const main=async()=>{
+     try{
+      records??=loadTeacherLessonData();
+      const [data,rows]=await records;if(!valid())return;
+      const roster=new Map(data.students.map(s=>[s.id,s]));
+      const names=new Map(data.students.map(s=>[s.id,teacherStudentName(s,data.students)]));
+      for(const s of data.students.filter(s=>matchesTeacherStudent(query,s)).slice(0,5))result(names.get(s.id),'수강생',()=>openManagedStudent(s.id));
+      for(const r of rows.filter(r=>isConfirmedLesson(r)&&r.student_id&&matchesSearch(query,names.get(r.student_id)||r.name,r.date,r.start)).slice(0,5))result(names.get(r.student_id)||r.name,r.date+' '+r.start,()=>openCalendarNote(r));
+      for(const note of data.items.filter(n=>n.kind==='note'&&n.booking&&roster.has(n.owner)&&matchesTeacherNote(query,n,names.get(n.owner))).slice(0,5)){
+       result(note.title||'Lesson Note',names.get(note.owner),()=>openTeacherPickedLesson({student:roster.get(note.owner),note}));
+      }
+     }catch{records=null;errors.push('수업과 수강생')}
+    };
+    const docs=async()=>{
+     if(local)return;
+     try{
+      library??=api('reader/library');
+      const data=await library;if(!valid())return;
+      for(const doc of data.items.filter(doc=>matchesSearch(query,doc.name)).slice(0,5))result(doc.name,'Reader',()=>{if(view('teacherReaderPage')!==false&&currentStudioView==='teacherReaderPage')void window.teacherReader?.openSaved(doc.id)});
+     }catch{library=null;errors.push('Reader')}
+    };
+    await Promise.all([main(),docs()]);
+    if(valid())status.textContent=errors.length?errors.join(', ')+' 검색을 완료하지 못했어요.':host.childElementCount?'':'검색 결과가 없습니다.';
+   },250);
+  }
+  q.addEventListener('input',render);
+  d.addEventListener('close',()=>{version++;clearTimeout(timer);host.replaceChildren()},{once:true});
+  showTemporaryDialog(d);render();q.focus();
+ }
+ function enter(key){
+  if(!allowed()){reset();return}
+  if(key!==lastView){lastView=key;remember(key)}
+  void refresh();
+ }
+ window.addEventListener('studio-topics-changed',()=>void refresh(true));
+ window.addEventListener('studio-attention-changed',()=>void refresh(true));
+ function refreshVisible(){
+  if($('#teacherWorkspaceSideNav')?.hidden===false)void refresh();
+ }
+ window.addEventListener('focus',refreshVisible);
+ return {destinations,actionControl,quickAction,available,enter,reset,refreshVisible};
+})();

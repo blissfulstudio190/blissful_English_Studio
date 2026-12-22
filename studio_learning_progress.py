@@ -3,6 +3,10 @@ from collections import Counter
 from calendar import monthrange
 from datetime import timedelta
 
+from studio_diary_topic_plan import topic_for
+from studio_review_periods import period_starts
+from studio_study_time import STUDY_AREAS, study_time_rows
+
 
 def journal_days(c, owner, day, start='0000-01-01'):
     if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='private_diary'").fetchone():
@@ -37,13 +41,18 @@ def journal_daily_state(c, owner, day):
     return ('in_progress', draft) if draft else ('', None)
 
 
-def journal_summary(c, owner, day):
-    """Older fixture databases may omit diary tables; treat those as empty."""
+def journal_summary(c, owner, day, *, include_prompt=False):
+    """Use the member projection on My Progress, retaining the title-only default."""
     tables = {row[0] for row in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     topic = None
-    if 'diary_topics' in tables:
+    if include_prompt and {'diary_topics', 'diary_images'} <= tables:
+        # The diary schema is created lazily. An existing installation can
+        # load its dashboard before anyone opens the updated diary editor.
+        topic = topic_for(c, day, include_reflection='diary_topic_reflections' in tables)
+    elif 'diary_topics' in tables:
         row = c.execute('SELECT topic FROM diary_topics WHERE day=?', (day,)).fetchone()
-        topic = row['topic'] if row else None
+        if row:
+            topic = dict(row) if include_prompt else row['topic']
     if 'private_diary' not in tables:
         return topic, [], None
     dates = journal_days(c, owner, day, day[:7]+'-01')
@@ -69,7 +78,7 @@ def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
     Only completed lessons and activity through the current local day count.
     """
     day = current.date().isoformat()
-    month, year = day[:7]+'-01', day[:4]+'-01'
+    year = day[:4]+'-01-01'
     daily = {}
     def record(when, key, count):
         if start <= when <= day:
@@ -92,21 +101,38 @@ def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
             record(row['day'], 'other', row['n'])
     for when in (journal_days(c, owner, day, start) if journals is None else journals):
         record(when, 'journals', 1)
+    studied = {}
+    for row in study_time_rows(c, owner, start, day):
+        studied.setdefault(row['day'], Counter())[row['area']] += row['seconds']
+    for when, areas in studied.items():
+        # Opening a page for a moment does not make a study day.
+        if sum(areas.values()) >= 60:
+            daily.setdefault(when, Counter())
     periods = {}
     today = current.date()
-    bounds = {'all': '0000-01-01', 'year': year, 'month': month,
-              'today': day, 'week': (today-timedelta(days=6)).isoformat()}
+    bounds = {'all': '0000-01-01', 'year': year, **period_starts(today),
+              'week': (today-timedelta(days=6)).isoformat()}
     bounds.update({f'months_{months}': rolling_month_start(today, months)
                    for months in (1, 3, 6, 12)})
-    for name, lower in bounds.items():
+    spans = {name: (lower, day) for name, lower in bounds.items()}
+    # Past months with a record can be opened one by one. The current one is 'month'.
+    for past in {when[:7] for when in daily} - {day[:7]}:
+        spans[past] = (past+'-01', past+'-31')
+    for name, (lower, upper) in spans.items():
         counts = Counter()
+        seconds = Counter()
+        for when, areas in studied.items():
+            if lower <= when <= upper:
+                seconds.update(areas)
         days = 0
         for when, values in daily.items():
-            if when >= lower:
+            if lower <= when <= upper:
                 counts.update(values)
                 days += 1
         periods[name] = dict(lessons=counts['lessons'], minutes=counts['minutes'],
                              journals=counts['journals'], days=days,
+                             study_minutes=sum(seconds.values()) // 60,
+                             study_areas={area: seconds[area] // 60 for area in STUDY_AREAS},
                              **{kind: counts[kind] for kind in ('read','listen','shadow')})
     return periods
 

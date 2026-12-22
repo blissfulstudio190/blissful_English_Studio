@@ -1,6 +1,7 @@
 """Monthly planner for daily diary topics: list a month and publish many dates."""
 from flask import request
 from studio_diary_schema import ensure_diary_schema as schema
+from studio_diary_topic_plan import put_topic, topic_for
 from studio_diary_topics import clean_topic, save_topic, update_topic
 from studio_request_context import optional_post_object
 
@@ -41,24 +42,26 @@ def clean_month_items(items, valid_day):
 
 
 def save_month_topics(c, cleaned, now, max_chars):
-    """Publish each date. Examples and photos already on a date are kept."""
+    """Publish each date. Examples, photos and reflections already on a date are kept."""
     for day, values in cleaned.items():
         if values is None:
             update_topic(c, day, 'delete', {}, now, max_chars)
             update_topic(c, day, 'discard', {}, now, max_chars)
             continue
         topic, hint = values
-        updated = c.execute('UPDATE diary_topics SET topic=?,hint=?,updated=? WHERE day=?',
-                            (topic, hint, now().isoformat(), day)).rowcount
-        if updated:
+        # The list edits two fields only. Carry over everything it does not show.
+        published = topic_for(c, day, admin=True)
+        if published:
+            put_topic(c, day, (topic, hint, published['example']), now().isoformat(), draft=False,
+                      reflection=published.get('reflection'))
             continue
-        draft = c.execute('SELECT example FROM diary_topic_drafts WHERE day=?', (day,)).fetchone()
-        data = dict(topic=topic, hint=hint, example=draft['example'] if draft else '')
+        draft = topic_for(c, day, admin=True, draft=True) or {}
+        data = dict(topic=topic, hint=hint, example=draft.get('example', ''), reflection=draft.get('reflection'))
         save_topic(c, day, data, 'approve', now, max_chars, example_required=False)
 
 
 def register_diary_topic_months(app, db, teacher_allowed, now, reply, valid_day, max_chars):
-    @app.route('/api/admin/diary/topics', methods=['GET','POST'])
+    @app.route('/api/admin/diary/topics/month', methods=['GET','POST'])
     def teacher_diary_month():
         if not teacher_allowed():
             return reply(403,error='관리자 로그인 후 이용해 주세요.')

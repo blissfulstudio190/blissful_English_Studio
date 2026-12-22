@@ -65,7 +65,13 @@ The existing shared speech engine, profile voice defaults and draggable mini-doc
 - My Learning stores a private, reversible checklist in the existing scoped item store; tasks are excluded from generic teacher and student workspace projections.
 - Verification: offline learning contracts, launch readiness, structure and maintenance tests passed locally; system Chromium is unavailable in this environment, so browser regression tests must run in CI. The measured repository mean MI remains above the PR 313 enforced floor but below the preceding head; no quality gate was changed.
 
+### Neighbors
+- `friends.js` renders the Neighbors page (`?page=neighbors`) and its dialogs. The community menu is its only entry and appears only for signed-in students. The tabs are My Neighbors, 이웃 찾기 and 이웃 신청. My Garden keeps watering and settings, and an author's name in shared journals still opens that person.
+- The menu badge uses the read-only `count` action: received requests plus unread messages from current neighbors. It refreshes at sign-in, when the menu opens and after each list load; there is no background polling. The API path, tables and stored states keep their original `friend` names.
+
 ### Journal and community labels
+- `renderJournalPrompt` draws one topic card for the writing screen and the teacher preview. The question or reflection title shows first and the reading opens below it. Favbread shows the prompt, explanation, example and photo to everyone. Reflections stay with signed-in members, and search results never use a prompt as an entry's title.
+- `일기 주제 관리` opens on the month (`admin/diary/topics/month`). `주간 · AI 추천` keeps AI drafts, date moves and batch approval (`admin/diary/topics`). Saving the month changes only the topic and explanation, and keeps the example, photo and reflection.
 - Individual titles use regular 23px type in Daily Blessing, the list and gallery in 7 Days of Beatitudes, the sharing preview and Favbread. The default body is 18px. Song labels are 14px in the Favbread feed and 16px in the editor. Keep authored formatting and the separate Listen & Practice size preference (22px by default). These sizes do not change page or navigation headings.
 - Daily Blessing is the shared teacher/student journal editor; its display title comes from `studioJournalLabels` in `ui-controls.js` (including the header, correction review, saved-source filter and learning search). The approved My Learning shortcut remains My Journal; 7 Days of Beatitudes is the personal archive with month filtering and date search; Favbread is the public diary feed. Stable entry IDs, privacy, policy, and audio behavior are unchanged. The ordinary student board is retired from navigation and its public URLs redirect to Favbread. Toofish and reviews remain. The legacy board schema and shared API contracts are not dropped in this UI-only retirement: the guest board was empty when inspected, but private/archived rows were not independently counted. No production database migration, disposal, or Favbread-style journal editor redesign is included.
 
@@ -149,3 +155,10 @@ The portable journal placement module (journal-placement.js) does not know the s
 
 ### Optional feature explanations
 Remove redundant descriptions. For useful optional help, use the native closed `details.studio-feature-description` pattern or `studioFeatureDescription(text, label)` from `ui-controls.js`. Do not hide required information, feedback, content, consent or transactional safeguards. Existing disclosure summary captions move to their own sibling inside the outer details, never a nested interactive summary.
+
+### Study time and My Progress
+- `study-time.js` measures active time for signed-in members on the journal, shared journals and Toofish, Reader, OPIc / TOSS, notebook review, lesson materials and lesson notes. It stops after two idle minutes (playback and a running mock exam count as active) and while the page is hidden. It sends only the area name and seconds, about once a minute and when the area changes.
+- `studio_study_time.py` stores one total per member, day and area. Credit cannot exceed the clock time since the previous report, so two tabs do not double count. Lesson minutes stay separate. At least one minute of study counts as a study day.
+- Overview order: next lesson, My Progress (total time and three figures in one row, the rest under 더 보기), Garden, Today’s Learning, Review Path, To-do List, then 학습 검색, 최근 자료 and 모의고사 결과. The result section appears only after a saved mock exam.
+- Homework added to the To-do List uses the teacher's due date, or the next booked lesson when none is set.
+- My Progress opens on Today, on This Week every Sunday and on This Month on the last day of the month. Its menu also has All Time and every past month with a record. Review Path follows the same choice.

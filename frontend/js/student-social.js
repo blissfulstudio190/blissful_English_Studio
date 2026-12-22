@@ -153,13 +153,19 @@ const studentSocial = (() => {
   settings.hidden=true;
   closeUnlink();
   message(feedback);
-  if(!student||student.guest_trial||admin||local||config.review||!config.public||window.studioStudentPreview)return;
+  if(!student||student.guest_trial||admin||local||config.review||!config.public||
+     (window.studioStudentPreview&&!window.studioSampleSession))return;
   const owner=student.id;
   try{
    const info=await api('student/social/accounts',null,'GET',{noStore:true});
-   if(student?.id!==owner||!info.providers.length)return;
+   if(student?.id!==owner||(!info.providers.length&&!window.studioSampleSession))return;
    const list=$('#socialLinked');
    list.replaceChildren();
+   if(window.studioSampleSession){
+    unlink.querySelector('label').hidden=true;
+    unlink.querySelector('.tiny').textContent='샘플 연결만 해제돼요. 실제 계정은 그대로 유지돼요.';
+    if(!info.providers.length)list.append(make('p','tiny','연결된 샘플 계정이 없어요.'));
+   }
    for(const id of info.providers){
     const row=make('div','',names[id]);
     if(!info.needsPassword){
@@ -168,7 +174,7 @@ const studentSocial = (() => {
       unlink.hidden=false;
       unlink.dataset.provider=id;
       unlink.querySelector('[type=submit]').textContent=names[id]+' 연결 해제';
-      unlink.querySelector('input').focus();
+      unlink.querySelector(window.studioSampleSession?'[type=submit]':'input').focus();
      });
      disconnect.setAttribute('aria-label',names[id]+' 연결 해제');
      row.append(disconnect);
@@ -189,6 +195,13 @@ const studentSocial = (() => {
   const submit=unlink.querySelector('[type=submit]');
   submit.disabled=true;
   try{
+   if(window.studioSampleSession){
+    const provider=unlink.dataset.provider;
+    await api('student/social/unlink',{provider});
+    await profile();
+    message(feedback,names[provider]+' 샘플 연결을 해제했어요.');
+    return;
+   }
    await api('student/social/unlink',{provider:unlink.dataset.provider,password:unlink.querySelector('input').value});
    markSessionSigned(false);
    location.replace('/?page=login');

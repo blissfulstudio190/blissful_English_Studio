@@ -844,13 +844,25 @@
 }
 /* Keep the next lesson and garden together, followed by learning actions and private tasks. */
 #studentProgress{background:transparent;border:0;box-shadow:none;max-width:100%;margin-inline:0;padding:0;box-sizing:border-box}
-#continueLearningActions:not(:has(>button:not([hidden]))){display:none}
-#continueLearningActions{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
-#continueLearningActions>button:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto!important;width:auto!important;min-height:32px;padding:4px 8px;font-size:13px;font-weight:500;line-height:1.25;margin:0}
 .learning-dashboard-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-items:start;margin-top:6px}
 .learning-dashboard-side{display:grid;gap:10px;min-width:0}
 #studentProgress .learning-dashboard-side .journey-top-grid{margin:0;grid-template-columns:minmax(0,1fr)!important;gap:10px;align-items:stretch}
-@media(min-width:650px){#studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(min-width:650px){
+ /* My Progress fills the space under the next lesson. Garden keeps the second column. */
+ #studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:auto 1fr}
+ #studentProgress .journey-top-grid>:is(.progress-next,.learning-study-grid){grid-column:1}
+ /* Garden matches the left column. Its plant takes the spare height, and more when My Progress opens. */
+ #studentProgress .journey-top-grid>#learningGarden{grid-column:2;grid-row:1/span 2;display:flex;flex-direction:column}
+ #studentProgress .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px}
+ #studentProgress #learningGarden #gardenArt{width:min(56%,176px)}
+ #studentProgress .journey-top-grid:has(#myProgressMore[open])>#learningGarden #gardenArt{width:min(90%,320px)}
+ #studentProgress #learningGarden .garden-current{display:block;width:min(100%,242px);text-align:center}
+ #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>:is(.progress-next,.learning-study-grid){grid-column:1/-1}
+ #studentProgress .journey-top-grid>#gardenCollection{grid-column:1/-1}
+ #studentProgress .journey-top-grid>.learning-study-grid{align-self:stretch;display:flex;flex-direction:column}
+ #studentProgress .journey-top-grid>.learning-study-grid>#learningGoalActions{flex:1;display:flex;flex-direction:column}
+ #studentProgress #learningGoalActions>#myProgressOverview{flex:1}
+}
 #studentProgress .journey-top-grid>.journey-grid{margin:0!important;min-width:0;align-self:stretch}
 /* Garden and collection share plant artwork and the English / Korean disclosure. */
 .garden-card,.teacher-garden-card,#gardenCollection{
@@ -879,9 +891,9 @@
  font-family:Georgia,"Studio Georgia Latin","Studio Georgia Digits","Gowun Dodum",serif!important;
  font-weight:400!important;font-synthesis:none!important
 }
-#studentProgress #myProgressList .monthly-progress-metric{padding:5px 2px}
-#studentProgress #myProgressList .monthly-progress-metric>span{font-size:max(14px,.875rem)}
-#studentProgress #myProgressList .monthly-progress-metric>strong{font-size:max(19px,1.2rem)}
+#studentProgress :is(#myProgressList,#myProgressMoreList) .monthly-progress-metric{padding:5px 2px}
+#studentProgress :is(#myProgressList,#myProgressMoreList) .monthly-progress-metric>span{font-size:max(14px,.875rem)}
+#studentProgress :is(#myProgressList,#myProgressMoreList) .monthly-progress-metric>strong{font-size:max(19px,1.2rem)}
 #gardenMasterMessage{padding:8px 0;border-top:1px solid #c8d6c2}
 #gardenSource{margin-bottom:4px}
 #gardenToggle{display:flex;align-items:center;justify-content:center;gap:10px;min-height:var(--studio-ui-control);width:100%;background:transparent;color:#365b40;border:0;border-top:1px solid #c8d6c2;border-radius:0;padding:6px 0 0;margin:8px 0 0;font:400 1.0625rem/1.4 var(--studio-display-font,Georgia,serif)}
@@ -974,7 +986,7 @@
  #gardenProgress{align-self:stretch}
  .garden-leaves{margin-inline:auto}
 }
-#studentProgress .journey-top-grid>.learning-study-grid{grid-column:1/-1}
+@media(max-width:649.98px){#studentProgress .journey-top-grid>.learning-study-grid{align-self:start}}
 #passHistoryCard .profile-pass-summary{display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;gap:8px;padding:0 0 14px;margin:0 0 14px;border-bottom:1px solid var(--studio-surface-border)}
 #passHistoryCard .profile-pass-summary h2{margin:0;font-size:17px}
 #passHistoryCard #progressPasses{display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0;gap:10px;margin:0}
@@ -998,17 +1010,29 @@
 #studentProgress .learning-work-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start;margin-top:10px}
 #studentProgress .learning-daily,#studentProgress .learning-work-grid>#learningTasks{min-width:0;border:1px solid var(--studio-surface-border);border-radius:10px;margin:0;padding:10px;background:var(--studio-surface)}
 #studentProgress .learning-daily:not(:has(#todayLearning:not([hidden]),#continueLearningActions>button:not([hidden]),#learningQuickActions:not([hidden]))){display:none}
-#studentProgress .learning-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;align-items:stretch;gap:6px;margin-top:8px;min-width:0}
-#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions){display:contents;margin:0}
-#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button:not([hidden]){box-sizing:border-box;min-height:54px!important;height:auto!important;width:100%!important;min-width:0!important;margin:0!important;padding:8px 10px!important;font-size:15px!important;font-weight:500!important;line-height:1.3!important;justify-content:flex-start!important;text-align:start;border:1px solid var(--studio-surface-border)!important;border-radius:9px;background:var(--studio-surface-subtle,#f1f0f3)!important;color:var(--studio-ui-ink)!important;white-space:normal;overflow-wrap:anywhere;display:inline-flex!important;align-items:center;gap:6px}
-#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button[data-action-icon]::before{width:18px;height:18px;margin:0;flex:none}
-#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button:not([hidden]):hover{background:var(--studio-surface-subtle,#f1f0f3)!important}
-#studentProgress .learning-action-row #learningQuickActions[hidden],#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button[hidden]{display:none!important}
-#studentProgress .learning-action-row #continueLearningActions:not(:has(>button:not([hidden]))){display:none}
+/* Share control geometry between the learning dashboard and the instructor's
+   journal preview. Topic, reference and shortcut widths depend on their content. */
+#studentProgress :is(.learning-action-row>div,.today-learning-row,.today-learning-row>.homework-accept-control)>button,
+:is(#studentProgress,#diaryTopicManager) .today-journal-actions>button{
+ --learning-control-inset:var(--studio-action-padding-compact);
+ box-sizing:border-box;min-width:0!important;max-width:100%;min-height:var(--studio-ui-control)!important;height:auto!important;
+ margin:0!important;padding:2px var(--learning-control-inset)!important;font-size:var(--studio-ui-control-font)!important;line-height:1.35!important;
+ text-align:center;justify-content:center!important;white-space:normal!important;word-break:keep-all;overflow-wrap:anywhere;box-shadow:none!important;
+ border:1px solid var(--studio-surface-border)!important;border-radius:var(--studio-control-radius);color:var(--studio-ui-ink)!important
+}
+/* Both shortcut groups use the same tracks. Hidden controls consume no space. */
+#studentProgress .learning-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;align-items:stretch;gap:var(--studio-control-gap);margin-top:var(--studio-control-gap);min-width:0}
+#studentProgress .learning-action-row>div:not([hidden]){display:contents;margin:0}
+#studentProgress .learning-action-row>div>button:not([hidden]){
+ display:inline-flex!important;align-items:center;gap:3px;width:100%!important;text-wrap:balance!important;
+ padding-block:1px!important;font:400 var(--studio-ui-control-font)/1.2 'Gowun Dodum',sans-serif!important;background:var(--studio-surface-subtle,#f1f0f3)!important
+}
+#studentProgress .learning-action-row button[data-action-icon]::before{width:17px;height:17px;margin:0;flex:none}
+#studentProgress .learning-action-row>div>button:not([hidden]):hover{background:var(--studio-sage-surface)!important}
+#studentProgress .learning-action-row button:focus-visible{outline:2px solid var(--studio-ui-play);outline-offset:1px}
+#studentProgress .learning-action-row [hidden],#studentProgress .learning-action-row:not(:has(>div:not([hidden])>button:not([hidden]))){display:none!important}
 #studentProgress .learning-daily #todayLearning{margin:0;padding:0;border:0}
 #studentProgress .learning-daily #todayLearning>summary{font:400 18px/1.35 Georgia,serif;padding:3px 0}
-#studentProgress #learningReferences{margin:8px 0 0;min-width:0}
-#studentProgress #learningReferences>summary{padding:4px 0;font-size:14px}
 
 /* One shared compact study summary; all additional information is disclosed on demand. */
 .learning-study-grid{display:grid;gap:6px;align-content:start;margin:0;padding:10px;background:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:10px;min-width:0}
@@ -1018,33 +1042,97 @@
 #studentProgress .insight-goals{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 #studentProgress .insight-goals h3{margin:0;font-size:16px;font-weight:600;line-height:1.35}
 #studentProgress .insight-goal-actions{display:block;min-width:0}
-#studentProgress .progress-summary-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:0 0 8px}
+#studentProgress .progress-summary-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px;min-width:0;margin:0 0 8px}
 #studentProgress .progress-summary-head>h3{display:flex;align-items:center;gap:5px;margin:0;font-size:17px;line-height:1.3;font-weight:600;min-width:0;white-space:nowrap}
 #studentProgress .progress-summary-head>h3 svg{flex:none}
-#studentProgress .progress-summary-head>select{width:auto;max-width:54%;min-width:0;min-height:40px;font-size:13px;margin:0;flex:0 1 auto}
-#studentProgress #mistakeProgress{margin-top:8px;padding-top:6px;border-top:1px solid var(--studio-surface-border);min-width:0}
+.studio-segments{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+:is(#studentProgress,main) .studio-segments>button{width:auto!important;min-height:var(--studio-ui-control)!important;margin:0!important;padding:4px min(8px,1.6vw)!important;font:400 max(14px,.875rem)/1.2 Georgia,"Gowun Dodum",serif!important;font-synthesis:none;white-space:nowrap}
+.studio-segments>button[hidden]{display:none!important}
+.studio-segments>button[aria-pressed=true]{color:#284d3b!important;background:#eaf2e4!important;border-color:#648269!important}
+/* One period control in the heading. Its menu lists current periods, all records and past months. */
+#studentProgress #myProgressMenu{position:relative;margin:0;padding:0;border:0;background:none}
+#studentProgress #myProgressMenu>summary{
+ display:flex;align-items:center;gap:8px;min-height:var(--studio-ui-control);box-sizing:border-box;margin:0;padding:4px 12px;list-style:none;cursor:pointer;
+ color:#284d3b;background:#eaf2e4;border:1px solid #b3c6b3;border-radius:999px;font:400 1rem/1.2 Georgia,"Gowun Dodum",serif!important;font-synthesis:none;white-space:nowrap
+}
+#studentProgress #myProgressMenu>summary::-webkit-details-marker{display:none}
+#studentProgress #myProgressMenu>summary::after{content:"";width:7px;height:7px;flex:none;border-inline-end:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg)}
+#studentProgress #myProgressMenu[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+#studentProgress #myProgressMenu>summary:focus-visible{outline:2px solid #648269;outline-offset:1px}
+#myProgressPeriod{width:max-content;min-width:11rem;padding:6px!important;border-color:#d5dfd0!important;border-radius:14px!important;box-shadow:0 8px 24px #2b44322b!important}
+#myProgressPeriod button{
+ display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:var(--studio-ui-control);box-sizing:border-box;margin:0;padding:4px 12px;
+ color:#304737;background:transparent;border:0;border-radius:9px;box-shadow:none;text-align:start;font:400 1rem/1.3 Georgia,"Gowun Dodum",serif!important;font-synthesis:none;white-space:nowrap
+}
+#myProgressPeriod button[hidden],#myProgressMonths[hidden]{display:none}
+#myProgressPeriod button:hover{background:#f1f5e9}
+#myProgressPeriod button:focus-visible{outline:2px solid #648269;outline-offset:-2px}
+#myProgressPeriod button[aria-pressed=true]{background:#eaf2e4;color:#284d3b}
+#myProgressPeriod button[aria-pressed=true]::after{content:"✓";color:#4f7656}
+#myProgressMonths{margin-top:6px;padding-top:6px;border-top:1px solid #dfe7da}
+#studentProgress #myProgressSpan{margin:0 0 6px;font-size:max(14px,.875rem)}
+.progress-encouragement{padding:8px 4px 2px;text-align:center;overflow-wrap:anywhere}
+.progress-encouragement>p{margin:0;font:400 max(16px,1.0625rem)/1.5 Georgia,"Gowun Dodum",serif!important;color:var(--studio-sage-ink,#38543f)}
+.progress-encouragement>[lang=ko]{font-size:max(15px,.9375rem)!important;color:var(--studio-ui-secondary);word-break:keep-all}
+#encouragementAdmin[hidden]{display:none!important}
+#encouragementForm,#encouragementForm fieldset{display:grid;gap:12px;min-width:0;margin:0}
+#encouragementForm fieldset{grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));border:1px solid var(--studio-surface-border);border-radius:10px;padding:8px 12px 12px}
+#encouragementForm legend{font:400 1.075rem/1.45 Georgia,serif;padding:0 4px}
+.encouragement-slot{display:grid;align-content:start;gap:6px;min-width:0}
+.encouragement-slot>strong{font-weight:400}
+.encouragement-slot>textarea{width:100%;box-sizing:border-box;margin:0;line-height:1.45}
+.encouragement-slot>.progress-encouragement{padding:8px;border-radius:8px;background:#f1f5e9}
+.encouragement-actions{display:flex;justify-content:flex-end}
+.encouragement-actions>button{width:auto;margin:0;min-height:var(--studio-ui-control)}
+#studentProgress #reviewPathOverview{min-width:0;border:1px solid var(--studio-surface-border);border-radius:10px;padding:10px;background:var(--studio-surface)}
+#studentProgress #reviewPathOverview:empty{display:none}
+#studentProgress #mistakeProgress{margin:0;min-width:0}
 #studentProgress #mistakeProgress .progress-summary-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 0 5px;font-size:16px}
 #studentProgress #mistakeProgress .progress-summary-head>button{min-height:var(--studio-ui-control);margin:0;width:auto;padding:5px 8px}
-#studentProgress #myProgressList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:100%}
+#studentProgress :is(#myProgressList,#myProgressMoreList){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:100%}
 #studentProgress .monthly-progress-metric{display:grid;gap:2px;justify-items:center;align-content:center;min-width:0;text-align:center;background:var(--studio-surface-subtle,#f1f0f3);border-radius:8px;padding:8px 3px;font-family:"Gowun Dodum","Noto Sans KR",sans-serif}
 #studentProgress .monthly-progress-metric>span{font-size:13px;line-height:1.35;color:var(--studio-ui-muted);overflow-wrap:anywhere}
 #studentProgress .monthly-progress-metric>strong{font-size:23px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;color:var(--studio-ui-ink);overflow-wrap:anywhere}
+/* Group the two reports below the task list. Only the weekly report follows the period filter. */
+#studentProgress #myProgressReports{min-width:0;border:1px solid var(--studio-surface-border);border-radius:10px;background:var(--studio-surface,#fff)}
+/* Total time sits in the same row as the three headline figures. */
+#studentProgress #myProgressOverview{container-type:inline-size}
+#studentProgress #myProgressList{grid-template-columns:1.4fr repeat(3,minmax(0,1fr))}
+#studentProgress #myProgressList .progress-total{background:var(--studio-sage-surface)}
+@container (max-width:18.5rem){#studentProgress #myProgressList{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#studentProgress #myProgressMore{margin:0;padding:0;border:0;background:none}
+#studentProgress #myProgressMore>summary{display:flex;align-items:center;justify-content:center;gap:6px;min-height:var(--studio-ui-control);margin:0;padding:0;cursor:pointer;list-style:none;font:400 1rem/1.35 'Gowun Dodum',sans-serif;color:var(--studio-ui-muted)}
+#studentProgress #myProgressMore>summary::-webkit-details-marker{display:none}
+#studentProgress #myProgressMore>summary::after{content:"";width:7px;height:7px;border-inline-end:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-bottom:4px}
+#studentProgress #myProgressMore[open]>summary::after{transform:rotate(225deg);margin-block:4px 0}
+#studentProgress #myProgressReports:not(:has(>:not([hidden]))),
 #studentProgress #myProgressDetails[hidden]{display:none!important}
-#studentProgress #myProgressDetails>.insight-detail{margin:4px 0 0;border:0;padding:0;min-width:0}
-#studentProgress #myProgressDetails>.insight-detail>summary{font-size:13px;font-weight:500;color:var(--studio-ui-muted);min-height:32px;display:flex;align-items:center;gap:4px;padding:2px 0;cursor:pointer;list-style:none}
-#studentProgress #myProgressDetails>.insight-detail>summary::-webkit-details-marker{display:none}
-#studentProgress #myProgressDetails>.insight-detail>summary::after{content:"";width:5px;height:5px;border-inline-end:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg);margin:0 1px 3px 1px;flex:none}
-#studentProgress #myProgressDetails>.insight-detail[open]>summary::after{transform:rotate(225deg);margin:3px 1px 0}
+#studentProgress :is(#myProgressReports,#myProgressDetails)>.insight-detail{margin:0;border:0;border-radius:0;padding:0 8px;min-width:0}
+#studentProgress #myProgressReports>.insight-detail:not([hidden]){border-top:1px solid var(--studio-surface-border)}
+#studentProgress #myProgressReports>#learningSearchOpen[hidden]+#learningReferences{border-top:0}
+#studentProgress #myProgressReports>#learningSearchOpen:not([hidden]){
+ display:flex!important;align-items:center;justify-content:flex-start!important;gap:6px;width:100%!important;min-height:var(--studio-ui-control)!important;
+ margin:0!important;padding:0 8px!important;border:0!important;background:transparent!important;box-shadow:none!important;text-align:start;
+ color:var(--studio-ui-ink)!important;font:400 1rem/1.35 var(--studio-display-font,Georgia,'Gowun Dodum',sans-serif)!important
+}
+#studentProgress #learningSearchOpen::before{width:17px;height:17px;flex:none;margin:0}
+#studentProgress #learningSearchOpen:focus-visible{outline:2px solid var(--studio-ui-play);outline-offset:-2px}
+#studentProgress :is(#myProgressReports,#myProgressDetails)>.insight-detail>summary{
+ display:flex;align-items:center;gap:6px;min-height:var(--studio-ui-control);margin:0;padding:0;cursor:pointer;list-style:none;
+ color:var(--studio-ui-ink);font:400 1rem/1.35 var(--studio-display-font,Georgia,'Gowun Dodum',sans-serif)
+}
+#studentProgress #myProgressReports summary[data-action-icon]::before{width:17px;height:17px;flex:none;margin:0}
+#studentProgress :is(#myProgressReports,#myProgressDetails)>.insight-detail[open]{padding-bottom:8px}
+#studentProgress :is(#myProgressReports,#myProgressDetails)>.insight-detail>summary::-webkit-details-marker{display:none}
+#studentProgress :is(#myProgressReports,#myProgressDetails)>.insight-detail>summary::after{
+ content:"";width:7px;height:7px;border-inline-end:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+ transform:rotate(45deg);margin:0 4px 4px auto;flex:none
+}
+#studentProgress :is(#myProgressReports,#myProgressDetails)>.insight-detail[open]>summary::after{transform:rotate(225deg);margin-block:4px 0}
 #studentProgress #todayLearning{margin:10px 0 6px;padding:8px 0 4px}
-#learningQuickActions{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;margin:2px 0 4px}
-#learningQuickActions[hidden]{display:none!important}
 #vocabCard .vocab-mistakes-actions{display:flex;justify-content:flex-start;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--studio-surface-border)}
 #vocabCard #myMistakesOpen{width:auto;max-width:100%;min-height:var(--studio-ui-control);margin:0 0 4px}
 #studentMaterialPreview:empty{display:none!important}
-#studentProgress #learningQuickActions>button{display:inline-flex!important;align-items:center;justify-content:center;flex:0 1 auto!important;min-width:0!important;width:auto!important;max-width:100%;min-height:30px!important;height:auto!important;margin:0!important;padding:3px 6px!important;white-space:normal;overflow-wrap:anywhere;font-size:13px!important;font-weight:500!important;line-height:1.25!important;color:var(--studio-ui-ink)!important;background:transparent!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:5px}
-#studentProgress #learningQuickActions>button:hover{background:var(--studio-surface-subtle,#f1f0f3)!important}
-#studentProgress #learningQuickActions>button:focus-visible{outline:2px solid var(--studio-ui-play);outline-offset:1px}
-@media(max-width:760px),(pointer:coarse){#studentProgress #learningQuickActions>button{min-height:var(--studio-ui-control)!important}}
 @media(max-width:920px){
  .learning-dashboard-grid{grid-template-columns:minmax(0,1fr);gap:10px}
 }
@@ -1122,7 +1210,6 @@
 #learningTaskStatus{margin:4px 0 0}
 #learningTaskStatus:empty,#learningOverviewStatus:empty{display:none}
 @media screen and (max-width:900px), screen and (pointer:coarse){
- #continueLearningActions>button{min-height:var(--studio-ui-control)}
  #learningTasks{--task-control-size:44px;--studio-compact-action-min-height:44px}
  #learningTasks .learning-task-heading,#learningTasks .learning-task-overflow-heading{min-height:var(--studio-ui-control)}
  /* Keep the compact checkbox visual while its whole label remains touchable. */
@@ -1158,18 +1245,18 @@
 #learningInsights .insight-goals{min-width:0;border:0;padding:0}
 #learningInsights h3{margin:0 0 6px;font-size:15px}
 #learningInsights .insight-goals>.insight-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:100%;max-width:100%}
-#studentProgress #learningGoalActions .insight-week-report>.insight-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:6px}
-#studentProgress #learningGoalActions .insight-week-report .insight-metric{padding:10px;gap:5px;align-content:start}
-#studentProgress #learningGoalActions .insight-week-report .insight-metric>.tiny{font-size:14px;font-weight:600;color:var(--studio-ui-muted);line-height:1.35}
-#studentProgress #learningGoalActions .insight-week-report .insight-metric>strong{font-size:23px;font-weight:700;line-height:1.3;color:var(--studio-ui-ink);font-variant-numeric:tabular-nums}
-@media(max-width:600px){#studentProgress #learningGoalActions .insight-week-report>.insight-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#studentProgress #learningGoalActions .insight-week-report .insight-metric>strong{font-size:21px}}
+#studentProgress #myProgressDetails .insight-week-report>.insight-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:6px}
+#studentProgress #myProgressDetails .insight-week-report .insight-metric{padding:10px;gap:5px;align-content:start}
+#studentProgress #myProgressDetails .insight-week-report .insight-metric>.tiny{font-size:14px;font-weight:600;color:var(--studio-ui-muted);line-height:1.35}
+#studentProgress #myProgressDetails .insight-week-report .insight-metric>strong{font-size:23px;font-weight:700;line-height:1.3;color:var(--studio-ui-ink);font-variant-numeric:tabular-nums}
+@media(max-width:600px){#studentProgress #myProgressDetails .insight-week-report>.insight-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#studentProgress #myProgressDetails .insight-week-report .insight-metric>strong{font-size:21px}}
 #learningInsights .insight-goals .insight-metric{display:grid;grid-template-columns:auto auto;align-items:center;gap:5px 6px;min-width:0;padding:7px 8px;border-radius:6px}
 #learningInsights .insight-goals .insight-metric progress{grid-column:1/-1;height:6px;margin:0}
 #learningInsights .insight-goals .insight-metric .tiny{font-size:14px;overflow-wrap:anywhere}
 #learningInsights .insight-goals .insight-metric strong{font-size:21px;font-weight:600;white-space:nowrap}
 #learningInsights .insight-metric strong{font-size:16px;overflow-wrap:anywhere}
-#learningGoalActions .insight-week-report .insight-day{grid-template-columns:minmax(0,58px) minmax(0,1fr)}
-#learningGoalActions .insight-week-report .insight-day span:last-child{grid-column:2}
+#myProgressDetails .insight-week-report .insight-day{grid-template-columns:minmax(0,58px) minmax(0,1fr)}
+#myProgressDetails .insight-week-report .insight-day span:last-child{grid-column:2}
 .insight-goals .insight-metric{padding:6px 9px;gap:2px}
 .insight-goals .insight-detail{padding:0;border:0;margin-top:4px}
 .insight-detail>summary{font-weight:600;cursor:pointer;min-height:32px}
@@ -2312,7 +2399,8 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress{padding:0!important}
  #studentProgress .journey-top-grid .progress-next{
   display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:start;align-items:start;gap:3px 8px;
-  padding:10px!important;min-height:0!important;border-radius:10px!important
+  align-self:start;container:next-lesson / inline-size;
+  padding:8px 10px!important;min-height:0!important;border-radius:10px!important
  }
  #studentProgress .progress-next .journey-next-head{display:contents!important}
  #studentProgress .progress-next .journey-next-head>b{grid-column:1;grid-row:1;align-self:start;min-height:24px;font-size:16px;font-weight:600;white-space:nowrap;line-height:1.35}
@@ -2322,22 +2410,19 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress .progress-next #progressNext>button.secondary{min-height:var(--studio-ui-control);padding:5px 10px;font-size:14px;margin:0}
  #studentProgress .progress-next #progressCalendar:empty{display:none!important}
  #studentProgress .progress-next .journey-next-feature{
-  display:flex!important;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:2px 6px;min-height:32px!important;
+  display:flex!important;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:2px 6px;min-height:var(--studio-ui-control)!important;
   width:100%!important;padding:0!important;margin:0!important;text-align:left;line-height:1.25;min-width:0
  }
  #studentProgress .journey-next-when{font-size:15px;font-weight:600;min-width:0;color:var(--studio-ui-ink)}
  #studentProgress .journey-next-meta{font-size:13px;color:var(--studio-ui-muted);min-width:0;line-height:1.25}
  #studentProgress .journey-next-tag{min-width:0!important;padding:2px 4px!important;font-size:13px!important;line-height:1.2!important;border-radius:4px!important}
 }
-@media screen and (max-width:760px),(pointer:coarse){
- #studentProgress .progress-next .journey-calendar-icon{width:44px!important;min-width:var(--studio-ui-control)!important;height:44px!important;min-height:var(--studio-ui-control)!important}
- #studentProgress .progress-next .journey-next-feature,#studentProgress .progress-next #progressNext>button.secondary{min-height:var(--studio-ui-control)!important}
+@container next-lesson (min-width:19rem){
+ #studentProgress .progress-next .journey-calendar-icon{grid-row:1/3}
+ #studentProgress .progress-next #progressNext{grid-column:1}
 }
 @media screen and (max-width:370px){
- #studentProgress .journey-top-grid .progress-next{grid-template-columns:minmax(0,1fr) auto;gap:0 4px}
- #studentProgress .progress-next .journey-next-head>b{grid-row:1;grid-column:1}
- #studentProgress .progress-next .journey-calendar-icon{grid-row:1;grid-column:2}
- #studentProgress .progress-next #progressNext{grid-column:1/-1;grid-row:2}
+ #studentProgress .journey-top-grid .progress-next{gap:0 4px}
 }
 </style>
 
@@ -2354,7 +2439,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress .monthly-progress-metric>strong{font-size:21px}
 }
 @media screen and (max-width:760px),(pointer:coarse){
-  #studentProgress #myProgressDetails>.insight-detail>summary,#studentProgress .progress-summary-head>select,#continueLearningActions>button{min-height:var(--studio-ui-control)!important}
 }
 </style>
 
@@ -2474,23 +2558,44 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)[data-adaptive-nav]>button[data-adaptive-unused]:not([hidden]):not(.hidden){display:none!important}
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)[data-adaptive-nav]>.studio-adaptive-trigger:not([data-adaptive-unused]){order:100;min-width:var(--studio-ui-control)!important;width:44px!important;padding:3px!important}
  #studentProgress .learning-daily{container:today-learning / inline-size}
- #studentProgress :is(#todayLearningList,#learningReferenceList){display:grid;gap:8px;margin-top:4px}
- #studentProgress :is(#todayLearningList,#learningReferenceList)>.today-learning-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,7rem);align-items:center;padding:8px;border:0;border-radius:8px;background:#f6f7f5;gap:4px 8px;min-width:0}
+ #studentProgress :is(#todayLearningList,#learningReferenceList){display:grid;gap:var(--studio-control-gap);margin-top:4px}
+ #studentProgress :is(#todayLearningList,#learningReferenceList)>.today-learning-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,7rem);align-items:center;padding:8px;border:0;border-radius:8px;background:#f6f7f5;gap:4px var(--studio-control-gap);min-width:0}
  #studentProgress #todayLearningList>.today-learning-row[data-learning-tone=journal]{background:#f8f5ed}
  #studentProgress #todayLearningList>.today-learning-row[data-learning-tone=review]{background:#edf3e9}
  #studentProgress #todayLearningList>.today-learning-row[data-learning-tone=homework]{background:#f0ecf6}
  #studentProgress :is(#todayLearningList,#learningReferenceList)>.today-learning-row:not(:has(>button)){grid-template-columns:minmax(0,1fr)}
- #studentProgress .today-learning-row .today-learning-info{grid-column:1;grid-row:1;min-width:0}
+ #studentProgress .today-learning-row .today-learning-info{grid-column:1;grid-row:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap}
  #studentProgress .today-learning-row:not(:has(>button)) .today-learning-info{grid-column:1/-1}
  #studentProgress .today-learning-row .today-learning-label{font:400 16px/1.35 var(--studio-display-font,Georgia,serif);color:#293230}
  #studentProgress .today-learning-row:not([data-learning-tone=homework]) .today-learning-label{font-family:'Gowun Dodum',sans-serif!important}
  #studentProgress .today-learning-row>.today-learning-detail{grid-column:1/-1;grid-row:2;min-width:0;font-size:14px;color:#41464b;margin:0;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  /* Questions use the entire card, with accessible wrapping only if text zoom or an exceptionally narrow viewport requires it. */
  #studentProgress .today-learning-row>.today-learning-prompt{white-space:normal;overflow:visible;text-overflow:clip;word-break:keep-all;overflow-wrap:anywhere}
- #studentProgress .today-learning-row>button{grid-column:2;grid-row:1;justify-self:end;width:100%!important;min-width:0!important;min-height:44px!important;height:auto!important;padding:4px 8px!important;font-size:14px!important;white-space:nowrap!important;background:#ffffffb3!important;border:1px solid var(--studio-surface-border)!important;color:var(--studio-ui-ink)!important;font-weight:400!important;box-shadow:none!important}
- #studentProgress .today-learning-row>button:hover{background:#fff!important}
- #studentProgress .today-learning-row>.homework-accept-control{grid-column:1/-1;grid-row:3;justify-content:flex-end}
- #studentProgress .today-learning-row>.homework-accept-control>button{min-height:44px}
+ :is(#studentProgress,#diaryTopicManager) :is(.today-learning-row,.today-journal-actions)>button{background:#ffffffb3!important;font-weight:400!important}
+ :is(#studentProgress,#diaryTopicManager) :is(.today-learning-row,.today-journal-actions)>button:hover{background:#fff!important}
+ #studentProgress .today-learning-row>button{grid-column:2;grid-row:1;justify-self:end}
+ #studentProgress #learningReferenceList .today-learning-row>button{width:100%!important}
+ #studentProgress .today-journal-actions{grid-column:1/-1;grid-row:3;align-self:start}
+ #diaryTopicManager .today-journal-actions{width:min(100%,22rem);margin-block:var(--studio-control-gap)}
+ :is(#studentProgress,#diaryTopicManager) .today-journal-actions:not([hidden]){display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--studio-control-gap);min-width:0}
+ /* The card heading already identifies the action. Do not wrap a second icon above its label. */
+ #studentProgress #todayLearningList>.today-learning-row>button[data-action-icon]::before{display:none!important}
+ /* Every action has one compact size, set by the longest label. */
+ #studentProgress #todayLearningList>.today-learning-row>button,
+ #studentProgress #todayLearningList .homework-accept-control>button,
+ :is(#studentProgress,#diaryTopicManager) .today-journal-actions>button{
+  flex:none;width:6.1rem!important;padding-inline:3px!important;white-space:nowrap!important;
+  font-family:'Gowun Dodum',sans-serif!important;font-weight:400!important
+ }
+ /* Stack each card's heading above its detail and action on the phone. */
+ @container today-learning (width < 43rem){
+  #studentProgress #todayLearningList>.today-learning-row:has(>button):not(:has(>.homework-accept-control,>.today-learning-prompt)){
+   grid-template-columns:minmax(0,1fr) auto;
+   &>.today-learning-info{grid-column:1/-1}
+   &>.today-learning-detail{grid-column:1;white-space:normal;overflow-wrap:anywhere}
+   &>button{grid-column:2;grid-row:2}
+  }
+ }
  /* Use the actual dashboard width, not the viewport alone: wide desktop
     shows three equal cards; narrow columns and text zoom stay stacked. */
   @container today-learning (43rem <= width < 45rem){
@@ -2500,10 +2605,60 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   @container today-learning (min-width:43rem){
    #studentProgress .learning-action-row{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--studio-control-gap)}
    #studentProgress #todayLearningList{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
-   #studentProgress #todayLearningList>.today-learning-row{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(1.5em,auto) minmax(1.5em,auto) minmax(44px,auto);align-content:start;align-items:start;gap:6px}
-   #studentProgress #todayLearningList>.today-learning-row>button{grid-column:1;grid-row:3;align-self:start}
-   #studentProgress #todayLearningList>.today-learning-row>.homework-accept-control{grid-row:4}
+   #studentProgress #todayLearningList>.today-learning-row{grid-template-columns:minmax(0,1fr);grid-row:1/span 3;grid-template-rows:subgrid;align-content:start;align-items:start;gap:4px}
+   #studentProgress #todayLearningList>.today-learning-row>button{grid-column:1;grid-row:3;align-self:start;justify-self:center}
+   #studentProgress #todayLearningList .today-journal-actions{justify-content:center}
+   #studentProgress #todayLearningList .today-learning-detail{align-self:center}
+   #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control){--homework-column:minmax(0,1fr)}
   }
+  /* Use the spare width for shorter links and keep long destinations on a single line when they fit. */
+  @container today-learning (min-width:48rem){
+   #studentProgress .learning-action-row:has(#continueReader:not([hidden]),#continueJournal:not([hidden])){
+    display:flex;
+    &>div>button:not([hidden]){flex:1 1 max-content!important;width:auto!important}
+   }
+  }
+
+ /* Both homework actions share the primary action row on narrow and wide cards. */
+ #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control){grid-template-columns:minmax(0,1fr) var(--homework-column,auto);column-gap:var(--studio-control-gap)}
+ #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control)>.today-learning-info{grid-column:1/-1}
+ #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control)>button{grid-column:1;grid-row:3;justify-self:end}
+ #studentProgress #todayLearningList>.today-learning-row>.homework-accept-control{grid-column:2;grid-row:3;justify-content:flex-start}
+ #studentProgress #todayLearningList .homework-accept-control>.tiny:not(:empty){
+  width:calc(4.5 * var(--studio-ui-control-font) + 2 * var(--studio-action-padding-compact) + 2px);max-width:100%;text-align:center
+ }
+ #studentProgress .homework-accept-control>.tiny:empty{display:none}
+ #studentProgress .homework-accept-control>.tiny{font-size:14px;line-height:1.35;color:var(--studio-ui-ink)}
+ #studentProgress #todayLearningList .homework-accept-control>button{
+  background:#ffffffb3!important
+ }
+
+ :is(#studentJournalPage,#diaryTopicManager) .journal-reflection{
+  min-width:0;overflow-wrap:anywhere;white-space:normal;font:400 1.125rem/1.55 var(--studio-display-font);color:#283f35
+ }
+ :is(#studentJournalPage,#diaryTopicManager) .journal-reflection :is(.reflection-question,.reflection-quote,.reflection-reading,summary,cite,p:not(.reflection-translation)){font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none}
+ .journal-reflection[hidden],.journal-reflection [hidden]{display:none!important}
+ .journal-reflection .reflection-reading p,.journal-reflection .reflection-question{text-wrap:pretty}
+ .journal-reflection .reflection-header{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+ :is(#studentJournalPage,#diaryTopicManager) .journal-reflection p{margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+ .journal-reflection .reflection-quote{border:0;border-inline-start:3px solid #95af98;margin:10px 0;padding:0 0 0 12px;color:#355b48;font-style:italic}
+ .journal-reflection cite{display:block;font:400 1rem/1.5 var(--studio-display-font);color:#4d6458;white-space:pre-wrap}
+ :is(#studentJournalPage,#diaryTopicManager) .journal-reflection .reflection-question{font-size:1.25rem;margin-top:12px}
+ :is(#studentJournalPage,#diaryTopicManager) .journal-reflection .reflection-translation{font:400 1rem/1.6 'Gowun Dodum',sans-serif;color:#43574e;word-break:keep-all}
+ :is(#studentJournalPage,#diaryTopicManager) .journal-reflection button{
+  min-height:var(--studio-ui-control)!important;width:auto!important;max-width:100%;height:auto!important;padding:6px 10px!important;
+  font:400 1rem/1.45 var(--studio-display-font)!important;white-space:normal!important;overflow-wrap:anywhere;text-align:left
+ }
+ :is(#studentJournalPage,#diaryTopicManager) .journal-reflection button[aria-pressed=true]{background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important}
+ :is(#studentJournalPage,#diaryTopicManager) .journal-reflection details{margin:0;padding:0;border:none;background:none;min-width:0}
+ :is(#studentJournalPage,#diaryTopicManager) .journal-reflection details>summary{
+  display:flex;align-items:center;gap:8px;min-height:var(--studio-ui-control);padding:0;list-style:none;cursor:pointer;
+  font:400 1.0625rem/1.4 var(--studio-display-font);color:var(--studio-lavender-ink)
+ }
+ .journal-reflection summary::-webkit-details-marker{display:none}
+ .journal-reflection details>summary::before{content:"+";font:400 1.25rem/1 var(--studio-display-font)}
+ .journal-reflection details[open]>summary::before{content:"−"}
+
 
  .homework-state,[data-homework-state]{font-size:11px;font-weight:600;white-space:nowrap;color:#525860}
  #todayLearningList .homework-state{margin-inline-start:6px}
@@ -2981,6 +3136,9 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  button[data-notebook-action="vocab"]::before{
   content:"+";display:block;flex:none;margin:0;font:400 18px/1 Arial,sans-serif;color:inherit
  }
+ /* These select a notebook rather than add to it, so they carry no plus sign. */
+ #mistakeProgress button[data-review-kind]::before{display:none!important}
+ #mistakeProgress button[data-review-kind="vocab"] svg.notebook-glyph{width:33px;height:33px}
  button[data-notebook-action]:focus-visible{outline:2px solid #70528f;outline-offset:1px}
  button[data-notebook-action].notebook-saved::after{
   content:"✓";position:absolute;right:1px;bottom:1px;width:16px;height:16px;
@@ -3089,9 +3247,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   .teacher-workspace-nav-items button{display:flex;align-items:center;margin:0;min-height:44px;justify-content:flex-start;gap:var(--studio-menu-icon-gap);padding:2px var(--studio-menu-item-x);border:0}
   .teacher-workspace-nav-items button>[data-action-icon]{flex:none}
   .teacher-workspace-nav-items button>[data-action-icon]::before{margin:0;display:block}
-  @media(min-width:660px) and (max-height:580px){
-   .teacher-workspace-nav-items{grid-template-columns:repeat(3,minmax(0,1fr))}
-  }
  }
  /* The material library is a list/detail workspace, not a full-width form.
     Give selection its own fixed-size hit area instead of inheriting input width. */
@@ -3193,7 +3348,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 }
 @media screen and (min-width:1350px){
  body.teacher-compact-workspace #teacherWorkspaceSideNav{position:fixed;left:16px;top:var(--teacher-nav-top,140px);width:190px;max-height:calc(100dvh - var(--teacher-nav-top,140px) - 16px);overflow:auto;z-index:5;padding:0}
- body.teacher-compact-workspace:has(#teacherWorkspaceSideNav:not([hidden],.hidden)) #businessFooter{width:min(1050px,calc(100% - 226px));margin-inline-start:max(218px,calc((100% - 1050px + 206px)/2));margin-inline-end:auto}
+ body.teacher-compact-workspace:has(#teacherWorkspaceSideNav:not([hidden],.hidden)) footer .footer-business-row{width:min(1050px,calc(100% - 226px));margin-inline-start:max(218px,calc((100% - 1050px + 206px)/2));margin-inline-end:auto}
  body.teacher-compact-workspace:has(main.wrap>:is(#teacher,#extras,#accountingPage):not(.hidden,[hidden])) #studioMain{width:calc(100% - 226px);max-width:none;margin-left:218px;margin-right:8px}
  .teacher-workspace-nav-items{padding-block:8px 0}
 }
@@ -3239,7 +3394,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  main.wrap>#extras>.hero{margin-block:0 var(--teacher-section-gap);align-items:center;gap:8px}
  main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading>:is(h1,h2),
  main.wrap>#extras>.hero h1{flex:1 1 auto;min-width:0;line-height:1.3;font-family:var(--studio-display-font)!important}
- :is(#acctAdd,#addPrivateStudent,#directTeacherOpen,#adminAddPast,#adminNewMaterial,#teacherStudentPreviewOpen){background:#e6dff0!important;color:#514164!important;border-color:#cbbdde!important}
+ :is(#acctAdd,#addPrivateStudent,#directTeacherOpen,#adminAddPast,#adminNewMaterial){background:#e6dff0!important;color:#514164!important;border-color:#cbbdde!important}
  .teacher-calendar-toolbar{flex-wrap:wrap;gap:var(--studio-control-gap);justify-content:flex-start}
  .teacher-calendar-toolbar>.studio-heading-caption{flex:1 1 auto}
  .teacher-calendar-month{display:flex;align-items:center;gap:var(--studio-control-gap);max-width:100%}
@@ -3268,8 +3423,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #accountingPage :is(.acct-kpi output,.acct-row strong){font-variant-numeric:tabular-nums}
  #teacherProfile>:not(.teacher-page-heading){width:100%;max-width:var(--teacher-settings-width);margin:0 0 var(--teacher-section-gap)!important}
  #teacherProfile :is(.compact-voice-row,.notice-preference-actions){gap:var(--studio-control-gap)}
- #teacherProfile .compact-voice-row label,#teacherProfile .teacher-preview-controls label{flex:0 1 360px;min-width:0;max-width:360px;margin:0}
- #teacherProfile .compact-voice-row select,#teacherProfile .teacher-preview-controls select{width:100%;min-width:0}
+ #teacherProfile .compact-voice-row label{flex:0 1 360px;min-width:0;max-width:360px;margin:0}
+ #teacherProfile .compact-voice-row select{width:100%;min-width:0}
  #teacherProfile .teacher-settings-group{border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 16px}
  #teacherProfile .teacher-settings-group>details.card{border:0;border-radius:0;box-shadow:none;background:transparent;margin:0!important;max-width:none}
  #teacherProfile .teacher-settings-group>details+details{border-top:1px solid var(--line)}
@@ -3285,8 +3440,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherCalendarSyncCard[open]>summary+p{display:flow-root;margin:0;padding-top:6px}
  #teacherCalendarSyncStatus{clear:both}
  #teacherProfile #teacherStudyNoticeSettings .study-notice-preferences{margin:0;border:0;padding:0}
- #teacherProfile #teacherPreviewCard{background:#eaf0e6;border-color:#d3dfce}
- .teacher-preview-controls{display:flex;align-items:end;gap:var(--studio-control-gap);flex-wrap:wrap}
  #teacherProfile .teacher-profile-settings-grid{display:grid;gap:var(--teacher-section-gap);grid-template-columns:minmax(0,1fr)}
  #teacherMessagesPage .teacher-split{grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:520px;align-items:stretch}
  #teacherMessagesPage .teacher-split>.card{margin:0;border:0;border-radius:0;box-shadow:none;min-width:0;padding:16px}
@@ -3315,20 +3468,13 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #adminStudentDirectory .student-directory-heading h2{flex-basis:auto}
  #accountingPage #acctOverview{grid-template-columns:repeat(2,minmax(0,1fr))}
  #accountingPage .acct-toolbar label{flex:1 1 130px;max-width:none}
- #teacherProfile .compact-voice-row label,#teacherProfile .teacher-preview-controls label{flex:1 1 100%;max-width:none}
+ #teacherProfile .compact-voice-row label{flex:1 1 100%;max-width:none}
  #teacherMessagesPage .teacher-split{grid-template-columns:minmax(0,1fr);min-height:380px}
  #teacherMessagesPage .teacher-list-pane{border:0!important}
  #teacherMessagesPage .teacher-split:has(#teacherMessageDetail:not(.hidden)) .teacher-list-pane{display:none}
  #teacherMessagesPage .teacher-split:has(#teacherMessageDetail.hidden) .teacher-msg-detail{display:none}
  #teacherMessagesPage #teacherMessageBack{display:inline-flex}
  :is(#adminAllNotesPage,#adminMaterialsPage) .teacher-split{grid-template-columns:minmax(0,1fr)}
-}
-</style>
-<style id="teacher-student-preview-layout">
-@media screen{
- .teacher-student-preview-dialog{width:min(1240px,98vw);max-width:98vw;padding:12px;max-height:96dvh}
- .teacher-student-preview-dialog iframe{display:block;width:100%;height:76dvh;border:1px solid var(--line);border-radius:10px;margin:8px auto 0;background:white}
- .teacher-student-preview-dialog iframe.mobile-preview{width:min(390px,100%)}
 }
 </style>
 <style id="student-preview-banner-style">
@@ -3377,7 +3523,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  :is(#myLessons,#profile,#studentJournalPage,#sevenBeatitudes){--workspace-section-gap:20px;--workspace-card-gap:12px;--workspace-card-padding:16px}
  #studentProgress .journey-top-grid,#studentProgress .learning-work-grid{gap:var(--workspace-card-gap)!important}
  #studentProgress .learning-dashboard-grid,#studentProgress .learning-dashboard-side{gap:var(--workspace-card-gap)!important}
- #studentProgress .journey-top-grid .progress-next,#studentProgress .garden-card{padding:var(--workspace-card-padding)!important}
+ #studentProgress .garden-card{padding:var(--workspace-card-padding)!important}
  #studentProgress #learningGoalActions{min-height:0;padding:0}
  #studentProgress .learning-task-row{display:grid;grid-template-columns:minmax(0,1fr);padding:6px 8px;gap:2px}
  #studentProgress .learning-task-row .learning-task-label{width:100%;grid-template-columns:18px minmax(0,1fr)}
@@ -5079,9 +5225,10 @@ details.studio-feature-description[hidden]{display:none!important}
 </style>
 
 <style id="shared-five-r-review">
+:root{--studio-month-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23465e52' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M8 3v4m8-4v4M3 10h18'/%3E%3C/svg%3E")}
 @media screen {
  .review-stage-wrap{container-type:inline-size;width:100%;min-width:0;margin:0}
- .review-stage-grid{display:grid;grid-template-columns:repeat(2,minmax(max-content,1fr));grid-template-areas:"s0 s1" "s3 s2" "s4 .";gap:14px;width:max-content;max-width:100%;margin:0 auto;align-items:stretch}
+ .review-stage-grid{display:grid;grid-template-columns:repeat(2,minmax(max-content,1fr));grid-template-areas:"s0 s1" "s3 s2" "s4 .";gap:14px;width:100%;max-width:790px;margin:0 auto;align-items:stretch}
  .review-stage-grid>button.review-stage-button{
   --stage-bg:#f3e2df;--stage-ink:#74413e;--stage-arrow:#84917f;
   display:grid!important;grid-template-columns:max-content minmax(max-content,1fr) auto;grid-template-areas:"number label count" ". description count";align-items:center!important;gap:2px 4px!important;position:relative;box-sizing:border-box;
@@ -5113,6 +5260,11 @@ details.studio-feature-description[hidden]{display:none!important}
   .review-stage-button[data-review-stage="2"]::after{content:"↓";top:100%;left:50%;right:auto;transform:translateX(-50%)}
   .review-stage-button[data-review-stage="3"]::after{content:"←";right:100%;left:auto;top:50%;transform:translateY(-50%)}
  }
+ /* The dashboard has room for all five steps in one row. */
+ @container (min-width:46rem){
+  #reviewPathOverview .review-stage-grid{grid-template-columns:repeat(5,minmax(max-content,1fr));grid-template-areas:"s0 s1 s2 s3 s4"}
+  #reviewPathOverview .review-stage-grid>button.review-stage-button:not([data-review-stage="4"])::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
+ }
  /* An extremely narrow content column or enlarged text must not split words or scroll sideways. */
  @container (max-width:20rem){
   .review-stage-grid{grid-template-columns:minmax(max-content,1fr);grid-template-areas:"s0" "s1" "s2" "s3" "s4"}
@@ -5120,8 +5272,11 @@ details.studio-feature-description[hidden]{display:none!important}
  }
  .mistake-stage-tracker{margin:4px 0 0;min-width:0}
  .review-period-controls{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;min-width:0;margin:0}
- .review-period-controls[hidden]{display:none!important}
+ .review-period-controls[hidden],.review-period-controls>[hidden]{display:none!important}
+ .review-period-controls>button{width:auto;min-height:44px;margin:0;padding:4px 8px;font:400 max(14px,.875rem)/1.2 Georgia,"Gowun Dodum",serif;white-space:nowrap}
  .review-period-controls>select{width:auto!important;min-width:0;max-width:100%;min-height:44px;box-sizing:border-box;margin:0!important;padding:4px 6px;font-size:max(14px,.875rem);white-space:nowrap}
+ .review-period-controls>select.review-month-icon{appearance:none;width:44px!important;padding:0;color:transparent!important;cursor:pointer;background:var(--studio-month-icon) center/20px no-repeat!important}
+ .review-month-icon>option{color:var(--studio-ui-ink,#222)}
  #studentProgress #mistakeProgress .progress-summary-head>h3{font-family:Georgia,serif;font-weight:400;white-space:nowrap}
  #mistakeProgress .progress-summary-head>.review-period-controls{flex:0 1 auto;margin-inline-start:auto}
  .vocab-review-item+.vocab-review-item{border-top:1px solid var(--studio-surface-border);margin-top:8px;padding-top:8px}

@@ -5,6 +5,42 @@ import time
 from studio_items import studio_save
 
 
+# The calendar and the navigation badge share the same owner and end-time checks.
+# Deduplicate matching notes before joining, so a booking always yields one row.
+_BOOKING_NOTES = """
+    WITH written AS (
+        SELECT DISTINCT owner, json_extract(payload,'$.booking') AS booking
+        FROM studio_items WHERE kind='note'
+    ), calendar AS (
+        SELECT b.*, CASE
+            WHEN b.status IN ('paid','demo') AND b.student_id<>'' THEN
+                CASE WHEN w.booking IS NOT NULL THEN 'written'
+                     WHEN (b.date,b.end)<=(?,?) THEN 'unwritten' END
+            END AS lesson_note_status
+        FROM bookings b
+        LEFT JOIN written w ON w.owner=b.student_id AND w.booking=b.id
+    )
+"""
+
+
+def _calendar_query(db, now, query):
+    return db.execute(_BOOKING_NOTES + query, (now.date().isoformat(), now.strftime('%H:%M')))
+
+
+def unwritten_note_count(db, now):
+    return _calendar_query(db, now, "SELECT COUNT(*) FROM calendar WHERE lesson_note_status='unwritten'").fetchone()[0]
+
+
+def teacher_booking_rows(db, *, include_notes_at=None):
+    """Only the active calendar needs note flags. Never return note contents."""
+    fields = ("id,date,start,end,duration,amount,name,email,phone,focus,reason,status,"
+              "pass_order,student_id,lesson_mode,lesson_location,meeting_url")
+    if include_notes_at is None:
+        return db.execute(f'SELECT {fields} FROM bookings ORDER BY date,start')
+    return _calendar_query(db, include_notes_at,
+                            f'SELECT {fields},lesson_note_status FROM calendar ORDER BY date,start')
+
+
 def attach_note_metadata(db, notes):
     """Hydrate already-authorized notes without fetching booking or student contact details."""
     if not notes:

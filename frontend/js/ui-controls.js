@@ -15,12 +15,21 @@ function button(text,cls,fn){
 }
 
 // STUDIO_APP_CONTROLS
+// Shared by the teacher roster, navigation, and message and booking actions.
+function teacherActionIcon(icon){
+ const glyph=make('span');glyph.dataset.icon='';glyph.dataset.actionIcon=icon;glyph.setAttribute('aria-hidden','true');
+ return glyph;
+}
+function notifyTeacherAttentionChanged(){
+ if(qaIdentity()==='teacher')window.dispatchEvent(new CustomEvent('studio-attention-changed'));
+}
+
 // One display vocabulary for the journal, archive, and the approved My Learning
 // shortcut. These are UI labels only; route IDs, saved source kinds, and data
 // contracts must never depend on their wording.
 const studioJournalLabels=Object.freeze({
  diary:'Daily Blessing',archive:'7 Days of Beatitudes',community:'Favbread',
- learning:'My Journal',compact:'Journal'
+ learning:'My Journal',compact:'Journal',topic:'오늘의 주제'
 });
 function syncStudioJournalLabels(root=document){
  for(const element of root.querySelectorAll('[data-studio-journal-label]')){
@@ -36,6 +45,46 @@ const studioLearningPrompts=Object.freeze({
  review:'어떤 표현을 기억하고 싶나요?',
  homework:'오늘은 어떤 글을 읽어볼까요?'
 });
+
+// A real student's read-only snapshot never enters the interactive sample flow.
+function studioLearningInteractive(){
+ return !window.studioStudentPreview||window.studioSelectedStudentPreview===false;
+}
+
+function studioSpeakingKit(review=false){
+ if(window.studioSampleSession)return Promise.resolve(window.studioSampleKit);
+ return review?import('/static/speaking-review.js'):import('/static/speaking-kit/bridge.js');
+}
+
+// Return a new example for each teacher form or in-memory sample session.
+function studioJoyTopic(){
+ return {
+  topic:'If you wrote a letter about today, what feeling would come through?',
+  hint:'오늘 하루를 편지로 쓴다면, 어떤 마음이 묻어날까요?',
+  example:'Paul was in chains when he wrote this letter. Yet the feeling that comes through is joy.',
+  reflection:{
+   title:'A Letter of Joy',
+   quote:'Always be full of joy in the Lord. I say it again—rejoice!',
+   reference:'Philippians 4:4 · NLT',
+   quote_ko:'주님 안에서 언제나 기뻐하세요. 다시 말씀드려요. 기뻐하세요!',
+   reading_ko:'바울은 쇠사슬에 묶인 채 이 편지를 썼어요. 그런데도 편지에는 기쁨이 묻어나요.',
+   thought:'What’s one moment from today you’d like to talk to God about?',
+   thought_ko:'오늘 하루 중 어떤 순간을 하나님께 들려드리고 싶나요?'
+  }
+ };
+}
+function studioTopicTitle(topic){
+ return topic.reflection?.title?.trim()||topic.topic.trim();
+}
+function studioJournalActions(start){
+ const actions=make('div','today-journal-actions');
+ // The topic itself opens in the editor. The button stays the same as free writing.
+ actions.append(button(studioJournalLabels.topic,'secondary compact-action today-journal-topic',()=>start('topic')),button('일기쓰기','secondary compact-action today-journal-free',()=>start('free')));
+ return actions;
+}
+
+// One label for adding homework, assigned or self-set, to the private checklist.
+const studioTaskAddLabel='+ To-do List';
 
 // Notebook graphics are fixed artwork. All user content stays in text nodes.
 // Use the same paths for menu labels and compact actions. Shadowing keeps
