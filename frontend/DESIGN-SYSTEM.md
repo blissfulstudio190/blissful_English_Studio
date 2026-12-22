@@ -51,6 +51,9 @@ Each completed lesson in My Lessons reads in one order at every width: lesson de
 ### To-do List row actions
 Task priority toggles, edit, deadline, reopen (expired only) and delete are visible next to the associated task without a row overflow menu. New-task priority and calendar controls are likewise direct; only the actual date picker opens. Active priorities retain their independent red/gold pressed states. Wrap the action group below the task text if necessary; preserve existing shared touch-target sizes and section disclosure behavior.
 
+### Teacher lesson-note sections
+In the lesson-note editor, date and time share one row (stacked only below 360px) and the title sits below them, or beside them from 661px. Each section heading is one 44px tap target ending in 접기 or 펼치기, and a folded Lesson details row still shows the title, date and time.
+
 ### Visual review for UI changes
 
 When a change alters the visible interface, always provide a visual preview for the owner to review, ideally desktop and mobile screenshots of the actual changed markup and styles or an interactive HTML preview using synthetic data. Include the preview with the handoff; identify which views are verified and which use fixture data. Never use private student data or claim a mockup has been rendered in production.
