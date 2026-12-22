@@ -234,9 +234,7 @@ function syncCompactStudyDock(dock){
  const settings=studyDockSettings(dock);
  let state=compactStudyFields.get(dock);
  if(!state){
-  const follow=dock.querySelector('#readerBackToReading'),followAnchor=follow?document.createComment('study follow control'):null;
-  if(follow)follow.before(followAnchor);
-  state={fields:studyAudioFields(settings.closest('.reader-dock-row')||settings.parentElement),secondary:studySecondaryFields(dock),follow,followAnchor,compact:false,single:false};
+  state={fields:studyAudioFields(settings.closest('.reader-dock-row')||settings.parentElement),secondary:studySecondaryFields(dock),compact:false,single:false};
   compactStudyFields.set(dock,state);
   // Reuse the same audio fields across layout changes. The document Reader,
   // Journal and PDF docks already have their own anchored settings panels.
@@ -261,10 +259,6 @@ function syncCompactStudyDock(dock){
   state.single=single;moveStudyFields(state.secondary,fields,single);
   const preferences=fields.querySelector('.reader-settings-preferences'),toggle=studyDockToggles.get(dock);
   if(single&&preferences&&toggle)preferences.after(toggle);
-  if(state.follow){
-   if(single)dock.closest('#teacherReaderPage').querySelector('.reader-paper-tools').append(state.follow);
-   else state.followAnchor.after(state.follow);
-  }
  }
  syncStudyDockToggle(dock);
 }
