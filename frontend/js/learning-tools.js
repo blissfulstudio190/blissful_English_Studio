@@ -1425,7 +1425,7 @@ function notebookPractice(title,expression,examples=[]){
 // A single deliberate expansion for long text. Study tools expand the same
 // DOM source before reading it; folding closes any active embedded player.
 function expandableStudyText(root,container,{minLength=420,close=()=>{},card,title}={}){
- // Shared journals preview every entry: one title line and two lines of writing.
+ // Shared journals preview every entry: one title line, five lines of writing and the first photo beside them.
  // Only the view is folded. The full text stays in the page.
  if(!root||(!card&&(root.textContent.trim().length<=minLength||root.querySelector('img,video,table'))))return ()=>{};
  const media=!!card&&!!root.querySelector('img,video,table,[data-journal-sticker]');
@@ -1434,17 +1434,26 @@ function expandableStudyText(root,container,{minLength=420,close=()=>{},card,tit
  });
  function fold(){
   close();root.classList.add('community-text-preview');card?.classList.add('community-card-preview');
-  toggle.textContent='더 보기';toggle.setAttribute('aria-expanded','false');measure();
+  if(card)paintFoldToggle(toggle,true);else{toggle.textContent='더 보기';toggle.setAttribute('aria-expanded','false')}
+  measure();
  }
  function expand(){
   root.classList.remove('community-text-preview');card?.classList.remove('community-card-preview');
-  toggle.textContent='접기';toggle.setAttribute('aria-expanded','true');
+  if(card)paintFoldToggle(toggle,false);else{toggle.textContent='접기';toggle.setAttribute('aria-expanded','true')}
  }
  function measure(){
   if(!card||!root.classList.contains('community-text-preview')||!root.clientWidth)return;
   toggle.hidden=!media&&root.scrollHeight<=root.clientHeight+1&&(!title||title.scrollWidth<=title.clientWidth+1);
  }
- container.append(toggle);fold();
+ if(card){
+  const corner=make('div','community-fold'),photo=root.querySelector('img:not([data-journal-sticker],[data-journal-sticker] img)');
+  root.before(corner);
+  if(photo){
+   const preview=make('img','community-photo-preview');preview.src=photo.src;preview.alt=photo.alt;corner.append(preview);
+  }
+  corner.append(root,toggle);
+ }else container.append(toggle);
+ fold();
  if(card){
   new ResizeObserver(measure).observe(root);
   root.addEventListener('click',event=>{

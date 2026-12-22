@@ -292,6 +292,12 @@ if(typeof customElements!=='undefined'&&!customElements.get('studio-feedback-pre
  });
 }
 let studioFeedbackId=0;
+// Favbread folds with an arrow in the last line's corner, so it never adds a row.
+function paintFoldToggle(toggle,folded){
+ const label=folded?'더 보기':'접기';
+ toggle.classList.add('community-fold-toggle');toggle.textContent='';toggle.title=label;
+ toggle.setAttribute('aria-label',label);toggle.setAttribute('aria-expanded',String(!folded));
+}
 function studioFeedbackNote(text,cls='',{learning=false}={}){
  const value=String(text||'').trim();
  const host=make(learning?'div':'studio-feedback-preview','studio-feedback-note '+cls);

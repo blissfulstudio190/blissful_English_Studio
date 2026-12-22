@@ -609,7 +609,7 @@ const teacherWorkspaceActions=(()=>{
   for(const {key} of learning)items.append(actionControl(key,()=>d.close()));
   const next=button('','secondary',()=>{
    if(!allowed()||!values.next_pending)return;
-   d.close();remember('topics');window.openDiaryTopics(values.next_pending);
+   d.close();remember('topics');window.openDiaryTopics(values.next_pending,{draft:true});
   });
   next.id='teacherNextPending';next.hidden=true;
   d.append(items,next);showTemporaryDialog(d);paint();void refresh();
