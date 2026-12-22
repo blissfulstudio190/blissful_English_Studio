@@ -110,6 +110,34 @@ function showNoteStudentContext(f,data,owner){
  }).catch(()=>{if(box.dataset.seq===seq&&box.isConnected)art.textContent='Could not load plant.'});
 }
 function clearNoteStudentContexts(){document.querySelectorAll('.note-student-context').forEach(x=>{x.dataset.seq='';x.remove()});}
+// Upload a new file without leaving the note: it joins the library, is linked to
+// this note, and optionally reaches the student's materials in the same step.
+function mountNoteMaterialUpload(f,row,{owner,lesson,attached}){
+ f.querySelector('.note-material-upload')?.remove();
+ if(!owner||local||config.review)return;
+ const box=make('div','note-material-upload'),file=make('input'),share=make('label','check'),send=make('input'),status=make('p','tiny');
+ file.type='file';file.accept='.pdf,.png,.jpg,.jpeg,.txt,.docx,.xlsx,.pptx';file.hidden=true;file.setAttribute('aria-label','새 수업 자료 파일');
+ send.type='checkbox';send.checked=true;share.append(send,document.createTextNode('학생의 수업 자료에도 바로 올리기 (학생에게 알림이 가요)'));
+ status.setAttribute('role','status');
+ const pick=button('새 자료 올리기','primary',()=>file.click());
+ // File choices and the share option are not lesson-note fields or draft edits.
+ for(const type of ['input','change'])box.addEventListener(type,e=>e.stopPropagation());
+ file.addEventListener('change',async()=>{
+  const chosen=file.files?.[0];if(!chosen||pick.disabled)return;
+  const shared=send.checked,replaces=attached||!!f.elements.library_material_id.value,identity=qaIdentity(),current=()=>box.isConnected&&identity===qaIdentity();
+  pick.disabled=send.disabled=true;setStudioNotice(status,'올리는 중…','info');let saved=false;
+  try{
+   const attachment=await readAttachment(file),title=chosen.name.replace(/\.[^.]+$/,'').slice(0,160);
+   const {id}=await api('admin/material-library',{action:'save',title,tags:'',text:'',attachment});
+   if(!current())return;
+   setNoteLibrarySelection(f,{id,title,attachment});saved=true;
+   if(shared)await api('admin/material-library',{action:'assign',ids:[id],owners:[owner],lesson_id:lesson});
+   if(current())setStudioNotice(status,(shared?'올렸어요. 학생의 수업 자료에서 바로 볼 수 있고, 일지를 저장하면 일지에도 첨부돼요.':'올렸어요. 일지를 저장하면 일지에 첨부돼요.')+(replaces?' 일지에는 파일이 하나만 첨부되어 이전 파일은 새 파일로 바뀌어요.':''),'success');
+  }catch(e){if(current())setStudioNotice(status,(saved?'자료는 올라갔지만 학생에게 보내지 못했어요. ':'')+e.message,'error')}
+  finally{file.value='';pick.disabled=send.disabled=false}
+ });
+ row.prepend(pick);box.append(file,share,status);row.after(box);
+}
 // Optional assignment metadata and context are shared across every note editor.
 function enhanceTeacherNoteForm(f,n,data,owner,booking,bookings=[]){
  let options=f.querySelector('.homework-note-options');
@@ -124,7 +152,7 @@ function enhanceTeacherNoteForm(f,n,data,owner,booking,bookings=[]){
  f.elements.library_material_id.value=n?.library_material_id||'';
  f.querySelector('.note-library-picker')?.remove();const libraryRow=make('div','board-actions note-library-picker'),libraryStatus=make('span','tiny',n?.library_material_id?'Library material selected':'');libraryStatus.dataset.noteLibraryStatus='';const clear=button('Clear selection','secondary',()=>{f.elements.library_material_id.value='';libraryStatus.textContent='';clear.hidden=true;f.dispatchEvent(new Event('input',{bubbles:true}))});
  clear.hidden=!f.elements.library_material_id.value;clear.dataset.noteLibraryClear='';
- libraryRow.append(button('Choose from Material Library','secondary',()=>openTeacherMaterialLibrary({owner,lesson:booking,form:f})),clear,libraryStatus);f.elements.teaching_materials.closest('label').after(libraryRow);
+ libraryRow.append(button('Choose from Material Library','secondary',()=>openTeacherMaterialLibrary({owner,lesson:booking,form:f})),clear,libraryStatus);f.elements.teaching_materials.closest('label').after(libraryRow);mountNoteMaterialUpload(f,libraryRow,{owner,lesson:n&&!n.unwritten||bookings.some(r=>r.id===booking)?booking:'',attached:!!n?.attachment});
  f.elements.hw_goal.value=n?.hw_goal||'';f.elements.hw_deadline.value=n?.hw_deadline||'';options.open=!!(n?.hw_goal||n?.hw_deadline);
  f.querySelector('.previous-lesson-context')?.remove();
  const current=bookings.find(r=>r.id===booking)||{date:n?.lesson_date||f.elements.lesson_date?.value||today(),start:n?.lesson_start||f.elements.lesson_start?.value||'00:00'};
@@ -175,7 +203,32 @@ function homeworkBlock(label,value,empty='미등록'){
  const assigned=hasLessonHomework(value),text=make('div',assigned?'lesson-hw-text':'lesson-hw-text studio-learning-empty',assigned?value:empty);
  box.append(make('div','lesson-hw-label',label),text);return box;
 }
-function homeworkSidebar(n,failed=false){const side=make('aside','lesson-hw-side');side.append(homeworkBlock('HW from previous class:',n?.hw_previous,failed?'불러오지 못했습니다.':undefined),homeworkBlock("HW from today's class:",n?.hw_today,failed?'불러오지 못했습니다.':undefined));return side}
+// The current assignment leads the student's lesson list; the previous one stays available on request.
+function lessonHomeworkSummary(n,failed=false){
+ const box=make('div','lesson-hw-side');
+ box.append(homeworkBlock('이번 숙제',n?.hw_today,failed?'불러오지 못했습니다.':'등록된 숙제가 없어요.'));
+ if(hasLessonHomework(n?.hw_previous)){
+  const previous=make('details','lesson-hw-previous');
+  previous.append(make('summary','','지난 숙제'),make('div','lesson-hw-text',n.hw_previous));
+  box.append(previous);
+ }
+ return box;
+}
+const lessonHomeworkActions={in_progress:'이어서 작성',completed:'숙제 보기'};
+function lessonRecordBody(r,n,{failed=false,canAnswer=false}={}){
+ const body=make('div','lesson-record-body');
+ if(!n&&!failed){body.append(make('p','tiny','아직 등록된 수업 일지가 없어요.'));return body}
+ const actions=make('div','lesson-record-actions'),when=studentDateLabel(r.date);
+ const open=button('수업 일지 보기','secondary lesson-note-link',()=>showLessonNote(r.id,r.date));
+ open.setAttribute('aria-label',when+' 수업 일지 보기');actions.append(open);
+ if(canAnswer&&hasLessonHomework(n?.hw_today)){
+  const label=lessonHomeworkActions[n.homework_status]||'숙제하기';
+  const answer=button(label,(n.homework_status==='completed'?'secondary':'primary')+' lesson-homework-link',()=>showLessonNote(r.id,r.date,{homework:true}));
+  answer.setAttribute('aria-label',when+' '+label);actions.append(answer);
+ }
+ body.append(lessonHomeworkSummary(n,failed),actions);
+ return body;
+}
 function renderLessonBody(el,n,{learner=qaIdentity().startsWith('student:')}={}){el.replaceChildren();if(n.student_name&&n.lesson_date&&!el.closest('.extra-item'))el.append(make('div','lesson-auto-heading',defaultNoteTitle(n.student_name,n.lesson_date)));const content=make('div','lesson-note-main');renderRich(content,n.text,n.rich);if(n.teaching_materials)el.append(homeworkBlock('교재 (Teaching Materials)',n.teaching_materials));const previous=homeworkBlock('HW from previous class:',n.hw_previous),today=homeworkBlock("HW from today's class:",n.hw_today,learner?studioLearningPrompts.homework:undefined);if(hasLessonHomework(n.hw_previous))previous.querySelector('.lesson-hw-text').dataset.lessonSpeech='';content.dataset.lessonSpeech='';if(hasLessonHomework(n.hw_today)){today.querySelector('.lesson-hw-text').dataset.lessonSpeech='';if(n.hw_goal||n.hw_deadline)today.append(make('p','tiny',[homeworkGoalNames[n.hw_goal],n.hw_deadline?'Due '+n.hw_deadline:''].filter(Boolean).join(' · ')))}el.append(previous,content,today);return el}
 {
  const form=$('#noteForm'),save=form.querySelector('[data-save-private]');

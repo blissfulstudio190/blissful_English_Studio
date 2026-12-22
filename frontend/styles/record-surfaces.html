@@ -50,13 +50,15 @@
     #scrapCard .list-filters { border-radius: 8px 0 0 8px; }
     #scrapCard .notebook-source-filter { border-radius: 0 8px 8px 0; padding: 6px 8px 6px 0; }
   }
-  #scrapCard .list-filters label, #lessonNotesCard .search-filter {
+  #scrapCard .list-filters label {
     display: flex;
     align-items: center;
     gap: 6px;
     white-space: nowrap;
   }
   #myLessons #scrapSearch, #myLessons #lessonNoteSearch { flex: 1; min-width: 0; }
+  #lessonNotesPanel .history-heading { gap: 6px; flex-wrap: nowrap; }
+  #myLessons #lessonNotesPanel .history-heading :is(select, input) { background-color: var(--studio-surface); }
   #scrapCard #scrapList > .saved-post, #studentMaterialsList .teacher-list-row[aria-current=false] {
     margin: 0;
     background: transparent;
@@ -75,7 +77,25 @@
     color: var(--studio-lavender-ink, #463360);
   }
   #myLessons #studentRecords > .admin-row { gap: 6px; border-color: var(--studio-surface-border, #dddfe1); }
-  #studentRecords .lesson-hw-side { background: var(--studio-filter-bg, #e9f0eb); border: 0; border-radius: 6px; }
+  /* One reading order at every width: lesson, current homework, then two equal actions. */
+  #studentRecords .lesson-record-topic { margin: 2px 0 0; font-size: 16px; overflow-wrap: anywhere; }
+  #studentRecords .lesson-record-body { grid-column: 1 / -1; display: grid; gap: 8px; min-width: 0; }
+  #studentRecords .lesson-record-body > p { margin: 0; }
+  #studentRecords .lesson-hw-side { background: var(--studio-filter-bg, #e9f0eb); border: 0; border-radius: 6px; padding: 8px 10px; }
+  #studentRecords .lesson-hw-block { margin: 0; }
+  #studentRecords > .admin-row > .pill { font-size: 14px; }
+  #studentRecords .lesson-hw-label { margin: 0; font-size: 16px; font-weight: 600; color: #344f42; }
+  #studentRecords .lesson-hw-text { margin: 0; }
+  #studentRecords .lesson-hw-previous > summary {
+    display: list-item; width: fit-content; min-height: var(--studio-ui-control); padding-block: 11px; box-sizing: border-box;
+    font-size: 16px; line-height: 22px; color: #344f42; cursor: pointer;
+  }
+  #studentRecords .lesson-hw-side:has(.lesson-hw-previous:not([open])) { padding-bottom: 0; }
+  #studentRecords .lesson-record-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--studio-control-gap); }
+  #lessonNotesPanel .lesson-record-actions > button {
+    width: 100%; margin: 0; min-height: var(--studio-ui-control); padding: 6px 8px;
+    font-size: 17px; line-height: 1.3; text-align: center; justify-content: center;
+  }
 
   /* Anchor to the whole entry row so the picker fits even at 320px. */
   #learningTaskForm { position: relative; }
