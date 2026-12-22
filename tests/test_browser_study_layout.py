@@ -819,6 +819,59 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_journal_version_tabs_stay_in_place(self):
+        """Switching versions must not move the tabs, whatever is above or below them."""
+        from studio_page import load_studio_page
+        diary = dict(today='2026-12-19', items=[dict(
+            entry_id='example', day='2026-12-19', original='I will gove it to someone special.',
+            corrected='I will give it to someone special.', feedback='[필수 교정] gove → give',
+            visibility='private', free_topic=True,
+            custom_title='Setbacks do not have to ruin your day. How do you choose gratefulness in times of hardship?')])
+        responses = {'/api/student/me': {'student': {'id': 'fixture', 'name': 'Test'}},
+                     '/api/student/diary': diary}
+
+        def serve(route):
+            request = route.request
+            if request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if request.url.startswith('https://studio.test/api/'):
+                path = request.url.removeprefix('https://studio.test').split('?')[0]
+                return route.fulfill(json=responses.get(path, dict(items=[], slots=[], voices=[], records=[])))
+            return route.abort()
+
+        with sync_playwright() as pw, pw.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH')) as browser:
+            for width, height in ((390, 670), (844, 390), (1280, 800)):
+                for state in ('plain', 'formatting', 'practice', 'fullscreen'):
+                    page = browser.new_page(viewport=dict(width=width, height=height), service_workers='block')
+                    page.route('**/*', serve)
+                    page.goto('https://studio.test/?page=passes')
+                    page.wait_for_function('sessionReady')
+                    page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
+                    tabs = page.locator('.journal-switch>[data-version]')
+                    expect(tabs).to_have_count(3)
+                    if state == 'formatting':
+                        page.locator('.journal-practice-heading .journal-format>summary').click()
+                        expect(page.locator('.diary-rich-toolbar')).to_be_visible()
+                    if state in ('practice', 'fullscreen'):
+                        page.locator('.journal-practice-toggle').click()
+                        expect(page.locator('#journalPractice')).to_be_visible()
+                    if state == 'fullscreen':
+                        page.locator('.journal-practice-focus').click()
+                    # Scroll as far as the tabs stay clear of the sticky header and dock.
+                    if state != 'fullscreen':
+                        tabs.first.evaluate("e=>window.scrollBy({top:e.getBoundingClientRect().top-280,behavior:'instant'})")
+                    top = lambda: tabs.first.evaluate('e=>e.getBoundingClientRect().top')
+                    start = top()
+                    for version in ('compare', 'corrected', 'original', 'corrected', 'compare', 'original'):
+                        page.locator(f'.journal-switch>[data-version={version}]').evaluate('e=>e.click()')
+                        page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+                        self.assertAlmostEqual(top(), start, delta=1, msg=(width, state, version))
+                        edit = page.locator('.journal-practice-heading>.journal-format>summary')
+                        if state == 'plain':
+                            (expect(edit).to_be_visible if version == 'original' else expect(edit).to_be_hidden)()
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+                    page.close()
+
     def test_populated_journal_playback_menus(self):
         """Exercise both real docks in the composed page, including late diary CSS."""
         from studio_page import load_studio_page
