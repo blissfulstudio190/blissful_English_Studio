@@ -714,6 +714,135 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_lesson_list_leads_from_current_homework_to_the_existing_answer(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+        html = load_studio_page()
+        person = dict(id='learner', name='Example')
+        def lesson(ident, day):
+            return dict(id=ident, student_id=person['id'], date=day, start='14:00', end='14:50', duration=50,
+                        amount=47500, status='paid', focus='Daily conversation', pass_order='order')
+        def note(ident, **fields):
+            return dict(id='note-' + ident, owner=person['id'], kind='note', booking=ident, text='A short passage about the morning.\n\n' * 20, **fields)
+        lessons = [lesson('new', '2025-05-16'), lesson('draft', '2025-05-15'), lesson('done', '2025-05-14'),
+                   lesson('none', '2025-05-13'), lesson('missing', '2025-05-12')]
+        notes = [note('new', title='Weekend plans', hw_previous='Read the passage aloud.', hw_today='Write about your day.',
+                      homework_status='not_started'),
+                 note('draft', title='', hw_today='Describe a book you enjoyed. ' * 6, homework_status='in_progress'),
+                 note('done', title='', hw_today='Record a summary.', homework_status='completed'),
+                 note('none', title='', hw_previous='Review the vocabulary.')]
+        responses = {
+            '/api/student/me': dict(student=person), '/api/config': {},
+            '/api/student/history': dict(records=lessons, events=[]),
+            '/api/studio/workspace': dict(items=notes, students=[]),
+            '/api/learning/homework': dict(accepted=False, text='', completed=False, updated=None),
+        }
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path.startswith('/api/'):
+                return route.fulfill(json=responses.get(path, dict(items=[], records=[], slots=[], voices=[])))
+            return route.abort()
+
+        with sync_playwright() as p:
+            for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                browser = getattr(p, engine).launch(headless=True)
+                try:
+                    page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block')
+                    page.set_default_timeout(6000)
+                    page.route('**/*', serve)
+                    errors = []
+                    page.on('pageerror', lambda exc: errors.append(str(exc)))
+                    page.goto('https://studio.test/?page=my-lessons&tab=lessons')
+                    rows = page.locator('#studentRecords > .admin-row')
+                    expect(rows).to_have_count(5)
+                    expect(page.locator('#lessonNotesCount')).to_have_text('전체 5건')
+                    expect(rows.nth(0).locator('.lesson-record-topic')).to_have_text('Weekend plans')
+                    expect(rows.nth(0).locator('.pill')).to_have_text('수업 완료')
+                    for index, labels in enumerate((['수업 일지 보기', '숙제하기'], ['수업 일지 보기', '이어서 작성'],
+                                                    ['수업 일지 보기', '숙제 보기'], ['수업 일지 보기'], [])):
+                        expect(rows.nth(index).locator('.lesson-record-actions > button')).to_have_text(labels)
+                    expect(rows.nth(3)).to_contain_text('등록된 숙제가 없어요.')
+                    expect(rows.nth(4)).to_contain_text('아직 등록된 수업 일지가 없어요.')
+                    previous = rows.nth(0).locator('.lesson-hw-previous')
+                    for width, height, zoom in ((320, 700, 100), (390, 844, 100), (844, 390, 100), (1280, 800, 100), (390, 844, 200)):
+                        with self.subTest(engine=engine, width=width, zoom=zoom):
+                            page.set_viewport_size(dict(width=width, height=height))
+                            page.evaluate("z => document.documentElement.style.fontSize = z + '%'", zoom)
+                            for opened in (False, True):
+                                previous.evaluate('(e, open) => e.open = open', opened)
+                                expect(previous.locator('.lesson-hw-text')).to_be_visible(visible=opened)
+                                result = page.evaluate("""() => {
+                                    const box = e => e.getBoundingClientRect(), one = s => box(document.querySelector(s));
+                                    const row = document.querySelector('#studentRecords > .admin-row');
+                                    const [note, answer] = [...row.querySelectorAll('.lesson-record-actions > button')].map(box);
+                                    const homework = box(row.querySelector('.lesson-hw-side'));
+                                    const year = one('#lessonNotesYear'), search = one('#lessonNoteSearch');
+                                    return {
+                                        equal: Math.abs(note.width - answer.width) < 1 && Math.abs(note.height - answer.height) < 1 && Math.abs(note.y - answer.y) < 1,
+                                        ordered: box(row.firstElementChild).bottom <= homework.top && homework.bottom <= note.top,
+                                        edges: Math.abs(note.left - homework.left) < 1 && Math.abs(answer.right - homework.right) < 1,
+                                        filters: Math.abs(year.y - search.y) < 1 && Math.abs(year.height - search.height) < 1 && search.width > 100,
+                                        targets: [...document.querySelectorAll('#studentRecords button, #studentRecords summary, #lessonNotesYear')].every(e => box(e).height >= 44),
+                                        fits: [...document.querySelectorAll('#studentRecords button')].every(e => e.scrollWidth <= e.clientWidth + 1)
+                                            && document.documentElement.scrollWidth <= innerWidth + 1
+                                    };
+                                }""")
+                                self.assertTrue(all(result.values()), result)
+                    page.evaluate("document.documentElement.style.fontSize = ''")
+                    page.locator('#lessonNoteSearch').fill('Weekend')
+                    expect(rows.locator('visible=true').first).to_contain_text('Weekend plans')
+                    expect(page.locator('#studentRecords > .admin-row:visible')).to_have_count(1)
+                    page.locator('#lessonNoteSearch').fill('')
+                    rows.nth(0).get_by_role('button', name='숙제하기').click()
+                    expect(page.locator('#studentNotePage')).to_be_visible()
+                    answer = page.locator('.lesson-homework-form textarea')
+                    expect(answer).to_be_focused()
+                    page.locator('#lessonNoteBody').get_by_label('수업 일지와 숙제 글자 크기').select_option('28')
+                    for selector in ('.lesson-note-main', '.lesson-homework-assignment .lesson-hw-text', '.lesson-homework-form textarea'):
+                        expect(page.locator('#lessonNoteBody ' + selector)).to_have_css('font-size', '28px')
+                    # 480px approximates a phone with its keyboard open.
+                    for width, height in ((320, 700), (390, 844), (390, 480), (844, 390), (1100, 800), (1280, 800), (1440, 900), (1920, 1080)):
+                        with self.subTest(engine=engine, workspace=width, height=height):
+                            page.set_viewport_size(dict(width=width, height=height))
+                            page.evaluate("document.querySelector('.lesson-note-main').scrollIntoView({block:'start',behavior:'instant'})")
+                            page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                            page.evaluate("Promise.all(document.querySelector('.lesson-homework').getAnimations().map(a => a.finished)).then(() => null)")
+                            result = page.evaluate("""() => {
+                                const box = s => document.querySelector(s).getBoundingClientRect();
+                                const panel = box('.lesson-homework'), note = box('.lesson-homework-workspace > .card'), header = box('body > header');
+                                const beside = innerWidth >= 1240, page = box('#studentNotePage > .teacher-page-heading');
+                                return {
+                                    pinned: panel.top >= Math.max(0, header.bottom) - 1 && panel.bottom <= innerHeight + 1,
+                                    readable: beside ? note.right <= panel.left : innerHeight - panel.bottom >= 130,
+                                    standard: Math.abs(note.left - page.left) < 1 && Math.abs((beside ? panel : note).right - page.right) < 1
+                                        && (innerWidth < 900 || Math.abs(note.width - 790) < 1),
+                                    roomy: !beside || panel.width >= 390,
+                                    fits: document.documentElement.scrollWidth <= innerWidth + 1,
+                                    legible: [...document.querySelectorAll('.lesson-homework :is(summary, label, button, .lesson-homework-assignment-head)')]
+                                        .filter(e => !e.closest('.study-reading-size')).every(e => parseFloat(getComputedStyle(e).fontSize) >= 18)
+                                };
+                            }""")
+                            self.assertTrue(all(result.values()), result)
+                    page.set_viewport_size(dict(width=390, height=844))
+                    page.go_back()
+                    rows.nth(0).get_by_role('button', name='수업 일지 보기').click()
+                    expect(page.locator('#lessonNoteBody .lesson-homework')).not_to_have_attribute('open', '')
+                    page.go_back()
+                    page.set_viewport_size(dict(width=1440, height=900))
+                    rows.nth(0).get_by_role('button', name='수업 일지 보기').click()
+                    expect(answer).to_be_visible()
+                    expect(answer).not_to_be_focused()
+                    page.go_back()
+                    rows.nth(2).get_by_role('button', name='수업 일지 보기').click()
+                    expect(page.locator('#studentNotePage')).to_be_visible()
+                    expect(page.locator('#lessonNoteBody .lesson-homework')).not_to_have_attribute('open', '')
+                    self.assertAlmostEqual(page.locator('#lessonNoteBody .card').first.bounding_box()['width'], 790, delta=1)
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+
     def test_continuous_material_reader_and_saved_notebook_feedback(self):
         """Use the production DOM, player mapping and full cascade, with no external services."""
         from studio_page import load_studio_page
@@ -2175,6 +2304,39 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('.teacher-list-pane')).to_be_hidden()
                 self.assertFalse(f.locator('[data-note-details=materials]').evaluate('(el)=>el.open'))
                 expect(f.locator('[data-note-summary=materials]')).to_have_text('Sample book')
+                # Date and time share a row, and tapping anywhere on the heading row folds the section.
+                section=f.locator('[data-note-details=lesson]')
+                section.locator('summary').click()
+                f.locator('[name=lesson_date]').fill('2026-12-22')
+                f.locator('[name=lesson_start]').fill('17:00')
+                for width in (320,390,560,844,1440):
+                    with self.subTest(section_width=width):
+                        page.set_viewport_size({'width':width,'height':900})
+                        summary=section.locator('summary')
+                        section.evaluate('e=>e.open=true')
+                        date,clock,title=[f.locator('[name=%s]'%n).bounding_box() for n in ('lesson_date','lesson_start','title')]
+                        if width>=360:
+                            self.assertAlmostEqual(date['y'],clock['y'],delta=1)
+                            self.assertGreaterEqual(clock['x'],date['x']+date['width'])
+                        if width<=660:
+                            self.assertGreater(title['y'],clock['y']+clock['height'])
+                            self.assertLess(title['y']-clock['y']-clock['height'],40)
+                            self.assertAlmostEqual(title['x']+title['width'],clock['x']+clock['width'],delta=1)
+                        self.assertTrue(f.locator('[name=lesson_date]').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        self.assertIn('접기',summary.evaluate("e=>getComputedStyle(e,'::after').content"))
+                        row=summary.bounding_box()
+                        self.assertGreaterEqual(row['height'],44)
+                        summary.click(position={'x':row['width']-20,'y':row['height']/2})
+                        expect(f.locator('[name=lesson_date]')).to_be_hidden()
+                        self.assertIn('펼치기',summary.evaluate("e=>getComputedStyle(e,'::after').content"))
+                        expect(f.locator('[data-note-summary=lesson]')).to_have_text('Sample lesson · 2026-12-22 · 17:00')
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width+1)
+                        if os.environ.get('NOTE_SHOTS'):
+                            page.screenshot(path='/tmp/note-%s-folded.png'%width)
+                            section.evaluate('e=>e.open=true')
+                            page.screenshot(path='/tmp/note-%s-open.png'%width)
+                            section.evaluate('e=>e.open=false')
+                page.set_viewport_size({'width':1440,'height':900})
                 page.get_by_role('button',name='Show workspace').click()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
                 page.get_by_role('button',name='Show notes').click()
@@ -2725,6 +2887,141 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(remove).to_be_hidden()
                 page.locator('#profile h1').click()
                 expect(editor).to_be_hidden()
+            finally:
+                browser.close()
+
+    def test_teacher_note_typing_clipboard_and_material_upload(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        person = dict(id='learner', name='Example', enrollment_status='active')
+        lesson = dict(id='lesson', student_id='learner', name='Example', date='2025-05-16', start='14:00', end='14:50',
+                      duration=50, amount=47500, status='paid', focus='Daily conversation')
+        note = dict(id='note', owner='learner', kind='note', booking='lesson', title='', text='Start', lesson_date='2025-05-16',
+                    student_name='Example')
+        writes, assign_status = [], [200]
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path == '/api/student/me':
+                return route.fulfill(json=dict(student=None, teacher=True))
+            if path == '/api/studio/workspace':
+                return route.fulfill(json=dict(items=[note], students=[person]))
+            if path == '/api/admin/material-library' and route.request.method == 'POST':
+                data = route.request.post_data_json
+                writes.append(data)
+                if data['action'] == 'save':
+                    return route.fulfill(json=dict(id='material-1'))
+                return route.fulfill(status=assign_status[0], json=dict(assigned=1, error='Temporary failure'))
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], students=[person], records=[lesson], bookings=[lesson], slots=[], voices=[]))
+            return route.abort()
+
+        paste = """(e, [html, text, image]) => {
+            const data = new DataTransfer();
+            if (html) data.setData('text/html', html);
+            if (text) data.setData('text/plain', text);
+            if (image) data.items.add(new File([new Uint8Array(8)], 'copied.png', {type: 'image/png'}));
+            e.replaceChildren(); e.focus();
+            e.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+        }"""
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                context = browser.new_context(viewport=dict(width=1440, height=900), service_workers='block',
+                                              permissions=['clipboard-read', 'clipboard-write'])
+                page = context.new_page()
+                page.set_default_timeout(6000)
+                errors = []
+                page.on('pageerror', lambda exc: errors.append(str(exc)))
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=teacher-lesson-notes')
+                expect(page.locator('#teacherNotesPage')).to_be_visible()
+                page.evaluate("openAllStudentNotes('learner', false, 'lesson')")
+                form = page.locator('#inlineNoteForm')
+                editor = form.locator('.rich-editor')
+                expect(editor).to_have_text('Start')
+
+                # Every new line stays above the sticky save bar or the bottom of a short, keyboard-sized view.
+                for width, height in ((1440, 900), (1024, 700), (560, 900), (390, 480)):
+                    with self.subTest(width=width, height=height):
+                        page.set_viewport_size(dict(width=width, height=height))
+                        editor.evaluate('e => { e.replaceChildren(); e.focus(); }')
+                        for _ in range(30):
+                            page.keyboard.type('line')
+                            page.keyboard.press('Enter')
+                        page.keyboard.type('last')
+                        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                        caret, limit = page.evaluate("""() => {
+                            const range = getSelection().getRangeAt(0), bar = document.querySelector('#inlineNoteForm .lesson-note-actions');
+                            return [range.startContainer.parentElement.getBoundingClientRect().bottom,
+                                    getComputedStyle(bar).position === 'sticky' ? bar.getBoundingClientRect().top : innerHeight];
+                        }""")
+                        self.assertLessEqual(caret, limit)
+
+                page.set_viewport_size(dict(width=1440, height=900))
+                for name, content, expected in (
+                        ('office text with a picture', ['<p>Word text</p>', 'Word text', True], 'Word text'),
+                        ('plain lines', [None, 'one\ntwo', False], 'one\ntwo'),
+                        ('table cells', ['<table><tr><td>one</td><td>two</td></tr><tr><td>three</td><td>four</td></tr></table>', 'x', False], 'one\ttwo\nthree\tfour'),
+                        ('source newlines', ['<html><body>\n<!--StartFragment--><div>one</div>\n\n<div>two</div>\n<!--EndFragment--></body></html>', 'x', False], 'one\ntwo'),
+                        ('kept line breaks', ['<span style="white-space: pre-wrap">one\ntwo</span>', 'x', False], 'one\ntwo')):
+                    with self.subTest(paste=name):
+                        editor.evaluate(paste, content)
+                        self.assertEqual(editor.inner_text().strip(), expected)
+                        expect(editor.locator('img')).to_have_count(0)
+                editor.evaluate(paste, [None, None, True])
+                expect(editor.locator('img')).to_have_count(1)
+
+                # The visible buttons copy the note and paste it back at the caret with its formatting.
+                editor.evaluate("e => { e.innerHTML = '<div><b>Bold</b> line</div><div>Second</div>'; e.focus(); getSelection().selectAllChildren(e); }")
+                form.get_by_role('button', name='복사', exact=True).click()
+                expect(form.get_by_role('button', name='복사됨', exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('navigator.clipboard.readText()').strip(), 'Bold line\nSecond')
+                editor.evaluate("e => { e.replaceChildren(); e.focus(); }")
+                form.get_by_role('button', name='붙여넣기', exact=True).click()
+                expect(editor).to_contain_text('Second')
+                self.assertEqual(editor.inner_text().strip(), 'Bold line\nSecond')
+                expect(editor.locator('b')).to_have_text('Bold')
+
+                materials = form.locator('[data-note-details=materials]')
+                materials.evaluate('e => e.open = true')
+                picker, share = materials.get_by_label('새 수업 자료 파일'), materials.get_by_role('checkbox')
+                file = dict(name='Unit 57.pdf', mimeType='application/pdf', buffer=b'%PDF-1.4')
+                expect(share).to_be_checked()
+                picker.set_input_files(file)
+                expect(materials.get_by_role('status').last).to_contain_text('학생의 수업 자료에서 바로')
+                expect(materials.get_by_role('status').last).not_to_contain_text('이전 파일')
+                if os.environ.get('NOTE_SHOTS'):
+                    page.set_viewport_size(dict(width=560, height=1000))
+                    materials.scroll_into_view_if_needed()
+                    page.screenshot(path='/tmp/up-ok.png')
+                    page.set_viewport_size(dict(width=1440, height=900))
+                self.assertEqual([w['action'] for w in writes], ['save', 'assign'])
+                self.assertEqual((writes[0]['title'], writes[0]['attachment']['name']), ('Unit 57', 'Unit 57.pdf'))
+                self.assertEqual((writes[1]['ids'], writes[1]['owners'], writes[1]['lesson_id']), (['material-1'], ['learner'], 'lesson'))
+                self.assertEqual(form.locator('[name=library_material_id]').input_value(), 'material-1')
+                self.assertEqual(form.locator('[name=teaching_materials]').input_value(), 'Unit 57')
+                expect(editor).to_contain_text('Second')
+
+                share.uncheck()
+                picker.set_input_files(file)
+                expect(materials.get_by_role('status').last).to_contain_text('이전 파일은 새 파일로')
+                self.assertEqual([w['action'] for w in writes[2:]], ['save'])
+                share.check()
+                assign_status[0] = 500
+                picker.set_input_files(file)
+                expect(materials.get_by_role('status').last).to_contain_text('학생에게 보내지 못했어요')
+                for width in (320, 390, 560, 1440):
+                    page.set_viewport_size(dict(width=width, height=900))
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width + 1)
+                    if os.environ.get('NOTE_SHOTS'):
+                        materials.scroll_into_view_if_needed()
+                        page.screenshot(path='/tmp/up-%s.png' % width)
+                self.assertEqual(errors, [])
             finally:
                 browser.close()
 
@@ -3689,7 +3986,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                         getComputedStyle($('#profileMainMenu [aria-pressed=true]')).backgroundColor,
                                     fits: [...document.querySelectorAll('#myLessonTabs button,#lessonWorkspaceTabs>button')].filter(b=>b.getClientRects().length)
                                         .every(b => b.clientWidth && b.scrollWidth <= b.clientWidth+1 && b.offsetHeight >= 44),
-                                    sameRow: materials || Math.abs(box('#lessonNotesCard h2').y + box('#lessonNotesCard h2').height/2
+                                    sameRow: materials || Math.abs(box('#lessonNoteSearch').y + box('#lessonNoteSearch').height/2
                                         - box('#lessonNotesYear').y - box('#lessonNotesYear').height/2) < 2
                                 };
                             }""", materials)

@@ -626,8 +626,9 @@ test('shared learning questions distinguish empty homework for teachers and lear
   const tools=readFileSync(new URL('../frontend/js/lesson-management.js',import.meta.url),'utf8');
   const homework=tools.slice(tools.indexOf('function hasLessonHomework('),tools.indexOf("\n{\n const form=$('#noteForm')",tools.indexOf('function hasLessonHomework(')));
   const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},closest(){return null},querySelector(selector){return this.children.find(c=>c.cls.split(' ').includes(selector.slice(1)))}});
-  let owner='student:fixture';
-  const {renderLessonBody,homeworkSidebar}=vm.runInNewContext(homework+';({renderLessonBody,homeworkSidebar})',{
+  let owner='student:fixture';const opened=[];
+  const {renderLessonBody,lessonHomeworkSummary,lessonRecordBody}=vm.runInNewContext(homework+';({renderLessonBody,lessonHomeworkSummary,lessonRecordBody})',{
+    studentDateLabel:day=>day,button:(text,cls,onclick)=>Object.assign(make('button',cls,text),{onclick,attrs:{},setAttribute(k,v){this.attrs[k]=v}}),showLessonNote:(...args)=>opened.push(args),
     make,studioLearningPrompts:sharedLearningPrompts,qaIdentity:()=>owner,renderRich(){},homeworkGoalNames:{}
   });
   const host=make('div'),today=()=>host.children.at(-1).children[1];
@@ -635,8 +636,26 @@ test('shared learning questions distinguish empty homework for teachers and lear
   renderLessonBody(host,{hw_today:'Read chapter 2'});assert.equal(today().textContent,'Read chapter 2');assert.equal(today().dataset.lessonSpeech,'');
   owner='teacher';renderLessonBody(host,{});assert.equal(today().textContent,'미등록');
   renderLessonBody(host,{},{learner:true});assert.equal(today().textContent,sharedLearningPrompts.homework);
-  assert.equal(homeworkSidebar({},true).children[1].children[1].textContent,'불러오지 못했습니다.');
-  assert.equal(homeworkSidebar({}).children[1].children[1].textContent,'미등록');
+  const current=box=>box.children[0].children[1].textContent;
+  assert.equal(current(lessonHomeworkSummary(undefined,true)),'불러오지 못했습니다.');
+  assert.equal(current(lessonHomeworkSummary({})),'등록된 숙제가 없어요.');
+  assert.equal(lessonHomeworkSummary({hw_today:'Write'}).children.length,1);
+  const previous=lessonHomeworkSummary({hw_today:'Write',hw_previous:'Read'}).children[1];
+  assert.deepEqual([previous.tag,previous.children[1].textContent],['details','Read']);
+
+  const lesson={id:'lesson',date:'2026-12-19'};
+  const actions=(note,options)=>lessonRecordBody(lesson,note,options).children.at(-1).children;
+  const labels=(note,options)=>Array.from(actions(note,options),b=>b.textContent);
+  const canAnswer=true;
+  assert.deepEqual(labels({hw_today:'Write'},{canAnswer}),['수업 일지 보기','숙제하기']);
+  assert.deepEqual(labels({hw_today:'Write',homework_status:'in_progress'},{canAnswer}),['수업 일지 보기','이어서 작성']);
+  assert.deepEqual(labels({hw_today:'Write',homework_status:'completed'},{canAnswer}),['수업 일지 보기','숙제 보기']);
+  assert.deepEqual(labels({hw_today:' '},{canAnswer}),['수업 일지 보기']);
+  assert.deepEqual(labels({hw_today:'Write'},{}),['수업 일지 보기']);
+  assert.deepEqual(labels(undefined,{failed:true,canAnswer}),['수업 일지 보기']);
+  assert.equal(lessonRecordBody(lesson,undefined,{canAnswer}).children[0].textContent,'아직 등록된 수업 일지가 없어요.');
+  actions({hw_today:'Write'},{canAnswer})[1].onclick();
+  assert.equal(JSON.stringify(opened),JSON.stringify([['lesson','2026-12-19',{homework:true}]]));
 });
 
 test('review starts with a question, distinguishes filters and only confirms actual completion',async()=>{

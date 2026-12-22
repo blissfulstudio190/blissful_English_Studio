@@ -48,6 +48,9 @@ An additional 80 identical declarations and 31 already-overridden basic priority
 ### Shared note fields and study notices
 `lesson-note-fields.js` owns the optional teaching-material field, per-student autocomplete, shared draft snapshots and content checks. `study-notices.js` owns the versioned, account-scoped and revocable data-transfer notices for listening, pronunciation assessment and AI correction. Browser profile controls reuse those notices; journal correction follows the server-provided capability flag; it saves the selected entry, requests account-scoped consent before a fresh correction, and renders the saved original and corrected versions separately. Existing notice storage keys are retained.
 
+### Lesson-note typing, clipboard and uploads
+`rich-text.js` keeps the caret above the sticky save bar or on-screen keyboard while typing (`followRichCaret`) and converts pasted office HTML before the shared sanitizer (`pastedRichHtml`): text wins over a clipboard picture, table cells stay separated and source newlines are dropped. `mountNoteMaterialUpload` in `lesson-management.js` reuses the material-library `save` and `assign` actions; sharing with the student is a visible choice and the note attachment still applies only when the note is saved.
+
 ### Reading and Shadowing readability
 The existing shared speech engine, profile voice defaults and draggable mini-dock remain authoritative. My Journal passes its original or corrected visible text roots into Reader and Shadowing. A shared CSS Highlight range paints the spoken word without editing rich HTML, selection or saved data; unsupported browsers still play audio without the in-place highlight. The dock exposes local voice selection without changing profile defaults. Existing surface rules use white reading panels and neutral controls; accent colors are reserved for states and headings.
 
