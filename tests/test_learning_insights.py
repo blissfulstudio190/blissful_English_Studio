@@ -120,13 +120,14 @@ class LearningInsightsTests(unittest.TestCase):
         def add(owner, text, **extra):
             apply_task_change(self.c, owner, dict(action='add', text=text, **extra), day)
             return next(r for r in learning_tasks(self.c, owner, day) if r['text']==text)
+        # Practice never checks a task, including one saved with the retired automatic setting.
         a=add('a','Listening practice',category='listen',repeat_daily=True,auto_activity=True)
-        self.assertTrue(a['done'])
-        self.assertFalse(add('b','Listening practice',category='listen',repeat_daily=True,auto_activity=True)['done'])
-        with self.assertRaises(ValueError):
-            add('a','Duplicate',category='listen',repeat_daily=True,auto_activity=True)
-        with self.assertRaises(ValueError):
-            add('a','Invalid',category='shadow',auto_activity=True)
+        self.c.execute("UPDATE studio_items SET payload=json_set(payload,'$.auto_activity',json('true')) WHERE id=?",(a['id'],))
+        saved=next(r for r in learning_tasks(self.c,'a',day) if r['id']==a['id'])
+        self.assertFalse(saved['done'])
+        self.assertNotIn('auto_activity',saved)
+        apply_task_change(self.c,'a',dict(action='check',id=a['id'],done=True),day)
+        self.assertTrue(next(r for r in learning_tasks(self.c,'a',day) if r['id']==a['id'])['done'])
         with self.assertRaises(ValueError):
             add('a','Conflicting',category='shadow',repeat_daily=True,deadline=day)
         self.assertFalse(add('a','Read a particular article',category='read')['done'])
@@ -140,21 +141,40 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM learning_garden').fetchone()[0],3)
         with self.assertRaises(LookupError):
             apply_task_change(self.c,'b',dict(action='check',id=shadow['id'],done=True),day)
+
+    def test_task_order_is_saved_for_its_owner_only(self):
+        from studio_learning_tasks import apply_task_change, learning_tasks
+        day='2026-12-17'
+        for owner, text in (('a','One'),('a','Two'),('a','Three'),('b','Other')):
+            apply_task_change(self.c, owner, dict(action='add', text=text), day)
+        rows=lambda owner: {r['text']:r for r in learning_tasks(self.c, owner, day)}
+        ids=[rows('a')[text]['id'] for text in ('Three','One','Two')]
+        self.assertIsNone(rows('a')['One']['position'])
+        apply_task_change(self.c,'a',dict(action='reorder',ids=ids),day)
+        self.assertEqual([rows('a')[text]['position'] for text in ('Three','One','Two')],[0,1,2])
+        apply_task_change(self.c,'a',dict(action='edit',id=ids[0],text='Third'),day)
+        self.assertEqual(rows('a')['Third']['position'],0)
+        with self.assertRaises(LookupError):
+            apply_task_change(self.c,'b',dict(action='reorder',ids=[ids[0]]),day)
+        for invalid in (None,[],[ids[0],ids[0]],[1],'x'):
+            with self.assertRaises(ValueError):
+                apply_task_change(self.c,'a',dict(action='reorder',ids=invalid),day)
+        self.assertIsNone(rows('b')['Other']['position'])
+
     def test_journal_completion_is_owner_day_and_explicit_save_scoped(self):
-        from studio_learning_tasks import activity_types_today
         day='2026-12-17'
         self.assertEqual(journal_daily_state(self.c,'unknown',day),('',None))
         self.assertEqual(journal_daily_state(self.c,'a','2026-12-18'),('',None))
         self.assertEqual(journal_daily_state(self.c,'a',day)[0],'in_progress')
-        self.assertNotIn('write',activity_types_today(self.c,'a',day))
+        self.assertNotEqual(journal_daily_state(self.c,'a',day)[0],'completed')
         self.c.execute("UPDATE private_diary SET completed_at='confirmed' WHERE owner='b'")
         self.assertEqual(journal_daily_state(self.c,'a',day)[0],'in_progress')
         self.c.execute("UPDATE private_diary SET completed_at='confirmed' WHERE owner='a' AND day=?", (day+'~one',))
         self.assertEqual(journal_daily_state(self.c,'a',day),('completed',day+'~one'))
-        self.assertIn('write',activity_types_today(self.c,'a',day))
+        self.assertEqual(journal_daily_state(self.c,'a',day)[0],'completed')
         self.c.execute("DELETE FROM private_diary WHERE owner='a' AND day=?", (day+'~one',))
         self.assertEqual(journal_daily_state(self.c,'a',day),('in_progress',day+'~two'))
-        self.assertNotIn('write',activity_types_today(self.c,'a',day))
+        self.assertNotEqual(journal_daily_state(self.c,'a',day)[0],'completed')
         self.c.execute("UPDATE private_diary SET original=? WHERE owner='a'", ('\n\t  ',))
         self.assertEqual(journal_daily_state(self.c,'a',day),('',None))
 

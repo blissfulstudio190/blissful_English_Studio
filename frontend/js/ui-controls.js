@@ -29,7 +29,7 @@ function notifyTeacherAttentionChanged(){
 // contracts must never depend on their wording.
 const studioJournalLabels=Object.freeze({
  diary:'Daily Blessing',archive:'7 Days of Beatitudes',community:'Favbread',
- learning:'My Journal',compact:'Journal',topic:'오늘의 주제'
+ learning:'My Journal',compact:'Journal',topic:'오늘의 주제로 일기쓰기'
 });
 function syncStudioJournalLabels(root=document){
  for(const element of root.querySelectorAll('[data-studio-journal-label]')){
@@ -78,8 +78,8 @@ function studioTopicTitle(topic){
 }
 function studioJournalActions(start){
  const actions=make('div','today-journal-actions');
- // The topic itself opens in the editor. The button stays the same as free writing.
- actions.append(button(studioJournalLabels.topic,'secondary compact-action today-journal-topic',()=>start('topic')),button('일기쓰기','secondary compact-action today-journal-free',()=>start('free')));
+ // One action. The topic opens in the editor, and free writing stays in My Journal.
+ actions.append(button(studioJournalLabels.topic,'secondary compact-action today-journal-topic',start));
  return actions;
 }
 

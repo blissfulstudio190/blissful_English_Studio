@@ -544,7 +544,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_teacher_pages_follow_pass_width_and_preserve_note(self):
+    def test_teacher_pages_follow_availability_width_and_preserve_note(self):
         """Open the actual routes with synthetic data, including a nested material selection."""
         from datetime import datetime
         from urllib.parse import urlsplit
@@ -594,21 +594,30 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             bounds.append((round(box['x']), round(box['width'])))
                             self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),
                                             (selector, width))
-                        self.assertEqual(bounds[-1][1], 790)
+                        self.assertEqual(bounds[-1][1], round(1440 * .88))
                         return bounds
+
+                    def follows(bounds):
+                        # A page scrollbar may take up to 16px.
+                        for box, expected in zip(bounds, reference):
+                            self.assertAlmostEqual(box[1], expected[1], delta=16)
 
                     session.update(student=person, teacher=False)
                     page.goto('https://studio.test/?page=passes')
                     expect(page.locator('#passes')).to_be_visible()
-                    reference = measure('#passes')
                     for private in ('teacherNotesPage', 'teacherLibraryPage'):
                         page.evaluate('id=>view(id)', private)
                         expect(page.locator('#'+private)).to_be_hidden()
 
                     session.update(student=None, teacher=True)
+                    # Lesson notes and materials follow 예약가능시간.
+                    page.goto('https://studio.test/?page=home')
+                    page.evaluate("view('account')")
+                    expect(page.locator('#account')).to_be_visible()
+                    reference = measure('#account')
                     page.goto('https://studio.test/?page=teacher-lesson-notes')
                     expect(page.locator('.teacher-note-picker-lesson')).to_be_visible()
-                    self.assertEqual(measure('#teacherNotesPage'), reference)
+                    follows(measure('#teacherNotesPage'))
                     page.get_by_role('button', name='일지 작성', exact=True).click()
                     editor = page.locator('#inlineNoteForm .rich-editor')
                     editor.fill('Keep the draft')
@@ -626,7 +635,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.locator('[data-nav-view="teacherLibraryPage"]').click()
                     expect(page.locator('.teacher-library-row')).to_be_visible()
                     self.assertIn('page=teacher-lesson-materials', page.url)
-                    self.assertEqual(measure('#teacherLibraryPage'), reference)
+                    follows(measure('#teacherLibraryPage'))
                     expect(page.locator('dialog[open]')).to_have_count(0)
                     page.get_by_role('button', name='New material', exact=True).click()
                     title = page.locator('#teacherLibraryNoteForm [name=title]')
@@ -817,7 +826,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     pinned: panel.top >= Math.max(0, header.bottom) - 1 && panel.bottom <= innerHeight + 1,
                                     readable: beside ? note.right <= panel.left : innerHeight - panel.bottom >= 130,
                                     standard: Math.abs(note.left - page.left) < 1 && Math.abs((beside ? panel : note).right - page.right) < 1
-                                        && (innerWidth < 900 || Math.abs(note.width - 790) < 1),
+                                        && Math.abs(page.width - Math.min(innerWidth > 1100 ? innerWidth * .88 : innerWidth, 1280)) < (innerWidth > 1100 ? 2 : 80),
                                     roomy: !beside || panel.width >= 390,
                                     fits: document.documentElement.scrollWidth <= innerWidth + 1,
                                     legible: [...document.querySelectorAll('.lesson-homework :is(summary, label, button, .lesson-homework-assignment-head)')]
@@ -838,7 +847,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     rows.nth(2).get_by_role('button', name='수업 일지 보기').click()
                     expect(page.locator('#studentNotePage')).to_be_visible()
                     expect(page.locator('#lessonNoteBody .lesson-homework')).not_to_have_attribute('open', '')
-                    self.assertAlmostEqual(page.locator('#lessonNoteBody .card').first.bounding_box()['width'], 790, delta=1)
+                    self.assertAlmostEqual(page.locator('#lessonNoteBody .card').first.bounding_box()['width'], 1440*.88, delta=1)
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
@@ -1743,12 +1752,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 reader, reviews,
                 ('extras', '.hero', 'h1', None, '#extraTeacher', 1200),
                 ('accountingPage', '.teacher-page-heading', 'h2', '#acctAdd', '.acct-panel', 1200),
-                ('teacherLibraryPage', '.teacher-page-heading', 'h2', '.teacher-library-new', '.teacher-library-body', 790),
+                ('teacherLibraryPage', '.teacher-page-heading', 'h2', '.teacher-library-new', '.teacher-library-body', 1280),
                 ('teacherMessagesPage', '.teacher-page-heading', 'h2', '.studio-action-group', '.teacher-split', 790),
             ),
             'student': (
                 reader, reviews,
-                ('myLessons', '.hero', 'h1', None, '#journeyPanel', 790),
+                ('myLessons', '.hero', 'h1', None, '#journeyPanel', 1280),
                 ('profile', '.hero', 'h1', None, '.profile-grid', 790),
             ),
         }
@@ -2456,7 +2465,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.set_viewport_size({'width':width,'height':800})
                     page.evaluate('window.scrollTo(0,0)')
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width+1)
-                    self.assertAlmostEqual(page.locator('#adminAllNotesPage').bounding_box()['width'],min(790,page.evaluate('document.documentElement.clientWidth')-24),delta=2)
+                    self.assertAlmostEqual(page.locator('#adminAllNotesPage').bounding_box()['width'],width*.88 if width>1100 else page.evaluate('document.documentElement.clientWidth')-24,delta=2)
                     self.assertGreater(ed.bounding_box()['width'],min(790,width)*.75)
                     self.assertGreater(ed.bounding_box()['height'],300)
                     self.assertEqual(f.locator('.note-writing-toolbar').evaluate('el=>getComputedStyle(el).position'),'sticky')
@@ -3756,7 +3765,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate("""id => {for (const s of document.querySelectorAll('main.wrap > section'))
                         s.classList.toggle('hidden',s.id!==id);}""", id)
                     page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
-                for id, limit in (('myLessons',790),('profile',790),('checkout',790)):
+                for id, limit in (('myLessons',1280),('profile',790),('checkout',790)):
                     show(id)
                     box=page.locator('#'+id).bounding_box()
                     self.assertAlmostEqual(box['width'],limit,delta=2,msg=str((id,box)))
