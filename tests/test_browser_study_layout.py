@@ -2088,6 +2088,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
         """ + UI_CONTROLS + """
         function matchesSearch(q,...values){return values.join(' ').toLowerCase().includes(q.toLowerCase())}
         function teacherStudentName(s){return s.name}
+        function isDirectoryAccount(){return true}
+        function enrollmentStatus(){return 'active'}
+        function compareStudentNames(a,b){return a.name.localeCompare(b.name)}
         const data={students:[{id:'a',name:'Student A'},{id:'b',name:'Student B'},{id:'trialguest_1',name:'Guest'}],items:[
          {kind:'note',owner:'a',booking:'first',lesson_date:'2026-12-19',lesson_start:'10:00'},
          {kind:'note',owner:'b',booking:'historic',historical:true,lesson_date:'2026-12-18',lesson_start:'09:00'}]};
