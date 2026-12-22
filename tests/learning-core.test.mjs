@@ -2209,9 +2209,10 @@ test('shared photo policies keep native selection, separate limits and cleanup',
   const single=photos.createInput(),multi=photos.createInput({multiple:true});
   assert.equal(single.accept,'image/*');assert.equal(single.multiple,false);assert.equal(multi.multiple,true);
   assert.ok(single.hidden);assert.equal(single.capture,undefined);
-  const jpeg={type:'image/jpeg',size:3*1024*1024};
+  const jpeg={type:'image/jpeg',size:3*1024*1024+1};
+  assert.equal(photos.error({...jpeg,size:3*1024*1024},'legacy'),'');
   assert.equal(photos.error(jpeg,'avatar'),'');assert.equal(photos.error(jpeg,'journal'),'');
-  assert.match(photos.error(jpeg,'legacy'),/2MB/);assert.match(photos.error(jpeg,'rich'),/650 KB/);
+  assert.match(photos.error(jpeg,'legacy'),/3MB/);assert.match(photos.error(jpeg,'rich'),/650 KB/);
   const gif={type:'image/gif',size:10};
   assert.equal(photos.error(gif,'rich'),'');assert.notEqual(photos.error(gif,'journal'),'');
   assert.match(photos.error({type:'image/heic',size:10},'avatar'),/JPG/);

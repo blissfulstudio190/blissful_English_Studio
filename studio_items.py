@@ -6,6 +6,7 @@ import base64
 import json
 import secrets
 import time
+from studio_upload_limits import UPLOAD_MAX_BYTES, UPLOAD_MAX_ENCODED
 
 
 class StudioActionError(ValueError):
@@ -67,7 +68,7 @@ def studio_attachment(x):
     if not a: return None
     if not isinstance(a,dict): raise ValueError('Invalid attachment.')
     name=studio_text(a,'name',120); data=a.get('data',''); ext=name.rsplit('.',1)[-1].lower()
-    if ext not in ('pdf','png','jpg','jpeg','txt','docx','xlsx','pptx') or not isinstance(data,str) or len(data)>2800000: raise ValueError('Choose a supported file up to 2 MB.')
+    if ext not in ('pdf','png','jpg','jpeg','txt','docx','xlsx','pptx') or not isinstance(data,str) or len(data)>UPLOAD_MAX_ENCODED: raise ValueError('Choose a supported file up to 3 MB.')
     raw=base64.b64decode(data,validate=True)
-    if len(raw)>2*1024*1024: raise ValueError('File exceeds 2 MB.')
+    if len(raw)>UPLOAD_MAX_BYTES: raise ValueError('File exceeds 3 MB.')
     return {'name':name,'data':data}
