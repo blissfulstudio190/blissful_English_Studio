@@ -7,7 +7,7 @@
  const metric=(label,value)=>{const item=make('div','insight-metric');item.append(make('span','tiny',label),make('strong','',String(value)));return item};
  const addMetrics=(parent,values)=>{const grid=make('div','insight-metrics');for(const [key,value] of values)grid.append(metric(key,value));parent.append(grid)};
  const heading=(parent,text,icon)=>{const title=make('h3','',text);if(icon)title.dataset.actionIcon=icon;parent.append(title)};
- let savedExams,assignments;
+ let savedExams,assignments,requestedExam=null;
  const searchOpen=document.getElementById('learningSearchOpen');
  const resume=document.getElementById('continueReader'),journal=document.getElementById('continueJournal');
  function clear(){
@@ -72,9 +72,14 @@
  function exams(data){
   const show=!!data.has_speaking_results&&typeof speakingProgress==='function'&&!local&&!!student?.id&&studioLearningInteractive();
   if(!show){savedExams?.remove();savedExams=null;return}
-  if(savedExams?.isConnected)return;
-  savedExams=speakingProgress(student.id);document.getElementById('myProgressReports').append(savedExams);
+  if(!savedExams?.isConnected){
+   savedExams=speakingProgress(student.id);document.getElementById('myProgressReports').append(savedExams);
+  }
+  if(requestedExam?.owner===student.id)savedExams.openAttempt(requestedExam.attempt);
+  requestedExam=null;
  }
+ // Opening My Learning repaints this section. The next paint opens the requested report.
+ window.requestSavedExam=attempt=>{requestedExam=student?.id&&attempt?{owner:student.id,attempt}:null;};
  function openInsight(title,mode){
   if(!canUseVocabulary()||local||!studioLearningInteractive())return;
   const identity=qaIdentity(),epoch=learningOpen(title,mode,'',{compact:true});

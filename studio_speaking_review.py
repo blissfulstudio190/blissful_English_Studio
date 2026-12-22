@@ -47,6 +47,13 @@ def playback(db, key, position):
     return response
 
 
+def comment(db, key):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='speaking_comments'").fetchone():
+        return ''
+    row = db.execute('SELECT text FROM speaking_comments WHERE owner=? AND attempt=?', key).fetchone()
+    return row[0] if row else ''
+
+
 def register_review(app, context, reply):
     @app.get('/api/studio/speaking-answers')
     def read_answers():
@@ -67,4 +74,4 @@ def register_review(app, context, reply):
             rows = db.execute("""SELECT details, mime FROM speaking_answers
                                  WHERE owner=? AND attempt=? ORDER BY position""", key)
             return reply(dict(answers=[dict(json.loads(raw), recorded=bool(mime)) for raw, mime in rows],
-                              report=report.read(db, *key)))
+                              report=report.read(db, *key), comment=comment(db, key)))

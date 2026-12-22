@@ -157,6 +157,33 @@ function practiceSection(view,play){
  });
  return section;
 }
+function teacherSection(comment){
+ if(!comment)return null;
+ const section=el('section','','sk-teacher');section.append(el('h4','From your teacher'),el('p',comment));
+ return section;
+}
+export function commentForm(r,comment,ports){
+ const form=el('form','','sk-comment'),label=el('label','From your teacher'),field=el('textarea');
+ const save=el('button','저장'),remove=el('button','삭제'),status=el('p','','sk-note'),bar=el('div','','sk-bar');
+ save.className='primary sk-btn';remove.className='secondary sk-btn';
+ field.maxLength=1000;field.rows=4;status.setAttribute('role','status');save.type='submit';remove.type='button';
+ let saved=comment||'',busy=false;field.value=saved;
+ const paint=()=>{
+  const dirty=field.value.trim()!==saved;
+  if(dirty)form.dataset.dirty='1';else delete form.dataset.dirty;
+  save.disabled=busy||!dirty||!field.value.trim();remove.hidden=!saved;remove.disabled=busy;field.disabled=busy;
+ };
+ async function send(data,done){
+  busy=true;paint();status.textContent='';
+  try{saved=await ports.comment(r,data);field.value=saved;status.textContent=done;}
+  catch(error){status.textContent=error.message||'저장하지 못했습니다.';}
+  finally{busy=false;paint();}
+ }
+ field.oninput=paint;
+ form.onsubmit=event=>{event.preventDefault();if(!save.disabled)void send({action:'save',text:field.value.trim()},'저장했습니다.');};
+ remove.onclick=()=>{if(confirm('코멘트를 삭제할까요?'))void send({action:'delete'},'삭제했습니다.');};
+ label.append(field);bar.append(save,remove);form.append(label,bar,status);paint();return form;
+}
 // Returns null when an older exam has nothing to report.
 export function examReport(view){
  const root=el('div','','sk-report'),play=recordings(root),{r,report}=view;
@@ -165,15 +192,16 @@ export function examReport(view){
   const well=el('section'),quote=el('p',report.strength.quote,'sk-quote');quote.lang='en';
   well.append(el('h4','What you did well'),el('p',report.strength.note),quote);sections.push(well);
  }
- sections.push(practiceSection(view,play));
+ sections.push(practiceSection(view,play),view.form||teacherSection(view.comment));
  const shown=sections.filter(Boolean);root.append(...shown);
  return shown.length?root:null;
 }
 // A saved exam, for My Progress, Previous Results and the lead instructor.
 export function savedReport(r,detail,ports,history){
  const audio=(row,i)=>ports.audio?.(row,i)||'';
- return examReport({r,report:detail.report,
+ return examReport({r,report:detail.report,comment:detail.comment,
   audio:i=>audio(r,i),
+  form:ports.teacher&&ports.comment?commentForm(r,detail.comment,ports):null,
   retry:ports.retry&&!ports.teacher&&!ports.readOnly?i=>ports.retry(r,i,detail.answers[i]):null});
 }
 export function reportWithAnswers(host,r,detail,ports,history,cards){

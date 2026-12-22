@@ -907,7 +907,7 @@
    if(!kit?.examReport)return;
    const signature=JSON.stringify([report,delivery,deliveryNote,band()]);
    if(signature===painted)return;painted=signature;
-   const view=kit.examReport({r:row,report,deliveryNote,
+   const view=kit.examReport({r:row,report,deliveryNote,comment:'',
     audio:i=>results[i]?.url||'',retry});
    stage.replaceChildren();if(!view)return;
    const all=button(questions.length+'개 답변 모두 보기','secondary',()=>{

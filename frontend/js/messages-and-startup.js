@@ -466,6 +466,11 @@ async function openSiteNotice(row) {
     await refreshGarden();
     return;
    case 'note': await openQuestionConversation(row.note_id); return;
+   case 'exam_report':
+    window.requestSavedExam?.(row.note_id);
+    view('myLessons');
+    selectMyLessonTab('journey');
+    return;
   }
   if (identity === 'teacher' && target === 'teacher_health') {
    view('teacherProfile',false,{settingsTab:'system'});

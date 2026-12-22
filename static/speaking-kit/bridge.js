@@ -45,6 +45,7 @@ export function bridge(owner,valid,options={}){
    })};
   },
   async answers(r){return (await this.detail(r)).answers;},
+  async comment(r,data){return (await request('comment',{...data,owner,attempt:r.attempt})).comment;},
   async results(){
    const value=await request('results');
    if(value.account!==String(owner))throw Error('계정을 확인하세요.');

@@ -4,6 +4,7 @@ import json
 from studio_question_rules import attempt_id
 from studio_request_context import active_member
 import studio_speaking_archive as archive
+import studio_speaking_comments as comments
 import studio_speaking_report as reports
 from studio_speaking_review import register_review
 
@@ -125,7 +126,7 @@ def update_result(c, owner, data, created):
     ensure_table(c)
     action = checked(data.get('action'), ('save', 'delete'))
     attempt = attempt_id(data.get('attempt'))
-    for part in (archive, reports):
+    for part in (archive, reports, comments):
         part.install(c)
     # Decode media before taking the write lock. No raw content is
     # interpolated into the summary returned by list_results.
@@ -154,6 +155,7 @@ def update_result(c, owner, data, created):
 
 def register_results(app, context, reply):
     register_review(app, context, reply)
+    comments.register_comments(app, context, reply, ensure_table)
 
     @app.route('/api/studio/speaking-results', methods=['GET', 'POST'])
     def speaking_results():
