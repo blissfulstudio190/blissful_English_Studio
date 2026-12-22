@@ -7176,7 +7176,7 @@ class BrowserDiary(unittest.TestCase):
                     # The font menu must keep the text selected in the editor.
                     tools=page.locator('.journal-format')
                     if not tools.evaluate('e=>e.open'):
-                        press(tools.locator('summary'))
+                        press(tools.locator(':scope>summary'))
                     font=page.locator('.diary-rich-toolbar select[aria-label="글꼴"]')
                     expect(font).to_be_visible()
                     page.locator('.diary-rich-editor').first.evaluate("e=>{e.focus();const r=document.createRange();r.selectNodeContents(e);const s=getSelection();s.removeAllRanges();s.addRange(r)}")
