@@ -2390,7 +2390,22 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .lesson-homework-workspace .lesson-homework-form textarea{
   height:112px;min-height:112px;margin:0;padding:10px 12px;border-radius:10px;line-height:1.5
  }
- #studentNotePage #lessonNoteBody .lesson-homework-workspace :is(.lesson-note-main,.lesson-hw-text,.lesson-homework-form textarea){font-size:var(--study-reading-size,22px)!important}
+ #studentNotePage #lessonNoteBody :is(.lesson-note-main,.lesson-hw-text,.lesson-change-text,.lesson-edit-form textarea,.lesson-homework-form textarea){font-size:var(--study-reading-size,22px)!important}
+ .lesson-original-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .lesson-original-heading>h3{margin:0}
+ :is(#lessonNoteBody,#adminNotePreview) .card.student-lesson-edit{margin:12px 0;padding:14px;border:1px solid #bcd6c6;border-inline-start:5px solid #3f7a5a;background:#f6fbf8}
+ .student-lesson-edit>h3{margin:0 0 6px;color:#1f5138}
+ .lesson-edit-views{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .lesson-edit-views>button{width:auto;min-height:44px;margin:0;font-size:16px}
+ .lesson-edit-views>button[aria-pressed=true]{background:#1f5138;border-color:#1f5138;color:#fff}
+ .lesson-edit-time{font-size:15px;color:var(--studio-ui-muted,#60636d)}
+ .lesson-edit-notice{margin:8px 0 0;font-size:16px;color:#6b4300}
+ .lesson-change-key{display:flex;gap:12px;margin:10px 0 4px;font-size:16px}
+ .lesson-change-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}
+ .student-lesson-edit ins{background:#cdebd8;color:#0f4526;text-decoration:underline;text-underline-offset:3px;border-radius:3px}
+ .student-lesson-edit del{background:#fde3e3;color:#8a2b2e;text-decoration:line-through;border-radius:3px}
+ .student-lesson-edit .lesson-edit-open{width:auto;min-height:44px;margin:10px 0 0;font-size:17px}
+ .lesson-edit-form textarea{width:100%;box-sizing:border-box;line-height:1.6}
  #lessonNoteBody .lesson-homework-workspace .homework-accept-control button{width:auto;min-height:44px!important;margin:0;font-size:18px!important}
  #lessonNoteBody .lesson-homework :is(.lesson-homework-form label,.lesson-homework-actions>button,.lesson-homework-assignment-head>span){font-size:18px!important}
  .lesson-homework-workspace .lesson-homework-form textarea::placeholder{color:#545b63;opacity:1}
@@ -3041,6 +3056,19 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .teacher-dashboard-metric[data-tone=lavender]{background:#eee8f5;color:#543f6e;border-color:#d9cce8}
  .teacher-dashboard-metric[data-tone=neutral]{background:#f4f1ea;color:#4d473d;border-color:#e3dacf}
  .teacher-today-lessons{display:grid;gap:0;margin-block:10px}
+ .live-lesson:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 12px;padding:14px 16px;border-radius:14px;background:#efeaf7;border:1px solid #cbbde3}
+ .live-lesson[data-state=live]{background:#e5f3ea;border-color:#9ecbb0}
+ .live-lesson-info{display:grid;gap:2px;flex:1 1 240px;min-width:0}
+ .live-lesson-state{font-size:15px;font-weight:700;color:#4b3576}
+ .live-lesson[data-state=live] .live-lesson-state{color:#1b5a38}
+ .live-lesson-name{font-size:22px;line-height:1.3;overflow-wrap:anywhere}
+ .live-lesson-meta{font-size:16px}
+ .live-lesson-homework{margin:4px 0 0;font-size:16px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+ .live-lesson-actions{display:flex;flex-wrap:wrap;gap:8px}
+ .live-lesson-actions>:is(button,a){display:inline-flex;align-items:center;justify-content:center;width:auto;min-height:48px;margin:0;padding:8px 18px;box-sizing:border-box;font-size:17px;border-radius:10px}
+ .live-lesson-actions>.live-lesson-meet{border:1px solid currentColor;text-decoration:none}
+ @media(max-width:560px){.live-lesson-actions{flex:1 1 100%}.live-lesson-actions>:is(button,a){flex:1 1 0}}
+ #teacherTodayLessons>.teacher-today-row.is-live{background:#f3f8f5}
  #teacherTodayLessons>.teacher-today-row{display:grid;grid-template-columns:60px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}
  .teacher-today-row>div{display:grid;gap:2px;overflow-wrap:anywhere}
  .teacher-workspace-nav{padding:8px 12px;margin-inline:auto;max-width:1200px}

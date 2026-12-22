@@ -1229,7 +1229,7 @@ function passagePractice(title,roots,options={}){
   }else{
    const target=selected||options.shadowText||passage;
    panel=openPractice(title,target,selected?[]:options.examples||[],false,true,tools,null,true,null,{
-    liveSource:target===visible?source:null,hideHeading:true,seek:!!options.seek,isCurrent:current
+    liveSource:target===visible?source:null,hideHeading:true,seek:!!options.seek,externalReadingSize:!!options.externalReadingSize,isCurrent:current
    });
    if(options.edit)tools.append(button('연습 문장 편집','secondary',()=>{
     if(!current()||!canUseVocabulary())return;
