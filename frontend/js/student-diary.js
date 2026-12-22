@@ -1503,7 +1503,7 @@
  .journal-topic-detail{display:flow-root;padding-top:8px}
  #studentJournalPage .journal-topic-detail p{margin:0 0 6px;font-size:15px;line-height:1.6;color:#374151;white-space:pre-wrap}
  #studentJournalPage .journal-topic-detail .journal-topic-example{font-family:Georgia,'Gowun Dodum',serif}
- #studentJournalPage .journal-topic-detail img,#sevenBeatitudesTopic .community-topic-example img{float:right;width:min(42%,240px);height:auto;border-radius:16px!important;margin:0 0 8px 14px!important}
+ #studentJournalPage .journal-topic-detail img{float:right;width:min(42%,240px);height:auto;border-radius:16px!important;margin:0 0 8px 14px!important}
  #studentJournalPage.writing-focus .diary-topic-box,#studentJournalPage .diary-topic-box[hidden]{display:none!important}
  #studentJournalPage.diary-compact-dialog .diary-topic-box:not([hidden]) ~ .diary-title-field input{margin-top:0!important}
  #studentJournalPage.diary-compact-dialog .diary-title-field{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:8px 0!important;font-size:15px;color:#111827}
@@ -1800,26 +1800,33 @@
    #sevenBeatitudesFeed .diary-feed-post details summary {cursor:pointer}
    /* The prompt and entries written from it share the ordinary entry card. Only the heading is lavender. */
    #sevenBeatitudes #sevenBeatitudesTopic:not([hidden],.hidden){display:block;padding:0;margin:6px 0 10px;overflow:hidden}
-   .community-topic-heading{display:grid;grid-template-columns:32px minmax(0,1fr);gap:0 10px;align-items:start;padding:14px 16px}
+   .community-topic-heading{position:relative;padding:8px 10px}
    #sevenBeatitudesFeed .diary-topic-entry .diary-feed-heading,.community-topic-heading{background:#efe8f8;border-bottom:1px solid #dccfeb}
-   #sevenBeatitudes .community-topic-heading:last-child,#sevenBeatitudes .community-topic-heading:has(+[hidden]){border-bottom:0}
+   #sevenBeatitudes .community-topic-heading:last-child{border-bottom:0}
    #sevenBeatitudesFeed :is(.diary-feed-heading h3,.diary-feed-heading h3 a){color:#3b6233!important}
    #sevenBeatitudesFeed .diary-topic-entry :is(.diary-feed-heading h3,.diary-feed-heading h3 a){color:#62438a!important}
-   #sevenBeatitudes .community-topic-more{grid-column:2;justify-self:start;margin:0;padding-inline:0!important}
-   #sevenBeatitudesTopic h3{white-space:pre-line;overflow-wrap:anywhere}
-   #sevenBeatitudesTopic .community-topic-folded :is(h3,.studio-heading-caption>p){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
-   #sevenBeatitudesTopic .community-topic-folded .studio-heading-caption>p{-webkit-line-clamp:2}
-   .community-topic-mark{display:block;width:32px;height:32px;border-radius:9px}
+   #sevenBeatitudes .community-fold{position:relative;display:flow-root;min-width:0}
+   /* The hit area reaches into the card padding. Only the arrow shows. */
+   #sevenBeatitudes .community-fold>button.community-fold-toggle{position:absolute;right:-10px;bottom:-8px;width:44px!important;min-width:44px;height:44px!important;min-height:44px;margin:0!important;padding:0!important;background:none!important;border:0!important}
+   #sevenBeatitudes .community-fold>button.community-fold-toggle[hidden]{display:none!important}
+   #sevenBeatitudes .community-fold-toggle::after{content:'';position:absolute;right:13px;bottom:18px;width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+   #sevenBeatitudes .community-fold-toggle[aria-expanded=true]::after{bottom:13px;transform:rotate(225deg)}
+   /* The arrow never covers writing: it sits beside folded text, on a folded photo, or after the last word. */
+   #sevenBeatitudes .community-fold:not(:has(>img)):has(>.community-fold-toggle[aria-expanded=false]:not([hidden]))>:is(.community-topic-copy,.journal-shared-text){padding-right:24px}
+   #sevenBeatitudes .community-fold:has(>.community-fold-toggle[aria-expanded=false])>img{margin-bottom:0!important}
+   #sevenBeatitudes .community-fold:has(>img)>.community-fold-toggle[aria-expanded=false]::before{content:'';display:block!important;position:absolute;right:6px;bottom:12px;width:22px;height:22px;margin:0;border-radius:50%;background:#ffffffd9;-webkit-mask:none;mask:none}
+   #sevenBeatitudes .community-fold:has(>.community-fold-toggle[aria-expanded=true]) :is(.community-topic-copy>:last-child,.journal-shared-text>p:last-child,.journal-rich-fragment:last-child>:last-child)::after{content:'';display:inline-block;width:26px;height:1px}
+   #sevenBeatitudes .community-fold:has(>.community-fold-toggle[aria-expanded=true]) .journal-shared-text:has(>:is(img,figure):last-child){padding-bottom:26px}
+   #sevenBeatitudesTopic .community-topic-copy :is(h3,p){white-space:pre-line;overflow-wrap:anywhere}
+   #sevenBeatitudesTopic .community-topic-folded{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
+   #sevenBeatitudes :is(.community-topic-photo,.community-photo-preview){float:right;width:auto;height:auto;max-width:min(42%,240px)!important;max-height:180px!important;margin:0 0 4px 8px!important;border-radius:12px}
+   /* Only the first line makes room for the mark. The rest starts at the card edge. */
+   #sevenBeatitudes .community-topic-mark{position:absolute;left:10px;top:10px;width:24px;height:24px;margin:0!important;border-radius:7px}
+   #sevenBeatitudesTopic .community-topic-copy>h3{text-indent:30px}
    #sevenBeatitudes #sevenBeatitudesTopic h3{font:400 18px/1.5 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#51386f}
-   #sevenBeatitudes #sevenBeatitudesTopic .studio-heading-caption>p{font-size:14px!important;line-height:1.5;color:#6b5f7b!important}
-   #sevenBeatitudes #sevenBeatitudesTopic .community-topic-example:not([hidden]){display:flow-root;margin:0!important;padding:12px 16px;color:#374151;font-size:15px;line-height:1.6}
-   #sevenBeatitudes #sevenBeatitudesTopic .community-topic-example[hidden]{display:none}
-   #sevenBeatitudesTopic p,#sevenBeatitudesTopic h3{margin:3px 0}
-   /* Topics are full sentences, so the translation goes below instead of in a side column. */
-   #sevenBeatitudesTopic .studio-heading-caption{display:block}
-   #sevenBeatitudesTopic .studio-heading-caption>*{max-width:none}
-   #sevenBeatitudesTopic .studio-heading-caption>p{margin-top:4px;word-break:keep-all}
-   #sevenBeatitudesTopic .studio-heading-caption+div{margin-top:8px}
+   #sevenBeatitudes #sevenBeatitudesTopic .community-topic-copy>p.tiny{font-size:14px!important;line-height:1.5;color:#6b5f7b!important;word-break:keep-all}
+   #sevenBeatitudes #sevenBeatitudesTopic .community-topic-example{color:#374151;font-size:15px;line-height:1.6}
+   #sevenBeatitudes #sevenBeatitudesTopic :is(p,h3){margin:0}
    #sevenBeatitudes .board-actions{gap:6px;margin:4px 0}
    #sevenBeatitudes .board-actions label{margin:0}
    #sevenBeatitudes .board-actions input{padding:5px 8px}
@@ -1832,7 +1839,6 @@
    #sevenBeatitudes .diary-comments textarea{min-height:0;line-height:1.4;padding:6px 8px}
    #sevenBeatitudes .diary-comments p:empty{display:none}
    #sevenBeatitudes img{max-height:320px!important;margin:6px auto!important}
-   #sevenBeatitudesTopic .community-topic-example img{max-height:180px!important}
    #sevenBeatitudesMore {display:block;margin:8px auto}
 
    #sevenBeatitudesMore[hidden] {display:none}
@@ -1969,19 +1975,25 @@
    topic.hidden=!t;topic.replaceChildren();
    if(!t)return;
    // The teacher's prompt opens with the Studio mark, on its own lavender surface.
-   const mark=node('img','','community-topic-mark'),question=journalCaptionedHeading(t.topic,t.hint),example=node('div','','community-topic-example');
+   const mark=node('img','','community-topic-mark'),head=node('div','','community-topic-heading');
    mark.src='/blissful-bookmark-icon.png';mark.alt=dateFilter.value?dateFilter.value+' 주제':'오늘의 주제';mark.width=mark.height=32;
-   renderIllustrated(example,t.example,t.image_url,t.image_position,'주제 사진');
-   example.hidden=!String(t.example||'').trim()&&!t.image_url;
-   const head=node('div','','community-topic-heading');head.append(mark,question);topic.append(head,example);
-   // A long prompt starts folded so shared journals stay within reach.
-   if(t.topic.length>200||(t.hint||'').length>300){
-    const more=b('더 보기',()=>{
-     const folded=head.classList.toggle('community-topic-folded');
-     more.textContent=folded?'더 보기':'접기';more.setAttribute('aria-expanded',String(!folded));
-    },'study-text-expand community-topic-more');
-    more.setAttribute('aria-expanded','false');head.classList.add('community-topic-folded');head.append(more);
-   }
+   // The photo sits at the far right, beside the title and all of the writing, folded or not.
+   const content=node('div','','community-topic-content community-fold'),copy=node('div','','community-topic-copy community-topic-folded');
+   const photo=t.image_url?node('img','','community-topic-photo'):null;
+   if(photo){photo.src=t.image_url;photo.alt='주제 사진';content.append(photo)}
+   copy.append(node('h3',t.topic));
+   if(t.hint)copy.append(node('p',t.hint,'tiny'));
+   if(String(t.example||'').trim()){const example=node('p',t.example,'community-topic-example');example.lang='en';copy.append(example)}
+   const more=b('',()=>paintFoldToggle(more,copy.classList.toggle('community-topic-folded')),'study-text-expand');
+   more.hidden=true;paintFoldToggle(more,true);
+   content.append(copy,more);head.append(mark,content);topic.append(head);
+   // Folded text ends where the photo ends, or after five lines without one.
+   const fit=new ResizeObserver(()=>{
+    if(!copy.classList.contains('community-topic-folded')||!copy.clientWidth)return;
+    const lines=photo?.clientHeight?Math.max(1,Math.round(photo.clientHeight/parseFloat(getComputedStyle(copy.firstElementChild).lineHeight))):5;
+    copy.style.webkitLineClamp=lines;more.hidden=copy.scrollHeight<=copy.clientHeight+1;
+   });
+   fit.observe(copy);if(photo)fit.observe(photo);
   }
   // Update the prompt in place. Keep feed playback, scroll and unposted comments.
   window.addEventListener('studio-topics-changed',async event=>{

@@ -134,7 +134,7 @@ class WeeklyTopics(unittest.TestCase):
         self.write(TODAY, 'Original', 'approve', image=photo('red'))
         first = self.write(TODAY, 'Replacement', image=photo('blue'))
         with self.db() as c:
-            c.execute("INSERT INTO diary_topic_drafts VALUES(?, 'No example', '', '', '')", (TOMORROW,))
+            c.execute("INSERT INTO diary_topic_drafts VALUES(?, ?, '', '', '')", (TOMORROW, 'x' * 1001))
         second = self.week(TODAY)['items'][1]
         before = self.client.get(first['topic']['image_url'], headers=ADMIN).data
         self.operate('approve_many', 400, days=[ref(first), ref(second)])
@@ -175,6 +175,46 @@ class WeeklyTopics(unittest.TestCase):
         revision = self.write(TODAY, 'Revised', image='')
         self.operate('approve_many', days=[ref(revision)])
         self.assertNotIn('image_url', self.week(TODAY)['items'][0]['topic'])
+
+    def month(self, items=None, status=200, month='2026-12'):
+        response = (self.client.get(f'{WEEK}/month?month={month}', headers=ADMIN) if items is None else
+                    self.client.post(WEEK + '/month', json=dict(month=month, items=items), headers=ADMIN))
+        self.assertEqual(response.status_code, status, response.json)
+        return {item['day']: item for item in response.json.get('items', [])}
+
+    def test_month_saves_every_optional_field_and_keeps_what_it_was_not_sent(self):
+        reflection = dict(title='A quiet day', thought='What stayed with you?')
+        self.write(TODAY, 'Published', 'approve', image=photo('red'), image_position=1, reflection=reflection)
+        self.write(TODAY, 'Newer draft')
+        self.write(TOMORROW, 'Only a draft', image=photo('blue'))
+        listed = self.month()
+        self.assertEqual((listed[TODAY]['topic'], listed[TODAY]['pending']), ('Published', True))
+        self.assertEqual(listed[TODAY]['reflection'], reflection)
+        self.assertIn('scope=draft', listed[TOMORROW]['image_url'])
+        self.assertNotIn('updated', listed[TODAY])
+        original = self.client.get(listed[TODAY]['image_url'], headers=ADMIN).data
+        new = '2026-12-17'
+        saved = self.month([dict(day=TODAY, topic='Edited'), dict(day=TOMORROW, topic='Only a draft', hint='', image=''),
+                            dict(day=new, topic='New\nIts body', hint='설명', example='A line.', image=photo('green'),
+                                 image_position=0)])
+        self.assertEqual((saved[TODAY]['hint'], saved[TODAY]['example'], saved[TODAY]['reflection']),
+                         ('설명', 'Example.', reflection))
+        self.assertEqual(self.client.get(saved[TODAY]['image_url'], headers=ADMIN).data, original)
+        self.assertEqual(self.week(TODAY)['items'][0]['draft']['topic'], 'Newer draft')
+        self.assertEqual((saved[TOMORROW]['status'], saved[TOMORROW]['hint']), ('published', ''))
+        self.assertNotIn('image_url', saved[TOMORROW])
+        self.assertEqual((saved[new]['topic'], saved[new]['image_position']), ('New\nIts body', 0))
+        cleared = self.month([dict(day=TODAY, topic='Edited', hint='', example='', image='')])[TODAY]
+        self.assertEqual((cleared['hint'], cleared['example']), ('', ''))
+        self.assertNotIn('image_url', cleared)
+        # The list never shows a reflection, so it never removes one.
+        self.assertEqual(cleared['reflection'], reflection)
+
+    def test_one_invalid_optional_field_rejects_the_whole_month(self):
+        for bad in (dict(image='not a photo'), dict(image_position=-2),
+                    dict(example='x' * 501), dict(hint=1)):
+            self.month([dict(day=TODAY, topic='Fine'), dict(day=TOMORROW, topic='Bad', **bad)], 400)
+        self.assertEqual(self.month(), {})
 
     def test_reflections_follow_reviewed_drafts_without_changing_published_details(self):
         old = dict(title='Old title')

@@ -1036,7 +1036,10 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.post(path,json=future,headers=teacher_headers).status_code,200)
         self.assertEqual(self.client.get(student_path+'?day=2026-12-16',headers=student_headers).status_code,400)
         self.assertEqual(self.client.get(path+'?day=2026-12-16',headers=teacher_headers).json['topic']['source'],'teacher')
-        self.assertEqual(self.client.post(path,json=dict(payload,example=''),headers=teacher_headers).status_code,400)
+        # Only the English prompt is required.
+        self.assertEqual(self.client.post(path,json=dict(day=payload['day'],topic='Only this'),headers=teacher_headers).status_code,200)
+        only=self.client.get(student_path,headers=student_headers).json['topic']
+        self.assertEqual((only['topic'],only['hint'],only['example']),('Only this','',''))
         self.assertEqual(self.client.post(path,json=dict(payload,action='delete'),headers=teacher_headers).status_code,200)
         self.assertIsNone(self.client.get(student_path,headers=student_headers).json['topic'])
 

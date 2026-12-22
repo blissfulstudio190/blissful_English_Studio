@@ -1,6 +1,7 @@
 """Teacher planner against the real topic routes and an isolated, in-memory database."""
 import os
 import re
+from io import BytesIO
 import sqlite3
 import unittest
 from datetime import datetime
@@ -9,6 +10,7 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from flask import Flask
+from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 from studio_diary import register_diary
@@ -81,7 +83,7 @@ class WeeklyTopicsUI(unittest.TestCase):
         for w, h in ((1366, 820), (320, 768), (390, 840), (740, 360)):
             self.page.set_viewport_size(dict(width=w, height=h))
             problem = self.dialog.evaluate("""d=>{
-                const boxes=[d,...d.querySelectorAll('button, .topic-row, .topic-review, .topic-actions, .topic-mode, .topic-options>summary, .topic-field textarea')];
+                const boxes=[d,...d.querySelectorAll('button, .topic-date, .topic-option-fields, .topic-row, .topic-review, .topic-actions, .topic-mode, .topic-options>summary, .topic-field textarea')];
                 const nav=d.querySelector('.topic-navigation');
                 if(nav&&new Set([...nav.children].map(e=>e.offsetTop)).size!==1)return ['stacked calendar controls'];
                 if(getComputedStyle(d.querySelector('h2')).fontWeight!=='400')return ['heading weight'];
@@ -98,7 +100,7 @@ class WeeklyTopicsUI(unittest.TestCase):
         page.evaluate('window.openDiaryTopics()')
         # The month opens first. The week keeps AI drafts, dragging and batch approval.
         expect(dialog.locator('.topic-date')).to_have_count(31)
-        expect(dialog.get_by_label('2026-12-23 영어 주제', exact=True)).to_have_value('What did you notice?')
+        expect(dialog.get_by_label('2026-12-23 제목', exact=True)).to_have_value('What did you notice?')
         self.fits()
         dialog.get_by_role('button', name='주간 · AI 추천').click()
         expect(dialog.locator('.topic-row')).to_have_count(7)
@@ -146,12 +148,14 @@ class WeeklyTopicsUI(unittest.TestCase):
         page, dialog = self.page, self.dialog
         page.locator('#sevenBeatitudesFilters input[type=date]').fill('2026-12-22')
         page.locator('#sevenBeatitudesFilters [data-study-icon=edit]').click()
-        expect(dialog.get_by_label('주제 날짜')).to_have_value('2026-12-22')
-        dialog.get_by_label('영어 일기 주제').fill('A new day')
-        dialog.get_by_role('button', name='미리보기').click()
-        dialog.get_by_role('button', name='승인 · 게시').click()
-        expect(dialog.locator('[data-day="2026-12-22"] .topic-open')).to_contain_text('A new day')
+        # The board opens the same list at its date.
+        expect(dialog.get_by_label('2026-12-22 제목')).to_be_focused()
+        expect(dialog.get_by_label('2026-12-22 한글')).to_have_value('예시 설명')
+        dialog.get_by_label('2026-12-22 제목').fill('A new day')
+        dialog.get_by_role('button', name='1개 저장').click()
+        expect(dialog.locator('.topic-status')).to_contain_text('1개 날짜를 저장했어요.')
         expect(page.locator('#sevenBeatitudesTopic')).to_contain_text('A new day')
+        dialog.get_by_role('button', name='주간 · AI 추천').click()
         dialog.get_by_role('button', name='다음 주').click()
         expect(dialog.locator('.topic-range')).to_contain_text('2026-12-28')
         dialog.get_by_role('button', name='AI 주제 7개 추천').click()
@@ -167,7 +171,7 @@ class WeeklyTopicsUI(unittest.TestCase):
         page, dialog = self.page, self.dialog
         page.locator('#sevenBeatitudesFilters input[type=date]').fill('2026-12-22')
         expect(page.locator('#sevenBeatitudesTopic')).to_contain_text('A kind word')
-        page.evaluate("window.openDiaryTopics('2026-12-22')")
+        page.evaluate("window.openDiaryTopics('2026-12-22',{draft:true})")
         mode = dialog.get_by_role('checkbox', name='묵상형')
         template = dialog.get_by_role('button', name='A Letter of Joy 불러오기')
         question = dialog.get_by_label('영어 일기 주제')
@@ -220,10 +224,68 @@ class WeeklyTopicsUI(unittest.TestCase):
         expect(mode).to_be_checked()
         expect(dialog.get_by_label('묵상 제목')).to_have_value('A Letter of Joy')
         expect(dialog.get_by_label('추가 질문', exact=True)).to_have_value('Which moment do you remember?')
-        page.once('dialog', lambda d: d.accept())
         mode.uncheck()
         dialog.get_by_role('button', name='초안 저장').click()
         dialog.locator('[data-day="2026-12-27"] .topic-open').click()
         expect(mode).not_to_be_checked()
         expect(question).to_have_value('If you wrote a letter about today, what feeling would come through?')
+        self.assertEqual(self.errors, [])
+
+    def test_many_dates_and_optional_fields_save_together_without_popups(self):
+        page, dialog = self.page, self.dialog
+        popups = []
+        page.on('dialog', lambda d: (popups.append(d.message), d.dismiss()))
+        page.evaluate("window.openDiaryTopics('2026-12-20')")
+        row = lambda day: dialog.locator(f'.topic-date[data-day="{day}"]')
+        field = lambda day, name: dialog.get_by_label(f'{day} {name}', exact=True)
+        # Exactly four fields and a photo for every date, open from the start.
+        labels = row('2026-12-24').locator('textarea').evaluate_all('all=>all.map(e=>e.placeholder)')
+        self.assertEqual(labels, ['제목', '본문', '한글', '문장 예시 1줄'])
+        expect(dialog.locator('.topic-date textarea:visible')).to_have_count(31 * 4)
+        expect(dialog.get_by_role('button', name='사진 추가')).to_have_count(31)
+        field('2026-12-20', '제목').fill('First edit')
+        field('2026-12-24', '문장 예시 1줄').fill('Second edit.')
+        field('2026-12-28', '한글').fill('주제 없음')
+        dialog.get_by_role('button', name='3개 저장').click()
+        expect(dialog.locator('.topic-status')).to_have_text('2026-12-28 · 제목을 입력해 주세요.')
+        expect(field('2026-12-28', '제목')).to_be_focused()
+        field('2026-12-28', '제목').fill('Third edit')
+        field('2026-12-28', '본문').fill('First line.\nSecond line.')
+        image = BytesIO()
+        Image.new('RGB', (3000, 2000), 'teal').save(image, format='PNG')
+        with page.expect_file_chooser() as chooser:
+            row('2026-12-28').get_by_role('button', name='사진 추가').click()
+        chooser.value.set_files(dict(name='photo.png', mimeType='image/png', buffer=image.getvalue()))
+        expect(row('2026-12-28').get_by_role('button', name='사진 삭제')).to_be_visible()
+        self.fits()
+        # Months and views can change without losing any of it.
+        dialog.get_by_role('button', name='다음 달').click()
+        field('2027-01-02', '제목').fill('Next year')
+        dialog.get_by_role('button', name='주간 · AI 추천').click()
+        expect(dialog.locator('.topic-row')).to_have_count(7)
+        dialog.get_by_role('button', name='월별').click()
+        expect(field('2026-12-20', '제목')).to_have_value('First edit')
+        expect(field('2026-12-28', '본문')).to_have_value('First line.\nSecond line.')
+        expect(row('2026-12-28').get_by_role('button', name='사진 삭제')).to_be_visible()
+        # A cleared prompt says so on its row and on the button, and can be restored.
+        for day in ('2026-12-21', '2026-12-22'):
+            field(day, '제목').fill('')
+            expect(row(day)).to_contain_text('삭제 예정')
+        dialog.get_by_role('button', name='2026-12-22 변경 되돌리기').click()
+        expect(field('2026-12-22', '제목')).to_have_value('A kind word')
+        dialog.get_by_role('button', name='4개 저장 (1개 삭제)').click()
+        expect(dialog.locator('.topic-status')).to_have_text('4개 날짜를 저장했어요. 1개 날짜를 삭제했어요.')
+        rows = {row[0]: tuple(row)[1:] for row in self.db.execute('SELECT day,topic,hint,example FROM diary_topics')}
+        self.assertEqual(rows, {'2026-12-20': ('First edit', '예시 설명', 'I saw a tree.'),
+                                '2026-12-22': ('A kind word', '예시 설명', 'I saw a tree.'),
+                                '2026-12-24': ('The sky', '예시 설명', 'Second edit.'),
+                                '2026-12-28': ('Third edit\nFirst line.\nSecond line.', '주제 없음', ''), '2027-01-02': ('Next year', '', '')})
+        self.assertEqual([tuple(row) for row in self.db.execute('SELECT scope,day,position FROM diary_images')], [('topic', '2026-12-28', 0)])
+        expect(dialog.get_by_role('button', name='저장', exact=True)).to_be_disabled()
+        self.assertEqual(popups, [])
+        # Closing is the one place where unsaved text would be lost, so it still asks.
+        field('2026-12-20', '제목').fill('Unsaved')
+        dialog.get_by_role('button', name='닫기').click()
+        self.assertEqual(popups, ['저장하지 않은 변경사항을 버릴까요?'])
+        expect(field('2026-12-20', '제목')).to_have_value('Unsaved')
         self.assertEqual(self.errors, [])

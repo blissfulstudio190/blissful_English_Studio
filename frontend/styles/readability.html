@@ -2005,10 +2005,10 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes,#reviews) .admin-community-tabs>button{min-height:var(--studio-ui-control)!important;padding:4px 6px!important;font-size:13px!important}
  /* Extend the sage header to the card edge while keeping its text aligned with the writing. */
  #sevenBeatitudesFeed .diary-feed-post{
-  --post-inset:16px;padding:0 var(--post-inset) var(--post-inset)!important
+  --post-inset:10px;padding:0 var(--post-inset) var(--post-inset)!important
  }
  #sevenBeatitudesFeed .diary-feed-heading{
-  display:flow-root;margin-inline:calc(-1 * var(--post-inset));padding:var(--post-inset) var(--post-inset) 14px;
+  display:flow-root;margin-inline:calc(-1 * var(--post-inset));padding:8px var(--post-inset);
   background:#eff4ec;border-bottom:1px solid #d6e0d1;
   border-radius:calc(var(--studio-card-radius,10px) - 1px) calc(var(--studio-card-radius,10px) - 1px) 0 0
  }
@@ -2029,12 +2029,13 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  }
  #sevenBeatitudesFeed .diary-feed-body{
   --post-line:calc(var(--journal-body-size) * 1.75);
-  display:flow-root;container:post-body / inline-size;max-inline-size:100%;padding-top:14px;margin-bottom:8px
+  display:flow-root;container:post-body / inline-size;max-inline-size:100%;padding-top:8px;margin-bottom:4px
  }
  #sevenBeatitudesFeed .diary-feed-body .journal-shared-text{max-width:none;margin:0}
  #sevenBeatitudesFeed .journal-shared-text.community-text-preview{
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-height:none;min-height:0;cursor:pointer
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;max-height:none;min-height:0;cursor:pointer
  }
+ #sevenBeatitudesFeed .diary-feed-post:not(.community-card-preview) .community-photo-preview{display:none}
 
  /* Music, bookmark and overflow share a real control row instead of floating
     over the writing. Only an explicitly expanded attachment adds height. */
