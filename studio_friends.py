@@ -12,7 +12,7 @@ from studio_http import private_json
 import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, visible_post
 from studio_garden_care import appearance, art_seed, care, garden_order, water_schema
-from studio_garden_messages import water_messages
+from studio_garden_messages import message_schema, next_water_message
 from studio_garden_progress import garden_level_progress
 
 SCOPES = ('private', 'friends', 'members', 'public')
@@ -21,6 +21,7 @@ GARDEN_NAME_MAX = 32
 
 def schema(c):
     water_schema(c)
+    message_schema(c)
     c.execute("""CREATE TABLE IF NOT EXISTS friend_profiles(
         owner TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, audience TEXT NOT NULL DEFAULT 'friends')""")
     # Existing members are never enrolled in name discovery automatically.
@@ -238,7 +239,7 @@ def messages(c, me, pair, data):
 
 
 def _garden_visit(c, me, target, today, water):
-    """Render an authorized visit, including the new message choices only after a new watering."""
+    """Render an authorized visit, including the next message only after a new watering."""
     other = target['owner']
     mine = me == other
     result = {}
@@ -248,7 +249,7 @@ def _garden_visit(c, me, target, today, water):
         result['water_added'] = c.execute(
             'INSERT OR IGNORE INTO garden_water VALUES(?,?,?)', (other, today, me)).rowcount == 1
         if result['water_added']:
-            result['water_messages'] = [[row['en'], row['ko']] for row in water_messages(c)]
+            result['water_message'] = next_water_message(c, me)
     growth = garden_level_progress(c, other, persist=False)
     return private_json(**result, name=target['garden_name'], seed=art_seed(other), mine=mine, can_water=bool(me),
                         **appearance(growth, garden_order(c, other), own=mine),

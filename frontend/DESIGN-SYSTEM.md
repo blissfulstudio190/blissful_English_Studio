@@ -16,6 +16,7 @@ The notification panel is owned by `frontend/styles/notification-center.html`. T
 | Filters | list-filters, acct-toolbar, board-compact-filters, daily-filters and teacher-msg-toolbar. |
 | Dialogs | Use native dialogs with keyboard focus. Add `studio-compact-dialog` for short forms and confirmations, capped at 560px with 16px viewport gutters. Keep dedicated reading, fullscreen and print layouts. |
 | Notifications | shared-notifications.js presents recognized visible inline errors in a persistent dismissible viewport panel; inline validation remains authoritative. No automatic retries or server changes. |
+| Garden watering popup | Picture above the words, or beside them on a short landscape screen. English starts at 1.6rem and Korean at 1.3rem (1.9rem and 1.5rem in landscape). When enlarged text or a long message would scroll, `fitWaterMessage` shares the reduction between picture and words, only as far as needed, without splitting words. |
 | Page backgrounds | Soft warm ivory `#FCFBF9` around content, with white writing and reading areas, exam questions, message fields, dropdowns and dialogs. Sage filter strips and pale lavender or sage profile fields separate controls. Focus uses a white field with a purple outline. Preserve banner artwork, reading themes, templates and print. |
 | Reading surfaces | white content, dark sage playback, red microphone/recording, neutral pause/stop/skip, lavender available feedback; compact settings contain volume and explicit opt-in floating player. User-authored formatting remains editable. |
 

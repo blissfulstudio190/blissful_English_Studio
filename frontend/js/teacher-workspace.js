@@ -151,6 +151,7 @@ window.addEventListener('beforeunload',event=>{
 function openTeacherMaterialLibrary({owner='',lesson='',form=null}={}){
  if(qaIdentity()!=='teacher'||local||config.review)return;
  if(!form)return view('teacherLibraryPage',false,{library:{owner,lesson}});
+ exitRichWritingFullscreen(form,false);
  // A note's attachment picker replaces the current content in place. Keep the
  // original editor mounted, including unsaved text, file inputs and selection.
  const parent=form.closest('main.wrap>section:not(.hidden)');

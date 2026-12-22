@@ -9,23 +9,30 @@
  }
  #gardenWaterEditor label{display:grid;gap:4px;min-width:0}
  #gardenWaterEditor textarea{width:100%;box-sizing:border-box;line-height:1.45}
- #teacherProfile #gardenWaterEditor :is(h4,summary,label,button,.water-message-copy [lang]){
+ #teacherProfile #gardenWaterEditor :is(h4,label,button,select,.water-message-copy [lang]){
   font-family:Georgia,var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none
  }
- #gardenWaterEditor :is(h4,summary){font-size:1.075rem;line-height:1.45}
+ #gardenWaterEditor h4{font-size:1.075rem;line-height:1.45}
  #gardenWaterEditor .water-message-row{
   display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap);
   padding:8px 0;border-top:1px solid var(--studio-surface-border)
  }
  #gardenWaterEditor .water-message-row:first-of-type{margin-top:6px}
- #gardenWaterEditor .water-message-copy{flex:1 1 18rem;min-width:0;font-size:1.125rem;line-height:1.45;color:var(--studio-sage-ink)}
+ #gardenWaterEditor .water-message-copy{flex:1 1 14rem;min-width:0;font-size:1.125rem;line-height:1.45;color:var(--studio-sage-ink)}
  #gardenWaterEditor .water-message-copy [lang=ko]{font-size:1rem;color:var(--studio-ui-secondary);word-break:keep-all}
  #gardenWaterEditor .water-message-actions{
   display:flex;justify-content:flex-end;flex-wrap:wrap;gap:var(--studio-control-gap);margin-inline-start:auto
  }
  #gardenWaterEditor button{width:auto;min-height:var(--studio-ui-control);max-width:100%;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)}
- #gardenWaterEditor #gardenWaterDefaults{border-top:1px solid var(--studio-surface-border)}
- #gardenWaterEditor #gardenWaterDefaults>summary{margin:0;min-height:var(--studio-ui-control)}
+ #gardenWaterEditor :is(.water-message-settings,.water-message-options){
+  display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap)
+ }
+ #gardenWaterEditor .water-message-settings{margin-bottom:var(--studio-control-gap)}
+ #gardenWaterEditor :is(.water-message-choice,.water-message-toggle){display:flex;align-items:center;gap:6px;min-height:var(--studio-ui-control);white-space:nowrap}
+ #gardenWaterEditor .water-message-choice select{width:auto;max-width:100%;min-width:0}
+ #gardenWaterEditor .water-message-toggle{cursor:pointer;padding-inline-end:4px}
+ #gardenWaterEditor .water-message-toggle input{flex:none;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:#456c53}
+ #gardenWaterEditor .is-off .water-message-copy [lang]{color:var(--studio-ui-secondary);text-decoration:line-through;text-decoration-thickness:1px}
  @container (max-width:18rem){
   #gardenWaterEditor .water-message-actions button[data-action-icon]::before{display:none}
  }

@@ -945,6 +945,27 @@
 @media (prefers-reduced-motion:no-preference) and (hover:hover){
  .garden-illustration:hover .garden-crown{animation:garden-breeze 1.45s ease-in-out}
 }
+/* A gain fills the meter once. Each drawing finishes in its own way, then the goal answers. */
+.garden-before{position:absolute;inset:auto 0 0;pointer-events:none}
+.garden-before>svg{display:block;width:100%;height:auto}
+.garden-growing .garden-illustration>svg{visibility:hidden}
+@keyframes garden-rise{from{transform:scale(.9)}65%{transform:scale(1.025)}to{transform:none}}
+@keyframes garden-sprouting{from{transform:scale(1,.72)}60%{transform:scale(.96,1.12)}to{transform:none}}
+@keyframes garden-unfurl{from{transform:rotate(-14deg) scale(.86)}60%{transform:rotate(6deg) scale(1.1)}to{transform:none}}
+@keyframes garden-petal{from{transform:translateY(-5px) rotate(-22deg)}60%{transform:rotate(9deg) scale(1.08)}to{transform:none}}
+@keyframes garden-swell{from{transform:scale(.82)}55%{transform:scale(1.16)}to{transform:none}}
+@keyframes garden-ripen{from{transform:scale(.94);filter:brightness(1)}45%{transform:scale(1.12);filter:brightness(1.18)}to{transform:none;filter:brightness(1)}}
+@keyframes garden-goal{35%{transform:scale(1.32) rotate(-6deg)}70%{transform:scale(1.12) rotate(4deg)}to{transform:none}}
+@media (prefers-reduced-motion:no-preference){
+ .garden-rise{transition:padding-top .5s ease-in-out}
+ .garden-rise .garden-illustration .garden-crown{animation:garden-rise .7s ease-out}
+ .garden-step-filled{animation:garden-unfurl .5s ease-out;transform-origin:10% 90%}
+ .garden-step-filled[data-garden-marker=sprouting]{animation-name:garden-sprouting;transform-origin:50% 100%}
+ .garden-step-filled[data-garden-marker=petal]{animation-name:garden-petal;transform-origin:50% 100%}
+ .garden-step-filled[data-garden-marker=fruit-forming]{animation-name:garden-swell;transform-origin:50% 30%}
+ .garden-step-filled[data-garden-marker=fruit-ripening]{animation-name:garden-ripen;transform-origin:50% 30%}
+ .garden-goal-met{animation:garden-goal .52s ease-out}
+}
 .teacher-garden-card{margin:10px 0}
 .teacher-garden-card .garden-main{grid-template-columns:min(32%,124px) minmax(0,1fr)}
 @container (max-width:20rem){
@@ -3557,6 +3578,23 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 }
 </style>
 
+<style id="shared-writing-fullscreen">
+/* Shared full-viewport writer for direct lesson notes and both material editors. */
+@media screen {
+ .rich-writing-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+ .rich-writing-heading>[data-rich-writing-focus]{margin-inline-start:auto;flex:none}
+ /* Match the study-icon rule's specificity so the 44px target wins over its 40px default. */
+ :is(body,#studioMain) button[data-studio-writing-focus][data-study-icon]{inline-size:44px!important;min-inline-size:44px!important;min-block-size:44px!important}
+ /* The page's reserved scrollbar gutter would leave an uncovered strip beside the writer. */
+ html:has(form.studio-writing-fullscreen){scrollbar-gutter:auto!important}
+ body:has(form.studio-writing-fullscreen){overflow:hidden!important}
+ form.studio-writing-fullscreen{position:fixed!important;inset:0!important;z-index:1200!important;box-sizing:border-box!important;width:100%!important;max-width:none!important;height:100dvh!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;background:var(--studio-ui-card,#fff)!important;overflow:auto!important;overscroll-behavior:contain;padding:calc(54px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))!important}
+ form.studio-writing-fullscreen .rich-writing-heading>[data-rich-writing-focus]{position:fixed!important;top:max(6px,env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));z-index:1201!important;background:var(--studio-ui-card,#fff)!important}
+ form.studio-writing-fullscreen .rich-editor{min-height:max(240px,55dvh)!important;max-height:none!important;width:100%;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+ form.studio-writing-fullscreen :is(.board-actions,.lesson-note-actions){min-width:0;flex-wrap:wrap}
+}
+</style>
+
 <style id="teacher-note-writing-workspace">
 /* Lesson-note writing: compact context, persistent controls and independent view zoom. */
 @media screen {
@@ -3904,6 +3942,9 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage :is(.journal-issue-change,.journal-diff){--studio-font:Georgia,"Gowun Dodum",serif}
  #studentJournalPage :is(.journal-issue-change,.journal-diff) del{background:#ffe5e5;color:#893638;text-decoration:none}
  #studentJournalPage :is(.journal-issue-change,.journal-diff) ins{background:#d7efe1;color:#154f28;text-decoration:none}
+ #studentJournalPage .journal-compare-word{font-family:inherit!important;font-weight:inherit!important;padding:0 .2em;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+ #studentJournalPage .journal-compare-original .journal-compare-word{background:#ffe5e5;color:#893638}
+ #studentJournalPage .journal-compare-changes .journal-compare-word{background:#d7efe1;color:#154f28}
  #studentJournalPage .journal-issue-explanation{flex-basis:100%;font-family:"Gowun Dodum",system-ui,sans-serif;font-size:16px;line-height:1.6;white-space:pre-wrap;margin:0!important}
  #studentJournalPage .journal-issue .studio-feedback-actions{flex:1 0 100%}
  .studio-feedback-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
@@ -3945,6 +3986,9 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .diary-writing-heading:not(:has(>:not([hidden]))){display:none!important}
  #studentJournalPage .journal-practice-heading>.journal-format[open]:not([hidden]){display:contents}
  #studentJournalPage .journal-practice-heading>.journal-format>summary{display:flex;align-items:center;justify-content:center;width:44px!important;height:44px;margin:0!important;font-size:0!important;padding:0!important}
+ /* The edit button keeps its place on the other tabs so the title never rewraps. */
+ #studentJournalPage .journal-practice-heading>.journal-format[hidden]{display:block!important;visibility:hidden}
+ #studentJournalPage .journal-practice-heading>.journal-format[hidden]>:not(summary){display:none!important}
  #studentJournalPage .journal-practice-heading .diary-rich-toolbar{order:3;flex-basis:100%;min-width:0}
  /* Keep the disclosure's generated box out of the row, even when the toolbar opens. */
  #studentJournalPage .journal-practice-heading>.journal-format:not([open])::details-content{display:none}

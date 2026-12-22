@@ -683,6 +683,11 @@
    line.append(text.slice(pos));
    return line;
   }
+  function comparisonTitle(word){
+   const title=node('h3');
+   title.append(node('span',word,'journal-compare-word'));
+   return title;
+  }
   let version='original';
   function switchVersion(id){
    version=id;
@@ -691,16 +696,31 @@
    if(id==='compare'&&!comparison.childElementCount){
     const originalPane=node('section','','journal-compare-original'),changedPane=node('section','','journal-compare-changes');
     const {removed,added}=review.diff;
-    originalPane.append(node('h3','Before Edit'),markedText(row.original,removed,'del','journal-diff'));
-    changedPane.append(node('h3','After Edit'),markedText(row.corrected,added,'ins','journal-diff'));
+    originalPane.append(comparisonTitle('Before'),markedText(row.original,removed,'del','journal-diff'));
+    changedPane.append(comparisonTitle('After'),markedText(row.corrected,added,'ins','journal-diff'));
     comparison.replaceChildren(originalPane,changedPane);
    }
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===id));
    if(typeof suspendInlineStudy==='function')suspendInlineStudy();
    mountStudy(id!=='original');placePracticeSource();refreshReview();
   }
+  // Keep the pressed tab in place when the versions differ in height.
+  const versionSpace=node('div');versionSpace.hidden=true;versionSpace.setAttribute('aria-hidden','true');
+  function selectVersion(id,button){
+   const fullscreen=dialog.classList.contains('practice-focus'),scroller=fullscreen?dialog:window;
+   const top=button.getBoundingClientRect().top,moved=()=>button.getBoundingClientRect().top-top;
+   versionSpace.hidden=true;
+   switchVersion(id);
+   if(Math.abs(moved())>=1)scroller.scrollBy({top:moved(),behavior:'instant'});
+   // A shorter version can end above the current scroll position. Reserve only the missing space.
+   const missing=moved();
+   if(missing>=1){
+    versionSpace.style.height=Math.ceil(missing)+'px';versionSpace.hidden=false;
+    scroller.scrollBy({top:moved(),behavior:'instant'});
+   }
+  }
   for(const [id,label] of [['original','내가 쓴 글'],['corrected','다듬은 글'],['compare','달라진 부분']]){
-   const button=b(label,()=>switchVersion(id));
+   const button=b(label,()=>selectVersion(id,button));
    button.dataset.version=id;versions.append(button);
   }
   let feedbackGeneration=0,review=null;
@@ -1098,6 +1118,7 @@
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
   dialog.append(visLabel,actions,feedback);
   if(notebookTools)dialog.append(notebookTools);
+  dialog.append(versionSpace);
   if(row)setStudioNotice(status,'저장됨','success');
   paint();
   rememberCursor=()=>{

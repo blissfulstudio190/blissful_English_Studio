@@ -1,5 +1,6 @@
 """Browser verification of the actual diary JS, with isolated simulated services."""
 import unittest
+import json
 import os
 from contextlib import contextmanager
 from unittest.mock import patch
@@ -377,7 +378,10 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(entry_title.evaluate("""el=>{
                         const row=el.closest('.journal-practice-heading'), a=el.getBoundingClientRect(),
                               b=row.querySelector('.journal-music-player').getBoundingClientRect();
-                        return b.left>=a.right+7 && b.top<a.bottom && b.height>=44 &&
+                        const beside=b.left>=a.right+7 && b.top<a.bottom;
+                        // When both do not fit, the title keeps the full row and the song moves below.
+                        const below=innerWidth<=320 && b.top>=a.bottom-1 && Math.abs(a.width-row.getBoundingClientRect().width)<=1;
+                        return (beside||below) && b.height>=44 &&
                             Math.abs(b.right-row.getBoundingClientRect().right)<=1 &&
                             el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1;
                     }"""),width)
@@ -764,8 +768,8 @@ class BrowserDiary(unittest.TestCase):
             page=browser.new_page(viewport={'width':390,'height':844})
             page.set_content(styles+"""<main class="wrap"><section id="studentJournalPage">
                 <div class="journal-comparison">
-                    <section><h3>Before Edit</h3><span class="journal-diff studio-readable-source"><del>h</del>ello</span></section>
-                    <section><h3>After Edit</h3><span class="journal-diff studio-readable-source"><ins>H</ins>ello</span></section>
+                    <section class="journal-compare-original"><h3><span class="journal-compare-word">Before</span></h3><span class="journal-diff studio-readable-source"><del>h</del>ello</span></section>
+                    <section class="journal-compare-changes"><h3><span class="journal-compare-word">After</span></h3><span class="journal-diff studio-readable-source"><ins>H</ins>ello</span></section>
                 </div>
                 <section class="journal-learning-points"><h3>Learning Points</h3>
                     <div class="journal-issue-change"><span><del>h</del>ello</span><span>→</span><span><ins>H</ins>ello</span></div>
@@ -773,6 +777,19 @@ class BrowserDiary(unittest.TestCase):
             for heading in page.locator('#studentJournalPage h3').all():
                 expect(heading).to_have_css('font-weight','400')
                 expect(heading).to_have_css('font-family',re.compile('Georgia'))
+            # The titles share the colors of the removed/added marks.
+            for word,background,color in (
+                ('Before','rgb(255, 229, 229)','rgb(137, 54, 56)'),
+                ('After','rgb(215, 239, 225)','rgb(21, 79, 40)'),
+            ):
+                heading=page.get_by_role('heading',name=word,exact=True)
+                label=heading.locator('.journal-compare-word')
+                expect(label).to_have_text(word)
+                expect(label).to_have_css('background-color',background)
+                expect(label).to_have_css('color',color)
+                for prop in ('font-family','font-size','font-weight'):
+                    expect(label).to_have_css(prop,heading.evaluate('(el,prop)=>getComputedStyle(el).getPropertyValue(prop)',prop))
+                expect(heading).to_have_css('background-color','rgba(0, 0, 0, 0)')
             for mark in page.locator('#studentJournalPage :is(ins,del)').all():
                 family=mark.evaluate('el=>getComputedStyle(el.parentElement).fontFamily')
                 self.assertIn('Georgia',family)
@@ -3587,6 +3604,161 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_lesson_writers_share_full_viewport_focus(self):
+        """The original editable fields and attachments survive focus and exit."""
+        import re
+        source=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        rich=(ROOT/'frontend/js/rich-text.js').read_text()
+        helpers=rich[:rich.index('// Static teacher forms')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                for ident in ('noteForm','materialNoteForm','teacherLibraryNoteForm','boardForm','dailyAdminForm'):
+                    for width,height in ((320,720),(844,360),(1280,800)):
+                        page=browser.new_page(viewport={'width':width,'height':height})
+                        field='content' if ident in ('boardForm','dailyAdminForm') else 'text'
+                        page.set_content(styles+f"""<header id="outside"><button>Navigation</button></header>
+                        <main class="wrap" id="studioMain"><section><article class="card teacher-detail-pane">
+                        <form id="{ident}"><label>Title<input name="title"></label>
+                        <label>Content<textarea name="{field}"></textarea></label>
+                        <input name="attachment" type="file"><button type="submit">Save</button></form>
+                        </article></section></main>""")
+                        page.add_script_tag(content=UI_CONTROLS+'\nconst $=s=>document.querySelector(s);')
+                        page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
+                        page.add_script_tag(content=study_layout_helpers())
+                        page.add_script_tag(content=helpers)
+                        page.evaluate("id=>installRich(id,['boardForm','dailyAdminForm'].includes(id)?'content':'text')",ident)
+                        form=page.locator('#'+ident)
+                        editor=form.locator('.rich-editor')
+                        editor.fill('Keep the draft')
+                        form.locator('[name="title"]').fill('Example')
+                        form.locator('[name="attachment"]').set_input_files({'name':'sample.txt','mimeType':'text/plain','buffer':b'sample'})
+                        toggle=form.locator('[data-rich-writing-focus]')
+                        toggle.click()
+                        expect(toggle).to_have_attribute('aria-pressed','true')
+                        box=form.bounding_box()
+                        self.assertAlmostEqual(box['x'],0,delta=1)
+                        self.assertAlmostEqual(box['y'],0,delta=1)
+                        self.assertAlmostEqual(box['width'],width,delta=1)
+                        self.assertAlmostEqual(box['height'],height,delta=1)
+                        self.assertTrue(page.locator('#outside').evaluate('e=>e.inert'))
+                        expect(form.locator('[name="title"]')).to_have_value('Example')
+                        expect(editor).to_have_text('Keep the draft')
+                        self.assertEqual(form.locator('[name="attachment"]').evaluate('e=>e.files[0].name'),'sample.txt')
+                        page.keyboard.press('Escape')
+                        expect(toggle).to_have_attribute('aria-pressed','false')
+                        self.assertFalse(page.locator('#outside').evaluate('e=>e.inert'))
+                        expect(editor).to_have_text('Keep the draft')
+                        toggle.click()
+                        form.evaluate("e=>e.classList.add('hidden')")
+                        expect(form).not_to_have_class(re.compile('studio-writing-fullscreen'))
+                        self.assertFalse(page.locator('#outside').evaluate('e=>e.inert'))
+                        page.close()
+            finally:
+                browser.close()
+
+    def test_real_teacher_writers_enter_and_leave_full_screen(self):
+        """Every teacher writer in the composed app, with its real page and style cascade."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('writer-user','Sample','writer@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(teacher=True,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            opened=lambda selector:f"document.querySelector('{selector}')?.getClientRects().length>0"
+            with pw.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None) as browser:
+                for width,height in ((1440,900),(390,844),(844,390)):
+                    page=browser.new_page(viewport=dict(width=width,height=height),service_workers='block')
+                    page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                    page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                    errors=[]
+                    page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.on('dialog',lambda d:d.accept())
+                    page.goto(origin+'/?page=admin',wait_until='domcontentloaded')
+                    page.wait_for_function('sessionReady&&teacherEditorsReady')
+                    self.assertEqual(page.locator('#teacherNoteTemplate').count(),0)
+
+                    def check(toggle,surface,writer):
+                        with self.subTest(writer=writer,width=width):
+                            toggle=page.locator(toggle)
+                            field=page.locator(surface).locator('.rich-editor:visible,textarea:visible').first
+                            field.fill('Keep the draft')
+                            expect(toggle).to_have_attribute('aria-label','Full screen')
+                            toggle.click()
+                            expect(toggle).to_have_attribute('aria-pressed','true')
+                            expect(toggle).to_have_attribute('aria-label','Exit full screen')
+                            target=toggle.bounding_box()
+                            self.assertGreaterEqual(target['width'],44)
+                            self.assertGreaterEqual(target['height'],44)
+                            self.assertTrue(toggle.evaluate("""e=>{const r=e.getBoundingClientRect();
+                                return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"""))
+                            box=page.locator(surface).bounding_box()
+                            if writer!='lesson note':
+                                self.assertAlmostEqual(box['x'],0,delta=1)
+                                self.assertAlmostEqual(box['y'],0,delta=1)
+                                self.assertAlmostEqual(box['width'],width,delta=1)
+                                self.assertAlmostEqual(box['height'],height,delta=1)
+                            else:
+                                expect(page.locator('body>header')).to_be_hidden()
+                                expect(page.locator('#adminAllNotesPage .teacher-list-pane')).to_be_hidden()
+                            self.assertTrue(page.locator(surface).evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                            page.keyboard.press('Escape')
+                            expect(toggle).to_have_attribute('aria-pressed','false')
+                            self.assertEqual(page.locator('[inert]').count(),0)
+                            self.assertIn('Keep the draft',field.evaluate("e=>e.value??e.innerText"))
+                            self.assertTrue(page.locator(surface).is_visible())
+
+                    page.evaluate("openAllStudentNotes('writer-user')")
+                    page.locator('#adminAddPast').click()
+                    page.wait_for_function(opened('#inlineNoteForm'))
+                    if width==1440:
+                        # No saved template fills a new note; later sizes restore this autosaved draft.
+                        self.assertEqual(page.locator('#inlineNoteForm .rich-editor').inner_text().strip(),'')
+                    check('#adminAllNotesPage [data-inline-focus]','#adminAllNotesPage','lesson note')
+                    page.evaluate("openTeacherMaterials('writer-user')")
+                    page.locator('#adminNewMaterial').click()
+                    check('#materialNoteForm [data-rich-writing-focus]','#materialNoteForm','lesson material')
+                    page.evaluate("view('teacherLibraryPage')")
+                    page.locator('#teacherLibraryPage').get_by_role('button',name='New material',exact=True).click()
+                    check('#teacherLibraryNoteForm [data-rich-writing-focus]','#teacherLibraryNoteForm','library material')
+                    page.evaluate("view('dailyBeatitudes')")
+                    page.evaluate("()=>{const e=document.querySelector('#inlineDailyEditor');e.hidden=false;e.open=true}")
+                    check('#dailyAdminForm [data-rich-writing-focus]','#dailyAdminForm','community post')
+                    page.evaluate("()=>{void openProfileNotes('writer-user')}")
+                    page.locator('#profileNotesDialog textarea').first.wait_for()
+                    check('#profileNotesDialog [data-note-fullscreen]','#profileNotesDialog','private profile note')
+                    self.assertEqual(errors,[])
+                    page.close()
+
+    def test_shared_page_and_dialog_writing_focus_escape(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page()
+                page.set_content('<section id="writer"><button type="button" id="focus">Focus</button><textarea>draft</textarea></section><dialog id="note"><button type="button" id="expand">Expand</button><textarea>private draft</textarea></dialog>')
+                page.add_script_tag(content=study_layout_helpers())
+                page.evaluate("""()=>{bindStudioWritingFocus(document.querySelector('#writer'),document.querySelector('#focus'),'note-editor-focus');bindStudioWritingFocus(document.querySelector('#note'),document.querySelector('#expand'),'note-fullscreen')}""")
+                focus=page.locator('#focus');focus.click()
+                expect(focus).to_have_attribute('aria-pressed','true')
+                page.keyboard.press('Escape')
+                expect(focus).to_have_attribute('aria-pressed','false')
+                expect(page.locator('#writer textarea')).to_have_value('draft')
+                page.locator('#note').evaluate('e=>e.showModal()')
+                toggle=page.locator('#expand');toggle.click()
+                expect(toggle).to_have_attribute('aria-pressed','true')
+                page.keyboard.press('Escape')
+                expect(toggle).to_have_attribute('aria-pressed','false')
+                expect(page.locator('#note')).to_have_attribute('open','')
+                expect(page.locator('#note textarea')).to_have_value('private draft')
+                page.keyboard.press('Escape')
+                expect(page.locator('#note')).not_to_be_visible()
+            finally:
+                browser.close()
+
     def test_teacher_material_sidebar_and_attachment_study(self):
         import re
         source = (ROOT / 'static/index.html').read_text(encoding='utf-8')
@@ -4976,10 +5148,25 @@ class BrowserDiary(unittest.TestCase):
                 expect(trends.locator('.journal-track:visible')).to_have_count(4)
                 expect(trends.locator('.music-copy strong:visible')).to_have_text([
                     'KR 1','Hot 1','KR 2','Hot 2'])
-                trends.locator('.music-expand').click()
+                expect(sheet.locator('.music-expand,.studio-feature-description')).to_have_count(0)
+                sheet.get_by_role('button',name='Trending Now',exact=True).click()
                 expect(trends.locator('.journal-track:visible')).to_have_count(20)
+                # The full chart scrolls inside the picker, down to its last song and sources.
+                results=sheet.locator('.music-results')
+                self.assertTrue(results.evaluate('el=>el.scrollHeight>el.clientHeight'))
+                self.assertTrue(results.evaluate("""el=>{
+                    el.scrollTop=el.scrollHeight;
+                    const view=el.getBoundingClientRect(),last=[...el.querySelectorAll('.music-trending .journal-track')].at(-1).getBoundingClientRect();
+                    return last.top>=view.top-1&&last.bottom<=view.bottom+1;
+                }"""))
+                # Returning from a song keeps the reading position.
+                position=results.evaluate('el=>el.scrollTop')
+                trends.get_by_role('button',name='Hot 10 선택',exact=True).click()
+                sheet.get_by_role('button',name='‹ 곡 목록').click()
+                self.assertAlmostEqual(results.evaluate('el=>el.scrollTop'),position,delta=2)
                 expect(trends).to_contain_text('Apple Music KR · 2026-12-20 / Billboard Hot 100 · 2026-12-19')
-                trends.locator('.music-expand').click()
+                sheet.get_by_role('button',name='All',exact=True).click()
+                expect(trends.locator('.journal-track:visible')).to_have_count(4)
                 apple_tab=sheet.get_by_role('button',name='Apple Music',exact=True)
                 apple_tab.click()
                 expect(sheet.locator('.journal-track .music-play')).to_have_count(0)
@@ -5269,6 +5456,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor.locator('del,ins')).to_have_count(0)
                 page.locator('.journal-practice-toggle').click()
                 page.get_by_role('button',name='달라진 부분',exact=True).click()
+                expect(page.locator('.journal-compare-original h3')).to_have_text('Before')
+                expect(page.locator('.journal-compare-changes h3')).to_have_text('After')
                 expect(page.locator('.journal-compare-original .journal-diff')).to_have_text(before)
                 expect(page.locator('.journal-compare-changes .journal-diff')).to_have_text(after)
                 expect(page.locator('.journal-diff del')).to_have_text(['h','i'])
@@ -6832,6 +7021,189 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-original .journal-sticker-resize')).to_have_count(0)
                 self.assertEqual(errors,[])
 
+    @contextmanager
+    def garden_member(self,points=3,**context):
+        """Open My Learning as a synthetic member with this many garden points."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('sprout','Sam','sprout@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+            def earn(start,end):
+                with studio.db() as c:
+                    c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                                  [('sprout','2025-01-%02d'%(i//12+1),'read',format(i,'064x'),time.time()) for i in range(start,end)])
+            earn(0,points)
+            client=studio.app.test_client()
+            with client.session_transaction() as data:
+                data.update(review_scope=False,student_id='sprout',student_version=0)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            page=browser.new_page(service_workers='block',**context)
+            page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            # Count every live meter, including one that has already settled.
+            page.add_init_script("""window.liveMeters=0;new MutationObserver(list=>{
+                for(const {addedNodes} of list)for(const node of addedNodes)
+                    if(node.querySelector?.('.garden-fill')||node.matches?.('.garden-leaves:has(.garden-fill)'))window.liveMeters++;
+            }).observe(document,{childList:true,subtree:true})""")
+            def visit():
+                page.goto(origin,wait_until='domcontentloaded')
+                page.wait_for_function('()=>!!window.studentJournal && !!qaIdentity()')
+                page.evaluate("view('myLessons',false,{learningTab:'journey'})")
+                expect(page.locator('#gardenProgress .garden-leaves')).to_be_visible()
+            visit()
+            yield page,earn,visit
+
+    def test_garden_gain_plays_once_from_the_previous_amount(self):
+        with self.garden_member(3,viewport={'width':390,'height':844}) as (page,earn,visit):
+            errors=[]
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            goal,meter=page.locator('#gardenStage'),page.locator('#gardenProgress .garden-leaves')
+            live=lambda:page.evaluate('window.liveMeters')
+            def settled(text,label):
+                expect(goal).to_have_text(text)
+                expect(meter).to_have_attribute('aria-label',label)
+                expect(page.locator('.garden-before,.garden-fill')).to_have_count(0)
+                expect(page.locator('#gardenArt')).to_have_class('garden-picture')
+            settled('Until it sprouts','Seed · 3 of 5 sprouting stages filled')
+            self.assertEqual(live(),0,'The first visit shows the saved amount without motion.')
+
+            # An open dialog holds the gain at its previous amount.
+            cover="document.body.append(Object.assign(document.createElement('dialog'),{id:'cover'}));"
+            page.evaluate(cover+"cover.showModal()")
+            earn(3,7)
+            page.evaluate('refreshGarden()')
+            expect(page.locator('.garden-fill')).to_have_count(5)
+            page.wait_for_timeout(300)
+            expect(goal).to_have_text('Until it sprouts')
+            fills=lambda:page.locator('.garden-fill').evaluate_all('all=>all.map(e=>Number(e.getAttribute("width")))')
+            self.assertEqual([round(x,1) for x in fills()],[30,30,30,22.5,0])
+            expect(page.locator('#gardenArt .garden-before')).to_have_count(1)
+            # Record the motion itself, rather than depending on when the test looks.
+            page.evaluate("""()=>{window.seen=[];(function look(){
+                const all=[...document.querySelectorAll('.garden-fill')].map(e=>Number(e.getAttribute('width')));
+                if(!all.length)return;
+                seen.push([gardenStage.textContent,all.reduce((a,b)=>a+b,0),!!document.querySelector('.garden-goal-met'),
+                    document.querySelectorAll('.garden-step-filled').length]);
+                requestAnimationFrame(look);
+            })();cover.close()}""")
+            settled('Until it grows','Sprout · 1 of 5 leaves filled')
+            seen=page.evaluate('seen')
+            for text,start in (('Until it sprouts',112.5),('Until it grows',0)):
+                amounts=[row[1] for row in seen if row[0]==text]
+                self.assertEqual(amounts,sorted(amounts))
+                self.assertAlmostEqual(amounts[0],start,delta=25)
+                self.assertGreater(len(set(amounts)),3,text)
+            self.assertTrue(any(row[2] for row in seen))
+            self.assertTrue(any(row[3] for row in seen))
+            played=live()
+            self.assertGreater(played,0)
+
+            # Refreshing, returning and reloading do not repeat it.
+            page.evaluate('refreshGarden()')
+            page.evaluate("view('booking');view('myLessons',false,{learningTab:'journey'})")
+            page.wait_for_timeout(400)
+            self.assertEqual(live(),played)
+            visit()
+            settled('Until it grows','Sprout · 1 of 5 leaves filled')
+            page.wait_for_timeout(400)
+            self.assertEqual(live(),0)
+
+            # A gain earned while the page was closed plays once on the next visit.
+            earn(7,9)
+            visit()
+            settled('Until it grows','Sprout · 2 of 5 leaves filled')
+            self.assertGreater(live(),0)
+
+            # More progress during the motion follows it instead of restarting it.
+            page.evaluate("""async()=>{const d=await learningApi('garden');
+                paintGarden({...d,growth_points:11});setTimeout(()=>paintGarden({...d,growth_points:13}),250)}""")
+            settled('Until it grows','Sprout · 4 of 5 leaves filled')
+
+            # A new plant follows the finished one without covering the garden heading.
+            page.evaluate(cover)
+            page.evaluate("""async()=>{const d=await learningApi('garden');gardenMotion.reset();
+                Object.keys(localStorage).filter(k=>k.startsWith('blissful-garden-shown:')).forEach(k=>localStorage.removeItem(k));
+                paintGarden({...d,growth_points:98});cover.showModal();paintGarden({...d,growth_points:2,master_count:1})}""")
+            self.assertTrue(page.evaluate("""()=>document.querySelector('.garden-before').getBoundingClientRect().top>=
+                document.querySelector('#learningGarden .garden-heading').getBoundingClientRect().bottom-1"""))
+            page.evaluate("""()=>{window.lowest=Infinity;(function look(){
+                const layers=[...document.querySelectorAll('.garden-before')];
+                if(!layers.length)return;
+                const heading=document.querySelector('#learningGarden .garden-heading').getBoundingClientRect().bottom;
+                lowest=Math.min(lowest,...layers.map(e=>e.getBoundingClientRect().top-heading));
+                requestAnimationFrame(look);
+            })();cover.close()}""")
+            settled('Until it sprouts','New seed · 2 of 5 sprouting stages filled')
+            self.assertGreaterEqual(page.evaluate('lowest'),-1,'A fading plant must stay below the heading.')
+            self.assertEqual(page.locator('#gardenArt').evaluate('e=>e.style.paddingTop'),'')
+
+            # Reduced motion shows the final state at once.
+            page.emulate_media(reduced_motion='reduce')
+            before=live()
+            state=page.evaluate("""async()=>{const d=await learningApi('garden');paintGarden({...d,growth_points:17,master_count:1});
+                return [gardenStage.textContent,document.querySelectorAll('.garden-fill,.garden-before').length]}""")
+            self.assertEqual(state,['Until it buds',0])
+            self.assertEqual(live(),before)
+            page.emulate_media(reduced_motion='no-preference')
+            page.evaluate("(async()=>paintGarden({...await learningApi('garden'),growth_points:17,master_count:1}))()")
+            self.assertEqual(live(),before)
+            self.assertEqual(errors,[])
+
+    def test_watering_popup_picture_and_words_fit_every_screen(self):
+        messages=json.loads((ROOT/'frontend/shared/garden-water-messages.json').read_text())
+        long=['Every small sentence you read today is water for a bigger dream, so keep going gently and watch the garden you planted grow taller with each morning.',
+              '오늘 읽은 작은 문장 하나하나가 더 큰 꿈을 키우는 물이 되어 주니, 서두르지 말고 천천히 이어 가며 매일 아침 조금씩 자라는 나만의 정원을 지켜봐 주세요.']
+        with self.garden_member(3,reduced_motion='reduce') as (page,_,_visit):
+            popup=page.locator('.garden-water-popup')
+            # width, height, root text size, smallest plant, smallest English and Korean text
+            screens=((320,640,16,155,25,20),(390,844,16,200,25,20),(844,390,16,220,30,24),(667,375,16,170,28,22),
+                     (1366,900,16,240,25,20),(320,640,32,120,40,32),(390,844,32,160,46,37),(844,390,32,140,44,35),
+                     (195,422,16,50,19,15),(422,195,16,65,19,15))
+            for width,height,root,plant,english,korean in screens:
+                page.set_viewport_size(dict(width=width,height=height))
+                page.evaluate("size=>document.documentElement.style.setProperty('font-size',size+'px','important')",root)
+                for pair in messages+([long] if width>=320 and height>=300 else []):
+                    result=page.evaluate("""pair=>{
+                        const box=document.createElement('div');
+                        box.innerHTML=StudioGardenArt.plant(3,57,2,'popup','test',0,undefined,true);
+                        studioFriends.presentWaterMessage(box.firstElementChild,57,pair);
+                        const d=document.querySelector('.garden-water-popup'),q=s=>d.querySelector(s);
+                        const outer=d.getBoundingClientRect(),words=q('.garden-water-text').getBoundingClientRect();
+                        const scene=q('.garden-water-scene').getBoundingClientRect();
+                        const inside=r=>r.left>=outer.left&&r.right<=outer.right&&r.top>=outer.top&&r.bottom<=outer.bottom;
+                        // A word split across lines has more than one rectangle.
+                        const split=[...d.querySelectorAll('[lang]')].some(e=>[...e.textContent.matchAll(/\\S+/g)].some(m=>{
+                            const range=document.createRange();range.setStart(e.firstChild,m.index);range.setEnd(e.firstChild,m.index+m[0].length);
+                            return new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size>1}));
+                        const size=s=>parseFloat(getComputedStyle(q(s)).fontSize);
+                        const value={scroll:d.scrollHeight>d.clientHeight||d.scrollWidth>d.clientWidth,split,
+                            inside:inside(words)&&inside(scene)&&outer.top>=0&&outer.bottom<=innerHeight,
+                            apart:words.top>=scene.bottom||words.left>=scene.right,
+                            plant:q('.garden-watercolor').getBoundingClientRect().width,
+                            en:size('.garden-water-en'),ko:size('.garden-water-ko')};
+                        d.close();
+                        return value;
+                    }""",pair)
+                    where=(width,height,root,pair[0],result)
+                    self.assertFalse(result['scroll'] or result['split'],where)
+                    self.assertTrue(result['inside'] and result['apart'],where)
+                    self.assertGreaterEqual(result['en'],19 if pair is not long else 16,where)
+                    if pair is not long:
+                        self.assertGreaterEqual(result['plant'],plant,where)
+                        self.assertGreaterEqual(result['en'],english,where)
+                        self.assertGreaterEqual(result['ko'],korean,where)
+            # Turning the phone fits the open popup again.
+            page.evaluate("document.documentElement.style.removeProperty('font-size')")
+            page.set_viewport_size(dict(width=390,height=844))
+            page.evaluate("""pair=>{const box=document.createElement('div');box.innerHTML=StudioGardenArt.plant(3,57,2,'popup','test',0,undefined,true);
+                studioFriends.presentWaterMessage(box.firstElementChild,57,pair)}""",long)
+            for width,height in ((667,375),(390,844)):
+                page.set_viewport_size(dict(width=width,height=height))
+                page.wait_for_function("()=>{const d=document.querySelector('.garden-water-popup');return d.scrollHeight<=d.clientHeight&&d.scrollWidth<=d.clientWidth}")
+            popup.press('Escape')
+            expect(popup).to_have_count(0)
+
     def test_garden_admin_atlas_meanings_and_water_messages(self):
         import time
         with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
@@ -6885,19 +7257,72 @@ class BrowserDiary(unittest.TestCase):
             expect(popup.locator('.garden-water-ko')).to_have_text(korean)
             popup.click()
             with studio.db() as c:
-                for table in ('garden_water','garden_water_messages','learning_garden'):
+                for table in ('garden_water','learning_garden'):
                     self.assertEqual(c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0],0)
+                self.assertEqual([row[0] for row in c.execute('SELECT visitor FROM garden_water_turns')],['admin:preview'])
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_water_messages').fetchone()[0],17)
             form.get_by_role('button',name='추가').click()
-            row=panel.locator('#gardenWaterCustom .water-message-row')
+            rows=panel.locator('#gardenWaterList .water-message-row')
+            expect(rows).to_have_count(18)
+            row=rows.last
             expect(row).to_contain_text(english)
+            expect(row).to_be_in_viewport()
             row.get_by_role('button',name='수정').click()
             english='Your garden is growing.'
             form.locator('[name=en]').fill(english)
             form.locator('[name=ko]').fill('정원이 자라고 있어요.')
             form.get_by_role('button',name='수정 저장').click()
             expect(row).to_contain_text(english)
-            panel.locator('#gardenWaterDefaults summary').click()
-            expect(panel.locator('#gardenWaterDefaults .water-message-row')).to_have_count(17)
+            # Original messages have the same controls as added ones.
+            editor=panel.locator('#gardenWaterEditor')
+            notice=editor.locator('#gardenWaterStatus')
+            rows.first.get_by_role('button',name='수정').click()
+            form.locator('[name=ko]').fill('물이 흐르면 배움도 자라요.')
+            form.get_by_role('button',name='수정 저장').click()
+            expect(rows.first).to_contain_text('물이 흐르면 배움도 자라요.')
+            p.once('dialog',lambda dialog:dialog.accept())
+            rows.nth(1).get_by_role('button',name='삭제').click()
+            expect(rows).to_have_count(17)
+            # Every message appears once before a repeat, including after a reload.
+            following=editor.get_by_role('button',name='다음 문구 미리보기')
+            with studio.db() as c:
+                c.execute('DELETE FROM garden_water_turns')
+            seen=[]
+            for index in range(17):
+                if index==8:
+                    p.reload(wait_until='domcontentloaded')
+                    p.wait_for_function('()=>!!window.studentJournal && !!qaIdentity()')
+                    p.evaluate("view('teacherProfile')")
+                    p.locator('[data-teacher-settings-tab=learning]').click()
+                    panel.locator(':scope>summary').click()
+                    panel.locator('[aria-controls=gardenWaterEditor]').click()
+                following.click()
+                seen.append(popup.locator('.garden-water-en').inner_text())
+                popup.click()
+                expect(popup).to_have_count(0)
+            self.assertEqual(len(set(seen)),17)
+            expect(rows.first.get_by_role('button',name='위로 옮기기')).to_have_count(0)
+            editor.get_by_label('표시 순서').select_option('sequence')
+            expect(rows.first.get_by_role('button',name='위로 옮기기')).to_be_disabled()
+            up=row.get_by_role('button',name='위로 옮기기')
+            up.focus()
+            up.press('Enter')
+            expect(rows.nth(15)).to_contain_text(english)
+            expect(rows.nth(15).get_by_role('button',name='위로 옮기기')).to_be_focused()
+            rows.nth(15).get_by_role('button',name='아래로 옮기기').click()
+            expect(row).to_contain_text(english)
+            row.get_by_label('빈도').select_option('3')
+            expect(notice).to_have_text('표시 빈도를 저장했어요.')
+            for index in range(16):
+                rows.nth(index).get_by_label('표시').click()
+                expect(notice).to_have_text('표시 여부를 저장했어요.')
+                expect(rows.nth(index).get_by_label('표시')).not_to_be_checked()
+            expect(editor.locator('h4')).to_have_text('문구 17개 · 표시 1개')
+            row.get_by_label('표시').click()
+            expect(notice).to_have_text('물주기에 나올 문구를 하나 이상 켜 두세요.')
+            expect(row.get_by_label('표시')).to_be_checked()
+            with studio.db() as c:
+                self.assertEqual(tuple(c.execute('SELECT enabled,frequency FROM garden_water_messages WHERE en=?',(english,)).fetchone()),(1,3))
             for w,h,zoom in ((1366,900,1),(320,740,1),(390,844,1),(844,390,1),(780,800,2)):
                 p.set_viewport_size(dict(width=w,height=h))
                 p.evaluate('zoom=>document.documentElement.style.zoom=zoom',zoom)
@@ -6907,22 +7332,22 @@ class BrowserDiary(unittest.TestCase):
                         [...e.querySelectorAll('button,select,textarea')].every(b=>!b.offsetWidth ||
                         (b.offsetHeight>=44 && b.scrollWidth<=b.clientWidth+2))"""),(w,part))
             p.evaluate("document.documentElement.style.zoom=''")
-            # Exercise the real member flow, forcing the newest custom pair to be chosen.
+            # Exercise the real member flow, where only the edited custom pair is enabled.
             with studio.db() as c:
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
                           ('sprout','Sam','sprout@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
             member=new_page(student_id='sprout',student_version=0)
             member.evaluate("view('myLessons',false,{learningTab:'journey'})")
             expect(member.locator('#gardenAdmin')).to_be_hidden()
-            member.evaluate('Math.random=()=>0.99999')
             member.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()
             expect(member.locator('.garden-water-en')).to_have_text(english)
             expect(member.locator('.garden-water-ko')).to_have_text('정원이 자라고 있어요.')
+            rows.first.get_by_label('표시').click()
+            expect(rows.first.get_by_label('표시')).to_be_checked()
             p.once('dialog',lambda dialog:dialog.accept())
             row.get_by_role('button',name='삭제').click()
-            expect(row).to_have_count(0)
+            expect(rows).to_have_count(16)
             with studio.db() as c:
-                self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_water_messages').fetchone()[0],0)
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_water').fetchone()[0],1)
 
     def test_friend_garden_and_conversation(self):
@@ -7742,7 +8167,7 @@ class BrowserDiary(unittest.TestCase):
             page.set_content(styles+'<main class="wrap"><section id="teacher"><div class="card calendar-main">'+calendar_heading+'</div></section><section id="accountingPage"><div class="acct-control-grid">'+''.join('<section>'+part+'</section>' for part in accounting_headings)+'</div></section></main>')
             # Every explicitly designated optional feature description is native,
             # lacks an open attribute, and is not nested in an interactive summary.
-            self.assertGreaterEqual(len(re.findall(r'<details class="studio-feature-description">',markup)),10)
+            self.assertGreaterEqual(len(re.findall(r'<details class="studio-feature-description">',markup)),9)
             self.assertNotRegex(markup,r'<details[^>]*studio-feature-description[^>]*\bopen(?:\s|=|>)')
             self.assertFalse(page.locator('summary details.studio-feature-description').count())
             for width,height in ((320,760),(390,800),(667,375),(1440,900)):
