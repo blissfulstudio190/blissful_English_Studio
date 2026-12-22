@@ -6988,6 +6988,29 @@ class BrowserDiary(unittest.TestCase):
                 });
         }"""),page.viewport_size)
 
+    def test_phone_footer_keeps_the_studio_name_on_one_line(self):
+        shots=os.environ.get('FOOTER_SCREENSHOTS')
+        labels=dict(상호명='블리스풀 스튜디오 (Blissful Studio)',사업자등록번호='000-00-00000',전화번호='010-0000-0000',대표자명='Sample Name',이메일='sample@example.org')
+        labels['사업장 주소']='서울특별시 예시구 예시로 100, 예시빌딩 1층 101호'
+        with self.studio_server() as (_,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            for path in ('/','/?page=passes'):
+                for width in (320,360,412,480,768,1280):
+                    with self.subTest(path=path,width=width):
+                        page=browser.new_page(viewport=dict(width=width,height=780),service_workers='block')
+                        page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                        page.goto(origin+path,wait_until='load')
+                        page.wait_for_timeout(300)
+                        page.evaluate("""labels=>{const list=document.querySelector('#businessDetails');document.querySelector('#businessFooter').classList.remove('hidden');list.replaceChildren();
+                            for(const [k,v] of Object.entries(labels)){const row=document.createElement('div'),a=document.createElement('dt'),b=document.createElement('dd');row.dataset.field=k;a.textContent=k;b.textContent=v;row.append(a,b);list.append(row)}}""",labels)
+                        row=page.locator('#businessDetails [data-field="상호명"]')
+                        self.assertLess(row.evaluate('e=>e.offsetHeight/parseFloat(getComputedStyle(e).lineHeight)'),1.5)
+                        self.assertTrue(page.locator('#businessDetails').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        if shots:
+                            page.locator('#businessFooter').scroll_into_view_if_needed()
+                            Path(shots).mkdir(exist_ok=True)
+                            page.locator('#businessFooter').screenshot(path=str(Path(shots)/f'{len(path)}-{width}.png'))
+                        page.close()
+
     def test_compact_select_menu_replaces_the_device_picker(self):
         import time
         shots=os.environ.get('SELECT_MENU_SCREENSHOTS')
