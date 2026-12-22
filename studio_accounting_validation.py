@@ -4,6 +4,7 @@ import binascii
 import calendar
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
+from studio_upload_limits import UPLOAD_MAX_BYTES, UPLOAD_MAX_ENCODED
 
 CATEGORIES=('Rent','Utilities','Hosting / software','Azure Speech','OpenAI','Marketing','Teaching materials','Equipment','Office supplies','Payment fees','Bank fees','Professional fees','Travel','Other')
 METHODS=('Card','Bank transfer','Cash','Other')
@@ -41,10 +42,10 @@ def receipt_payload(x):
         name=field(x,'receipt_name',120,True)
         name=name.replace('/','_').replace('\\','_').replace('\r','').replace('\n','')
         encoded=x['receipt']
-        if not isinstance(encoded,str) or len(encoded)>1400000: raise ValueError('Receipt max. 1 MB.')
+        if not isinstance(encoded,str) or len(encoded)>UPLOAD_MAX_ENCODED: raise ValueError('Receipt max. 3 MB.')
         try: raw=base64.b64decode(encoded,validate=True)
         except (ValueError,binascii.Error): raise ValueError('Invalid receipt.')
-        if not raw or len(raw)>1000000: raise ValueError('Receipt max. 1 MB.')
+        if not raw or len(raw)>UPLOAD_MAX_BYTES: raise ValueError('Receipt max. 3 MB.')
         if raw.startswith(b'%PDF-'): mime='application/pdf'
         elif raw.startswith(b'\x89PNG\r\n\x1a\n'): mime='image/png'
         elif raw.startswith(b'\xff\xd8\xff'): mime='image/jpeg'

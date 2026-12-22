@@ -1362,6 +1362,27 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(result,expected)
             self.assertEqual(len(statements),1)
 
+    def test_three_megabyte_uploads_are_accepted_with_formatted_text(self):
+        import base64
+        from studio_accounting_validation import receipt_payload
+        from studio_items import studio_attachment
+        limit = 3 * 1024 * 1024
+        encoded = lambda size: base64.b64encode(b'x' * size).decode()
+        teacher, path = self.teacher(), '/api/admin/material-library'
+        rich = '<p>' + 'a' * 1400000 + '</p>'
+        saved = self.post(teacher, path, dict(action='save', title='Limit fixture', text='Text', rich=rich,
+                                              attachment=dict(name='limit.pdf', data=encoded(limit))))
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(self.post(teacher, path, dict(action='delete', ids=[saved.json['id']])).status_code, 200)
+        self.assertEqual(self.post(teacher, path, dict(action='save', title='Too large', text='',
+                         attachment=dict(name='large.pdf', data=encoded(limit + 1)))).status_code, 400)
+        with self.assertRaisesRegex(ValueError, '3 MB'):
+            studio_attachment(dict(attachment=dict(name='large.pdf', data=encoded(limit + 1))))
+        pdf = lambda size: base64.b64encode(b'%PDF-' + b'x' * (size - 5)).decode()
+        self.assertEqual(len(receipt_payload(dict(receipt=pdf(limit), receipt_name='r.pdf'))[2]), limit)
+        with self.assertRaisesRegex(ValueError, '3 MB'):
+            receipt_payload(dict(receipt=pdf(limit + 1), receipt_name='r.pdf'))
+
     def test_student_note_changes_and_material_reads_are_scoped(self):
         studio, owner = self.studio, 'student_a'
         member, other = self.member(), self.member('student_b')
@@ -3096,7 +3117,7 @@ class LaunchReadiness(unittest.TestCase):
         pages=self.studio.teacher_reader_document(output.getvalue(),'.docx')
         self.assertEqual(pages[0]['text'],'First\n\nSecond\tword')
         with self.assertRaises(ValueError):
-            self.studio.teacher_reader_document(b'x'*(2*1024*1024+1),'.txt')
+            self.studio.teacher_reader_document(b'x'*(3*1024*1024+1),'.txt')
 
     def test_word_preview_and_reader_share_paragraph_semantics(self):
         import base64
