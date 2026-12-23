@@ -1007,14 +1007,16 @@
  text-align:center;justify-content:center!important;white-space:normal!important;word-break:keep-all;overflow-wrap:anywhere;box-shadow:none!important;
  border:1px solid var(--studio-surface-border)!important;border-radius:var(--studio-control-radius);color:var(--studio-ui-ink)!important
 }
-/* Both shortcut groups use the same tracks. Hidden controls consume no space. */
-#studentProgress .learning-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;align-items:stretch;gap:var(--studio-control-gap);margin-top:var(--studio-control-gap);min-width:0}
+/* The three shortcuts share the column edges of the three cards above. */
+#studentProgress .learning-action-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;align-items:stretch;gap:var(--studio-control-gap);margin-top:var(--studio-control-gap);min-width:0}
+/* Trial and review accounts have no Reader shortcut, so their two shortcuts fill the row. */
+#studentProgress .learning-action-row:has(>#continueLearningActions[hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
 #studentProgress .learning-action-row>div:not([hidden]){display:contents;margin:0}
 #studentProgress .learning-action-row>div>button:not([hidden]){
- display:inline-flex!important;align-items:center;gap:3px;width:100%!important;text-wrap:balance!important;
+ display:inline-flex!important;align-items:center;gap:5px;width:100%!important;text-wrap:balance!important;
  padding-block:1px!important;font:400 var(--studio-ui-control-font)/1.2 'Gowun Dodum',sans-serif!important;background:var(--studio-surface-subtle,#f1f0f3)!important
 }
-#studentProgress .learning-action-row button[data-action-icon]::before{width:17px;height:17px;margin:0;flex:none}
+#studentProgress .learning-action-row button[data-action-icon]::before{width:20px;height:20px;margin:0;flex:none}
 #studentProgress .learning-action-row>div>button:not([hidden]):hover{background:var(--studio-sage-surface)!important}
 #studentProgress .learning-action-row button:focus-visible{outline:2px solid var(--studio-ui-play);outline-offset:1px}
 #studentProgress .learning-action-row [hidden],#studentProgress .learning-action-row:not(:has(>div:not([hidden])>button:not([hidden]))){display:none!important}
@@ -1658,6 +1660,9 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  [data-study-icon="mail"],[data-action-icon="mail"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%205h18v14H3zm0%200%209%208%209-8%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="mistakes"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%203h14a2%202%200%200%201%202%202v14a2%202%200%200%201-2%202H5V3ZM3%207h4M3%2012h4M3%2017h4M11%208h6m-6%204h6m-6%204%202%202%204-4%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="book"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%206C9%203%205%203%202%204v15c4-1%207-1%2010%202%203-3%206-3%2010-2V4c-3-1-7-1-10%202v15%22%2F%3E%3C%2Fsvg%3E")}
+ [data-action-icon="journal-shared"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%203h14v18H5zM7.5%203v18M13.3%2016l-2.700-2.900a1.800%201.800%200%200%201%202.700-2.300%201.800%201.800%200%200%201%202.700%202.300z%22%2F%3E%3C%2Fsvg%3E")}
+ [data-action-icon="expression"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%204H3v13h4v4l5-4h9v-5M18%202c.4%202.6%201.4%203.6%204%204-2.6.4-3.6%201.4-4%204-.4-2.6-1.4-3.6-4-4%202.6-.4%203.6-1.4%204-4M7%209h4M7%2013h7%22%2F%3E%3C%2Fsvg%3E")}
+ [data-action-icon="book-resume"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%206C9%204%205%204%202%205v14c4-1%207-1%2010%202%203-3%206-3%2010-2V5c-1-.3-2-.5-3-.6M12%206v15M12%206c1-.7%202-1.100%203-1.400M15%203h4v9l-2-1.700L15%2012z%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="ticket"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%206h18v4a2%202%200%200%200%200%204v4H3v-4a2%202%200%200%200%200-4V6zm12%201v2m0%202v2m0%202v2%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="cart"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h2l3%2012h11l2-8H6m3%2012h.01m9%200h.01%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="wallet"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%205h15v15H4zM4%205l11-3v3m4%206h3v5h-6a2%202%200%200%201%200-5z%22%2F%3E%3C%2Fsvg%3E")}
@@ -2520,6 +2525,14 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
    &>button{grid-column:2;grid-row:2}
   }
  }
+ /* Narrow phones keep the shortcuts in one row with the icon above its label. */
+ @container today-learning (width < 30rem){
+  #studentProgress .learning-action-row>div>button:not([hidden]){flex-direction:column;padding:6px 4px!important}
+ }
+ /* Enlarged text needs one shortcut per line, like the stacked cards. */
+ @container today-learning (width < 16rem){
+  #studentProgress .learning-action-row{grid-template-columns:minmax(0,1fr)}
+ }
  /* Use the actual dashboard width, not the viewport alone: wide desktop
     shows three equal cards; narrow columns and text zoom stay stacked. */
   @container today-learning (43rem <= width < 45rem){
@@ -2527,20 +2540,12 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
    #studentProgress #todayLearningList>.today-learning-row{padding-inline:var(--studio-action-padding-compact)}
   }
   @container today-learning (min-width:43rem){
-   #studentProgress .learning-action-row{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--studio-control-gap)}
    #studentProgress #todayLearningList{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
    #studentProgress #todayLearningList>.today-learning-row{grid-template-columns:minmax(0,1fr);grid-row:1/span 3;grid-template-rows:subgrid;align-content:start;align-items:start;gap:4px}
    #studentProgress #todayLearningList>.today-learning-row>button{grid-column:1;grid-row:3;align-self:start;justify-self:center}
    #studentProgress #todayLearningList .today-journal-actions{justify-content:center}
    #studentProgress #todayLearningList .today-learning-detail{align-self:center}
    #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control){--homework-column:minmax(0,1fr)}
-  }
-  /* Use the spare width for shorter links and keep long destinations on a single line when they fit. */
-  @container today-learning (min-width:48rem){
-   #studentProgress .learning-action-row:has(#continueReader:not([hidden]),#continueJournal:not([hidden])){
-    display:flex;
-    &>div>button:not([hidden]){flex:1 1 max-content!important;width:auto!important}
-   }
   }
 
  /* Both homework actions share the primary action row on narrow and wide cards. */
