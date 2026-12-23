@@ -1,0 +1,544 @@
+"""Paint the per-species leaf, bud and seed sheets used by garden-art.js.
+
+Run from the repository root: python3 scripts/build-garden-stages.py
+Needs numpy, Pillow and OpenCV. Every row follows the species order in garden-art.js.
+"""
+import cv2
+import numpy as np
+from PIL import Image
+
+OUT, CELL, SS = 'static/garden/', 152, 4
+N = CELL * SS
+rng = np.random.default_rng(7)
+A = np.array
+rad = np.deg2rad
+
+
+def noise():
+    total = np.zeros((N, N), np.float32)
+    for size, weight in ((6, .35), (18, .3), (60, .2), (200, .15)):
+        total += weight * cv2.resize(rng.random((size, size)).astype(np.float32), (N, N), interpolation=cv2.INTER_CUBIC)
+    return (total - total.mean()) / total.std()
+
+
+GRAIN = [noise() for _ in range(6)]
+
+
+class Cell:
+    def __init__(self):
+        self.rgb = np.zeros((N, N, 3), np.float32)
+        self.a = np.zeros((N, N), np.float32)
+        self.k = 0
+
+    def over(self, mask, color):
+        a = mask + self.a * (1 - mask)
+        safe = np.maximum(a, 1e-4)
+        self.rgb = (color * mask[..., None] + self.rgb * (self.a * (1 - mask))[..., None]) / safe[..., None]
+        self.a = a
+
+    def paint(self, pts, dark, light, toward=(0, -1), edge=.76):
+        """A closed watercolor wash: soft gradient, pigment grain and a darker rim."""
+        pts = A(pts, np.float32) * N
+        mask = np.zeros((N, N), np.uint8)
+        cv2.fillPoly(mask, [np.round(pts * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
+        d = cv2.distanceTransform((mask > 127).astype(np.uint8), cv2.DIST_L2, 5)
+        yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+        along = xx * toward[0] + yy * toward[1]
+        proj = pts @ A(toward, np.float32)
+        t = (along - proj.min()) / max(1, np.ptp(proj))
+        self.k += 1
+        t = np.clip(.15 + .7 * t + .13 * GRAIN[self.k % 6], 0, 1)[..., None]
+        color = A(dark, np.float32) * (1 - t) + A(light, np.float32) * t
+        rim = np.clip(1 - d / (N * .012), 0, 1)[..., None]
+        self.over(mask / 255., color * (1 - rim * (1 - edge)))
+
+    def line(self, pts, color, width, alpha=1.):
+        mask = np.zeros((N, N), np.uint8)
+        p = np.round(A(pts) * N * 16).astype(np.int32)
+        cv2.polylines(mask, [p], False, 255, max(1, int(round(width * N))), cv2.LINE_AA, 4)
+        self.over(mask / 255. * alpha, A(color, np.float32))
+
+    def tile(self):
+        premult = np.dstack([self.rgb * self.a[..., None], self.a * 255])
+        small = cv2.resize(premult, (CELL, CELL), interpolation=cv2.INTER_AREA)
+        a = small[..., 3:] / 255
+        rgb = small[..., :3] / np.maximum(a, 1e-3)
+        return Image.fromarray(np.dstack([rgb, small[..., 3]]).clip(0, 255).round().astype(np.uint8))
+
+
+def place(local, base, angle, length):
+    """Local coordinates: base (0, 0), tip (0, 1). Angle is clockwise from up."""
+    s, c = np.sin(rad(angle)), np.cos(rad(angle))
+    p = A(local, float) * length
+    return np.stack([base[0] + p[:, 0] * c + p[:, 1] * s, base[1] + p[:, 0] * s - p[:, 1] * c], 1)
+
+
+def curve(p0, p1, p2, n=24):
+    t = np.linspace(0, 1, n)[:, None]
+    return (1 - t) ** 2 * A(p0) + 2 * t * (1 - t) * A(p1) + t ** 2 * A(p2)
+
+
+# ---- Leaves -------------------------------------------------------------
+def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, depth=.05,
+         lobes=0, cut=0., heart=0., arc=.17, veins=6, petiole=.0, start=0.):
+    """width: full width / length; peak: widest point; tip > 1 draws a longer point."""
+    dark, light = A(green) * .9 + A([8, 6, 0]), np.minimum(A(green) * 1.3 + A([22, 14, 0]), 255)
+    t = np.linspace(0, 1, 700)
+    a = 1.1 * peak / (1 - peak) if peak < .5 else 1.1
+    b = a * (1 - peak) / peak * tip
+    a *= tip ** .3
+    w = t ** a * (1 - t) ** b
+    w /= w.max()
+    if heart:
+        w = np.maximum(w, np.where(t < peak, np.sin(np.pi / 2 * np.clip(t / peak, 0, 1)) ** .45, w))
+    if lobes:
+        w *= 1 - cut * (.5 + .5 * np.cos(2 * np.pi * lobes * t)) ** .8
+    if teeth:
+        saw = (t * teeth) % 1
+        w = w + depth / width * 2 * saw * np.clip(w * 4, 0, 1) * (t > start)
+    x = w * width / 2
+    y = t - heart * np.exp(-((w - .55) / .32) ** 2) * (1 - t) ** 6
+    if teeth:
+        y = y + .4 / teeth * ((t * teeth) % 1) * (t > start) * (t < .97)
+    shape = np.concatenate([np.stack([x, y], 1), np.stack([-x, y], 1)[::-1]])
+    if petiole:
+        c.line(place([[0, -petiole], [0, .05]], base, angle, length), A(green) * .85, .013)
+    direction = (np.sin(rad(angle)), -np.cos(rad(angle)))
+    c.paint(place(shape, base, angle, length), dark, light, direction)
+    pale = np.minimum(A(green) * 1.35 + 45, 255)
+    for i in range(veins):
+        s = .08 + .74 * i / max(1, veins - 1)
+        reach = np.interp(min(s + arc, .99), t, x) * .84
+        for side in (-1, 1):
+            c.line(place(curve([0, s], [side * reach * .65, s + arc * .35], [side * reach, s + arc]), base, angle, length), pale, .0055, .6)
+    c.line(place([[0, 0], [0, .94 if tip < 1.1 else .82]], base, angle, length), pale, .011, .85)
+
+
+B, D = (.08, .95), 45            # blade() in garden-art.js expects this diagonal
+FULL = 1.2
+
+
+def along(t, side=0., length=FULL):
+    return place([[side, t]], B, D, length)[0]
+
+
+def simple(green, **spec):
+    c = Cell()
+    size, at = spec.pop('size', FULL), spec.pop('at', .06)
+    if at > .06:                 # broad leaves stand clear of the stem on a long stalk
+        c.line([along(0), along(at + .03)], A(green) * .95, .016)
+    leaf(c, along(at), D, size - .08, green, petiole=.07 if at <= .06 else 0, **spec)
+    return c
+
+
+def pinnate(green, pairs, size, **spec):
+    c = Cell()
+    stalk = A(green) * .8
+    c.line([along(0), along(.72)], stalk, .014)
+    for i in range(pairs):
+        t = .26 + .4 * i / max(1, pairs - 1) if pairs > 1 else .42
+        for side in (-1, 1):
+            leaf(c, along(t), D + side * 62, size * (.86 + .1 * i / pairs), green, **spec)
+    leaf(c, along(.7), D, size, green, **spec)
+    return c
+
+
+def akebia():
+    c = Cell()
+    g = (124, 158, 74)
+    c.line([along(0), along(.46)], A(g) * .8, .014)
+    for a, s in ((-118, .42), (118, .42), (-58, .5), (58, .5), (0, .54)):
+        leaf(c, along(.46), D + a, s, g, width=.52, peak=.6, tip=.8, veins=5)
+    return c
+
+
+def yuzu():
+    c = simple((104, 146, 62), width=.44, peak=.42, teeth=16, depth=.012, veins=7, size=1.16)
+    d = Cell()
+    leaf(d, along(0), D, .3, (104, 146, 62), width=.5, peak=.68, tip=.8, veins=3)      # winged petiole
+    leaf(d, along(.24), D, .92, (104, 146, 62), width=.5, peak=.42, tip=1.15, teeth=16, depth=.012, veins=7)
+    return d
+
+
+def hibiscus():
+    c = Cell()
+    g = (116, 152, 74)
+    c.line([along(0), along(.28)], A(g) * .8, .014)
+    for a, s, w in ((-40, .58, .46), (40, .58, .46), (0, .8, .5)):
+        leaf(c, along(.26), D + a, s, g, width=w, peak=.45, teeth=8, depth=.04, veins=5)
+    return c
+
+
+def peony():
+    c = Cell()
+    g = (92, 136, 78)
+    c.line([along(0), along(.52)], A(g) * .85 + A([25, -8, -8]), .016)
+    for at, turn, size in ((.34, -60, .42), (.34, 60, .42), (.5, 0, .54)):
+        o = along(at)
+        for a, s in ((-34, .86), (34, .86), (0, 1.)):
+            leaf(c, o, D + turn + a, size * s, g, width=.36, peak=.48, tip=1.15, veins=5)
+    return c
+
+
+def dissected(green, pairs, thin, silky=False):
+    c = Cell()
+    c.line([along(0), along(.85)], A(green) * .85, .014)
+    for i in range(pairs):
+        t = .24 + .56 * i / (pairs - 1)
+        s = .42 * np.sin(np.pi * (.22 + .62 * i / (pairs - 1)))
+        for side in (-1, 1):
+            leaf(c, along(t), D + side * (52 - 12 * i / pairs), s, green, width=thin, peak=.5, teeth=4, depth=.1, veins=3)
+            if silky:
+                leaf(c, along(t + .05), D + side * 24, s * .6, green, width=thin * .8, veins=0)
+    leaf(c, along(.76), D, .34, green, width=thin * 1.1, teeth=4, depth=.08, veins=3)
+    if silky:
+        for _ in range(110):
+            p = along(rng.uniform(.1, 1), rng.uniform(-.2, .2))
+            if c.a[int(np.clip(p[1], 0, .99) * N), int(np.clip(p[0], 0, .99) * N)] > .5:
+                q = p + rng.normal(0, .02, 2)
+                c.line([p, q], (236, 240, 228), .003, .7)
+    return c
+
+
+def painted_dandelion():
+    """The original runcinate leaf already matches a dandelion; only its angle changes."""
+    art = Image.open(OUT + 'growth.webp').convert('RGBA').crop((320, 0, 480, 160))
+    a = np.asarray(art).astype(np.float32)
+    a[..., :3] *= a[..., 3:] / 255
+    m = cv2.getRotationMatrix2D((58, 157), -10, .97)
+    m[:, 2] += A([.1 * 152 - 58, .955 * 152 - 157])
+    o = cv2.warpAffine(a, m, (CELL, CELL), flags=cv2.INTER_AREA)
+    o[..., :3] /= np.maximum(o[..., 3:] / 255, 1e-3)
+    return Image.fromarray(o.clip(0, 255).astype(np.uint8))
+
+
+def cotyledon(green, width, peak, size, notch=0.):
+    c = Cell()
+    leaf(c, along(.05), D, size, green, width=width, peak=peak, tip=.55, veins=0, petiole=.06)
+    return c
+
+
+LEAVES = [
+    akebia,
+    lambda: simple((124, 160, 76), width=.5, peak=.5, tip=1.25, teeth=24, depth=.02, veins=9),
+    lambda: simple((116, 156, 74), width=.54, peak=.4, tip=1.35, arc=.36, veins=6),
+    lambda: simple((130, 162, 80), width=.62, peak=.4, tip=1.6, teeth=26, depth=.016, veins=7),
+    lambda: simple((112, 154, 58), width=.27, peak=.55, tip=.8, veins=8),
+    yuzu,
+    lambda: pinnate((84, 128, 62), 3, .36, width=.62, peak=.5, tip=.8, teeth=9, depth=.035, veins=6),
+    lambda: simple((118, 152, 78), width=.68, peak=.38, tip=1.1, teeth=26, depth=.012, veins=8),
+    lambda: simple((112, 156, 60), width=.46, peak=.46, teeth=18, depth=.01, veins=8),
+    lambda: simple((132, 150, 112), width=.2, peak=.5, veins=4),
+    lambda: simple((82, 126, 62), width=.36, peak=.58, tip=.9, teeth=18, depth=.022, veins=9),
+    painted_dandelion,
+    lambda: simple((108, 148, 66), width=.76, peak=.3, tip=1.15, teeth=11, depth=.035, heart=.09, arc=.26, veins=5, size=.94, at=.3),
+    lambda: simple((116, 156, 78), width=.36, peak=.76, tip=.7, teeth=8, depth=.03, veins=4, size=1.),
+    lambda: dissected((122, 152, 96), 5, .26),
+    lambda: simple((98, 146, 76), width=.86, peak=.3, tip=.95, teeth=16, depth=.022, heart=.16, arc=.28, veins=5, size=.88, at=.34),
+    lambda: simple((122, 158, 82), width=.44, peak=.3, tip=1.1, arc=.3, veins=5),
+    lambda: simple((126, 156, 104), width=.1, peak=.5, veins=0),
+    lambda: simple((104, 148, 72), width=.46, peak=.4, tip=.8, teeth=7, depth=.055, veins=5, size=1.05),
+    lambda: pinnate((84, 130, 70), 2, .42, width=.6, peak=.45, teeth=12, depth=.03, veins=6),
+    lambda: simple((126, 158, 82), width=.36, peak=.5, tip=1.1, veins=7),
+    hibiscus,
+    lambda: simple((120, 156, 78), width=.58, peak=.62, tip=.9, arc=.14, veins=9, size=1.1),
+    lambda: simple((104, 148, 80), width=.78, peak=.28, tip=1.35, heart=.12, arc=.28, veins=6, size=.92, at=.3),
+    lambda: simple((112, 156, 72), width=.68, peak=.45, tip=1.2, teeth=16, depth=.035, veins=7, size=1.02, at=.14),
+    peony,
+    lambda: simple((118, 154, 70), width=.33, peak=.48, tip=1.05, teeth=22, depth=.025, start=.45, veins=7),
+    lambda: simple((116, 152, 78), width=.62, peak=.68, tip=.75, veins=6, size=1.02),
+    lambda: dissected((128, 154, 108), 4, .2, silky=True),
+    lambda: simple((116, 160, 84), width=.28, peak=.5, tip=1.1, teeth=18, depth=.035, veins=8),
+    # Seed leaves: oval, round, slim, wide, paddle and notched.
+    lambda: cotyledon((134, 172, 84), .52, .55, .86),
+    lambda: cotyledon((130, 170, 86), .82, .55, .74),
+    lambda: cotyledon((138, 172, 92), .22, .5, .92),
+    lambda: cotyledon((124, 166, 76), .62, .6, 1.02),
+    lambda: cotyledon((132, 170, 86), .4, .7, .86),
+    lambda: cotyledon((126, 166, 82), .72, .62, .82),
+]
+
+# ---- Buds ---------------------------------------------------------------
+STEM, SEPAL = (136, 147, 78), (128, 152, 76)
+UP = (0, -1)
+
+
+def drop(c, base, angle, length, width, color, peak=.42, tip=1., folds=2, edge=.76):
+    color = A(color, float)
+    t = np.linspace(0, 1, 120)
+    a = .62
+    w = t ** a * (1 - t) ** (a * (1 - peak) / peak * tip)
+    w = w / w.max() * width / 2 / length
+    shape = np.concatenate([np.stack([w, t], 1), np.stack([-w, t], 1)[::-1]])
+    v = (np.sin(rad(angle)), -np.cos(rad(angle)))
+    c.paint(place(shape, base, angle, length), color * .8, np.minimum(color * 1.1 + 8, 255), v, edge)
+    for i in range(folds):
+        side = -1 if i % 2 else 1
+        q = width / length
+        c.line(place(curve([side * q * .3, .22], [side * q * .34, .62], [-side * q * .06, .95]), base, angle, length), color * .66, .007, .55)
+
+
+def calyx(c, base, angle, length, width, color=SEPAL, count=3):
+    for a in ((-1, 1, 0) if count == 3 else (-1, 1)):
+        o = A(base) + A([a * width * .2 * np.cos(rad(angle)), a * width * .2 * np.sin(rad(angle))])
+        drop(c, o, angle + a * 24, length * (1 if a else .88), width * .42, color, peak=.36, tip=1.2, folds=0)
+    drop(c, place([[0, -.35]], base, angle, length)[0], angle, length * .62, width * .5, A(color) * .95, folds=0)
+
+
+def bud(c, base, angle, length, width, color, sepal=SEPAL, cover=.45, **kw):
+    drop(c, base, angle, length, width, color, **kw)
+    calyx(c, base, angle, length * cover, width, sepal)
+
+
+def single(length, width, color, sepal=SEPAL, cover=.5, **kw):
+    c = Cell()
+    c.line([(.5, .99), (.5, .84)], STEM, .03)
+    bud(c, (.5, .86), 0, length, width, color, sepal, cover, **kw)
+    return c
+
+
+def umbel(color, sepal, items, stalk=STEM, **kw):
+    c = Cell()
+    for x, y, a, l, w in items:
+        base = (x, y)
+        c.line(curve((.5, .99), ((.5 + x) / 2, y + .05), base), stalk, .018)
+    for x, y, a, l, w in items:
+        bud(c, (x, y), a, l, w, color, sepal, **kw)
+    return c
+
+
+def cluster(color, green, points, size):
+    c = Cell()
+    for x, y in points:
+        c.line(curve((.5, .99), (.5, y + .12), (x, y)), STEM, .013)
+    for i, (x, y) in enumerate(sorted(points, key=lambda p: p[1])):
+        tint = A(color) * (1 - .5 * (i % 4 == 3)) + A(green) * .5 * (i % 4 == 3)
+        drop(c, (x, y + size * .4), rng.uniform(-25, 25), size, size * .82, tint, peak=.52, tip=.8, folds=1)
+    return c
+
+
+def composite(color, width, height, bracts, tips):
+    """Daisy family: a green involucre with ray tips just showing."""
+    c = Cell()
+    c.line([(.5, .99), (.5, .8)], STEM, .034)
+    for a in np.linspace(-1, 1, tips):
+        drop(c, (.5 + a * width * .3, .58), a * 24, height * .62, width / tips * 1.9, color, tip=.8, folds=1)
+    drop(c, (.5, .88), 0, height * .86, width, SEPAL, peak=.42, tip=.5, folds=0)
+    for row in range(3):
+        for a in np.linspace(-1, 1, bracts - row):
+            drop(c, (.5 + a * width * (.2 + .04 * row), .87 - .02 * row), a * (40 - 9 * row), height * (.5 + .13 * row), width * .28,
+                 A(SEPAL) * (.9 + .07 * row), tip=1.2, folds=0)
+    return c
+
+
+def hairs(c, count, color=(238, 240, 230), spread=.03):
+    ys, xs = np.nonzero((c.a > .6) & (c.a <= 1.1))
+    for i in rng.integers(0, len(ys), count):
+        p = A([xs[i], ys[i]]) / N
+        out = p - A([.5, .5])
+        c.line([p, p + out / (np.linalg.norm(out) + .01) * spread + rng.normal(0, .008, 2)], color, .0035, .75)
+    return c
+
+
+def poppy():
+    c = Cell()
+    c.line(curve((.5, .99), (.5, .16), (.42, .2)), STEM, .026)
+    drop(c, (.4, .2), 188, .58, .36, (122, 148, 86), peak=.45, tip=.7, folds=0)
+    drop(c, (.4, .25), 188, .46, .1, (236, 92, 60), tip=.9, folds=0)     # the red petals show at the seam
+    return hairs(c, 260, (170, 184, 140))
+
+
+def pasque():
+    c = Cell()
+    c.line(curve((.5, .99), (.52, .1), (.42, .2)), STEM, .026)
+    drop(c, (.41, .2), 190, .62, .36, (150, 94, 140), peak=.45, tip=.8)
+    for a in (-24, 0, 24):
+        drop(c, (.42, .17), 190 + a, .34, .1, (140, 152, 112), folds=0)
+    return hairs(c, 420)
+
+
+def magnolia():
+    c = single(.74, .34, (244, 230, 208), (150, 140, 112), .52, peak=.42, tip=.9)
+    return hairs(c, 200, (206, 198, 172), .016)
+
+
+def nodding(color, extra=None):
+    """Violets hold a pointed bud sideways on a hooked stalk, with a short spur."""
+    c = Cell()
+    c.line(curve((.5, .99), (.54, .12), (.36, .2)), STEM, .022)
+    drop(c, (.3, .24), 118, .6, .27, color, peak=.45)
+    if extra:
+        drop(c, (.4, .34), 120, .4, .1, extra, folds=0)
+    drop(c, (.36, .29), 298, .2, .13, color, folds=0)
+    for a in (-22, 14):
+        drop(c, (.31, .24), 118 + a, .32, .11, SEPAL, folds=0)
+    return c
+
+
+def forsythia():
+    c = Cell()
+    wood = (150, 118, 78)
+    c.line([(.5, .99), (.5, .8)], wood, .036)
+    for base, a, l in (((.42, .84), -17, .6), ((.58, .84), 17, .6), ((.5, .82), 0, .74)):
+        bud(c, base, a, l, .19, (250, 208, 58), (150, 152, 70), .34, peak=.45)
+    return c
+
+
+def arbutus():
+    c = Cell()
+    pts = ((.3, .36, 196), (.68, .36, 166), (.48, .3, 180))
+    c.line(curve((.5, .99), (.52, .1), (.46, .16)), STEM, .022)
+    for x, y, a in pts:
+        c.line(curve((.48, .14), (x, .14), (x, y)), STEM, .016)
+        drop(c, (x, y - .02), a, .36, .22, (240, 196, 184), peak=.42, tip=.55)
+        drop(c, (x, y - .02), a, .12, .13, (190, 110, 104), folds=0)
+    return c
+
+
+def pomegranate():
+    c = single(.74, .36, (240, 104, 74), (214, 78, 56), .7, peak=.38, tip=.7)
+    return c
+
+
+def scatter(n, cx, cy, rx, ry, top=1.):
+    pts = []
+    for i in range(n):
+        r, a = np.sqrt((i + .5) / n), i * 2.39996
+        x, y = r * np.cos(a), r * np.sin(a)
+        pts.append((cx + x * rx * (1 - (1 - top) * (.5 - y / 2)), cy + y * ry))
+    return pts
+
+
+THREE = ((.26, .5, -20, .4, .25), (.75, .5, 20, .4, .25), (.5, .42, 0, .4, .25))
+SLIM = ((.4, .8, -24, .64, .19), (.6, .8, 24, .64, .19), (.5, .8, 0, .72, .2))
+RED = (168, 92, 82)
+BUDS = [
+    lambda: umbel((160, 104, 128), (140, 118, 104), THREE, cover=.3, tip=.6),
+    lambda: umbel((240, 140, 156), RED, THREE, cover=.42, tip=.6),
+    lambda: cluster((248, 206, 70), (170, 170, 70), scatter(17, .5, .38, .3, .24), .17),
+    lambda: umbel((224, 74, 112), (150, 58, 60), ((.3, .62, -26, .36, .29), (.7, .6, 26, .36, .29), (.5, .46, 0, .4, .32)), (140, 104, 76), cover=.45, tip=.5),
+    pomegranate,
+    lambda: umbel((246, 240, 228), SEPAL, THREE, cover=.24, tip=.55, edge=.7),
+    lambda: single(.78, .34, (232, 82, 130), cover=.72),
+    lambda: umbel((246, 236, 226), SEPAL, THREE + ((.38, .66, -34, .28, .19),), cover=.4, tip=.55, edge=.7),
+    lambda: umbel((240, 226, 232), SEPAL, ((.32, .62, -22, .44, .23), (.66, .56, 18, .5, .25)), cover=.22, tip=.6, edge=.7),
+    lambda: cluster((240, 230, 200), (150, 166, 96), [(x, y) for x, y in scatter(18, .5, .42, .3, .34, .5)], .13),
+    arbutus,
+    lambda: composite((248, 204, 48), .44, .72, 7, 7),
+    lambda: composite((250, 196, 46), .66, .66, 9, 9),
+    lambda: composite((248, 240, 236), .42, .56, 7, 7),
+    poppy,
+    lambda: nodding((132, 112, 208)),
+    lambda: composite((240, 116, 118), .5, .64, 7, 6),
+    lambda: umbel((132, 158, 230), SEPAL, ((.3, .56, -24, .42, .2), (.7, .5, 20, .42, .2), (.5, .36, 0, .34, .15)), cover=.52),
+    lambda: nodding((112, 66, 140), (244, 218, 120)),
+    lambda: single(.8, .38, (208, 48, 80), cover=.62),
+    lambda: umbel((240, 130, 172), (160, 112, 74), SLIM, (150, 118, 78), cover=.3),
+    lambda: single(.8, .34, (206, 150, 206), cover=.62, tip=.8),
+    magnolia,
+    lambda: cluster((168, 124, 200), (140, 120, 150), scatter(30, .5, .42, .28, .38, .25), .12),
+    lambda: cluster((156, 182, 230), (172, 194, 124), scatter(26, .5, .4, .38, .24), .15),
+    lambda: single(.66, .56, (240, 142, 160), cover=.62, peak=.5, tip=.55),
+    forsythia,
+    lambda: umbel((242, 124, 142), (150, 146, 80), SLIM, (150, 118, 78), cover=.34),
+    pasque,
+    lambda: single(.62, .32, (236, 88, 150), cover=.4, tip=.7),
+]
+
+
+# ---- Seeds --------------------------------------------------------------
+def seed(color, length=.7, width=.4, peak=.45, tip=1., ridges=0, stripes=None, dots=0, count=1, extra=None):
+    """Seeds lie at the same slant as the original one, resting on the soil."""
+    c = Cell()
+    spots = {1: [((.5, .5), 42)], 2: [((.34, .56), 30), ((.68, .5), 58)], 3: [((.32, .64), 20), ((.7, .62), 65), ((.5, .34), 42)]}[count]
+    size = {1: 1., 2: .68, 3: .56}[count]
+    for center, angle in spots:
+        l, w = length * size, width * size
+        base = place([[0, -.5]], center, angle, l)[0]
+        if extra:
+            extra(c, center, angle, l, w)
+        drop(c, base, angle, l, w, color, peak=peak, tip=tip, folds=0)
+        for i in range(ridges):
+            x = (i - (ridges - 1) / 2) / max(1, ridges) * 1.5 * w / l
+            c.line(place(curve([x * .3, .08], [x * 1.1, .5], [x * .25, .92]), base, angle, l), stripes or A(color) * .66, .012 if stripes else .008, .8)
+        for _ in range(dots):
+            t, x = rng.uniform(.15, .85), rng.uniform(-.38, .38)
+            p = place([[x * w / l * np.sin(np.pi * t), t]], base, angle, l)[0]
+            c.line([p, p + .006], A(color) * .62, .016, .7)
+        glint = place(curve([-.2 * w / l, .35], [-.27 * w / l, .55], [-.14 * w / l, .72]), base, angle, l)
+        c.line(glint, np.minimum(A(color) * 1.3 + 60, 255), .02, .5)
+    return c
+
+
+def wing(color, wide):
+    def draw(c, center, angle, l, w):
+        base = place([[0, -.62]], center, angle, l)[0]
+        drop(c, base, angle, l * 1.24, w * wide, color, tip=.7, folds=0)
+    return draw
+
+
+def pappus(color, spread, feathery=False):
+    def draw(c, center, angle, l, w):
+        top = place([[0, .45]], center, angle, l)[0]
+        if feathery:
+            path = curve(top, top + A([.1, -.2]), top + A([.26, -.2]))
+            c.line(path, (176, 160, 130), .008)
+            for p in path[3:]:
+                for s in (-1, 1):
+                    c.line([p, p + A([.03, s * .05 - .03])], color, .004, .8)
+            return
+        tip = place([[0, 1.05]], center, angle, l)[0]
+        c.line([top, tip], (176, 166, 140), .008)
+        for a in np.linspace(-75, 75, 19):
+            c.line([tip, place([[0, 1]], tip, angle + a, spread)[0]], color, .005, .85)
+    return draw
+
+
+BROWN = (168, 120, 74)
+SEEDS = [
+    lambda: seed((62, 48, 44), .56, .4, tip=.7, count=2),
+    lambda: seed((206, 172, 124), .66, .56, tip=.7, ridges=1),
+    lambda: seed((176, 132, 86), .8, .34, tip=.8, ridges=2),
+    lambda: seed((186, 142, 94), .72, .5, tip=1., ridges=1, dots=34),
+    lambda: seed((206, 70, 84), .62, .42, tip=1.1, count=3),
+    lambda: seed((232, 216, 176), .72, .46, tip=1.1, ridges=2),
+    lambda: seed((206, 172, 122), .6, .38, tip=1., count=3),
+    lambda: seed((92, 60, 44), .74, .42, peak=.4, tip=1.2),
+    lambda: seed((236, 222, 184), .74, .4, tip=1.2, ridges=1),
+    lambda: seed((160, 120, 84), .84, .36, tip=.9, ridges=4),
+    lambda: seed((156, 102, 66), .5, .32, tip=1., count=3),
+    lambda: seed((150, 122, 84), .4, .13, tip=1., ridges=2, extra=pappus((214, 212, 204), .28)),
+    lambda: seed((66, 60, 58), .82, .44, peak=.4, tip=1.1, ridges=4, stripes=(232, 226, 212)),
+    lambda: seed((196, 172, 124), .6, .28, tip=.9, ridges=2, count=3),
+    lambda: seed((92, 78, 82), .44, .36, tip=.7, dots=12, count=3),
+    lambda: seed((142, 96, 62), .5, .38, tip=.8, count=3),
+    lambda: seed((146, 124, 90), .84, .28, peak=.4, tip=.8, ridges=3),
+    lambda: seed((158, 98, 52), .74, .38, tip=1.1),
+    lambda: seed((186, 140, 82), .52, .34, tip=1., count=3),
+    lambda: seed((204, 164, 112), .62, .4, tip=1.1, count=2),
+    lambda: seed((160, 116, 70), .54, .18, tip=.9, count=3, extra=wing((212, 184, 134), 1.7)),
+    lambda: hairs(seed((116, 88, 66), .62, .5, tip=.7, count=2), 160, (206, 178, 132), .05),
+    lambda: seed((206, 66, 50), .66, .52, tip=.7),
+    lambda: seed((146, 98, 58), .74, .2, tip=.9, extra=wing((196, 154, 100), 1.9)),
+    lambda: seed((164, 124, 78), .4, .18, tip=.9, count=3, extra=wing((206, 174, 124), 1.5)),
+    lambda: seed((52, 48, 60), .6, .5, tip=.6, count=2),
+    lambda: seed((160, 106, 58), .76, .22, tip=.9, extra=wing((204, 160, 98), 1.7)),
+    lambda: seed((156, 112, 68), .54, .18, tip=.9, count=3, extra=wing((208, 178, 128), 1.7)),
+    lambda: seed((150, 122, 88), .4, .16, tip=1., extra=pappus((232, 230, 224), .3, True)),
+    lambda: seed((110, 76, 56), .52, .44, tip=.7, dots=10, count=3),
+]
+
+
+def sheet(name, cells):
+    rows = -(-len(cells) // 6)
+    out = Image.new('RGBA', (6 * CELL, rows * CELL))
+    for i, make in enumerate(cells):
+        art = make()
+        out.paste(art if isinstance(art, Image.Image) else art.tile(), (i % 6 * CELL, i // 6 * CELL))
+    out.save(f'{OUT}{name}.webp', quality=86, method=6)
+
+
+if __name__ == '__main__':
+    sheet('leaves', LEAVES)
+    sheet('buds', BUDS)
+    sheet('kernels', SEEDS)

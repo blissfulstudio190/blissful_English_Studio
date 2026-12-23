@@ -942,13 +942,12 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#learningGarden')).not_to_contain_text('Today ·')
                 expect(page.locator('#gardenProgress .garden-leaves>svg')).to_have_count(6)
                 meter=page.locator('#gardenProgress .garden-leaves')
-                expect(meter).to_have_attribute('aria-label','Full bloom · 1 of 5 leaves filled')
-                expect(meter.locator('.garden-leaf-wash')).to_have_count(4)
-                expect(meter.locator(':scope > svg:not(:last-child) > svg')).to_have_count(1)
-                expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
+                expect(meter).to_have_attribute('aria-label','Full bloom · 4 of 5 blooming stages filled')
+                expect(meter.locator('.garden-leaf-wash')).to_have_count(1)
+                expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
                 page.evaluate("Object.assign(sample,{growth_points:35});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
-                expect(meter.locator('[data-garden-marker=petal]')).to_have_count(5)
+                expect(meter.locator('[data-garden-marker=bloom]')).to_have_count(5)
                 page.evaluate("Object.assign(sample,{growth_points:90});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until a seed is buried')
                 expect(page.locator('#gardenArt .garden-watering-pot')).to_have_count(1)
@@ -956,30 +955,26 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenArt .garden-crown')).to_have_count(0)
                 expect(meter.locator('[data-garden-target=buried] image')).to_have_attribute('href','/static/garden/watering-pot.webp')
                 page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
-                expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
+                expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
                 page.evaluate("""()=>{
                     const cycle=Array.from({length:14},(_,i)=>16+i).find(i=>StudioGardenArt.variety(owner,i).fruit);
-                    Object.assign(sample,{growth_points:48,master_count:cycle});refreshGarden()
+                    Object.assign(sample,{growth_points:65,master_count:cycle});refreshGarden()
                 }""")
                 expect(page.locator('#gardenStage')).to_have_text('Until it fruits')
                 expect(meter.locator('[data-garden-marker=fruit-forming]')).to_have_count(5)
                 expect(meter.locator('[data-garden-step="1"] image').first).to_have_attribute('href','/static/garden/flowers.webp')
                 expect(meter.locator('[data-garden-step="5"] image').first).to_have_attribute('href','/static/garden/fruit.webp')
-                page.evaluate("Object.assign(sample,{growth_points:75});refreshGarden()")
+                page.evaluate("Object.assign(sample,{growth_points:85});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
                 expect(meter.locator('[data-garden-marker=fruit-ripening]')).to_have_count(5)
-                expect(meter).to_have_attribute('aria-label','Growing fruit · 2 of 5 fruit ripening stages filled')
-                page.evaluate("Object.assign(sample,{growth_points:55,master_count:15});refreshGarden()")
+                expect(meter).to_have_attribute('aria-label','Ripening fruit · 2 of 5 fruit ripening stages filled')
+                page.evaluate("Object.assign(sample,{growth_points:75,master_count:15});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
                 expect(page.locator('#gardenBloom .garden-name')).to_have_text('Dandelion')
-                self.assertTrue(meter.evaluate("""async e=>{
-                    const sources=new Set([...e.querySelectorAll('image')].map(i=>i.getAttribute('href')));
-                    if(sources.size!==1||!sources.has('/static/garden/meter.webp'))return false;
-                    const image=new Image();
-                    image.src=[...sources][0];
-                    await image.decode();
-                    return image.naturalWidth*2===image.naturalHeight*3;
-                }"""))
+                expect(meter.locator('[data-garden-marker=pod]')).to_have_count(5)
+                self.assertEqual(meter.evaluate("e=>[...new Set([...e.querySelectorAll('image')].map(i=>i.getAttribute('href')))].sort()"),['/static/garden/kernels.webp','/static/garden/seeds.webp'])
+                page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
+                expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
                 expect(page.locator('#gardenCurrentMeaning')).to_be_hidden()
                 button=page.locator('#gardenArt button')
                 expect(page.locator('.garden-mark,.garden-favicon,[href*="blissful-bookmark"]')).to_have_count(0)
@@ -1079,7 +1074,7 @@ class BrowserDiary(unittest.TestCase):
                     renderTeacherGarden(directory,extraOwner,studentDirectoryEpoch);
                 """)
                 card=page.locator('.teacher-garden-card')
-                expect(card.locator('.garden-leaves')).to_have_attribute('aria-label','Leaves · 0 of 5 leaves filled')
+                expect(card.locator('.garden-leaves')).to_have_attribute('aria-label','Leaves · 0 of 5 bud stages filled')
                 expect(card.locator('.garden-leaf-wash')).to_have_count(5)
                 expect(card.locator('button.garden-illustration')).to_have_count(0)
                 page.evaluate("""async()=>{
@@ -7203,13 +7198,14 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(errors,[])
 
     @contextmanager
-    def garden_member(self,points=3,**context):
+    def garden_member(self,points=3,level=None,**context):
         """Open My Learning as a synthetic member with this many garden points."""
         import time
         with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
             with studio.db() as c:
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
                           ('sprout','Sam','sprout@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                if level:studio.studio_save(c,'teacher_level_history','sprout',{'level':level})
             def earn(start,end):
                 with studio.db() as c:
                     c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
@@ -7330,6 +7326,29 @@ class BrowserDiary(unittest.TestCase):
             page.evaluate("(async()=>paintGarden({...await learningApi('garden'),growth_points:17,master_count:1}))()")
             self.assertEqual(live(),before)
             self.assertEqual(errors,[])
+
+    def test_ripe_garden_offers_three_seeds_to_plant_next(self):
+        with self.garden_member(92,level='C2',reduced_motion='reduce') as (page,_,visit):
+            visit()
+            choices=page.locator('#gardenSeeds .garden-seed-choices button')
+            expect(choices).to_have_count(3)
+            expect(page.locator('#gardenProgress [data-garden-marker=water]')).to_have_count(5)
+            expect(page.locator('#gardenSeeds [aria-pressed=true]')).to_have_count(0)
+            names=choices.all_inner_texts()
+            self.assertEqual(len(set(names)),3)
+            for pick in (1,2):
+                choices.nth(pick).click()
+                expect(choices.nth(pick)).to_have_attribute('aria-pressed','true')
+                expect(page.locator('#gardenSeeds [aria-pressed=true]')).to_have_count(1)
+            visit()
+            expect(choices.nth(2)).to_have_attribute('aria-pressed','true')
+            self.assertEqual(choices.all_inner_texts(),names)
+            for width,height,root in ((320,640,16),(390,844,16),(844,390,16),(1366,900,16),(390,844,32)):
+                page.set_viewport_size(dict(width=width,height=height))
+                page.evaluate("size=>document.documentElement.style.setProperty('font-size',size+'px','important')",root)
+                boxes=choices.evaluate_all("""all=>{const card=document.querySelector('#learningGarden').getBoundingClientRect();
+                    return all.map(e=>{const r=e.getBoundingClientRect();return [r.left>=card.left&&r.right<=card.right,r.height>=44,e.scrollWidth<=e.clientWidth+1]})}""")
+                self.assertEqual(boxes,[[True,True,True]]*3,(width,root))
 
     def test_watering_popup_picture_and_words_fit_every_screen(self):
         messages=json.loads((ROOT/'frontend/shared/garden-water-messages.json').read_text())

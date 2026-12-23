@@ -97,7 +97,7 @@ function gardenLeaves(g,live=false){
  const row=make('div','garden-leaves');
  const filled=g.leaves.filter(fill=>fill===1).length;
  row.setAttribute('role','img');
- row.setAttribute('aria-label',g.phase+' · '+filled+' of '+g.leaves.length+' '+({sprouting:'sprouting stages',petal:'petals','fruit-forming':'fruit formation stages','fruit-ripening':'fruit ripening stages',leaf:'leaves'}[g.marker])+' filled');
+ row.setAttribute('aria-label',g.phase+' · '+filled+' of '+g.leaves.length+' '+({sprouting:'sprouting stages',bud:'bud stages',bloom:'blooming stages',pod:'seed stages',water:'water drops','fruit-forming':'fruit formation stages','fruit-ripening':'fruit ripening stages',leaf:'leaves'}[g.marker])+' filled');
  row.innerHTML=StudioGardenArt.meter(g,live);
  return row;
 }
@@ -264,11 +264,44 @@ function resetGarden(owner=''){
  gardenOrder=undefined;
  gardenSeenMaster=null;
  $('#learningGarden').classList.toggle('hidden',!owner);
- for(const sel of ['gardenArt','gardenStage','gardenProgress','gardenHomework','gardenLevel','gardenBloom','gardenList','gardenSource','gardenToggle']){
+ for(const sel of ['gardenArt','gardenStage','gardenProgress','gardenSeeds','gardenHomework','gardenLevel','gardenBloom','gardenList','gardenSource','gardenToggle']){
   $('#'+sel).replaceChildren();
  }
- $('#gardenMasterMessage').hidden=$('#gardenToggle').hidden=true;
+ $('#gardenMasterMessage').hidden=$('#gardenToggle').hidden=$('#gardenSeeds').hidden=true;
  setGardenOpen(false);
+}
+// Ripe seeds: offer up to three species this garden has not grown and plant the chosen one next.
+function paintGardenSeeds(seeds){
+ const host=$('#gardenSeeds');
+ host.hidden=!seeds?.offers?.length;
+ if(host.hidden){host.replaceChildren();return}
+ const title=make('div','garden-seed-title','Choose a seed to plant'),row=make('div','garden-seed-choices'),status=make('p','tiny');
+ status.setAttribute('role','status');status.hidden=true;
+ for(const seed of seeds.offers){
+  const v=StudioGardenArt.variety(gardenOwner,0,[seed]);
+  const b=button('','secondary',async()=>{
+   if(b.getAttribute('aria-pressed')==='true')return;
+   const id=qaIdentity(),all=row.querySelectorAll('button');
+   all.forEach(x=>x.disabled=true);status.hidden=true;
+   try{
+    const d=await learningApi('garden',{seed,cycle:seeds.cycle});
+    if(id!==qaIdentity()||id!==gardenOwner)return;
+    gardenRequest++;
+    paintGarden(d);
+    host.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+   }catch(err){
+    if(id!==qaIdentity())return;
+    status.textContent=err.message;status.hidden=false;
+    all.forEach(x=>x.disabled=false);
+   }
+  });
+  b.innerHTML=StudioGardenArt.seed(v);
+  const ko=make('span','',v.ko);ko.lang='ko';
+  b.append(make('span','',v.name),ko);
+  b.setAttribute('aria-pressed',String(seed===seeds.chosen));
+  row.append(b);
+ }
+ host.replaceChildren(title,row,status);
 }
 function paintGarden(d){
  gardenOrder=d.variety_order;
@@ -289,6 +322,7 @@ function paintGarden(d){
  const label=show($('#gardenArt'),'gardenCurrentMeaning',bloom.firstElementChild);
  if(!label)bloom.replaceChildren();
  else if(!bloom.firstElementChild)bloom.append(label);
+ paintGardenSeeds(d.seeds);
  gardenMotion.show(g,d.wilt);
  $('#gardenSource').textContent=(g.master||newMaster)?
   'Grown from a seed left by your '+StudioGardenArt.variety(gardenOwner,g.cycle-1,gardenOrder).name+'.':'';
