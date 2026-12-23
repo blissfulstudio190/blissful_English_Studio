@@ -2037,8 +2037,12 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #teacherReaderPage.reader-mobile-collapsed .reader-page-stepper{display:none}
  #teacherReaderPage .reader-landscape-toolbar.study-single-row:has(.reader-progress .reader-page-stepper:not([hidden]))>.reader-progress{grid-column:1/-1;grid-row:2}
  @media (max-width:655px){
-  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-file-actions)>.reader-progress{grid-column:1/3;grid-row:2}
-  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-file-actions)>.reader-paper-tools{grid-column:3/-1;grid-row:2}
+  /* Two rows with independent widths: transport and settings, then progress and document tools. */
+  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(>.reader-paper-tools .reader-file-actions){display:flex;flex-wrap:wrap}
+  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-file-actions)>.reader-toolbar{flex:none;width:auto;margin-inline-end:auto}
+  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-file-actions)>.reader-dock-settings{flex:none;margin:0}
+  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-file-actions)>.reader-progress{order:1;flex:1 1 40%;width:auto;min-width:0}
+  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-file-actions)>.reader-paper-tools{order:2;flex:none;width:auto;padding:0}
  }
  #teacherReaderPage .reader-paper-tools.reader-adaptive-tools:has(.reader-page-stepper:not([hidden])){flex-wrap:wrap;row-gap:2px}
  #teacherReaderPage .reader-adaptive-tools #readerSourceLabel{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
@@ -3094,6 +3098,15 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage.reader-mobile-collapsed .reader-main>#readerSelectionActions{
   order:1;position:sticky;bottom:0;z-index:3;background:var(--studio-surface,#fff)
  }
+ @media (orientation:landscape) and (max-height:540px) and (max-width:1100px){
+  #teacherReaderPage #readerSelectionActions:not(:has(button:enabled)){display:none!important}
+  #teacherReaderPage .reader-main>#readerSelectionActions{position:sticky;bottom:0;z-index:3;flex:none;background:var(--studio-surface,#fff)}
+  #teacherReaderPage .reader-main:has(>#readerSelectionActions button:enabled)>#readerBackToReading{bottom:64px}
+  #teacherReaderPage .reader-body.reader-pages-hidden:not(:has(>.reader-page-toggle))>.reader-main{grid-row:1}
+  #teacherReaderPage .reader-body:not(.reader-pages-hidden,:has(>.reader-page-toggle))>.reader-sidebar{grid-column:1/-1}
+ }
+ /* The sentence buttons match the 44px height of the controls beside them. */
+ #teacherReaderPage .document-reader-dock.study-single-row #readerTransport button[data-study-icon]:not([hidden]){height:var(--reader-control-size)!important;min-height:var(--reader-control-size)!important}
  /* The return target floats over the page corner, so showing it never shifts a toolbar. */
  #teacherReaderPage .reader-main:has(>#readerBackToReading){overflow:clip}
  #teacherReaderPage .reader-main>#readerBackToReading:not([hidden]){

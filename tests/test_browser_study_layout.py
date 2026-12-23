@@ -1358,8 +1358,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
         self.assertEqual(icons, expected)
 
     def assert_reader_selection_idle(self, bar):
-        """Idle tools fold away on a collapsed phone and stay inactive elsewhere."""
-        collapsed = bar.evaluate("el=>!!el.closest('.reader-mobile-collapsed')")
+        """Idle tools fold away on a collapsed or landscape phone and stay inactive elsewhere."""
+        collapsed = bar.evaluate("""el=>!!el.closest('.reader-mobile-collapsed')||
+            matchMedia('(orientation:landscape) and (max-height:540px) and (max-width:1100px)').matches""")
         expect(bar.locator('button:enabled')).to_have_count(0)
         if collapsed:
             expect(bar).to_be_hidden()
@@ -1511,6 +1512,62 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_reader_landscape_has_no_idle_rows_above_the_page(self):
+        """A short landscape screen goes straight from the player to the page."""
+        text = 'We came across a quiet garden. ' * 120
+        item = dict(id='saved-example', name='A walk', filename='Story.txt', size=len(text), accessed=int(time.time()))
+
+        def on_api(path, request):
+            if request.method == 'POST' and path == '/api/reader/library' and request.post_data_json['action'] == 'open':
+                return dict(item, pages=[dict(page=n, text=text, source='text') for n in (1, 2)])
+
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page = self.open_reader_page(browser, [item], on_api, has_touch=True, viewport=dict(width=813, height=325))
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.locator('.reader-library-document').click()
+            bar, toggle, paper = (page.locator(q) for q in ('#readerSelectionActions', '.reader-page-toggle', '#readerPaper'))
+            word = paper.locator('[data-offset]').nth(9)
+            for width, height, focus in ((813, 325, False), (568, 320, False), (640, 360, False), (932, 430, False), (813, 325, True)):
+                with self.subTest(width=width, focus=focus):
+                    page.set_viewport_size(dict(width=width, height=height))
+                    if focus:
+                        page.locator('#readerFocusToggle').click()
+                    expect(bar).to_be_hidden()
+                    dock, sheet, button = (item.bounding_box() for item in (page.locator('.document-reader-dock'), paper, toggle))
+                    self.assertLess(sheet['y'] - dock['y'] - dock['height'], 12)
+                    if not focus:
+                        edges = page.evaluate('''() => ['.reader-document-actions', '.document-reader-dock'].map(q => {
+                            const all = [...document.querySelectorAll(q + ' :is(button,summary)')].filter(b =>
+                                b.offsetWidth && !b.closest('.reader-mobile-tool-fields')).map(b => b.getBoundingClientRect());
+                            return {right: Math.max(...all.map(r => r.right)), heights: [...new Set(all.map(r => Math.round(r.height)))],
+                                rows: new Set(all.map(r => Math.round(r.top + r.height / 2))).size};
+                        })''')
+                        self.assertAlmostEqual(edges[0]['right'], edges[1]['right'], delta=1)
+                        self.assertEqual([edge['heights'] for edge in edges], [[44], [44]])
+                        self.assertEqual([edge['rows'] for edge in edges], [1, 2 if width <= 655 else 1])
+                        self.assertLess(button['y'] + button['height'], dock['y'])
+                        self.assertLessEqual(button['x'] + button['width'], width)
+                        toggle.click()
+                        expect(page.locator('#readerPageSidebar')).to_be_visible()
+                        toggle.click()
+                        expect(page.locator('#readerPageSidebar')).to_be_hidden()
+                    word.scroll_into_view_if_needed()
+                    before = word.bounding_box()
+                    word.tap()
+                    expect(bar).to_be_visible()
+                    self.assertEqual(word.bounding_box(), before)
+                    shown = bar.bounding_box()
+                    self.assertLessEqual(shown['y'] + shown['height'], height + 1)
+                    self.assertGreaterEqual(shown['y'], before['y'] + before['height'])
+                    page.keyboard.press('Escape')
+                    expect(bar).to_be_hidden()
+            page.set_viewport_size(dict(width=1366, height=820))
+            if page.locator('.reader-focus-mode').count():
+                page.locator('#readerFocusToggle').click()
+            self.assertTrue(toggle.evaluate("el => el.previousElementSibling.id === 'readerPageSidebar'"))
+            self.assertFalse(errors)
+
     def test_reader_return_target_while_idle_and_collapsed(self):
         """Scrolling away from the reading position shows the target without playback or an open toolbar."""
         text = 'We came across a quiet garden. ' * 120
@@ -1595,7 +1652,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         const rect=el.getBoundingClientRect();
                         const paper=document.querySelector('#readerPaper').getBoundingClientRect();
                         return !el.matches('.notebook-floating,[popover]') &&
-                            (el.closest('.reader-mobile-collapsed')
+                            (el.closest('.reader-mobile-collapsed')||matchMedia('(orientation:landscape) and (max-height:540px)').matches
                                 ?rect.top>=paper.top+96&&rect.bottom<=innerHeight+1
                                 :rect.bottom<=paper.top+1) &&
                             rect.left>=0&&rect.right<=document.documentElement.getBoundingClientRect().right+1;

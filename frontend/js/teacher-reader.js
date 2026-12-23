@@ -370,15 +370,24 @@
   const navHost=narrowLandscape&&mode!=='focus'?documentActions:
    narrowLandscape||root.clientWidth<480?progress.parentElement:docBar;
   if(pageNav.parentElement!==navHost)navHost.prepend(pageNav);
+  // Short landscape screens keep the page-list button in the header, not on a row of its own.
+  const toggleInHeader=shallowStudyMedia.matches&&mode!=='focus'&&pages.length>0;
+  if(toggleInHeader!==(toggleSidebar.parentElement===documentActions)){
+   const focused=document.activeElement===toggleSidebar;
+   if(toggleInHeader)documentActions.prepend(toggleSidebar);else sidebar.after(toggleSidebar);
+   if(focused)toggleSidebar.focus({preventScroll:true});
+  }
   controls.classList.toggle('reader-grouped-dock',inHeader);
   const wide=inHeader&&root.clientWidth>=1100;
   root.classList.toggle('reader-wide-header',wide);
   // Share the document row when it fits. Otherwise keep this group outside
   // the collapsible document tools, including in portrait and landscape.
-  const target=wide?quickStrip:$r('readerAnnotations');
-  if(selectionActions.nextElementSibling!==target){
+  // Short landscape screens place it after the page, where showing it cannot move the text.
+  const main=paper.parentElement,last=shallowStudyMedia.matches;
+  const target=last?null:wide?quickStrip:$r('readerAnnotations');
+  if(last?main.lastElementChild!==selectionActions:selectionActions.nextElementSibling!==target){
    const focused=selectionActions.contains(document.activeElement)?document.activeElement:null;
-   target.before(selectionActions);
+   if(last)main.append(selectionActions);else target.before(selectionActions);
    focused?.focus({preventScroll:true});
   }
   root.style.setProperty('--reader-layout-zoom',String(root.currentCSSZoom||1));
