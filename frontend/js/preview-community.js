@@ -9,7 +9,7 @@ function studioSampleCommunity(state){
  let sequence=1;
  const favbread=state.favbread=[{
   post_key:'a'.repeat(64),day:today,visibility:'member_only',display_name:'Mina',
-  topic_title:'A little joy on the bus',corrected:'A stranger made room for me on a crowded bus. That small kindness stayed with me all day.'
+  topic_title:'A little joy on the bus',corrected:'A stranger made room for me on a crowded bus. That small kindness stayed with me all day.',likes:2,liked:false,comments:1
  }];
  const notes=new Map([[favbread[0].post_key,[{id:sequence++,display_name:'June',text:'What a thoughtful gesture!',liked:false,likes:1}]]]);
  // Explicit consent and version checks still apply even though no post leaves this frame.
@@ -125,6 +125,7 @@ function studioSampleCommunity(state){
   if(route==='diary/community/delete'&&write&&post.can_delete){
    unpublish(entries.find(row=>key(row)===post.edit_entry_id));return {ok:true};
   }
+  if(route==='diary/community/like'&&write){react(post,'likes',d.liked);return {liked:post.liked,likes:post.likes}}
   if(route!=='diary/community/comments')return unavailable();
   const comments=notes.get(post.post_key)||[];
   if(write){
@@ -134,7 +135,7 @@ function studioSampleCommunity(state){
    }else if(d.action==='like'&&target)react(target,'likes',d.liked);
    else if(d.action==='delete'&&target?.can_delete)comments.splice(comments.indexOf(target),1);
    else return unavailable();
-   notes.set(post.post_key,comments);
+   notes.set(post.post_key,comments);post.comments=comments.length;
   }
   return {comments};
  }

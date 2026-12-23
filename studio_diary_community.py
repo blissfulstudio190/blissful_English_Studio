@@ -1,13 +1,15 @@
 """Audience-filtered journal feeds, excluding private feedback."""
+import base64
 from studio_diary_social import feed_item, post_key
 import re
-from flask import request
+from flask import Response, request
 import studio_settings as settings
 from studio_diary_design import read_published_card
 from studio_diary_schema import ensure_diary_schema as schema
 from studio_diary_sharing import MEMBER_POST, set_visibility
 from studio_diary_topic_plan import topic_for
 from studio_journal_tracks import music_clip
+from studio_http import PRIVATE_CACHE
 
 
 TEACHER_DIARY_OWNER = "__studio_teacher_private_diary__"
@@ -67,8 +69,64 @@ def visible_post(c, key, today, teacher_owner, *, viewer, owner=None):
     return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
 
 
+def set_post_like(c, post, owner, liked):
+    if liked:
+        c.execute('INSERT OR IGNORE INTO diary_post_likes VALUES(?,?,?)', (post['owner'], post['day'], owner))
+    else:
+        c.execute('DELETE FROM diary_post_likes WHERE post_owner=? AND day=? AND owner=?',
+                  (post['owner'], post['day'], owner))
+    return c.execute('SELECT COUNT(*) FROM diary_post_likes WHERE post_owner=? AND day=?',
+                     (post['owner'], post['day'])).fetchone()[0]
+
+
+def requested_post(data):
+    key = data.get('post') if isinstance(data, dict) else None
+    return key if isinstance(key, str) and re.fullmatch(r'[0-9a-f]{64}', key) else None
+
+
+def register_post_reactions(app, db, diary_owner, author_photos, teacher_owner, now, reply):
+    """Likes and author photos follow the same audience check as the post itself."""
+
+    @app.post('/api/diary/community/like')
+    def like_shared_diary():
+        owner = diary_owner()
+        if not owner:
+            return reply(403, error='회원 로그인 후 이용해 주세요.')
+        data = request.get_json(silent=True)
+        key = requested_post(data)
+        if not key or type(data.get('liked')) is not bool:
+            return reply(400, error='게시글을 확인해 주세요.')
+        with db() as c:
+            schema(c)
+            c.execute('BEGIN IMMEDIATE')
+            post = visible_post(c, key, now().date().isoformat(), teacher_owner, viewer=owner)
+            if not post:
+                return reply(404, error='게시글을 볼 수 없습니다.')
+            likes = set_post_like(c, post, owner, data['liked'])
+            c.commit()
+        return reply(liked=data['liked'], likes=likes)
+
+    @app.get('/api/diary/community/photo')
+    def shared_diary_author_photo():
+        # Profile photos stay with signed-in members, even on a fully public post.
+        viewer, key = diary_owner(), requested_post(request.args.to_dict())
+        photo = None
+        if viewer and key:
+            with db() as c:
+                schema(c)
+                post = visible_post(c, key, now().date().isoformat(), teacher_owner, viewer=viewer)
+                if post:
+                    photo = author_photos(c, [post['owner']]).get(post['owner'])
+        if not photo:
+            return reply(404, error='이미지가 없습니다.')
+        return Response(base64.b64decode(photo.partition(',')[2]), mimetype='image/jpeg', headers={
+            'Cache-Control': PRIVATE_CACHE, 'X-Content-Type-Options': 'nosniff',
+            'Cross-Origin-Resource-Policy': 'same-origin'})
+
+
 def register_diary_community(app, db, diary_owner, teacher_display_name,
-                             teacher_owner, now, reply, valid_day):
+                             teacher_owner, now, reply, valid_day, author_photos):
+    register_post_reactions(app, db, diary_owner, author_photos, teacher_owner, now, reply)
 
     @app.get('/api/diary/community')
     def diary_community():
@@ -92,6 +150,10 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
                 {FEED_DIARY_TITLE} AS topic_title,
                 (t.topic IS NOT NULL AND COALESCE(dt.title,'')='' AND COALESCE(style.free_topic,0)=0) AS uses_topic,
                 search.post_key AS search_post_key,
+                (SELECT COUNT(*) FROM diary_post_likes l WHERE l.post_owner=d.owner AND l.day=d.day) AS likes,
+                EXISTS(SELECT 1 FROM diary_post_likes l WHERE l.post_owner=d.owner AND l.day=d.day AND l.owner=?) AS liked,
+                (SELECT COUNT(*) FROM diary_comments dc WHERE dc.post_owner=d.owner AND dc.day=d.day
+                    AND (? OR NOT EXISTS(SELECT 1 FROM diary_member_comments mc WHERE mc.comment_id=dc.id))) AS comments,
                 image.position AS image_position
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
                 LEFT JOIN students u ON u.id=s.owner
@@ -104,11 +166,14 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
                 LEFT JOIN diary_images image ON image.scope='student' AND image.owner=d.owner AND image.day=d.day
                 WHERE {feed_filter(viewer)} AND (?='' OR substr(d.day,1,10)=?)
                 ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
-                (SEARCH_POLICY,teacher_owner,today,day,day,(int(page)-1)*20)).fetchall()
+                (viewer or '',member,SEARCH_POLICY,teacher_owner,today,day,day,(int(page)-1)*20)).fetchall()
             labels=diary_display_names(c, teacher_display_name, teacher_owner)
+            photos=author_photos(c, {row['owner'] for row in rows[:20]}) if viewer else {}
             items=[]
             for row in rows[:20]:
                 item = feed_item(row, viewer, labels.get(row['owner'], 'Member'))
+                if photos.get(row['owner']):
+                    item['author_photo']='/api/diary/community/photo?post='+item['post_key']
                 if row['uses_topic']:
                     item['uses_topic'] = True
                 if viewer and row['owner'] == teacher_owner:

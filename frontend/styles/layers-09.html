@@ -126,7 +126,7 @@
  body{--studio-active-page-max:var(--studio-page-standard)}
  body:has(main.wrap>:is(#extras,#accountingPage):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-wide)}
  body:has(main.wrap>#teacher:not(.hidden,[hidden])){--studio-active-page-max:var(--studio-calendar-max)}
- body:has(main.wrap>:is(#student,#account,#myLessons,#studentNotePage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,#teacherNotesPage,#teacherLibraryPage):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-booking)}
+ body:has(main.wrap>:is(#student,#account,#myLessons,#studentNotePage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,#teacherNotesPage,#teacherLibraryPage,#studentJournalPage,#sevenBeatitudes):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-booking)}
  body:has(main.wrap>#teacherReaderPage:not(.hidden,[hidden])){--studio-active-page-max:100vw}
  main.wrap{box-sizing:border-box;width:100%;max-width:none;min-width:0;padding-inline:var(--studio-page-gutter)}
  main.wrap>section[id],main.wrap#studioMain>section[id]{
@@ -144,7 +144,7 @@
  /* Page headings fill the section's column: title at its left edge, actions at
     its right edge. Set a page width on the section, never on its heading. */
  main.wrap>section>.hero{flex-direction:row;flex-wrap:wrap;justify-content:space-between}
- main.wrap>:is(#myLessons,#studentNotePage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,#teacherNotesPage,#teacherLibraryPage){--studio-page-max:var(--studio-page-booking)}
+ main.wrap>:is(#myLessons,#studentNotePage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,#teacherNotesPage,#teacherLibraryPage,#studentJournalPage,#sevenBeatitudes){--studio-page-max:var(--studio-page-booking)}
  main.wrap>#student,main.wrap>#account{--studio-page-max:var(--studio-page-booking);max-width:var(--studio-page-booking);margin-inline:auto}
  #passes .pass-purchase-layout{width:100%;max-width:100%;margin-inline:auto}
  #guestTrialPage>.guest-trial-form{max-width:900px}
@@ -152,8 +152,7 @@
  #authPage:not(:has(#newName:not(.hidden)))>.auth-page{max-width:490px}
  #teacher #login{max-width:490px;margin-inline:auto}
  /* Limit long reading lines without narrowing the surrounding page or its tools. */
- :is(#board,#dailyBeatitudes,#sevenBeatitudes) :is(.post-text-column,.diary-feed-body,.diary-comments)>p,
- #sevenBeatitudes .diary-feed-body{max-inline-size:80ch}
+ :is(#board,#dailyBeatitudes,#sevenBeatitudes) :is(.post-text-column,.diary-comments)>p{max-inline-size:80ch}
  #studentJournalPage :is(.diary-rich-editor,.diary-corrected-card,.read-aloud-passage){overflow-wrap:anywhere}
 
  #studentJournalPage .diary-study-flow{min-width:0}
@@ -329,7 +328,6 @@
  main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) .search-filter input{box-sizing:border-box;width:100%;max-width:100%}
  #studentJournalPage .journal-heading,#studentJournalPage .journal-heading-actions{min-width:0;flex-wrap:wrap;align-items:center}
  #studentJournalPage .journal-heading-actions :is(button,select){max-width:100%;min-width:0;box-sizing:border-box}
- #studentJournalPage .journal-list:not(.journal-gallery) .journal-row{grid-template-columns:minmax(0,1fr) auto}
  #studentJournalPage .journal-list .journal-row{
   display:grid;align-items:start;text-align:left;width:100%;box-sizing:border-box;min-width:0;
  }

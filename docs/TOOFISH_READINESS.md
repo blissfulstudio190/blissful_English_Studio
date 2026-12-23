@@ -102,3 +102,8 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 - Each earned gain on My Learning moves once from the amount last shown on that device to the new amount: the meter fills, each drawing finishes in its own way, the goal responds, and the plant changes with the milestone. A gain earned on another screen waits until the meter is visible with no dialog open. Thresholds, saved progress, species order and watering message order are unchanged; the only new stored value is a per-account display marker in the browser.
 - The watering popup uses a larger picture and larger English and Korean text, places them side by side in landscape, and fits enlarged text without scrolling. A custom message near the 160-character limit in both languages can still scroll at 200% browser zoom on a phone.
 - Next: owner review of the motion speed on a real iPhone and Android phone.
+
+### Shared journal cards, likes and fold controls
+- The shared journal reads `likes`, `liked`, `comments` and, for signed-in viewers, `author_photo`. `POST /api/diary/community/like` and `GET /api/diary/community/photo` reuse the post's own audience check. Profile photos are never served to visitors.
+- One new table, `diary_post_likes`, is created on first use. Triggers clear it when a post is retracted or an account is deleted. The previous release ignores it, so a rollback needs no migration.
+- Next: owner review of the preview, then merge.

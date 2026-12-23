@@ -427,8 +427,8 @@
   const picture=data.pictureDetails(q);if(!picture)return;
   const photo=make('img','speaking-picture');photo.src=picture.src;photo.alt='사진 묘사 연습 이미지';photo.loading='lazy';
   const example=make('p','speaking-picture-example',picture.example);example.lang='en';example.hidden=true;
-  const toggle=button('예시 답변 보기','secondary');toggle.setAttribute('aria-expanded','false');
-  toggle.onclick=()=>{example.hidden=!example.hidden;toggle.textContent=example.hidden?'예시 답변 보기':'예시 답변 접기';toggle.setAttribute('aria-expanded',String(!example.hidden));};
+  const toggle=studioFoldControl(button('',''),false,'예시 답변');
+  toggle.onclick=()=>{example.hidden=!example.hidden;studioFoldControl(toggle,!example.hidden,'예시 답변')};
   item.append(photo,toggle,example);
  }
  function questionNotebook(q,i,valid){
@@ -878,7 +878,7 @@
   const valid=()=>current(token)&&phase==='review';
   const updateReport=completed?reportTools(valid):()=>{};
   const items=()=>Array.from(ui.Recordings.querySelectorAll(':scope > details.speaking-review-item'));
-  const updateToggle=()=>{ui.ToggleAll.textContent=items().every(item=>item.open)?'전체 접기':'전체 펼치기';};
+  const updateToggle=()=>studioFoldControl(ui.ToggleAll,items().every(item=>item.open),'전체');
   let lastSummary='';
   function updateSummary(){
    const summary=data.summarizeFeedback(controllers.map(c=>c.diagnostics)),trends=persistTrend(),signature=JSON.stringify([summary,trends]);

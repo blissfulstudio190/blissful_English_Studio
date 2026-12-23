@@ -568,7 +568,8 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   if(filter!=='studio')search.value='';
   refreshLibrary();
  }
- const more=b('곡 더 보기',loadMore,'music-more');
+ const more=b('',loadMore,'music-more studio-fold');
+ more.title='곡 더 보기';more.setAttribute('aria-label',more.title);
  more.hidden=true;
  const normalize=text=>text.toLowerCase().replace(/é/g,'e').replace(/[\s-]+/g,'');
  const filters=node('div','','music-filters'),volume=node('input'),level=node('output');

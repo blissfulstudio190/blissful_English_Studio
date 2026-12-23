@@ -265,6 +265,7 @@ register_notification_routes(
 )
 register_diary(app, context.db, context.learning_member_id, context.now, teacher_allowed=auth,
                teacher_display_name=lambda c: teacher_profile.teacher_identity(c)['username'],
+               author_photos=teacher_profile.author_photos,
                save_important_mistakes=mistake_review.save_important_mistakes)
 
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)

@@ -1424,36 +1424,39 @@ function notebookPractice(title,expression,examples=[]){
 }
 // A single deliberate expansion for long text. Study tools expand the same
 // DOM source before reading it; folding closes any active embedded player.
-function expandableStudyText(root,container,{minLength=420,close=()=>{},card,title}={}){
- // Shared journals preview every entry: one title line, five lines of writing and the first photo beside them.
- // Only the view is folded. The full text stays in the page.
+function expandableStudyText(root,container,{minLength=420,close=()=>{},card}={}){
+ // Only the view is folded. The full text stays in the page. A shared journal shows short
+ // writing whole, with its photos and stickers. Longer writing folds to five lines, with the
+ // first photo kept visible on the right.
  if(!root||(!card&&(root.textContent.trim().length<=minLength||root.querySelector('img,video,table'))))return ()=>{};
- const media=!!card&&!!root.querySelector('img,video,table,[data-journal-sticker]');
- const toggle=button('더 보기','study-text-expand',()=>{
-  if(root.classList.contains('community-text-preview'))expand();else fold();
- });
- function fold(){
-  close();root.classList.add('community-text-preview');card?.classList.add('community-card-preview');
-  if(card)paintFoldToggle(toggle,true);else{toggle.textContent='더 보기';toggle.setAttribute('aria-expanded','false')}
-  measure();
+ let open=false,whole=false,measured='';
+ const toggle=button('','study-text-expand',()=>open?fold():expand());
+ const first=card&&root.querySelector('img:not([data-journal-sticker],[data-journal-sticker] img)');
+ const photo=first?make('img','community-photo-preview'):null;
+ if(photo){photo.src=first.src;photo.alt=first.alt;root.before(photo)}
+ const preview=on=>{root.classList.toggle('community-text-preview',on);if(photo)photo.hidden=!on};
+ function show(){
+  preview(!open);
+  studioFoldControl(toggle,open);
  }
- function expand(){
-  root.classList.remove('community-text-preview');card?.classList.remove('community-card-preview');
-  if(card)paintFoldToggle(toggle,false);else{toggle.textContent='접기';toggle.setAttribute('aria-expanded','true')}
- }
+ function fold(){close();open=false;measured='';show();measure()}
+ function expand(){if(!toggle.hidden){open=true;show()}}
  function measure(){
-  if(!card||!root.classList.contains('community-text-preview')||!root.clientWidth)return;
-  toggle.hidden=!media&&root.scrollHeight<=root.clientHeight+1&&(!title||title.scrollWidth<=title.clientWidth+1);
+  if(!card||whole||open||!root.clientWidth)return;
+  // Measure again only when the available width or the text size changes.
+  const size=root.clientWidth+'/'+getComputedStyle(root).fontSize;
+  if(size===measured)return;
+  measured=size;preview(true);
+  toggle.hidden=root.scrollHeight<=root.clientHeight+1;
+  preview(!toggle.hidden);
  }
- if(card){
-  const corner=make('div','community-fold'),photo=root.querySelector('img:not([data-journal-sticker],[data-journal-sticker] img)');
-  root.before(corner);
-  if(photo){
-   const preview=make('img','community-photo-preview');preview.src=photo.src;preview.alt=photo.alt;corner.append(preview);
-  }
-  corner.append(root,toggle);
- }else container.append(toggle);
- fold();
+ // The gallery shows each entry whole, as in the writer's own journal.
+ expand.showWhole=on=>{
+  whole=on;
+  if(on){preview(false);toggle.hidden=true}
+  else{toggle.hidden=false;fold()}
+ };
+ container.append(toggle);fold();
  if(card){
   new ResizeObserver(measure).observe(root);
   root.addEventListener('click',event=>{

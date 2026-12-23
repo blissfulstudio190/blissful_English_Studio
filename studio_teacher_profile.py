@@ -1,4 +1,5 @@
 import json
+from studio_diary_community import TEACHER_DIARY_OWNER
 from studio_profile_photo import normalize_profile_photo
 import time
 
@@ -15,6 +16,18 @@ from studio_security import validate_username
 def teacher_identity(c):
     r=c.execute('SELECT username,avatar FROM teacher_identity WHERE id=1').fetchone()
     return dict(r) if r else {'username':'Blissful','avatar':None}
+
+
+def author_photos(c, owners):
+    """Current profile photos for journal authors. Authors without one are omitted."""
+    owners = list(owners)
+    marks = ','.join('?'*len(owners))
+    photos = {row['id']: row['avatar'] for row in c.execute(
+        f'SELECT id,avatar FROM students WHERE id IN ({marks}) AND avatar IS NOT NULL', owners)}
+    teacher = teacher_identity(c)['avatar']
+    if teacher and TEACHER_DIARY_OWNER in owners:
+        photos[TEACHER_DIARY_OWNER] = teacher
+    return photos
 
 
 def set_student_level(c, owner, data):

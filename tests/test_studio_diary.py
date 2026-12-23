@@ -126,6 +126,54 @@ class DiaryTests(unittest.TestCase):
             for table in ('diary_member_comments','diary_member_publications'):
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0],0)
 
+    def test_post_likes_follow_the_audience_and_end_with_the_post(self):
+        alice, bob = {'X-Test-Member':'alice'}, {'X-Test-Member':'bob'}
+        feed, url = '/api/diary/community', '/api/diary/community/like'
+        self.post(action='save', original='A small joy.')
+        self.assertEqual(self.publish(visibility='member_only').status_code, 200)
+        key = self.client.get(feed, headers=bob).json['items'][0]['post_key']
+        like = dict(post=key, liked=True)
+        self.assertEqual(self.client.post(url, json=like).status_code, 403)
+        for bad in (dict(like, liked='yes'), dict(like, post='x'), [key]):
+            self.assertEqual(self.client.post(url, headers=bob, json=bad).status_code, 400)
+        self.assertEqual(self.client.post(url, headers=bob, json=dict(like, post='0'*64)).status_code, 404)
+        for _ in range(2):
+            self.assertEqual(self.client.post(url, headers=bob, json=like).json, dict(liked=True, likes=1))
+        for headers, liked in ((bob, True), (alice, False)):
+            item, = self.client.get(feed, headers=headers).json['items']
+            self.assertEqual((item['likes'], item['liked'], item['comments']), (1, liked, 0))
+        self.client.post(feed+'/comments', headers=bob, json=dict(post=key, text='Lovely.'))
+        self.assertEqual(self.client.get(feed, headers=alice).json['items'][0]['comments'], 1)
+        # Made public later, a members-only comment stays out of the visitor count.
+        self.assertEqual(self.publish().status_code, 200)
+        self.assertEqual(self.client.get(feed).json['items'][0]['comments'], 0)
+        self.assertEqual(self.client.post(url, headers=bob, json=dict(like, liked=False)).json['likes'], 0)
+        self.client.post(url, headers=bob, json=like)
+        self.assertEqual(self.publish(visibility='private').status_code, 200)
+        self.assertEqual(self.client.post(url, headers=bob, json=like).status_code, 404)
+        with self.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_post_likes').fetchone()[0], 0)
+
+    def test_author_photos_are_for_signed_in_members_only(self):
+        import base64
+        photo = 'data:image/jpeg;base64,'+base64.b64encode(b'jpeg').decode()
+        app = Flask(__name__)
+        register_diary(app, self.db, lambda: request.headers.get('X-Test-Member'), lambda: datetime(2026,12,15,12),
+                       author_photos=lambda c, owners: {o: photo for o in owners if o == 'alice'})
+        client = app.test_client()
+        for owner in ('alice', 'bob'):
+            self.post(owner, action='save', original='Hello from '+owner)
+            self.assertEqual(self.publish(owner).status_code, 200)
+        feed = '/api/diary/community'
+        self.assertFalse(any('author_photo' in item for item in client.get(feed).json['items']))
+        items = {i['corrected']: i for i in client.get(feed, headers={'X-Test-Member':'bob'}).json['items']}
+        self.assertNotIn('author_photo', items['Hello from bob'])
+        url = items['Hello from alice']['author_photo']
+        self.assertEqual(client.get(url).status_code, 404)
+        shown = client.get(url, headers={'X-Test-Member':'bob'})
+        self.assertEqual((shown.data, shown.mimetype, shown.headers['Cache-Control']), (b'jpeg', 'image/jpeg', 'private, no-store'))
+        self.assertEqual(client.get(feed+'/photo?post='+items['Hello from bob']['post_key'], headers={'X-Test-Member':'bob'}).status_code, 404)
+
     def test_search_titles_never_fall_back_to_the_approved_prompt(self):
         from studio_diary_search import SEARCH_POLICY, search_publications
 
@@ -1167,7 +1215,7 @@ class DiaryTests(unittest.TestCase):
         member=self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items']
         self.assertEqual({x['corrected'] for x in member},{'After edit public'})
         for item in member:
-            self.assertEqual(set(item),{'day','corrected','visibility','shared_at','display_name','topic_title','post_key','can_delete','edit_entry_id'})
+            self.assertEqual(set(item),{'day','corrected','visibility','shared_at','display_name','topic_title','post_key','can_delete','edit_entry_id','likes','liked','comments'})
             self.assertTrue(item['can_delete'])
             self.assertEqual(item['edit_entry_id'],item['day'])
         self.assertEqual(self.post(action='save',original='Before edit public revised').status_code,200)
@@ -1500,13 +1548,13 @@ class JournalSocialTests(unittest.TestCase):
         row = dict(day='2026-12-10:2', owner='a', corrected='Shared', visibility='public',
                    shared_at='time', topic_title='Title', original='private', phone='private',
                    feedback='private', booking='private', email='private', author='a',
-                   id='comment', text='Hi', created='time', likes=2, liked=0)
+                   id='comment', text='Hi', created='time', likes=2, liked=0, comments=1)
         for viewer in (None, 'b', 'a'):
             item = feed_item(row, viewer, 'A')
             self.assertEqual(item.pop('edit_entry_id', None), row['day'] if viewer == 'a' else None)
             self.assertEqual(item['can_delete'], viewer == 'a')
             self.assertEqual(set(item), {'day','corrected','visibility','shared_at','topic_title',
-                                         'display_name','can_delete','post_key'})
+                                         'display_name','can_delete','post_key','likes','liked','comments'})
             comment = comment_item(row, viewer, 'A', moderator=False)
             self.assertEqual(comment['can_delete'], viewer == 'a')
             self.assertEqual(set(comment), {'id','display_name','text','created','likes','liked','can_delete'})

@@ -601,24 +601,42 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   assert.deepEqual(ids['#todayLearningList'].children.map(row=>row.children.at(-1).textContent),[sharedLearningPrompts.journal,sharedLearningPrompts.review,sharedLearningPrompts.homework]);
 });
 
-test('journal prompts stay in the disclosure and never supply the title',()=>{
+test('a topic fills an empty new title only when the writer chose the topic',()=>{
   const journal=readFileSync(new URL('../frontend/js/student-diary.js',import.meta.url),'utf8');
   const control=journal.slice(journal.indexOf('  function showTopic(t){'),journal.indexOf('  if(guided)showTopic(approvedTopic)'));
   for(const guided of [true,false]){
-    for(const title of ['','My own words']){
-      const ctx={node:()=>({setAttribute(){},append(){}}),row:{custom_title:title},current:()=>true,e:1,
-        topicBox:{hidden:true,open:false},guided,renderJournalPrompt(box,t){box.question=t.topic}};
+    for(const row of [undefined,{custom_title:''},{custom_title:'My own words'}]){
+      const ctx={node:()=>({setAttribute(){},append(){}}),row,current:()=>true,e:1,topicTitle:'',filledTitle:'',journalTopicTitle:topic=>String(topic||'').trim(),
+        dialog:{append(){}},writingModes:{},paintWriting(){},
+        guide:{append(){}},topicBox:{hidden:true,open:false},guided,renderJournalPrompt(box,t){box.question=t.topic}};
       const {showTopic,titleField}=vm.runInNewContext(control+';({showTopic,titleField})',ctx);
       for(const topic of [null,'   ','What did you learn?']){
         showTopic({topic});
         assert.equal(ctx.topicBox.hidden,!topic?.trim());
-        assert.equal(titleField.value,title);
-        assert.equal(titleField.placeholder,undefined);
       }
-      assert.equal(ctx.topicBox.open,guided);
+      assert.equal(titleField.value,guided&&!row?'What did you learn?':row?.custom_title||'');
+      // The translation, reading and sample stay folded in every mode.
+      assert.equal(ctx.topicBox.open,false);
       assert.equal(ctx.topicBox.question,'What did you learn?');
     }
   }
+});
+
+test('a long topic lends its question to the title within the title limit',()=>{
+  const journal=readFileSync(new URL('../frontend/js/student-diary.js',import.meta.url),'utf8');
+  const start=journal.indexOf(' const journalTopicTitle='),title=vm.runInNewContext(journal.slice(start,journal.indexOf('\n };',start)+4)+';journalTopicTitle');
+  assert.equal(title('What are you grateful for?\nThink of one small thing.'),'What are you grateful for?');
+  assert.equal(title(undefined),'');
+  assert.equal(title('The season is busy. '.repeat(12)+'What matters most? Tell us.'),'What matters most?');
+  const cut=title('word '.repeat(100));
+  assert.ok(cut.length<=200&&cut.endsWith('word…'));
+});
+
+test('an untitled journal is named after the date it is written for',()=>{
+  const journal=readFileSync(new URL('../frontend/js/student-diary.js',import.meta.url),'utf8');
+  const start=journal.indexOf(' const journalDateTitle='),name=vm.runInNewContext(journal.slice(start,journal.indexOf('\n',start))+';journalDateTitle');
+  assert.equal(name('2026-12-23'),'December 23, 2026 Reflection');
+  assert.equal(name('2027-01-01'),'January 1, 2027 Reflection');
 });
 
 test('shared learning questions distinguish empty homework for teachers and learners',()=>{

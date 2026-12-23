@@ -191,6 +191,18 @@ def ensure_diary_schema(c):
         AFTER DELETE ON diary_sharing BEGIN
         DELETE FROM diary_comments WHERE post_owner=OLD.owner AND day=OLD.day;
         END""")
+    # One like per member and post. Retracting a post or closing either account removes them.
+    c.execute("""CREATE TABLE IF NOT EXISTS diary_post_likes (
+        post_owner TEXT NOT NULL, day TEXT NOT NULL, owner TEXT NOT NULL,
+        PRIMARY KEY(post_owner,day,owner))""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_post_likes_unshared
+        AFTER DELETE ON diary_sharing BEGIN
+        DELETE FROM diary_post_likes WHERE post_owner=OLD.owner AND day=OLD.day;
+        END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_post_likes_student_deleted
+        AFTER DELETE ON students BEGIN
+        DELETE FROM diary_post_likes WHERE owner=OLD.id OR post_owner=OLD.id;
+        END""")
     c.execute("""CREATE TRIGGER IF NOT EXISTS diary_sharing_student_deleted
         AFTER DELETE ON students BEGIN
         DELETE FROM diary_sharing WHERE owner=OLD.id;
