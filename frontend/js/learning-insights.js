@@ -9,29 +9,23 @@
  const heading=(parent,text,icon)=>{const title=make('h3','',text);if(icon)title.dataset.actionIcon=icon;parent.append(title)};
  let savedExams,assignments;
  const searchOpen=document.getElementById('learningSearchOpen');
- const resume=document.getElementById('continueReader'),journal=document.getElementById('continueJournal');
+ const resume=document.getElementById('continueReader');
  function clear(){
   assignments?.remove();assignments=null;savedExams?.remove();savedExams=null;
   host.replaceChildren();actions.replaceChildren();actions.hidden=true;host.hidden=true;
   quick.replaceChildren();quick.hidden=true;searchOpen.hidden=true;searchOpen.onclick=null;
-  for(const item of [resume,journal]){item.hidden=true;item.onclick=null}
+  resume.hidden=true;resume.onclick=null;
  }
  // Bind the whole row to the same overview and remove old handlers when the owner changes.
  function shortcuts(data){
   if(!studioLearningInteractive())return;
   const owner=qaIdentity();
   const run=fn=>()=>{if(owner===qaIdentity()&&canUseVocabulary()&&studioLearningInteractive())fn()};
-  const readJournal=data.last_journal_read||data.recent_journal?.id;
   const material=data.last_material_read||data.recent_material?.id;
-  const target=data.latest_document?['이어읽기',()=>view('teacherReaderPage',false,{resumeReader:true})]:
-    material?['수업 자료 이어읽기',()=>openMaterials('',material)]:
-    readJournal?['일기 이어읽기',()=>view('studentJournalPage',false,{journalPane:'resume-entry:'+readJournal})]:null;
-  if(target){
-   resume.textContent=target[0];resume.onclick=run(target[1]);resume.hidden=false;
-  }
-  if(data.recent_journal){
-   journal.onclick=run(()=>view('studentJournalPage',false,{journalPane:'resume'}));journal.hidden=false;
-  }
+  // Always present, so the three shortcuts keep the columns of the cards above.
+  resume.onclick=run(data.latest_document?()=>view('teacherReaderPage',false,{resumeReader:true}):
+    material?()=>openMaterials('',material):()=>view('teacherReaderPage'));
+  resume.hidden=false;
   quick.append(
    button('공유일기 읽기','secondary',run(()=>window.studioSevenBeatitudes.openLatest())),
    button('새로운 표현 배워보기','secondary',run(()=>view('dailyBeatitudes')))
