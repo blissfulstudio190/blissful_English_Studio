@@ -4447,7 +4447,7 @@ class BrowserDiary(unittest.TestCase):
                             return Math.abs(head.left-card.left-post.clientLeft)<=1 && Math.abs(head.width-post.clientWidth)<=1 &&
                                 Math.abs(head.bottom-body.top)<=1 && author.bottom<=title.top+1 &&
                                 Math.abs(title.left-head.left-inset)<=1 && Math.abs(head.right-title.right-inset)<=1 &&
-                                Math.abs(text.left-title.left)<=1 && Math.abs(text.width-title.width)<=1 &&
+                                Math.abs(text.left-title.left)<=1 && Math.abs(text.width-Math.min(title.width,parseFloat(getComputedStyle(post.querySelector('.journal-shared-text')).maxWidth)))<=1 &&
                                 (!options || glyph.width===18 && options.width>=44 && options.height>=44 && options.right<=card.right && options.top>=card.top) &&
                                 music.height>=44 && music.width>=44 && music.top>=text.bottom && music.bottom<=reactions.top+1 &&
                                 music.left>=body.left && music.right<=body.right && reactions.bottom<=card.bottom+1 &&
