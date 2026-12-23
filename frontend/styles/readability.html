@@ -3129,8 +3129,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   --reader-button:44px;--reader-bar-gap:4px;
   @media (max-width:760px) and (orientation:portrait){--reader-button:clamp(30px,calc((100vw - 62px)/8),48px)}
  }
- #teacherReaderPage:not(.reader-empty) .document-reader-dock.study-single-row :is(#readerTransport>button,.reader-document-actions>button,.reader-page-stepper>button,.reader-mobile-expand,.reader-dock-settings>summary,.reader-file-actions>button,.reader-mobile-tools>summary,#readerFocusToggle,#readerBackToReading):not([hidden]),
- #teacherReaderPage:not(.reader-empty) :is(.reader-hero>#readerShadowToggle,.reader-document-actions>button,.reader-document-actions .reader-page-stepper>button,.reader-paper-tools .reader-file-actions>button,.reader-paper-tools .reader-mobile-tools>summary,.reader-page-toggle):not([hidden]){
+ #teacherReaderPage:not(.reader-empty) .document-reader-dock.study-single-row :is(#readerTransport>button,.reader-document-actions>button[data-study-icon],.reader-page-stepper>button,.reader-mobile-expand,.reader-dock-settings>summary,.reader-file-actions>button,.reader-mobile-tools>summary,#readerFocusToggle,#readerBackToReading):not([hidden]),
+ #teacherReaderPage:not(.reader-empty) :is(.reader-hero>#readerShadowToggle,.reader-hero .reader-document-actions>button[data-study-icon],.reader-document-actions .reader-page-stepper>button,.reader-paper-tools .reader-file-actions>button,.reader-paper-tools .reader-mobile-tools>summary,.reader-page-toggle):not([hidden]){
   box-sizing:border-box;flex:0 0 var(--reader-button)!important;margin:0!important;
   width:var(--reader-button)!important;min-width:0!important;min-inline-size:0!important;max-width:none!important;height:44px!important;min-height:44px!important
  }
