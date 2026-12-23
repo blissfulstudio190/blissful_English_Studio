@@ -154,11 +154,11 @@
   main.wrap #studentJournalPage:not(.writing-focus):has(>.diary-writing-guide>:not([hidden]))>:is(.blessing-subnav,.journal-heading){grid-column:1/-1}
   main.wrap #studentJournalPage:not(.writing-focus)>.diary-writing-guide:has(>:not([hidden])){grid-column:2;grid-row:3/span 24;position:sticky;top:calc(var(--studio-header-height,64px) + 12px)}
   main.wrap #studentJournalPage:not(.writing-focus) .diary-writing-guide>.journal-writing-modes:not([hidden]){display:flex;flex-wrap:nowrap;width:100%}
-  main.wrap #studentJournalPage:not(.writing-focus) .journal-writing-modes>button{flex:1 1 auto!important;width:auto;padding-inline:6px!important;text-align:center;justify-content:center;white-space:nowrap}
+  main.wrap #studentJournalPage:not(.writing-focus) .journal-writing-modes>button{flex:1 1 0!important;width:auto;padding-inline:6px!important;text-align:center;justify-content:center;white-space:nowrap}
  }
  @media(max-width:540px){
   main.wrap #studentJournalPage .journal-writing-modes{width:100%}
-  main.wrap #studentJournalPage .journal-writing-modes>button{flex:1 1 auto!important;padding-inline:6px!important;white-space:nowrap}
+  main.wrap #studentJournalPage .journal-writing-modes>button{flex:1 1 0!important;padding-inline:6px!important;white-space:nowrap}
   .community-topic-actions>button{flex:1 1 auto!important}
  }
 }

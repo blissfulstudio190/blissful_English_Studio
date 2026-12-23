@@ -33,7 +33,7 @@
  function rememberEntry(row){items=items.filter(x=>entryKey(x)!==entryKey(row));items.push(row)}
  const node=(tag,text='',cls='')=>make(tag,cls,text);
  const journalViewModes=Object.freeze([['list','목록'],['gallery','갤러리']]);
- const journalWritingModes=Object.freeze({topic:'주제로 일기쓰기',free:'자유주제로 일기쓰기'});
+ const journalWritingModes=Object.freeze({topic:'오늘의 주제',free:'자유 주제'});
  // A topic can be a long paragraph. Its question then stands in as the title, within the title limit.
  const journalTopicTitle=topic=>{
   // The first line of a stored topic is its title; the rest is the body.
@@ -694,7 +694,7 @@
    if(topicTitle)renderJournalPrompt(topicBox,t);
    // The example sentence starts the title. A devotional's example is its reading, so the question stays.
    defaultTitle=topicTitle&&!t.reflection&&journalTopicTitle(t.example)||topicTitle;
-   // Opened from "주제로 일기쓰기": fill in the title only, never the writing.
+   // Opened from the daily topic: fill in the title only, never the writing.
    if(guided&&!row&&!titleField.value)titleField.value=filledTitle=defaultTitle;
    paintWriting();
   }
