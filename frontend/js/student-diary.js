@@ -33,7 +33,7 @@
  function rememberEntry(row){items=items.filter(x=>entryKey(x)!==entryKey(row));items.push(row)}
  const node=(tag,text='',cls='')=>make(tag,cls,text);
  const journalViewModes=Object.freeze([['list','목록'],['gallery','갤러리']]);
- const journalWritingModes=Object.freeze({topic:'주제로 일기쓰기',free:'자유주제로 일기쓰기'});
+ const journalWritingModes=Object.freeze({topic:'오늘의 주제',free:'자유 주제'});
  // A topic can be a long paragraph. Its question then stands in as the title, within the title limit.
  const journalTopicTitle=topic=>{
   // The first line of a stored topic is its title; the rest is the body.
@@ -663,7 +663,7 @@
   // Keep a draft in its original writing mode even when resumed from the archive.
   const draftMode=mode||(row?.completed===false?(row.free_topic?'free':'topic'):'');
   const finished=!!row&&row.completed!==false,keepsTopicTitle=finished&&!row.custom_title;
-  let writingMode=draftMode,topicTitle='',filledTitle='',ownTitle='';
+  let writingMode=draftMode,topicTitle='',defaultTitle='',filledTitle='',ownTitle='';
   function freeTopic(){return finished?!!row.free_topic:writingMode!=='topic'}
   // A finished entry keeps its saved title. Only a new entry or a draft offers the choice.
   const writingModes=node('div','','journal-modes journal-writing-modes');
@@ -672,6 +672,8 @@
    const choice=b(label,()=>chooseWriting(id));choice.dataset.mode=id;writingModes.append(choice);
   }
   function paintWriting(){
+   // Free writing folds the topic to its Today's Reflection line. One tap opens it again.
+   topicBox.classList.toggle('journal-topic-folded',writingMode==='free');
    for(const choice of writingModes.children){
     choice.hidden=choice.dataset.mode==='topic'&&!topicTitle;
     choice.setAttribute('aria-pressed',String(topicTitle?choice.dataset.mode===writingMode:choice.dataset.mode==='free'));
@@ -680,8 +682,9 @@
   function chooseWriting(id){
    if(busy||writingMode===id)return;
    writingMode=id;
+   if(id==='free')topicBox.open=false;
    const title=titleField.value.trim();
-   if(id==='topic'){ownTitle=title;titleField.value=filledTitle=topicTitle}
+   if(id==='topic'){ownTitle=title;titleField.value=filledTitle=defaultTitle}
    else if(title===filledTitle){titleField.value=ownTitle;filledTitle=''}
    paintWriting();changed();
   }
@@ -689,8 +692,10 @@
    if(!current(e))return;
    topicTitle=journalTopicTitle(t?.topic);topicBox.hidden=!topicTitle;
    if(topicTitle)renderJournalPrompt(topicBox,t);
-   // Opened from "주제로 일기쓰기": fill in the title only, never the writing.
-   if(guided&&!row&&!titleField.value)titleField.value=filledTitle=topicTitle;
+   // The example sentence starts the title. A devotional's example is its reading, so the question stays.
+   defaultTitle=topicTitle&&!t.reflection&&journalTopicTitle(t.example)||topicTitle;
+   // Opened from the daily topic: fill in the title only, never the writing.
+   if(guided&&!row&&!titleField.value)titleField.value=filledTitle=defaultTitle;
    paintWriting();
   }
   const titleField=node('textarea'),titleLine=node('div','','diary-title-field');
@@ -1333,7 +1338,7 @@
   }
   const extra=detail.childElementCount>0;
   // Without details or hidden lines there is nothing left to open.
-  const fitTopic=()=>{if(!box.open)box.classList.toggle('journal-topic-complete',!extra&&question.scrollHeight<=question.clientHeight+1)};
+  const fitTopic=()=>{if(!box.open)box.classList.toggle('journal-topic-complete',!box.classList.contains('journal-topic-folded')&&!extra&&question.scrollHeight<=question.clientHeight+1)};
   new ResizeObserver(fitTopic).observe(question);
   summary.addEventListener('click',event=>{if(box.classList.contains('journal-topic-complete'))event.preventDefault()});
   box.replaceChildren(summary,detail);

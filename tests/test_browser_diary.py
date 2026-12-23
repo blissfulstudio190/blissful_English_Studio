@@ -5734,7 +5734,7 @@ class BrowserDiary(unittest.TestCase):
                             self.assertAlmostEqual(b['y'],action.bounding_box()['y'],delta=1)
 
                 open_editor(guided,False)
-                expect(journal.locator('.journal-writing-modes [aria-pressed=true]')).to_have_text('주제로 일기쓰기')
+                expect(journal.locator('.journal-writing-modes [aria-pressed=true]')).to_have_text('오늘의 주제')
                 panel.locator(':scope > summary').click()
                 expect(panel.locator('.reflection-quote')).to_contain_text('Philippians 4:4')
                 expect(panel.locator('.reflection-reading')).to_contain_text(prompt['example'])
@@ -5746,10 +5746,13 @@ class BrowserDiary(unittest.TestCase):
                 self.assertFalse(title_input.get_attribute('placeholder'))
                 # Switching to a free topic restores the writer's own (empty) title, and back.
                 modes=journal.locator('.journal-writing-modes')
-                modes.get_by_role('button',name='자유주제로 일기쓰기',exact=True).click()
+                modes.get_by_role('button',name='자유 주제',exact=True).click()
                 expect(title_input).to_have_value('')
-                modes.get_by_role('button',name='주제로 일기쓰기',exact=True).click()
+                modes.get_by_role('button',name='오늘의 주제',exact=True).click()
                 expect(title_input).to_have_value(prompt['topic'])
+                # Free writing folded the topic, so open the reading again.
+                expect(panel).to_have_js_property('open',False)
+                panel.locator(':scope > summary').click()
                 # Writing a title in this editor must not dismiss the reading.
                 journal.get_by_label('Title (Topic)',exact=True).fill('A moment of joy')
                 expect(panel).to_have_js_property('open',True)
@@ -8634,13 +8637,45 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('.diary-publish-button').click()
                     expect(page.locator('.diary-save-status')).to_contain_text('저장되었습니다')
                 page.locator('#sevenBeatitudesTopic').get_by_role('button',name='일기쓰기',exact=True).click()
-                expect(title).to_have_value(topic)
+                # The teacher's example sentence starts the title. The writing stays empty.
+                expect(title).to_have_value('My family.')
                 expect(editor).to_have_text('')
+                modes.get_by_role('button',name='자유 주제',exact=True).click()
+                expect(title).to_have_value('')
+                # Free writing leaves only the Today's Reflection line. It still opens, and the topic brings it back.
+                card=page.locator('.diary-topic-box')
+                question=card.locator('.journal-prompt')
+                expect(question).to_be_hidden()
+                expect(card.get_by_text("Today's Reflection",exact=True)).to_be_visible()
+                expect(card.locator('.journal-topic-heading img')).to_be_visible()
+                self.assertLessEqual(card.bounding_box()['height'],70)
+                card.locator(':scope>summary').click()
+                expect(question).to_be_visible()
+                expect(card.locator('.journal-topic-example')).to_be_visible()
+                card.locator(':scope>summary').click()
+                expect(question).to_be_hidden()
+                card.locator(':scope>summary').click()
+                modes.get_by_role('button',name='오늘의 주제',exact=True).click()
+                modes.get_by_role('button',name='자유 주제',exact=True).click()
+                expect(card).to_have_js_property('open',False)
+                expect(question).to_be_hidden()
+                page.set_viewport_size(dict(width=1280,height=700))
+                modes.get_by_role('button',name='오늘의 주제',exact=True).click()
+                expect(question).to_be_visible()
+                expect(title).to_have_value('My family.')
+                for width in (320,390,768,1024,1280,1900):
+                    page.set_viewport_size(dict(width=width,height=700))
+                    boxes=modes.locator('button').evaluate_all('''items=>items.map(e=>{const r=e.getBoundingClientRect(),t=document.createRange();
+                        t.selectNodeContents(e);return [r.top,r.right,r.left,r.height,e.scrollWidth-e.clientWidth,t.getClientRects().length]})''')
+                    a,b=boxes
+                    self.assertTrue(abs(a[0]-b[0])<=1 and a[1]<=b[2]+1 and a[3]==b[3],(width,boxes))
+                    self.assertTrue(all(x[4]<=1 and x[5]==1 for x in boxes),(width,boxes))
+                page.set_viewport_size(dict(width=390,height=700))
                 title.fill(topic+' My garden.')
                 write('My garden is green. '*60)
                 page.get_by_role('button',name='새 일기',exact=True).click()
                 expect(title).to_have_value('')
-                modes.get_by_role('button',name='자유주제로 일기쓰기',exact=True).click()
+                modes.get_by_role('button',name='자유 주제',exact=True).click()
                 write('A quiet evening.')
                 named=f'{today:%B} {today.day}, {today.year} Reflection'
                 expect(title).to_have_value(named)
@@ -8648,7 +8683,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertCountEqual([(r['custom_title'],bool(r.get('free_topic'))) for r in rows],[(topic+' My garden.',False),(named,True)])
                 # A day without a topic offers free writing only.
                 page.get_by_label('일기 날짜',exact=True).fill('2026-01-05')
-                expect(modes.get_by_role('button')).to_have_text(['자유주제로 일기쓰기'])
+                expect(modes.get_by_role('button')).to_have_text(['자유 주제'])
                 write('An old memory.')
                 expect(title).to_have_value('January 5, 2026 Reflection')
                 # Reopening keeps the saved title, hides the choice and starts at the top.
