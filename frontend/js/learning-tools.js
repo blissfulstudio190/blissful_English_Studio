@@ -271,13 +271,14 @@ function resetGarden(owner=''){
  setGardenOpen(false);
 }
 // Ripe seeds: offer up to three species this garden has not grown and plant the chosen one next.
+// The species stays a surprise until it blooms, so only a silhouette is shown.
 function paintGardenSeeds(seeds){
  const host=$('#gardenSeeds');
  host.hidden=!seeds?.offers?.length;
  if(host.hidden){host.replaceChildren();return}
  const title=make('div','garden-seed-title','Choose a seed to plant'),row=make('div','garden-seed-choices'),status=make('p','tiny');
  status.setAttribute('role','status');status.hidden=true;
- for(const seed of seeds.offers){
+ for(const [i,seed] of seeds.offers.entries()){
   const v=StudioGardenArt.variety(gardenOwner,0,[seed]);
   const b=button('','secondary',async()=>{
    if(b.getAttribute('aria-pressed')==='true')return;
@@ -296,8 +297,7 @@ function paintGardenSeeds(seeds){
    }
   });
   b.innerHTML=StudioGardenArt.seed(v);
-  const ko=make('span','',v.ko);ko.lang='ko';
-  b.append(make('span','',v.name),ko);
+  b.setAttribute('aria-label','Mystery seed '+(i+1));
   b.setAttribute('aria-pressed',String(seed===seeds.chosen));
   row.append(b);
  }

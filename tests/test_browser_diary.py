@@ -7334,15 +7334,19 @@ class BrowserDiary(unittest.TestCase):
             expect(choices).to_have_count(3)
             expect(page.locator('#gardenProgress [data-garden-marker=water]')).to_have_count(5)
             expect(page.locator('#gardenSeeds [aria-pressed=true]')).to_have_count(0)
-            names=choices.all_inner_texts()
-            self.assertEqual(len(set(names)),3)
+            seeds=choices.evaluate_all('all=>all.map(e=>e.innerHTML)')
+            self.assertEqual(len(set(seeds)),3)
+            # The species is a surprise: no name, only a dark silhouette.
+            self.assertEqual(choices.all_inner_texts(),['']*3)
+            self.assertEqual(choices.evaluate_all("all=>all.map(e=>e.getAttribute('aria-label')+e.title)"),['Mystery seed 1','Mystery seed 2','Mystery seed 3'])
+            self.assertIn('brightness(0)',choices.first.locator('svg').first.evaluate('e=>getComputedStyle(e).filter'))
             for pick in (1,2):
                 choices.nth(pick).click()
                 expect(choices.nth(pick)).to_have_attribute('aria-pressed','true')
                 expect(page.locator('#gardenSeeds [aria-pressed=true]')).to_have_count(1)
             visit()
             expect(choices.nth(2)).to_have_attribute('aria-pressed','true')
-            self.assertEqual(choices.all_inner_texts(),names)
+            self.assertEqual(choices.evaluate_all('all=>all.map(e=>e.innerHTML)'),seeds)
             for width,height,root in ((320,640,16),(390,844,16),(844,390,16),(1366,900,16),(390,844,32)):
                 page.set_viewport_size(dict(width=width,height=height))
                 page.evaluate("size=>document.documentElement.style.setProperty('font-size',size+'px','important')",root)

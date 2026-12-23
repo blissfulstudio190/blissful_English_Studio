@@ -24,11 +24,27 @@ def noise():
 GRAIN = [noise() for _ in range(6)]
 
 
+def paper():
+    """Pigment texture lifted from the hand-painted rose bud, so every sheet shares one paper."""
+    art = np.asarray(Image.open(OUT + 'flowers.webp').convert('L').crop((52, 796, 96, 846))).astype(np.float32)
+    art -= cv2.GaussianBlur(art, (0, 0), 4)
+    art = np.clip(art / art.std(), -2.5, 2.5)
+    tile = np.block([[art, art[:, ::-1]], [art[::-1], art[::-1, ::-1]]])
+    tile = np.tile(tile, (2, 2))[:CELL, :CELL]
+    return cv2.resize(tile, (N, N), interpolation=cv2.INTER_CUBIC)
+
+
+PAPER = paper()
+STREAK = np.interp(np.linspace(0, 1, 4 * N), np.linspace(0, 1, 260), rng.normal(0, 1, 260)).astype(np.float32)
+YY, XX = np.mgrid[0:N, 0:N].astype(np.float32)
+
+
 class Cell:
     def __init__(self):
         self.rgb = np.zeros((N, N, 3), np.float32)
         self.a = np.zeros((N, N), np.float32)
         self.k = 0
+        self.clip = None
 
     def over(self, mask, color):
         a = mask + self.a * (1 - mask)
@@ -36,27 +52,53 @@ class Cell:
         self.rgb = (color * mask[..., None] + self.rgb * (self.a * (1 - mask))[..., None]) / safe[..., None]
         self.a = a
 
-    def paint(self, pts, dark, light, toward=(0, -1), edge=.76):
-        """A closed watercolor wash: soft gradient, pigment grain and a darker rim."""
+    def paint(self, pts, dark, light, toward=(0, -1), edge=.76, streak=0., relief=1., grain=1.):
+        """A watercolor form: rounded light, warm glow, cool shade, paper grain and a pooled rim."""
         pts = A(pts, np.float32) * N
         mask = np.zeros((N, N), np.uint8)
         cv2.fillPoly(mask, [np.round(pts * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
         d = cv2.distanceTransform((mask > 127).astype(np.uint8), cv2.DIST_L2, 5)
-        yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
-        along = xx * toward[0] + yy * toward[1]
+        top = max(1., float(d.max()))
+        height = cv2.GaussianBlur(top * (1 - (1 - np.clip(d / top, 0, 1)) ** 2), (0, 0), max(1., top * .12))
+        gx, gy = cv2.Sobel(height, cv2.CV_32F, 1, 0, ksize=3) / 8, cv2.Sobel(height, cv2.CV_32F, 0, 1, ksize=3) / 8
+        lit = np.clip(.62 * gx + .74 * gy, -1.2, 1.2) * relief
+        along = XX * toward[0] + YY * toward[1]
         proj = pts @ A(toward, np.float32)
         t = (along - proj.min()) / max(1, np.ptp(proj))
         self.k += 1
-        t = np.clip(.15 + .7 * t + .13 * GRAIN[self.k % 6], 0, 1)[..., None]
-        color = A(dark, np.float32) * (1 - t) + A(light, np.float32) * t
-        rim = np.clip(1 - d / (N * .012), 0, 1)[..., None]
-        self.over(mask / 255., color * (1 - rim * (1 - edge)))
+        value = .34 + .3 * t + .26 * lit + .11 * GRAIN[self.k % 6]
+        if streak:
+            across = (XX * toward[1] - YY * toward[0] + 2 * N).astype(np.int32) % (4 * N)
+            value = value + streak * STREAK[across]
+        value = np.clip(value, 0, 1)[..., None]
+        dark, light = A(dark, np.float32), A(light, np.float32)
+        color = dark * (1 - value) + light * value
+        wash = GRAIN[(self.k + 2) % 6][..., None]                      # pigment drifts warm and cool
+        color = color * (1 + wash * grain * A([.035, .012, -.03], np.float32)) * (1 + .05 * grain * PAPER[..., None])
+        rim = np.clip(1 - d / (N * .013), 0, 1)[..., None] ** 1.3
+        soft = cv2.GaussianBlur(mask, (0, 0), 1.6).astype(np.float32) / 255
+        self.form = (cv2.erode(mask, np.ones((5, 5), np.uint8)) / 255.).astype(np.float32)
+        self.over(np.minimum(soft, 1), np.clip(color * (1 - rim * (1 - edge)), 0, 255))
 
-    def line(self, pts, color, width, alpha=1.):
+    def shade(self, paths, width, amount):
+        """Darken softly along folds and veins without changing the outline."""
         mask = np.zeros((N, N), np.uint8)
-        p = np.round(A(pts) * N * 16).astype(np.int32)
-        cv2.polylines(mask, [p], False, 255, max(1, int(round(width * N))), cv2.LINE_AA, 4)
-        self.over(mask / 255. * alpha, A(color, np.float32))
+        for p in paths:
+            cv2.polylines(mask, [np.round(A(p) * N * 16).astype(np.int32)], False, 255, max(1, int(width * N)), cv2.LINE_AA, 4)
+        blur = cv2.GaussianBlur(mask, (0, 0), width * N * .8).astype(np.float32) / 255
+        self.rgb *= 1 - amount * blur[..., None]
+
+    def line(self, pts, color, width, alpha=1., taper=0.):
+        p = A(pts, float) * N
+        mask = np.zeros((N, N), np.uint8)
+        steps = max(1, len(p) - 1)
+        for i in range(steps):                                          # brush strokes thin out
+            w = max(1, int(round(width * N * (1 - taper * i / steps))))
+            cv2.line(mask, *[tuple(np.round(q * 16).astype(int)) for q in (p[i], p[i + 1])], 255, w, cv2.LINE_AA, 4)
+        soft = cv2.GaussianBlur(mask, (0, 0), 1.1).astype(np.float32) / 255
+        if self.clip is not None:
+            soft = soft * self.clip
+        self.over(soft * alpha, np.clip(A(color, np.float32) * (1 + .05 * PAPER[..., None]), 0, 255))
 
     def tile(self):
         premult = np.dstack([self.rgb * self.a[..., None], self.a * 255])
@@ -82,7 +124,7 @@ def curve(p0, p1, p2, n=24):
 def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, depth=.05,
          lobes=0, cut=0., heart=0., arc=.17, veins=6, petiole=.0, start=0.):
     """width: full width / length; peak: widest point; tip > 1 draws a longer point."""
-    dark, light = A(green) * .9 + A([8, 6, 0]), np.minimum(A(green) * 1.3 + A([22, 14, 0]), 255)
+    dark, light = A(green) * .74 + A([0, 6, 6]), np.minimum(A(green) * 1.26 + A([32, 22, 2]), 255)
     t = np.linspace(0, 1, 700)
     a = 1.1 * peak / (1 - peak) if peak < .5 else 1.1
     b = a * (1 - peak) / peak * tip
@@ -100,18 +142,38 @@ def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, dep
     y = t - heart * np.exp(-((w - .55) / .32) ** 2) * (1 - t) ** 6
     if teeth:
         y = y + .4 / teeth * ((t * teeth) % 1) * (t > start) * (t < .97)
-    shape = np.concatenate([np.stack([x, y], 1), np.stack([-x, y], 1)[::-1]])
+    bow = lambda p: A(p, float) + np.stack([.07 * (1 - (2 * np.clip(A(p, float)[:, 1], 0, 1) - 1) ** 2), 0 * A(p, float)[:, 1]], 1)
+    put = lambda p: place(bow(p), base, angle, length)                 # a living leaf is never quite straight
+    shape = np.concatenate([np.stack([x, y], 1), np.stack([-x * .95, y], 1)[::-1]])
     if petiole:
-        c.line(place([[0, -petiole], [0, .05]], base, angle, length), A(green) * .85, .013)
+        c.line(place([[0, -petiole], [0, .05]], base, angle, length), A(green) * .8, .013)
     direction = (np.sin(rad(angle)), -np.cos(rad(angle)))
-    c.paint(place(shape, base, angle, length), dark, light, direction)
-    pale = np.minimum(A(green) * 1.35 + 45, 255)
+    c.paint(put(shape), dark, light, direction, .7, relief=.55)
+    mid = put(np.stack([np.zeros(30), np.linspace(0, .97 if tip < 1.1 else .88, 30)], 1))
+    side_veins, fine = [], []
     for i in range(veins):
-        s = .08 + .74 * i / max(1, veins - 1)
-        reach = np.interp(min(s + arc, .99), t, x) * .84
+        s = .07 + .76 * i / max(1, veins - 1)
         for side in (-1, 1):
-            c.line(place(curve([0, s], [side * reach * .65, s + arc * .35], [side * reach, s + arc]), base, angle, length), pale, .0055, .6)
-    c.line(place([[0, 0], [0, .94 if tip < 1.1 else .82]], base, angle, length), pale, .011, .85)
+            at = s + (.018 if side > 0 else 0)
+            reach = np.interp(min(at + arc, .99), t, x) * .9
+            v = curve([0, at], [side * reach * .62, at + arc * .32], [side * reach, at + arc], 14)
+            side_veins.append(put(v))
+            for k in (4, 7, 10):                                         # the fine net between veins
+                q = v[k]
+                fine.append(put(curve(q, q + [side * .012, .035], q + [side * .004, .8 / max(4, veins) * .8], 5)))
+    small = length < .6
+    if veins:
+        c.shade(side_veins, .011 if small else .02, .3)
+    c.shade([mid], .022 if small else .034, .34)
+    c.clip = c.form                                                    # veins never leave the leaf
+    pale = np.minimum(A(green) * 1.22 + A([42, 40, 22]), 255)
+    if not small:
+        for v in fine:
+            c.line(v, pale, .003, .2)
+    for v in side_veins:
+        c.line(v, pale, .0036 if small else .0052, .62, .6)
+    c.line(mid, pale, .008 if small else .0125, .88, .72)
+    c.clip = None
 
 
 B, D = (.08, .95), 45            # blade() in garden-art.js expects this diagonal
@@ -271,11 +333,14 @@ def drop(c, base, angle, length, width, color, peak=.42, tip=1., folds=2, edge=.
     w = w / w.max() * width / 2 / length
     shape = np.concatenate([np.stack([w, t], 1), np.stack([-w, t], 1)[::-1]])
     v = (np.sin(rad(angle)), -np.cos(rad(angle)))
-    c.paint(place(shape, base, angle, length), color * .8, np.minimum(color * 1.1 + 8, 255), v, edge)
+    deep = color * A([.74, .64, .68]) if color[0] > color[1] else color * A([.66, .7, .72])
+    c.paint(place(shape, base, angle, length), deep, np.minimum(color * 1.1 + 16, 255), v, edge, streak=.055)
     for i in range(folds):
         side = -1 if i % 2 else 1
         q = width / length
-        c.line(place(curve([side * q * .3, .22], [side * q * .34, .62], [-side * q * .06, .95]), base, angle, length), color * .66, .007, .55)
+        fold = place(curve([side * q * .3, .12], [side * q * .36, .6], [-side * q * .06, .96]), base, angle, length)
+        c.shade([fold], .03 * min(1, length * 1.4), .3)
+        c.line(fold, color * .6, .006, .5, .5)
 
 
 def calyx(c, base, angle, length, width, color=SEPAL, count=3):
@@ -495,6 +560,21 @@ def pappus(color, spread, feathery=False):
 
 
 BROWN = (168, 120, 74)
+
+
+def water():
+    c = Cell()
+    t = np.linspace(0, 1, 160)
+    w = np.where(t < .36, .5 * np.sqrt(np.clip(1 - ((t - .36) / .36) ** 2, 0, 1)), .5 * (np.cos(np.pi * np.clip((t - .36) / .64, 0, 1)) * .5 + .5) ** .82)
+    shape = np.concatenate([np.stack([w * .72, t], 1), np.stack([-w * .72, t], 1)[::-1]])
+    blue = A([104, 164, 214.])
+    c.paint(place(shape, (.5, .95), 0, .9), blue * A([.6, .74, .86]), np.minimum(blue * 1.25 + 34, 255), (.3, .95), .66, grain=.3)
+    c.line(curve((.35, .56), (.31, .74), (.45, .84)), (236, 247, 252), .034, .75, .5)
+    c.line(curve((.62, .46), (.72, .66), (.63, .82)), (58, 112, 168), .03, .22)
+    c.line([(.4, .5), (.41, .48)], (255, 255, 255), .04, .8)
+    return c
+
+
 SEEDS = [
     lambda: seed((62, 48, 44), .56, .4, tip=.7, count=2),
     lambda: seed((206, 172, 124), .66, .56, tip=.7, ridges=1),
@@ -526,6 +606,7 @@ SEEDS = [
     lambda: seed((156, 112, 68), .54, .18, tip=.9, count=3, extra=wing((208, 178, 128), 1.7)),
     lambda: seed((150, 122, 88), .4, .16, tip=1., extra=pappus((232, 230, 224), .3, True)),
     lambda: seed((110, 76, 56), .52, .44, tip=.7, dots=10, count=3),
+    water,
 ]
 
 
@@ -534,7 +615,9 @@ def sheet(name, cells):
     out = Image.new('RGBA', (6 * CELL, rows * CELL))
     for i, make in enumerate(cells):
         art = make()
-        out.paste(art if isinstance(art, Image.Image) else art.tile(), (i % 6 * CELL, i // 6 * CELL))
+        art = art if isinstance(art, Image.Image) else art.tile()
+        gutter = 3                       # clear edges, so a scaled cell never shows its neighbor
+        out.paste(art.crop((gutter, gutter, CELL - gutter, CELL - gutter)), (i % 6 * CELL + gutter, i // 6 * CELL + gutter))
     out.save(f'{OUT}{name}.webp', quality=86, method=6)
 
 

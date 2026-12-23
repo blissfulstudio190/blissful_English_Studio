@@ -861,16 +861,16 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
-    [0,0,"student:fixture",0,"cc3cddafca321f6bd138afe36803e1b0aa6dcc5fca5bd56f6c830c1ab64b50ce"],
-    [0,1,"student:fixture",0,"932a282aaad45a8767b5d83dbc08b4ea7ec7d869bfa6d87493fa3583b56e28e8"],
-    [7,0,"student:fixture",1,"ebcb33c9f33961a242a41285ae6bbbecbd89d5e386feeeff9029e07111e731e8"],
-    [20,0,"student:fixture",2,"896b8bb7ce7e0d7c3b2d40ba4c166c385aabaa30107083c2cac05c06d5124f8b"],
-    [35,0,"student:fixture",3,"e553dc051494419b0710c94da14b5b50dd1eed5157429236fa747ddcb3725e7c"],
-    [50,0,"student:fixture",3,"99f96feb112fd6baeaeadd622cc6c9b38a763d46e729ede2dcf56d3de21dc46a"],
-    [59,0,"student:fixture",3,"6f18d1588889662ea8e5c48fbef6ff74903afdbe165c756cb985d54fa9a59c2d"],
-    [65,0,"student:fixture",4,"e157ad99970227e81be20cac788b16a3d38d268f715cb6d9209b0ce575a676b2"],
-    [85,0,"teacher",4,"621e252862594fde7d7434997456f9e9e0f10a9efc957dbb24e7bcd6926f06d4"],
-    [99,0,"한글",4,"94b46474af45a550d74d2b8e31f1d3d1c94fa33f931ac7e125080e52ee358074"],
+    [0,0,"student:fixture",0,"bf8ced34d51a68ecc509cb9410a088a60d80541acf465389c3b38686487457fe"],
+    [0,1,"student:fixture",0,"fc03fa2985e9c3c2a103128767d3c10a6f726c7b3aa1de25138a4f733d3fe091"],
+    [7,0,"student:fixture",1,"8b8ff2185d9896ba9cae61d0f7652773e11e118e3dec3f262f6b6264d7dbe69e"],
+    [20,0,"student:fixture",2,"e93df8f4fabfc7131afdff9b33364022a67d1ec90ee7eea53eaa0a6a258a867a"],
+    [35,0,"student:fixture",3,"a49212af9baaec164259b747ea9384f9e2bdf7e39ec44365b714f0b8e407401b"],
+    [50,0,"student:fixture",3,"9cfc61bd8dbacc16629f7f5e0e4e8fd47d3ba228ee9a2dd4eafb7687a9a19692"],
+    [59,0,"student:fixture",3,"a86958ef79d2c0bbd37cdb29ed6ca279f72ee4fbf13764b453411cbb93dd66ea"],
+    [65,0,"student:fixture",4,"486340a85ce07ecd46c74b385422b6b229ca0a9fcf5dab41fc781394d2006938"],
+    [85,0,"teacher",4,"90cf972a8193cd7c8bf4c2d783f738c2949552ba2bcf8f685c9a85322e5e0264"],
+    [99,0,"한글",4,"4476d2869fa859a7fe205b1b960324e82c2dca729cc07b960dba867527eaa7ae"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
@@ -920,7 +920,7 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
       if(partial)assert.ok(svg.includes(`<svg width="${partial*30}" height="26"`));
       assert.ok(svg.includes(`data-garden-target="${target}"`));
       assert.equal((svg.match(new RegExp(`data-garden-marker="${marker}"`,'g'))||[]).length,5);
-      if(marker==='water')assert.doesNotMatch(svg.split('data-garden-target=')[0],/<image/);
+      if(marker==='water')assert.ok(svg.split('data-garden-target=')[0].includes('<image x="0" y="-5"'),'painted water drop');
       if(marker==='fruit-forming'||marker==='fruit-ripening'){
         assert.match(svg,/fruit\.webp/);
         for(let step=1;step<=5;step++)assert.ok(svg.includes(`data-garden-step="${step}"`));
