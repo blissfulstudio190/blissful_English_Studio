@@ -140,6 +140,7 @@
  }
  #sevenBeatitudes .community-topic-actions>button::before{display:none!important}
  #sevenBeatitudes .community-topic-actions>button:hover{background:#ece3f8}
+ main.wrap #studentJournalPage .journal-topic-folded:not([open]) .journal-prompt{display:none!important}
  main.wrap #studentJournalPage .journal-writing-modes{margin:8px 0;width:fit-content}
  main.wrap #studentJournalPage .journal-writing-modes[hidden],main.wrap #studentJournalPage .journal-writing-modes>button[hidden]{display:none!important}
  main.wrap #studentJournalPage .journal-writing-modes>button{min-height:44px;margin:0!important;padding:6px 14px!important;font:400 var(--journal-ui)/1.35 var(--journal-font)!important}
@@ -152,11 +153,12 @@
   main.wrap #studentJournalPage:not(.writing-focus):has(>.diary-writing-guide>:not([hidden]))>*{grid-column:1;min-width:0}
   main.wrap #studentJournalPage:not(.writing-focus):has(>.diary-writing-guide>:not([hidden]))>:is(.blessing-subnav,.journal-heading){grid-column:1/-1}
   main.wrap #studentJournalPage:not(.writing-focus)>.diary-writing-guide:has(>:not([hidden])){grid-column:2;grid-row:3/span 24;position:sticky;top:calc(var(--studio-header-height,64px) + 12px)}
-  main.wrap #studentJournalPage:not(.writing-focus) .diary-writing-guide>.journal-writing-modes:not([hidden]){display:grid;width:100%}
-  main.wrap #studentJournalPage:not(.writing-focus) .journal-writing-modes>button{width:100%;text-align:start;justify-content:flex-start}
+  main.wrap #studentJournalPage:not(.writing-focus) .diary-writing-guide>.journal-writing-modes:not([hidden]){display:flex;flex-wrap:nowrap;width:100%}
+  main.wrap #studentJournalPage:not(.writing-focus) .journal-writing-modes>button{flex:1 1 auto!important;width:auto;padding-inline:6px!important;text-align:center;justify-content:center;white-space:nowrap}
  }
  @media(max-width:540px){
   main.wrap #studentJournalPage .journal-writing-modes{width:100%}
+  main.wrap #studentJournalPage .journal-writing-modes>button{flex:1 1 auto!important;padding-inline:6px!important;white-space:nowrap}
   .community-topic-actions>button{flex:1 1 auto!important}
  }
 }
