@@ -771,7 +771,7 @@ function paintSpeechPlaybackButton(control,state,{play='읽어주기',resume='�
  const caption=control.querySelector('.speech-control-label');if(caption)caption.textContent=state==='loading'?'음성 준비 중':label;
 }
 let learningOverviewSequence=0;
-function clearLearningOverview(){learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskDeadline').value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=$('#learningTaskAuto').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
+function clearLearningOverview(){learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskDeadline').value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
 const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Writing'};
 function homeworkAcceptControl(noteId, accepted=false){
  const host=make('div','homework-accept-control'),status=make('span','tiny'),identity=qaIdentity();
@@ -794,7 +794,9 @@ function paintLearningTasks(items=[]){
  const archived=x=>!!(x.done||x.expired);
  const doneCount=items.filter(x=>x.done).length,expiredCount=items.filter(x=>x.expired).length,pendingCount=items.length-doneCount-expiredCount,limit=5;
  list.replaceChildren();$('#learningTaskCount').textContent=expiredCount?doneCount+' / '+(items.length-expiredCount)+' Completed · '+expiredCount+' Expired':doneCount+' / '+items.length+' Completed';
- const sorted=items.slice().sort((a,b)=>Number(archived(a))-Number(archived(b))||Number(!!b.urgent)-Number(!!a.urgent)||Number(!!b.important)-Number(!!a.important)||(a.deadline||'9999-12-31').localeCompare(b.deadline||'9999-12-31'));
+ // A saved order wins over priority. A task added since then stays at the top until it is moved.
+ const place=x=>x.position??-1;
+ const sorted=items.slice().sort((a,b)=>Number(archived(a))-Number(archived(b))||place(a)-place(b)||Number(!!b.urgent)-Number(!!a.urgent)||Number(!!b.important)-Number(!!a.important)||(a.deadline||'9999-12-31').localeCompare(b.deadline||'9999-12-31'));
  const group=(cls,text,open)=>{
   const details=make('details',cls),summary=make('summary','learning-task-overflow-heading'),label=make('span','',text),chevron=make('span','learning-task-chevron');
   chevron.setAttribute('aria-hidden','true');summary.append(label,chevron);details.append(summary);details.open=open;return details;
@@ -807,6 +809,7 @@ function paintLearningTasks(items=[]){
  const olderCount=doneCount+expiredCount-recentItems.length;
  const completed=olderCount?group('learning-task-completed',(expiredCount?(doneCount>recentItems.length?'Earlier completed & Expired':'Expired'):'Earlier completed')+' ('+olderCount+')',showCompleted):null;
  const recentRows=new Map();
+ const pendingIds=sorted.filter(x=>!archived(x)).map(x=>x.id);
  let pendingIndex=0;
  for(const item of sorted){
   const row=make('div','learning-task-row'),label=make('label','learning-task-label'),check=make('input'),text=make('span','',item.text);check.type='checkbox';check.checked=!!item.done;label.append(check,text);row.classList.toggle('done',!!item.done);label.classList.toggle('task-long-text',String(item.text||'').length>36);
@@ -825,6 +828,16 @@ function paintLearningTasks(items=[]){
    const symbol=make('span');symbol.dataset.actionIcon=icon;symbol.setAttribute('aria-hidden','true');control.append(symbol);
    actions.append(control);return control;
   };
+  row.append(label);
+  if(!archived(item)&&pendingIds.length>1){
+   const moves=make('div','learning-task-moves');moves.setAttribute('role','group');moves.setAttribute('aria-label','순서 변경');
+   const index=pendingIds.indexOf(item.id);
+   for(const [direction,step,name] of [['up',-1,'위로 이동'],['down',1,'아래로 이동']]){
+    const move=action(name,'chevron-'+direction,()=>void moveLearningTask(pendingIds,index,step,limit));
+    move.dataset.taskMove=direction;move.disabled=!pendingIds[index+step];moves.append(move);
+   }
+   row.append(moves);
+  }
   for(const [key,name,icon] of [['urgent','Urgent','urgent'],['important','Important','star']]){
    const toggle=action(name,icon,async()=>{toggle.disabled=true;if(!await changeLearningTask({action:'priority',id:item.id,[key]:!item[key]}))toggle.disabled=false});
    toggle.classList.add('learning-task-priority-option');toggle.dataset.taskPriority=key;toggle.setAttribute('aria-pressed',String(!!item[key]));
@@ -836,7 +849,7 @@ function paintLearningTasks(items=[]){
   if(item.expired)action('Reopen','refresh',()=>void changeLearningTask({action:'reopen',id:item.id}));
   if(item.note_id)action('Open homework','note',()=>void showLessonNote('','',{noteId:item.note_id,homework:true}));
   action('삭제','trash',()=>void changeLearningTask({action:'delete',id:item.id}));
-  row.append(label,actions);
+  row.dataset.taskId=item.id;row.append(actions);
   if(recentIds.has(item.id))recentRows.set(item.id,row);
   else (archived(item)?completed:pendingIndex++<limit?list:overflow).append(row);
  }
@@ -844,6 +857,15 @@ function paintLearningTasks(items=[]){
  if(recent){for(const item of recentItems)recent.append(recentRows.get(item.id));list.append(recent)}
  if(completed)list.append(completed);
  $('#learningTasks').hidden=false;
+}
+async function moveLearningTask(order,index,step,limit){
+ const ids=order.slice(),id=ids[index];ids.splice(index,1);ids.splice(index+step,0,id);
+ if(!await changeLearningTask({action:'reorder',ids}))return;
+ const list=$('#learningTaskList'),overflow=list.querySelector('.learning-task-overflow');
+ if(index+step>=limit&&overflow)overflow.open=true;
+ const row=[...list.querySelectorAll('.learning-task-row')].find(el=>el.dataset.taskId===String(id));
+ const moves=[...row?.querySelectorAll('[data-task-move]:not(:disabled)')||[]];
+ (moves.find(el=>el.dataset.taskMove===(step<0?'up':'down'))||moves[0])?.focus();
 }
 // A new homework task starts with the next booked lesson as its due date.
 function openLearningTaskForm(deadline=''){
@@ -855,16 +877,15 @@ function openLearningTaskForm(deadline=''){
  $('#learningTaskText').scrollIntoView({block:'center'});$('#learningTaskText').focus({preventScroll:true});
 }
 function syncTaskOptions(suffix){
- const category=$('#learningTaskCategory'+suffix),repeat=$('#learningTaskRepeat'+suffix),auto=$('#learningTaskAuto'+suffix),date=$('#learningTaskDeadline'+suffix);
+ const repeat=$('#learningTaskRepeat'+suffix),date=$('#learningTaskDeadline'+suffix);
  date.disabled=repeat.checked;if(repeat.checked)date.value='';
- auto.disabled=repeat.disabled||!repeat.checked||!category.value;if(auto.disabled)auto.checked=false;
 }
 function taskOptions(suffix){
- return {category:$('#learningTaskCategory'+suffix).value,repeat_daily:$('#learningTaskRepeat'+suffix).checked,auto_activity:$('#learningTaskAuto'+suffix).checked};
+ return {category:$('#learningTaskCategory'+suffix).value,repeat_daily:$('#learningTaskRepeat'+suffix).checked};
 }
 function openLearningTaskDeadline(item){
  const dialog=$('#learningTaskDeadlineDialog'),form=$('#learningTaskDeadlineEditForm'),field=$('#learningTaskDeadlineEdit');
- field.value=item.deadline||'';$('#learningTaskCategoryEdit').value=item.category||'';$('#learningTaskRepeatEdit').disabled=!!item.note_id;$('#learningTaskRepeatEdit').checked=!!item.repeat_daily&&!item.note_id;$('#learningTaskAutoEdit').checked=!!item.auto_activity;syncTaskOptions('Edit');
+ field.value=item.deadline||'';$('#learningTaskCategoryEdit').value=item.category||'';$('#learningTaskRepeatEdit').disabled=!!item.note_id;$('#learningTaskRepeatEdit').checked=!!item.repeat_daily&&!item.note_id;syncTaskOptions('Edit');
  const save=async deadline=>{dialog.close();await changeLearningTask({action:'settings',id:item.id,deadline:deadline||null,...taskOptions('Edit')})};
  form.onsubmit=e=>{e.preventDefault();void save(field.value)};
  $('#learningTaskDeadlineRemove').onclick=()=>{field.value='';void save('')};
@@ -877,14 +898,19 @@ async function changeLearningTask(data){
  const current=()=>identity===qaIdentity()&&seq===learningOverviewSequence&&currentStudioView==='myLessons';
  try{const r=await api('learning/tasks',data);if(!current())return false;paintLearningTasks(r.items);status.textContent='';return true}catch(e){if(current())status.textContent=e.message;return false}finally{learningTaskBusy=false}
 }
-for(const suffix of ['', 'Edit'])for(const key of ['Category','Repeat'])$('#learningTask'+key+suffix).addEventListener('change',()=>syncTaskOptions(suffix));
+for(const suffix of ['', 'Edit'])$('#learningTaskRepeat'+suffix).addEventListener('change',()=>syncTaskOptions(suffix));
 for(const suffix of ['', 'Edit'])syncTaskOptions(suffix);
 $('#learningTaskDeadline').onchange=()=>{$('#learningTaskDeadlineControl').classList.toggle('has-date',!!$('#learningTaskDeadline').value)};
+// Some phone keyboards move Enter to the next field, so add the task here.
+$('#learningTaskText').addEventListener('keydown',event=>{
+ if(event.key!=='Enter'||event.isComposing||event.repeat)return;
+ event.preventDefault();event.currentTarget.form.requestSubmit();
+});
 $('#learningTaskForm').onsubmit=async e=>{
  e.preventDefault();
  const field=$('#learningTaskText'),urgent=$('#learningTaskUrgent'),important=$('#learningTaskImportant'),deadline=$('#learningTaskDeadline'),text=field.value.trim(),date=deadline.value;
  if(text&&await changeLearningTask({action:'add',text,urgent:urgent.checked,important:important.checked,deadline:date||null,...taskOptions('')})&&field.value.trim()===text){
-  field.value='';urgent.checked=important.checked=false;deadline.value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=$('#learningTaskAuto').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');
+  field.value='';urgent.checked=important.checked=false;deadline.value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');
  }
 };
 const progressPeriods=Object.freeze({today:'Daily Statistics',this_week:'Weekly Overview',month:'Monthly Overview',all:'All Records'});
@@ -1052,14 +1078,14 @@ function paintTodayLearning(d){
  const topic=d.day&&d.journal_prompt?.day===d.day?d.journal_prompt:null;
  const journalTopic=topic?.topic?.trim()||d.topic?.trim();
  const interactive=studioLearningInteractive(),assigned=interactive&&topic?.topic?.trim();
- // The question stays under the heading. An assigned topic has its own button beside free writing.
+ // The question stays under the heading. An assigned topic opens from one button.
  const plainTopic=assigned?'':journalTopic;
  const journal=task(list,{title:'오늘의 일기',detail:plainTopic||studioLearningPrompts.journal,prompt:!plainTopic,
   fn:assigned||!interactive?null:()=>view('studentJournalPage',false,{journalPane:journalDraft?'entry:'+journalDraft:'new'}),
   icon:'note',action:journalDraft?'이어쓰기':'일기 쓰기',tone:'journal',state:journalState});
- if(assigned)journal.append(studioJournalActions(mode=>{
+ if(assigned)journal.append(studioJournalActions(()=>{
   if(identity===qaIdentity()&&journal.isConnected&&studioLearningInteractive())
-   view('studentJournalPage',false,{journalPane:{mode,day:d.day}});
+   view('studentJournalPage',false,{journalPane:{mode:'topic',day:d.day}});
  }));
  if(Number.isInteger(d.insights?.vocab_due)&&interactive){
   const due=d.insights.vocab_due;
@@ -1400,12 +1426,17 @@ function notebookPractice(title,expression,examples=[]){
 // DOM source before reading it; folding closes any active embedded player.
 function expandableStudyText(root,container,{minLength=420,close=()=>{},card}={}){
  // Only the view is folded. The full text stays in the page. A shared journal shows short
- // writing whole, with its photos and stickers, and folds longer writing to five lines.
+ // writing whole, with its photos and stickers. Longer writing folds to five lines, with the
+ // first photo kept visible on the right.
  if(!root||(!card&&(root.textContent.trim().length<=minLength||root.querySelector('img,video,table'))))return ()=>{};
  let open=false,whole=false,measured='';
  const toggle=button('','study-text-expand',()=>open?fold():expand());
+ const first=card&&root.querySelector('img:not([data-journal-sticker],[data-journal-sticker] img)');
+ const photo=first?make('img','community-photo-preview'):null;
+ if(photo){photo.src=first.src;photo.alt=first.alt;root.before(photo)}
+ const preview=on=>{root.classList.toggle('community-text-preview',on);if(photo)photo.hidden=!on};
  function show(){
-  root.classList.toggle('community-text-preview',!open);
+  preview(!open);
   studioFoldControl(toggle,open);
  }
  function fold(){close();open=false;measured='';show();measure()}
@@ -1415,14 +1446,14 @@ function expandableStudyText(root,container,{minLength=420,close=()=>{},card}={}
   // Measure again only when the available width or the text size changes.
   const size=root.clientWidth+'/'+getComputedStyle(root).fontSize;
   if(size===measured)return;
-  measured=size;root.classList.add('community-text-preview');
+  measured=size;preview(true);
   toggle.hidden=root.scrollHeight<=root.clientHeight+1;
-  root.classList.toggle('community-text-preview',!toggle.hidden);
+  preview(!toggle.hidden);
  }
  // The gallery shows each entry whole, as in the writer's own journal.
  expand.showWhole=on=>{
   whole=on;
-  if(on){root.classList.remove('community-text-preview');toggle.hidden=true}
+  if(on){preview(false);toggle.hidden=true}
   else{toggle.hidden=false;fold()}
  };
  container.append(toggle);fold();

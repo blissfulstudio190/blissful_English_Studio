@@ -106,7 +106,7 @@
  playerDisclosure.addEventListener('toggle',()=>{if(!playerDisclosure.open)for(const field of playerSettings.querySelectorAll('.reader-setting-field[open]'))field.open=false});
  const returnPosition=button('','secondary reader-return-position',restorePreviousPosition);
  returnPosition.id='readerPreviousPosition';returnPosition.disabled=true;pdfEditIcon(returnPosition,'previousPosition','이전 읽기 위치로 돌아가기');
- backToReading.textContent='읽던 위치로 가기';backToReading.classList.add('reader-follow-position');toolbar.append(returnPosition,backToReading);studyIcon(backToReading,'target','읽던 위치로 가기');
+ backToReading.textContent='읽던 위치로 가기';backToReading.classList.add('reader-follow-position');toolbar.append(returnPosition);studyIcon(backToReading,'target','읽던 위치로 가기');
  studyIcon($r('readerLibraryOpen'),'library','내 문서함');
  const addMenu=$r('readerAddMenu'),closeAddMenu=bindStudioDropdown(addMenu,addMenu.querySelector('.reader-add-actions'));
  function closeReaderMenus(){
@@ -2041,13 +2041,50 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    if(!follow.following&&isStudyPlaybackActive(playingState))follow.returnToTarget();else centerReadingWord(word,pdfPane);
   }else if(!markingGesture)studyFollowPlayback(word,playingState,follow,pdfPane);
  }
- function paintFollow(){const reading=isStudyPlaybackActive(playingState);root.classList.toggle('reader-playback-active',reading);const hidden=follow.following||!reading;if(backToReading.hidden!==hidden)backToReading.hidden=hidden}
+ // Playback follows its own word. When idle, compare the saved reading position
+ // with the visible page after scrolling settles, without moving the document.
+ let idleAway=false,idleTimer=null;
+ function idleReadingTarget(){
+  return pdfPane.hidden?studyWordAt(words,position,true)?.span:activeOriginal?.isConnected?activeOriginal:pdfActive;
+ }
+ function idleTargetAway(){
+  const target=idleReadingTarget(),pane=pdfPane.hidden?paper:pdfPane;
+  if(!visible()||!pages.length||!target?.isConnected)return false;
+  if(target!==pdfActive)return !studyReadingTargetVisible(target,pane);
+  // Word geometry is not loaded, so only a page wholly out of view counts as away.
+  const bounds=studyReadingBounds(studyFollowPane(pane)),rect=target.getBoundingClientRect();
+  return rect.bottom<=bounds.top||rect.top>=bounds.bottom;
+ }
+ function checkIdlePosition(){
+  clearTimeout(idleTimer);
+  idleTimer=setTimeout(()=>{
+   if(isStudyPlaybackActive(playingState))return;
+   const away=idleTargetAway();
+   if(away!==idleAway){idleAway=away;paintFollow(false)}
+  },166);
+ }
+ function paintFollow(recheck=true){
+  const reading=isStudyPlaybackActive(playingState);root.classList.toggle('reader-playback-active',reading);
+  if(reading)idleAway=false;else if(recheck)checkIdlePosition();
+  const hidden=reading?follow.following:!idleAway;
+  if(backToReading.hidden!==hidden)backToReading.hidden=hidden;
+ }
+ document.addEventListener('scroll',()=>{if(visible()&&!isStudyPlaybackActive(playingState))checkIdlePosition()},{passive:true,capture:true});
  function centerReadingWord(target,pane){studyScrollTarget(target,pane,{force:true})}
  for(const pane of [paper,pdfPane])pane.tabIndex=0;
  // Capture both inner document scrolling and outer page scrolling in normal mode.
  bindStudyFollowGestures(document,follow,{pane:()=>pdfPane.hidden?paper:pdfPane,active:visible,capture:true,onDetach:()=>{if(visible())restoreOriginalScroll=false}});
  backToReading.onclick=()=>{
-  if(!visible()||!isStudyPlaybackActive(playingState))return;
+  if(!visible())return;
+  if(!isStudyPlaybackActive(playingState)){
+   if(!pdfPane.hidden&&!activeOriginal?.isConnected){
+    restoreOriginalScroll=true;
+    if(pdfActive)queueOriginal(pdfActive,pdfKey);
+   }
+   const target=idleReadingTarget();
+   if(target)centerReadingWord(target,pdfPane.hidden?paper:pdfPane);
+   idleAway=false;paintFollow();readerViewport=captureReaderViewport();return;
+  }
   if(!follow.returnToTarget()&&!pdfPane.hidden&&!activeOriginal?.isConnected){
    // Next word geometry may still be loading. Center it when available instead
    // of treating a jump to its page placeholder as the final destination.

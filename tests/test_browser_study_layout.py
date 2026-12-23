@@ -544,7 +544,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_teacher_pages_follow_pass_width_and_preserve_note(self):
+    def test_teacher_pages_follow_availability_width_and_preserve_note(self):
         """Open the actual routes with synthetic data, including a nested material selection."""
         from datetime import datetime
         from urllib.parse import urlsplit
@@ -594,21 +594,30 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             bounds.append((round(box['x']), round(box['width'])))
                             self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),
                                             (selector, width))
-                        self.assertEqual(bounds[-1][1], 790)
+                        self.assertEqual(bounds[-1][1], round(1440 * .88))
                         return bounds
+
+                    def follows(bounds):
+                        # A page scrollbar may take up to 16px.
+                        for box, expected in zip(bounds, reference):
+                            self.assertAlmostEqual(box[1], expected[1], delta=16)
 
                     session.update(student=person, teacher=False)
                     page.goto('https://studio.test/?page=passes')
                     expect(page.locator('#passes')).to_be_visible()
-                    reference = measure('#passes')
                     for private in ('teacherNotesPage', 'teacherLibraryPage'):
                         page.evaluate('id=>view(id)', private)
                         expect(page.locator('#'+private)).to_be_hidden()
 
                     session.update(student=None, teacher=True)
+                    # Lesson notes and materials follow 예약가능시간.
+                    page.goto('https://studio.test/?page=home')
+                    page.evaluate("view('account')")
+                    expect(page.locator('#account')).to_be_visible()
+                    reference = measure('#account')
                     page.goto('https://studio.test/?page=teacher-lesson-notes')
                     expect(page.locator('.teacher-note-picker-lesson')).to_be_visible()
-                    self.assertEqual(measure('#teacherNotesPage'), reference)
+                    follows(measure('#teacherNotesPage'))
                     page.get_by_role('button', name='일지 작성', exact=True).click()
                     editor = page.locator('#inlineNoteForm .rich-editor')
                     editor.fill('Keep the draft')
@@ -626,7 +635,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.locator('[data-nav-view="teacherLibraryPage"]').click()
                     expect(page.locator('.teacher-library-row')).to_be_visible()
                     self.assertIn('page=teacher-lesson-materials', page.url)
-                    self.assertEqual(measure('#teacherLibraryPage'), reference)
+                    follows(measure('#teacherLibraryPage'))
                     expect(page.locator('dialog[open]')).to_have_count(0)
                     page.get_by_role('button', name='New material', exact=True).click()
                     title = page.locator('#teacherLibraryNoteForm [name=title]')
@@ -817,7 +826,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     pinned: panel.top >= Math.max(0, header.bottom) - 1 && panel.bottom <= innerHeight + 1,
                                     readable: beside ? note.right <= panel.left : innerHeight - panel.bottom >= 130,
                                     standard: Math.abs(note.left - page.left) < 1 && Math.abs((beside ? panel : note).right - page.right) < 1
-                                        && (innerWidth < 900 || Math.abs(note.width - 790) < 1),
+                                        && Math.abs(page.width - Math.min(innerWidth > 1100 ? innerWidth * .88 : innerWidth, 1280)) < (innerWidth > 1100 ? 2 : 80),
                                     roomy: !beside || panel.width >= 390,
                                     fits: document.documentElement.scrollWidth <= innerWidth + 1,
                                     legible: [...document.querySelectorAll('.lesson-homework :is(summary, label, button, .lesson-homework-assignment-head)')]
@@ -838,7 +847,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     rows.nth(2).get_by_role('button', name='수업 일지 보기').click()
                     expect(page.locator('#studentNotePage')).to_be_visible()
                     expect(page.locator('#lessonNoteBody .lesson-homework')).not_to_have_attribute('open', '')
-                    self.assertAlmostEqual(page.locator('#lessonNoteBody .card').first.bounding_box()['width'], 790, delta=1)
+                    self.assertAlmostEqual(page.locator('#lessonNoteBody .card').first.bounding_box()['width'], 1440*.88, delta=1)
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
@@ -1349,11 +1358,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
         self.assertEqual(icons, expected)
 
     def assert_reader_selection_idle(self, bar):
-        expect(bar).to_be_visible()
-        expect(bar.locator('button:visible:disabled')).to_have_count(5)
+        """Idle tools fold away on a collapsed phone and stay inactive elsewhere."""
+        collapsed = bar.evaluate("el=>!!el.closest('.reader-mobile-collapsed')")
+        expect(bar.locator('button:enabled')).to_have_count(0)
+        if collapsed:
+            expect(bar).to_be_hidden()
+        else:
+            expect(bar).to_be_visible()
+            expect(bar.locator('button:visible:disabled')).to_have_count(5)
 
     def test_reader_contextual_vocabulary(self):
-        """Restoring a marker leaves the toolbar visible but inactive until a real selection."""
+        """Restoring a marker does not activate the toolbar until a real selection."""
         item = dict(id='sample', name='Sample.pdf', filename='Sample.pdf', size=200, accessed=int(time.time()))
         passage = 'Find alternatives today'
         saves = []
@@ -1402,24 +1417,24 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         vocab = page.locator('#readerSelectionVocab')
                         expect(word).to_have_class(re.compile('speech-original-active'))
                         self.assert_reader_selection_idle(bar)
-                        expect(vocab).to_have_accessible_name('단어장에 추가')
-                        self.assertEqual(vocab.evaluate("b => getComputedStyle(b, '::before').content"), '"+"')
                         self.assertEqual(vocab.inner_text().strip(), '')
-                        icon = vocab.locator('svg')
-                        expect(icon).to_be_visible()
-                        self.assert_notebook_icons(bar, ['vocab', 'mistake', 'dictionary', 'scrap'])
                         expect(page.locator('#readerBookmark')).to_have_attribute('data-study-icon', 'bookmark')
                         expect(bar.locator('[data-study-icon="bookmark"]')).to_have_count(0)
-                        before = bar.bounding_box()
+                        before = word.bounding_box()
                         select = word.tap if touch else word.click
                         select()
                         expect(vocab).to_be_visible()
                         expect(vocab).to_be_enabled()
-                        self.assertEqual(bar.bounding_box(), before)
+                        # Showing the folded tools must not move the text being selected.
+                        self.assertEqual(word.bounding_box(), before)
+                        expect(vocab).to_have_accessible_name('단어장에 추가')
+                        self.assertEqual(vocab.evaluate("b => getComputedStyle(b, '::before').content"), '"+"')
+                        expect(vocab.locator('svg')).to_be_visible()
+                        self.assert_notebook_icons(bar, ['vocab', 'mistake', 'dictionary', 'scrap'])
                         self.assertTrue(vocab.evaluate("""button => {
                             const r = button.getBoundingClientRect();
                             const pane = document.querySelector('#readerPdfPane').getBoundingClientRect();
-                            return r.bottom <= pane.top + 1 &&
+                            return (innerWidth <= 760 ? r.top >= pane.bottom - 1 : r.bottom <= pane.top + 1) &&
                                 r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
                                 button.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
                         }"""))
@@ -1461,9 +1476,78 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(dialog.locator('input')).to_have_value('alternatives')
                             dialog.get_by_role('button', name='취소').click()
                             self.assertFalse(saves)
+                        if touch:
+                            # The expand button also brings the idle tools back.
+                            page.locator('#readerMobileExpand').click()
+                            self.assert_reader_selection_idle(bar)
+                            expect(bar).to_be_visible()
+                            page.locator('.reader-mobile-tools > summary').click()
+                            for size, columns in ((dict(width=360, height=780), 4), (dict(width=320, height=640), 4),
+                                                  (dict(width=740, height=360), 8)):
+                                page.set_viewport_size(size)
+                                tools = page.locator('.reader-mobile-tools')
+                                if not tools.evaluate('el => el.open'):
+                                    tools.locator(':scope > summary').click()
+                                more = page.locator('#readerReadingMore')
+                                group = [page.locator(q).bounding_box() for q in
+                                         ('#readerZoomOut', '#readerZoomFit', '#readerZoomIn')]
+                                for left, right in zip(group, group[1:]):
+                                    self.assertAlmostEqual(left['y'], right['y'], delta=1, msg=(size, group))
+                                    self.assertAlmostEqual(right['x'] - left['x'], 46, delta=1, msg=(size, group))
+                                rows, count = tools.locator('.reader-view-actions').evaluate('''el => {
+                                    const shown = [...el.querySelectorAll('button,summary')].filter(b => b.offsetWidth);
+                                    return [new Set(shown.map(b => Math.round(b.getBoundingClientRect().y))).size, shown.length];
+                                }''')
+                                self.assertEqual(rows, -(-count // columns), (size, count))
+                                find = tools.locator('.reader-search-tools button').bounding_box()
+                                menu = more.bounding_box()
+                                self.assertAlmostEqual(menu['x'], find['x'], delta=1, msg=size)
+                                self.assertAlmostEqual(menu['y'], find['y'] + 46, delta=1, msg=size)
+                                more.click()
+                                options = page.locator('#readerReadingOptions').bounding_box()
+                                self.assertAlmostEqual(options['y'], group[2]['y'] + 46, delta=2)
+                                more.click()
                         page.close()
             finally:
                 browser.close()
+
+    def test_reader_return_target_while_idle_and_collapsed(self):
+        """Scrolling away from the reading position shows the target without playback or an open toolbar."""
+        text = 'We came across a quiet garden. ' * 120
+        item = dict(id='saved-example', name='A walk', filename='Story.txt', size=len(text), accessed=int(time.time()))
+
+        def on_api(path, request):
+            if request.method == 'POST' and path == '/api/reader/library' and request.post_data_json['action'] == 'open':
+                return dict(item, pages=[dict(page=1, text=text, source='text')])
+
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page = self.open_reader_page(browser, [item], on_api, has_touch=True, viewport=dict(width=360, height=740))
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.locator('.reader-library-document').click()
+            paper, target = page.locator('#readerPaper'), page.locator('#readerBackToReading')
+            expand = page.locator('#readerMobileExpand')
+            for width, height, expanded in ((360, 740, False), (320, 640, False), (360, 740, True), (1366, 820, None)):
+                with self.subTest(width=width, expanded=expanded):
+                    page.set_viewport_size(dict(width=width, height=height))
+                    if expanded:
+                        expand.click()
+                    paper.evaluate('el => el.scrollTop = 0')
+                    expect(target).to_be_hidden()
+                    box = paper.bounding_box()
+                    paper.evaluate('el => el.scrollTop = 1200')
+                    expect(target).to_be_visible()
+                    if width <= 760:
+                        self.assertEqual(paper.bounding_box(), box)
+                    self.assertTrue(target.evaluate("""b => {
+                        const r = b.getBoundingClientRect();
+                        return r.width >= 43 && r.height >= 43 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
+                            b.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
+                    }"""))
+                    target.click()
+                    expect(target).to_be_hidden()
+                    self.assertLess(paper.evaluate('el => el.scrollTop'), 200)
+            self.assertFalse(errors)
 
     def test_reader_selection_saves_in_place_without_opening_document_tools(self):
         """A saved text or original PDF should use the same actions, even on a collapsed phone."""
@@ -1510,7 +1594,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertTrue(tools.evaluate('''el=>{
                         const rect=el.getBoundingClientRect();
                         const paper=document.querySelector('#readerPaper').getBoundingClientRect();
-                        return !el.matches('.notebook-floating,[popover]') && rect.bottom<=paper.top+1 &&
+                        return !el.matches('.notebook-floating,[popover]') &&
+                            (el.closest('.reader-mobile-collapsed')
+                                ?rect.top>=paper.top+96&&rect.bottom<=innerHeight+1
+                                :rect.bottom<=paper.top+1) &&
                             rect.left>=0&&rect.right<=document.documentElement.getBoundingClientRect().right+1;
                     }'''),width)
                     if scale==1:
@@ -1665,12 +1752,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 reader, reviews,
                 ('extras', '.hero', 'h1', None, '#extraTeacher', 1200),
                 ('accountingPage', '.teacher-page-heading', 'h2', '#acctAdd', '.acct-panel', 1200),
-                ('teacherLibraryPage', '.teacher-page-heading', 'h2', '.teacher-library-new', '.teacher-library-body', 790),
+                ('teacherLibraryPage', '.teacher-page-heading', 'h2', '.teacher-library-new', '.teacher-library-body', 1280),
                 ('teacherMessagesPage', '.teacher-page-heading', 'h2', '.studio-action-group', '.teacher-split', 790),
             ),
             'student': (
                 reader, reviews,
-                ('myLessons', '.hero', 'h1', None, '#journeyPanel', 790),
+                ('myLessons', '.hero', 'h1', None, '#journeyPanel', 1280),
                 ('profile', '.hero', 'h1', None, '.profile-grid', 790),
             ),
         }
@@ -2378,7 +2465,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.set_viewport_size({'width':width,'height':800})
                     page.evaluate('window.scrollTo(0,0)')
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width+1)
-                    self.assertAlmostEqual(page.locator('#adminAllNotesPage').bounding_box()['width'],min(790,page.evaluate('document.documentElement.clientWidth')-24),delta=2)
+                    self.assertAlmostEqual(page.locator('#adminAllNotesPage').bounding_box()['width'],width*.88 if width>1100 else page.evaluate('document.documentElement.clientWidth')-24,delta=2)
                     self.assertGreater(ed.bounding_box()['width'],min(790,width)*.75)
                     self.assertGreater(ed.bounding_box()['height'],300)
                     self.assertEqual(f.locator('.note-writing-toolbar').evaluate('el=>getComputedStyle(el).position'),'sticky')
@@ -3678,7 +3765,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate("""id => {for (const s of document.querySelectorAll('main.wrap > section'))
                         s.classList.toggle('hidden',s.id!==id);}""", id)
                     page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
-                for id, limit in (('myLessons',790),('profile',790),('checkout',790)):
+                for id, limit in (('myLessons',1280),('profile',790),('checkout',790)):
                     show(id)
                     box=page.locator('#'+id).bounding_box()
                     self.assertAlmostEqual(box['width'],limit,delta=2,msg=str((id,box)))

@@ -36,7 +36,8 @@
  const journalWritingModes=Object.freeze({topic:'주제로 일기쓰기',free:'자유주제로 일기쓰기'});
  // A topic can be a long paragraph. Its question then stands in as the title, within the title limit.
  const journalTopicTitle=topic=>{
-  const text=String(topic||'').replace(/\s+/g,' ').trim();
+  // The first line of a stored topic is its title; the rest is the body.
+  const text=String(topic||'').trim().split('\n')[0].replace(/\s+/g,' ').trim();
   if(text.length<=200)return text;
   const sentences=text.match(/[^.!?]+[.!?]+/g)||[],line=(sentences.find(part=>part.endsWith('?'))||sentences[0]||text).trim();
   return line.length<=200?line:line.slice(0,199).replace(/\s+\S*$/,'')+'…';
@@ -656,7 +657,9 @@
   focus.classList.add('journal-writing-focus');
   nav.append(dayField.wrapper,newButton);nav.after(focus);
   const guided=mode==='topic';
-  const topicBox=node('details','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.hidden=true;dialog.append(topicBox);
+  const topicBox=node('details','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.hidden=true;
+  // The topic and the writing choice sit beside the paper on wide screens and above it on phones.
+  const guide=node('div','','diary-writing-guide');guide.append(topicBox);dialog.append(guide);
   // Keep a draft in its original writing mode even when resumed from the archive.
   const draftMode=mode||(row?.completed===false?(row.free_topic?'free':'topic'):'');
   const finished=!!row&&row.completed!==false,keepsTopicTitle=finished&&!row.custom_title;
@@ -694,7 +697,7 @@
   titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||'';
   titleField.setAttribute('aria-label','Title (Topic)');
   titleField.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)event.preventDefault()};
-  titleLine.append(titleField);dialog.append(writingModes);
+  titleLine.append(titleField);guide.append(writingModes);
   if(guided)showTopic(approvedTopic);
   else loadTopic(day).then(({topic})=>showTopic(topic)).catch(()=>showTopic(null));
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
@@ -2012,27 +2015,31 @@
   function showTopic(t){
    topic.hidden=!t;topic.replaceChildren();
    if(!t)return;
-   // Only the English question shows. Its translation opens on request, and the sample answer never does.
-   const head=node('div','','community-topic-heading'),copy=node('div'),question=node('h3',t.topic);
+   // English first: the title, the start of its body and the photo. The arrow opens the rest and the
+   // Korean. The sample answer never shows on the board.
+   const [title,...rest]=t.topic.split('\n'),text=rest.join('\n').trim();
+   const head=node('div','','community-topic-heading'),copy=node('div','','community-topic-copy'),question=node('h3',title);
    const day=t.day||dateFilter.value||seoulDayKey();
+   if(t.image_url){const photo=node('img','','community-topic-photo');photo.src=t.image_url;photo.alt='주제 사진';head.append(photo)}
    question.lang='en';
    copy.append(node('p','오늘의 주제 · '+Number(day.slice(5,7))+'월 '+Number(day.slice(8,10))+'일','community-topic-date'),question);
+   if(text){const body=node('p',text,'community-topic-body');body.lang='en';copy.append(body)}
+   const hint=node('p',t.hint||'','community-topic-hint');copy.append(hint);
    head.append(copy);topic.append(head);
-   // A long question also starts folded so shared journals stay within reach.
-   const hint=node('p',t.hint||'','community-topic-hint'),long=t.topic.length>200;
-   if(t.hint||long){
-    hint.hidden=true;head.classList.toggle('community-topic-folded',long);
-    const toggle=b('',()=>{
-     const open=toggle.getAttribute('aria-expanded')!=='true';
-     hint.hidden=!open||!t.hint;head.classList.toggle('community-topic-folded',long&&!open);studioFoldControl(toggle,open);
-    },'');
-    head.append(studioFoldControl(toggle,false));copy.append(hint);
+   const footer=node('div','','community-topic-footer'),actions=node('div','','community-topic-actions');
+   const toggle=b('',()=>fold(toggle.getAttribute('aria-expanded')==='true'),'community-topic-toggle');
+   function fold(folded){
+    hint.hidden=folded||!t.hint;copy.classList.toggle('community-topic-folded',folded);studioFoldControl(toggle,!folded);
    }
-   if(!eligible()||day!==seoulDayKey())return;
-   const actions=node('div','','community-topic-actions');
-   for(const [mode,label] of Object.entries(journalWritingModes))
-    actions.append(b(label,()=>{if(eligible())view('studentJournalPage',false,{journalPane:{mode,day}})}));
-   topic.append(actions);
+   fold(true);
+   // One way in. The editor opens with this topic and can switch to a free one.
+   if(eligible()&&day===seoulDayKey())
+    actions.append(b('일기쓰기',()=>{if(eligible())view('studentJournalPage',false,{journalPane:{mode:'topic',day}})}));
+   footer.append(actions,toggle);topic.append(footer);
+   new ResizeObserver(()=>{
+    if(!copy.classList.contains('community-topic-folded')||!copy.clientWidth)return;
+    toggle.hidden=!t.hint&&[...copy.children].every(part=>part.scrollHeight<=part.clientHeight+1);
+   }).observe(copy);
   }
   // Update the prompt in place. Keep feed playback, scroll and unposted comments.
   window.addEventListener('studio-topics-changed',async event=>{
@@ -2103,7 +2110,10 @@
      // A song is part of the entry, so it follows the writing.
      soundtrack.add(card,item.music,tools);
      if(tools.childElementCount)body.append(tools);
-     addReactions(main,item);feed.append(card);
+     addReactions(main,item);
+     // The fold arrow shares the reactions' row, in the card's bottom right corner.
+     const arrow=body.querySelector(':scope > .study-text-expand');
+     if(arrow)main.querySelector('.diary-feed-reactions').append(arrow);feed.append(card);
     }
     soundtrack.resolve(data.items);
     sound.hidden=!feed.querySelector('.feed-music');

@@ -57,15 +57,15 @@ test('priority, deadlines, reopening, recurring journal and practice tasks updat
  assert.ok(expired);assert.ok(!task('priority',{id,urgent:true})[0].expired);
  task('priority',{id,urgent:false});assert.ok(!task('reopen',{id})[0].expired);
  assert.equal(task('edit',{id,text:'Write'})[0].text,'Write');
- const settings={id,repeat_daily:true,auto_activity:true,deadline:null};
+ const settings={id,repeat_daily:true,deadline:null};
  task('settings',{...settings,category:'write'});
  state.entries=[{day:state.today,original:'A thought.',completed:false}];
  assert.equal(overview().tasks[0].done,false);
- state.entries[0].completed=true;assert.ok(overview().tasks[0].done);
+ state.entries[0].completed=true;assert.equal(overview().tasks[0].done,false);
  task('settings',{...settings,category:'shadow'});assert.equal(overview().tasks[0].done,false);
  const activity={activity:'shadow',item_hash:'a'.repeat(64)};
  assert.ok(request('studio/garden',activity).awarded);assert.ok(!request('studio/garden',activity).awarded);
- assert.equal(overview().progress_periods.today.shadow,1);assert.ok(overview().tasks[0].done);
+ assert.equal(overview().progress_periods.today.shadow,1);assert.equal(overview().tasks[0].done,false);
  assert.equal(task('check',{id,done:false})[0].done,false);
  assert.equal(overview().progress_periods.month.lessons,0);assert.equal(overview().progress_periods.week.lessons,1);
  state.entries.push({day:'2026-10-22',original:'Earlier entry.'});
@@ -133,4 +133,11 @@ test('material notes, private annotations, lesson edits and reading offsets are 
  assert.equal(request('learning/position?kind=material&id='+id).position.offset,22);
  assert.equal(overview().last_material_read,id);
  assert.throws(()=>request('studio/materials?id=unknown'));
+});
+
+test('sample tasks keep the chosen order',()=>{
+ const {task}=preview();task('add',{text:'One'});
+ const ids=task('add',{text:'Two'}).map(t=>t.id).reverse();
+ assert.equal(task('reorder',{ids}).map(t=>t.position).join(),'1,0');
+ assert.throws(()=>task('reorder',{ids:['missing']}));
 });

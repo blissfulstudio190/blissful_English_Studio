@@ -90,8 +90,8 @@ def recommend_topics(db, today, day, open_url):
     return cleaned
 
 
-def save_topic(c, day, data, action, now, max_chars, *, example_required=True):
-    values = clean_topic(data, example_required)
+def save_topic(c, day, data, action, now, max_chars):
+    values = clean_topic(data, example_required=False)
     reflection = clean_reflection(data.get('reflection'))
     picture = image_from_payload(data)
     position = image_position(data, max_chars) if 'image_position' in data else None

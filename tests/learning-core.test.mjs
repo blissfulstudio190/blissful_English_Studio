@@ -608,7 +608,7 @@ test('a topic fills an empty new title only when the writer chose the topic',()=
     for(const row of [undefined,{custom_title:''},{custom_title:'My own words'}]){
       const ctx={node:()=>({setAttribute(){},append(){}}),row,current:()=>true,e:1,topicTitle:'',filledTitle:'',journalTopicTitle:topic=>String(topic||'').trim(),
         dialog:{append(){}},writingModes:{},paintWriting(){},
-        topicBox:{hidden:true,open:false},guided,renderJournalPrompt(box,t){box.question=t.topic}};
+        guide:{append(){}},topicBox:{hidden:true,open:false},guided,renderJournalPrompt(box,t){box.question=t.topic}};
       const {showTopic,titleField}=vm.runInNewContext(control+';({showTopic,titleField})',ctx);
       for(const topic of [null,'   ','What did you learn?']){
         showTopic({topic});
@@ -625,7 +625,7 @@ test('a topic fills an empty new title only when the writer chose the topic',()=
 test('a long topic lends its question to the title within the title limit',()=>{
   const journal=readFileSync(new URL('../frontend/js/student-diary.js',import.meta.url),'utf8');
   const start=journal.indexOf(' const journalTopicTitle='),title=vm.runInNewContext(journal.slice(start,journal.indexOf('\n };',start)+4)+';journalTopicTitle');
-  assert.equal(title('What are you\ngrateful for?'),'What are you grateful for?');
+  assert.equal(title('What are you grateful for?\nThink of one small thing.'),'What are you grateful for?');
   assert.equal(title(undefined),'');
   assert.equal(title('The season is busy. '.repeat(12)+'What matters most? Tell us.'),'What matters most?');
   const cut=title('word '.repeat(100));

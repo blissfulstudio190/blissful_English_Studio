@@ -61,6 +61,14 @@ def _topics(c, first, last, *, admin, draft, include_reflection=False):
     return topics
 
 
+def month_records(c, month, *, draft=False):
+    """Teacher view of every date in a month, with photo URLs but no photo bytes."""
+    records = _topics(c, month+'-01', month+'-31', admin=True, draft=draft)
+    for record in records.values():
+        record.pop('updated')
+    return records
+
+
 def topic_for(c, day, *, admin=False, draft=False, include_reflection=False):
     item = _topics(c, day, day, admin=admin, draft=draft, include_reflection=include_reflection).get(day)
     if item:
