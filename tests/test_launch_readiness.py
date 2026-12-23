@@ -526,9 +526,10 @@ class LaunchReadiness(unittest.TestCase):
 
     def test_garden_palette_preserves_current_and_collected_plants(self):
         import sqlite3
-        from studio_garden_care import PALETTE_CHANGE, appearance, garden_order
+        from studio_garden_care import PALETTE_CHANGE, appearance, garden_order, water_schema
         with sqlite3.connect(':memory:') as c:
             c.execute('CREATE TABLE learning_garden(owner,created)')
+            water_schema(c)
             c.executemany("INSERT INTO learning_garden VALUES('old',?)",
                           [(None,)] * 12 + [(PALETTE_CHANGE-1,)] * 1540)
             prior = garden_order(c,'old')
@@ -542,6 +543,61 @@ class LaunchReadiness(unittest.TestCase):
                 public=appearance(dict(master_count=cycle,growth_points=87),prior)
                 self.assertEqual(public['variety_offset'],prior[cycle%30])
                 self.assertEqual(set(public),{'variety_offset','new_seed','phase'})
+
+    def test_garden_seed_choices_never_repeat_until_every_species_is_grown(self):
+        from studio_garden_care import planted_order, seed_choice
+        base, chosen = list(range(30)), {}
+        for cycle in range(30):
+            order = planted_order(base, chosen) if chosen else base
+            self.assertIsNone(seed_choice(dict(master_count=cycle, growth_points=89), order, 'a', chosen))
+            grown = [order[i % len(order)] for i in range(cycle + 1)]
+            self.assertEqual(len(set(grown)), cycle + 1)
+            offer = seed_choice(dict(master_count=cycle, growth_points=90), order, 'a', chosen)
+            self.assertEqual(offer['cycle'], cycle + 1)
+            self.assertEqual(len(set(offer['offers'])), min(3, 29 - cycle) or 3)
+            if cycle < 29:
+                self.assertFalse(set(offer['offers']) & set(grown))
+            # Same three seeds after a refresh, and after changing the choice.
+            pick = offer['offers'][-1]
+            again = seed_choice(dict(master_count=cycle, growth_points=99), planted_order(base, {**chosen, cycle + 1: pick}), 'a', {cycle + 1: pick})
+            self.assertEqual((again['offers'], again['chosen']), (offer['offers'], pick))
+            if cycle % 3:                       # some students never choose
+                chosen[cycle + 1] = pick
+        # Points can jump past the watering stage; the new pot can still be chosen before it sprouts.
+        self.assertEqual(seed_choice(dict(master_count=1, growth_points=2), base, 'b', {})['cycle'], 1)
+        self.assertIsNone(seed_choice(dict(master_count=1, growth_points=2), base, 'b', {1: 4}))
+        self.assertIsNone(seed_choice(dict(master_count=0, growth_points=2), base, 'b', {}))
+
+    def test_garden_seed_choice_is_saved_for_the_signed_in_owner_only(self):
+        owner, studio, path = 'seed_choice_fixture', self.studio, '/api/studio/garden'
+        try:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          (owner,owner,owner+'@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'teacher_level_history',owner,{'level':'C2'})
+                c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                              [(owner,'2025-01-%02d'%(i//12+1),'read',format(i,'064x'),time.time()) for i in range(92)])
+            member = self.member(owner)
+            seeds = member.get(path).json['seeds']
+            self.assertEqual((seeds['cycle'], len(seeds['offers']), seeds['chosen']), (1, 3, None))
+            wrong = next(i for i in range(30) if i not in seeds['offers'])
+            for bad in ({'seed': wrong, 'cycle': 1}, {'seed': seeds['offers'][0], 'cycle': 2}, {'seed': '1', 'cycle': 1}, {'seed': None, 'cycle': 1}):
+                self.assertEqual(self.post(member, path, bad).status_code, 409)
+            for pick in seeds['offers'][:2]:
+                saved = self.post(member, path, {'seed': pick, 'cycle': 1}).json
+                self.assertEqual((saved['seeds']['chosen'], saved['variety_order'][1], saved['points']), (pick, pick, 92))
+                self.assertEqual(saved['seeds']['offers'], seeds['offers'])
+            with studio.db() as c:
+                c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                              [(owner,'2025-02-01','read',format(i,'064x'),time.time()) for i in range(92, 101)])
+            planted = member.get(path).json
+            self.assertEqual((planted['master_count'], planted['variety_order'][1], planted['seeds']), (1, seeds['offers'][1], None))
+            self.assertEqual(self.post(self.studio.app.test_client(), path, {'seed': 1, 'cycle': 1}).status_code, 403)
+        finally:
+            with studio.db() as c:
+                for table in ('learning_garden','learning_garden_cycles','garden_seed_choices','studio_items'):
+                    c.execute('DELETE FROM '+table+' WHERE owner=?',(owner,))
+                c.execute('DELETE FROM students WHERE id=?',(owner,))
 
     def test_garden_wilt_is_visual_only(self):
         import sqlite3
@@ -1836,7 +1892,7 @@ class LaunchReadiness(unittest.TestCase):
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
             teacher_garden=self.teacher().get(teacher_path).json['garden']
             self.assertRegex(growth['garden_name'],r'^Garden-[A-F0-9]{6}$')
-            private_fields={'awarded','wilt','watered','drops','garden_name'}
+            private_fields={'awarded','wilt','watered','drops','garden_name','seeds'}
             expected={key:value for key,value in growth.items() if key not in private_fields}
             self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))
