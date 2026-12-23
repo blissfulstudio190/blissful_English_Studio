@@ -4461,6 +4461,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  @media(max-width:365px){
   #notesPanel .notebook-creation-actions>details:not([open]){padding-inline:var(--studio-action-padding-compact)}
   #notesPanel .notebook-creation-actions>details>summary[data-action-icon]::before{display:none}
+  #notesPanel .notebook-creation-actions>details>summary{gap:0}
+  #notesPanel .notebook-creation-actions>details>summary::after{margin:0 -4px 0 0}
  }
  #notesPanel .notebook-practice-disclosure:has(#quickPracticeForm.hidden){display:none}
  #notesPanel #vocabStatus:empty{display:none}
