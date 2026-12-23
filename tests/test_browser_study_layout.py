@@ -6805,7 +6805,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
             page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')
             sound = page.locator('#sevenBeatitudesFilters .journal-sound')
             expect(sound.locator('input[type=range]')).to_be_visible()
-            for width in (320, 541, 1440):
+            for width in (320, 541, 640, 701, 1440):
                 page.set_viewport_size(dict(width=width, height=900))
                 self.assertTrue(sound.evaluate('''el=>{
                     const a=el.querySelector('button').getBoundingClientRect();

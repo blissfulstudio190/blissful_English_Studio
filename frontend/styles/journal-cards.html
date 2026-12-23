@@ -66,6 +66,11 @@
  #studentJournalPage .journal-card .journal-original:not(:is([data-journal-layout=grid],[data-journal-layout=dotted],[data-journal-layout=lined],[data-journal-layout=kraft])){background:none!important}
  :is(#sevenBeatitudesFeed .journal-shared-text,#studentJournalPage .journal-original):is([data-journal-layout=grid],[data-journal-layout=dotted],[data-journal-layout=kraft]):not(.community-text-preview){padding:10px!important;border-radius:8px!important}
 
+ /* Below 700px the view buttons take their own row, leaving room for the date and volume. */
+ @media(max-width:700px){
+  main.wrap #sevenBeatitudes .beatitudes-filter-toolbar>.journal-modes{flex:1 0 100%!important;width:100%!important}
+  main.wrap #sevenBeatitudes .beatitudes-filter-toolbar>.journal-modes>button{flex:1 1 0!important}
+ }
  /* Shared feed only */
  #sevenBeatitudesFeed .diary-feed-heading{position:relative;min-height:44px}
  #sevenBeatitudesFeed .diary-feed-identity{min-height:24px;padding-inline-end:30px;box-sizing:border-box;flex-wrap:nowrap}
