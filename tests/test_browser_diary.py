@@ -1272,50 +1272,42 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual([b.inner_text() for b in actions],['공유일기 읽기','새로운 표현 배워보기'])
                     controls=page.locator('.learning-action-row button:visible').all()
                     self.assertEqual([b.evaluate('e=>getComputedStyle(e).fontWeight') for b in controls],['400']*len(controls))
-                    self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['book','edit','message','vocab'])
+                    self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['journal-shared','expression','book-resume'])
                     self.assertTrue(all(b.evaluate("e=>getComputedStyle(e,'::before').content !== 'none' && getComputedStyle(e,'::before').maskImage !== 'none'") for b in controls))
                     boxes=[b.bounding_box() for b in controls]
                     self.assertTrue(all(b['height']>=44 for b in boxes),(width,boxes))
-                    expect(page.locator('#continueReader')).to_have_text('이어읽기')
-                    self.assertTrue(all(b['width']<360 for b in boxes),(width,boxes))
-                    self.assertTrue(all(b.evaluate("e=>e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1") for b in controls))
+                    self.assertEqual([b.inner_text() for b in controls],['공유일기 읽기','새로운 표현 배워보기','책 마저 읽기'])
+                    self.assertTrue(all(b.evaluate("e=>e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1") for b in controls),(width,boxes))
+                    # Three equal shortcuts stay in one row, ending on the edges of the cards above.
+                    self.assertAlmostEqual(boxes[0]['x'],cards[0]['x'],delta=1)
+                    self.assertAlmostEqual(boxes[-1]['x']+boxes[-1]['width'],cards[-1]['x']+cards[-1]['width'],delta=1)
+                    self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
+                    self.assertLessEqual(max(b['width'] for b in boxes)-min(b['width'] for b in boxes),1)
                     if width>=757:
-                        self.assertAlmostEqual(boxes[0]['x'],cards[0]['x'],delta=1)
-                        self.assertAlmostEqual(boxes[-1]['x']+boxes[-1]['width'],cards[-1]['x']+cards[-1]['width'],delta=1)
-                        self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
-                    else:
-                        self.assertLessEqual(max(b['width'] for b in boxes)-min(b['width'] for b in boxes),1)
-                    if width>=844:
-                        # At full width each label must fit one line, including full-em Hangul.
-                        # Measure the required width, excluding spare space distributed by flex.
-                        self.assertTrue(page.locator('.learning-action-row').evaluate("""row=>{
-                            const buttons=[...row.querySelectorAll('button')].filter(b=>b.offsetWidth);
-                            const widths=buttons.map(b=>{
-                                const label=document.createRange();label.selectNodeContents(b);
-                                const text=b.innerText,hangul=text.match(/[가-힣]/g)?.length||0;
-                                const style=getComputedStyle(b),em=parseFloat(style.fontSize);
-                                const full=hangul*em+(text.length-hangul)*em*0.28;
-                                const rect=label.getBoundingClientRect();
-                                if(rect.height>1.5*em)return Infinity;
-                                const chrome=b.offsetWidth-b.clientWidth+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)
-                                    +parseFloat(style.columnGap)+parseFloat(getComputedStyle(b,'::before').width);
-                                return chrome+Math.max(full,rect.width);
-                            });
-                            return widths.reduce((a,b)=>a+b,0)+(buttons.length-1)*parseFloat(getComputedStyle(row).columnGap)<=row.clientWidth;
-                        }"""),(width,boxes))
+                        for control in controls:
+                            self.assertTrue(control.evaluate("""e=>{const r=document.createRange();r.selectNodeContents(e);
+                                return r.getBoundingClientRect().height<=1.5*parseFloat(getComputedStyle(e).fontSize)}"""),(width,boxes))
                     self.assertLessEqual(max(b['height'] for b in boxes)-min(b['height'] for b in boxes),2)
                     for i,box in enumerate(boxes):
                         for other in boxes[i+1:]:
                             if abs(box['y']-other['y'])<=2:
                                 self.assertGreaterEqual(other['x'],box['x']+box['width']-1,(width,boxes))
-                    if width>=757 and len(boxes)==3:
+                    if width>=757:
                         self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
                         for card,box in zip(cards,boxes):
                             self.assertAlmostEqual(card['x'],box['x'],delta=1)
                             self.assertAlmostEqual(card['width'],box['width'],delta=1)
-                    page.locator('#continueReader').evaluate('e=>e.hidden=true')
-                    expect(page.locator('#continueReader')).to_be_hidden()
-                    page.locator('#continueReader').evaluate('e=>e.hidden=false')
+                    # Members with nothing in progress keep the same three shortcuts.
+                    self.assertEqual(page.evaluate("""()=>{
+                        const saved=window.view,calls=[];window.view=(...args)=>calls.push(args);
+                        const button=document.querySelector('#continueReader');button.click();
+                        StudioLearningInsights.paint({insights:{}});const visible=!button.hidden;button.click();
+                        window.view=saved;return {visible,calls};
+                    }"""),{'visible':True,'calls':[['teacherReaderPage',False,{'resumeReader':True}],['teacherReaderPage']]})
+                    page.locator('#continueLearningActions').evaluate('e=>e.hidden=true')
+                    pair=[b.bounding_box() for b in actions]
+                    self.assertAlmostEqual(pair[-1]['x']+pair[-1]['width'],cards[-1]['x']+cards[-1]['width'],delta=1)
+                    page.locator('#continueLearningActions').evaluate('e=>e.hidden=false')
                     self.assertGreaterEqual(actions[0].bounding_box()['y'],page.locator('#todayLearning').bounding_box()['y']+page.locator('#todayLearning').bounding_box()['height'])
                     task_box=page.locator('#learningTasks').bounding_box()
                     daily_box=page.locator('.learning-daily').bounding_box()
@@ -1746,7 +1738,7 @@ class BrowserDiary(unittest.TestCase):
         }}});
         window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';queueMicrotask(()=>{this.ondataavailable?.({data:new Blob(['synthetic-voice'])});this.onstop?.()})}};
         """
-        extra='<button id="continueLearningActions"></button><button id="continueReader"></button><button id="continueJournal"></button><button id="studentReaderOpen"></button><form id="readerPolicyForm"><button></button></form><span id="readerPolicyStatus"></span><dialog id="learningToolsDialog"><div id="learningToolsBody"></div></dialog>'
+        extra='<button id="continueLearningActions"></button><button id="continueReader"></button><button id="studentReaderOpen"></button><form id="readerPolicyForm"><button></button></form><span id="readerPolicyStatus"></span><dialog id="learningToolsDialog"><div id="learningToolsBody"></div></dialog>'
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -5786,8 +5778,8 @@ class BrowserDiary(unittest.TestCase):
                 return_to_dashboard()
                 expect(card.locator('.homework-state')).to_have_text('작성 중',timeout=15000)
 
-                # Continuing from the shortcut must not turn a renamed reflection into a free draft.
-                open_editor(page.locator('#continueJournal'),False)
+                # Continuing today's topic must not turn a renamed reflection into a free draft.
+                open_editor(guided,False)
                 expect(content).to_have_text('I felt calm.')
                 journal.get_by_label('Title (Topic)',exact=True).fill('A quiet moment of joy')
                 expect(journal.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
