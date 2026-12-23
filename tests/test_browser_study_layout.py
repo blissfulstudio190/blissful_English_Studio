@@ -1358,9 +1358,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         self.assertEqual(icons, expected)
 
     def assert_reader_selection_idle(self, bar):
-        """Idle tools fold away on a collapsed or landscape phone and stay inactive elsewhere."""
-        collapsed = bar.evaluate("""el=>!!el.closest('.reader-mobile-collapsed')||
-            matchMedia('(orientation:landscape) and (max-height:540px) and (max-width:1100px)').matches""")
+        """Idle tools fold away on phones and stay inactive elsewhere."""
+        collapsed = bar.evaluate("""el=>matchMedia('(max-width:760px),(orientation:landscape) and (max-height:540px) and (max-width:1100px)').matches""")
         expect(bar.locator('button:enabled')).to_have_count(0)
         if collapsed:
             expect(bar).to_be_hidden()
@@ -1478,10 +1477,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             dialog.get_by_role('button', name='취소').click()
                             self.assertFalse(saves)
                         if touch:
-                            # The expand button also brings the idle tools back.
+                            # Unfolding the toolbar does not bring back tools that cannot be used yet.
                             page.locator('#readerMobileExpand').click()
                             self.assert_reader_selection_idle(bar)
-                            expect(bar).to_be_visible()
                             page.locator('.reader-mobile-tools > summary').click()
                             for size, columns in ((dict(width=360, height=780), 4), (dict(width=320, height=640), 4),
                                                   (dict(width=740, height=360), 8)):
@@ -1528,6 +1526,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.locator('.reader-library-document').click()
             bar, toggle, paper = (page.locator(q) for q in ('#readerSelectionActions', '.reader-page-toggle', '#readerPaper'))
             word = paper.locator('[data-offset]').nth(9)
+            expect(word).to_be_visible()
             for width, height, focus in ((813, 325, False), (568, 320, False), (640, 360, False), (932, 430, False), (813, 325, True)):
                 with self.subTest(width=width, focus=focus):
                     page.set_viewport_size(dict(width=width, height=height))
@@ -1568,43 +1567,73 @@ class ResponsiveStudyLayout(unittest.TestCase):
             self.assertTrue(toggle.evaluate("el => el.previousElementSibling.id === 'readerPageSidebar'"))
             self.assertFalse(errors)
 
-    def test_reader_return_target_while_idle_and_collapsed(self):
-        """Scrolling away from the reading position shows the target without playback or an open toolbar."""
+    def test_reader_toolbar_is_even_and_keeps_the_return_target_beside_settings(self):
+        """Equal buttons and gaps in every row; the target never moves its neighbours."""
         text = 'We came across a quiet garden. ' * 120
         item = dict(id='saved-example', name='A walk', filename='Story.txt', size=len(text), accessed=int(time.time()))
 
         def on_api(path, request):
             if request.method == 'POST' and path == '/api/reader/library' and request.post_data_json['action'] == 'open':
-                return dict(item, pages=[dict(page=1, text=text, source='text')])
+                return dict(item, pages=[dict(page=n, text=text, source='text') for n in range(1, 26)])
 
+        rows = """() => {
+            const items = [...document.querySelectorAll('.reader-hero :is(button,summary,input[type=range]),.document-reader-dock :is(button,summary,input[type=range]),.reader-paper-tools :is(button,summary),.reader-page-toggle,#readerPageText,#readerProgressText')]
+                .filter(e => e.offsetWidth > 1 && !e.closest('.reader-mobile-tool-fields,.study-settings-dropdown'));
+            const found = {};
+            for (const e of new Set(items)) {
+                const r = e.getBoundingClientRect();
+                (found[Math.round((r.top + r.height / 2) / 4)] ??= []).push([e.id || e.title, r.left, r.right, /BUTTON|SUMMARY/.test(e.tagName)]);
+            }
+            return Object.values(found).map(row => row.sort((a, b) => a[1] - b[1]));
+        }"""
         with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
-            page = self.open_reader_page(browser, [item], on_api, has_touch=True, viewport=dict(width=360, height=740))
-            errors = []
-            page.on('pageerror', lambda error: errors.append(str(error)))
-            page.locator('.reader-library-document').click()
-            paper, target = page.locator('#readerPaper'), page.locator('#readerBackToReading')
-            expand = page.locator('#readerMobileExpand')
-            for width, height, expanded in ((360, 740, False), (320, 640, False), (360, 740, True), (1366, 820, None)):
-                with self.subTest(width=width, expanded=expanded):
-                    page.set_viewport_size(dict(width=width, height=height))
-                    if expanded:
-                        expand.click()
-                    paper.evaluate('el => el.scrollTop = 0')
-                    expect(target).to_be_hidden()
-                    box = paper.bounding_box()
-                    paper.evaluate('el => el.scrollTop = 1200')
-                    expect(target).to_be_visible()
-                    if width <= 760:
-                        self.assertEqual(paper.bounding_box(), box)
-                    self.assertTrue(target.evaluate("""b => {
-                        const r = b.getBoundingClientRect();
-                        return r.width >= 43 && r.height >= 43 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
-                            b.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
-                    }"""))
+            for width, height, mode in ((320, 640, 'expanded'), (360, 740, 'expanded'), (413, 800, 'expanded'), (413, 800, 'collapsed'),
+                                        (360, 740, 'collapsed'), (568, 320, 'landscape'), (640, 360, 'landscape'), (740, 360, 'landscape'),
+                                        (813, 325, 'landscape'), (932, 430, 'landscape'), (1366, 820, 'desktop')):
+                with self.subTest(width=width, mode=mode):
+                    page = self.open_reader_page(browser, [item], on_api, has_touch=True, is_mobile=mode != 'desktop',
+                                                 viewport=dict(width=width, height=height))
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.locator('.reader-library-document').click()
+                    word, target = page.locator('#readerPaper [data-offset]').nth(3), page.locator('#readerBackToReading')
+                    expect(word).to_be_visible()
+                    if mode == 'expanded':
+                        page.locator('#readerMobileExpand').click()
+                    before = page.evaluate(rows)
+                    if mode in ('expanded', 'landscape'):
+                        sizes = {round(right - left) for row in before for _, left, right, control in row if control}
+                        self.assertEqual(len(sizes), 1, before)
+                        for row in before:
+                            for a, b in zip(row, row[1:]):
+                                self.assertAlmostEqual(b[1] - a[2], 4, delta=1, msg=row)
+                    if mode != 'collapsed':
+                        expect(target).to_be_visible()
+                        expect(target).to_be_disabled()
+                        row = next(row for row in before if any(e[0] == 'readerBackToReading' for e in row))
+                        names = [e[0] for e in row]
+                        self.assertEqual(names[names.index('readerBackToReading') + 1], '재생 설정')
+                    if mode != 'desktop':
+                        # Phones reach the page after one, two or three tight rows.
+                        top = page.evaluate("document.querySelector('#readerPaper').getBoundingClientRect().top + scrollY")
+                        limit = dict(collapsed=122, expanded=219).get(mode, 222 if width < 682 else 174)
+                        self.assertLessEqual(top, limit)
+                    library = next(row for row in before if any(e[0] == 'readerLibraryOpen' for e in row))
+                    names = [e[0] for e in library]
+                    self.assertEqual(names[names.index('readerLibraryOpen') + 1], 'readerFocusToggle')
+                    page.evaluate("""() => { const e = document.querySelector('#readerPaper');
+                        e.scrollTop = 1500; if (e.scrollTop < 100) scrollTo(0, 1500) }""")
+                    expect(target).to_be_enabled()
+                    def places(found):
+                        return sorted((e[0], round(e[1])) for row in found for e in row if e[3] and e[0] != 'readerBackToReading')
+                    self.assertEqual(places(page.evaluate(rows)), places(before))
+                    self.assertTrue(target.evaluate("""b => { const r = b.getBoundingClientRect();
+                        return r.bottom <= innerHeight && r.right <= innerWidth && b.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2)) }"""))
                     target.click()
-                    expect(target).to_be_hidden()
-                    self.assertLess(paper.evaluate('el => el.scrollTop'), 200)
-            self.assertFalse(errors)
+                    expect(target).to_be_disabled()
+                    expect(word).to_be_in_viewport()
+                    self.assertFalse(errors)
+                    page.close()
 
     def test_reader_selection_saves_in_place_without_opening_document_tools(self):
         """A saved text or original PDF should use the same actions, even on a collapsed phone."""

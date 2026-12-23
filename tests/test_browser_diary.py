@@ -609,7 +609,8 @@ class BrowserDiary(unittest.TestCase):
                             const middle=r=>(r.top+r.bottom)/2;
                             const outer=bounds(hero), title=bounds(heading);
                             const errors=[];
-                            if(!inside(bounds(heading.querySelector('svg')),title))errors.push('title icon clipped');
+                            // Portrait phones give the title row to the open document.
+                            if(title.width>1&&!inside(bounds(heading.querySelector('svg')),title))errors.push('title icon clipped');
                             for(const b of buttons){
                                 const box=bounds(b);
                                 if(!inside(box,outer))errors.push('header overflow: '+b.id);
@@ -1836,7 +1837,7 @@ class BrowserDiary(unittest.TestCase):
                         page.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
                         slider=page.locator('#readerProgress').bounding_box()
                         self.assertGreaterEqual(slider['width'],48)
-                        self.assertLessEqual(slider['x']+slider['width'],page.locator('#readerLibraryOpen').bounding_box()['x'])
+                        self.assertLessEqual(slider['x']+slider['width'],page.locator('#readerBackToReading').bounding_box()['x'])
                         page.evaluate("""()=>{document.documentElement.style.fontSize='';document.querySelector('#readerPageText').textContent='1 / 3'}""")
                         page.set_viewport_size({'width':width,'height':820})
                     # A saved PDF exposes its actual outline above personal bookmarks;
@@ -1861,17 +1862,19 @@ class BrowserDiary(unittest.TestCase):
                         expect(bar).to_be_visible()
                         boxes=bar.locator('.reader-file-actions button, .reader-mobile-tools > summary').evaluate_all(
                             'els=>els.map(e=>e.getBoundingClientRect().toJSON())')
-                        self.assertEqual([(b['width'],b['height']) for b in boxes],[(44,44)]*5,w)
+                        # Portrait phones shrink every toolbar button by the same amount.
+                        self.assertEqual({round(b['height']) for b in boxes},{44},w)
+                        self.assertLessEqual(max(b['width'] for b in boxes)-min(b['width'] for b in boxes),.1,w)
+                        self.assertGreaterEqual(boxes[0]['width'],44 if w>390 else 32,w)
                         self.assertEqual(len({round(b['top']) for b in boxes}),1,w)
-                        # Landscape places the document actions beside playback instead of below it.
-                        if not page.locator('.reader-landscape-toolbar').count():
-                            header=page.locator('.reader-grouped-dock')
-                            end=header.locator('#readerLibraryOpen, .reader-dock-settings > summary, #readerFocusToggle') if w>760 else header.locator('#readerLibraryOpen, #readerMobileExpand')
+                        # The desktop header ends in the same columns as the document tools below it.
+                        if w>760 and not page.locator('.reader-landscape-toolbar').count():
+                            end=page.locator('.reader-grouped-dock').locator('#readerLibraryOpen, #readerFocusToggle, #readerBackToReading, .reader-dock-settings > summary')
                             positions=end.evaluate_all('els=>els.filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect().left).sort((a,b)=>a-b)')
-                            self.assertEqual(len(positions),3 if w>760 else 2,w)
-                            for x,box in zip(positions,boxes[-len(positions):]):
+                            self.assertEqual(len(positions),4,w)
+                            for x,box in zip(positions,boxes[-4:]):
                                 self.assertAlmostEqual(x,box['left'],delta=1,msg=w)
-                        self.assertEqual([round(b['x']-a['right']) for a,b in zip(boxes,boxes[1:])],[4 if w<=330 else 6]*4,w)
+                        self.assertEqual([round(b['x']-a['right']) for a,b in zip(boxes,boxes[1:])],[4]*4,w)
                         skips=page.locator('#readerTransport button.speech-skip:visible')
                         self.assertEqual(skips.count(),2,w)
                         self.assertTrue(skips.evaluate_all('els=>els.every(el=>el.scrollWidth<=el.clientWidth)'),w)
@@ -1930,11 +1933,15 @@ class BrowserDiary(unittest.TestCase):
                         self.assertEqual(transport.locator(':scope > button:visible').evaluate_all("els=>els.map(e=>e.dataset.speechAction||e.dataset.studyIcon||e.getAttribute('aria-label'))"),expected_icons)
                         self.assertEqual(transport.locator('.reader-transport-group-start').evaluate_all("els=>els.map(e=>e.dataset.studyIcon||e.getAttribute('aria-label'))"),['skip-back'])
                         controls=transport.locator(':scope > button:visible').evaluate_all("els=>els.map(e=>e.getBoundingClientRect().toJSON())")
-                        self.assertGreater(controls[2]['x']-controls[1]['right'],controls[3]['x']-controls[2]['right'])
+                        # Every transport gap is the same.
+                        self.assertAlmostEqual(controls[2]['x']-controls[1]['right'],controls[3]['x']-controls[2]['right'],delta=.5)
                         self.assertAlmostEqual(controls[4]['x']-controls[3]['right'],controls[5]['x']-controls[4]['right'],delta=1)
                         settings_button=page.locator('.document-reader-dock .reader-dock-settings>summary')
-                        self.assertGreaterEqual(settings_button.bounding_box()['x'],controls[5]['right']-1)
-                        self.assertAlmostEqual(settings_button.bounding_box()['y']+settings_button.bounding_box()['height']/2,controls[5]['y']+controls[5]['height']/2,delta=3,msg=f'width={layout_width}')
+                        gear=settings_button.bounding_box()
+                        # Portrait phones put the settings at the end of the row below playback.
+                        row=48 if layout_width<=760 else 0
+                        self.assertGreaterEqual(gear['x'],controls[4 if row else 5]['right']-1)
+                        self.assertAlmostEqual(gear['y']+gear['height']/2-row,controls[5]['y']+controls[5]['height']/2,delta=3,msg=f'width={layout_width}')
                         self.assertTrue(page.locator('.document-reader-dock').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                     page.set_viewport_size({'width':1440,'height':900})
                     expect(sentence_nav.get_by_role('button',name='이전 문장',exact=True)).to_be_visible()
@@ -1973,8 +1980,13 @@ class BrowserDiary(unittest.TestCase):
                         dock=page.locator('.document-reader-dock').bounding_box()
                         focus_rect=page.locator('#readerFocusToggle').bounding_box()
                         self.assertAlmostEqual(gear['y']+gear['height']/2,focus_rect['y']+focus_rect['height']/2,delta=3)
-                        self.assertGreaterEqual(focus_rect['x'],gear['x']+gear['width']-1)
-                        self.assertLessEqual(dock['x']+dock['width']-focus_rect['x']-focus_rect['width'],6)
+                        # Full screen follows the library; in focus mode its exit closes the player row.
+                        library=page.locator('#readerLibraryOpen').bounding_box()
+                        if library:
+                            self.assertAlmostEqual(focus_rect['x'],library['x']+library['width']+4,delta=1)
+                        first,last=(focus_rect,gear) if library else (gear,focus_rect)
+                        self.assertGreaterEqual(last['x'],first['x']+first['width']-1)
+                        self.assertLessEqual(dock['x']+dock['width']-last['x']-last['width'],6)
                     check_settings_edge()
                     geometry_before=page.evaluate(reader_geometry)
                     trigger.click()
@@ -2379,7 +2391,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     page.locator('#readerPaper').dispatch_event('wheel',{'deltaY':600})
                     page.evaluate("document.querySelector('#readerPaper').scrollTop=700")
-                    expect(page.locator('#readerBackToReading')).to_be_visible()
+                    expect(page.locator('#readerBackToReading')).to_be_enabled()
                     self.assertGreater(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
                     anchor=page.evaluate('''()=>{const pane=document.querySelector('#readerPaper');const a=captureStudyAnchor(pane,pane.querySelectorAll('[data-offset]'));window.rotationAnchor=a.node;return document.querySelector('#readerProgress').value}''')
                     page.wait_for_timeout(75)
@@ -2389,7 +2401,7 @@ class BrowserDiary(unittest.TestCase):
                     page.set_viewport_size({'width':width,'height':820})
 
                     page.locator('#readerBackToReading').click()
-                    expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    expect(page.locator('#readerBackToReading')).to_be_disabled()
                     page.wait_for_function("studyReadingTargetVisible(document.querySelector('#readerPaper .speech-word-active'),document.querySelector('#readerPaper'))")
                     self.assertLess(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
                     # Manual return to the actual highlighted word resumes follow without a click.
@@ -2398,11 +2410,11 @@ class BrowserDiary(unittest.TestCase):
                     # and its scroll together so the follow timer cannot fire between test calls.
                     page.evaluate("()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))")
                     paper.evaluate("el=>{el.dispatchEvent(new WheelEvent('wheel',{deltaY:700,bubbles:true}));el.scrollTop=700}")
-                    expect(page.locator('#readerBackToReading')).to_be_visible()
+                    expect(page.locator('#readerBackToReading')).to_be_enabled()
                     page.wait_for_function("!studyReadingTargetVisible(document.querySelector('#readerPaper .speech-word-active'),document.querySelector('#readerPaper'))")
                     paper.dispatch_event('wheel',{'deltaY':-700})
                     paper.evaluate('el=>el.scrollTop=0')
-                    expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    expect(page.locator('#readerBackToReading')).to_be_disabled()
                     page.evaluate('readerOptions.onWord(1000)')
                     page.wait_for_function("studyReadingTargetVisible(document.querySelector('#readerPaper .speech-word-active'),document.querySelector('#readerPaper'))")
                     def assert_stable_top_line(pane, next_offset, next_word):
@@ -2414,7 +2426,7 @@ class BrowserDiary(unittest.TestCase):
                             pane.scrollTop+=word.getBoundingClientRect().top-studyReadingBounds(pane).top-5;
                             return pane.scrollTop;
                         }""")
-                        expect(page.locator('#readerBackToReading')).to_be_hidden()
+                        expect(page.locator('#readerBackToReading')).to_be_disabled()
                         self.assertTrue(active.evaluate("""word=>{
                             const pane=studyFollowPane(word),gap=word.getBoundingClientRect().top-studyReadingBounds(pane).top;
                             return gap>=0&&gap<12&&studyReadingTargetVisible(word,pane);
@@ -3004,10 +3016,10 @@ class BrowserDiary(unittest.TestCase):
                     offset=page.locator('#readerProgress').input_value()
                     spoken_count=page.evaluate('heard.length')
                     pdf.evaluate("el=>{el.dispatchEvent(new WheelEvent('wheel',{deltaY:-1800,bubbles:true}));el.scrollTop=0}")
-                    expect(page.locator('#readerBackToReading')).to_be_visible()
+                    expect(page.locator('#readerBackToReading')).to_be_enabled()
                     self.assertFalse(page.evaluate(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))"))
                     page.locator('#readerBackToReading').click()
-                    expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    expect(page.locator('#readerBackToReading')).to_be_disabled()
                     page.wait_for_function(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))")
                     self.assertEqual(page.locator('#readerProgress').input_value(),offset)
                     self.assertEqual(page.evaluate('heard.length'),spoken_count)
@@ -3015,10 +3027,10 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
                     return_scroll=pdf.evaluate('el=>el.scrollTop')
                     pdf.evaluate("el=>{el.dispatchEvent(new WheelEvent('wheel',{deltaY:-1800,bubbles:true}));el.scrollTop=0}")
-                    expect(page.locator('#readerBackToReading')).to_be_visible()
+                    expect(page.locator('#readerBackToReading')).to_be_enabled()
                     pdf.dispatch_event('wheel',{'deltaY':1800})
                     pdf.evaluate('(el,pos)=>el.scrollTop=pos',return_scroll)
-                    expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    expect(page.locator('#readerBackToReading')).to_be_disabled()
                     self.assertTrue(page.evaluate(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))"))
                     # Playback is still on the same offset and automatic word follow resumes.
                     self.assertEqual(page.locator('#readerProgress').input_value(),offset)
