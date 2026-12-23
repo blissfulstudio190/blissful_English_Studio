@@ -421,8 +421,9 @@
   details.classList.toggle('reader-direct-font',target!==playbackPreferences);
  }
  function syncFocusPlacement(){
-  // Full screen sits right of the library button. Focus mode hides that header, so its exit joins the player.
-  const after=root.classList.contains('reader-focus-mode')?playerDisclosure:$r('readerLibraryOpen');
+  // Full screen sits right of the library button. Focus mode hides that header and an empty Reader
+  // hides the button, so there it stays with the player.
+  const after=root.classList.contains('reader-focus-mode')||!pages.length?playerDisclosure:$r('readerLibraryOpen');
   if(after.nextElementSibling!==focus){
    const restore=document.activeElement===focus;
    after.after(focus);
