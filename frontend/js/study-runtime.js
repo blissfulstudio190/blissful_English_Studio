@@ -354,7 +354,13 @@ function makeStudyMini(source){
  }
  (source.closest('dialog:modal')||document.body).append(mini);
  if(miniPosition)position.move(miniPosition.left,miniPosition.top);
- miniCleanup=startStudyMiniSync(sync,()=>mini.isConnected);return mini;
+ // Tools that stick to the bottom of a page rest above the player's default place.
+ const room=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
+  if(mini.isConnected&&!mini.dataset.moved)document.documentElement.style.setProperty('--study-mini-space',Math.ceil(innerHeight-mini.getBoundingClientRect().top)+4+'px');
+ }):null;
+ room?.observe(mini);
+ const stopSync=startStudyMiniSync(sync,()=>mini.isConnected);
+ miniCleanup=()=>{room?.disconnect();stopSync()};return mini;
 }
 window.addEventListener('resize',()=>{if(floatingMini)playbackDockPositions.get(floatingMini)?.reclamp();queueStudyDockRefresh()});
 function startStudyMiniSync(sync,connected){

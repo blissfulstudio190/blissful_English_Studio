@@ -2036,10 +2036,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #teacherReaderPage .reader-page-stepper button[data-study-icon]:not([hidden]){inline-size:44px!important;min-block-size:var(--studio-ui-control)!important;flex:none}
  #teacherReaderPage.reader-mobile-collapsed .reader-page-stepper{display:none}
  #teacherReaderPage .reader-landscape-toolbar.study-single-row:has(.reader-progress .reader-page-stepper:not([hidden]))>.reader-progress{grid-column:1/-1;grid-row:2}
- @media (max-width:655px){
-  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-file-actions)>.reader-progress{grid-column:1/3;grid-row:2}
-  #teacherReaderPage .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-file-actions)>.reader-paper-tools{grid-column:3/-1;grid-row:2}
- }
+
  #teacherReaderPage .reader-paper-tools.reader-adaptive-tools:has(.reader-page-stepper:not([hidden])){flex-wrap:wrap;row-gap:2px}
  #teacherReaderPage .reader-adaptive-tools #readerSourceLabel{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
  #teacherReaderPage .reader-quick-tools:not([hidden]){flex:1 1 0;min-width:0;display:flex;flex-wrap:nowrap;gap:4px;overflow:hidden;align-items:center;padding:2px 0}
@@ -3083,25 +3080,124 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage.reader-mobile-collapsed .reader-main:not(:has(>#readerShadowPanel:not([hidden]),>#readerAnnotations:not([hidden]))){
   /* The paper is the scroll container. Focusing a word must not scroll the toolbar underneath the player. */
   display:flex;flex-direction:column;overflow:clip;
-  max-height:calc(100dvh / var(--reader-layout-zoom,1) - 134px)
+  max-height:calc(100dvh / var(--reader-layout-zoom,1) - 124px)
  }
  #teacherReaderPage.reader-mobile-collapsed .reader-main>:is(#readerPaper,#readerPdfPane){
   min-height:96px;flex-shrink:1
  }
- /* Collapsed phones fold idle selection tools away. A selection brings them back below
-    the paper, so the words being selected do not move. */
- #teacherReaderPage.reader-mobile-collapsed #readerSelectionActions:not(:has(button:enabled)){display:none}
- #teacherReaderPage.reader-mobile-collapsed .reader-main>#readerSelectionActions{
-  order:1;position:sticky;bottom:0;z-index:3;background:var(--studio-surface,#fff)
+ /* Phones show the selection tools only for a selection, below the page, so the words
+    being selected do not move. */
+ @media (max-width:760px),(orientation:landscape) and (max-height:540px) and (max-width:1100px){
+  #teacherReaderPage #readerSelectionActions:not(:has(button:enabled)){display:none!important}
+  #teacherReaderPage .reader-main>#readerSelectionActions{position:sticky;bottom:0;z-index:3;flex:none;background:var(--studio-surface,#fff)}
+  body:has(>.study-mini-dock:not([data-moved])) #teacherReaderPage .reader-main>#readerSelectionActions{bottom:var(--study-mini-space,0px)}
+  #teacherReaderPage .reader-main{overflow:clip}
+  /* The same 4px separates every row, from the site header down to the page. */
+  #teacherReaderPage:not(.reader-empty,.reader-focus-mode){
+   .reader-hero{margin:0 0 4px!important;row-gap:4px}
+   .reader-hero>.reader-document-actions{padding-inline-end:6px!important}
+   .reader-workspace{padding:2px!important;margin:0!important;gap:2px}
+   .reader-body{gap:2px}
+   .document-reader-dock.reader-landscape-toolbar{margin:0 0 2px!important;padding:2px!important}
+   .reader-paper-tools.reader-adaptive-tools{min-height:0!important;padding-block:2px!important;margin-block:0!important}
+  }
+  #studioMain:has(>#teacherReaderPage:not(.hidden,.reader-empty,.reader-focus-mode)),
+  main:has(>#teacherReaderPage:not(.hidden,.reader-empty,.reader-focus-mode)){padding-block-start:4px!important}
  }
- /* The return target floats over the page corner, so showing it never shifts a toolbar. */
- #teacherReaderPage .reader-main:has(>#readerBackToReading){overflow:clip}
- #teacherReaderPage .reader-main>#readerBackToReading:not([hidden]){
-  display:flex!important;flex:none;align-self:flex-end;position:sticky;bottom:12px;z-index:4;
-  width:44px!important;min-width:44px!important;max-width:44px!important;height:44px!important;min-height:44px!important;
-  margin:-56px 12px 12px auto!important;box-shadow:0 2px 8px #0003
+ @media (orientation:landscape) and (max-height:540px) and (max-width:1100px){
+  /* The page scrolls here, so keep the player and its return target within reach. */
+  #teacherReaderPage:not(.reader-focus-mode) .document-reader-dock.reader-landscape-toolbar:has(#readerBackToReading:enabled){position:sticky;top:0;z-index:22}
+  #teacherReaderPage .reader-body.reader-pages-hidden:not(:has(>.reader-page-toggle))>.reader-main{grid-row:1}
+  #teacherReaderPage .reader-body:not(.reader-pages-hidden,:has(>.reader-page-toggle))>.reader-sidebar{grid-column:1/-1}
  }
- #teacherReaderPage.reader-mobile-collapsed .reader-main:has(>#readerSelectionActions button:enabled)>#readerBackToReading{bottom:64px}
+ @media (max-width:760px) and (orientation:portrait){
+  /* The page fills the screen below the toolbar. */
+  #teacherReaderPage:not(.reader-empty,.reader-focus-mode){
+   --reader-page-height:calc(100dvh / var(--reader-layout-zoom,1) - 226px);
+   &.reader-mobile-collapsed{--reader-page-height:calc(100dvh / var(--reader-layout-zoom,1) - 128px)}
+   .reader-main:not(:has(>#readerShadowPanel:not([hidden]),>#readerAnnotations:not([hidden])))>#readerPaper{height:max(200px,var(--reader-page-height))}
+   .reader-main:not(:has(>#readerShadowPanel:not([hidden]),>#readerAnnotations:not([hidden])))>#readerPdfPane{max-height:max(200px,var(--reader-page-height))}
+  }
+  /* An open document needs no title row; the heading stays available to screen readers. */
+  #teacherReaderPage:not(.reader-empty,.reader-mobile-collapsed,.reader-focus-mode) .reader-hero>.reader-page-title{
+   position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;margin:0!important;overflow:hidden;clip-path:inset(50%)
+  }
+ }
+ /* One Reader toolbar grid: equal buttons, equal 4px gaps, and only the slider takes up
+    spare width. The return target always sits directly before the settings button. */
+ #teacherReaderPage:not(.reader-empty){
+  --reader-button:44px;--reader-bar-gap:4px;
+  @media (max-width:760px) and (orientation:portrait){--reader-button:clamp(30px,calc((100vw - 62px)/8),48px)}
+ }
+ #teacherReaderPage:not(.reader-empty) .document-reader-dock.study-single-row :is(#readerTransport>button,.reader-document-actions>button,.reader-page-stepper>button,.reader-mobile-expand,.reader-dock-settings>summary,.reader-file-actions>button,.reader-mobile-tools>summary,#readerFocusToggle,#readerBackToReading):not([hidden]),
+ #teacherReaderPage:not(.reader-empty) :is(.reader-hero>#readerShadowToggle,.reader-document-actions>button,.reader-document-actions .reader-page-stepper>button,.reader-paper-tools .reader-file-actions>button,.reader-paper-tools .reader-mobile-tools>summary,.reader-page-toggle):not([hidden]){
+  box-sizing:border-box;flex:0 0 var(--reader-button)!important;margin:0!important;
+  width:var(--reader-button)!important;min-width:0!important;min-inline-size:0!important;max-width:none!important;height:44px!important;min-height:44px!important
+ }
+ #teacherReaderPage:not(.reader-empty) .document-reader-dock.study-single-row #readerBackToReading:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center;padding:0!important}
+ #teacherReaderPage:not(.reader-empty) .document-reader-dock.study-single-row #readerBackToReading:disabled{opacity:.55}
+ #teacherReaderPage:not(.reader-empty) .document-reader-dock.study-single-row .reader-dock-settings{flex:0 0 var(--reader-button)!important;width:var(--reader-button)!important;min-width:0!important;margin:0!important}
+ #teacherReaderPage:not(.reader-empty) :is(.reader-page-stepper,.reader-document-actions,.reader-transport,.reader-paper-tools.reader-adaptive-tools){gap:4px!important}
+ #teacherReaderPage:not(.reader-empty) #readerSelectionActions{gap:4px}
+ .study-mini-dock .reader-follow-position:disabled{display:none!important}
+ #teacherReaderPage:not(.reader-empty,.reader-mobile-collapsed) .document-reader-dock.study-single-row{
+  display:flex!important;flex-wrap:wrap;align-items:center;gap:4px!important;
+  >.reader-toolbar{order:0;flex:none!important;width:auto!important;gap:4px!important;>#readerTransport{flex:none!important;width:auto}}
+  >.reader-progress{order:1;flex:1 1 20px!important;width:auto;min-width:0!important;flex-wrap:nowrap!important;gap:4px;
+   #readerProgress{flex:1 1 20px!important;min-width:20px!important;width:auto}}
+  >:is(.reader-paper-tools,.reader-document-actions){order:2;flex:none!important;width:auto;padding:0!important;margin:0!important}
+  >#readerBackToReading{order:3}
+  >.reader-dock-settings{order:4}
+  >#readerFocusToggle{order:5}
+  >:is(.reader-visible-status,.message){order:9;flex:1 1 100%}
+ }
+ /* A page stepper inside the slider's slot needs a row of its own. */
+ #teacherReaderPage:not(.reader-empty,.reader-mobile-collapsed) .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-progress .reader-page-stepper:not([hidden]))>.reader-progress{order:8;flex:1 1 200px!important}
+ @media (max-width:760px) and (orientation:portrait){
+  /* Row 1: playback, library, full screen. Row 2: page, slider, target, settings, fold. */
+  #teacherReaderPage:not(.reader-empty,.reader-mobile-collapsed) .document-reader-dock.study-single-row{
+   >.reader-document-actions{order:1}
+   >.reader-mobile-expand{order:6}
+   /* Only a very long page counter with enlarged text may push the slider to its own line. */
+   >.reader-progress{
+    order:3;flex:1 1 calc(100% - 3*(var(--reader-button) + 4px))!important;flex-wrap:wrap!important;
+    #readerProgress{flex:1 0 36px!important}
+    @media (max-width:390px){#readerProgressText{display:none}}
+   }
+   >#readerBackToReading{order:4}
+   >.reader-dock-settings{order:5}
+   >#readerFocusToggle{order:6}
+  }
+  #teacherReaderPage:not(.reader-empty,.reader-focus-mode) .reader-body.reader-pages-hidden .reader-paper-tools.reader-adaptive-tools{justify-content:flex-start;padding-inline:calc(var(--reader-button) + 3px) 0}
+  #teacherReaderPage:not(.reader-empty) .reader-paper-tools .reader-file-actions{margin-inline-start:0}
+  #teacherReaderPage.reader-focus-mode:not(.reader-empty) .reader-body.reader-pages-hidden{
+   >.reader-page-toggle{justify-self:end}
+   .reader-paper-tools.reader-adaptive-tools{padding-inline-start:0;justify-content:flex-start}
+  }
+  #teacherReaderPage:not(.reader-empty,.reader-focus-mode) .reader-body.reader-pages-hidden>.reader-page-toggle{left:0}
+  /* Collapsed: the active target shares the slider's slot, so nothing beside it moves. */
+  #teacherReaderPage.reader-mobile-collapsed .document-reader-dock.study-single-row{
+   >.reader-dock-settings{display:none!important}
+   >#readerBackToReading{grid-column:2;grid-row:1;justify-self:end}
+   >#readerBackToReading:disabled{display:none!important}
+   &:has(>#readerBackToReading:enabled:not([hidden]))>.reader-progress{
+    padding-inline-end:calc(var(--reader-button) + 4px);
+    #readerProgressText{display:none}
+    #readerProgress{flex:1 1 0!important;min-width:0!important;width:0}
+    @media (max-width:340px){visibility:hidden}
+   }
+  }
+ }
+ @media (max-width:681px) and (orientation:landscape) and (max-height:540px){
+  /* Thirteen equal buttons no longer fit in one row: document tools take the second. */
+  #teacherReaderPage:not(.reader-empty,.reader-mobile-collapsed) .document-reader-dock.study-single-row.reader-landscape-toolbar{
+   >#readerBackToReading{order:2}
+   >.reader-dock-settings{order:3}
+   >#readerFocusToggle{order:4}
+   >.reader-paper-tools{order:7;justify-content:flex-start;.reader-file-actions{margin-inline-start:0}}
+   &:not(:has(.reader-progress .reader-page-stepper:not([hidden])))>.reader-paper-tools{flex:1 1 100%!important}
+  }
+ }
  #readerSelectionActions #readerSelectionVocab:enabled{color:#493565;background:#eee7f8;border-color:#ac99c9}
  #readerSelectionActions #readerSelectionVocab:enabled:is(:hover,:focus-visible){background:#e1d5f4}
  #readerSelectionShadow:focus-visible{outline:2px solid #70528f;outline-offset:1px}
@@ -3565,12 +3661,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage.reader-mobile-collapsed #readerTransport>button:not(.reader-play,[data-speech-action="stop"]),
  #teacherReaderPage.reader-mobile-collapsed :is(#studentReaderBack,#readerAddMenu,.reader-paper-tools,.reader-page-toggle,.reader-sidebar){display:none!important}
  #teacherReaderPage.reader-mobile-collapsed .reader-hero>.reader-grouped-dock.study-single-row>.reader-progress{grid-column:2;grid-row:1;min-width:0;max-width:100%}
- @media(max-width:365px){
-  #teacherReaderPage.reader-mobile-collapsed .reader-hero .reader-grouped-dock :is(#readerTransport>button,#readerLibraryOpen,#readerFocusToggle,#readerMobileExpand):not([hidden]){
-   min-inline-size:36px!important;inline-size:36px!important;min-width:36px!important;width:36px!important;flex:0 0 36px
-  }
-  #teacherReaderPage.reader-mobile-collapsed .reader-hero>.reader-grouped-dock.study-single-row{column-gap:2px}
- }
  #teacherReaderPage.reader-mobile-collapsed .reader-grouped-dock>.reader-document-actions{grid-column:3;grid-row:1;flex-wrap:nowrap;margin:0}
  #teacherReaderPage.reader-mobile-collapsed #readerMobileExpand{grid-column:4;grid-row:1}
  #teacherReaderPage.reader-mobile-collapsed .reader-grouped-dock>.reader-visible-status:not(:empty){grid-column:1/-1;grid-row:2;margin:0}
@@ -4637,12 +4727,10 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   #teacherReaderPage:not(.reader-mobile-collapsed) .document-reader-dock.study-single-row #readerTransport button:not([hidden]){flex:1 1 44px;min-inline-size:0!important;min-width:0!important;max-width:44px;padding-inline:1px!important}
  }
  @media(max-width:380px){
-  /* Keep both time labels inside their controls at 320px. */
-  #teacherReaderPage:not(.reader-mobile-collapsed) .document-reader-dock.study-single-row #readerTransport{gap:2px}
-  #teacherReaderPage:not(.reader-mobile-collapsed) .document-reader-dock.study-single-row #readerTransport button.speech-skip:not([hidden]){
-   min-inline-size:36px!important
-  }
+  /* Keep both time labels inside their equal-width controls at 320px. */
+  #teacherReaderPage:not(.reader-mobile-collapsed) .document-reader-dock.study-single-row #readerTransport button.speech-skip:not([hidden]){padding:0!important;font-size:11px!important;letter-spacing:-.02em}
  }
+
  #teacherReaderPage #readerFocusToggle{flex:none;margin:0!important;align-self:center;width:44px!important;inline-size:44px!important;min-height:var(--studio-ui-control)!important}
  #teacherReaderPage .document-reader-dock>#readerFocusToggle{grid-column:-1;grid-row:1;justify-self:end}
  #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields{

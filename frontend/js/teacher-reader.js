@@ -370,21 +370,30 @@
   const navHost=narrowLandscape&&mode!=='focus'?documentActions:
    narrowLandscape||root.clientWidth<480?progress.parentElement:docBar;
   if(pageNav.parentElement!==navHost)navHost.prepend(pageNav);
+  // Short landscape screens keep the page-list button in the header, not on a row of its own.
+  const toggleInHeader=shallowStudyMedia.matches&&mode!=='focus'&&pages.length>0;
+  if(toggleInHeader!==(toggleSidebar.parentElement===documentActions)){
+   const focused=document.activeElement===toggleSidebar;
+   if(toggleInHeader)documentActions.prepend(toggleSidebar);else sidebar.after(toggleSidebar);
+   if(focused)toggleSidebar.focus({preventScroll:true});
+  }
   controls.classList.toggle('reader-grouped-dock',inHeader);
   const wide=inHeader&&root.clientWidth>=1100;
   root.classList.toggle('reader-wide-header',wide);
   // Share the document row when it fits. Otherwise keep this group outside
   // the collapsible document tools, including in portrait and landscape.
-  const target=wide?quickStrip:$r('readerAnnotations');
-  if(selectionActions.nextElementSibling!==target){
+  // Phones place it after the page, where showing it cannot move the text.
+  const main=paper.parentElement,last=compactStudyMedia.matches;
+  const target=last?null:wide?quickStrip:$r('readerAnnotations');
+  if(last?main.lastElementChild!==selectionActions:selectionActions.nextElementSibling!==target){
    const focused=selectionActions.contains(document.activeElement)?document.activeElement:null;
-   target.before(selectionActions);
+   if(last)main.append(selectionActions);else target.before(selectionActions);
    focused?.focus({preventScroll:true});
   }
   root.style.setProperty('--reader-layout-zoom',String(root.currentCSSZoom||1));
   // Keep focus immediately after playback settings. Portrait phones put progress
   // on its own row and hide the toolbar extras when collapsed.
-  const inlineSettings=pages.length>0&&(!compactStudyMedia.matches||shallowStudyMedia.matches);
+  const inlineSettings=pages.length>0;
   const settingsParent=inlineSettings?controls:toolbar;
   if(playerDisclosure.parentElement!==settingsParent){
    const focused=playerDisclosure.contains(document.activeElement)?document.activeElement:null;
@@ -393,6 +402,11 @@
    focused?.focus({preventScroll:true});
   }
   syncFocusPlacement();
+  if(playerDisclosure.previousElementSibling!==backToReading){
+   const focused=document.activeElement===backToReading;
+   playerDisclosure.before(backToReading);
+   if(focused)backToReading.focus({preventScroll:true});
+  }
   syncFontPlacement(inHeader);
  }
  function syncFontPlacement(inHeader=root.classList.contains('reader-grouped-dock')){
@@ -407,7 +421,8 @@
   details.classList.toggle('reader-direct-font',target!==playbackPreferences);
  }
  function syncFocusPlacement(){
-  const after=root.classList.contains('reader-mobile-collapsed')?mobileExpand:playerDisclosure;
+  // Full screen sits right of the library button. Focus mode hides that header, so its exit joins the player.
+  const after=root.classList.contains('reader-focus-mode')?playerDisclosure:$r('readerLibraryOpen');
   if(after.nextElementSibling!==focus){
    const restore=document.activeElement===focus;
    after.after(focus);
@@ -470,7 +485,7 @@
  // or open an editor block explicit transport; all edit modes still block word seeks.
  function playbackEditingLocked(){return !!(placement||areaMode||areaBusy||root.querySelector('.pdf-typewriter-editor')||pdfStickyEditing(pdfPane))}
  function editingLocked(){return !!(highlightMode||annotationBusy||playbackEditingLocked())}
- function paintButtons(){paintSaveActions();paintBookmarkButton();returnPosition.disabled=!previousReadingPosition||busy||!visible();for(const id of ['readerHighlightColor']){const b=$r(id);b.disabled=!documentId||busy;const trigger=$r('readerHighlightToggle');if(trigger)trigger.disabled=b.disabled;b.title=documentId?'원문 단어 또는 구간을 선택하세요.':'저장된 문서를 열어 주세요.'}skipControls?.update();const usable=visible()&&!!page()?.text.trim()&&!busy;shadowToggle.disabled=!usable;prevSentence.disabled=nextSentence.disabled=markA.disabled=!usable||pending;markB.disabled=!usable||!abRange;cancelAB.disabled=!abRange;paintSpeechPlaybackButton(play,pending&&playingState==='idle'?'loading':playingState,{play:'재생',resume:'이어서 재생',pause:'일시 정지'});play.disabled=!usable||playbackEditingLocked();stopButton.disabled=!pending&&playingState==='idle';previous.disabled=busy||pageIndex<=0;next.disabled=busy||pageIndex>=pages.length-1;progress.disabled=!visible()||!pages.length||busy||speechPlaybackRunning(playingState)||pending;$r('readerOcr').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUpload').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUploadOpen').disabled=$r('readerUpload').disabled;$r('readerUploadOpen').title=busy?'문서를 불러오는 중':$r('readerUpload').disabled?'오늘 문서 업로드 한도에 도달했습니다.':sample?'TXT 파일 열기 · 미리보기에서만 보관':!libraryAvailable()?'파일 열기':'파일 열기 · 계정에 비공개 저장';}
+ function paintButtons(){if(backToReading.hidden!==!pages.length)backToReading.hidden=!pages.length;paintSaveActions();paintBookmarkButton();returnPosition.disabled=!previousReadingPosition||busy||!visible();for(const id of ['readerHighlightColor']){const b=$r(id);b.disabled=!documentId||busy;const trigger=$r('readerHighlightToggle');if(trigger)trigger.disabled=b.disabled;b.title=documentId?'원문 단어 또는 구간을 선택하세요.':'저장된 문서를 열어 주세요.'}skipControls?.update();const usable=visible()&&!!page()?.text.trim()&&!busy;shadowToggle.disabled=!usable;prevSentence.disabled=nextSentence.disabled=markA.disabled=!usable||pending;markB.disabled=!usable||!abRange;cancelAB.disabled=!abRange;paintSpeechPlaybackButton(play,pending&&playingState==='idle'?'loading':playingState,{play:'재생',resume:'이어서 재생',pause:'일시 정지'});play.disabled=!usable||playbackEditingLocked();stopButton.disabled=!pending&&playingState==='idle';previous.disabled=busy||pageIndex<=0;next.disabled=busy||pageIndex>=pages.length-1;progress.disabled=!visible()||!pages.length||busy||speechPlaybackRunning(playingState)||pending;$r('readerOcr').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUpload').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUploadOpen').disabled=$r('readerUpload').disabled;$r('readerUploadOpen').title=busy?'문서를 불러오는 중':$r('readerUpload').disabled?'오늘 문서 업로드 한도에 도달했습니다.':sample?'TXT 파일 열기 · 미리보기에서만 보관':!libraryAvailable()?'파일 열기':'파일 열기 · 계정에 비공개 저장';}
  function paintState(state){
   playingState=state;paintFollow();paintButtons();
   if(state==='playing'||state==='loading')warmNextReaderPage();
@@ -2066,8 +2081,9 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function paintFollow(recheck=true){
   const reading=isStudyPlaybackActive(playingState);root.classList.toggle('reader-playback-active',reading);
   if(reading)idleAway=false;else if(recheck)checkIdlePosition();
-  const hidden=reading?follow.following:!idleAway;
-  if(backToReading.hidden!==hidden)backToReading.hidden=hidden;
+  const hidden=!pages.length||(reading?follow.following:!idleAway);
+  // Keep its place in the toolbar and only change whether it can be used.
+  if(backToReading.disabled!==hidden)backToReading.disabled=hidden;
  }
  document.addEventListener('scroll',()=>{if(visible()&&!isStudyPlaybackActive(playingState))checkIdlePosition()},{passive:true,capture:true});
  function centerReadingWord(target,pane){studyScrollTarget(target,pane,{force:true})}
