@@ -32,6 +32,7 @@ on:
       - 'frontend/js/ai-dictionary.js'
       - 'tests/test_ai_dictionary.py'
       - 'studio_ai_budget.py'
+      - 'studio_paid_services.py'
       - 'tests/learning-core.test.mjs'
       - 'studio_pronunciation.py'
       - 'studio_speech_cache.py'
@@ -73,6 +74,13 @@ on:
       - 'tests/test_workspace_*.py'
       - 'tests/test_weekly_topics*.py'
       - 'tests/test_member_settings.py'
+      - 'tests/test_*exam_report.py'
+      - 'tests/test_browser_opic.py'
+      - 'studio_speaking_*.py'
+      - 'studio_pronunciation_routes.py'
+      - 'frontend/js/speaking-*.js'
+      - 'static/speaking-kit/**'
+      - 'static/speaking-review.js'
       - 'tests/test_teacher_settings_tabs.py'
       - 'tests/test_directory_shortcuts.py'
       - 'frontend/js/student-diary.js'
@@ -120,6 +128,7 @@ on:
       - 'frontend/js/ai-dictionary.js'
       - 'tests/test_ai_dictionary.py'
       - 'studio_ai_budget.py'
+      - 'studio_paid_services.py'
       - 'tests/learning-core.test.mjs'
       - 'studio_pronunciation.py'
       - 'studio_speech_cache.py'
@@ -161,6 +170,13 @@ on:
       - 'tests/test_workspace_*.py'
       - 'tests/test_weekly_topics*.py'
       - 'tests/test_member_settings.py'
+      - 'tests/test_*exam_report.py'
+      - 'tests/test_browser_opic.py'
+      - 'studio_speaking_*.py'
+      - 'studio_pronunciation_routes.py'
+      - 'frontend/js/speaking-*.js'
+      - 'static/speaking-kit/**'
+      - 'static/speaking-review.js'
       - 'tests/test_teacher_settings_tabs.py'
       - 'tests/test_directory_shortcuts.py'
       - 'frontend/js/student-diary.js'
@@ -189,7 +205,7 @@ jobs:
       - run: pip install Flask playwright 'Pillow>=13.0,<14'
       - run: python -m playwright install --with-deps chromium
       - run: |
-          for suite in weekly_topics weekly_topics_ui workspace_attention workspace_navigation teacher_settings_tabs directory_shortcuts member_settings student_notes browser_student_notes; do
+          for suite in weekly_topics weekly_topics_ui workspace_attention workspace_navigation teacher_settings_tabs directory_shortcuts member_settings exam_report browser_exam_report browser_opic student_notes browser_student_notes; do
             python -m unittest discover -s tests -p "test_${suite}.py" -v
           done
   verify:

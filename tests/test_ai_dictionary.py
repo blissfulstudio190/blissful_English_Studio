@@ -101,6 +101,12 @@ class DictionaryTests(unittest.TestCase):
         self.assertEqual(teacher.status_code, 200)
         self.assertNotIn('saved', teacher.json)
 
+    def test_shared_monthly_spending_limit_stops_lookups(self):
+        with patch.object(dictionary, 'openai_allowed', return_value=False), patch.object(dictionary, 'urlopen') as call:
+            response = self.ask()
+        self.assertEqual((response.status_code, response.json['error']), (429, dictionary.OPENAI_LIMIT_MESSAGE))
+        call.assert_not_called()
+
     def test_provider_failures_can_be_retried(self):
         with patch.object(dictionary, 'urlopen', side_effect=[OSError(), BytesIO(b'{}'), provider([]), provider([sense()])]):
             self.assertEqual([self.ask().status_code for _ in range(4)], [502, 502, 502, 200])

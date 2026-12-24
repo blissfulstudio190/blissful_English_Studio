@@ -5,6 +5,8 @@ from studio_question_rules import attempt_id
 from studio_request_context import active_member
 import studio_mock_guests as mock_guests
 import studio_speaking_archive as archive
+import studio_speaking_comments as comments
+import studio_speaking_report as reports
 from studio_speaking_review import register_review
 
 TASKS = {
@@ -66,6 +68,19 @@ def task_rows(rows, exam):
     return output
 
 
+def delivery(data, mode):
+    """Average exam pronunciation numbers. A missing check is absent, never zero."""
+    row = data.get('delivery')
+    if row is None:
+        return {}
+    if mode != 'exam' or not isinstance(row, dict) or number(row.get('checked'), 3) < 1:
+        raise ValueError('Invalid delivery')
+    result = dict(checked=row['checked'], accuracy=number(row.get('accuracy'), 100))
+    if row.get('fluency') is not None:
+        result['fluency'] = number(row['fluency'], 100)
+    return dict(delivery=result)
+
+
 def summary(data):
     exam = checked(data.get('exam'), TASKS)
     mode = checked(data.get('mode'), ('exam', 'practice'))
@@ -79,13 +94,17 @@ def summary(data):
                [('seconds', 36000), ('words', 50000), ('distinct', 50000), ('fillers', 50000),
                 ('wpm', 2000), ('pauses', 10000), ('samples', 15), ('audioSamples', 15)]}
     return dict(exam=exam, mode=mode, goal=checked(data.get('goal'), GOALS[exam]),
-                tasks=rows, band=band, **metrics)
+                tasks=rows, band=band, **metrics, **delivery(data, mode))
 
 
 def ensure_table(c):
     c.execute("""CREATE TABLE IF NOT EXISTS speaking_results (
         owner TEXT REFERENCES students(id) ON DELETE CASCADE,
         attempt TEXT NOT NULL, created INTEGER NOT NULL, summary TEXT NOT NULL, PRIMARY KEY(owner,attempt))""")
+    # Exams are saved automatically, and the studio's connections do not enforce
+    # foreign keys. Closing an account must still remove every saved recording.
+    c.execute("""CREATE TRIGGER IF NOT EXISTS remove_speaking_results AFTER DELETE ON students
+        BEGIN DELETE FROM speaking_results WHERE owner=OLD.id; END""")
 
 
 def has_results(c, owner):
@@ -108,12 +127,14 @@ def update_result(c, owner, data, created):
     ensure_table(c)
     action = checked(data.get('action'), ('save', 'delete'))
     attempt = attempt_id(data.get('attempt'))
-    archive.install(c)
+    for part in (archive, reports, comments):
+        part.install(c)
     # Decode media before taking the write lock. No raw content is
     # interpolated into the summary returned by list_results.
     if action == 'save':
         result = summary(data)
         answers = archive.prepare(data, result)
+        report = reports.prepare(data, result, answers)
     with c:
         c.execute('BEGIN IMMEDIATE')
         if action == 'save':
@@ -123,7 +144,8 @@ def update_result(c, owner, data, created):
             c.execute("""INSERT INTO speaking_results(owner,attempt,created,summary) VALUES(?,?,?,?)
                          ON CONFLICT(owner,attempt) DO UPDATE SET summary=excluded.summary""",
                       (owner, attempt, created, payload))
-            archive.replace(c, owner, attempt, answers)
+            archive.replace(c, owner, attempt, answers, result['tasks'])
+            reports.replace(c, owner, attempt, report)
             c.execute("""DELETE FROM speaking_results WHERE owner=? AND rowid NOT IN (
                 SELECT rowid FROM speaking_results WHERE owner=? ORDER BY created DESC,rowid DESC LIMIT 60)""",
                       (owner, owner))
@@ -134,6 +156,7 @@ def update_result(c, owner, data, created):
 
 def register_results(app, context, reply):
     register_review(app, context, reply)
+    comments.register_comments(app, context, reply, ensure_table)
 
     @app.route('/api/studio/speaking-results', methods=['GET', 'POST'])
     def speaking_results():

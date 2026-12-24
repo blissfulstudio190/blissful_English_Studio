@@ -173,12 +173,16 @@ class MockExams(unittest.TestCase):
             self.assertFalse(feedback.reserve_usage(c, 'mockguest_c', '2026-12-26', 'transcribe'))
             self.assertTrue(feedback.reserve_usage(c, 'member', '2026-12-26', 'transcribe'))
             c.execute('DELETE FROM speaking_ai_daily')
-        with self.studio.db() as c, patch.object(feedback, 'STUDIO_DAILY_LIMIT', 1):
-            # A full members' pool never blocks a guest, and one guest stops at the personal limit.
+        with self.studio.db() as c, patch.dict(feedback.PERSONAL_DAILY_LIMITS, suggest=1):
+            # A member's personal limit never applies to a guest, who stops at the guest limit.
             self.assertTrue(feedback.reserve_usage(c, 'member', '2026-12-26', 'suggest'))
-            self.assertFalse(feedback.reserve_usage(c, 'other', '2026-12-26', 'suggest'))
+            self.assertFalse(feedback.reserve_usage(c, 'member', '2026-12-26', 'suggest'))
             results = [feedback.reserve_usage(c, 'mockguest_a', '2026-12-26', 'suggest') for _ in range(101)]
             self.assertEqual(results, [True] * 100 + [False])
+        # The monthly OpenAI limit covers guests as well as members.
+        with self.studio.db() as c, patch.object(feedback, 'openai_allowed', lambda *_: False):
+            for owner in ('mockguest_d', 'other'):
+                self.assertFalse(feedback.reserve_usage(c, owner, '2026-12-26', 'transcribe'))
         with patch.object(self.limits, 'DAILY_SPEECH_CHARS', 100):
             self.studio.tts_reserve('mockguest_a', 90)
             with self.assertRaises(ValueError):
@@ -191,17 +195,21 @@ class MockExams(unittest.TestCase):
             current.update(student_id='member', student_version=0)
 
     def test_signing_up_moves_the_exam_and_teacher_records(self):
+        import studio_speaking_report as report
         client, _ = self.start()
         old = self.owner()
         client.post('/api/studio/speaking-results', json=attempt(old), headers=HEADERS)
         with self.studio.db() as c:
             self.studio.studio_save(c, 'teacher_level_history', old, {'level': 'B1'}, 'guest-level')
+            report.install(c)
+            c.execute("INSERT INTO speaking_reports VALUES(?,'sample-take-1','{}')", (old,))
         self.claim(client)
         rows = client.get('/api/studio/speaking-results').json['rows']
         self.assertEqual([(r['attempt'], r['guest'], r['archived']) for r in rows], [('sample-take-1', 1, True)])
         self.assertEqual(client.get('/api/studio/speaking-answers?owner=member&attempt=sample-take-1&audio=0').status_code, 200)
         with self.studio.db() as c:
             self.assertIsNone(c.execute('SELECT 1 FROM students WHERE id=?', (old,)).fetchone())
+            self.assertEqual([r[0] for r in c.execute('SELECT owner FROM speaking_reports')], ['member'])
             self.assertEqual(c.execute("SELECT owner FROM studio_items WHERE id='guest-level'").fetchone()[0], 'member')
             self.assertIsNone(c.execute('SELECT 1 FROM teacher_notice_events WHERE owner=?', (old,)).fetchone())
         # The administrator keeps these guest attempts, not the member's later private ones.
@@ -313,11 +321,15 @@ class MockExams(unittest.TestCase):
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 390)
                 shot('toss-setup')
                 page.locator('[data-speaking-mode=practice]').click()
-                page.locator('#speakingTossGoal').select_option('150', force=True)
                 start.click()
+                page.locator('#speakingTossGoal input[value="150"]').check()
+                expect(page.locator('#speakingAutoSaveRow')).to_be_hidden()
+                page.locator('#speakingAutoTranscribe').check()
+                # The row stays inside the card when the voice choice above it is unavailable.
+                self.assertTrue(page.locator('#speakingAutoLabel').evaluate(
+                    'el=>{const r=el.getBoundingClientRect();return r.width>100&&r.right<=innerWidth}'))
                 shot('toss-guide')
                 page.locator('#speakingBeginExam').click()
-                page.get_by_role('button', name='동의하고 분석하기').click()
                 advance = page.locator('#speakingAdvance')
                 advance.click()
                 expect(advance).to_have_text('답변 시작')
@@ -333,6 +345,7 @@ class MockExams(unittest.TestCase):
                 shot('toss-review')
                 answer = page.locator('#speakingRecordings textarea').first
                 expect(answer).to_have_value('Synthetic answer.')
+                page.locator('#speakingRecordings > details > summary').first.click()
                 answer.fill('Edited by the guest.')
                 # The same attempt is delivered again after the edit settles.
                 for _ in range(40):
@@ -353,8 +366,11 @@ class MockExams(unittest.TestCase):
                     page.locator('#speakingSurveyOptions input').first.check()
                     page.locator('#speakingSurveyNext').click()
                 page.locator('#speakingAssessmentOptions input').nth(2).check()
-                page.locator('#speakingOpicGoal').select_option('IM2', force=True)
-                page.locator('#speakingAssessmentNext').click()
+                page.locator('#speakingOpicGoal input[value="IM2"]').check()
+                # The agreement from the first exam still applies. Pronunciation checks are not offered here.
+                expect(page.locator('#speakingAutoTranscribe')).to_be_checked()
+                expect(page.locator('#speakingAutoGuide')).not_to_contain_text('Azure')
+                shot('opic-guide')
                 page.locator('#speakingBeginExam').click()
                 expect(advance).to_have_text('답변 시작')
                 advance.click()
@@ -365,6 +381,8 @@ class MockExams(unittest.TestCase):
                 expect(page.locator('#speakingQuestionNumber')).to_contain_text('2 /')
                 page.locator('#speakingExit').click()
                 expect(page.locator('.speaking-report')).to_contain_text('스튜디오에 결과를 전달했어요.')
+                expect(page.locator('.speaking-report-heading')).to_contain_text('Mock Exam Report')
+                shot('opic-review')
                 self.assertEqual(problems, [])
 
                 teacher = browser.new_context(viewport=dict(width=1100, height=900))

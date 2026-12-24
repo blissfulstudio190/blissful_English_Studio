@@ -11,7 +11,7 @@ from urllib.request import Request, urlopen
 from flask import request
 
 import studio_request_context as context
-from studio_ai_budget import record_openai_usage, warn_provider_quota
+from studio_ai_budget import OPENAI_LIMIT_MESSAGE, openai_allowed, record_openai_usage, warn_provider_quota
 from studio_ai_response import response_text
 from studio_http import private_json
 from studio_items import studio_text
@@ -171,6 +171,8 @@ def register_routes(app):
                 fields = lookup_fields(data)
             except ValueError:
                 return context.error('영어나 한국어를 200자 이내로 선택해 주세요.')
+            if not openai_allowed(c, day):
+                return context.error(OPENAI_LIMIT_MESSAGE, 429)
             if not reserve_lookup(c, owner or '__teacher__', day):
                 return context.error('오늘 AI 사전 이용 한도에 도달했어요. 내일 다시 이용해 주세요.', 429)
         try:
