@@ -5,12 +5,14 @@ the teacher reads only the notes a student has chosen to share.
 """
 import base64
 import binascii
+from datetime import datetime
 import json
 import re
 import secrets
 
 from studio_items import StudioActionError
 from studio_markup import RichCleaner
+from studio_settings import KST
 from studio_upload_limits import UPLOAD_MAX_BYTES, UPLOAD_MAX_ENCODED
 
 MAX_NOTES = 500
@@ -22,7 +24,9 @@ MAX_NOTE_FILES = 5
 MAX_OWNER_BYTES = 60 * 1024 * 1024
 VISIBILITIES = ('private', 'teacher')
 FILE_TYPES = frozenset(('pdf', 'docx', 'txt', 'png', 'jpg', 'jpeg', 'xlsx', 'pptx', 'hwp', 'hwpx'))
-STARTER_FOLDERS = ('영어 표현', '문법', '수업 필기')
+STARTER_FOLDERS = ('영어 표현', '문법')
+# Lesson Notes the student edited appear here, so every account has this folder.
+LESSON_FOLDER = dict(id='lessons', name='수업 필기', fixed=True)
 NOTE_ID = re.compile(r'[0-9a-f]{32}')
 
 
@@ -93,6 +97,8 @@ def owned(c, owner, ident):
 def owned_folder(c, owner, value):
     if value in ('', None):
         return ''
+    if value == LESSON_FOLDER['id']:
+        return value
     if not isinstance(value, str) or not c.execute(
             'SELECT 1 FROM student_note_folders WHERE id=? AND owner=?', (value, owner)).fetchone():
         raise StudioActionError('폴더를 찾을 수 없어요.', 404)
@@ -100,7 +106,7 @@ def owned_folder(c, owner, value):
 
 
 def folders(c, owner):
-    return [dict(row) for row in c.execute(
+    return [dict(LESSON_FOLDER)] + [dict(row) for row in c.execute(
         'SELECT id,name FROM student_note_folders WHERE owner=? ORDER BY created,rowid', (owner,))]
 
 
@@ -123,6 +129,30 @@ def note_list(c, owner, query='', *, shared=False):
         (SELECT COUNT(*) FROM student_note_files f WHERE f.note=n.id AND f.owner=n.owner) AS files
         FROM student_notes n WHERE {' AND '.join(clauses)} ORDER BY updated DESC,id""", params)
     return [dict(row, favorite=bool(row['favorite'])) for row in rows]
+
+
+def lesson_list(c, owner, query=''):
+    """The student's own versions of Lesson Notes. The text stays in its single original record."""
+    rows = c.execute("""SELECT n.id,COALESCE(json_extract(n.payload,'$.booking'),'') booking,
+        COALESCE(b.date,json_extract(n.payload,'$.lesson_date'),'') day,
+        COALESCE(json_extract(n.payload,'$.title'),'') title,
+        COALESCE(json_extract(e.payload,'$.text'),'') text,
+        COALESCE(json_extract(e.payload,'$.hw_today'),'') homework,
+        COALESCE(json_extract(e.payload,'$.updated'),e.created) stamp
+        FROM studio_items e JOIN studio_items n
+          ON n.id=json_extract(e.payload,'$.note_id') AND n.owner=e.owner AND n.kind='note'
+        LEFT JOIN bookings b ON b.id=json_extract(n.payload,'$.booking') AND b.student_id=n.owner
+        WHERE e.owner=? AND e.kind='student_lesson_note_edit' ORDER BY stamp DESC LIMIT 300""", (owner,))
+    terms, items = query.lower().split(), []
+    for row in rows:
+        content = ' '.join((row['title'], row['day'], row['text'], row['homework'])).lower()
+        if all(term in content for term in terms):
+            when = datetime.fromtimestamp(row['stamp'], KST).isoformat()
+            items.append(dict(id=row['id'], kind='lesson', booking=row['booking'], day=row['day'],
+                              folder=LESSON_FOLDER['id'], title=row['title'] or '수업 일지',
+                              preview=(row['text'] or row['homework'])[:240], favorite=False, files=0,
+                              visibility='private', created=when, updated=when))
+    return items
 
 
 def note_files(c, owner, ident):
@@ -199,6 +229,8 @@ def save_folder(c, owner, data, stamp):
     if not name:
         raise ValueError('폴더 이름을 입력해 주세요.')
     ident = data.get('folder')
+    if ident == LESSON_FOLDER['id']:
+        raise StudioActionError('수업 필기 폴더는 이름을 바꿀 수 없어요.', 409)
     current = folders(c, owner)
     if any(row['name'].casefold() == name.casefold() and row['id'] != ident for row in current):
         raise StudioActionError('같은 이름의 폴더가 있어요.', 409)
@@ -206,7 +238,7 @@ def save_folder(c, owner, data, stamp):
         c.execute('UPDATE student_note_folders SET name=? WHERE id=? AND owner=?',
                   (name, owned_folder(c, owner, ident), owner))
         return ident
-    if len(current) >= MAX_FOLDERS:
+    if len(current) > MAX_FOLDERS:
         raise StudioActionError(f'폴더는 최대 {MAX_FOLDERS}개까지 만들 수 있어요.', 409)
     ident = secrets.token_hex(16)
     c.execute('INSERT INTO student_note_folders VALUES(?,?,?,?)', (ident, owner, name, stamp))
@@ -261,6 +293,8 @@ def update_notes(c, owner, action, data, stamp):
         ident = save_folder(c, owner, data, stamp)
         return dict(folder=ident, folders=folders(c, owner))
     if action == 'folder_delete':
+        if data.get('folder') == LESSON_FOLDER['id']:
+            raise StudioActionError('수업 필기 폴더는 삭제할 수 없어요.', 409)
         c.execute('DELETE FROM student_note_folders WHERE id=? AND owner=?',
                   (owned_folder(c, owner, data.get('folder')), owner))
         return dict(folders=folders(c, owner))

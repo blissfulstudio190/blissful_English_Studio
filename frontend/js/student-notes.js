@@ -49,7 +49,7 @@
  function paintList(){
   chips.replaceChildren(chip('all','전체'),chip('favorite','★ 즐겨찾기'),...folders.map(f=>chip(f.id,f.name)));
   const create=button('+ 폴더','secondary',()=>editFolder());create.setAttribute('aria-label','새 폴더');chips.append(create);
-  if(folderName(filter)&&folderBar.hidden)paintFolderBar();
+  if(folders.some(f=>f.id===filter&&!f.fixed)&&folderBar.hidden)paintFolderBar();
   const rows=items.filter(n=>filter==='all'||(filter==='favorite'?n.favorite:n.folder===filter));
   const name=n=>n.title||firstLine(n.preview)||'사진 노트';
   if(sort.value==='title')rows.sort((a,b)=>name(a).localeCompare(name(b),'ko'));
@@ -61,17 +61,17 @@
   }
   const batch=studioListPage(rows,page,10);page=batch.page;
   for(const n of batch.items){
-   const row=make('div','student-note-row'),open=button('','student-note-open',()=>void openNote(n.id));
+   const row=make('div','student-note-row'),open=button('','student-note-open',()=>n.kind==='lesson'?showLessonNote(n.booking,n.day,{noteId:n.id,studentEdit:true}):void openNote(n.id));
    const preview=n.title?n.preview:n.preview.trim().split('\n').slice(1).join(' ');
    open.append(make('strong','',name(n)));
    if(preview.trim())open.append(make('span','student-note-preview',preview.replace(/\s+/g,' ').trim()));
-   open.append(make('span','student-note-meta',[folderName(n.folder),dayLabel(n.updated),n.files?'파일 '+n.files:'',n.visibility==='teacher'?'스튜디오와 공유 중':''].filter(Boolean).join(' · ')));
+   open.append(make('span','student-note-meta',[n.kind==='lesson'?'Lesson Notes':folderName(n.folder),dayLabel(n.day||n.updated),n.files?'파일 '+n.files:'',n.visibility==='teacher'?'스튜디오와 공유 중':''].filter(Boolean).join(' · ')));
    const star=button('','student-note-star',async()=>{
     star.disabled=true;
     try{const {item}=await call({action:'organize',id:n.id,favorite:!n.favorite});if(valid()){n.favorite=item.favorite;paintList()}}
     catch(err){star.disabled=false;setStudioNotice(listStatus,err.message,'error')}
    });
-   paintStar(star,n.favorite);row.append(open,star);list.append(row);
+   paintStar(star,n.favorite);row.append(open);if(n.kind!=='lesson')row.append(star);list.append(row);
   }
   studioPager(pager,batch,n=>{page=n;paintList()});
  }

@@ -17,19 +17,25 @@ def studio_sources(c, owner, kind, ident):
         COALESCE(b.date,json_extract(i.payload,'$.lesson_date'),'') day"""
     if ident:
         columns += ",COALESCE(json_extract(i.payload,'$.rich'),'') rich"
+    # A student's own version of a Lesson Note replaces the original here.
+    columns += """,(SELECT e.payload FROM studio_items e WHERE i.kind='note' AND e.owner=i.owner
+        AND e.kind='student_lesson_note_edit' AND json_extract(e.payload,'$.note_id')=i.id
+        ORDER BY e.created DESC LIMIT 1) edit"""
     rows = c.execute(f"""SELECT {columns} FROM studio_items i
         LEFT JOIN bookings b ON b.id=json_extract(i.payload,'$.booking') AND b.student_id=i.owner
         WHERE i.owner=? AND i.kind=? {'AND i.id=?' if ident else ''}
         ORDER BY day DESC,i.created DESC LIMIT {LIMIT}""", (owner, kind, *([ident] if ident else [])))
     label = '수업 일지' if kind == 'note' else '수업 자료'
     for row in rows:
-        parts = [row['text']]
-        if kind == 'note' and row['homework']:
-            parts.append('Homework\n' + row['homework'])
+        edit = json.loads(row['edit']) if row['edit'] else None
+        text, homework = (edit.get('text', ''), edit.get('hw_today', '')) if edit else (row['text'], row['homework'])
+        parts = [text]
+        if kind == 'note' and homework:
+            parts.append('Homework\n' + homework)
         item = dict(id=row['id'], title=row['title'] or label, day=row['day'], text='\n\n'.join(filter(None, parts)),
                     file=row['file'] if kind == 'lesson_material' else '')
         if ident:
-            item['rich'] = row['rich'] if len(parts) == 1 else ''
+            item['rich'] = row['rich'] if len(parts) == 1 and not edit else ''
         yield item
 
 

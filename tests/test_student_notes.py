@@ -79,14 +79,14 @@ class StudentNotes(unittest.TestCase):
         self.post('bob', action='delete', id=A)
         self.post('bob', action='file_delete', id=A, file=file)
         self.assertEqual(self.get('/file?id=' + file).data, b'hi')
-        mine = self.get().json['folders'][0]['id']
+        mine = self.get().json['folders'][1]['id']
         self.get(owner='bob')
         self.assertEqual(self.save('bob', id=B, folder=mine).status_code, 404)
         self.assertEqual(self.post('bob', action='folder_delete', folder=mine).status_code, 404)
 
     def test_folders_favorites_and_search(self):
         names = [f['name'] for f in self.get().json['folders']]
-        self.assertEqual(names, ['영어 표현', '문법', '수업 필기'])
+        self.assertEqual(names, ['수업 필기', '영어 표현', '문법'])
         folder = self.post(action='folder_save', name='여행 영어').json['folder']
         self.assertEqual(self.post(action='folder_save', name='여행 영어').status_code, 409)
         self.save(folder=folder, title='Trip')
@@ -100,8 +100,11 @@ class StudentNotes(unittest.TestCase):
         self.assertEqual(self.get('?id=' + A).json['item']['folder'], '')
         # Deleted starter folders do not come back.
         for f in self.get().json['folders']:
-            self.post(action='folder_delete', folder=f['id'])
-        self.assertEqual(self.get().json['folders'], [])
+            status = self.post(action='folder_delete', folder=f['id']).status_code
+            self.assertEqual(status, 409 if f['id'] == 'lessons' else 200)
+        self.assertEqual([f['id'] for f in self.get().json['folders']], ['lessons'])
+        self.assertEqual(self.post(action='folder_save', folder='lessons', name='X').status_code, 409)
+        self.assertEqual(self.post(action='folder_save', name='수업 필기').status_code, 409)
         with self.db() as c:
             found = search_learning(c, 'alice', 'perfect', 0)
             self.assertEqual([(r['kind'], r['id']) for r in found], [('my_note', B)])
@@ -165,6 +168,28 @@ class StudentNotes(unittest.TestCase):
         self.save('bob', id=B)
         self.assertEqual(self.post('bob', action='file_add', id=B, material='m1').status_code, 404)
         self.assertEqual(self.get('/sources?kind=speaking').json['items'], [])
+
+    def test_edited_lesson_notes_are_listed_live_and_preferred_for_import(self):
+        def put(ident, kind, owner, **payload):
+            with self.db() as c:
+                c.execute('INSERT OR REPLACE INTO studio_items VALUES(?,?,?,?,1766620800)', (ident, kind, owner, json.dumps(payload)))
+        put('n1', 'note', 'alice', title='Travel', text='Original', rich='<b>Original</b>', booking='b1', lesson_date='2026-12-22')
+        put('n2', 'note', 'alice', title='Unedited', text='Only original')
+        put('e1', 'student_lesson_note_edit', 'alice', note_id='n1', text='My version', hw_today='', updated=1766620800)
+        lessons = [n for n in self.get().json['items'] if n.get('kind') == 'lesson']
+        self.assertEqual([(n['id'], n['booking'], n['folder'], n['title'], n['preview']) for n in lessons],
+                         [('n1', 'b1', 'lessons', 'Travel', 'My version')])
+        put('e1', 'student_lesson_note_edit', 'alice', note_id='n1', text='Changed again', updated=1766620900)
+        self.assertEqual(self.get('?q=changed').json['items'][0]['preview'], 'Changed again')
+        self.assertEqual(self.get('?q=original').json['items'], [])
+        self.assertEqual(self.get(owner='bob').json['items'], [])
+        item = self.get('/sources?kind=note&id=n1').json['item']
+        self.assertEqual((item['text'], item['rich']), ('Changed again', ''))
+        self.assertEqual(self.get('/sources?kind=note&id=n2').json['item']['text'], 'Only original')
+        # Nothing was copied, and the teacher's shared-notes view has no trace of it.
+        with self.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM student_notes').fetchone()[0], 0)
+        self.assertEqual(self.teacher('?owner=alice').json['items'], [])
 
     def test_speaking_answers_can_be_imported(self):
         with self.db() as c:

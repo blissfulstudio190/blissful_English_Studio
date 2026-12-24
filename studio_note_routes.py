@@ -8,7 +8,7 @@ from studio_http import private_response
 from studio_items import StudioActionError
 from studio_note_sources import note_sources
 from studio_notes import (
-    ensure_notes_schema, folders, note_detail, note_files, note_id, note_list, owned, start_folders,
+    ensure_notes_schema, folders, lesson_list, note_detail, note_files, note_id, note_list, owned, start_folders,
     text_field, update_notes,
 )
 
@@ -50,7 +50,8 @@ def register_notes(app, db, member_id, now, reply, teacher_allowed, diary_schema
                     if request.args.get('id'):
                         return reply(item=note_detail(c, owned(c, owner, note_id(request.args))))
                     start_folders(c, owner, stamp)
-                    items = note_list(c, owner, request.args.get('q', '')[:100])
+                    query = request.args.get('q', '')[:100]
+                    items = note_list(c, owner, query) + lesson_list(c, owner, query)
                     return reply(items=items, folders=folders(c, owner), ai_enabled=note_ai.enabled())
                 data = request.get_json(silent=True)
                 if not isinstance(data, dict):

@@ -56,10 +56,15 @@ class NotesBrowser(unittest.TestCase):
                 c.commit()
 
     def open(self, width=1280, height=900, **options):
-        context = self.browser.new_context(viewport=dict(width=width, height=height), service_workers='block', reduced_motion='reduce', **options)
+        # One sign-in is reused, so the suite never reaches the login attempt limit.
+        if not hasattr(type(self), 'state'):
+            first = self.browser.new_context()
+            login = first.request.post(self.url + 'api/student/login', data=dict(email='note@example.invalid', password='Synthetic-notes-84!'), headers={'X-Booking-Request': '1'})
+            self.assertEqual(login.status, 200, login.text())
+            type(self).state = first.storage_state()
+            first.close()
+        context = self.browser.new_context(viewport=dict(width=width, height=height), service_workers='block', reduced_motion='reduce', storage_state=self.state, **options)
         self.addCleanup(context.close)
-        login = context.request.post(self.url + 'api/student/login', data=dict(email='note@example.invalid', password='Synthetic-notes-84!'), headers={'X-Booking-Request': '1'})
-        self.assertEqual(login.status, 200, login.text())
         page = context.new_page()
         self.errors = []
         page.on('pageerror', lambda e: self.errors.append(str(e)))
@@ -201,6 +206,37 @@ class NotesBrowser(unittest.TestCase):
         view.locator('.student-shared-notes > summary').last.evaluate('e=>e.click()')
         view.locator('.student-shared-row .student-note-open').last.evaluate('e=>e.click()')
         expect(view.locator('.student-shared-note')).to_contain_text('Present perfect')
+
+    def test_edited_lesson_opens_from_the_notebook_and_stays_one_record(self):
+        def cleanup():
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE owner='note_student' AND kind='student_lesson_note_edit'")
+                c.commit()
+        self.addCleanup(cleanup)
+        page = self.open(390, 844)
+        folder = page.locator('.student-note-folders button', has_text='수업 필기')
+        folder.click()
+        expect(page.locator('.student-note-list')).to_contain_text('이 폴더에 노트가 없어요.')
+        expect(page.get_by_role('button', name='폴더 삭제')).to_have_count(0)
+        page.evaluate("showLessonNote('','',{noteId:'note-lesson'})")
+        page.get_by_role('button', name='일지 수정하기').click()
+        page.locator('.lesson-edit-form textarea[name=text]').fill('My own version')
+        page.get_by_role('button', name='내 수정본 저장').click()
+        expect(page.locator('.student-lesson-edit')).to_contain_text('내 수정본을 따로 저장했어요.')
+        page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
+        row = page.locator('.student-note-row', has_text='My own version')
+        expect(row).to_contain_text('Lesson Notes')
+        self.shot(page, 'lessons-390')
+        row.locator('.student-note-open').click()
+        expect(page.locator('.student-lesson-edit')).to_be_in_viewport()
+        page.get_by_role('button', name='이어서 수정하기').click()
+        page.locator('.lesson-edit-form textarea[name=text]').fill('Changed in one place')
+        page.get_by_role('button', name='내 수정본 저장').click()
+        expect(page.locator('.lesson-edit-form')).to_have_count(0)
+        self.shot(page, 'lesson-edit-390')
+        page.locator('#noteClose').click()
+        expect(page.locator('.student-note-row', has_text='Changed in one place')).to_be_visible()
+        self.assertEqual((self.stored(), self.errors), ([], []))
 
     def test_conflict_keeps_both_versions(self):
         page = self.open()
