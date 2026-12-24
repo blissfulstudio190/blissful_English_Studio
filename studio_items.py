@@ -19,7 +19,8 @@ def decode_item(row):
     return dict(json.loads(row['payload']), id=row['id'], kind=row['kind'], owner=row['owner'], created=row['created'])
 
 
-def studio_read(c, kind=None, owner=None, *, exclude_kinds=(), limit=None, payload_match=None):
+def studio_read(c, kind=None, owner=None, *, exclude_kinds=(), limit=None, payload_match=None,
+                attachments=True):
     clauses = []
     params = []
     if kind is not None:
@@ -34,7 +35,10 @@ def studio_read(c, kind=None, owner=None, *, exclude_kinds=(), limit=None, paylo
     if payload_match is not None:
         clauses.append('json_extract(payload,?)=?')
         params.extend(payload_match)
-    query = 'SELECT id,kind,owner,payload,created FROM studio_items'
+    # Leave a lesson note's file on the server when the caller only needs its name.
+    payload = 'payload' if attachments else (
+        "CASE WHEN kind='note' THEN json_remove(payload,'$.attachment.data') ELSE payload END AS payload")
+    query = f'SELECT id,kind,owner,{payload},created FROM studio_items'
     if clauses:
         query += ' WHERE ' + ' AND '.join(clauses)
     query += ' ORDER BY created DESC'

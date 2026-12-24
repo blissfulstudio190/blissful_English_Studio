@@ -26,8 +26,14 @@ async function loadTeacherBookings(withLessonNotes=false){
 function loadTeacherLessonData(){
  return Promise.all([workspace(),loadTeacherBookings()]);
 }
-async function workspace(){if(!local)return api('studio/workspace');let items=extraRows().filter(r=>!['message','wait','note_question'].includes(r.kind)&&(admin?!['vocab','scrap','lesson_annotation'].includes(r.kind):r.owner===student?.id&&!['teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'].includes(r.kind)));return {items,students:admin?localStudents().map(s=>({id:s.id,name:s.name,email:s.email,phone:s.phone,created:s.created,birth_date:s.birth_date,username:s.username,english_first_name:s.english_first_name,english_last_name:s.english_last_name,english_middle_initial:s.english_middle_initial,public_id:localPublicId(s.id),avatar:s.avatar,enrollment_status:s.enrollment_status||'active'})):[],adjustments:items.filter(r=>r.kind==='adjust'),code:previewReferralCode(student?.id)}}
-function attachButton(a,area='other'){return button('Download '+a.name,'secondary',()=>{const bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));
+async function workspace(){if(!local)return api('studio/workspace',null,'GET',{headers:{'X-Studio-Attachments':'deferred'}});let items=extraRows().filter(r=>!['message','wait','note_question'].includes(r.kind)&&(admin?!['vocab','scrap','lesson_annotation'].includes(r.kind):r.owner===student?.id&&!['teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'].includes(r.kind)));return {items,students:admin?localStudents().map(s=>({id:s.id,name:s.name,email:s.email,phone:s.phone,created:s.created,birth_date:s.birth_date,username:s.username,english_first_name:s.english_first_name,english_last_name:s.english_last_name,english_middle_initial:s.english_middle_initial,public_id:localPublicId(s.id),avatar:s.avatar,enrollment_status:s.enrollment_status||'active'})):[],adjustments:items.filter(r=>r.kind==='adjust'),code:previewReferralCode(student?.id)}}
+function attachButton(a,area='other'){return button('Download '+a.name,'secondary',async e=>{
+ const control=e.currentTarget,identity=qaIdentity();control.disabled=true;
+ let bytes;
+ try{bytes=await attachmentBytes(a)}
+ catch(err){if(control.isConnected)centerNotice(err.message);return}
+ finally{control.disabled=false}
+ if(identity!==qaIdentity())return;
  downloadStudioBlob(new Blob([bytes],{type:'application/octet-stream'}),a.name);
  if(!local&&!admin&&!config.review)window.blissfulAnalytics?.download(a.name,area);
 })}
