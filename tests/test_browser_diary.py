@@ -7739,7 +7739,6 @@ class BrowserDiary(unittest.TestCase):
             # One quiet link leads to today's learning. The message waits, and can simply be closed.
             invite=member.locator('.garden-water-popup').get_by_role('button',name='물주러 가기',exact=True)
             expect(invite).to_be_visible()
-            if os.environ.get('GARDEN_INVITE_PREVIEW'):member.screenshot(path=os.environ['GARDEN_INVITE_PREVIEW'])
             for w,h in ((320,568),(844,390),(390,844)):
                 member.set_viewport_size(dict(width=w,height=h))
                 member.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
