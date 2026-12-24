@@ -31,6 +31,12 @@ def studio_completed(c,owner,booking=None,regular=False):
     return False
 
 
+def without_passes(c, owner, status):
+    """A student holding any usable pass must be booked with it."""
+    return not any(sum(r['remaining'] for r in usable_orders(c, owner, duration, status)) >= 1
+                   for duration in settings.PRICES)
+
+
 def teacher_manual_booking(c, owner, target, data):
     day = parse_date(data.get('date',''))
     duration = int(data.get('duration',0))
@@ -44,7 +50,10 @@ def teacher_manual_booking(c, owner, target, data):
         raise ValueError('Time unavailable.')
     invited = c.execute('SELECT 1 FROM student_invitations WHERE student_id=? AND activated_at IS NULL', (owner,)).fetchone()
     status = 'paid' if checkout_policy.real_pass_mode() else 'demo'
-    allocations = [] if invited else debit_pass(c, owner, duration, status, lesson_end(day,start,duration))
+    if data.get('without_pass') is True and not invited and not without_passes(c, owner, status):
+        raise ValueError('사용 가능한 수강권이 있습니다. 학생을 다시 선택해 주세요.')
+    allocations = [] if invited or data.get('without_pass') is True else debit_pass(
+        c, owner, duration, status, lesson_end(day,start,duration))
     mode = booking_slots.checked_lesson_mode(data.get('lesson_mode','in_person'))
     location = lesson_location(day, mode, data.get('lesson_location'))
     c.execute("""INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,
@@ -88,5 +97,6 @@ def register_routes(app):
                 if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Choose a student.',404)
                 status='paid' if checkout_policy.real_pass_mode() else 'demo'
                 invited=bool(c.execute('SELECT 1 FROM student_invitations WHERE student_id=? AND activated_at IS NULL',(owner,)).fetchone())
-                return jsonify(slots=[s for s in context.slots(c,d,n,lead=0) if invited or sum(r['remaining'] for r in usable_orders(c,owner,n,status,lesson_end(d,s,n)))>=1])
+                passless=invited or without_passes(c,owner,status)
+                return jsonify(slots=[s for s in context.slots(c,d,n,lead=0) if passless or sum(r['remaining'] for r in usable_orders(c,owner,n,status,lesson_end(d,s,n)))>=1])
         except (ValueError,TypeError) as e: return error(str(e))

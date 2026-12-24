@@ -5695,6 +5695,63 @@ class LaunchReadiness(unittest.TestCase):
             self.assertTrue(row['invitation_activated_at'])
             self.assertEqual(self.post(teacher,'/api/admin/account-invitation',invite).status_code,409)
 
+    def test_one_student_roster_and_manual_booking_without_a_pass(self):
+        from datetime import timedelta
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'student-roster.sqlite3')
+        s.init_schema(isolated)
+        s.init_workspace(isolated)
+        with patch.multiple('studio_settings',DB=isolated):
+            teacher=self.teacher()
+            route='/api/admin/student-roster'
+            self.assertIn(s.app.test_client().get(route).status_code,(401,403))
+            with s.db() as c:
+                def add(ident,name,phone='',status='active',email='',verified=1):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,enrollment_status) VALUES(?,?,?,?,?,?,?,?)',
+                              (ident,name,email or ident+'@example.invalid',phone,'unused',1,verified,status))
+                def private(ident,name,phone='',email=''):
+                    add(ident,name,phone,email=ident+'@invite.blissful.invalid',verified=0)
+                    c.execute("INSERT INTO student_invitations(student_id,email,created,delivery_state) VALUES(?,?,1,'private')",
+                              (ident,email or ident+'@invite.blissful.invalid'))
+                add('member','김하나','010-1111-2222')
+                add('left','이둘','01033334444','withdrawn')
+                add('paused','박셋',status='inactive')
+                add('trialguest_old','김하나','+821011112222')
+                private('copy','김 하나'.replace(' ',''),'+821011112222')
+                private('mailcopy','다른 이름',email='MEMBER@example.invalid')
+                private('sibling','김두리','010-1111-2222')
+                private('returning','이둘','01033334444')
+            rows=teacher.get('/api/studio/workspace').json['students']
+            self.assertEqual({r['id'] for r in rows if r['duplicate']},{'trialguest_old','copy','mailcopy'})
+            roster=teacher.get(route).json
+            self.assertEqual(roster['students'],rows)
+            self.assertNotIn('students',teacher.get(route+'?revision='+roster['revision']).json)
+            from studio_student_roster import listed_ids
+            with s.db() as c:
+                self.assertEqual(listed_ids(c),{'member','sibling','returning'})
+            people=teacher.get('/api/studio/direct-messages').json['students']
+            self.assertEqual({p['id'] for p in people},{'member','paused'})
+
+            day=(s.now().date()+timedelta(days=2)).isoformat()
+            slots='/api/admin/manual-slots?owner=member&date='+day+'&duration='
+            time=teacher.get(slots+'50').json['slots'][0]
+            booking=dict(action='manual',owner='member',date=day,start=time,duration=50,lesson_mode='in_person')
+            # A pass is never skipped silently: the no-pass choice must be explicit.
+            self.assertEqual(self.post(teacher,'/api/studio/action',booking).status_code,400)
+            saved=self.post(teacher,'/api/studio/action',dict(booking,without_pass=True))
+            self.assertEqual(saved.status_code,200,saved.get_data(as_text=True))
+            with s.db() as c:
+                row=c.execute("SELECT pass_order,pass_allocations,amount FROM bookings WHERE student_id='member'").fetchone()
+                self.assertEqual(tuple(row),(None,'[]',0))
+            granted=self.post(teacher,'/api/studio/action',dict(action='adjust',owner='member',duration=50,delta=1))
+            self.assertEqual(granted.status_code,200,granted.get_data(as_text=True))
+            self.assertEqual(teacher.get(slots+'25').json['slots'],[])
+            later=teacher.get(slots+'50').json['slots'][-1]
+            self.assertEqual(self.post(teacher,'/api/studio/action',dict(booking,start=later,without_pass=True)).status_code,400)
+            self.assertEqual(self.post(teacher,'/api/studio/action',dict(booking,start=later)).status_code,200)
+            with s.db() as c:
+                self.assertEqual(c.execute("SELECT SUM(remaining) FROM pass_orders WHERE student_id='member'").fetchone()[0],0)
+
     def test_signup_code_link_purchase_and_booking_flow(self):
         import re
         from datetime import timedelta

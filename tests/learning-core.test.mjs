@@ -756,7 +756,7 @@ test('teacher material assignment has its own screen, preserves failed selection
     if(data?.action==='assign'){attempts++;payloads.push(data);return attempts===1?Promise.reject(Error('Retry available')):Promise.resolve({assigned:1})}
     return Promise.resolve(listing);
   }
-  const context={make,button,panel,location:{href:"https://studio.test/"},api,qaIdentity:()=> 'teacher',local:false,config:{review:false},document:{createTextNode:s=>s},Option:function(label,value){return {label,value}},URLSearchParams,workspace:async()=>({students:[{id:'student',name:'Sample student'}]}),matchesSearch:()=>true,teacherStudentName:s=>s.name,studioPager(){},materialPageOwner:'other',clearTimeout,setTimeout};
+  const context={make,button,panel,location:{href:"https://studio.test/"},api,qaIdentity:()=> 'teacher',local:false,config:{review:false},document:{createTextNode:s=>s},Option:function(label,value){return {label,value}},URLSearchParams,workspace:async()=>({students:[{id:'student',name:'Sample student'}]}),matchesSearch:()=>true,teacherStudentName:s=>s.name,isDirectoryAccount:()=>true,enrollmentStatus:()=>'active',compareStudentNames:()=>0,studioPager(){},materialPageOwner:'other',clearTimeout,setTimeout};
   await vm.runInNewContext('let activeLibrary;'+script+';mountTeacherLibrary(panel)',context);
   await new Promise(resolve=>setImmediate(resolve));
   const [toolbar,grid,actions,assignment,status]=panel.children[1].children;
