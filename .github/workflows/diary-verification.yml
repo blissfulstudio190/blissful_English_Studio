@@ -21,6 +21,10 @@ on:
       - 'studio_ai_response.py'
       - 'frontend/shared/**'
       - 'studio_vocab_practice.py'
+      - 'studio_note*.py'
+      - 'frontend/js/student-notes.js'
+      - 'tests/test_student_notes.py'
+      - 'tests/test_browser_student_notes.py'
       - 'tests/test_vocab_practice.py'
       - 'studio_ai_budget.py'
       - 'studio_paid_services.py'
@@ -108,6 +112,10 @@ on:
       - 'studio_ai_response.py'
       - 'frontend/shared/**'
       - 'studio_vocab_practice.py'
+      - 'studio_note*.py'
+      - 'frontend/js/student-notes.js'
+      - 'tests/test_student_notes.py'
+      - 'tests/test_browser_student_notes.py'
       - 'tests/test_vocab_practice.py'
       - 'studio_ai_budget.py'
       - 'studio_paid_services.py'
@@ -187,7 +195,7 @@ jobs:
       - run: pip install Flask playwright 'Pillow>=13.0,<14'
       - run: python -m playwright install --with-deps chromium
       - run: |
-          for suite in weekly_topics weekly_topics_ui workspace_attention workspace_navigation teacher_settings_tabs directory_shortcuts member_settings exam_report browser_exam_report browser_opic; do
+          for suite in weekly_topics weekly_topics_ui workspace_attention workspace_navigation teacher_settings_tabs directory_shortcuts member_settings exam_report browser_exam_report browser_opic student_notes browser_student_notes; do
             python -m unittest discover -s tests -p "test_${suite}.py" -v
           done
   verify:

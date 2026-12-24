@@ -1528,6 +1528,10 @@ class LaunchReadiness(unittest.TestCase):
             with studio.db() as db:
                 studio.studio_save(db,'note',owner,dict(text='Teacher changed this later',title='Fixture'),note)
             self.assertEqual(self.post(member,path,dict(edit,text='Revision')).status_code,200)
+            # The student's own version never reaches the teacher's workspace.
+            kinds = lambda client: {r['kind'] for r in client.get('/api/studio/workspace').json['items']}
+            self.assertIn('student_lesson_note_edit', kinds(member))
+            self.assertNotIn('student_lesson_note_edit', kinds(self.teacher()))
             self.assertEqual(self.post(member,path,annot).status_code,200)
             self.assertEqual(self.post(member,path,dict(annot,marks=[dict(start=False,end=1,type='underline')])).status_code,400)
             original = studio.studio_read
