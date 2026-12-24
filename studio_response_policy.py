@@ -17,6 +17,9 @@ def public_cache_policy(status):
         'blissful-home-v3-512-maskable.png'
     ):
         return 'public, max-age=86400'
+    if request.endpoint == 'static' and request.view_args.get('filename', '').startswith('garden/'):
+        # Keep the shared plant artwork, but confirm it so repainted sheets appear at once.
+        return 'public, no-cache'
     return 'no-store'
 
 

@@ -910,6 +910,54 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_garden_plant_waits_for_its_images_instead_of_showing_a_bare_stem(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for points in (3,10,25,38,55,85):
+                    page=browser.new_page(viewport={'width':390,'height':844})
+                    held=[]
+                    page.route('https://garden.test/static/garden/*',lambda route:held.append(route))
+                    def serve(route):
+                        route.fulfill(path=ROOT/'static/garden'/route.request.url.split('/')[-1],content_type='image/webp')
+                    page.set_content('<base href="https://garden.test/">'+styles+'<main id="plants"></main>')
+                    page.add_script_tag(content=art+""";
+                        const plants=document.querySelector('#plants');
+                        function draw(n){
+                            const g=StudioGardenArt.growth('',n,0,null,'garden-catalog');
+                            plants.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,'garden-catalog','x',0,undefined,true)+StudioGardenArt.meter(g);
+                        }
+                        draw(%d);"""%points)
+                    drawings=page.locator('#plants>svg')
+                    page.wait_for_timeout(200)
+                    self.assertTrue(held)
+                    # Every sheet but one of the plant's own has arrived: the stem still may not stand alone.
+                    late=page.locator('#plants>.garden-watercolor .garden-crown image').last.get_attribute('href')
+                    self.assertEqual(sum(route.request.url.endswith(late) for route in held),1)
+                    for route in held:
+                        if not route.request.url.endswith(late):serve(route)
+                    page.wait_for_timeout(400)
+                    self.assertEqual(drawings.first.evaluate('e=>getComputedStyle(e).opacity'),'0',points)
+                    self.assertGreater(drawings.first.bounding_box()['height'],0,'The space is kept while loading.')
+                    serve(next(route for route in held if route.request.url.endswith(late)))
+                    expect(page.locator('.garden-waiting')).to_have_count(0)
+                    expect(drawings.first).to_have_css('opacity','1')
+                    # Ready artwork is drawn at once when progress refreshes.
+                    self.assertEqual(page.evaluate("n=>{draw(n);return plants.querySelectorAll('.garden-waiting').length}",points),0)
+                    page.close()
+                # A missing image must not hide the plant for good.
+                page=browser.new_page()
+                page.route('https://garden.test/static/garden/*',lambda r:r.abort())
+                page.set_content('<base href="https://garden.test/">'+styles+'<main id="plants"></main>')
+                page.add_script_tag(content=art+";document.querySelector('#plants').innerHTML=StudioGardenArt.plant(2,25,0,'garden-catalog');")
+                expect(page.locator('#plants>svg')).to_have_css('opacity','1')
+            finally:
+                browser.close()
+
     def test_garden_hover_plain_pot_meanings_and_collection(self):
         import re
         from studio_page import load_studio_page

@@ -114,14 +114,40 @@ function progressMarker(marker,plant,i){
  return tile('kernels',30,2,0,26);
 }
 // A live meter keeps every wash and color layer in place while a gain fills it.
+// Stems are vectors but leaves, flowers and pots are images. Until every image of an
+// illustration has arrived it stays transparent, so a bare stem is never shown alone.
+const settledSheets=new Map();
+function sheetsOf(svg){return new Set(svg.match(/\/static\/garden\/[\w-]+\.webp/g))}
+function revealReady(){
+ for(const svg of document.querySelectorAll('svg.garden-waiting')){
+  if([...sheetsOf(svg.outerHTML)].every(url=>settledSheets.get(url)?.done!==false))svg.classList.remove('garden-waiting');
+ }
+}
+function whenPainted(svg){
+ if(typeof document==='undefined'||typeof Image==='undefined')return svg;
+ const urls=[...sheetsOf(svg)];
+ for(const url of urls){
+  if(settledSheets.has(url))continue;
+  // Keep the decoded image so later drawings paint at once.
+  const image=new Image(),entry={image,done:false};
+  settledSheets.set(url,entry);
+  image.src=url;
+  // A failed image must not hide the rest of the plant. A later drawing retries it.
+  image.decode().then(()=>{entry.done=true;revealReady()},()=>{
+   entry.done=true;revealReady();settledSheets.delete(url);
+  });
+ }
+ if(urls.every(url=>settledSheets.get(url).done))return svg;
+ return svg.replace(/^<svg(?: class="([^"]*)")?/,(_,names)=>`<svg class="${names?names+' ':''}garden-waiting"`);
+}
 function gardenMeter({leaves,target,marker,plant},live=false){
  const row=leaves.map((fill,i)=>{
   const art=progressMarker(marker,plant,i);
   const wash=live||fill<1?`<g class="garden-leaf-wash">${art}</g>`:'';
   const color=live?`<svg class="garden-fill" width="${fill*30}" height="26" overflow="hidden">${art}</svg>`:fill===1?art:fill===0?'':`<svg width="${fill*30}" height="26" overflow="hidden">${art}</svg>`;
-  return `<svg viewBox="0 0 30 26" data-garden-marker="${marker}" data-garden-step="${i+1}" aria-hidden="true" overflow="hidden">${wash}${color}</svg>`;
+  return whenPainted(`<svg viewBox="0 0 30 26" data-garden-marker="${marker}" data-garden-step="${i+1}" aria-hidden="true" overflow="hidden">${wash}${color}</svg>`);
  }).join('');
- return row+`<svg viewBox="0 0 30 30" data-garden-target="${target}" aria-hidden="true" overflow="hidden">${goalArtwork(target,plant)}</svg>`;
+ return row+whenPainted(`<svg viewBox="0 0 30 30" data-garden-target="${target}" aria-hidden="true" overflow="hidden">${goalArtwork(target,plant)}</svg>`);
 }
 
 // English equivalents of Korean flower meanings in the National Institute of
@@ -397,16 +423,16 @@ function wateringCan(phase){
 }
 function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,currentCycle=false){
  // Keep collection specimens at full ripeness; current views prepare a fresh pot.
- if(currentCycle&&n>=ripeAt)return `<svg class="garden-watercolor" viewBox="0 0 280 280" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g class="garden-watering-pot">${wateringPot(280)}</g></svg>`;
+ if(currentCycle&&n>=ripeAt)return whenPainted(`<svg class="garden-watercolor" viewBox="0 0 280 280" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g class="garden-watering-pot">${wateringPot(280)}</g></svg>`);
  const plant=gardenVariety(identity,cycle,order);
  const scale=n<5 ? .70:n<15 ? .54+.45*fraction(n,5,14):n<35 ? .65+.35*fraction(n,15,34):1;
  const droop=stage>0?Math.min(2,Math.max(0,Number(wilt)||0)):0;
  const lean=droop?`rotate(${6*droop}) scale(1 ${1-.13*droop})`:'';
  const top=n<5?127:n<15?Math.floor(205-scale*145):n<35?Math.max(0,Math.floor(205-scale*205)):0;
- return `<svg class="garden-watercolor" viewBox="0 ${top} 280 ${288-top}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ return whenPainted(`<svg class="garden-watercolor" viewBox="0 ${top} 280 ${288-top}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <g class="garden-pot">${tile('growth',0,93,195,94)}</g>
   <g class="garden-crown" style="transform-origin:140px ${215-top}px"><g transform="translate(140 215) ${lean} scale(${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n)}</g></g>
- </svg>`;
+ </svg>`);
 }
 return Object.freeze({speciesCount:species.length, growth:gardenGrowth, gain:gardenGain, plant:gardenPlant, variety:gardenVariety, meter:gardenMeter, wateringCan,
  seed:plant=>`<svg viewBox="0 0 30 30" aria-hidden="true">${tile('kernels',plant.index,0,0,30)}</svg>`});

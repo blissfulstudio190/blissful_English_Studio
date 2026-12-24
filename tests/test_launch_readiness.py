@@ -5930,6 +5930,14 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(guest.get('/studio-assets/core-invalid.js').status_code, 404)
         self.assertIn('no-store', teacher.get('/api/student/me').headers['Cache-Control'])
 
+    def test_garden_artwork_is_kept_and_confirmed_by_the_browser(self):
+        guest=self.studio.app.test_client()
+        # Plant artwork is kept by the browser and only confirmed on later visits.
+        art=guest.get('/static/garden/leaves.webp')
+        self.assertEqual(art.headers['Cache-Control'],'public, no-cache')
+        again=guest.get('/static/garden/leaves.webp',headers={'If-None-Match':art.headers['ETag']})
+        self.assertEqual((again.status_code,again.data),(304,b''))
+
     def test_public_home_assets_are_small_cached_and_role_safe(self):
         import gzip, hashlib, re
         from studio_public_home import home_css

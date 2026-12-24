@@ -931,6 +931,10 @@
 .garden-label>label.garden-name{display:block;margin:0;padding:0;cursor:pointer;line-height:1.35}
 .garden-label>label.garden-name:hover{text-decoration:underline;text-underline-offset:.18em}
 .garden-crown{transform-origin:140px 215px;transform-box:view-box}
+/* garden-art.js clears this once every image of the illustration is ready. */
+svg:is(.garden-watercolor,[data-garden-marker],[data-garden-target]){transition:opacity .25s ease-out}
+svg.garden-waiting{opacity:0}
+@media(prefers-reduced-motion:reduce){svg:is(.garden-watercolor,[data-garden-marker],[data-garden-target]){transition:none}}
 @keyframes garden-breeze{
  0%,100%{transform:rotate(0deg)}
  27%{transform:rotate(-3.5deg)}
