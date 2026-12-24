@@ -592,6 +592,11 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(page, render_pass_values(expected))
         self.assertNotIn('{{pass:',page)
 
+    def test_policies_have_no_merge_markers(self):
+        for path in (ROOT/'policies').glob('*.txt'):
+            with self.subTest(path=path.name):
+                self.assertNotRegex(path.read_text(encoding='utf-8'), r'(?m)^(<{7}|={7}|>{7})')
+
     def test_student_message_composer_and_preview_label(self):
         page=load_studio_page()
         composer = page.split('id="profileDirectForm"',1)[1].split('</form>',1)[0]
