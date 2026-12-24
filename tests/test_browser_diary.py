@@ -136,7 +136,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':390,'height':800})
                 errors=[];page.on('pageerror',lambda err:errors.append(str(err)))
-                page.set_content(style+'<main id="studentJournalPage" class="diary-compact-dialog"></main>')
+                page.set_content('<!doctype html>'+style+'<main id="studentJournalPage" class="diary-compact-dialog"></main>')
                 page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-placement.js').read_text())
                 page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')]+rich[rich.index('const richSizes='):rich.index('function richValue(')])
@@ -164,17 +164,37 @@ class BrowserDiary(unittest.TestCase):
                 page.emulate_media(reduced_motion='reduce')
                 self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('.diary-rich-editor [data-journal-sticker]'),'::before').animationName"),'none')
                 sticker=editor_box.locator('[data-journal-sticker=bounce]')
-                # Size follows the visible sticker. Shrinking no longer floats it over the writing.
+                # An inline sticker is one letter tall in any font size and never opens up the line.
                 menu=page.get_by_role('button',name='장식 메뉴',exact=True)
                 expect(menu).to_be_visible()
                 expect(page.get_by_role('button',name='선택 항목 삭제')).to_be_visible()
-                sticker.focus()
-                before=sticker.bounding_box()['width']
-                sticker.press('-')
-                self.assertLess(sticker.bounding_box()['width'],before)
-                self.assertIsNone(sticker.get_attribute('data-journal-placement'))
                 handle=sticker.locator('.journal-sticker-resize')
-                expect(handle).to_be_visible()
+                expect(handle).to_have_count(0)
+                sticker.focus()
+                sticker.press('+')
+                self.assertIsNone(sticker.get_attribute('data-journal-size'))
+                self.assertIsNone(sticker.get_attribute('data-journal-placement'))
+                for font in (10,18,48):
+                    measured=page.evaluate('''font=>{
+                        const box=node('div','','diary-rich-editor'),height=html=>{box.replaceChildren(richFragment(html,true));return box.getBoundingClientRect().height};
+                        document.querySelector('main').append(box);box.style.cssText='min-height:0;width:240px';
+                        const words='One two three four five six seven eight nine ten';
+                        const wrap=text=>'<span style="font-size:'+font+'px">'+text+'</span>';
+                        const results=['bounce','cake','memo-yellow'].map(id=>{
+                            // A size saved before this rule must not enlarge the line either.
+                            const mark='<span data-journal-sticker="'+id+'" data-journal-size="120"></span>';
+                            const plain=height(wrap('One line')),line=height(wrap('One '+mark+' line'));
+                            const size=box.querySelector('[data-journal-sticker]').getBoundingClientRect();
+                            return {plain,line,alone:height(wrap(mark)),width:size.width,height:size.height};
+                        });
+                        box.remove();return results;
+                    }''',font)
+                    for row in measured:
+                        self.assertAlmostEqual(row['line'],row['plain'],delta=.6,msg=(font,row))
+                        self.assertAlmostEqual(row['alone'],row['plain'],delta=.6,msg=(font,row))
+                        self.assertAlmostEqual(row['width'],font,delta=.6)
+                        self.assertAlmostEqual(row['height'],font,delta=.6)
+                self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
                 def drag_corner(offset):
                     handle.hover()
                     corner=handle.bounding_box()
@@ -185,33 +205,28 @@ class BrowserDiary(unittest.TestCase):
                     page.mouse.move(x+(offset if x>box['x']+box['width']/2 else -offset),
                                     y+(offset if y>box['y']+box['height']/2 else -offset),steps=6)
                     page.mouse.up()
-                drag_corner(120)
-                expect(sticker).to_have_attribute('data-journal-size','120')
-                drag_corner(-100)
-                expect(sticker).to_have_attribute('data-journal-size','44')
-                sticker.press('+')
-                expect(sticker).to_have_attribute('data-journal-size','56')
-                # A canceled touch resize restores the previous size without an autosave.
-                cdp=page.context.new_cdp_session(page)
-                updates=page.evaluate('updates')
-                corner=handle.bounding_box()
-                x,y=corner['x']+22,corner['y']+22
-                cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
-                cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x+18,'y':y+18}]})
-                expect(sticker).not_to_have_attribute('data-journal-size','56')
-                cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
-                cdp.detach()
-                expect(sticker).to_have_attribute('data-journal-size','56')
-                self.assertEqual(page.evaluate('updates'),updates)
-                self.assertNotIn('journal-sticker-resize',page.evaluate('pic.rich[0]'))
-                self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
+                # Lifted out of the text, it floats at a size that can be held and resized.
                 box=editor_box.bounding_box()
                 sticker.hover()
                 page.mouse.down()
                 page.mouse.move(box['x']+box['width']*.78,box['y']+box['height']*.65,steps=8)
                 page.mouse.up()
-                self.assertIsNone(sticker.get_attribute('data-journal-size'))
-                self.assertAlmostEqual(sticker.bounding_box()['width'],56,delta=1)
+                self.assertAlmostEqual(sticker.bounding_box()['width'],44,delta=1)
+                expect(handle).to_be_visible()
+                # A canceled touch resize restores the previous size without an autosave.
+                cdp=page.context.new_cdp_session(page)
+                updates=page.evaluate('updates')
+                floating=sticker.get_attribute('data-journal-placement')
+                corner=handle.bounding_box()
+                x,y=corner['x']+22,corner['y']+22
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x+18,'y':y+18}]})
+                expect(sticker).not_to_have_attribute('data-journal-placement',floating)
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+                cdp.detach()
+                expect(sticker).to_have_attribute('data-journal-placement',floating)
+                self.assertEqual(page.evaluate('updates'),updates)
+                self.assertNotIn('journal-sticker-resize',page.evaluate('pic.rich[0]'))
                 sticker.press('+')
                 menu.click()
                 expect(page.get_by_role('button',name='맨 앞으로',exact=True)).to_be_hidden()
@@ -803,9 +818,9 @@ class BrowserDiary(unittest.TestCase):
                     <section class="journal-compare-changes"><h3><span class="journal-compare-word">After</span></h3><span class="journal-diff studio-readable-source"><ins>H</ins>ello</span></section>
                 </div>
                 <section class="journal-learning-points"><h3>Learning Points</h3>
-                    <div class="journal-issue-change"><span><del>h</del>ello</span><span>→</span><span><ins>H</ins>ello</span></div>
+                    <div class="journal-fix-change"><span><del>h</del>ello</span><span>→</span><span><ins>H</ins>ello</span></div>
                 </section></section></main>""")
-            for heading in page.locator('#studentJournalPage h3').all():
+            for heading in page.locator('#studentJournalPage :is(h3,h4)').all():
                 expect(heading).to_have_css('font-weight','400')
                 expect(heading).to_have_css('font-family',re.compile('Georgia'))
             # The titles share the colors of the removed/added marks.
@@ -923,7 +938,7 @@ class BrowserDiary(unittest.TestCase):
                     held=[]
                     page.route('https://garden.test/static/garden/*',lambda route:held.append(route))
                     def serve(route):
-                        route.fulfill(path=ROOT/'static/garden'/route.request.url.split('/')[-1],content_type='image/webp')
+                        route.fulfill(path=ROOT/'static/garden'/route.request.url.split('/')[-1].split('?')[0],content_type='image/webp')
                     page.set_content('<base href="https://garden.test/">'+styles+'<main id="plants"></main>')
                     page.add_script_tag(content=art+""";
                         const plants=document.querySelector('#plants');
@@ -976,7 +991,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':1366,'height':900})
                 page.route('https://garden.test/static/garden/*',lambda r:r.fulfill(
-                    path=ROOT/'static/garden'/r.request.url.split('/')[-1],content_type='image/webp'))
+                    path=ROOT/'static/garden'/r.request.url.split('/')[-1].split('?')[0],content_type='image/webp'))
                 page.set_content('<base href="https://garden.test/">'+styles+
                                  '<main class="wrap"><section id="myLessons">'+body+'</section></main>')
                 page.add_script_tag(content="""
@@ -1002,7 +1017,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenArt .garden-watering-pot')).to_have_count(1)
                 expect(page.locator('#gardenArt button')).to_have_attribute('title','Dandelion · Until a seed is buried · Flower meaning / 꽃말')
                 expect(page.locator('#gardenArt .garden-crown')).to_have_count(0)
-                expect(meter.locator('[data-garden-target=buried] image')).to_have_attribute('href','/static/garden/watering-pot.webp')
+                expect(meter.locator('[data-garden-target=buried] image')).to_have_attribute('href',re.compile(r'^/static/garden/watering-pot\.webp\?v=\d+$'))
                 page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
                 page.evaluate("""()=>{
@@ -1011,8 +1026,8 @@ class BrowserDiary(unittest.TestCase):
                 }""")
                 expect(page.locator('#gardenStage')).to_have_text('Until it fruits')
                 expect(meter.locator('[data-garden-marker=fruit-forming]')).to_have_count(5)
-                expect(meter.locator('[data-garden-step="1"] image').first).to_have_attribute('href','/static/garden/flowers.webp')
-                expect(meter.locator('[data-garden-step="5"] image').first).to_have_attribute('href','/static/garden/fruit.webp')
+                expect(meter.locator('[data-garden-step="1"] image').first).to_have_attribute('href',re.compile(r'^/static/garden/flowers\.webp\?v=\d+$'))
+                expect(meter.locator('[data-garden-step="5"] image').first).to_have_attribute('href',re.compile(r'^/static/garden/fruit\.webp\?v=\d+$'))
                 page.evaluate("Object.assign(sample,{growth_points:85});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
                 expect(meter.locator('[data-garden-marker=fruit-ripening]')).to_have_count(5)
@@ -1021,7 +1036,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
                 expect(page.locator('#gardenBloom .garden-name')).to_have_text('Dandelion')
                 expect(meter.locator('[data-garden-marker=pod]')).to_have_count(5)
-                self.assertEqual(meter.evaluate("e=>[...new Set([...e.querySelectorAll('image')].map(i=>i.getAttribute('href')))].sort()"),['/static/garden/kernels.webp','/static/garden/seeds.webp'])
+                self.assertEqual(meter.evaluate("e=>[...new Set([...e.querySelectorAll('image')].map(i=>i.getAttribute('href').split('?')[0]))].sort()"),['/static/garden/kernels.webp','/static/garden/seeds.webp'])
                 page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
                 expect(page.locator('#gardenCurrentMeaning')).to_be_hidden()
@@ -1908,7 +1923,7 @@ class BrowserDiary(unittest.TestCase):
                         # Portrait phones shrink every toolbar button by the same amount.
                         self.assertEqual({round(b['height']) for b in boxes},{44},w)
                         self.assertLessEqual(max(b['width'] for b in boxes)-min(b['width'] for b in boxes),.1,w)
-                        self.assertGreaterEqual(boxes[0]['width'],44 if w>390 else 32,w)
+                        self.assertGreaterEqual(boxes[0]['width'],44 if w>700 or 390<w<500 else 32,w)
                         self.assertEqual(len({round(b['top']) for b in boxes}),1,w)
                         # The desktop header ends in the same columns as the document tools below it.
                         if w>760 and not page.locator('.reader-landscape-toolbar').count():
@@ -1917,7 +1932,7 @@ class BrowserDiary(unittest.TestCase):
                             self.assertEqual(len(positions),4,w)
                             for x,box in zip(positions,boxes[-4:]):
                                 self.assertAlmostEqual(x,box['left'],delta=1,msg=w)
-                        self.assertEqual([round(b['x']-a['right']) for a,b in zip(boxes,boxes[1:])],[4]*4,w)
+                        self.assertEqual([round(b['x']-a['right']) for a,b in zip(boxes,boxes[1:])],[4]*(1 if page.locator('.reader-one-row').count() else 4),w)
                         skips=page.locator('#readerTransport button.speech-skip:visible')
                         self.assertEqual(skips.count(),2,w)
                         self.assertTrue(skips.evaluate_all('els=>els.every(el=>el.scrollWidth<=el.clientWidth)'),w)
@@ -5224,11 +5239,12 @@ class BrowserDiary(unittest.TestCase):
                 consent_dialog.get_by_role('button',name='동의하기',exact=True).click()
                 expect(page.locator('.diary-save-status')).to_have_text('글을 다듬었어요.')
                 expect(page.locator('.diary-corrected-card')).to_contain_text('I have a book.')
-                expect(editor).to_be_visible()
-                expect(editor).to_have_text('I has a book.')
-                expect(page.locator('.journal-issue-change')).to_have_text('has→have')
-                expect(page.locator('.journal-issue-change del')).to_have_css('text-decoration-line','none')
-                expect(page.locator('.journal-issue-change del')).to_have_css('background-color','rgb(255, 229, 229)')
+                # The result opens where its explanations are.
+                expect(page.locator('[data-version=compare]')).to_have_attribute('aria-pressed','true')
+                expect(editor).to_be_hidden()
+                expect(page.locator('.journal-fix-change')).to_have_text('has→have')
+                expect(page.locator('.journal-fix-change del')).to_have_css('text-decoration-line','none')
+                expect(page.locator('.journal-fix-change del')).to_have_css('background-color','rgb(255, 229, 229)')
                 expect(page.locator('.journal-learning-points')).to_be_visible()
                 save_issue=page.locator('.journal-issue-save')
                 expect(save_issue).to_have_accessible_name('오답노트 추가')
@@ -5252,14 +5268,15 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 page.get_by_role('button',name='내가 쓴 글',exact=True).click()
                 expect(editor).to_have_text('I has a book.')
-                page.get_by_role('button',name='원문',exact=True).click()
-                self.assertEqual(page.evaluate('getSelection().toString()'),'has')
+                expect(page.locator('.journal-learning-points')).to_have_count(1)
+                expect(page.locator('.journal-learning-points')).to_be_hidden()
                 editor.fill('I have another book.')
-                expect(page.locator('.journal-issue-label')).to_have_text('직접 수정함')
                 expect(correct).to_be_enabled()
-                expect(page.locator('.journal-learning-points')).to_be_visible()
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
-                expect(page.locator('.journal-learning-points')).to_be_visible()
+                # Explanations stay with the comparison and follow the edit.
+                page.get_by_role('button',name='달라진 부분',exact=True).click()
+                expect(page.locator('.journal-fix-result')).to_have_text('적용했어요')
+                page.get_by_role('button',name='내가 쓴 글',exact=True).click()
                 editor.fill('I has another book.')
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
                 plain_save=page.evaluate("requests.filter(x=>x?.action==='save').at(-1)")
@@ -5616,13 +5633,7 @@ class BrowserDiary(unittest.TestCase):
                         feedback:'[필수 교정] '+original+' → '+corrected}];
                     studentJournal.close();view('studentJournalPage')
                 }""",[before,after])
-                issue=page.locator('.journal-issue-change')
-                expect(issue).to_have_text(before+'→'+after)
-                expect(issue.locator('del')).to_have_text(['h','i'])
-                expect(issue.locator('ins')).to_have_text(['H',',','I',',','.'])
                 self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('journal-correction'),r=>r.toString())"),['h','i'])
-                page.get_by_role('button',name='원문',exact=True).click()
-                self.assertEqual(page.evaluate('getSelection().toString()'),'h')
                 expect(editor).to_have_text(before)
                 expect(editor.locator('del,ins')).to_have_count(0)
                 page.locator('.journal-practice-toggle').click()
@@ -5632,6 +5643,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-compare-original .journal-diff')).to_have_text(before)
                 expect(page.locator('.journal-compare-changes .journal-diff')).to_have_text(after)
                 expect(page.locator('.journal-diff del')).to_have_text(['h','i'])
+                # While practising, the explanations stay readable and the choices step aside.
+                expect(page.locator('.journal-fix-change')).to_have_text(['hello→Hello,','i→I','fine+,','you+.'])
+                expect(page.locator('.journal-fix-apply').first).to_be_hidden()
                 expect(page.locator('.journal-diff ins')).to_have_text(['H',',','I',',','.'])
                 self.assertEqual(page.evaluate('practiceCalls.at(-1).at(-1).liveSource.map(el=>el.textContent)'),[after])
                 # The shared Shadowing control accepts selections across edits in After Edit only.
@@ -5654,7 +5668,6 @@ class BrowserDiary(unittest.TestCase):
                         corrected:'She has a book. I have a pen.',feedback:'[필수 교정] has → have',visibility:'private'}];
                     studentJournal.close();view('studentJournalPage')
                 }""")
-                expect(issue).to_have_text('has→have')
                 self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('journal-correction'),r=>r.startOffset)"),[18])
                 # A disabled backend must never trigger a provider call or consent prompt.
                 page.evaluate("aiAvailable=false;studentJournal.close();view('studentJournalPage')")
@@ -7158,9 +7171,8 @@ class BrowserDiary(unittest.TestCase):
                 button('폴짝 토끼').click()
                 sticker=editor.locator('[data-journal-sticker=bounce]')
                 expect(sticker).to_have_count(1)
-                editor.locator('[data-journal-selected]').press('+')
-                size=sticker.get_attribute('data-journal-size')
-                self.assertGreater(int(size),58)
+                letter="e=>parseFloat(getComputedStyle(e.parentElement).fontSize)"
+                self.assertAlmostEqual(sticker.bounding_box()['width'],sticker.evaluate(letter),delta=.6)
                 expect(paper).to_have_attribute('data-journal-layout','botanical')
                 expect(page.locator('.diary-save-status')).to_contain_text('본문을 입력하면')
                 self.assertEqual(client.get('/api/student/diary').json['items'],[])
@@ -7209,7 +7221,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(saved['design']['layout'],'letter')
                 self.assertEqual(saved['design']['mood'],'thoughtful')
                 self.assertIn('data-journal-sticker="bounce"',saved['rich'][0])
-                self.assertIn(f'data-journal-size="{size}"',saved['rich'][0])
+                self.assertNotIn('data-journal-size',saved['rich'][0])
                 self.assertEqual(saved['visibility'],'private')
                 open_editor()
                 expect(paper).to_have_attribute('data-journal-layout','letter')
@@ -7221,7 +7233,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-save-status')).to_have_text('자동 저장됨')
                 self.assertNotIn('mood',client.get('/api/student/diary').json['items'][0]['design'])
                 expect(sticker).to_have_count(1)
-                expect(sticker).to_have_css('width',size+'px')
+                self.assertAlmostEqual(sticker.bounding_box()['width'],sticker.evaluate(letter),delta=.6)
                 expect(editor).to_contain_text('I took the long way home.')
                 self.assertTrue(editor.evaluate("e=>e.clientHeight>=e.scrollHeight-1"))
                 # Practice moves the same decorated document. Writing focus must restore it.
@@ -7248,9 +7260,180 @@ class BrowserDiary(unittest.TestCase):
                 button('갤러리').click()
                 expect(page.locator('.journal-original')).to_have_attribute('data-journal-layout','letter')
                 expect(page.locator('.journal-original [data-journal-sticker=bounce]')).to_have_count(1)
-                expect(page.locator('.journal-original [data-journal-sticker=bounce]')).to_have_css('width',size+'px')
+                shown=page.locator('.journal-original [data-journal-sticker=bounce]')
+                self.assertAlmostEqual(shown.bounding_box()['width'],shown.evaluate(letter),delta=.6)
                 expect(page.locator('.journal-original .journal-sticker-resize')).to_have_count(0)
                 self.assertEqual(errors,[])
+
+    def test_comparison_edits_the_original_and_applies_corrections(self):
+        """Before and After stay separate. Stickers, formatting, undo and autosave survive both edits."""
+        import time
+        original='I want to improve in my work.\nIt is part of thd plan.'
+        corrected='I want to improve my work.\nIt is part of the plan.'
+        rich=('<div>I want to <b>improve</b> in my <span data-journal-sticker="cake" data-journal-size="120"></span>work.</div>'
+              '<div>It is part of <span style="color: rgb(161, 61, 69);">thd</span> <span data-journal-sticker="bounce"></span>plan.</div>')
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('compare','Writer','compare@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='compare',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            day=client.get('/api/student/diary').json['today']
+            headers={'X-Booking-Request':'1'}
+            response=client.post('/api/student/diary',json=dict(action='save',day=day,original=original,rich=[rich,'']),headers=headers)
+            self.assertEqual(response.status_code,200,response.json)
+            with studio.db() as c:
+                c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=?',(corrected,'[필수 교정] thd → the\n철자예요.','compare'))
+            stored=lambda:client.get('/api/student/diary').json['items'][0]
+            with pw.chromium.launch(headless=True) as browser:
+                for width,height in ((390,844),(820,1180),(1366,900)):
+                    with self.subTest(width=width):
+                        page=browser.new_page(viewport=dict(width=width,height=height),service_workers='block')
+                        page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                        page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                        errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+                        page.goto(origin,wait_until='domcontentloaded')
+                        page.wait_for_function("!!window.studentJournal && qaIdentity()==='student:compare'")
+                        page.evaluate("view('studentJournalPage')")
+                        button=lambda label:page.get_by_role('button',name=label,exact=True)
+                        status=page.locator('.diary-save-status')
+                        editor=page.get_by_role('textbox',name='영어 일기')
+                        before,after=page.locator('.journal-compare-original'),page.locator('.journal-compare-changes')
+                        red,green=before.locator('del'),after.locator('.journal-diff ins')
+                        expect(page.locator('[data-version]')).to_have_text(['내가 쓴 글','달라진 부분','다듬은 글'])
+                        button('달라진 부분').click()
+                        expect(red).to_have_text(['in','d'])
+                        expect(green).to_have_text(['e'])
+                        expect(red.first).to_have_css('background-color','rgb(255, 229, 229)')
+                        expect(green.first).to_have_css('background-color','rgb(215, 239, 225)')
+                        self.assertEqual(stored()['original'],original)
+                        self.assertTrue(page.evaluate('''()=>{
+                            const box=s=>document.querySelector(s).getBoundingClientRect();
+                            const pane=box('.journal-compare-original'),edit=box('.journal-compare-edit'),title=box('.journal-compare-original .journal-compare-word');
+                            const other=box('.journal-compare-changes'),apply=box('.journal-compare-apply');
+                            return edit.width>=44&&edit.height>=44&&edit.right<=pane.right&&edit.right>=pane.right-12&&edit.top>=pane.top&&edit.left>title.right
+                                &&apply.height>=44&&apply.right<=other.right&&apply.right>=other.right-20&&other.bottom-apply.bottom<=20
+                                &&(pane.right<=other.left||pane.bottom<=other.top)&&document.documentElement.scrollWidth<=innerWidth+1;
+                        }'''),width)
+                        # Practice reads the corrected text, so both edits step aside.
+                        page.locator('.journal-practice-toggle').click()
+                        expect(button('원문 수정')).to_be_hidden()
+                        expect(button('모두 적용하기')).to_be_hidden()
+                        expect(page.locator('.journal-fix-apply').first).to_be_hidden()
+                        expect(page.locator('.journal-fixes')).to_contain_text('철자예요.')
+                        page.locator('.journal-practice-toggle').click()
+                        # Edit the original in place. The marks follow the typing.
+                        button('원문 수정').click()
+                        expect(editor).to_be_focused()
+                        expect(before.locator('[data-journal-sticker]')).to_have_count(2)
+                        marks="Array.from(CSS.highlights.get('journal-correction')||[],r=>r.toString())"
+                        self.assertEqual(page.evaluate(marks),['in','d'])
+                        page.evaluate('''()=>{
+                            const text=document.querySelector('.journal-compare-original .diary-rich-editor span[style*=color]').firstChild;
+                            getSelection().setBaseAndExtent(text,2,text,3);
+                        }''')
+                        page.keyboard.insert_text('e')
+                        self.assertEqual(page.evaluate(marks),['in'])
+                        expect(green).to_have_count(0)
+                        expect(status).to_have_text('자동 저장됨')
+                        self.assertEqual(stored()['original'],original.replace('thd','the'))
+                        # The saved entry has no stored correction now, but the comparison stays open.
+                        expect(editor).to_be_focused()
+                        expect(after.locator('.journal-diff')).to_contain_text('It is part of the plan.')
+                        button('원문 수정 완료').click()
+                        expect(red).to_have_text(['in'])
+                        expect(editor).to_be_hidden()
+                        # Leaving and coming back keeps the comparison, including what is left to do.
+                        page.reload(wait_until='domcontentloaded')
+                        page.wait_for_function("!!window.studentJournal && qaIdentity()==='student:compare'")
+                        page.evaluate("view('studentJournalPage')")
+                        button('달라진 부분').click()
+                        expect(red).to_have_text(['in'])
+                        rows=page.locator('.journal-fix')
+                        left=page.locator('.journal-fix-status')
+                        expect(rows).to_have_count(2)
+                        expect(rows.nth(0).locator('.journal-fix-change')).to_have_text('in→빼기')
+                        expect(rows.nth(1).locator('.journal-fix-change')).to_have_text('thd→the')
+                        expect(rows.nth(1)).to_contain_text('철자예요.')
+                        expect(rows.nth(1)).to_contain_text('적용했어요')
+                        expect(left).to_have_text('1개 남음')
+                        # One Learning Points box, below After and nowhere else.
+                        expect(page.get_by_role('heading',name='Learning Points')).to_have_count(1)
+                        expect(after.locator('.journal-learning-points')).to_have_count(0)
+                        expect(page.locator('.journal-learning-points')).to_be_visible()
+                        self.assertTrue(page.evaluate('''()=>{
+                            const box=e=>e.getBoundingClientRect(),find=s=>document.querySelector(s);
+                            const after=box(find('.journal-compare-changes')),points=find('.journal-learning-points');
+                            const cards=[...points.querySelectorAll('.journal-fix')],paint=e=>getComputedStyle(e).backgroundColor;
+                            return box(points).top>=after.bottom&&Math.abs(box(points).right-after.right)<=1
+                                &&cards.every(card=>paint(card)!==paint(points))&&box(cards[1]).top-box(cards[0]).bottom>=8;
+                        }'''),width)
+                        for tab in ('내가 쓴 글','다듬은 글'):
+                            button(tab).click()
+                            expect(page.locator('.journal-learning-points')).to_be_hidden()
+                        button('달라진 부분').click()
+                        # Taking one correction back leaves the other alone.
+                        button('실행 취소: thd → the').click()
+                        expect(red).to_have_text(['in','d'])
+                        expect(left).to_have_text('2개 남음')
+                        button('그대로 두기: in → 빼기').click()
+                        expect(rows.nth(0)).to_contain_text('그대로 뒀어요')
+                        expect(red).to_have_text(['d'])
+                        expect(left).to_have_text('1개 남음')
+                        expect(status).to_have_text('자동 저장됨')
+                        self.assertEqual(stored()['comparison']['kept'],['4:4:in'])
+                        # Accepting everything respects the choice to keep one.
+                        self.assertTrue(page.evaluate('''()=>[...document.querySelectorAll('.journal-fixes button,.journal-compare-actions button')]
+                            .filter(b=>b.offsetWidth).every(b=>b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1)
+                            &&document.documentElement.scrollWidth<=innerWidth+1'''),width)
+                        button('모두 적용하기').click()
+                        expect(left).to_have_text('모두 확인했어요')
+                        expect(status).to_have_text('자동 저장됨')
+                        self.assertEqual(stored()['original'],original.replace('thd','the'))
+                        button('모두 실행 취소').click()
+                        expect(left).to_have_text('1개 남음')
+                        button('실행 취소: in → 빼기').click()
+                        expect(left).to_have_text('2개 남음')
+                        button('적용: in → 빼기').click()
+                        expect(red).to_have_text(['d'])
+                        # A sentence written later is never treated as something to remove.
+                        button('원문 수정').click()
+                        editor.press('Control+End')
+                        page.keyboard.insert_text(' See you soon.')
+                        button('원문 수정 완료').click()
+                        expect(left).to_have_text('1개 남음')
+                        button('적용: thd → the').click()
+                        expect(left).to_have_text('모두 확인했어요')
+                        expect(status).to_have_text('자동 저장됨')
+                        saved=stored()
+                        self.assertEqual(saved['original'],corrected+' See you soon.')
+                        self.assertEqual(saved['corrected'],'')
+                        # Its explanation can still be saved after the correction was accepted.
+                        note=rows.nth(1).locator('.journal-issue-save')
+                        expect(note).to_have_count(1)
+                        if width==390:
+                            note.click()
+                        expect(note).to_have_accessible_name('오답노트 저장됨')
+                        for part in ('<b>improve</b>','data-journal-sticker="cake"','data-journal-sticker="bounce"','rgb(161, 61, 69)'):
+                            self.assertIn(part,saved['rich'][0])
+                        # The ordinary undo button also takes back the last accepted correction.
+                        button('내가 쓴 글').click()
+                        if not page.locator('.diary-rich-toolbar').is_visible():
+                            page.locator('.journal-format>summary').click()
+                        button('실행 취소').click()
+                        expect(editor).to_contain_text('It is part of thd plan. See you soon.')
+                        expect(status).to_have_text('자동 저장됨')
+                        # Replacing the whole entry retires the comparison.
+                        editor.fill('Something completely different today.')
+                        expect(button('달라진 부분')).to_be_hidden()
+                        expect(status).to_have_text('자동 저장됨')
+                        self.assertNotIn('comparison',stored())
+                        self.assertEqual(errors,[])
+                        page.close()
+                        client.post('/api/student/diary',json=dict(action='save',day=day,entry_id=stored()['entry_id'],original=original,rich=[rich,'']),headers=headers)
+                        self.assertEqual(stored()['corrected'],corrected)
 
     @contextmanager
     def garden_member(self,points=3,level=None,**context):
@@ -7656,7 +7839,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(popup.evaluate("""(el, selector) =>
                     el.querySelector('.garden-watercolor').isEqualNode(document.querySelector(selector))
                 """,plant))
-                expect(popup.locator('image[href$="watering-pot.webp"]')).to_have_count(1)
+                expect(popup.locator('image[href*="watering-pot.webp"]')).to_have_count(1)
                 self.assertTrue(popup.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                 popup.click()
                 expect(popup).to_have_count(0)

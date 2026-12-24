@@ -1,9 +1,10 @@
-"""Single source of truth for booking hours and in-person locations.
+"""Opening hours, in-person locations and bookable slots.
 
-December 15–31, 2026 is a temporary override. Published Korean public
-holidays are display-only, based on the 2026/2027 official calendar
-announcements (including the 2026 Labor/Constitution Day changes).
-Update holiday dates annually when new official calendars are published.
+The teacher edits opening hours in the week view, so the database holds them:
+schedule_weekly has the regular week and schedule_days the exceptions. A day row
+with null ranges keeps the regular hours. frontend/schedule.json supplies the
+first values for a new table, and the display-only Korean public holidays. Update
+the holiday dates annually when new official calendars are published.
 """
 from datetime import date, datetime, time, timedelta
 import json
@@ -11,21 +12,42 @@ import re
 from pathlib import Path
 
 SCHEDULE = json.loads((Path(__file__).resolve().parent / 'frontend' / 'schedule.json').read_text(encoding='utf-8'))
-WEEKLY_HOURS = tuple(tuple(x) for x in SCHEDULE['weekly'])
+LOCATIONS = {'yeongdeungpo': '영등포', 'bangbae': '방배'}
 
-def hours(d):
-    override = SCHEDULE['overrides'].get(d.isoformat())
-    return tuple(override['hours']) if override else WEEKLY_HOURS[d.weekday()]
 
-def restricted_location(d):
-    day=str(d)
-    override=SCHEDULE['overrides'].get(day)
-    if override:
-        return override['location']
-    return next((r['location'] for r in SCHEDULE['locationRestrictions'] if r['start']<=day<=r['end']),None)
+def init_schedule(c):
+    """Create the schedule tables and copy the original hours once."""
+    c.execute('BEGIN IMMEDIATE')  # Two workers can start together.
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schedule_weekly'").fetchone():
+        c.execute('COMMIT')
+        return
+    c.execute('CREATE TABLE IF NOT EXISTS schedule_days(date TEXT PRIMARY KEY,ranges TEXT,location TEXT)')
+    c.execute('CREATE TABLE IF NOT EXISTS schedule_undo(id INTEGER PRIMARY KEY CHECK(id=1),token TEXT NOT NULL,state TEXT NOT NULL)')
+    c.executemany('INSERT OR IGNORE INTO schedule_days VALUES(?,?,?)',
+                  [(day, json.dumps(x['ranges']) if x['ranges'] is not None else None, x['location'])
+                   for day, x in SCHEDULE['days'].items()])
+    c.execute('CREATE TABLE schedule_weekly(weekday INTEGER PRIMARY KEY,ranges TEXT NOT NULL)')
+    c.executemany('INSERT INTO schedule_weekly VALUES(?,?)',
+                  [(weekday, json.dumps(ranges)) for weekday, ranges in enumerate(SCHEDULE['weekly'])])
+    c.execute('COMMIT')
 
-def is_blocked(d,start,end):
-    return any(a<end and b>start for a,b in SCHEDULE['blockedTimes'].get(str(d),[]))
+
+def open_ranges(db, day):
+    """Opening hours of one date as sorted, separate [start, end] minutes."""
+    row = db.execute("""SELECT COALESCE((SELECT ranges FROM schedule_days WHERE date=?),
+                                        (SELECT ranges FROM schedule_weekly WHERE weekday=?))""",
+                     (str(day), day.weekday())).fetchone()
+    return json.loads(row[0])
+
+
+def within_hours(db, day, start, end):
+    return any(a <= start and end <= b for a, b in open_ranges(db, day))
+
+
+def restricted_location(db, d):
+    row = db.execute('SELECT location FROM schedule_days WHERE date=?', (str(d),)).fetchone()
+    return row[0] if row else None
+
 
 def hm(minutes):
     return f'{minutes // 60:02}:{minutes % 60:02}'
@@ -43,10 +65,10 @@ def occupied_intervals(db, day, start, end, exclude):
 
 
 def available_slots(db, day, duration, exclude, earliest):
-    opening, closing = hours(day)
     midnight = datetime.combine(day, time.min, tzinfo=earliest.tzinfo)
-    candidates = [(hm(t), hm(t + duration)) for t in range(opening, closing - duration + 1, 30)
-                  if not is_blocked(day, t, t + duration) and midnight + timedelta(minutes=t) >= earliest]
+    candidates = [(hm(t), hm(t + duration)) for opening, closing in open_ranges(db, day)
+                  for t in range(opening, closing - duration + 1, 30)
+                  if midnight + timedelta(minutes=t) >= earliest]
     if not candidates:
         return []
     busy = list(occupied_intervals(db, day, candidates[0][0], candidates[-1][1], exclude))
@@ -54,14 +76,13 @@ def available_slots(db, day, duration, exclude, earliest):
             if not any(start < booked_end and end > booked_start for booked_start, booked_end in busy)]
 
 
-def lesson_location(d,mode,requested=None):
+def lesson_location(db,d,mode,requested=None):
     if mode=='online': return 'online'
-    day=date.fromisoformat(str(d))
-    restriction=restricted_location(day)
-    if requested not in (None,'','yeongdeungpo','bangbae'):
+    restriction=restricted_location(db,date.fromisoformat(str(d)))
+    if requested not in (None,'',*LOCATIONS):
         raise ValueError('수업 장소를 확인해 주세요.')
     if restriction:
         if requested and requested!=restriction:
-            raise ValueError('해당 날짜에는 영등포 대면 수업만 가능합니다.')
+            raise ValueError(f'해당 날짜에는 {LOCATIONS[restriction]} 대면 수업만 가능합니다.')
         return restriction
     return requested or 'yeongdeungpo'

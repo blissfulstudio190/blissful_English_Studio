@@ -2,6 +2,8 @@
 const StudioGardenArt = (() => {
 const bloomAt=43, formAt=60, fruitAt=80, ripeAt=90;
 const meterSteps=5;
+// Browsers keep these images for a day. Raise this whenever a sheet is repainted.
+const artVersion=2;
 // Keep the stored growth thresholds and species paths intact. Each next milestone
 // has its own label, illustration and five progress illustrations.
 function gardenGoal(n,dry){
@@ -117,7 +119,7 @@ function progressMarker(marker,plant,i){
 // Stems are vectors but leaves, flowers and pots are images. Until every image of an
 // illustration has arrived it stays transparent, so a bare stem is never shown alone.
 const settledSheets=new Map();
-function sheetsOf(svg){return new Set(svg.match(/\/static\/garden\/[\w-]+\.webp/g))}
+function sheetsOf(svg){return new Set(svg.match(/\/static\/garden\/[\w-]+\.webp\?v=\d+/g))}
 function revealReady(){
  for(const svg of document.querySelectorAll('svg.garden-waiting')){
   if([...sheetsOf(svg.outerHTML)].every(url=>settledSheets.get(url)?.done!==false))svg.classList.remove('garden-waiting');
@@ -238,7 +240,7 @@ function gardenVariety(identity='',cycle=0,order){
 const sheets={growth:[3,3],flowers:[6,6],leaves:[6,6],buds:[6,5],kernels:[6,6],fruit:[4,3],seeds:[6,3]};
 function tile(sheet,index,x,y,size){
  const [cols,rows]=sheets[sheet];
- return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1 1" overflow="hidden"><image x="${-(index%cols)}" y="${-Math.floor(index/cols)}" width="${cols}" height="${rows}" href="/static/garden/${sheet}.webp"/></svg>`;
+ return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1 1" overflow="hidden"><image x="${-(index%cols)}" y="${-Math.floor(index/cols)}" width="${cols}" height="${rows}" href="/static/garden/${sheet}.webp?v=${artVersion}"/></svg>`;
 }
 // Smooth curve through the given points, sampled as [x, y, direction].
 function pointOn(points,t){
@@ -430,7 +432,7 @@ function shoot(plant,n){
 }
 
 function wateringPot(size){
- return `<image href="/static/garden/watering-pot.webp" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet"/>`;
+ return `<image href="/static/garden/watering-pot.webp?v=${artVersion}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet"/>`;
 }
 function wateringCan(){
  // Crop just the can from the existing watercolor. The plant remains a separate layer.

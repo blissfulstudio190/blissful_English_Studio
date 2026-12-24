@@ -861,16 +861,16 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
-    [0,0,"student:fixture",0,"fcaadb7b2d6e44346bb0f17a5dbd91ee713fc3b206f4ba5eccec692f2ecf9c7a"],
-    [0,1,"student:fixture",0,"a0dea89653626951aacd6254fd7aeaebafaa853d35e59f80dd08ac5bd09b8661"],
-    [7,0,"student:fixture",1,"8955b7c270d34812d53db0fc998307382ae6afb4919b8829096b712d2fa9ade9"],
-    [20,0,"student:fixture",2,"419c299a4b6b05fb1f5d9f59598185fa4b0d2a08e97b7c4ad36a9c311cea9362"],
-    [35,0,"student:fixture",3,"2fe0134a539305845cd0cad8093fa5d5b4f9664d4dddc9a1fe04932e3c5fd3cc"],
-    [50,0,"student:fixture",3,"6878baea5abc8d45002301f3533a9b56f6b91e5e454b4cd7429e3e2172360209"],
-    [59,0,"student:fixture",3,"64603ff0b0150210d7b182cfb32b63162c6c87804fff810072681fd35f5fd5f3"],
-    [65,0,"student:fixture",4,"c2ef3fc3d438fec400ee52df3d50bfecb8863b71fc4ce198b68cc2283cd8df84"],
-    [85,0,"teacher",4,"ee06e80f76ef69ded60a08d24132c09ffaba555063ce69bb479cd7ab51ef39ce"],
-    [99,0,"한글",4,"66cdf131fca75b379d2b89a8cded7f6223c7727d1f58399668f121b0f2311eb1"],
+    [0,0,"student:fixture",0,"b6245e00bea2588ffed8db93d12a49a37933b059b92fbcc61491bbac75416a45"],
+    [0,1,"student:fixture",0,"7c45ca9c1e2b1b28a14de00dee1951b153004dc37fa737146a368466d774aaef"],
+    [7,0,"student:fixture",1,"51ab4fb6fd10da380a2ab70bb224fe9e467a4fa52b98049380a8d0b5affef04a"],
+    [20,0,"student:fixture",2,"f06cac75182ce88173606950a2f3481e5793b07bd3881fe9884bed6b08bea796"],
+    [35,0,"student:fixture",3,"c7ff28c9bd5d4391e42e62322bd7156a501635db486362a3f8f4e5ee2f1eb820"],
+    [50,0,"student:fixture",3,"8658e01643898ec9bc584d32281422fc0fdafb29001f3faf6412c5c77ad49d62"],
+    [59,0,"student:fixture",3,"f2e4febc43c78a79857cd69a51ac471589e8d6a015cd15a3a5f0fc6755b011fb"],
+    [65,0,"student:fixture",4,"55485d14f86b930ed37b3ab2c57b3e5c92de1aa5440d9354b4b90a43699b9650"],
+    [85,0,"teacher",4,"43a2dbdcb62232834170b558771ccf930d13b541ae8061411ddc339b631ed3f7"],
+    [99,0,"한글",4,"b54c3227b2773b03d68bbce24eaa908abf144fc02b523664fc5a63198c9fff7c"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
@@ -930,7 +930,7 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
       const image=svg.split('data-garden-target=')[1].split('>')[1];
       assert.ok(image.includes('<'));
       const goalSvg=svg.slice(svg.lastIndexOf('data-garden-target='));
-      assert.match(goalSvg,/href="\/static\/garden\/(?:growth|leaves|flowers|buds|kernels|fruit|watering-pot)\.webp"/);
+      assert.match(goalSvg,/href="\/static\/garden\/(?:growth|leaves|flowers|buds|kernels|fruit|watering-pot)\.webp\?v=\d+"/);
       if(n===start)targets.add(goalSvg.replace(/data-garden-target="[^"]+"/,''));
     }
     assert.equal(targets.size,intervals.length,'every distinct milestone uses a distinct drawing');
@@ -964,6 +964,14 @@ test('garden gains split at each milestone and end on the real meter state', () 
   const g=art.growth('',9,0,null,owner);
   assert.equal((art.meter(g,true).match(/class="garden-fill"/g)||[]).length,5);
   assert.doesNotMatch(art.meter(g),/garden-fill/);
+});
+
+test('Repainted garden sheets get a new address', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const hash=createHash('sha256');
+  for(const name of ['buds','flowers','fruit','growth','kernels','leaves','seeds','watering-pot'])hash.update(readFileSync(new URL(`../static/garden/${name}.webp`,import.meta.url)));
+  // Browsers keep the sheets for a day: after repainting, raise artVersion and update both values.
+  assert.deepEqual([source.match(/const artVersion=(\d+);/)[1],hash.digest('hex').slice(0,16)],['2','06a773dff7b0cbba']);
 });
 
 test('Every stage uses the species own seed, leaf, bud and flower', () => {
@@ -2183,6 +2191,55 @@ test('journal feedback marks only edited words, letters and punctuation at UTF-1
   assert.deepEqual(Array.from(removed,r=>before.slice(r.start,r.end)),red,before);
   assert.deepEqual(Array.from(added,r=>after.slice(r.start,r.end)),green,after);
  }
+});
+
+test('each correction can be accepted and taken back on its own',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-tools.js',import.meta.url),'utf8');
+ const {list,states,splice}=vm.runInNewContext(code+'\n;({list:journalCorrections,states:journalCorrectionStates,splice:journalSplice})');
+ for(const [before,after,shown] of [
+  ['I want to improve in my work. A lot nore prosuctjve year.','I want to improve my work. A much more productive year.',['in→','lot→much','nore→more','prosuctjve→productive']],
+  ['from having xonsistwnt routine.','from having a consistent routine.',['xonsistwnt→a consistent']],
+  ['hello i am fine thank you','Hello, I am fine, thank you.',['hello→Hello,','i→I','→,','→.']],
+  ['go home','I go home',['→I']],
+  ['We saw the the','We saw the.',null]
+ ]){
+  const items=list(before,after);
+  if(shown)assert.deepEqual(Array.from(items,x=>x.before+'→'+x.after),shown,before);
+  let text=before;
+  items.forEach((_,i)=>{
+   const one=splice(before,states(items,before,after)[i].edit),state=states(items,one,after);
+   assert.equal(state[i].accepted,true,one);
+   text=splice(text,states(items,text,after)[i].edit);
+  });
+  assert.equal(text,after);
+  assert.ok(states(items,text,after).every(x=>x.accepted));
+  items.forEach((_,i)=>{text=splice(text,states(items,text,after)[i].edit)});
+  assert.equal(text,before);
+ }
+ const items=list('I has a book.','I have a book.'),now='A line I wrote later. I has a book. And one more.';
+ assert.equal(splice(now,states(items,now,'I have a book.')[0].edit),'A line I wrote later. I have a book. And one more.');
+});
+
+test('applying a correction changes only the corrected characters and keeps line breaks',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-tools.js',import.meta.url),'utf8');
+ const edits=vm.runInNewContext(code+'\n;journalTextEdits');
+ const apply=(before,after)=>Array.from(edits(before,after)).reverse()
+  .reduce((text,e)=>text.slice(0,e.start)+e.text+text.slice(e.end),before);
+ for(const [before,after,expected=after] of [
+  ['part of thd nature','part of the nature'],
+  ['I want to improve in my consistency.','I want to improve my consistency.'],
+  ['from having xonsistwnt routine.\nI hope','from having a consistent routine.\nI hope'],
+  ['a lot nore prosuctjve year nex tyear','a much more productive year next year'],
+  ['hello i am fine thank you','Hello, I am fine, thank you.'],
+  ['🌿 I has a book.','🌿 I have a book.'],
+  ['One.\n\nTwo has.','One.\nTwo have.','One.\n\nTwo have.'],
+  ['One.\nTwo.','One. Two.','One.\nTwo.'],
+  ['One. Two.','One.\nTwo.'],
+  ['Bad ending\nword start','Good\nbeginning start'],
+  ['I went home.\n','I went home.','I went home.\n'],
+  ['Same text.','Same text.']
+ ])assert.equal(apply(before,after),expected,before);
+ assert.deepEqual(Array.from(edits('part of thd nature','part of the nature'),e=>({...e})),[{start:10,end:11,text:'e'}]);
 });
 
 test('a draft queue serializes revisions and drains the newest pending note only',async()=>{

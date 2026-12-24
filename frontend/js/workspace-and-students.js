@@ -26,8 +26,14 @@ async function loadTeacherBookings(withLessonNotes=false){
 function loadTeacherLessonData(){
  return Promise.all([workspace(),loadTeacherBookings()]);
 }
-async function workspace(){if(!local)return api('studio/workspace');let items=extraRows().filter(r=>!['message','wait','note_question'].includes(r.kind)&&(admin?!['vocab','scrap','lesson_annotation'].includes(r.kind):r.owner===student?.id&&!['teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'].includes(r.kind)));return {items,students:admin?localStudents().map(s=>({id:s.id,name:s.name,email:s.email,phone:s.phone,created:s.created,birth_date:s.birth_date,username:s.username,english_first_name:s.english_first_name,english_last_name:s.english_last_name,english_middle_initial:s.english_middle_initial,public_id:localPublicId(s.id),avatar:s.avatar,enrollment_status:s.enrollment_status||'active'})):[],adjustments:items.filter(r=>r.kind==='adjust'),code:previewReferralCode(student?.id)}}
-function attachButton(a,area='other'){return button('Download '+a.name,'secondary',()=>{const bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));
+async function workspace(){if(!local)return api('studio/workspace',null,'GET',{headers:{'X-Studio-Attachments':'deferred'}});let items=extraRows().filter(r=>!['message','wait','note_question'].includes(r.kind)&&(admin?!['vocab','scrap','lesson_annotation'].includes(r.kind):r.owner===student?.id&&!['teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'].includes(r.kind)));return {items,students:admin?localStudents().map(s=>({id:s.id,name:s.name,email:s.email,phone:s.phone,created:s.created,birth_date:s.birth_date,username:s.username,english_first_name:s.english_first_name,english_last_name:s.english_last_name,english_middle_initial:s.english_middle_initial,public_id:localPublicId(s.id),avatar:s.avatar,enrollment_status:s.enrollment_status||'active'})):[],adjustments:items.filter(r=>r.kind==='adjust'),code:previewReferralCode(student?.id)}}
+function attachButton(a,area='other'){return button('Download '+a.name,'secondary',async e=>{
+ const control=e.currentTarget,identity=qaIdentity();control.disabled=true;
+ let bytes;
+ try{bytes=await attachmentBytes(a)}
+ catch(err){if(control.isConnected)centerNotice(err.message);return}
+ finally{control.disabled=false}
+ if(identity!==qaIdentity())return;
  downloadStudioBlob(new Blob([bytes],{type:'application/octet-stream'}),a.name);
  if(!local&&!admin&&!config.review)window.blissfulAnalytics?.download(a.name,area);
 })}
@@ -577,15 +583,15 @@ function studentNoShowButton(r){
 }
 function studentNoShowLabel(){const label=make('span','student-no-show-label','노쇼 · 결석');return label}
 
-function restrictedLocation(d){return studioSchedule.overrides[d]?.location||studioSchedule.locationRestrictions.find(r=>r.start<=d&&d<=r.end)?.location||null}
+function restrictedLocation(d){return studioSchedule.days[d]?.location||null}
 function locationForDate(d,requested){return restrictedLocation(d)||(requested==='bangbae'?'bangbae':'yeongdeungpo')}
 function locationSelection(value){return {lesson_mode:value==='online'?'online':'in_person',lesson_location:value==='online'?'online':value==='bangbae'?'bangbae':'yeongdeungpo'}}
 function holidayName(d){return studioSchedule.holidays[d]||''}
 function markHoliday(el,d){const name=holidayName(d);if(name){el.classList.add('studio-public-holiday');el.title=(el.title?el.title+' · ':'')+name;const label=el.getAttribute('aria-label');if(label)el.setAttribute('aria-label',label+' · '+name)}}
 function areaName(d,requested){return locationForDate(d,requested)==='bangbae'?'방배동':'영등포'}
-function dateAvailability(d){return (restrictedLocation(d)?'영등포':'영등포·방배동')+' 대면 · 온라인 가능 · '+hours(d).map(hm).join('–')}
+function dateAvailability(d){const times=openRanges(d).map(r=>r.map(hm).join('–')).join(', ');return times?({yeongdeungpo:'영등포',bangbae:'방배동'}[restrictedLocation(d)]||'영등포·방배동')+' 대면 · 온라인 가능 · '+times:'휴무'}
 function lessonModeLabel(r){return r.lesson_mode==='online'?'온라인 · Google Meet':(r.lesson_location==='bangbae'?'서초':'영등포')+' 대면 수업'}
-function showModeLocation(form,d){const sel=form?.elements.lesson_mode;if(!sel)return;const bangbae=sel.querySelector('option[value="bangbae"]'),restricted=!!restrictedLocation(d);bangbae.disabled=restricted;bangbae.hidden=restricted;if(restricted&&sel.value==='bangbae')sel.value='in_person'}
+function showModeLocation(form,d){const sel=form?.elements.lesson_mode;if(!sel)return;const only=restrictedLocation(d);for(const [value,place] of [['in_person','yeongdeungpo'],['bangbae','bangbae']]){const option=sel.querySelector(`option[value="${value}"]`);option.disabled=option.hidden=!!only&&only!==place}if(sel.selectedOptions[0]?.disabled)sel.value=only==='bangbae'?'bangbae':'in_person'}
 function validMeetUrl(url){return /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(url||'')}
 function onlineMeetingStudent(r){const el=make('div','online-meeting');if(validMeetUrl(r.meeting_url)){const a=newTabLink(r.meeting_url,'Google Meet 수업 입장');el.append(a)}else el.append(make('span','tiny','수업 링크 준비 중'));return el}
 function onlineMeetingAdmin(r){const el=make('div','online-meeting');const link=newTabLink('https://meet.google.com/','Google Meet에서 회의 만들기');el.append(link);if(validMeetUrl(r.meeting_url)){const a=newTabLink(r.meeting_url,'수업 입장');el.append(a)}el.append(button(r.meeting_url?'회의 링크 변경':'회의 링크 등록','secondary',async()=>{const value=prompt('Google Meet 회의 링크를 입력해 주세요. (빈칸: 링크 제거)',r.meeting_url||'');if(value===null)return;try{const url=value.trim();if(url&&!validMeetUrl(url))throw Error('올바른 Google Meet 링크를 입력해 주세요.');if(local){const rows=load(),found=rows.find(x=>x.id===r.id);if(!found)throw Error('예약을 찾을 수 없습니다.');found.meeting_url=url;save(rows)}else await api('admin/meeting-link',{id:r.id,url});r.meeting_url=url;el.replaceWith(onlineMeetingAdmin(r))}catch(e){alert(e.message)}}));return el}
@@ -916,22 +922,19 @@ function drawAdminCalendar(){
   head.title=dateAvailability(date);markHoliday(label,date);
   if(holidayName(date))head.title+=' · '+holidayName(date);
   head.append(label,button('+','',()=>{
-   $('#blockForm').elements.date.value=date;$('#blockForm').scrollIntoView({block:'center'});
+   openWeekAt(date);
   }));
   cell.append(head);
-  for(const [a,b] of studioSchedule.blockedTimes[date]||[]){
-   const blocked=make('div','admin-cal-event blocked',hm(a)+'–'+hm(b)+' · Blocked');
-   blocked.title='예약 불가 · 특별 일정';cell.append(blocked);
-  }
   for(const row of (events.get(date)||[]).sort((a,b)=>a.start.localeCompare(b.start))){
    const lesson=isConfirmedLesson(row)&&row.student_id,blocked=row.status==='blocked';
    const name=blocked?'Blocked':teacherBookingName(row);
    const place=row.lesson_mode==='online'?'온라인':row.lesson_location==='bangbae'?'서초':'영등포';
    const event=button(row.start+' '+name+(lesson?' · '+place:''),'admin-cal-event'+(blocked?' blocked':''),()=>{
     if(lesson)openCalendarNote(row);
+    else if(blocked)openWeekAt(row.date);
     else $('#records').scrollIntoView({block:'start'});
    });
-   event.title=row.start+'–'+row.end+' · '+(blocked?(row.reason||row.status):name+' · '+lessonModeLabel(row));
+   event.title=row.start+'–'+row.end+' · '+(blocked?blockSourceLabel(row)+(row.reason?' · '+row.reason:''):name+' · '+lessonModeLabel(row));
    cell.append(event);
   }
   return cell;

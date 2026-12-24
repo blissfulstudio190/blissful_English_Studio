@@ -17,10 +17,18 @@ def public_cache_policy(status):
         'blissful-home-v3-512-maskable.png'
     ):
         return 'public, max-age=86400'
-    if request.endpoint == 'static' and request.view_args.get('filename', '').startswith('garden/'):
-        # Keep the shared plant artwork, but confirm it so repainted sheets appear at once.
-        return 'public, no-cache'
+    if request.endpoint == 'static':
+        return static_cache_policy(request.view_args.get('filename') or '')
     return 'no-store'
+
+
+def static_cache_policy(filename):
+    """Shipped, account-independent files only; index.html embeds session data."""
+    suffix = filename.rpartition('.')[2].lower()
+    if suffix in ('webp', 'png', 'jpg', 'jpeg', 'svg', 'mp3'):
+        return 'public, max-age=86400'
+    # Unversioned code must match the page: keep a copy, but revalidate every use.
+    return 'no-cache' if suffix in ('js', 'css') else 'no-store'
 
 
 def robots_policy(status):

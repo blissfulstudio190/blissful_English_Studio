@@ -2456,7 +2456,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   }
   .lesson-homework-workspace .lesson-homework-form textarea{height:clamp(160px,calc(var(--homework-view,100vh) - 460px),420px)}
  }}
-}
 </style>
 
 <style id="studio-adaptive-navigation">
@@ -2889,7 +2888,30 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   font-family:var(--studio-display-font,Georgia,serif)!important;font-weight:400!important;font-synthesis:none!important;line-height:1.4
  }
  #studentJournalPage .journal-comparison>section>h3{margin:0 0 8px;font-size:20px}
- #studentJournalPage .journal-diff{display:block;white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere}
+ #studentJournalPage .journal-comparison>section{position:relative}
+ main.wrap #studentJournalPage .journal-compare-edit:not([hidden]){position:absolute;top:4px;right:4px;width:var(--studio-ui-control)!important;min-width:var(--studio-ui-control)!important;height:var(--studio-ui-control)!important;min-height:var(--studio-ui-control)!important;margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;color:#893638!important}
+ #studentJournalPage .journal-compare-actions:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--studio-ui-control);margin-top:8px}
+ #studentJournalPage .journal-fix-status{color:#154f28;font-size:16px}
+ #studentJournalPage .journal-compare-apply[hidden],#studentJournalPage .journal-fix button[hidden]{display:none!important}
+ #studentJournalPage .journal-fixes{display:grid;gap:10px}
+ #studentJournalPage .journal-fix{min-width:0;padding:12px;border:1px solid #d5dbe3;border-radius:8px;background:#fff}
+ #studentJournalPage .journal-fix:has(+.journal-fix-continued){border-bottom:0;border-radius:8px 8px 0 0}
+ #studentJournalPage .journal-fix-continued{margin-top:-10px;border-top:1px dashed #d5dbe3;border-radius:0 0 8px 8px}
+ #studentJournalPage .journal-fix-continued:has(+.journal-fix-continued){border-radius:0}
+ #studentJournalPage .journal-fix-done{background:#f4f5f6}
+ @media(min-width:761px){#studentJournalPage .journal-fix{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}#studentJournalPage .journal-fix>.journal-fix-actions{margin-top:0}}
+ #studentJournalPage .journal-fix-change{--studio-font:Georgia,"Gowun Dodum",serif;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:20px;line-height:1.5;overflow-wrap:anywhere}
+ #studentJournalPage .journal-fix-reason{font-family:"Gowun Dodum",system-ui,sans-serif;font-size:16px;line-height:1.6;white-space:pre-wrap;color:#3f4754;margin:6px 0 0!important}
+ #studentJournalPage .journal-fix-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:6px}
+ #studentJournalPage .journal-fix-result{color:#56505f;font-size:15px}
+ #studentJournalPage .journal-fix-result:empty{display:none}
+ main.wrap #studentJournalPage .journal-fix-actions>button{width:auto;min-height:var(--studio-ui-control)!important;margin:0!important;background:#fff!important}
+ main.wrap #studentJournalPage .journal-fix-actions>.journal-fix-apply{color:#154f28!important;border-color:#9cc7ab!important}
+ main.wrap #studentJournalPage .journal-compare-apply{width:auto;margin:0!important;min-height:var(--studio-ui-control)!important;color:#154f28!important;border-color:#9cc7ab!important;background:#fff!important}
+ #studentJournalPage .journal-compare-original>.diary-rich-wrap[data-journal-layout]{padding:0!important;border:0!important;border-image:none!important;background:none!important;box-shadow:none!important}
+ #studentJournalPage .journal-compare-original>.diary-rich-wrap .diary-rich-editor{min-height:0!important;padding:0!important;border:0!important;border-radius:4px;background:none!important;font-family:Georgia,"Gowun Dodum",serif;line-height:1.7}
+ #studentJournalPage .journal-diff[hidden]{display:none}
+ #studentJournalPage .journal-diff:not([hidden]){display:block;white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage)>[data-learning-list-toggle]{display:inline-flex;align-items:center;margin:0 0 6px}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-list-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:start;white-space:normal;overflow-wrap:anywhere;min-width:0}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-list-row>span{font-weight:650}
@@ -3112,7 +3134,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   /* The same 4px separates every row, from the site header down to the page. */
   #teacherReaderPage:not(.reader-empty,.reader-focus-mode){
    .reader-hero{margin:0 0 4px!important;row-gap:4px}
-   .reader-hero>.reader-document-actions{padding-inline-end:6px!important}
    .reader-workspace{padding:2px!important;margin:0!important;gap:2px}
    .reader-body{gap:2px}
    .document-reader-dock.reader-landscape-toolbar{margin:0 0 2px!important;padding:2px!important}
@@ -3124,7 +3145,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  @media (orientation:landscape) and (max-height:540px) and (max-width:1100px){
   /* The page scrolls here, so keep the player and its return target within reach. */
   #teacherReaderPage:not(.reader-focus-mode) .document-reader-dock.reader-landscape-toolbar:has(#readerBackToReading:enabled){position:sticky;top:0;z-index:22}
-  #teacherReaderPage .reader-body.reader-pages-hidden:not(:has(>.reader-page-toggle))>.reader-main{grid-row:1}
+  #teacherReaderPage.reader-one-row:not(.reader-empty) .reader-body.reader-pages-hidden{grid-template-columns:minmax(0,1fr)!important;>.reader-main{grid-column:1!important;grid-row:1!important}}
   #teacherReaderPage .reader-body:not(.reader-pages-hidden,:has(>.reader-page-toggle))>.reader-sidebar{grid-column:1/-1}
  }
  @media (max-width:760px) and (orientation:portrait){
@@ -3168,8 +3189,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   >#readerFocusToggle{order:5}
   >:is(.reader-visible-status,.message){order:9;flex:1 1 100%}
  }
- /* A page stepper inside the slider's slot needs a row of its own. */
- #teacherReaderPage:not(.reader-empty,.reader-mobile-collapsed) .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-progress .reader-page-stepper:not([hidden]))>.reader-progress{order:8;flex:1 1 200px!important}
  @media (max-width:760px) and (orientation:portrait){
   /* Row 1: playback, library, full screen. Row 2: page, slider, target, settings, fold. */
   #teacherReaderPage:not(.reader-empty,.reader-mobile-collapsed) .document-reader-dock.study-single-row{
@@ -3205,14 +3224,23 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
    }
   }
  }
- @media (max-width:681px) and (orientation:landscape) and (max-height:540px){
-  /* Thirteen equal buttons no longer fit in one row: document tools take the second. */
-  #teacherReaderPage:not(.reader-empty,.reader-mobile-collapsed) .document-reader-dock.study-single-row.reader-landscape-toolbar{
-   >#readerBackToReading{order:2}
-   >.reader-dock-settings{order:3}
-   >#readerFocusToggle{order:4}
-   >.reader-paper-tools{order:7;justify-content:flex-start;.reader-file-actions{margin-inline-start:0}}
-   &:not(:has(.reader-progress .reader-page-stepper:not([hidden])))>.reader-paper-tools{flex:1 1 100%!important}
+ @media (orientation:landscape) and (max-height:540px) and (max-width:1100px){
+  /* One row: ten buttons, the page stepper and a slider that takes the rest. */
+  #teacherReaderPage.reader-one-row{--reader-button:clamp(30px,calc((100vw - 170px)/12),44px)}
+  #teacherReaderPage.reader-one-row:not(.reader-focus-mode) .reader-hero{
+   margin:0!important;min-height:0!important;
+   >.reader-page-title{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;margin:0!important;overflow:hidden;clip-path:inset(50%)}
+  }
+  #teacherReaderPage.reader-one-row .document-reader-dock.study-single-row.reader-landscape-toolbar{
+   >#readerBackToReading{order:3}
+   >.reader-dock-settings{order:4}
+   >.reader-document-actions{order:5}
+   >#readerFocusToggle{order:6}
+   @media (max-width:700px){#readerProgressText{display:none} .speech-skip{padding:0!important;font-size:11px!important;letter-spacing:-.02em}}
+  }
+  #teacherReaderPage.reader-one-row .reader-overflow-tools{
+   display:grid;flex:1 1 100%;grid-template-columns:repeat(var(--reader-tool-columns,8),var(--reader-control-size));gap:var(--reader-action-gap);
+   >button[data-study-icon]:not([hidden]){box-sizing:border-box;width:44px!important;min-width:0!important;height:44px!important;min-height:44px!important;margin:0!important;padding:0!important;flex:none}
   }
  }
  #readerSelectionActions #readerSelectionVocab:enabled{color:#493565;background:#eee7f8;border-color:#ac99c9}
@@ -3286,17 +3314,17 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .teacher-today-row>div{display:grid;gap:2px;overflow-wrap:anywhere}
  .teacher-workspace-nav{padding:8px 12px;margin-inline:auto;max-width:1200px}
  @media(max-width:1349px){
-  body.teacher-compact-workspace:not(:has(main.wrap>:is(#teacher,#extras,#accountingPage):not(.hidden,[hidden]))) #teacherWorkspaceSideNav{width:calc(100% - 2 * var(--studio-page-gutter));max-width:var(--studio-active-page-max);padding-inline:0}
+  body.teacher-compact-workspace #teacherWorkspaceSideNav{width:calc(100% - 2 * var(--studio-page-gutter));max-width:var(--studio-active-page-max);padding-inline:0}
  }
  .teacher-workspace-nav-details{border:1px solid var(--studio-nav-line);border-radius:10px;padding:8px;background:#faf9f6}
- .teacher-workspace-nav-details>summary{font-weight:600;cursor:pointer}
+ .teacher-workspace-nav-details>summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;box-sizing:border-box;white-space:nowrap;font-weight:600;cursor:pointer}
  /* Use the existing Latin-only Georgia / Hangul Gowun Dodum display stack in teacher navigation only. */
  #teacherWorkspaceSideNav summary{--studio-font:var(--studio-display-font);font-family:var(--studio-display-font,"Gowun Dodum","Noto Sans KR",sans-serif)!important;font-weight:400!important;font-synthesis:none!important}
  .teacher-workspace-nav-items{display:grid;gap:5px}
  .teacher-workspace-nav-items button{width:auto;min-width:0;text-align:left}
  @media(width<1350px){
   .teacher-workspace-nav-details{padding:0}
-  .teacher-workspace-nav-details>summary{min-height:44px;box-sizing:border-box;padding:8px;border-radius:inherit}
+  .teacher-workspace-nav-details>summary{padding:8px;border-radius:inherit}
   .teacher-workspace-nav-details[open]>summary{background:var(--studio-nav-selected);color:var(--studio-nav-strong)}
   .teacher-workspace-nav-items{position:fixed;grid-template-columns:minmax(0,1fr);gap:0;width:max-content;max-width:calc(100vw - 16px)}
   .teacher-workspace-nav-items button{display:flex;align-items:center;margin:0;min-height:44px;justify-content:flex-start;gap:var(--studio-menu-icon-gap);padding:2px var(--studio-menu-item-x);border:0}
@@ -3402,10 +3430,21 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherNotesPage .teacher-note-written{font-size:16px;color:#43634a}
 }
 @media screen and (min-width:1350px){
- body.teacher-compact-workspace #teacherWorkspaceSideNav{position:fixed;left:16px;top:var(--teacher-nav-top,140px);width:190px;max-height:calc(100dvh - var(--teacher-nav-top,140px) - 16px);overflow:auto;z-index:5;padding:0}
- body.teacher-compact-workspace:has(#teacherWorkspaceSideNav:not([hidden],.hidden)) footer .footer-business-row{width:min(1050px,calc(100% - 226px));margin-inline-start:max(218px,calc((100% - 1050px + 206px)/2));margin-inline-end:auto}
- body.teacher-compact-workspace:has(main.wrap>:is(#teacher,#extras,#accountingPage):not(.hidden,[hidden])) #studioMain{width:calc(100% - 226px);max-width:none;margin-left:218px;margin-right:8px}
- .teacher-workspace-nav-items{padding-block:8px 0}
+ /* The rail sits on the right. --studio-rail-space is the only place its footprint is
+    defined: the page and footer give up that width and centre in what is left, so a
+    teacher screen needs no offset of its own. It is 0 whenever the rail is not shown. */
+ body.teacher-compact-workspace{--studio-rail-width:190px;--studio-rail-edge:16px;--studio-rail-space:0px}
+ body.teacher-compact-workspace:has(#teacherWorkspaceSideNav>.teacher-workspace-nav-details:not([open])){--studio-rail-width:48px}
+ body.teacher-compact-workspace:has(#teacherWorkspaceSideNav:not([hidden],.hidden)):not(:has(#adminAllNotesPage.note-writing-active:not(.hidden):is(.note-nav-collapsed,.note-editor-focus))){--studio-rail-space:calc(var(--studio-rail-width) + var(--studio-rail-edge))}
+ body.teacher-compact-workspace #teacherWorkspaceSideNav{position:fixed;right:var(--studio-rail-edge);top:var(--teacher-nav-top,140px);width:var(--studio-rail-width);max-height:calc(100dvh - var(--teacher-nav-top,140px) - 16px);overflow:auto;scrollbar-width:thin;z-index:5;padding:0}
+ body.teacher-compact-workspace #studioMain{width:calc(100% - var(--studio-rail-space));margin-inline:0 var(--studio-rail-space)}
+ body.teacher-compact-workspace>footer{margin-inline-end:var(--studio-rail-space)}
+ body.teacher-compact-workspace>footer .footer-business-row{width:min(1050px,100%);margin-inline:auto}
+ .teacher-workspace-nav-details[open]{padding-block-start:0}
+ /* Folded, the rail keeps a narrow labeled handle and returns the rest to the page. */
+ .teacher-workspace-nav-details:not([open]){padding:0}
+ .teacher-workspace-nav-details:not([open])>summary{writing-mode:vertical-rl;justify-content:flex-start;gap:6px;padding:12px 0;width:100%}
+ #teacherWorkspaceSideNav>.teacher-workspace-nav-details:not([open])>summary::after{order:-1;margin:0;transform:rotate(90deg)}
 }
 @media screen and (max-width:660px){
  .teacher-library .teacher-library-layout{grid-template-columns:minmax(0,1fr);gap:12px}
@@ -4077,21 +4116,17 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-editor-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  #studentJournalPage .journal-editor-meta .diary-ai-correction{min-height:var(--studio-ui-control);margin-left:auto;color:#624886;background:#f2edf7;border:1px solid #bdaece;font-size:15px}
  #studentJournalPage .journal-editor-meta .diary-ai-correction:disabled{opacity:.65;cursor:not-allowed}
- #studentJournalPage .journal-learning-points:not([hidden]){display:grid;gap:6px;padding:12px;border:1px solid #cbd4c6;border-radius:10px;background:#fff;margin:8px 0}
- #studentJournalPage .journal-learning-points h3{font-size:21px;margin:0!important}
- #studentJournalPage .journal-issue{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;border-top:1px solid #e0e5df;padding:8px 0;min-width:0;scroll-margin-top:80px}
- #studentJournalPage .journal-issue-active{background:#faf5ed;box-shadow:inset 3px 0 #a85c47;padding-inline:8px}
- #studentJournalPage .journal-issue-label{flex-basis:100%;color:#8b4938;font-size:15px}
- #studentJournalPage .journal-issue-resolved .journal-issue-label{color:#3f624a}
- #studentJournalPage .journal-issue-change{flex-basis:100%;display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;overflow-wrap:anywhere;font-size:22px;line-height:1.5}
- #studentJournalPage :is(.journal-issue-change,.journal-diff){--studio-font:Georgia,"Gowun Dodum",serif}
- #studentJournalPage :is(.journal-issue-change,.journal-diff) del{background:#ffe5e5;color:#893638;text-decoration:none}
- #studentJournalPage :is(.journal-issue-change,.journal-diff) ins{background:#d7efe1;color:#154f28;text-decoration:none}
+ #studentJournalPage .journal-comparison>.journal-learning-points:not([hidden]){display:block;grid-column:1/-1;padding:12px;margin:0;border:1px solid #cfdcea;border-radius:8px;background:#eaf1f9}
+ #studentJournalPage .journal-learning-points>h3{font-size:20px;margin:0 0 10px!important;padding:0;border:0}
+ #studentJournalPage .journal-points-reading .journal-fix-actions>:not(.journal-issue-save){display:none!important}
+ #studentJournalPage .journal-fix-actions:empty{display:none}
+ #studentJournalPage :is(.journal-fix-change,.journal-diff){--studio-font:Georgia,"Gowun Dodum",serif}
+ #studentJournalPage :is(.journal-fix-change,.journal-diff) del{background:#ffe5e5;color:#893638;text-decoration:none}
+ #studentJournalPage :is(.journal-fix-change,.journal-diff) ins{background:#d7efe1;color:#154f28;text-decoration:none}
+ #studentJournalPage .journal-fix-done .journal-fix-change :is(del,ins){background:none;color:#56505f}
  #studentJournalPage .journal-compare-word{font-family:inherit!important;font-weight:inherit!important;padding:0 .2em;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
  #studentJournalPage .journal-compare-original .journal-compare-word{background:#ffe5e5;color:#893638}
  #studentJournalPage .journal-compare-changes .journal-compare-word{background:#d7efe1;color:#154f28}
- #studentJournalPage .journal-issue-explanation{flex-basis:100%;font-family:"Gowun Dodum",system-ui,sans-serif;font-size:16px;line-height:1.6;white-space:pre-wrap;margin:0!important}
- #studentJournalPage .journal-issue .studio-feedback-actions{flex:1 0 100%}
  .studio-feedback-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
  .studio-feedback-actions>button:has(.studio-feedback-label)::before{display:none!important}
  .studio-feedback-actions>button{font-size:16px;min-height:var(--studio-ui-control);width:auto!important;max-width:100%;margin:0!important;white-space:nowrap!important;padding-inline:8px}
@@ -4100,7 +4135,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  studio-feedback-preview:not([data-expanded])>.studio-feedback-copy{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-height:3lh}
  .studio-feedback-toggle[hidden]{display:none!important}
  .studio-feedback-list{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
- #studentJournalPage .journal-optional-corrections>h4{margin:4px 0;font-weight:400}
  #studentJournalPage .journal-inline-publish:not([hidden]){background:transparent;box-shadow:none;padding:6px 0;margin:4px 0;gap:4px;max-width:100%;width:100%}
  #studentJournalPage .journal-save-controls{display:flex;align-items:center;justify-content:flex-end;gap:var(--studio-control-gap);flex-wrap:wrap;margin-left:auto;min-width:0}
  #studentJournalPage .journal-save-controls select{min-height:var(--studio-ui-control);width:auto!important;max-width:100%;font-size:15px!important}
@@ -4119,7 +4153,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-lesson .journal-practice-source>.diary-writing-heading:has(.journal-switch:not([hidden])){display:flex!important}
  #studentJournalPage .journal-lesson .journal-practice-source>.diary-writing-heading:not(:has(.journal-switch:not([hidden]))):not(:has(.journal-format[open])){display:none!important}
  main.wrap #studentJournalPage.writing-focus:not(.practice-focus)>.journal-editor-meta{display:flex!important}
- main.wrap #studentJournalPage.writing-focus:not(.practice-focus)>.journal-learning-points:not([hidden]){display:grid!important}
  #studentJournalPage.practice-focus .diary-writing-heading{min-width:0}
  ::highlight(journal-correction){background-color:#ffe5e5;color:#893638}
 }
@@ -4180,7 +4213,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .teacher-workspace-nav-items button{font-size:15px!important;line-height:1.4;white-space:normal}
  #studentJournalPage .journal-editor-meta .diary-ai-correction,
  #studentJournalPage .journal-save-controls :is(button,select){font-size:16px!important}
- #studentJournalPage .journal-learning-points .journal-issue-explanation{font-size:18px!important}
  /* Preserve custom reading-size controls; the default text-only surfaces are
     generous compared with surrounding chrome. No generated text is changed. */
  main.wrap :is(.daily-text,.board-content,.diary-feed-body,.comment-text,.diary-comment-text,.diary-comment-content):not(:is(.studio-readable-source,.studio-readable-source *,.rich-render *,.rich-editor *)){

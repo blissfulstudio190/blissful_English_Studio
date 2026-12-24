@@ -15,7 +15,7 @@ function studioSampleBooking(state){
  function slots(date,duration,editing){
   // Leave an occupied time for trying a vacancy alert without another student.
   const rows=records.filter(r=>r.id!==editing);
-  const [open,close]=hours(date);
+  const [open,close]=openRanges(date)[0]||[0,0];
   if(close-open>=210){
    const hold=open+60;
    rows.push({date,start:hm(hold),end:hm(hold+50),status:'blocked'});
