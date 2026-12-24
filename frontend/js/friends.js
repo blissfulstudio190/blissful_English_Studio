@@ -8,8 +8,8 @@ window.studioFriends=(()=>{
  const rpc=(action,data={})=>studioJsonRequest('friends',{action,...data},undefined,{noStore:true});
  let waterPopup,waterOwner;
  // The server keeps each visitor's turn, so a reload or another device never restarts the round.
- function showWaterMessage(d,plant){
-  if(d.water_message&&plant)presentWaterMessage(plant,d.phase,d.water_message);
+ function showWaterMessage(d,plant,invite){
+  if(d.water_message&&plant)presentWaterMessage(plant,d.phase,d.water_message,invite);
  }
  // The usual sizes come from CSS. When a long message or enlarged text would need scrolling,
  // share the reduction between the picture and the words, and only as much as it takes.
@@ -30,7 +30,8 @@ window.studioFriends=(()=>{
   popup.style.overflowWrap='';
  }
  // Use the same scene for an administrator's local preview, without consuming a watering.
- function presentWaterMessage(plant,phase,[english,korean]){
+ // `invite` adds one quiet link to today's learning on the member's own dashboard.
+ function presentWaterMessage(plant,phase,[english,korean],invite){
   const en=make('div','garden-water-en',english),ko=make('div','garden-water-ko',korean);
   en.lang='en';ko.lang='ko';en.id='gardenWaterEnglish';ko.id='gardenWaterKorean';
   const popup=make('dialog','studio-compact-dialog garden-water-popup');
@@ -45,18 +46,27 @@ window.studioFriends=(()=>{
   }
   const words=make('div','garden-water-text');
   words.append(en,ko);
+  if(invite)words.append(button('물주러 가기','link garden-water-invite',e=>{e?.stopPropagation?.();popup.close();invite()}));
   popup.append(scene,words);
   popup.onclick=()=>popup.close();
-  popup.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();popup.close()}};
+  popup.onkeydown=e=>{if(e.target.closest('button'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();popup.close()}};
   showTemporaryDialog(popup);
   const fit=()=>fitWaterMessage(popup,ko);
   fit();document.fonts?.ready.then(fit);addEventListener('resize',fit);
   waterPopup=popup;waterOwner=qaIdentity();
-  const timeout=setTimeout(()=>popup.close(),4500);
+  // A message with a link waits for the reader. Tapping anywhere still closes it.
+  const timeout=invite?0:setTimeout(()=>popup.close(),4500);
   popup.onclose=()=>{
    clearTimeout(timeout);removeEventListener('resize',fit);
    if(waterPopup===popup){waterPopup=null;waterOwner=''}
   }
+ }
+ function visitTodayLearning(){
+  const today=document.getElementById('todayLearning');
+  if(!today||today.hidden)return;
+  today.open=true;
+  today.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+  today.querySelector('summary').focus({preventScroll:true});
  }
  let epoch=0,owner='',timer,strip,settingsButton;
  const valid=id=>id===epoch&&owner===qaIdentity()&&dialog.open;
@@ -362,7 +372,8 @@ window.studioFriends=(()=>{
     // A failed follow-up read must not re-enable today's completed watering.
     if(b.isConnected&&r.watered)paintGarden({...d,watered:true,drops:r.drops,wilt:r.wilt});
     if(!document.querySelector('dialog[open]')&&strip?.getClientRects().length){
-     showWaterMessage(r,document.querySelector('#gardenArt .garden-watercolor'))
+     showWaterMessage(r,document.querySelector('#gardenArt .garden-watercolor'),
+      document.getElementById('todayLearning')?.hidden===false?visitTodayLearning:null)
     }
    }catch(e){if(who===qaIdentity()&&b.isConnected)b.previousSibling.textContent=e.message}
   },'primary');water.disabled=!!d.watered;
