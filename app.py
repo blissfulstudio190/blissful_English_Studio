@@ -45,6 +45,8 @@ import studio_member_profile as member_profile
 import studio_member_sessions as member_sessions
 import studio_member_signup as member_signup
 import studio_mistake_review as mistake_review
+import studio_mock_claims as mock_claims
+import studio_mock_exams as mock_exams
 import studio_note_email as note_email
 import studio_notice_feed as notice_feed
 import studio_notification_dispatch as notification_dispatch
@@ -242,6 +244,8 @@ tts_routes.register_routes(app)
 pronunciation_routes.register_routes(app)
 speaking_routes.register_routes(app)
 ai_dictionary.register_routes(app)
+mock_exams.register_routes(app)
+mock_claims.register_routes(app)
 instructor_routes.register_instructors(app, context, private_json)
 calendar_sync.register_routes(app)
 app.after_request(calendar_sync.calendar_sync_after_booking)

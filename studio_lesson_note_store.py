@@ -6,19 +6,17 @@ from studio_items import studio_save
 
 
 # The calendar and the navigation badge share the same owner and end-time checks.
-# Deduplicate matching notes before joining, so a booking always yields one row.
+# EXISTS always yields one row per booking. The bare +b.id lets SQLite look the
+# pair up in studio_items_note_booking instead of comparing every note.
 _BOOKING_NOTES = """
-    WITH written AS (
-        SELECT DISTINCT owner, json_extract(payload,'$.booking') AS booking
-        FROM studio_items WHERE kind='note'
-    ), calendar AS (
+    WITH calendar AS (
         SELECT b.*, CASE
             WHEN b.status IN ('paid','demo') AND b.student_id<>'' THEN
-                CASE WHEN w.booking IS NOT NULL THEN 'written'
+                CASE WHEN EXISTS (SELECT 1 FROM studio_items n WHERE n.kind='note' AND n.owner=b.student_id
+                                    AND CASE WHEN json_valid(n.payload) THEN json_extract(n.payload,'$.booking') END=+b.id) THEN 'written'
                      WHEN (b.date,b.end)<=(?,?) THEN 'unwritten' END
             END AS lesson_note_status
         FROM bookings b
-        LEFT JOIN written w ON w.owner=b.student_id AND w.booking=b.id
     )
 """
 

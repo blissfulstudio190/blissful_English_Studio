@@ -68,6 +68,9 @@
   if(!show){savedExams?.remove();savedExams=null;return}
   if(savedExams?.isConnected)return;
   savedExams=speakingProgress(student.id);document.getElementById('myProgressReports').append(savedExams);
+  if(window.studioOpenMockResult){
+   window.studioOpenMockResult=false;savedExams.open=true;savedExams.scrollIntoView({block:'start'});
+  }
  }
  function openInsight(title,mode){
   if(!canUseVocabulary()||local||!studioLearningInteractive())return;

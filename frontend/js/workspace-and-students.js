@@ -26,8 +26,14 @@ async function loadTeacherBookings(withLessonNotes=false){
 function loadTeacherLessonData(){
  return Promise.all([workspace(),loadTeacherBookings()]);
 }
-async function workspace(){if(!local)return api('studio/workspace');let items=extraRows().filter(r=>!['message','wait','note_question'].includes(r.kind)&&(admin?!['vocab','scrap','lesson_annotation'].includes(r.kind):r.owner===student?.id&&!['teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'].includes(r.kind)));return {items,students:admin?localStudents().map(s=>({id:s.id,name:s.name,email:s.email,phone:s.phone,created:s.created,birth_date:s.birth_date,username:s.username,english_first_name:s.english_first_name,english_last_name:s.english_last_name,english_middle_initial:s.english_middle_initial,public_id:localPublicId(s.id),avatar:s.avatar,enrollment_status:s.enrollment_status||'active'})):[],adjustments:items.filter(r=>r.kind==='adjust'),code:previewReferralCode(student?.id)}}
-function attachButton(a,area='other'){return button('Download '+a.name,'secondary',()=>{const bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));
+async function workspace(){if(!local)return api('studio/workspace',null,'GET',{headers:{'X-Studio-Attachments':'deferred'}});let items=extraRows().filter(r=>!['message','wait','note_question'].includes(r.kind)&&(admin?!['vocab','scrap','lesson_annotation'].includes(r.kind):r.owner===student?.id&&!['teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'].includes(r.kind)));return {items,students:admin?localStudents().map(s=>({id:s.id,name:s.name,email:s.email,phone:s.phone,created:s.created,birth_date:s.birth_date,username:s.username,english_first_name:s.english_first_name,english_last_name:s.english_last_name,english_middle_initial:s.english_middle_initial,public_id:localPublicId(s.id),avatar:s.avatar,enrollment_status:s.enrollment_status||'active'})):[],adjustments:items.filter(r=>r.kind==='adjust'),code:previewReferralCode(student?.id)}}
+function attachButton(a,area='other'){return button('Download '+a.name,'secondary',async e=>{
+ const control=e.currentTarget,identity=qaIdentity();control.disabled=true;
+ let bytes;
+ try{bytes=await attachmentBytes(a)}
+ catch(err){if(control.isConnected)centerNotice(err.message);return}
+ finally{control.disabled=false}
+ if(identity!==qaIdentity())return;
  downloadStudioBlob(new Blob([bytes],{type:'application/octet-stream'}),a.name);
  if(!local&&!admin&&!config.review)window.blissfulAnalytics?.download(a.name,area);
 })}
@@ -958,7 +964,7 @@ $('#adminChangeForm').onsubmit=async e=>{e.preventDefault();const r=adminChangeT
 
 let vocabPage=1,vocabOwner=null,vocabItems=[];
 function canViewMyNotes(){return !!student?.id&&!admin&&!student?.guest_trial}
-function canUseVocabulary(){return canViewMyNotes()&&!config.review}
+function canUseVocabulary(){return canViewMyNotes()&&!config.review&&!window.studioMockExam}
 const myLessonTabsConfig=[['journey','journeyTab','journeyPanel'],['vocab','vocabTab','notesPanel'],['lessons','lessonNotesOpen','lessonWorkspace'],['speaking','speakingSimulationTab','speakingSimulationPanel']];
 const lessonWorkspaceTabsConfig=[['lessons','lessonNotesSubTab','lessonNotesTabPanel'],['materials','learningInboxOpen','studentMaterialsPage']];
 function paintLearningTabs(tabs,active,focus=false){
@@ -973,7 +979,7 @@ function paintLearningTabs(tabs,active,focus=false){
 function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy();
  if(tab==='speaking'&&window.studioSelectedStudentPreview)tab='journey';
  const allowed=canViewMyNotes(),materialsAllowed=allowed&&!config.review&&!publicPage,active=allowed&&(tab==='materials'||myLessonTabsConfig.some(([key])=>key===tab))&&(!['materials','speaking'].includes(tab)||materialsAllowed)?tab:'journey';
- if(allowed&&active!=='materials')rememberNavigationChoice('learning',active);
+ if(allowed&&active!=='materials'&&!window.studioMockExam)rememberNavigationChoice('learning',active);
  window.blissfulAnalytics?.learningTab(active);
  $('#myLessonTabs').classList.toggle('hidden',!allowed);
  $('#learningInboxOpen').classList.toggle('hidden',!materialsAllowed);
@@ -1130,7 +1136,7 @@ function speakingProgress(owner,teacher=false){
  const body=make('div');box.append(heading,body);
  const valid=()=>box.isConnected&&box.open&&(teacher?isManagedStudent(owner):!admin&&student?.id===owner&&studioLearningInteractive());
  const labels={task:'문항 요구사항',grammar:'문법',vocabulary:'어휘',organization:'답변 구성',detail:'구체적 근거',transcript_match:'지문 일치'};
- let version=0;
+ let version=0,reopen='';
  function paint(rows){
   body.replaceChildren();
   if(!rows.length){body.append(make('p','tiny',teacher?'저장된 결과가 없습니다.':'시험 종료 후 결과를 저장하면 여기에 표시됩니다.'));return;}
@@ -1186,6 +1192,13 @@ function speakingProgress(owner,teacher=false){
     if(r.audioSamples)row.append(make('p','','녹음 '+r.audioSamples+'문항 · 2초 이상 내부 묵음 약 '+r.pauses+'회'));
     const points=r.tasks.flatMap((t,i)=>t.issues.length?[(i+1)+'번 '+t.task+' · '+t.issues.map(k=>labels[k]).join(', ')]:[]);
     for(const point of points)row.append(make('p','',point));
+    // Mock exam guests agreed that the teacher can open their recordings and answers.
+    if(teacher&&r.archived&&(r.guest||String(owner).startsWith('mockguest_'))){
+     const answers=make('div');row.append(answers);
+     kit.then(module=>{
+      if(module&&valid()&&answers.isConnected)module.view.answerView(answers,owner,r,valid);
+     }).catch(()=>{answers.textContent='답변을 불러올 수 없습니다.';});
+    }
     if(!teacher){
      const tools=make('div','board-actions');
      if(r.archived){
@@ -1194,14 +1207,42 @@ function speakingProgress(owner,teacher=false){
        if(module&&valid()&&answers.isConnected)module.view.answerView(answers,owner,r,valid,module.ports);
       }).catch(()=>{answers.textContent='답변을 불러올 수 없습니다.';});
      }else row.append(make('p','tiny','요약만 저장된 기록입니다.'));
+     if(r.guest&&r.archived&&r.tasks.some(t=>t.recorded&&!t.assessed))tools.append(finishGuestFeedback(r,row));
      tools.append(button('삭제','secondary',()=>{
       if(valid()&&confirm('이 결과와 저장한 녹음, 답변, 피드백을 삭제할까요? 수업 기록에서도 사라집니다.'))void load({action:'delete',attempt:r.attempt,account:owner});
      }));
      row.append(tools);
     }
+    if(reopen?reopen===r.attempt:!teacher&&r.guest&&r===history[0])row.open=true;
     attempts.set(r.attempt,row);body.append(row);
    }
   }
+ }
+ // An exam taken before signing up keeps its answers, so the remaining feedback can be added here.
+ function finishGuestFeedback(r,row){
+  const note=make('p','tiny');note.setAttribute('role','status');row.append(note);
+  const current=()=>valid()&&row.isConnected;
+  const start=button('나머지 AI 피드백 받기','primary',async()=>{
+   if(start.disabled||!current())return;
+   start.disabled=true;
+   let done=0,message='';
+   try{
+    if(!await requestStudyNotice('speaking',{preferRemember:true,current})||!current())return;
+    const kit=await studioSpeakingKit(true),answers=await kit.bridge(owner,current).answers(r);
+    const waiting=answers.flatMap((a,i)=>a.recorded&&a.transcript&&!a.suggested?[i]:[]);
+    if(!waiting.length)message='텍스트로 변환된 답변이 없어요.';
+    for(const position of waiting){
+     if(!current())return;
+     note.textContent='AI 피드백 작성 중… '+(done+1)+'/'+waiting.length;
+     await api('studio/speaking-saved-feedback',{account:owner,attempt:r.attempt,position,consent:true});done++;
+    }
+   }catch(error){message=error.message;}
+   finally{
+    start.disabled=false;
+    if(current()){if(done){reopen=r.attempt;await load();if(message)body.prepend(make('p','',message));}else note.textContent=message;}
+   }
+  });
+  return start;
  }
  async function load(payload){
   const seq=++version;

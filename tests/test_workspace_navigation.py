@@ -5,7 +5,7 @@ import unittest
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
-from studio_assets import public_scripts, startup_shell
+from studio_assets import public_scripts, public_styles, startup_shell
 
 
 class WorkspaceNavigation(unittest.TestCase):
@@ -32,6 +32,7 @@ class WorkspaceNavigation(unittest.TestCase):
         }
         page_html = startup_shell(monday, (), 'teacher')
         assets = {f'/studio-assets/{key}-{h}.js': body for key, (h, body, _) in public_scripts().items()}
+        assets[f'/studio-assets/styles-{public_styles()[0]}.css'] = public_styles()[1]
         errors, writes = [], []
 
         def serve(route):
@@ -41,7 +42,8 @@ class WorkspaceNavigation(unittest.TestCase):
             if url.path == '/':
                 return route.fulfill(content_type='text/html; charset=utf-8', body=page_html)
             if url.path in assets:
-                return route.fulfill(content_type='application/javascript', body=assets[url.path])
+                return route.fulfill(
+                                     content_type='text/css' if url.path.endswith('.css') else 'application/javascript', body=assets[url.path])
             if url.path.startswith('/api/'):
                 if route.request.method != 'GET' and url.path.startswith('/api/admin/'):
                     writes.append(url.path)

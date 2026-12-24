@@ -89,3 +89,46 @@ def replace(db, owner, attempt, rows):
                    [(owner, attempt, i, *row[:3]) for i, row in enumerate(rows)])
     db.executemany('INSERT INTO speaking_first_takes VALUES(?,?,?,?,?)',
                    [(owner, attempt, i, *row[3:]) for i, row in enumerate(rows) if row[4]])
+
+
+def guest_answer(db, owner, attempt, position):
+    """Rebuild one feedback request from the server copy of an exam moved from a guest."""
+    if type(position) is not int:
+        raise ValueError('Invalid position')
+    row = db.execute("""SELECT r.summary,a.details FROM speaking_results r JOIN speaking_answers a
+        ON a.owner=r.owner AND a.attempt=r.attempt WHERE r.owner=? AND r.attempt=? AND a.position=?""",
+                     (owner, attempt, position)).fetchone()
+    if not row:
+        raise ValueError('Unknown answer')
+    result, details = json.loads(row[0]), json.loads(row[1])
+    task = result['tasks'][position]
+    if not result.get('guest') or details.get('suggested'):
+        raise ValueError('Unavailable answer')
+    seconds = 120
+    if result['exam'] == 'toss':
+        seconds = {'Read aloud': 45, 'Describe a picture': 30, 'Express an opinion': 60}.get(
+            task['task'], 30 if task.get('id', '').endswith('#2') else 15)
+    return dict(exam=result['exam'], goal=result['goal'], answer_seconds=seconds, question=details['question'],
+                task=task['task'], context=details['context'], transcript=details['transcript'])
+
+
+def add_feedback(db, owner, attempt, position, transcript, feedback):
+    """Store feedback only while the analysed answer is still the saved answer."""
+    db.execute('BEGIN IMMEDIATE')
+    row = db.execute("""SELECT r.summary,a.details FROM speaking_results r JOIN speaking_answers a
+        ON a.owner=r.owner AND a.attempt=r.attempt WHERE r.owner=? AND r.attempt=? AND a.position=?""",
+                     (owner, attempt, position)).fetchone()
+    if not row or json.loads(row[1])['transcript'].strip() != transcript:
+        db.rollback()
+        raise ValueError('Answer changed')
+    result, details = json.loads(row[0]), json.loads(row[1])
+    points = feedback['diagnostics']
+    details.update(corrected=feedback['corrected_answer'], suggested=feedback['suggested_answer'],
+                   feedback='\n'.join((p['before'] + ' → ' + p['after'] + ' · ' if p['before'] else '') + p['note']
+                                      for p in points))
+    result['tasks'][position].update(assessed=True, issues=sorted({p['category'] for p in points}))
+    db.execute('UPDATE speaking_answers SET details=? WHERE owner=? AND attempt=? AND position=?',
+               (json.dumps(details, ensure_ascii=False), owner, attempt, position))
+    db.execute('UPDATE speaking_results SET summary=? WHERE owner=? AND attempt=?',
+               (json.dumps(result, ensure_ascii=False), owner, attempt))
+    db.commit()

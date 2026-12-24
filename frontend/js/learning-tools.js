@@ -1825,11 +1825,16 @@ async function openLearningFile(file,trigger,options={}){
  if(dialog?.open)dialog.close();
  await window.teacherReader.importFile(file,null,options);
 }
+// Note lists carry only a file's name. Its contents load once, on first use.
+async function attachmentBytes(a){
+ if(!a.data&&a.note_id)a.data=(await api('studio/note-attachment?id='+encodeURIComponent(a.note_id))).attachment.data;
+ return Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));
+}
 async function openLessonAttachment(attachment,trigger,options={}){
- if(!isReaderAttachment(attachment)||!attachment?.data)return;
+ if(!isReaderAttachment(attachment)||!attachment.data&&!attachment.note_id)return;
  try{
   const identity=qaIdentity(),sourceView=currentStudioView;
-  const bytes=Uint8Array.from(atob(attachment.data),c=>c.charCodeAt(0));
+  const bytes=await attachmentBytes(attachment);
   // Only use old visual PDF coordinates when the Reader has not saved its own position.
   if(options.materialId&&identity.startsWith('student:')&&!local&&/\.pdf$/i.test(attachment.name)&&!Number.isInteger(options.targetPage)){
    const prior=await api('learning/position?'+new URLSearchParams({kind:'material',id:options.materialId})).then(r=>r.position).catch(()=>null);
