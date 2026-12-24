@@ -642,7 +642,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     editor.fill('Keep the draft')
                     self.assertNotIn(person['id'], page.url)
                     self.assertNotIn(record['id'], page.url)
-                    page.get_by_role('button', name='Choose from Material Library').click()
+                    page.get_by_role('button', name='자료실에서 선택').click()
                     expect(page.locator('.teacher-library-row')).to_be_visible()
                     expect(page.locator('dialog[open]')).to_have_count(0)
                     expect(editor).to_be_hidden()

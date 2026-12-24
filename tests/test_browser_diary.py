@@ -3891,6 +3891,14 @@ class BrowserDiary(unittest.TestCase):
                     expect(f.get_by_role('button',name='Save',exact=True)).to_be_in_viewport(ratio=.99)
                     expect(page.locator('#noteWritingDate')).to_have_text('2026-12-20 · 10:00')
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                    # One heading row, one status row, and no tool cut off at the edge.
+                    tops=page.locator('#inlineNoteCancel,[data-note-more],#adminAllNotesPage [data-inline-focus]').evaluate_all('els=>els.map(e=>Math.round(e.getBoundingClientRect().top))')
+                    self.assertLessEqual(max(tops)-min(tops),1)
+                    edge=f.locator('.note-writing-toolbar').bounding_box()
+                    for tool in f.locator('.note-writing-toolbar :is(button,select,summary):visible').all():
+                        box=tool.bounding_box()
+                        self.assertLessEqual(box['x']+box['width'],edge['x']+edge['width']+1)
+                    self.assertTrue(f.locator('.note-writing-section>summary').evaluate_all('els=>els.every(e=>e.getBoundingClientRect().height<=46)'))
                     page.locator('#inlineNoteCancel').click()
                     expect(f).to_be_hidden()
                     page.evaluate("openManagedStudent('inline-user')")
@@ -3908,7 +3916,7 @@ class BrowserDiary(unittest.TestCase):
                     goals.locator('textarea').fill(f'Goal {width}')
                     goals.get_by_role('button',name='Add').click()
                     expect(page.locator('.student-goal-inline textarea')).to_have_value(f'Goal {width}')
-                    goals.get_by_role('button',name='Edit · 수정').first.click()
+                    goals.get_by_role('button',name='수정',exact=True).first.click()
                     goals.locator('.learning-goal-entry textarea').fill(f'Edited {width}')
                     goals.get_by_role('button',name='Save',exact=True).click()
                     expect(goals.locator('.goal-text').first).to_have_text(f'Edited {width}')
