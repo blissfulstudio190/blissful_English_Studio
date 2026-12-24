@@ -200,13 +200,26 @@ class PageCompositionTests(unittest.TestCase):
     def test_home_and_role_assets_keep_content_and_cached_versions_in_sync(self):
         import gzip
         import hashlib
-        from studio_assets import public_scripts
+        from studio_assets import public_scripts, public_styles
         from studio_public_home import home_assets
         _, css, script = home_assets()
-        for digest, raw, compressed in (css, script, *public_scripts().values()):
+        for digest, raw, compressed in (css, script, public_styles(), *public_scripts().values()):
             self.assertEqual(hashlib.sha256(raw).hexdigest(), digest)
             self.assertEqual(gzip.decompress(compressed), raw)
             self.assertEqual(compressed[4:8], bytes(4))
+
+    def test_startup_styles_keep_every_rule_in_order_and_reject_broken_blocks(self):
+        import re
+        from studio_assets import external_styles, public_styles, startup_template
+        from studio_page import load_studio_page
+        blocks = re.findall(r'<style\b[^>]*>(.*?)</style>', load_studio_page(), re.S)
+        self.assertEqual(public_styles()[1].decode(), '\n'.join(blocks))
+        head = startup_template().split('</head>', 1)[0]
+        self.assertNotIn('<style', head)
+        self.assertEqual(head.count('id="studioStyles"'), 1)
+        for broken in ('a{color:red}}', '@media print{a{color:red}', '@import "x.css";'):
+            with self.subTest(css=broken), self.assertRaisesRegex(ValueError, 'Unsafe studio style'):
+                external_styles('<head><style>' + broken + '</style></head>')
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
