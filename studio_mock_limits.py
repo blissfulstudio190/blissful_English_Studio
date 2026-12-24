@@ -2,10 +2,11 @@
 
 PREFIX = 'mockguest_'
 MAX_GUESTS = 300
-MAX_ATTEMPTS = 20
+MAX_ATTEMPTS = 50
 MAX_MEDIA_BYTES = 2 * 1024 ** 3
-# Part of the shared daily AI allowance, so visitors cannot use up the members' share.
-DAILY_AI_REQUESTS = 50
+# Transcriptions and feedback are counted separately, and never against the members' allowance.
+PERSONAL_AI_REQUESTS = 100
+DAILY_AI_REQUESTS = 200
 DAILY_SPEECH_CHARS = 60000
 
 

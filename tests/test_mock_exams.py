@@ -172,6 +172,13 @@ class MockExams(unittest.TestCase):
             self.assertTrue(feedback.reserve_usage(c, 'mockguest_b', '2026-12-26', 'transcribe'))
             self.assertFalse(feedback.reserve_usage(c, 'mockguest_c', '2026-12-26', 'transcribe'))
             self.assertTrue(feedback.reserve_usage(c, 'member', '2026-12-26', 'transcribe'))
+            c.execute('DELETE FROM speaking_ai_daily')
+        with self.studio.db() as c, patch.object(feedback, 'STUDIO_DAILY_LIMIT', 1):
+            # A full members' pool never blocks a guest, and one guest stops at the personal limit.
+            self.assertTrue(feedback.reserve_usage(c, 'member', '2026-12-26', 'suggest'))
+            self.assertFalse(feedback.reserve_usage(c, 'other', '2026-12-26', 'suggest'))
+            results = [feedback.reserve_usage(c, 'mockguest_a', '2026-12-26', 'suggest') for _ in range(101)]
+            self.assertEqual(results, [True] * 100 + [False])
         with patch.object(self.limits, 'DAILY_SPEECH_CHARS', 100):
             self.studio.tts_reserve('mockguest_a', 90)
             with self.assertRaises(ValueError):

@@ -39,9 +39,7 @@ def move_exam_records(c, old, new):
                      ON CONFLICT(owner,day) DO UPDATE SET chars=chars+excluded.chars""", (new, old))
         c.execute('DELETE FROM tts_usage WHERE owner=?', (old,))
     if 'speaking_ai_daily' in tables:
-        c.execute("""INSERT INTO speaking_ai_daily(owner,day,action,uses)
-                     SELECT ?,day,action,uses FROM speaking_ai_daily WHERE owner=?
-                     ON CONFLICT(owner,day,action) DO UPDATE SET uses=uses+excluded.uses""", (new, old))
+        # The member starts with a full member allowance.
         c.execute('DELETE FROM speaking_ai_daily WHERE owner=?', (old,))
     # Signing up creates its own notice for the same person.
     c.execute("DELETE FROM teacher_notice_events WHERE kind='signup' AND owner=?", (old,))
