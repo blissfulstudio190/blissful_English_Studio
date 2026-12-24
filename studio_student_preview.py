@@ -2,6 +2,7 @@ from pathlib import Path
 
 from flask import Response, jsonify, request
 
+from studio_time_blocks import embed_schedule
 from studio_http import private_response
 import studio_settings as settings
 import studio_site_content as site_content
@@ -72,7 +73,7 @@ def register_routes(app):
             # The sample student shows the owner's saved lines, never learner data.
             with db() as c:
                 payload['encouragements'] = encouragements(c)
-        page=site_content.studio_page_with_business().replace('<script src="/analytics-client.js"></script>','',1)
+        page=embed_schedule(site_content.studio_page_with_business()).replace('<script src="/analytics-client.js"></script>','',1)
         # Inject before all page scripts so even early authentication code sees the mock identity.
         scripts = Path(__file__).resolve().parent / 'frontend' / 'js'
         modules = [] if snapshot is not None else [
