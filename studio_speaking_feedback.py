@@ -4,7 +4,7 @@ import base64
 import json
 import wave
 from io import BytesIO
-import studio_mock_guests as mock_guests
+import studio_mock_limits as mock_guests
 from studio_learning_rules import AI_TIP_LIMIT, AI_TIP_STYLE
 
 # Original tutoring targets, informed by the ACTFL proficiency continuum.

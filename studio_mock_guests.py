@@ -4,9 +4,10 @@ from datetime import datetime, timedelta
 from flask import current_app, has_request_context, request
 from itsdangerous import BadSignature, URLSafeSerializer
 
+import studio_mock_limits as limits
 import studio_settings as settings
+from studio_mock_limits import PREFIX, is_guest
 
-PREFIX = 'mockguest_'
 COOKIE = 'studio_mock_guest'
 # The links close at midnight in Korea when each date begins.
 LINKS = {
@@ -18,16 +19,6 @@ GRACE = timedelta(hours=3)
 # A guest is only a student on these routes. Every other route sees a visitor.
 API_PATHS = frozenset('/api/studio/' + name for name in (
     'opic-survey', 'speaking-history', 'speaking-results', 'speaking-report', 'speaking-feedback', 'tts'))
-MAX_GUESTS = 300
-MAX_ATTEMPTS = 20
-MAX_MEDIA_BYTES = 2 * 1024 ** 3
-# Part of the shared daily AI allowance, so visitors cannot use up the members' share.
-DAILY_AI_REQUESTS = 50
-DAILY_SPEECH_CHARS = 60000
-
-
-def is_guest(owner):
-    return str(owner or '').startswith(PREFIX)
 
 
 def is_open(exam, now):
@@ -59,9 +50,9 @@ def storage_error(c, owner, attempt):
     """Bound public uploads. Called after the results tables are installed."""
     saved = c.execute('SELECT COUNT(*) FROM speaking_results WHERE owner=? AND attempt<>?',
                       (owner, str(attempt))).fetchone()[0]
-    if saved >= MAX_ATTEMPTS:
+    if saved >= limits.MAX_ATTEMPTS:
         return '저장할 수 있는 모의고사 횟수를 모두 사용했어요.'
     used = sum(c.execute(f"SELECT COALESCE(SUM(LENGTH(recording)),0) FROM {table} WHERE substr(owner,1,?)=?",
                          (len(PREFIX), PREFIX)).fetchone()[0]
                for table in ('speaking_answers', 'speaking_first_takes'))
-    return '저장 공간이 가득 찼어요. 스튜디오에 알려 주세요.' if used >= MAX_MEDIA_BYTES else None
+    return '저장 공간이 가득 찼어요. 스튜디오에 알려 주세요.' if used >= limits.MAX_MEDIA_BYTES else None

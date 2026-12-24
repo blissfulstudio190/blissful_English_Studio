@@ -7,6 +7,7 @@ import time
 from flask import Response, abort, jsonify, request, session
 
 import studio_mock_guests as guests
+import studio_mock_limits as limits
 import studio_public_config as public_config
 import studio_request_context as context
 import studio_settings as settings
@@ -60,7 +61,7 @@ def create_guest(c, exam, name):
     c.execute('BEGIN IMMEDIATE')
     count = c.execute('SELECT COUNT(*) FROM students WHERE substr(id,1,?)=?',
                       (len(guests.PREFIX), guests.PREFIX)).fetchone()[0]
-    if count >= guests.MAX_GUESTS:
+    if count >= limits.MAX_GUESTS:
         c.rollback()
         return None
     # No usable email or password. The signup trigger tells the teacher about the new student.

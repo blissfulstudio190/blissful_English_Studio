@@ -3,7 +3,7 @@ import os
 import re
 from datetime import date
 
-import studio_mock_guests as mock_guests
+import studio_mock_limits as mock_guests
 import studio_request_context as context
 import studio_settings as settings
 from studio_ai_budget import learning_intro_active, warn_tts_budget

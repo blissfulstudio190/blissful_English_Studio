@@ -7,7 +7,7 @@ from flask import request, send_file, session
 from studio_http import private_response
 from studio_request_context import active_member
 import studio_instructors as accounts
-import studio_mock_guests as mock_guests
+import studio_mock_limits as mock_guests
 
 
 def permitted(db, context, owner):

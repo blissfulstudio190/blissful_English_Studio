@@ -37,7 +37,8 @@ class MockExams(unittest.TestCase):
         cls.addClassCleanup(env.stop)
         import app as studio
         import studio_mock_guests as guests
-        cls.studio, cls.guests = studio, guests
+        import studio_mock_limits as limits
+        cls.studio, cls.guests, cls.limits = studio, guests, limits
         studio.app.config.update(TESTING=True)
 
     def setUp(self):
@@ -158,20 +159,20 @@ class MockExams(unittest.TestCase):
         import studio_speaking_feedback as feedback
         client, _ = self.start()
         owner = self.owner()
-        with patch.object(self.guests, 'MAX_ATTEMPTS', 1):
+        with patch.object(self.limits, 'MAX_ATTEMPTS', 1):
             self.assertEqual(client.post('/api/studio/speaking-results', json=attempt(owner), headers=HEADERS).status_code, 200)
             self.assertEqual(client.post('/api/studio/speaking-results', json=attempt(owner), headers=HEADERS).status_code, 200)
             self.assertEqual(client.post('/api/studio/speaking-results', json=attempt(owner, 'sample-take-2'), headers=HEADERS).status_code, 429)
-        with patch.object(self.guests, 'MAX_MEDIA_BYTES', 10):
+        with patch.object(self.limits, 'MAX_MEDIA_BYTES', 10):
             self.assertEqual(client.post('/api/studio/speaking-results', json=attempt(owner, 'sample-take-2'), headers=HEADERS).status_code, 429)
-        with patch.object(self.guests, 'MAX_GUESTS', 1):
+        with patch.object(self.limits, 'MAX_GUESTS', 1):
             self.assertEqual(self.start()[1].status_code, 429)
-        with self.studio.db() as c, patch.object(self.guests, 'DAILY_AI_REQUESTS', 2):
+        with self.studio.db() as c, patch.object(self.limits, 'DAILY_AI_REQUESTS', 2):
             self.assertTrue(feedback.reserve_usage(c, 'mockguest_a', '2026-12-26', 'transcribe'))
             self.assertTrue(feedback.reserve_usage(c, 'mockguest_b', '2026-12-26', 'transcribe'))
             self.assertFalse(feedback.reserve_usage(c, 'mockguest_c', '2026-12-26', 'transcribe'))
             self.assertTrue(feedback.reserve_usage(c, 'member', '2026-12-26', 'transcribe'))
-        with patch.object(self.guests, 'DAILY_SPEECH_CHARS', 100):
+        with patch.object(self.limits, 'DAILY_SPEECH_CHARS', 100):
             self.studio.tts_reserve('mockguest_a', 90)
             with self.assertRaises(ValueError):
                 self.studio.tts_reserve('mockguest_b', 20)

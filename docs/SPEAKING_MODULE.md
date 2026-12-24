@@ -12,7 +12,7 @@ Run node tests/speaking_plan.mjs, node tests/speaking_rotation.cjs and the Pytho
 
 ## Public mock exam links
 
-`/mock/toss` closes at 00:00 KST on 28 December 2026 and `/mock/opic` at 00:00 KST on 31 December 2026. Change the dates and limits in `studio_mock_guests.py`. A visitor enters a name and agrees that the studio can review the recordings. This creates a normal roster record with a `mockguest_` ID and no usable email or password. A signed cookie identifies the browser; it is honoured only on the listed exam API routes, so booking, profile, notebook and other member routes still see a visitor. An attempt already under way can be saved for three hours after closing.
+`/mock/toss` closes at 00:00 KST on 28 December 2026 and `/mock/opic` at 00:00 KST on 31 December 2026. Change the dates in `studio_mock_guests.py` and the usage limits in `studio_mock_limits.py`. A visitor enters a name and agrees that the studio can review the recordings. This creates a normal roster record with a `mockguest_` ID and no usable email or password. A signed cookie identifies the browser; it is honoured only on the listed exam API routes, so booking, profile, notebook and other member routes still see a visitor. An attempt already under way can be saved for three hours after closing.
 
 Finished or partly finished attempts are delivered automatically. The administrator can open recordings and answers for these guests only; member answers keep the existing instructor-only rule. Guests share a smaller part of the daily AI and voice allowance, plus limits on guest count, attempts and storage. Pronunciation scoring and notebook tools are not offered. Names are not verified, so another browser or a cleared cookie creates another record.
 
