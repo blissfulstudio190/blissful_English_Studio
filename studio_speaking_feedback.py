@@ -39,6 +39,9 @@ TOSS_TARGETS = (
     (200, 'AH practice: give a consistently clear, concise and fully responsive answer, with well-developed reasoning when requested, precise information, appropriate workplace tone and flexible natural grammar.'),
 )
 
+NO_TARGET = ('No target selected: keep the complexity of the student’s own answer and suggest the next small step. '
+             'Prioritize a clear, complete answer with accurate basic sentences.')
+
 TASK_TARGETS = {
     'opic': {
         'Introduction': 'Keep the introduction personal and relevant; do not add biographical details not given.',
@@ -100,8 +103,9 @@ def suggestion_fields(data):
     exam = data.get('exam')
     if exam not in ('opic', 'toss'):
         raise ValueError('Invalid exam')
-    goal = text_field(data, 'goal', 4)
-    if goal not in (OPIC_GOALS if exam == 'opic' else TOSS_GOALS):
+    # No goal means the learner did not choose one.
+    goal = text_field(data, 'goal', 4, optional=True)
+    if goal and goal not in (OPIC_GOALS if exam == 'opic' else TOSS_GOALS):
         raise ValueError('Invalid goal')
     seconds = data.get('answer_seconds')
     if type(seconds) is not int or seconds not in ((120,) if exam == 'opic' else (15, 30, 45, 60)):
@@ -115,6 +119,8 @@ def suggestion_fields(data):
 
 def target_guidance(exam, goal):
     """Select an instructional target, never a predicted grade."""
+    if not goal and exam in ('opic', 'toss'):
+        return NO_TARGET
     if exam == 'opic' and goal in OPIC_GOALS:
         return OPIC_TARGETS[goal]
     if exam == 'toss':

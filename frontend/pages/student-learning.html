@@ -56,8 +56,8 @@
       <div class="studio-heading-caption"><h3>시험 준비</h3><p class="tiny" id="speakingOrientationGuide"></p></div>
       <p id="speakingOrientationMeta"></p>
       <fieldset id="speakingLevelGroup" class="speaking-fieldset"><legend>내 말하기 수준</legend><div id="speakingAssessmentOptions" class="speaking-options speaking-levels"></div></fieldset>
-      <fieldset id="speakingOpicGoalGroup" class="speaking-fieldset"><legend>목표 등급</legend><div id="speakingOpicGoal" class="speaking-goals"></div><p class="tiny" id="speakingOpicGoalNote" role="status"></p></fieldset>
-      <fieldset id="speakingTossGoalGroup" class="speaking-fieldset" hidden><legend>목표 점수</legend><div id="speakingTossGoal" class="speaking-goals"></div><p class="tiny" id="speakingTossGoalNote" role="status"></p></fieldset>
+      <fieldset id="speakingOpicGoalGroup" class="speaking-fieldset"><legend>목표 등급 <span>선택 사항</span></legend><div id="speakingOpicGoal" class="speaking-goals"></div><div id="speakingOpicGoalNote" class="speaking-goal-guide"></div></fieldset>
+      <fieldset id="speakingTossGoalGroup" class="speaking-fieldset" hidden><legend>목표 점수 <span>선택 사항</span></legend><div id="speakingTossGoal" class="speaking-goals"></div><div id="speakingTossGoalNote" class="speaking-goal-guide"></div></fieldset>
       <table id="speakingTossTable" class="speaking-task-table" hidden>
         <caption>문항별 시간</caption>
         <thead><tr><th scope="col">유형</th><th scope="col">준비</th><th scope="col">답변</th></tr></thead>
@@ -96,7 +96,7 @@
     </div>
     <div id="speakingQuestion" hidden>
       <div class="speaking-exam-top">
-        <div class="speaking-progress speaking-question-heading"><div><span id="speakingQuestionType"></span><strong id="speakingQuestionNumber" aria-label="현재 문항"></strong></div></div>
+        <div class="speaking-progress speaking-question-heading"><div><span id="speakingQuestionType"></span><strong id="speakingQuestionNumber" aria-label="현재 문항"></strong></div><span id="speakingQuestionMore"></span></div>
         <div class="speaking-clock"><span id="speakingPhase" role="status"></span><strong id="speakingCountdown" aria-label="남은 시간">00:00</strong></div>
       </div>
       <div id="speakingTimeLimits" class="speaking-time-limits" role="group" aria-label="문항별 시간 제한" hidden>
@@ -119,7 +119,7 @@
       </div>
     </div>
     <div id="speakingPracticeReview" hidden>
-      <div class="speaking-progress"><h3 id="speakingPracticeTitle"></h3><span>연습 모드</span></div>
+      <div class="speaking-progress"><h3 id="speakingPracticeTitle"></h3><span id="speakingPracticeMore">연습 모드</span></div>
       <p id="speakingPracticeAIStatus" class="tiny" role="status"></p>
       <div id="speakingPracticeContent"></div>
       <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingRetry">다시 녹음</button><button type="button" class="primary" id="speakingPracticeNext">다음 문항</button></div>

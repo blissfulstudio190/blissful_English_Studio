@@ -127,7 +127,7 @@ class MockExams(unittest.TestCase):
         for path in ('student/passes', 'student/history', 'studio/workspace', 'studio/materials',
                      'learning/overview'):
             self.assertIn(client.get('/api/' + path).status_code, (401, 403), path)
-        # Pronunciation is open to guests for a whole exam only, never for single practice answers.
+        # Pronunciation is open to guests, for practice answers and for a whole exam.
         import studio_pronunciation_routes as speech
         clip = io.BytesIO()
         with wave.open(clip, 'wb') as out:
@@ -139,7 +139,9 @@ class MockExams(unittest.TestCase):
                 patch.object(speech, 'request_unscripted_assessment', lambda audio: dict(metrics={})):
             def check(**extra):
                 return client.post('/api/studio/pronunciation', json=dict(ask, **extra), headers=HEADERS).status_code
-            self.assertEqual((check(), check(exam='sample-take-1')), (403, 200))
+            self.assertEqual((check(), check(exam='sample-take-1')), (200, 200))
+            with patch.object(self.limits, 'DAILY_PRONUNCIATION_CHECKS', 2):
+                self.assertEqual((check(), check(exam='sample-take-1')), (429, 429))
             # While both slots are taken the clip is neither sent nor counted.
             with patch.object(speech, 'EXAM_SLOTS', threading.BoundedSemaphore(1)) as slots:
                 slots.acquire()
@@ -320,7 +322,9 @@ class MockExams(unittest.TestCase):
             heard.append(len(audio))
             return dict(metrics=dict(accuracy=85, fluency=70, completeness=None), words=[], tips=[], sounds=[])
         ready = SimpleNamespace(SPEECH_READY=True, pronunciation_allowed=lambda: True, speech_processing_location=lambda: 'Test')
-        with patch.multiple(speech, speech_service=ready, request_unscripted_assessment=assess), \
+        with patch.multiple(speech, speech_service=ready, request_unscripted_assessment=assess,
+                            request_assessment=lambda reference, audio, partial: dict(
+                                metrics=dict(accuracy=85, fluency=70, completeness=None), words=[], tips=[], sounds=[])), \
                 patch.multiple(speaking, enabled=lambda: True, transcribe=lambda audio: dict(transcript='Synthetic answer.'),
                             suggest=lambda fields, day: dict(
                                 corrected_answer='Corrected.', suggested_answer='A model answer.', feedback=['근거를 더하세요.'],
@@ -355,7 +359,6 @@ class MockExams(unittest.TestCase):
                 shot('toss-setup')
                 page.locator('[data-speaking-mode=practice]').click()
                 start.click()
-                page.locator('#speakingTossGoal input[value="150"]').check()
                 expect(page.locator('#speakingAutoSaveRow')).to_be_hidden()
                 page.locator('#speakingAutoTranscribe').check()
                 # The row stays inside the card when the voice choice above it is unavailable.
@@ -364,6 +367,12 @@ class MockExams(unittest.TestCase):
                 shot('toss-guide')
                 page.locator('#speakingBeginExam').click()
                 advance = page.locator('#speakingAdvance')
+                expect(page.locator('#speakingQuestion').get_by_text('문항 오류 신고')).to_be_hidden()
+                page.locator('#speakingQuestion').get_by_label('문항 메뉴').click()
+                expect(page.locator('#speakingQuestion').get_by_text('문항 오류 신고')).to_be_visible()
+                shot('toss-menu')
+                page.locator('#speakingPrompt').click()
+                expect(page.locator('#speakingQuestion').get_by_text('문항 오류 신고')).to_be_hidden()
                 advance.click()
                 expect(advance).to_have_text('답변 시작')
                 advance.click()
@@ -372,18 +381,34 @@ class MockExams(unittest.TestCase):
                 shot('toss-question')
                 advance.click()
                 expect(page.locator('#speakingPracticeReview')).to_be_visible()
+                # Read aloud: pronunciation only, no transcript or AI edits.
+                expect(page.locator('#speakingPracticeContent textarea')).to_be_hidden()
+                expect(page.locator('#speakingPracticeContent').get_by_role('button', name='AI 다듬기')).to_have_count(0)
+                page.locator('#speakingPracticeContent').get_by_role('button', name='발음 피드백').click()
+                page.get_by_role('button', name='동의하고 평가하기').click()
+                expect(page.locator('.speaking-pronunciation-feedback')).to_contain_text('Very good!')
                 shot('toss-feedback')
+                page.locator('#speakingPracticeNext').click()
+                page.locator('#speakingSkip').click()
+                expect(page.locator('#speakingQuestionNumber')).to_contain_text('3 /')
+                advance.click()
+                expect(advance).to_have_text('답변 시작', timeout=10000)
+                advance.click()
+                expect(advance).to_have_text('녹음 완료')
+                page.wait_for_timeout(1200)
+                advance.click()
+                expect(page.locator('#speakingPracticeReview')).to_be_visible()
                 page.locator('#speakingExit').click()
                 expect(page.locator('.speaking-report')).to_contain_text('스튜디오에 결과를 전달했어요.')
                 shot('toss-review')
-                answer = page.locator('#speakingRecordings textarea').first
+                answer = page.locator('#speakingRecordings textarea').nth(1)
                 expect(answer).to_have_value('Synthetic answer.')
-                page.locator('#speakingRecordings > details > summary').first.click()
+                page.locator('#speakingRecordings > details > summary').nth(2).click()
                 answer.fill('Edited by the guest.')
                 # The same attempt is delivered again after the edit settles.
                 for _ in range(40):
                     with self.studio.db() as c:
-                        saved = [r[0] for r in c.execute('SELECT details FROM speaking_answers WHERE position=0')]
+                        saved = [r[0] for r in c.execute('SELECT details FROM speaking_answers WHERE position=2')]
                     if 'Edited by the guest.' in saved[0]:
                         break
                     page.wait_for_timeout(250)

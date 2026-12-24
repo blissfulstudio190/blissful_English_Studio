@@ -1,7 +1,7 @@
 """Optional transcript-only practice range, separate from individual corrections."""
 from studio_ai_response import response_text
 import json
-from studio_speaking_report import grounded, language_fix, strength
+from studio_speaking_report import READING, grounded, language_fix, strength
 from studio_speaking_results import TASKS, RANGES, checked
 
 
@@ -25,7 +25,8 @@ def full_mock(data):
         item = {'task': row['task']}
         for field, limit in [('question', 1400), ('context', 2000), ('transcript', 4000)]:
             value = row.get(field)
-            if not isinstance(value, str) or len(value) > limit or (field != 'context' and not value.strip()):
+            if not isinstance(value, str) or len(value) > limit or (
+                    field != 'context' and not value.strip() and (field, row['task']) != ('transcript', READING)):
                 raise ValueError('Invalid evidence')
             item[field] = value
         inputs.append(item)
@@ -41,7 +42,7 @@ def estimate_payload(fields, model):
         'Never infer delivery, pronunciation, pace or intonation from text. '
         'Use insufficient if evidence is missing, garbled, copied or too thin to distinguish a range. '
         'For OPIc weigh sustained performance across personal narrative, role play, comparisons and '
-        'reasoned opinions. For TOEIC check read-aloud text match only, visual and schedule facts '
+        'reasoned opinions. For TOEIC, Read aloud answers have no transcript by design: ignore them, and never treat them as missing evidence. Check visual and schedule facts '
         'against context, direct answers, and developed arguments. '
         'The seven ascending ranges correspond approximately to isolated words, phrases, simple '
         'sentences, connected sentences, developed responses, sustained narration and explanation, '

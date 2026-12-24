@@ -230,6 +230,15 @@ class ExamEvidence(unittest.TestCase):
             self.assertIsNone(reserve_exam(db, 'b', day, 'exam-two'))
         self.assertEqual([bool(reserve_practice(db, 'a', normal)) for _ in range(6)], [False] * 5 + [True])
 
+    def test_read_passages_need_no_transcript(self):
+        tasks = [task for task, n in zip(TASKS['toss'], (2, 2, 3, 3, 1)) for _ in range(n)]
+        rows = [dict(task=task, question='Prompt', context='', transcript='' if task == 'Read aloud' else SPOKEN)
+                for task in tasks]
+        self.assertEqual(full_mock(dict(exam='toss', items=rows))['items'][0]['transcript'], '')
+        rows[2]['transcript'] = ''
+        with self.assertRaises(ValueError):
+            full_mock(dict(exam='toss', items=rows))
+
     def test_guests_share_a_daily_pronunciation_pool(self):
         from datetime import date
         import studio_mock_limits as limits
