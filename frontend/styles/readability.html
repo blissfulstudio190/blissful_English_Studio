@@ -1218,7 +1218,7 @@
 /* Lesson-note actions stay readable at narrow viewport widths. */
 .student-detail-actions,.lesson-note-actions{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:var(--studio-control-gap)}
 :is(.student-detail-actions,.lesson-note-actions)>button{font-size:var(--studio-ui-control-font);line-height:1.35;text-align:center}
-.lesson-note-actions>[data-email-status]{flex:1 1 100%;margin:0}
+.note-page-links>[data-email-status]{flex:1 1 100%;margin:0}
 
 /* File drop uses the existing upload path without changing the reading layout. */
 #teacherReaderPage.reader-file-drop-active .reader-workspace{outline:2px dashed var(--studio-ui-accent,#9781c1);outline-offset:-3px}
@@ -1634,7 +1634,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  body>header>nav.header-nav{max-width:100%;min-width:0;flex-wrap:wrap;gap:4px}
  body>header>nav.header-nav button{min-height:var(--studio-ui-control)}
  /* The bell panel is offset from the top and already accounts for that offset. */
- dialog[open]:not(.note-fullscreen,:where(#siteNoticeDialog,.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog)){max-height:calc(100dvh - 12px)!important;max-width:calc(100vw - 12px)!important;overflow:auto;box-sizing:border-box}
+ dialog[open]:not(.note-fullscreen,:where(#siteNoticeDialog,.studio-compact-dialog,.notebook-save-dialog)){max-height:calc(100dvh - 12px)!important;max-width:calc(100vw - 12px)!important;overflow:auto;box-sizing:border-box}
  :is(main.wrap,dialog) :is(.teacher-page-heading,.payment-page-heading,.list-filters,.acct-toolbar,.board-actions,.daily-actions){gap:5px;min-width:0;flex-wrap:wrap}
  :is(main.wrap,dialog) :is(.card,.learning-passage,.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){min-width:0;overflow-wrap:anywhere}
  :is(main.wrap,dialog) :is(.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){font-size:16px;line-height:1.65}
@@ -3745,18 +3745,19 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #inlineNoteForm .spelling-help{display:none}
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar{gap:var(--studio-menu-gap);align-items:center;flex-wrap:wrap}
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar :is(button:not([data-study-icon]),select,input:not([type=file])){width:auto!important;min-width:0;max-width:100%;min-height:var(--studio-ui-control);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)!important;margin:0;font-size:14px!important}
- :is(#noteForm,#inlineNoteForm) .note-writing-toolbar input.note-font-custom{width:58px!important;text-align:center}
- :is(#noteForm,#inlineNoteForm) .rich-editor{zoom:var(--note-editor-zoom,1);overflow-wrap:anywhere}
+ /* Students read notes at 22px; the 16px editor is shown at that scale, so the
+    writing looks and wraps like their page. Saved sizes are unchanged. */
+ :is(#noteForm,#inlineNoteForm) .rich-editor{--note-view:calc(1.375*var(--note-editor-zoom,1));zoom:var(--note-view);line-height:1.75;overflow-wrap:anywhere}
  #adminAllNotesPage .teacher-page-heading>button:not([data-study-icon]){flex:0 1 auto;width:auto!important;max-width:100%;white-space:normal}
  #adminAllNotesPage .teacher-page-heading{justify-content:flex-start}
  #adminAllNotesPage.note-writing-active #adminAddPast{display:none}
- #inlineNoteForm .rich-editor{box-sizing:border-box;max-width:100%;width:100%;min-height:calc(max(300px,55dvh) / var(--note-editor-zoom,1))!important;max-height:none!important;resize:vertical;padding:14px;scroll-margin-top:145px;scroll-margin-bottom:110px}
+ #inlineNoteForm .rich-editor{box-sizing:border-box;max-width:100%;width:100%;min-height:calc(max(300px,55dvh) / var(--note-view,1))!important;max-height:none!important;resize:vertical;padding:14px;scroll-margin-top:145px;scroll-margin-bottom:110px}
  #inlineNoteForm .lesson-note-actions{position:sticky;bottom:0;z-index:5;background:var(--studio-ui-card,#fff);padding:8px 0;border-top:1px solid var(--line);justify-content:flex-start;align-items:center}
  .lesson-note-actions .note-save-actions:not([hidden]){
   margin-inline-start:auto;order:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));inline-size:min(100%,14rem)
  }
  .lesson-note-actions .note-save-actions>button{min-inline-size:0;overflow-wrap:anywhere}
- #inlineNoteForm .lesson-note-actions>button{font-size:var(--studio-ui-control-font);white-space:normal}
+ #inlineNoteForm .note-page-links{order:-1;margin:0}
  #inlineNoteForm #inlineNoteStatus{margin:0;order:1;flex:1 1 100%}
  #inlineNoteForm #inlineNoteStatus:empty{display:none}
  @media(max-width:465px){
@@ -3777,12 +3778,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #inlineNoteForm .note-writing-toolbar{gap:4px}
  #inlineNoteForm .note-writing-toolbar :is(button,select,input:not([type=file])){min-height:var(--studio-ui-control)}
  #inlineNoteForm .lesson-note-actions{position:static;align-items:stretch}
- #inlineNoteForm .lesson-note-actions>button{flex:1 1 40%;padding-inline:var(--studio-action-padding-compact)}
- #inlineNoteForm #inlineNoteCancel{flex-basis:100%}
  .lesson-note-actions .note-save-actions:not([hidden]){flex:1 1 100%;margin:0}
- @media(max-width:350px){
-  #inlineNoteForm .lesson-note-actions>button{font-size:14px}
- }
 }
 @media screen and (max-height:540px) and (orientation:landscape){
  #inlineNoteForm .lesson-note-actions,#inlineNoteForm .note-writing-toolbar{position:static}
@@ -5042,7 +5038,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
     print or fullscreen surfaces. Smaller forms retain their individual caps. */
  #learningTaskDeadlineDialog { --studio-dialog-limit:340px }
  .purchase-refund { --studio-dialog-limit:384px }
- .pdf-dictionary-dialog { --studio-dialog-limit:380px }
  #readerFolderDialog { --studio-dialog-limit:410px }
  #readerTitleDialog, #giftChoiceDialog, .azure-reading-consent { --studio-dialog-limit:420px }
  .notebook-save-dialog, #passExpiryDialog { --studio-dialog-limit:440px }
@@ -5050,7 +5045,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #bankIssueDialog, #calendarSubscriptionDialog { --studio-dialog-limit:480px }
  #manualReceiptDialog { --studio-dialog-limit:540px }
 
- dialog:is(.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog) {
+ dialog:is(.studio-compact-dialog,.notebook-save-dialog) {
   box-sizing:border-box;
   width:min(var(--studio-dialog-limit,560px),calc(100% - var(--studio-dialog-gutter,32px)));
   max-height:calc(min(100%,100dvh) - var(--studio-dialog-height-gutter,32px));
@@ -5058,17 +5053,10 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   overflow:auto;
   overflow-wrap:anywhere;
  }
- dialog:is(.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog)::backdrop {
+ dialog:is(.studio-compact-dialog,.notebook-save-dialog)::backdrop {
   background:var(--studio-dialog-backdrop,rgb(40 36 53 / 30%));
  }
  /* Keep dictionary choices separate hit targets even on compact phones. */
- dialog.pdf-dictionary-dialog[open] {
-  display:flex;align-items:center;flex-wrap:wrap;gap:var(--studio-control-gap)
- }
- dialog.pdf-dictionary-dialog>h3 { flex-basis:100%;min-width:0;margin:0 }
- dialog.pdf-dictionary-dialog>button.secondary {
-  margin:0;max-width:100%;padding-inline:var(--studio-action-padding-compact)
- }
  #profileNotesDialog>.month>button[data-note-fullscreen][data-study-icon] {
   min-inline-size:var(--studio-ui-control)!important;min-block-size:var(--studio-ui-control)!important
  }
@@ -5361,12 +5349,6 @@ details.studio-feature-description[hidden]{display:none!important}
   main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools .journal-media-action{padding:0 2px!important;gap:1px!important;font-size:14px!important;letter-spacing:-.02em}
   main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools .journal-media-action svg{width:15px;height:15px}
  }
- .journal-dictionary{--studio-dialog-limit:380px;border:0;border-radius:14px}
- .journal-dictionary h3{margin:0 0 10px;font-weight:400}
- .journal-dictionary input{width:100%;min-height:44px;margin:0;box-sizing:border-box;font-size:16px}
- .journal-dictionary-actions{display:flex;gap:6px;margin-top:10px}
- .journal-dictionary-actions button{min-height:44px;margin:0;width:auto}
- .journal-dictionary-actions button.primary{flex:1}
 }
 </style>
 
@@ -5378,7 +5360,7 @@ details.studio-feature-description[hidden]{display:none!important}
   margin:4px 0!important;padding:8px!important;border:0!important;border-radius:10px;background:var(--studio-toolbar-bg,#f8f9fa)
  }
  .rich-tools-row{display:flex;flex:0 1 auto;flex-wrap:nowrap;align-items:center;gap:4px;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
- :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools :where(.rich-tools-row>:is(button,select,.note-font-custom),.rich-tools-row>details>summary){
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools :where(.rich-tools-row>:is(button,select),.rich-tools-row>details>summary){
   display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;flex:0 0 auto;
   min-width:44px!important;min-height:44px!important;height:44px!important;margin:0!important;
   border:0!important;border-radius:8px;background-color:transparent;color:#332b3e;box-shadow:none!important;
@@ -5387,7 +5369,6 @@ details.studio-feature-description[hidden]{display:none!important}
  :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>button{padding:0 8px!important}
  :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>select{display:block;width:auto!important;padding-inline:6px!important;min-width:72px!important;font-size:16px!important;padding-block:0!important;text-overflow:ellipsis}
  :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-primary>select:first-child{flex:0 1 auto;min-width:56px!important;max-width:170px!important}
- :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>.note-font-custom{width:52px!important;font-size:16px!important;padding:0 4px!important;text-align:center}
  :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>details{flex:0 0 auto;margin:0;padding:0;border:0;background:none}
  :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>details>summary{width:44px!important;padding:0!important;list-style:none;cursor:pointer}
  .rich-tools-row>details>summary::-webkit-details-marker{display:none}

@@ -48,7 +48,7 @@ const richBaseSize=16,richNamedSizes={small:13,medium:16,large:18,'x-large':24,'
 function scaleRichSizes(root){
  for(const el of root.querySelectorAll('[style*="font-size"]')){
   const px=/px$/.test(el.style.fontSize)?parseFloat(el.style.fontSize):richNamedSizes[el.style.fontSize];
-  if(px)el.style.fontSize='clamp(14px, calc(var(--rich-base, 1em) * '+px/richBaseSize+'), '+Math.max(px,64)+'px)';
+  if(px)el.style.fontSize='clamp(14px, calc(var(--rich-base, 1em) * '+px/richBaseSize+'), max(64px, 18vw))';
  }
 }
 function renderRich(el,text,rich){el.classList.add('rich-render');if(rich){el.replaceChildren(richFragment(rich));scaleRichSizes(el)}else el.textContent=text||'';return el}
@@ -172,7 +172,7 @@ function followRichCaret(ed,form){
  if(hidden>0)(scroller||window).scrollBy({top:Math.ceil(hidden),behavior:'instant'});
 }
 const noteRichForms=new Set(['noteForm','inlineNoteForm']);
-const noteFontSizes=[12,16,18,24,32,40,48,60,72,96,120,144];
+const noteFontSizes=[12,14,16,18,20,24,28,32,40,48,60,72,96,120,144];
 function installRich(id,name){
  const f=$('#'+id),ta=f.elements[name],ed=make('div','rich-editor'),bar=make('div','rich-toolbar'),lesson=noteRichForms.has(id);
  ed.contentEditable='true';ed.spellcheck=true;ed.lang='en';ed.setAttribute('role','textbox');ed.setAttribute('aria-multiline','true');ed.setAttribute('aria-label','본문 편집');
@@ -183,7 +183,7 @@ function installRich(id,name){
  ta.before(bar,ed);
  const selection=richSelection([ed]),saveSelection=selection.save;
  for(const event of ['focus','blur','keyup','mouseup','touchend'])ed.addEventListener(event,saveSelection);
- let requestedSize=16,markerSize=16;
+ let markerSize=16;
  // The browser's native fontSize command supports 1–7, including the typing
  // style at a collapsed caret. Convert its temporary size-7 marker to px.
  function normalizeFontSize(){
@@ -258,15 +258,12 @@ function installRich(id,name){
  for(const n of presets)sizes.add(new Option(n+' px',String(n)));
  sizes.value='16';sizes.selectedOptions[0].defaultSelected=true;
  function showSize(size){
-  requestedSize=size;
   sizes.querySelector('[data-custom-size]')?.remove();
   if(!presets.includes(size)){const option=new Option(size+' px',String(size));option.dataset.customSize='';sizes.add(option)}
   sizes.value=String(size);
-  const custom=bar.querySelector('.note-font-custom');if(custom)custom.value=String(size);
  }
  function applySize(value){
-  if(!/^\d{1,3}$/.test(value)||Number(value)<8||Number(value)>144){showSize(requestedSize);return}
-  showSize(Number(value));format('fontSize',requestedSize);
+  showSize(Number(value));format('fontSize',Number(value));
  }
  // Show the size at the caret, so an earlier choice is not mistaken for this word's.
  function readSize(){
@@ -281,10 +278,6 @@ function installRich(id,name){
  }
  sizes.onmousedown=saveSelection;sizes.onchange=()=>applySize(sizes.value);rows.primary.append(sizes);
  if(lesson){
-  const custom=make('input');custom.type='text';custom.inputMode='numeric';custom.maxLength=3;custom.className='note-font-custom';custom.setAttribute('aria-label','Custom font size (px)');custom.title='Custom font size: 8–144 px';
-  custom.defaultValue='16';custom.onmousedown=saveSelection;
-  custom.onchange=()=>applySize(custom.value);custom.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();applySize(custom.value)}};
-  rows.primary.append(custom);
   for(const [label,cmd,aria,icon] of [['•','insertUnorderedList','Bulleted list','list'],['1.','insertOrderedList','Numbered list','list-ordered']]){
    const b=tool(label,cmd,aria);studyIcon(b,icon);
   }
@@ -349,8 +342,8 @@ function installRich(id,name){
   for(const control of [copy,paste]){control.onmousedown=e=>{saveSelection();e.preventDefault()};control.setAttribute('aria-live','polite');bar.append(control)}
  }
  if(lesson){
-  const zoom=make('select','note-editor-zoom');zoom.setAttribute('aria-label','Editor zoom');zoom.title='Editor zoom (not saved in lesson content)';
-  for(const n of [75,100,125,150,175,200])zoom.add(new Option(n+'% view',String(n)));
+  const zoom=make('select','note-editor-zoom');zoom.setAttribute('aria-label','화면 확대');zoom.title='화면만 확대해요. 글씨 크기는 바뀌지 않아요.';
+  for(const n of [75,100,125,150,175,200])zoom.add(new Option('화면 '+n+'%',String(n)));
   zoom.value='100';zoom.selectedOptions[0].defaultSelected=true;zoom.onchange=()=>{for(const opt of zoom.options)opt.defaultSelected=opt.value===zoom.value;ed.style.setProperty('--note-editor-zoom',String(Number(zoom.value)/100));};
   rows.format.append(zoom);
   bar.classList.add('note-writing-toolbar');bar.setAttribute('role','group');bar.setAttribute('aria-label','Text formatting');

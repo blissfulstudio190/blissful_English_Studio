@@ -138,7 +138,61 @@ function notebookAction(control,kind,label,dialog=false){
 }
 function notebookDialogButton(kind,onClick){
  const label={vocab:'단어장에 추가',mistake:'오답노트에 추가',dictionary:'사전',scrap:'스크랩에 추가'}[kind];
- return notebookAction(button('','secondary',onClick),kind,label,true);
+ return notebookAction(button('','secondary',onClick),kind,label,kind!=='dictionary');
+}
+
+// One dictionary for Reader, lessons, community and the journal. It stays beside the
+// text (below it on phones) and follows the next selection instead of reopening.
+let dictionaryFollow=0;
+function closeDictionaryPanel(){
+ const panel=document.getElementById('studioDictionary');if(!panel)return;
+ document.removeEventListener('selectionchange',followDictionarySelection);clearTimeout(dictionaryFollow);
+ panel.parentElement.classList.remove('dictionary-open');panel.remove();
+}
+function openDictionaryPanel(seed=''){
+ let panel=document.getElementById('studioDictionary');
+ const host=[...document.querySelectorAll('dialog[open]')].at(-1)||document.body;
+ if(panel&&panel.parentElement!==host){closeDictionaryPanel();panel=null}
+ if(!panel){
+  panel=make('section','studio-dictionary');panel.id='studioDictionary';panel.setAttribute('aria-label','사전');
+  const head=make('div','studio-dictionary-head'),field=make('input'),actions=make('div','studio-dictionary-actions');
+  const close=button('닫기','secondary',closeDictionaryPanel);
+  field.type='search';field.maxLength=120;field.autocomplete='off';field.placeholder='영어 또는 한국어';field.setAttribute('aria-label','사전 검색어');
+  const word=()=>field.value.trim(),korean=()=>/[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(word());
+  const english=button('영영사전','secondary',()=>openLearningDictionary(word(),'en'));
+  const naver=button('영한사전','primary',()=>openLearningDictionary(word(),'ko'));
+  field.oninput=()=>{naver.textContent=korean()?'한영사전':'영한사전';naver.disabled=!word();english.disabled=!word()||korean()};
+  field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();naver.click()}};
+  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDictionaryPanel()}});
+  head.append(make('h3','','사전'),close);actions.append(naver,english);panel.append(head,field,actions);
+  const header=document.querySelector('body>header');
+  panel.style.setProperty('--dictionary-top',Math.max(0,host===document.body&&header?header.getBoundingClientRect().bottom:0)+'px');
+  host.append(panel);host.classList.add('dictionary-open');
+  document.addEventListener('selectionchange',followDictionarySelection);
+ }
+ const field=panel.querySelector('input');
+ setDictionaryWord(panel,seed);
+ if(!field.value)field.focus({preventScroll:true});
+ else if(!matchMedia('(min-width:1000px) and (min-height:541px)').matches){
+  // Keep the chosen words above the sheet.
+  const selection=getSelection(),rect=selection.rangeCount?selection.getRangeAt(0).getBoundingClientRect():null;
+  const hidden=rect?.height?rect.bottom+24-panel.getBoundingClientRect().top:0;
+  if(hidden>0)(host===document.body?window:host).scrollBy({top:hidden,behavior:'smooth'});
+ }
+}
+function setDictionaryWord(panel,text){
+ const field=panel.querySelector('input');
+ field.value=String(text).replace(/\s+/g,' ').trim().slice(0,120);field.dispatchEvent(new Event('input'));
+}
+function followDictionarySelection(){
+ const panel=document.getElementById('studioDictionary');if(!panel)return;
+ clearTimeout(dictionaryFollow);
+ dictionaryFollow=setTimeout(()=>{
+  const selection=getSelection(),text=selection?.toString().trim()||'';
+  const element=selection?.anchorNode?.nodeType===1?selection.anchorNode:selection?.anchorNode?.parentElement;
+  if(!panel.isConnected||!text||text.length>120||!element||element.closest('.studio-dictionary,button,header,footer,nav')||!element.closest('main,dialog'))return;
+  setDictionaryWord(panel,text);
+ },300);
 }
 
 // Shared icon-only overflow action for buttons and native disclosure summaries.

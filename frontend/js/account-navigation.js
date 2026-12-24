@@ -352,6 +352,7 @@ function writeStudioRoute(id,replaceRoute,options,fromLearning,lookup){
  }
 }
 function view(id,replaceRoute=false,options={}){
+ if(id!==currentStudioView)closeDictionaryPanel();
  // Generic routes never include a student's name, query, note or material.
  if(id==='studentNotePage'&&(!options.lesson||!canViewMyNotes())){
   id='myLessons';options={learningTab:'lessons'};

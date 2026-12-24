@@ -15,6 +15,10 @@
     <article class="card teacher-detail-pane">
       <div id="adminNotePreview"></div>
       <form id="inlineNoteForm" class="hidden">
+        <div class="board-actions note-page-links">
+          <button id="inlineNoteCancel" class="secondary" type="button">All Lesson Notes</button>
+          <button class="secondary" type="button" data-note-email disabled>Send email</button>
+        </div>
         <details class="note-writing-section" data-note-details="lesson">
           <summary>Lesson details <span data-note-summary="lesson"></span></summary>
           <div class="note-lesson-fields">
@@ -46,8 +50,6 @@
         <details class="note-writing-section teacher-private-editor" data-note-details="private"><summary>Private note · 비공개 메모 <span data-note-summary="private"></span></summary><textarea name="teacher_private" maxlength="8000" rows="3" aria-label="Private note · 비공개 메모"></textarea></details>
         <div class="board-actions lesson-note-actions">
           <p id="inlineNoteStatus" class="message" role="status"></p>
-          <button class="secondary" type="button" data-note-email disabled>Send email</button>
-          <button id="inlineNoteCancel" class="secondary" type="button">All Lesson Notes</button>
           <div class="studio-action-group note-save-actions">
             <button class="primary" type="submit">Save</button>
             <button class="secondary" type="submit" value="exit">Save &amp; Exit</button>

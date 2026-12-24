@@ -1250,7 +1250,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function saveSelection(save,label){
   if(visible()&&canUseVocabulary()&&!window.studioStudentPreview&&selectedText)save(selectedText,reportSaved(label),readerNotebookOrigin());
  }
- dictionary.onclick=()=>materialDictionaryPopup(selectedText);
+ dictionary.onclick=()=>openDictionaryPanel(selectedText);
  saveScrap.onclick=()=>saveSelection(openScrapSaveDialog,'스크랩');
  selectionShadow.onclick=()=>{if(selectedRange){const range=selectedRange;if(range.section!==pageIndex)go(range.section);openShadow(range)}};
  saveVocab.onclick=()=>saveSelection(openVocabularySaveDialog,'단어장');

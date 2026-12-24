@@ -7,13 +7,35 @@ function setStudioNotice(el,text='',state='info'){
 
 // Brief confirmation for a finished action. Errors stay inline beside their form.
 let studioToastTimer=0;
-function studioToast(text){
+function studioToast(text,action=null){
  let el=document.getElementById('studioToast');
  if(!el){el=document.createElement('div');el.id='studioToast';el.setAttribute('role','status')}
  const host=[...document.querySelectorAll('dialog[open]')].at(-1)||document.body;
  if(el.parentElement!==host)host.append(el);
- el.textContent=text;el.classList.add('show');
- clearTimeout(studioToastTimer);studioToastTimer=setTimeout(()=>el.classList.remove('show'),2600);
+ el.replaceChildren(text);if(action)el.append(action);
+ el.classList.add('show');
+ clearTimeout(studioToastTimer);studioToastTimer=setTimeout(()=>el.classList.remove('show'),action?studioUndoDelay:4000);
+}
+// Small saved items leave the list at once and can be put back from the toast.
+// The server delete runs only after that, so an interrupted page keeps the item.
+const studioUndoDelay=6000,studioPendingDeletes=new Map();
+function studioDeletePending(id){return studioPendingDeletes.has(id)}
+function studioUndoableDelete(id,{text='삭제했어요',paint,commit,failed}){
+ if(studioDeletePending(id))return;
+ for(const entry of studioPendingDeletes.values())void entry.finish();
+ let timer=0,started=false;
+ const entry={async finish(){
+  if(started)return;started=true;clearTimeout(timer);
+  try{await commit()}catch(error){failed(error)}
+  finally{studioPendingDeletes.delete(id);paint()}
+ }};
+ studioPendingDeletes.set(id,entry);timer=setTimeout(entry.finish,studioUndoDelay);paint();
+ const undo=document.createElement('button');undo.type='button';undo.textContent='되돌리기';
+ undo.onclick=()=>{
+  if(started)return;started=true;clearTimeout(timer);studioPendingDeletes.delete(id);paint();
+  document.getElementById('studioToast').classList.remove('show');
+ };
+ studioToast(text,undo);undo.focus({preventScroll:true});
 }
 
 // Shared error presentation; existing inline messages and request handling remain authoritative.

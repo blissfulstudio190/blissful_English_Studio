@@ -75,7 +75,7 @@ function resetNoteWritingLayout(editing=false,newNote=false){
  if(editing){
   for(const section of f.querySelectorAll('[data-note-details]')){
    const key=section.dataset.noteDetails;
-   section.open=(key==='lesson'&&newNote)||(key==='materials'&&!f.elements.teaching_materials.value.trim());
+   section.open=(key==='lesson'&&newNote)||(key==='materials'&&!f.elements.teaching_materials.value.trim())||key==='today';
   }
   syncNoteWritingSummaries(f);
  }
@@ -167,7 +167,6 @@ function enhanceTeacherNoteForm(f,n,data,owner,booking,bookings=[]){
   body.append(button('Reuse lesson content','secondary',()=>{if(f.elements.text.value.trim()&&!confirm('Replace current lesson content with the previous lesson?'))return;setRichEditor(f,prior.text,prior.rich);if(!f.elements.teaching_materials.value)f.elements.teaching_materials.value=prior.teaching_materials||'';f.dispatchEvent(new Event('input',{bubbles:true}));}));context.append(body);if(f.id==='inlineNoteForm')f.elements.hw_previous.closest('label').before(context);else f.elements.title.closest('label').before(context);
  }
  fillPrivateNote(f,data,owner,booking);
- mountStudentNotePreview(f);
 }
 // The teacher-only note is part of the editor and is saved by the same Save buttons.
 // Only an unsaved change enters the private draft or the save request.
@@ -191,29 +190,6 @@ for(const id of ['noteForm','inlineNoteForm']){
 function privateNoteChange(f){
  const text=f.elements.teacher_private.value;
  return text===(f.dataset.privateSaved||'')?{}:{teacher_private:text};
-}
-// Unfolds below the editor and follows every edit through the students' own renderer.
-function mountStudentNotePreview(f){
- let panel=f.querySelector('.note-student-preview');
- if(panel){if(!panel.hidden)f.querySelector('[data-preview-note]').click();return}
- panel=make('section','note-student-preview');panel.hidden=true;panel.id=f.id+'StudentPreview';panel.setAttribute('aria-label','Student preview');
- let queued=0;
- function paint(){
-  queued=0;if(panel.hidden)return;
-  let draft;try{draft=StudioLessonNoteFields.snapshot(f,richValue(f))}catch(e){panel.replaceChildren(make('p','message',e.message));return}
-  const content=make('div','extra-text');renderLessonBody(content,draft,{learner:true});
-  panel.replaceChildren(make('h3','',draft.title||'Lesson Note'),content);
- }
- const queue=()=>{if(!panel.hidden&&!queued)queued=requestAnimationFrame(paint)};
- const toggle=button('Student preview','secondary',()=>{
-  panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));
-  if(panel.hidden){panel.replaceChildren();return}
-  paint();panel.scrollIntoView({block:'nearest'});
- });
- toggle.dataset.previewNote='';toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',panel.id);
- for(const type of ['input','change'])f.addEventListener(type,queue);
- new MutationObserver(queue).observe(f.querySelector('.rich-editor'),{childList:true,subtree:true,characterData:true,attributes:true});
- f.querySelector('.lesson-note-actions').before(panel);f.querySelector('.lesson-note-actions').prepend(toggle);
 }
 function fillLessonFields(f,n,data,owner,booking,name,date,bookings=[]){
  StudioLessonNoteFields.fillMaterials(f,n,data,owner);

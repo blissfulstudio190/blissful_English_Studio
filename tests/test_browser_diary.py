@@ -3790,24 +3790,19 @@ class BrowserDiary(unittest.TestCase):
                         f.locator('[data-rich-color=hiliteColor]').click()
                         f.get_by_role('button',name='Highlight · 형광펜 색상 노랑').click()
                         page.keyboard.type('Styled')
-                        preview=f.locator('.note-student-preview')
-                        toggle=f.get_by_role('button',name='Student preview',exact=True)
-                        toggle.click()
-                        expect(toggle).to_have_attribute('aria-expanded','true')
-                        expect(page.locator('dialog[open]')).to_have_count(0)
+                        expect(page.get_by_role('button',name='Student preview')).to_have_count(0)
+                        shown="e=>{const root=e.closest('.rich-editor,.lesson-note-main');return Math.round(parseFloat(getComputedStyle(e).fontSize)*(Number(getComputedStyle(root).zoom)||1))}"
                         styled=dict(text='Styled',ratio=2,bold=True,under=True,color='rgb(161, 61, 69)',bg='rgb(255, 241, 168)')
-                        note=preview.locator('.lesson-note-main')
                         self.assertEqual(editor.evaluate(look)[-1],styled)
-                        self.assertEqual(note.evaluate(look)[-1],styled)
-                        # The open preview follows a later size change by itself.
+                        # The writing appears at the same size as on the student's page.
+                        self.assertEqual(editor.locator('font').last.evaluate(shown),44)
                         editor.click()
                         page.keyboard.press('Control+End')
                         page.keyboard.press('Shift+Home')
                         size.select_option('24')
-                        expect(note.locator('[style*="1.5"]').first).to_have_text('Styled')
                         styled['ratio']=1.5
-                        self.assertEqual(note.evaluate(look)[-1],styled)
-                        self.assertEqual(note.evaluate('e=>getComputedStyle(e).fontSize'),'22px')
+                        self.assertEqual(editor.evaluate(look)[-1],styled)
+                        self.assertEqual(editor.evaluate(shown),22)
                         private=f.get_by_label('Private note · 비공개 메모')
                         expect(page.get_by_role('button',name='Open private note')).to_have_count(0)
                         expect(private).to_be_hidden()
@@ -3815,7 +3810,6 @@ class BrowserDiary(unittest.TestCase):
                         fold.click()
                         expect(private).to_be_focused()
                         page.keyboard.type(secret)
-                        self.assertNotIn(secret,preview.inner_text())
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width+1)
                         f.get_by_role('button',name='Save',exact=True).click()
                         expect(page.locator('#studioToast.show')).to_have_text('저장했어요')
@@ -3847,9 +3841,82 @@ class BrowserDiary(unittest.TestCase):
                         body=page.locator('#lessonNoteBody .lesson-note-main').first
                         expect(body).to_contain_text('Styled')
                         self.assertEqual([r for r in body.evaluate(look) if r['text']=='Styled'],[styled])
+                        self.assertEqual(body.evaluate(shown),22)
                         self.assertFalse([r.url for r in bodies if secret in r.text()])
                         self.assertNotIn(secret,page.content())
                         member.close()
+
+    def test_dictionary_panel_and_undoable_notebook_delete(self):
+        """The dictionary never covers the note, follows the next selection, and a saved word can be put back."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('panel-user','Sample','panel@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'note','panel-user',dict(booking='historical_panel',historical=True,student_name='Sample',lesson_date='2026-12-20',
+                                   lesson_start='10:00',title='Panel',text='Every stranger tells a story. '*20,hw_previous='',hw_today=''),'panel-note')
+                for index in range(2):
+                    studio.studio_save(c,'vocab','panel-user',dict(expression=f'word {index}',meaning='뜻'),f'panel-word-{index}')
+            def stored():
+                with studio.db() as c:
+                    return c.execute("SELECT count(*) FROM studio_items WHERE owner='panel-user' AND kind='vocab'").fetchone()[0]
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='panel-user',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            select="""([from,to])=>{const n=document.querySelector('#lessonNoteBody .lesson-note-main'),t=document.createTreeWalker(n,4).nextNode(),r=document.createRange();
+                r.setStart(t,from);r.setEnd(t,to);getSelection().removeAllRanges();getSelection().addRange(r)}"""
+            with pw.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None) as browser:
+                for width,height in ((1440,900),(1024,768),(390,844)):
+                    page=browser.new_page(viewport=dict(width=width,height=height),service_workers='block')
+                    page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                    page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                    page.goto(origin+'/',wait_until='domcontentloaded')
+                    page.wait_for_function("typeof student!=='undefined' && student")
+                    page.wait_for_load_state('networkidle')
+                    page.evaluate("showLessonNote('historical_panel','')")
+                    note=page.locator('#lessonNoteBody .lesson-note-main').first
+                    expect(note).to_contain_text('stranger')
+                    page.evaluate(select,[6,14])
+                    page.evaluate('openDictionaryPanel(getSelection().toString())')
+                    panel=page.locator('#studioDictionary')
+                    word=panel.get_by_role('searchbox',name='사전 검색어')
+                    expect(word).to_have_value('stranger')
+                    expect(page.locator('dialog[open]')).to_have_count(0)
+                    box,text=panel.bounding_box(),note.bounding_box()
+                    if width>=1000:
+                        self.assertGreaterEqual(box['x'],text['x']+text['width'])
+                        self.assertLess(box['y'],height/2)
+                    else:
+                        self.assertAlmostEqual(box['y']+box['height'],height,delta=1)
+                        self.assertLess(box['height'],height*.3)
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                    page.evaluate(select,[23,28])
+                    expect(word).to_have_value('story')
+                    expect(panel).to_have_count(1)
+                    word.fill('감사')
+                    expect(panel.get_by_role('button',name='한영사전')).to_be_enabled()
+                    expect(panel.get_by_role('button',name='영영사전')).to_be_disabled()
+                    word.press('Escape')
+                    expect(panel).to_have_count(0)
+                    page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
+                    page.evaluate("loadVocabulary()")
+                    count=page.locator('#vocabCount')
+                    before=stored()
+                    expect(count).to_have_text(f'{before}개')
+                    remove="deleteNotebookItem('panel-user',vocabItems[0],'vocab',document.querySelector('#vocabStatus'))"
+                    page.evaluate(remove)
+                    expect(count).to_have_text(f'{before-1}개')
+                    self.assertEqual(stored(),before)
+                    page.get_by_role('button',name='되돌리기').click()
+                    expect(count).to_have_text(f'{before}개')
+                    self.assertEqual(stored(),before)
+                    if width==390:
+                        page.evaluate(remove)
+                        expect(page.locator('#studioToast.show')).to_have_count(0,timeout=9000)
+                        expect(count).to_have_text(f'{before-1}개')
+                        self.assertEqual(stored(),before-1)
+                    page.close()
 
     def test_private_note_can_be_saved_before_lesson_content(self):
         import time
@@ -6574,8 +6641,10 @@ class BrowserDiary(unittest.TestCase):
                 manual.locator('summary').click()
                 select(paragraph)
                 tools.get_by_role('button',name='사전',exact=True).tap()
-                expect(page.locator('.pdf-dictionary-dialog h3')).to_have_text('I went to home')
-                page.locator('.pdf-dictionary-dialog').get_by_text('닫기').click()
+                expect(page.locator('#studioDictionary').get_by_role('searchbox')).to_have_value('I went to home')
+                expect(page.locator('dialog[open]')).to_have_count(0)
+                page.locator('#studioDictionary').get_by_role('button',name='닫기').click()
+                page.evaluate("getSelection().removeAllRanges()")
                 select(paragraph)
                 tools.get_by_role('button',name='오답노트에 추가',exact=True).tap()
                 expect(dialog.locator('[name=before]')).to_have_value('I went to home')
@@ -6886,22 +6955,19 @@ class BrowserDiary(unittest.TestCase):
                         writes.append(request.post_data_json)
                 page.on('request',observe_mistakes)
                 prompts=[]
-                def confirm_delete(dialog):
-                    prompts.append(dialog.type)
-                    if len(prompts)==1:dialog.dismiss()
-                    else:dialog.accept()
+                page.on('dialog',lambda dialog:(prompts.append(dialog.type),dialog.dismiss()))
                 more.click()
-                page.once('dialog',confirm_delete)
-                remove.click()
-                self.assertEqual(prompts,['confirm'])
-                expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
-                expect(options).to_be_hidden()
-                self.assertEqual(writes,[])
-                more.click()
-                page.once('dialog',confirm_delete)
                 remove.click()
                 expect(mistake).to_have_count(0)
-                self.assertEqual(prompts,['confirm','confirm'])
+                page.get_by_role('button',name='되돌리기').click()
+                expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
+                self.assertEqual(writes,[])
+                more.click()
+                remove.click()
+                expect(mistake).to_have_count(0)
+                expect(page.locator('#studioToast.show')).to_have_count(0,timeout=9000)
+                self.assertEqual(prompts,[])
+                self.assertEqual([(item['action'],item['id']) for item in writes],[('delete','sample-mistake')])
                 self.assertEqual([(item['action'],item['id']) for item in writes],[('delete','sample-mistake')])
                 page.locator('#learningToolsClose').click()
                 # A returning card belongs to both lists, but to just one progress category.
@@ -8184,13 +8250,13 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('.journal-media-tools').get_by_role('button',name='사전',exact=True).click()
                 lookup=page.get_by_role('searchbox',name='사전 검색어')
                 expect(lookup).to_have_value('I will give it to someone special.')
-                expect(page.get_by_role('button',name='영한사전에서 찾기',exact=True)).to_be_enabled()
+                expect(page.get_by_role('button',name='영한사전',exact=True)).to_be_enabled()
                 lookup.fill('감사')
                 page.evaluate("window.open=url=>{window.lookedUp=url}")
-                page.get_by_role('button',name='한영사전에서 찾기',exact=True).click()
+                page.get_by_role('button',name='한영사전',exact=True).click()
                 self.assertEqual(page.evaluate('lookedUp'),'https://en.dict.naver.com/#/search?query=%EA%B0%90%EC%82%AC')
-                page.locator('.journal-dictionary').get_by_role('button',name='닫기',exact=True).click()
-                expect(page.locator('.journal-dictionary')).to_have_count(0)
+                page.locator('#studioDictionary').get_by_role('button',name='닫기',exact=True).click()
+                expect(page.locator('#studioDictionary')).to_have_count(0)
                 editor.press('ControlOrMeta+A')
                 # Stay in one column, so the button does not move out of view with the topic.
                 page.set_viewport_size(dict(width=390,height=844))
@@ -9147,15 +9213,9 @@ class BrowserDiary(unittest.TestCase):
                     f.locator('[name=lesson_date]').fill(day)
                     f.locator('[name=title]').fill('Future note')
                     f.locator('.rich-editor').fill('Original lesson.')
-                    f.locator('[data-note-details=today] > summary').click()
                     f.locator('textarea[name=hw_today]').fill('Practice the passage')
                     f.locator('.homework-note-options > summary').click()
                     f.locator('[name=hw_goal]').select_option('shadow')
-                    f.get_by_role('button',name='Student preview').click()
-                    expect(f.locator('.note-student-preview')).to_contain_text('Practice the passage')
-                    expect(f.locator('.note-student-preview')).to_contain_text('Shadowing')
-                    f.get_by_role('button',name='Student preview').click()
-                    expect(f.locator('.note-student-preview')).to_be_hidden()
                     f.get_by_role('button',name='Save',exact=True).click()
                     expect(page.locator('#studioToast.show')).to_have_text('저장했어요')
                     expect(f).to_be_visible()

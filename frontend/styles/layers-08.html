@@ -991,14 +991,31 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 #noteForm .teacher-private-editor[open]{padding-bottom:12px}
 #noteForm .teacher-private-editor>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-size:15px;line-height:24px}
 :is(#noteForm,#inlineNoteForm) .teacher-private-editor textarea,.overview-private-form textarea{width:100%;box-sizing:border-box;min-height:88px!important;field-sizing:content;max-height:50dvh;resize:vertical}
-.note-student-preview{min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;overflow-wrap:anywhere}
-.note-student-preview[hidden]{display:none!important}
-.note-student-preview>h3{margin:0 0 8px}
-/* The same body size and line height as the student's note page. */
-main.wrap .note-student-preview :is(.lesson-note-main,.lesson-hw-text){font-size:22px;line-height:1.75}
 .overview-private-form{display:grid;gap:8px}
 #studioToast{position:fixed;z-index:10000;inset-inline:0;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;margin-inline:auto;padding:10px 16px;border-radius:999px;background:#332b3e;color:#fff;font-size:15px;line-height:1.4;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .15s}
 #studioToast.show{opacity:1;visibility:visible}
+#studioToast>button{pointer-events:auto;margin:-6px -8px -6px 12px;padding:6px 10px;min-height:44px;width:auto;border:0;border-radius:999px;background:transparent;color:#e6dcf7;font-size:15px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media screen{
+ .studio-dictionary{position:fixed;z-index:60;box-sizing:border-box;display:grid;gap:8px;background:#fff;color:var(--studio-ui-ink);border:1px solid var(--line)}
+ .studio-dictionary-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .studio-dictionary-head h3{margin:0}
+ .studio-dictionary input{width:100%;min-height:44px;margin:0;box-sizing:border-box;font-size:18px!important}
+ .studio-dictionary-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .studio-dictionary button{min-height:44px;margin:0;width:auto;white-space:nowrap}
+}
+@media screen and (min-width:1000px) and (min-height:541px){
+ .studio-dictionary{top:calc(var(--dictionary-top,0px) + 12px);right:12px;width:264px;max-height:calc(100dvh - var(--dictionary-top,0px) - 24px);overflow:auto;padding:12px;border-radius:12px;box-shadow:0 4px 18px #332b3e1f}
+ /* The page moves over; the panel never lies on the passage. */
+ body.dictionary-open main.wrap{margin-inline:12px 288px!important;width:auto!important;max-width:none!important}
+ body.dictionary-open main.wrap>section{max-width:100%!important}
+ dialog.dictionary-open:is([class*=fullscreen],.writing-focus,.practice-focus){padding-inline-end:288px!important}
+}
+@media screen and (max-width:999px),screen and (max-height:540px){
+ .studio-dictionary{inset-inline:0;bottom:0;padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:14px 14px 0 0;box-shadow:0 -4px 18px #332b3e1f}
+ .dictionary-open{padding-bottom:190px!important}
+ body.dictionary-open #studioToast{bottom:200px}
+}
+@media print{.studio-dictionary{display:none}}
 @media print{#studioToast{display:none}}
 dialog.expandable-note-dialog{box-sizing:border-box;width:min(900px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100dvh - 24px);overflow:auto}
 dialog.expandable-note-dialog>.month{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--studio-control-gap)}

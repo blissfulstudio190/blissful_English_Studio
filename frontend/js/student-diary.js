@@ -794,9 +794,9 @@
   const dictionary=b('',()=>{
    // Look up the selected words, in the entry or its corrected version.
    const chosen=getSelection();
-   journalDictionary(node,b,dialog.contains(chosen?.anchorNode)?chosen.toString():'');
+   openDictionaryPanel(dialog.contains(chosen?.anchorNode)?chosen.toString():'');
   });
-  journalMediaLabel(dictionary,'dictionary','사전');dictionary.title='영한 · 한영 사전';dictionary.setAttribute('aria-haspopup','dialog');
+  journalMediaLabel(dictionary,'dictionary','사전');dictionary.title='사전';
   dictionary.onmousedown=event=>event.preventDefault();
   attachments.append(picture.choose,decorations.music.toggle,decorations.toggle,dictionary);
   mediaTools.append(decorations.mood,attachments);

@@ -2533,15 +2533,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertIn('144px',page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"))
                 # Zoom changes the view, not the saved HTML.
                 before=page.evaluate("richValue(document.querySelector('#inlineNoteForm'))")
-                f.get_by_label('Editor zoom',exact=True).select_option('150')
+                f.get_by_label('화면 확대',exact=True).select_option('150')
                 self.assertEqual(page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"),before)
-                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'1.5')
+                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'2.0625')
                 ed.press('End')
                 f.get_by_label('글씨 크기',exact=True).select_option('72')
                 ed.press('Space')
                 ed.press('A')
                 self.assertIn('72px',page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"))
-                f.get_by_label('Editor zoom',exact=True).select_option('100')
+                f.get_by_label('화면 확대',exact=True).select_option('100')
                 page.get_by_role('button',name='Exit full screen',exact=True).click()
                 expect(page.locator('header')).to_be_visible()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
@@ -4109,7 +4109,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         source = (ROOT / 'frontend/js/learning-tools.js').read_text()
         notes = (ROOT / 'frontend/js/lesson-management.js').read_text()
         controls = study_layout_helpers() + '\n'.join(re.search(r'function '+name+r'\(.*?\n\}', script, re.S).group()
-                             for name, script in [('notebookDictionaryButtons', source), ('materialDictionaryPopup', source),
+                             for name, script in [('notebookDictionaryButtons', source),
                                                   ('managementDialog', notes), ('addNoteFullscreen', notes)])
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -4123,7 +4123,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for width in (320, 390, 1440):
                     page.set_viewport_size(dict(width=width, height=810))
                     for command, selector in [
-                        ("materialDictionaryPopup('Example')", '.pdf-dictionary-dialog>button'),
                         ("document.getElementById('calendarSubscriptionDialog').showModal()",
                          '#calendarSubscriptionDialog .board-actions:last-of-type button'),
                         ("note.showModal()", '#profileNotesDialog .month button'),
