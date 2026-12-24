@@ -861,16 +861,16 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
-    [0,0,"student:fixture",0,"bf8ced34d51a68ecc509cb9410a088a60d80541acf465389c3b38686487457fe"],
-    [0,1,"student:fixture",0,"fc03fa2985e9c3c2a103128767d3c10a6f726c7b3aa1de25138a4f733d3fe091"],
-    [7,0,"student:fixture",1,"8b8ff2185d9896ba9cae61d0f7652773e11e118e3dec3f262f6b6264d7dbe69e"],
-    [20,0,"student:fixture",2,"e93df8f4fabfc7131afdff9b33364022a67d1ec90ee7eea53eaa0a6a258a867a"],
-    [35,0,"student:fixture",3,"a49212af9baaec164259b747ea9384f9e2bdf7e39ec44365b714f0b8e407401b"],
-    [50,0,"student:fixture",3,"9cfc61bd8dbacc16629f7f5e0e4e8fd47d3ba228ee9a2dd4eafb7687a9a19692"],
-    [59,0,"student:fixture",3,"a86958ef79d2c0bbd37cdb29ed6ca279f72ee4fbf13764b453411cbb93dd66ea"],
-    [65,0,"student:fixture",4,"486340a85ce07ecd46c74b385422b6b229ca0a9fcf5dab41fc781394d2006938"],
-    [85,0,"teacher",4,"90cf972a8193cd7c8bf4c2d783f738c2949552ba2bcf8f685c9a85322e5e0264"],
-    [99,0,"한글",4,"4476d2869fa859a7fe205b1b960324e82c2dca729cc07b960dba867527eaa7ae"],
+    [0,0,"student:fixture",0,"ee8274ade85e29fb105561ffd9af97354765b137ce5a81f4d72fcaf0b4de3042"],
+    [0,1,"student:fixture",0,"4701e08f547a09c8b857bdac9c42001a9da73dbcbec380a0770490b5e75f6271"],
+    [7,0,"student:fixture",1,"5911894b82c66eff24ac5c0b61c10eb40bdca1ec37cdd1fea1c8e36b21e0ad9a"],
+    [20,0,"student:fixture",2,"6ff8cca8bf812a7d1bf7ec3616f4c658d140cb7d1973119350d01dd492cd5bf7"],
+    [35,0,"student:fixture",3,"1194a9de4a8d805da6c8b515b6c5505398703d9f68a6f2e27275244e7b0cd4b5"],
+    [50,0,"student:fixture",3,"d5e5cbbe46ddbc4004570a716ea3df502ca6128e878e73d7a2ca4b6c5da418a2"],
+    [59,0,"student:fixture",3,"26b1b8170561b4e9ac8bdc2679f6ad8839ef88b062c67edb87a9af9058f536cf"],
+    [65,0,"student:fixture",4,"07eb8e8740d8a8ef1abd5f1cbd10b84ab651efe75d63d2f23dba4226c90d8dff"],
+    [85,0,"teacher",4,"c8397292f8a40f30ffcafe9430d1dc866409bbf64ca96887d8f3781377e74290"],
+    [99,0,"한글",4,"78d6bc17a93339977436a17b4a60e72a31c08d3dbd36ea3d9d850b9cffe21069"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);

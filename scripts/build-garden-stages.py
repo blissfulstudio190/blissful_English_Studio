@@ -1,4 +1,8 @@
-"""Paint the per-species leaf, bud and seed sheets used by garden-art.js.
+"""Paint every sheet used by garden-art.js in the watercolor of the site banner.
+
+Sage leaves, thin washes and pale edges follow static/top-banner.webp. The detailed
+paintings in scripts/garden-source are the drawings underneath the flower, fruit,
+seed-head and watering-can washes; they are never served.
 
 Run from the repository root: python3 scripts/build-garden-stages.py
 Needs numpy, Pillow and OpenCV. Every row follows the species order in garden-art.js.
@@ -7,7 +11,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-OUT, CELL, SS = 'static/garden/', 152, 4
+SOURCE, OUT, CELL, SS = 'scripts/garden-source/', 'static/garden/', 152, 4
 N = CELL * SS
 rng = np.random.default_rng(7)
 A = np.array
@@ -24,9 +28,17 @@ def noise():
 GRAIN = [noise() for _ in range(6)]
 
 
+def bloom(size):
+    field = cv2.resize(rng.random((size, size)).astype(np.float32), (N, N), interpolation=cv2.INTER_CUBIC)
+    return (field - field.mean()) / field.std()
+
+
+WASH = [.8 * bloom(5) + .45 * bloom(13) for _ in range(6)]             # broad, wet pigment
+
+
 def paper():
     """Pigment texture lifted from the hand-painted rose bud, so every sheet shares one paper."""
-    art = np.asarray(Image.open(OUT + 'flowers.webp').convert('L').crop((52, 796, 96, 846))).astype(np.float32)
+    art = np.asarray(Image.open(SOURCE + 'flowers.webp').convert('L').crop((52, 796, 96, 846))).astype(np.float32)
     art -= cv2.GaussianBlur(art, (0, 0), 4)
     art = np.clip(art / art.std(), -2.5, 2.5)
     tile = np.block([[art, art[:, ::-1]], [art[::-1], art[::-1, ::-1]]])
@@ -80,6 +92,25 @@ class Cell:
         self.form = (cv2.erode(mask, np.ones((5, 5), np.uint8)) / 255.).astype(np.float32)
         self.over(np.minimum(soft, 1), np.clip(color * (1 - rim * (1 - edge)), 0, 255))
 
+    def wash(self, pts, green, base, angle, length):
+        """One wet leaf: pigment settles at the base, on one half and along the rim."""
+        pts = A(pts, np.float32) * N
+        mask = np.zeros((N, N), np.uint8)
+        cv2.fillPoly(mask, [np.round(pts * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
+        d = cv2.distanceTransform((mask > 127).astype(np.uint8), cv2.DIST_L2, 5)
+        s, c = np.sin(rad(angle)), np.cos(rad(angle))
+        dx, dy = (XX / N - base[0]) / length, (YY / N - base[1]) / length
+        t, side = dx * s - dy * c, dx * c + dy * s
+        self.k += 1
+        pool, half = WASH[self.k % 6], 1 / (1 + np.exp(np.clip(-side * 60, -30, 30)))
+        rim = np.clip(1 - d / (N * .011), 0, 1) ** 1.4
+        depth = np.clip(.56 - .5 * t + .2 * half + .17 * pool + .34 * rim + .03 * PAPER, 0, 1)
+        color = (np.minimum(green * .5 + 132, 255) * (1 - depth[..., None]) + green * .88 * depth[..., None])
+        color = color * (1 + WASH[(self.k + 2) % 6][..., None] * A([.03, .008, -.02], np.float32))
+        soft = cv2.GaussianBlur(mask, (0, 0), 1.6).astype(np.float32) / 255
+        self.form = (cv2.erode(mask, np.ones((5, 5), np.uint8)) / 255.).astype(np.float32)
+        self.over(soft * (.84 + .14 * depth), np.clip(color, 0, 255))
+
     def shade(self, paths, width, amount):
         """Darken softly along folds and veins without changing the outline."""
         mask = np.zeros((N, N), np.uint8)
@@ -124,7 +155,6 @@ def curve(p0, p1, p2, n=24):
 def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, depth=.05,
          lobes=0, cut=0., heart=0., arc=.17, veins=6, petiole=.0, start=0.):
     """width: full width / length; peak: widest point; tip > 1 draws a longer point."""
-    dark, light = A(green) * .74 + A([0, 6, 6]), np.minimum(A(green) * 1.26 + A([32, 22, 2]), 255)
     t = np.linspace(0, 1, 700)
     a = 1.1 * peak / (1 - peak) if peak < .5 else 1.1
     b = a * (1 - peak) / peak * tip
@@ -146,34 +176,25 @@ def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, dep
     put = lambda p: place(bow(p), base, angle, length)                 # a living leaf is never quite straight
     shape = np.concatenate([np.stack([x, y], 1), np.stack([-x * .95, y], 1)[::-1]])
     if petiole:
-        c.line(place([[0, -petiole], [0, .05]], base, angle, length), A(green) * .8, .013)
-    direction = (np.sin(rad(angle)), -np.cos(rad(angle)))
-    c.paint(put(shape), dark, light, direction, .7, relief=.55)
+        c.line(place([[0, -petiole], [0, .05]], base, angle, length), sage(green) * .8, .013)
+    c.wash(put(shape), sage(green), base, angle, length)
     mid = put(np.stack([np.zeros(30), np.linspace(0, .97 if tip < 1.1 else .88, 30)], 1))
-    side_veins, fine = [], []
-    for i in range(veins):
-        s = .07 + .76 * i / max(1, veins - 1)
-        for side in (-1, 1):
-            at = s + (.018 if side > 0 else 0)
-            reach = np.interp(min(at + arc, .99), t, x) * .9
-            v = curve([0, at], [side * reach * .62, at + arc * .32], [side * reach, at + arc], 14)
-            side_veins.append(put(v))
-            for k in (4, 7, 10):                                         # the fine net between veins
-                q = v[k]
-                fine.append(put(curve(q, q + [side * .012, .035], q + [side * .004, .8 / max(4, veins) * .8], 5)))
-    small = length < .6
-    if veins:
-        c.shade(side_veins, .011 if small else .02, .3)
-    c.shade([mid], .022 if small else .034, .34)
+    ink = sage(green) * .62
     c.clip = c.form                                                    # veins never leave the leaf
-    pale = np.minimum(A(green) * 1.22 + A([42, 40, 22]), 255)
-    if not small:
-        for v in fine:
-            c.line(v, pale, .003, .2)
-    for v in side_veins:
-        c.line(v, pale, .0036 if small else .0052, .62, .6)
-    c.line(mid, pale, .008 if small else .0125, .88, .72)
+    small = length < .6
+    for i in range(0 if small else min(veins, 5)):                      # a few brush-thin veins
+        s = .12 + .66 * i / max(1, min(veins, 5) - 1)
+        for side in (-1, 1):
+            at = s + (.03 if side > 0 else 0)
+            reach = np.interp(min(at + arc, .99), t, x) * .74
+            c.line(put(curve([0, at], [side * reach * .62, at + arc * .32], [side * reach, at + arc * .9], 14)), ink, .0045, .34, .7)
+    c.line(mid, ink, .008 if small else .011, .62, .75)
     c.clip = None
+
+
+def sage(green):
+    """Pull every species toward the banner's gray green and keep a hint of its own hue."""
+    return A([140, 149, 112]) * .76 + A(green, float) * .24
 
 
 B, D = (.08, .95), 45            # blade() in garden-art.js expects this diagonal
@@ -188,14 +209,14 @@ def simple(green, **spec):
     c = Cell()
     size, at = spec.pop('size', FULL), spec.pop('at', .06)
     if at > .06:                 # broad leaves stand clear of the stem on a long stalk
-        c.line([along(0), along(at + .03)], A(green) * .95, .016)
+        c.line([along(0), along(at + .03)], sage(green) * .95, .016)
     leaf(c, along(at), D, size - .08, green, petiole=.07 if at <= .06 else 0, **spec)
     return c
 
 
 def pinnate(green, pairs, size, **spec):
     c = Cell()
-    stalk = A(green) * .8
+    stalk = sage(green) * .8
     c.line([along(0), along(.72)], stalk, .014)
     for i in range(pairs):
         t = .26 + .4 * i / max(1, pairs - 1) if pairs > 1 else .42
@@ -208,7 +229,7 @@ def pinnate(green, pairs, size, **spec):
 def akebia():
     c = Cell()
     g = (124, 158, 74)
-    c.line([along(0), along(.46)], A(g) * .8, .014)
+    c.line([along(0), along(.46)], sage(g) * .8, .014)
     for a, s in ((-118, .42), (118, .42), (-58, .5), (58, .5), (0, .54)):
         leaf(c, along(.46), D + a, s, g, width=.52, peak=.6, tip=.8, veins=5)
     return c
@@ -225,7 +246,7 @@ def yuzu():
 def hibiscus():
     c = Cell()
     g = (116, 152, 74)
-    c.line([along(0), along(.28)], A(g) * .8, .014)
+    c.line([along(0), along(.28)], sage(g) * .8, .014)
     for a, s, w in ((-40, .58, .46), (40, .58, .46), (0, .8, .5)):
         leaf(c, along(.26), D + a, s, g, width=w, peak=.45, teeth=8, depth=.04, veins=5)
     return c
@@ -234,7 +255,7 @@ def hibiscus():
 def peony():
     c = Cell()
     g = (92, 136, 78)
-    c.line([along(0), along(.52)], A(g) * .85 + A([25, -8, -8]), .016)
+    c.line([along(0), along(.52)], sage(g) * .85 + A([25, -8, -8]), .016)
     for at, turn, size in ((.34, -60, .42), (.34, 60, .42), (.5, 0, .54)):
         o = along(at)
         for a, s in ((-34, .86), (34, .86), (0, 1.)):
@@ -244,7 +265,7 @@ def peony():
 
 def dissected(green, pairs, thin, silky=False):
     c = Cell()
-    c.line([along(0), along(.85)], A(green) * .85, .014)
+    c.line([along(0), along(.85)], sage(green) * .85, .014)
     for i in range(pairs):
         t = .24 + .56 * i / (pairs - 1)
         s = .42 * np.sin(np.pi * (.22 + .62 * i / (pairs - 1)))
@@ -264,14 +285,14 @@ def dissected(green, pairs, thin, silky=False):
 
 def painted_dandelion():
     """The original runcinate leaf already matches a dandelion; only its angle changes."""
-    art = Image.open(OUT + 'growth.webp').convert('RGBA').crop((320, 0, 480, 160))
+    art = Image.open(SOURCE + 'growth.webp').convert('RGBA').crop((320, 0, 480, 160))
     a = np.asarray(art).astype(np.float32)
     a[..., :3] *= a[..., 3:] / 255
     m = cv2.getRotationMatrix2D((58, 157), -10, .97)
     m[:, 2] += A([.1 * 152 - 58, .955 * 152 - 157])
     o = cv2.warpAffine(a, m, (CELL, CELL), flags=cv2.INTER_AREA)
     o[..., :3] /= np.maximum(o[..., 3:] / 255, 1e-3)
-    return Image.fromarray(o.clip(0, 255).astype(np.uint8))
+    return thin(Image.fromarray(o.clip(0, 255).astype(np.uint8)))
 
 
 def cotyledon(green, width, peak, size, notch=0.):
@@ -284,11 +305,11 @@ LEAVES = [
     akebia,
     lambda: simple((124, 160, 76), width=.5, peak=.5, tip=1.25, teeth=24, depth=.02, veins=9),
     lambda: simple((116, 156, 74), width=.54, peak=.4, tip=1.35, arc=.36, veins=6),
-    lambda: simple((130, 162, 80), width=.62, peak=.4, tip=1.6, teeth=26, depth=.016, veins=7),
+    lambda: simple((130, 162, 80), size=1.06, at=.12, width=.62, peak=.4, tip=1.6, teeth=26, depth=.016, veins=7),
     lambda: simple((112, 154, 58), width=.27, peak=.55, tip=.8, veins=8),
     yuzu,
     lambda: pinnate((84, 128, 62), 3, .36, width=.62, peak=.5, tip=.8, teeth=9, depth=.035, veins=6),
-    lambda: simple((118, 152, 78), width=.68, peak=.38, tip=1.1, teeth=26, depth=.012, veins=8),
+    lambda: simple((118, 152, 78), size=1., at=.16, width=.68, peak=.38, tip=1.1, teeth=26, depth=.012, veins=8),
     lambda: simple((112, 156, 60), width=.46, peak=.46, teeth=18, depth=.01, veins=8),
     lambda: simple((132, 150, 112), width=.2, peak=.5, veins=4),
     lambda: simple((82, 126, 62), width=.36, peak=.58, tip=.9, teeth=18, depth=.022, veins=9),
@@ -300,7 +321,7 @@ LEAVES = [
     lambda: simple((122, 158, 82), width=.44, peak=.3, tip=1.1, arc=.3, veins=5),
     lambda: simple((126, 156, 104), width=.1, peak=.5, veins=0),
     lambda: simple((104, 148, 72), width=.46, peak=.4, tip=.8, teeth=7, depth=.055, veins=5, size=1.05),
-    lambda: pinnate((84, 130, 70), 2, .42, width=.6, peak=.45, teeth=12, depth=.03, veins=6),
+    lambda: pinnate((84, 130, 70), 2, .36, width=.6, peak=.45, teeth=12, depth=.03, veins=6),
     lambda: simple((126, 158, 82), width=.36, peak=.5, tip=1.1, veins=7),
     hibiscus,
     lambda: simple((120, 156, 78), width=.58, peak=.62, tip=.9, arc=.14, veins=9, size=1.1),
@@ -610,12 +631,120 @@ SEEDS = [
 ]
 
 
+# ---- Washes over the detailed paintings ---------------------------------
+def thin(art, strength=1.):
+    """Dilute a detailed painting into a few pale washes with a soft pigment rim."""
+    art = np.asarray(art.convert('RGBA')).astype(np.float32)
+    h, w = art.shape[:2]
+    a = art[..., 3] / 255
+    weight = cv2.GaussianBlur(a, (0, 0), 3)[..., None] + 1e-4
+    spread = cv2.GaussianBlur(art[..., :3] * a[..., None], (0, 0), 3) / weight
+    rgb = np.where(a[..., None] > .6, art[..., :3], spread)            # no dark fringe at the edge
+    big = cv2.resize(rgb.clip(0, 255).astype(np.uint8), (w * 3, h * 3), interpolation=cv2.INTER_CUBIC)
+    big = cv2.edgePreservingFilter(big, flags=cv2.RECURS_FILTER, sigma_s=16, sigma_r=.42)
+    big = cv2.bilateralFilter(big, 9, 34, 7)
+    lab = cv2.cvtColor(big.astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
+    alpha = cv2.resize(a, (w * 3, h * 3), interpolation=cv2.INTER_CUBIC).clip(0, 1)
+    pick = int(art.sum()) % 6
+    pool = cv2.resize(WASH[pick], (w * 3, h * 3))
+    inner = cv2.GaussianBlur(alpha, (0, 0), 4)
+    rim = np.clip((1 - inner) * 2, 0, 1) * alpha
+    leafy = np.clip((-lab[..., 1] - 4) / 14, 0, 1) * np.clip(lab[..., 2] / 20, 0, 1)
+    lab[..., 0] = 100 - (100 - lab[..., 0]) * (1 - .33 * strength) + 2.6 * pool * strength - 9 * rim
+    chroma = (1 - .27 * strength) * (1 - .38 * leafy)
+    lab[..., 1] *= chroma
+    lab[..., 2] *= chroma
+    out = cv2.cvtColor(lab.astype(np.float32), cv2.COLOR_LAB2RGB).clip(0, 1) * 255
+    alpha = alpha * np.clip(.93 + .035 * pool + .1 * rim, 0, 1)
+    small = cv2.resize(np.dstack([out * alpha[..., None], alpha * 255]), (w, h), interpolation=cv2.INTER_AREA)
+    rgb = small[..., :3] / np.maximum(small[..., 3:] / 255, 1e-3)
+    return Image.fromarray(np.dstack([rgb, small[..., 3]]).clip(0, 255).round().astype(np.uint8))
+
+
+def rewash(name, columns, rows):
+    art = Image.open(f'{SOURCE}{name}.webp').convert('RGBA')
+    w, h = art.width // columns, art.height // rows
+    out = Image.new('RGBA', art.size)
+    for i in range(columns * rows):
+        x, y = i % columns * w, i // columns * h
+        out.paste(thin(art.crop((x, y, x + w, y + h))), (x, y))
+    out.save(f'{OUT}{name}.webp', quality=86, method=6)
+
+
+# ---- The banner's cup, as a flowerpot -------------------------------------
+def ellipse(cx, cy, rx, ry, a=0, b=360, n=90):
+    t = rad(np.linspace(a, b, n))
+    return np.stack([cx + rx * np.cos(t), cy + ry * np.sin(t)], 1)
+
+
+def cup():
+    c = Cell()
+    cream, shadow = (255, 249, 238), (236, 217, 194)
+    ring = np.concatenate([ellipse(.80, .47, .165, .20, -80, 84), ellipse(.79, .47, .095, .125, 84, -80)])
+    c.paint(ring, shadow, cream, (0, -1), .84, relief=0, grain=.12)
+    side = curve((.875 - .05, .2), (.82, .74), (.70, .90))
+    left = side.copy()
+    left[:, 0] = 1 - left[:, 0]
+    body = np.concatenate([left, curve((.30, .90), (.5, .965), (.70, .90), 20), side[::-1], ellipse(.5, .2, .325, .075, 0, -180)])
+    c.paint(body, shadow, cream, (-.95, -.3), .84, relief=0, grain=.12)
+    c.paint(ellipse(.5, .2, .325, .075), (240, 224, 200), (255, 249, 238), (0, 1), .84, relief=.2, grain=.4)
+    c.paint(ellipse(.5, .207, .288, .056), (126, 92, 70), (176, 138, 108), (0, 1), .84, relief=.2)
+    c.line(curve((.47, .80), (.49, .64), (.54, .44)), sage((110, 140, 80)) * .8, .011, .8, .4)
+    for x, y, a, l in ((.548, .45, 14, .135), (.522, .53, 62, .125), (.505, .57, -48, .125), (.497, .65, 58, .12), (.482, .7, -52, .115)):
+        leaf(c, (x, y), a, l, (104, 134, 84), width=.46, veins=0)
+    return c
+
+
+def puddle():
+    """The banner's lavender hills: two sheer strokes on the ground behind the cup."""
+    c = Cell()
+    x = np.linspace(.01, .99, 120)
+    for k, (peak, rise, color, alpha) in enumerate(((.34, .11, (232, 219, 243), .66), (.68, .07, (219, 202, 237), .42))):
+        hill = np.exp(-((x - peak) / .27) ** 2) * rise + .03 * np.sin(np.pi * x)
+        fade = np.clip(np.minimum(x, 1 - x) / .16, 0, 1) ** .6
+        top, low = .80 - hill * fade, .80 + .05 * fade + .006 * np.sin(9 * x + 2 * k) * fade
+        shape = np.concatenate([np.stack([x, top], 1), np.stack([x, low], 1)[::-1]])
+        mask = np.zeros((N, N), np.uint8)
+        cv2.fillPoly(mask, [np.round(shape * N * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
+        soft = cv2.GaussianBlur(mask, (0, 0), 3).astype(np.float32) / 255
+        c.over(soft * np.clip(alpha + .07 * WASH[k + 1], .3, .85), A(color, np.float32) * (1 + .008 * PAPER[..., None]))
+    return c
+
+
+def growth():
+    out = Image.new('RGBA', (480, 480))
+    for i, make in enumerate((cup, puddle)):
+        out.paste(make().tile().resize((160, 160), Image.LANCZOS).crop((2, 2, 158, 158)), (i * 160 + 2, 2))
+    out.save(f'{OUT}growth.webp', quality=88, method=6)
+
+
+def watering():
+    """Keep the can where garden-art.js crops it, in lavender, over the same cup."""
+    art = Image.open(SOURCE + 'watering-pot.webp').convert('RGBA')
+    can = np.asarray(art).copy()
+    can[199:] = 0
+    lab = cv2.cvtColor(can[..., :3].astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
+    blue = np.clip((-lab[..., 2] - 4) / 12, 0, 1)
+    lab[..., 1] += 15 * blue
+    lab[..., 2] += 7 * blue
+    can[..., :3] = (cv2.cvtColor(lab, cv2.COLOR_LAB2RGB).clip(0, 1) * 255).astype(np.uint8)
+    can = thin(Image.fromarray(can))
+    out = Image.new('RGBA', art.size)
+    ground = puddle().tile().resize((330, 330), Image.LANCZOS)
+    out.alpha_composite(ground, (0, 104))
+    out.alpha_composite(cup().tile().resize((196, 196), Image.LANCZOS), (48, 186))
+    out.alpha_composite(can)
+    out.save(f'{OUT}watering-pot.webp', quality=88, method=6)
+
+
 def sheet(name, cells):
     rows = -(-len(cells) // 6)
     out = Image.new('RGBA', (6 * CELL, rows * CELL))
     for i, make in enumerate(cells):
         art = make()
         art = art if isinstance(art, Image.Image) else art.tile()
+        if name != 'leaves':
+            art = thin(art, .8)
         gutter = 3                       # clear edges, so a scaled cell never shows its neighbor
         out.paste(art.crop((gutter, gutter, CELL - gutter, CELL - gutter)), (i % 6 * CELL + gutter, i // 6 * CELL + gutter))
     out.save(f'{OUT}{name}.webp', quality=86, method=6)
@@ -625,3 +754,8 @@ if __name__ == '__main__':
     sheet('leaves', LEAVES)
     sheet('buds', BUDS)
     sheet('kernels', SEEDS)
+    rewash('flowers', 6, 6)
+    rewash('fruit', 4, 3)
+    rewash('seeds', 6, 3)
+    growth()
+    watering()
