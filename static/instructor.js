@@ -138,7 +138,7 @@
    item.append(node('p','녹음 '+r.tasks.filter(t=>t.recorded).length+'/'+r.tasks.length+'문항'));
    if(detail.reviewAnswers&&r.archived)review.then(kit=>{
     if(seq===epoch&&item.isConnected){
-     if(kit)kit.view.answerView(item,owner,r,valid,kit.ports);
+     if(kit)kit.view.answerView(item,owner,r,valid,kit.ports,detail.rows);
      else item.append(node('p','답변을 불러올 수 없습니다.'));
     }
    });
@@ -153,7 +153,7 @@
   for(const s of data.students)select.add(new Option(s.name+' · '+String(s.id).slice(-5),s.id));
   let previous='';
   select.onchange=async()=>{
-   if(document.querySelector('[data-dirty]')&&!confirm('작성 중인 일지를 닫을까요?')){select.value=previous;return;}
+   if(document.querySelector('[data-dirty]')&&!confirm('작성 중인 내용을 닫을까요?')){select.value=previous;return;}
    previous=select.value;const owner=select.value,seq=++epoch;
    by('work').replaceChildren();say('');
    if(!owner)return;
@@ -172,7 +172,7 @@
    e.preventDefault();try{await api('instructor/login',fields(login));await classroom();}catch(e){error(e);}
   };
   by('logout').onclick=async()=>{
-   if(document.querySelector('[data-dirty]')&&!confirm('작성 중인 일지를 닫고 로그아웃할까요?'))return;
+   if(document.querySelector('[data-dirty]')&&!confirm('작성 중인 내용을 닫고 로그아웃할까요?'))return;
    try{await api('instructor/classroom',{action:'logout'});reset();say('로그아웃했습니다.');}catch(e){error(e);}
   };
   classroom().catch(e=>{if(login.hidden){reset();error(e);}});

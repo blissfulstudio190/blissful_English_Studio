@@ -25,7 +25,7 @@ def move_exam_records(c, old, new):
     if 'speaking_results' in tables:
         # The guest agreed that the administrator can open these attempts, and only these.
         c.execute("UPDATE speaking_results SET owner=?,summary=json_set(summary,'$.guest',1) WHERE owner=?", (new, old))
-    for table in ('speaking_answers', 'speaking_first_takes', 'speaking_homework'):
+    for table in ('speaking_answers', 'speaking_first_takes', 'speaking_homework', 'speaking_reports', 'speaking_comments'):
         if table in tables:
             c.execute(f'UPDATE {table} SET owner=? WHERE owner=?', (new, old))
     # An existing member's own survey, rotation and reports take priority.

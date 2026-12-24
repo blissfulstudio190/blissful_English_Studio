@@ -136,6 +136,11 @@ const StudioSpeakingExam = (() => {
   '과거와 현재를 비교하고 예상치 못한 문제를 설명하거나 해결할 수 있다.',
   '다양한 주제에 대해 논리적인 의견을 제시하고 복잡한 상황을 자세히 논의할 수 있다.'
  ];
+ // One-line choices for the prep screen; the full description shows on the selected row.
+ const levelLabels=['단어 위주로 말해요','짧은 문장으로 답해요','경험을 여러 문장으로 말해요','이유와 예시까지 말해요','비교하고 문제를 설명해요','의견을 논리적으로 말해요'];
+ const surveyLabels=['일','공부','거주','여가','취미','운동','휴가'];
+ // Common targets only. Archived sessions may still carry any ten-point score.
+ const goalChoices={toss:['50','80','100','110','120','130','140','150','160','170','180','190','200']};
  const opicDescriptions={
   NL:'단어 위주로 의미 전달',NM:'암기한 표현 중심으로 답변',NH:'짧은 문장으로 기본 질문에 답변',IL:'익숙한 일상 질문에 문장으로 답변',
   IM1:'익숙한 주제에 여러 문장 (IM 하위)',IM2:'익숙한 주제에 여러 문장 (IM 중간)',IM3:'익숙한 주제에 여러 문장 (IM 상위)',
@@ -157,6 +162,8 @@ const StudioSpeakingExam = (() => {
   const band=tossBands.find(([maximum])=>Number(value)<=maximum);
   return value+'점 '+band[1]+' · '+band[2];
  }
+ goalChoices.opic=goals.opic;
+ const goalLabel=(exam,value)=>exam==='opic'?value:tossBands.find(([maximum])=>Number(value)<=maximum)[1].split('/')[0]+' '+value;
  const topicKey=topic=>'opic:topic:'+topic+':';
  function surveyTopics(answers,random=Math.random,history=[]){
   const selected=new Set();
@@ -389,5 +396,5 @@ const StudioSpeakingExam = (() => {
   }
   return chosen.length?chosen:weighted[0];
  }
- return Object.freeze({configure,catalog,recall,similar,available,quickPractice,practicePool,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,validSurvey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
+ return Object.freeze({configure,catalog,recall,similar,available,quickPractice,practicePool,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,validSurvey,assessment,levelLabels,surveyLabels,goals,goalChoices,goalLabel,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
 })();
