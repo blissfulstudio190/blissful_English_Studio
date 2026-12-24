@@ -1,0 +1,27 @@
+/* Public mock exam links: the name entry page and the exam-only member shell. */
+.mock-exam-page #demo,.mock-exam-page #myLessons>.hero,.mock-exam-page #myLessonTabs,
+.mock-exam-page .speaking-choice,.mock-exam-page .speaking-passage,.mock-exam-page .notebook-quick-actions,
+.mock-exam-page .notebook-selection-tools,.mock-exam-page #siteNoticeBar{display:none!important}
+.mock-exam-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;max-width:850px;margin:0 auto;padding:12px 16px 0;font-size:16px}
+.mock-exam-bar a{color:var(--studio-lavender-ink,#594578);min-height:44px;display:inline-flex;align-items:center}
+.mock-exam-page:has(.speaking-exam-active) .mock-exam-bar{display:none}
+.mock-entry{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:16px;box-sizing:border-box;background:#fcfbf9;color:#2b2d2c;font:17px/1.6 'Noto Sans KR',system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+.mock-entry *{box-sizing:border-box}
+.mock-entry [hidden]{display:none!important}
+.mock-entry main{width:100%;max-width:440px;padding:clamp(20px,6vw,36px);background:#fff;border:1px solid #e4dfec;border-radius:16px}
+.mock-entry .brand{margin:0;color:#594578;font-size:16px}
+.mock-entry h1{margin:4px 0 20px;font-size:1.75rem;line-height:1.35;font-weight:500}
+.mock-entry label{display:block}
+.mock-entry input[type=text]{display:block;width:100%;min-height:48px;margin-top:6px;padding:8px 12px;font:inherit;color:inherit;background:#fff;border:1px solid #8b8397;border-radius:9px}
+.mock-entry .consent{display:flex;gap:10px;align-items:flex-start;margin:16px 0 4px;font-size:16px}
+.mock-entry .consent input{flex:none;width:22px;height:22px;margin:2px 0 0;accent-color:#6f5a99}
+.mock-entry a{color:#594578}
+.mock-entry .action{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:16px;padding:8px 16px;font:inherit;color:#fff;background:#6f5a99;border:0;border-radius:9px;text-decoration:none;cursor:pointer}
+.mock-entry .action:disabled{opacity:.6;cursor:default}
+.mock-entry :is(input,a,button):focus-visible{outline:3px solid #9781c1;outline-offset:2px}
+.mock-entry [role=alert]{min-height:1.6em;margin:8px 0 0;color:#a12f36;font-size:16px}
+.mock-exam-page:not(:has(#speakingSetup:not([hidden]))) .mock-exam-bar a{display:none}
+.mock-entry .note{margin:12px 0 0;font-size:16px;color:#54515a}
+.mock-exam-page .speaking-join{margin:16px 0;padding:16px;border-radius:12px;background:var(--studio-lavender-surface,#eee8f5)}
+.mock-exam-page .speaking-join h4{margin:0 0 4px;font-size:18px}
+.mock-exam-page .speaking-join p{margin:0 0 12px}

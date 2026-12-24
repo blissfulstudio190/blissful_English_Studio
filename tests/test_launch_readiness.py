@@ -1473,6 +1473,10 @@ class LaunchReadiness(unittest.TestCase):
             with studio.db() as db:
                 studio.studio_save(db,'note',owner,dict(text='Teacher changed this later',title='Fixture'),note)
             self.assertEqual(self.post(member,path,dict(edit,text='Revision')).status_code,200)
+            # The student's own version never reaches the teacher's workspace.
+            kinds = lambda client: {r['kind'] for r in client.get('/api/studio/workspace').json['items']}
+            self.assertIn('student_lesson_note_edit', kinds(member))
+            self.assertNotIn('student_lesson_note_edit', kinds(self.teacher()))
             self.assertEqual(self.post(member,path,annot).status_code,200)
             self.assertEqual(self.post(member,path,dict(annot,marks=[dict(start=False,end=1,type='underline')])).status_code,400)
             original = studio.studio_read
@@ -6237,6 +6241,36 @@ class LaunchReadiness(unittest.TestCase):
             data=json.loads(re.search(r'id="studioSchedule">(.*?)</script>',html,re.S).group(1))
             self.assertEqual(data['days'][day],dict(ranges=[[540,600],[840,1320]],location=None))
             self.assertNotIn('2026-12-15',data['days'])
+
+    def test_public_hours_follow_the_regular_week(self):
+        import json,re
+        from datetime import datetime
+        s=self.studio
+        _,teacher,_,_=self.block_studio('public-hours')
+        def shown():
+            html=s.app.test_client().get('/').get_data(as_text=True)
+            guide=re.search(r'<div class="home-hours-guide"[^>]*>(.*?)</div>',html,re.S).group(1)
+            return re.findall(r'<span[^>]*>(.*?)</span>',guide)
+        self.assertEqual(shown(),['2027년 1월부터 · KST','Mon·Tue·Thu 12 PM – 10 PM','Wed·Fri 2 PM – 10 PM','Sat–Sun 11 AM – 10 PM'])
+        # Open Wednesday and Friday from noon and close weekend evenings, every week.
+        self.availability(teacher,True,'week',('2027-01-06','12:00','14:00'),('2027-01-08','12:00','14:00'))
+        self.availability(teacher,False,'week',('2027-01-09','20:00','22:00'),('2027-01-10','20:00','22:00'))
+        self.assertEqual(shown()[1:],['Mon–Fri 12 PM – 10 PM','Sat–Sun 11 AM – 8 PM'])
+        self.availability(teacher,False,'week',('2027-01-04','13:00','14:30'))
+        self.availability(teacher,False,'week',('2027-01-10','11:00','22:00'))
+        self.assertEqual(shown()[1:],['Mon 12 PM – 1 PM, 2:30 PM – 10 PM','Tue–Fri 12 PM – 10 PM','Sat 11 AM – 8 PM'])
+        # One changed date is not a regular hour.
+        before=shown()
+        self.availability(teacher,True,'date',('2027-01-11','09:00','10:00'))
+        self.assertEqual(shown(),before)
+        with patch('studio_request_context.now', return_value=datetime(2027,1,4,12,0,tzinfo=s.KST)):
+            self.assertEqual(shown()[0],'KST')
+        import studio_search_pages as search_pages
+        with patch.dict(search_pages.settings.BUSINESS,BUSINESS_ADDRESS='Example street'):
+            hours=search_pages.seo_business_schema()['openingHoursSpecification']
+        self.assertEqual([(h['dayOfWeek'],h['opens'],h['closes']) for h in hours],[
+            (['Monday'],'12:00','13:00'),(['Monday'],'14:30','22:00'),
+            (['Tuesday','Wednesday','Thursday','Friday'],'12:00','22:00'),(['Saturday'],'11:00','20:00')])
 
     def test_availability_requires_the_teacher_and_valid_times(self):
         s=self.studio

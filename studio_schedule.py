@@ -40,6 +40,19 @@ def open_ranges(db, day):
     return json.loads(row[0])
 
 
+def weekly_ranges(db):
+    return [json.loads(row[0]) for row in db.execute('SELECT ranges FROM schedule_weekly ORDER BY weekday')]
+
+
+def weekday_groups(weekly):
+    """Weekdays (0 is Monday) that share the same opening hours. Closed days are left out."""
+    groups = {}
+    for weekday, ranges in enumerate(weekly):
+        if ranges:
+            groups.setdefault(json.dumps(ranges), []).append(weekday)
+    return [(days, json.loads(ranges)) for ranges, days in groups.items()]
+
+
 def within_hours(db, day, start, end):
     return any(a <= start and end <= b for a, b in open_ranges(db, day))
 
