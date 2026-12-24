@@ -350,8 +350,6 @@
  }
  // Consent lives on the prep screen beside the start button, never in a popup. A ticked box is
  // the stored consent; unticking withdraws it.
- // Guests are not sent to Azure for pronunciation, so the general AI consent covers their report.
- const examConsent=mock?'speaking':'speakingExam';
  let services=null,warned=false;
  async function prepareConsent(){
   const token=session,valid=()=>current(token)&&phase==='orientation',off={enabled:false};
@@ -360,8 +358,8 @@
   const check=path=>api(path,null,'GET',startSignal()).catch(()=>off);
   const loading=services=Promise.all([check('studio/tts'),check('studio/speaking-feedback')]).then(([voice,ai])=>({voice:voice.enabled===true,ai:ai.enabled===true}));
   ui.AutoLabel.textContent=isPractice()?'답변을 텍스트로 자동 변환':mock?'시험 후 AI 리포트 받기':'시험 후 리포트 자동 만들기 및 저장';
-  ui.AutoGuide.textContent=isPractice()?'답변 녹음을 OpenAI로 보내요.':mock?'녹음, 질문, 답변을 OpenAI로 보내 비공식 예상 등급과 연습할 점을 만들어요.':'녹음과 답변을 OpenAI와 Azure로 보내 리포트를 만들고 My Progress에 저장해요. 언제든 삭제할 수 있어요.';
-  const rows=[[ui.VoiceRow,ui.VoiceChoice,ui.VoiceInfo,'listening','voice'],[ui.AutoRow,ui.AutoTranscribe,ui.AutoInfo,isPractice()?'speaking':examConsent,'ai']];
+  ui.AutoGuide.textContent=isPractice()?'답변 녹음을 OpenAI로 보내요.':mock?'녹음과 답변을 OpenAI와 Azure로 보내 비공식 예상 등급, 발음, 연습할 점을 알려 드려요.':'녹음과 답변을 OpenAI와 Azure로 보내 리포트를 만들고 My Progress에 저장해요. 언제든 삭제할 수 있어요.';
+  const rows=[[ui.VoiceRow,ui.VoiceChoice,ui.VoiceInfo,'listening','voice'],[ui.AutoRow,ui.AutoTranscribe,ui.AutoInfo,isPractice()?'speaking':'speakingExam','ai']];
   for(const [,box,info,kind] of rows){
    const choice=studyNoticeChoice(kind);
    box.checked=choice.agreed;info.textContent=choice.message;
@@ -955,7 +953,8 @@
     clearTimeout(delivery);delivery=setTimeout(()=>{if(valid())void store();},saved?2500:0);
    }
    if(join){
-    const waiting=!same||busy||settling();
+    // Signing up does not wait for the pronunciation check.
+    const waiting=!same||saving||exam&&!exam.settled()||settling();
     join.disabled=joining||waiting&&!undelivered;join.textContent=waiting&&!undelivered?'답변 정리 중…':'회원가입하고 결과 저장';
    }
    save.disabled=busy||same;remove.hidden=!!sample||!!mock||!saved;remove.disabled=busy;
@@ -1018,7 +1017,7 @@
   progress.setAttribute('role','status');
   heading.append(make('h3','','Mock Exam Report'),make('p','',(exam==='opic'?'OPIc':'TOEIC Speaking')+' · '+new Date().toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric'})+' · '+questions.length+'문항'));
   ui.Report.replaceChildren(heading,progress,start,stage);ui.Report.hidden=false;
-  let kit=null,ports=null,busy=false,available=false,estimate=null,ratedText='',failed=false,delivery=null,sound=null,deliveryNote='',checked=false,rows=[],painted='',tools=null;
+  let kit=null,ports=null,busy=false,available=false,estimate=null,ratedText='',failed=false,delivery=null,sound=null,deliveryNote='',checked=false,analyzed=false,listening=null,rows=[],painted='',tools=null;
   const edited='답변을 수정했어요. 리포트를 다시 확인해 주세요.';
   const loading=typeof studioSpeakingKit==='function'?studioSpeakingKit().then(module=>{
    kit=module;if(typeof speakingStudentPorts==='function')ports=speakingStudentPorts(module,owner,valid);
@@ -1058,33 +1057,63 @@
    if(!valid()||typeof response.band!=='string')return;
    estimate=response;ratedText=text;failed=false;
   }
+  // Another exam may hold the server's slots. Wait for a turn instead of dropping the clip.
+  async function sendClip(body){
+   for(let tries=0;;tries++){
+    try{return await api('studio/pronunciation',body);}
+    catch(error){
+     if(!valid()||error.httpStatus!==409||tries>=100)throw error;
+     await new Promise(resolve=>setTimeout(resolve,3000));
+    }
+   }
+  }
+  // Every recorded answer, from start to end.
   async function listen(){
    if(checked||!kit)return;
    checked=true;
-   // Public links have no pronunciation allowance.
-   if(mock)return;
    if(!await pronunciationAvailable()){deliveryNote='발음 확인 서비스를 지금 사용할 수 없어요.';return;}
-   const picks=kit.pickChecks(questions.map((_,i)=>({recorded:!!results[i]?.blob,seconds:(results[i]?.elapsed||0)/1000,transcript:results[i]?.transcript})));
-   if(!picks.length){deliveryNote='답변이 너무 짧아 발음을 확인하지 않았어요.';return;}
-   const checks=[];let limit='';
-   for(const i of picks){
-    try{
-     const audio=await speakingPronunciationWav(results[i].blob);if(!valid())return;
-     const response=await api('studio/pronunciation',{...data.pronunciationRequest(questions[i],audio),exam:trendSession});
-     if(!valid())return;
-     if(Number.isFinite(response.metrics?.accuracy))checks.push({...response,question:i+1});
-    }catch(error){
-     if(!valid())return;
-     deliveryNote='일부 답변의 발음은 확인하지 못했어요.';
-     if(error.httpStatus===429){limit=error.message;break;}
+   const picks=questions.flatMap((_,i)=>results[i]?.blob?[i]:[]),checks=[];
+   let next=0,done=0,limit='',missed=false;
+   const announce=()=>{if(valid()&&analyzed)tell(progress,'발음을 확인하고 있어요… '+done+'/'+picks.length+' · 이 화면을 닫지 마세요.');};
+   listening=announce;
+   async function check(i){
+    let heard=false;
+    for await(const clip of speakingPronunciationClips(results[i].blob,valid)){
+     if(limit)return;
+     // A partial passage cannot be compared with the whole text.
+     const body=clip.whole?data.pronunciationRequest(questions[i],clip.audio):{mode:'speaking',audio:clip.audio,consent:true};
+     try{
+      const response=await sendClip({...body,exam:trendSession});
+      if(!valid())return;
+      if(!Number.isFinite(response.metrics?.accuracy))throw Error();
+      heard=true;
+      checks.push({...response,question:i+1,seconds:clip.seconds,
+       sounds:(response.sounds||[]).map(hit=>Number.isFinite(hit.start)?{...hit,start:hit.start+clip.start}:hit)});
+     }catch(error){
+      if(!valid())return;
+      if(error.httpStatus===429){limit=error.message;return;}
+      if(error.httpStatus!==422)missed=true; // 422 is a clip without speech.
+     }
+    }
+    if(!heard)missed=true;
+   }
+   async function work(){
+    while(next<picks.length&&!limit&&valid()){
+     const i=picks[next++];
+     try{await check(i);}catch{missed=true;}
+     done++;announce();
     }
    }
+   await Promise.all([work(),work()]);
+   listening=null;
+   if(!valid())return;
    ({delivery,sound}=kit.combineChecks(checks));
+   if(limit||missed)deliveryNote='일부 답변의 발음은 확인하지 못했어요.';
    if(!delivery)deliveryNote=limit||'발음을 확인하지 못했어요.';
   }
   async function generate(approved=false){
    if(!valid()||busy||!available)return;
-   if(!approved&&(!await requestStudyNotice(examConsent,{preferRemember:true,current:valid})||!valid()))return;
+   if(!approved&&(!await requestStudyNotice('speakingExam',{preferRemember:true,current:valid})||!valid()))return;
    busy=true;tools.update();
    let message='';
    try{
@@ -1092,14 +1121,19 @@
     if(!complete()){tell(progress,'답변을 텍스트로 바꾸고 있어요…');await transcribeAll(approved);}
     if(!valid())return;
     tell(progress,'리포트를 만들고 있어요…');
-    await Promise.all([analyze().catch(error=>{message=error.message||'분석을 마치지 못했어요.';}),listen()]);
+    analyzed=false;
+    await Promise.all([analyze().catch(error=>{message=error.message||'분석을 마치지 못했어요.';}).then(()=>{
+     analyzed=true;if(!valid()||!listening)return;
+     // Show and save the report now. The pronunciation check takes minutes and is added afterwards.
+     listening();tools.update();void tools.store();
+    }),listen()]);
    }finally{
     busy=false;
     if(valid()){tell(progress,message,!!message);tools.update();void tools.store();}
    }
   }
   start.onclick=()=>void generate();
-  return {refresh,band,busy:()=>busy,generate,attach(value){tools=value;},
+  return {refresh,band,busy:()=>busy,settled:()=>!busy||analyzed&&!!listening,generate,attach(value){tools=value;},
    enable(value){available=value;if(!value)progress.textContent='';refresh();},
    history(value){rows=mock?[]:value;},
    fields:()=>({...(delivery?{delivery}:{}),report:evidenceFields()})};

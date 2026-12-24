@@ -8,6 +8,8 @@ MAX_MEDIA_BYTES = 2 * 1024 ** 3
 PERSONAL_AI_REQUESTS = 100
 DAILY_AI_REQUESTS = 200
 DAILY_SPEECH_CHARS = 60000
+# Clips of up to 30 seconds, about eight hours of speech across all guests.
+DAILY_PRONUNCIATION_CHECKS = 1000
 
 
 def is_guest(owner):

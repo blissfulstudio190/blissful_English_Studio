@@ -122,7 +122,7 @@ class ExamReport(unittest.TestCase):
                dict(report=dict(REPORT, fix=dict(REPORT['fix'], question=99))),
                dict(report=dict(REPORT, reason='insufficient')),  # A range and a reason for none.
                dict(report=dict(REPORT, sound=dict(REPORT['sound'], start=-1))),
-               dict(delivery=dict(checked=0, accuracy=0)), dict(delivery=dict(checked=4, accuracy=80)),
+               dict(delivery=dict(checked=0, accuracy=0)), dict(delivery=dict(checked=16, accuracy=80)),
                dict(delivery=dict(checked=1, accuracy=None))]
         for extra in bad:
             with self.subTest(extra=extra):
@@ -225,10 +225,68 @@ class ExamEvidence(unittest.TestCase):
         db.row_factory = sqlite3.Row
         intro, normal = date(2026, 12, 22), date(2027, 3, 1)
         for day in (intro, normal):
-            self.assertEqual([bool(reserve_exam(db, 'a', day, 'exam-one')) for _ in range(4)], [False] * 3 + [True])
+            self.assertEqual([bool(reserve_exam(db, 'a', day, 'exam-one')) for _ in range(121)], [False] * 120 + [True])
             self.assertTrue(reserve_exam(db, 'a', day, 'exam-two'))
             self.assertIsNone(reserve_exam(db, 'b', day, 'exam-two'))
         self.assertEqual([bool(reserve_practice(db, 'a', normal)) for _ in range(6)], [False] * 5 + [True])
+
+    def test_guests_share_a_daily_pronunciation_pool(self):
+        from datetime import date
+        import studio_mock_limits as limits
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        with patch.object(limits, 'DAILY_PRONUNCIATION_CHECKS', 2):
+            results = [bool(reserve_exam(db, owner, date(2026, 12, 26), 'exam-one'))
+                       for owner in ('mockguest_a', 'mockguest_b', 'mockguest_c', 'member')]
+        self.assertEqual(results, [False, False, True, False])
+
+    def test_every_phrase_after_a_pause_is_scored(self):
+        # A stand-in for the Speech SDK: two phrases, silence, then the end of the recording.
+        import io
+        import wave
+        from types import ModuleType, SimpleNamespace as NS
+        import studio_pronunciation_routes as routes
+        from studio_web import app
+        def phrase(accuracy, fluency, ticks, words):
+            return json.dumps(dict(Duration=ticks, NBest=[dict(AccuracyScore=accuracy, FluencyScore=fluency, Words=[
+                dict(Word=word, Offset=at, AccuracyScore=60, Phonemes=[dict(Phoneme='θ', AccuracyScore=40)]) for word, at in words])]))
+        phrases = [phrase(90, 80, 10_000_000, [('think', 0)]),
+                   phrase(60, 50, 20_000_000, [('three', 150_000_000), ('thing', 160_000_000)])]
+        outcome = dict(reason='end')
+        class Signal:
+            def connect(self, handler): self.fire = handler
+        class Recognizer:
+            def __init__(self, **_): self.recognized, self.canceled, self.session_stopped = Signal(), Signal(), Signal()
+            def start_continuous_recognition_async(self):
+                def run():
+                    for text in phrases:
+                        self.recognized.fire(NS(result=NS(reason='speech', properties=NS(get_property=lambda _, text=text: text))))
+                    self.recognized.fire(NS(result=NS(reason='silence')))
+                    self.canceled.fire(NS(cancellation_details=NS(reason=outcome['reason'])))
+                return NS(get=run)
+            def stop_continuous_recognition_async(self): return NS(get=lambda: None)
+        sdk = ModuleType('azure.cognitiveservices.speech')
+        vars(sdk).update(
+            SpeechConfig=lambda **_: NS(set_property=lambda *_: None), SpeechRecognizer=Recognizer,
+            PropertyId=NS(SpeechServiceConnection_InitialSilenceTimeoutMs=1, SpeechServiceResponse_JsonResult=2),
+            ResultReason=NS(RecognizedSpeech='speech'), CancellationReason=NS(Error='error'),
+            audio=NS(PushAudioInputStream=lambda **_: NS(write=lambda _: None, close=lambda: None),
+                     AudioStreamFormat=lambda **_: None, AudioConfig=lambda **_: None),
+            PronunciationAssessmentConfig=lambda **_: NS(apply_to=lambda _: None),
+            PronunciationAssessmentGradingSystem=NS(HundredMark=1), PronunciationAssessmentGranularity=NS(Phoneme=1))
+        services = ModuleType('azure.cognitiveservices')
+        services.speech = sdk
+        wav = io.BytesIO()
+        with wave.open(wav, 'wb') as out:
+            out.setnchannels(1); out.setsampwidth(2); out.setframerate(16000); out.writeframes(b'\0' * 32000)
+        modules = {'azure': ModuleType('azure'), 'azure.cognitiveservices': services, 'azure.cognitiveservices.speech': sdk}
+        with patch.dict('sys.modules', modules), app.app_context():
+            data = routes.request_unscripted_assessment(wav.getvalue()).json
+            self.assertEqual((data['metrics']['accuracy'], data['metrics']['fluency']), (70, 60))
+            self.assertEqual([(s['word'], s['start']) for s in data['sounds']], [('think', 0), ('three', 15), ('thing', 16)])
+            # A dropped connection is never reported as a finished check.
+            outcome['reason'] = 'error'
+            self.assertEqual(routes.request_unscripted_assessment(wav.getvalue())[1], 502)
 
     def test_sounds_keep_the_start_of_their_word(self):
         best = dict(AccuracyScore=70, FluencyScore=70, Words=[

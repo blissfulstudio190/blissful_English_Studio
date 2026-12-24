@@ -160,7 +160,7 @@ return studioJsonRequest(path,data,method,{sessionCheck:true,bookingMessage:true
 async function studioJsonRequest(path,data,method,options={}){
  if(window.studioStudentPreview)return window.studioPreviewRequest(path,data,method);
  // The public exam link has no account pages. The server also rejects these requests.
- if(window.studioMockExam&&!/^studio\/(speaking-|opic-survey|tts$)|^mock\/claim$/.test(path))throw Error('모의고사 링크에서는 이용할 수 없는 기능이에요.');
+ if(window.studioMockExam&&!/^studio\/(speaking-|opic-survey|(?:tts|pronunciation)$)|^mock\/claim$/.test(path))throw Error('모의고사 링크에서는 이용할 수 없는 기능이에요.');
  if((method||(data?'POST':'GET')).toUpperCase()!=='GET'){
   studioSharedReads.clear();
   try{return await studioJsonFetch(path,data,method,options)}finally{studioSharedReads.clear()}
