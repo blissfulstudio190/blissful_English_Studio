@@ -393,9 +393,8 @@
   controls.classList.toggle('reader-grouped-dock',inHeader);
   const wide=inHeader&&root.clientWidth>=1100;
   root.classList.toggle('reader-wide-header',wide);
-  // Share the document row when it fits. Otherwise keep this group outside
-  // the collapsible document tools, including in portrait and landscape.
-  const target=wide?quickStrip:$r('readerAnnotations');
+  // The selection tools have one place on every screen: over the top right of the page.
+  const target=$r('readerAnnotations');
   if(selectionActions.nextElementSibling!==target){
    const focused=selectionActions.contains(document.activeElement)?document.activeElement:null;
    target.before(selectionActions);
@@ -1250,18 +1249,18 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   if(!ready)selectionActions.classList.remove('reader-selection-room');
   else placeSelectionActions();
  }
- // On phones the tools unfold over the top edge of the page, directly below the
- // player, so the text stays still. Make room only when they would hide the
+ // The tools unfold over the top right corner of the page, directly below the
+ // toolbar, so the text stays still. Make room only when they would hide the
  // selected words or an open panel.
  function placeSelectionActions(){
-  if(!compactStudyMedia.matches||selectionActions.classList.contains('reader-selection-room'))return;
-  root.style.setProperty('--reader-selection-top',controls.offsetHeight+'px');
+  if(selectionActions.classList.contains('reader-selection-room'))return;
+  root.style.setProperty('--reader-selection-top',(hero.contains(controls)?hero:controls).offsetHeight+'px');
   root.style.setProperty('--reader-selection-height',selectionActions.offsetHeight+'px');
   const bar=selectionActions.getBoundingClientRect(),surface=pdfPane.hidden?paper:pdfPane;
   const spot=word=>pdfPane.hidden?{page:pages[word.dataset.section]?.page,at:pages[word.dataset.section]?.sourceOffset+Number(word.dataset.offset)}
    :{page:Number(word.dataset.physical),at:Number(word.dataset.originalOffset)};
   const covered=[...surface.querySelectorAll(pdfPane.hidden?'[data-offset]':'[data-original-offset]')].some(word=>{
-   const r=word.getBoundingClientRect();if(!r.width||r.bottom<=bar.top||r.top>=bar.bottom)return false;
+   const r=word.getBoundingClientRect();if(!r.width||r.bottom<=bar.top||r.top>=bar.bottom||r.right<=bar.left||r.left>=bar.right)return false;
    const {page,at}=spot(word);return selectedHighlightRanges.some(x=>x.page===page&&at<x.end&&at+word.textContent.length>x.start);
   });
   selectionActions.classList.toggle('reader-selection-room',covered||!$r('readerAnnotations').hidden||!$r('readerShadowPanel').hidden);

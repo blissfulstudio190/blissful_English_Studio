@@ -3163,9 +3163,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   display:flex;flex:none;align-items:center;justify-content:center;flex-wrap:wrap;
   gap:var(--studio-control-gap);padding:4px;min-width:0
  }
- #teacherReaderPage .reader-paper-tools>#readerSelectionActions:not([hidden]){
-  padding:0 10px 0 0;border-right:1px solid var(--studio-surface-border,#dedbd9);flex-wrap:nowrap
- }
  #teacherReaderPage.reader-mobile-collapsed .reader-main:not(:has(>#readerShadowPanel:not([hidden]),>#readerAnnotations:not([hidden]))){
   /* The paper is the scroll container. Focusing a word must not scroll the toolbar underneath the player. */
   display:flex;flex-direction:column;overflow:clip;
@@ -3174,18 +3171,20 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage.reader-mobile-collapsed .reader-main>:is(#readerPaper,#readerPdfPane){
   min-height:96px;flex-shrink:1
  }
- /* Phones show the selection tools only for a selection. They unfold directly below the
-    player, over the edge of the page, so the words being selected do not move. */
+ /* The selection tools appear only for a selection, as wide as their five buttons, over the
+    top right corner of the page. The words being selected do not move. */
+ #teacherReaderPage .reader-main>#readerSelectionActions:not(:has(button:enabled)){display:none!important}
+ #teacherReaderPage .reader-main>#readerSelectionActions:not([hidden]){
+  position:sticky;top:0;z-index:3;box-sizing:border-box;width:max-content;max-width:100%;padding:4px;
+  margin:0 0 calc(-1*var(--reader-selection-height,54px)) auto;justify-content:flex-end;
+  background:var(--studio-surface,#fff);border:1px solid var(--studio-surface-border,#dedbd9);border-radius:0 0 0 10px
+ }
+ /* The selected words are under the tools: move the page down instead of hiding them. */
+ #teacherReaderPage .reader-main>#readerSelectionActions.reader-selection-room{margin-bottom:0}
+ /* Stay below a toolbar that is pinned to the top of the screen. */
+ #teacherReaderPage:not(.reader-focus-mode,:has(.reader-landscape-toolbar)) #readerSelectionActions,
+ #teacherReaderPage:not(.reader-focus-mode):is(.reader-playback-active,:has(#readerBackToReading:enabled)) .document-reader-dock.reader-landscape-toolbar~.reader-body #readerSelectionActions{top:var(--reader-selection-top,0px)}
  @media (max-width:760px),(orientation:landscape) and (max-height:540px) and (max-width:1100px){
-  #teacherReaderPage #readerSelectionActions:not(:has(button:enabled)){display:none!important}
-  #teacherReaderPage .reader-main>#readerSelectionActions:not([hidden]){
-   position:sticky;top:0;z-index:3;margin:0 0 calc(-1*var(--reader-selection-height,52px));padding:4px;box-sizing:border-box;
-   background:var(--studio-surface,#fff);border-bottom:1px solid var(--studio-surface-border,#dedbd9)
-  }
-  /* The selected words are at the top of the page: move it down instead of hiding them. */
-  #teacherReaderPage .reader-main>#readerSelectionActions.reader-selection-room{margin-bottom:0}
-  /* Stay below the player while it is pinned to the top of the screen. */
-  #teacherReaderPage:not(.reader-focus-mode):is(.reader-playback-active,:has(#readerBackToReading:enabled)) .document-reader-dock.reader-landscape-toolbar~.reader-body #readerSelectionActions{top:var(--reader-selection-top,0px)}
   #teacherReaderPage .reader-main{overflow:clip}
   /* The same 4px separates every row, from the site header down to the page. */
   #teacherReaderPage:not(.reader-empty,.reader-focus-mode){
