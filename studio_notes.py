@@ -27,19 +27,8 @@ NOTE_ID = re.compile(r'[0-9a-f]{32}')
 
 
 class NoteCleaner(RichCleaner):
-    """The shared allowlist plus plain tables and checklists. No client CSS or ids."""
+    """The shared allowlist plus plain tables. No client CSS or ids."""
     tags = RichCleaner.tags | {'table', 'tbody', 'tr', 'td', 'th'}
-
-    def handle_starttag(self, tag, attrs):
-        values = dict(attrs)
-        if tag == 'ul' and 'data-note-check' in values:
-            self.out.append('<ul data-note-check="1">')
-            self.stack.append('ul')
-        elif tag == 'li' and values.get('data-checked') in ('true', 'false'):
-            self.out.append(f'<li data-checked="{values["data-checked"]}">')
-            self.stack.append('li')
-        else:
-            super().handle_starttag(tag, attrs)
 
 
 def clean_note(value):

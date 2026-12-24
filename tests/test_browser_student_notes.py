@@ -113,21 +113,17 @@ class NotesBrowser(unittest.TestCase):
         expect(self.editor(page)).to_contain_text('More')
         self.assertEqual((self.errors, self.confirms), ([], []))
 
-    def test_formatting_checklist_table_and_photo_round_trip(self):
+    def test_formatting_list_table_and_photo_round_trip(self):
         page = self.open()
         page.get_by_role('button', name='새 노트').click()
         ed = self.editor(page)
         ed.press_sequentially('Bold ')
-        page.locator('#studentNoteForm [aria-label="체크리스트"]').click()
-        # The caret stays after the existing words when a line becomes a checklist.
+        page.locator('#studentNoteForm [aria-label="글머리표"]').click()
+        # The caret stays after the existing words when a line becomes a list.
         page.keyboard.type('Read')
         expect(ed.locator('li').first).to_have_text('Bold Read')
         ed.press('Enter')
         ed.press_sequentially('Write')
-        box = ed.locator('li').first.bounding_box()
-        page.mouse.click(box['x'] - 18, box['y'] + 14)
-        expect(ed.locator('li').first).to_have_attribute('data-checked', 'true')
-        expect(ed.locator('li').nth(1)).to_have_attribute('data-checked', 'false')
         ed.press('Control+End')
         ed.press('Enter')
         ed.press('Enter')
@@ -149,7 +145,7 @@ class NotesBrowser(unittest.TestCase):
         expect(page.locator('.student-note-status')).to_have_text('저장됨', timeout=10000)
         page.get_by_role('button', name='노트 목록').click()
         page.locator('.student-note-open').click()
-        for selector, count in (('td', 12), ('li[data-checked=true]', 1), ('img', 1)):
+        for selector, count in (('td', 12), ('li', 2), ('img', 1)):
             expect(ed.locator(selector)).to_have_count(count)
         expect(ed.locator('td').nth(1)).to_have_text('뜻')
         # Opening an unchanged note does not write it again.
@@ -315,8 +311,7 @@ class NotesBrowser(unittest.TestCase):
                 ed.click()
                 ed.press('Control+End')
                 ed.press('Enter')
-                page.locator('#studentNoteForm [aria-label="체크리스트"]').click()
-                page.keyboard.type('Review lesson notes')
+                page.keyboard.type('It depends on the situation.')
                 page.keyboard.press('Enter')
                 page.keyboard.type('Record my answer')
                 expect(page.locator('.student-note-status')).to_have_text('저장됨')
@@ -334,6 +329,7 @@ class NotesBrowser(unittest.TestCase):
                     self.assertLess(box['height'], 60)
                     self.assertLessEqual(box['y'] + box['height'], height + 1)
                     expect(everything).to_be_hidden()
+                    expect(page.locator('#studentNoteForm [data-rich-color=foreColor]')).to_be_visible()
                     page.get_by_role('button', name='글자와 목록 도구').click()
                     expect(everything).to_be_visible()
                     page.keyboard.type('!')

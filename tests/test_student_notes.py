@@ -107,13 +107,13 @@ class StudentNotes(unittest.TestCase):
             self.assertEqual([(r['kind'], r['id']) for r in found], [('my_note', B)])
             self.assertEqual(search_learning(c, 'bob', 'perfect', 0), [])
 
-    def test_formatting_keeps_tables_and_checklists_but_no_scripts(self):
+    def test_formatting_keeps_tables_but_no_scripts(self):
         html = ('<table onclick="x()"><tbody><tr><td style="color:red;position:fixed">A</td></tr></tbody></table>'
-                '<ul data-note-check="1"><li data-checked="true" id="x">Done</li></ul>'
+                '<ul id="x"><li>Done</li></ul>'
                 '<script>alert(1)</script><a href="javascript:x">L</a><img src=x onerror=y>')
         clean = clean_note(html)
         self.assertIn('<table><tbody><tr><td>A</td></tr></tbody></table>', clean)
-        self.assertIn('<ul data-note-check="1"><li data-checked="true">Done</li></ul>', clean)
+        self.assertIn('<ul><li>Done</li></ul>', clean)
         for unsafe in ('onclick', 'script>', 'javascript', 'onerror', 'position', 'id='):
             self.assertNotIn(unsafe, clean)
 

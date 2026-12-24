@@ -185,7 +185,7 @@
  let changeTimer=null;
  const touched=()=>{if(!note||note.loading)return;hint();clearTimeout(changeTimer);changeTimer=setTimeout(changed,250)};
  const collect=()=>{if(changeTimer){clearTimeout(changeTimer);changeTimer=null;changed()}};
- new MutationObserver(touched).observe(ed,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['style','color','face','data-checked','data-note-check']});
+ new MutationObserver(touched).observe(ed,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['style','color','face']});
  titleField.addEventListener('input',touched);
  const unsaved=()=>!!note&&hasContent()&&note.change!==note.saved;
  async function flush(){collect();return !note||!unsaved()||(await note.queue.settle())}
@@ -270,7 +270,7 @@
   note.change++;note.queue=makeQueue(note);paintNoteMeta();paintFiles();void note.queue.flush();
  }
 
- /* Lists, checklists and tables */
+ /* Lists and tables */
  const toolbar=form.querySelector('.rich-tools'),compact=matchMedia('(max-width:600px),(max-height:520px) and (max-width:960px)');
  // Phones show the everyday tools in one row above the keyboard. Aa opens the rest.
  const allTools=button('Aa','secondary student-note-more-tools',()=>showAllTools(!toolbar.hasAttribute('data-all-tools')));
@@ -307,13 +307,6 @@
   else if(item){range.selectNodeContents(item);range.collapse(false)}else return;
   range.collapse(true);const now=getSelection();now.removeAllRanges();now.addRange(range);
  }
- function toggleChecklist(){
-  const current=closest('ul');
-  if(current?.hasAttribute('data-note-check')){listCommand('insertUnorderedList');return}
-  if(!current)listCommand('insertUnorderedList');
-  const target=closest('ul');if(!target)return;
-  target.dataset.noteCheck='1';for(const item of target.children)if(item.tagName==='LI')item.dataset.checked='false';
- }
  function insertTable(){
   const row='<tr>'+'<td><br></td>'.repeat(3)+'</tr>';
   document.execCommand('insertHTML',false,'<table><tbody>'+row.repeat(3)+'</tbody></table><div><br></div>');
@@ -332,26 +325,14 @@
  document.addEventListener('selectionchange',()=>{if(note&&!tableTools.contains(document.activeElement))paintTableTools()});
  bar.append(editTool('•','글머리표',()=>listCommand('insertUnorderedList'),'list'),
   editTool('1.','번호 목록',()=>listCommand('insertOrderedList'),'list-ordered'),
-  editTool('☑ 체크','체크리스트',toggleChecklist),editTool('표','표 넣기',insertTable));
- for(const tool of [bar.querySelector('[data-rich-color=hiliteColor]')?.closest('details'),bar.querySelector('[data-study-icon=image]'),bar.querySelector('[aria-label="체크리스트"]')])tool?.classList.add('student-note-key');
+  editTool('표','표 넣기',insertTable));
+ for(const tool of [bar.querySelector('[data-rich-color=hiliteColor]')?.closest('details'),bar.querySelector('[data-study-icon=image]'),bar.querySelector('[data-rich-color=foreColor]')?.closest('details')])tool?.classList.add('student-note-key');
  ed.before(tableTools);
- const checkItem=target=>target instanceof Element?target.closest('ul[data-note-check]>li'):null;
- ed.addEventListener('click',event=>{
-  const item=checkItem(event.target);
-  if(item&&event.clientX<item.getBoundingClientRect().left+2)item.dataset.checked=String(item.dataset.checked!=='true');
- });
  ed.addEventListener('keydown',event=>{
-  if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){
-   const item=closest('ul[data-note-check]>li');if(item){event.preventDefault();item.dataset.checked=String(item.dataset.checked!=='true')}
-  }
   if(event.key!=='Tab'||event.ctrlKey||event.altKey)return;
   const cell=closest('td,th');if(!cell)return;
   const cells=[...cell.closest('table').querySelectorAll('td,th')],next=cells[cells.indexOf(cell)+(event.shiftKey?-1:1)];
   if(next){event.preventDefault();const range=document.createRange();range.selectNodeContents(next);const sel=getSelection();sel.removeAllRanges();sel.addRange(range)}
- });
- // Chrome copies the checked state to the line made by Enter.
- ed.addEventListener('input',event=>{
-  if(event.inputType==='insertParagraph'){const item=closest('ul[data-note-check]>li');if(item&&!item.textContent.trim())item.dataset.checked='false'}
  });
 
  /* Reader, Shadowing and the selection toolbar */

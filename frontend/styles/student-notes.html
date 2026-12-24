@@ -117,11 +117,6 @@
 :is(#studentNoteForm,.student-shared-note,.student-note-print) :is(ul,ol){margin:6px 0;padding-inline-start:28px}
 :is(#studentNoteForm,.student-shared-note,.student-note-print) img{display:block;max-width:100%;height:auto;margin:8px 0;border-radius:6px}
 :is(#studentNoteForm,.student-shared-note,.student-note-print) h3{margin:10px 0 4px;font-size:1.1em}
-:is(#studentNoteForm,.student-shared-note,.student-note-print) ul[data-note-check]{padding-inline-start:36px;list-style:none}
-ul[data-note-check]>li{position:relative;min-height:28px}
-ul[data-note-check]>li::before{content:'';position:absolute;inset-inline-start:-32px;top:.25em;box-sizing:border-box;width:22px;height:22px;border:2px solid #6f8a68;border-radius:5px;background:#fff;cursor:pointer;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-ul[data-note-check]>li[data-checked=true]::before{border-color:#655087;background:#655087 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") center/16px no-repeat}
-ul[data-note-check]>li[data-checked=true]{color:#66706a;text-decoration:line-through}
 @media print{
  body.printing-receipt #printReceipt.student-note-print{display:block!important;box-sizing:border-box;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;color:#1f2937;font:12pt/1.65 "Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif;text-align:left}
  .student-note-print h1{margin:0 0 4px!important;font-size:20pt!important;font-weight:400!important;text-align:left}
