@@ -3,7 +3,7 @@
 (function(){
  const host=document.getElementById('learningInsights'),quick=document.getElementById('learningQuickActions'),actions=document.getElementById('myProgressDetails');
  if(!host||!quick||!actions)return;
- const notebookLabels={vocab:'단어장',mistake:'오답노트',scrap:'스크랩'};
+ const notebookLabels={vocab:'단어장',mistake:'오답노트',scrap:'스크랩',my_note:'내 노트'};
  const metric=(label,value)=>{const item=make('div','insight-metric');item.append(make('span','tiny',label),make('strong','',String(value)));return item};
  const addMetrics=(parent,values)=>{const grid=make('div','insight-metrics');for(const [key,value] of values)grid.append(metric(key,value));parent.append(grid)};
  const heading=(parent,text,icon)=>{const title=make('h3','',text);if(icon)title.dataset.actionIcon=icon;parent.append(title)};
@@ -68,6 +68,9 @@
   if(!show){savedExams?.remove();savedExams=null;return}
   if(savedExams?.isConnected)return;
   savedExams=speakingProgress(student.id);document.getElementById('myProgressReports').append(savedExams);
+  if(window.studioOpenMockResult){
+   window.studioOpenMockResult=false;savedExams.open=true;savedExams.scrollIntoView({block:'start'});
+  }
  }
  function openInsight(title,mode){
   if(!canUseVocabulary()||local||!studioLearningInteractive())return;
@@ -130,6 +133,7 @@
    case 'journal':view('studentJournalPage',false,{journalPane:'entry:'+r.id});break;
    case 'lesson_material':void openMaterials('',r.id);break;
    case 'note':void showLessonNote(r.booking,r.date||'',{noteId:r.id});break;
+   case 'my_note':window.studioNotes?.open(r.id);break;
    case 'mistake':activateMyLessonTab('vocab');void openMyMistakes(r.id);break;
    case 'scrap':
    case 'vocab':{

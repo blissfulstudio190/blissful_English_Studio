@@ -6,7 +6,7 @@ window.StudioStudyTime=(function(){
  let owner='',area='',seconds=0,sampled=0,touched=0,timer=null,sending=Promise.resolve();
  const member=()=>{
   const identity=String(qaIdentity()||'');
-  return identity.startsWith('student:')&&!admin&&!student?.guest_trial&&!local&&!config.review&&!publicPage&&!window.studioStudentPreview?identity:'';
+  return identity.startsWith('student:')&&!admin&&!student?.guest_trial&&!local&&!config.review&&!publicPage&&!window.studioStudentPreview&&!window.studioMockExam?identity:'';
  };
  function currentArea(){
   if(learningDialog.open){

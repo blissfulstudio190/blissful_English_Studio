@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import sqlite3
 from datetime import datetime
 from email.utils import formatdate
 from html import escape
@@ -16,6 +17,7 @@ import studio_site_content as site_content
 from studio_diary_search import search_publications
 from studio_diary_community import journal_search_available
 from studio_page import select_initial_studio_view
+from studio_schedule import hm, weekday_groups, weekly_ranges
 
 
 # Public, server-rendered search pages. Do not expose staging APIs or reviewer data.
@@ -53,8 +55,13 @@ def seo_business_schema():
         if settings.BUSINESS.get(key): org[prop]=settings.BUSINESS[key]
     if settings.BUSINESS.get('BUSINESS_ADDRESS'):
         org['address']={'@type':'PostalAddress','streetAddress':settings.BUSINESS['BUSINESS_ADDRESS'],'addressCountry':'KR'}
-        org['openingHoursSpecification']=[{'@type':'OpeningHoursSpecification','dayOfWeek':days,'opens':opens,'closes':closes} for days,opens,closes in [
-            (['Monday','Tuesday','Thursday'],'12:00','22:00'),(['Wednesday','Friday'],'14:00','22:00'),(['Saturday','Sunday'],'11:00','22:00')]]
+        # Search engines get the same regular hours as the booking calendar.
+        names=('Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday')
+        try:
+            with context.db() as c: weekly=weekly_ranges(c)
+        except sqlite3.Error: weekly=[]
+        org['openingHoursSpecification']=[{'@type':'OpeningHoursSpecification','dayOfWeek':[names[day] for day in days],'opens':hm(a),'closes':hm(b)}
+            for days,ranges in weekday_groups(weekly) for a,b in ranges]
     return org
 
 

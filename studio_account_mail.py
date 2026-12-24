@@ -25,7 +25,7 @@ def account_email_link(purpose, token):
 
 
 def send_token(ident,email,purpose):
-    if str(ident).startswith('trialguest_'): return False
+    if str(ident).startswith(('trialguest_', 'mockguest_')): return False
     if not settings.MAIL_READY: return False
     token=secrets.token_urlsafe(32); digest=hashlib.sha256(token.encode()).hexdigest()
     with context.db() as c:
