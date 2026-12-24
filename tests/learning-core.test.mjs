@@ -861,16 +861,16 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
-    [0,0,"student:fixture",0,"b6245e00bea2588ffed8db93d12a49a37933b059b92fbcc61491bbac75416a45"],
-    [0,1,"student:fixture",0,"7c45ca9c1e2b1b28a14de00dee1951b153004dc37fa737146a368466d774aaef"],
-    [7,0,"student:fixture",1,"f8664f4884be4eddafd7034659011422a471c1f7e98e44d4c1dc11d8d9eca456"],
-    [20,0,"student:fixture",2,"f554fe0443dd328c9c04e5b17e0c684367c47f529dc969fb7eb21b7a557af5fd"],
-    [35,0,"student:fixture",3,"7fe12502f9e8e4ad33ebcfd7c3708e12d336e78f0f923ede63b53ad9f3bcb13d"],
-    [50,0,"student:fixture",3,"ddb15b224d34caa023dac5e6b9412067baae01e2ed61c2c09d8093d51e15f2fe"],
-    [59,0,"student:fixture",3,"1f370043c696ca6fdaddb7c17cc03b4b5249f4a9f577f0551736078f06c2e178"],
-    [65,0,"student:fixture",4,"5d37f9dca33bdb3d94b207cac547facf8ba2f5a96c62e0dad84e05b131963113"],
-    [85,0,"teacher",4,"cb40f96a2dcf3f4fb5cfa03c3235a60b8268efffe5820215d77dd945dada769e"],
-    [99,0,"한글",4,"7b403a38d8f53c594f704cc815f7a7b99288b39e892ec74c83b0c6c5fd5a35ed"],
+    [0,0,"student:fixture",0,"339da866a4e74138e76f5466d836719edd324be6507db2289c817038d7197c09"],
+    [0,1,"student:fixture",0,"0d8a8cbb57396fe7741a140c5f043eedc3eff86ce0bc01265c1f154147b04a7a"],
+    [7,0,"student:fixture",1,"21df8009e164e03af93d2b297000760bf6cbcda2fa806f3931a23cf2cbd3c395"],
+    [20,0,"student:fixture",2,"b1acb4f22404af0f61a1a10a41220a9bff8b2e561be9561d1fc65ee231ed26b0"],
+    [35,0,"student:fixture",3,"6e2fdb85e85f39d9259ae73a43650809f6c2d7a29924c47108bac1f7ba506797"],
+    [50,0,"student:fixture",3,"3f1c66fbda7d15da0555bb84f505a2eb727da61a77dec2f1a354785b42fc69e0"],
+    [59,0,"student:fixture",3,"0c344a5e77d1d8f5f1f9df4cac206e84386cb8efde4dddc03587e08b6560d649"],
+    [65,0,"student:fixture",4,"bf4eaa91d8130cfb599d15502d3b42f1272c774e9e5d16b567d5c0e5d0872a5f"],
+    [85,0,"teacher",4,"2049fea790327aae564658ae2ce3fed1500905272dad8d612a01a6639741a21c"],
+    [99,0,"한글",4,"5ba3d8f0cf18a9032334850305cb1bdb4415ebf7416927c522155246135d3765"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
@@ -971,7 +971,7 @@ test('Repainted garden sheets get a new address', () => {
   const hash=createHash('sha256');
   for(const name of ['buds','flowers','fruit','growth','kernels','leaves','paper','seeds','watering-pot',...Array.from({length:30},(_,i)=>`species-${i}`)])hash.update(readFileSync(new URL(`../static/garden/${name}.webp`,import.meta.url)));
   // Browsers keep the sheets for a day: after repainting, raise artVersion and update both values.
-  assert.deepEqual([source.match(/const artVersion=(\d+);/)[1],hash.digest('hex').slice(0,16)],['2','f78cdbb3f68ffbe1']);
+  assert.deepEqual([source.match(/const artVersion=(\d+);/)[1],hash.digest('hex').slice(0,16)],['2','a70562f94e966b24']);
 });
 
 test('Leaves and flowers on one plant differ in view, tint and shape', () => {
@@ -999,6 +999,19 @@ test('Leaves and flowers on one plant differ in view, tint and shape', () => {
     assert.equal(fruiting,art.plant(4,70,cycle,owner),'the drawing stays the same on every visit');
   }
   assert.ok(folded>=25);
+});
+
+test('Young plants are never mirror images and never lose all their leaves', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog',lean=new Set();
+  for(let cycle=0;cycle<art.speciesCount;cycle++){
+    for(let n=5;n<35;n++)assert.ok(art.plant(2,n,cycle,owner).match(/skewX/g)?.length>=2,`${cycle} at ${n}`);
+    if(art.variety(owner,cycle).leaf==='rosette')continue;
+    const pair=[...art.plant(1,10,cycle,owner).matchAll(/translate\(([\d.]+) ([\d.]+)\) scale\((-?1) 1\)/g)].slice(0,2).map(m=>m.slice(1).map(Number));
+    assert.notEqual(pair[0][1],pair[1][1],'seed leaves sit at different heights');
+    lean.add(pair[0][2]);
+  }
+  assert.equal(lean.size,2,'species lean to either side');
 });
 
 test('Every stage uses the species own seed, leaf, bud and flower', () => {

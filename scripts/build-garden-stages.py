@@ -1,6 +1,6 @@
 """Paint every sheet used by garden-art.js in the manner of an antique botanical plate.
 
-Warm, slightly faded pigment: olive leaves with ochre edges, dusty petals over ivory,
+Clear, cheerful pigment as if freshly painted: spring-green leaves, bright petals over white,
 tone-on-tone brush lines instead of black outlines, and light from the upper left. The detailed
 paintings in scripts/garden-source are the drawings underneath the flower, fruit,
 seed-head and watering-can washes; they are never served.
@@ -110,13 +110,13 @@ class Cell:
         ends = np.abs(np.clip(t, 0, 1) - .56) ** 1.5
         curl = np.clip(np.abs(side) / (np.abs(side[mask > 0]).max() + 1e-4), 0, 1)
         depth = np.clip(.18 + .4 * ends + half * (.28 + .28 * curl) - .1 * (1 - half) * curl + .09 * pool + .2 * rim + .03 * PAPER, 0, 1)
-        lit = green * .42 + A([112, 106, 72])
-        shade = green * A([.6, .62, .52]) + A([4, 2, 2])
+        lit = green * .5 + A([112, 116, 62])
+        shade = green * A([.66, .74, .56]) + A([4, 4, 2])
         grain = depth + .05 * GRAIN[self.k % 6] + .04 * GRAIN[(self.k + 3) % 6]
         color = lit * (1 - grain[..., None]) + shade * grain[..., None]
         # Age shows first at the tip and margin: a little ochre, now and then russet.
-        ochre = np.clip(.16 + .5 * (t - .62) + .3 * rim + .16 * WASH[(self.k + 2) % 6], 0, .5)[..., None]
-        color = color * (1 - ochre) + (A([176, 146, 82]) * (1.12 - .5 * grain[..., None])) * ochre
+        ochre = np.clip(.05 + .42 * (t - .66) + .2 * rim + .12 * WASH[(self.k + 2) % 6], 0, .36)[..., None]
+        color = color * (1 - ochre) + (A([196, 172, 84]) * (1.12 - .5 * grain[..., None])) * ochre
         soft = cv2.GaussianBlur(mask, (0, 0), 1.6).astype(np.float32) / 255
         self.form = (cv2.erode(mask, np.ones((5, 5), np.uint8)) / 255.).astype(np.float32)
         self.over(soft * .95, np.clip(color, 0, 255))
@@ -222,8 +222,8 @@ def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, dep
 
 
 def living(green):
-    """The species' own green, aged the way old plates are: warmer, quieter and more olive."""
-    return A([116, 121, 66]) * .56 + A(green, float) * .44
+    """The species' own green in spring light: fresh, a little warm, never neon."""
+    return A([120, 148, 66]) * .46 + A(green, float) * .54
 
 
 B, D = (.08, .95), 45            # blade() in garden-art.js expects this diagonal
@@ -708,11 +708,12 @@ def thin(art, strength=1., size=1.):
     depth = depth * strength + (1 - strength) * np.clip(depth + .25, 0, 1)
     pigment = lab.copy()
     pigment[..., 0] = np.clip(lab[..., 0] - 5, 16, 94)
-    pigment[..., 1:] *= .8
-    pigment[..., 1] += 1.5 + 5 * leafy                                 # faded, warm and dusty
-    pigment[..., 2] += 5 + 4 * leafy
+    pigment[..., 0] += 2.5
+    pigment[..., 1:] *= 1.06 - .16 * leafy[..., None]                  # clear and lively, greens a little calmer
+    pigment[..., 1] += .8 + 1.5 * leafy
+    pigment[..., 2] += 1.5 + 2 * leafy
     pigment = cv2.cvtColor(pigment.astype(np.float32), cv2.COLOR_LAB2RGB).clip(0, 1) * 255
-    out = A([252, 243, 225], np.float32) * (1 - depth[..., None]) + pigment * depth[..., None]
+    out = A([255, 251, 243], np.float32) * (1 - depth[..., None]) + pigment * depth[..., None]
     ink = cv2.GaussianBlur(pigment, (0, 0), 4) * .5 + INK * .2
     pale = np.clip(1 - tint / 22, 0, 1)                                # white petals live by their line
     line = np.clip(.62 * drawing + (.42 + .14 * pale) * contour, 0, .72)[..., None]
@@ -730,7 +731,8 @@ def rewash(name, columns, rows, size=1.):
     out = Image.new('RGBA', (columns * W, rows * H))
     for i in range(columns * rows):
         x, y = i % columns * w, i // columns * h
-        out.paste(thin(art.crop((x, y, x + w, y + h)), size=size), (i % columns * W, i // columns * H))
+        cell = thin(art.crop((x, y, x + w, y + h)), size=size)
+        out.paste(brighten(cell) if name == 'fruit' else cell, (i % columns * W, i // columns * H))
     out.save(f'{OUT}{name}.webp', quality=86, method=6)
 
 
@@ -747,30 +749,31 @@ def filled(c, shape, color, amount):
 
 
 def pot():
+    """Wide and low, so it looks able to carry the plant."""
     c = Cell()
-    side = curve((.83, .2), (.83, .72), (.66, .92))
+    side = curve((.84, .2), (.83, .56), (.69, .725))
     left = side.copy()
     left[:, 0] = 1 - left[:, 0]
-    foot = curve((.34, .92), (.5, .965), (.66, .92), 20)
-    body = np.concatenate([left, foot, side[::-1], ellipse(.5, .2, .33, .07, 0, -180)])
-    u = (XX / N - .17) / .66
+    foot = curve((.31, .725), (.5, .768), (.69, .725), 20)
+    body = np.concatenate([left, foot, side[::-1], ellipse(.5, .2, .34, .068, 0, -180)])
+    u = (XX / N - .16) / .68
     fall = .12 * np.clip(.16 - u, 0, 1) / .16 + .95 * np.clip((u - .36) / .46, 0, 1) ** 1.5 - .3 * np.clip((u - .86) / .14, 0, 1)
-    fall = (fall + .3 * np.exp(-((YY / N - .27) / .045) ** 2) + .16 * np.clip((YY / N - .7) / .25, 0, 1) + .04 * WASH[2])[..., None].clip(0, 1)
-    filled(c, body, A([248, 238, 217]) * (1 - fall) + A([172, 146, 116]) * fall, 1)
+    fall = (fall + .3 * np.exp(-((YY / N - .27) / .045) ** 2) + .16 * np.clip((YY / N - .56) / .18, 0, 1) + .04 * WASH[2])[..., None].clip(0, 1)
+    filled(c, body, A([253, 247, 232]) * (1 - fall) + A([190, 166, 138]) * fall, 1)
     form = c.a.copy()
     x = np.linspace(.1, .9, 80)                                          # the stroke fades as the brush dries
-    low = curve((.1, .52), (.5, .62), (.9, .5), 80)[:, 1]
-    band = np.concatenate([np.stack([x, low - .055 - .012 * np.sin(9 * x)], 1), np.stack([x, low + .07 + .014 * np.sin(13 * x + 1)], 1)[::-1]])
+    low = curve((.1, .435), (.5, .53), (.9, .42), 80)[:, 1]
+    band = np.concatenate([np.stack([x, low - .042 - .012 * np.sin(9 * x)], 1), np.stack([x, low + .05 + .014 * np.sin(13 * x + 1)], 1)[::-1]])
     dry = np.clip(.82 - .4 * XX / N + .16 * WASH[4] + .08 * GRAIN[1], .08, .9)
-    filled(c, band, A([170, 146, 168]) * (1 - .3 * fall) * (1 + .02 * PAPER[..., None]), dry * form)
-    filled(c, ellipse(.5, .2, .33, .07), A([250, 241, 222]) * np.ones((N, N, 1)), 1)
+    filled(c, band, A([176, 148, 206]) * (1 - .3 * fall) * (1 + .02 * PAPER[..., None]), dry * form)
+    filled(c, ellipse(.5, .2, .34, .068), A([250, 241, 222]) * np.ones((N, N, 1)), 1)
     soil = (.72 + .14 * WASH[5] - .9 * (XX / N - .5))[..., None].clip(.3, 1)     # the rim shades the near-light side
     filled(c, ellipse(.5, .206, .295, .053), A([206, 180, 148]) * (1 - soil) + A([92, 68, 50]) * soil, 1)
-    for q in np.linspace(.3, .84, 13):                                   # hatching on the shaded wall
+    for q in np.linspace(.29, .66, 11):                                   # hatching on the shaded wall
         edge = np.interp(q, side[:, 1], side[:, 0]) - .02
         c.line([(edge - .1 - .03 * np.sin(9 * q), q + .035), (edge, q)], INK, .0036, .2)
     ink = INK
-    for path in (left, side, foot, ellipse(.5, .2, .33, .07), ellipse(.5, .206, .295, .053, 175, 365)):
+    for path in (left, side, foot, ellipse(.5, .2, .34, .068), ellipse(.5, .206, .295, .053, 175, 365)):
         c.line(path, ink, .006, .6)
     return c
 
@@ -824,7 +827,7 @@ def watering():
     out = Image.new('RGBA', art.size)
     out.alpha_composite(ground().tile().resize((330, 330), Image.LANCZOS), (0, 104))
     cup = by_hand(np.asarray(pot().tile(320)).astype(np.float32), np.random.default_rng(40), wobble=.3)
-    out.alpha_composite(Image.fromarray(cup.round().astype(np.uint8)).resize((196, 196), Image.LANCZOS), (48, 186))
+    out.alpha_composite(Image.fromarray(cup.round().astype(np.uint8)).resize((250, 250), Image.LANCZOS), (21, 182))
     drop = water(.1).tile()
     spray = np.random.default_rng(3)
     for i in range(30):
@@ -847,7 +850,7 @@ def sheet(name, cells, CELL=CELL):
         art = art if isinstance(art, Image.Image) else art.tile(CELL)
         art = art.resize((CELL, CELL), Image.LANCZOS) if art.width != CELL else art
         if name != 'leaves' and make is not water:
-            art = thin(art, .85)
+            art = brighten(thin(art, .85))
         gutter = 3                       # clear edges, so a scaled cell never shows its neighbor
         out.paste(art.crop((gutter, gutter, CELL - gutter, CELL - gutter)), (i % 6 * CELL + gutter, i // 6 * CELL + gutter))
     out.save(f'{OUT}{name}.webp', quality=86, method=6)
@@ -888,10 +891,34 @@ def by_hand(cell, own, stroke=None, wobble=1.):
     return np.dstack([out, alpha[..., 0]])
 
 
+def sunlit(rgb):
+    """A bright morning rather than an aged page: clear petals and fresh leaves, never neon.
+    Wood, soil and clay stay as they are. Takes and returns RGB from 0 to 255."""
+    lab = cv2.cvtColor((rgb / 255).clip(0, 1).astype(np.float32), cv2.COLOR_RGB2LAB)
+    light, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
+    chroma, hue = np.hypot(a, b), np.degrees(np.arctan2(b, a)) % 360
+    leaf = np.clip((hue - 88) / 12, 0, 1) * np.clip((165 - hue) / 15, 0, 1) * np.clip((chroma - 6) / 8, 0, 1)
+    wood = np.clip((hue - 48) / 10, 0, 1) * np.clip((92 - hue) / 8, 0, 1) * np.clip((66 - light) / 14, 0, 1)
+    petal = (1 - leaf) * (1 - wood) * np.clip((chroma - 3) / 7, 0, 1)
+    glow = 1 + .3 * petal * np.clip((78 - chroma) / 40, 0, 1) + .14 * leaf
+    pink = petal * np.clip((58 - np.abs((hue - 10 + 180) % 360 - 180)) / 22, 0, 1) * np.clip((light - 52) / 14, 0, 1)
+    lab[..., 0] = 100 - (100 - light) * (1 - .17 * petal - .19 * leaf)
+    lab[..., 1] = a * glow - 6 * leaf + 3 * pink
+    lab[..., 2] = b * glow + 2 * leaf - np.minimum(9, .5 * np.maximum(b, 0)) * pink
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2RGB).clip(0, 1) * 255
+
+
+def brighten(art):
+    """Apply sunlit to a finished picture and keep its transparency."""
+    art = np.asarray(art.convert('RGBA')).astype(np.float32)
+    return Image.fromarray(np.dstack([sunlit(art[..., :3]), art[..., 3]]).round().astype(np.uint8))
+
+
 def second_tone(name, columns, rows, shift, petals=False):
     """A second tint of a finished sheet. garden-art.js blends the two differently for each
     leaf and flower, so no two on a plant match. Petals also differ within every flower."""
     art = np.asarray(Image.open(f'{OUT}{name}.webp').convert('RGBA')).astype(np.float32)
+    art[..., :3] = sunlit(art[..., :3])
     h, w = art.shape[0] // rows, art.shape[1] // columns
     base, light = art.copy(), art.copy()
     y, x = np.mgrid[0:h, 0:w].astype(np.float32)
@@ -1108,7 +1135,7 @@ def species_sheets(leaves, flowers, size=200):
     pick = lambda art, i: premultiplied(art[i // 6 * art.shape[0] // 6:(i // 6 + 1) * art.shape[0] // 6, i % 6 * art.shape[1] // 6:(i % 6 + 1) * art.shape[1] // 6])
     for i in range(30):
         strip = Image.new('RGBA', (12 * size, size))
-        lone = thin(LONE_BUDS.get(i, BUDS[i])().tile(n), .85)
+        lone = brighten(thin(LONE_BUDS.get(i, BUDS[i])().tile(n), .85))
         lone = by_hand(np.asarray(lone.convert('RGBA')).astype(np.float32), np.random.default_rng(200 + i), wobble=.7)
         cells = leaf_poses(i, *(pick(a, i) for a in leaves), x, y) + flower_poses(i, *(pick(a, i) for a in flowers), x, y)
         cells += [premultiplied(lone), petal(i, cv2.resize(pick(flowers[0], i), (n, n)), x, y)]
