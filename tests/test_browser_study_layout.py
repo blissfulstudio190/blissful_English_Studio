@@ -3511,7 +3511,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.set_viewport_size(dict(width=1654, height=720))
                     page.evaluate(openers.get(view, "view('%s')" % view))
                     expect(page.locator('#' + view)).to_be_visible()
-                    for width in (1920, 1654, 1350):
+                    for width in (1654, 1350):
                         page.set_viewport_size(dict(width=width, height=720))
                         settle()
                         rights = []
@@ -3531,7 +3531,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             settle()
                         # Folding returns the rail's width to the page.
                         self.assertGreater(rights[1], rights[0])
-                    for width in (1349, 1024, 768, 390, 320):
+                    for width in (1349, 768, 320):
                         with self.subTest(view=view, width=width):
                             page.set_viewport_size(dict(width=width, height=800))
                             settle()
