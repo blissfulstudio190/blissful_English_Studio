@@ -31,7 +31,7 @@ from studio_diary_schema import ensure_diary_schema as schema
 # Compatibility export for existing application callers.
 from studio_learning_rules import mistake_candidates
 from studio_correction import proofreading_payload, parse_proofreading_response
-from studio_ai_budget import learning_intro_active, record_openai_usage, warn_provider_quota
+from studio_ai_budget import OPENAI_LIMIT_MESSAGE, learning_intro_active, openai_allowed, record_openai_usage, warn_provider_quota
 
 
 from datetime import date
@@ -312,6 +312,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     def reserve_correction(c, owner, day, today):
         # A crashed worker cannot hold the day indefinitely. The token
         # prevents a late completion from releasing a newer reservation.
+        if not openai_allowed(c, today):
+            return None, reply(429, error=OPENAI_LIMIT_MESSAGE, code='openai_monthly_limit')
         stamp = time.time()
         c.execute('DELETE FROM diary_correction_requests WHERE started<?', (stamp - 120,))
         token = uuid.uuid4().hex

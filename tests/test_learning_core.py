@@ -309,7 +309,7 @@ class SpeakingFeedbackTests(unittest.TestCase):
 
     def test_validated_audio_is_bounded_and_daily_usage_is_private(self):
         import base64, sqlite3
-        from studio_speaking_feedback import validated_recording, reserve_usage, PERSONAL_DAILY_LIMITS, STUDIO_DAILY_LIMIT
+        from studio_speaking_feedback import validated_recording, reserve_usage, PERSONAL_DAILY_LIMITS
         buf=BytesIO()
         with wave.open(buf,'wb') as w:
             w.setparams((1,2,16000,0,'NONE','not compressed'))
@@ -326,11 +326,33 @@ class SpeakingFeedbackTests(unittest.TestCase):
             for _ in range(PERSONAL_DAILY_LIMITS['suggest']-1):
                 self.assertTrue(reserve_usage(c,'test-owner','2026-12-18','suggest'))
             self.assertFalse(reserve_usage(c,'test-owner','2026-12-18','suggest'))
-            for n in range(STUDIO_DAILY_LIMIT-PERSONAL_DAILY_LIMITS['transcribe']):
+            # Other members share only the monthly OpenAI limit, not a daily studio count.
+            for n in range(120):
                 self.assertTrue(reserve_usage(c,'other-'+str(n),'2026-12-18','transcribe'))
-            self.assertFalse(reserve_usage(c,'new-owner','2026-12-18','transcribe'))
             self.assertTrue(reserve_usage(c,'test-owner','2026-12-19','transcribe'))
             self.assertEqual([r[1] for r in c.execute('PRAGMA table_info(speaking_ai_daily)')],['owner','day','action','uses'])
+
+    def test_monthly_openai_limit_is_ninety_dollars_and_resets(self):
+        import os, sqlite3
+        from unittest.mock import patch
+        from studio_ai_budget import charge_openai, openai_allowed, openai_monthly_limit, openai_spent, transcription_cost
+        from studio_speaking_feedback import reserve_usage
+        self.assertEqual(transcription_cost(60), 4_500_000)  # USD 0.0045 per minute
+        for value in ('', 'bad', '-1', 'NaN', 'Infinity'):
+            with patch.dict(os.environ, {'OPENAI_MONTHLY_LIMIT_USD': value}):
+                self.assertEqual(openai_monthly_limit(), 90)
+        with patch.dict(os.environ), sqlite3.connect(':memory:', isolation_level=None) as c:
+            os.environ.pop('OPENAI_MONTHLY_LIMIT_USD', None)
+            minute = transcription_cost(60)
+            self.assertTrue(reserve_usage(c, 'a', '2026-12-30', 'transcribe', minute))
+            self.assertEqual(openai_spent(c, '2026-12-30'), minute)
+            charge_openai(c, '2026-12-30', 90_000_000_000 - 2 * minute)
+            self.assertFalse(reserve_usage(c, 'a', '2026-12-31', 'transcribe', 2 * minute))
+            self.assertTrue(reserve_usage(c, 'a', '2026-12-31', 'transcribe', minute))
+            self.assertFalse(openai_allowed(c, '2026-12-31'))
+            self.assertFalse(reserve_usage(c, 'b', '2026-12-31', 'suggest'))
+            self.assertEqual(openai_spent(c, '2026-12-31'), 90_000_000_000)
+            self.assertTrue(reserve_usage(c, 'b', '2027-01-01', 'suggest'))
 
 
 if __name__ == '__main__':

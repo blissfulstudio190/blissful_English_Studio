@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from urllib.request import Request
 
 from flask import request
-from studio_ai_budget import record_openai_usage
+from studio_ai_budget import openai_allowed, record_openai_usage
 from studio_diary_images import image_from_payload, image_position, set_image
 from studio_diary_schema import ensure_diary_schema as schema
 from studio_diary_topic_plan import (
@@ -54,7 +54,7 @@ def reserve_topic_request(db, today):
         schema(c)
         c.execute('BEGIN IMMEDIATE')
         uses = c.execute('SELECT uses FROM diary_topic_ai_usage WHERE day=?',(today,)).fetchone()
-        if uses and uses[0] >= 3:
+        if uses and uses[0] >= 3 or not openai_allowed(c, today):
             return False
         c.execute('DELETE FROM diary_topic_ai_usage WHERE day<?',(today,))
         c.execute('INSERT INTO diary_topic_ai_usage VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))

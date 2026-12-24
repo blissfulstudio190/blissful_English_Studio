@@ -873,7 +873,7 @@ class DiaryTests(unittest.TestCase):
         self.assertFalse(learning_intro_active(date(2027,2,1)))
         with self.db() as c:
             c.execute('CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL)')
-            with patch.dict(os.environ,{'OPENAI_BUDGET_WARNING_USD':'1'}):
+            with patch.dict(os.environ,{'OPENAI_MONTHLY_LIMIT_USD':'1'}):
                 record_openai_usage(c,'2026-12-15','gpt-4.1-mini',{'usage':{'input_tokens':2000000,'output_tokens':0}})
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],1)
                 record_openai_usage(c,'2026-12-15','gpt-4.1-mini',{'usage':{'input_tokens':500000,'output_tokens':0}})
@@ -881,6 +881,20 @@ class DiaryTests(unittest.TestCase):
                 warn_tts_budget(c,'2026-12-15',90,100)
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],5)
                 self.assertEqual(c.execute('SELECT nanodollars FROM studio_openai_cost').fetchone()[0],1000000000)
+
+    def test_monthly_openai_limit_blocks_corrections_without_a_request(self):
+        from studio_ai_budget import charge_openai
+        with self.db() as c:
+            charge_openai(c,'2026-12-15',90000000000)
+            c.commit()
+        self.assertEqual(self.post(action='save',original='Hello there').status_code,200)
+        with patch('studio_diary.openai_allowed',wraps=__import__('studio_ai_budget').openai_allowed) as check, \
+             patch.dict(os.environ,{'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}), patch('studio_diary.urlopen') as send:
+            blocked=self.post(action='correct',consent=True)
+        self.assertEqual((blocked.status_code,blocked.json['code']),(429,'openai_monthly_limit'))
+        self.assertIn('다음 달',blocked.json['error'])
+        check.assert_called_once()
+        send.assert_not_called()
 
     def test_daily_limit_and_provider_failure(self):
         result = {'status':'completed','output':[{'type':'message','content':[

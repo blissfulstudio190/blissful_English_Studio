@@ -651,6 +651,13 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(feedback.call_args.args[0]['goal'], '150')
             self.assertEqual(feedback.call_args.args[0]['transcript'], 'I go park.')
             self.assertEqual(len(response.json['feedback']), 1)
+            # At the monthly OpenAI limit nothing is sent. Azure has separate limits.
+            stt.reset_mock()
+            with patch('studio_speaking_routes.openai_allowed', return_value=False):
+                response = self.post(student, path, {'action':'transcribe','consent':True,'audio':audio})
+            self.assertEqual(response.status_code, 429)
+            self.assertIn('이번 달 AI 사용 한도', response.json['error'])
+            stt.assert_not_called()
 
     def test_shared_private_http_responses(self):
         from flask import Response
