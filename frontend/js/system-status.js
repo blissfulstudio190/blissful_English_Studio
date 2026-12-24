@@ -1,7 +1,35 @@
 
 (()=>{const panel=document.getElementById('systemStatusPanel'),summary=document.getElementById('systemStatusSummary'),list=document.getElementById('systemIncidents');let generation=0;async function refresh(){if(!admin||student||local)return;const g=++generation;summary.textContent='Checking…';list.replaceChildren();try{const d=await api('admin/system-status');if(g!==generation||!admin||student)return;if(Array.isArray(d.checks)){const group=make('div','studio-health-checks');const checked=make('p','tiny','Checked '+seoulTimestamp(d.checked_at)+' · Local evidence only; provider availability and actual billing are not verified.');group.append(checked);const labels={critical:'Critical',warning:'Review',ok:'No flags',configured:'Configured',not_configured:'Not configured',unknown:'Unknown'};const rank={critical:0,warning:1,unknown:2,ok:3,configured:4,not_configured:5};for(const check of [...d.checks].sort((a,b)=>(rank[a.state]??6)-(rank[b.state]??6))){const row=make('div','studio-health-row');const copy=make('div','studio-health-copy');copy.append(make('span','studio-health-label',check.label),make('span','tiny',check.detail));const status=make('span','studio-health-state',labels[check.state]||'Unknown');status.dataset.healthState=labels[check.state]?check.state:'unknown';row.append(copy,status);group.append(row)}list.append(group)}summary.textContent='Backup: '+(d.backup_stale?'Check needed':'Recent')+' · Unresolved payments: '+d.unresolved_payments+' · Notification failures (24h): '+(d.failed_notifications??'Unavailable')+' · Server errors (7 days): '+(d.incident_count??d.incidents.reduce((n,x)=>n+x.count,0));if(d.integrity){const checks=d.integrity;for(const [key,label,urgent] of [['overlapping_reservations','Conflicting reservations',true],['orphan_payments','Payment records without orders',true],['pending_cash_receipts','Pending cash receipts',false],['uncertain_cash_receipts','Cash receipts requiring review',true]]){const line=make('p','tiny',label+' · '+checks[key]+(urgent&&checks[key]?' · 확인 필요':''));if(urgent&&checks[key])line.style.color='#9b394d';list.append(line)}}const bank=d.bankapi_sync;if(bank){const mins=Math.max(0,Math.floor((Date.now()/1000-bank.checked)/60));const msg=make('p','tiny','BankAPI · '+(bank.mode==='automatic'?'자동 승인':'조회 검증')+' · 마지막 확인 '+seoulTimestamp(bank.checked)+' · 조회 '+bank.received+'건 · 일치 '+bank.candidates+'건 · 지급 '+bank.issued+'건'+(mins>15?' · 확인 지연':''));if(mins>15)msg.style.color='#9b394d';list.append(msg)}else list.append(make('p','tiny','BankAPI · 자동 조회 기록 없음'));for(const x of d.incidents){const p=document.createElement('p');p.className='tiny';p.textContent=seoulTimestamp(x.last_seen)+' · HTTP '+x.status+' · '+x.endpoint+' · '+x.count;list.append(p)}}catch(e){if(g===generation&&admin&&!student)summary.textContent=e.message}}panel.addEventListener('toggle',()=>{if(panel.open)refresh()});document.getElementById('systemStatusRefresh').onclick=refresh;document.getElementById('teacherLogout').addEventListener('click',()=>{generation++;summary.textContent='';list.replaceChildren();panel.open=false});const f=document.getElementById('databaseBackupForm'),button=document.getElementById('restoreCheckButton'),status=document.getElementById('databaseBackupStatus');button.onclick=async()=>{if(!admin||student||local)return;if(!f.elements.name.value){status.textContent='Select a saved backup first.';return}if(!f.elements.password.value){status.textContent='Enter admin password.';return}button.disabled=true;const password=f.elements.password.value;f.elements.password.value='';status.textContent='Testing isolated restore…';try{const d=await api('admin/database/restore-check',{password,name:f.elements.name.value});if(admin&&!student)status.textContent='Restore verified · '+d.name+' · '+Object.entries(d.counts).map(([k,v])=>k+': '+v).join(' · ')}catch(e){if(admin&&!student)status.textContent=e.message}finally{button.disabled=false}}})();
 
-(()=>{const panel=$('#bankTestMemberPanel'),list=$('#bankTestMembers'),status=$('#bankTestMemberStatus');let epoch=0;async function load(){if(!admin||student||local)return;const g=++epoch;list.replaceChildren();status.textContent='';try{const r=await api('admin/bank-test-members');if(g!==epoch||!admin||student)return;if(!r.members.length){list.append(make('p','tiny','먼저 본인 이메일로 회원가입을 해 주세요.'));return;}for(const m of r.members){const row=make('div','admin-row');row.append(make('span','',m.name+' · '+m.email));const btn=button(m.enabled?'테스트 권한 해제':'테스트 계정 지정','secondary',async()=>{btn.disabled=true;try{await api('admin/bank-test-members',{owner:m.id,enabled:!m.enabled});await load()}catch(e){status.textContent=e.message;btn.disabled=false}});row.append(btn);list.append(row)}}catch(e){if(g===epoch)status.textContent=e.message}}panel.addEventListener('toggle',()=>{if(panel.open)load()});$('#teacherLogout').addEventListener('click',()=>{epoch++;panel.open=false;list.replaceChildren();status.textContent=''})})();
+// Lists only designated accounts; other members appear while searching by name or email.
+(()=>{
+ const panel=$('#bankTestMemberPanel'),list=$('#bankTestMembers'),search=$('#bankTestMemberSearch'),status=$('#bankTestMemberStatus');
+ let epoch=0,members=[];
+ function render(){
+  const query=search.value.normalize('NFC').trim().toLowerCase();
+  const shown=members.filter(m=>m.enabled||(query&&(m.name+' '+m.email).normalize('NFC').toLowerCase().includes(query)));
+  list.replaceChildren(...shown.map(m=>{
+   const row=make('div','admin-row'),btn=button(m.enabled?'테스트 권한 해제':'테스트 계정 지정','secondary',async()=>{
+    btn.disabled=true;
+    try{await api('admin/bank-test-members',{owner:m.id,enabled:!m.enabled});search.value='';await load();}
+    catch(e){status.textContent=e.message;btn.disabled=false;}
+   });
+   row.append(make('span','',m.name+' · '+m.email),btn);
+   return row;
+  }));
+  status.textContent=query&&!shown.some(m=>!m.enabled)?'추가할 회원이 없습니다.':shown.length?'':'지정된 계정이 없습니다.';
+ }
+ function reset(){epoch++;members=[];search.value='';list.replaceChildren();status.textContent='';}
+ async function load(){
+  if(!admin||student||local)return;
+  const g=++epoch;status.textContent='';
+  try{const r=await api('admin/bank-test-members');if(g!==epoch||!admin||student)return;members=r.members;render();}
+  catch(e){if(g===epoch)status.textContent=e.message;}
+ }
+ search.addEventListener('input',render);
+ panel.addEventListener('toggle',()=>{if(panel.open)load();else reset();});
+ $('#teacherLogout').addEventListener('click',()=>{panel.open=false;reset();});
+})();
 
 // Every paid service in one place: this month's estimate and an editable monthly limit.
 const loadPaidServices=(()=>{
