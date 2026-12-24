@@ -820,7 +820,6 @@
   const wordCount=node('span','','tiny journal-word-count'),visibilityState=node('span','','tiny journal-current-visibility');
   const editorMeta=node('div','','journal-editor-meta');editorMeta.append(wordCount,status,visibilityState);
   const corrected=node('div','','learning-passage diary-corrected-card');corrected.append(node('h3','After Edit'));const correctedText=node('div');corrected.append(correctedText);
-  const feedback=studioLearningPoint('Learning Points','h3');feedback.classList.add('learning-feedback','journal-learning-points');feedback.hidden=true;
   const versions=node('div','','journal-switch'),comparison=node('div','','journal-comparison');
   function markedText(text,ranges,tag,cls=''){
    const line=node('span','',cls);
@@ -852,6 +851,8 @@
   const correctionBase=()=>compared||(row?.corrected?row:null);
   const correctionText=()=>correctionBase()?.corrected||'';
   const editBefore=b('',()=>setBeforeEditing(!editingBefore),'secondary journal-compare-edit');
+  // Every explanation lives here, under After, beside the buttons that act on it.
+  const points=studioLearningPoint('Learning Points','h4');points.classList.add('journal-learning-points');
   const fixes=node('div','','journal-fixes'),fixStatus=node('span','','journal-fix-status');
   fixStatus.setAttribute('role','status');
   let fixRows=[],fixBase=null;
@@ -874,7 +875,7 @@
    appliedMark=acceptFixes(fixRows.filter((fix,i)=>openFix(fix,states[i])));paintComparison();
   },'secondary journal-compare-apply');
   const applyRow=node('div','','journal-compare-actions');applyRow.append(fixStatus,applyCorrection);
-  beforePane.pane.append(editBefore);afterPane.pane.append(fixes,applyRow);
+  beforePane.pane.append(editBefore);points.append(fixes);afterPane.pane.append(points,applyRow);
   function keepFix(fix,keep){
    compared.kept[keep?'add':'delete'](fix.item.key);
    dirty=isDirty();paintComparison();paint();setStudioNotice(status);scheduleSave();
@@ -906,13 +907,19 @@
     buttons.append(result,fix.undo,fix.keep,fix.apply);root.append(buttons);
     return fix;
    });
-   for(const issue of review.explained)issue.rowSave=fixRows.find(fix=>fix.note===issue&&fix.saveHost)?.saveHost;
-   for(const issue of review.explained)issue.addRowSave?.();
-   fixes.replaceChildren(...fixRows.map(fix=>fix.root));
-  }
-  // The list carries the explanations, so Learning Points steps aside while it is shown.
-  function listExplains(){
-   return version==='compare'&&lesson.hidden&&!!review?.explained.length&&review.explained.every(issue=>fixRows.some(fix=>fix.note===issue));
+   // Advice that matches no single change still belongs in the same list.
+   const advice=review.explained.filter(issue=>!fixRows.some(fix=>fix.note===issue)).map(issue=>{
+    const root=node('div','','journal-fix'),change=node('div','','journal-fix-change');
+    change.append(markedText(issue.before,issue.changes.removed,'del'),node('span','→'),markedText(issue.after,issue.changes.added,'ins'));
+    issue.saveHost=node('div','','journal-fix-actions');
+    root.append(change);
+    if(issue.notes)root.append(studioFeedbackNote(issue.notes,'journal-fix-reason',{learning:true}));
+    root.append(issue.saveHost);return root;
+   });
+   for(const issue of review.explained)issue.saveHost||=fixRows.find(fix=>fix.note===issue&&fix.saveHost).saveHost;
+   const general=!review.explained.length&&review.feedback.trim()?[studioFeedbackNote(review.feedback,'journal-fix-reason',{learning:true})]:[];
+   fixes.replaceChildren(...general,...fixRows.map(fix=>fix.root),...advice);
+   points.hidden=!fixes.childElementCount;
   }
   function setBeforeEditing(on){
    if(on===editingBefore||on&&(busy||version!=='compare'))return;
@@ -979,8 +986,11 @@
    // A shorter version can end above the current scroll position. Reserve only the missing space.
    const missing=moved();
    if(missing>=1){
-    versionSpace.style.height=Math.ceil(missing)+'px';versionSpace.hidden=false;
+    // The page can also be shorter than the screen. Add room, scroll, then trim the excess.
+    const view=fullscreen?dialog:document.documentElement,room=Math.ceil(missing)+view.clientHeight;
+    versionSpace.style.height=room+'px';versionSpace.hidden=false;
     scroller.scrollBy({top:moved(),behavior:'instant'});
+    versionSpace.style.height=Math.max(0,room-Math.floor(view.scrollHeight-view.clientHeight-view.scrollTop))+'px';
    }
   }
   for(const [id,label] of [['original','내가 쓴 글'],['compare','달라진 부분'],['corrected','다듬은 글']]){
@@ -989,7 +999,6 @@
   }
   let feedbackGeneration=0,review=null;
   // Highlight ranges are a view-only overlay. Never write markers into saved rich HTML.
-  const issueRanges=new Map();
   const cssHighlights=typeof Highlight==='function'&&window.CSS?.highlights;
   function rangesFor({before:phrase,changes,occurrences}){
    const ranges=[];
@@ -1017,16 +1026,10 @@
   // A stored comparison keeps the corrected text, so a correction can be noted after it is accepted.
   const canSaveMistake=()=>!!compared||row?.original===review.original&&!!row?.corrected;
   function refreshReview(){
-   issueRanges.clear();
    const highlights=[],currentText=review?.issues.length?picture.text:'';
-   for(const item of review?.explained||[])for(const save of item.saves||[])save.disabled=!!item.saved||!canSaveMistake();
+   for(const item of review?.explained||[])if(item.save)item.save.disabled=!!item.saved||!canSaveMistake();
    for(const item of review?.issues||[]){
-    const ranges=rangesFor(item);issueRanges.set(item,ranges);
-    const resolved=!journalPhraseOffsets(currentText,item.before).length;
-    item.card.classList.toggle('journal-issue-resolved',resolved);
-    item.state.textContent=resolved?(journalPhraseOffsets(currentText,item.after).length?'직접 수정함':'원문 변경됨'):item.priority?'다듬기':'표현 제안';
-    item.locate.disabled=resolved||!ranges.length;
-    if(item.priority&&!resolved)highlights.push(...ranges.filter(r=>!r.collapsed));
+    if(item.priority&&journalPhraseOffsets(currentText,item.before).length)highlights.push(...rangesFor(item).filter(r=>!r.collapsed));
    }
    // While Before is being edited, the same red marks follow the typing.
    if(editingBefore&&cssHighlights){
@@ -1036,22 +1039,6 @@
    }
    if(cssHighlights){if(highlights.length)cssHighlights.set('journal-correction',new Highlight(...highlights));else cssHighlights.delete('journal-correction')}
   }
-  function focusIssue(item,select){
-   for(const issue of review?.issues||[])issue.card.classList.toggle('journal-issue-active',issue===item);
-   if(select){
-    if(version!=='original')switchVersion('original');
-    const range=issueRanges.get(item)?.[0];if(!range)return;
-    range.startContainer.parentElement.closest('[contenteditable]').focus({preventScroll:true});
-    const selection=getSelection();selection.removeAllRanges();selection.addRange(range);range.startContainer.parentElement.scrollIntoView({block:'nearest'});
-   }else item.card.scrollIntoView({block:'nearest'});
-  }
-  for(const root of picture.readingRoots)root.addEventListener('click',event=>{
-   if(!review||version!=='original'||!lesson.hidden)return;
-   const caret=document.caretPositionFromPoint?.(event.clientX,event.clientY)||document.caretRangeFromPoint?.(event.clientX,event.clientY);
-   const target=caret?.offsetNode||caret?.startContainer,offset=caret?.offset??caret?.startOffset;
-   if(!target)return;
-   for(const [item,ranges] of issueRanges)if(ranges.some(range=>range.isPointInRange(target,offset))){focusIssue(item,false);break}
-  });
   function showCorrection(){
    renderIllustrated(correctedText,correctionText(),row?.image_url,row?.image_position,'일기 사진');
    const base=correctionBase();
@@ -1059,47 +1046,24 @@
    if(review?.original===base.original&&review.corrected===base.corrected&&review.feedback===base.feedback){refreshReview();return}
    const generation=++feedbackGeneration;
    const data=journalReview(base);review=data;
-   const {optional,issues}=data;
-   feedback.replaceChildren(make('h3','studio-learning-point-heading','Learning Points'));
-   const extra=node('section','','journal-optional-corrections');extra.append(node('h4','추가 표현 제안 ('+optional.length+')'));
-   for(const item of issues){
-    item.card=node('article','','journal-issue');
-    item.state=node('span','','journal-issue-label');
-    const change=node('div','','journal-issue-change');
-    change.append(markedText(item.before,item.changes.removed,'del'),node('span','→'),markedText(item.after,item.changes.added,'ins'));
-    const reason=studioFeedbackNote(item.notes,'journal-issue-explanation',{learning:true});item.locate=b('원문',()=>focusIssue(item,true),'secondary journal-issue-locate');
-    item.actions=node('div','','studio-feedback-actions');item.actions.append(item.locate);
-    item.card.append(item.state,change,reason,item.actions);
-    (item.priority?feedback:extra).append(item.card);
-   }
-   if(!data.issues.length){feedback.append(studioFeedbackNote(data.feedback||'다듬을 부분이 없어요.','journal-issue-explanation'))}
-   if(optional.length)feedback.append(extra);
-   for(const item of data.explained)item.saves=[];
-   paintComparison();feedback.hidden=listExplains();refreshReview();
+   buildFixes();paintComparison();refreshReview();
    if(isTeacher()||!data.explained.length)return;
    studioJsonRequest('learning/mistakes?day='+encodeURIComponent(day)+'&entry_id='+encodeURIComponent(entryId),undefined,undefined,{noStore:true}).then(result=>{
     if(generation!==feedbackGeneration||!current(e)||review!==data)return;
     for(const item of data.explained){
      const candidate=result.candidates?.find(x=>x.before===item.before&&x.after===item.after);if(!candidate)continue;
      item.saved=candidate.saved;
-     const paintSave=()=>{for(const save of item.saves){
+     const save=b('오답노트',async()=>{
+      if(!current(e)||review!==data||!canSaveMistake())return;
+      save.disabled=true;
+      try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;paintSave()}}
+      catch(err){if(current(e))setStudioNotice(status,err.message,'error')}finally{refreshReview()}
+     },'secondary journal-issue-save');
+     function paintSave(){
       notebookAction(save,'mistake',item.saved?'오답노트 저장됨':'오답노트 추가');
       save.classList.toggle('notebook-saved',!!item.saved);
-     }};
-     const addSave=host=>{
-      if(!host)return;
-      const save=b('오답노트',async()=>{
-       if(!current(e)||review!==data||!canSaveMistake())return;
-       for(const each of item.saves)each.disabled=true;
-       try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;paintSave()}}
-       catch(err){if(current(e))setStudioNotice(status,err.message,'error')}finally{refreshReview()}
-      },'secondary journal-issue-save');
-      item.saves.push(save);host.prepend(save);
-     };
-     addSave(item.actions);if(item.actions)item.actions.append(item.saves[0]);
-     item.addRowSave=()=>{if(item.rowSave&&!item.rowSaved){item.rowSaved=true;addSave(item.rowSave);paintSave();refreshReview()}};
-     item.addRowSave();
-     paintSave();
+     }
+     paintSave();item.save=save;item.saveHost.prepend(save);
     }
     refreshReview();
    }).catch(()=>{});
@@ -1149,8 +1113,8 @@
   titleRow.append(titleLine,mediaTools,picture.formatting,decorations.music.panel);
   function placePracticeSource(){
    if(!lesson.hidden)setBeforeEditing(false);
-   editBefore.hidden=applyRow.hidden=fixes.hidden=!lesson.hidden;
-   feedback.hidden=!review||listExplains();
+   editBefore.hidden=applyRow.hidden=!lesson.hidden;
+   points.classList.toggle('journal-points-reading',!lesson.hidden);
    picture.setReadingMode(!lesson.hidden);
    const active=practiceControls.mode?studyActions.querySelector('[data-practice="'+practiceControls.mode+'"]'):null;
    for(const section of studyActions.children)section.hidden=section!==active;
@@ -1313,7 +1277,7 @@
     row={...row,corrected:result.corrected,feedback:result.feedback};rememberEntry(row);
    }
    compared=null;keptSaved='[]';delete row.comparison;
-   showCorrection();decorations.refresh();switchVersion('original');
+   showCorrection();decorations.refresh();switchVersion('compare');
    setStudioNotice(status,'글을 다듬었어요.','success');
   }),'secondary diary-ai-correction');
   const savedCorrection=b('다듬은 글',()=>{
@@ -1388,7 +1352,7 @@
    if(versions.hidden){setBeforeEditing(false);version='original'}picture.formatting.hidden=version!=='original';
    picture.root.hidden=version!=='original'&&!editingBefore;picture.root.dataset.journalLayout=corrected.dataset.journalLayout=decorations.layout;corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';paintComparison();paintCorrection();
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===version));
-   feedback.hidden=!review||listExplains();refreshReview();mountStudy(version!=='original');placePracticeSource();del.hidden=!row;
+   refreshReview();mountStudy(version!=='original');placePracticeSource();del.hidden=!row;
   }
   function changed(){
    updateVisibility();
@@ -1422,7 +1386,7 @@
   dialog.append(picture.media,picture.message,titleRow,workspace);
   picture.heading.prepend(versions);
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
-  dialog.append(visLabel,actions,feedback);
+  dialog.append(visLabel,actions);
   if(notebookTools)dialog.append(notebookTools);
   dialog.append(versionSpace);
   if(row)setStudioNotice(status,'저장됨','success');

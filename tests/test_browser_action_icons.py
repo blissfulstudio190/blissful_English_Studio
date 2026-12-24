@@ -15,11 +15,11 @@ class ActionIcons(unittest.TestCase):
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             page = browser.new_page()
-            page.set_content('<!doctype html>' + styles + '<main class="wrap"><section id="studentJournalPage"><section class="journal-learning-points"><article class="journal-issue"><div class="journal-issue-change">hello → Hello</div><div class="studio-feedback-actions"><button class="secondary">원문</button><button class="secondary"><span data-action-icon="plus" class="studio-feedback-label">오답노트</span></button></div></article></section></section></main>')
+            page.set_content('<!doctype html>' + styles + '<main class="wrap"><section id="studentJournalPage"><section class="journal-learning-points"><article class="journal-fix"><div class="journal-fix-change">hello → Hello</div><div class="studio-feedback-actions"><button class="secondary">원문</button><button class="secondary"><span data-action-icon="plus" class="studio-feedback-label">오답노트</span></button></div></article></section></section></main>')
             page.add_script_tag(content=(ROOT / 'frontend/js/ui-controls.js').read_text())
             page.evaluate("""() => {
               const text='문장 첫 글자를 대문자로 써요. 문장 내에서는 필요한 곳에 쉼표를 넣어야 자연스럽고 정확한 문장이 됩니다. 또한 I는 영어에서 항상 대문자로 쓰는 것이 중요합니다. 예: I am ready.';
-              document.querySelector('.studio-feedback-actions').before(studioFeedbackNote(text,'journal-issue-explanation'));
+              document.querySelector('.studio-feedback-actions').before(studioFeedbackNote(text,'journal-fix-reason'));
             }""")
             note=page.locator('.studio-feedback-note')
             full=note.locator('.studio-feedback-copy')
@@ -27,7 +27,7 @@ class ActionIcons(unittest.TestCase):
             expect(full).to_contain_text('예: I am ready.')
             page.evaluate("""() => {
               const previous=document.querySelector('.journal-learning-points');
-              const target=studioLearningPoint('Learning Points','h3');target.classList.add('journal-learning-points');
+              const target=studioLearningPoint('Learning Points','h4');target.classList.add('journal-learning-points');
               previous.replaceWith(target);target.append(...previous.childNodes);
               target.append(studioFeedbackNote('Always visible learning point.','test-point',{learning:true}));
               target.append(studioFeedbackNote('Short note.','test-short'));

@@ -817,10 +817,10 @@ class BrowserDiary(unittest.TestCase):
                     <section class="journal-compare-original"><h3><span class="journal-compare-word">Before</span></h3><span class="journal-diff studio-readable-source"><del>h</del>ello</span></section>
                     <section class="journal-compare-changes"><h3><span class="journal-compare-word">After</span></h3><span class="journal-diff studio-readable-source"><ins>H</ins>ello</span></section>
                 </div>
-                <section class="journal-learning-points"><h3>Learning Points</h3>
-                    <div class="journal-issue-change"><span><del>h</del>ello</span><span>→</span><span><ins>H</ins>ello</span></div>
+                <section class="journal-learning-points"><h4>Learning Points</h4>
+                    <div class="journal-fix-change"><span><del>h</del>ello</span><span>→</span><span><ins>H</ins>ello</span></div>
                 </section></section></main>""")
-            for heading in page.locator('#studentJournalPage h3').all():
+            for heading in page.locator('#studentJournalPage :is(h3,h4)').all():
                 expect(heading).to_have_css('font-weight','400')
                 expect(heading).to_have_css('font-family',re.compile('Georgia'))
             # The titles share the colors of the removed/added marks.
@@ -5191,11 +5191,12 @@ class BrowserDiary(unittest.TestCase):
                 consent_dialog.get_by_role('button',name='동의하기',exact=True).click()
                 expect(page.locator('.diary-save-status')).to_have_text('글을 다듬었어요.')
                 expect(page.locator('.diary-corrected-card')).to_contain_text('I have a book.')
-                expect(editor).to_be_visible()
-                expect(editor).to_have_text('I has a book.')
-                expect(page.locator('.journal-issue-change')).to_have_text('has→have')
-                expect(page.locator('.journal-issue-change del')).to_have_css('text-decoration-line','none')
-                expect(page.locator('.journal-issue-change del')).to_have_css('background-color','rgb(255, 229, 229)')
+                # The result opens where its explanations are.
+                expect(page.locator('[data-version=compare]')).to_have_attribute('aria-pressed','true')
+                expect(editor).to_be_hidden()
+                expect(page.locator('.journal-fix-change')).to_have_text('has→have')
+                expect(page.locator('.journal-fix-change del')).to_have_css('text-decoration-line','none')
+                expect(page.locator('.journal-fix-change del')).to_have_css('background-color','rgb(255, 229, 229)')
                 expect(page.locator('.journal-learning-points')).to_be_visible()
                 save_issue=page.locator('.journal-issue-save')
                 expect(save_issue).to_have_accessible_name('오답노트 추가')
@@ -5219,14 +5220,15 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 page.get_by_role('button',name='내가 쓴 글',exact=True).click()
                 expect(editor).to_have_text('I has a book.')
-                page.get_by_role('button',name='원문',exact=True).click()
-                self.assertEqual(page.evaluate('getSelection().toString()'),'has')
+                expect(page.locator('.journal-learning-points')).to_have_count(1)
+                expect(page.locator('.journal-learning-points')).to_be_hidden()
                 editor.fill('I have another book.')
-                expect(page.locator('.journal-issue-label')).to_have_text('직접 수정함')
                 expect(correct).to_be_enabled()
-                expect(page.locator('.journal-learning-points')).to_be_visible()
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
-                expect(page.locator('.journal-learning-points')).to_be_visible()
+                # Explanations stay with the comparison and follow the edit.
+                page.get_by_role('button',name='달라진 부분',exact=True).click()
+                expect(page.locator('.journal-fix-result')).to_have_text('적용했어요')
+                page.get_by_role('button',name='내가 쓴 글',exact=True).click()
                 editor.fill('I has another book.')
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
                 plain_save=page.evaluate("requests.filter(x=>x?.action==='save').at(-1)")
@@ -5583,13 +5585,7 @@ class BrowserDiary(unittest.TestCase):
                         feedback:'[필수 교정] '+original+' → '+corrected}];
                     studentJournal.close();view('studentJournalPage')
                 }""",[before,after])
-                issue=page.locator('.journal-issue-change')
-                expect(issue).to_have_text(before+'→'+after)
-                expect(issue.locator('del')).to_have_text(['h','i'])
-                expect(issue.locator('ins')).to_have_text(['H',',','I',',','.'])
                 self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('journal-correction'),r=>r.toString())"),['h','i'])
-                page.get_by_role('button',name='원문',exact=True).click()
-                self.assertEqual(page.evaluate('getSelection().toString()'),'h')
                 expect(editor).to_have_text(before)
                 expect(editor.locator('del,ins')).to_have_count(0)
                 page.locator('.journal-practice-toggle').click()
@@ -5599,6 +5595,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-compare-original .journal-diff')).to_have_text(before)
                 expect(page.locator('.journal-compare-changes .journal-diff')).to_have_text(after)
                 expect(page.locator('.journal-diff del')).to_have_text(['h','i'])
+                # While practising, the explanations stay readable and the choices step aside.
+                expect(page.locator('.journal-fix-change')).to_have_text(['hello→Hello,','i→I','fine+,','you+.'])
+                expect(page.locator('.journal-fix-apply').first).to_be_hidden()
                 expect(page.locator('.journal-diff ins')).to_have_text(['H',',','I',',','.'])
                 self.assertEqual(page.evaluate('practiceCalls.at(-1).at(-1).liveSource.map(el=>el.textContent)'),[after])
                 # The shared Shadowing control accepts selections across edits in After Edit only.
@@ -5621,7 +5620,6 @@ class BrowserDiary(unittest.TestCase):
                         corrected:'She has a book. I have a pen.',feedback:'[필수 교정] has → have',visibility:'private'}];
                     studentJournal.close();view('studentJournalPage')
                 }""")
-                expect(issue).to_have_text('has→have')
                 self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('journal-correction'),r=>r.startOffset)"),[18])
                 # A disabled backend must never trigger a provider call or consent prompt.
                 page.evaluate("aiAvailable=false;studentJournal.close();view('studentJournalPage')")
@@ -7275,7 +7273,8 @@ class BrowserDiary(unittest.TestCase):
                         page.locator('.journal-practice-toggle').click()
                         expect(button('원문 수정')).to_be_hidden()
                         expect(button('모두 적용하기')).to_be_hidden()
-                        expect(page.locator('.journal-fixes')).to_be_hidden()
+                        expect(page.locator('.journal-fix-apply').first).to_be_hidden()
+                        expect(page.locator('.journal-fixes')).to_contain_text('철자예요.')
                         page.locator('.journal-practice-toggle').click()
                         # Edit the original in place. The marks follow the typing.
                         button('원문 수정').click()
@@ -7312,8 +7311,13 @@ class BrowserDiary(unittest.TestCase):
                         expect(rows.nth(1)).to_contain_text('철자예요.')
                         expect(rows.nth(1)).to_contain_text('적용했어요')
                         expect(left).to_have_text('1개 남음')
-                        # The list carries the explanation, so it is not repeated below.
-                        expect(page.locator('.journal-learning-points')).to_be_hidden()
+                        # One Learning Points, inside After and nowhere else.
+                        expect(page.get_by_role('heading',name='Learning Points')).to_have_count(1)
+                        expect(after.locator('.journal-learning-points')).to_be_visible()
+                        for tab in ('내가 쓴 글','다듬은 글'):
+                            button(tab).click()
+                            expect(page.locator('.journal-learning-points')).to_be_hidden()
+                        button('달라진 부분').click()
                         # Taking one correction back leaves the other alone.
                         button('실행 취소: thd → the').click()
                         expect(red).to_have_text(['in','d'])
