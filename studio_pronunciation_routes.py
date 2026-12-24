@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 
 from flask import jsonify, request
 
+import studio_paid_services as paid
 import studio_request_context as context
 import studio_settings as settings
 import studio_speech_service as speech_service
@@ -87,10 +88,16 @@ def reserve_assessment(c, owner, reference, audio, exam=None):
         c.rollback()
         return None, error('이미 발음 평가 중입니다. 잠시 기다려 주세요.', 409)
     day = context.now().date()
+    # Validated 16 kHz, 16-bit mono WAV with a 44-byte header, charged before it is sent.
+    cost = round((len(audio) - 44) / 32000 * paid.PRONUNCIATION_SECOND)
+    if not paid.allowed(c, 'azure_pronunciation', day.isoformat(), cost):
+        c.rollback()
+        return None, error(paid.LIMIT_MESSAGE, 429)
     limit = reserve_exam(c, owner, day, exam) if exam else reserve_practice(c, owner, day)
     if limit:
         c.rollback()
         return None, error(limit, 429)
+    paid.charge(c, 'azure_pronunciation', day.isoformat(), cost)
     c.commit()
     return (digest, token), None
 

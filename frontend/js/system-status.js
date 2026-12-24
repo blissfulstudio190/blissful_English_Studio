@@ -3,43 +3,64 @@
 
 (()=>{const panel=$('#bankTestMemberPanel'),list=$('#bankTestMembers'),status=$('#bankTestMemberStatus');let epoch=0;async function load(){if(!admin||student||local)return;const g=++epoch;list.replaceChildren();status.textContent='';try{const r=await api('admin/bank-test-members');if(g!==epoch||!admin||student)return;if(!r.members.length){list.append(make('p','tiny','먼저 본인 이메일로 회원가입을 해 주세요.'));return;}for(const m of r.members){const row=make('div','admin-row');row.append(make('span','',m.name+' · '+m.email));const btn=button(m.enabled?'테스트 권한 해제':'테스트 계정 지정','secondary',async()=>{btn.disabled=true;try{await api('admin/bank-test-members',{owner:m.id,enabled:!m.enabled});await load()}catch(e){status.textContent=e.message;btn.disabled=false}});row.append(btn);list.append(row)}}catch(e){if(g===epoch)status.textContent=e.message}}panel.addEventListener('toggle',()=>{if(panel.open)load()});$('#teacherLogout').addEventListener('click',()=>{epoch++;panel.open=false;list.replaceChildren();status.textContent=''})})();
 
-// OpenAI only: this month's estimate and the administrator's own monthly limit.
-const loadAiUsage=(()=>{
- const form=$('#aiUsageForm'),field=form.elements.limit,save=form.querySelector('button'),status=$('#aiUsageStatus');
- let version=0,saved=null;
- const usd=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+// Every paid service in one place: this month's estimate and an editable monthly limit.
+const loadPaidServices=(()=>{
+ const host=$('#paidServices'),status=$('#paidServicesStatus'),rows=new Map();
+ let version=0;
  const allowed=()=>admin&&!student&&!local&&!config.review&&!window.studioStudentPreview;
- const cents=()=>Math.round(Number(field.value)*100);
- const paint=()=>{save.disabled=saved===null||!field.value||cents()===saved;};
+ const unit={USD:100,KRW:1};
+ const money=(row,n)=>row.currency==='USD'?'$'+(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):Math.round(n).toLocaleString('ko-KR')+'원';
  const tell=(text,state='success')=>{status.dataset.noticeState=state;status.textContent=text;};
- function show(d,keepDraft){
-  const [year,month]=d.month.split('-').map(Number),next=month%12+1,percent=d.limit_usd?d.used_usd/d.limit_usd*100:100;
-  const reached=d.used_usd>=d.limit_usd;
-  $('#aiUsageUsed').textContent=usd(d.used_usd);$('#aiUsageLimit').textContent='/ '+usd(d.limit_usd);
-  $('#aiUsageBar').value=Math.min(100,percent);
-  $('#aiUsageBar').dataset.level=reached?'full':percent>=80?'high':'ok';
-  $('#aiUsageDetail').textContent=(reached?'한도에 도달해 새 AI 요청이 중지됐어요':usd(d.limit_usd-d.used_usd)+' 남음 · '+Math.floor(percent)+'% 사용')+' · '+next+'월 1일 초기화 · 예상 금액';
-  $('#aiUsageHistory').replaceChildren(...d.history.flatMap(r=>[make('dt','',r.month.replace('-','.')),make('dd','',usd(r.used_usd))]));
-  saved=Math.round(d.limit_usd*100);if(!keepDraft)field.value=String(d.limit_usd);paint();
+ // A blank field means no limit.
+ const draft=item=>item.field.value.trim()===''?null:Math.round(Number(item.field.value)*unit[item.row.currency]);
+ function paint(item){
+  const value=draft(item);
+  item.save.disabled=value===item.row.limit||!item.field.validity.valid;
+  item.save.textContent=value===null&&item.row.limit!==null?'한도 없이 저장':'저장';
+ }
+ function create(row){
+  const box=make('form','paid-service'),head=make('div','paid-service-head'),amount=make('span','paid-service-used'),bar=make('progress'),detail=make('p','tiny');
+  const label=make('label','',row.currency==='USD'?'월 한도 ($)':'월 한도 (원)'),field=make('input'),save=button('저장','secondary'),edit=make('div','paid-service-edit');
+  head.append(make('h3','',row.label),amount);bar.max=100;bar.setAttribute('aria-label',row.label+' 이번 달 한도 사용률');
+  field.type='number';field.inputMode=row.currency==='USD'?'decimal':'numeric';field.min='0';field.max=String(row.maximum/unit[row.currency]);
+  field.step=row.currency==='USD'?'0.01':'1';field.placeholder='한도 없음';field.setAttribute('aria-label',row.label+' '+label.textContent);
+  save.type='submit';save.setAttribute('aria-describedby','paidServicesStatus');label.append(field);edit.append(label,save);box.append(head,bar,detail,edit);
+  const item={row,box,amount,bar,detail,field,save};
+  field.oninput=()=>{status.textContent='';paint(item);};
+  box.onsubmit=async event=>{
+   event.preventDefault();if(!allowed()||save.disabled)return;
+   const v=++version,limit=draft(item);save.disabled=field.disabled=true;status.textContent='';
+   try{const d=await api('admin/paid-services',{service:item.row.id,limit});if(v===version&&allowed()){item.row={...item.row,limit};show(d);tell(row.label+' 한도를 저장했습니다.');}}
+   catch(e){if(v===version)tell(e.message,'error');}
+   finally{field.disabled=false;paint(item);}
+  };
+  return item;
+ }
+ function show(d){
+  const next=Number(d.month.split('-')[1])%12+1;
+  $('#paidServicesMonth').textContent=d.month.replace('-','.')+' · '+next+'월 1일 초기화 · 자체 집계 예상 금액';
+  for(const row of d.services){
+   let item=rows.get(row.id);const isNew=!item;
+   if(isNew){item=create(row);rows.set(row.id,item);host.append(item.box);}
+   const dirty=!isNew&&draft(item)!==item.row.limit;
+   item.row=row;
+   const none=row.limit===null,percent=none?0:row.limit?row.used/row.limit*100:100,reached=!none&&percent>=100;
+   item.amount.textContent=money(row,row.used)+(none?'':' / '+money(row,row.limit));
+   item.bar.hidden=none;item.bar.value=Math.min(100,percent);item.bar.dataset.level=reached?'full':percent>=80?'high':'ok';
+   item.detail.textContent=(none?'한도 없음':reached?'한도 도달 · 사용 중지됨':money(row,row.limit-row.used)+' 남음 · '+Math.floor(percent)+'% 사용')+' · 지난달 '+money(row,row.previous);
+   if(!dirty)item.field.value=none?'':String(row.limit/unit[row.currency]);
+   paint(item);
+  }
+  host.querySelector('.paid-service-counts')?.remove();
+  if(d.counts.length)host.append(make('p','paid-service-counts','이번 달 '+d.counts.map(r=>r.label+' '+r.count.toLocaleString()+'건').join(' · ')));
  }
  async function load(){
   if(!allowed())return;
-  const v=++version,draft=saved!==null&&field.value!==''&&cents()!==saved;
-  try{const d=await api('admin/ai-usage');if(v===version&&allowed())show(d,draft);}
+  const v=++version;
+  try{const d=await api('admin/paid-services');if(v===version&&allowed())show(d);}
   catch(e){if(v===version)tell(e.message,'error');}
  }
- field.oninput=()=>{status.textContent='';paint();};
- form.onsubmit=async event=>{
-  event.preventDefault();if(!allowed()||save.disabled)return;
-  const v=++version;save.disabled=field.disabled=true;status.textContent='';
-  try{const d=await api('admin/ai-usage',{limit_cents:cents()});if(v===version&&allowed()){show(d);tell('저장했습니다.');}}
-  catch(e){if(v===version)tell(e.message,'error');}
-  finally{field.disabled=false;paint();}
- };
- $('#teacherLogout').addEventListener('click',()=>{
-  version++;saved=null;form.reset();save.disabled=true;status.textContent='';$('#aiUsageUsed').textContent='—';
-  for(const id of ['#aiUsageLimit','#aiUsageDetail','#aiUsageHistory'])$(id).replaceChildren();$('#aiUsageBar').value=0;
- });
+ $('#teacherLogout').addEventListener('click',()=>{version++;rows.clear();host.replaceChildren();status.textContent='';$('#paidServicesMonth').textContent='';});
  return load;
 })();
 // Keep the same mounted forms while switching categories so unsaved edits survive.
@@ -96,7 +117,7 @@ const loadAiUsage=(()=>{
   tabs.hidden=false;
   tabs.dataset.selected=key;
   if(key==='profile')$('#teacherIdentityCard').open=true;
-  if(key==='system'){$('#aiUsageCard').open=true;void loadAiUsage();}
+  if(key==='system'){$('#paidServicesCard').open=true;void loadPaidServices();}
   if(key==='notifications')$('#teacherQaPrefs').open=true;
   if(key==='integrations'){
    const calendar=$('#teacherCalendarSyncCard');

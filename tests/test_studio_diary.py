@@ -866,20 +866,24 @@ class DiaryTests(unittest.TestCase):
 
     def test_introductory_dates_and_budget_thresholds(self):
         from datetime import date
-        from studio_ai_budget import learning_intro_active, record_openai_usage, save_openai_limit, warn_tts_budget
+        from studio_ai_budget import learning_intro_active, record_openai_usage
+        import studio_paid_services as paid
         self.assertFalse(learning_intro_active(date(2026,12,14)))
         self.assertTrue(learning_intro_active(date(2026,12,15)))
         self.assertTrue(learning_intro_active(date(2027,1,31)))
         self.assertFalse(learning_intro_active(date(2027,2,1)))
         with self.db() as c:
             c.execute('CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL)')
-            save_openai_limit(c,100,1.0)
+            paid.save_limit(c,'openai',100,1.0)
+            paid.save_limit(c,'azure_voice',100,1.0)
+            c.execute('CREATE TABLE IF NOT EXISTS tts_usage(owner TEXT, day TEXT, chars INTEGER NOT NULL, PRIMARY KEY(owner,day))')
+            c.execute("INSERT INTO tts_usage VALUES('budget','2026-12-15',60000)")
             with self.subTest('thresholds'):
                 record_openai_usage(c,'2026-12-15','gpt-4.1-mini',{'usage':{'input_tokens':2000000,'output_tokens':0}})
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],1)
                 record_openai_usage(c,'2026-12-15','gpt-4.1-mini',{'usage':{'input_tokens':500000,'output_tokens':0}})
-                warn_tts_budget(c,'2026-12-15',90,100)
-                warn_tts_budget(c,'2026-12-15',90,100)
+                paid.warn(c,'azure_voice','2026-12-15')
+                paid.warn(c,'azure_voice','2026-12-15')
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],5)
                 self.assertEqual(c.execute('SELECT nanodollars FROM studio_openai_cost').fetchone()[0],1000000000)
 

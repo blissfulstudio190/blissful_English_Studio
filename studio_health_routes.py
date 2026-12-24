@@ -7,12 +7,12 @@ from pathlib import Path
 
 from flask import jsonify, request, session
 
-from studio_ai_budget import OPENAI_LIMIT_MAX_USD, openai_monthly_limit, openai_spent, save_openai_limit
 from studio_http import private_json
 from studio_notification_state import record_teacher_notice
 import studio_calendar_sync as calendar_sync
 import studio_checkout_policy as checkout_policy
 import studio_database_backups as database_backups
+import studio_paid_services as paid
 import studio_request_context as context
 import studio_settings as settings
 import studio_speech_service as speech_service
@@ -49,7 +49,7 @@ def collect_health_checks(c, current, latest, bank_sync, disk_warning):
                     'openai':bool(os.environ.get('OPENAI_API_KEY','').strip()),
                     'azure':bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),
                     'toss':bool(settings.CLIENT.startswith('live_') and settings.SECRET.startswith('live_'))},
-        tts_ceiling=speech_service.TTS_MONTHLY_TOTAL,openai_monthly_limit=openai_monthly_limit(c),
+        tts_ceiling=speech_service.tts_monthly_total(c),openai_monthly_limit=(paid.limit_of(c,'openai') or 0)/100,
         disk_warning=disk_warning)
 
 
@@ -98,27 +98,27 @@ def register_routes(app):
             app.logger.exception('Automatic database backup failed')
             return error('Backup failed.',503)
 
-    @app.route('/api/admin/ai-usage', methods=['GET', 'POST'])
-    def admin_ai_usage():
-        """This month's estimated OpenAI cost and the administrator's own monthly limit."""
+    @app.route('/api/admin/paid-services', methods=['GET', 'POST'])
+    def admin_paid_services():
+        """This month's estimated cost of each paid service and its editable monthly limit."""
         if not auth() or review_request() or session.get('review_scope'):
             return error('Admin access required.', 403)
         current = context.now()
         with context.db() as c:
             if request.method == 'POST':
+                data = body()
                 try:
+                    if 'limit' not in data:
+                        raise ValueError('Missing limit')
                     c.execute('BEGIN IMMEDIATE')
-                    save_openai_limit(c, body().get('limit_cents'), current.timestamp())
+                    paid.save_limit(c, data.get('service'), data['limit'], current.timestamp())
                     c.commit()
                 except ValueError:
-                    c.rollback()
-                    return error(f'한도는 0–{OPENAI_LIMIT_MAX_USD:,}달러로 입력해 주세요.')
-            day = current.date().isoformat()
-            history = c.execute("""SELECT month,nanodollars FROM studio_openai_cost WHERE month<?
-                                   ORDER BY month DESC LIMIT 6""", (day[:7],)).fetchall() if c.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='studio_openai_cost'").fetchone() else []
-            return private_json(month=day[:7], used_usd=openai_spent(c, day) / 1e9, limit_usd=float(openai_monthly_limit(c)),
-                                history=[dict(month=row[0], used_usd=row[1] / 1e9) for row in history])
+                    if c.in_transaction:
+                        c.rollback()
+                    return error('한도 금액을 확인해 주세요.')
+            start = current.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            return private_json(**paid.overview(c, current.strftime('%Y-%m'), start.timestamp()))
 
     @app.get('/api/admin/system-status')
     @teacher_required('Admin login required.')

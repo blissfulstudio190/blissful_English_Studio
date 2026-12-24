@@ -659,35 +659,52 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('이번 달 AI 사용 한도', response.json['error'])
             stt.assert_not_called()
 
-    def test_admin_sees_ai_usage_and_sets_the_monthly_limit(self):
-        from studio_ai_budget import charge_openai, openai_allowed
-        path, teacher, student = '/api/admin/ai-usage', self.teacher(), self.member()
-        day = self.studio.now().date().isoformat()
-        for client in (student, self.studio.app.test_client()):
+    def test_admin_sees_paid_services_and_sets_monthly_limits(self):
+        import studio_paid_services as paid
+        import studio_pronunciation_routes as pronunciation
+        import studio_speech_service as speech
+        s, path, teacher, student = self.studio, '/api/admin/paid-services', self.teacher(), self.member()
+        day = s.now().date().isoformat()
+        rows = lambda response: {row['id']: row for row in response.json['services']}
+        for client in (student, s.app.test_client()):
             self.assertEqual(client.get(path).status_code, 403)
-            self.assertEqual(self.post(client, path, dict(limit_cents=1)).status_code, 403)
+            self.assertEqual(self.post(client, path, dict(service='openai', limit=1)).status_code, 403)
         try:
-            with self.studio.db() as c:
-                charge_openai(c, day, 12_340_000_000)
-                charge_openai(c, '2026-01-05', 5_000_000_000)
+            with s.db() as c:
+                before = paid.used(c, 'openai', day[:7])
+                paid.charge(c, 'openai', day, 12_340_000_000)
                 c.commit()
             shown = teacher.get(path)
             self.assertIn('no-store', shown.headers['Cache-Control'])
-            self.assertEqual((shown.json['month'], shown.json['limit_usd']), (day[:7], 90))
-            self.assertGreaterEqual(shown.json['used_usd'], 12.34)
-            self.assertIn(dict(month='2026-01', used_usd=5), shown.json['history'])
-            for invalid in (-1, 100001, 1.5, '90', None, True):
-                self.assertEqual(self.post(teacher, path, dict(limit_cents=invalid)).status_code, 400)
-            self.assertEqual(self.post(teacher, path, dict(limit_cents=1050)).json['limit_usd'], 10.5)
-            with self.studio.db() as c:
-                self.assertFalse(openai_allowed(c, day))
-            self.assertEqual(teacher.get(path).json['limit_usd'], 10.5)
-            log = teacher.get('/api/admin/activity-log').json['items']
-            self.assertTrue(any(r['action'] == 'AI limit' and r['detail'] == '$90.00 → $10.50' for r in log))
+            self.assertEqual({key: row['limit'] for key, row in rows(shown).items()},
+                             dict(openai=9000, azure_voice=3600, azure_pronunciation=None, sms=None))
+            self.assertAlmostEqual(rows(shown)['openai']['used'], 1234 + before / 1e7)
+            for invalid in (dict(service='openai', limit=-1), dict(service='openai', limit=100001), dict(service='sms', limit=1.5),
+                            dict(service='sms', limit='10'), dict(service='toss', limit=1), dict(service=['sms'], limit=1), dict(service='sms')):
+                self.assertEqual(self.post(teacher, path, invalid).status_code, 400, invalid)
+            self.assertEqual(rows(self.post(teacher, path, dict(service='azure_voice', limit=0)))['azure_voice']['limit'], 0)
+            with self.assertRaisesRegex(ValueError, '이번 달'):
+                s.tts_reserve('student_a', 1)
+            self.assertEqual(self.post(teacher, path, dict(service='azure_voice', limit=None)).status_code, 200)
+            with s.db() as c:
+                self.assertGreater(speech.tts_monthly_total(c), 10**11)
+            # A pronunciation check is refused before anything is counted or sent.
+            self.assertEqual(self.post(teacher, path, dict(service='azure_pronunciation', limit=1)).status_code, 200)
+            with s.db() as c, s.app.app_context():
+                claim, failure = pronunciation.reserve_assessment(c, 'limit-test', None, bytes(44 + 32000 * 20))
+                self.assertIsNone(failure)
+                claim, failure = pronunciation.reserve_assessment(c, 'limit-test', 'Again.', bytes(44 + 32000 * 20))
+                self.assertIsNone(claim)
+                self.assertEqual(failure[1], 429)
+                self.assertEqual(c.execute("SELECT uses FROM speech_daily WHERE owner='limit-test'").fetchone()[0], 1)
+            log = [r['detail'] for r in teacher.get('/api/admin/activity-log').json['items'] if r['action'] == 'Monthly limit']
+            self.assertIn('$36.00 → $0.00', log)
+            self.assertIn('한도 없음 → $0.01', log)
         finally:
-            with self.studio.db() as c:
-                c.execute('DROP TABLE IF EXISTS studio_openai_limits')
-                c.execute('DROP TABLE IF EXISTS studio_openai_cost')
+            with s.db() as c:
+                for table in ('studio_service_limits', 'studio_service_usage', 'studio_openai_cost', 'assessment_requests'):
+                    c.execute('DROP TABLE IF EXISTS ' + table)
+                c.execute("DELETE FROM speech_daily WHERE owner='limit-test'")
                 c.commit()
 
     def test_shared_private_http_responses(self):
