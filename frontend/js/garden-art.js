@@ -560,7 +560,7 @@ function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,current
  const lean=droop?`rotate(${6*droop}) scale(1 ${1-.13*droop})`:'';
  const top=n<5?127:n<15?Math.floor(205-scale*145):n<35?Math.max(0,Math.floor(205-scale*205)):0;
  return whenPainted(`<svg class="garden-watercolor" viewBox="0 ${top} 280 ${288-top}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <g class="garden-ground">${tile('growth',1,14,85,246)}</g>
+  <g class="garden-ground">${tile('growth',1,14,79,246)}</g>
   <g class="garden-pot">${tile('growth',0,75,188.5,130)}</g>
   <g class="garden-crown" style="transform-origin:140px ${215-top}px"><g transform="translate(140 215) ${lean} scale(${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n)}</g></g>
  </svg>`);
