@@ -239,10 +239,10 @@ class NotesBrowser(unittest.TestCase):
         self.editor(page).press_sequentially('It depends on the situation.')
         expect(page.locator('.student-note-status')).to_have_text('저장됨')
         players = page.locator('.student-note-player')
-        players.get_by_role('button', name='Reader', exact=True).click()
+        players.locator('.student-note-listen button').first.click()
         expect(players.locator('.reader-panel')).to_be_visible()
         self.shot(page, 'reader')
-        players.get_by_role('button', name='Shadowing', exact=True).first.click()
+        players.locator('.study-shadow-toggle').click()
         expect(players.locator('.diary-record-icon')).to_be_visible()
         # Editing stops the player so it never reads old words.
         self.editor(page).press_sequentially(' Ok')
@@ -268,6 +268,7 @@ class NotesBrowser(unittest.TestCase):
         self.shot(page, 'fullscreen')
         page.keyboard.press('Escape')
         page.evaluate("window.print=()=>{window.printed=[document.title,document.querySelector('#printReceipt').innerText,document.body.className]}")
+        page.get_by_role('button', name='노트 메뉴').click()
         page.get_by_role('button', name='PDF 저장').click()
         title, text, cls = page.evaluate('window.printed')
         self.assertIn('It depends', title)
@@ -320,7 +321,32 @@ class NotesBrowser(unittest.TestCase):
                 page.keyboard.type('Record my answer')
                 expect(page.locator('.student-note-status')).to_have_text('저장됨')
                 self.fits(page)
+                labels = page.locator('.student-note-player .source-study-actions>button').evaluate_all('b=>b.map(e=>[e.offsetWidth>60,e.scrollWidth<=e.clientWidth+1])')
+                self.assertEqual(labels, [[True, True]] * 2)
+                small = width <= 600 or height <= 520
+                expect(page.locator('#myLessonTabs')).to_be_visible(visible=not small)
+                tools = page.locator('#studentNoteForm .rich-tools')
+                everything = page.locator('#studentNoteForm [aria-label="표 넣기"]')
                 self.shot(page, f'editor-{width}')
+                if small:
+                    # One row stays inside the screen; Aa opens the other tools without losing the caret.
+                    box = tools.bounding_box()
+                    self.assertLess(box['height'], 60)
+                    self.assertLessEqual(box['y'] + box['height'], height + 1)
+                    expect(everything).to_be_hidden()
+                    page.get_by_role('button', name='글자와 목록 도구').click()
+                    expect(everything).to_be_visible()
+                    page.keyboard.type('!')
+                    expect(ed).to_contain_text('Record my answer!')
+                    self.shot(page, f'tools-{width}')
+                else:
+                    expect(everything).to_be_visible()
+                page.get_by_role('button', name='노트 메뉴').click()
+                expect(page.get_by_role('button', name='노트 삭제')).to_be_visible()
+                self.shot(page, f'menu-{width}')
+                page.keyboard.press('Escape')
+                page.get_by_role('button', name='노트 목록').click()
+                expect(page.locator('#myLessonTabs')).to_be_visible()
                 self.assertEqual(self.errors, [])
 
 

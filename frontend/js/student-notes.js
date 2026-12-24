@@ -112,11 +112,16 @@
  const folderSelect=make('select'),shareSelect=make('select'),star=button('','student-note-star',()=>void organize({favorite:!note?.favorite}));
  folderSelect.setAttribute('aria-label','폴더');shareSelect.setAttribute('aria-label','노트 공개 범위');
  for(const [value,label] of visibilities)shareSelect.add(new Option(label,value));
- const pdf=button('PDF','secondary',()=>printNote());pdf.setAttribute('aria-label','PDF 저장');pdf.title='PDF 저장 · 인쇄';
- const remove=button('삭제','secondary',()=>void deleteNote());remove.setAttribute('aria-label','노트 삭제');
+ const pdf=button('PDF 저장','secondary',()=>printNote());pdf.setAttribute('aria-label','PDF 저장');pdf.title='PDF 저장 · 인쇄';
+ const remove=button('노트 삭제','secondary',()=>void deleteNote());remove.setAttribute('aria-label','노트 삭제');
  const resolve=button('내 내용을 새 노트로 저장','secondary',()=>void forkNote());resolve.hidden=true;
  const retry=button('다시 저장','secondary',()=>void flush());retry.hidden=true;
- head.append(back,status,retry,resolve,star,pdf,remove);
+ // Less frequent actions share one menu, away from the writing controls.
+ const more=make('details','student-note-more'),moreButton=studioMoreControl(make('summary'),'노트 메뉴'),moreMenu=make('div','student-note-menu');
+ moreButton.setAttribute('role','button');moreMenu.append(pdf,remove);more.append(moreButton,moreMenu);
+ const closeMore=bindStudioDropdown(more,moreMenu);
+ for(const control of [pdf,remove])control.addEventListener('click',()=>closeMore());
+ head.append(back,status,retry,resolve,star,more);
  const settings=make('div','student-note-settings');settings.append(folderSelect,shareSelect);
  // One settings row holds the folder, sharing and full screen; the tools below stay open.
  const heading=form.querySelector('.rich-writing-heading'),fold=form.querySelector('.study-edit-disclosure');
@@ -161,7 +166,7 @@
   if(target!==note)return;
   setStudioNotice(status,text,error?'error':'info');
   retry.hidden=!error||target.conflict;resolve.hidden=!target.conflict;
-  remove.hidden=pdf.hidden=star.hidden=!target.exists;shareSelect.disabled=!target.exists;
+  more.hidden=star.hidden=!target.exists;shareSelect.disabled=!target.exists;
  }
  function changed(){
   if(!note||note.loading)return;
@@ -209,12 +214,15 @@
    const item=id?(await call(undefined,'?id='+encodeURIComponent(id))).item:null;
    if(token!==opening||!valid())return;
    selectPane();
-   listView.hidden=true;editorView.hidden=false;fill(item);
+   listView.hidden=true;editorView.hidden=false;showAllTools(false);fill(item);focusLayout(true);
    editorView.scrollIntoView({block:'nearest'});
    if(!item)ed.focus({preventScroll:true});
   }catch(err){if(token===opening&&valid())setStudioNotice(listStatus,err.message,'error')}
  }
+ // An open note is a writing page: phones leave out the menus above it.
+ function focusLayout(on){$('#myLessons').classList.toggle('student-note-open-page',on)}
  function discard(){
+  focusLayout(false);
   exitRichWritingFullscreen(form,false);clearTimeout(changeTimer);changeTimer=null;
   players?.stop();disposeInlineStudy(playerHost);playerHost.replaceChildren();tools?.remove();tools=null;players=null;
   note=null;closePanel();form.reset();ed.replaceChildren();files.replaceChildren();
@@ -263,6 +271,20 @@
  }
 
  /* Lists, checklists and tables */
+ const toolbar=form.querySelector('.rich-tools'),compact=matchMedia('(max-width:600px),(max-height:520px) and (max-width:960px)');
+ // Phones show the everyday tools in one row above the keyboard. Aa opens the rest.
+ const allTools=button('Aa','secondary student-note-more-tools',()=>showAllTools(!toolbar.hasAttribute('data-all-tools')));
+ allTools.onmousedown=event=>event.preventDefault();allTools.title='글자와 목록 도구';allTools.setAttribute('aria-label','글자와 목록 도구');
+ function showAllTools(on){toolbar.toggleAttribute('data-all-tools',on);allTools.setAttribute('aria-expanded',String(on))}
+ showAllTools(false);bar.append(allTools);toolbar.parentElement.classList.add('student-note-writing');
+ function placeToolbar(){
+  toolbar.classList.toggle('lesson-note-actions',compact.matches);
+  const viewport=window.visualViewport,covered=viewport&&compact.matches&&viewport.scale<1.05?Math.max(0,innerHeight-viewport.height-viewport.offsetTop):0;
+  form.style.setProperty('--note-keyboard',Math.round(covered)+'px');
+ }
+ compact.addEventListener('change',placeToolbar);
+ for(const event of ['resize','scroll'])window.visualViewport?.addEventListener(event,placeToolbar);
+ placeToolbar();
  const inEditor=()=>{const sel=getSelection();return !!sel?.rangeCount&&ed.contains(sel.getRangeAt(0).commonAncestorContainer)};
  function focusEditor(){
   if(inEditor()){ed.focus({preventScroll:true});return}
@@ -311,6 +333,7 @@
  bar.append(editTool('•','글머리표',()=>listCommand('insertUnorderedList'),'list'),
   editTool('1.','번호 목록',()=>listCommand('insertOrderedList'),'list-ordered'),
   editTool('☑ 체크','체크리스트',toggleChecklist),editTool('표','표 넣기',insertTable));
+ for(const tool of [bar.querySelector('[data-rich-color=hiliteColor]')?.closest('details'),bar.querySelector('[data-study-icon=image]'),bar.querySelector('[aria-label="체크리스트"]')])tool?.classList.add('student-note-key');
  ed.before(tableTools);
  const checkItem=target=>target instanceof Element?target.closest('ul[data-note-check]>li'):null;
  ed.addEventListener('click',event=>{
@@ -339,6 +362,7 @@
   const options={group:players,isCurrent,text:()=>body(),prepare:closePanel};
   const listen=passagePractice('내 노트',[ed],{...options,shadowing:false}),shadow=passagePractice('내 노트',[ed],options);
   listen.querySelector('button').replaceChildren(make('span','','듣기'));listen.classList.add('student-note-listen');
+  shadow.querySelector('button').setAttribute('aria-label','쉐도잉');
   playerHost.replaceChildren(listen,shadow);
   tools=notebookSelectionTools([ed],()=>notebookOrigin('my_note',note?.exists?note.id:''));
   if(aiReady){
@@ -524,10 +548,10 @@
   if(allowed)owner=qaIdentity();
  }
  // Notes open first in My Notebook unless another notebook was already chosen.
- function enter(){sync();if(!available())return;if(!pane)selectNotebookPane('notes');else if(pane==='notes'&&!note)void refresh()}
+ function enter(){sync();if(!available())return;if(!pane)selectNotebookPane('notes');else if(pane==='notes'){focusLayout(!!note);if(!note)void refresh()}}
  // A list that finishes loading later must not undo a notebook the student already opened.
  function home(){sync();return available()?pane||'notes':'vocab'}
- function paneChanged(next){pane=next;if(next==='notes'){sync();if(valid()&&!note)void refresh()}else{players?.stop();void flush()}}
+ function paneChanged(next){pane=next;focusLayout(next==='notes'&&!!note);if(next==='notes'){sync();if(valid()&&!note)void refresh()}else{players?.stop();void flush()}}
  // Leaving the page or switching apps: send the last words at once.
  function leavePage(){
   if(!note||note.owner!==qaIdentity())return;
@@ -537,7 +561,7 @@
  window.addEventListener('pagehide',leavePage);
  window.addEventListener('online',()=>{if(note?.failed)void flush()});
  window.addEventListener('beforeunload',event=>{leavePage();if(unsaved()){event.preventDefault();event.returnValue=''}});
- window.studioNotes=Object.freeze({sync,enter,paneChanged,home,leave:()=>{players?.stop();void flush()},
+ window.studioNotes=Object.freeze({sync,enter,paneChanged,home,leave:()=>{focusLayout(false);players?.stop();void flush()},
   open(id){if(currentStudioView!=='myLessons')view('myLessons',false,{learningTab:'vocab'});else activateMyLessonTab('vocab');sync();void openNote(id)}});
  sync();
  // The study bundle can finish loading after My Notebook is already on screen.

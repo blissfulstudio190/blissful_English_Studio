@@ -22,6 +22,11 @@
  .student-note-meta{color:var(--studio-sage-ink);font-size:15px}
  #studentNotesCard .student-note-star{flex:none;width:44px;padding:0;border:0;background:transparent;color:#b08a2e;font-size:22px;box-shadow:none}
  .student-note-head{margin-bottom:4px}
+ #studentNotesCard .student-note-more{flex:none;margin:0;padding:0;border:0;background:none}
+ #studentNotesCard .student-note-more>summary{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;list-style:none;cursor:pointer;border-radius:8px}
+ .student-note-menu:not(.studio-dropdown-panel){display:none}
+ #studentNotesCard .student-note-menu.studio-dropdown-panel>button{display:flex;align-items:center;width:100%;padding:8px 14px;border:0;background:transparent;font-weight:400;box-shadow:none}
+ #studentNoteForm .student-note-more-tools{display:none!important}
  .student-note-status{flex:1 1 48px;min-width:0;margin:0!important;color:var(--studio-ui-muted);font-size:15px;overflow-wrap:anywhere}
  .student-note-status[data-notice-state=error]{flex-basis:100%;order:9}
  #studentNoteForm{display:block;margin:0;padding:0;border:0;background:transparent;box-shadow:none}
@@ -34,7 +39,16 @@
  #studentNoteForm .rich-editor[data-empty]::before{content:attr(data-placeholder);position:absolute;color:#6b7280;pointer-events:none}
  .student-note-table-tools{margin:4px 0}
  #studentNotesCard .student-note-table-tools button{padding:4px 10px;font-size:15px}
- #studentNotesCard .student-note-listen button.study-practice-toggle{width:auto!important;inline-size:auto!important;max-width:none!important;max-inline-size:none!important;padding-inline:10px!important;gap:6px}
+ @layer studioIconSizing{
+ /* Written labels: an icon alone is hard to recognise. */
+ #studentNotesCard#studentNotesCard .student-note-player .source-study-actions>button:is(.study-practice-toggle,.study-shadow-toggle){
+  display:inline-flex!important;align-items:center;gap:6px!important;flex:none!important;width:auto!important;inline-size:auto!important;min-width:0!important;min-inline-size:0!important;max-width:none!important;max-inline-size:none!important;
+  margin:0!important;padding:6px 10px!important;white-space:nowrap;font-family:var(--studio-ui-font)!important
+ }
+ #studentNotesCard#studentNotesCard .student-note-listen button>span{display:inline!important;position:static!important;width:auto!important;height:auto!important;clip:auto!important;clip-path:none!important;overflow:visible!important;margin:0!important;font:400 16px/1.35 var(--studio-ui-font)!important;color:var(--studio-ui-ink)}
+ #studentNotesCard#studentNotesCard .study-shadow-toggle::after{content:'쉐도잉';font:400 16px/1.35 var(--studio-ui-font);color:var(--studio-ui-ink)}
+ #studentNotesCard#studentNotesCard .study-shadow-toggle::before{flex:none;width:24px!important;height:24px!important;margin:0!important}
+ }
  .student-note-listen .study-practice-toggle[aria-expanded=false]::before{width:0!important;height:0!important;border-block:7px solid transparent;border-inline-start:11px solid var(--studio-ui-play);background:none!important;mask:none!important;-webkit-mask:none!important}
  .student-note-actions{align-items:flex-start;margin-top:10px}
  .student-note-player{display:contents}
@@ -79,6 +93,23 @@
  /* The bar follows a long note where it does not crowd the writing area. */
  #studentNoteForm .rich-toolbar.rich-tools{position:sticky;top:64px;z-index:5}
  form#studentNoteForm.studio-writing-fullscreen .rich-toolbar.rich-tools{top:0}
+}
+@media screen and (max-width:600px),screen and (max-height:520px) and (max-width:960px){
+ #myLessons.student-note-open-page>:is(.hero,#myLessonTabs),#myLessons.student-note-open-page .notebook-navigation{display:none!important}
+ #studentNotesCard.card:has(#studentNoteEditor:not([hidden])){padding:4px 2px;border:0;background:transparent;box-shadow:none}
+ #studentNoteForm .student-note-writing{display:flex;flex-direction:column}
+ /* One row of everyday tools stays above the keyboard while writing. */
+ #studentNoteForm#studentNoteForm .rich-toolbar.rich-tools.rich-tools{
+  order:2;position:sticky;top:auto!important;bottom:var(--note-keyboard,0px);z-index:5;flex-wrap:wrap;gap:0!important;margin:6px 0 0!important;padding:4px!important;
+  border:1px solid var(--studio-nav-line)!important;border-radius:10px;background:#f8f9fa;box-shadow:0 -2px 8px #0000000d
+ }
+ #studentNoteForm#studentNoteForm .student-note-more-tools.student-note-more-tools{display:inline-flex!important;order:9;font-weight:400!important}
+ #studentNoteForm .student-note-more-tools[aria-expanded=true]{background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important}
+ #studentNoteForm .rich-tools:not([data-all-tools]) .rich-tools-primary{display:none!important}
+ #studentNoteForm#studentNoteForm .rich-tools.rich-tools:not([data-all-tools]) .rich-tools-format>:not([data-rich-mark=bold],.student-note-key,.student-note-more-tools){display:none!important}
+ #studentNoteForm .rich-tools .rich-tools-format{flex:1 0 100%;justify-content:space-between}
+ #studentNoteForm .rich-tools[data-all-tools] .rich-tools-format{justify-content:flex-start}
+ #studentNoteForm .rich-editor{min-height:max(240px,calc(100dvh - 330px))}
 }
 /* Note formatting shared by the editor, the teacher's copy and the printed page. */
 :is(#studentNoteForm,.student-shared-note,.student-note-print) table{width:100%;margin:8px 0;border-collapse:collapse;table-layout:fixed}
