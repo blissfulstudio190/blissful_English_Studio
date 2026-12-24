@@ -122,7 +122,7 @@ from studio_reader_uploads import reserve_reader_document
 from studio_reader_usage import reader_document_count, reader_usage
 from studio_reading_preferences import register_reading_preference_routes, teacher_reading_voice
 from studio_request_context import auth, body, db, error, now, parse_date, review_request, slots
-from studio_schedule import hm, hours, mins
+from studio_schedule import hm, mins, within_hours
 from studio_schema import init_schema
 from studio_search_pages import SEO_DESCRIPTION, SEO_TITLE, seo_apply_head, seo_origin, seo_shared_rows
 from studio_security import password_hash, password_matches
@@ -259,7 +259,7 @@ register_native_push_routes(app, db=lambda: context.db(), auth=lambda: auth(), s
 register_notification_routes(
     app, db=lambda: context.db(), auth=lambda: auth(), student=lambda c: context.student(c),
     review_request=lambda: review_request(), error=error, body=body,
-    throttled=lambda kind: context.throttled(kind), parse_date=parse_date, mins=mins, hours=hours,
+    throttled=lambda kind: context.throttled(kind), parse_date=parse_date, mins=mins, within_hours=within_hours,
     now=lambda: context.now(), KST=settings.KST, push_ready=lambda: push_delivery.push_ready(),
     notification_ready=lambda: push_delivery.notification_ready(),
     notification_events=lambda c, current, owner: event_sources.notification_events(c, current, owner, include_content=False),
