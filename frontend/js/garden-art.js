@@ -249,7 +249,7 @@ function pointOn(points,t){
 const near=v=>Math.round(v*10)/10;
 // A tapering, rounded stem: shaded edge, body color, soft light and, on wood, bark marks.
 function limb(points,from,to,plant,length=1){
- const count=points.length>5?24:9,rows=Array.from({length:count+1},(_,i)=>{
+ const count=points.length>5?30:18,rows=Array.from({length:count+1},(_,i)=>{
   const t=i/count,[x,y,angle]=pointOn(points,t*length),a=angle*Math.PI/180;
   return {x,y,nx:Math.cos(a),ny:Math.sin(a),w:(from+(to-from)*t)/2};
  });
@@ -257,9 +257,12 @@ function limb(points,from,to,plant,length=1){
   const side=k=>rows.map(p=>near(p.x+p.nx*p.w*(k*scale+shift))+' '+near(p.y+p.ny*p.w*(k*scale+shift)));
   return 'M'+side(-1).join('L')+'L'+side(1).reverse().join('L')+'Z';
  };
- const [shade,body,light]=plant?.woody?['#7d6f62','#b3a595','#ddd3c5']:['#74805f','#a9b38f','#d5dbc2'];
- const bark=plant?.woody&&from>5?rows.slice(1,-1).map((p,i)=>`<path d="M${near(p.x-p.nx*p.w*(i%2?.5:.1))} ${near(p.y-p.ny*p.w*(i%2?.5:.1))}l${near(p.nx*p.w*.6)} ${near(p.ny*p.w*.6)}" stroke="#7a6a55" stroke-width=".7" opacity=".55"/>`).join(''):'';
- return `<g class="garden-stem"><path d="${edge(1,0)}" fill="${shade}" stroke="${shade}" stroke-width=".5" stroke-linejoin="round"/><path d="${edge(.72,-.14)}" fill="${body}"/><path d="${edge(.2,-.42)}" fill="${light}" opacity=".8"/>${bark}</g>`;
+ const [shade,body,light]=plant?.woody?['#6b5c50','#ab9b89','#e6dccd']:['#5f6d4b','#9caa7f','#dbe2c6'];
+ // The normal of a rising stem points right, so the lit side is always the left one.
+ const line=side=>'M'+rows.map(p=>near(p.x+p.nx*p.w*side)+' '+near(p.y+p.ny*p.w*side)).join('L');
+ const pen=`<path d="${line(-1)}" stroke-width=".55" opacity=".7"/><path d="${line(1)}" stroke-width=".95" opacity=".9"/>`;
+ const bark=plant?.woody&&from>4?rows.filter((_,i)=>i%2).map((p,i)=>`<path d="M${near(p.x-p.nx*p.w*(i%2?.5:.1))} ${near(p.y-p.ny*p.w*(i%2?.5:.1))}l${near(p.nx*p.w*.6)} ${near(p.ny*p.w*.6)}" stroke="#42423e" stroke-width=".45" opacity=".5"/>`).join(''):'';
+ return `<g class="garden-stem"><path d="${edge(1,0)}" fill="${shade}" /><path d="${edge(.66,-.24)}" fill="${body}"/><path d="${edge(.2,-.42)}" fill="${light}" opacity=".85"/><g fill="none" stroke="#42423e" stroke-linecap="round" stroke-linejoin="round">${pen}</g>${bark}</g>`;
 }
 const fraction=(n,start,end)=>Math.min(1,Math.max(0,(n-start)/(end-start)));
 
@@ -292,7 +295,18 @@ const layouts={
  tree:[[[[140,218],[135,178],[147,136],[141,96],[158,48]],4.6,1.3],[[[142,152],[122,136],[98,130],[74,102]],2.4,1.1],[[[145,124],[166,112],[188,112],[210,92]],2.2,1.1],[[[142,94],[128,82],[118,72],[108,50]],1.9,1]],
  vine:[[[[138,217],[150,196],[164,176],[148,156],[134,136],[150,114],[164,94],[149,72],[140,52]],2.6,1.3],[[[134,137],[114,130],[98,134],[80,150]],1.7,1],[[[164,95],[184,88],[202,92],[216,108]],1.7,1]]
 };
-const branches=plant=>layouts[plant.leaf];
+// Side shoots start exactly on the main stem.
+for(const [habit,[[main],...shoots]] of Object.entries(layouts)){
+ if(habit==='rosette'||habit==='slim')continue;
+ const stem=Array.from({length:81},(_,i)=>pointOn(main,i/80));
+ for(const [points] of shoots){
+  const [x,y]=points[0],[nx,ny]=stem.reduce((a,b)=>Math.hypot(a[0]-x,a[1]-y)<=Math.hypot(b[0]-x,b[1]-y)?a:b);
+  points[0]=[near(nx),near(ny)];
+ }
+}
+// Every second species leans the other way. Only the drawing is mirrored, never its light.
+const mirrored=Object.fromEntries(Object.entries(layouts).map(([habit,lines])=>[habit,lines.map(([points,...widths])=>[points.map(([x,y])=>[280-x,y]),...widths])]));
+const branches=plant=>(plant.index%2?mirrored:layouts)[plant.leaf];
 const leafSize={peony:66,sunflower:68,hydrangea:62,magnolia:58,akebia:54,rose:58,'garden-rose':60,olive:46,pomegranate:46,cherry:48,plum:46,cornel:48,azalea:42,'royal-azalea':46,forsythia:48,pansy:58,balsam:66,zinnia:62,lilac:58,hibiscus:54};
 // Leaves follow their branch and appear from the lower stem upward.
 function foliageBlades(plant,n){
@@ -300,7 +314,7 @@ function foliageBlades(plant,n){
  if(plant.leaf==='rosette'){
   const s=n<15?.62:.76+.24*grown;
   const all=[[-34,84],[42,78],[-68,80],[74,72],[6,58]];
-  return all.slice(0,n<15?3:3+Math.round(2*grown)).map(([angle,size])=>leafAt(plant.index,140+angle*.06,213,angle,size*s*(plant.key==='violet'?.94:1)));
+  return all.slice(0,n<15?3:3+Math.round(2*grown)).map(([angle,size])=>leafAt(plant.index,140+angle*.06,213,plant.index%2?-angle:angle,size*s*(plant.key==='violet'?.94:1)));
  }
  const base=leafSize[plant.key]||50,leaves=[];
  branches(plant).forEach(([points],b)=>{
@@ -327,7 +341,7 @@ function foliage(plant,n){
 function woodwork(plant,n){
  const grown=n<35?.62+.38*fraction(n,15,34):1;
  if(plant.leaf==='rosette'&&n<35)return '';
- const stake=plant.leaf==='vine'?limb([[151,218],[150.5,130],[150,36]],2.2,1.9,{woody:true}):'';
+ const stake=plant.leaf==='vine'?limb((plant.index%2?[[129,218],[129.5,130],[130,36]]:[[151,218],[150.5,130],[150,36]]),2.2,1.9,{woody:true}):'';
  return stake+branches(plant).map(([points,from,to],i)=>limb(points,from,to,plant.leaf==='rosette'?null:plant,!i&&plant.leaf==='tree'?1:grown)).join('');
 }
 // Where flowers and fruit sit: [x, y, tilt, scale, order].
@@ -391,7 +405,7 @@ function flowers(plant,n){
  const nodding=['arbutus','akebia'].includes(plant.key);
  const all=heads(plant),gap=all.length>12?.5:all.length>6?.8:1.8;
  return all.map(([x,y,tilt,scale],i)=>{
-  const opened=all.length<4&&i===2?Math.min(n,47):n;
+  const opened=all.length<4&&i===2?Math.min(n,50):n;
   const later=n<bloomAt?n:Math.max(bloomAt,opened-i*gap),hanging=nodding&&n>=bloomAt;
   // Flowers of one plant open in turn, so full bloom keeps growing richer.
   return `<g class="garden-head" transform="translate(${x} ${y}) rotate(${hanging?0:tilt}) scale(${near(scale*100)/100})">${blossom(plant,later,hanging)}</g>`;
@@ -437,7 +451,7 @@ function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,current
  return whenPainted(`<svg class="garden-watercolor" viewBox="0 ${top} 280 ${288-top}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <g class="garden-ground">${tile('growth',1,46,128,188)}</g>
   <g class="garden-pot">${tile('growth',0,93,195,94)}</g>
-  <g class="garden-crown" style="transform-origin:140px ${215-top}px"><g transform="translate(140 215) ${lean} scale(${plant.index%2?-scale:scale} ${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n)}</g></g>
+  <g class="garden-crown" style="transform-origin:140px ${215-top}px"><g transform="translate(140 215) ${lean} scale(${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n)}</g></g>
  </svg>`);
 }
 return Object.freeze({speciesCount:species.length, growth:gardenGrowth, gain:gardenGain, plant:gardenPlant, variety:gardenVariety, meter:gardenMeter, wateringCan,

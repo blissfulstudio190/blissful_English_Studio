@@ -7514,6 +7514,7 @@ class BrowserDiary(unittest.TestCase):
             form.get_by_role('button',name='미리보기').click()
             expect(popup.locator('.garden-water-en')).to_have_text(english)
             expect(popup.locator('.garden-water-ko')).to_have_text(korean)
+            self.assertTrue(popup.locator('.garden-water-ko').evaluate("e=>getComputedStyle(e).fontFamily.replaceAll('\"','').startsWith('Gowun Dodum')"))
             popup.click()
             with studio.db() as c:
                 for table in ('garden_water','learning_garden'):

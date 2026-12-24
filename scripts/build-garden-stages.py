@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+INK = np.array([66, 66, 62], np.float32)                              # one fine graphite-black pen
 SOURCE, OUT, CELL, SS = 'scripts/garden-source/', 'static/garden/', 152, 4
 N = CELL * SS
 rng = np.random.default_rng(7)
@@ -108,8 +109,8 @@ class Cell:
         # Paper shows along the lighter half; pigment runs to the base, the tip and the edge.
         ends = np.abs(np.clip(t, 0, 1) - .56) ** 1.5
         curl = np.clip(np.abs(side) / (np.abs(side[mask > 0]).max() + 1e-4), 0, 1)
-        depth = np.clip(.4 + .55 * ends + .22 * half + .16 * (curl - .45) + .1 * pool + .26 * rim + .03 * PAPER, 0, 1)
-        color = A([232, 236, 206]) * (1 - depth[..., None]) + green * A([.7, .8, .68]) * depth[..., None]
+        depth = np.clip(.2 + .5 * ends + half * (.3 + .3 * curl) - .1 * (1 - half) * curl + .09 * pool + .2 * rim + .03 * PAPER, 0, 1)
+        color = A([232, 236, 206]) * (1 - depth[..., None]) + green * A([.58, .69, .58]) * depth[..., None]
         color = color * (1 + WASH[(self.k + 2) % 6][..., None] * A([.03, .008, -.02], np.float32))
         soft = cv2.GaussianBlur(mask, (0, 0), 1.6).astype(np.float32) / 255
         self.form = (cv2.erode(mask, np.ones((5, 5), np.uint8)) / 255.).astype(np.float32)
@@ -117,9 +118,14 @@ class Cell:
         # The pencil drawing sits a hair off the wash and lifts now and then.
         slip = pts + np.float32([1.6, -1.2]) * N / 608
         for i in range(0, len(slip) - 6, 6):
-            press = .34 + .22 * np.sin(i * .021 + self.k * 1.7)
-            if press > .3:
-                self.line(slip[i:i + 7] / N, green * .5, .0034, press)
+            press = .78 + .2 * np.sin(i * .021 + self.k * 1.7)       # the pen presses and eases
+            self.line(slip[i:i + 7] / N, INK, .0052, press)
+        self.clip = self.form
+        if length > .6:                                                 # a few hatches turn the shaded half
+            for q in np.linspace(.3, .66, 7):
+                a, b = (A(base) * N + length * N * (A([s, -c]) * (q + lift) + A([c, s]) * out) for lift, out in ((.035, .1), (.0, .19)))
+                self.line([a / N, b / N], INK, .0034, .36)
+        self.clip = None
 
     def shade(self, paths, width, amount):
         """Darken softly along folds and veins without changing the outline."""
@@ -141,7 +147,7 @@ class Cell:
             soft = soft * self.clip
         self.over(soft * alpha, np.clip(A(color, np.float32) * (1 + .05 * PAPER[..., None]), 0, 255))
 
-    def tile(self):
+    def tile(self, CELL=CELL):
         premult = np.dstack([self.rgb * self.a[..., None], self.a * 255])
         small = cv2.resize(premult, (CELL, CELL), interpolation=cv2.INTER_AREA)
         a = small[..., 3:] / 255
@@ -189,7 +195,7 @@ def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, dep
         c.line(place([[0, -petiole], [0, .05]], base, angle, length), sage(green) * .8, .013)
     c.wash(put(shape), sage(green), base, angle, length)
     mid = put(np.stack([np.zeros(30), np.linspace(0, .97 if tip < 1.1 else .88, 30)], 1))
-    ink = sage(green) * .56
+    ink = INK
     c.clip = c.form                                                    # veins never leave the leaf
     small = length < .6
     count = min(veins, 3) if small else min(veins, 8)
@@ -202,9 +208,9 @@ def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, dep
             c.shade([put(vein + A([0, .022]))], .012 if small else .02, .2)
             if not small:
                 c.line(put(vein - A([0, .012])), (240, 242, 214), .006, .3, .5)
-            c.line(put(vein), ink, .003 if small else .0036, .45, .6)
+            c.line(put(vein), ink, .0034 if small else .004, .6, .5)
     c.shade([mid], .016 if small else .026, .22)
-    c.line(mid, ink, .005 if small else .0065, .6, .7)
+    c.line(mid, ink, .005 if small else .0066, .85, .6)
     c.line(mid + A([.004, .004]), (238, 241, 210), .005, .5, .6)
     c.clip = None
 
@@ -659,8 +665,8 @@ SEEDS = [
 
 
 # ---- Washes over the detailed paintings ---------------------------------
-def thin(art, strength=1.):
-    """Reduce a detailed painting to a pencil line and one or two sheer, uneven washes."""
+def thin(art, strength=1., size=1.):
+    """Redraw a painting with a fine pen, washes, and light falling from the upper left."""
     art = np.asarray(art.convert('RGBA')).astype(np.float32)
     h, w = art.shape[:2]
     k = 4
@@ -676,10 +682,17 @@ def thin(art, strength=1.):
     drawing = np.clip((cv2.GaussianBlur(detail, (0, 0), 7) - detail - 3) / 30, 0, 1)
     solid = (alpha > .5).astype(np.uint8)
     inside = cv2.distanceTransform(solid, cv2.DIST_L2, 5)
-    contour = np.exp(-((inside - 1.6) / 1.3) ** 2) * np.clip(.72 + .3 * fine, .15, 1) * solid
+    contour = np.exp(-((inside - 1.7) / 1.25) ** 2) * np.clip(.86 + .16 * fine, .5, 1) * solid
+    # Every form turns: a broad dome gives each flower, bud or fruit one lit and one shaded side.
+    broad = cv2.GaussianBlur(alpha, (0, 0), w * k * .11)
+    gx, gy = cv2.Sobel(broad, cv2.CV_32F, 1, 0, ksize=5), cv2.Sobel(broad, cv2.CV_32F, 0, 1, ksize=5)
+    turn = (.6 * gx + .8 * gy)
+    turn = np.clip(turn / (np.percentile(np.abs(turn[solid > 0]), 92) + 1e-6), -1, 1) if solid.any() else turn
     smooth = cv2.edgePreservingFilter(big, flags=cv2.RECURS_FILTER, sigma_s=12, sigma_r=.28)
     smooth = cv2.GaussianBlur(smooth, (0, 0), 1.3)
     lab = cv2.cvtColor(smooth.astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
+    lab[..., 0] = 60 + (lab[..., 0] - 60) * 1.16                       # deeper folds
+    lab[..., 0] = np.clip(lab[..., 0] + np.where(turn > 0, 5, 15) * turn, 8, 99)
     leafy = np.clip((-lab[..., 1] - 4) / 14, 0, 1) * np.clip(lab[..., 2] / 20, 0, 1)
     tint = np.hypot(lab[..., 1], lab[..., 2])
     rim = np.exp(-np.maximum(inside - 1, 0) / 3.4) * solid
@@ -693,22 +706,24 @@ def thin(art, strength=1.):
     pigment[..., 2] *= .92 * (1 - .4 * leafy)
     pigment = cv2.cvtColor(pigment.astype(np.float32), cv2.COLOR_LAB2RGB).clip(0, 1) * 255
     out = A([253, 251, 246], np.float32) * (1 - depth[..., None]) + pigment * depth[..., None]
-    ink = cv2.GaussianBlur(pigment, (0, 0), 5) * .5 + A([28, 26, 30], np.float32)
+    ink = cv2.GaussianBlur(pigment, (0, 0), 5) * .22 + INK * .72
     pale = np.clip(1 - tint / 22, 0, 1)                                # white petals live by their line
-    line = np.clip(.42 * drawing + (.4 + .3 * pale) * contour, 0, .8)[..., None]
+    line = np.clip(.62 * drawing + (.74 + .1 * pale) * contour, 0, .86)[..., None]
     out = out * (1 - line) + ink * line
-    small = cv2.resize(np.dstack([out * alpha[..., None], alpha * 255]).astype(np.float32), (w, h), interpolation=cv2.INTER_AREA)
+    size = (round(w * size), round(h * size))
+    small = cv2.resize(np.dstack([out * alpha[..., None], alpha * 255]).astype(np.float32), size, interpolation=cv2.INTER_AREA)
     rgb = small[..., :3] / np.maximum(small[..., 3:] / 255, 1e-3)
     return Image.fromarray(np.dstack([rgb, small[..., 3]]).clip(0, 255).round().astype(np.uint8))
 
 
-def rewash(name, columns, rows):
+def rewash(name, columns, rows, size=1.):
     art = Image.open(f'{SOURCE}{name}.webp').convert('RGBA')
     w, h = art.width // columns, art.height // rows
-    out = Image.new('RGBA', art.size)
+    W, H = round(w * size), round(h * size)
+    out = Image.new('RGBA', (columns * W, rows * H))
     for i in range(columns * rows):
         x, y = i % columns * w, i // columns * h
-        out.paste(thin(art.crop((x, y, x + w, y + h))), (x, y))
+        out.paste(thin(art.crop((x, y, x + w, y + h)), size=size), (i % columns * W, i // columns * H))
     out.save(f'{OUT}{name}.webp', quality=86, method=6)
 
 
@@ -731,32 +746,39 @@ def pot():
     left[:, 0] = 1 - left[:, 0]
     foot = curve((.34, .92), (.5, .965), (.66, .92), 20)
     body = np.concatenate([left, foot, side[::-1], ellipse(.5, .2, .33, .07, 0, -180)])
-    fall = (.55 * np.clip((XX / N - .42) / .4, 0, 1) ** 1.6 + .05 * WASH[2])[..., None].clip(0, 1)
-    filled(c, body, A([254, 250, 242]) * (1 - fall) + A([224, 212, 204]) * fall, 1)
+    u = (XX / N - .17) / .66
+    fall = .12 * np.clip(.16 - u, 0, 1) / .16 + .95 * np.clip((u - .36) / .46, 0, 1) ** 1.5 - .3 * np.clip((u - .86) / .14, 0, 1)
+    fall = (fall + .3 * np.exp(-((YY / N - .27) / .045) ** 2) + .16 * np.clip((YY / N - .7) / .25, 0, 1) + .04 * WASH[2])[..., None].clip(0, 1)
+    filled(c, body, A([254, 250, 242]) * (1 - fall) + A([184, 171, 170]) * fall, 1)
     form = c.a.copy()
     x = np.linspace(.1, .9, 80)                                          # the stroke fades as the brush dries
     low = curve((.1, .52), (.5, .62), (.9, .5), 80)[:, 1]
     band = np.concatenate([np.stack([x, low - .055 - .012 * np.sin(9 * x)], 1), np.stack([x, low + .07 + .014 * np.sin(13 * x + 1)], 1)[::-1]])
-    dry = np.clip(.78 - .55 * XX / N + .16 * WASH[4] + .08 * GRAIN[1], .08, .9)
-    filled(c, band, A([184, 164, 214]) * (1 + .02 * PAPER[..., None]), dry * form)
+    dry = np.clip(.82 - .4 * XX / N + .16 * WASH[4] + .08 * GRAIN[1], .08, .9)
+    filled(c, band, A([184, 164, 214]) * (1 - .3 * fall) * (1 + .02 * PAPER[..., None]), dry * form)
     filled(c, ellipse(.5, .2, .33, .07), A([254, 251, 245]) * np.ones((N, N, 1)), 1)
-    soil = (.62 + .2 * WASH[5] - .4 * (XX / N - .5))[..., None].clip(.2, 1)
-    filled(c, ellipse(.5, .206, .295, .053), A([236, 224, 210]) * (1 - soil) + A([146, 116, 96]) * soil, 1)
-    ink = (112, 100, 98)
+    soil = (.72 + .14 * WASH[5] - .9 * (XX / N - .5))[..., None].clip(.3, 1)     # the rim shades the near-light side
+    filled(c, ellipse(.5, .206, .295, .053), A([236, 224, 210]) * (1 - soil) + A([104, 80, 66]) * soil, 1)
+    for q in np.linspace(.3, .84, 13):                                   # hatching on the shaded wall
+        edge = np.interp(q, side[:, 1], side[:, 0]) - .02
+        c.line([(edge - .1 - .03 * np.sin(9 * q), q + .035), (edge, q)], INK, .0045, .3)
+    ink = INK
     for path in (left, side, foot, ellipse(.5, .2, .33, .07), ellipse(.5, .206, .295, .053, 175, 365)):
-        c.line(path, ink, .007, .62)
+        c.line(path, ink, .0085, .85)
     return c
 
 
 def ground():
-    """A single sheer shadow and a few drops from the brush."""
+    """The pot's shadow, cast to the lower right: dark where it touches, soft far away."""
     c = Cell()
-    x = np.linspace(.22, .82, 90)
-    u = np.sin(np.pi * (x - .22) / .6)
-    shape = np.concatenate([np.stack([x, .80 - .018 * u + .003 * np.sin(20 * x)], 1), np.stack([x, .805 + .034 * u + .004 * np.sin(14 * x)], 1)[::-1]])
-    filled(c, shape, A([203, 192, 220]) * np.ones((N, N, 1)), np.clip(.5 - .3 * (XX / N - .4) + .1 * WASH[3], .12, .6))
-    for px, py, q in ((.86, .79, .008), (.895, .812, .005), (.185, .815, .006)):
-        filled(c, ellipse(px, py, q, q * .9), A([190, 172, 216]) * np.ones((N, N, 1)), .45)
+    x, y = XX / N, YY / N
+    cast = np.exp(-(((x - .59) / .2) ** 2 + ((y - .815 - .05 * (x - .5)) / .02) ** 2) ** 1.3)
+    touch = np.exp(-(((x - .515) / .1) ** 2 + ((y - .812) / .012) ** 2) ** 1.4)
+    c.over(np.clip(.42 * cast + .5 * touch + .03 * WASH[3] * cast, 0, .8).astype(np.float32),
+           A([146, 136, 164], np.float32) * np.ones((N, N, 1), np.float32))
+    for q, l in ((.80, .1), (.812, .15), (.824, .12)):                    # three pen strokes ground it
+        c.line([(.62, q), (.62 + l, q + .006)], INK, .0026, .32)
+    c.line([(.3, .823), (.385, .826)], INK, .0026, .32)
     return c
 
 
@@ -807,12 +829,13 @@ def watering():
     out.save(f'{OUT}watering-pot.webp', quality=90, method=6)
 
 
-def sheet(name, cells):
+def sheet(name, cells, CELL=CELL):
     rows = -(-len(cells) // 6)
     out = Image.new('RGBA', (6 * CELL, rows * CELL))
     for i, make in enumerate(cells):
         art = make()
-        art = art if isinstance(art, Image.Image) else art.tile()
+        art = art if isinstance(art, Image.Image) else art.tile(CELL)
+        art = art.resize((CELL, CELL), Image.LANCZOS) if art.width != CELL else art
         if name != 'leaves' and make is not water:
             art = thin(art, .85)
         gutter = 3                       # clear edges, so a scaled cell never shows its neighbor
@@ -821,10 +844,10 @@ def sheet(name, cells):
 
 
 if __name__ == '__main__':
-    sheet('leaves', LEAVES)
+    sheet('leaves', LEAVES, 200)
     sheet('buds', BUDS)
     sheet('kernels', SEEDS)
-    rewash('flowers', 6, 6)
+    rewash('flowers', 6, 6, 1.35)
     rewash('fruit', 4, 3)
     rewash('seeds', 6, 3)
     growth()
