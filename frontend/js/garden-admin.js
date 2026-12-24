@@ -65,8 +65,8 @@ window.studioGardenAdmin=(()=>{
    });
    const pair=make('span','garden-admin-pair');
    pair.append(illustration(state(p.cycle,51)),illustration(state(p.cycle,99),false));
-   const name=make('span','',p.name);name.lang='en';
-   b.append(pair,make('span','',p.ko),name,gardenMeaning(p));
+   const name=make('span','',p.name),latin=make('span','garden-latin',p.latin);name.lang='en';latin.lang='la';
+   b.append(pair,make('span','',p.ko),name,latin,gardenMeaning(p));
    return b;
   }));
  }

@@ -32,7 +32,9 @@ function gardenLabel(plant,id){
  meaning.hidden=true;
  const name=make('label','garden-name',plant.name);
  name.htmlFor=id+'Plant';
- box.append(name,meaning);
+ const latin=make('span','garden-latin',plant.latin);
+ latin.lang='la';
+ box.append(name,latin,meaning);
  return box;
 }
 // The illustration and its name activate a single native control. A collected

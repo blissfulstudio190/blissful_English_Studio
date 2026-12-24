@@ -790,9 +790,11 @@ def ground():
 
 
 def growth():
-    out = Image.new('RGBA', (480, 480))
+    out = Image.new('RGBA', (960, 960))
     for i, make in enumerate((pot, ground)):
-        out.paste(make().tile().resize((160, 160), Image.LANCZOS).crop((2, 2, 158, 158)), (i * 160 + 2, 2))
+        art = np.asarray(make().tile(320)).astype(np.float32)
+        art = Image.fromarray(by_hand(art, np.random.default_rng(40 + i), wobble=.3).round().astype(np.uint8))
+        out.paste(art.crop((4, 4, 316, 316)), (i * 320 + 4, 4))
     out.save(f'{OUT}growth.webp', quality=88, method=6)
 
 
@@ -821,7 +823,8 @@ def watering():
     can[:, :box[0]] = 0
     out = Image.new('RGBA', art.size)
     out.alpha_composite(ground().tile().resize((330, 330), Image.LANCZOS), (0, 104))
-    out.alpha_composite(pot().tile().resize((196, 196), Image.LANCZOS), (48, 186))
+    cup = by_hand(np.asarray(pot().tile(320)).astype(np.float32), np.random.default_rng(40), wobble=.3)
+    out.alpha_composite(Image.fromarray(cup.round().astype(np.uint8)).resize((196, 196), Image.LANCZOS), (48, 186))
     drop = water(.1).tile()
     spray = np.random.default_rng(3)
     for i in range(30):
@@ -850,6 +853,231 @@ def sheet(name, cells, CELL=CELL):
     out.save(f'{OUT}{name}.webp', quality=86, method=6)
 
 
+def field(own, w, h, cells):
+    noise = cv2.resize(own.normal(0, 1, (cells[1], cells[0])).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
+    return noise / (noise.std() + 1e-6)
+
+
+def by_hand(cell, own, stroke=None, wobble=1.):
+    """What a machine-clean cell lacks: an unsteady contour, brush strokes and paper tooth."""
+    h, w = cell.shape[:2]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    amount = w * .0075 * wobble
+    dx = amount * (field(own, w, h, (5, 5)) + .45 * field(own, w, h, (13, 13)))
+    dy = amount * (field(own, w, h, (5, 5)) + .45 * field(own, w, h, (13, 13)))
+    edge = np.clip(np.minimum.reduce([x, y, w - 1 - x, h - 1 - y]) / (w * .06), 0, 1)
+    premult = cell.copy()
+    premult[..., :3] *= cell[..., 3:] / 255
+    premult = cv2.remap(premult, x + dx * edge, y + dy * edge, cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT).clip(0, 255)
+    alpha = premult[..., 3:]
+    rgb = premult[..., :3] / np.maximum(alpha / 255, 1e-3)
+    lab = cv2.cvtColor((rgb / 255).clip(0, 1).astype(np.float32), cv2.COLOR_RGB2LAB)
+    tooth = cv2.GaussianBlur(own.normal(0, 1, (h, w)).astype(np.float32), (0, 0), .8)
+    lab[..., 0] += 1.5 * tooth / tooth.std() + 1.7 * field(own, w, h, (9, 9))
+    if stroke == 'along':                                              # strokes follow the leaf from base to tip
+        u, v = (x - y) / w, (x + y) / w
+        streak = .6 * field(own, 256, 32, (34, 9)) + .5 * field(own, 256, 32, (75, 14))
+        lab[..., 0] += 1.5 * cv2.remap(streak, ((v * .5) * 255).astype(np.float32), ((u + 1) * 15.5).astype(np.float32), cv2.INTER_LINEAR)
+    if stroke == 'radial':                                             # and run outward on a petal
+        angle, reach = np.arctan2(y - h * .52, x - w * .5), np.hypot(x - w * .5, y - h * .52) / w
+        streak = .7 * field(own, 720, 32, (70, 7)) + .5 * field(own, 720, 32, (150, 9))
+        lines = cv2.remap(streak, ((angle / 6.2832 + .5) * 719).astype(np.float32), (reach * 44).clip(0, 31).astype(np.float32), cv2.INTER_LINEAR)
+        lab[..., 0] += 2.3 * lines * np.clip(reach * 5 - .5, 0, 1)
+        lab[..., 1] -= .9 * lines * np.clip(reach * 5 - .5, 0, 1)
+    out = cv2.cvtColor(lab.astype(np.float32), cv2.COLOR_LAB2RGB).clip(0, 1) * 255
+    return np.dstack([out, alpha[..., 0]])
+
+
+def second_tone(name, columns, rows, shift, petals=False):
+    """A second tint of a finished sheet. garden-art.js blends the two differently for each
+    leaf and flower, so no two on a plant match. Petals also differ within every flower."""
+    art = np.asarray(Image.open(f'{OUT}{name}.webp').convert('RGBA')).astype(np.float32)
+    h, w = art.shape[0] // rows, art.shape[1] // columns
+    base, light = art.copy(), art.copy()
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    angle = np.arctan2(y - h * .5, x - w * .5)
+    for i in range(columns * rows):
+        area = np.s_[i // columns * h:(i // columns + 1) * h, i % columns * w:(i % columns + 1) * w]
+        art[area] = by_hand(art[area], np.random.default_rng(500 + i), 'radial' if petals else 'along')
+        base[area], light[area] = art[area], art[area]
+        patch = cv2.resize(WASH[i % 6], (w, h))
+        lab = cv2.cvtColor(art[area][..., :3] / 255, cv2.COLOR_RGB2LAB)
+        own = np.random.default_rng(100 + i)
+        tone = np.zeros((h, w), np.float32)
+        if petals:                                                     # uneven steps around the flower
+            for k in (2, 3, 5):
+                tone += own.uniform(.4, .8) * np.sin(k * angle + own.uniform(0, 6.3))
+            tone *= np.clip(np.hypot(x - w * .5, y - h * .5) / (w * .22) - .35, 0, 1)
+        colorful = np.clip(np.hypot(lab[..., 1], lab[..., 2]) / 14, .25, 1)
+        first, other = lab.copy(), lab.copy()
+        first[..., 0] += 3.6 * tone - (0 if petals else 3)
+        first[..., 1] += 2.6 * tone * colorful
+        first[..., 2] += 3.2 * np.roll(tone, w // 6, 1) * colorful
+        other[..., 0] += shift[0] - 3 * tone + 1.6 * patch
+        other[..., 1] += (shift[1] + 1.4 * patch - 2 * tone) * colorful
+        other[..., 2] += (shift[2] + 2.6 * patch + 2 * tone) * colorful
+        for target, value in ((base, first), (light, other)):
+            target[area][..., :3] = cv2.cvtColor(value.astype(np.float32), cv2.COLOR_LAB2RGB).clip(0, 1) * 255
+    Image.fromarray(base.clip(0, 255).round().astype(np.uint8)).save(f'{OUT}{name}.webp', quality=74, method=6)
+    return base, light
+
+
+COMPOUND = {0, 6, 14, 19, 25, 28}                                       # many leaflets: they turn, but never fold as one
+
+
+CLOSED_FORM = {0, 2, 9, 10, 15, 18, 22, 23, 24, 26, 28, 29}              # clusters, bells and faces cannot open as a cup
+
+
+def premultiplied(cell):
+    out = cell.copy()
+    out[..., :3] *= out[..., 3:] / 255
+    return out
+
+
+def sample(cell, sx, sy, keep=1.):
+    """Draw a premultiplied cell through new coordinates (0 to 1), wherever keep is positive."""
+    h, w = cell.shape[:2]
+    got = cv2.remap(cell, (sx * w).astype(np.float32), (sy * h).astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT).clip(0, 255)
+    return got * np.clip(keep * 268 + .5, 0, 1)[..., None] if isinstance(keep, np.ndarray) else got
+
+
+def over(under, top):
+    return top + under * (1 - top[..., 3:] / 255)
+
+
+def shaded(got, amount):
+    got[..., :3] *= 1 - np.clip(amount, 0, .6)[..., None]
+    return got
+
+
+def cast(top, amount, n):
+    return amount * cv2.GaussianBlur(top[..., 3], (0, 0), n * .014) / 255
+
+
+def below(got):
+    """The underside of a leaf is dull and silvery."""
+    gray = got[..., :3].mean(2, keepdims=True)
+    got[..., :3] = got[..., :3] * .55 + gray * .3 + A([30, 32, 24], np.float32) * got[..., 3:] / 255
+    return got
+
+
+def leaf_poses(i, dark, light, x, y):
+    """Second tint, folded along the rib, tip rolled over, from the side, and weathered."""
+    n, k = x.shape[0], .7071 / FULL
+    t, v = ((x - .08) - (y - .95)) * k, ((x - .08) + (y - .95)) * k      # along the rib, and across it
+    look = lambda art, tt, vv, keep: sample(art, .08 + (tt + vv) * .7071 * FULL, .95 + (vv - tt) * .7071 * FULL, keep)
+    own = np.random.default_rng(900 + i)
+    arc = lambda a: a * np.sin(np.pi * np.clip(t, 0, 1)) + a * .6 * np.clip(t, 0, 1.2) ** 2
+    poses = [sample(light, x, y)]
+    for pose in range(3):
+        if i in COMPOUND:
+            squeeze, bend = ((.72, .05), (.6, -.06), (.46, .08))[pose]
+            vv = (v - arc(bend)) / squeeze
+            got = shaded(look(light if pose == 1 else dark * .5 + light * .5, t, vv, np.ones_like(t)), .14 * (vv > 0))
+        elif pose == 0:                                                # one half folds up over the other
+            u = v - arc(.035)
+            flap = below(look(light, t, -u / (.5 + .1 * np.sin(5 * t + i)), u + .002))
+            got = over(shaded(look(dark, t, u / .94, u + .004), cast(flap, .42, n)), shaded(flap, .22 * np.exp(-np.maximum(u, 0) / .012)))
+        elif pose == 1:                                                # the tip rolls back softly over an oblique crease
+            u = v - arc(-.03)
+            line = .74 + own.uniform(-.03, .04) + .3 * u - 2.2 * u ** 2
+            back = (line - t) / .8
+            flap = below(look(dark, line + back, u + .25 * back, line - t + .002))
+            both = dark * .45 + light * .55
+            got = over(shaded(look(both, t, u, line - t), cast(flap, .4, n)), shaded(flap, .34 * np.exp(-np.maximum(line - t, 0) / .02) - .06))
+        else:                                                          # narrow and bowed, the far edge just showing
+            u = v - arc(.1)
+            lower = below(look(light, t, u / .17, -u - .008))
+            got = over(shaded(lower, np.full_like(u, .1)), shaded(look(dark, t, u / .4, u + .012), .12 * np.exp(-np.abs(u) / .01)))
+        poses.append(got)
+    # Weathered: a dry russet tip and, on simple leaves, the marks of a caterpillar.
+    old = sample(dark * .7 + light * .3, x, y)
+    dry = np.clip((t - .74 + .05 * np.sin(38 * v + i)) / .16, 0, 1) * .75
+    if i not in COMPOUND:
+        for at, side, size in ((.46, own.choice((-1, 1)) * .17, .05), (.62, own.choice((-1, 1)) * .07, .02)):
+            d = np.hypot(t - at, v - side) / (size * (1 + .22 * np.sin(2 * np.arctan2(v - side, t - at) + i) + .13 * np.sin(3 * np.arctan2(v - side, t - at) + 2.2 * i)))
+            old *= np.clip((d - 1) * size * n + .5, 0, 1)[..., None]
+            dry = np.maximum(dry, .8 * np.exp(-((d - 1.1) / .3) ** 2))
+    old[..., :3] = old[..., :3] * (1 - dry[..., None]) + (A([150, 108, 62], np.float32) * old[..., 3:] / 255) * dry[..., None]
+    return poses + [old]
+
+
+def flower_poses(i, dark, light, x, y):
+    """Second tint, other petals, three-quarter view, profile, and half open."""
+    n, own = x.shape[0], np.random.default_rng(700 + i)
+    waves = [(k, own.uniform(.03, .06), own.uniform(0, 6.3)) for k in (2, 3, 5)]
+
+    def petals(sx, sy, strength=1.):                                    # longer here, shorter there
+        dx, dy = sx - .5, sy - .5
+        reach = 1 + strength * sum(a * np.sin(k * np.arctan2(dy, dx) + phase) for k, a, phase in waves)
+        return .5 + dx / reach, .5 + dy / reach
+
+    def turned(dx, dy, degrees):
+        c, s_ = np.cos(rad(degrees)), np.sin(rad(degrees))
+        return .5 + dx * c - dy * s_, .5 + dx * s_ + dy * c
+
+    dx, dy, half = x - .5, y - .5, dark * .5 + light * .5
+    if i in CLOSED_FORM:
+        return [sample(light, x, y),
+                sample(half, *petals(.5 - dx / .9, .5 + dy / .9 - .03, 1.2)),
+                shaded(sample(dark, *petals(.5 + dx / .78 + .1 * dy, y)), np.clip(.5 * dx, 0, .2)),
+                shaded(sample(light, *petals(.5 - dx / .58, .5 + dy * (1 + .12 * dx))), np.clip(.7 * dx + .06, 0, .26)),
+                shaded(sample(dark, *petals(.5 + dx / .62, .5 + (dy - .06) / .84, 1.4)), np.clip(.5 * dx, 0, .2))]
+    tilt = dy - .06
+    quarter = sample(half, *petals(*turned(dx / (.97 - .22 * tilt), np.where(tilt < 0, tilt / .74, tilt / .46), own.uniform(24, 48)), 1.1))
+    c = Cell()
+    calyx(c, (.5, .93), 0, .17, .17)
+    sepals = premultiplied(np.asarray(thin(c.tile(n)).convert('RGBA')).astype(np.float32))
+
+    def cup(art, width, height, spin, lean=0., inner=0.):
+        rise = np.clip((.83 - y) / height, 0, 1.3)                      # petals leave the calyx and flare
+        flare = width * (.2 + .8 * np.clip(rise, 0, 1) ** .62)
+        px = (dx - lean * rise) / flare
+        got = sample(art, *petals(*turned(px * .98, -rise * .5 * np.sqrt(np.clip(1.04 - .35 * px ** 2, 0, 1)), spin), 1.3), .83 - y)
+        return shaded(got, .34 * np.exp(-rise / .22) + inner)
+
+    def open_cup(width, height, layers):
+        got = cup(dark, width, height, own.uniform(-20, 20), inner=.12)
+        for w_, h_, lean, art in layers:
+            front = cup(art, width * w_, height * h_, own.uniform(120, 240), lean)
+            got = over(shaded(got, cast(front, .3, n)), front)
+        return over(shaded(got, cast(sepals, .2, n)), sepals)
+
+    return [sample(light, x, y),
+            sample(half, *petals(*turned(dx / .87, dy / .87, own.uniform(26, 58)), 1.4)),
+            shaded(quarter, np.clip(.9 * tilt, 0, .2)),
+            open_cup(.98, .5, ((.62, .74, -.12, light), (.6, .66, .13, light))),
+            open_cup(.6, .6, ((.72, .92, -.06, half), (.66, .8, .08, light)))]
+
+
+def species_sheets(leaves, flowers, size=200):
+    """One small strip per species, so a page only loads the plant it shows."""
+    n = 400
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32) / n
+    pick = lambda art, i: premultiplied(art[i // 6 * art.shape[0] // 6:(i // 6 + 1) * art.shape[0] // 6, i % 6 * art.shape[1] // 6:(i % 6 + 1) * art.shape[1] // 6])
+    for i in range(30):
+        strip = Image.new('RGBA', (10 * size, size))
+        cells = leaf_poses(i, *(pick(a, i) for a in leaves), x, y) + flower_poses(i, *(pick(a, i) for a in flowers), x, y)
+        for k, got in enumerate(cells):
+            small = cv2.resize(got.astype(np.float32), (size, size), interpolation=cv2.INTER_AREA)
+            small[..., :3] /= np.maximum(small[..., 3:] / 255, 1e-3)
+            small[:2], small[-2:], small[:, :2], small[:, -2:] = 0, 0, 0, 0
+            strip.paste(Image.fromarray(small.clip(0, 255).round().astype(np.uint8)), (k * size, 0))
+        strip.save(f'{OUT}species-{i}.webp', quality=74, method=6)
+
+
+def paper_texture(n=512):
+    """Soft white watercolor paper that repeats without a seam."""
+    own = np.random.default_rng(11)
+    f = np.hypot(*np.meshgrid(np.fft.fftfreq(n), np.fft.fftfreq(n)))
+    def cloud(low, high):
+        g = np.fft.ifft2(np.fft.fft2(own.normal(0, 1, (n, n))) * np.exp(-(f / high) ** 2) * (1 - np.exp(-(f / low) ** 2))).real
+        return (g / g.std()).astype(np.float32)[..., None]
+    stains, mottled, fibers = cloud(.001, .006), cloud(.01, .04), cloud(.08, .3)
+    rgb = A([252.5, 249.5, 242]) + stains * A([.9, 1.2, 2.]) + mottled * A([.5, .6, .9]) + fibers * 1.5
+    Image.fromarray(rgb.clip(0, 255).round().astype(np.uint8)).save(f'{OUT}paper.webp', quality=88, method=6)
+
+
 if __name__ == '__main__':
     sheet('leaves', LEAVES, 200)
     sheet('buds', BUDS)
@@ -859,3 +1087,5 @@ if __name__ == '__main__':
     rewash('seeds', 6, 3)
     growth()
     watering()
+    species_sheets(second_tone('leaves', 6, 6, (11, 3, 13)), second_tone('flowers', 6, 6, (7, -4, 1), petals=True))
+    paper_texture()

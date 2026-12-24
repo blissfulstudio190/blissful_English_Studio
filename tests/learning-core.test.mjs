@@ -863,14 +863,14 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const samples = [
     [0,0,"student:fixture",0,"b6245e00bea2588ffed8db93d12a49a37933b059b92fbcc61491bbac75416a45"],
     [0,1,"student:fixture",0,"7c45ca9c1e2b1b28a14de00dee1951b153004dc37fa737146a368466d774aaef"],
-    [7,0,"student:fixture",1,"51ab4fb6fd10da380a2ab70bb224fe9e467a4fa52b98049380a8d0b5affef04a"],
-    [20,0,"student:fixture",2,"f06cac75182ce88173606950a2f3481e5793b07bd3881fe9884bed6b08bea796"],
-    [35,0,"student:fixture",3,"1a6a9205c805f2f3d5ce1d4290b62282a60b7f3766c701302c38ad3a944b62e2"],
-    [50,0,"student:fixture",3,"1068574742bebbec5c231cfc9f9867ddc0e273c67350839afb36ae60249a771d"],
-    [59,0,"student:fixture",3,"f639045ce44b63cbacc3a16f573bf70d534a3138793d542ec80a8c7cc3d1ccd6"],
-    [65,0,"student:fixture",4,"c647c40d9536bee10f730e47b1953378e465fb43b67edb724bfe974d602d7b96"],
-    [85,0,"teacher",4,"2128eca56dae4c21bee95e2a2c5c4780a9d8c1a3bfc2720dfefe939bfd3a73f4"],
-    [99,0,"한글",4,"575023fac03be9c9065632d55e6d0c7043c01fcb33a4e3ddaddf8015874d56c7"],
+    [7,0,"student:fixture",1,"e4315a34c858ae70862f7dac10cb24e96872e4aeaa30f75fe8c41f4d16c9868d"],
+    [20,0,"student:fixture",2,"02db52977bcf9275b7a75a03b26f57e431d6062f77b3380a50073fbaeb344e84"],
+    [35,0,"student:fixture",3,"8929d43fd683422275a0cf7f81359a9ac0d08078707087a7bda3ec12f88af989"],
+    [50,0,"student:fixture",3,"51cc2019cd284bbe86921e80302145407935755d6d6f6cce20bd38185f505dc9"],
+    [59,0,"student:fixture",3,"6aed3c3407ccc7dc53f5af272fd99f50c3962c0b89f07da4083399a004e519ef"],
+    [65,0,"student:fixture",4,"f1a578c1611ec7abd0f8cd19481084e92d6507fa6d98bffc8a98e7ea70dad15b"],
+    [85,0,"teacher",4,"4b7dad5f637ec8edd8f3cff75e2e1375d3e6ae95fbc5167e4ad0299d72061a6a"],
+    [99,0,"한글",4,"131e5b3674bd91dc3bd30e648cfba49a9e27b199f3dda7d1c06358c540acab4d"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
@@ -969,9 +969,29 @@ test('garden gains split at each milestone and end on the real meter state', () 
 test('Repainted garden sheets get a new address', () => {
   const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
   const hash=createHash('sha256');
-  for(const name of ['buds','flowers','fruit','growth','kernels','leaves','seeds','watering-pot'])hash.update(readFileSync(new URL(`../static/garden/${name}.webp`,import.meta.url)));
+  for(const name of ['buds','flowers','fruit','growth','kernels','leaves','paper','seeds','watering-pot',...Array.from({length:30},(_,i)=>`species-${i}`)])hash.update(readFileSync(new URL(`../static/garden/${name}.webp`,import.meta.url)));
   // Browsers keep the sheets for a day: after repainting, raise artVersion and update both values.
-  assert.deepEqual([source.match(/const artVersion=(\d+);/)[1],hash.digest('hex').slice(0,16)],['2','5bfbabe5a78ad97c']);
+  assert.deepEqual([source.match(/const artVersion=(\d+);/)[1],hash.digest('hex').slice(0,16)],['2','3a3d7a208e85fb56']);
+});
+
+test('Leaves and flowers on one plant differ in view, tint and shape', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const styles=readFileSync(new URL('../frontend/styles/readability.html',import.meta.url),'utf8');
+  const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog';
+  assert.equal(styles.match(/paper\.webp\?v=(\d+)/)[1],source.match(/const artVersion=(\d+);/)[1]);
+  let folded=0;
+  for(let cycle=0;cycle<art.speciesCount;cycle++){
+    const {index,latin}=art.variety(owner,cycle),fruiting=art.plant(4,70,cycle,owner),blooming=art.plant(3,59,cycle,owner);
+    assert.match(latin,/^[A-Z][a-z]+ (?:× )?[a-z]+$/);
+    // Only this plant's own strip is requested.
+    assert.deepEqual([...new Set((fruiting+blooming).match(/species-\d+/g))],['species-'+index]);
+    const views=svg=>new Set([...svg.matchAll(/<image x="-?(\d+)"[^>]+species-/g)].map(m=>Number(m[1])));
+    if([...views(fruiting)].some(view=>view>0&&view<5))folded++;
+    assert.ok([...views(blooming)].filter(view=>view>5).length>=2,'companion flowers are seen differently');
+    assert.ok(new Set(fruiting.match(/skewX\([^)]+\) scale\([^)]+\)/g)).size>=3,'leaf shapes');
+    assert.equal(fruiting,art.plant(4,70,cycle,owner),'the drawing stays the same on every visit');
+  }
+  assert.ok(folded>=25);
 });
 
 test('Every stage uses the species own seed, leaf, bud and flower', () => {
@@ -986,7 +1006,10 @@ test('Every stage uses the species own seed, leaf, bud and flower', () => {
       return cells(art.plant(g.stage,n,cycle,owner)+art.meter(g),sheet);
     };
     assert.deepEqual([...own(0,'kernels')],[index]);
-    assert.deepEqual([...own(20,'leaves')],[index]);
+    // Young leaves come from the shared sheet or from the plant's own strip of views.
+    const young=art.plant(2,20,cycle,owner);
+    assert.ok(young.includes(`species-${index}.webp`));
+    assert.ok([...own(20,'leaves')].every(cell=>cell===index));
     assert.deepEqual([...own(38,'buds')],[index]);
     for(const n of [43,51,59])assert.deepEqual([...own(n,'flowers')],[index]);
     // Early shrubs flower on leafless twigs, and their leaves follow.
