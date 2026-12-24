@@ -31,31 +31,6 @@ function journalDecorationPicker(node,saveSelection){
  return {...picker,borders};
 }
 
-// One search box for both directions: the language typed decides which way it looks up.
-function journalDictionary(node,b,seed=''){
- const dialog=node('dialog','','journal-dictionary studio-compact-dialog'),form=node('form'),field=node('input'),status=node('p','영어를 넣으면 영한, 한국어를 넣으면 한영으로 찾아요.','tiny');
- const search=b('영한 · 한영 찾기',()=>{},'primary'),close=b('닫기',()=>dialog.close());
- dialog.setAttribute('aria-label','영한 · 한영 사전');
- field.type='search';field.maxLength=120;field.required=true;field.placeholder='영어 또는 한국어';field.autocomplete='off';field.setAttribute('aria-label','사전 검색어');
- field.value=seed.replace(/\s+/g,' ').trim().slice(0,120);search.type='submit';
- function direction(){
-  const word=field.value.trim();
-  search.textContent=!word?'영한 · 한영 찾기':/[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(word)?'한영사전에서 찾기':'영한사전에서 찾기';
-  search.disabled=!word;
- }
- field.oninput=direction;direction();
- form.onsubmit=event=>{
-  event.preventDefault();const word=field.value.trim();
-  // Naver's English dictionary answers in both directions from the same address.
-  if(word)window.open('https://en.dict.naver.com/#/search?query='+encodeURIComponent(word),'_blank','noopener,noreferrer');
- };
- dialog.onclose=()=>dialog.remove();
- dialog.onclick=event=>{if(event.target===dialog)dialog.close()};
- const actions=node('div','','journal-dictionary-actions');actions.append(close,search);
- form.append(node('h3','영한 · 한영 사전'),field,status,actions);dialog.append(form);
- document.body.append(dialog);dialog.showModal();field.focus();
-}
-
 // Stickers live in the writing toolbar, next to the text they decorate.
 function journalStickerPicker(node,stickers,saveSelection){
  const picker=journalDropdown(node,'',stickers);

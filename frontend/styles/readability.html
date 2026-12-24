@@ -1634,7 +1634,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  body>header>nav.header-nav{max-width:100%;min-width:0;flex-wrap:wrap;gap:4px}
  body>header>nav.header-nav button{min-height:var(--studio-ui-control)}
  /* The bell panel is offset from the top and already accounts for that offset. */
- dialog[open]:not(.note-fullscreen,:where(#siteNoticeDialog,.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog)){max-height:calc(100dvh - 12px)!important;max-width:calc(100vw - 12px)!important;overflow:auto;box-sizing:border-box}
+ dialog[open]:not(.note-fullscreen,:where(#siteNoticeDialog,.studio-compact-dialog,.notebook-save-dialog)){max-height:calc(100dvh - 12px)!important;max-width:calc(100vw - 12px)!important;overflow:auto;box-sizing:border-box}
  :is(main.wrap,dialog) :is(.teacher-page-heading,.payment-page-heading,.list-filters,.acct-toolbar,.board-actions,.daily-actions){gap:5px;min-width:0;flex-wrap:wrap}
  :is(main.wrap,dialog) :is(.card,.learning-passage,.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){min-width:0;overflow-wrap:anywhere}
  :is(main.wrap,dialog) :is(.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){font-size:16px;line-height:1.65}
@@ -5145,7 +5145,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
     print or fullscreen surfaces. Smaller forms retain their individual caps. */
  #learningTaskDeadlineDialog { --studio-dialog-limit:340px }
  .purchase-refund { --studio-dialog-limit:384px }
- .pdf-dictionary-dialog { --studio-dialog-limit:380px }
  #readerFolderDialog { --studio-dialog-limit:410px }
  #readerTitleDialog, #giftChoiceDialog, .azure-reading-consent { --studio-dialog-limit:420px }
  .notebook-save-dialog, #passExpiryDialog { --studio-dialog-limit:440px }
@@ -5153,7 +5152,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #bankIssueDialog, #calendarSubscriptionDialog { --studio-dialog-limit:480px }
  #manualReceiptDialog { --studio-dialog-limit:540px }
 
- dialog:is(.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog) {
+ dialog:is(.studio-compact-dialog,.notebook-save-dialog) {
   box-sizing:border-box;
   width:min(var(--studio-dialog-limit,560px),calc(100% - var(--studio-dialog-gutter,32px)));
   max-height:calc(min(100%,100dvh) - var(--studio-dialog-height-gutter,32px));
@@ -5161,16 +5160,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   overflow:auto;
   overflow-wrap:anywhere;
  }
- dialog:is(.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog)::backdrop {
+ dialog:is(.studio-compact-dialog,.notebook-save-dialog)::backdrop {
   background:var(--studio-dialog-backdrop,rgb(40 36 53 / 30%));
- }
- /* Keep dictionary choices separate hit targets even on compact phones. */
- dialog.pdf-dictionary-dialog[open] {
-  display:flex;align-items:center;flex-wrap:wrap;gap:var(--studio-control-gap)
- }
- dialog.pdf-dictionary-dialog>h3 { flex-basis:100%;min-width:0;margin:0 }
- dialog.pdf-dictionary-dialog>button.secondary {
-  margin:0;max-width:100%;padding-inline:var(--studio-action-padding-compact)
  }
  :is(#privateDraftDialog,#privateLessonMemoDialog,#profileNotesDialog)>.month>button[data-note-fullscreen][data-study-icon] {
   min-inline-size:var(--studio-ui-control)!important;min-block-size:var(--studio-ui-control)!important
@@ -5464,12 +5455,6 @@ details.studio-feature-description[hidden]{display:none!important}
   main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools .journal-media-action{padding:0 2px!important;gap:1px!important;font-size:14px!important;letter-spacing:-.02em}
   main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools .journal-media-action svg{width:15px;height:15px}
  }
- .journal-dictionary{--studio-dialog-limit:380px;border:0;border-radius:14px}
- .journal-dictionary h3{margin:0 0 10px;font-weight:400}
- .journal-dictionary input{width:100%;min-height:44px;margin:0;box-sizing:border-box;font-size:16px}
- .journal-dictionary-actions{display:flex;gap:6px;margin-top:10px}
- .journal-dictionary-actions button{min-height:44px;margin:0;width:auto}
- .journal-dictionary-actions button.primary{flex:1}
 }
 </style>
 
