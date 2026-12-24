@@ -60,10 +60,10 @@ class WorkspaceNavigation(unittest.TestCase):
             nav('content').locator('.teacher-task-count').wait_for()
             self.assertEqual(rail.locator('button').first.get_attribute('data-nav-view'), 'search')
             for label, actions in {
-                '수업': ['teacher', 'extras', 'teacherNotesPage', 'teacherLibraryPage'],
-                '학습': ['content', 'teacherReaderPage'],
-                '소통': ['teacherMessagesPage', 'sevenBeatitudes'],
-                '관리': ['accountingPage', 'teacherProfile'],
+                'Lessons': ['teacher', 'extras', 'teacherNotesPage', 'teacherLibraryPage'],
+                'Learning': ['content', 'teacherReaderPage'],
+                'Connect': ['teacherMessagesPage', 'sevenBeatitudes'],
+                'Admin': ['accountingPage', 'teacherProfile'],
             }.items():
                 group = rail.get_by_role('group', name=label, exact=True)
                 expect(group.get_by_text(label, exact=True)).to_be_visible()
@@ -75,6 +75,35 @@ class WorkspaceNavigation(unittest.TestCase):
             expect(nav('teacherMessagesPage').locator('.teacher-task-count')).to_have_text('5')
             expect(page.locator('#dashboard').get_by_role('button',name='일기 주제 관리')).to_have_count(0)
             expect(page.locator('#teacherProfile a[href="/admin/question-bank"]')).to_have_count(0)
+            # The rail owns these destinations, so the header does not repeat them beside it.
+            header = page.locator('#studioHeaderNav')
+            duplicates = ['extraNav', 'adminCalendarNav', 'accountingNav', 'teacherMessagesNav',
+                          'teacherReaderNav', 'teacherProfileNav']
+            for key in duplicates:
+                expect(header.locator('#'+key)).to_be_hidden()
+            expect(header.locator('#aboutNav')).to_have_text('About')
+            expect(header.locator('#headerCommunity>summary')).to_have_accessible_name('Community')
+            # A page without the rail keeps every destination in the header.
+            page.evaluate("view('teacherReaderPage')")
+            expect(rail).to_be_hidden()
+            for key in duplicates:
+                self.assertFalse(header.locator('#'+key).evaluate("e=>e.hidden||e.classList.contains('hidden')"), key)
+            page.evaluate("view('extras')")
+            expect(rail).to_be_visible()
+            # A short laptop window shows every destination without scrolling the rail.
+            page.set_viewport_size(dict(width=1460, height=720))
+            self.assertTrue(rail.evaluate('e=>e.scrollHeight<=e.clientHeight+1'))
+            page.set_viewport_size(dict(width=1460, height=900))
+            # Folding is remembered after a reload, and so is opening it again.
+            for opened in (False, True):
+                rail.locator('summary').click()
+                expect(nav('search')).to_be_visible(visible=opened)
+                page.wait_for_function("v=>localStorage.getItem('studio-workspace-rail')===v",
+                                       arg='open' if opened else 'folded')
+                page.reload(wait_until='domcontentloaded')
+                expect(rail).to_be_visible()
+                expect(nav('search')).to_be_visible(visible=opened)
+            nav('content').locator('.teacher-task-count').wait_for()
             rail_box = rail.bounding_box()
             for link in page.locator('footer .policyLinks a').all():
                 box = link.bounding_box()
@@ -115,7 +144,7 @@ class WorkspaceNavigation(unittest.TestCase):
             expect(nav('content').locator('.teacher-task-count')).to_have_count(0)
             nav('search').click()
             panel = page.locator('#teacherGlobalSearch')
-            expect(panel.get_by_text('최근 사용 메뉴')).to_be_visible()
+            expect(panel.get_by_text('Recent', exact=True)).to_be_visible()
             expect(panel.locator('[data-workspace-action=topics]')).to_have_count(1)
             q = panel.locator('input')
             q.fill('소통')
@@ -123,7 +152,7 @@ class WorkspaceNavigation(unittest.TestCase):
             expect(panel.locator('[data-workspace-action=sevenBeatitudes]')).to_be_visible()
             q.fill('Casey')
             expect(panel.get_by_text('Casey Reader')).to_be_visible()
-            expect(panel.locator('button').filter(has_text='수강생').get_by_text('Casey', exact=True)).to_be_visible()
+            expect(panel.locator('button').filter(has_text='Student').get_by_text('Casey', exact=True)).to_be_visible()
             q.fill('classmate')
             expect(panel.get_by_text('Casey', exact=True)).to_be_visible()
             q.fill('Winter diary')
@@ -149,7 +178,7 @@ class WorkspaceNavigation(unittest.TestCase):
             summary = page.locator('#teacherUnwrittenTitle')
             expect(summary).to_contain_text('0건')
             expect(page.locator('#teacherQuickActions button')).to_have_text(
-                ['수동 예약', 'Lesson Notes', 'Lesson Materials', '수강생'])
+                ['Add Booking', 'Lesson Notes', 'Lesson Materials', 'Students'])
             lesson = dict(id='ended', student_id='test', name='Casey', status='paid',
                           start='12:00', end='12:50', date='2026-12-10', duration=50,
                           lesson_note_status='unwritten')
