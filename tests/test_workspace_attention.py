@@ -83,7 +83,7 @@ class WorkspaceAttention(unittest.TestCase):
             self.assertNotIn(b'Private lesson contents', response.data)
             rows = response.json['records']
             self.assertEqual(len(rows), len(original))
-            flags = {row['id']: row['lesson_note_status'] for row in rows}
+            flags = {row['id']: row['lesson_note_status'] for row in rows if row['status'] != 'blocked'}
             self.assertEqual(self.client.get(self.endpoint).json['notes'],
                              list(flags.values()).count('unwritten'))
             return flags

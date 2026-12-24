@@ -493,7 +493,7 @@ function syncTeacherWorkspaceNav(){
    (groups.get(group)||content).append(b);
   }
   disclosure.append(content);nav.append(disclosure);main.parentNode.insertBefore(nav,main);
-  bindStudioDropdown(disclosure,content,{align:'start',enabled:()=>!rail.matches});
+  bindStudioDropdown(disclosure,content,{align:'end',enabled:()=>!rail.matches});
   const header=document.querySelector('body > header');if(header&&typeof ResizeObserver==='function'){const update=()=>document.body.style.setProperty('--teacher-nav-top',Math.ceil(header.getBoundingClientRect().height+12)+'px');new ResizeObserver(update).observe(header);update();}
  }
  const active=({adminAllNotesPage:'teacherNotesPage',adminMaterialsPage:'teacherLibraryPage'})[currentStudioView]||currentStudioView;

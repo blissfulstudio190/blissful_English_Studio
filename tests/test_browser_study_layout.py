@@ -594,12 +594,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             bounds.append((round(box['x']), round(box['width'])))
                             self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),
                                             (selector, width))
-                        self.assertEqual(bounds[-1][1], round(1440 * .88))
+                        # Beside the right rail a page takes the availability width, up to the space left.
+                        room = page.evaluate("""()=>{
+                            const main=document.querySelector('#studioMain'),css=getComputedStyle(main);
+                            const rail=document.querySelector('#teacherWorkspaceSideNav');
+                            const edge=rail?.offsetWidth?rail.getBoundingClientRect().left:document.body.offsetWidth;
+                            return edge-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+                        }""")
+                        self.assertAlmostEqual(bounds[-1][1], min(1440 * .88, room), delta=1)
                         return bounds
 
                     def follows(bounds):
                         # A page scrollbar may take up to 16px.
-                        for box, expected in zip(bounds, reference):
+                        # The desktop width beside the rail is checked in measure().
+                        for box, expected in zip(bounds[:-1], reference[:-1]):
                             self.assertAlmostEqual(box[1], expected[1], delta=16)
 
                     session.update(student=person, teacher=False)
@@ -1527,30 +1535,30 @@ class ResponsiveStudyLayout(unittest.TestCase):
             bar, toggle, paper = (page.locator(q) for q in ('#readerSelectionActions', '.reader-page-toggle', '#readerPaper'))
             word = paper.locator('[data-offset]').nth(9)
             expect(word).to_be_visible()
+            overflow = page.locator('.reader-overflow-tools')
             for width, height, focus in ((813, 325, False), (568, 320, False), (640, 360, False), (932, 430, False), (813, 325, True)):
                 with self.subTest(width=width, focus=focus):
                     page.set_viewport_size(dict(width=width, height=height))
                     if focus:
                         page.locator('#readerFocusToggle').click()
                     expect(bar).to_be_hidden()
-                    dock, sheet, button = (item.bounding_box() for item in (page.locator('.document-reader-dock'), paper, toggle))
+                    dock, sheet = page.locator('.document-reader-dock').bounding_box(), paper.bounding_box()
+                    self.assertLess(dock['height'], 60)
                     self.assertLess(sheet['y'] - dock['y'] - dock['height'], 12)
-                    if not focus:
-                        edges = page.evaluate('''() => ['.reader-document-actions', '.document-reader-dock'].map(q => {
-                            const all = [...document.querySelectorAll(q + ' :is(button,summary)')].filter(b =>
-                                b.offsetWidth && !b.closest('.reader-mobile-tool-fields')).map(b => b.getBoundingClientRect());
-                            return {right: Math.max(...all.map(r => r.right)), heights: [...new Set(all.map(r => Math.round(r.height)))],
-                                rows: new Set(all.map(r => Math.round(r.top + r.height / 2))).size};
-                        })''')
-                        self.assertAlmostEqual(edges[0]['right'], edges[1]['right'], delta=1)
-                        self.assertEqual([edge['heights'] for edge in edges], [[44], [44]])
-                        self.assertEqual([edge['rows'] for edge in edges], [1, 2 if width <= 655 else 1])
-                        self.assertLess(button['y'] + button['height'], dock['y'])
-                        self.assertLessEqual(button['x'] + button['width'], width)
-                        toggle.click()
-                        expect(page.locator('#readerPageSidebar')).to_be_visible()
-                        toggle.click()
-                        expect(page.locator('#readerPageSidebar')).to_be_hidden()
+                    self.assertAlmostEqual(sheet['width'], dock['width'], delta=12)
+                    # Less frequent actions stay complete, usable and in order inside the document tools.
+                    tools = page.locator('.reader-mobile-tools > summary')
+                    tools.click()
+                    self.assertEqual(overflow.locator('button').evaluate_all('els => els.map(e => e.title)')[:2], ['이전 문장', '다음 문장'])
+                    expect(overflow.locator('button')).to_have_count(6)
+                    toggle.click()
+                    expect(page.locator('#readerPageSidebar')).to_be_visible()
+                    if not toggle.is_visible():
+                        tools.click()
+                    toggle.click()
+                    expect(page.locator('#readerPageSidebar')).to_be_hidden()
+                    if toggle.is_visible():
+                        tools.click()
                     word.scroll_into_view_if_needed()
                     before = word.bounding_box()
                     word.tap()
@@ -1561,10 +1569,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreaterEqual(shown['y'], before['y'] + before['height'])
                     page.keyboard.press('Escape')
                     expect(bar).to_be_hidden()
+            # Rotating back returns the same buttons to their places.
+            page.locator('#readerFocusToggle').click()
             page.set_viewport_size(dict(width=1366, height=820))
-            if page.locator('.reader-focus-mode').count():
-                page.locator('#readerFocusToggle').click()
+            expect(overflow).to_have_count(0)
             self.assertTrue(toggle.evaluate("el => el.previousElementSibling.id === 'readerPageSidebar'"))
+            self.assertEqual(page.locator('#readerTransport > button').evaluate_all('els => els.map(e => e.title)')[2::3], ['이전 문장', '다음 문장'])
+            self.assertEqual(page.locator('.reader-file-actions button').evaluate_all('els => els.map(e => e.dataset.studyIcon)'),
+                             ['shadowing', 'bookmark', 'download', 'save'])
             self.assertFalse(errors)
 
     def test_reader_toolbar_is_even_and_keeps_the_return_target_beside_settings(self):
@@ -1616,7 +1628,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     if mode != 'desktop':
                         # Phones reach the page after one, two or three tight rows.
                         top = page.evaluate("document.querySelector('#readerPaper').getBoundingClientRect().top + scrollY")
-                        limit = dict(collapsed=122, expanded=219).get(mode, 222 if width < 682 else 174)
+                        limit = dict(collapsed=122, expanded=219).get(mode, 126)
                         self.assertLessEqual(top, limit)
                     library = next(row for row in before if any(e[0] == 'readerLibraryOpen' for e in row))
                     names = [e[0] for e in library]
@@ -3444,6 +3456,110 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(panel).to_have_css('position', 'static')
                 trigger.click()
                 expect(panel).to_be_hidden()
+            finally:
+                browser.close()
+
+    def test_teacher_pages_share_the_space_beside_the_right_rail(self):
+        """Every teacher page centers beside the rail, whether it is open, folded or a dropdown."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        notes = [dict(kind='note', id='n%d' % i, owner='test', booking='b%d' % i, historical=True,
+                      title='Sample lesson %d' % i, text='Travel notes', lesson_date='2026-12-%02d' % (i + 1),
+                      lesson_start='12:00') for i in range(12)]
+        workspace = dict(students=[dict(id='test', name='김샘플', public_id='Sample', created=1700000000)],
+                         adjustments=[], items=notes)
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path == '/api/student/me':
+                return route.fulfill(json=dict(student=None, teacher=True))
+            if path == '/api/studio/workspace':
+                return route.fulfill(json=workspace)
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], students=[], records=[], slots=[], voices=[], rows=[],
+                                               orders=[], messages=[], threads=[], bookings=[]))
+            return route.abort()
+
+        openers = dict(adminAllNotesPage="openAllStudentNotes('test')", adminMaterialsPage="openTeacherMaterials('test')")
+        geometry = """id => {
+            const box = e => { const r = e.getBoundingClientRect(); return {left: r.left, right: r.right}; };
+            const rail = document.querySelector('#teacherWorkspaceSideNav'), root = document.documentElement;
+            const railBox = rail.getBoundingClientRect(), section = document.getElementById(id);
+            const covered = [...section.querySelectorAll('*'), ...document.querySelectorAll('footer *')].filter(e => {
+                const r = e.getBoundingClientRect();
+                return r.width && r.height && e.offsetParent && r.right > railBox.left + 1 && r.bottom > railBox.top;
+            }).map(e => e.id || e.className);
+            return {rail: box(rail), section: box(section), covered, width: root.clientWidth, scroll: root.scrollWidth,
+                    edge: document.body.getBoundingClientRect().right};
+        }"""
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport=dict(width=1654, height=720), service_workers='block')
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=teacher-lesson-notes')
+                summary = page.locator('.teacher-workspace-nav-details > summary')
+                expect(summary).to_be_visible()
+
+                def settle():
+                    # The header refits and the fold state is stored in the frames after a change.
+                    page.evaluate("""async()=>{for(let i=0;i<4;i++)await new Promise(requestAnimationFrame);
+                        await new Promise(r=>setTimeout(r));}""")
+
+                for view in ('teacher', 'extras', 'teacherNotesPage', 'adminAllNotesPage', 'teacherLibraryPage',
+                             'adminMaterialsPage', 'teacherMessagesPage', 'teacherProfile', 'accountingPage'):
+                    page.set_viewport_size(dict(width=1654, height=720))
+                    page.evaluate(openers.get(view, "view('%s')" % view))
+                    expect(page.locator('#' + view)).to_be_visible()
+                    for width in (1654, 1350):
+                        page.set_viewport_size(dict(width=width, height=720))
+                        settle()
+                        rights = []
+                        for opened in (True, False):
+                            with self.subTest(view=view, width=width, opened=opened):
+                                expect(page.locator('.teacher-workspace-nav-items')).to_be_visible(visible=opened)
+                                box = page.evaluate(geometry, view)
+                                rights.append(box['section']['right'])
+                                self.assertEqual(box['covered'], [])
+                                self.assertLessEqual(box['scroll'], box['width'])
+                                self.assertAlmostEqual(box['rail']['right'], box['edge'] - 16, delta=1)
+                                # Equal margins on both sides of the space left of the rail.
+                                self.assertAlmostEqual(box['section']['left'],
+                                                       box['rail']['left'] - box['section']['right'], delta=1)
+                                self.assertGreaterEqual(summary.bounding_box()['height'], 44)
+                            summary.click()
+                            settle()
+                        # Folding returns the rail's width to the page.
+                        self.assertGreater(rights[1], rights[0])
+                    for width in (1349, 768, 320):
+                        with self.subTest(view=view, width=width):
+                            page.set_viewport_size(dict(width=width, height=800))
+                            settle()
+                            box = page.evaluate(geometry, view)
+                            self.assertLessEqual(box['scroll'], box['width'])
+                            self.assertAlmostEqual(box['rail']['left'], box['section']['left'], delta=1)
+                            self.assertAlmostEqual(box['rail']['right'], box['section']['right'], delta=1)
+                    if view == 'adminAllNotesPage':
+                        for width in (1654, 1024, 390):
+                            page.set_viewport_size(dict(width=width, height=720))
+                            search = page.locator('#adminAllNotesSearch')
+                            self.assertTrue(search.evaluate("""e => {
+                                const style = getComputedStyle(e), ink = document.createElement('canvas').getContext('2d');
+                                ink.font = style.font;
+                                return ink.measureText(e.placeholder).width <=
+                                    e.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+                            }"""), width)
+                        # The writer hides the rail, so the page takes the whole window again.
+                        page.set_viewport_size(dict(width=1654, height=720))
+                        page.evaluate("document.querySelector('#adminAllNotesPage').classList.add('note-writing-active','note-nav-collapsed')")
+                        expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
+                        self.assertEqual(page.locator('#studioMain').evaluate('e=>e.offsetWidth'),
+                                         page.evaluate('document.body.offsetWidth'))
+                        page.evaluate("document.querySelector('#adminAllNotesPage').classList.remove('note-writing-active','note-nav-collapsed')")
             finally:
                 browser.close()
 

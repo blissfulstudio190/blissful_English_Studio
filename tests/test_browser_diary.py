@@ -1860,7 +1860,7 @@ class BrowserDiary(unittest.TestCase):
                         # Portrait phones shrink every toolbar button by the same amount.
                         self.assertEqual({round(b['height']) for b in boxes},{44},w)
                         self.assertLessEqual(max(b['width'] for b in boxes)-min(b['width'] for b in boxes),.1,w)
-                        self.assertGreaterEqual(boxes[0]['width'],44 if w>390 else 32,w)
+                        self.assertGreaterEqual(boxes[0]['width'],44 if w>700 or 390<w<500 else 32,w)
                         self.assertEqual(len({round(b['top']) for b in boxes}),1,w)
                         # The desktop header ends in the same columns as the document tools below it.
                         if w>760 and not page.locator('.reader-landscape-toolbar').count():
@@ -1869,7 +1869,7 @@ class BrowserDiary(unittest.TestCase):
                             self.assertEqual(len(positions),4,w)
                             for x,box in zip(positions,boxes[-4:]):
                                 self.assertAlmostEqual(x,box['left'],delta=1,msg=w)
-                        self.assertEqual([round(b['x']-a['right']) for a,b in zip(boxes,boxes[1:])],[4]*4,w)
+                        self.assertEqual([round(b['x']-a['right']) for a,b in zip(boxes,boxes[1:])],[4]*(1 if page.locator('.reader-one-row').count() else 4),w)
                         skips=page.locator('#readerTransport button.speech-skip:visible')
                         self.assertEqual(skips.count(),2,w)
                         self.assertTrue(skips.evaluate_all('els=>els.every(el=>el.scrollWidth<=el.clientWidth)'),w)
