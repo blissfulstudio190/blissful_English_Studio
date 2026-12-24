@@ -85,7 +85,8 @@
  .week-strip{display:none}
  .week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
  .week-day{min-width:0}
- .week-head{display:grid;gap:4px;margin-bottom:6px;text-align:center}
+ /* The date stays in view below the fixed site menu. */
+ .week-head{position:sticky;top:64px;z-index:2;display:grid;gap:4px;padding:4px 0 6px;background:#fff;text-align:center}
  .week-head b{font-weight:400;font-size:15px;line-height:1.3}
  #weekCard .week-head select{width:100%;min-width:0;min-height:36px;margin:0;padding:4px;font-size:14px}
  .week-times{display:grid;gap:2px}
@@ -109,16 +110,18 @@
  .week-kept b{font-weight:400}
  #weekCard .week-bar button{width:auto;margin:0;min-height:44px;font-size:16px}
 }
+/* The site menu scrolls away in short landscape. */
+@media screen and (orientation:landscape) and (max-height:540px){.week-head{top:0}}
 @media screen and (pointer:coarse){#weekCard .week-cell{height:44px}#weekCard :is(.week-head select,.week-more){min-height:44px}}
 @media screen and (max-width:760px){
  /* One day at a time, with every day of the week one tap away. */
  .week-legend{margin-left:0}
- .week-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:8px}
+ .week-strip{position:sticky;top:60px;z-index:2;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:4px 0;margin-bottom:4px;background:#fff}
  #weekCard .week-strip button{width:auto;min-width:0;min-height:44px;margin:0;padding:4px 1px;font-size:16px;line-height:1.2}
  #weekCard .week-strip button[aria-pressed=true]{background:#ece2f8;border-color:#6b4f94;color:#3f2a5e}
  .week-grid{display:block}
  .week-day:not(.current){display:none}
- .week-head{grid-template-columns:1fr 1fr;align-items:center;text-align:left}
+ .week-head{position:static;grid-template-columns:1fr 1fr;align-items:center;text-align:left}
  #weekCard .week-head select{min-height:44px;font-size:16px}
  .week-times{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
  #weekCard .week-cell{flex-direction:column;justify-content:center;gap:0;height:auto;min-height:44px;padding:4px;font-size:16px;text-align:center}

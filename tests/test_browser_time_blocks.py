@@ -91,6 +91,11 @@ class BrowserTimeBlocks(unittest.TestCase):
                                     for h, over, text in boxes), (name, boxes))
                 self.assertLessEqual(page.locator('#weekCard').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
                 expect(grid.locator('.week-day:visible')).to_have_count(1 if phone else 7)
+                # Scrolled into the times, the date stays visible right below the site menu.
+                page.evaluate("window.scrollTo({top:scrollY+document.querySelector('#weekCard').getBoundingClientRect().top+200,behavior:'instant'})")
+                gap = page.evaluate('''phone=>document.querySelector(phone?'#weekStrip':'.week-head').getBoundingClientRect().top
+                    -Math.max(0,document.querySelector('body>header').getBoundingClientRect().bottom)''', phone)
+                self.assertTrue(-1 <= gap <= 12, (name, gap))
                 capture(name)
             page.set_viewport_size(dict(width=1460, height=1000))
             press('이 날만 열기')
