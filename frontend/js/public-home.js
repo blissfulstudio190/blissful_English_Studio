@@ -32,7 +32,8 @@
   location.assign(url);
  };
  const top=()=>window.scrollTo({top:0,behavior:'instant'});
- for(const id of ['homeNav','footerHomeNav','passNav'])assign(id,top);
+ for(const id of ['homeNav','footerHomeNav'])assign(id,top);
+ assign('passNav',()=>$('homeCalendarTitle').scrollIntoView());
  for(const id of ['heroRegister'])assign(id,()=>route('signup'));
  assign('headerStudentSignIn',()=>route('login'));
  assign('aboutNav',()=>route('about'));
@@ -40,7 +41,7 @@
  assign('sevenBeatitudesNav',()=>route('seven-days-beatitudes'));
  assign('reviewNav',()=>route('reviews'));
  assign('guestRecover',()=>route('trial',{lookup:'booking'}));
- for(const id of ['guestTrialOpen','mobileTrialShortcut','homePrices','homeFaq','contactCenterOpen'])
+ for(const id of ['guestTrialOpen','homePrices','homeFaq','contactCenterOpen'])
   assign(id,()=>route('home',{entry:id}));
  assign('installApp',()=>{const hint=$('installHint');hint.textContent='휴대폰 브라우저의 메뉴(⋮) 또는 공유 버튼에서 ‘홈 화면에 추가’를 선택해 주세요.';hint.classList.remove('hidden');});
  if($('footerContact'))$('footerContact').textContent=Array.isArray(config.business)&&config.business.some(x=>x.label==='이메일'&&x.value===config.contact)?'':(config.contact||'');

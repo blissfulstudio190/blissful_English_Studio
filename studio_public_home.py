@@ -131,7 +131,6 @@ def home_assets():
     markup = markup.replace('width="180" loading="lazy" decoding="async"></button>', 'width="180" height="69" loading="lazy" decoding="async"></picture></button>', 1)
     markup = markup.replace('<body>', '<body data-light-home data-studio-session-role="guest" class="studio-visitor-nav">', 1)
     # Preserve role-specific header behavior without initializing private forms.
-    markup = markup.replace('class="primary hidden" id="mobileTrialShortcut"', 'class="primary" id="mobileTrialShortcut"')
     parser = HomeIds()
     parser.feed(markup)
     full_head = compose_studio_page(ROOT, head)
@@ -149,7 +148,10 @@ def home_assets():
     # Include every possible class token referenced by the guest code, even
     # tokens also used as ordinary JS variables. Dynamic classes are retained.
     classes = parser.classes | set(re.findall(r'[a-zA-Z_][\w-]*', script_source))
-    css = fingerprint(home_css(styles, parser.ids, classes))
+    # Published reviews are added per request, after this cached shell is built.
+    ids = parser.ids | {'homeReviews', 'homeReviewsTitle'}
+    classes |= {'home-reviews-heading', 'home-review-stars', 'home-review-text'}
+    css = fingerprint(home_css(styles, ids, classes))
     script = fingerprint(script_source)
     full_head = STYLE.sub('', full_head)
     full_head = full_head.replace('as="image" href="/static/top-banner.webp" fetchpriority="high"',

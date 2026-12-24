@@ -1684,7 +1684,7 @@ test('light homepage schedules calendar after paint and uses Korean midnight ind
  vm.runInNewContext(source,{Date:FixedDate,window:{},location:{protocol:'https:',pathname:'/'},fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({slots:[]})}},document:{body:{dataset:{lightHome:'',studioSessionRole:'guest'}},getElementById:id=>ids[id],createElement:element,createDocumentFragment:()=>element('fragment')},requestAnimationFrame:fn=>frames.push(fn),console});
  assert.equal(calls.length,0);frames.shift()();assert.equal(calls.length,0);frames.shift()();
  await new Promise(resolve=>setImmediate(resolve));
- assert.match(calls[0],/date=2027-01-01/);assert.equal(ids.homeMonth.textContent,'January 2027');
+ assert.match(calls[0],/date=2027-01-01/);assert.equal(ids.homeMonth.textContent,'2027년 1월');
  assert.match(ids.homeSlotTitle.textContent,/1월 1일/);
 });
 
@@ -2143,7 +2143,7 @@ test('Studio month filters keep the selected calendar key in Korean and English'
   const midnight=Date.parse('2026-12-31T15:00:00Z')/1000;
   syncMonthOptions(select,[midnight-1,midnight,midnight+1].map(created=>({created})));
   assert.deepEqual(select.options.map(o=>o.value),['all','2027-01','2026-12']);
-  assert.deepEqual(select.options.slice(1).map(o=>o.text),['January 2027','December 2026']);
+  assert.deepEqual(select.options.slice(1).map(o=>o.text),['2027년 1월','2026년 12월']);
   assert.equal(select.value,'2026-12');
   assert.equal(studioMonthLabel('2027-01'),'2027년 1월');
   assert.equal(studioMonthLabel('2026-12'),'2026년 12월');

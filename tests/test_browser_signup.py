@@ -26,11 +26,12 @@ class BrowserSignup(unittest.TestCase):
     def _student_directory(self, browser, orders=(), ledgers=None):
         from datetime import date
         from urllib.parse import parse_qs, urlsplit
-        from studio_assets import public_scripts, startup_shell
+        from studio_assets import public_scripts, public_styles, startup_shell
 
         shell = startup_shell(date(2026, 12, 21), (), 'teacher')
         assets = {f'/studio-assets/{key}-{digest}.js': body
                   for key, (digest, body, _) in public_scripts().items()}
+        assets.update({f'/studio-assets/styles-{digest}.css': body for digest, body, _ in public_styles().values()})
         ledgers = {} if ledgers is None else ledgers
 
         roster = [dict(id=key, name=name, email=key+'@example.invalid', created=1700000000)
@@ -55,7 +56,7 @@ class BrowserSignup(unittest.TestCase):
             if url.path == '/':
                 return route.fulfill(content_type='text/html; charset=utf-8', body=shell)
             if url.path in assets:
-                return route.fulfill(body=assets[url.path], content_type='application/javascript')
+                return route.fulfill(body=assets[url.path], content_type='text/css' if url.path.endswith('.css') else 'application/javascript')
             if url.path == '/api/admin/accounting/student':
                 owner = parse_qs(url.query)['owner'][0]
                 return route.fulfill(json=ledgers.get(owner, dict(entries=[], payments=[], excluded_payments=[])))
@@ -391,7 +392,8 @@ class BrowserSignup(unittest.TestCase):
             page.wait_for_function('sessionReady')
             expect(page.locator('#bookingBuyPass')).to_be_visible()
             expect(page.locator('#pay')).to_be_disabled()
-            check_row('.booking-action-dock button', 2, [320, 390, 1440])
+            # Without a pass, buying one is the only action shown.
+            check_row('.booking-action-dock button:not(.hidden)', 1, [320, 390, 1440])
             page.evaluate("showBookingSuccess({date:'2026-12-28',start:'15:00',duration:50,lesson_mode:'online'},1,false)")
             check_row('#bookingSuccessDialog button', 2, [320, 390, 1440], equal_width=False)
             page.evaluate("clearBookingSuccess();beginPassCheckout({n:50,q:4})")
@@ -409,6 +411,7 @@ class BrowserSignup(unittest.TestCase):
             '/api/config': dict(business=[]),
             '/api/student/me': dict(student=None, teacher=False),
             '/api/reviews': dict(reviews=[]),
+            '/api/slots': dict(slots=['20:00']),
             '/api/learning/overview': dict(tasks=[dict(id='task', text='Example task', done=False)]),
         }
 
@@ -427,7 +430,7 @@ class BrowserSignup(unittest.TestCase):
             page = browser.new_page(service_workers='block')
             page.route('**/*', serve)
             for member, cases in [
-                (None, [('about', 'account', '#homeBook', '#guestBookingChoice'),
+                (None, [('about', 'account', '#homeSlots button', '#guestBookingChoice'),
                         ('about', 'reviews', '#reviewPerksOpen', '#reviewPerksDialog')]),
                 (dict(id='sample', name='Sample', guest_trial=False),
                  [(previous, 'myLessons', '#learningTaskList [data-action-icon=calendar]',
@@ -949,7 +952,7 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(menu+heading)
                 page.add_script_tag(content="let student=null;const $=s=>document.querySelector(s);"+helper)
-                for name,expected in (('Karen','My Learning'),('Alex','My Learning'),('','My Learning')):
+                for name,expected in (('Karen','나의 학습'),('Alex','나의 학습'),('','나의 학습')):
                     page.evaluate("name=>{student={english_first_name:name};syncLearningPageTitle();syncLearningPageTitle();}",name)
                     self.assertEqual(page.locator('#historyGreetingText').inner_text(),expected)
                     self.assertEqual(page.locator('#historyGreeting svg').count(),1)
@@ -1689,11 +1692,11 @@ class BrowserSignup(unittest.TestCase):
                     page.evaluate("""()=>{document.activeElement.blur();document.querySelector('#authPage').classList.add('hidden');document.querySelector('#guestTrialPage').classList.remove('hidden')}""")
                     self.assertEqual(position(),'static')
                     page.evaluate("""()=>{document.querySelector('#guestTrialPage').classList.add('hidden');document.querySelector('#account').classList.remove('hidden')}""")
-                    self.assertEqual(position(),'fixed')
+                    self.assertEqual(position(),'static')
                     page.locator('#otherField').focus()
                     self.assertEqual(position(),'static')
                     page.locator('#otherField').blur()
-                    self.assertEqual(position(),'fixed')
+                    self.assertEqual(position(),'static')
                     page.close()
             finally:
                 browser.close()
@@ -2650,7 +2653,7 @@ class BrowserSignup(unittest.TestCase):
                     cell.evaluate('element=>window.initialCalendarCell=element')
                     cell.click()
                     page.wait_for_function("window.initialCalendarCell?.isConnected && window.initialCalendarCell.getAttribute('aria-pressed')==='true'")
-                    page.locator('#homeBook').click()
+                    page.locator('#homeSlots button').first.click()
                     choice=page.locator('#guestBookingChoice')
                     self.assertTrue(choice.is_visible())
                     self.assertEqual(choice.locator('#guestBookingTrial').inner_text(),'체험 수업 신청')
@@ -2658,7 +2661,7 @@ class BrowserSignup(unittest.TestCase):
                     self.assertFalse(page.locator('#guestPassMessage').is_visible())
                     page.keyboard.press('Escape')
                     self.assertFalse(choice.is_visible())
-                    self.assertTrue(page.locator('#homeBook').evaluate('el=>el===document.activeElement'))
+                    self.assertTrue(page.locator('#homeSlots button').first.evaluate('el=>el===document.activeElement'))
                     for width in (320, 390, 844):
                         page.set_viewport_size({'width':width,'height':850})
                         self.assertTrue(page.locator('#homeCalendar').is_visible())
@@ -3029,7 +3032,7 @@ class GuestBooking(unittest.TestCase):
                             page.locator('#guestBookingClose').click()
                             self.assertFalse(choice.is_visible())
                         page.set_viewport_size(dict(width=390,height=844))
-                        page.locator('#homeBook').click()
+                        page.locator('#homeSlots button').first.click()
                         page.locator('#guestBookingTrial').click()
                         page.locator('#guestTrialEmailField').wait_for()
                         self.assertTrue(page.locator('#guestTrialFocusField').is_visible())
@@ -3039,7 +3042,7 @@ class GuestBooking(unittest.TestCase):
                         page.go_back()
                         page.locator('#guestTrialEmailField').wait_for()
                         page.locator('#guestTrialBack').click()
-                        page.locator('#homeBook').click()
+                        page.locator('#homeSlots button').first.click()
                         page.locator('#guestBookingLogin').click()
                         page.locator('#authPage').wait_for()
                         self.assertIn('page=login',page.url)
