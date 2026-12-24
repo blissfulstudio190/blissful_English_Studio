@@ -2,6 +2,7 @@ import gzip
 
 from flask import Response, abort, redirect, request, session
 
+import studio_lesson_reviews as lesson_reviews
 import studio_member_sessions as member_sessions
 import studio_request_context as context
 import studio_review_pages as review_pages
@@ -77,6 +78,8 @@ def register_routes(app):
         page = choose_home_shell(role, fields)
         admin_entry=request.path=='/admin-login' or request.args.get('page')=='admin'
         page=home_head(page, admin_entry)
+        # Only published reviews reach the page, escaped, after the shared cache.
+        page=page.replace('<!-- HOME_REVIEWS -->', '' if admin_entry or role!='guest' else lesson_reviews.home_reviews(), 1)
         response=Response(member_sessions.add_studio_bootstrap(page,initial_member_route=True),mimetype='text/html')
         response.vary.add('Cookie')
         response.vary.add('User-Agent')

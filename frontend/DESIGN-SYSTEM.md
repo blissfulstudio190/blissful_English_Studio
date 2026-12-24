@@ -12,6 +12,8 @@ The notification panel is owned by `frontend/styles/notification-center.html`. T
 | Forms | fields, full, check, native labels and input controls; responsive grids and readable contrast. |
 | Headers | teacher-page-heading, payment-page-heading; compact title and grouped actions. Teacher calendar, community, introduction and student headings retain their approved exceptions; student pass purchase uses management styling. |
 | Navigation | header-nav, profile-navigation, tablists and existing ARIA selected/current states. |
+| Phone header | Up to 600px every destination shows a short Korean word (`data-short`) under its icon; the full name stays the accessible name. Students get the logo, bell and more on the first row and five equal tabs on the second. The Reader keeps the one-row icon header. |
+| Guest home | `first-visit.html`: introduction with one purple trial button, then small examples of six learning features, then the calendar, then up to three published reviews. The support button sits in the footer on every page. |
 | Cards | card, board-post, daily-post, diary-feed-post, extra-item; semantic pass/status/pinned variants remain distinct. |
 | Filters | list-filters, acct-toolbar, board-compact-filters, daily-filters and teacher-msg-toolbar. |
 | Dialogs | Use native dialogs with keyboard focus. Add `studio-compact-dialog` for short forms and confirmations, capped at 560px with 16px viewport gutters. Keep dedicated reading, fullscreen and print layouts. |
