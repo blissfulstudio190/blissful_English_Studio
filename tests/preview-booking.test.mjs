@@ -12,7 +12,7 @@ const code=[source('studio-dates'),helpers,source('preview-booking'),'studioSamp
 function session(){
  const ts=Date.now()/1000,owner='preview-student';
  const student={id:owner,name:'Sample',phone_verified:1};
- const studioSchedule={overrides:{},weekly:Array(7).fill([720,1140]),blockedTimes:{}};
+ const studioSchedule={overrides:{},weekly:Array(7).fill([720,1140])};
  const dateAt=n=>new Date((ts+9*3600+n*86400)*1000).toISOString().slice(0,10);
  const order={id:'sample-order',duration:50,quantity:4,remaining:2,status:'paid',student_id:owner,amount:190000,
   paid_at:ts-604800,expires_at:ts+3024000};

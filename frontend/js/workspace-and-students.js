@@ -916,22 +916,19 @@ function drawAdminCalendar(){
   head.title=dateAvailability(date);markHoliday(label,date);
   if(holidayName(date))head.title+=' · '+holidayName(date);
   head.append(label,button('+','',()=>{
-   $('#blockForm').elements.date.value=date;$('#blockForm').scrollIntoView({block:'center'});
+   $('#blockForm').elements.date.value=date;setBlockRange(null,null);$('#blockForm').scrollIntoView({block:'center'});
   }));
   cell.append(head);
-  for(const [a,b] of studioSchedule.blockedTimes[date]||[]){
-   const blocked=make('div','admin-cal-event blocked',hm(a)+'–'+hm(b)+' · Blocked');
-   blocked.title='예약 불가 · 특별 일정';cell.append(blocked);
-  }
   for(const row of (events.get(date)||[]).sort((a,b)=>a.start.localeCompare(b.start))){
    const lesson=isConfirmedLesson(row)&&row.student_id,blocked=row.status==='blocked';
    const name=blocked?'Blocked':teacherBookingName(row);
    const place=row.lesson_mode==='online'?'온라인':row.lesson_location==='bangbae'?'서초':'영등포';
    const event=button(row.start+' '+name+(lesson?' · '+place:''),'admin-cal-event'+(blocked?' blocked':''),()=>{
     if(lesson)openCalendarNote(row);
+    else if(blocked)selectBlockEntry(row);
     else $('#records').scrollIntoView({block:'start'});
    });
-   event.title=row.start+'–'+row.end+' · '+(blocked?(row.reason||row.status):name+' · '+lessonModeLabel(row));
+   event.title=row.start+'–'+row.end+' · '+(blocked?blockSourceLabel(row)+(row.reason?' · '+row.reason:''):name+' · '+lessonModeLabel(row));
    cell.append(event);
   }
   return cell;

@@ -24,9 +24,6 @@ def restricted_location(d):
         return override['location']
     return next((r['location'] for r in SCHEDULE['locationRestrictions'] if r['start']<=day<=r['end']),None)
 
-def is_blocked(d,start,end):
-    return any(a<end and b>start for a,b in SCHEDULE['blockedTimes'].get(str(d),[]))
-
 def hm(minutes):
     return f'{minutes // 60:02}:{minutes % 60:02}'
 
@@ -46,7 +43,7 @@ def available_slots(db, day, duration, exclude, earliest):
     opening, closing = hours(day)
     midnight = datetime.combine(day, time.min, tzinfo=earliest.tzinfo)
     candidates = [(hm(t), hm(t + duration)) for t in range(opening, closing - duration + 1, 30)
-                  if not is_blocked(day, t, t + duration) and midnight + timedelta(minutes=t) >= earliest]
+                  if midnight + timedelta(minutes=t) >= earliest]
     if not candidates:
         return []
     busy = list(occupied_intervals(db, day, candidates[0][0], candidates[-1][1], exclude))
