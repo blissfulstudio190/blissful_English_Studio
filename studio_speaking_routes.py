@@ -132,8 +132,6 @@ def register_routes(app):
                 if action == 'transcribe':
                     parameters = validated_recording(data.get('audio'))
                 elif action == 'estimate':
-                    if mock_limits.is_guest(student['id']):
-                        return context.error('회원가입 후 이용할 수 있어요.', 403)
                     parameters = full_mock(data)
                     action = 'suggest'  # Use the same account and studio budget.
                 elif action == 'suggest':
@@ -144,8 +142,6 @@ def register_routes(app):
                 return context.error('녹음 또는 답변 형식을 확인해 주세요. 녹음은 최대 120초입니다.')
             day = context.now().date().isoformat()
             if not reserve_usage(c, student['id'], day, action):
-                if action == 'suggest' and mock_limits.is_guest(student['id']):
-                    return context.error('회원가입하면 나머지 AI 피드백을 받을 수 있어요.', 429)
                 return context.error('오늘 AI 분석 이용 한도에 도달했습니다. 내일 다시 이용해 주세요.', 429)
         return run_provider(lambda: transcribe(parameters) if action == 'transcribe' else suggest(parameters, day), day)
 

@@ -231,7 +231,7 @@ class MockExams(unittest.TestCase):
         with self.studio.db() as c:
             c.execute('DROP TABLE future_records')
 
-    def test_free_feedback_is_limited_and_signup_opens_the_rest(self):
+    def test_guest_feedback_is_complete_and_signup_finishes_saved_answers(self):
         import studio_speaking_routes as speaking
         request = dict(consent=True, action='suggest', exam='toss', goal='150', answer_seconds=45, question='Read this.',
                        task='Read aloud', context='', transcript='My answer.')
@@ -242,9 +242,8 @@ class MockExams(unittest.TestCase):
         client.post('/api/studio/speaking-results', json=attempt(owner), headers=HEADERS)
         with patch.multiple(speaking, enabled=lambda: True, suggest=lambda fields, day: reply):
             path = '/api/studio/speaking-feedback'
-            codes = [client.post(path, json=request, headers=HEADERS).status_code for _ in range(5)]
-            self.assertEqual(codes, [200] * 4 + [429])
-            self.assertEqual(client.post(path, json=dict(consent=True, action='estimate'), headers=HEADERS).status_code, 403)
+            codes = [client.post(path, json=request, headers=HEADERS).status_code for _ in range(11)]
+            self.assertEqual(codes, [200] * 11)
             saved = '/api/studio/speaking-saved-feedback'
             data = dict(account='member', attempt='sample-take-1', position=0, consent=True)
             self.assertEqual(client.post(saved, json=dict(data, account=owner), headers=HEADERS).status_code, 403)
@@ -386,10 +385,18 @@ class MockExams(unittest.TestCase):
                 shot('teacher-results', desk)
 
                 # Sign-up is offered after the result; signing in moves the exam and opens it.
-                join = page.get_by_role('button', name='회원가입하고 이어보기')
+                join = page.get_by_role('button', name='회원가입하고 결과 저장')
                 expect(join).to_be_enabled()
                 join.scroll_into_view_if_needed()
                 shot('join')
+                expect(page.locator('#speakingAnalyzeAll')).to_be_enabled()
+                # Returning by the same link starts over; only members can reopen a result.
+                returned = context.new_page()
+                returned.goto(base + '/mock/opic')
+                expect(returned.locator('#speakingStart')).to_be_visible()
+                expect(returned.locator('#speakingLibrary > *')).to_have_count(0)
+                expect(returned.get_by_text('Synthetic answer.')).to_have_count(0)
+                returned.close()
                 join.click()
                 page.wait_for_url('**/?page=signup*')
                 expect(page.locator('#authHeading')).to_have_text('회원가입')

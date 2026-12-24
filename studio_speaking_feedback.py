@@ -230,14 +230,12 @@ def reserve_usage(c, owner, day, action):
                         (owner, day, action)).fetchone()
         total = c.execute('SELECT COALESCE(SUM(uses),0) FROM speaking_ai_daily WHERE day=? AND action=?',
                           (day, action)).fetchone()[0]
-        guest_total, personal = 0, PERSONAL_DAILY_LIMITS[action]
+        guest_total = 0
         if mock_guests.is_guest(owner):
-            if action == 'suggest':
-                personal = mock_guests.FREE_FEEDBACK
             guest_total = c.execute('''SELECT COALESCE(SUM(uses),0) FROM speaking_ai_daily
                                     WHERE day=? AND action=? AND substr(owner,1,?)=?''',
                                     (day, action, len(mock_guests.PREFIX), mock_guests.PREFIX)).fetchone()[0]
-        if guest_total >= mock_guests.DAILY_AI_REQUESTS or (own and own[0] >= personal) or total >= STUDIO_DAILY_LIMIT:
+        if guest_total >= mock_guests.DAILY_AI_REQUESTS or (own and own[0] >= PERSONAL_DAILY_LIMITS[action]) or total >= STUDIO_DAILY_LIMIT:
             c.rollback()
             return False
         c.execute('''INSERT INTO speaking_ai_daily VALUES(?,?,?,1)

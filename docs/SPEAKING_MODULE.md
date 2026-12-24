@@ -22,4 +22,4 @@ Run `python -m unittest discover -s tests -p test_mock_exams.py`.
 
 The result page offers sign-up after the exam has been delivered. `studio_mock_claims.py` sets a signed two-hour claim, then moves the exam on the first request after email, social or existing-account sign-in. It reuses the private profile merge, which leaves both profiles unchanged if an unrecognised record is linked. Moved attempts carry `guest` in the summary, so the administrator can still open those answers; later member attempts stay private.
 
-A guest can request feedback on two answers in each exam, enforced by the server as four per day. After moving, the member can finish the remaining feedback from the saved transcript in My Progress. The estimated range is not offered to guests.
+Guests get the full result on the result page, including feedback on every answer and the estimated range, within the shared guest allowance. They cannot reopen it later. After moving, the member can reopen it in My Progress and request any missing feedback from the saved transcript.
