@@ -5446,7 +5446,9 @@ details.studio-feature-description[hidden]{display:none!important}
    @container (width < 190px){>span{display:none}}
   }
   .reader-follow-position{order:3!important}
-  .reader-dock-settings{order:4!important;flex:0 0 44px!important;width:44px!important;min-width:0!important;margin:0!important}
+  .reader-dock-settings{order:4!important;flex:0 0 var(--study-button,44px)!important;width:var(--study-button,44px)!important;min-width:0!important;margin:0!important}
+  .study-large-toggle{order:5!important}
+  &.study-tiny-dock:has(.study-large-toggle){--study-button:39px}
   /* The settings button ends the row, so its menu opens inward from that edge. */
   &.journal-playback .reader-dock-settings>.reader-settings-panel{left:auto!important;right:0!important}
   >:is(.message,p){order:9!important;flex:1 1 100%;margin:0;&:empty{display:none}}
@@ -5457,12 +5459,26 @@ details.studio-feature-description[hidden]{display:none!important}
   .study-skip-tools{display:flex;gap:4px;>button{flex:1 1 0;min-height:44px;margin:0}}
  }
 }
+@media screen{
+ html.study-large-open{overflow:hidden}
+ dialog.study-large-reader[open]{
+  box-sizing:border-box;position:fixed;inset:0;width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;margin:0!important;border:0;border-radius:0!important;
+  display:flex;flex-direction:column;gap:4px;overflow:hidden;background:var(--studio-surface,#fff);
+  padding:calc(4px + env(safe-area-inset-top,0px)) calc(4px + env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) calc(4px + env(safe-area-inset-left,0px));
+  >.reader-control-dock{flex:none;width:100%;margin:0!important;z-index:2}
+  >.study-large-page{
+   flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;
+   padding:8px max(12px,calc((100% - 860px)/2)) 40vh;
+   >:not(.notebook-selection-tools){max-height:none!important;overflow:visible!important;margin-inline:0!important;border:0!important;padding-inline:0!important}
+  }
+ }
+}
 /* Icon sizing is owned by this layer, so equal buttons are declared in it too. */
 @layer studioIconSizing{
  @media screen{
-  :is(html body) .study-read-dock.reader-control-dock:not(.study-mini-dock) :is(.learning-actions>button,.reader-follow-position,.reader-dock-settings>summary):not([hidden],#x){
-   box-sizing:border-box;display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 44px!important;
-   width:44px!important;min-width:0!important;min-inline-size:0!important;max-width:none!important;height:44px!important;min-height:44px!important;margin:0!important;padding:0!important
+  :is(html body) .study-read-dock.reader-control-dock:not(.study-mini-dock) :is(.learning-actions>button,.reader-follow-position,.reader-dock-settings>summary,.study-large-toggle):not([hidden],#x){
+   box-sizing:border-box;display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 var(--study-button,44px)!important;
+   width:var(--study-button,44px)!important;min-width:0!important;min-inline-size:0!important;max-width:none!important;height:44px!important;min-height:44px!important;margin:0!important;padding:0!important
   }
  }
 }

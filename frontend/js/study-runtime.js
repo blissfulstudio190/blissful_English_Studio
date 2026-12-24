@@ -509,6 +509,8 @@ function offerStudyDock(dock){
   // As in the full Reader, the return target sits directly before the settings.
   const target=row.querySelector(':scope > .reader-follow-position');
   if(target)settings.before(target);
+  const large=row.querySelector(':scope > .study-large-toggle');
+  if(large)settings.after(large);
   syncCompactStudyDock(dock);
   dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button,.reader-dock-settings [data-speech-action],.reader-dock-settings [data-study-secondary]');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)});
  }

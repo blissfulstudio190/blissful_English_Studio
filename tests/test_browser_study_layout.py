@@ -5813,8 +5813,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                                     display_name='Example', corrected=text)]),
         }
 
+        posts = []
+
         def serve(route):
             path = urlsplit(route.request.url).path
+            posts.append(path)
             if route.request.resource_type == 'document':
                 return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
             if path.startswith('/api/'):
@@ -5854,15 +5857,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     skips = page.locator(selector + ' .learning-actions .speech-skip')
                     expect(skips).to_have_count(2 if wide else 0)
                     row = page.locator(selector).evaluate("""dock => [...dock.querySelectorAll(
-                        '.learning-actions>button,.diary-seek input,.reader-follow-position,.reader-dock-settings>summary')].map(e => {
+                        '.learning-actions>button,.diary-seek input,.reader-follow-position,.reader-dock-settings>summary,.study-large-toggle')].map(e => {
                         const r = e.getBoundingClientRect(); return [e.title || 'slider', r.left, r.right, r.top + r.height / 2, r.height, r.width]
                     }).sort((a, b) => a[1] - b[1])""")
-                    self.assertEqual([e[0] for e in row][-3:], ['slider', '읽던 위치로 가기', '재생 설정'], (selector, width))
+                    self.assertEqual([e[0] for e in row][-4:], ['slider', '읽던 위치로 가기', '재생 설정', '크게 보기'], (selector, width))
                     for a, b in zip(row, row[1:]):
                         self.assertAlmostEqual(a[3], b[3], delta=1, msg=row)
                         if 'slider' not in (a[0], b[0]):
                             self.assertAlmostEqual(b[1] - a[2], 4, delta=1, msg=row)
-                    self.assertEqual({(round(e[5]), round(e[4])) for e in row if e[0] != 'slider'}, {(44, 44)}, row)
+                    size = 39 if width == 320 else 44
+                    self.assertEqual({(round(e[5]), round(e[4])) for e in row if e[0] != 'slider'}, {(size, 44)}, row)
                 page.set_viewport_size(dict(width=413, height=800))
                 target = page.locator(selector + ' .reader-follow-position')
                 expect(target).to_be_disabled()
@@ -5882,6 +5886,39 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 target.click()
                 expect(target).to_be_disabled()
                 page.evaluate("document.querySelector('#filler').remove()")
+                large_reader(selector)
+
+            def large_reader(selector):
+                """Expanding moves the same player and text, keeps playing, and closing restores the page."""
+                dock = page.locator(selector)
+                structure = "s => { const main = document.querySelector(s).closest('main'); return [...main.querySelectorAll('*')].map(e => e.tagName + '#' + e.id).join() }"
+                # Settle the stub's own state, then start playback again.
+                if dock.locator('.learning-actions button').first.get_attribute('data-playback-state') != 'playing':
+                    dock.locator('.learning-actions button').first.click()
+                if dock.locator('.learning-actions button').first.get_attribute('data-playback-state') != 'playing':
+                    dock.locator('.learning-actions button').first.click()
+                expect(dock.locator('.learning-actions button').first).to_have_attribute('data-playback-state', 'playing')
+                page.evaluate("fake.onWord(4)")
+                before, scroll, requests = page.evaluate(structure, selector), page.evaluate('scrollY'), len(posts)
+                dock.locator('.study-large-toggle').click()
+                dialog = page.locator('dialog.study-large-reader')
+                expect(dialog).to_be_visible()
+                expect(dialog.locator('.study-large-page')).to_contain_text(text)
+                box = dialog.bounding_box()
+                size = page.evaluate('[innerWidth, innerHeight]')
+                self.assertEqual((box['x'], box['y'], box['height']), (0, 0, size[1]))
+                self.assertGreaterEqual(box['width'], size[0] - 16)  # A desktop scrollbar gutter may remain.
+                expect(dialog.locator('.learning-actions button').first).to_have_attribute('data-playback-state', 'playing')
+                word = "[...(CSS.highlights.get('studio-reading-active') || [])].map(r => r.toString() + !!r.startContainer.parentElement?.closest('.study-large-page'))[0]"
+                self.assertEqual(page.evaluate(word), 'firsttrue')
+                expect(dialog.get_by_role('button', name='작게 보기', exact=True)).to_be_focused()
+                page.keyboard.press('Escape')
+                expect(dialog).to_have_count(0)
+                self.assertEqual(page.evaluate(structure, selector), before)
+                self.assertEqual(page.evaluate(word), 'firstfalse')
+                self.assertAlmostEqual(page.evaluate('scrollY'), scroll, delta=60)
+                expect(dock.get_by_role('button', name='크게 보기', exact=True)).to_be_focused()
+                self.assertEqual([p for p in posts[requests:] if 'reader/library' in p], [])
 
             page.goto('https://studio.test/?page=my-lessons&tab=lessons')
             page.evaluate("""() => { window.createSelectableSpeech = options => {

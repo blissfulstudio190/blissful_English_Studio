@@ -1296,9 +1296,43 @@ function selectNotebookPane(pane){
 }
 for(const control of document.querySelectorAll('[data-notebook-pane]'))control.onclick=()=>selectNotebookPane(control.dataset.notebookPane);
 
+// The large size of the small Reader. The same player and text move into a full-screen
+// dialog inside their own panel, so playback, access checks and position carry on, and
+// nothing is imported or saved. Closing puts every node back where it was.
+function studyLargeReader({dock,panel,sources,title,onMove}){
+ const dialog=make('dialog','study-large-reader'),page=make('div','study-large-page');
+ dialog.setAttribute('aria-label',title+' · 크게 보기');
+ let places=null,scroll=0;
+ const toggle=button('크게 보기','secondary study-large-toggle',()=>dialog.open?dialog.close():open());
+ function paint(){studyIcon(toggle,dialog.open?'minimize':'maximize',dialog.open?'작게 보기':'크게 보기');toggle.setAttribute('aria-pressed',String(dialog.open))}
+ function open(){
+  const roots=sources().filter(node=>node.isConnected);
+  if(places||!roots.length||!panel.isConnected)return;
+  const tools=[...new Set(roots.map(root=>notebookSources.get(root)).filter(Boolean))];
+  hideNotebookSelectionTools(floatingNotebookTools);
+  scroll=window.scrollY;
+  places=[dock,...roots,...tools].map(node=>{const mark=document.createComment('large reader');node.before(mark);return {node,mark}});
+  page.replaceChildren(...roots,...tools);dialog.replaceChildren(dock,page);panel.append(dialog);
+  dialog.showModal();document.documentElement.classList.add('study-large-open');
+  paint();toggle.focus({preventScroll:true});onMove();
+ }
+ function restore(){
+  if(!places)return;
+  const moved=places;places=null;
+  hideNotebookSelectionTools(floatingNotebookTools);
+  // A source that was rendered again meanwhile has no place to return to.
+  for(const {node,mark} of moved){if(mark.isConnected)mark.replaceWith(node);else node.remove()}
+  dialog.remove();document.documentElement.classList.remove('study-large-open');
+  paint();window.scrollTo(0,scroll);onMove();
+  if(toggle.isConnected)toggle.focus({preventScroll:true});
+ }
+ dialog.addEventListener('close',restore);
+ paint();
+ return {toggle,get open(){return dialog.open},dispose(){if(dialog.open)dialog.close();restore()}};
+}
 function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  text=String(text||'');if(!text.trim())return;
- const inline=!!inlineParent,epoch=inline?learningEpoch:learningOpen(title,'readaloud'),identity=qaIdentity();let dead=false,player=null,readingState='idle',activeTarget=null,lastTarget=null,followEvents=null;
+ const inline=!!inlineParent,epoch=inline?learningEpoch:learningOpen(title,'readaloud'),identity=qaIdentity();let dead=false,player=null,readingState='idle',activeTarget=null,lastTarget=null,lastOffset=null,followEvents=null;
  let seekControl=null;const diaryReader=options.diaryReader===true;const panel=make('div','learning-practice'+(inline?' inline-study read-inline':'')+(diaryReader?' diary-speech-compact':'')),controls=make('div','read-aloud-settings'),actions=make('div','learning-actions'),status=make('p','message');
  status.setAttribute('role','status');
  const liveSource=options.liveSource,wordSource=options.wordSource,source=richSource||make('p','read-aloud-passage',text),{speed,voice,volume}=createStudyAudioSettings();
@@ -1363,9 +1397,23 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  // A narrow player keeps full-size buttons and offers the 10-second steps in its settings.
  const skips=[...actions.querySelectorAll('.speech-skip')],skipTools=make('div','study-skip-tools');
  for(const skip of skips)skip.dataset.speechAction='skip';
+ // Journals already have their own full-screen practice; editable text stays in its editor.
+ const readable=inline&&liveSource?.length&&!inlineParent.closest('.journal-lesson')&&
+  liveSource.every(node=>!node.matches('textarea,input')&&!node.closest('[contenteditable=true]')&&!node.querySelector('[contenteditable=true]'));
+ const large=readable?studyLargeReader({dock,panel,title,sources:()=>liveSource,onMove(){
+  // Moving text resets its live ranges, so find the last word again in its new place.
+  if(lastOffset==null)return;
+  highlight.clear();highlight.show(lastOffset);
+  if(lastTarget)studyScrollTarget(lastTarget,null,{force:true});
+  if(readingState==='idle')highlight.clear();
+  returnTarget.returned();
+ }}):null;
+ if(large)row.querySelector('.reader-dock-settings').after(large.toggle);
  let narrow=false;
  const sizer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
   const next=dock.clientWidth>0&&dock.clientWidth<376;
+  // At the narrowest phones every button gives up the same few pixels to stay on one row.
+  dock.classList.toggle('study-tiny-dock',dock.clientWidth>0&&dock.clientWidth<284);
   if(next===narrow||!dock.clientWidth)return;
   narrow=next;
   if(narrow){skipTools.append(...skips);studySettingsHost(dock.querySelector('.reader-dock-settings')).prepend(skipTools)}
@@ -1381,8 +1429,8 @@ panel.classList.add('reader-panel');if(source.parentNode===panel)source.before(d
   else if(!followEvents){followEvents=new AbortController();bindStudyFollowGestures(document,follow,{pane:()=>studyFollowPane(studyFollowElement(activeTarget)),capture:true,signal:followEvents.signal})}
   paintFollow();
   paintSpeechPlaybackButton(play,state);play.disabled=!supported;stop.disabled=state==='idle';}paint('idle');
- if(supported)player=createSelectableSpeech({allowDeviceFallback:false,prefetchAzure:true,onProgress:seekControl?.update,synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const lang=(u.text.match(/[가-힣]/g)||[]).length>(u.text.match(/[A-Za-z]/g)||[]).length?'ko-KR':'en-US';const all=speechSynthesis.getVoices();u.voice=all.find(v=>v.voiceURI===voice.value)||all.find(v=>v.lang===lang&&v.localService)||all.find(v=>v.lang===lang)||null;u.lang=u.voice?.lang||lang;u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paint,onWord:pos=>{if(!current())return;if(pos!==null&&pos!==undefined)position.update(pos);if(!highlight.show(pos)){activeTarget=null;paintFollow()}},onNoBoundary:()=>{if(current())status.textContent='이 음성은 단어 위치를 제공하지 않습니다.'},onError:()=>{if(current())status.textContent='음성 재생에 실패했습니다. 다른 음성을 선택해 주세요.'}},voice,speed,volume,status);else status.textContent='이 브라우저에서는 읽어주기를 지원하지 않습니다.';seekControl?.bind(player);
- const control={suspend(){void position.flush();player?.stop();resetFollowing();highlight.clear();status.textContent='';undockReader(dock)},dispose(){readingSize?.clear();manual?.dispose();anchors?.dispose();returnTarget.dispose();sizer?.disconnect();void position.flush();dead=true;undockReader(dock);player?.dispose?player.dispose():player?.stop();resetFollowing();highlight.clear();releaseVoiceOptions()}};if(inline)registerInlineStudy(panel,control);else activePractice=control;
+ if(supported)player=createSelectableSpeech({allowDeviceFallback:false,prefetchAzure:true,onProgress:seekControl?.update,synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const lang=(u.text.match(/[가-힣]/g)||[]).length>(u.text.match(/[A-Za-z]/g)||[]).length?'ko-KR':'en-US';const all=speechSynthesis.getVoices();u.voice=all.find(v=>v.voiceURI===voice.value)||all.find(v=>v.lang===lang&&v.localService)||all.find(v=>v.lang===lang)||null;u.lang=u.voice?.lang||lang;u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paint,onWord:pos=>{if(!current())return;if(pos!==null&&pos!==undefined){lastOffset=pos;position.update(pos)}if(!highlight.show(pos)){activeTarget=null;paintFollow()}},onNoBoundary:()=>{if(current())status.textContent='이 음성은 단어 위치를 제공하지 않습니다.'},onError:()=>{if(current())status.textContent='음성 재생에 실패했습니다. 다른 음성을 선택해 주세요.'}},voice,speed,volume,status);else status.textContent='이 브라우저에서는 읽어주기를 지원하지 않습니다.';seekControl?.bind(player);
+ const control={suspend(){void position.flush();player?.stop();resetFollowing();highlight.clear();status.textContent='';undockReader(dock)},dispose(){readingSize?.clear();manual?.dispose();anchors?.dispose();large?.dispose();returnTarget.dispose();sizer?.disconnect();void position.flush();dead=true;undockReader(dock);player?.dispose?player.dispose():player?.stop();resetFollowing();highlight.clear();releaseVoiceOptions()}};if(inline)registerInlineStudy(panel,control);else activePractice=control;
 }
 // Read-only sources mount a single player on demand and release it on close.
 let passagePlayerId=0;
