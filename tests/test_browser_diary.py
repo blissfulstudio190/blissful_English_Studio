@@ -7426,7 +7426,7 @@ class BrowserDiary(unittest.TestCase):
                     result=page.evaluate("""pair=>{
                         const box=document.createElement('div');
                         box.innerHTML=StudioGardenArt.plant(3,57,2,'popup','test',0,undefined,true);
-                        studioFriends.presentWaterMessage(box.firstElementChild,57,pair);
+                        studioFriends.presentWaterMessage(box.firstElementChild,pair);
                         const d=document.querySelector('.garden-water-popup'),q=s=>d.querySelector(s);
                         const outer=d.getBoundingClientRect(),words=q('.garden-water-text').getBoundingClientRect();
                         const scene=q('.garden-water-scene').getBoundingClientRect();
@@ -7456,7 +7456,7 @@ class BrowserDiary(unittest.TestCase):
             page.evaluate("document.documentElement.style.removeProperty('font-size')")
             page.set_viewport_size(dict(width=390,height=844))
             page.evaluate("""pair=>{const box=document.createElement('div');box.innerHTML=StudioGardenArt.plant(3,57,2,'popup','test',0,undefined,true);
-                studioFriends.presentWaterMessage(box.firstElementChild,57,pair)}""",long)
+                studioFriends.presentWaterMessage(box.firstElementChild,pair)}""",long)
             for width,height in ((667,375),(390,844)):
                 page.set_viewport_size(dict(width=width,height=height))
                 page.wait_for_function("()=>{const d=document.querySelector('.garden-water-popup');return d.scrollHeight<=d.clientHeight&&d.scrollWidth<=d.clientWidth}")

@@ -107,8 +107,9 @@ class Cell:
         rim = np.clip(1 - d / (N * .011), 0, 1) ** 1.4
         # Paper shows along the lighter half; pigment runs to the base, the tip and the edge.
         ends = np.abs(np.clip(t, 0, 1) - .56) ** 1.5
-        depth = np.clip(.16 + 1.15 * ends + .3 * half + .2 * pool + .42 * rim + .025 * PAPER, 0, 1)
-        color = A([246, 247, 236]) * (1 - depth[..., None]) + green * A([.84, .9, .86]) * depth[..., None]
+        curl = np.clip(np.abs(side) / (np.abs(side[mask > 0]).max() + 1e-4), 0, 1)
+        depth = np.clip(.4 + .55 * ends + .22 * half + .16 * (curl - .45) + .1 * pool + .26 * rim + .03 * PAPER, 0, 1)
+        color = A([232, 236, 206]) * (1 - depth[..., None]) + green * A([.7, .8, .68]) * depth[..., None]
         color = color * (1 + WASH[(self.k + 2) % 6][..., None] * A([.03, .008, -.02], np.float32))
         soft = cv2.GaussianBlur(mask, (0, 0), 1.6).astype(np.float32) / 255
         self.form = (cv2.erode(mask, np.ones((5, 5), np.uint8)) / 255.).astype(np.float32)
@@ -116,7 +117,7 @@ class Cell:
         # The pencil drawing sits a hair off the wash and lifts now and then.
         slip = pts + np.float32([1.6, -1.2]) * N / 608
         for i in range(0, len(slip) - 6, 6):
-            press = .5 + .28 * np.sin(i * .021 + self.k * 1.7)
+            press = .34 + .22 * np.sin(i * .021 + self.k * 1.7)
             if press > .3:
                 self.line(slip[i:i + 7] / N, green * .5, .0034, press)
 
@@ -191,13 +192,20 @@ def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, dep
     ink = sage(green) * .56
     c.clip = c.form                                                    # veins never leave the leaf
     small = length < .6
-    for i in range(0 if small else min(veins, 5)):                      # a few brush-thin veins
-        s = .12 + .66 * i / max(1, min(veins, 5) - 1)
+    count = min(veins, 3) if small else min(veins, 8)
+    for i in range(count):                                             # a furrow, its lit ridge and the vein
+        s = .1 + .7 * i / max(1, count - 1)
         for side in (-1, 1):
             at = s + (.03 if side > 0 else 0)
             reach = np.interp(min(at + arc, .99), t, x) * .74
-            c.line(put(curve([0, at], [side * reach * .62, at + arc * .32], [side * reach, at + arc * .9], 14)), ink, .0036, .42, .6)
-    c.line(mid, ink, .006 if small else .0075, .68, .7)
+            vein = curve([0, at], [side * reach * .62, at + arc * .32], [side * reach, at + arc * .9], 14)
+            c.shade([put(vein + A([0, .022]))], .012 if small else .02, .2)
+            if not small:
+                c.line(put(vein - A([0, .012])), (240, 242, 214), .006, .3, .5)
+            c.line(put(vein), ink, .003 if small else .0036, .45, .6)
+    c.shade([mid], .016 if small else .026, .22)
+    c.line(mid, ink, .005 if small else .0065, .6, .7)
+    c.line(mid + A([.004, .004]), (238, 241, 210), .005, .5, .6)
     c.clip = None
 
 
@@ -592,16 +600,26 @@ def pappus(color, spread, feathery=False):
 BROWN = (168, 120, 74)
 
 
-def water():
+def water(tail=.62):
+    """Clear water: the paper shows through, light gathers low and one window reflects."""
     c = Cell()
-    t = np.linspace(0, 1, 160)
-    w = np.where(t < .36, .5 * np.sqrt(np.clip(1 - ((t - .36) / .36) ** 2, 0, 1)), .5 * (np.cos(np.pi * np.clip((t - .36) / .64, 0, 1)) * .5 + .5) ** .82)
-    shape = np.concatenate([np.stack([w * .72, t], 1), np.stack([-w * .72, t], 1)[::-1]])
-    blue = A([104, 164, 214.])
-    c.paint(place(shape, (.5, .95), 0, .9), blue * A([.6, .74, .86]), np.minimum(blue * 1.25 + 34, 255), (.3, .95), .66, grain=.3)
-    c.line(curve((.35, .56), (.31, .74), (.45, .84)), (236, 247, 252), .034, .75, .5)
-    c.line(curve((.62, .46), (.72, .66), (.63, .82)), (58, 112, 168), .03, .22)
-    c.line([(.4, .5), (.41, .48)], (255, 255, 255), .04, .8)
+    t = np.linspace(0, 1, 200)
+    round_, neck = np.sqrt(np.clip(1 - ((t - .34) / .34) ** 2, 0, 1)), np.clip((1 - t) / .66, 0, 1)
+    w = .33 * np.where(t < .34, round_, np.sin(np.pi / 2 * neck) ** (1 + tail))
+    shape = place(np.concatenate([np.stack([w, t], 1), np.stack([-w, t], 1)[::-1]]), (.5, .95), 0, .9) * N
+    mask = np.zeros((N, N), np.uint8)
+    cv2.fillPoly(mask, [np.round(shape * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
+    d = cv2.distanceTransform((mask > 127).astype(np.uint8), cv2.DIST_L2, 5)
+    x, y = XX / N, YY / N
+    rim = np.exp(-d / (N * .022))
+    shade = np.clip(1 - np.hypot((x - .44) / .3, (y - .5) / .3), 0, 1)  # the sky, upside down
+    light = np.exp(-(((x - .56) / .13) ** 2 + ((y - .8) / .07) ** 2))
+    amount = np.clip(.3 + .52 * rim + .26 * shade - .16 * light, .1, .88)
+    color = A([126, 176, 208]) * (1 - rim[..., None]) + A([58, 108, 146]) * rim[..., None]
+    color = color * (1 - light[..., None]) + 255 * light[..., None]
+    c.over(cv2.GaussianBlur(mask, (0, 0), 1.4).astype(np.float32) / 255 * (amount + .35 * light), np.clip(color, 0, 255))
+    window = np.exp(-(((x - .4) * .94 + (y - .56) * .34) / .022) ** 2 - (((y - .56) * .94 - (x - .4) * .34) / .06) ** 2)
+    c.over((window * .95).astype(np.float32), A([255, 255, 255.]))
     return c
 
 
@@ -655,29 +673,29 @@ def thin(art, strength=1.):
     pick = int(art.sum()) % 6
     pool, fine = (cv2.resize(field, (w * k, h * k)) for field in (WASH[pick], WASH[(pick + 1) % 6]))
     detail = cv2.cvtColor(cv2.GaussianBlur(big, (0, 0), 1.6), cv2.COLOR_RGB2GRAY).astype(np.float32)
-    drawing = np.clip((cv2.GaussianBlur(detail, (0, 0), 7) - detail - 5) / 26, 0, 1)
+    drawing = np.clip((cv2.GaussianBlur(detail, (0, 0), 7) - detail - 3) / 30, 0, 1)
     solid = (alpha > .5).astype(np.uint8)
     inside = cv2.distanceTransform(solid, cv2.DIST_L2, 5)
     contour = np.exp(-((inside - 1.6) / 1.3) ** 2) * np.clip(.72 + .3 * fine, .15, 1) * solid
-    smooth = cv2.edgePreservingFilter(big, flags=cv2.RECURS_FILTER, sigma_s=34, sigma_r=.5)
-    smooth = cv2.GaussianBlur(smooth, (0, 0), 2.4)
+    smooth = cv2.edgePreservingFilter(big, flags=cv2.RECURS_FILTER, sigma_s=12, sigma_r=.28)
+    smooth = cv2.GaussianBlur(smooth, (0, 0), 1.3)
     lab = cv2.cvtColor(smooth.astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
     leafy = np.clip((-lab[..., 1] - 4) / 14, 0, 1) * np.clip(lab[..., 2] / 20, 0, 1)
     tint = np.hypot(lab[..., 1], lab[..., 2])
     rim = np.exp(-np.maximum(inside - 1, 0) / 3.4) * solid
     dark = np.clip((94 - lab[..., 0]) / 60, 0, 1)
     # How much pigment stays on the paper: more in shade, at the edge and in wet pools.
-    depth = np.clip(.26 + .5 * dark + .2 * pool + .08 * fine + .3 * rim, .1, 1)
+    depth = np.clip(.5 + .62 * dark + .09 * pool + .04 * fine + .16 * rim, .2, 1)
     depth = depth * strength + (1 - strength) * np.clip(depth + .25, 0, 1)
     pigment = lab.copy()
-    pigment[..., 0] = np.clip(lab[..., 0] - 2, 24, 92)
+    pigment[..., 0] = np.clip(lab[..., 0] - 5, 16, 94)
     pigment[..., 1] *= .92 * (1 - .4 * leafy)
     pigment[..., 2] *= .92 * (1 - .4 * leafy)
     pigment = cv2.cvtColor(pigment.astype(np.float32), cv2.COLOR_LAB2RGB).clip(0, 1) * 255
     out = A([253, 251, 246], np.float32) * (1 - depth[..., None]) + pigment * depth[..., None]
     ink = cv2.GaussianBlur(pigment, (0, 0), 5) * .5 + A([28, 26, 30], np.float32)
     pale = np.clip(1 - tint / 22, 0, 1)                                # white petals live by their line
-    line = np.clip(.5 * drawing + (.62 + .2 * pale) * contour, 0, .85)[..., None]
+    line = np.clip(.42 * drawing + (.4 + .3 * pale) * contour, 0, .8)[..., None]
     out = out * (1 - line) + ink * line
     small = cv2.resize(np.dstack([out * alpha[..., None], alpha * 255]).astype(np.float32), (w, h), interpolation=cv2.INTER_AREA)
     rgb = small[..., :3] / np.maximum(small[..., 3:] / 255, 1e-3)
@@ -750,21 +768,43 @@ def growth():
 
 
 def watering():
-    """Keep the can where garden-art.js crops it, in lavender, over the same pot."""
+    """Keep the blue can where garden-art.js crops it, pouring clear drops into the pot."""
     art = Image.open(SOURCE + 'watering-pot.webp').convert('RGBA')
     can = np.asarray(art).copy()
     can[199:] = 0
-    lab = cv2.cvtColor(can[..., :3].astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
-    blue = np.clip((-lab[..., 2] - 4) / 12, 0, 1)
-    lab[..., 1] += 15 * blue
-    lab[..., 2] += 7 * blue
-    can[..., :3] = (cv2.cvtColor(lab, cv2.COLOR_LAB2RGB).clip(0, 1) * 255).astype(np.uint8)
-    can = thin(Image.fromarray(can))
+    # Repaint the rose without the old cartoon drops that crossed its rim.
+    k, box = 8, (140, 90, 240, 205)
+    part = cv2.resize(can[box[1]:box[3], box[0]:box[2]], None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC)
+    keep = np.zeros(part.shape[:2], np.uint8)
+    cv2.ellipse(keep, (326, 325), (90, 162), -6, 0, 360, 255, -1, cv2.LINE_AA)
+    keep[:, 340:] = 255
+    mend = np.zeros_like(keep)
+    cv2.fillPoly(mend, [np.array([[225, 330], [322, 312], [330, 400], [300, 470], [240, 440]])], 255)
+    mend &= keep
+    face = part.copy()
+    cv2.ellipse(face, (326, 325), (90, 162), -6, 0, 360, (238, 214, 184, 255), -1, cv2.LINE_AA)
+    cv2.ellipse(face, (322, 325), (69, 134), -6, 0, 360, (150, 178, 220, 255), -1, cv2.LINE_AA)
+    for hole in ((282, 366), (322, 356), (303, 411)):
+        cv2.ellipse(face, hole, (9, 13), 0, 0, 360, (26, 34, 52, 255), -1, cv2.LINE_AA)
+    part = np.where(cv2.GaussianBlur(mend, (0, 0), 2)[..., None] > 100, face, part)
+    part[..., 3] = (part[..., 3].astype(np.float32) * keep / 255).astype(np.uint8)
+    can[box[1]:box[3], box[0]:box[2]] = cv2.resize(part, (100, 115), interpolation=cv2.INTER_AREA)
+    can[:, :box[0]] = 0
     out = Image.new('RGBA', art.size)
     out.alpha_composite(ground().tile().resize((330, 330), Image.LANCZOS), (0, 112))
     out.alpha_composite(pot().tile().resize((196, 196), Image.LANCZOS), (48, 186))
-    out.alpha_composite(can)
-    out.save(f'{OUT}watering-pot.webp', quality=88, method=6)
+    drop = water(.1).tile()
+    spray = np.random.default_rng(3)
+    for i in range(30):
+        u, lane = (i + spray.uniform(0, 1)) / 30, spray.uniform(-1, 1)
+        reach = 26 - 14 * lane
+        x, y = 176 - reach * u, 131 + 14 * lane + 20 * u + (66 - 14 * lane) * u * u
+        size = spray.uniform(6, 12)
+        lean = np.degrees(np.arctan2(reach, 20 + 132 * u))
+        one = drop.resize((max(3, int(size * .8)), int(size * (1.1 + .5 * u))), Image.LANCZOS).rotate(-lean, expand=True, resample=Image.BICUBIC)
+        out.alpha_composite(one, (int(x - one.width / 2), int(y - one.height / 2)))
+    out.alpha_composite(thin(Image.fromarray(can)))
+    out.save(f'{OUT}watering-pot.webp', quality=90, method=6)
 
 
 def sheet(name, cells):
@@ -773,7 +813,7 @@ def sheet(name, cells):
     for i, make in enumerate(cells):
         art = make()
         art = art if isinstance(art, Image.Image) else art.tile()
-        if name != 'leaves':
+        if name != 'leaves' and make is not water:
             art = thin(art, .85)
         gutter = 3                       # clear edges, so a scaled cell never shows its neighbor
         out.paste(art.crop((gutter, gutter, CELL - gutter, CELL - gutter)), (i % 6 * CELL + gutter, i // 6 * CELL + gutter))

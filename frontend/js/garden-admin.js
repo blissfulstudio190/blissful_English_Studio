@@ -20,7 +20,7 @@ window.studioGardenAdmin=(()=>{
   if(!visible())return;
   const g=state(Number(select.value),Number(slider.value));
   const svg=illustration(g,true,Number(wilt.value)).firstElementChild;
-  window.studioFriends.presentWaterMessage(svg,g.n,[en,ko]);
+  window.studioFriends.presentWaterMessage(svg,[en,ko]);
  }
  function showPoint(n){
   const g=state(Number(select.value),n);

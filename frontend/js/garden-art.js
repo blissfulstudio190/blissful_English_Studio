@@ -409,15 +409,20 @@ function shoot(plant,n){
 function wateringPot(size){
  return `<image href="/static/garden/watering-pot.webp" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet"/>`;
 }
-function wateringCan(phase){
+function wateringCan(){
  // Crop just the can from the existing watercolor. The plant remains a separate layer.
- const fall=phase<5?62:phase<15?42:30;
- const drops=[0,1,2,3].map(i=>`<g class="water-drop" transform="translate(${-12*(i+1)} ${fall*(i+1)/4})"
-  style="animation-delay:-${i*.16}s">${tile('kernels',30,-6,-6,12)}</g>`).join('');
+ // Loose, uneven drops leave the rose together, then gravity stretches their paths.
+ // The soil sits at the same place for every plant size.
+ const spread=(i,step)=>i*step%1;
+ const drops=Array.from({length:22},(_,i)=>{
+  const lane=spread(i,.618),t=(i+.5)/22,size=near(4+3.2*spread(i,.383)),reach=54+22*spread(i,.271),rise=-7+13*lane,drop=70-rise;
+  const x=-reach*t,y=drop*(.25*t+.75*t*t),lean=near(Math.atan2(reach,drop*(.25+1.5*t))*180/Math.PI);
+  return `<g transform="translate(0 ${near(rise)})"><g class="water-drop" style="--reach:${-near(reach)}px;--drop-fall:${near(drop)}px;animation-delay:-${near(t*7)/10}s" transform="translate(${near(x)} ${near(y)})"><g transform="rotate(${lean}) scale(.8 ${near(1.05+.5*t)})">${tile('kernels',30,-size/2,-size/2,size)}</g></g></g>`;
+ }).join('');
  return `<svg class="garden-water-can" viewBox="0 0 300 180" aria-hidden="true">
   <g transform="translate(182 62)">
-   <g class="water-spout"><svg x="-1" y="-54" width="75" height="70" viewBox="176 12 165 154" overflow="hidden">${wateringPot(400)}</svg></g>
-   <g style="--drop-fall:${fall}px">${drops}</g>
+   <g class="water-spout"><svg x="-5.5" y="-54" width="79.5" height="70" viewBox="166 12 175 154" overflow="hidden">${wateringPot(400)}</svg></g>
+   <g class="water-fall">${drops}</g>
   </g>
  </svg>`;
 }
