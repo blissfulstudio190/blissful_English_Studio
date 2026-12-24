@@ -651,6 +651,61 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(feedback.call_args.args[0]['goal'], '150')
             self.assertEqual(feedback.call_args.args[0]['transcript'], 'I go park.')
             self.assertEqual(len(response.json['feedback']), 1)
+            # At the monthly OpenAI limit nothing is sent. Azure has separate limits.
+            stt.reset_mock()
+            with patch('studio_speaking_routes.openai_allowed', return_value=False):
+                response = self.post(student, path, {'action':'transcribe','consent':True,'audio':audio})
+            self.assertEqual(response.status_code, 429)
+            self.assertIn('이번 달 AI 사용 한도', response.json['error'])
+            stt.assert_not_called()
+
+    def test_admin_sees_paid_services_and_sets_monthly_limits(self):
+        import studio_paid_services as paid
+        import studio_pronunciation_routes as pronunciation
+        import studio_speech_service as speech
+        s, path, teacher, student = self.studio, '/api/admin/paid-services', self.teacher(), self.member()
+        day = s.now().date().isoformat()
+        rows = lambda response: {row['id']: row for row in response.json['services']}
+        for client in (student, s.app.test_client()):
+            self.assertEqual(client.get(path).status_code, 403)
+            self.assertEqual(self.post(client, path, dict(service='openai', limit=1)).status_code, 403)
+        try:
+            with s.db() as c:
+                before = paid.used(c, 'openai', day[:7])
+                paid.charge(c, 'openai', day, 12_340_000_000)
+                c.commit()
+            shown = teacher.get(path)
+            self.assertIn('no-store', shown.headers['Cache-Control'])
+            self.assertEqual({key: row['limit'] for key, row in rows(shown).items()},
+                             dict(openai=9000, azure_voice=3600, azure_pronunciation=None, sms=None))
+            self.assertAlmostEqual(rows(shown)['openai']['used'], 1234 + before / 1e7)
+            for invalid in (dict(service='openai', limit=-1), dict(service='openai', limit=100001), dict(service='sms', limit=1.5),
+                            dict(service='sms', limit='10'), dict(service='toss', limit=1), dict(service=['sms'], limit=1), dict(service='sms')):
+                self.assertEqual(self.post(teacher, path, invalid).status_code, 400, invalid)
+            self.assertEqual(rows(self.post(teacher, path, dict(service='azure_voice', limit=0)))['azure_voice']['limit'], 0)
+            with self.assertRaisesRegex(ValueError, '이번 달'):
+                s.tts_reserve('student_a', 1)
+            self.assertEqual(self.post(teacher, path, dict(service='azure_voice', limit=None)).status_code, 200)
+            with s.db() as c:
+                self.assertGreater(speech.tts_monthly_total(c), 10**11)
+            # A pronunciation check is refused before anything is counted or sent.
+            self.assertEqual(self.post(teacher, path, dict(service='azure_pronunciation', limit=1)).status_code, 200)
+            with s.db() as c, s.app.app_context():
+                claim, failure = pronunciation.reserve_assessment(c, 'limit-test', None, bytes(44 + 32000 * 20))
+                self.assertIsNone(failure)
+                claim, failure = pronunciation.reserve_assessment(c, 'limit-test', 'Again.', bytes(44 + 32000 * 20))
+                self.assertIsNone(claim)
+                self.assertEqual(failure[1], 429)
+                self.assertEqual(c.execute("SELECT uses FROM speech_daily WHERE owner='limit-test'").fetchone()[0], 1)
+            log = [r['detail'] for r in teacher.get('/api/admin/activity-log').json['items'] if r['action'] == 'Monthly limit']
+            self.assertIn('$36.00 → $0.00', log)
+            self.assertIn('한도 없음 → $0.01', log)
+        finally:
+            with s.db() as c:
+                for table in ('studio_service_limits', 'studio_service_usage', 'studio_openai_cost', 'assessment_requests'):
+                    c.execute('DROP TABLE IF EXISTS ' + table)
+                c.execute("DELETE FROM speech_daily WHERE owner='limit-test'")
+                c.commit()
 
     def test_shared_private_http_responses(self):
         from flask import Response

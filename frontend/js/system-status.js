@@ -3,6 +3,94 @@
 
 (()=>{const panel=$('#bankTestMemberPanel'),list=$('#bankTestMembers'),status=$('#bankTestMemberStatus');let epoch=0;async function load(){if(!admin||student||local)return;const g=++epoch;list.replaceChildren();status.textContent='';try{const r=await api('admin/bank-test-members');if(g!==epoch||!admin||student)return;if(!r.members.length){list.append(make('p','tiny','먼저 본인 이메일로 회원가입을 해 주세요.'));return;}for(const m of r.members){const row=make('div','admin-row');row.append(make('span','',m.name+' · '+m.email));const btn=button(m.enabled?'테스트 권한 해제':'테스트 계정 지정','secondary',async()=>{btn.disabled=true;try{await api('admin/bank-test-members',{owner:m.id,enabled:!m.enabled});await load()}catch(e){status.textContent=e.message;btn.disabled=false}});row.append(btn);list.append(row)}}catch(e){if(g===epoch)status.textContent=e.message}}panel.addEventListener('toggle',()=>{if(panel.open)load()});$('#teacherLogout').addEventListener('click',()=>{epoch++;panel.open=false;list.replaceChildren();status.textContent=''})})();
 
+// Every paid service in one place: this month's estimate and an editable monthly limit.
+const loadPaidServices=(()=>{
+ const host=$('#paidServices'),status=$('#paidServicesStatus'),rows=new Map();
+ let version=0;
+ const allowed=()=>admin&&!student&&!local&&!config.review&&!window.studioStudentPreview;
+ const unit={USD:100,KRW:1};
+ const money=(row,n)=>row.currency==='USD'?'$'+(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):Math.round(n).toLocaleString('ko-KR')+'원';
+ const tell=(text,state='success')=>{status.dataset.noticeState=state;status.textContent=text;};
+ // A blank field means no limit.
+ const draft=item=>item.field.value.trim()===''?null:Math.round(Number(item.field.value)*unit[item.row.currency]);
+ function paint(item){
+  const value=draft(item);
+  item.save.disabled=value===item.row.limit||!item.field.validity.valid;
+  item.save.textContent=value===null&&item.row.limit!==null?'한도 없이 저장':'저장';
+ }
+ function create(row){
+  const box=make('form','paid-service'),head=make('div','paid-service-head'),amount=make('span','paid-service-used'),bar=make('progress'),detail=make('p','tiny');
+  const label=make('label','',row.currency==='USD'?'월 한도 ($)':'월 한도 (원)'),field=make('input'),save=button('저장','secondary'),edit=make('div','paid-service-edit');
+  head.append(make('h3','',row.label),amount);bar.max=100;bar.setAttribute('aria-label',row.label+' 이번 달 한도 사용률');
+  field.type='number';field.inputMode=row.currency==='USD'?'decimal':'numeric';field.min='0';field.max=String(row.maximum/unit[row.currency]);
+  field.step=row.currency==='USD'?'0.01':'1';field.placeholder='한도 없음';field.setAttribute('aria-label',row.label+' '+label.textContent);
+  save.type='submit';save.setAttribute('aria-describedby','paidServicesStatus');label.append(field);edit.append(label,save);box.append(head,bar,detail,edit);
+  const item={row,box,amount,bar,detail,field,save};
+  field.oninput=()=>{status.textContent='';paint(item);};
+  box.onsubmit=async event=>{
+   event.preventDefault();if(!allowed()||save.disabled)return;
+   const v=++version,limit=draft(item);save.disabled=field.disabled=true;status.textContent='';
+   try{const d=await api('admin/paid-services',{service:item.row.id,limit});if(v===version&&allowed()){item.row={...item.row,limit};show(d);tell(row.label+' 한도를 저장했습니다.');}}
+   catch(e){if(v===version)tell(e.message,'error');}
+   finally{field.disabled=false;paint(item);}
+  };
+  return item;
+ }
+ function show(d){
+  const next=Number(d.month.split('-')[1])%12+1;
+  $('#paidServicesMonth').textContent=d.month.replace('-','.')+' · '+next+'월 1일 초기화 · 자체 집계 예상 금액';
+  for(const row of d.services){
+   let item=rows.get(row.id);const isNew=!item;
+   if(isNew){item=create(row);rows.set(row.id,item);host.append(item.box);}
+   const dirty=!isNew&&draft(item)!==item.row.limit;
+   item.row=row;
+   const none=row.limit===null,percent=none?0:row.limit?row.used/row.limit*100:100,reached=!none&&percent>=100;
+   item.amount.textContent=money(row,row.used)+(none?'':' / '+money(row,row.limit));
+   item.bar.hidden=none;item.bar.value=Math.min(100,percent);item.bar.dataset.level=reached?'full':percent>=80?'high':'ok';
+   item.detail.textContent=(none?'한도 없음':reached?'한도 도달 · 사용 중지됨':money(row,row.limit-row.used)+' 남음 · '+Math.floor(percent)+'% 사용')+' · 지난달 '+money(row,row.previous);
+   if(!dirty)item.field.value=none?'':String(row.limit/unit[row.currency]);
+   paint(item);
+  }
+  host.querySelector('.paid-service-counts')?.remove();
+  if(d.counts.length)host.append(make('p','paid-service-counts','이번 달 '+d.counts.map(r=>r.label+' '+r.count.toLocaleString()+'건').join(' · ')));
+ }
+ async function load(){
+  if(!allowed())return;
+  const v=++version;
+  try{const d=await api('admin/paid-services');if(v===version&&allowed())show(d);}
+  catch(e){if(v===version)tell(e.message,'error');}
+ }
+ $('#teacherLogout').addEventListener('click',()=>{version++;rows.clear();host.replaceChildren();status.textContent='';$('#paidServicesMonth').textContent='';});
+ return load;
+})();
+// Server space sits beside the paid services because the disk is billed by size.
+const loadStorageUsage=(()=>{
+ const host=$('#storageUsage');
+ let version=0;
+ const allowed=()=>admin&&!student&&!local&&!config.review&&!window.studioStudentPreview;
+ const size=bytes=>bytes>=1000*1048576?(bytes/1073741824).toFixed(1).replace('.0','')+'GB':Math.max(0,Math.round(bytes/1048576))+'MB';
+ async function load(){
+  if(!allowed())return;
+  const v=++version,head=make('div','paid-service-head');
+  head.append(make('h3','','저장 공간'));
+  try{
+   const data=await api('admin/storage');
+   if(v!==version||!allowed())return;
+   // Reserved blocks are not usable, so count everything that is not free as used.
+   const used=data.total_bytes-data.free_bytes,percent=100*used/data.total_bytes,bar=make('progress');
+   const advice={watch:' · 여유가 줄고 있어요',high:' · 곧 늘려야 해요',critical:' · 지금 늘려야 해요'}[data.warning]||'';
+   head.append(make('span','paid-service-used',size(used)+' / '+size(data.total_bytes)));
+   bar.max=100;bar.value=percent;bar.dataset.level={normal:'ok',watch:'high'}[data.warning]||'full';bar.setAttribute('aria-label','저장 공간 사용률');
+   host.replaceChildren(head,bar,
+    make('p','tiny',size(data.free_bytes)+' 남음 · '+Math.floor(percent)+'% 사용'+advice),
+    make('p','tiny','글·사진·문서 '+size(data.database_bytes)+' · 백업 '+size(data.backup_bytes)));
+   if(data.manage_url)host.append(newTabLink(data.manage_url,'Render에서 늘리기'));
+  }catch(e){if(v!==version||!allowed())return;host.replaceChildren(head,make('p','tiny',e.message));}
+  host.hidden=false;
+ }
+ $('#teacherLogout').addEventListener('click',()=>{version++;host.hidden=true;host.replaceChildren();});
+ return load;
+})();
 // Keep the same mounted forms while switching categories so unsaved edits survive.
 (()=>{
  const tabs=document.getElementById('teacherSettingsTabs');
@@ -32,31 +120,6 @@
    if(active())status.textContent='결제 서비스 설정을 불러올 수 없어요.';
   }
  }
- let storageRequest=0;
- async function showStorage(){
-  const version=++storageRequest,free=$('#teacherStorageFree'),detail=$('#teacherStorageDetail'),card=$('#teacherStorage');
-  const active=()=>version===storageRequest&&enabled()&&tabs.dataset.selected==='system';
-  const size=bytes=>bytes>=1000*1048576?(bytes/1073741824).toFixed(1).replace('.0','')+'GB':Math.max(0,Math.round(bytes/1048576))+'MB';
-  if(local)return;
-  if(detail.hidden)free.textContent='확인 중…';
-  try{
-   const data=await api('admin/storage');
-   if(!active())return;
-   // Reserved blocks are neither used nor free, so the amounts come from the free space.
-   const used=data.total_bytes-data.free_bytes,other=Math.max(0,used-data.database_bytes-data.backup_bytes);
-   card.dataset.level=data.warning;
-   free.textContent=size(data.free_bytes)+' 남음'+({watch:' · 여유가 줄고 있어요',high:' · 곧 늘려야 해요',critical:' · 지금 늘려야 해요'}[data.warning]||'');
-   $('#teacherStorageBar').value=100*used/data.total_bytes;
-   $('#teacherStorageTotal').textContent='전체 '+size(data.total_bytes)+' 중 '+size(used)+' 사용';
-   const parts=$('#teacherStorageParts');parts.replaceChildren();
-   for(const [label,bytes] of [['글·사진·문서',data.database_bytes],['백업',data.backup_bytes],['기타',other]]){
-    const row=make('div');row.append(make('dt','',label),make('dd','',size(bytes)));parts.append(row);
-   }
-   card.querySelector('a')?.remove();
-   if(data.manage_url)card.append(newTabLink(data.manage_url,'Render에서 늘리기'));
-   detail.hidden=false;
-  }catch(error){if(active()){detail.hidden=true;free.textContent=error.message}}
- }
  function select(key){
   if(!enabled())return false;
   const target=choices.find(tab=>tab.dataset.teacherSettingsTab===key)||choices[0];
@@ -82,6 +145,7 @@
   tabs.hidden=false;
   tabs.dataset.selected=key;
   if(key==='profile')$('#teacherIdentityCard').open=true;
+  if(key==='system'){$('#paidServicesCard').open=true;void loadPaidServices();void loadStorageUsage();}
   if(key==='notifications')$('#teacherQaPrefs').open=true;
   if(key==='integrations'){
    const calendar=$('#teacherCalendarSyncCard');
@@ -91,7 +155,6 @@
    $('#teacherPaymentServices').open=true;
    void showPaymentModes();
   }
-  if(key==='system')void showStorage();
   if(!local){
    const url=new URL(location.href);
    if(url.searchParams.get('page')==='teacher-profile'){

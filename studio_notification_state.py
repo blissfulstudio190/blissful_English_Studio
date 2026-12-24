@@ -6,7 +6,7 @@ import os
 import re
 from urllib.parse import urlsplit
 
-NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice', 'review_gift_select_notice','garden_growth_notice','material_notice','contact_reply_notice','direct_message_notice')
+NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice', 'review_gift_select_notice','garden_growth_notice','material_notice','contact_reply_notice','direct_message_notice','exam_comment_notice')
 NOTIFICATION_KINDS=('booking_reminder', 'renewal_reminder', 'admin_change_reminder','slot_notice')+NEW_NOTIFICATION_KINDS
 NOTIFICATION_CHANNEL_KEYS=tuple(k+'_'+ch for k in NOTIFICATION_KINDS for ch in ('email','push','web'))
 TEACHER_NOTICE_LABELS={'signup':'신규 회원가입','booking':'새 수업 예약','purchase':'수강권 신청·결제','refund':'환불 완료','cancellation':'예약 취소','question':'학생 질문','contact':'고객센터 문의','review':'새 수강 후기','direct_message':'새 개인 메시지','system_error':'시스템 오류'}

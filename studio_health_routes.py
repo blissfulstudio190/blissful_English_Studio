@@ -6,13 +6,14 @@ import sqlite3
 import time
 from pathlib import Path
 
-from flask import jsonify, request
+from flask import jsonify, request, session
 
 from studio_http import private_json
 from studio_notification_state import record_teacher_notice
 import studio_calendar_sync as calendar_sync
 import studio_checkout_policy as checkout_policy
 import studio_database_backups as database_backups
+import studio_paid_services as paid
 import studio_request_context as context
 import studio_settings as settings
 import studio_speech_service as speech_service
@@ -49,7 +50,7 @@ def collect_health_checks(c, current, latest, bank_sync, disk_warning):
                     'openai':bool(os.environ.get('OPENAI_API_KEY','').strip()),
                     'azure':bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),
                     'toss':bool(settings.CLIENT.startswith('live_') and settings.SECRET.startswith('live_'))},
-        tts_ceiling=speech_service.TTS_MONTHLY_TOTAL,openai_warning_budget=os.environ.get('OPENAI_BUDGET_WARNING_USD','25'),
+        tts_ceiling=speech_service.tts_monthly_total(c),openai_monthly_limit=(paid.limit_of(c,'openai') or 0)/100,
         disk_warning=disk_warning)
 
 
@@ -112,6 +113,28 @@ def register_routes(app):
                 manage_url='https://dashboard.render.com/web/'+service if re.fullmatch(r'srv-[a-z0-9]{10,40}',service) else None)
         except (OSError,ValueError):
             return error('저장 공간을 확인하지 못했어요.',503)
+
+    @app.route('/api/admin/paid-services', methods=['GET', 'POST'])
+    def admin_paid_services():
+        """This month's estimated cost of each paid service and its editable monthly limit."""
+        if not auth() or review_request() or session.get('review_scope'):
+            return error('Admin access required.', 403)
+        current = context.now()
+        with context.db() as c:
+            if request.method == 'POST':
+                data = body()
+                try:
+                    if 'limit' not in data:
+                        raise ValueError('Missing limit')
+                    c.execute('BEGIN IMMEDIATE')
+                    paid.save_limit(c, data.get('service'), data['limit'], current.timestamp())
+                    c.commit()
+                except ValueError:
+                    if c.in_transaction:
+                        c.rollback()
+                    return error('한도 금액을 확인해 주세요.')
+            start = current.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            return private_json(**paid.overview(c, current.strftime('%Y-%m'), start.timestamp()))
 
     @app.get('/api/admin/system-status')
     @teacher_required('Admin login required.')

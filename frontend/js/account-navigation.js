@@ -385,6 +385,14 @@ function view(id,replaceRoute=false,options={}){
   id=admin?'teacher':lookup==='passes'?'passes':'student';
   if(lookup==='booking')options={...options,bookingPane:'upcoming'};
  }
+ // Browser Back can also move between My Learning tabs without changing the page.
+ if(currentStudioView==='myLessons'&&(id!=='myLessons'||(options.learningTab||preferredLearningTab())!=='speaking')&&
+    window.studioSpeakingSimulation?.canLeave()===false){
+  if(replaceRoute){
+   const url=new URL(location.href);url.searchParams.set('tab','speaking');history.replaceState({},'',url.href);restoreCurrentRoute();
+  }
+  return false;
+ }
  if(id!==currentStudioView){
   if(currentStudioView==='adminMaterialsPage'&&!leaveMaterialEditor()){
    if(replaceRoute&&materialEditorURL)history.replaceState({},'',materialEditorURL);
