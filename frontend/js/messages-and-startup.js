@@ -209,11 +209,11 @@ function lessonChangeBody(base,current){
     }
     return body;
 }
-function renderStudentLessonEdit(parent,n,saved,editable=false){
+function renderStudentLessonEdit(parent,n,saved,view='changes'){
     const section=make('section','card student-lesson-edit'),content=make('div'),status=make('p','message');
     status.setAttribute('role','status');
-    section.append(make('h3','',editable?'내 수정본':'학생 수정본'),content,status);parent.append(section);
-    let current=saved,view='changes';
+    section.append(make('h3','','내 수정본'),content,status);parent.append(section);
+    let current=saved;
     const paint=()=>{
         disposeInlineStudy(content);content.replaceChildren();setStudioNotice(status);
         if(current){
@@ -233,10 +233,10 @@ function renderStudentLessonEdit(parent,n,saved,editable=false){
                 content.append(body.querySelector('ins,del')?key:make('p','tiny','원본과 다른 부분이 없어요.'),body);
             }else{
                 const body=make('div','extra-text');renderLessonBody(body,current);content.append(body);
-                if(editable)mountLessonNoteSpeech(content,{...current,id:n.id},'My Edits',body);
+                mountLessonNoteSpeech(content,{...current,id:n.id},'My Edits',body);
             }
         }else content.append(make('p','tiny','일지를 내 방식대로 고쳐 보세요. 원본은 그대로 남고, 내 수정본은 따로 저장돼요.'));
-        if(editable)content.append(button(current?'이어서 수정하기':'일지 수정하기','secondary lesson-edit-open',edit));
+        content.append(button(current?'이어서 수정하기':'일지 수정하기','secondary lesson-edit-open',edit));
     };
     function edit(){
         if(!canUseVocabulary())return;const owner=student.id;disposeInlineStudy(content);content.replaceChildren();
@@ -364,7 +364,7 @@ function mountLessonHomework(parent,n,{teacher=false,homework=false,beside=false
     section.addEventListener('toggle',()=>{if(section.open)void load()});
     if(homework||beside||teacher){section.open=homework||beside;queueMicrotask(load)}
 }
-function noteWithQuestions(n,fallback,annotation,studentEdit,options={}){const workspace=make('div','lesson-homework-workspace');if(canUseVocabulary())mountLessonHomework(workspace,n,{...options,beside:n.homework_status!=='completed'&&matchMedia('(min-width:1240px)').matches});const card=make('div','card extra-item'),learner=canUseVocabulary();card.append(make('div','lesson-auto-heading',n.student_name&&n.lesson_date?defaultNoteTitle(n.student_name,n.lesson_date):fallback));if(n.title&&n.title!==card.firstChild.textContent)card.append(make('div','lesson-topic',n.title));const original=make('div','lesson-original-heading');original.append(make('h3','','원본'));if(learner)original.append(lessonTextSize(workspace.children.length?workspace:card));card.append(original);const body=make('div','extra-text');card.append(body);renderLessonBody(body,n);if(learner){scaleLessonText(body);mountLessonAnnotation(card,body.querySelector('.lesson-note-main'),n,annotation);mountLessonNoteSpeech(card,n,'Lesson Note',body);renderStudentLessonEdit(card,n,studentEdit,true)}if(n.attachment){
+function noteWithQuestions(n,fallback,annotation,studentEdit,options={}){const workspace=make('div','lesson-homework-workspace');if(canUseVocabulary())mountLessonHomework(workspace,n,{...options,beside:n.homework_status!=='completed'&&matchMedia('(min-width:1240px)').matches});const card=make('div','card extra-item'),learner=canUseVocabulary();card.append(make('div','lesson-auto-heading',n.student_name&&n.lesson_date?defaultNoteTitle(n.student_name,n.lesson_date):fallback));if(n.title&&n.title!==card.firstChild.textContent)card.append(make('div','lesson-topic',n.title));const original=make('div','lesson-original-heading');original.append(make('h3','','원본'));if(learner)original.append(lessonTextSize(workspace.children.length?workspace:card));card.append(original);const body=make('div','extra-text');card.append(body);renderLessonBody(body,n);if(learner){scaleLessonText(body);mountLessonAnnotation(card,body.querySelector('.lesson-note-main'),n,annotation);mountLessonNoteSpeech(card,n,'Lesson Note',body);renderStudentLessonEdit(card,n,studentEdit,options.studentEdit&&studentEdit?'final':'changes')}if(n.attachment){
  const source={title:n.title,origin:notebookOrigin('lesson_note',n.id),targetPage:options.targetPage};
  card.append(lessonAttachmentActions(n.attachment,'lesson_note',source));
  if(Number.isInteger(options.targetPage)&&isReaderAttachment(n.attachment)&&canUseVocabulary())void openLessonAttachment(n.attachment,null,source);
