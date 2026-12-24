@@ -43,6 +43,8 @@ def settings_fixture(browser):
             bankAutoEnabled:true,cashReceiptEnabled:false,clientKey:'never-render-this'};
           if(path==='admin/bank-test-members')return {members:[
             {id:'1',email:'a-very-long-synthetic-email-address@example.invalid',name:'테스트',enabled:false}]};
+          if(path==='admin/storage')return window.storage||{total_bytes:1073741824,free_bytes:880803840,used_percent:18,
+            warning:'normal',database_bytes:41943040,backup_bytes:125829120,manage_url:'https://dashboard.render.com/web/srv-example'};
           if(path==='admin/system-status')return {checks:[],incidents:[],unresolved_payments:0};
           throw Error('Unexpected request');
         };
@@ -98,14 +100,14 @@ class TeacherSettings(unittest.TestCase):
             page.evaluate("selectTeacherSettingsTab('integrations')")
             self.assertFalse(page.evaluate("admin=false;selectTeacherSettingsTab('system')"))
             self.assertCountEqual(page.evaluate("calls.map(([path])=>path)"),
-                                  ['config','admin/calendar/status'] * 3 + ['admin/bank-test-members','admin/paid-services'])
+                                  ['config','admin/calendar/status'] * 3 + ['admin/bank-test-members','admin/paid-services','admin/storage'])
 
     def test_paid_services_are_visible_and_limits_save_inline(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page = settings_fixture(browser)
             page.evaluate("selectTeacherSettingsTab('system')")
             card = page.locator('#paidServicesCard')
-            rows = card.locator('.paid-service')
+            rows = card.locator('#paidServices .paid-service')
             expect(rows).to_have_count(4)
             openai, sms = rows.nth(0), rows.nth(3)
             field, save = openai.get_by_label('OpenAI 월 한도 ($)'), openai.locator('button')
@@ -138,6 +140,25 @@ class TeacherSettings(unittest.TestCase):
             expect(openai).to_contain_text('한도 없음')
             page.evaluate("document.getElementById('teacherLogout').click()")
             expect(rows).to_have_count(0)
+
+    def test_storage_sits_with_paid_services_and_warns_when_low(self):
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = settings_fixture(browser)
+            page.evaluate("selectTeacherSettingsTab('system')")
+            storage = page.locator('#paidServicesCard #storageUsage')
+            expect(storage).to_contain_text('184MB / 1GB')
+            expect(storage).to_contain_text('840MB 남음 · 17% 사용')
+            expect(storage).to_contain_text('글·사진·문서 40MB · 백업 120MB')
+            expect(storage.locator('progress')).to_have_attribute('data-level', 'ok')
+            expect(storage.get_by_role('link', name='Render에서 늘리기')).to_have_attribute('rel', 'noopener noreferrer')
+            page.evaluate("""window.storage={total_bytes:1073741824,free_bytes:118111600,used_percent:89,warning:'high',
+                database_bytes:83886080,backup_bytes:838860800,manage_url:null};selectTeacherSettingsTab('system')""")
+            expect(storage).to_contain_text('곧 늘려야 해요')
+            expect(storage.locator('progress')).to_have_attribute('data-level', 'full')
+            expect(storage.get_by_role('link')).to_have_count(0)
+            page.evaluate("document.getElementById('teacherLogout').click()")
+            expect(storage).to_be_hidden()
+            expect(storage).to_be_empty()
 
     def test_tabs_fit_populated_views(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
