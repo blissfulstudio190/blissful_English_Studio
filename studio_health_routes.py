@@ -1,5 +1,6 @@
 import hmac
 import os
+import re
 import shutil
 import sqlite3
 import time
@@ -97,6 +98,21 @@ def register_routes(app):
         except (OSError,sqlite3.Error,ValueError):
             app.logger.exception('Automatic database backup failed')
             return error('Backup failed.',503)
+
+    @app.get('/api/admin/storage')
+    @teacher_required('Admin login required.')
+    def admin_storage():
+        """Free server space for the settings page. Read-only and without any record contents."""
+        try:
+            _,usage,percent,warning,files=backup_disk_snapshot(rounded=True)
+            database=Path(settings.DB)
+            data=sum(p.stat().st_size for p in (database,Path(str(database)+'-wal')) if p.is_file())
+            service=os.environ.get('RENDER_SERVICE_ID','')
+            return private_json(total_bytes=usage.total,free_bytes=usage.free,used_percent=percent,warning=warning,
+                database_bytes=data,backup_bytes=sum(p.stat().st_size for p in files),
+                manage_url='https://dashboard.render.com/web/'+service if re.fullmatch(r'srv-[a-z0-9]{10,40}',service) else None)
+        except (OSError,ValueError):
+            return error('저장 공간을 확인하지 못했어요.',503)
 
     @app.route('/api/admin/paid-services', methods=['GET', 'POST'])
     def admin_paid_services():
