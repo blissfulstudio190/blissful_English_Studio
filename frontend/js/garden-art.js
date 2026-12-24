@@ -86,7 +86,7 @@ function ripeningFruitMarker(plant,i){
 // The plant's own shoot gains one leaf at a time.
 function sproutingLeaves(plant,i){
  if(plant.leaf==='rosette')return `<svg width="30" height="26" viewBox="42 92 196 150">${foliageBlades(plant,34).slice(0,2*i+1).join('')}</svg>`;
- const twig=[[140,218],[141,180],[139,140],[140,108-i*3]],slim=plant.leaf==='slim';
+ const twig=[[140,218],[140,180],[140.8,142],[142,108-i*3]],slim=plant.leaf==='slim';
  const leaves=[[.3,-66,74],[.42,62,78],[.6,-50,74],[.72,46,70],[.97,-8,66]].slice(0,i+1).map(([t,angle,size])=>{const [x,y]=pointOn(twig,t);return leafAt(plant.index,x,y,angle,slim?size*.9:size)}).join('');
  return `<svg width="30" height="26" viewBox="52 52 176 170">${limb(twig,6,3,plant)}${leaves}</svg>`;
 }
@@ -277,23 +277,24 @@ function leafAt(shape,x,y,angle,size){
 function seedling(plant,step){
  const seed=(size,opacity=1)=>`<g class="garden-seed" opacity="${opacity}">${tile('kernels',plant.index,140-size/2,193-size/2,size)}</g>`;
  if(step===0)return seed(50);
- const t=step/4,x=140+10*Math.sin(Math.PI*t),y=191-39*t;
+ const t=step/4,x=140+3*t,y=191-39*t;
  const hull=step<4?seed(48-20*t,1-fraction(t,.68,1)):'';
  const left=fraction(t,.23,1),right=fraction(t,.38,1),shape=plant.seedLeaf;
  const leaves=blade(shape,x,y,-1,-34+39*left,8+32*left)+(right?blade(shape,x,y,1,-39+34*right,6+39*right):'');
- return hull+limb([[140,215],[146,(215+y)/2+4],[x,y]],3.8,2.8)+`<g class="garden-foliage">${leaves}</g>`;
+ return hull+limb([[140,215],[140.6,(215+y)/2],[x,y]],3.8,2.8)+`<g class="garden-foliage">${leaves}</g>`;
 }
 
 // Branch layouts in pot coordinates: [points, base width, tip width].
-// Botanical studies: one leaning gesture with uneven side shoots and open paper around it.
+// Botanical studies with open paper around them. Stems grow toward the light: nearly
+// straight, easing one way only, and turning slightly just where a shoot leaves them.
 const layouts={
- rosette:[[[[139,214],[146,172],[139,126],[149,74]],2.3,1.4],[[[138,214],[127,186],[112,160],[92,138]],2,1.3],[[[142,214],[153,192],[168,174],[187,160]],1.9,1.2]],
- herb:[[[[139,216],[147,172],[137,124],[151,70]],3.2,1.7],[[[142,158],[126,142],[108,132],[90,110]],2,1.3],[[[140,132],[155,122],[170,116],[184,100]],1.8,1.1]],
- slim:[[[[140,216],[146,170],[138,120],[152,66]],1.8,1],[[[138,216],[126,184],[112,150],[90,122]],1.7,1],[[[142,216],[156,190],[174,164],[198,146]],1.7,1]],
- cane:[[[[139,217],[131,172],[143,122],[161,68]],3.2,1.4],[[[136,196],[120,170],[100,152],[78,126]],2.4,1.2],[[[139,150],[160,138],[182,136],[204,118]],2.2,1.1]],
- arching:[[[[139,217],[124,160],[134,100],[184,62]],2.9,1.1],[[[139,214],[122,172],[94,134],[56,118]],2.6,1.1],[[[142,214],[158,174],[186,142],[224,136]],2.4,1.1]],
- tree:[[[[140,218],[135,178],[147,136],[141,96],[158,48]],4.6,1.3],[[[142,152],[122,136],[98,130],[74,102]],2.4,1.1],[[[145,124],[166,112],[188,112],[210,92]],2.2,1.1],[[[142,94],[128,82],[118,72],[108,50]],1.9,1]],
- vine:[[[[138,217],[150,196],[164,176],[148,156],[134,136],[150,114],[164,94],[149,72],[140,52]],2.6,1.3],[[[134,137],[114,130],[98,134],[80,150]],1.7,1],[[[164,95],[184,88],[202,92],[216,108]],1.7,1]]
+ rosette:[[[[140,214],[141,168],[143,122],[147,74]],2.3,1.4],[[[138,214],[128,186],[114,160],[95,138]],2,1.3],[[[142,214],[153,192],[168,174],[187,160]],1.9,1.2]],
+ herb:[[[[140,216],[141,168],[143,119],[147,70]],3.2,1.9],[[[141,160],[127,143],[111,127],[93,113]],2,1.3],[[[142,134],[154,122],[168,111],[184,102]],1.8,1.1]],
+ slim:[[[[140,216],[141,167],[144,117],[149,66]],1.8,1],[[[138,216],[130,184],[116,152],[95,122]],1.7,1],[[[142,216],[153,190],[171,165],[195,144]],1.7,1]],
+ cane:[[[[140,217],[142,168],[147,118],[155,68]],3.2,1.5],[[[141,192],[124,171],[104,149],[82,128]],2.4,1.2],[[[143,156],[159,142],[179,129],[202,118]],2.2,1.1]],
+ arching:[[[[140,217],[145,160],[158,106],[184,64]],2.9,1.1],[[[139,214],[126,172],[98,134],[58,112]],2.6,1.1],[[[142,214],[158,180],[186,150],[222,132]],2.4,1.1]],
+ tree:[[[[140,218],[139,184],[141,150],[144,116],[151,82],[156,48]],4.8,1.4],[[[141,152],[124,138],[101,122],[75,106]],2.4,1.1],[[[144,122],[161,111],[184,100],[210,92]],2.2,1.1],[[[149,90],[138,78],[125,65],[113,50]],1.9,1]],
+ vine:[[[[140,217],[148,196],[156,177],[150,158],[144,139],[150,120],[156,101],[150,82],[145,56]],2.4,1.3],[[[144,139],[126,133],[106,133],[84,144]],1.7,1],[[[156,101],[174,94],[194,94],[214,104]],1.7,1]]
 };
 // Side shoots start exactly on the main stem.
 for(const [habit,[[main],...shoots]] of Object.entries(layouts)){
@@ -413,7 +414,7 @@ function flowers(plant,n){
 }
 function shoot(plant,n){
  if(n<5)return seedling(plant,n);
- if(n<15)return (plant.leaf==='rosette'?'':limb([[140,216],[141,188],[139,160],[140,134]],4.4,3))+foliage(plant,n);
+ if(n<15)return (plant.leaf==='rosette'?'':limb([[140,216],[140,188],[140.6,160],[141.5,134]],4.4,3))+foliage(plant,n);
  const bearing=n>=formAt,leafless=plant.bare&&n>=35&&!bearing;
  const leaves=leafless?'':foliage(plant,n);
  // Basal leaves stand in front of their flower stalks; other leaves cover the wood.
