@@ -4,11 +4,14 @@ Uses a disposable database and synthetic recordings; no provider is called."""
 import base64
 from datetime import datetime, timedelta
 import importlib.util
+import io
 import os
 from pathlib import Path
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
+import wave
 from unittest.mock import patch
 
 HEADERS = {'X-Booking-Request': '1'}
@@ -122,8 +125,28 @@ class MockExams(unittest.TestCase):
         self.assertEqual(client.get('/api/studio/tts').status_code, 200)
         self.assertIsNone(client.get('/api/student/me').json['student'])
         for path in ('student/passes', 'student/history', 'studio/workspace', 'studio/materials',
-                     'studio/pronunciation', 'learning/overview'):
+                     'learning/overview'):
             self.assertIn(client.get('/api/' + path).status_code, (401, 403), path)
+        # Pronunciation is open to guests for a whole exam only, never for single practice answers.
+        import studio_pronunciation_routes as speech
+        clip = io.BytesIO()
+        with wave.open(clip, 'wb') as out:
+            out.setparams((1, 2, 16000, 0, 'NONE', 'NONE'))
+            out.writeframes(bytes(6400))
+        ask = dict(mode='speaking', consent=True, audio=base64.b64encode(clip.getvalue()).decode())
+        ready = SimpleNamespace(SPEECH_READY=True, pronunciation_allowed=lambda: True)
+        with patch.object(speech, 'speech_service', ready), \
+                patch.object(speech, 'request_unscripted_assessment', lambda audio: dict(metrics={})):
+            def check(**extra):
+                return client.post('/api/studio/pronunciation', json=dict(ask, **extra), headers=HEADERS).status_code
+            self.assertEqual((check(), check(exam='sample-take-1')), (403, 200))
+            # While both slots are taken the clip is neither sent nor counted.
+            with patch.object(speech, 'EXAM_SLOTS', threading.BoundedSemaphore(1)) as slots:
+                slots.acquire()
+                self.assertEqual(check(exam='sample-take-1'), 409)
+            with self.studio.db() as c:
+                self.assertEqual(c.execute('SELECT uses FROM speaking_exam_checks').fetchone()[0], 1)
+                c.execute('DELETE FROM speaking_exam_checks')
         forged = self.studio.app.test_client()
         forged.set_cookie(self.guests.COOKIE, '"member".forged')
         self.assertEqual(forged.get('/api/studio/speaking-results').status_code, 403)
@@ -203,6 +226,9 @@ class MockExams(unittest.TestCase):
             self.studio.studio_save(c, 'teacher_level_history', old, {'level': 'B1'}, 'guest-level')
             report.install(c)
             c.execute("INSERT INTO speaking_reports VALUES(?,'sample-take-1','{}')", (old,))
+            # Today's pronunciation count must not block the move.
+            c.execute('CREATE TABLE IF NOT EXISTS speaking_exam_checks(owner TEXT, day TEXT, exam TEXT, uses INTEGER, PRIMARY KEY(owner,day,exam))')
+            c.execute("INSERT INTO speaking_exam_checks VALUES(?,'2026-12-26','sample-take-1',5)", (old,))
         self.claim(client)
         rows = client.get('/api/studio/speaking-results').json['rows']
         self.assertEqual([(r['attempt'], r['guest'], r['archived']) for r in rows], [('sample-take-1', 1, True)])
@@ -287,8 +313,15 @@ class MockExams(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.shutdown)
         base = f'http://127.0.0.1:{server.server_port}'
+        import studio_pronunciation_routes as speech
         import studio_speaking_routes as speaking
-        with patch.multiple(speaking, enabled=lambda: True, transcribe=lambda audio: dict(transcript='Synthetic answer.'),
+        heard = []
+        def assess(audio):
+            heard.append(len(audio))
+            return dict(metrics=dict(accuracy=85, fluency=70, completeness=None), words=[], tips=[], sounds=[])
+        ready = SimpleNamespace(SPEECH_READY=True, pronunciation_allowed=lambda: True, speech_processing_location=lambda: 'Test')
+        with patch.multiple(speech, speech_service=ready, request_unscripted_assessment=assess), \
+                patch.multiple(speaking, enabled=lambda: True, transcribe=lambda audio: dict(transcript='Synthetic answer.'),
                             suggest=lambda fields, day: dict(
                                 corrected_answer='Corrected.', suggested_answer='A model answer.', feedback=['근거를 더하세요.'],
                                 diagnostics=[dict(category='detail', before='', after='', note='근거를 더하세요.')])), \
@@ -367,9 +400,11 @@ class MockExams(unittest.TestCase):
                     page.locator('#speakingSurveyNext').click()
                 page.locator('#speakingAssessmentOptions input').nth(2).check()
                 page.locator('#speakingOpicGoal input[value="IM2"]').check()
-                # The agreement from the first exam still applies. Pronunciation checks are not offered here.
-                expect(page.locator('#speakingAutoTranscribe')).to_be_checked()
-                expect(page.locator('#speakingAutoGuide')).not_to_contain_text('Azure')
+                # The full report also sends recordings to Azure, so it needs its own agreement.
+                expect(page.locator('#speakingAutoTranscribe')).not_to_be_checked()
+                expect(page.locator('#speakingAutoGuide')).to_contain_text('Azure')
+                expect(page.locator('#speakingAutoInfo')).to_contain_text('관리자가 확인할 수 있습니다')
+                page.locator('#speakingAutoTranscribe').check()
                 shot('opic-guide')
                 page.locator('#speakingBeginExam').click()
                 expect(advance).to_have_text('답변 시작')
@@ -382,6 +417,8 @@ class MockExams(unittest.TestCase):
                 page.locator('#speakingExit').click()
                 expect(page.locator('.speaking-report')).to_contain_text('스튜디오에 결과를 전달했어요.')
                 expect(page.locator('.speaking-report-heading')).to_contain_text('Mock Exam Report')
+                expect(page.locator('#speakingReport')).to_contain_text('답변 1개를 처음부터 끝까지 확인했어요.')
+                self.assertEqual(len(heard), 1)
                 shot('opic-review')
                 self.assertEqual(problems, [])
 

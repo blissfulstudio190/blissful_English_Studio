@@ -201,17 +201,19 @@ class ExamReportFlow(unittest.TestCase):
             report = self.sit_exam(page)
             expect(report.get_by_role('button', name='저장 완료')).to_be_visible()
             expect(report.locator('.sk-band')).to_have_text('IM2–IM3')
+            # The text report is ready and saved first. Every answer is then checked from start to end.
+            expect(report).to_contain_text('답변 12개를 처음부터 끝까지 확인했어요.')
+            expect(report.get_by_role('button', name='저장 완료')).to_be_visible()
             self.assertEqual(report.locator('h4').all_text_contents(),
                              ['Predicted range', 'Delivery', 'What you did well', 'Practise these two'])
             self.assertEqual({name: self.calls.count(name) for name in ('transcribe', 'estimate', 'pronunciation')},
-                             dict(transcribe=12, estimate=1, pronunciation=3))
+                             dict(transcribe=12, estimate=1, pronunciation=12))
             expect(report.locator('.sk-delivery').first).to_contain_text('Clear')
             expect(report.locator('.sk-delivery').last).to_contain_text('Needs practice')
             self.assertNotRegex(report.locator('section').nth(1).inner_text(), r'88|64')
-            expect(report).to_contain_text('답변 3개의 앞부분을 최대 30초씩')
             expect(report).to_contain_text('three, think의 th 소리')
             first = self.rows()[0]
-            self.assertEqual((first['band'], first['delivery']), ('IM2–IM3', dict(checked=3, accuracy=88, fluency=64)))
+            self.assertEqual((first['band'], first['delivery']), ('IM2–IM3', dict(checked=12, accuracy=88, fluency=64, full=True)))
             # The pronunciation error plays from its own second, the language fix from the start.
             sound = report.get_by_role('button', name='0:21부터 듣기')
             sound.click()

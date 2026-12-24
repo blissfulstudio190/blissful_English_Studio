@@ -17,7 +17,7 @@
  const visibilityLabels=Object.freeze({private:'나만 보기',member_only:'회원만 공개',public:'전체 공개'});
  // Older direct shares retain their real audience until the owner changes it.
  const visibilityLabel=value=>visibilityLabels[value]||visibilityLabels.private;
- const returnLabel=()=>isTeacher()?'일정으로 돌아가기':'My Learning으로 돌아가기';
+ const returnLabel=()=>isTeacher()?'일정으로 돌아가기':'나의 학습으로 돌아가기';
  const teacherEntry=document.getElementById('teacherJournalNav');if(teacherEntry)teacherEntry.onclick=()=>{if(isTeacher()&&eligible())view('studentJournalPage')};
  // Version the notice and isolate consent by the signed-in account.
  const JOURNAL_MAX_CHARS=2000;

@@ -666,7 +666,7 @@ async function startStudioWithEntry(){
  await startStudio();
  window.studioFriends?.link();
  if(!sessionReady||student||admin||publicPage||config.review||currentStudioView!=='account')return;
- if(['reviewNav','guestTrialOpen','guestTrialNav','mobileTrialShortcut','guestRecover','homePrices','homeFaq','contactCenterOpen'].includes(guestHomeEntry)){
+ if(['reviewNav','guestTrialOpen','guestTrialNav','guestRecover','homePrices','homeFaq','contactCenterOpen'].includes(guestHomeEntry)){
   const url=new URL(location.href);url.searchParams.delete('entry');history.replaceState(history.state,'',url);
   document.getElementById(guestHomeEntry==='guestTrialNav'?'guestTrialOpen':guestHomeEntry)?.click();
  }

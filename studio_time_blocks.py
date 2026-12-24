@@ -63,12 +63,13 @@ def client_schedule(c):
 
 def clock_label(minutes):
     hour, minute = divmod(minutes, 60)
-    return f"{hour % 12 or 12}{f':{minute:02}' if minute else ''} {'AM' if hour < 12 else 'PM'}"
+    part = '오전' if hour < 12 else '낮' if hour == 12 else '오후' if hour < 21 else '밤'
+    return f"{part} {hour % 12 or 12}시{f' {minute}분' if minute else ''}"
 
 
 def hours_guide(schedule, today):
     """The regular hours shown above the public calendar."""
-    names = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
+    names = '월화수목금토일'
     # While consecutive dates have their own hours, say when the regular ones begin.
     start = today
     while (schedule['days'].get(str(start)) or {}).get('ranges') is not None:

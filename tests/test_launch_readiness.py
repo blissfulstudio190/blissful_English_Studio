@@ -6156,14 +6156,30 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         with patch('studio_request_context.now', return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
             html=s.app.test_client().get('/').get_data(as_text=True)
-        self.assertIn('<b id="homeMonth">December 2026</b>',html)
+        self.assertIn('<b id="homeMonth">2026년 12월</b>',html)
         grid=html.split('id="homeCalendar">',1)[1].split('</div>',1)[0]
         self.assertEqual(grid.count('<button type="button"'),31)
         self.assertIn('class="day today active" disabled aria-label="2026-12-14"',grid)
         self.assertIn('class="day studio-public-holiday" disabled aria-label="2026-12-25"',grid)
         with patch('studio_request_context.now', return_value=datetime(2027,1,1,0,1,tzinfo=s.KST)):
             html=s.app.test_client().get('/').get_data(as_text=True)
-        self.assertIn('<b id="homeMonth">January 2027</b>',html)
+        self.assertIn('<b id="homeMonth">2027년 1월</b>',html)
+
+    def test_home_reviews_are_published_escaped_and_hidden_when_empty(self):
+        s=self.studio
+        client=s.app.test_client()
+        rows=[dict(rating=5,text='<b>좋아요</b>',anonymous=False,gift_notice='이벤트 참여 후기'),
+              dict(rating=5,text='익명',anonymous=True,gift_notice='')]
+        with patch('studio_lesson_reviews.published_reviews',return_value=rows):
+            html=client.get('/').get_data(as_text=True)
+        section=html.split('id="homeReviews"',1)[1].split('</section>',1)[0]
+        self.assertIn('&lt;b&gt;좋아요&lt;/b&gt;',section)
+        self.assertIn('이벤트 참여 후기',section)
+        self.assertNotIn('익명',section)
+        with patch('studio_lesson_reviews.published_reviews',return_value=[]):
+            html=client.get('/').get_data(as_text=True)
+        self.assertNotIn('id="homeReviews"',html)
+        self.assertNotIn('HOME_REVIEWS',html)
 
     def test_guest_home_calendar_real_available_slots(self):
         from datetime import datetime
@@ -6322,14 +6338,14 @@ class LaunchReadiness(unittest.TestCase):
             html=s.app.test_client().get('/').get_data(as_text=True)
             guide=re.search(r'<div class="home-hours-guide"[^>]*>(.*?)</div>',html,re.S).group(1)
             return re.findall(r'<span[^>]*>(.*?)</span>',guide)
-        self.assertEqual(shown(),['2027년 1월부터 · KST','Mon·Tue·Thu 12 PM – 10 PM','Wed·Fri 2 PM – 10 PM','Sat–Sun 11 AM – 10 PM'])
+        self.assertEqual(shown(),['2027년 1월부터 · KST','월·화·목 낮 12시 – 밤 10시','수·금 오후 2시 – 밤 10시','토–일 오전 11시 – 밤 10시'])
         # Open Wednesday and Friday from noon and close weekend evenings, every week.
         self.availability(teacher,True,'week',('2027-01-06','12:00','14:00'),('2027-01-08','12:00','14:00'))
         self.availability(teacher,False,'week',('2027-01-09','20:00','22:00'),('2027-01-10','20:00','22:00'))
-        self.assertEqual(shown()[1:],['Mon–Fri 12 PM – 10 PM','Sat–Sun 11 AM – 8 PM'])
+        self.assertEqual(shown()[1:],['월–금 낮 12시 – 밤 10시','토–일 오전 11시 – 오후 8시'])
         self.availability(teacher,False,'week',('2027-01-04','13:00','14:30'))
         self.availability(teacher,False,'week',('2027-01-10','11:00','22:00'))
-        self.assertEqual(shown()[1:],['Mon 12 PM – 1 PM, 2:30 PM – 10 PM','Tue–Fri 12 PM – 10 PM','Sat 11 AM – 8 PM'])
+        self.assertEqual(shown()[1:],['월 낮 12시 – 오후 1시, 오후 2시 30분 – 밤 10시','화–금 낮 12시 – 밤 10시','토 오전 11시 – 오후 8시'])
         # One changed date is not a regular hour.
         before=shown()
         self.availability(teacher,True,'date',('2027-01-11','09:00','10:00'))

@@ -4,6 +4,7 @@ import hmac
 import json
 import re
 import secrets
+import threading
 import time
 import wave
 from io import BytesIO
@@ -11,21 +12,25 @@ from urllib.request import Request, urlopen
 
 from flask import jsonify, request
 
+import studio_mock_limits as mock_guests
 import studio_paid_services as paid
 import studio_request_context as context
 import studio_settings as settings
 import studio_speech_service as speech_service
 from studio_ai_budget import learning_intro_active
 from studio_items import studio_text
-from studio_pronunciation import assessment_feedback
+from studio_pronunciation import assessment_feedback, score
 from studio_question_rules import attempt_id
 from studio_request_context import body, error, review_request
 from studio_web import app
 
 
 # A full mock exam has its own allowance, apart from the five daily practice checks.
-EXAM_CHECKS = 3
+# Every answer is checked in clips of up to 30 seconds, and an OPIc lasts up to 40 minutes.
+EXAM_CHECKS = 120
 EXAMS_PER_DAY = 1
+# The web server has four workers. Leave the others free for the rest of the studio.
+EXAM_SLOTS = threading.BoundedSemaphore(2)
 
 
 def pronunciation_recording(x=None):
@@ -63,6 +68,11 @@ def reserve_exam(c, owner, day, exam):
     c.execute('''CREATE TABLE IF NOT EXISTS speaking_exam_checks(owner TEXT NOT NULL, day TEXT NOT NULL,
                  exam TEXT NOT NULL, uses INTEGER NOT NULL, PRIMARY KEY(owner,day,exam))''')
     c.execute('DELETE FROM speaking_exam_checks WHERE day<?', (stamp,))
+    if mock_guests.is_guest(owner):
+        total = c.execute('SELECT COALESCE(SUM(uses),0) FROM speaking_exam_checks WHERE day=? AND substr(owner,1,?)=?',
+                          (stamp, len(mock_guests.PREFIX), mock_guests.PREFIX)).fetchone()[0]
+        if total >= mock_guests.DAILY_PRONUNCIATION_CHECKS:
+            return '오늘의 비회원 발음 확인을 모두 사용했습니다.'
     used = dict(tuple(row) for row in c.execute(
         'SELECT exam,uses FROM speaking_exam_checks WHERE owner=? AND day=?', (owner, stamp)))
     if used.get(exam, 0) >= EXAM_CHECKS or (exam not in used and len(used) >= EXAMS_PER_DAY):
@@ -117,8 +127,23 @@ def request_assessment(reference, audio, *, partial=False):
         return error('발음 평가 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
 
 
+def merge_segments(segments):
+    """Join the phrases of one clip. Accuracy is weighted by words and fluency by speaking time."""
+    def average(key, weights):
+        pairs = [(score(row.get('PronunciationAssessment', row).get(key)), weight)
+                 for row, weight in zip(best, weights)]
+        pairs = [(value, weight) for value, weight in pairs if value is not None]
+        return sum(value*weight for value, weight in pairs)/sum(weight for _, weight in pairs) if pairs else None
+    best = [row['NBest'][0] for row in segments]
+    return dict(AccuracyScore=average('AccuracyScore', [max(1, len(row.get('Words', []))) for row in best]),
+                FluencyScore=average('FluencyScore', [max(1, row.get('Duration') or 1) for row in segments]),
+                Words=[word for row in best for word in row.get('Words', [])])
+
+
 def request_unscripted_assessment(audio):
-    """Evaluate recognized speech without pretending it matches a reference script."""
+    """Evaluate recognized speech without pretending it matches a reference script.
+
+    Continuous recognition: a single recognition would stop at the first pause."""
     try:
         import azure.cognitiveservices.speech as sdk
         with wave.open(BytesIO(audio),'rb') as w:
@@ -132,16 +157,29 @@ def request_unscripted_assessment(audio):
             assessment=sdk.PronunciationAssessmentConfig(reference_text='',grading_system=sdk.PronunciationAssessmentGradingSystem.HundredMark,granularity=sdk.PronunciationAssessmentGranularity.Phoneme,enable_miscue=False)
             assessment.phoneme_alphabet='IPA'
             assessment.apply_to(recognizer)
-            pending=recognizer.recognize_once_async()
+            segments, failures, finished = [], [], threading.Event()
+            def recognized(event):
+                if event.result.reason==sdk.ResultReason.RecognizedSpeech:
+                    segments.append(event.result.properties.get_property(sdk.PropertyId.SpeechServiceResponse_JsonResult))
+            def canceled(event):
+                # The end of the recording also arrives here, without an error.
+                details=event.cancellation_details
+                if details and details.reason==sdk.CancellationReason.Error: failures.append(True)
+                finished.set()
+            recognizer.recognized.connect(recognized)
+            recognizer.canceled.connect(canceled)
+            recognizer.session_stopped.connect(lambda event: finished.set())
+            recognizer.start_continuous_recognition_async().get()
             stream.write(pcm)
         finally:
             stream.close()
-        result=pending.get()
-        if result.reason!=sdk.ResultReason.RecognizedSpeech:
+        complete=finished.wait(45)
+        recognizer.stop_continuous_recognition_async().get()
+        if failures or not complete: raise OSError('Incomplete assessment')
+        rows=[row for row in map(json.loads,segments) if row.get('NBest') and row['NBest'][0].get('Words')]
+        if not rows:
             return error('음성을 인식하지 못했습니다. 다시 녹음해 주세요.',422)
-        details=json.loads(result.properties.get_property(sdk.PropertyId.SpeechServiceResponse_JsonResult))
-        best=details.get('NBest',[])
-        feedback=assessment_feedback(best[0],unscripted=True) if best else None
+        feedback=assessment_feedback(merge_segments(rows),unscripted=True)
         if feedback is None: return error('발음 점수를 받지 못했습니다.',502)
         return jsonify(feedback)
     except (ImportError, RuntimeError, OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError):
@@ -164,6 +202,7 @@ def register_routes(app):
                 return failure
             if payload.get('mode') in ('speaking','speaking-read-aloud') and (teacher or not a): return error('Member sign-in required.',403)
             exam = payload.get('exam')
+            if exam is None and mock_guests.is_guest(owner): return error('Member sign-in required.',403)
             if exam is not None:
                 try:
                     attempt_id(exam)
@@ -171,13 +210,22 @@ def register_routes(app):
                     return error('모의고사 정보를 확인해 주세요.')
                 if payload.get('mode') not in ('speaking','speaking-read-aloud'):
                     return error('발음 평가 유형을 확인해 주세요.')
-            claim, failure = reserve_assessment(c, owner, *recording, exam=exam)
+            # Nothing is counted or charged while every slot is taken. The exam screen asks again.
+            if exam is not None and not EXAM_SLOTS.acquire(blocking=False):
+                return error('다른 발음 확인이 진행 중입니다. 잠시 기다려 주세요.',409)
+            try:
+                claim, failure = reserve_assessment(c, owner, *recording, exam=exam)
+            except Exception:
+                if exam is not None: EXAM_SLOTS.release()
+                raise
             if failure:
+                if exam is not None: EXAM_SLOTS.release()
                 return failure
         try:
             if recording[0] is None: return request_unscripted_assessment(recording[1])
             if payload.get('mode')=='speaking-read-aloud': return request_assessment(*recording, partial=True)
             return request_assessment(*recording)
         finally:
+            if exam is not None: EXAM_SLOTS.release()
             with context.db() as c:
                 c.execute('DELETE FROM assessment_requests WHERE digest=? AND token=?', claim)
