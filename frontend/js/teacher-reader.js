@@ -395,12 +395,10 @@
   root.classList.toggle('reader-wide-header',wide);
   // Share the document row when it fits. Otherwise keep this group outside
   // the collapsible document tools, including in portrait and landscape.
-  // Phones place it after the page, where showing it cannot move the text.
-  const main=paper.parentElement,last=compactStudyMedia.matches;
-  const target=last?null:wide?quickStrip:$r('readerAnnotations');
-  if(last?main.lastElementChild!==selectionActions:selectionActions.nextElementSibling!==target){
+  const target=wide?quickStrip:$r('readerAnnotations');
+  if(selectionActions.nextElementSibling!==target){
    const focused=selectionActions.contains(document.activeElement)?document.activeElement:null;
-   if(last)main.append(selectionActions);else target.before(selectionActions);
+   target.before(selectionActions);
    focused?.focus({preventScroll:true});
   }
   root.style.setProperty('--reader-layout-zoom',String(root.currentCSSZoom||1));
@@ -1249,16 +1247,38 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   saveScrap.disabled=!ready||!allowed||selectedText.length>4000;
   dictionary.disabled=!ready||selectedText.length>120;
   selectionShadow.disabled=!ready;
+  if(!ready)selectionActions.classList.remove('reader-selection-room');
+  else placeSelectionActions();
+ }
+ // On phones the tools unfold over the top edge of the page, directly below the
+ // player, so the text stays still. Make room only when they would hide the
+ // selected words or an open panel.
+ function placeSelectionActions(){
+  if(!compactStudyMedia.matches||selectionActions.classList.contains('reader-selection-room'))return;
+  root.style.setProperty('--reader-selection-top',controls.offsetHeight+'px');
+  root.style.setProperty('--reader-selection-height',selectionActions.offsetHeight+'px');
+  const bar=selectionActions.getBoundingClientRect(),surface=pdfPane.hidden?paper:pdfPane;
+  const spot=word=>pdfPane.hidden?{page:pages[word.dataset.section]?.page,at:pages[word.dataset.section]?.sourceOffset+Number(word.dataset.offset)}
+   :{page:Number(word.dataset.physical),at:Number(word.dataset.originalOffset)};
+  const covered=[...surface.querySelectorAll(pdfPane.hidden?'[data-offset]':'[data-original-offset]')].some(word=>{
+   const r=word.getBoundingClientRect();if(!r.width||r.bottom<=bar.top||r.top>=bar.bottom)return false;
+   const {page,at}=spot(word);return selectedHighlightRanges.some(x=>x.page===page&&at<x.end&&at+word.textContent.length>x.start);
+  });
+  selectionActions.classList.toggle('reader-selection-room',covered||!$r('readerAnnotations').hidden||!$r('readerShadowPanel').hidden);
  }
  function resetSelectionActions(){
   selectedText='';selectedRange=null;selectionTabEntered=false;
   paintSelectionActions();
  }
+ let selectionPress=false;
  root.addEventListener('pointerdown',event=>{
-  if(selectionActions.contains(event.target)){
+  selectionPress=selectionActions.contains(event.target);
+  if(selectionPress){
    if(event.pointerType==='mouse')event.preventDefault();
   }else if(selectedRange)resetSelectionActions();
  },true);
+ // The tap that selects a word can end on tools that have just unfolded over it.
+ selectionActions.addEventListener('click',event=>{if(event.detail&&!selectionPress){event.preventDefault();event.stopPropagation()}},true);
  selectionActions.addEventListener('click',event=>{if(event.target.closest('button'))resetSelectionActions()});
  function saveSelection(save,label){
   if(visible()&&canUseVocabulary()&&!window.studioStudentPreview&&selectedText)save(selectedText,reportSaved(label),readerNotebookOrigin());
