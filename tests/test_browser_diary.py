@@ -1006,7 +1006,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#learningGarden')).not_to_contain_text('Today ·')
                 expect(page.locator('#gardenProgress .garden-leaves>svg')).to_have_count(6)
                 meter=page.locator('#gardenProgress .garden-leaves')
-                expect(meter).to_have_attribute('aria-label','Full bloom · 4 of 5 blooming stages filled')
+                expect(meter).to_have_attribute('aria-label','Full bloom · 4 of 5 buds filled')
                 expect(meter.locator('.garden-leaf-wash')).to_have_count(1)
                 expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
                 page.evaluate("Object.assign(sample,{growth_points:35});refreshGarden()")
@@ -1138,7 +1138,7 @@ class BrowserDiary(unittest.TestCase):
                     renderTeacherGarden(directory,extraOwner,studentDirectoryEpoch);
                 """)
                 card=page.locator('.teacher-garden-card')
-                expect(card.locator('.garden-leaves')).to_have_attribute('aria-label','Leaves · 0 of 5 bud stages filled')
+                expect(card.locator('.garden-leaves')).to_have_attribute('aria-label','Leaves · 0 of 5 petals filled')
                 expect(card.locator('.garden-leaf-wash')).to_have_count(5)
                 expect(card.locator('button.garden-illustration')).to_have_count(0)
                 page.evaluate("""async()=>{

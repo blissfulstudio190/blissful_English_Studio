@@ -60,7 +60,7 @@ function goalArtwork(target,plant){
   const view=young?'72 62 136 158':'32 48 216 174';
   return `<svg width="30" height="30" viewBox="${view}">${shoot(plant,young?5:34)}</svg>`;
  }
- if(target==='bud')return tile('buds',plant.index,0,0,30);
+ if(target==='bud')return tile('species-'+plant.index,loneBud,0,0,30);
  if(target==='blossom')return tile('flowers',plant.index,0,0,30);
  if(target==='fruit')return fruitStudy(plant,30,0,15,15);
  if(target==='seed')return tile('kernels',plant.index,0,0,30);
@@ -92,14 +92,14 @@ function sproutingLeaves(plant,i){
  const leaves=[[.26,-66,88],[.4,62,82],[.58,-50,68],[.72,46,58],[.97,-8,46]].slice(0,i+1).map(([t,angle,size])=>{const [x,y]=pointOn(twig,t);return leafAt(plant.index,x,y,angle,slim?size*.9:size)}).join('');
  return `<svg width="30" height="26" viewBox="52 52 176 170">${limb(twig,7.5,2.6,plant)}${leaves}</svg>`;
 }
-// Bud, first color, half open, wide open, then a full cluster of flowers.
-function bloomingMarker(plant,i){
- const flower=(x,y,size,squeeze=1)=>`<g transform="translate(${x} ${y}) scale(${squeeze} 1)">${tile('flowers',plant.index,-size/2,-size/2,size)}</g>`;
- if(i===0)return tile('buds',plant.index,4,2,22);
- if(i===1)return tile('buds',plant.index,4,3,22)+flower(15,8.5,14,.72);
- if(i===2)return flower(15,13,19,.86);
- if(i===3)return flower(15,13,25);
- return flower(8,17,15)+flower(22.5,16.5,15)+flower(15,9.5,19);
+// Five petals gather until the plant buds. Each lies at its own angle.
+function petalMarker(plant,i){
+ return `<g transform="rotate(${[-16,11,-5,19,-10][i]} 15 13) scale(${[1,.96,1.02,.95,1][i]})">${tile('species-'+plant.index,lonePetal,2.5,.5,25)}</g>`;
+}
+// Five single buds, each a little fuller than the last, fill until the plant blooms.
+function budMarker(plant,i){
+ const size=[19,21,22.5,24,25.5][i];
+ return tile('species-'+plant.index,loneBud,15-size/2,25.8-size,size);
 }
 // Share one fill mechanism; only the marker artwork changes for the current goal.
 function progressMarker(marker,plant,i){
@@ -108,8 +108,8 @@ function progressMarker(marker,plant,i){
   return `<svg width="30" height="26" viewBox="${box}" overflow="hidden">${seedling(plant,i)}</svg>`;
  }
  if(marker==='leaf')return sproutingLeaves(plant,i);
- if(marker==='bud'){const size=[11,14,18,22,26][i];return tile('buds',plant.index,15-size/2,26-size,size)}
- if(marker==='bloom')return bloomingMarker(plant,i);
+ if(marker==='bud')return petalMarker(plant,i);
+ if(marker==='bloom')return budMarker(plant,i);
  if(marker==='fruit-forming')return formingFruitMarker(plant,i);
  if(marker==='fruit-ripening')return ripeningFruitMarker(plant,i);
  if(marker==='pod'){const size=[14,17,20,23,26][i];return `<g style="filter:${podPigment(i/4)}">${tile('seeds',harvestCell(plant),15-size/2,26-size,size)}</g>`}
@@ -272,10 +272,10 @@ function gardenVariety(identity='',cycle=0,order){
 // All cutouts have transparent gutters. Flowers and leaves are bottom aligned,
 // fruit clusters are registered at their top stalk, and the pot never moves.
 const sheets={growth:[3,3],flowers:[6,6],leaves:[6,6],buds:[6,5],kernels:[6,6],fruit:[4,3],seeds:[6,3]};
-// species-N.webp holds one plant's own ten drawings, so a page never loads the other species:
+// species-N.webp holds one plant's own twelve drawings, so a page never loads the other species:
 // leaf second tint, folded, tip rolled, side, weathered; flower second tint, other petals,
-// three-quarter, profile, half open.
-const speciesStrip=[10,1];
+// three-quarter, profile, half open; one bud, one petal.
+const speciesStrip=[12,1],loneBud=10,lonePetal=11;
 function tile(sheet,index,x,y,size){
  const [cols,rows]=sheets[sheet]||speciesStrip;
  return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1 1" overflow="hidden"><image x="${-(index%cols)}" y="${-Math.floor(index/cols)}" width="${cols}" height="${rows}" href="/static/garden/${sheet}.webp?v=${artVersion}"/></svg>`;
@@ -413,7 +413,7 @@ function foliage(plant,n){
   const pair=[leafAt(plant.seedLeaf,140,178,-66,46),leafAt(plant.seedLeaf,140,178,66,46),leafAt(plant.index,141,136,-38,40),leafAt(plant.index,141,136,36,43)];
   return `<g class="garden-foliage">${pair.join('')}</g>`;
  }
- return `<g class="garden-foliage">${foliageBlades(plant,n).filter((_,i)=>i%4!==1).join('')}</g>`;
+ return `<g class="garden-foliage">${foliageBlades(plant,n).filter((_,i)=>n<15||i%4!==1).join('')}</g>`;
 }
 // Every fourth leaf grows behind the stems, paler with distance.
 function farFoliage(plant,n){

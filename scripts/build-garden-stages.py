@@ -1050,14 +1050,68 @@ def flower_poses(i, dark, light, x, y):
             open_cup(.6, .6, ((.72, .92, -.06, half), (.66, .8, .08, light)))]
 
 
+# Buds that grow in bunches, drawn once more as a single bud for the progress strip.
+LONE_BUDS = {
+    0: lambda: single(.66, .42, (160, 104, 128), (140, 118, 104), .34, tip=.6),
+    1: lambda: single(.7, .4, (240, 140, 156), RED, .44, tip=.6),
+    2: lambda: single(.6, .44, (248, 206, 70), (170, 170, 70), .5, tip=.7),
+    3: lambda: single(.66, .5, (224, 74, 112), (150, 58, 60), .46, tip=.5),
+    5: lambda: single(.74, .42, (246, 240, 228), SEPAL, .26, tip=.55, edge=.7),
+    7: lambda: single(.68, .46, (246, 232, 226), SEPAL, .42, tip=.55, edge=.7),
+    8: lambda: single(.76, .38, (240, 226, 232), SEPAL, .24, tip=.6, edge=.7),
+    9: lambda: single(.56, .4, (240, 230, 200), (150, 166, 96), .5, tip=.6, edge=.7),
+    10: lambda: single(.62, .46, (240, 176, 172), SEPAL, .34, tip=.6),
+    17: lambda: single(.74, .34, (132, 158, 230), SEPAL, .54),
+    20: lambda: single(.78, .34, (240, 130, 172), (160, 112, 74), .32),
+    23: lambda: single(.7, .32, (168, 124, 200), (140, 120, 150), .36, tip=.7),
+    24: lambda: single(.56, .5, (156, 182, 230), (172, 194, 124), .46, tip=.6),
+    26: lambda: single(.78, .3, (248, 208, 64), (150, 146, 80), .4),
+    27: lambda: single(.76, .38, (242, 124, 142), (150, 146, 80), .36),
+}
+# One petal of each species: width, widest point, pointedness, notch, ruffle.
+PETALS = [(.62, .6, .4, 0, .01), (.64, .62, .36, .1, 0), (.26, .5, .9, 0, 0), (.8, .6, .34, 0, 0), (.8, .64, .34, 0, .05), (.38, .5, .7, 0, 0),
+          (.86, .68, .32, .07, .02), (.72, .6, .36, 0, .01), (.36, .5, .8, 0, 0), (.42, .5, .6, 0, 0), (.58, .5, .5, .05, 0), (.2, .7, .3, .05, 0),
+          (.3, .45, .95, 0, 0), (.24, .66, .34, 0, 0), (.95, .68, .3, 0, .05), (.7, .64, .36, 0, 0), (.36, .66, .34, .03, 0), (.76, .7, .3, 0, .015),
+          (.88, .62, .34, 0, .02), (.88, .62, .34, 0, .015), (.64, .6, .42, 0, .03), (.8, .68, .32, 0, .03), (.5, .62, .45, 0, 0), (.42, .56, .7, 0, 0),
+          (.8, .6, .4, 0, 0), (.74, .68, .32, .08, .04), (.3, .5, .8, 0, 0), (.7, .62, .36, 0, .02), (.42, .5, .85, 0, 0), (.8, .66, .32, .13, .01)]
+
+
+def petal(i, flower, x, y):
+    """A single fallen petal in the flower's own colors, base at the foot of the cell."""
+    n, own = x.shape[0], np.random.default_rng(300 + i)
+    width, peak, point, notch, ruffle = PETALS[i]
+    dx, dy = x - .5, y - .5
+    reach, seen = np.hypot(dx, dy), flower[..., 3] > 200
+    rgb = flower[..., :3] / np.maximum(flower[..., 3:] / 255, 1e-3)
+    ring = lambda a, b: np.median(rgb[seen & (reach > a) & (reach < b)], axis=0)
+    inner, outer = ring(.16, .25), ring(.32, .44)
+    t = (.93 - y) / .86 + .02 * np.sin(5 * x + i)                       # 0 at the claw, 1 at the lip
+    u = dx + .035 * np.sin(np.pi * t.clip(0, 1)) * (-1) ** i             # nothing in nature is quite straight
+    a = point * peak / (1 - peak)
+    top = peak ** a * (1 - peak) ** point
+    lip = t + notch * np.exp(-(u / (.13 * width)) ** 2) * (t > .5) + ruffle * np.sin(34 * u + i) * (t > .6) * .6
+    half = width / 2 * .86 * np.clip(lip, 0, 1) ** a * np.clip(1 - lip, 0, 1) ** point / top + .016 * np.exp(-(t / .07) ** 2)
+    alpha = np.clip((half - np.abs(u)) * n * .7 + .5, 0, 1) * (t > 0) * np.clip(half * 160, 0, 1)
+    v = u / np.maximum(half, .01)
+    streak = cv2.remap(field(own, 256, 32, (46, 5)), ((v * .5 + .5) * 255).clip(0, 255).astype(np.float32), (t * 31).clip(0, 31).astype(np.float32), cv2.INTER_LINEAR)
+    mix = np.clip(t * 1.5 - .1 + .1 * streak + .12 * cv2.resize(WASH[i % 6], (n, n)), 0, 1)[..., None]
+    color = inner * (1 - mix) + outer * mix
+    light = 1.05 + .05 * streak * (1 - np.abs(v)).clip(0, 1) - .17 * np.clip(v, 0, 1) ** 1.6 - .16 * np.exp(-t / .12) - .1 * np.exp(-(1 - np.abs(v)).clip(0, 1) / .06) - .07 * np.exp(-(v / .05) ** 2) * (1 - t)
+    out = np.dstack([np.clip(color * light[..., None], 0, 255), alpha * 255]).astype(np.float32)
+    return premultiplied(by_hand(out, own, wobble=1.1))
+
+
 def species_sheets(leaves, flowers, size=200):
     """One small strip per species, so a page only loads the plant it shows."""
     n = 400
     y, x = np.mgrid[0:n, 0:n].astype(np.float32) / n
     pick = lambda art, i: premultiplied(art[i // 6 * art.shape[0] // 6:(i // 6 + 1) * art.shape[0] // 6, i % 6 * art.shape[1] // 6:(i % 6 + 1) * art.shape[1] // 6])
     for i in range(30):
-        strip = Image.new('RGBA', (10 * size, size))
+        strip = Image.new('RGBA', (12 * size, size))
+        lone = thin(LONE_BUDS.get(i, BUDS[i])().tile(n), .85)
+        lone = by_hand(np.asarray(lone.convert('RGBA')).astype(np.float32), np.random.default_rng(200 + i), wobble=.7)
         cells = leaf_poses(i, *(pick(a, i) for a in leaves), x, y) + flower_poses(i, *(pick(a, i) for a in flowers), x, y)
+        cells += [premultiplied(lone), petal(i, cv2.resize(pick(flowers[0], i), (n, n)), x, y)]
         for k, got in enumerate(cells):
             small = cv2.resize(got.astype(np.float32), (size, size), interpolation=cv2.INTER_AREA)
             small[..., :3] /= np.maximum(small[..., 3:] / 255, 1e-3)
