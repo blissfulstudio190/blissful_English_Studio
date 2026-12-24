@@ -7,11 +7,15 @@ from flask import request, send_file, session
 from studio_http import private_response
 from studio_request_context import active_member
 import studio_instructors as accounts
+import studio_mock_guests as mock_guests
 
 
 def permitted(db, context, owner):
-    if context.auth() or context.review_request() or session.get('review_scope'):
+    if context.review_request() or session.get('review_scope'):
         return False
+    if context.auth():
+        # Guests agree to this on the entry page. Members' answers stay private to their instructor.
+        return mock_guests.is_guest(owner)
     if session.get('instructor'):
         # Validate the ticket, current role and current assignment for every
         # recording, including media range requests after the page was opened.

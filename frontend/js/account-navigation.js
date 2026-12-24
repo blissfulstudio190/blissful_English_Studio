@@ -327,7 +327,7 @@ function dailyJournalMode(id,mode){
  return id==='studentJournalPage'&&student?.id&&!admin&&(mode==='topic'||mode==='free')?mode:null;
 }
 function writeStudioRoute(id,replaceRoute,options,fromLearning,lookup){
- if(window.studioStudentPreview||local||publicPage||publicInitializing)return;
+ if(window.studioStudentPreview||window.studioMockExam||local||publicPage||publicInitializing)return;
  const route=studioRoutes[id],url=new URL(location.href);
  if(url.pathname.startsWith('/public/')||url.pathname==='/admin-login'){url.pathname='/';url.search=''}
  const query=url.searchParams;

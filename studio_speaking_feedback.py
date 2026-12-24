@@ -4,6 +4,7 @@ import base64
 import json
 import wave
 from io import BytesIO
+import studio_mock_guests as mock_guests
 from studio_learning_rules import AI_TIP_LIMIT, AI_TIP_STYLE
 
 # Original tutoring targets, informed by the ACTFL proficiency continuum.
@@ -229,7 +230,12 @@ def reserve_usage(c, owner, day, action):
                         (owner, day, action)).fetchone()
         total = c.execute('SELECT COALESCE(SUM(uses),0) FROM speaking_ai_daily WHERE day=? AND action=?',
                           (day, action)).fetchone()[0]
-        if (own and own[0] >= PERSONAL_DAILY_LIMITS[action]) or total >= STUDIO_DAILY_LIMIT:
+        guest_total = 0
+        if mock_guests.is_guest(owner):
+            guest_total = c.execute('''SELECT COALESCE(SUM(uses),0) FROM speaking_ai_daily
+                                    WHERE day=? AND action=? AND substr(owner,1,?)=?''',
+                                    (day, action, len(mock_guests.PREFIX), mock_guests.PREFIX)).fetchone()[0]
+        if guest_total >= mock_guests.DAILY_AI_REQUESTS or (own and own[0] >= PERSONAL_DAILY_LIMITS[action]) or total >= STUDIO_DAILY_LIMIT:
             c.rollback()
             return False
         c.execute('''INSERT INTO speaking_ai_daily VALUES(?,?,?,1)

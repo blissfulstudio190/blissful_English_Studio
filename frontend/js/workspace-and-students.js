@@ -961,7 +961,7 @@ $('#adminChangeForm').onsubmit=async e=>{e.preventDefault();const r=adminChangeT
 
 let vocabPage=1,vocabOwner=null,vocabItems=[];
 function canViewMyNotes(){return !!student?.id&&!admin&&!student?.guest_trial}
-function canUseVocabulary(){return canViewMyNotes()&&!config.review}
+function canUseVocabulary(){return canViewMyNotes()&&!config.review&&!window.studioMockExam}
 const myLessonTabsConfig=[['journey','journeyTab','journeyPanel'],['vocab','vocabTab','notesPanel'],['lessons','lessonNotesOpen','lessonWorkspace'],['speaking','speakingSimulationTab','speakingSimulationPanel']];
 const lessonWorkspaceTabsConfig=[['lessons','lessonNotesSubTab','lessonNotesTabPanel'],['materials','learningInboxOpen','studentMaterialsPage']];
 function paintLearningTabs(tabs,active,focus=false){
@@ -976,7 +976,7 @@ function paintLearningTabs(tabs,active,focus=false){
 function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy();
  if(tab==='speaking'&&window.studioSelectedStudentPreview)tab='journey';
  const allowed=canViewMyNotes(),materialsAllowed=allowed&&!config.review&&!publicPage,active=allowed&&(tab==='materials'||myLessonTabsConfig.some(([key])=>key===tab))&&(!['materials','speaking'].includes(tab)||materialsAllowed)?tab:'journey';
- if(allowed&&active!=='materials')rememberNavigationChoice('learning',active);
+ if(allowed&&active!=='materials'&&!window.studioMockExam)rememberNavigationChoice('learning',active);
  window.blissfulAnalytics?.learningTab(active);
  $('#myLessonTabs').classList.toggle('hidden',!allowed);
  $('#learningInboxOpen').classList.toggle('hidden',!materialsAllowed);
@@ -1189,6 +1189,13 @@ function speakingProgress(owner,teacher=false){
     if(r.audioSamples)row.append(make('p','','녹음 '+r.audioSamples+'문항 · 2초 이상 내부 묵음 약 '+r.pauses+'회'));
     const points=r.tasks.flatMap((t,i)=>t.issues.length?[(i+1)+'번 '+t.task+' · '+t.issues.map(k=>labels[k]).join(', ')]:[]);
     for(const point of points)row.append(make('p','',point));
+    // Mock exam guests agreed that the teacher can open their recordings and answers.
+    if(teacher&&r.archived&&String(owner).startsWith('mockguest_')){
+     const answers=make('div');row.append(answers);
+     kit.then(module=>{
+      if(module&&valid()&&answers.isConnected)module.view.answerView(answers,owner,r,valid);
+     }).catch(()=>{answers.textContent='답변을 불러올 수 없습니다.';});
+    }
     if(!teacher){
      const tools=make('div','board-actions');
      if(r.archived){
