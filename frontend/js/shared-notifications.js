@@ -5,6 +5,17 @@ function setStudioNotice(el,text='',state='info'){
  el.textContent=text;
 }
 
+// Brief confirmation for a finished action. Errors stay inline beside their form.
+let studioToastTimer=0;
+function studioToast(text){
+ let el=document.getElementById('studioToast');
+ if(!el){el=document.createElement('div');el.id='studioToast';el.setAttribute('role','status')}
+ const host=[...document.querySelectorAll('dialog[open]')].at(-1)||document.body;
+ if(el.parentElement!==host)host.append(el);
+ el.textContent=text;el.classList.add('show');
+ clearTimeout(studioToastTimer);studioToastTimer=setTimeout(()=>el.classList.remove('show'),2600);
+}
+
 // Shared error presentation; existing inline messages and request handling remain authoritative.
 (function(){
  const selector='[role="alert"],[aria-invalid="true"][data-error],.message,.comment-error,[role="status"],#error,#readerStatus';

@@ -4117,7 +4117,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page = browser.new_page(reduced_motion='reduce')
                 page.set_content('<!doctype html><html lang="ko">'+styles+calendar)
                 page.add_script_tag(content=UI_CONTROLS+'\n'+controls+"""
-                 const note=managementDialog('privateLessonMemoDialog','Private note');
+                 const note=managementDialog('profileNotesDialog','Private note');
                  addNoteFullscreen(note);
                 """)
                 for width in (320, 390, 1440):
@@ -4126,9 +4126,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         ("materialDictionaryPopup('Example')", '.pdf-dictionary-dialog>button'),
                         ("document.getElementById('calendarSubscriptionDialog').showModal()",
                          '#calendarSubscriptionDialog .board-actions:last-of-type button'),
-                        ("note.showModal()", '#privateLessonMemoDialog .month button'),
+                        ("note.showModal()", '#profileNotesDialog .month button'),
                         ("note.showModal(); note.querySelector('[data-note-fullscreen]').click()",
-                         '#privateLessonMemoDialog.note-fullscreen .month button')
+                         '#profileNotesDialog.note-fullscreen .month button')
                     ]:
                         page.evaluate(command)
                         boxes = page.locator(selector).evaluate_all(

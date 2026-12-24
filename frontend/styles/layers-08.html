@@ -987,9 +987,19 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 
 <style id="teacher-note-editor-expansion">
 :is(#noteForm,#inlineNoteForm) .rich-editor{box-sizing:border-box;width:100%;min-height:clamp(330px,48dvh,580px)!important;max-height:none!important;resize:vertical;overflow:auto}
-:is(#noteForm,#inlineNoteForm) .private-note-source[hidden]{display:none!important}
-.teacher-private-editor:has([data-open-private-note]){padding:9px 12px;margin-top:12px}
-.teacher-private-editor [data-open-private-note]{min-height:38px}
+#noteForm .teacher-private-editor{margin:0;padding:0 12px}
+#noteForm .teacher-private-editor[open]{padding-bottom:12px}
+#noteForm .teacher-private-editor>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-size:15px;line-height:24px}
+:is(#noteForm,#inlineNoteForm) .teacher-private-editor textarea,.overview-private-form textarea{width:100%;box-sizing:border-box;min-height:88px!important;field-sizing:content;max-height:50dvh;resize:vertical}
+.note-student-preview{min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;overflow-wrap:anywhere}
+.note-student-preview[hidden]{display:none!important}
+.note-student-preview>h3{margin:0 0 8px}
+/* The same body size and line height as the student's note page. */
+main.wrap .note-student-preview :is(.lesson-note-main,.lesson-hw-text){font-size:22px;line-height:1.75}
+.overview-private-form{display:grid;gap:8px}
+#studioToast{position:fixed;z-index:10000;inset-inline:0;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;margin-inline:auto;padding:10px 16px;border-radius:999px;background:#332b3e;color:#fff;font-size:15px;line-height:1.4;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .15s}
+#studioToast.show{opacity:1;visibility:visible}
+@media print{#studioToast{display:none}}
 dialog.expandable-note-dialog{box-sizing:border-box;width:min(900px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100dvh - 24px);overflow:auto}
 dialog.expandable-note-dialog>.month{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--studio-control-gap)}
 dialog.expandable-note-dialog>.month h2{flex:1;min-width:0}

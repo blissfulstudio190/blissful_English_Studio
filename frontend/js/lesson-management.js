@@ -166,23 +166,54 @@ function enhanceTeacherNoteForm(f,n,data,owner,booking,bookings=[]){
   if(prior.hw_today)body.append(homeworkBlock('Previous homework',prior.hw_today));
   body.append(button('Reuse lesson content','secondary',()=>{if(f.elements.text.value.trim()&&!confirm('Replace current lesson content with the previous lesson?'))return;setRichEditor(f,prior.text,prior.rich);if(!f.elements.teaching_materials.value)f.elements.teaching_materials.value=prior.teaching_materials||'';f.dispatchEvent(new Event('input',{bubbles:true}));}));context.append(body);if(f.id==='inlineNoteForm')f.elements.hw_previous.closest('label').before(context);else f.elements.title.closest('label').before(context);
  }
- if(f.id==='inlineNoteForm'){
-  f.querySelector('[data-inline-private]')?.remove();
-  if(!booking&&!n){
-   const block=make('div','teacher-private-editor');block.dataset.inlinePrivate='';
-   const source=make('textarea');source.name='teacher_private';source.maxLength=8000;
-   block.append(source);f.querySelector('.lesson-note-actions').before(block);installPrivateNotePopup(f);
-  }
-  if(booking&&n){const privateNote=(data.items||[]).find(x=>x.kind==='teacher_lesson_note'&&x.owner===owner&&x.booking===booking);const privateButton=button('Private note','secondary',()=>openPrivateLessonMemo({id:booking,student_id:owner,date:n.lesson_date,name:n.student_name||''},privateNote));privateButton.dataset.inlinePrivate='';f.querySelector('.note-save-actions').before(privateButton)}
+ fillPrivateNote(f,data,owner,booking);
+ mountStudentNotePreview(f);
+}
+// The teacher-only note is part of the editor and is saved by the same Save buttons.
+// Only an unsaved change enters the private draft or the save request.
+function fillPrivateNote(f,data,owner,booking){
+ const text=(data?.items||[]).find(x=>x.kind==='teacher_lesson_note'&&x.owner===owner&&x.booking===booking)?.text||'';
+ const field=f.elements.teacher_private,unavailable=!booking&&f.id!=='inlineNoteForm';
+ // Folded for every note; saving the open note keeps it open.
+ if(field.value!==text||!text)field.closest('details').open=false;
+ field.value=unavailable?'':text;field.disabled=unavailable;
+ f.dataset.privateSaved=text;syncPrivateNote(f);
+}
+// The folded row says only that a note exists, never what it says.
+function syncPrivateNote(f){f.querySelector('[data-note-summary="private"]').textContent=f.elements.teacher_private.value.trim()?'작성됨':''}
+function clearPrivateNote(f){f.elements.teacher_private.value='';f.elements.teacher_private.closest('details').open=false;f.dataset.privateSaved='';syncPrivateNote(f)}
+for(const id of ['noteForm','inlineNoteForm']){
+ const field=$('#'+id).elements.teacher_private,fold=field.closest('details');
+ field.addEventListener('input',()=>syncPrivateNote(field.form));
+ // Unfolding is the only step before writing, like opening a notepad.
+ fold.addEventListener('toggle',()=>{if(fold.open&&!field.disabled)field.focus({preventScroll:true})});
+}
+function privateNoteChange(f){
+ const text=f.elements.teacher_private.value;
+ return text===(f.dataset.privateSaved||'')?{}:{teacher_private:text};
+}
+// Unfolds below the editor and follows every edit through the students' own renderer.
+function mountStudentNotePreview(f){
+ let panel=f.querySelector('.note-student-preview');
+ if(panel){if(!panel.hidden)f.querySelector('[data-preview-note]').click();return}
+ panel=make('section','note-student-preview');panel.hidden=true;panel.id=f.id+'StudentPreview';panel.setAttribute('aria-label','Student preview');
+ let queued=0;
+ function paint(){
+  queued=0;if(panel.hidden)return;
+  let draft;try{draft=StudioLessonNoteFields.snapshot(f,richValue(f))}catch(e){panel.replaceChildren(make('p','message',e.message));return}
+  const content=make('div','extra-text');renderLessonBody(content,draft,{learner:true});
+  panel.replaceChildren(make('h3','',draft.title||'Lesson Note'),content);
  }
- if(!f.querySelector('[data-preview-note]')){
-  const preview=button('Student preview','secondary',()=>{
-   const dialog=managementDialog('lessonStudentPreview','Student preview'),body=dialog.querySelector('[id$="Body"]');
-   const draft=noteDraftSnapshot(f);body.append(make('h3','',draft.title||'Lesson Note'));const content=make('div','extra-text');renderLessonBody(content,draft,{learner:true});body.append(content);
-   if(draft.hw_goal||draft.hw_deadline)body.append(make('p','tiny',[homeworkGoalNames[draft.hw_goal],draft.hw_deadline].filter(Boolean).join(' · ')));
-   showTemporaryDialog(dialog);
-  });preview.dataset.previewNote='';f.querySelector('.lesson-note-actions').prepend(preview);
- }
+ const queue=()=>{if(!panel.hidden&&!queued)queued=requestAnimationFrame(paint)};
+ const toggle=button('Student preview','secondary',()=>{
+  panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));
+  if(panel.hidden){panel.replaceChildren();return}
+  paint();panel.scrollIntoView({block:'nearest'});
+ });
+ toggle.dataset.previewNote='';toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',panel.id);
+ for(const type of ['input','change'])f.addEventListener(type,queue);
+ new MutationObserver(queue).observe(f.querySelector('.rich-editor'),{childList:true,subtree:true,characterData:true,attributes:true});
+ f.querySelector('.lesson-note-actions').before(panel);f.querySelector('.lesson-note-actions').prepend(toggle);
 }
 function fillLessonFields(f,n,data,owner,booking,name,date,bookings=[]){
  StudioLessonNoteFields.fillMaterials(f,n,data,owner);
@@ -193,8 +224,6 @@ function fillLessonFields(f,n,data,owner,booking,name,date,bookings=[]){
  f.elements.hw_previous.value=n?(n.hw_previous||''):(source?.value||'');f.elements.hw_today.value=n?.hw_today||'';
  const hint=f.querySelector('[data-hw-source]');
  if(hint)hint.textContent=source?.value?'Auto-filled from '+source.date+(source.start?' · '+source.start:'')+' (editable)':'';
- const p=data?.items.find(x=>x.kind==='teacher_lesson_note'&&x.owner===owner&&x.booking===booking);f.elements.teacher_private.value=p?.text||'';f.dataset.privateSaved=p?.text||'';f.querySelector('[data-private-status]').textContent=p?.updated?'Last saved · '+lessonTimestamp(p.updated):'';
- f.querySelector('[data-save-private]').disabled=!booking;f.dataset.privateOwner=owner||'';f.dataset.privateBooking=booking||'';
 }
 function lessonTimestamp(t){return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'}).format(new Date(Number(t)*1000))}
 function hasLessonHomework(value){return typeof value==='string'&&!!value.trim()}
@@ -230,26 +259,6 @@ function lessonRecordBody(r,n,{failed=false,canAnswer=false}={}){
  return body;
 }
 function renderLessonBody(el,n,{learner=qaIdentity().startsWith('student:')}={}){el.replaceChildren();if(n.student_name&&n.lesson_date&&!el.closest('.extra-item'))el.append(make('div','lesson-auto-heading',defaultNoteTitle(n.student_name,n.lesson_date)));const content=make('div','lesson-note-main');renderRich(content,n.text,n.rich);if(n.teaching_materials)el.append(homeworkBlock('교재 (Teaching Materials)',n.teaching_materials));const previous=homeworkBlock('HW from previous class:',n.hw_previous),today=homeworkBlock("HW from today's class:",n.hw_today,learner?studioLearningPrompts.homework:undefined);if(hasLessonHomework(n.hw_previous))previous.querySelector('.lesson-hw-text').dataset.lessonSpeech='';content.dataset.lessonSpeech='';if(hasLessonHomework(n.hw_today)){today.querySelector('.lesson-hw-text').dataset.lessonSpeech='';if(n.hw_goal||n.hw_deadline)today.append(make('p','tiny',[homeworkGoalNames[n.hw_goal],n.hw_deadline?'Due '+n.hw_deadline:''].filter(Boolean).join(' · ')))}el.append(previous,content,today);return el}
-{
- const form=$('#noteForm'),save=form.querySelector('[data-save-private]');
- save.onclick=async()=>{
-  const {privateOwner:owner,privateBooking:booking}=form.dataset;
-  const message=form.querySelector('[data-private-status]'),text=form.elements.teacher_private.value;
-  const current=()=>isManagedStudent(owner)&&form.dataset.privateOwner===owner&&form.dataset.privateBooking===booking;
-  if(save.disabled||!booking||!current())return;
-  save.disabled=true;
-  try{
-   await extraAction({action:'teacher_lesson_note',owner,booking,text});
-   if(!current())return;
-   form.dataset.privateSaved=text;
-   message.textContent='Saved · '+lessonTimestamp(Date.now()/1000);
-   if($('#lessonOverviewDialog').open)await refreshLessonOverview();
-   if(!current())return;
-   await refreshInlineLessonOverview(owner);
-  }catch(error){if(current())message.textContent=error.message}
-  finally{if(current())save.disabled=false}
- };
-}
 function managementDialog(id,title){
  const dialog=make('dialog'),head=make('div','month'),heading=make('h2','',title),body=make('div');
  dialog.id=id;
@@ -280,7 +289,7 @@ function lessonOverviewRows(data,bookings,owner){
  for(const r of historicalRows(data,owner))(lessonHasEnded(r)?completed:upcoming).push(r);
  return {upcoming:upcoming.sort(compareLessonStart),completed:completed.sort(latestLessonFirst)};
 }
-function paintLessonOverview(el,data,bookings,owner,inline=false){const heading=make('div','inline-overview-heading');heading.append(make('h3','','Lesson Overview'),button('Add date note','secondary',()=>{if(overviewDialog.open)overviewDialog.close();void openAllStudentNotes(owner,true)}));el.replaceChildren(heading);const notes=new Map(),priv=new Map();for(const n of data.items){if(n.owner!==owner)continue;if(n.kind==='note')notes.set(n.booking,n);else if(n.kind==='teacher_lesson_note')priv.set(n.booking,n)}const {upcoming,completed}=lessonOverviewRows(data,bookings,owner);for(const [title,rows] of [['Upcoming reservations · 예약된 수업',upcoming],['Lesson history · 지난 수업',completed]]){el.append(make('h3','',title));const list=make('div','lesson-overview-table');if(!rows.length)list.append(make('p','tiny','No lessons yet.'));const pager=make('div','journey-pager'),size=inline?2:Math.max(1,rows.length);function paint(page){const batch=studioListPage(rows,page,size);list.replaceChildren();if(!rows.length)list.append(make('p','tiny','No lessons yet.'));for(const r of batch.items){const n=notes.get(r.id),p=priv.get(r.id),row=make('div','lesson-overview-row');const date=homeworkBlock('Lesson date · 수업 날짜',r.historical?r.date+(r.recordedStart?'\n'+r.recordedStart:''):r.date+'\n'+r.start+'–'+r.end+' · '+r.duration+' min');date.append(r.status==='no_show'?studentNoShowLabel():make('p','tiny',r.historical?(lessonHasEnded(r)?'Previous lesson · 과거 기록':'Planned note · 예정 기록'):r.status==='cancelled'?'Cancelled':lessonHasEnded(r)?'Completed':r.status));const topic=homeworkBlock('Lesson content · 가르친 내용',n?.title,'Not recorded · 미작성');topic.classList.add('overview-content');if(n?.teaching_materials)topic.append(homeworkBlock('교재 (Teaching Materials)',n.teaching_materials));if(n?.text||n?.rich){const content=make('div','overview-taught-content');renderRich(content,n.text,n.rich);topic.append(content)}const prev=homeworkBlock('HW from previous class:',n?.hw_previous),today=homeworkBlock("HW from today's class:",n?.hw_today),privateCell=make('div','lesson-hw-block overview-private');date.classList.add('overview-date');prev.classList.add('overview-previous');today.classList.add('overview-today');privateCell.append(make('div','lesson-hw-label','Private note · 비공개'));if(p?.text?.trim())privateCell.append(make('div','lesson-hw-text',p.text));if(r.historical||['paid','demo','no_show','cancelled'].includes(r.status)){privateCell.append(button(p?.text?.trim()?'Edit private note':'Private note 쓰기','secondary overview-private-button',()=>openPrivateLessonMemo(r,p)))}else if(!p?.text?.trim()){privateCell.append(make('p','tiny','수업 확정 후 작성 가능'))}row.append(date,prev,topic,today,privateCell);const actions=make('div','lesson-overview-actions');if(isConfirmedLesson(r)||n)actions.append(button('Write / edit lesson notes','secondary',()=>openCalendarNote(r)));if(canMarkStudentNoShow(r))actions.append(studentNoShowButton(r));date.append(actions);list.append(row)}studioPager(pager,batch,paint)}paint(1);el.append(list,pager)}}
+function paintLessonOverview(el,data,bookings,owner,inline=false){const heading=make('div','inline-overview-heading');heading.append(make('h3','','Lesson Overview'),button('Add date note','secondary',()=>{if(overviewDialog.open)overviewDialog.close();void openAllStudentNotes(owner,true)}));el.replaceChildren(heading);const notes=new Map(),priv=new Map();for(const n of data.items){if(n.owner!==owner)continue;if(n.kind==='note')notes.set(n.booking,n);else if(n.kind==='teacher_lesson_note')priv.set(n.booking,n)}const {upcoming,completed}=lessonOverviewRows(data,bookings,owner);for(const [title,rows] of [['Upcoming reservations · 예약된 수업',upcoming],['Lesson history · 지난 수업',completed]]){el.append(make('h3','',title));const list=make('div','lesson-overview-table');if(!rows.length)list.append(make('p','tiny','No lessons yet.'));const pager=make('div','journey-pager'),size=inline?2:Math.max(1,rows.length);function paint(page){const batch=studioListPage(rows,page,size);list.replaceChildren();if(!rows.length)list.append(make('p','tiny','No lessons yet.'));for(const r of batch.items){const n=notes.get(r.id),p=priv.get(r.id),row=make('div','lesson-overview-row');const date=homeworkBlock('Lesson date · 수업 날짜',r.historical?r.date+(r.recordedStart?'\n'+r.recordedStart:''):r.date+'\n'+r.start+'–'+r.end+' · '+r.duration+' min');date.append(r.status==='no_show'?studentNoShowLabel():make('p','tiny',r.historical?(lessonHasEnded(r)?'Previous lesson · 과거 기록':'Planned note · 예정 기록'):r.status==='cancelled'?'Cancelled':lessonHasEnded(r)?'Completed':r.status));const topic=homeworkBlock('Lesson content · 가르친 내용',n?.title,'Not recorded · 미작성');topic.classList.add('overview-content');if(n?.teaching_materials)topic.append(homeworkBlock('교재 (Teaching Materials)',n.teaching_materials));if(n?.text||n?.rich){const content=make('div','overview-taught-content');renderRich(content,n.text,n.rich);topic.append(content)}const prev=homeworkBlock('HW from previous class:',n?.hw_previous),today=homeworkBlock("HW from today's class:",n?.hw_today),privateCell=make('div','lesson-hw-block overview-private');date.classList.add('overview-date');prev.classList.add('overview-previous');today.classList.add('overview-today');privateCell.append(make('div','lesson-hw-label','Private note · 비공개'));if(p?.text?.trim())privateCell.append(make('div','lesson-hw-text',p.text));if(r.historical||['paid','demo','no_show','cancelled'].includes(r.status)){privateCell.append(button(p?.text?.trim()?'Edit private note':'Private note 쓰기','secondary overview-private-button',()=>editOverviewPrivateNote(privateCell,r,p)))}else if(!p?.text?.trim()){privateCell.append(make('p','tiny','수업 확정 후 작성 가능'))}row.append(date,prev,topic,today,privateCell);const actions=make('div','lesson-overview-actions');if(isConfirmedLesson(r)||n)actions.append(button('Write / edit lesson notes','secondary',()=>openCalendarNote(r)));if(canMarkStudentNoShow(r))actions.append(studentNoShowButton(r));date.append(actions);list.append(row)}studioPager(pager,batch,paint)}paint(1);el.append(list,pager)}}
 async function refreshInlineLessonOverview(owner){
  const el=$('#adminStudentDetails .student-inline-overview'),epoch=studentDirectoryEpoch;
  const current=()=>isManagedStudent(owner,epoch)&&el?.isConnected&&el.dataset.owner===owner;
@@ -316,40 +325,23 @@ function addNoteFullscreen(dialog){
  close.before(toggle);dialog.classList.add('expandable-note-dialog');
  bindStudioWritingFocus(dialog,toggle,'note-fullscreen');
 }
-const privateDraftDialog=managementDialog('privateDraftDialog',"Private note");
-addNoteFullscreen(privateDraftDialog);
-let privateDraftSource=null;
-function installPrivateNotePopup(form){
- const source=form.elements.teacher_private,wrapper=source?.closest('.teacher-private-editor');
- if(!wrapper||wrapper.querySelector('[data-open-private-note]'))return;
- const opener=button('Open private note','secondary',()=>{
-  if(!admin||student||!form.isConnected||privateDraftDialog.open)return;
-  if(form.dataset.privateOwner!==undefined&&(!form.dataset.privateOwner||!form.dataset.privateBooking))return;
-  privateDraftSource={form,source,owner:form.dataset.privateOwner,booking:form.dataset.privateBooking};
-  const body=privateDraftDialog.querySelector('[id$="Body"]'),field=make('textarea');
-  field.rows=12;field.maxLength=source.maxLength;field.value=source.value;field.setAttribute('aria-label','Private note');
-  const status=make('p','message');status.setAttribute('role','status');
-  const save=button('Save private note','primary',async()=>{
-   const target=privateDraftSource;
-   if(!admin||student||!target||target.form!==form||!form.isConnected||target.owner!==form.dataset.privateOwner||target.booking!==form.dataset.privateBooking){privateDraftDialog.close();return}
-   source.value=field.value;source.dispatchEvent(new Event('input',{bubbles:true}));
-   const existing=form.querySelector('[data-save-private]');
-   if(!existing){privateDraftDialog.close();return}
-   if(existing.disabled){status.textContent='Choose a lesson first.';return}
-   save.disabled=true;
-   try{await existing.onclick();if(privateDraftSource!==target||!privateDraftDialog.open)return;if(source.value===(form.dataset.privateSaved||''))privateDraftDialog.close();else status.textContent=form.querySelector('[data-private-status]')?.textContent||'Could not save private note.'}finally{save.disabled=false}
-  });
-  if(!form.querySelector('[data-save-private]'))save.textContent='Apply to lesson draft';
-  body.replaceChildren(make('p','tiny','학생에게 공개되지 않습니다.'),field,save,status);privateDraftDialog.showModal();field.focus();
- });
- opener.dataset.openPrivateNote='1';source.hidden=true;source.classList.add('private-note-source');source.after(opener);
+// Lesson Overview keeps its private notes in the row: the same cell opens for writing.
+function editOverviewPrivateNote(cell,r,p){
+ if(!admin||cell.querySelector('form'))return;
+ const shown=[...cell.children].slice(1),f=make('form','overview-private-form'),field=make('textarea'),message=make('p','message'),save=submitButton('Save'),actions=make('div','board-actions');
+ field.rows=4;field.maxLength=8000;field.value=p?.text||'';field.setAttribute('aria-label','Private note · 비공개 메모');message.setAttribute('role','status');
+ actions.append(save,button('Cancel','secondary',()=>{f.remove();for(const el of shown)el.hidden=false}));
+ f.append(field,actions,message);for(const el of shown)el.hidden=true;cell.append(f);field.focus();
+ f.onsubmit=async e=>{
+  e.preventDefault();if(!admin||save.disabled)return;save.disabled=true;
+  try{
+   await extraAction({action:'teacher_lesson_note',owner:r.student_id,booking:r.id,text:field.value});
+   if(!admin)return;
+   studioToast('저장했어요');
+   await refreshLessonOverview();await refreshInlineLessonOverview(r.student_id);
+  }catch(err){setStudioNotice(message,err.message,'error')}finally{save.disabled=false}
+ };
 }
-privateDraftDialog.addEventListener('close',()=>{privateDraftSource=null;privateDraftDialog.querySelector('[id$="Body"]').replaceChildren()});
-$('#teacherLogout').addEventListener('click',()=>{if(privateDraftDialog.open)privateDraftDialog.close();privateDraftSource=null;privateDraftDialog.querySelector('[id$="Body"]').replaceChildren()});
-for(const id of ['noteForm'])installPrivateNotePopup($('#'+id));
-const memoDialog=managementDialog('privateLessonMemoDialog',"Private note");
-addNoteFullscreen(memoDialog);
-function openPrivateLessonMemo(r,p){if(!admin)return;const el=$('#privateLessonMemoDialogBody');el.replaceChildren(make('p','lesson-auto-heading',defaultNoteTitle(teacherBookingName(r),r.date)),make('p','tiny','학생에게 공개되지 않습니다.'));const f=make('form'),ta=make('textarea','');ta.rows=7;ta.maxLength=8000;ta.value=p?.text||'';ta.setAttribute('aria-label','Private note');const save=submitButton('Save private note');const msg=make('p','message');f.append(ta,save,msg);el.append(f);f.onsubmit=async e=>{e.preventDefault();if(!admin)return;save.disabled=true;try{await extraAction({action:'teacher_lesson_note',owner:r.student_id,booking:r.id,text:ta.value});memoDialog.close();await refreshLessonOverview();await refreshInlineLessonOverview(r.student_id)}catch(err){msg.textContent=err.message}finally{save.disabled=false}};memoDialog.showModal()}
 async function openLearningGoals(owner){if(!admin)return;goalOwner=owner;if(!goalsDialog.open)goalsDialog.showModal();await refreshLearningGoals()}
 async function refreshLearningGoals(){
  const owner=goalOwner,epoch=++goalEpoch,el=$('#learningGoalsDialogBody');
@@ -390,9 +382,9 @@ addNoteFullscreen(profileNotesDialog);
 let profileNoteOwner=null,profileNoteEpoch=0;
 async function openProfileNotes(owner){if(!admin)return;profileNoteOwner=owner;if(!profileNotesDialog.open)profileNotesDialog.showModal();await refreshProfileNotes()}
 async function refreshProfileNotes(){const owner=profileNoteOwner,epoch=++profileNoteEpoch,el=$('#profileNotesDialogBody');if(!admin||!owner||!profileNotesDialog.open)return;el.textContent='Loading…';try{const d=await workspace();if(!admin||profileNoteOwner!==owner||epoch!==profileNoteEpoch||!profileNotesDialog.open)return;const person=rosterStudent(d,owner);if(!person)throw Error('Student not found.');$('#profileNotesDialogTitle').textContent=teacherStudentName(person,d.students)+' · Private notes';const form=make('form'),field=make('textarea'),save=submitButton('Save private note'),status=make('p','message');field.rows=8;field.maxLength=8000;field.required=true;field.setAttribute('aria-label','Private student note');status.setAttribute('role','status');form.append(field,save,status);form.onsubmit=async e=>{e.preventDefault();if(!admin||student||profileNoteOwner!==owner||epoch!==profileNoteEpoch||!profileNotesDialog.open||!field.value.trim())return;save.disabled=true;try{await extraAction({action:'profile_note_add',owner,text:field.value.trim()});if(admin&&profileNoteOwner===owner&&epoch===profileNoteEpoch&&profileNotesDialog.open)await refreshProfileNotes()}catch(err){status.textContent=err.message}finally{save.disabled=false}};el.replaceChildren(form,make('h3','','Private note history · 비공개 메모 기록'));const goals=d.items.filter(x=>x.kind==='teacher_profile_note'&&x.owner===owner).sort((a,b)=>b.created-a.created);if(!goals.length)el.append(make('p','tiny','No private notes recorded yet.'));for(const g of goals){const card=make('div','learning-goal-entry'),head=make('div','goal-stamp');head.append(make('span','tiny',lessonTimestamp(g.created)),button('Delete · 삭제','danger',async()=>{if(!admin||profileNoteOwner!==owner||!confirm('이 비공개 메모를 삭제할까요?'))return;try{await extraAction({action:'profile_note_delete',owner,id:g.id});await refreshProfileNotes()}catch(e){alert(e.message)}}));card.append(head,make('p','goal-text',g.text));el.append(card)}}catch(e){if(epoch===profileNoteEpoch&&profileNotesDialog.open)el.textContent=e.message}}
-for(const [d,clear] of [[overviewDialog,()=>{overviewOwner=null;overviewEpoch++}],[goalsDialog,()=>{goalOwner=null;goalEpoch++}],[profileNotesDialog,()=>{profileNoteOwner=null;profileNoteEpoch++}],[memoDialog,()=>{}]])d.addEventListener('close',()=>{clear();d.querySelector('[id$="Body"]').replaceChildren()});
+for(const [d,clear] of [[overviewDialog,()=>{overviewOwner=null;overviewEpoch++}],[goalsDialog,()=>{goalOwner=null;goalEpoch++}],[profileNotesDialog,()=>{profileNoteOwner=null;profileNoteEpoch++}]])d.addEventListener('close',()=>{clear();d.querySelector('[id$="Body"]').replaceChildren()});
 // Clear all private DOM and cached teacher data when leaving the teacher account.
-$('#teacherLogout').addEventListener('click',()=>{clearNoteStudentContexts();for(const d of [memoDialog,goalsDialog,overviewDialog,profileNotesDialog]){if(d.open)d.close();d.querySelector('[id$="Body"]').replaceChildren()}for(const id of ['noteForm']){const f=$('#'+id);f.elements.teacher_private.value='';f.dataset.privateOwner='';f.dataset.privateBooking='';f.dataset.privateSaved='';f.querySelector('[data-private-status]').textContent=''}extraData=null;});
+$('#teacherLogout').addEventListener('click',()=>{clearNoteStudentContexts();for(const d of [goalsDialog,overviewDialog,profileNotesDialog]){if(d.open)d.close();d.querySelector('[id$="Body"]').replaceChildren()}for(const id of ['noteForm','inlineNoteForm'])clearPrivateNote($('#'+id));extraData=null;});
 
 // Native browser spelling suggestions for lesson editors, boards, comments, reviews and notes.
 // No external proofreading API or transmission of private notes is introduced by this code.

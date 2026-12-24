@@ -12,7 +12,7 @@ function clearTeacherWorkspace(page){
   $('#teacherNotesBody').replaceChildren();
   return;
  }
- if(page==='adminAllNotesPage'){resetNoteWritingLayout();allNotesEpoch++;allNotesOwner=null;allNoteRows=[];allNoteBookings=[];allNotesData=null;inlineNoteTarget=null;selectedNoteKey='';$('#adminAllNotesList').replaceChildren();$('#adminNotePreview').replaceChildren();detachNoteDraft($('#inlineNoteForm'));$('#inlineNoteForm').reset();$('#inlineNoteForm').classList.add('hidden');}else if(page==='adminMaterialsPage'){materialPageEpoch++;materialDetailEpoch++;materialListPage=1;materialListPages=1;clearTimeout(materialSearchTimer);materialPageOwner='';materialPageRows=[];materialPageNotes=[];materialPageLessons=[];materialPageSelected='';materialEditing=false;materialDraftBaseline=null;materialEditVersion++;unlockMaterialForm();materialSaveBusy=false;$('#adminMaterialsList').replaceChildren();$('#adminMaterialPreview').replaceChildren();$('#materialNoteForm').reset();$('#materialNoteForm').classList.add('hidden');}}
+ if(page==='adminAllNotesPage'){resetNoteWritingLayout();allNotesEpoch++;allNotesOwner=null;allNoteRows=[];allNoteBookings=[];allNotesData=null;inlineNoteTarget=null;selectedNoteKey='';$('#adminAllNotesList').replaceChildren();$('#adminNotePreview').replaceChildren();detachNoteDraft($('#inlineNoteForm'));$('#inlineNoteForm').reset();clearPrivateNote($('#inlineNoteForm'));$('#inlineNoteForm').classList.add('hidden');}else if(page==='adminMaterialsPage'){materialPageEpoch++;materialDetailEpoch++;materialListPage=1;materialListPages=1;clearTimeout(materialSearchTimer);materialPageOwner='';materialPageRows=[];materialPageNotes=[];materialPageLessons=[];materialPageSelected='';materialEditing=false;materialDraftBaseline=null;materialEditVersion++;unlockMaterialForm();materialSaveBusy=false;$('#adminMaterialsList').replaceChildren();$('#adminMaterialPreview').replaceChildren();$('#materialNoteForm').reset();$('#materialNoteForm').classList.add('hidden');}}
 // Teacher-only editors are initialized after the authenticated role is established.
 $('#teacherProfileNav').onclick=()=>view('teacherProfile');$('#teacherReaderNav').onclick=()=>view('teacherReaderPage');
 $('#adminAddPast').onclick=()=>editInlineNote();$('#inlineNoteCancel').onclick=()=>{resetNoteWritingLayout();detachNoteDraft($('#inlineNoteForm'));inlineNoteTarget=null;$('#inlineNoteForm').classList.add('hidden');paintAllStudentNotes()};
@@ -23,10 +23,15 @@ $('#inlineNoteForm').onsubmit=async e=>{
  const unlock=lockLessonNoteActions(f);
  try{
   const x={action:t.historical?'historical_note':'note',owner:t.owner,booking:t.n?.booking||'',...noteDraftSnapshot(f),attachment:await readAttachment(f.elements.attachment)};
-  if(t.historical){if(!t.n?.booking){
-   x.draft_booking='new-date-note';
-   if(f.elements.teacher_private?.value)x.teacher_private=f.elements.teacher_private.value;
-  }x.lesson_date=f.elements.lesson_date.value;x.lesson_start=f.elements.lesson_start.value;if(!validHistoricalDate(x.lesson_date,x.lesson_start))throw Error('Choose a valid lesson date.');}
+  if(t.historical){if(!t.n?.booking)x.draft_booking='new-date-note';x.lesson_date=f.elements.lesson_date.value;x.lesson_start=f.elements.lesson_start.value;if(!validHistoricalDate(x.lesson_date,x.lesson_start))throw Error('Choose a valid lesson date.');}
+  if(!StudioLessonNoteFields.hasContent(x)&&!t.n?.attachment&&x.booking&&'teacher_private' in x){
+   await savePrivateNoteOnly(f,t.owner,x.booking,x.teacher_private);
+   if(!admin||t!==inlineNoteTarget||t.owner!==allNotesOwner)return;
+   setStudioNotice(status);studioToast('Private note를 저장했어요');
+   if(exit){resetNoteWritingLayout();detachNoteDraft(f);inlineNoteTarget=null;f.classList.add('hidden')}
+   await renderAllStudentNotes();
+   return;
+  }
   if(!StudioLessonNoteFields.hasContent(x)&&!t.n?.attachment)throw Error('수업 내용 또는 숙제를 입력해 주세요.');
   if(!admin||t!==inlineNoteTarget)return;
   await pauseNoteDraft(f);
@@ -34,16 +39,18 @@ $('#inlineNoteForm').onsubmit=async e=>{
   const saved=await extraAction(x),key=saved?.booking||x.booking;
   forgetNoteDraft(f);
   if(t!==inlineNoteTarget||!admin||t.owner!==allNotesOwner)return;
+  const created=!t.n?.booking;
+  if('teacher_private' in x)f.dataset.privateSaved=x.teacher_private;
   delete x.teacher_private;
   t.n={...t.n,...x,booking:key,unwritten:false,historical:t.historical,attachment:x.attachment||t.n?.attachment};
   selectedNoteKey=key;
   f.elements.attachment.value='';
   $('#inlineNoteAttachment').textContent=t.n.attachment?'Existing attachment: '+t.n.attachment.name:'';
   if(exit){resetNoteWritingLayout();inlineNoteTarget=null;f.classList.add('hidden')}
-  else{setStudioNotice(status,'Saved','success');beginNoteDraft(f,t.owner,key)}
+  else{setStudioNotice(status);beginNoteDraft(f,t.owner,key)}
+  studioToast('저장했어요');
   await renderAllStudentNotes();
-  if(!exit&&inlineNoteTarget===t&&f.elements.teacher_private){
-   f.querySelector('[data-inline-private]')?.remove();
+  if(!exit&&inlineNoteTarget===t&&created){
    enhanceTeacherNoteForm(f,t.n,allNotesData,t.owner,key,allNoteBookings);
   }
  }catch(err){resumeNoteDraft(f);if(t===inlineNoteTarget)setStudioNotice(status,err.message,'error')}

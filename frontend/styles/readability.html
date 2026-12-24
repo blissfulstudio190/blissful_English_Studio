@@ -3778,8 +3778,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #inlineNoteForm .note-writing-toolbar :is(button,select,input:not([type=file])){min-height:var(--studio-ui-control)}
  #inlineNoteForm .lesson-note-actions{position:static;align-items:stretch}
  #inlineNoteForm .lesson-note-actions>button{flex:1 1 40%;padding-inline:var(--studio-action-padding-compact)}
- #inlineNoteForm .lesson-note-actions>button:is(#inlineNoteCancel,[data-inline-private]){flex-basis:auto}
- #inlineNoteForm #inlineNoteCancel:not(:has(~[data-inline-private])){flex-basis:100%}
+ #inlineNoteForm #inlineNoteCancel{flex-basis:100%}
  .lesson-note-actions .note-save-actions:not([hidden]){flex:1 1 100%;margin:0}
  @media(max-width:350px){
   #inlineNoteForm .lesson-note-actions>button{font-size:14px}
@@ -5070,10 +5069,10 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  dialog.pdf-dictionary-dialog>button.secondary {
   margin:0;max-width:100%;padding-inline:var(--studio-action-padding-compact)
  }
- :is(#privateDraftDialog,#privateLessonMemoDialog,#profileNotesDialog)>.month>button[data-note-fullscreen][data-study-icon] {
+ #profileNotesDialog>.month>button[data-note-fullscreen][data-study-icon] {
   min-inline-size:var(--studio-ui-control)!important;min-block-size:var(--studio-ui-control)!important
  }
- :is(#lessonOverviewDialog,#studentLevelDialog,#learningGoalsDialog,#profileNotesDialog,#privateLessonMemoDialog,#privateDraftDialog)>.month>button {
+ :is(#lessonOverviewDialog,#studentLevelDialog,#learningGoalsDialog,#profileNotesDialog)>.month>button {
   flex:none;white-space:nowrap
  }
  :is(#lessonOverviewDialog,#studentLevelDialog,#learningGoalsDialog)>.month>h2 { min-width:0 }
