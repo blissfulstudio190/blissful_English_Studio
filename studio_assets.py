@@ -12,40 +12,36 @@ from studio_page import ROOT, compose_studio_page, public_page_shell
 PRELOAD = '<!-- PRELOAD_STUDIO_SCRIPTS -->'
 CORE = '<!-- CORE_STUDIO_SCRIPTS -->'
 STUDY = '<!-- STUDY_SCRIPTS -->'
-# One cached stylesheet replaces the inline cascade, in its original order.
-STYLES = re.compile(r'<style\b([^>]*)>(.*?)</style>\s*', re.S)
-
-
-def balanced(css):
-    depth = 0
-    for token in re.findall(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]', css, re.S):
-        depth += (token == '{') - (token == '}')
-        if depth < 0:
-            return False
-    return depth == 0
-
-
-def shared_stylesheet(page):
-    """Move the head cascade into one file. Order decides the design, so a style
-    with its own media or type attribute stops the build instead of moving."""
-    head, end, body = page.partition('</head>')
-    blocks = STYLES.findall(head)
-    if not end or any(re.sub(r'\bid="[^"]*"', '', attributes).strip() for attributes, _ in blocks):
-        raise ValueError('Unexpected studio style layout')
-    # A stray brace is harmless in its own <style>, but swallows the next rule here.
-    if any(not balanced(block) for _, block in blocks):
-        raise ValueError('Unbalanced braces in a studio style')
-    css = fingerprint('\n'.join(block for _, block in blocks))
-    link = PRELOAD + f'<link rel="stylesheet" href="/studio-assets/styles-{css[0]}.css">'
-    first = STYLES.search(head)
-    head = head[:first.start()] + link + STYLES.sub('', head[first.start():])
-    return head + end + body, css
+STYLE = re.compile(r'<style\b[^>]*>(.*?)</style>', re.S)
+CSS_BRACE = re.compile(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]', re.S)
 
 
 def fingerprint(body: str):
     """Build one deterministic version for raw and gzip representations."""
     raw = body.encode('utf-8')
     return hashlib.sha256(raw).hexdigest(), raw, gzip.compress(raw, compresslevel=5, mtime=0)
+
+
+def external_styles(page: str):
+    """Move the head's style blocks, in cascade order, into one cacheable stylesheet.
+
+    Separate style elements recover independently from a syntax error, a joined
+    file does not. Refuse an unbalanced block instead of losing the rules after it.
+    """
+    end = page.index('</head>')
+    head, blocks = page[:end], STYLE.findall(page[:end])
+    for css in blocks:
+        depth = 0
+        for token in CSS_BRACE.finditer(css):
+            depth += (token.group() == '{') - (token.group() == '}')
+            if depth < 0:
+                break
+        if depth or re.search(r'@(?:import|charset|namespace)\b', css):
+            raise ValueError('Unsafe studio style block: ' + css.strip()[:80])
+    asset = fingerprint('\n'.join(blocks))
+    link = f'<link id="studioStyles" rel="stylesheet" href="/studio-assets/styles-{asset[0]}.css">'
+    head = STYLE.sub(lambda _: PRELOAD + link, head, count=1)
+    return STYLE.sub('', head) + page[end:], asset
 
 
 @lru_cache(maxsize=1)
@@ -76,8 +72,8 @@ def startup_assets():
               'study': '\n;\n'.join(study), 'speaking': '\n;\n'.join(speaking)}
     assets = {group: fingerprint(compose_studio_page(ROOT, source))
               for group, source in groups.items()}
-    page, css = shared_stylesheet(compose_studio_page(ROOT, template))
-    return page, assets, {'styles': css}
+    page, styles = external_styles(compose_studio_page(ROOT, template))
+    return page, assets, styles
 
 
 def startup_template():

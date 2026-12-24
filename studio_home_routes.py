@@ -54,8 +54,10 @@ def register_routes(app):
     def studio_asset(group, digest, extension):
         if group == 'home':
             asset = home_assets()[1 if extension == 'css' else 2]
+        elif group == 'styles':
+            asset = public_styles() if extension == 'css' else None
         else:
-            asset = public_styles().get(group) if extension == 'css' else public_scripts().get(group)
+            asset = public_scripts().get(group) if extension == 'js' else None
         if not asset or asset[0] != digest:
             abort(404)
         compressed = request.accept_encodings['gzip'] > 0

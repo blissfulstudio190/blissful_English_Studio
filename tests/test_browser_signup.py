@@ -31,7 +31,7 @@ class BrowserSignup(unittest.TestCase):
         shell = startup_shell(date(2026, 12, 21), (), 'teacher')
         assets = {f'/studio-assets/{key}-{digest}.js': body
                   for key, (digest, body, _) in public_scripts().items()}
-        assets.update({f'/studio-assets/styles-{digest}.css': body for digest, body, _ in public_styles().values()})
+        assets[f'/studio-assets/styles-{public_styles()[0]}.css'] = public_styles()[1]
         ledgers = {} if ledgers is None else ledgers
 
         roster = [dict(id=key, name=name, email=key+'@example.invalid', created=1700000000)
@@ -56,7 +56,8 @@ class BrowserSignup(unittest.TestCase):
             if url.path == '/':
                 return route.fulfill(content_type='text/html; charset=utf-8', body=shell)
             if url.path in assets:
-                return route.fulfill(body=assets[url.path], content_type='text/css' if url.path.endswith('.css') else 'application/javascript')
+                return route.fulfill(body=assets[url.path],
+                                     content_type='text/css' if url.path.endswith('.css') else 'application/javascript')
             if url.path == '/api/admin/accounting/student':
                 owner = parse_qs(url.query)['owner'][0]
                 return route.fulfill(json=ledgers.get(owner, dict(entries=[], payments=[], excluded_payments=[])))

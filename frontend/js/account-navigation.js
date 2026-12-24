@@ -292,7 +292,8 @@ if('scrollRestoration' in history)history.scrollRestoration='manual';
 function resetPageScroll(){
  const epoch=++pageScrollEpoch;
  const top=()=>{window.scrollTo({top:0,left:0,behavior:'instant'});const root=document.scrollingElement;if(root){root.scrollTop=0;root.scrollLeft=0}};
- top();
+ // The frame callback runs before the new page is painted. Scrolling here as well
+ // would only force an extra style and layout pass on every page change.
  requestAnimationFrame(()=>{if(epoch===pageScrollEpoch)top()});
 }
 // Discover late-mounted pages (journal and order confirmation) on each navigation.

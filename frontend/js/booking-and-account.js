@@ -155,9 +155,24 @@ document.getElementById('sevenBeatitudesNav')?.addEventListener('click',()=>view
 async function api(path,data,method,options={}){if(publicPage){if(data||(method&&method!=='GET'))throw Error('로그인 후 이용해 주세요.');if(path==='board'||path==='daily-beatitudes')return {posts:publicPage.rows};throw Error('로그인 후 이용해 주세요.');}
 return studioJsonRequest(path,data,method,{sessionCheck:true,bookingMessage:true,...options});
 }
-// A single JSON transport; access policy and binary responses remain in their callers.
+// Panels opening together ask for the same list. Share only a read that is still in
+// flight, and never across a write, so nothing is served from a stale copy.
 async function studioJsonRequest(path,data,method,options={}){
-if(window.studioStudentPreview)return window.studioPreviewRequest(path,data,method);
+ if(window.studioStudentPreview)return window.studioPreviewRequest(path,data,method);
+ if((method||(data?'POST':'GET')).toUpperCase()!=='GET'){
+  studioSharedReads.clear();
+  try{return await studioJsonFetch(path,data,method,options)}finally{studioSharedReads.clear()}
+ }
+ if(options.signal||path!=='studio/workspace'&&!path.startsWith('slots?'))return studioJsonFetch(path,data,method,options);
+ const running=studioSharedReads.get(path);
+ if(running)return structuredClone(await running);
+ const read=studioJsonFetch(path,data,method,options);
+ studioSharedReads.set(path,read);
+ try{return await read}finally{if(studioSharedReads.get(path)===read)studioSharedReads.delete(path)}
+}
+const studioSharedReads=new Map();
+// A single JSON transport; access policy and binary responses remain in their callers.
+async function studioJsonFetch(path,data,method,options={}){
 const verb=method||(data?'POST':'GET'),isRead=verb.toUpperCase()==='GET',startup=isRead&&['config','student/me'].includes(path);
 const attempts=startup?2:1,external=options.signal;
 for(let attempt=0;attempt<attempts;attempt++){
@@ -165,7 +180,7 @@ for(let attempt=0;attempt<attempts;attempt++){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),startup?5000:isRead?60000:120000);
  const cancel=()=>controller.abort();external?.addEventListener('abort',cancel,{once:true});
  try{
-  let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1'},signal:controller.signal,credentials:'same-origin',...(options.keepalive?{keepalive:true}:{}),...(options.noStore||isRead&&['config','policies','student/me','student/passes'].includes(path)?{cache:'no-store'}:{}),...(data?{body:JSON.stringify(data)}:{})});
+  let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1',...options.headers},signal:controller.signal,credentials:'same-origin',...(options.keepalive?{keepalive:true}:{}),...(options.noStore||isRead&&['config','policies','student/me','student/passes'].includes(path)?{cache:'no-store'}:{}),...(data?{body:JSON.stringify(data)}:{})});
   if(startup&&attempt+1<attempts&&[408,500,502,503,504].includes(res.status)){await new Promise(resolve=>setTimeout(resolve,700));continue}
   let obj;try{obj=await res.json()}catch(e){if(controller.signal.aborted)throw e;let err=Error('서버 응답을 읽을 수 없습니다 (HTTP '+res.status+'). '+(isRead?'잠시 후 다시 시도해 주세요.':'다시 요청하기 전에 처리 내역을 확인해 주세요.'));err.httpStatus=res.status;throw err}
   if(!res.ok){let err=Error(obj?.error||options.failureMessage||'요청을 처리하지 못했습니다.');err.response=obj;err.httpStatus=res.status;if(options.sessionCheck&&student&&![ 'student/me','student/login','student/register','student/logout'].includes(path)&&[401,403].includes(res.status))checkStudentSession();throw err}return obj

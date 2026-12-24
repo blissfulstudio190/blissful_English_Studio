@@ -18,7 +18,7 @@ class MemberSettings(unittest.TestCase):
         shell = startup_shell(date(2026, 12, 22), (), 'student')
         assets = {f'/studio-assets/{key}-{digest}.js': body
                   for key, (digest, body, _) in public_scripts().items()}
-        assets.update({f'/studio-assets/styles-{digest}.css': body for digest, body, _ in public_styles().values()})
+        assets[f'/studio-assets/styles-{public_styles()[0]}.css'] = public_styles()[1]
         responses = {
             '/api/config': dict(business=[]),
             '/api/student/me': dict(teacher=False, student=dict(
@@ -46,7 +46,8 @@ class MemberSettings(unittest.TestCase):
             if url.path=='/blissful-footer-wordmark.png':
                 return route.fulfill(content_type='image/png',body=studio_footer_wordmark_png())
             if url.path in assets:
-                return route.fulfill(body=assets[url.path],content_type='text/css' if url.path.endswith('.css') else 'application/javascript')
+                return route.fulfill(body=assets[url.path],
+                                     content_type='text/css' if url.path.endswith('.css') else 'application/javascript')
             if url.path == '/api/friends':
                 return friends(route)
             if url.path.startswith('/api/'):
