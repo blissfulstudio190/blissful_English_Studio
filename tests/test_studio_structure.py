@@ -35,7 +35,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("[bookmarkButton,'bookmark']",reader)
         reader_page=(pages/'teacher-reader.html').read_text(encoding='utf-8')
         self.assertIn('id="readerSelectionScrap" aria-label="스크랩에 추가"',reader_page)
-        self.assertIn("saveScrap.onclick=()=>saveSelection(openScrapSaveDialog,'스크랩')",reader)
+        self.assertIn("saveScrap.onclick=()=>saveSelection(openScrapSaveDialog)",reader)
         self.assertNotIn("button('스크랩','secondary'",tools+reader)
         self.assertNotIn('>표현 저장하기</button>',notebook)
         checkout=(pages/'checkout.html').read_text(encoding='utf-8')
