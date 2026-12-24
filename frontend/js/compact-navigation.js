@@ -6,7 +6,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  trigger.classList.add('studio-adaptive-trigger');trigger.setAttribute('aria-expanded','false');
  const baseLabel=trigger.getAttribute('aria-label')||'더보기';
  const events=new AbortController(),signal=events.signal;
- let frame=0,layoutKey='',overflow=[],disposed=false;
+ let frame=0,layoutKey='',overflow=[],disposed=false,width=null,settled='';
+ const measured=new Map();
  const close=()=>{trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-label',trigger.dataset.menuLabel||baseLabel);menu.hidden=true;menu.replaceChildren()};
  function cloneDestination(source){
   const copy=source.cloneNode(true);
@@ -35,14 +36,31 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  trigger.addEventListener('click',e=>menu.hidden?open(e.detail===0):close(),{signal});
  root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){e.preventDefault();e.stopPropagation();close();trigger.focus({preventScroll:true})}},{signal});
  document.addEventListener('pointerdown',e=>{if(!root.contains(e.target)&&!menu.hidden)close()},{signal});
+ // Text may overflow a fixed-width legacy child even when the parent strip fits.
+ // Measure each actual visible label, not just its button.
+ function contentsFit(el){
+  const controls=el.matches('button')?[el]:[...el.querySelectorAll(':scope > summary')];
+  return controls.every(control=>{
+   const b=control.getBoundingClientRect();
+   const visible=[...control.querySelectorAll('.header-menu-label,.header-menu-icon')].filter(child=>child.getClientRects().length&&!(control.hasAttribute('data-header-icon-only')&&child.matches('.header-menu-label')));
+   return visible.every(child=>{const r=child.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1})&&control.scrollWidth<=control.clientWidth+1;
+  });
+ }
  function layout(){
-  frame=0;if(!root.clientWidth||root.hidden||root.classList.contains('hidden'))return;
+  frame=0;if(root.hidden||root.classList.contains('hidden'))return;
+  // The resize observer supplies the width. Reading it here restyles the whole page.
+  if(!(width??=root.clientWidth))return;
   const all=sources(),items=all.filter(el=>!el.hidden&&!el.classList.contains('hidden'));
+  // Several notices can follow one change. Measure again only if an input differs.
+  const shape=JSON.stringify([width,document.body.className,pinPrimary(),items.map(el=>[el.id,el.className,el.textContent,active(el),priority(el)])]);
+  const state=(typeof currentStudioView==='string'?currentStudioView:'')+shape;
+  if(state===settled)return;
+  settled=state;
   // A fixed mobile workspace grid or justified strip keeps all destinations on-screen. Do not
   // perform the max-content measuring pass in this mode: it can widen the page.
-  const useFixedGrid=fixedGrid();
+  const useFixedGrid=fixedGrid(width);
   root.toggleAttribute('data-adaptive-fixed',useFixedGrid);
-  root.toggleAttribute('data-adaptive-narrow',useFixedGrid&&root.hasAttribute('data-adaptive-justify')&&root.clientWidth<240);
+  root.toggleAttribute('data-adaptive-narrow',useFixedGrid&&root.hasAttribute('data-adaptive-justify')&&width<240);
   if(useFixedGrid){
    all.forEach(el=>el.removeAttribute('data-adaptive-overflow'));
    overflow=[];layoutKey='';close();trigger.setAttribute('data-adaptive-unused','');
@@ -57,16 +75,25 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   }
   // Student destinations share one responsive row on every page.
   if(pinPrimary()){
-   all.forEach(el=>el.removeAttribute('data-adaptive-overflow'));
    items.filter(priority).forEach(el=>kept.add(el));
+   all.forEach(el=>{if(!items.includes(el))el.removeAttribute('data-adaptive-overflow')});
    apply();
+  }else if(measured.has(shape)){
+   // The same items at the same width repeat an earlier result on another page. Apply
+   // it and only check that it fits, instead of measuring from the start.
+   const [shown,present]=measured.get(shape);
+   actual=items.filter((el,i)=>present.includes(i));
+   shown.forEach(i=>kept.add(items[i]));
+   apply();
+   if(![...kept].every(contentsFit)||root.scrollWidth>root.clientWidth+1){measured.delete(shape);settled='';schedule()}
   }else{
-   const style=getComputedStyle(root);
-   const available=root.clientWidth-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0);
-   const gap=parseFloat(style.columnGap)||4;
+   // Show every item first, so one layout pass answers all of these reads.
    root.setAttribute('data-adaptive-measuring','');trigger.removeAttribute('data-adaptive-unused');
    all.forEach(el=>el.removeAttribute('data-adaptive-overflow'));
    menu.hidden=true;
+   const style=getComputedStyle(root);
+   const available=width-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0);
+   const gap=parseFloat(style.columnGap)||4;
    const sizes=new Map(items.map(el=>[el,Math.max(el.getBoundingClientRect().width,el.scrollWidth)]));
    actual=items.filter(el=>sizes.get(el)>0);
    const order=[...actual].sort((a,b)=>Number(active(b))-Number(active(a))||Number(priority(b))-Number(priority(a)));
@@ -78,16 +105,6 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
     for(const el of order){const cost=sizes.get(el)+gap;if(kept.size<limit&&cost<=remaining+0.5){kept.add(el);remaining-=cost}}
    }
    apply();
-   // Text may overflow a fixed-width legacy child even when the parent strip fits.
-   // Measure each actual visible label, not just its button.
-   function contentsFit(el){
-    const controls=el.matches('button')?[el]:[...el.querySelectorAll(':scope > summary')];
-    return controls.every(control=>{
-     const b=control.getBoundingClientRect();
-     const visible=[...control.querySelectorAll('.header-menu-label,.header-menu-icon')].filter(child=>child.getClientRects().length&&!(control.hasAttribute('data-header-icon-only')&&child.matches('.header-menu-label')));
-     return visible.every(child=>{const r=child.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1})&&control.scrollWidth<=control.clientWidth+1;
-    });
-   }
    for(const el of order)if(kept.has(el)&&!contentsFit(el)){kept.delete(el);apply()}
    // Final browser geometry check catches inherited minimum sizes and rounding.
    // Remove the lowest-priority destination first, keeping the active view visible.
@@ -96,6 +113,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
     if(!kept.has(el))continue;
     kept.delete(el);apply();
    }
+   if(measured.size>60)measured.clear();
+   measured.set(shape,[[...kept].map(el=>items.indexOf(el)),actual.map(el=>items.indexOf(el))]);
   }
   root.removeAttribute('data-adaptive-measuring');
   const key=overflow.map(el=>el.id||el.textContent).join('|');
@@ -104,12 +123,25 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   trigger.toggleAttribute('data-current-section',overflow.some(active));
  }
  function schedule(){if(!disposed&&!frame)frame=requestAnimationFrame(layout)}
+ function remeasure(){settled='';measured.clear();schedule()}
+ // Layout is already settled here, so these reads are free. Larger text or zoom keeps
+ // the width, but changes the font size or the height, and must be measured again.
+ let size='',height=0;
+ function sized(){
+  width=root.clientWidth;
+  const next=width+' '+getComputedStyle(root).fontSize+' '+getComputedStyle(document.documentElement).fontSize;
+  if(next!==size){size=next;height=root.clientHeight;remeasure();return}
+  if(height!==root.clientHeight){height=root.clientHeight;settled=''}
+  schedule();
+ }
  const observer=new MutationObserver(records=>{
   if(records.some(r=>!menu.contains(r.target)&&r.target!==trigger))schedule();
  });
  observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-selected','aria-current','aria-pressed']});
- const resize=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;resize?.observe(root);
- window.addEventListener('resize',schedule,{signal});document.fonts?.ready.then(schedule);
+ const resize=typeof ResizeObserver==='function'?new ResizeObserver(sized):null;resize?.observe(root);
+ window.addEventListener('resize',()=>{width=null;remeasure()},{signal});
+ // Asking for this promise restyles the page, so all strips share one.
+ (window.studioFontsReady??=document.fonts?.ready)?.then(remeasure);
  schedule();
  return {schedule,close,dispose(){disposed=true;events.abort();resize?.disconnect();observer.disconnect();if(frame)cancelAnimationFrame(frame);sources().forEach(el=>el.removeAttribute('data-adaptive-overflow'));root.removeAttribute('data-adaptive-nav');root.removeAttribute('data-adaptive-fixed');root.removeAttribute('data-adaptive-narrow');close();menu.remove()}};
 }
@@ -338,9 +370,9 @@ for(const panel of document.querySelectorAll('details > [data-studio-dropdown]')
   if(root.matches('#profile .profile-menu,#student .booking-tab-menu')||installed.has(root)||root.hasAttribute('data-adaptive-nav'))return;
   const buttons=root.querySelectorAll(':scope > button');if(buttons.length<2)return;
   const more=studioMoreControl(button('','secondary'),'더보기');root.append(more);
-  const strip=installStudioAdaptiveNavigation(root,more,{sources:()=>[...root.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.matches('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"],.active,.selected'),fixedGrid:()=>root.matches('#extras .student-management-tabs')
+  const strip=installStudioAdaptiveNavigation(root,more,{sources:()=>[...root.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.matches('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"],.active,.selected'),fixedGrid:width=>root.matches('#extras .student-management-tabs')
    ?window.matchMedia('(max-width: 760px)').matches
-   :root.hasAttribute('data-adaptive-justify')&&root.clientWidth>=100&&window.matchMedia('(max-width: 760px), (orientation: landscape) and (max-height: 540px) and (max-width: 1100px)').matches});installed.set(root,{strip,more});
+   :root.hasAttribute('data-adaptive-justify')&&width>=100&&window.matchMedia('(max-width: 760px), (orientation: landscape) and (max-height: 540px) and (max-width: 1100px)').matches});installed.set(root,{strip,more});
  }
  function scan(node){if(node.nodeType!==1||!node.isConnected)return;if(node.matches(selector))mount(node);node.querySelectorAll(selector).forEach(mount)}
  scan(document.body);

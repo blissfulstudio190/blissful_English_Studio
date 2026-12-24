@@ -470,9 +470,10 @@ function syncTeacherWorkspaceNav(){
   let railOpen=true;
   try{railOpen=localStorage.getItem(railKey)!=='folded'}catch{}
   disclosure.open=rail.matches&&railOpen;
-  disclosure.addEventListener('toggle',()=>{
-   if(!rail.matches||railOpen===disclosure.open)return;
-   railOpen=disclosure.open;
+  // Toggle events arrive late and also follow a resize. Only the teacher's own press is a choice.
+  disclosure.querySelector('summary').addEventListener('click',()=>{
+   if(!rail.matches)return;
+   railOpen=!disclosure.open;
    try{localStorage.setItem(railKey,railOpen?'open':'folded')}catch{}
   });
   rail.addEventListener('change',()=>{disclosure.open=rail.matches&&railOpen});
@@ -494,7 +495,7 @@ function syncTeacherWorkspaceNav(){
   }
   disclosure.append(content);nav.append(disclosure);main.parentNode.insertBefore(nav,main);
   bindStudioDropdown(disclosure,content,{align:'end',enabled:()=>!rail.matches});
-  const header=document.querySelector('body > header');if(header&&typeof ResizeObserver==='function'){const update=()=>document.body.style.setProperty('--teacher-nav-top',Math.ceil(header.getBoundingClientRect().height+12)+'px');new ResizeObserver(update).observe(header);update();}
+  const header=document.querySelector('body > header');if(header&&typeof ResizeObserver==='function'){const update=()=>document.body.style.setProperty('--teacher-nav-top',Math.ceil(header.getBoundingClientRect().height+12)+'px');new ResizeObserver(update).observe(header);}
  }
  const active=({adminAllNotesPage:'teacherNotesPage',adminMaterialsPage:'teacherLibraryPage'})[currentStudioView]||currentStudioView;
  teacherWorkspaceActions.enter(active);

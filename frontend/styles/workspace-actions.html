@@ -129,4 +129,9 @@
  .week-actions{margin-left:0;width:100%}
  #weekCard .week-actions button{flex:1 1 auto}
 }
+/* Long lists below the first screen are drawn as they come near. `auto` keeps their
+   last real height, so the page length and scroll position stay the same. */
+#teacher :is(#records,.admin-cal-grid-wrap,#calendarUpcoming){content-visibility:auto;contain-intrinsic-size:auto 420px}
+/* Lazy drawing clips at the edge. Leave room for a focused button's ring. */
+#teacher #records{margin-inline:-6px;padding-inline:6px}
 </style>

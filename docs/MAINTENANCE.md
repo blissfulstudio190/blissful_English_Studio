@@ -438,3 +438,30 @@ Lab medians on synthetic data (60 members, 1,800 notes with 300 300-KB files, 60
 | Member notice poll | 13 ms | 4 ms |
 
 Next: style recalculation dominates what remains (about 1.1 MB of CSS, 418 `:has()` uses). Production CPU, memory, database size and field performance are unmeasured.
+
+### Fewer style and layout passes (2026-12-25)
+
+Style recalculation on this stylesheet costs about the same whether one or many elements changed, because `html` and `body` carry `:has()` rules. The gain comes from asking for layout less often:
+
+- Adaptive menus take their width from the resize observer, skip notices that change no input, and reuse a measurement taken with the same items and width, checking only that it still fits. Fonts, text size and window changes clear it.
+- The error summary checks a message's text before its visibility. The study dock checks ownership and hidden ancestors before geometry. A hidden Reader reads no width.
+- Page changes scroll only when the page has scrolled since the last one.
+- `#records`, the month grid and upcoming bookings use `content-visibility:auto`, so they are drawn when near the viewport. Full-page screenshots leave them blank. They clip at the edge, so `#records` keeps room for focus rings.
+- The Studio Workspace rail remembers only the teacher's own press, not a resize.
+- The guest script drops whole-line comments at build time.
+
+Lab results on the same synthetic data, 390 px, 4x CPU slowdown, 20 Mbps and 180 ms latency; not field data. Each figure is the median of three runs, and the range is two rounds, alternating with main at 87a92f3 ("before"). The machine's speed varies.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Member first load | 3.2-3.5 s | 2.4-3.0 s |
+| Member repeat load | 2.2-2.5 s | 1.6-2.4 s |
+| Teacher first load | 2.9-3.8 s | 2.7-2.8 s |
+| Teacher repeat load | 2.8-3.3 s | 1.8-2.2 s |
+| Member opens Reader | 654-790 ms | 242-364 ms |
+| Teacher opens Reader | 947-1,186 ms | 445-540 ms |
+| Teacher opens Students | 618-691 ms | 236-374 ms |
+| Teacher first opens the calendar | 512-533 ms | 492-612 ms |
+
+First content paints at about 1.1 s in both. The calendar holds more than 200 upcoming bookings here, which is what keeps it near 0.5 s. Median member menu click to paint fell from about 285 ms to 210 ms, and member pages scrolled at 57-60 fps. Menus showed the same destinations as before in 420 combinations of role, page and width.
+Production runs in Oregon, so each request from Korea also pays the ocean round trip.

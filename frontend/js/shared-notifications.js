@@ -42,10 +42,15 @@ function setStudioNotice(el,text='',state='info'){
   if(activeScope!==host||identity!==who){for(const rec of notices.values()){rec.entries.clear();render(rec)}activeScope=host;identity=who}
   for(const [h,rec] of notices){if(!h.isConnected){notices.delete(h);continue}for(const [source] of rec.entries)if(!eligible(source)||!source.textContent.trim()||!isError(source,source.textContent.trim()))rec.entries.delete(source);render(rec)}
   for(const el of host.querySelectorAll(selector)){
-   if(!eligible(el)||el.matches('input,select,textarea'))continue;
+   if(el.matches('input,select,textarea'))continue;
    if(host===document.body&&el.closest('dialog'))continue;
-   const msg=el.textContent.trim();if(!msg||msg.length>600||!isError(el,msg)){seen.delete(el);continue}
-   if(seen.get(el)===msg)continue;seen.set(el,msg);
+   // Visibility needs the page's layout. Ask only when the answer matters, not for
+   // every empty or informational message on every page change.
+   const msg=el.textContent.trim(),error=msg&&msg.length<=600&&isError(el,msg);
+   if(error?seen.get(el)===msg:!seen.has(el))continue;
+   if(!eligible(el))continue;
+   if(!error){seen.delete(el);continue}
+   seen.set(el,msg);
    const rec=panel(host);rec.entries.set(el,msg);render(rec);
   }
  }
