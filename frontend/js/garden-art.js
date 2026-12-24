@@ -253,22 +253,28 @@ function pointOn(points,t){
 const near=v=>Math.round(v*10)/10;
 // Thick below, thin above, with a slight collar where it leaves the soil or a larger stem.
 const stemWidth=(from,to,t)=>(to+(from-to)*(1-t)**1.35)*(1+.22*Math.exp(-16*t));
+// Bark is never smooth: small swellings and scars follow the position on the plant.
+const knots=(x,y)=>1+.09*Math.sin(y*.83+x*.31)+.07*Math.sin(y*.37-x*.53+1);
 // A tapering, rounded stem: shaded edge, body color, soft light and, on wood, bark marks.
 function limb(points,from,to,plant,length=1){
- const count=points.length>5?30:18,rows=Array.from({length:count+1},(_,i)=>{
+ const count=plant?.woody?40:points.length>5?30:18,rows=Array.from({length:count+1},(_,i)=>{
   const t=i/count,[x,y,angle]=pointOn(points,t*length),a=angle*Math.PI/180;
-  return {x,y,nx:Math.cos(a),ny:Math.sin(a),w:stemWidth(from,to,t)/2};
+  return {x,y,nx:Math.cos(a),ny:Math.sin(a),w:stemWidth(from,to,t)/2*(plant?.woody&&from>1?knots(x,y):1)};
  });
  const edge=(scale,shift)=>{
   const side=k=>rows.map(p=>near(p.x+p.nx*p.w*(k*scale+shift))+' '+near(p.y+p.ny*p.w*(k*scale+shift)));
   return 'M'+side(-1).join('L')+'L'+side(1).reverse().join('L')+'Z';
  };
- const [shade,body,light]=plant?.woody?['#6b5c50','#ab9b89','#e6dccd']:['#4f7f34','#86b356','#cbe49b'];
+ const [shade,body,light]=plant?.woody?['#5e4a37','#927a5e','#c9b594']:['#5f6a35','#959f5b','#cbcb90'];
  // The normal of a rising stem points right, so the lit side is always the left one.
  const line=side=>'M'+rows.map(p=>near(p.x+p.nx*p.w*side)+' '+near(p.y+p.ny*p.w*side)).join('L');
- const pen=`<path d="${line(-1)}" stroke-width=".55" opacity=".7"/><path d="${line(1)}" stroke-width=".95" opacity=".9"/>`;
- const bark=plant?.woody&&from>4?rows.filter((_,i)=>i%2).map((p,i)=>`<path d="M${near(p.x-p.nx*p.w*(i%2?.5:.1))} ${near(p.y-p.ny*p.w*(i%2?.5:.1))}l${near(p.nx*p.w*.6)} ${near(p.ny*p.w*.6)}" stroke="#42423e" stroke-width=".45" opacity=".5"/>`).join(''):'';
- return `<g class="garden-stem"><path d="${edge(1,0)}" fill="${shade}" /><path d="${edge(.66,-.24)}" fill="${body}"/><path d="${edge(.2,-.42)}" fill="${light}" opacity=".85"/><g fill="none" stroke="#42423e" stroke-linecap="round" stroke-linejoin="round">${pen}</g>${bark}</g>`;
+ const pen=`<path d="${line(-1)}" stroke-width=".4" opacity=".45"/><path d="${line(1)}" stroke-width=".6" opacity=".65"/>`;
+ // Short sepia furrows and pale lichen flecks thin out toward the twig.
+ const bark=plant?.woody&&from>1.5?rows.filter((p,i)=>i%2&&p.w>.8).map((p,i)=>{
+  const side=[-.55,.35,-.1,.6,-.35][i%5],px=near(p.x+p.nx*p.w*side),py=near(p.y+p.ny*p.w*side),run=near(p.w*(.7+i%3*.4));
+  return `<path d="M${px} ${py}l${near(p.ny*run-p.nx*.3)} ${near(-p.nx*run)}" stroke="${i%4===2?'#d8c9a8':'#4c3a2a'}" stroke-width="${near(Math.min(.8,p.w*.3))}" opacity=".55" stroke-linecap="round"/>`;
+ }).join(''):'';
+ return `<g class="garden-stem"><path d="${edge(1,0)}" fill="${shade}" /><path d="${edge(.66,-.24)}" fill="${body}"/><path d="${edge(.2,-.42)}" fill="${light}" opacity=".85"/><g fill="none" stroke="${plant?.woody?'#4a3828':'#4d5429'}" stroke-linecap="round" stroke-linejoin="round">${pen}</g>${bark}</g>`;
 }
 const fraction=(n,start,end)=>Math.min(1,Math.max(0,(n-start)/(end-start)));
 
@@ -385,7 +391,7 @@ function blossom(plant,n,hanging){
 
 // Geometry and pigment change together. Only the attached head ripens.
 function harvestPigment(progress){
- return `grayscale(${1-progress}) sepia(${1-progress}) hue-rotate(${34*(1-progress)}deg) saturate(${.72+.28*progress}) brightness(${1-.04*(1-progress)})`;
+ return `grayscale(${1-progress}) sepia(${1-progress}) hue-rotate(${16*(1-progress)}deg) saturate(${.72+.28*progress}) brightness(${1-.04*(1-progress)})`;
 }
 // Dry pods keep a soft olive green while young; a bright one reads as a new leaf.
 function podPigment(progress){

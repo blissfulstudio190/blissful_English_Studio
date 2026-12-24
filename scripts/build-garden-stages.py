@@ -1,7 +1,7 @@
-"""Paint every sheet used by garden-art.js as minimal botanical watercolor.
+"""Paint every sheet used by garden-art.js in the manner of an antique botanical plate.
 
-A light pencil line, sheer leaf and petal washes that leave paper showing, and pigment
-pooled at the wet edge; the palette follows static/top-banner.webp. The detailed
+Warm, slightly faded pigment: olive leaves with ochre edges, dusty petals over ivory,
+tone-on-tone brush lines instead of black outlines, and light from the upper left. The detailed
 paintings in scripts/garden-source are the drawings underneath the flower, fruit,
 seed-head and watering-can washes; they are never served.
 
@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-INK = np.array([66, 66, 62], np.float32)                              # one fine graphite-black pen
+INK = np.array([84, 68, 52], np.float32)                              # sepia; leaves and petals use their own dark tone
 SOURCE, OUT, CELL, SS = 'scripts/garden-source/', 'static/garden/', 152, 4
 N = CELL * SS
 rng = np.random.default_rng(7)
@@ -110,9 +110,13 @@ class Cell:
         ends = np.abs(np.clip(t, 0, 1) - .56) ** 1.5
         curl = np.clip(np.abs(side) / (np.abs(side[mask > 0]).max() + 1e-4), 0, 1)
         depth = np.clip(.18 + .4 * ends + half * (.28 + .28 * curl) - .1 * (1 - half) * curl + .09 * pool + .2 * rim + .03 * PAPER, 0, 1)
-        lit = np.minimum(green * .62 + A([92, 92, 52]), 255)
-        color = lit * (1 - depth[..., None]) + green * A([.66, .8, .64]) * depth[..., None]
-        color = color * (1 + WASH[(self.k + 2) % 6][..., None] * A([.03, .008, -.02], np.float32))
+        lit = green * .42 + A([112, 106, 72])
+        shade = green * A([.6, .62, .52]) + A([4, 2, 2])
+        grain = depth + .05 * GRAIN[self.k % 6] + .04 * GRAIN[(self.k + 3) % 6]
+        color = lit * (1 - grain[..., None]) + shade * grain[..., None]
+        # Age shows first at the tip and margin: a little ochre, now and then russet.
+        ochre = np.clip(.16 + .5 * (t - .62) + .3 * rim + .16 * WASH[(self.k + 2) % 6], 0, .5)[..., None]
+        color = color * (1 - ochre) + (A([176, 146, 82]) * (1.12 - .5 * grain[..., None])) * ochre
         soft = cv2.GaussianBlur(mask, (0, 0), 1.6).astype(np.float32) / 255
         self.form = (cv2.erode(mask, np.ones((5, 5), np.uint8)) / 255.).astype(np.float32)
         self.over(soft * .95, np.clip(color, 0, 255))
@@ -120,12 +124,12 @@ class Cell:
         slip = pts + np.float32([1.6, -1.2]) * N / 608
         for i in range(0, len(slip) - 6, 6):
             press = .78 + .2 * np.sin(i * .021 + self.k * 1.7)       # the pen presses and eases
-            self.line(slip[i:i + 7] / N, INK if length > .5 else green * .42, .0052 if length > .5 else .0034, press * min(1, .45 + length))
+            self.line(slip[i:i + 7] / N, green * A([.5, .47, .4]), .0036, .62 * press * min(1, .45 + length))
         self.clip = self.form
         if length > .6:                                                 # a few hatches turn the shaded half
             for q in np.linspace(.3, .66, 7):
                 a, b = (A(base) * N + length * N * (A([s, -c]) * (q + lift) + A([c, s]) * out) for lift, out in ((.035, .1), (.0, .19)))
-                self.line([a / N, b / N], INK, .0034, .36)
+                self.line([a / N, b / N], green * .5, .003, .2)
         self.clip = None
 
     def shade(self, paths, width, amount):
@@ -196,7 +200,8 @@ def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, dep
         c.line(place([[0, -petiole], [0, .05]], base, angle, length), living(green) * .8, .013)
     c.wash(put(shape), living(green), base, angle, length)
     mid = put(np.stack([np.zeros(30), np.linspace(0, .97 if tip < 1.1 else .88, 30)], 1))
-    ink = INK
+    ink = living(green) * A([.5, .48, .4])
+    pale = living(green) * .4 + A([128, 122, 84])                      # veins catch the light
     c.clip = c.form                                                    # veins never leave the leaf
     small = length < .6
     count = min(veins, 3) if small else min(veins, 8)
@@ -208,17 +213,17 @@ def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, dep
             vein = curve([0, at], [side * reach * .62, at + arc * .32], [side * reach, at + arc * .9], 14)
             c.shade([put(vein + A([0, .022]))], .012 if small else .02, .12)
             if not small:
-                c.line(put(vein - A([0, .012])), (240, 242, 214), .006, .3, .5)
-            c.line(put(vein), ink, .0034 if small else .004, .6, .5)
+                c.line(put(vein - A([0, .012])), pale, .006, .34, .5)
+            c.line(put(vein), ink if small else pale, .003 if small else .0042, .4 if small else .62, .6)
     c.shade([mid], .016 if small else .026, .14)
-    c.line(mid, living(green) * .45 if small else ink, .0036 if small else .0066, .85, .6)
-    c.line(mid + A([.004, .004]), (238, 241, 210), .005, .5, .6)
+    c.line(mid, ink if small else pale, .0036 if small else .0066, .85, .6)
+    c.line(mid + A([.004, .004]), ink, .0036, .5, .6)
     c.clip = None
 
 
 def living(green):
-    """The leaf color of the living plant, exactly as listed for each species."""
-    return A(green, float)
+    """The species' own green, aged the way old plates are: warmer, quieter and more olive."""
+    return A([116, 121, 66]) * .56 + A(green, float) * .44
 
 
 B, D = (.08, .95), 45            # blade() in garden-art.js expects this diagonal
@@ -699,17 +704,18 @@ def thin(art, strength=1., size=1.):
     rim = np.exp(-np.maximum(inside - 1, 0) / 3.4) * solid
     dark = np.clip((94 - lab[..., 0]) / 60, 0, 1)
     # How much pigment stays on the paper: more in shade, at the edge and in wet pools.
-    depth = np.clip(.5 + .62 * dark + .09 * pool + .04 * fine + .16 * rim, .2, 1)
+    depth = np.clip(.44 + .62 * dark + .1 * pool + .05 * fine + .1 * rim, .2, 1)
     depth = depth * strength + (1 - strength) * np.clip(depth + .25, 0, 1)
     pigment = lab.copy()
     pigment[..., 0] = np.clip(lab[..., 0] - 5, 16, 94)
-    pigment[..., 0] += 7 * leafy
-    pigment[..., 1:] *= .94
+    pigment[..., 1:] *= .8
+    pigment[..., 1] += 1.5 + 5 * leafy                                 # faded, warm and dusty
+    pigment[..., 2] += 5 + 4 * leafy
     pigment = cv2.cvtColor(pigment.astype(np.float32), cv2.COLOR_LAB2RGB).clip(0, 1) * 255
-    out = A([253, 251, 246], np.float32) * (1 - depth[..., None]) + pigment * depth[..., None]
-    ink = cv2.GaussianBlur(pigment, (0, 0), 5) * .22 + INK * .72
+    out = A([252, 243, 225], np.float32) * (1 - depth[..., None]) + pigment * depth[..., None]
+    ink = cv2.GaussianBlur(pigment, (0, 0), 4) * .5 + INK * .2
     pale = np.clip(1 - tint / 22, 0, 1)                                # white petals live by their line
-    line = np.clip(.62 * drawing + (.74 + .1 * pale) * contour, 0, .86)[..., None]
+    line = np.clip(.62 * drawing + (.42 + .14 * pale) * contour, 0, .72)[..., None]
     out = out * (1 - line) + ink * line
     size = (round(w * size), round(h * size))
     small = cv2.resize(np.dstack([out * alpha[..., None], alpha * 255]).astype(np.float32), size, interpolation=cv2.INTER_AREA)
@@ -750,22 +756,22 @@ def pot():
     u = (XX / N - .17) / .66
     fall = .12 * np.clip(.16 - u, 0, 1) / .16 + .95 * np.clip((u - .36) / .46, 0, 1) ** 1.5 - .3 * np.clip((u - .86) / .14, 0, 1)
     fall = (fall + .3 * np.exp(-((YY / N - .27) / .045) ** 2) + .16 * np.clip((YY / N - .7) / .25, 0, 1) + .04 * WASH[2])[..., None].clip(0, 1)
-    filled(c, body, A([254, 250, 242]) * (1 - fall) + A([184, 171, 170]) * fall, 1)
+    filled(c, body, A([248, 238, 217]) * (1 - fall) + A([172, 146, 116]) * fall, 1)
     form = c.a.copy()
     x = np.linspace(.1, .9, 80)                                          # the stroke fades as the brush dries
     low = curve((.1, .52), (.5, .62), (.9, .5), 80)[:, 1]
     band = np.concatenate([np.stack([x, low - .055 - .012 * np.sin(9 * x)], 1), np.stack([x, low + .07 + .014 * np.sin(13 * x + 1)], 1)[::-1]])
     dry = np.clip(.82 - .4 * XX / N + .16 * WASH[4] + .08 * GRAIN[1], .08, .9)
-    filled(c, band, A([184, 164, 214]) * (1 - .3 * fall) * (1 + .02 * PAPER[..., None]), dry * form)
-    filled(c, ellipse(.5, .2, .33, .07), A([254, 251, 245]) * np.ones((N, N, 1)), 1)
+    filled(c, band, A([170, 146, 168]) * (1 - .3 * fall) * (1 + .02 * PAPER[..., None]), dry * form)
+    filled(c, ellipse(.5, .2, .33, .07), A([250, 241, 222]) * np.ones((N, N, 1)), 1)
     soil = (.72 + .14 * WASH[5] - .9 * (XX / N - .5))[..., None].clip(.3, 1)     # the rim shades the near-light side
-    filled(c, ellipse(.5, .206, .295, .053), A([236, 224, 210]) * (1 - soil) + A([104, 80, 66]) * soil, 1)
+    filled(c, ellipse(.5, .206, .295, .053), A([206, 180, 148]) * (1 - soil) + A([92, 68, 50]) * soil, 1)
     for q in np.linspace(.3, .84, 13):                                   # hatching on the shaded wall
         edge = np.interp(q, side[:, 1], side[:, 0]) - .02
-        c.line([(edge - .1 - .03 * np.sin(9 * q), q + .035), (edge, q)], INK, .0045, .3)
+        c.line([(edge - .1 - .03 * np.sin(9 * q), q + .035), (edge, q)], INK, .0036, .2)
     ink = INK
     for path in (left, side, foot, ellipse(.5, .2, .33, .07), ellipse(.5, .206, .295, .053, 175, 365)):
-        c.line(path, ink, .0085, .85)
+        c.line(path, ink, .006, .6)
     return c
 
 
@@ -776,7 +782,7 @@ def ground():
     cast = np.exp(-(((x - .59) / .2) ** 2 + ((y - .815 - .05 * (x - .5)) / .02) ** 2) ** 1.3)
     touch = np.exp(-(((x - .515) / .1) ** 2 + ((y - .812) / .012) ** 2) ** 1.4)
     c.over(np.clip(.42 * cast + .5 * touch + .03 * WASH[3] * cast, 0, .8).astype(np.float32),
-           A([146, 136, 164], np.float32) * np.ones((N, N, 1), np.float32))
+           A([150, 128, 104], np.float32) * np.ones((N, N, 1), np.float32))
     for q, l in ((.80, .1), (.812, .15), (.824, .12)):                    # three pen strokes ground it
         c.line([(.62, q), (.62 + l, q + .006)], INK, .0026, .32)
     c.line([(.3, .823), (.385, .826)], INK, .0026, .32)
@@ -814,7 +820,7 @@ def watering():
     can[box[1]:box[3], box[0]:box[2]] = cv2.resize(part, (100, 115), interpolation=cv2.INTER_AREA)
     can[:, :box[0]] = 0
     out = Image.new('RGBA', art.size)
-    out.alpha_composite(ground().tile().resize((330, 330), Image.LANCZOS), (0, 112))
+    out.alpha_composite(ground().tile().resize((330, 330), Image.LANCZOS), (0, 104))
     out.alpha_composite(pot().tile().resize((196, 196), Image.LANCZOS), (48, 186))
     drop = water(.1).tile()
     spray = np.random.default_rng(3)

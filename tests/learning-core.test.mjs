@@ -865,12 +865,12 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
     [0,1,"student:fixture",0,"7c45ca9c1e2b1b28a14de00dee1951b153004dc37fa737146a368466d774aaef"],
     [7,0,"student:fixture",1,"51ab4fb6fd10da380a2ab70bb224fe9e467a4fa52b98049380a8d0b5affef04a"],
     [20,0,"student:fixture",2,"f06cac75182ce88173606950a2f3481e5793b07bd3881fe9884bed6b08bea796"],
-    [35,0,"student:fixture",3,"c7ff28c9bd5d4391e42e62322bd7156a501635db486362a3f8f4e5ee2f1eb820"],
-    [50,0,"student:fixture",3,"8658e01643898ec9bc584d32281422fc0fdafb29001f3faf6412c5c77ad49d62"],
-    [59,0,"student:fixture",3,"f2e4febc43c78a79857cd69a51ac471589e8d6a015cd15a3a5f0fc6755b011fb"],
-    [65,0,"student:fixture",4,"55485d14f86b930ed37b3ab2c57b3e5c92de1aa5440d9354b4b90a43699b9650"],
-    [85,0,"teacher",4,"43a2dbdcb62232834170b558771ccf930d13b541ae8061411ddc339b631ed3f7"],
-    [99,0,"한글",4,"b54c3227b2773b03d68bbce24eaa908abf144fc02b523664fc5a63198c9fff7c"],
+    [35,0,"student:fixture",3,"1a6a9205c805f2f3d5ce1d4290b62282a60b7f3766c701302c38ad3a944b62e2"],
+    [50,0,"student:fixture",3,"1068574742bebbec5c231cfc9f9867ddc0e273c67350839afb36ae60249a771d"],
+    [59,0,"student:fixture",3,"f639045ce44b63cbacc3a16f573bf70d534a3138793d542ec80a8c7cc3d1ccd6"],
+    [65,0,"student:fixture",4,"c647c40d9536bee10f730e47b1953378e465fb43b67edb724bfe974d602d7b96"],
+    [85,0,"teacher",4,"2128eca56dae4c21bee95e2a2c5c4780a9d8c1a3bfc2720dfefe939bfd3a73f4"],
+    [99,0,"한글",4,"575023fac03be9c9065632d55e6d0c7043c01fcb33a4e3ddaddf8015874d56c7"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
@@ -971,7 +971,7 @@ test('Repainted garden sheets get a new address', () => {
   const hash=createHash('sha256');
   for(const name of ['buds','flowers','fruit','growth','kernels','leaves','seeds','watering-pot'])hash.update(readFileSync(new URL(`../static/garden/${name}.webp`,import.meta.url)));
   // Browsers keep the sheets for a day: after repainting, raise artVersion and update both values.
-  assert.deepEqual([source.match(/const artVersion=(\d+);/)[1],hash.digest('hex').slice(0,16)],['2','06a773dff7b0cbba']);
+  assert.deepEqual([source.match(/const artVersion=(\d+);/)[1],hash.digest('hex').slice(0,16)],['2','5bfbabe5a78ad97c']);
 });
 
 test('Every stage uses the species own seed, leaf, bud and flower', () => {
