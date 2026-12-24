@@ -77,7 +77,8 @@ class WorkspaceNavigation(unittest.TestCase):
             expect(page.locator('#teacherProfile a[href="/admin/question-bank"]')).to_have_count(0)
             rail_box = rail.bounding_box()
             for link in page.locator('footer .policyLinks a').all():
-                self.assertGreaterEqual(link.bounding_box()['x'],rail_box['x']+rail_box['width'])
+                box = link.bounding_box()
+                self.assertLessEqual(box['x']+box['width'],rail_box['x'])
             if os.environ.get('WORKSPACE_UI_PREVIEW'):
                 page.screenshot(path=os.environ['WORKSPACE_UI_PREVIEW']+'/navigation.png')
             # A completed lesson can add a missing note while no notice revision changes.
