@@ -67,7 +67,7 @@ class MemberSettings(unittest.TestCase):
             expect(page.locator('#profileStudyNoticeSettings')).to_be_visible()
             expect(page.locator('#profileSpeechSettings')).to_be_hidden()
             expect(page.locator('#profileSpeechSettings input[type=checkbox]')).to_have_count(0)
-            expect(page.locator('#profileStudyNoticeSettings .study-notice-option')).to_have_count(7)
+            expect(page.locator('#profileStudyNoticeSettings .study-notice-option')).to_have_count(8)
             expect(page.locator('#profileStudyNoticeSettings')).to_contain_text('OPIc / TOSS')
             check = page.locator('#profileStudyNoticeSettings input').first
             check.click()

@@ -30,7 +30,7 @@ const StudioDictionary=(()=>{
   if(anchor?.matches?.('textarea,input'))return {text:anchor.value,start:anchor.selectionStart,end:anchor.selectionEnd};
   if(!(anchor instanceof Range)||!anchor.startContainer.isConnected)return null;
   const common=anchor.commonAncestorContainer,element=common.nodeType===1?common:common.parentElement;
-  const block=element?.closest('p,li,blockquote,td,h1,h2,h3,h4,h5,h6,[contenteditable=true]')||element;
+  const block=element?.closest('p,li,blockquote,td,h1,h2,h3,h4,h5,h6,div,[contenteditable=true]')||element;
   if(!block)return null;
   const before=document.createRange();before.selectNodeContents(block);before.setEnd(anchor.startContainer,anchor.startOffset);
   const start=before.toString().length;

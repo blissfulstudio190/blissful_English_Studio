@@ -51,7 +51,7 @@ def notebook_origin(db, owner, data, restricted):
         raise StudioActionError('Member sign-in required.', 403)
     if kind == 'speaking':
         return speaking_origin(data)
-    if kind not in ('reader', 'journal', 'material', 'lesson_note', 'community', 'manual'):
+    if kind not in ('reader', 'journal', 'material', 'lesson_note', 'community', 'manual', 'my_note'):
         raise ValueError('Invalid notebook source.')
     ident = studio_text(data, 'source_id', 160, required=False)
     if ident:
@@ -60,6 +60,8 @@ def notebook_origin(db, owner, data, restricted):
                                (ident, owner, time.time())).fetchone()
         elif kind == 'journal':
             valid = db.execute("SELECT 1 FROM private_diary WHERE day=? AND owner=?", (ident, owner)).fetchone()
+        elif kind == 'my_note':
+            valid = db.execute("SELECT 1 FROM student_notes WHERE id=? AND owner=?", (ident, owner)).fetchone()
         elif kind in ('material', 'lesson_note'):
             valid = db.execute("SELECT 1 FROM studio_items WHERE id=? AND owner=? AND kind=?",
                                (ident, owner, 'lesson_material' if kind == 'material' else 'note')).fetchone()

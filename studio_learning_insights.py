@@ -136,6 +136,10 @@ def search_learning(c,owner,query,stamp):
             (instr(lower(COALESCE(t.title,'')),?)>0 OR instr(lower(d.original),?)>0 OR instr(lower(d.corrected),?)>0)
             ORDER BY d.updated DESC LIMIT 8""",(owner,q,q,q)):
             result.append(dict(kind='journal',id=row['day'],title=short_text(row['title']) or row['day'][:10],detail=short_text(row['corrected'] or row['original'])))
+    if table_exists(c,'student_notes'):
+        for row in c.execute("""SELECT id,title,substr(text,1,4000) text FROM student_notes WHERE owner=? AND
+            (instr(lower(title),?)>0 OR instr(lower(text),?)>0) ORDER BY updated DESC LIMIT 8""",(owner,q,q)):
+            result.append(dict(kind='my_note',id=row['id'],title=short_text(row['title']) or short_text(row['text'],60),detail=short_text(row['text'])))
     for row in c.execute("""SELECT id,name,filename FROM reader_library WHERE owner=? AND (expires IS NULL OR expires>?)
         AND (instr(lower(name),?)>0 OR instr(lower(filename),?)>0 OR instr(lower(pages),?)>0 OR instr(lower(folder),?)>0 OR instr(lower(tags),?)>0)
         ORDER BY accessed DESC LIMIT 8""",(owner,stamp,q,q,q,q,q)):
