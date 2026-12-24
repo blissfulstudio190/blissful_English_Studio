@@ -72,17 +72,61 @@
  #teacherNextPending:not([hidden]){margin-top:8px;width:100%;color:#553f76;background:#f1ebf8}
  #teacherGlobalStatus:empty{display:none}
 }
-/* Every time of the day, with what holds it. Blocked times stay selectable. */
+/* Week view: three looks only — open, closed and booked. */
 @media screen{
- #blockForm .block-times{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(112px,30%),1fr));gap:6px;min-width:0}
- #blockForm .block-time{display:grid;gap:2px;align-content:center;min-height:52px;min-width:0;padding:4px 6px;text-align:center;font-size:14px;line-height:1.25;color:#26352c;background:#fff}
- #blockForm .block-time b{font-size:16px;font-weight:400;font-variant-numeric:tabular-nums}
- #blockForm .block-time span{overflow-wrap:anywhere}
- #blockForm .block-time.blocked{background:#e9e6ec;border-color:#a79db3;color:#463a55}
- #blockForm .block-time.booked{background:#e4ede3;border-color:#a9c2ab;color:#2f4a37;opacity:1}
- #blockForm .block-time.past{background:#f7f7f7;color:#6b6b6b;opacity:1}
- #blockForm .block-time.active{border-color:#6b4f94;box-shadow:inset 0 0 0 2px #6b4f94}
- #blockForm .block-actions{display:flex;flex-wrap:wrap;gap:8px}
- #blockForm .block-actions button{flex:1 1 120px;width:auto;margin:0;min-height:44px;font-size:16px}
+ #weekCard{padding:12px;margin:0 0 10px;min-width:0;scroll-margin-top:84px}
+ .week-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+ .week-toolbar h2{margin:0;font-size:18px}
+ .week-toolbar button{margin:0;min-width:44px;min-height:44px}
+ .week-move{display:flex;align-items:center;gap:4px}
+ .week-move b{min-width:9.5em;text-align:center;font-weight:400;font-size:16px}
+ .week-legend{display:flex;gap:6px;margin-left:auto;font-size:14px}
+ .week-legend span{padding:4px 8px;border-radius:6px;border:1px solid #bfd3c1}
+ .week-strip{display:none}
+ .week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+ .week-day{min-width:0}
+ /* The date stays in view below the fixed site menu. */
+ .week-head{position:sticky;top:64px;z-index:2;display:grid;gap:4px;padding:4px 0 6px;background:#fff;text-align:center}
+ .week-head b{font-weight:400;font-size:15px;line-height:1.3}
+ #weekCard .week-head select{width:100%;min-width:0;min-height:36px;margin:0;padding:4px;font-size:14px}
+ .week-times{display:grid;gap:2px}
+ #weekCard .week-cell{display:flex;align-items:center;gap:6px;min-width:0;width:100%;height:28px;margin:0;padding:0 6px;border:1px solid transparent;border-radius:5px;font-size:14px;font-weight:400;line-height:1.2;text-align:left;user-select:none}
+ .week-time{font-variant-numeric:tabular-nums}
+ .week-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #weekCard .open{background:#fff;border-color:#a9c2ab;color:#26352c}
+ #weekCard .closed{background:#e8e6ea;color:#59525f}
+ #weekCard .booked{background:#d3e5d2;border-color:#8fb092;color:#1f3a27}
+ #weekCard .week-cell:disabled{opacity:.45}
+ #weekCard .week-cell.picked{border-color:#6b4f94;box-shadow:inset 0 0 0 1px #6b4f94;background:#ece2f8;color:#3f2a5e}
+ #weekCard .week-cell:focus-visible{outline:2px solid #6b4f94;outline-offset:1px}
+ #weekCard .week-more{width:100%;min-height:36px;margin:6px 0;font-size:14px}
+ .week-bar{position:sticky;bottom:8px;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:10px;border:1px solid #cfc2df;border-radius:10px;background:#fff;box-shadow:0 4px 16px #2a1a4022;font-size:16px;overflow-wrap:anywhere}
+ .week-bar:empty{display:none}
+ .week-bar strong{font-weight:400}
+ .week-bar input{flex:1 1 150px;width:auto;min-width:0;min-height:44px;margin:0}
+ .week-actions,.week-kept{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+ .week-actions{margin-left:auto}
+ .week-kept{flex-basis:100%}
+ .week-kept b{font-weight:400}
+ #weekCard .week-bar button{width:auto;margin:0;min-height:44px;font-size:16px}
+}
+/* The site menu scrolls away in short landscape. */
+@media screen and (orientation:landscape) and (max-height:540px){.week-head{top:0}}
+@media screen and (pointer:coarse){#weekCard .week-cell{height:44px}#weekCard :is(.week-head select,.week-more){min-height:44px}}
+@media screen and (max-width:760px){
+ /* One day at a time, with every day of the week one tap away. */
+ .week-legend{margin-left:0}
+ .week-strip{position:sticky;top:60px;z-index:2;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:4px 0;margin-bottom:4px;background:#fff}
+ #weekCard .week-strip button{width:auto;min-width:0;min-height:44px;margin:0;padding:4px 1px;font-size:16px;line-height:1.2}
+ #weekCard .week-strip button[aria-pressed=true]{background:#ece2f8;border-color:#6b4f94;color:#3f2a5e}
+ .week-grid{display:block}
+ .week-day:not(.current){display:none}
+ .week-head{position:static;grid-template-columns:1fr 1fr;align-items:center;text-align:left}
+ #weekCard .week-head select{min-height:44px;font-size:16px}
+ .week-times{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #weekCard .week-cell{flex-direction:column;justify-content:center;gap:0;height:auto;min-height:44px;padding:4px;font-size:16px;text-align:center}
+ .week-name{max-width:100%;font-size:14px}
+ .week-actions{margin-left:0;width:100%}
+ #weekCard .week-actions button{flex:1 1 auto}
 }
 </style>

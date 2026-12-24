@@ -104,10 +104,10 @@ function journalMood(text){
 }
 
 // Align words and punctuation first. Offsets stay in UTF-16 for DOM Range and slice.
-function journalDiff(before,after){
+function journalAlign(before,after){
  const tokens=text=>Array.from(text.matchAll(/[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*|[^\s]/gu),
-  m=>({text:m[0],key:m[0].toLowerCase(),start:m.index,word:/[\p{L}\p{M}\p{N}]/u.test(m[0])}));
- const a=tokens(before),b=tokens(after),removed=[],added=[];
+  m=>({text:m[0],key:m[0].toLowerCase(),start:m.index,end:m.index+m[0].length,word:/[\p{L}\p{M}\p{N}]/u.test(m[0])}));
+ const a=tokens(before),b=tokens(after),ops=[];
  // Prefer case-only edits to word substitutions. Never pair a word with punctuation.
  const cost=(x,y)=>x.text===y.text?0:x.key===y.key?1:x.word===y.word?3:5;
  const rows=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1));
@@ -116,6 +116,16 @@ function journalDiff(before,after){
  for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)
   rows[i][j]=Math.min(rows[i+1][j]+2,rows[i][j+1]+2,rows[i+1][j+1]+cost(a[i],b[j]));
 
+ let i=0,j=0;
+ while(i<a.length||j<b.length){
+  if(i<a.length&&j<b.length&&rows[i][j]===rows[i+1][j+1]+cost(a[i],b[j]))ops.push([i++,j++]);
+  else if(i<a.length&&rows[i][j]===rows[i+1][j]+2)ops.push([i++,-1]);
+  else ops.push([-1,j++]);
+ }
+ return {a,b,ops};
+}
+function journalDiff(before,after,{a,b,ops}=journalAlign(before,after)){
+ const removed=[],added=[];
  function mark(list,token,start=0,end=token.text.length){
   if(start<end)list.push({start:token.start+start,end:token.start+end});
  }
@@ -140,13 +150,192 @@ function journalDiff(before,after){
    mark(removed,x,from,x.text.length-tail);mark(added,y,from,y.text.length-tail);
   }else{mark(removed,x);mark(added,y)}
  }
- let i=0,j=0;
- while(i<a.length||j<b.length){
-  if(i<a.length&&j<b.length&&rows[i][j]===rows[i+1][j+1]+cost(a[i],b[j]))replace(a[i++],b[j++]);
-  else if(i<a.length&&rows[i][j]===rows[i+1][j]+2)mark(removed,a[i++]);
-  else mark(added,b[j++]);
+ for(const [i,j] of ops){
+  if(i<0)mark(added,b[j]);
+  else if(j<0)mark(removed,a[i]);
+  else replace(a[i],b[j]);
  }
  return {removed,added};
+}
+
+// One entry per change a writer can accept: each replaced word, together with any word
+// or mark added or removed right beside it. Positions are token indexes on both sides.
+function journalChanges({a,b,ops}){
+ const groups=[];let run=null,i=0,j=0;
+ const open=()=>{run={i0:i,i1:i,j0:j,j1:j,paired:false};groups.push(run)};
+ for(const [x,y] of ops){
+  const paired=x>=0&&y>=0;
+  if(paired&&a[x].text===b[y].text)run=null;
+  else{
+   if(!run||(paired&&run.paired))open();
+   run.paired||=paired;
+  }
+  if(x>=0)i++;
+  if(y>=0)j++;
+  if(run){run.i1=i;run.j1=j}
+ }
+ return groups;
+}
+const journalSpan=(text,tokens,from,to)=>from<to?text.slice(tokens[from].start,tokens[to-1].end):'';
+// Text to add or take away together with the space that joins it to its neighbour.
+function journalJoined(text,tokens,from,to){
+ if(from)return text.slice(tokens[from-1].end,tokens[to-1].end);
+ return text.slice(tokens[from].start,to<tokens.length?tokens[to].start:tokens[to-1].end);
+}
+// The corrections belong to the text that was corrected. Later writing never becomes a
+// correction, so accepting one cannot delete a sentence the writer has added since.
+function journalCorrections(original,corrected){
+ const aligned=journalAlign(original,corrected),{a,b}=aligned;
+ return journalChanges(aligned).map(({i0,i1,j0,j1})=>{
+  const before=journalSpan(original,a,i0,i1),after=journalSpan(corrected,b,j0,j1);
+  const spaced=(text,from,to)=>[/\s/.test(text[from-1]||' '),/\s/.test(text[to]||' ')];
+  return {i0,i1,j0,j1,before,after,
+   spacedBefore:i0<i1?spaced(original,a[i0].start,a[i1-1].end):null,spacedAfter:j0<j1?spaced(corrected,b[j0].start,b[j1-1].end):null,key:j0+':'+j1+':'+before,previous:j0?b[j0-1].text:'',
+   beforeStart:i0<i1?a[i0].start:-1,beforeEnd:i0<i1?a[i1-1].end:-1,
+   afterStart:j0<j1?b[j0].start:-1,afterEnd:j0<j1?b[j1-1].end:-1,
+   joinedBefore:i0<i1?journalJoined(original,a,i0,i1):'',joinedAfter:j0<j1?journalJoined(corrected,b,j0,j1):''};
+ });
+}
+// Where each correction stands in the current text, and the edit that would accept it
+// (open) or take it back (accepted).
+function journalCorrectionStates(corrections,current,corrected){
+ const aligned=journalAlign(current,corrected),{a,b,ops}=aligned,changes=journalChanges(aligned),match=new Map();
+ for(const [i,j] of ops)if(i>=0&&j>=0&&a[i].text===b[j].text)match.set(j,i);
+ // Insert next to the closest neighbour that is still in the text.
+ const beside=({j0,j1},joined)=>{
+  const after=at=>({start:at,end:at,text:/^\s/.test(joined)||at===0||!/\s$/.test(joined)?joined:' '+joined.trimEnd()});
+  const ahead=at=>({start:at,end:at,text:joined.trimStart()+(/\s$/.test(joined)?'':' ')});
+  if(match.has(j0-1))return after(a[match.get(j0-1)].end);
+  if(match.has(j1))return ahead(a[match.get(j1)].start);
+  for(let j=j0-2;j>=0;j--)if(match.has(j))return after(a[match.get(j)].end);
+  for(let j=j1+1;j<b.length;j++)if(match.has(j))return ahead(a[match.get(j)].start);
+  return after(current.length);
+ };
+ // A mark that replaces a word joins the word before it, and a word that replaces a mark does not.
+ const swap=(start,end,text,[left,right])=>{
+  if(start&&left&&!/\s/.test(current[start-1]))text=' '+text;
+  else if(!left&&current[start-1]===' ')start--;
+  if(end<current.length&&right&&!/\s/.test(current[end]))text+=' ';
+  else if(!right&&current[end]===' ')end++;
+  return {start,end,text};
+ };
+ const cut=(start,end)=>{
+  if(/\s/.test(current[start-1]||''))start--;
+  else if(!start&&/\s/.test(current[end]||''))end++;
+  return {start,end,text:''};
+ };
+ return corrections.map(item=>{
+  const {j0,j1,before,after}=item;
+  let accepted=true;
+  for(let j=j0;j<j1;j++)accepted&&=match.has(j);
+  const change=changes.find(g=>j0===j1?g.j0<=j0&&g.j1>=j0:g.j0<j1&&g.j1>j0&&!accepted);
+  let start=-1,end=-1;
+  if(change&&change.i0<change.i1){
+   start=a[change.i0].start;end=a[change.i1-1].end;
+   const [found]=journalPhraseOffsets(current.slice(start,end),before);
+   if(found!==undefined){start+=found;end=start+before.length}
+   else if(j0===j1)start=-1;
+  }
+  if(j0===j1)accepted=start<0;
+  if(accepted){
+   let edit;
+   if(j0===j1)edit=beside(item,item.joinedBefore);
+   else{
+    const from=a[match.get(j0)].start,to=a[match.get(j1-1)].end;
+    edit=before?swap(from,to,before,item.spacedBefore):cut(from,to);
+   }
+   return {accepted,shown:before,start:-1,end:-1,edit};
+  }
+  if(start<0)return {accepted,shown:before,start,end,edit:beside(item,item.joinedAfter)};
+  return {accepted,shown:current.slice(start,end),start,end,edit:after?swap(start,end,after,item.spacedAfter):cut(start,end)};
+ });
+}
+function journalStillCorrects(current,corrected){
+ const {a,b,ops}=journalAlign(current,corrected);
+ return ops.filter(([i,j])=>i>=0&&j>=0&&a[i].key===b[j].key).length*2>=b.length;
+}
+const journalSplice=(text,{start,end,text:next})=>text.slice(0,start)+next+text.slice(end);
+
+// Smallest replacements that turn one passage into the other. Line breaks the writer
+// made are kept: a correction may change words and add a paragraph, never merge them.
+function journalTextEdits(before,after){
+ const {removed,added}=journalDiff(before,after);
+ // Characters outside the marked ranges are the same on both sides, in the same order.
+ const kept=(text,ranges)=>{
+  const result=[];let at=0;
+  for(let i=0;i<text.length;i++){
+   while(at<ranges.length&&i>=ranges[at].end)at++;
+   if(!/\s/.test(text[i])&&!(at<ranges.length&&i>=ranges[at].start))result.push(i);
+  }
+  return result;
+ };
+ const a=kept(before,removed),b=kept(after,added),edits=[];
+ for(let k=0;k<=a.length;k++){
+  const from=k?a[k-1]+1:0,old=before.slice(from,k<a.length?a[k]:before.length);
+  let next=after.slice(k?b[k-1]+1:0,k<b.length?b[k]:after.length);
+  // Blank space at either end of the entry is not part of a correction.
+  if(old===next||(!old.trim()&&!next.trim()&&(!k||k===a.length||(old.includes('\n')&&next.includes('\n')))))continue;
+  if(old.includes('\n'))next=next.replace(/\s*\n\s*/g,'\n');
+  const lines=old.split('\n'),parts=next.split('\n'),extra=parts.length-lines.length;
+  if(extra>0)parts.unshift(parts.splice(0,extra+1).join('\n'));
+  let start=from;
+  lines.forEach((line,i)=>{
+   let text=parts[i]??'',head=0,tail=0;
+   // This break stays, so a space that stood in for it is not needed.
+   if(extra<0&&i===parts.length-1)text=text.trimEnd();
+   if(line.trim()||text.trim()||text.includes('\n')||lines.length===1){
+    while(head<line.length&&line[head]===text[head])head++;
+    while(tail<line.length-head&&tail<text.length-head&&line.at(-1-tail)===text.at(-1-tail))tail++;
+    if(head+tail<line.length||head+tail<text.length)
+     edits.push({start:start+head,end:start+line.length-tail,text:text.slice(head,text.length-tail)});
+   }
+   start+=line.length+1;
+  });
+ }
+ return edits;
+}
+
+// Read the editor as text while remembering where every character lives.
+function journalTextMap(roots){
+ const units=[];let text='',pending=false;
+ const add=(char,node,offset)=>{text+=char;units.push(node?{node,offset}:null)};
+ const divide=()=>{if(text&&!text.endsWith('\n'))pending=true};
+ function walk(node){
+  if(node.nodeType===3){
+   for(let i=0;i<node.data.length;i++){
+    if(pending){add('\n');pending=false}
+    add(node.data[i]==='\u00a0'?' ':node.data[i],node,i);
+   }
+   return;
+  }
+  if(node.nodeType!==1||node.matches('[data-journal-sticker],img'))return;
+  if(node.tagName==='BR'){if(pending){add('\n');pending=false}add('\n');return}
+  const block=/^(DIV|P|UL|OL|LI|H[1-6]|BLOCKQUOTE)$/.test(node.tagName);
+  if(block)divide();
+  for(const child of node.childNodes)walk(child);
+  if(block)divide();
+ }
+ for(const root of roots){divide();walk(root)}
+ return {text,units};
+}
+function journalMapRange({units},{start,end}){
+ const first=units[start],last=units[end-1];
+ if(!first||!last)return null;
+ const range=document.createRange();
+ range.setStart(first.node,first.offset);range.setEnd(last.node,last.offset+1);
+ return range;
+}
+// Change only the corrected characters, so fonts, colors, photos and stickers stay put.
+function applyJournalText(roots,after){
+ const {text,units}=journalTextMap(roots);
+ for(const edit of journalTextEdits(text,after).reverse()){
+  const first=units.slice(edit.start,edit.end).find(Boolean),before=units[edit.start-1],next=units[edit.start];
+  const spot=first||(before?{node:before.node,offset:before.offset+1}:next);
+  for(let i=edit.end-1;i>=edit.start;i--)units[i]?.node.deleteData(units[i].offset,1);
+  if(!edit.text)continue;
+  if(spot)spot.node.insertData(spot.offset,edit.text);
+  else roots[0].append(edit.text);
+ }
 }
 
 function journalPhraseOffsets(text,phrase){
@@ -186,7 +375,12 @@ function journalReview({original,corrected,feedback}){
   return [issue];
  });
  const required=parse.filter(x=>x.priority).slice(0,3),optional=parse.filter(x=>!x.priority);
- return {original,corrected,feedback,optional,issues:[...required,...optional],get diff(){return fullDiff()}};
+ // The explanation that belongs to one correction: the shortest passage that covers it.
+ const noteFor=({beforeStart,beforeEnd,afterStart,afterEnd})=>parse.filter(issue=>{
+  const inside=(text,phrase,start,end)=>start>=0&&journalPhraseOffsets(text,phrase).some(at=>at<=start&&at+phrase.length>=end);
+  return beforeStart<0?inside(corrected,issue.after,afterStart,afterEnd):inside(original,issue.before,beforeStart,beforeEnd);
+ }).sort((x,y)=>x.before.length-y.before.length)[0];
+ return {original,corrected,feedback,optional,issues:[...required,...optional],explained:parse,noteFor,get diff(){return fullDiff()}};
 }
 
 function journalSummary(node,items,month){

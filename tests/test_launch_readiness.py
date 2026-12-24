@@ -939,8 +939,9 @@ class LaunchReadiness(unittest.TestCase):
                     finally:
                         db.set_trace_callback(None)
                     reads = [q for q in statements if q.lstrip().upper().startswith('SELECT')]
-                    self.assertEqual(len(reads), 1)
-                    start, end = s.hours(day)
+                    # One read each for the day's hours and its bookings.
+                    self.assertEqual(len(reads), 2)
+                    start, end = 720, 1320
                     expected = [s.hm(t) for t in range(start, end - duration + 1, 30)
                                 if not any('slot-' + status != exclude and t < 750 + 30*i and t + duration > 720 + 30*i
                                             for i, status in enumerate(statuses[:6]))]
@@ -6056,68 +6057,134 @@ class LaunchReadiness(unittest.TestCase):
         def blocks(): return [r for r in teacher.get('/api/admin/records').json['records'] if r['status']=='blocked']
         return isolated,teacher,slots,blocks
 
-    def test_former_fixed_block_is_listed_released_and_never_returns(self):
+    def availability(self, client, opening, scope, *times, **extra):
+        return self.post(client,'/api/admin/availability',dict(extra,open=opening,scope=scope,times=[
+            dict(date=day,start=start,end=end) for day,start,end in times]))
+
+    def test_former_fixed_block_opens_and_never_returns(self):
         s=self.studio
         isolated,teacher,slots,blocks=self.block_studio('fixed-block')
         day='2027-01-05'
         self.assertEqual([(r['date'],r['start'],r['end'],r['block_source']) for r in blocks()],[(day,'19:00','22:00','fixed')])
         self.assertIn('18:00',slots(day))
         self.assertFalse({'18:30','19:00','21:00'}&set(slots(day)))
-        released=self.post(teacher,'/api/admin/unblock',dict(date=day,start='19:00',end='22:00'))
-        self.assertEqual(released.status_code,200,released.json)
+        self.assertEqual(self.availability(teacher,True,'date',(day,'19:00','22:00')).status_code,200)
         self.assertEqual(blocks(),[])
         self.assertLessEqual({'18:30','19:00','21:00'},set(slots(day)))
         s.init_schema(isolated)  # A restart must not restore it.
         self.assertEqual(blocks(),[])
-        self.assertEqual(self.post(teacher,'/api/admin/unblock',dict(date=day,start='19:00',end='22:00')).status_code,409)
 
-    def test_partial_release_keeps_the_rest_and_never_touches_bookings(self):
+    def test_one_date_opens_and_closes_without_touching_lessons(self):
         s=self.studio
-        _,teacher,slots,blocks=self.block_studio('partial-release')
-        day='2027-01-04'
+        _,teacher,slots,blocks=self.block_studio('one-date')
+        day,next_week='2027-01-04','2027-01-11'
         with s.db() as c:
             for ident,status,start,end in (('lesson','paid','15:00','15:50'),('payment','review','17:00','17:50')):
                 c.execute('INSERT INTO bookings(id,date,start,end,status,student_id) VALUES(?,?,?,?,?,?)',(ident,day,start,end,status,'student_a'))
             before=[tuple(r) for r in c.execute("SELECT * FROM bookings WHERE status<>'blocked' ORDER BY id")]
-        self.assertEqual(self.post(teacher,'/api/admin/block',dict(date=day,start='14:30',end='16:00')).status_code,409)
-        self.assertEqual(self.post(teacher,'/api/admin/block',dict(date=day,start='12:00',end='14:30',reason='Dentist')).status_code,200)
-        self.assertEqual(self.post(teacher,'/api/admin/unblock',dict(date=day,start='12:30',end='13:30')).status_code,200)
+        for start,end in (('14:30','16:00'),('17:00','18:00')):
+            for opening in (True,False):
+                self.assertEqual(self.availability(teacher,opening,'date',(day,start,end)).status_code,409)
+        self.assertEqual(self.availability(teacher,False,'date',(day,'12:00','14:30'),reason='Dentist').status_code,200)
+        self.assertEqual(self.availability(teacher,True,'date',(day,'12:30','13:30')).status_code,200)
         self.assertEqual([(r['start'],r['end'],r['reason'],r['block_source']) for r in blocks() if r['date']==day],
                          [('12:00','12:30','Dentist','manual'),('13:30','14:30','Dentist','manual')])
-        self.assertIn('12:30',slots(day))
-        self.assertNotIn('13:00',slots(day))
-        # Releasing the whole day opens blocks only. Lessons and unsettled payments still hold their time.
-        self.assertEqual(self.post(teacher,'/api/admin/unblock',dict(date=day,start='00:00',end='23:59')).status_code,200)
-        self.assertFalse({'15:00','17:00'}&set(slots(day)))
-        self.assertEqual(self.post(teacher,'/api/admin/unblock',dict(date=day,start='15:00',end='15:50')).status_code,409)
+        self.assertEqual([t for t in slots(day) if t<'15:00'],['12:30'])
+        # Outside regular hours, only this date is extended. 50 minutes need one continuous opening.
+        self.assertEqual(self.availability(teacher,True,'date',(day,'09:00','10:00')).status_code,200)
+        self.assertEqual([t for t in slots(day) if t<'12:00'],['09:00'])
+        self.assertNotIn('09:00',slots(next_week))
+        self.assertIn('12:00',slots(next_week))
+        # A student can book the new time, and a closed one stays refused.
         with s.db() as c:
+            self.assertTrue(s.within_hours(c,s.parse_date(day),540,590))
+            self.assertFalse(s.within_hours(c,s.parse_date(day),570,620))
             self.assertEqual([tuple(r) for r in c.execute("SELECT * FROM bookings WHERE status<>'blocked' ORDER BY id")],before)
 
-    def test_weekly_blocks_are_atomic_and_release_one_or_all_weeks(self):
+    def test_every_week_edits_regular_hours_and_keeps_exceptions_and_lessons(self):
         s=self.studio
-        _,teacher,slots,blocks=self.block_studio('weekly-block')
-        weekly=dict(date='2027-01-07',start='13:00',end='14:00',weeks=3)
+        _,teacher,slots,blocks=self.block_studio('every-week')
+        # Dec 29 has its own December hours; other Tuesdays follow the regular week.
+        opened=self.availability(teacher,True,'week',('2027-01-12','10:00','11:00'))
+        self.assertEqual(opened.status_code,200,opened.json)
+        self.assertEqual(opened.json['kept'],['2026-12-29'])
+        for day in ('2027-01-12','2027-01-19','2027-03-23'):
+            self.assertIn('10:00',slots(day))
+        for day in ('2026-12-29','2027-01-13'):
+            self.assertNotIn('10:00',slots(day))
         with s.db() as c:
-            c.execute("INSERT INTO bookings(id,date,start,end,status,student_id) VALUES('taken','2027-01-21','13:00','13:50','paid','student_a')")
-        refused=self.post(teacher,'/api/admin/block',weekly)
-        self.assertEqual(refused.status_code,409)
-        self.assertIn('2027-01-21',refused.json['error'])
-        self.assertEqual([r for r in blocks() if r['block_source']=='weekly'],[])
-        with s.db() as c: c.execute("DELETE FROM bookings WHERE id='taken'")
-        self.assertEqual(self.post(teacher,'/api/admin/block',weekly).status_code,200)
-        rows=[r for r in blocks() if r['block_source']=='weekly']
-        self.assertEqual([r['date'] for r in rows],['2027-01-07','2027-01-14','2027-01-21'])
-        self.assertEqual(self.post(teacher,'/api/admin/unblock',dict(date='2027-01-14',start='13:00',end='14:00')).status_code,200)
-        self.assertIn('13:00',slots('2027-01-14'))
-        self.assertNotIn('13:00',slots('2027-01-07'))
-        self.assertEqual(self.post(teacher,'/api/admin/unblock',dict(series=rows[0]['block_series'])).json['released'],2)
-        self.assertEqual([r['block_source'] for r in blocks()],['fixed'])
-        for bad in (dict(weekly,weeks=14),dict(weekly,weeks=0.5),dict(weekly,date='2027-03-25',weeks=2)):
-            self.assertEqual(self.post(teacher,'/api/admin/block',bad).status_code,400)
-        for bad in (dict(series=''),dict(series=['x']),{}):
-            self.assertEqual(self.post(teacher,'/api/admin/unblock',bad).status_code,400)
+            c.execute("INSERT INTO bookings(id,date,start,end,status,student_id) VALUES('kept','2027-01-19','20:00','20:50','paid','student_a')")
+        closed=self.availability(teacher,False,'week',('2027-01-12','20:00','22:00'))
+        self.assertEqual([r['id'] for r in closed.json['lessons']],['kept'])
+        self.assertEqual(slots('2027-01-26')[-1],'19:00')
+        with s.db() as c:
+            self.assertEqual(c.execute("SELECT status FROM bookings WHERE id='kept'").fetchone()[0],'paid')
+        # The changed date itself follows the change even when it has its own hours.
+        self.assertEqual(self.availability(teacher,False,'week',('2026-12-29','12:00','13:00')).status_code,200)
+        self.assertEqual(slots('2026-12-29')[0],'13:00')
+        self.assertEqual(slots('2027-02-02')[:2],['10:00','13:00'])
+
+    def test_undo_restores_the_last_change_only(self):
+        s=self.studio
+        _,teacher,slots,blocks=self.block_studio('undo')
+        day='2027-01-05'
+        original,rows=slots(day),blocks()
+        def undo(token): return self.post(teacher,'/api/admin/availability/undo',dict(undo=token))
+        first=self.availability(teacher,True,'week',(day,'19:00','22:00')).json['undo']
+        self.assertEqual(blocks(),[])
+        self.assertEqual(undo(first).status_code,200)
+        self.assertEqual((slots(day),blocks()),(original,rows))
+        self.assertEqual(undo(first).status_code,409)
+        first=self.availability(teacher,False,'date',(day,'12:00','13:00')).json['undo']
+        second=self.availability(teacher,False,'week',(day,'13:00','14:00')).json['undo']
+        self.assertEqual(undo(first).status_code,409)
+        self.assertEqual(undo(second).status_code,200)
+        self.assertEqual(slots(day)[0],'13:00')
+        # A lesson booked after opening a time survives the undo.
+        opened=self.availability(teacher,True,'date',(day,'19:00','22:00')).json['undo']
+        with s.db() as c:
+            c.execute("INSERT INTO bookings(id,date,start,end,status,student_id) VALUES('new',?,'20:00','20:50','paid','student_a')",(day,))
+        self.assertEqual(undo(opened).status_code,200)
+        with s.db() as c:
+            self.assertEqual(c.execute("SELECT status FROM bookings WHERE id='new'").fetchone()[0],'paid')
+
+    def test_location_and_embedded_schedule_follow_teacher_changes(self):
+        import json,re
+        s=self.studio
+        _,teacher,slots,_=self.block_studio('location')
+        day='2027-01-06'
+        with s.db() as c:
+            c.execute("INSERT INTO bookings(id,date,start,end,status,student_id,lesson_mode,lesson_location) VALUES('here',?,'15:00','15:50','paid','student_a','in_person','yeongdeungpo')",(day,))
+        endpoint='/api/admin/availability/location'
+        self.assertEqual([r['id'] for r in self.post(teacher,endpoint,dict(date=day,location='bangbae')).json['lessons']],['here'])
+        from studio_schedule import lesson_location
+        with s.db() as c:
+            self.assertEqual(lesson_location(c,day,'in_person','bangbae'),'bangbae')
+            with self.assertRaisesRegex(ValueError,'방배'): lesson_location(c,day,'in_person','yeongdeungpo')
+        self.assertEqual(self.post(teacher,endpoint,dict(date=day,location=None)).status_code,200)
+        with s.db() as c: self.assertEqual(lesson_location(c,day,'in_person','yeongdeungpo'),'yeongdeungpo')
+        self.assertEqual(slots(day)[0],'14:00')  # Only the location changed.
+        self.assertEqual(self.post(teacher,endpoint,dict(date=day,location='busan')).status_code,400)
+        self.availability(teacher,True,'date',(day,'09:00','10:00'))
+        for client,path in ((s.app.test_client(),'/'),(teacher,'/?page=teacher')):
+            html=client.get(path).get_data(as_text=True)
+            data=json.loads(re.search(r'id="studioSchedule">(.*?)</script>',html,re.S).group(1))
+            self.assertEqual(data['days'][day],dict(ranges=[[540,600],[840,1320]],location=None))
+            self.assertNotIn('2026-12-15',data['days'])
+
+    def test_availability_requires_the_teacher_and_valid_times(self):
+        s=self.studio
+        _,teacher,_,_=self.block_studio('availability-access')
+        good=('2027-01-05','12:00','13:00')
         for client in (self.member(),s.app.test_client()):
-            self.assertEqual(self.post(client,'/api/admin/unblock',dict(series=rows[0]['block_series'])).status_code,401)
+            self.assertEqual(client.get('/api/admin/availability').status_code,401)
+            self.assertEqual(self.availability(client,True,'date',good).status_code,401)
+            for path in ('location','undo'):
+                self.assertEqual(self.post(client,'/api/admin/availability/'+path,{}).status_code,401)
+        for times in ([],[('2027-01-05','12:15','13:00')],[('2027-01-05','13:00','12:00')],[('2026-12-01','12:00','13:00')],[('2027-06-01','12:00','13:00')]):
+            self.assertEqual(self.availability(teacher,True,'date',*times).status_code,400)
+        self.assertEqual(self.availability(teacher,'yes','date',good).status_code,400)
+        self.assertEqual(self.availability(teacher,True,'month',good).status_code,400)
 
     def test_schema_order_migration_keeps_existing_rows_and_scans_columns_once(self):
         s=self.studio
