@@ -21,3 +21,7 @@
 .mock-entry :is(input,a,button):focus-visible{outline:3px solid #9781c1;outline-offset:2px}
 .mock-entry [role=alert]{min-height:1.6em;margin:8px 0 0;color:#a12f36;font-size:16px}
 .mock-exam-page:not(:has(#speakingSetup:not([hidden]))) .mock-exam-bar a{display:none}
+.mock-entry .note{margin:12px 0 0;font-size:16px;color:#54515a}
+.mock-exam-page .speaking-join{margin:16px 0;padding:16px;border-radius:12px;background:var(--studio-lavender-surface,#eee8f5)}
+.mock-exam-page .speaking-join h4{margin:0 0 4px;font-size:18px}
+.mock-exam-page .speaking-join p{margin:0 0 12px}

@@ -159,7 +159,7 @@ return studioJsonRequest(path,data,method,{sessionCheck:true,bookingMessage:true
 async function studioJsonRequest(path,data,method,options={}){
 if(window.studioStudentPreview)return window.studioPreviewRequest(path,data,method);
 // The public exam link has no account pages. The server also rejects these requests.
-if(window.studioMockExam&&!/^studio\/(speaking-|opic-survey|tts$)/.test(path))throw Error('모의고사 링크에서는 이용할 수 없는 기능이에요.');
+if(window.studioMockExam&&!/^studio\/(speaking-|opic-survey|tts$)|^mock\/claim$/.test(path))throw Error('모의고사 링크에서는 이용할 수 없는 기능이에요.');
 const verb=method||(data?'POST':'GET'),isRead=verb.toUpperCase()==='GET',startup=isRead&&['config','student/me'].includes(path);
 const attempts=startup?2:1,external=options.signal;
 for(let attempt=0;attempt<attempts;attempt++){
@@ -1084,6 +1084,13 @@ function sessionStorageKey(name){return 'blissful.'+name+'.v1.'+(location.pathna
 function sessionWasSigned(){try{return sessionStorage.getItem(sessionStorageKey('signed'))==='1'}catch{return false}}
 function markSessionSigned(signed){if(window.studioMockExam)return;try{if(signed)sessionStorage.setItem(sessionStorageKey('signed'),'1');else sessionStorage.removeItem(sessionStorageKey('signed'))}catch{}}
 function sessionStatus(message,retry=false){let el=document.getElementById('studioSessionStatus');if(!el){el=make('div','notice');el.id='studioSessionStatus';el.setAttribute('role','status');$('main.wrap').prepend(el)}el.replaceChildren();el.hidden=!message;if(message){el.append(document.createTextNode(message));if(retry)el.append(button('다시 연결','secondary',()=>location.reload()))}}
+// A visitor chose to sign up from a mock exam result. The server moves the exam; this only opens it once.
+function takeClaimedMockResult(){
+ if(window.studioMockExam)return false;
+ let started=0;
+ try{started=Number(localStorage.getItem('studio-mock-claim'));localStorage.removeItem('studio-mock-claim')}catch{}
+ return window.studioOpenMockResult=started>Date.now()-7200000;
+}
 function clearStoredCart(){try{sessionStorage.removeItem(sessionStorageKey('cart'));sessionStorage.removeItem('blissful-policy-return')}catch{}}
 function saveStoredCart(){if(!student||!cartItem){clearStoredCart();return}try{sessionStorage.setItem(sessionStorageKey('cart'),JSON.stringify({owner:student.id,n:cartItem.n,q:cartItem.q,bankTest:!!cartItem.bankTest,at:Date.now()}))}catch{}}
 function trialNeedsPhone(){

@@ -17,3 +17,9 @@ Run node tests/speaking_plan.mjs, node tests/speaking_rotation.cjs and the Pytho
 Finished or partly finished attempts are delivered automatically. The administrator can open recordings and answers for these guests only; member answers keep the existing instructor-only rule. Guests share a smaller part of the daily AI and voice allowance, plus limits on guest count, attempts and storage. Pronunciation scoring and notebook tools are not offered. Names are not verified, so another browser or a cleared cookie creates another record.
 
 Run `python -m unittest discover -s tests -p test_mock_exams.py`.
+
+### From guest to member
+
+The result page offers sign-up after the exam has been delivered. `studio_mock_claims.py` sets a signed two-hour claim, then moves the exam on the first request after email, social or existing-account sign-in. It reuses the private profile merge, which leaves both profiles unchanged if an unrecognised record is linked. Moved attempts carry `guest` in the summary, so the administrator can still open those answers; later member attempts stay private.
+
+A guest can request feedback on two answers in each exam, enforced by the server as four per day. After moving, the member can finish the remaining feedback from the saved transcript in My Progress. The estimated range is not offered to guests.

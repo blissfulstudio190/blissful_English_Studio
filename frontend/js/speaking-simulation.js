@@ -12,6 +12,7 @@
  if(readingSize){readingSize.element.classList.add('speaking-reading-size');readingSize.element.hidden=true;panel.querySelector('.speaking-heading')?.insertBefore(readingSize.element,ui.Exit)}
  // A public link opens one exam and delivers every finished attempt to the teacher.
  const mock=window.studioMockExam||null;
+ const freeFeedbackUsed=()=>results.filter(result=>result?.suggestion).length>=2;
  const OPIC_TOTAL=40*60,OPIC_SUGGESTED_SECONDS=120,OPIC_FIRST_SESSION=7;
  let exam='opic',mode='exam',questions=[],index=0,results=[],owner='',phase='setup',session=0,timer=null,overallTimer=null,deadline=0,expired=false,recorder=null,speech=null,surveyIndex=0,answers=[],level=0,goal='',plan=null,adjusted=false,listens=[],speechTimeout=null;
  let autoTranscribe=false,voiceApproved=null,voicePending=null,voiceCache=new Map(),speechRun=0,speechUrl=null,speechButton=null,speechLabel='',pronunciationCapability=null;
@@ -608,6 +609,7 @@
    transcribe.hidden=!!result.transcriptReady||busy||needsAuto();
    transcribe.disabled=blocked||!enabled();
    transcribe.textContent=result.parts?.length?'텍스트 변환 계속':result.transcribeAttempted||result.autoSkipped?'텍스트 변환 다시 시도':'텍스트 변환';
+   suggest.hidden=!!mock&&!complete()&&freeFeedbackUsed();
    suggest.disabled=blocked||!enabled()||!transcript.value.trim()||!result.transcriptReady||!!complete();
    if(pronunciation)pronunciation.disabled=blocked||!pronunciationEnabled||!!result.pronunciation;
    mainPractice.hidden=!practiceText();
@@ -823,6 +825,18 @@
   notice.setAttribute('role','status');
   info.textContent='저장한 녹음, 답변 원문과 피드백은 본인과 원본 열람 권한이 있는 수업 담당자만 볼 수 있습니다. 관리자와 다른 수업 담당자는 요약만 봅니다. 최근 60개를 보관하며 My Progress에서 삭제할 수 있습니다.';
   if(sample)info.textContent='미리보기 결과는 이 창의 My Progress에서만 확인할 수 있어요.';
+  // Sign-up comes after the result, never before the exam. The server moves this exam to the new account.
+  const join=mock?button('회원가입하고 이어보기','primary'):null;
+  if(join)join.onclick=async()=>{
+   if(!valid()||join.disabled)return;
+   joining=true;update();
+   try{
+    await api('mock/claim',{});
+    try{localStorage.setItem('studio-mock-claim',String(Date.now()))}catch{}
+    location.assign('/?page=signup');
+   }catch(error){joining=false;if(valid()){notice.textContent=error.message;update();}}
+  };
+  let joining=false;
   if(mock)info.textContent='녹음과 답변은 스튜디오에 자동으로 전달돼요.';
   let band='',ratedText='',saving=false,rating=false,saved='',failed='',autoSave=null;
   const evidence=()=>questions.map((q,i)=>({task:q.type,question:q.prompt,context:data.taskContext(q),transcript:results[i]?.transcript?.trim()||''}));
@@ -830,13 +844,17 @@
    const entries=evidence();
    if(band&&JSON.stringify(entries)!==ratedText){band='';estimate.textContent='';}
    const ready=entries.every((entry,i)=>results[i]?.blob&&entry.transcript&&results[i].transcriptReady);
-   rate.hidden=isPractice()||!ready;
+   rate.hidden=!!mock||isPractice()||!ready;
    rate.disabled=rating||saving||!!band;
    const state=JSON.stringify([reportData(band),answerSnapshot()]),same=saved===state;
    save.disabled=saving||rating||same;
    if(mock&&!same&&!saving&&!rating&&state!==failed&&!(saved&&busy())){
     // Deliver the recordings first, then once more after transcription or edits settle.
     clearTimeout(autoSave);autoSave=setTimeout(()=>{if(valid())void persist();},saved?2500:0);
+   }
+   if(join){
+    const waiting=!same||saving||busy();
+    join.disabled=joining||waiting&&!failed;join.textContent=waiting&&!failed?'답변 정리 중…':'회원가입하고 이어보기';
    }
    save.textContent=saving?'저장 중…':same?'저장 완료':saved?'다시 저장':'결과 저장';
   }
@@ -877,12 +895,17 @@
   save.onclick=()=>void persist();
   actions.append(save,rate);
   reportPanel.append(estimate,info,actions,notice);
+  if(join){
+   const offer=make('div','speaking-join');
+   offer.append(make('h4','','결과를 저장하고 전체 피드백 받기'),make('p','','가입하면 이 녹음과 답변이 내 계정에 저장되고, 나머지 문항의 AI 피드백도 받을 수 있어요.'),join);
+   reportPanel.append(offer);
+  }
   ui.ReviewGoal.after(reportPanel);update();
   return update;
  }
  function review(){
   releaseCapture();clearOverallTimer();show('review');status();ui.PracticeContent.replaceChildren();ui.Recordings.replaceChildren();ui.BatchStatus.textContent='';
-  const completed=results.filter(Boolean).length,token=session,controllers=[];let enabled=false,batch=false;
+  const completed=results.filter(Boolean).length,token=session,controllers=[];let enabled=false,batch=false,freeClosed=false;
   const valid=()=>current(token)&&phase==='review';
   const updateReport=completed?reportTools(valid,()=>batch||controllers.some(c=>c.busy)):()=>{};
   const items=()=>Array.from(ui.Recordings.querySelectorAll(':scope > details.speaking-review-item'));
@@ -929,12 +952,16 @@
    };
    item.querySelector('.speaking-review-actions').prepend(retry);
    if(sample&&results[i])sample.feedback(item,q,results[i],firstTakes[i]);
-   else if(results[i])controllers.push(addAnalysis(item,q,i,results[i],token,()=>enabled,{locked:()=>batch,changed:updateBatch}));
+   else if(results[i])controllers.push(addAnalysis(item,q,i,results[i],token,()=>enabled,{locked:()=>batch,changed:()=>{
+    updateBatch();
+    // The second free feedback closes the remaining buttons at once.
+    if(mock&&freeFeedbackUsed()&&!freeClosed){freeClosed=true;controllers.forEach(c=>c.paint());}
+   }}));
    else reviewNotes(item,q,i,valid);
   });
   readingSize?.refresh();
   ui.ToggleAll.onclick=()=>{const open=!items().every(item=>item.open);for(const item of items())item.open=open;updateToggle();};
-  ui.AnalyzeAll.hidden=!!sample||!completed;updateToggle();updateBatch();
+  ui.AnalyzeAll.hidden=!!sample||!!mock||!completed;updateToggle();updateBatch();
   if(sample)return;
   async function runBatch(action,automatic=false){
    if(!valid()||!enabled||batch||controllers.some(c=>c.busy))return;

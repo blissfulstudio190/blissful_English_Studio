@@ -10,12 +10,15 @@ import studio_instructors as accounts
 import studio_mock_limits as mock_guests
 
 
-def permitted(db, context, owner):
+def permitted(db, context, owner, attempt):
     if context.review_request() or session.get('review_scope'):
         return False
     if context.auth():
         # Guests agree to this on the entry page. Members' answers stay private to their instructor.
-        return mock_guests.is_guest(owner)
+        # Attempts moved into a new account keep the same agreement.
+        return mock_guests.is_guest(owner) or bool(db.execute(
+            '''SELECT 1 FROM speaking_results WHERE owner=? AND attempt=?
+               AND json_extract(summary,'$.guest')=1''', (owner, attempt)).fetchone())
     if session.get('instructor'):
         # Validate the ticket, current role and current assignment for every
         # recording, including media range requests after the page was opened.
@@ -47,7 +50,7 @@ def register_review(app, context, reply):
         key = (request.args.get('owner'), request.args.get('attempt'))
         with context.db() as db, db:
             db.execute('BEGIN')
-            if not permitted(db, context, key[0]):
+            if not permitted(db, context, *key):
                 return context.error('조회 권한이 없습니다.', 403)
             # The caller already has the summary. Load only the selected attempt.
             if not db.execute("SELECT 1 FROM sqlite_master WHERE name='speaking_answers'").fetchone():

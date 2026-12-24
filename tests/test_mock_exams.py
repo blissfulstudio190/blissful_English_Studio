@@ -45,7 +45,7 @@ class MockExams(unittest.TestCase):
         self.studio.settings.ATTEMPTS.clear()
         self.at(datetime(2026, 12, 26, 12, tzinfo=self.studio.KST))
         with self.studio.db() as c:
-            for table in ('students', 'speaking_results', 'speaking_answers', 'speaking_ai_daily', 'tts_usage'):
+            for table in ('students', 'studio_items', 'teacher_notice_events', 'speaking_results', 'speaking_answers', 'speaking_ai_daily', 'tts_usage'):
                 if c.execute('SELECT 1 FROM sqlite_master WHERE name=?', (table,)).fetchone():
                     c.execute('DELETE FROM ' + table)
             c.execute("INSERT INTO students(id,name,email,password_hash,created,verified) VALUES('member','Member','m@example.invalid','x',1,1)")
@@ -178,6 +178,89 @@ class MockExams(unittest.TestCase):
                 self.studio.tts_reserve('mockguest_b', 20)
             self.studio.tts_reserve('member', 20)
 
+    def claim(self, client):
+        self.assertEqual(client.post('/api/mock/claim', json={}, headers=HEADERS).status_code, 200)
+        with client.session_transaction() as current:
+            current.update(student_id='member', student_version=0)
+
+    def test_signing_up_moves_the_exam_and_teacher_records(self):
+        client, _ = self.start()
+        old = self.owner()
+        client.post('/api/studio/speaking-results', json=attempt(old), headers=HEADERS)
+        with self.studio.db() as c:
+            self.studio.studio_save(c, 'teacher_level_history', old, {'level': 'B1'}, 'guest-level')
+        self.claim(client)
+        rows = client.get('/api/studio/speaking-results').json['rows']
+        self.assertEqual([(r['attempt'], r['guest'], r['archived']) for r in rows], [('sample-take-1', 1, True)])
+        self.assertEqual(client.get('/api/studio/speaking-answers?owner=member&attempt=sample-take-1&audio=0').status_code, 200)
+        with self.studio.db() as c:
+            self.assertIsNone(c.execute('SELECT 1 FROM students WHERE id=?', (old,)).fetchone())
+            self.assertEqual(c.execute("SELECT owner FROM studio_items WHERE id='guest-level'").fetchone()[0], 'member')
+            self.assertIsNone(c.execute('SELECT 1 FROM teacher_notice_events WHERE owner=?', (old,)).fetchone())
+        # The administrator keeps these guest attempts, not the member's later private ones.
+        client.post('/api/studio/speaking-results', json=attempt('member', 'member-take-2'), headers=HEADERS)
+        teacher, query = self.signed(teacher=True), '/api/studio/speaking-answers?owner=member&attempt='
+        self.assertEqual(teacher.get(query + 'sample-take-1').status_code, 200)
+        self.assertEqual(teacher.get(query + 'member-take-2').status_code, 403)
+        self.assertIsNone(client.get_cookie('studio_mock_claim'))
+        self.assertIsNone(client.get_cookie(self.guests.COOKIE))
+
+    def test_exam_moves_only_when_the_guest_asked(self):
+        client, _ = self.start()
+        old = self.owner()
+        client.post('/api/studio/speaking-results', json=attempt(old), headers=HEADERS)
+        with client.session_transaction() as current:
+            current.update(student_id='member', student_version=0)
+        self.assertEqual(client.get('/api/studio/speaking-results').json['rows'], [])
+        self.assertEqual(self.studio.app.test_client().post('/api/mock/claim', json={}, headers=HEADERS).status_code, 403)
+
+    def test_unknown_linked_records_leave_both_profiles_unchanged(self):
+        client, _ = self.start()
+        old = self.owner()
+        client.post('/api/studio/speaking-results', json=attempt(old), headers=HEADERS)
+        with self.studio.db() as c:
+            c.execute('CREATE TABLE future_records(owner TEXT)')
+            c.execute('INSERT INTO future_records VALUES(?)', (old,))
+        self.addCleanup(self.drop_future_table)
+        self.claim(client)
+        self.assertEqual(client.get('/api/studio/speaking-results').json['rows'], [])
+        rows = self.signed(teacher=True).get('/api/studio/speaking-results?owner=' + old).json['rows']
+        self.assertEqual(len(rows), 1)
+
+    def drop_future_table(self):
+        with self.studio.db() as c:
+            c.execute('DROP TABLE future_records')
+
+    def test_free_feedback_is_limited_and_signup_opens_the_rest(self):
+        import studio_speaking_routes as speaking
+        request = dict(consent=True, action='suggest', exam='toss', goal='150', answer_seconds=45, question='Read this.',
+                       task='Read aloud', context='', transcript='My answer.')
+        reply = dict(corrected_answer='My answer.', suggested_answer='A fuller answer.', feedback=['근거를 더하세요.'],
+                     diagnostics=[dict(category='detail', before='', after='', note='근거를 더하세요.')])
+        client, _ = self.start()
+        owner = self.owner()
+        client.post('/api/studio/speaking-results', json=attempt(owner), headers=HEADERS)
+        with patch.multiple(speaking, enabled=lambda: True, suggest=lambda fields, day: reply):
+            path = '/api/studio/speaking-feedback'
+            codes = [client.post(path, json=request, headers=HEADERS).status_code for _ in range(5)]
+            self.assertEqual(codes, [200] * 4 + [429])
+            self.assertEqual(client.post(path, json=dict(consent=True, action='estimate'), headers=HEADERS).status_code, 403)
+            saved = '/api/studio/speaking-saved-feedback'
+            data = dict(account='member', attempt='sample-take-1', position=0, consent=True)
+            self.assertEqual(client.post(saved, json=dict(data, account=owner), headers=HEADERS).status_code, 403)
+            self.claim(client)
+            for bad in (dict(data, consent=False), dict(data, account='other')):
+                self.assertEqual(client.post(saved, json=bad, headers=HEADERS).status_code, 403)
+            for position in (9, '0', None, [0]):
+                self.assertEqual(client.post(saved, json=dict(data, position=position), headers=HEADERS).status_code, 400)
+            self.assertEqual(client.post(saved, json=data, headers=HEADERS).status_code, 200)
+            # A finished answer is never billed twice.
+            self.assertEqual(client.post(saved, json=data, headers=HEADERS).status_code, 400)
+        answer = client.get('/api/studio/speaking-answers?owner=member&attempt=sample-take-1').json['answers'][0]
+        self.assertEqual((answer['suggested'], answer['feedback']), ('A fuller answer.', '근거를 더하세요.'))
+        task = client.get('/api/studio/speaking-results').json['rows'][0]['tasks'][0]
+        self.assertEqual((task['assessed'], task['issues']), (True, ['detail']))
+
     @unittest.skipUnless(importlib.util.find_spec('playwright'), 'Playwright is not installed')
     def test_guest_exam_reaches_the_teacher(self):
         # Finish real exams with a synthetic microphone and open the saved result as the teacher.
@@ -191,7 +274,10 @@ class MockExams(unittest.TestCase):
         self.addCleanup(server.shutdown)
         base = f'http://127.0.0.1:{server.server_port}'
         import studio_speaking_routes as speaking
-        with patch.multiple(speaking, enabled=lambda: True, transcribe=lambda audio: dict(transcript='Synthetic answer.')), \
+        with patch.multiple(speaking, enabled=lambda: True, transcribe=lambda audio: dict(transcript='Synthetic answer.'),
+                            suggest=lambda fields, day: dict(
+                                corrected_answer='Corrected.', suggested_answer='A model answer.', feedback=['근거를 더하세요.'],
+                                diagnostics=[dict(category='detail', before='', after='', note='근거를 더하세요.')])), \
                 patch.dict(self.guests.LINKS, links), sync_playwright() as playwright:
             browser = playwright.chromium.launch(
                 executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None,
@@ -298,6 +384,33 @@ class MockExams(unittest.TestCase):
                 expect(attempt_row.locator('.sr-answers audio').first).to_be_visible()
                 attempt_row.scroll_into_view_if_needed()
                 shot('teacher-results', desk)
+
+                # Sign-up is offered after the result; signing in moves the exam and opens it.
+                join = page.get_by_role('button', name='회원가입하고 이어보기')
+                expect(join).to_be_enabled()
+                join.scroll_into_view_if_needed()
+                shot('join')
+                join.click()
+                page.wait_for_url('**/?page=signup*')
+                expect(page.locator('#authHeading')).to_have_text('회원가입')
+                shot('signup')
+                member = self.studio.app.session_interface.get_signing_serializer(self.studio.app).dumps(
+                    {'student_id': 'member', 'student_version': 0, 'review_scope': False})
+                context.add_cookies([dict(name='session', value=member, url=base)])
+                page.goto(base + '/?page=booking')
+                more = page.get_by_role('button', name='나머지 AI 피드백 받기').first
+                expect(more).to_be_visible()
+                more.scroll_into_view_if_needed()
+                shot('member-result')
+                more.click()
+                agree = page.get_by_role('button', name='동의하고 분석하기')
+                if agree.count():
+                    agree.click()
+                expect(more).to_have_count(0)
+                with self.studio.db() as c:
+                    details = [r[0] for r in c.execute("SELECT details FROM speaking_answers WHERE owner='member'")]
+                self.assertTrue(any('A model answer.' in item for item in details))
+                shot('member-feedback')
             finally:
                 browser.close()
 
