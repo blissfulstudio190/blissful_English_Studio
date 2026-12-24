@@ -71,7 +71,7 @@
 
  const library=$r('readerLibrary'),libraryList=$r('readerLibraryList'),libraryStatus=$r('readerLibraryStatus');
  let libraryReturnId='',restoreLibrarySelection=false,lessonSource=null;
- function syncIdentity(){const identity=qaIdentity();if(owner!==identity){owner=identity;libraryReturnId='';restoreLibrarySelection=false;usageEpoch++;libraryEpoch++;quota=null;documentId=null;lastPosition='';positionRequested='';libraryRows=[];libraryThumbCache.clear();libraryThumbObserver?.disconnect();libraryThumbQueue=[];libraryActionEpoch++;libraryBusy=false;libraryList.replaceChildren();libraryStatus.textContent='';$r('readerLibraryUsage').textContent='';$r('readerLibrarySearch').value='';$r('readerLibraryFavorites').checked=false;$r('readerLibrarySort').value='recent';libraryFileType.value='';resetLibraryFolders();setLibraryOpen(false);$r('readerLibraryExpiry').hidden=true;$r('readerLibraryExpiry').textContent='';clear();voice.replaceChildren();$r('studentReaderQuota').textContent='';voiceQuota.textContent='';voiceQuota.hidden=true;}const studentMode=member();$r('continueLearningActions').hidden=!studentMode||!!student?.guest_trial||!!config.review;$r('studentReaderOpen').hidden=!studentMode;$r('studentReaderOpen').classList.toggle('hidden',!studentMode);$r('studentReaderBack').hidden=!studentMode;$r('studentReaderQuota').hidden=true;voiceQuota.hidden=true;}
+ function syncIdentity(){const identity=qaIdentity();if(owner!==identity){owner=identity;libraryReturnId='';restoreLibrarySelection=false;usageEpoch++;libraryEpoch++;quota=null;documentId=null;lastPosition='';positionRequested='';libraryRows=[];libraryThumbCache.clear();libraryThumbObserver?.disconnect();libraryThumbQueue=[];libraryActionEpoch++;libraryBusy=false;libraryList.querySelectorAll('dialog').forEach(parkInlineForm);libraryList.replaceChildren();libraryStatus.textContent='';$r('readerLibraryUsage').textContent='';$r('readerLibrarySearch').value='';$r('readerLibraryFavorites').checked=false;$r('readerLibrarySort').value='recent';libraryFileType.value='';resetLibraryFolders();setLibraryOpen(false);$r('readerLibraryExpiry').hidden=true;$r('readerLibraryExpiry').textContent='';clear();voice.replaceChildren();$r('studentReaderQuota').textContent='';voiceQuota.textContent='';voiceQuota.hidden=true;}const studentMode=member();$r('continueLearningActions').hidden=!studentMode||!!student?.guest_trial||!!config.review;$r('studentReaderOpen').hidden=!studentMode;$r('studentReaderOpen').classList.toggle('hidden',!studentMode);$r('studentReaderBack').hidden=!studentMode;$r('studentReaderQuota').hidden=true;voiceQuota.hidden=true;}
  async function refreshUsage(){
   if(!member()||!visible())return;const identity=qaIdentity(),token=++usageEpoch,el=$r('studentReaderQuota');
   if(local){el.hidden=true;voiceQuota.hidden=true;return}
@@ -1167,7 +1167,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  // A document's own form opens under it; repainting the list puts the form away first.
  function libraryItem(id){return library.open&&[...libraryList.children].find(el=>el.dataset.libraryId===id)||null}
  function paintLibrary(){
-  for(const form of [titleDialog,folderDialog])if(libraryList.contains(form))parkInlineForm(form);
+  libraryList.querySelectorAll('dialog').forEach(parkInlineForm);
   closeLibraryMenu();
   paintFolders();
   let rows=filteredLibrary();

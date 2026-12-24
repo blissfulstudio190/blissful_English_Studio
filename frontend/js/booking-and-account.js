@@ -361,7 +361,7 @@ function showNextPaymentApproval(){
  const dismiss=()=>{if(paymentNoticeActive!==surface)return;clearTimeout(paymentNoticeTimer);if(surface.open)surface.close();surface.remove();paymentNoticeActive=null;showNextPaymentApproval()};
  const close=button('닫기','secondary',dismiss);close.setAttribute('aria-label','결제 완료 알림 닫기');surface.append(close);
  paymentNoticeActive=surface;
- const topDialog=[...document.querySelectorAll('dialog[open]')].at(-1);
+ const topDialog=[...document.querySelectorAll('dialog:modal')].at(-1);
  if(topDialog||currentStudioView==='orderReceived')surface.classList.add('studio-payment-inline');
  const host=topDialog||document.querySelector('main.wrap')||document.body;
  host.prepend(surface);
