@@ -3108,7 +3108,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   /* The same 4px separates every row, from the site header down to the page. */
   #teacherReaderPage:not(.reader-empty,.reader-focus-mode){
    .reader-hero{margin:0 0 4px!important;row-gap:4px}
-   .reader-hero>.reader-document-actions{padding-inline-end:6px!important}
    .reader-workspace{padding:2px!important;margin:0!important;gap:2px}
    .reader-body{gap:2px}
    .document-reader-dock.reader-landscape-toolbar{margin:0 0 2px!important;padding:2px!important}
@@ -3120,7 +3119,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  @media (orientation:landscape) and (max-height:540px) and (max-width:1100px){
   /* The page scrolls here, so keep the player and its return target within reach. */
   #teacherReaderPage:not(.reader-focus-mode) .document-reader-dock.reader-landscape-toolbar:has(#readerBackToReading:enabled){position:sticky;top:0;z-index:22}
-  #teacherReaderPage .reader-body.reader-pages-hidden:not(:has(>.reader-page-toggle))>.reader-main{grid-row:1}
+  #teacherReaderPage.reader-one-row:not(.reader-empty) .reader-body.reader-pages-hidden{grid-template-columns:minmax(0,1fr)!important;>.reader-main{grid-column:1!important;grid-row:1!important}}
   #teacherReaderPage .reader-body:not(.reader-pages-hidden,:has(>.reader-page-toggle))>.reader-sidebar{grid-column:1/-1}
  }
  @media (max-width:760px) and (orientation:portrait){
@@ -3164,8 +3163,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   >#readerFocusToggle{order:5}
   >:is(.reader-visible-status,.message){order:9;flex:1 1 100%}
  }
- /* A page stepper inside the slider's slot needs a row of its own. */
- #teacherReaderPage:not(.reader-empty,.reader-mobile-collapsed) .document-reader-dock.study-single-row.reader-landscape-toolbar:has(.reader-progress .reader-page-stepper:not([hidden]))>.reader-progress{order:8;flex:1 1 200px!important}
  @media (max-width:760px) and (orientation:portrait){
   /* Row 1: playback, library, full screen. Row 2: page, slider, target, settings, fold. */
   #teacherReaderPage:not(.reader-empty,.reader-mobile-collapsed) .document-reader-dock.study-single-row{
@@ -3201,14 +3198,23 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
    }
   }
  }
- @media (max-width:681px) and (orientation:landscape) and (max-height:540px){
-  /* Thirteen equal buttons no longer fit in one row: document tools take the second. */
-  #teacherReaderPage:not(.reader-empty,.reader-mobile-collapsed) .document-reader-dock.study-single-row.reader-landscape-toolbar{
-   >#readerBackToReading{order:2}
-   >.reader-dock-settings{order:3}
-   >#readerFocusToggle{order:4}
-   >.reader-paper-tools{order:7;justify-content:flex-start;.reader-file-actions{margin-inline-start:0}}
-   &:not(:has(.reader-progress .reader-page-stepper:not([hidden])))>.reader-paper-tools{flex:1 1 100%!important}
+ @media (orientation:landscape) and (max-height:540px) and (max-width:1100px){
+  /* One row: ten buttons, the page stepper and a slider that takes the rest. */
+  #teacherReaderPage.reader-one-row{--reader-button:clamp(30px,calc((100vw - 170px)/12),44px)}
+  #teacherReaderPage.reader-one-row:not(.reader-focus-mode) .reader-hero{
+   margin:0!important;min-height:0!important;
+   >.reader-page-title{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;margin:0!important;overflow:hidden;clip-path:inset(50%)}
+  }
+  #teacherReaderPage.reader-one-row .document-reader-dock.study-single-row.reader-landscape-toolbar{
+   >#readerBackToReading{order:3}
+   >.reader-dock-settings{order:4}
+   >.reader-document-actions{order:5}
+   >#readerFocusToggle{order:6}
+   @media (max-width:700px){#readerProgressText{display:none} .speech-skip{padding:0!important;font-size:11px!important;letter-spacing:-.02em}}
+  }
+  #teacherReaderPage.reader-one-row .reader-overflow-tools{
+   display:grid;flex:1 1 100%;grid-template-columns:repeat(var(--reader-tool-columns,8),var(--reader-control-size));gap:var(--reader-action-gap);
+   >button[data-study-icon]:not([hidden]){box-sizing:border-box;width:44px!important;min-width:0!important;height:44px!important;min-height:44px!important;margin:0!important;padding:0!important;flex:none}
   }
  }
  #readerSelectionActions #readerSelectionVocab:enabled{color:#493565;background:#eee7f8;border-color:#ac99c9}
