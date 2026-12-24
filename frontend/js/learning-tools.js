@@ -823,6 +823,7 @@ function homeworkAcceptControl(noteId, accepted=false){
 }
 let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
+ parkInlineForm($('#learningTaskDeadlineDialog'));
  const linked=new Set(items.map(item=>item.note_id).filter(Boolean));document.querySelectorAll('[data-homework-note-id]').forEach(el=>el._paintAccepted?.(linked.has(el.dataset.homeworkNoteId)));
  const list=$('#learningTaskList'),expanded=!!list.querySelector('.learning-task-overflow')?.open,showCompleted=!!list.querySelector('.learning-task-completed')?.open;
  const archived=x=>!!(x.done||x.expired);
@@ -877,7 +878,7 @@ function paintLearningTasks(items=[]){
    toggle.classList.add('learning-task-priority-option');toggle.dataset.taskPriority=key;toggle.setAttribute('aria-pressed',String(!!item[key]));
   }
   action('수정','edit',()=>{const next=prompt('학습 할 일 수정',item.text);if(next?.trim())void changeLearningTask({action:'edit',id:item.id,text:next})});
-  const deadline=action(item.deadline?'마감일 변경':'마감일 설정','calendar',()=>openLearningTaskDeadline(item));
+  const deadline=action(item.deadline?'마감일 변경':'마감일 설정','calendar',()=>openLearningTaskDeadline(item,deadline.closest('.learning-task-row')));
   deadline.title='학습 유형 · 반복 · 마감일 설정';
   deadline.classList.toggle('has-date',!!item.deadline);
   if(item.expired)action('Reopen','refresh',()=>void changeLearningTask({action:'reopen',id:item.id}));
@@ -917,14 +918,14 @@ function syncTaskOptions(suffix){
 function taskOptions(suffix){
  return {category:$('#learningTaskCategory'+suffix).value,repeat_daily:$('#learningTaskRepeat'+suffix).checked};
 }
-function openLearningTaskDeadline(item){
+function openLearningTaskDeadline(item,row){
  const dialog=$('#learningTaskDeadlineDialog'),form=$('#learningTaskDeadlineEditForm'),field=$('#learningTaskDeadlineEdit');
  field.value=item.deadline||'';$('#learningTaskCategoryEdit').value=item.category||'';$('#learningTaskRepeatEdit').disabled=!!item.note_id;$('#learningTaskRepeatEdit').checked=!!item.repeat_daily&&!item.note_id;syncTaskOptions('Edit');
  const save=async deadline=>{dialog.close();await changeLearningTask({action:'settings',id:item.id,deadline:deadline||null,...taskOptions('Edit')})};
  form.onsubmit=e=>{e.preventDefault();void save(field.value)};
  $('#learningTaskDeadlineRemove').onclick=()=>{field.value='';void save('')};
  $('#learningTaskDeadlineCancel').onclick=()=>dialog.close();
- dialog.showModal();
+ parkInlineForm(dialog);openInlineForm(dialog,row);
 }
 async function changeLearningTask(data){
  if(learningTaskBusy||!canUseVocabulary()||local||!studioLearningInteractive())return false;
@@ -1962,33 +1963,28 @@ function openNotebookSaveDialog(kind,text,onSaved,origin={},options={}){
  d.oncancel=event=>{if(save.disabled)event.preventDefault()};
  form.onsubmit=async event=>{
   event.preventDefault();
-  if(!current()||save.disabled||save.hidden)return;
+  if(!current()||save.disabled)return;
   lock(true);setStudioNotice(status,'저장 중…');
   let result;
   try{result=await store()}
   catch(err){if(current()){lock(false);setStudioNotice(status,err.message,'error')}return}
   if(!current())return;
-  const {duplicate,id}=result,message=duplicate?'이미 저장되어 있습니다.':'저장했습니다.';
-  if(speaking||options.id){
-   d.close();onSaved?.(duplicate,id);
-   if(!options.id)centerNotice(duplicate?message:(mistake?'오답노트':vocab?'단어장':'스크랩')+'에 저장했어요.');
-   return;
-  }
-  setStudioNotice(status,message,duplicate?'info':'success');
-  save.hidden=true;save.disabled=cancel.disabled=false;cancel.textContent='계속 읽기';
-  onSaved?.(duplicate,id);
-  actions.append(button('My Notebook','primary',async()=>{
-   if(!current())return;
-   d.close();
+  const {duplicate,id}=result;
+  d.close();onSaved?.(duplicate,id);
+  if(options.id){studioToast('저장했어요');return}
+  const place=mistake?'오답노트':vocab?'단어장':'스크랩';
+  const show=button('보기','',async()=>{
+   if(owner!==qaIdentity()||!canUseVocabulary())return;
    if(currentStudioView==='studentNotePage'&&!await finishStudentHomework())return;
    if(owner!==qaIdentity()||!canUseVocabulary())return;
    if(mistake)return openMyMistakes(id);
    view('myLessons',false,{learningTab:'vocab'});selectNotebookPane(kind);
-  }));
-  cancel.focus({preventScroll:true});
+  });
+  studioToast(duplicate?'이미 저장되어 있어요':place+'에 저장했어요',show);
  };
- d.append(form);showTemporaryDialog(d);
- const focus=!expr.value?expr:mistake?after:meaning;
+ d.append(form);openSidePanelForm(d);
+ // On a phone the keyboard would hide the text, so wait until a field is tapped.
+ const focus=!expr.value?expr:!sidePanelBeside()?save:mistake?after:meaning;
  focus.focus({preventScroll:true});
 }
 function openMistakeSaveDialog(before,onSaved,origin={},options={}){return openNotebookSaveDialog('mistake',before,onSaved,origin,options)}

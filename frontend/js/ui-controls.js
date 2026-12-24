@@ -141,18 +141,83 @@ function notebookDialogButton(kind,onClick){
  return notebookAction(button('','secondary',onClick),kind,label,kind!=='dictionary');
 }
 
-// One dictionary for Reader, lessons, community and the journal. It stays beside the
-// text (below it on phones) and follows the next selection instead of reopening.
-let dictionaryFollow=0;
-function closeDictionaryPanel(){
- const panel=document.getElementById('studioDictionary');if(!panel)return;
- document.removeEventListener('selectionchange',followDictionarySelection);clearTimeout(dictionaryFollow);
- panel.parentElement.classList.remove('dictionary-open');panel.remove();
+// A form that opens where it was asked for, instead of over the page. It stays a
+// <dialog>, so its owner keeps the same open, close and cancel handling.
+const inlineFormHomes=new WeakMap();
+function openInlineForm(dialog,anchor,{before=false}={}){
+ if(!inlineFormHomes.has(dialog)){
+  inlineFormHomes.set(dialog,dialog.parentElement);dialog.classList.add('studio-inline-form');
+  dialog.addEventListener('keydown',e=>{
+   if(e.key!=='Escape'||e.isComposing)return;
+   e.preventDefault();e.stopPropagation();
+   if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
+  });
+ }
+ if(before)anchor.before(dialog);else anchor.after(dialog);
+ dialog.show();dialog.scrollIntoView({block:'nearest'});
 }
+// Call before repainting a list that may hold the form.
+function parkInlineForm(dialog){
+ const home=inlineFormHomes.get(dialog);
+ if(!home||dialog.parentElement===home)return;
+ if(dialog.open)dialog.close();home.append(dialog);
+}
+function topModalDialog(){return [...document.querySelectorAll('dialog[open]')].filter(d=>d.matches(':modal')).at(-1)}
+// One panel at a time beside the text: top right on wide screens, a bottom sheet on
+// phones, above the on-screen keyboard. The dictionary and the save forms share it.
+let sidePanel=null;
+function sidePanelBeside(){return matchMedia('(min-width:1000px) and (min-height:541px)').matches}
+function fitSidePanel(){
+ if(!sidePanel)return;
+ const view=window.visualViewport,lift=view?Math.max(0,innerHeight-view.height-view.offsetTop):0;
+ sidePanel.el.style.setProperty('--panel-lift',lift+'px');
+ sidePanel.el.style.setProperty('--panel-view',(view?.height||innerHeight)+'px');
+ sidePanel.host.style.setProperty('--side-panel-height',sidePanel.el.offsetHeight+16+'px');
+}
+function mountSidePanel(el){
+ closeSidePanel();
+ const host=topModalDialog()||document.body,header=document.querySelector('body>header');
+ el.classList.add('studio-side-panel');
+ el.style.setProperty('--panel-top',Math.max(0,host===document.body&&header?header.getBoundingClientRect().bottom:0)+'px');
+ host.append(el);host.classList.add('side-panel-open');sidePanel={el,host};fitSidePanel();
+ for(const type of ['resize','scroll'])window.visualViewport?.addEventListener(type,fitSidePanel);
+}
+function closeSidePanel(el=sidePanel?.el){
+ if(!sidePanel||sidePanel.el!==el)return;
+ const {host}=sidePanel;sidePanel=null;
+ for(const type of ['resize','scroll'])window.visualViewport?.removeEventListener(type,fitSidePanel);
+ host.classList.remove('side-panel-open');host.style.removeProperty('--side-panel-height');
+ if(el.open)el.close();el.remove();
+}
+// Keep the chosen words above a bottom sheet.
+function selectedTextRect(){
+ const selection=getSelection();
+ return selection?.rangeCount?selection.getRangeAt(0).getBoundingClientRect():null;
+}
+function revealAboveSidePanel(rect=selectedTextRect()){
+ if(!sidePanel||sidePanelBeside())return;
+ const {el,host}=sidePanel;
+ const hidden=rect?.height?rect.bottom+24-el.getBoundingClientRect().top:0;
+ if(hidden>0)(host===document.body?window:host).scrollBy({top:hidden,behavior:'smooth'});
+}
+function openSidePanelForm(dialog){
+ const chosen=selectedTextRect();
+ dialog.addEventListener('close',()=>closeSidePanel(dialog));
+ dialog.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||e.isComposing)return;
+  e.preventDefault();e.stopPropagation();
+  if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
+ });
+ mountSidePanel(dialog);dialog.show();fitSidePanel();revealAboveSidePanel(chosen);
+}
+
+// One dictionary for Reader, lessons, community and the journal. It follows the next
+// selection instead of reopening.
+let dictionaryFollow=0;
+function closeDictionaryPanel(){closeSidePanel(document.getElementById('studioDictionary'))}
 function openDictionaryPanel(seed=''){
  let panel=document.getElementById('studioDictionary');
- const host=[...document.querySelectorAll('dialog[open]')].at(-1)||document.body;
- if(panel&&panel.parentElement!==host){closeDictionaryPanel();panel=null}
+ if(panel&&panel.parentElement!==(topModalDialog()||document.body)){closeDictionaryPanel();panel=null}
  if(!panel){
   panel=make('section','studio-dictionary');panel.id='studioDictionary';panel.setAttribute('aria-label','사전');
   const head=make('div','studio-dictionary-head'),field=make('input'),actions=make('div','studio-dictionary-actions');
@@ -165,27 +230,21 @@ function openDictionaryPanel(seed=''){
   field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();naver.click()}};
   panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDictionaryPanel()}});
   head.append(make('h3','','사전'),close);actions.append(naver,english);panel.append(head,field,actions);
-  const header=document.querySelector('body>header');
-  panel.style.setProperty('--dictionary-top',Math.max(0,host===document.body&&header?header.getBoundingClientRect().bottom:0)+'px');
-  host.append(panel);host.classList.add('dictionary-open');
+  mountSidePanel(panel);
   document.addEventListener('selectionchange',followDictionarySelection);
  }
  const field=panel.querySelector('input');
  setDictionaryWord(panel,seed);
  if(!field.value)field.focus({preventScroll:true});
- else if(!matchMedia('(min-width:1000px) and (min-height:541px)').matches){
-  // Keep the chosen words above the sheet.
-  const selection=getSelection(),rect=selection.rangeCount?selection.getRangeAt(0).getBoundingClientRect():null;
-  const hidden=rect?.height?rect.bottom+24-panel.getBoundingClientRect().top:0;
-  if(hidden>0)(host===document.body?window:host).scrollBy({top:hidden,behavior:'smooth'});
- }
+ else revealAboveSidePanel();
 }
 function setDictionaryWord(panel,text){
  const field=panel.querySelector('input');
  field.value=String(text).replace(/\s+/g,' ').trim().slice(0,120);field.dispatchEvent(new Event('input'));
 }
 function followDictionarySelection(){
- const panel=document.getElementById('studioDictionary');if(!panel)return;
+ const panel=document.getElementById('studioDictionary');
+ if(!panel){document.removeEventListener('selectionchange',followDictionarySelection);return}
  clearTimeout(dictionaryFollow);
  dictionaryFollow=setTimeout(()=>{
   const selection=getSelection(),text=selection?.toString().trim()||'';

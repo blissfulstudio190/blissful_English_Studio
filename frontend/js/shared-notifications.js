@@ -10,7 +10,7 @@ let studioToastTimer=0;
 function studioToast(text,action=null){
  let el=document.getElementById('studioToast');
  if(!el){el=document.createElement('div');el.id='studioToast';el.setAttribute('role','status')}
- const host=[...document.querySelectorAll('dialog[open]')].at(-1)||document.body;
+ const host=topModalDialog()||document.body;
  if(el.parentElement!==host)host.append(el);
  el.replaceChildren(text);if(action)el.append(action);
  el.classList.add('show');

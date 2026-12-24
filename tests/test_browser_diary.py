@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
 UI_CONTROLS = (ROOT / 'frontend/js/ui-controls.js').read_text()
+INLINE_FORMS = UI_CONTROLS[UI_CONTROLS.index('const inlineFormHomes='):UI_CONTROLS.index('function topModalDialog(')]
 
 STUDIO_DATES = (ROOT/'frontend/js/studio-dates.js').read_text()
 
@@ -862,7 +863,7 @@ class BrowserDiary(unittest.TestCase):
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10].replace(' hidden>','>',1)
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -1444,7 +1445,7 @@ class BrowserDiary(unittest.TestCase):
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10]
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -1498,7 +1499,7 @@ class BrowserDiary(unittest.TestCase):
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10]
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -1548,7 +1549,7 @@ class BrowserDiary(unittest.TestCase):
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10]
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -3846,6 +3847,66 @@ class BrowserDiary(unittest.TestCase):
                         self.assertNotIn(secret,page.content())
                         member.close()
 
+    def test_teacher_records_and_note_page_need_no_popups(self):
+        """Private memos, goals and invitations open in place, and writing starts on the first screen."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('inline-user','Sample','inline@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'note','inline-user',dict(booking='historical_inline',historical=True,student_name='Sample',lesson_date='2026-12-20',
+                                   lesson_start='10:00',title='Inline',text='Body',hw_previous='',hw_today=''),'inline-note')
+                studio.studio_save(c,'teacher_profile_note','inline-user',dict(text='Earlier memo'),'inline-memo')
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(teacher=True,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None) as browser:
+                for width,height in ((1440,900),(390,844)):
+                    page=browser.new_page(viewport=dict(width=width,height=height),service_workers='block')
+                    page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                    page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                    page.goto(origin+'/',wait_until='domcontentloaded')
+                    page.wait_for_function("window.teacherReader && typeof openAllStudentNotes==='function' && admin")
+                    page.evaluate("openAllStudentNotes('inline-user',false,'historical_inline')")
+                    f=page.locator('#inlineNoteForm')
+                    expect(f.locator('.rich-editor')).to_have_text('Body')
+                    page.evaluate('scrollTo(0,0)')
+                    self.assertLess(f.locator('.rich-editor').bounding_box()['y'],height*.7)
+                    expect(f.get_by_role('button',name='Save',exact=True)).to_be_in_viewport(ratio=.99)
+                    expect(page.locator('#noteWritingDate')).to_have_text('2026-12-20 · 10:00')
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                    page.locator('#inlineNoteCancel').click()
+                    expect(f).to_be_hidden()
+                    page.evaluate("openManagedStudent('inline-user')")
+                    memos=page.locator('.student-assessment-inline>.teacher-records')
+                    expect(memos.locator('textarea')).to_be_hidden()
+                    memos.locator(':scope>summary').click()
+                    expect(memos).to_contain_text('Earlier memo')
+                    text=f'Memo {width}'
+                    memos.locator('textarea').fill(text)
+                    memos.get_by_role('button',name='Add').click()
+                    expect(memos.locator('.goal-text').first).to_have_text(text)
+                    expect(memos.locator('textarea')).to_have_value('')
+                    goals=page.locator('.student-goal-block .teacher-records')
+                    goals.locator(':scope>summary').click()
+                    goals.locator('textarea').fill(f'Goal {width}')
+                    goals.get_by_role('button',name='Add').click()
+                    expect(page.locator('.student-goal-inline textarea')).to_have_value(f'Goal {width}')
+                    goals.get_by_role('button',name='Edit · 수정').first.click()
+                    goals.locator('.learning-goal-entry textarea').fill(f'Edited {width}')
+                    goals.get_by_role('button',name='Save',exact=True).click()
+                    expect(goals.locator('.goal-text').first).to_have_text(f'Edited {width}')
+                    page.evaluate('resetStudentDirectory()')
+                    page.evaluate("view('extras')")
+                    page.locator('#inviteStudentOpen').click()
+                    invite=page.locator('#inviteStudentDialog')
+                    expect(invite.get_by_label('Email')).to_be_visible()
+                    self.assertEqual(page.evaluate("document.querySelectorAll('dialog:modal').length"),0)
+                    invite.get_by_label('Email').press('Escape')
+                    expect(invite).to_be_hidden()
+                    page.close()
+
     def test_dictionary_panel_and_undoable_notebook_delete(self):
         """The dictionary never covers the note, follows the next selection, and a saved word can be put back."""
         import time
@@ -4018,9 +4079,6 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("view('dailyBeatitudes')")
                     page.evaluate("()=>{const e=document.querySelector('#inlineDailyEditor');e.hidden=false;e.open=true}")
                     check('#dailyAdminForm [data-rich-writing-focus]','#dailyAdminForm','community post')
-                    page.evaluate("()=>{void openProfileNotes('writer-user')}")
-                    page.locator('#profileNotesDialog textarea').first.wait_for()
-                    check('#profileNotesDialog [data-note-fullscreen]','#profileNotesDialog','private profile note')
                     self.assertEqual(errors,[])
                     page.close()
 
@@ -6651,8 +6709,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(dialog.locator('[name=after]')).to_have_value('')
                 capture('mistake-new')
                 submit.click()
-                expect(dialog.locator('[role=status]')).to_have_text('저장했습니다.')
-                dialog.get_by_text('My Notebook').click()
+                expect(page.locator('#studioToast.show')).to_contain_text('오답노트에 저장했어요')
+                page.locator('#studioToast').get_by_role('button',name='보기').click()
                 row=page.locator('.notebook-mistake-row')
                 expect(row.locator('.mistake-before')).to_contain_text('I went to home')
                 expect(row.locator('.mistake-after,.notebook-practice')).to_have_count(0)
@@ -6681,8 +6739,8 @@ class BrowserDiary(unittest.TestCase):
                     tools.get_by_role('button',name=name,exact=True).tap()
                     expect(dialog.locator(f'[name="{field}"]')).to_have_value('I went to home')
                     submit.click()
-                    expect(dialog.locator('[role=status]')).to_have_text('저장했습니다.')
-                    dialog.get_by_text('계속 읽기').click()
+                    expect(page.locator('#studioToast.show')).to_contain_text('저장했어요')
+                    expect(dialog).to_have_count(0)
                 with studio.db() as c:
                     for kind,(_,field) in fields.items():
                         item=c.execute("SELECT payload FROM studio_items WHERE owner='notes' AND kind=? AND json_extract(payload,'$.source_kind')='lesson_note'",(kind,)).fetchone()
@@ -9224,8 +9282,9 @@ class BrowserDiary(unittest.TestCase):
                     f.locator('.rich-editor').fill('Edited lesson.')
                     f.get_by_role('button',name='Save',exact=True).click()
                     expect(page.locator('#adminAllNotesList')).to_contain_text(later)
-                    f.locator('[data-note-email]').click()
-                    expect(f.locator('[data-email-status]')).to_contain_text('Email accepted')
+                    page.locator('[data-note-more]').click()
+                    page.locator('[form=inlineNoteForm][data-note-email]').click()
+                    expect(page.locator('#adminAllNotesPage [data-email-status]')).to_contain_text('Email accepted')
                     self.assertEqual(delivery.call_count,1)
                     f.get_by_role('button',name='Save & Exit',exact=True).click()
                     expect(f).to_be_hidden()

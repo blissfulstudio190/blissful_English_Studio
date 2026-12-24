@@ -744,7 +744,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function initializeReader(){initialized=true;fillStudyVoices(voice,false,true);player=createReaderPlayer();registerInlineStudy(controls,{suspend(){undockReader(controls);stop();void savePosition()},dispose(){undockReader(controls);stop()}});window.speechSynthesis?.addEventListener('voiceschanged',()=>{if(visible())fillStudyVoices(voice,false,true)});renderPage();}
  function open(){if(!allowed())return;syncIdentity();startReaderTimers();offerStudyDock(controls);loadPreferences();if(restoreStudyPlaybackRate(speed))speed.dispatchEvent(new Event('change'));if(!initialized)initializeReader();else{fillStudyVoices(voice,false,true);paintButtons();resumeOriginalRequests();void loadOutline();}refreshUsage();if(!pages.length)setLibraryOpen(true);if(library.open)void refreshLibrary();}
  function base64File(f){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('파일을 읽을 수 없습니다.'));r.readAsDataURL(f)})}
- async function importFile(f,scanPage=null,{targetPage=null,legacyPage=null,origin=null,materialId='',fromBody=false}={}){if(!visible()||busy||libraryBusy||entryDialog.open||!f||!studioLearningInteractive())return;
+ async function importFile(f,scanPage=null,{targetPage=null,legacyPage=null,origin=null,materialId='',fromBody=false}={}){if(!visible()||busy||libraryBusy||entryDialog.open&&entrySave.disabled||!f||!studioLearningInteractive())return;
   if(sample&&!/\.txt$/i.test(f.name)){report('샘플에서는 TXT를 열 수 있어요. PDF 도구는 문서함의 A Walk in the Rain에서 사용해 주세요.');return}
   if(scanPage===null&&hasEntryDraft()&&!confirm('작성 중인 제목과 본문을 지우고 파일을 열까요?'))return;if(f.size>STUDIO_UPLOAD_MAX){report('3MB 이하 문서를 선택해 주세요.');return;}if(!/\.(pdf|docx|txt)$/i.test(f.name)){report('PDF, DOCX 또는 TXT 파일을 선택해 주세요.');return;}closeShadow();stop();const token=epoch,task=++importEpoch;busy=true;paintButtons();report(scanPage?'스캔 페이지 문자를 인식하는 중…':'문서를 여는 중…');try{await savePosition();if(token!==epoch||!visible())return;const data=f instanceof Blob?await base64File(f):(await api('reader/library',{action:'download',id:documentId})).data;if(token!==epoch||!visible())return;const result=await api(member()?'student/reader/document':'admin/reader/document',{name:f.name,data,scan_page:scanPage,folder:activeFolder,save:libraryAvailable()});if(token!==epoch||!visible())return;if(!Array.isArray(result.pages))throw Error('문서 응답을 확인할 수 없습니다.');if(scanPage!==null){const scanned=result.pages[0];if(!scanned?.text?.trim()){report('텍스트가 인식되지 않았습니다. 더 선명한 파일을 사용하거나 새 글 작성에서 내용을 입력하세요.');return;}const index=pageIndex;resetPreviousPosition();pages.splice(index,1,...splitPages([scanned]));rebuildProgress();resetOriginalDocument();renderPage();report('문자 인식 완료. 재생 전에 텍스트를 확인해 주세요.');}else{rememberUpload(result);
    const source=origin||(materialId?notebookOrigin('material',materialId):null);
@@ -824,7 +824,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
     if(current()){pendingTitle(false);titleError.textContent=e.message;titleError.hidden=false;titleInput.focus()}
    }
   };
-  titleDialog.showModal();titleInput.select();
+  openInlineForm(titleDialog,libraryItem(id)||titleButton);titleInput.select();
  }
  function setEntryPending(pending){
   entryText.readOnly=entryTitle.readOnly=entrySave.disabled=entryRead.disabled=entryClose.disabled=pending;
@@ -848,7 +848,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   entrySave.hidden=!libraryAvailable();
   entryRead.textContent=entrySave.hidden?'열기':'저장 없이 열기';
   entryFolder.hidden=!activeFolder;entryFolder.textContent=activeFolder;
-  entryDialog.showModal();entryText.focus();
+  openInlineForm(entryDialog,library,{before:true});entryText.focus({preventScroll:true});
  };
  entryClose.onclick=()=>entryDialog.close();
  entryDialog.oncancel=e=>{if(entrySave.disabled)e.preventDefault()};
@@ -1071,7 +1071,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   }
   folderRemove.onclick=()=>{if(confirm('“'+currentFolder+'” 폴더를 삭제할까요? 문서는 전체 문서에 그대로 남아요.'))void submit(true)};
   folderForm.onsubmit=e=>{e.preventDefault();void submit()};
-  folderDialog.showModal();(moving?destination:folderName).focus();
+  openInlineForm(folderDialog,moving&&libraryItem(doc.id)||folderShelf);(moving?destination:folderName).focus();
  }
  function syncFilterState(){
   const active=!!(libraryFileType.value||$r('readerLibraryFavorites').checked||$r('readerLibrarySort').value!=='recent');
@@ -1164,7 +1164,10 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   favorite.setAttribute('aria-label',r.name+(r.favorite?' 즐겨찾기 해제':' 즐겨찾기 추가'));favorite.setAttribute('aria-pressed',String(!!r.favorite));favorite.title=r.favorite?'즐겨찾기 해제':'즐겨찾기 추가';
   row.dataset.libraryId=r.id;row.append(name,favorite,documentManagement(r));return row;
  }
+ // A document's own form opens under it; repainting the list puts the form away first.
+ function libraryItem(id){return library.open&&[...libraryList.children].find(el=>el.dataset.libraryId===id)||null}
  function paintLibrary(){
+  for(const form of [titleDialog,folderDialog])if(libraryList.contains(form))parkInlineForm(form);
   closeLibraryMenu();
   paintFolders();
   let rows=filteredLibrary();
