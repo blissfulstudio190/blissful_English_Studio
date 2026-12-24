@@ -5433,6 +5433,8 @@ details.studio-feature-description[hidden]{display:none!important}
 }
 /* The small Reader beside a text: one row, in the same order as the full Reader. */
 @media screen{
+ /* The preview card already frames this text; a second frame would touch the words. */
+ :is(html body) :is(#studentMaterialPreview,#adminMaterialPreview) .material-reading-text{border:0!important;padding-inline:0!important}
  :is(html body) .study-read-dock.reader-control-dock:not(.study-mini-dock){
   display:flex!important;flex-flow:row wrap!important;align-items:center;gap:4px!important;padding:2px!important;box-sizing:border-box;max-width:100%;
   >.reader-dock-row,.study-dock-end{display:contents!important}
