@@ -987,9 +987,9 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn("b.classList.add('lesson-area-day')",page)
         self.assertIn('markHoliday(label,date)',page)
 
-    def test_january_location_and_block(self):
+    def test_january_location(self):
         from datetime import date, timedelta
-        from studio_schedule import lesson_location, restricted_location, is_blocked, hours
+        from studio_schedule import lesson_location, restricted_location, hours
         for offset in range(31):
             day=date(2027,1,1)+timedelta(days=offset)
             self.assertEqual(restricted_location(day),'yeongdeungpo')
@@ -1000,12 +1000,6 @@ class StudioStructure(unittest.TestCase):
         self.assertIsNone(restricted_location(date(2027,2,1)))
         day=date(2027,1,5)
         self.assertEqual(hours(day),(720,1320))
-        self.assertTrue(is_blocked(day,1140,1190))
-        self.assertTrue(is_blocked(day,1120,1170))
-        self.assertTrue(is_blocked(day,1260,1320))
-        self.assertFalse(is_blocked(day,1090,1140))
-        self.assertFalse(is_blocked(day,1320,1380))
-        self.assertFalse(is_blocked(date(2027,1,6),1140,1190))
         self.assertIn('restricted=!!restrictedLocation(d)',load_studio_page())
 
     def test_regular_hours_from_january(self):
@@ -1015,7 +1009,8 @@ class StudioStructure(unittest.TestCase):
         for offset in range(62):
             day=date(2027,1,1)+timedelta(days=offset)
             self.assertEqual(hours(day),expected[day.weekday()])
-        self.assertEqual(SCHEDULE['blockedTimes'],{'2027-01-05':[[1140,1320]]})
+        # Blocks belong in the bookings table, where the teacher can see and release them.
+        self.assertNotIn('blockedTimes',SCHEDULE)
 
     def test_minimal_business_footer_layout(self):
         page=load_studio_page()

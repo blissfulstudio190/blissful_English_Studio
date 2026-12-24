@@ -79,19 +79,6 @@ def register_routes(app):
             return jsonify(ok=True,pass_returned=action=='cancel' and bool(r['pass_order']))
         except (ValueError,TypeError) as e: return error(str(e))
 
-    @app.post('/api/admin/block')
-    @teacher_required('Incorrect admin key.', status=401)
-    def block():
-        try:
-            x=body();d=parse_date(x.get('date',''));a=x.get('start','');b=x.get('end','');reason=str(x.get('reason',''))[:100]
-            if mins(a)>=mins(b): raise ValueError('End time must follow start time.')
-            with context.db() as c:
-                c.execute('BEGIN IMMEDIATE');context.expire(c)
-                if context.overlaps(c,str(d),a,b): c.rollback();return error('This overlaps an existing booking or block.',409)
-                c.execute('INSERT INTO bookings(id,date,start,end,reason,status,created) VALUES(?,?,?,?,?,?,?)',(secrets.token_hex(16),str(d),a,b,reason,'blocked',context.now().timestamp()));c.commit()
-            return jsonify(ok=True)
-        except (ValueError,TypeError) as e: return error(str(e))
-
     @app.post('/api/admin/remove')
     @teacher_required('Incorrect admin key.', status=401)
     def remove():

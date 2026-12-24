@@ -474,13 +474,16 @@ class BrowserSignup(unittest.TestCase):
                 const $=s=>document.querySelector(s),today=()=>'2028-02-28',pretty=d=>d;
                 const dateKey=d=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
                 const homeLimit=()=>new Date(2028,4,28),dateAvailability=()=>'Open',slotWatchMode=true;
-                const studioSchedule={holidays:{'2028-02-29':'Holiday'},blockedTimes:{'2028-02-29':[[720,750]]}};
+                const studioSchedule={holidays:{'2028-02-29':'Holiday'}};
                 const hm=String,teacherBookingName=r=>r.id,lessonModeLabel=()=>'Online';
                 let admin=true,adminMonthDate=new Date(2028,1,1),year=2028,month=1,selected=today(),start='09:00';
                 let manualYear,manualMonth,opened='',refreshes=0;
                 const adminCalendarRows=['11:00','09:00','10:00'].map((start,i)=>({
                     start,id:start,date:'2028-02-29',status:i===2?'cancelled':'paid',student_id:'sample'
                 }));
+                adminCalendarRows.push({start:'12:00',end:'12:30',id:'block',date:'2028-02-29',status:'blocked'});
+                let picked='';const blockSourceLabel=()=>'수동 차단',setBlockRange=()=>{};
+                function selectBlockEntry(r){picked=r.id}
                 function openCalendarNote(r){opened=r.id}
                 function refreshManualSlots(){refreshes++}
                 function renderSlots(){} function summary(){}
@@ -509,6 +512,8 @@ class BrowserSignup(unittest.TestCase):
             expect(last.locator('.admin-cal-event.blocked')).to_contain_text('Blocked')
             last.locator('button.admin-cal-event').first.click()
             self.assertEqual(page.evaluate('opened'),'09:00')
+            last.locator('.admin-cal-event.blocked').click()
+            self.assertEqual(page.evaluate('picked'),'block')
             last.get_by_role('button',name='+',exact=True).click()
             expect(page.locator('#blockForm input')).to_have_value('2028-02-29')
 

@@ -942,8 +942,7 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(len(reads), 1)
                     start, end = s.hours(day)
                     expected = [s.hm(t) for t in range(start, end - duration + 1, 30)
-                                if not s.is_blocked(day, t, t + duration)
-                                and not any('slot-' + status != exclude and t < 750 + 30*i and t + duration > 720 + 30*i
+                                if not any('slot-' + status != exclude and t < 750 + 30*i and t + duration > 720 + 30*i
                                             for i, status in enumerate(statuses[:6]))]
                     self.assertEqual(times, expected)
             self.assertNotIn('15:00', s.slots(db, day, 25, lead=9))
@@ -2567,7 +2566,7 @@ class LaunchReadiness(unittest.TestCase):
             failed=self.post(self.member('race_a'),'/api/book',dict(payload,repeat_count=2))
             self.assertEqual(failed.status_code,409,failed.get_data(as_text=True))
             with s.db() as c:
-                self.assertEqual(c.execute("SELECT COUNT(*) FROM bookings").fetchone()[0],0)
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM bookings WHERE student_id IS NOT NULL").fetchone()[0],0)
                 self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='pass-race_a'").fetchone()[0],1)
             gate=Barrier(2)
             def reserve(owner):
@@ -6041,6 +6040,84 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(visitor.get('/api/slots?date=2026-12-15&duration=50').json['slots'],response.json['slots'])
             self.assertEqual(visitor.get('/api/slots?date=2026-12-14&duration=50').json['slots'],[])
             self.assertEqual(set(response.json),{'date','slots'})
+
+    def block_studio(self, name):
+        """A disposable database at 2026-12-25 12:00, with the teacher signed in."""
+        from datetime import datetime
+        s=self.studio
+        isolated=str(Path(self.temp.name)/(name+'.sqlite3'))
+        clock=patch('studio_request_context.now', return_value=datetime(2026,12,25,12,0,tzinfo=s.KST))
+        clock.start();self.addCleanup(clock.stop)
+        s.init_schema(isolated)
+        database=patch('studio_settings.DB', isolated)
+        database.start();self.addCleanup(database.stop)
+        teacher,visitor=self.teacher(),s.app.test_client()
+        def slots(day): return visitor.get(f'/api/slots?date={day}&duration=50').json['slots']
+        def blocks(): return [r for r in teacher.get('/api/admin/records').json['records'] if r['status']=='blocked']
+        return isolated,teacher,slots,blocks
+
+    def test_former_fixed_block_is_listed_released_and_never_returns(self):
+        s=self.studio
+        isolated,teacher,slots,blocks=self.block_studio('fixed-block')
+        day='2027-01-05'
+        self.assertEqual([(r['date'],r['start'],r['end'],r['block_source']) for r in blocks()],[(day,'19:00','22:00','fixed')])
+        self.assertIn('18:00',slots(day))
+        self.assertFalse({'18:30','19:00','21:00'}&set(slots(day)))
+        released=self.post(teacher,'/api/admin/unblock',dict(date=day,start='19:00',end='22:00'))
+        self.assertEqual(released.status_code,200,released.json)
+        self.assertEqual(blocks(),[])
+        self.assertLessEqual({'18:30','19:00','21:00'},set(slots(day)))
+        s.init_schema(isolated)  # A restart must not restore it.
+        self.assertEqual(blocks(),[])
+        self.assertEqual(self.post(teacher,'/api/admin/unblock',dict(date=day,start='19:00',end='22:00')).status_code,409)
+
+    def test_partial_release_keeps_the_rest_and_never_touches_bookings(self):
+        s=self.studio
+        _,teacher,slots,blocks=self.block_studio('partial-release')
+        day='2027-01-04'
+        with s.db() as c:
+            for ident,status,start,end in (('lesson','paid','15:00','15:50'),('payment','review','17:00','17:50')):
+                c.execute('INSERT INTO bookings(id,date,start,end,status,student_id) VALUES(?,?,?,?,?,?)',(ident,day,start,end,status,'student_a'))
+            before=[tuple(r) for r in c.execute("SELECT * FROM bookings WHERE status<>'blocked' ORDER BY id")]
+        self.assertEqual(self.post(teacher,'/api/admin/block',dict(date=day,start='14:30',end='16:00')).status_code,409)
+        self.assertEqual(self.post(teacher,'/api/admin/block',dict(date=day,start='12:00',end='14:30',reason='Dentist')).status_code,200)
+        self.assertEqual(self.post(teacher,'/api/admin/unblock',dict(date=day,start='12:30',end='13:30')).status_code,200)
+        self.assertEqual([(r['start'],r['end'],r['reason'],r['block_source']) for r in blocks() if r['date']==day],
+                         [('12:00','12:30','Dentist','manual'),('13:30','14:30','Dentist','manual')])
+        self.assertIn('12:30',slots(day))
+        self.assertNotIn('13:00',slots(day))
+        # Releasing the whole day opens blocks only. Lessons and unsettled payments still hold their time.
+        self.assertEqual(self.post(teacher,'/api/admin/unblock',dict(date=day,start='00:00',end='23:59')).status_code,200)
+        self.assertFalse({'15:00','17:00'}&set(slots(day)))
+        self.assertEqual(self.post(teacher,'/api/admin/unblock',dict(date=day,start='15:00',end='15:50')).status_code,409)
+        with s.db() as c:
+            self.assertEqual([tuple(r) for r in c.execute("SELECT * FROM bookings WHERE status<>'blocked' ORDER BY id")],before)
+
+    def test_weekly_blocks_are_atomic_and_release_one_or_all_weeks(self):
+        s=self.studio
+        _,teacher,slots,blocks=self.block_studio('weekly-block')
+        weekly=dict(date='2027-01-07',start='13:00',end='14:00',weeks=3)
+        with s.db() as c:
+            c.execute("INSERT INTO bookings(id,date,start,end,status,student_id) VALUES('taken','2027-01-21','13:00','13:50','paid','student_a')")
+        refused=self.post(teacher,'/api/admin/block',weekly)
+        self.assertEqual(refused.status_code,409)
+        self.assertIn('2027-01-21',refused.json['error'])
+        self.assertEqual([r for r in blocks() if r['block_source']=='weekly'],[])
+        with s.db() as c: c.execute("DELETE FROM bookings WHERE id='taken'")
+        self.assertEqual(self.post(teacher,'/api/admin/block',weekly).status_code,200)
+        rows=[r for r in blocks() if r['block_source']=='weekly']
+        self.assertEqual([r['date'] for r in rows],['2027-01-07','2027-01-14','2027-01-21'])
+        self.assertEqual(self.post(teacher,'/api/admin/unblock',dict(date='2027-01-14',start='13:00',end='14:00')).status_code,200)
+        self.assertIn('13:00',slots('2027-01-14'))
+        self.assertNotIn('13:00',slots('2027-01-07'))
+        self.assertEqual(self.post(teacher,'/api/admin/unblock',dict(series=rows[0]['block_series'])).json['released'],2)
+        self.assertEqual([r['block_source'] for r in blocks()],['fixed'])
+        for bad in (dict(weekly,weeks=14),dict(weekly,weeks=0.5),dict(weekly,date='2027-03-25',weeks=2)):
+            self.assertEqual(self.post(teacher,'/api/admin/block',bad).status_code,400)
+        for bad in (dict(series=''),dict(series=['x']),{}):
+            self.assertEqual(self.post(teacher,'/api/admin/unblock',bad).status_code,400)
+        for client in (self.member(),s.app.test_client()):
+            self.assertEqual(self.post(client,'/api/admin/unblock',dict(series=rows[0]['block_series'])).status_code,401)
 
     def test_schema_order_migration_keeps_existing_rows_and_scans_columns_once(self):
         s=self.studio

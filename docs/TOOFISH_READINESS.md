@@ -107,3 +107,10 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 - The shared journal reads `likes`, `liked`, `comments` and, for signed-in viewers, `author_photo`. `POST /api/diary/community/like` and `GET /api/diary/community/photo` reuse the post's own audience check. Profile photos are never served to visitors.
 - One new table, `diary_post_likes`, is created on first use. Triggers clear it when a post is retracted or an account is deleted. The previous release ignores it, so a rollback needs no migration.
 - Next: owner review of the preview, then merge.
+
+### Teacher time blocks
+- All blocks are `bookings` rows with status `blocked`; `studio_time_blocks.py` owns adding, weekly repeats and release. Student slots, the teacher calendar and the block list read the same rows. `frontend/schedule.json` holds opening hours, holidays and locations only.
+- The former fixed block (2027-01-05, 19:00–22:00) is imported once, when the `block_source` column is first added. After release it does not return on restart.
+- Release trims or splits blocks inside the chosen range and never changes lessons or unsettled payments. Google Calendar sync is one-way (Studio to Google), so a Google event never closes a time.
+- The schema change adds two columns. A rollback to the previous release keeps the imported row, which that release can also list and remove, but its own fixed block applies again.
+- Next: owner review, then merge.
