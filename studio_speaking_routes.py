@@ -12,7 +12,9 @@ from studio_question_routes import register_bank
 from studio_speaking_plan_routes import register_plan
 from studio_speaking_results import register_results
 from studio_speaking_estimate import full_mock, estimate_payload, parse_estimate
+import studio_mock_limits as mock_limits
 import studio_request_context as context
+import studio_speaking_archive as archive
 from studio_speaking_survey import survey_snapshot
 from studio_speaking_history import merge_history, valid_history
 from studio_ai_budget import (OPENAI_LIMIT_MESSAGE, openai_allowed, record_openai_usage,
@@ -146,9 +148,11 @@ def register_routes(app):
                 return context.error(OPENAI_LIMIT_MESSAGE, 429)
             if not reserve_usage(c, student['id'], day, action, cost):
                 return context.error('오늘 AI 분석 이용 한도에 도달했습니다. 내일 다시 이용해 주세요.', 429)
+        return run_provider(lambda: transcribe(parameters) if action == 'transcribe' else suggest(parameters, day), day)
+
+    def run_provider(work, day):
         try:
-            result = transcribe(parameters) if action == 'transcribe' else suggest(parameters, day)
-            return private_json(result)
+            return private_json(work())
         except HTTPError as error:
             if error.code == 402:
                 with context.db() as c:
@@ -158,3 +162,33 @@ def register_routes(app):
         except (OSError, ValueError, TypeError, AttributeError, KeyError):
             app.logger.warning('Speaking AI provider failed without a usable result')
             return context.error('음성 또는 답변을 분석하지 못했습니다. 잠시 후 다시 시도해 주세요.', 502)
+
+    @app.post('/api/studio/speaking-saved-feedback')
+    def saved_feedback():
+        """Finish the feedback on an exam taken before signing up, using only the saved answer."""
+        if context.review_request() or context.auth():
+            return context.error('회원 로그인 후 이용해 주세요.', 403)
+        data = context.body()
+        with context.db() as c:
+            member = context.active_member(c)
+            if not member or data.get('account') != str(member['id']) or mock_limits.is_guest(member['id']):
+                return context.error('회원 로그인 후 이용해 주세요.', 403)
+            if data.get('consent') is not True:
+                return context.error('AI 답변 전송에 동의해 주세요.', 403)
+            if not enabled():
+                return context.error('AI 분석 서비스가 아직 활성화되지 않았습니다.', 503)
+            key = (str(member['id']), str(data.get('attempt')), data.get('position'))
+            try:
+                fields = suggestion_fields(archive.guest_answer(c, *key))
+            except (ValueError, TypeError):
+                return context.error('저장된 답변을 확인해 주세요.')
+            day = context.now().date().isoformat()
+            if not reserve_usage(c, member['id'], day, 'suggest'):
+                return context.error('오늘 AI 분석 이용 한도에 도달했습니다. 내일 다시 이용해 주세요.', 429)
+
+        def work():
+            result = suggest(fields, day)
+            with context.db() as c:
+                archive.add_feedback(c, *key, fields['transcript'], result)
+            return dict(ok=True)
+        return run_provider(work, day)

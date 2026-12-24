@@ -94,7 +94,9 @@ def append_studio_messages(c, rows, teacher, owner, names, reads):
         for r in studio_read(c,'customer_enquiry',limit=100):
             key='contact:'+r['id']; rows.append(dict(id=key,title='고객센터 문의',detail=r['title'],created=r['created'],read=key in reads,target='contact',note_id=''))
     else:
-        for r in studio_read(c,'lesson_material',owner,limit=100):
+        # Titles only: this runs on every notice poll and materials carry attachments.
+        for r in c.execute("""SELECT id,created,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.title') END AS title FROM studio_items
+                              WHERE kind='lesson_material' AND owner=? ORDER BY created DESC LIMIT 100""", (owner,)):
             key='material:'+r['id']; rows.append(dict(id=key,title='새로운 수업 자료',detail=r['title'],created=r['created'],read=key in reads,target='materials',note_id=r['id']))
         for r in studio_read(c,'customer_enquiry',owner,limit=100):
             for reply in r.get('replies',[]):

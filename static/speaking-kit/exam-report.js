@@ -250,7 +250,7 @@ export function savedReport(r,detail,ports,history){
  const audio=(row,i)=>ports.audio?.(row,i)||'';
  return examReport({r,report:detail.report,comment:detail.comment,previous:previousExam(history,r),
   audio:i=>audio(r,i),before:audio,
-  form:ports.teacher&&ports.comment?commentForm(r,detail.comment,ports):null,
+  form:ports.teacher&&ports.comment&&!ports.readOnly?commentForm(r,detail.comment,ports):null,
   retry:ports.retry&&!ports.teacher&&!ports.readOnly?i=>ports.retry(r,i,detail.answers[i]):null});
 }
 export function reportWithAnswers(host,r,detail,ports,history,cards){

@@ -10,6 +10,8 @@
  const sample=sampleSession?studioSampleSpeakingScreen(ui,data):null;
  const readingSize=typeof studyReadingSizeControl==='function'?studyReadingSizeControl(()=>[ui.Prompt,...panel.querySelectorAll('.speaking-model-answer,.speaking-review-prompt')].filter(Boolean)):null;
  if(readingSize){readingSize.element.classList.add('speaking-reading-size');readingSize.element.hidden=true;panel.querySelector('.speaking-heading')?.insertBefore(readingSize.element,ui.Exit)}
+ // A public link opens one exam and delivers every finished attempt to the teacher.
+ const mock=window.studioMockExam||null;
  const OPIC_TOTAL=40*60,OPIC_SUGGESTED_SECONDS=120,OPIC_FIRST_SESSION=7;
  let exam='opic',mode='exam',questions=[],index=0,results=[],owner='',phase='setup',session=0,timer=null,overallTimer=null,deadline=0,expired=false,recorder=null,speech=null,surveyIndex=0,answers=[],level=0,goal='',plan=null,adjusted=false,listens=[],speechTimeout=null;
  let autoTranscribe=false,voiceApproved=null,voiceCache=new Map(),speechRun=0,speechUrl=null,speechButton=null,speechLabel='',pronunciationCapability=null;
@@ -54,7 +56,7 @@
   const identity=String(student.id);
   const valid=()=>seq===librarySeq&&active()&&String(student.id)===identity&&phase==='setup';
   if(exam==='opic')void loadSurvey(identity,valid);
-  if(!library||typeof speakingStudentPorts!=='function')return;
+  if(mock||!library||typeof speakingStudentPorts!=='function')return;
   studioSpeakingKit().then(kit=>{
    if(valid())kit.hub(library,exam,speakingStudentPorts(kit,identity,valid));
   }).catch(()=>{if(valid())library.textContent='저장 기록을 불러올 수 없습니다.';});
@@ -348,16 +350,18 @@
  }
  // Consent lives on the prep screen beside the start button, never in a popup. A ticked box is
  // the stored consent; unticking withdraws it.
+ // Guests are not sent to Azure for pronunciation, so the general AI consent covers their report.
+ const examConsent=mock?'speaking':'speakingExam';
  let services=null,warned=false;
  async function prepareConsent(){
   const token=session,valid=()=>current(token)&&phase==='orientation',off={enabled:false};
-  warned=false;ui.VoiceRow.hidden=ui.AutoRow.hidden=true;ui.AutoSaveRow.hidden=!!sample||!isPractice();
+  warned=false;ui.VoiceRow.hidden=ui.AutoRow.hidden=true;ui.AutoSaveRow.hidden=!!sample||!!mock||!isPractice();
   if(sample)return;
   const check=path=>api(path,null,'GET',startSignal()).catch(()=>off);
   const loading=services=Promise.all([check('studio/tts'),check('studio/speaking-feedback')]).then(([voice,ai])=>({voice:voice.enabled===true,ai:ai.enabled===true}));
-  ui.AutoLabel.textContent=isPractice()?'답변을 텍스트로 자동 변환':'시험 후 리포트 자동 만들기 및 저장';
-  ui.AutoGuide.textContent=isPractice()?'답변 녹음을 OpenAI로 보내요.':'녹음과 답변을 OpenAI와 Azure로 보내 리포트를 만들고 My Progress에 저장해요. 언제든 삭제할 수 있어요.';
-  const rows=[[ui.VoiceRow,ui.VoiceChoice,ui.VoiceInfo,'listening','voice'],[ui.AutoRow,ui.AutoTranscribe,ui.AutoInfo,isPractice()?'speaking':'speakingExam','ai']];
+  ui.AutoLabel.textContent=isPractice()?'답변을 텍스트로 자동 변환':mock?'시험 후 AI 리포트 받기':'시험 후 리포트 자동 만들기 및 저장';
+  ui.AutoGuide.textContent=isPractice()?'답변 녹음을 OpenAI로 보내요.':mock?'녹음, 질문, 답변을 OpenAI로 보내 비공식 예상 등급과 연습할 점을 만들어요.':'녹음과 답변을 OpenAI와 Azure로 보내 리포트를 만들고 My Progress에 저장해요. 언제든 삭제할 수 있어요.';
+  const rows=[[ui.VoiceRow,ui.VoiceChoice,ui.VoiceInfo,'listening','voice'],[ui.AutoRow,ui.AutoTranscribe,ui.AutoInfo,isPractice()?'speaking':examConsent,'ai']];
   for(const [,box,info,kind] of rows){
    const choice=studyNoticeChoice(kind);
    box.checked=choice.agreed;info.textContent=choice.message;
@@ -670,7 +674,7 @@
   const transcript=make('textarea');transcript.rows=4;transcript.maxLength=12000;transcript.value=result.transcript||'';transcript.placeholder='음성을 변환하거나 본인의 답변을 입력하세요.';transcript.id='speaking-answer-'+screen+'-'+i;
   transcriptLabel.htmlFor=transcript.id;
   const feedback=make('div','speaking-ai-feedback'),message=make('p','tiny');message.setAttribute('role','status');let busy=false;
-  const pronunciation=isPractice()?button('발음 피드백','secondary'):null,pronunciationFeedback=make('div','speaking-pronunciation-feedback'),pronunciationMessage=make('p','tiny');
+  const pronunciation=isPractice()&&!mock?button('발음 피드백','secondary'):null,pronunciationFeedback=make('div','speaking-pronunciation-feedback'),pronunciationMessage=make('p','tiny');
   pronunciationMessage.setAttribute('role','status');let pronunciationEnabled=false;
   const still=()=>current(token)&&phase===screen&&item.isConnected;
   const notes=reviewNotes(item,q,i,still,transcript);
@@ -918,7 +922,7 @@
  // Red is for failures only. Progress and success stay neutral.
  const tell=(node,text,failed=false)=>{node.className=failed?'message':'tiny';node.textContent=text;};
  // Saving is manual in practice. A full exam saves itself once the student has agreed.
- function reportTools(valid,exam=null){
+ function reportTools(valid,exam=null,settling=()=>false){
   reportPanel?.remove();
   reportPanel=make('section','speaking-report');
   const actions=make('div','board-actions'),info=make('p','tiny'),notice=make('p','tiny');
@@ -926,14 +930,35 @@
   notice.setAttribute('role','status');
   info.textContent='저장한 녹음, 답변 원문과 피드백은 본인과 원본 열람 권한이 있는 수업 담당자만 볼 수 있습니다. 관리자와 다른 수업 담당자는 요약만 봅니다. 최근 60개를 보관하며 My Progress에서 삭제할 수 있습니다.';
   if(sample)info.textContent='미리보기 결과는 이 창의 My Progress에서만 확인할 수 있어요.';
+  // Sign-up comes after the result, never before the exam. The server moves this exam to the new account.
+  const join=mock?button('회원가입하고 결과 저장','primary'):null;
+  let joining=false,delivery=null,undelivered='';
+  if(join)join.onclick=async()=>{
+   if(!valid()||join.disabled)return;
+   joining=true;update();
+   try{
+    await api('mock/claim',{});
+    try{localStorage.setItem('studio-mock-claim',String(Date.now()))}catch{}
+    location.assign('/?page=signup');
+   }catch(error){joining=false;if(valid()){tell(notice,error.message,true);update();}}
+  };
+  if(mock)info.textContent='녹음과 답변은 스튜디오에 자동으로 전달돼요.';
   let saving=false,saved='',metrics=null,queue=Promise.resolve(false);
   const payload=()=>({...reportData(exam?.band()||''),...exam?.fields()});
   const snapshot=()=>JSON.stringify([payload(),answerSnapshot()]);
   hasUnsaved=()=>saving||!!exam?.busy()||saved!==snapshot();
   function update(){
    exam?.refresh();
-   const same=saved===snapshot(),busy=saving||!!exam?.busy();
-   save.disabled=busy||same;remove.hidden=!!sample||!saved;remove.disabled=busy;
+   const state=snapshot(),same=saved===state,busy=saving||!!exam?.busy();
+   if(mock&&!same&&!busy&&state!==undelivered&&!(saved&&settling())){
+    // Deliver the recordings first, then once more after transcription or edits settle.
+    clearTimeout(delivery);delivery=setTimeout(()=>{if(valid())void store();},saved?2500:0);
+   }
+   if(join){
+    const waiting=!same||busy||settling();
+    join.disabled=joining||waiting&&!undelivered;join.textContent=waiting&&!undelivered?'답변 정리 중…':'회원가입하고 결과 저장';
+   }
+   save.disabled=busy||same;remove.hidden=!!sample||!!mock||!saved;remove.disabled=busy;
    save.textContent=saving?'저장 중…':same?'저장 완료':saved?'다시 저장':'결과 저장';
   }
   async function write(){
@@ -951,18 +976,19 @@
     if(!valid())return false;
     const response=await api('studio/speaking-results',{...data,...metrics,archive:true,answers,...(keep?{keep}:{})});
     if(!valid()||response.account!==owner)return false;
-    saved=sent;exam?.history(response.rows);
-    tell(notice,sample?'미리보기의 My Progress에 저장했어요.':'My Progress에 저장했습니다.');
+    saved=sent;undelivered='';exam?.history(response.rows);
+    tell(notice,sample?'미리보기의 My Progress에 저장했어요.':mock?'스튜디오에 결과를 전달했어요.':'My Progress에 저장했습니다.');
     return true;
    }catch(e){
     // Deleted on another device: the next attempt uploads the recordings again.
     if(e.httpStatus===400)saved='';
+    undelivered=sent;
     if(valid())tell(notice,e.message||'결과를 저장하지 못했습니다.',true);return false;
    }
    finally{saving=false;if(valid())update();}
   }
   // One upload at a time, so an earlier save never overwrites a later one.
-  const store=()=>queue=queue.then(write);
+  const store=()=>{clearTimeout(delivery);return queue=queue.then(write);};
   save.onclick=()=>{if(valid()&&!save.disabled)void store();};
   remove.onclick=async()=>{
    if(!valid()||remove.disabled||!confirm('저장한 녹음, 답변과 리포트를 삭제할까요?'))return;
@@ -976,6 +1002,11 @@
   };
   actions.append(save,remove);
   reportPanel.append(info,actions,notice);
+  if(join){
+   const offer=make('div','speaking-join');
+   offer.append(make('h4','','이 결과를 계속 보려면'),make('p','','이 화면을 닫으면 결과를 다시 볼 수 없어요. 가입하면 녹음, 답변, 피드백이 내 계정에 저장돼요.'),join);
+   reportPanel.append(offer);
+  }
   if(exam)ui.Report.append(reportPanel);else ui.FocusSummary.after(reportPanel);
   update();
   return {update,store};
@@ -1030,6 +1061,8 @@
   async function listen(){
    if(checked||!kit)return;
    checked=true;
+   // Public links have no pronunciation allowance.
+   if(mock)return;
    if(!await pronunciationAvailable()){deliveryNote='발음 확인 서비스를 지금 사용할 수 없어요.';return;}
    const picks=kit.pickChecks(questions.map((_,i)=>({recorded:!!results[i]?.blob,seconds:(results[i]?.elapsed||0)/1000,transcript:results[i]?.transcript})));
    if(!picks.length){deliveryNote='답변이 너무 짧아 발음을 확인하지 않았어요.';return;}
@@ -1051,7 +1084,7 @@
   }
   async function generate(approved=false){
    if(!valid()||busy||!available)return;
-   if(!approved&&(!await requestStudyNotice('speakingExam',{preferRemember:true,current:valid})||!valid()))return;
+   if(!approved&&(!await requestStudyNotice(examConsent,{preferRemember:true,current:valid})||!valid()))return;
    busy=true;tools.update();
    let message='';
    try{
@@ -1068,7 +1101,7 @@
   start.onclick=()=>void generate();
   return {refresh,band,busy:()=>busy,generate,attach(value){tools=value;},
    enable(value){available=value;if(!value)progress.textContent='';refresh();},
-   history(value){rows=value;},
+   history(value){rows=mock?[]:value;},
    fields:()=>({...(delivery?{delivery}:{}),report:evidenceFields()})};
  }
  function review(){
@@ -1076,10 +1109,11 @@
   const completed=results.filter(Boolean).length,token=session,controllers=[],controllerFor=new Map();let enabled=false,batch=false;
   const valid=()=>current(token)&&phase==='review';
   const report=completed&&!sample&&!isPractice()?examReport(valid,first=>runBatch('transcribe',first&&autoTranscribe,true),i=>retryQuestion(i)):null;
-  const tools=completed?reportTools(valid,report):{update(){}};
+  const tools=completed?reportTools(valid,report,()=>batch||controllers.some(c=>c.busy)):{update(){}};
   report?.attach(tools);
   // Consent covers a full exam. Practice saves itself only when the learner opted in.
-  const savesItself=report?autoTranscribe:autoSave;
+  // A public link always delivers, as agreed on its entry page.
+  const savesItself=!!mock||(report?autoTranscribe:autoSave);
   const items=()=>Array.from(ui.Recordings.querySelectorAll(':scope > details.speaking-review-item'));
   const updateToggle=()=>studioFoldControl(ui.ToggleAll,items().every(item=>item.open),'전체');
   function retryQuestion(i){
@@ -1192,6 +1226,7 @@
  }
  function startSession(action){
   if(!active()||phase!=='setup'||ui.Start.disabled)return;
+  if(mock&&Date.now()>=mock.expires){location.reload();return;}
   if(!sample&&(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)){status('이 브라우저에서는 마이크 녹음을 지원하지 않습니다. HTTPS 및 마이크 설정을 확인해 주세요.');return;}
   const requested=requestPlan,snapshot=savedSurvey;
   if(snapshot&&snapshot.account!==String(student.id)){cleanup();return;}
@@ -1284,7 +1319,19 @@
   if(!ownsSession()||phase!=='practicereview')return;
   reviewTools.stop();++session;ui.PracticeContent.replaceChildren();advanceQuestion();
  };
- ui.Exit.onclick=()=>{if(discard('연습을 종료하면 현재 녹음과 결과가 삭제됩니다. 종료할까요?'))cleanup();};
+ ui.Exit.onclick=()=>{
+  // Leaving early still delivers the answers recorded so far.
+  if(mock&&results.some(result=>result?.blob)){
+   if(confirm('지금까지의 답변을 스튜디오에 보내고 마칠까요?')&&ownsSession()){
+    reviewTools.stop();++session;
+    // Leaving during a transcription cancels it. Let the review finish it once.
+    for(const result of results)if(result&&!result.transcriptReady)result.transcribeAttempted=false;
+    review();
+   }
+   return;
+  }
+  if(discard('연습을 종료하면 현재 녹음과 결과가 삭제됩니다. 종료할까요?'))cleanup();
+ };
  const advanceDefault=ui.Advance.onclick;
  ui.Restart.onclick=()=>{if(ownsSession()&&phase==='review'&&discard('저장하지 않은 녹음과 결과를 삭제하고 새 모의고사를 시작할까요?')){cleanup();ui.Start.focus();}};
  ui.Finish.onclick=()=>{if(ownsSession()&&phase==='review'&&discard('저장하지 않은 녹음과 결과를 삭제하고 연습을 끝낼까요?')){cleanup();activateMyLessonTab('journey',true);}};
@@ -1295,5 +1342,10 @@
   ++session;releaseCapture();phase='interrupted';ui.Advance.disabled=true;ui.Listen.disabled=true;ui.Skip.disabled=true;status('화면이 전환되어 현재 문항이 중단되었습니다. 돌아오면 다시 시작합니다.');
  });
  for(const id of ['studentLogout','teacherLogout'])document.getElementById(id)?.addEventListener('click',cleanup);
+ if(mock){
+  choose(mock.exam);ui.Finish.hidden=true;
+  ui.Setup.querySelector('p.tiny').textContent='자체 제작 연습 문제이며 공식 시험 및 점수가 아닙니다. 녹음과 답변은 시험이 끝나면 스튜디오에 전달돼요.';
+  ui.SurveySaveRow.lastChild.textContent='다음에도 쓸 수 있게 설문 응답 저장';
+ }
  window.studioSpeakingSimulation=Object.freeze({sync,launch,canLeave});setupLibrary();
 })();

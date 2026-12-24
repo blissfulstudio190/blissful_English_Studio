@@ -32,7 +32,7 @@ def change_booking():
                 if s not in context.slots(c,d,n,ident): c.rollback();return error('That time is no longer available.',409)
                 if not allocations_valid(c,r,d,s): return error('New lesson must end before the original pass expiry.',409)
                 mode=booking_slots.checked_lesson_mode(x.get('lesson_mode',r['lesson_mode']))
-                c.execute("UPDATE bookings SET date=?,start=?,end=?,lesson_mode=?,lesson_location=?,meeting_url=CASE WHEN lesson_mode=? AND date=? AND start=? THEN meeting_url ELSE '' END WHERE id=?",(str(d),s,hm(t+n),mode,lesson_location(d,mode,x.get('lesson_location')),mode,str(d),s,ident))
+                c.execute("UPDATE bookings SET date=?,start=?,end=?,lesson_mode=?,lesson_location=?,meeting_url=CASE WHEN lesson_mode=? AND date=? AND start=? THEN meeting_url ELSE '' END WHERE id=?",(str(d),s,hm(t+n),mode,lesson_location(c,d,mode,x.get('lesson_location')),mode,str(d),s,ident))
                 refresh_pass_windows(c,r)
             c.commit()
         return jsonify(ok=True,pass_returned=returned)
@@ -73,23 +73,10 @@ def register_routes(app):
                     d=parse_date(x.get('date','')); start=x.get('start',''); n=r['duration']; t=mins(start)
                     if start not in context.slots(c,d,n,ident,lead=0): return error('That time is no longer available.',409)
                     if not allocations_valid(c,r,d,start): return error('New lesson must end before the original pass expiry.',409)
-                    c.execute("UPDATE bookings SET date=?,start=?,end=?,lesson_location=?,meeting_url=CASE WHEN date=? AND start=? THEN meeting_url ELSE '' END WHERE id=?",(str(d),start,hm(t+n),lesson_location(d,r['lesson_mode'],None if restricted_location(d) else r['lesson_location'] if r['lesson_mode']=='in_person' else None),str(d),start,ident))
+                    c.execute("UPDATE bookings SET date=?,start=?,end=?,lesson_location=?,meeting_url=CASE WHEN date=? AND start=? THEN meeting_url ELSE '' END WHERE id=?",(str(d),start,hm(t+n),lesson_location(c,d,r['lesson_mode'],None if restricted_location(c,d) else r['lesson_location'] if r['lesson_mode']=='in_person' else None),str(d),start,ident))
                     if r['pass_order']: refresh_pass_windows(c,r)
                 c.commit()
             return jsonify(ok=True,pass_returned=action=='cancel' and bool(r['pass_order']))
-        except (ValueError,TypeError) as e: return error(str(e))
-
-    @app.post('/api/admin/block')
-    @teacher_required('Incorrect admin key.', status=401)
-    def block():
-        try:
-            x=body();d=parse_date(x.get('date',''));a=x.get('start','');b=x.get('end','');reason=str(x.get('reason',''))[:100]
-            if mins(a)>=mins(b): raise ValueError('End time must follow start time.')
-            with context.db() as c:
-                c.execute('BEGIN IMMEDIATE');context.expire(c)
-                if context.overlaps(c,str(d),a,b): c.rollback();return error('This overlaps an existing booking or block.',409)
-                c.execute('INSERT INTO bookings(id,date,start,end,reason,status,created) VALUES(?,?,?,?,?,?,?)',(secrets.token_hex(16),str(d),a,b,reason,'blocked',context.now().timestamp()));c.commit()
-            return jsonify(ok=True)
         except (ValueError,TypeError) as e: return error(str(e))
 
     @app.post('/api/admin/remove')

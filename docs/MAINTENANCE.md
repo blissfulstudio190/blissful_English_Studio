@@ -418,3 +418,23 @@ a flaky single-run external-font/network score. Continue to measure field
 performance and signed-in routes after deployment; do not treat lab scores as
 a production guarantee. The previous full app remains available at
 `/?page=home` for regression checks and entry from the lightweight home.
+
+## Site-wide loading and response time (2026-12-25)
+
+- **Stylesheet.** `studio_assets.external_styles` joins the head's style blocks, in cascade order, into one fingerprinted `/studio-assets/styles-<sha256>.css`. It was 1.1 MB of inline CSS in every no-store member and teacher page. The server refuses to start on an unbalanced block, because a joined file cannot recover as separate style elements do. `load_studio_page` still returns the inline source for tests and review pages.
+- **Shipped files.** Images and music under `/static` are public for one day. Unversioned JS and CSS revalidate on each use. `index.html`, missing files and staging stay no-store. A replaced image can take up to a day to reach a returning browser; rename it if that matters.
+- **Lesson-note files.** The current client sends `X-Studio-Attachments: deferred`, and `studio/workspace` then returns only each file's name and `note_id`. `studio/note-attachment` returns the file under the same owner and teacher rule. Without the header the response is unchanged, so tabs opened before a deployment keep working.
+- **Indexes.** `studio_items_note_booking` and `studio_items_material_title` are additive and can be dropped. Queries must repeat the indexed `json_valid` expression to use them. First startup builds them once.
+- **Browser.** Page changes scroll once, before paint, instead of forcing a second style and layout pass. Simultaneous reads of the workspace or the same slots share one request, never across a write.
+
+Lab medians on synthetic data (60 members, 1,800 notes with 300 300-KB files, 600 700-KB materials), not production measurements. Browser: Chromium, 390 px, 4x CPU slowdown, 20 Mbps, 40 ms, median of three runs, external fonts unavailable; ranges are two separate measurements.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Member repeat load, transfer | 2.6 s, 1,580 KB | 1.6-2.1 s, 482 KB |
+| Teacher repeat load, transfer | 2.5 s, 1,642 KB | 1.7-2.4 s, 544 KB |
+| Teacher workspace response | 564 ms, 93 MB | 109 ms, 3 MB |
+| Navigation badge query | 236 ms | 7 ms |
+| Member notice poll | 13 ms | 4 ms |
+
+Next: style recalculation dominates what remains (about 1.1 MB of CSS, 418 `:has()` uses). Production CPU, memory, database size and field performance are unmeasured.

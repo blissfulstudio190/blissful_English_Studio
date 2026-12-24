@@ -7,6 +7,7 @@ from flask import request, send_file, session
 from studio_http import private_response
 from studio_request_context import active_member
 import studio_instructors as accounts
+import studio_mock_limits as mock_guests
 import studio_speaking_report as report
 
 
@@ -24,9 +25,15 @@ def assigned_lead(db, context, owner):
     return None
 
 
-def permitted(db, context, owner):
-    if context.auth() or context.review_request() or session.get('review_scope'):
+def permitted(db, context, owner, attempt):
+    if context.review_request() or session.get('review_scope'):
         return False
+    if context.auth():
+        # Guests agree to this on the entry page. Members' answers stay private to their instructor.
+        # Attempts moved into a new account keep the same agreement.
+        return mock_guests.is_guest(owner) or bool(db.execute(
+            '''SELECT 1 FROM speaking_results WHERE owner=? AND attempt=?
+               AND json_extract(summary,'$.guest')=1''', (owner, attempt)).fetchone())
     if session.get('instructor'):
         return bool(assigned_lead(db, context, owner))
     student = active_member(db, member_lookup=context.student)
@@ -60,7 +67,7 @@ def register_review(app, context, reply):
         key = (request.args.get('owner'), request.args.get('attempt'))
         with context.db() as db, db:
             db.execute('BEGIN')
-            if not permitted(db, context, key[0]):
+            if not permitted(db, context, *key):
                 return context.error('조회 권한이 없습니다.', 403)
             # The caller already has the summary. Load only the selected attempt.
             if not db.execute("SELECT 1 FROM sqlite_master WHERE name='speaking_answers'").fetchone():

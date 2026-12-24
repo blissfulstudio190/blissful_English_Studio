@@ -71,6 +71,9 @@
   }
   if(requestedExam?.owner===student.id)savedExams.openAttempt(requestedExam.attempt);
   requestedExam=null;
+  if(window.studioOpenMockResult){
+   window.studioOpenMockResult=false;savedExams.open=true;savedExams.scrollIntoView({block:'start'});
+  }
  }
  // Opening My Learning repaints this section. The next paint opens the requested report.
  window.requestSavedExam=attempt=>{requestedExam=student?.id&&attempt?{owner:student.id,attempt}:null;};

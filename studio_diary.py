@@ -24,7 +24,8 @@ from studio_diary_comments import register_diary_comments
 from studio_diary_topic_months import register_diary_topic_months
 from studio_diary_topics import register_diary_topics
 from studio_diary_correction_store import (
-    apply_correction_if_unchanged, correction_usage, find_correction, remember_correction,
+    apply_correction_if_unchanged, correction_usage, discard_comparison, find_correction, remember_correction,
+    store_comparison, valid_comparison,
 )
 from studio_diary_recordings import register_diary_recordings
 from studio_diary_schema import ensure_diary_schema as schema
@@ -281,6 +282,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         changed = not old or old['original'] != original
         if old and changed:
             remember_correction(c,owner,day,old['original'],old['corrected'],old['feedback'],now().isoformat())
+        if data.get('comparison') is not None:
+            store_comparison(c, owner, day, old, data['comparison'])
+        elif changed:
+            discard_comparison(c, owner, day)
         # Identical passages can have different feedback in different entries.
         cached = find_correction(c,owner,day,original) if changed else None
         c.execute("""INSERT INTO private_diary(owner,day,original,updated) VALUES(?,?,?,?)
@@ -417,6 +422,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             if not apply_correction_if_unchanged(c, owner, day, original, corrected, feedback):
                 c.commit()
                 return reply(409,error='일기가 변경되었습니다. 다시 시도해 주세요.')
+            discard_comparison(c, owner, day)
             remember_correction(c,owner,day,original,corrected,feedback,now().isoformat())
             if manual_review:
                 # The review is private advice, not authorization to replace public writing.
@@ -443,11 +449,19 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             return publish_diary(c, owner, day, data)
         if 'design' in data and not valid_design(data['design']):
             return reply(400, error='일기 디자인을 확인해 주세요.')
-        if action == 'design':
-            if 'design' not in data:
-                return reply(400, error='일기 디자인을 선택해 주세요.')
-            if not c.execute('SELECT 1 FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone():
+        if not valid_comparison(data.get('comparison')):
+            return reply(400, error='교정 선택을 확인해 주세요.')
+        if action in ('design', 'comparison'):
+            if action not in data:
+                return reply(400, error='저장할 내용을 확인해 주세요.' if action == 'comparison' else '일기 디자인을 선택해 주세요.')
+            entry = c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone()
+            if not entry:
                 return reply(404, error='일기를 먼저 저장해 주세요.')
+            if data.get('comparison') is not None:
+                store_comparison(c, owner, day, entry, data['comparison'])
+            if action == 'comparison':
+                c.commit()
+                return reply(ok=True)
             store_design(c, owner, day, data['design'])
             c.commit()
             return reply(ok=True, design=data['design'])

@@ -203,9 +203,12 @@
   function plain(ed){
    // Absolute elements introduce artificial line breaks in Chromium innerText.
    const floating=ed.querySelector(journalDecorSelector);
+   // innerText drops line breaks while the editor is behind another version.
+   const concealed=root.hidden;
    if(floating)ed.classList.add('journal-measure-text');
+   root.hidden=false;
    try{return ed.innerText.replace(/\r/g,'').replace(/\u00a0/g,' ')}
-   finally{if(floating)ed.classList.remove('journal-measure-text')}
+   finally{root.hidden=concealed;if(floating)ed.classList.remove('journal-measure-text')}
   }
   function text(){return source?[plain(front),plain(tail)].filter(t=>t.length).join('\n'):plain(front)}
   function format(){return source&&!legacy?['',safe(front.innerHTML)]:[safe(front.innerHTML),legacy?safe(tail.innerHTML):'']}
@@ -333,28 +336,35 @@
     return other!==mark&&(mark.dataset.journalPlacement||other.dataset.journalPlacement)&&a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
    });
   };
-  function useInlineLayout(mark,ed){
-   const pixels=mark.offsetWidth;
-   clearJournalPlacement(mark);
-   if(mark.dataset.journalSticker)resizeJournalSticker(mark,ed,pixels);
-  }
   const layout=node('div','','journal-media-group');
-  const inline=menuAction(layout,'본문 배치',useInlineLayout);
+  const inline=menuAction(layout,'본문 배치',mark=>clearJournalPlacement(mark));
   const float=menuAction(layout,'자유 배치',(mark,ed)=>placeAtCenter(mark,ed,journalDecorationGeometry(mark,ed)));
   // Keep × and ⋯ on corners that the resize handle does not use.
   function refreshMediaControls(){
    const item=selectedMedia,ed=item?.closest('.diary-rich-editor');
    if(!ed||!item.offsetWidth)return;
-   if(item.dataset.journalSticker)positionStickerHandle(item,ed,handle);
+   // Text stickers follow the letter size. Only a floating one has a resize corner.
+   const sticker=!!item.dataset.journalSticker,resizable=!sticker||!!item.dataset.journalPlacement;
+   if(sticker&&resizable){
+    if(handle.parentNode!==item)item.append(handle);
+    positionStickerHandle(item,ed,handle);
+   }else handle.remove();
    const area=root.getBoundingClientRect(),box=item.getBoundingClientRect();
    const left=box.left-area.left-root.clientLeft,top=box.top-area.top-root.clientTop,right=left+box.width,bottom=top+box.height;
    const place=(el,[x,y])=>{el.style.left=x+'px';el.style.top=y+'px'};
    place(photoHandle,[right,bottom]);
-   const used=(item.dataset.journalSticker?handle:photoHandle).getBoundingClientRect();
-   const hx=used.left+used.width/2-area.left-root.clientLeft,hy=used.top+used.height/2-area.top-root.clientTop;
-   const corners=[[right+7,top-7],[left-7,top-7],[left-7,bottom+7],[right+7,bottom+7]]
-    .filter(([x,y])=>Math.hypot(x-hx,y-hy)>34)
-    .map(([x,y])=>[Math.max(14,Math.min(root.clientWidth-14,x)),y]);
+   let corners;
+   if(resizable){
+    const used=(sticker?handle:photoHandle).getBoundingClientRect();
+    const hx=used.left+used.width/2-area.left-root.clientLeft,hy=used.top+used.height/2-area.top-root.clientTop;
+    corners=[[right+7,top-7],[left-7,top-7],[left-7,bottom+7],[right+7,bottom+7]]
+     .filter(([x,y])=>Math.hypot(x-hx,y-hy)>34)
+     .map(([x,y])=>[Math.max(14,Math.min(root.clientWidth-14,x)),y]);
+   }else{
+    // Beside a letter-sized sticker the two buttons need a full touch target each.
+    const x=Math.max(36,Math.min(root.clientWidth-36,(left+right)/2)),y=top>=34?top-16:bottom+16;
+    corners=[[x+22,y],[x-22,y]];
+   }
    place(removeInline,corners[0]);place(more.menu,corners[1]);
    layers.hidden=!overlaps(item,ed);
   }
@@ -379,7 +389,6 @@
    inline.hidden=!item.dataset.journalPlacement;float.hidden=!inline.hidden;
    positions.hidden=frames.hidden=photoHandle.hidden=sticker;duplicate.hidden=!sticker;
    item.setAttribute('data-journal-selected','true');
-   if(sticker&&handle.parentNode!==item)item.append(handle);
    if(!sticker){
     for(const button of frames.children)button.setAttribute('aria-pressed',String(button.dataset.frame===(item.dataset.journalFrame||'')));
     for(const button of positions.children)button.setAttribute('aria-pressed',String(!item.dataset.journalPlacement&&button.dataset.layout===item.dataset.journalPhoto));
@@ -399,7 +408,7 @@
    if(root.querySelectorAll('[data-journal-sticker]').length>=30){message.textContent='스티커는 최대 30개까지 붙일 수 있어요.';return}
    const g=journalGeometry(mark.dataset.journalPlacement);
    const place=g&&[g.x>940?g.x-60:g.x+60,g.y,g.size,g.angle,...(g.legacy?[]:[g.ratio,g.layer])].join(',');
-   const copy=journalSticker(mark.dataset.journalSticker,place,mark.dataset.journalSize||String(Math.max(journalStickerMin,Math.min(journalStickerMax,mark.offsetWidth))));
+   const copy=journalSticker(mark.dataset.journalSticker,place);
    rememberMedia();
    copy.tabIndex=0;copy.draggable=false;mark.after(copy);selectMedia(copy);sync();
   });
@@ -439,7 +448,7 @@
    ed.addEventListener('keydown',e=>{
     if(!selectedMedia||e.target!==selectedMedia)return;
     if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();removeInline.click()}
-    else if(/^[+=-]$/.test(e.key)&&selectedMedia.dataset.journalSticker&&!e.ctrlKey&&!e.metaKey){e.preventDefault();editMedia((mark,box)=>resizeJournalSticker(mark,box,mark.offsetWidth+(e.key==='-'?-12:12)))()}
+    else if(/^[+=-]$/.test(e.key)&&selectedMedia.dataset.journalSticker&&selectedMedia.dataset.journalPlacement&&!e.ctrlKey&&!e.metaKey){e.preventDefault();editMedia((mark,box)=>resizeJournalSticker(mark,box,mark.offsetWidth+(e.key==='-'?-12:12)))()}
     else if(e.key==='Escape'){e.stopPropagation();selectedMedia.blur();selectMedia(null)}
    });
   }
@@ -503,7 +512,14 @@
   const heading=node('div','','diary-writing-heading');
   heading.append(formatting);
   root.append(front,tail,mediaActions,file,input);studyEditingDisclosure(formatting);formatting.querySelector('summary').textContent='편집';paint();
-  return {root,heading,formatting,media,choose,picker,message,get legacyImage(){return preview.querySelector('img')},setReadingMode(on){root.classList.toggle('journal-reading-mode',on);if(on)selectMedia(null)},get readingRoots(){return [front,tail]},bookmark:()=>selection.bookmark?.(),restoreBookmark:mark=>{if(!selection.restoreBookmark?.(mark))return false;return selection.restore()},get value(){return value},get position(){return source?(legacy?row.image_position:0):-1},get text(){return text()},get rich(){return format()},get formatDirty(){return JSON.stringify(format())!==acknowledged},get hasImage(){return !!source},acknowledge(sent,rich){if(value===sent)value=undefined;if(rich)acknowledged=JSON.stringify(rich)},disable(flag){disabled=flag;for(const ed of [front,tail])ed.contentEditable=String(!flag);for(const el of [...bar.querySelectorAll('button,input,select'),...gallery.querySelectorAll('button')])el.disabled=flag;choose.disabled=remove.disabled=replaceLegacy.disabled=file.disabled=flag;for(const menu of bar.querySelectorAll('details'))menu.inert=flag;picker.menu.inert=mediaActions.inert=flag;if(flag){picker.close();stickers.close();generation++}}};
+  const textRoots=()=>legacy?[front,tail]:[front];
+  // Returns a mark that stays valid until the next change to the entry.
+  function replaceText(after){
+   if(!canEditMedia())return null;
+   selectMedia(null);rememberMedia();const mark=mediaPast.at(-1);
+   applyJournalText(textRoots(),after);sync();return mark;
+  }
+  return {root,heading,formatting,media,choose,picker,message,replaceText,textMap:()=>journalTextMap(textRoots()),canRevert:mark=>!!mark&&mediaPast.at(-1)===mark,revert:mark=>!!mark&&mediaPast.at(-1)===mark&&travelMedia('undo'),get legacyImage(){return preview.querySelector('img')},setReadingMode(on){root.classList.toggle('journal-reading-mode',on);if(on)selectMedia(null)},get readingRoots(){return [front,tail]},bookmark:()=>selection.bookmark?.(),restoreBookmark:mark=>{if(!selection.restoreBookmark?.(mark))return false;return selection.restore()},get value(){return value},get position(){return source?(legacy?row.image_position:0):-1},get text(){return text()},get rich(){return format()},get formatDirty(){return JSON.stringify(format())!==acknowledged},get hasImage(){return !!source},acknowledge(sent,rich){if(value===sent)value=undefined;if(rich)acknowledged=JSON.stringify(rich)},disable(flag){disabled=flag;for(const ed of [front,tail])ed.contentEditable=String(!flag);for(const el of [...bar.querySelectorAll('button,input,select'),...gallery.querySelectorAll('button')])el.disabled=flag;choose.disabled=remove.disabled=replaceLegacy.disabled=file.disabled=flag;for(const menu of bar.querySelectorAll('details'))menu.inert=flag;picker.menu.inert=mediaActions.inert=flag;if(flag){picker.close();stickers.close();generation++}}};
  }
  function blessingTabs(active,leave){
   const tabs=node('nav','','blessing-subnav');tabs.setAttribute('aria-label','일기 메뉴');
@@ -787,7 +803,7 @@
   }
   const picture=diaryRichPicture(input,row,()=>changed(),()=>current(e));
   const decorations=journalDecorations({node,b,picker:picture.picker,initial:row?.design,changed,active:()=>current(e),
-   readText:()=>picture.root.hidden?row.original:picture.text});
+   readText:()=>picture.text});
   const mediaTools=node('div','','journal-media-tools');
   mediaTools.setAttribute('role','group');mediaTools.setAttribute('aria-label','일기 첨부 및 꾸미기');
   const attachments=node('div','','journal-attachments');
@@ -804,7 +820,6 @@
   const wordCount=node('span','','tiny journal-word-count'),visibilityState=node('span','','tiny journal-current-visibility');
   const editorMeta=node('div','','journal-editor-meta');editorMeta.append(wordCount,status,visibilityState);
   const corrected=node('div','','learning-passage diary-corrected-card');corrected.append(node('h3','After Edit'));const correctedText=node('div');corrected.append(correctedText);
-  const feedback=studioLearningPoint('Learning Points','h3');feedback.classList.add('learning-feedback','journal-learning-points');feedback.hidden=true;
   const versions=node('div','','journal-switch'),comparison=node('div','','journal-comparison');
   function markedText(text,ranges,tag,cls=''){
    const line=node('span','',cls);
@@ -821,18 +836,141 @@
    title.append(node('span',word,'journal-compare-word'));
    return title;
   }
-  let version='original';
-  function switchVersion(id){
-   version=id;
-   picture.root.hidden=id!=='original';picture.formatting.hidden=id!=='original';
-   corrected.hidden=id!=='corrected';comparison.hidden=id!=='compare';
-   if(id==='compare'&&!comparison.childElementCount){
-    const originalPane=node('section','','journal-compare-original'),changedPane=node('section','','journal-compare-changes');
-    const {removed,added}=review.diff;
-    originalPane.append(comparisonTitle('Before'),markedText(row.original,removed,'del','journal-diff'));
-    changedPane.append(comparisonTitle('After'),markedText(row.corrected,added,'ins','journal-diff'));
-    comparison.replaceChildren(originalPane,changedPane);
+  function comparePane(word,cls){
+   const pane=node('section','',cls),line=node('span','','journal-diff');
+   pane.append(comparisonTitle(word),line);comparison.append(pane);
+   return {pane,line};
+  }
+  const beforePane=comparePane('Before','journal-compare-original'),afterPane=comparePane('After','journal-compare-changes');
+  let version='original',editingBefore=false,comparedText=null,appliedMark=null;
+  // The correction being worked through. Saving an edited entry clears the entry's own
+  // correction, so this copy is stored with it and is still there after leaving.
+  let compared=row?.comparison?{...row.comparison,kept:new Set(row.comparison.kept)}:null;
+  let keptSaved=JSON.stringify([...compared?.kept||[]]);
+  const keptText=()=>JSON.stringify([...compared?.kept||[]]);
+  const correctionBase=()=>compared||(row?.corrected?row:null);
+  const correctionText=()=>correctionBase()?.corrected||'';
+  const editBefore=b('',()=>setBeforeEditing(!editingBefore),'secondary journal-compare-edit');
+  // Every explanation lives in its own box below After, beside the buttons that act on it.
+  const points=studioLearningPoint('Learning Points','h3');points.classList.add('journal-learning-points');
+  const fixes=node('div','','journal-fixes'),fixStatus=node('span','','journal-fix-status');
+  fixStatus.setAttribute('role','status');
+  let fixRows=[],fixBase=null;
+  const fixState=text=>journalCorrectionStates(fixRows.map(fix=>fix.item),text,correctionText());
+  const openFix=(fix,state)=>!state.accepted&&!compared?.kept.has(fix.item.key);
+  // Edit the editor's own text, one correction at a time.
+  function acceptFixes(chosen){
+   let text=picture.textMap().text;
+   const before=text;
+   for(const fix of chosen){
+    const {edit}=fixState(text)[fixRows.indexOf(fix)];
+    if(edit)text=journalSplice(text,edit);
    }
+   return text===before?null:picture.replaceText(text);
+  }
+  const applyCorrection=b('',()=>{
+   if(busy)return;
+   if(picture.canRevert(appliedMark)){picture.revert(appliedMark);appliedMark=null;paintComparison();return}
+   const states=fixState(picture.textMap().text);
+   appliedMark=acceptFixes(fixRows.filter((fix,i)=>openFix(fix,states[i])));paintComparison();
+  },'secondary journal-compare-apply');
+  const applyRow=node('div','','journal-compare-actions');applyRow.append(fixStatus,applyCorrection);
+  beforePane.pane.append(editBefore);points.append(fixes);afterPane.pane.append(applyRow);comparison.append(points);
+  function keepFix(fix,keep){
+   compared.kept[keep?'add':'delete'](fix.item.key);
+   dirty=isDirty();paintComparison();paint();setStudioNotice(status);scheduleSave();
+  }
+  function buildFixes(){
+   const base=correctionBase();
+   if(!base||review?.original!==base.original||review.corrected!==base.corrected)return;
+   if(fixBase===review)return;
+   fixBase=review;comparedText=null;
+   let lastNote=null;
+   fixRows=journalCorrections(base.original,base.corrected).map(item=>{
+    const root=node('div','','journal-fix'),change=node('div','','journal-fix-change'),buttons=node('div','','journal-fix-actions');
+    const note=review.noteFor(item),result=node('span','','journal-fix-result');
+    const fix={item,root,note,change,result};
+    const act=(label,run)=>{
+     const button=b(label,()=>{if(busy)return;run();(button.hidden?[fix.undo,fix.keep].find(x=>!x.hidden):button)?.focus({preventScroll:true})},'secondary');
+     return button;
+    };
+    fix.keep=act('그대로 두기',()=>keepFix(fix,true));
+    fix.apply=act('적용',()=>{acceptFixes([fix]);paintComparison()});fix.apply.classList.add('journal-fix-apply');
+    fix.undo=act('실행 취소',()=>{if(compared.kept.has(item.key))keepFix(fix,false);else{acceptFixes([fix]);paintComparison()}});
+    const copy=node('div','','journal-fix-copy');copy.append(change);root.append(copy);
+    // One explanation can cover neighbouring corrections. Show it once, with the first.
+    if(note&&note!==lastNote){
+     if(note.notes)copy.append(studioFeedbackNote(note.notes,'journal-fix-reason',{learning:true}));
+     fix.saveHost=buttons;
+    }else if(note)root.classList.add('journal-fix-continued');
+    lastNote=note||null;
+    buttons.append(result,fix.undo,fix.keep,fix.apply);root.append(buttons);
+    return fix;
+   });
+   // Advice that matches no single change still belongs in the same list.
+   const advice=review.explained.filter(issue=>!fixRows.some(fix=>fix.note===issue)).map(issue=>{
+    const root=node('div','','journal-fix'),change=node('div','','journal-fix-change');
+    change.append(markedText(issue.before,issue.changes.removed,'del'),node('span','→'),markedText(issue.after,issue.changes.added,'ins'));
+    issue.saveHost=node('div','','journal-fix-actions');
+    const copy=node('div','','journal-fix-copy');copy.append(change);root.append(copy);
+    if(issue.notes)copy.append(studioFeedbackNote(issue.notes,'journal-fix-reason',{learning:true}));
+    root.append(issue.saveHost);return root;
+   });
+   for(const issue of review.explained)issue.saveHost||=fixRows.find(fix=>fix.note===issue&&fix.saveHost).saveHost;
+   const general=!review.explained.length&&review.feedback.trim()?[studioFeedbackNote(review.feedback,'journal-fix-reason',{learning:true})]:[];
+   fixes.replaceChildren(...general,...fixRows.map(fix=>fix.root),...advice);
+   points.hidden=!fixes.childElementCount;
+  }
+  function setBeforeEditing(on){
+   if(on===editingBefore||on&&(busy||version!=='compare'))return;
+   editingBefore=on;
+   // Move the real editor in, so its formatting, stickers and autosave keep working.
+   if(on)beforePane.line.after(picture.root);else corrected.before(picture.root);
+   picture.root.hidden=!on&&version!=='original';
+   paintComparison();refreshReview();paintCorrection();
+   if(on)picture.readingRoots.find(root=>!root.hidden).focus({preventScroll:true});
+  }
+  function paintComparison(){
+   beforePane.line.hidden=editingBefore;
+   studyIcon(editBefore,editingBefore?'check':'edit',editingBefore?'원문 수정 완료':'원문 수정');
+   editBefore.setAttribute('aria-pressed',String(editingBefore));
+   if(version!=='compare')return;
+   buildFixes();
+   const original=picture.text,target=correctionText(),kept=keptText(),revert=picture.canRevert(appliedMark);
+   applyCorrection.textContent=revert?'모두 실행 취소':'모두 적용하기';
+   const key=JSON.stringify([original,target,kept]);
+   if(key!==comparedText){
+    comparedText=key;
+    const states=fixState(original),{removed,added}=journalDiff(original,target);
+    const left=fixRows.filter((fix,i)=>openFix(fix,states[i])).length;
+    // A correction the writer decided against is no longer marked on either side.
+    const quiet=fixRows.map((fix,i)=>({fix,state:states[i]})).filter(({fix,state})=>!state.accepted&&compared.kept.has(fix.item.key));
+    const inKept=(part,range)=>quiet.some(entry=>{const [start,end]=range(entry);return part.start>=start&&part.end<=end});
+    beforePane.line.replaceChildren(...markedText(original,removed.filter(part=>!inKept(part,({state})=>[state.start,state.end])),'del').childNodes);
+    afterPane.line.replaceChildren(...markedText(target,added.filter(part=>!inKept(part,({fix})=>[fix.item.afterStart,fix.item.afterEnd])),'ins').childNodes);
+    fixRows.forEach((fix,i)=>{
+     const {accepted,shown}=states[i],{after,previous,key:id}=fix.item,keeping=!accepted&&compared.kept.has(id);
+     const from=shown?node('del',shown):node('span',previous||'처음'),to=after?node('ins',after):node('span','빼기');
+     fix.change.replaceChildren(from,node('span',shown?'→':'+'),to);
+     fix.root.classList.toggle('journal-fix-done',accepted||keeping);
+     fix.result.textContent=accepted?'적용했어요':keeping?'그대로 뒀어요':'';
+     fix.undo.hidden=!accepted&&!keeping;fix.keep.hidden=fix.apply.hidden=accepted||keeping;
+     const name=[shown||previous,after||'빼기'].join(' → ');
+     for(const button of [fix.keep,fix.apply,fix.undo])button.setAttribute('aria-label',button.textContent+': '+name);
+    });
+    fixStatus.textContent=!fixRows.length?'고칠 부분이 없어요':left?left+'개 남음':'모두 확인했어요';
+    applyRow.dataset.left=left;
+   }
+   applyCorrection.hidden=!revert&&!Number(applyRow.dataset.left);
+  }
+  function switchVersion(id){
+   if(id!=='compare')setBeforeEditing(false);
+   if(id!=='original'&&!compared&&row?.corrected)compared={original:row.original,corrected:row.corrected,feedback:row.feedback,kept:new Set()};
+   version=id;
+   picture.formatting.hidden=id!=='original';
+   corrected.hidden=id!=='corrected';comparison.hidden=id!=='compare';
+   picture.root.hidden=id!=='original'&&!editingBefore;
+   paintComparison();
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===id));
    if(typeof suspendInlineStudy==='function')suspendInlineStudy();
    mountStudy(id!=='original');placePracticeSource();refreshReview();
@@ -848,17 +986,19 @@
    // A shorter version can end above the current scroll position. Reserve only the missing space.
    const missing=moved();
    if(missing>=1){
-    versionSpace.style.height=Math.ceil(missing)+'px';versionSpace.hidden=false;
+    // The page can also be shorter than the screen. Add room, scroll, then trim the excess.
+    const view=fullscreen?dialog:document.documentElement,room=Math.ceil(missing)+view.clientHeight;
+    versionSpace.style.height=room+'px';versionSpace.hidden=false;
     scroller.scrollBy({top:moved(),behavior:'instant'});
+    versionSpace.style.height=Math.max(0,room-Math.floor(view.scrollHeight-view.clientHeight-view.scrollTop))+'px';
    }
   }
-  for(const [id,label] of [['original','내가 쓴 글'],['corrected','다듬은 글'],['compare','달라진 부분']]){
+  for(const [id,label] of [['original','내가 쓴 글'],['compare','달라진 부분'],['corrected','다듬은 글']]){
    const button=b(label,()=>selectVersion(id,button));
    button.dataset.version=id;versions.append(button);
   }
   let feedbackGeneration=0,review=null;
   // Highlight ranges are a view-only overlay. Never write markers into saved rich HTML.
-  const issueRanges=new Map();
   const cssHighlights=typeof Highlight==='function'&&window.CSS?.highlights;
   function rangesFor({before:phrase,changes,occurrences}){
    const ranges=[];
@@ -883,66 +1023,39 @@
    }
    return ranges;
   }
+  // A stored comparison keeps the corrected text, so a correction can be noted after it is accepted.
+  const canSaveMistake=()=>!!compared||row?.original===review.original&&!!row?.corrected;
   function refreshReview(){
-   issueRanges.clear();
    const highlights=[],currentText=review?.issues.length?picture.text:'';
+   for(const item of review?.explained||[])if(item.save)item.save.disabled=!!item.saved||!canSaveMistake();
    for(const item of review?.issues||[]){
-    const ranges=rangesFor(item);issueRanges.set(item,ranges);
-    const resolved=!journalPhraseOffsets(currentText,item.before).length;
-    item.card.classList.toggle('journal-issue-resolved',resolved);
-    item.state.textContent=resolved?(journalPhraseOffsets(currentText,item.after).length?'직접 수정함':'원문 변경됨'):item.priority?'다듬기':'표현 제안';
-    item.locate.disabled=resolved||!ranges.length;
-    if(item.priority&&!resolved)highlights.push(...ranges.filter(r=>!r.collapsed));
-    if(item.save)item.save.disabled=!!item.saved||row?.original!==review.original||!row?.corrected;
+    if(item.priority&&journalPhraseOffsets(currentText,item.before).length)highlights.push(...rangesFor(item).filter(r=>!r.collapsed));
+   }
+   // While Before is being edited, the same red marks follow the typing.
+   if(editingBefore&&cssHighlights){
+    const map=picture.textMap();
+    const kept=fixState(map.text).filter((state,i)=>!state.accepted&&compared.kept.has(fixRows[i].item.key));
+    highlights.push(...journalDiff(map.text,correctionText()).removed.filter(part=>!kept.some(x=>part.start>=x.start&&part.end<=x.end)).map(part=>journalMapRange(map,part)).filter(Boolean));
    }
    if(cssHighlights){if(highlights.length)cssHighlights.set('journal-correction',new Highlight(...highlights));else cssHighlights.delete('journal-correction')}
   }
-  function focusIssue(item,select){
-   for(const issue of review?.issues||[])issue.card.classList.toggle('journal-issue-active',issue===item);
-   if(select){
-    if(version!=='original')switchVersion('original');
-    const range=issueRanges.get(item)?.[0];if(!range)return;
-    range.startContainer.parentElement.closest('[contenteditable]').focus({preventScroll:true});
-    const selection=getSelection();selection.removeAllRanges();selection.addRange(range);range.startContainer.parentElement.scrollIntoView({block:'nearest'});
-   }else item.card.scrollIntoView({block:'nearest'});
-  }
-  for(const root of picture.readingRoots)root.addEventListener('click',event=>{
-   if(!review||version!=='original'||!lesson.hidden)return;
-   const caret=document.caretPositionFromPoint?.(event.clientX,event.clientY)||document.caretRangeFromPoint?.(event.clientX,event.clientY);
-   const target=caret?.offsetNode||caret?.startContainer,offset=caret?.offset??caret?.startOffset;
-   if(!target)return;
-   for(const [item,ranges] of issueRanges)if(ranges.some(range=>range.isPointInRange(target,offset))){focusIssue(item,false);break}
-  });
   function showCorrection(){
-   comparison.replaceChildren();
-   renderIllustrated(correctedText,row?.corrected||'',row?.image_url,row?.image_position,'일기 사진');
-   if(!row?.corrected){refreshReview();return}
-   if(review?.original===row.original&&review.corrected===row.corrected&&review.feedback===row.feedback){refreshReview();return}
+   renderIllustrated(correctedText,correctionText(),row?.image_url,row?.image_position,'일기 사진');
+   const base=correctionBase();
+   if(!base){refreshReview();return}
+   if(review?.original===base.original&&review.corrected===base.corrected&&review.feedback===base.feedback){refreshReview();return}
    const generation=++feedbackGeneration;
-   const data=journalReview(row);review=data;
-   const {optional,issues}=data;
-   feedback.replaceChildren(make('h3','studio-learning-point-heading','Learning Points'));
-   const extra=node('section','','journal-optional-corrections');extra.append(node('h4','추가 표현 제안 ('+optional.length+')'));
-   for(const item of issues){
-    item.card=node('article','','journal-issue');
-    item.state=node('span','','journal-issue-label');
-    const change=node('div','','journal-issue-change');
-    change.append(markedText(item.before,item.changes.removed,'del'),node('span','→'),markedText(item.after,item.changes.added,'ins'));
-    const reason=studioFeedbackNote(item.notes,'journal-issue-explanation',{learning:true});item.locate=b('원문',()=>focusIssue(item,true),'secondary journal-issue-locate');
-    item.actions=node('div','','studio-feedback-actions');item.actions.append(item.locate);
-    item.card.append(item.state,change,reason,item.actions);
-    (item.priority?feedback:extra).append(item.card);
-   }
-   if(!data.issues.length){feedback.append(studioFeedbackNote(data.feedback||'다듬을 부분이 없어요.','journal-issue-explanation'))}
-   if(optional.length)feedback.append(extra);
-   feedback.hidden=false;refreshReview();
-   if(isTeacher()||!data.issues.length)return;
+   const data=journalReview(base);review=data;
+   buildFixes();paintComparison();refreshReview();
+   if(isTeacher()||!data.explained.length)return;
    studioJsonRequest('learning/mistakes?day='+encodeURIComponent(day)+'&entry_id='+encodeURIComponent(entryId),undefined,undefined,{noStore:true}).then(result=>{
     if(generation!==feedbackGeneration||!current(e)||review!==data)return;
-    for(const item of data.issues){
+    for(const item of data.explained){
      const candidate=result.candidates?.find(x=>x.before===item.before&&x.after===item.after);if(!candidate)continue;
      item.saved=candidate.saved;
-     const save=b('오답노트',async()=>{if(!current(e)||row?.original!==data.original||!row.corrected)return;save.disabled=true;
+     const save=b('오답노트',async()=>{
+      if(!current(e)||review!==data||!canSaveMistake())return;
+      save.disabled=true;
       try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;paintSave()}}
       catch(err){if(current(e))setStudioNotice(status,err.message,'error')}finally{refreshReview()}
      },'secondary journal-issue-save');
@@ -950,7 +1063,7 @@
       notebookAction(save,'mistake',item.saved?'오답노트 저장됨':'오답노트 추가');
       save.classList.toggle('notebook-saved',!!item.saved);
      }
-     paintSave();item.save=save;item.actions.append(save);
+     paintSave();item.save=save;item.saveHost.prepend(save);
     }
     refreshReview();
    }).catch(()=>{});
@@ -999,6 +1112,9 @@
   const titleRow=node('div','','journal-practice-heading');
   titleRow.append(titleLine,mediaTools,picture.formatting,decorations.music.panel);
   function placePracticeSource(){
+   if(!lesson.hidden)setBeforeEditing(false);
+   editBefore.hidden=applyRow.hidden=!lesson.hidden;
+   points.classList.toggle('journal-points-reading',!lesson.hidden);
    picture.setReadingMode(!lesson.hidden);
    const active=practiceControls.mode?studyActions.querySelector('[data-practice="'+practiceControls.mode+'"]'):null;
    for(const section of studyActions.children)section.hidden=section!==active;
@@ -1035,8 +1151,8 @@
   function setBusy(flag){
    busy=flag;
    for(const group of [actions,lesson,visLabel])group.inert=flag;
-   for(const field of [publish,scopeOptions,correct,savedCorrection,checkCorrection,titleField,input,date,newButton,focus,...versions.children])field.disabled=flag;
-   picture.disable(flag);decorations.disable(flag);
+   for(const field of [publish,scopeOptions,correct,savedCorrection,checkCorrection,titleField,input,date,newButton,focus,editBefore,applyCorrection,...versions.children])field.disabled=flag;
+   picture.disable(flag);decorations.disable(flag);fixes.inert=flag;
   }
   async function run(fn){
    if(busy||!current(e))return;
@@ -1050,34 +1166,37 @@
   function snapshot(){
    const key={day,entry_id:entryId};
    if(decorations.dirty)key.design=decorations.design();
-   if(row&&!draftChanged())return {...key,action:'design'};
+   if(compared)key.comparison={kept:[...compared.kept]};
+   if(row&&!draftChanged())return {...key,action:key.design?'design':'comparison'};
    return {...key,action:'save',free_topic:freeTopic(),title:titleField.value.trim(),
     original:picture.text,rich:picture.rich,
     ...(picture.hasImage?{image_position:picture.position}:{}),
     ...(picture.value===undefined?{}:{image:picture.value})};
   }
-  function isDirty(){return decorations.dirty||draftChanged()}
+  function isDirty(){return decorations.dirty||keptText()!==keptSaved||draftChanged()}
   function draftChanged(){
    // A topic title filled in for the writer is not a change until something is written.
    const title=titleField.value.trim();
    if(title!==(row?.custom_title||'')&&(row||title!==filledTitle)||picture.value!==undefined)return true;
    if(row&&!finished&&!!row.free_topic!==freeTopic())return true;
-   if(picture.root.hidden)return false;
    return picture.formatDirty||picture.text!==(row?.original||'')||
     (picture.hasImage&&row?.image_position>=0&&picture.position!==row.image_position);
   }
   async function persist(){
    if(!current(e))return false;
-   const data=snapshot(),designOnly=data.action==='design';
+   const data=snapshot(),designOnly=data.action!=='save';
    let result;
    try{
     result=await call(data);
-    if(!(designOnly?result.design:result.item))throw Error('저장 결과를 확인하지 못했어요.');
+    if(!(designOnly?data.design?result.design:result.ok:result.item))throw Error('저장 결과를 확인하지 못했어요.');
    }catch(err){if(current(e))saveFailed=true;throw err}
    if(!current(e))return false;
    saveFailed=false;
    if(data.design)decorations.acknowledge(data.design);
+   if(data.comparison)keptSaved=JSON.stringify(data.comparison.kept);
    if(designOnly){
+    if(data.comparison){row.comparison={original:compared.original,corrected:compared.corrected,feedback:compared.feedback,kept:data.comparison.kept};rememberEntry(row)}
+    if(!data.design){dirty=isDirty();return true}
     if(['track','start','length'].some(key=>row.design?.[key]!==result.design[key]))delete row.share_music;
     row.design=result.design;dirty=isDirty();return true;
    }
@@ -1085,6 +1204,7 @@
    row={...row,...result.item,free_topic:!!result.item.free_topic,entry_id:result.item.entry_id||entryId};
    if(!result.item.image_url){delete row.image_url;delete row.image_position}
    if(!result.item.share_music)delete row.share_music;
+   if(!result.item.comparison)delete row.comparison;
    rememberEntry(row);
    picture.acknowledge(data.image,data.rich);dirty=isDirty();
    if(previous?.corrected!==row.corrected||previous?.feedback!==row.feedback||
@@ -1139,7 +1259,7 @@
   updateVisibility();if(scope!=='private')void loadDisplayName();
   function canCorrect(){
    const text=picture.text;
-   return aiAvailable&&!picture.root.hidden&&!!text.trim()&&text.length<=JOURNAL_MAX_CHARS&&(!row?.corrected||text!==row.original);
+   return aiAvailable&&(!picture.root.hidden||!!compared)&&!!text.trim()&&text.length<=JOURNAL_MAX_CHARS&&(!row?.corrected||text!==row.original);
   }
   const correct=b('AI 다듬기',()=>run(async()=>{
    if(!canCorrect())return;
@@ -1156,7 +1276,8 @@
     if(typeof result.corrected!=='string'||!result.corrected.trim()||typeof result.feedback!=='string')throw Error('다듬은 글을 확인하지 못했어요. 다시 시도해 주세요.');
     row={...row,corrected:result.corrected,feedback:result.feedback};rememberEntry(row);
    }
-   showCorrection();decorations.refresh();switchVersion('original');
+   compared=null;keptSaved='[]';delete row.comparison;
+   showCorrection();decorations.refresh();switchVersion('compare');
    setStudioNotice(status,'글을 다듬었어요.','success');
   }),'secondary diary-ai-correction');
   const savedCorrection=b('다듬은 글',()=>{
@@ -1188,7 +1309,7 @@
   }
   let mountedText=null,mountedMode='',mountedSelection='',recordingsSection=null;
   function mountStudy(useCorrected,selectionText){
-   const text=String(useCorrected?row.corrected:picture.text).trim();
+   const text=String(useCorrected?correctionText():picture.text).trim();
    const mode=useCorrected?version:'original';
    studyActions.hidden=false;
    if(lesson.hidden)return;
@@ -1227,15 +1348,16 @@
    visibilityState.hidden=scope===(row?.visibility||'private');
    visibilityState.textContent='현재: '+visibilityLabel(row?.visibility);
    retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!draftQueue.flight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;
-   publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;versions.hidden=!row?.corrected||draftChanged();
-   if(versions.hidden)version='original';picture.formatting.hidden=version!=='original';
-   picture.root.hidden=version!=='original';picture.root.dataset.journalLayout=corrected.dataset.journalLayout=decorations.layout;corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';paintCorrection();
+   publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;versions.hidden=!compared&&(!row?.corrected||draftChanged());
+   if(versions.hidden){setBeforeEditing(false);version='original'}picture.formatting.hidden=version!=='original';
+   picture.root.hidden=version!=='original'&&!editingBefore;picture.root.dataset.journalLayout=corrected.dataset.journalLayout=decorations.layout;corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';paintComparison();paintCorrection();
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===version));
-   feedback.hidden=!review;refreshReview();mountStudy(version!=='original');placePracticeSource();del.hidden=!row;
+   refreshReview();mountStudy(version!=='original');placePracticeSource();del.hidden=!row;
   }
   function changed(){
    updateVisibility();
-   if(version!=='original'&&draftChanged())switchVersion('original');
+   // After a rewrite the correction no longer describes this entry.
+   if(version==='original'&&compared&&row?.original!==picture.text&&!journalStillCorrects(picture.text,compared.corrected)){compared=null;keptSaved='[]'}
    dirty=isDirty();decorations.refresh();paint();
    const text=picture.text;
    if(text.length>JOURNAL_MAX_CHARS)setStudioNotice(status,'일기는 최대 2,000자까지 저장할 수 있어요.','error');
@@ -1264,7 +1386,7 @@
   dialog.append(picture.media,picture.message,titleRow,workspace);
   picture.heading.prepend(versions);
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
-  dialog.append(visLabel,actions,feedback);
+  dialog.append(visLabel,actions);
   if(notebookTools)dialog.append(notebookTools);
   dialog.append(versionSpace);
   if(row)setStudioNotice(status,'저장됨','success');
@@ -1738,7 +1860,7 @@
  #studentJournalPage .journal-picker .journal-sticker-categories button[aria-pressed=true]{box-shadow:inset 0 -3px #795e97}
  #studentJournalPage .journal-picker .journal-sticker-panel button{justify-content:center;text-align:center;font-weight:400!important}
  #studentJournalPage .journal-picker button.journal-sticker-choice{flex-direction:column;gap:1px;padding:4px 1px}
- [data-journal-sticker]{display:inline-block;width:3.25em;height:3.25em;vertical-align:middle;position:relative;white-space:normal;user-select:all}
+ [data-journal-sticker]{display:inline-block;width:1em;height:1em;vertical-align:-.15em;line-height:0;position:relative;white-space:normal;user-select:all}
  [data-journal-sticker]::before{content:"";display:block;width:100%;height:100%;background:var(--journal-sticker-image) center/contain no-repeat;transform-origin:center bottom}
  .journal-sticker-choice [data-journal-sticker]{width:44px;height:44px;user-select:none}
  [data-journal-sticker="bounce"]::before{animation:journal-hop 2s ease-in-out infinite}
