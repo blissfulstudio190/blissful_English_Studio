@@ -5868,6 +5868,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     size = 39 if width == 320 else 44
                     self.assertEqual({(round(e[5]), round(e[4])) for e in row if e[0] != 'slider'}, {(size, 44)}, row)
                 page.set_viewport_size(dict(width=413, height=800))
+                # The words start on the toolbar's own edge, without a second frame around them.
+                self.assertEqual(page.locator(selector).evaluate("""dock => {
+                    const text = [...dock.closest('main').querySelectorAll('.material-reading-text,.lesson-note-main,.journal-shared-text')]
+                        .find(e => e.offsetWidth), box = text.getBoundingClientRect(), edge = dock.getBoundingClientRect(), css = getComputedStyle(text);
+                    return [Math.round(box.left - edge.left), Math.round(box.right - edge.right), css.borderLeftWidth, css.paddingLeft]
+                }"""), [0, 0, '0px', '0px'], selector)
                 target = page.locator(selector + ' .reader-follow-position')
                 expect(target).to_be_disabled()
                 page.locator(selector + ' .learning-actions button').first.click()
