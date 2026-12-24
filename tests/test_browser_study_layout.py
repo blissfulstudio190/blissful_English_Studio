@@ -1378,14 +1378,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
         self.assertEqual(icons, expected)
 
     def assert_reader_selection_idle(self, bar):
-        """Idle tools fold away on phones and stay inactive elsewhere."""
-        collapsed = bar.evaluate("""el=>matchMedia('(max-width:760px),(orientation:landscape) and (max-height:540px) and (max-width:1100px)').matches""")
+        """Idle tools stay folded on every screen."""
         expect(bar.locator('button:enabled')).to_have_count(0)
-        if collapsed:
-            expect(bar).to_be_hidden()
-        else:
-            expect(bar).to_be_visible()
-            expect(bar.locator('button:visible:disabled')).to_have_count(5)
+        expect(bar).to_be_hidden()
+
+    def assert_reader_selection_place(self, bar):
+        """As wide as five buttons, over the top right corner of the page."""
+        self.assertTrue(bar.evaluate("""el => {
+            const r = el.getBoundingClientRect(), zoom = el.currentCSSZoom || 1;
+            const pane = [...document.querySelectorAll('#readerPaper,#readerPdfPane')].find(e => e.offsetWidth).getBoundingClientRect();
+            return Math.abs(r.right - pane.right) <= 2 && r.width <= Math.min(256 * zoom, pane.width) + 1 &&
+                (Math.abs(r.top - pane.top) <= 4 || Math.abs(r.bottom - pane.top) <= 4);
+        }"""), bar.bounding_box())
 
     def test_reader_contextual_vocabulary(self):
         """Restoring a marker does not activate the toolbar until a real selection."""
@@ -1454,7 +1458,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertTrue(vocab.evaluate("""button => {
                             const r = button.getBoundingClientRect();
                             const pane = document.querySelector('#readerPdfPane').getBoundingClientRect();
-                            return (innerWidth <= 760 ? r.top >= pane.bottom - 1 : r.bottom <= pane.top + 1) &&
+                            const dock = document.querySelector('.document-reader-dock').getBoundingClientRect();
+                            return r.top >= dock.bottom - 1 && r.bottom <= pane.top + 54 &&
                                 r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
                                 button.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
                         }"""))
@@ -1470,7 +1475,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(page.locator('#readerPdfPane')).to_be_focused()
                         select()
                         expect(vocab).to_be_enabled()
-                        page.locator('.reader-pdf-overlay').click(position=dict(x=8, y=8))
+                        page.locator('.reader-pdf-overlay').click(position=dict(x=8, y=160))
                         self.assert_reader_selection_idle(bar)
                         if touch:
                             select()
@@ -1570,16 +1575,33 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#readerPageSidebar')).to_be_hidden()
                     if toggle.is_visible():
                         tools.click()
-                    word.scroll_into_view_if_needed()
-                    before = word.bounding_box()
-                    word.tap()
-                    expect(bar).to_be_visible()
-                    self.assertEqual(word.bounding_box(), before)
-                    shown = bar.bounding_box()
-                    self.assertLessEqual(shown['y'] + shown['height'], height + 1)
-                    self.assertGreaterEqual(shown['y'], before['y'] + before['height'])
-                    page.keyboard.press('Escape')
-                    expect(bar).to_be_hidden()
+                    # The tools unfold directly below the player. Only words they would
+                    # cover move, by exactly the height of the tools.
+                    for place in ('start', 'center'):
+                        word.evaluate("(el, block) => { el.scrollIntoView({block}); scrollTo(0, 0) }", place)
+                        before = word.bounding_box()
+                        word.tap()
+                        expect(bar).to_be_visible()
+                        shown, after = bar.bounding_box(), word.bounding_box()
+                        player = page.locator('.document-reader-dock').bounding_box()
+                        self.assertGreaterEqual(shown['y'], player['y'] + player['height'] - 1)
+                        self.assertLess(shown['y'] - player['y'] - player['height'], 12)
+                        covered = before['y'] < shown['y'] + shown['height'] and before['x'] + before['width'] > shown['x']
+                        self.assertAlmostEqual(after['y'] - before['y'], shown['height'] if covered else 0, delta=1)
+                        self.assert_reader_selection_place(bar)
+                        page.keyboard.press('Escape')
+                        expect(bar).to_be_hidden()
+                        self.assertEqual(word.bounding_box(), before)
+                    if not focus:
+                        # While the player is pinned to the screen, the tools stay below it.
+                        word.tap()
+                        page.evaluate("() => { const e = document.querySelector('#readerPaper'); e.scrollTop = 1500; scrollTo(0, 60) }")
+                        expect(page.locator('#readerBackToReading')).to_be_enabled()
+                        shown, player = bar.bounding_box(), page.locator('.document-reader-dock').bounding_box()
+                        self.assertGreaterEqual(shown['y'], player['y'] + player['height'] - 1)
+                        self.assertLess(shown['y'] - player['y'] - player['height'], 12)
+                        page.keyboard.press('Escape')
+                        page.evaluate('() => scrollTo(0, 0)')
             # Rotating back returns the same buttons to their places.
             page.locator('#readerFocusToggle').click()
             page.set_viewport_size(dict(width=1366, height=820))
@@ -1689,6 +1711,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 tools=page.locator('#readerSelectionActions')
                 dialog=page.locator('.notebook-save-dialog[open]')
                 self.assert_reader_selection_idle(tools)
+                word.click()
                 actions=tools.locator('button:visible')
                 for index,name in enumerate(('단어장에 추가','오답노트에 추가','사전','스크랩에 추가','선택 구간 쉐도잉')):
                     expect(actions.nth(index)).to_have_accessible_name(name)
@@ -1704,11 +1727,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         const rect=el.getBoundingClientRect();
                         const paper=document.querySelector('#readerPaper').getBoundingClientRect();
                         return !el.matches('.notebook-floating,[popover]') &&
-                            (el.closest('.reader-mobile-collapsed')||matchMedia('(orientation:landscape) and (max-height:540px)').matches
-                                ?rect.top>=paper.top+96&&rect.bottom<=innerHeight+1
-                                :rect.bottom<=paper.top+1) &&
+                            rect.top>=document.querySelector('.document-reader-dock').getBoundingClientRect().bottom-1&&
+                            (rect.top<=paper.top+1||rect.bottom<=paper.top+1) &&
                             rect.left>=0&&rect.right<=document.documentElement.getBoundingClientRect().right+1;
                     }'''),width)
+                    self.assert_reader_selection_place(tools)
                     if scale==1:
                         self.assertTrue(tools.evaluate('''el=>new Set([...el.querySelectorAll('button')].map(b=>b.offsetTop)).size===1'''),width)
                     self.assertTrue(tools.evaluate("""el=>[...el.querySelectorAll('button')].every(b=>{
