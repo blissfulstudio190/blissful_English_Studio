@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{label}} 모의고사 · Blissful Studio</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/static/mock-exam.css">
+</head>
+<body class="mock-entry">
+<main>
+<p class="brand">Blissful Studio</p>
+<h1>{{label}} 모의고사</h1>
+<form id="entry" hidden>
+<label>이름<input type="text" name="name" maxlength="40" autocomplete="name" required></label>
+<label class="consent"><input type="checkbox" name="consent" required><span>이름, 녹음, 답변이 학생 기록으로 저장되고 블리스풀 스튜디오가 확인하는 데 동의해요. <a href="/policy/privacy" target="_blank" rel="noopener">개인정보 처리방침</a></span></label>
+<p class="note">시험이 끝나면 결과와 AI 피드백을 바로 볼 수 있어요. 회원가입하면 나중에도 다시 볼 수 있어요.</p>
+<button class="action">시작하기</button>
+<p role="alert" id="problem"></p>
+</form>
+<div id="notice" hidden><p id="message"></p><a class="action" id="next"></a></div>
+</main>
+<script type="application/json" id="boot">{{boot}}</script>
+<script>
+(()=>{
+ const get=id=>document.getElementById(id),boot=JSON.parse(get('boot').textContent),form=get('entry');
+ const notices={
+  expired:['이용 기간이 끝난 링크예요.','스튜디오 홈페이지','/'],
+  member:['이미 회원으로 로그인되어 있어요. 나의 학습에서 바로 볼 수 있어요.','모의고사 열기','/?page=my-lessons&tab=speaking'],
+  teacher:['관리자나 수업 담당자로 로그인되어 있어요. 비회원 화면은 시크릿 창에서 이 링크를 열어 확인해 주세요.','스튜디오로 돌아가기','/']
+ };
+ if(notices[boot.state]){
+  const [message,label,url]=notices[boot.state];
+  get('message').textContent=message;get('next').textContent=label;get('next').href=url;get('notice').hidden=false;return;
+ }
+ form.hidden=false;
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  const start=form.querySelector('button'),problem=get('problem');
+  start.disabled=true;problem.textContent='';
+  try{
+   const response=await fetch('/api/mock/'+boot.exam+'/start',{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json','X-Booking-Request':'1'},
+    body:JSON.stringify({name:form.elements.name.value,consent:form.elements.consent.checked})});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw Error(data.error||'시작하지 못했어요. 잠시 후 다시 시도해 주세요.');
+   location.replace('/mock/'+boot.exam);
+  }catch(error){problem.textContent=error instanceof TypeError?'연결을 확인하고 다시 시도해 주세요.':error.message;start.disabled=false;}
+ };
+})();
+</script>
+</body>
+</html>

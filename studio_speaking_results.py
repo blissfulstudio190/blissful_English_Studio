@@ -3,6 +3,7 @@ import json
 
 from studio_question_rules import attempt_id
 from studio_request_context import active_member
+import studio_mock_guests as mock_guests
 import studio_speaking_archive as archive
 from studio_speaking_review import register_review
 
@@ -159,6 +160,12 @@ def register_results(app, context, reply):
                 data = context.body()
                 if data.get('account') != owner:
                     return context.error('로그인을 확인해 주세요.', 403)
+                if mock_guests.is_guest(owner) and data.get('action') == 'save':
+                    ensure_table(c)
+                    archive.install(c)
+                    full = mock_guests.storage_error(c, owner, data.get('attempt'))
+                    if full:
+                        return context.error(full, 429)
                 rows = update_result(c, owner, data, int(context.now().timestamp()))
                 return reply({'account': owner, 'rows': rows})
             except (ValueError, TypeError, AttributeError):
