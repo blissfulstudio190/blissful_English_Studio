@@ -467,7 +467,6 @@ class BrowserSignup(unittest.TestCase):
                 <div id="calendar"></div><p id="bookingCalendarMessage"></p>
                 <form id="manualForm"><input name="date" value="2028-02-28"><b id="manualMonth"></b>
                 <button id="manualPrev"></button><button id="manualNext"></button><div id="manualCalendar"></div></form>
-                <form id="blockForm"><input name="date"></form>
                 <b id="adminMonthLabel"></b><div id="adminCalendarGrid"></div>""")
             page.add_script_tag(content=STUDIO_DATES + UI_CONTROLS + (js / 'home-calendar.js').read_text())
             page.add_script_tag(content="""
@@ -482,8 +481,8 @@ class BrowserSignup(unittest.TestCase):
                     start,id:start,date:'2028-02-29',status:i===2?'cancelled':'paid',student_id:'sample'
                 }));
                 adminCalendarRows.push({start:'12:00',end:'12:30',id:'block',date:'2028-02-29',status:'blocked'});
-                let picked='';const blockSourceLabel=()=>'수동 차단',setBlockRange=()=>{};
-                function selectBlockEntry(r){picked=r.id}
+                let weekDay='';const blockSourceLabel=()=>'직접 닫음';
+                function openWeekAt(day){weekDay=day}
                 function openCalendarNote(r){opened=r.id}
                 function refreshManualSlots(){refreshes++}
                 function renderSlots(){} function summary(){}
@@ -513,9 +512,10 @@ class BrowserSignup(unittest.TestCase):
             last.locator('button.admin-cal-event').first.click()
             self.assertEqual(page.evaluate('opened'),'09:00')
             last.locator('.admin-cal-event.blocked').click()
-            self.assertEqual(page.evaluate('picked'),'block')
+            self.assertEqual(page.evaluate('weekDay'),'2028-02-29')
+            page.evaluate("weekDay=''")
             last.get_by_role('button',name='+',exact=True).click()
-            expect(page.locator('#blockForm input')).to_have_value('2028-02-29')
+            self.assertEqual(page.evaluate('weekDay'),'2028-02-29')
 
     def test_admin_password_manager_only_after_verified_login(self):
         """Exercise real form and navigation; mock the OS/browser credential prompt."""

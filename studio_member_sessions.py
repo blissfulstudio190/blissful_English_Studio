@@ -10,6 +10,7 @@ import studio_request_context as context
 import studio_settings as settings
 import studio_site_content as site_content
 import studio_social_links as social_links
+from studio_time_blocks import embed_schedule
 from studio_session_push import detach_session_push
 from studio_page import select_initial_studio_view
 from studio_reading_preferences import teacher_reading_voice
@@ -117,6 +118,7 @@ def add_studio_bootstrap(page, *, initial_member_route=False):
     # helper; never include credentials, raw cookies or remember tokens.
     try:
         payload={'config':public_config.config().get_json(),'me':studio_session_snapshot()}
+        page=embed_schedule(page)
     except (sqlite3.Error, OSError):
         app.logger.warning('Studio session bootstrap unavailable; client will retry.')
         return page

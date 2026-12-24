@@ -24,7 +24,6 @@ def book():
         if type(count) is not int or not 1<=count<=13: return error('예약 횟수를 확인해 주세요.')
         if n not in settings.VALID_DURATIONS or len(focus)>80: return error('Invalid lesson.')
         dates=[d+timedelta(weeks=i) for i in range(count)]
-        locations={day:lesson_location(day,mode,requested_location) for day in dates}
         if dates[-1]>context.now().date()+timedelta(days=90): return error('90일 이내의 날짜만 예약할 수 있습니다.')
         with context.db() as c:
             account=context.student(c)
@@ -34,6 +33,7 @@ def book():
             if not account: c.rollback();return error('Please sign in.',401)
             if account['guest_trial'] and (n!=50 or count!=1): c.rollback();return error('비회원은 50분 체험 수업 1회만 예약할 수 있습니다.',403)
             context.expire(c)
+            locations={day:lesson_location(c,day,mode,requested_location) for day in dates}
             for day in dates:
                 if s not in context.slots(c,day,n):
                     c.rollback();return error(f'{day} {s} 예약이 불가능합니다. 예약은 진행되지 않았습니다.',409)

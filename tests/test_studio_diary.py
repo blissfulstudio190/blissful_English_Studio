@@ -1030,6 +1030,40 @@ class DiaryTests(unittest.TestCase):
                     self.assertEqual(c.execute("SELECT COUNT(*) FROM diary_correction_cache WHERE owner='alice'").fetchone()[0],0)
                     self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0],1)
 
+    def test_comparison_survives_editing_and_stays_private(self):
+        self.post(action='save',original='I has a book.')
+        with self.db() as c:
+            c.execute("UPDATE private_diary SET corrected='I have a book.',feedback='Use have.' WHERE owner='alice'")
+        item=lambda: self.get().json['items'][0]
+        self.assertNotIn('comparison',item())
+        self.assertEqual(self.post(action='comparison',comparison={'kept':['1:2:has']}).status_code,200)
+        expected=dict(original='I has a book.',corrected='I have a book.',feedback='Use have.',kept=['1:2:has'])
+        self.assertEqual(item()['comparison'],expected)
+        # Text sent by the browser never becomes the stored correction.
+        edited=self.post(action='save',original='I has a book. New line.',
+                         comparison={'kept':[],'corrected':'Injected.'}).json['item']
+        self.assertEqual(edited['corrected'],'')
+        self.assertEqual(edited['comparison'],dict(expected,kept=[]))
+        for value in ({}, [], {'kept':'x'}, {'kept':[1]}, {'kept':['x'*2101]}, {'kept':['x']*401}):
+            self.assertEqual(self.post(action='comparison',comparison=value).status_code,400,value)
+        self.assertEqual(self.post(action='comparison').status_code,400)
+        self.assertEqual(self.post('bob',action='comparison',comparison={'kept':[]}).status_code,404)
+        self.assertEqual(self.get('bob').json['items'],[])
+        self.assertEqual(self.post(action='save',original='A new story.').json['item'].get('comparison'),None)
+        # With no correction there is nothing to compare.
+        self.post(action='save',original='A newer story.',comparison={'kept':[]})
+        self.assertNotIn('comparison',item())
+        for removal in ('entry','student'):
+            self.post(action='save',original='Third text.')
+            with self.db() as c:
+                c.execute("UPDATE private_diary SET corrected='The third text.' WHERE owner='alice'")
+            self.post(action='comparison',comparison={'kept':[]})
+            self.assertIn('comparison',item())
+            if removal=='entry': self.post(action='delete')
+            with self.db() as c:
+                if removal=='student': c.execute("DELETE FROM students WHERE id='alice'")
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_comparisons').fetchone()[0],0)
+
     def test_topic_photo_projection_and_approval_remain_scoped(self):
         self.get()
         day='2026-12-15'
