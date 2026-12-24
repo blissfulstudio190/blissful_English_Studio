@@ -38,5 +38,5 @@ const StudioStudyNotices=(()=>{
   promise.then(()=>pending.delete(id),()=>{pending.delete(id);dialog?.remove()});
   return promise;
  }
- return Object.freeze({policies,remembered,clear,request});
+ return Object.freeze({policies,remembered,clear,remember,request});
 })();

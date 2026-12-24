@@ -2113,7 +2113,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .speaking-choice button,.speaking-mode button{min-width:0;display:grid;gap:2px;text-align:left;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);white-space:normal;text-wrap:wrap}
  .speaking-choice button[aria-pressed=true],.speaking-mode button[aria-pressed=true]{background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1)}
  .speaking-choice span,.speaking-mode span{font-size:16px;font-weight:400}
- #speakingSurvey,#speakingAssessment,#speakingOrientation,#speakingAdjustment,#speakingQuestion,#speakingPracticeReview,#speakingReview{margin-top:16px}
+ #speakingSurvey,#speakingOrientation,#speakingAdjustment,#speakingQuestion,#speakingPracticeReview,#speakingReview{margin-top:16px}
  .speaking-fieldset{border:0;padding:0;margin:12px 0;min-width:0}
  .speaking-fieldset legend{font-size:16px;line-height:1.6;margin:0 0 9px}
  .speaking-options{display:grid;gap:6px}
@@ -2145,7 +2145,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  }
  .speaking-actions button{width:auto;margin:0}
  #speakingSetup>.speaking-actions{margin:8px 0 0}
- #speakingSimulationPanel :is(#speakingTitle,#speakingSetup button,#speakingSetup button strong,#speakingSetup button span,#speakingSurvey button,#speakingAssessment button){
+ #speakingSimulationPanel :is(#speakingTitle,#speakingSetup button,#speakingSetup button strong,#speakingSetup button span,#speakingSurvey button,#speakingOrientation button){
   /* Bridge the shared legacy button and heading weights in layers-08. */
   font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important
  }
@@ -2178,6 +2178,60 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #myLessons:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))>.hero,
  #myLessons:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))>#myLessonTabs{display:none!important}
  .speaking-simulation [hidden]{display:none}
+ .speaking-survey-summary{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;margin:12px 0 0;font-size:16px;line-height:1.5}
+ .speaking-survey-summary dt{color:var(--muted,#626866)}
+ .speaking-survey-summary dd{margin:0;overflow-wrap:anywhere}
+ .speaking-prep .speaking-fieldset legend{margin-bottom:6px}
+ .speaking-levels small{display:none;font-size:15px;font-weight:400}
+ .speaking-levels label:has(input:checked) small{display:block}
+ .speaking-option:has(input:checked),.speaking-goals label:has(input:checked){background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1)}
+ .speaking-goals{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px}
+ .speaking-goals label{position:relative;display:flex;align-items:center;justify-content:center;min-height:var(--studio-ui-control);margin:0;padding:4px;border:1px solid var(--studio-ui-control-border,#aaa);border-radius:var(--studio-control-radius);background:#fff;font-size:16px;text-align:center;cursor:pointer}
+ .speaking-goals input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+ .speaking-goals label:focus-within{outline:2px solid var(--studio-ui-accent,#9781c1);outline-offset:2px}
+ .speaking-goals+p{min-height:1.5em;margin:6px 0 0}
+ .speaking-task-table{width:100%;border-collapse:collapse;font-size:16px;margin:12px 0}
+ .speaking-task-table caption{text-align:left;font-weight:600;padding-bottom:4px}
+ .speaking-task-table :is(th,td){padding:6px 4px;border-bottom:1px solid var(--line,#dce0d8);text-align:left;font-weight:400;vertical-align:top}
+ .speaking-task-table td:last-child{white-space:nowrap}
+ .speaking-task-table td span{display:block;font-size:14px;color:var(--muted,#626866)}
+ .speaking-device-check{display:flex;flex-wrap:wrap;gap:var(--studio-control-gap);margin:12px 0}
+ .speaking-device-check button{margin:0;width:auto}
+ .speaking-start-bar{position:sticky;bottom:0;z-index:2;background:var(--studio-page-bg);border-top:1px solid var(--line,#ddd);margin-top:12px;padding:8px 0 max(8px,env(safe-area-inset-bottom))}
+ .speaking-start-bar .speaking-actions{margin:0}
+ .speaking-start-bar .message{margin:0 0 6px}
+ .speaking-start-bar .message:empty{display:none}
+ .speaking-start-bar #speakingBeginExam{margin-left:auto}
+ .speaking-prep :is(input,button){scroll-margin-bottom:140px}
+ .speaking-record-bar{display:flex;align-items:center;gap:12px;min-height:32px;margin:8px 0;color:#8f2f33;font-variant-numeric:tabular-nums}
+ /* Keep the space so the question does not jump when recording starts. */
+ #speakingQuestion .speaking-record-bar[hidden]{display:flex;visibility:hidden}
+ .speaking-meter{flex:1;height:10px;border-radius:5px;background:#e8e4ee;overflow:hidden}
+ .speaking-meter i{display:block;height:100%;width:100%;border-radius:5px;background:var(--studio-ui-accent,#9781c1);transform:scaleX(var(--level,0));transform-origin:left}
+ .speaking-focus-summary{border:1px solid var(--studio-ui-accent,#9781c1);border-radius:12px;padding:12px 14px;margin:12px 0}
+ .speaking-focus-summary>:first-child{margin-top:0}
+ #speakingSimulationPanel{scroll-margin-top:72px}
+ .speaking-consents{border-top:1px solid var(--line,#ddd);padding-top:10px}
+ .speaking-consents legend{float:left;width:100%;margin-bottom:4px}
+ .speaking-consents legend+*{clear:both}
+ .speaking-consents legend span{font-size:15px;color:var(--muted,#626866);margin-left:6px}
+ .speaking-consents>div{padding:4px 0 8px}
+ .speaking-consents .tiny{margin:2px 0 0 26px}
+ .speaking-consents details{margin-left:26px}
+ .speaking-consents details .tiny{margin-left:0}
+ .speaking-consents summary{display:inline-flex;align-items:center;min-height:var(--studio-ui-control);font-size:15px;cursor:pointer}
+}
+/* Phones only: the question owns the whole screen, and its actions keep one place. */
+@media screen and (max-width:700px),screen and (max-height:540px) and (orientation:landscape){
+ /* Two ids: match the adaptive header rule before adding the focus state. */
+ html.speaking-focus body>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav),
+ html.speaking-focus :is(body>footer,#myLessons>.hero,#myLessonTabs){display:none!important}
+ html.speaking-focus #speakingSimulationPanel{scroll-margin-top:0}
+ html.speaking-focus main.wrap{padding-block:0!important;margin-block:0!important}
+ html.speaking-focus .speaking-simulation{display:flex;flex-direction:column;box-sizing:border-box;min-height:100vh;min-height:100dvh;margin:0;border:0}
+ html.speaking-focus .speaking-simulation>:is(#speakingQuestion,#speakingAdjustment):not([hidden]){flex:1;display:flex;flex-direction:column;order:2}
+ html.speaking-focus #speakingStatus{order:1;margin:4px 0 0}
+ html.speaking-focus .speaking-question-actions{position:sticky;bottom:0;margin-top:auto;background:var(--studio-page-bg);padding-bottom:max(8px,env(safe-area-inset-bottom))}
 }
 @media screen and (max-height:540px) and (orientation:landscape){
  #speakingQuestion .speaking-picture{max-height:42vh}

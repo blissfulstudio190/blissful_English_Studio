@@ -451,6 +451,13 @@ function requestStudyNotice(kind,options={}){
  const identity=qaIdentity(),owner=studyNoticeOwner();
  return StudioStudyNotices.request(kind,{owner,current:()=>identity===qaIdentity(),region:config.speechProcessingLocation||'개인정보처리방침의 리전',...options});
 }
+// An inline consent choice for a page that already explains the transfer.
+function studyNoticeChoice(kind){
+ const owner=studyNoticeOwner();
+ return {agreed:StudioStudyNotices.remembered(kind,owner),
+  message:StudioStudyNotices.policies[kind].message(config.speechProcessingLocation||'개인정보처리방침의 리전')+' 자세한 내용은 개인정보처리방침을 확인해 주세요.',
+  set(on){if(on)StudioStudyNotices.remember(kind,owner);else StudioStudyNotices.clear(kind,owner);}};
+}
 function azureReadingConsent(){return requestStudyNotice('listening')}
 function resetAzureReadingConsent(){StudioStudyNotices.clear('listening',studyNoticeOwner());const status=$('#profileVoiceStatus');if(status){status.dataset.noticeState='info';status.textContent='음성 전송 안내를 다시 표시합니다.';}renderStudyNoticeSettings($('#profileStudyNoticeSettings'));}
 function setStudioSummaryCaption(summary,text){
@@ -1500,10 +1507,10 @@ function expandableStudyText(root,container,{minLength=420,close=()=>{},card}={}
  }
  return expand;
 }
-function startRecordingClock(status,seconds=30){const started=performance.now();const format=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');const update=()=>{const s=Math.min(seconds,Math.floor((performance.now()-started)/1000));status.textContent='녹음 중 · '+format(s)+' / '+format(seconds);};update();return setInterval(update,200);}
+function startRecordingClock(status,seconds=30){const started=performance.now();const format=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');const update=()=>{const s=Math.min(seconds||Infinity,Math.floor((performance.now()-started)/1000));status.textContent='녹음 중 · '+format(s)+(seconds?' / '+format(seconds):'');};update();return setInterval(update,200);}
 // Each practice surface owns one capture. Late permission grants and delayed
 // stop events must never touch a replacement recording or another owner's UI.
-function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError}={}){
+function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError,onStream}={}){
  let active=null;
  function release(session){
   if(active===session)active=null;
@@ -1550,6 +1557,7 @@ function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError}={
    const started=Date.now();
    recorder.start();
    session.clock=startRecordingClock(status,clockSeconds);
+   onStream?.(session.stream);
    session.timer=setTimeout(()=>{if(active===session)stop()},durationMs);
    return true;
   }catch(error){

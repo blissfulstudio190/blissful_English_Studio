@@ -2755,7 +2755,7 @@ class BrowserSignup(unittest.TestCase):
                         self.assertEqual(page.locator('#speakingStart').inner_text(),'이전 설문 사용')
                         page.locator('[data-speaking-exam="toss"]').click()
                         self.assertFalse(page.locator('#speakingSurveyEdit').is_visible())
-                        self.assertGreater(page.locator('#speakingTossGoal option').count(),1)
+                        self.assertGreater(page.locator('#speakingTossGoal input').count(),1)
                         page.evaluate("selectMyLessonTab('journey');selectMyLessonTab('speaking');ensureSpeakingScripts()")
                         self.assertEqual(len(attempts),2)
                         self.assertEqual(page.locator('script[src^="/studio-assets/speaking-"]').count(),1)

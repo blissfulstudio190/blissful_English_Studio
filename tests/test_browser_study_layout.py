@@ -4443,6 +4443,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
               diagnostics:[{category:'grammar',before:'the cafe',after:'a cafe',note:'관사를 확인하세요.'},{category:'detail',before:'',after:'',note:'이유를 추가하세요.'}]};
           }
           async function requestStudyNotice(kind){notices.push(kind);return ['speakingPronunciation','shadowing'].includes(kind)?allowPronunciation:kind!=='speaking'||allowSpeaking;}
+          const studyNoticeChoice=kind=>({agreed:false,message:kind+' policy',set(on){if(on)notices.push(kind)}});
           async function speakingPronunciationWav(blob){return 'bounded-audio';}
           async function* speakingRecordingWavs(blob){
             if(!recordings.has(blob))recordings.set(blob,++recordingCount);
@@ -4532,11 +4533,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 check_action_sizes()
                 self.assertEqual(page.locator('[data-speaking-mode]').evaluate_all('els=>els.map(el=>el.dataset.speakingMode)'), ['practice','exam'])
                 page.locator('[data-speaking-exam=toss]').click()
-                expect(page.locator('#speakingTossGoalRow')).to_be_visible()
-                expect(page.locator('#speakingTossGoal option[value="150"]')).to_contain_text('IH')
-                page.locator('#speakingTossGoal').select_option('150')
                 page.locator('#speakingStart').click()
+                expect(page.locator('#speakingTossGoalGroup')).to_be_visible()
+                expect(page.locator('#speakingTossTable')).to_be_visible()
+                expect(page.locator('#speakingTossGoal label').filter(has_text='IH 150')).to_have_count(1)
+                page.locator('#speakingTossGoal input[value="150"]').check()
+                for width,height in ((320,740),(390,844),(844,360),(1280,800)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    check_action_sizes()
+                    expect(page.locator('#speakingBeginExam')).to_be_in_viewport()
+                page.set_viewport_size({'width':390,'height':844})
                 expect(page.locator('#speakingOrientation')).to_be_visible()
+                page.locator('#speakingVoiceChoice').check()
+                page.locator('#speakingAutoTranscribe').check()
                 page.locator('#speakingBeginExam').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
                 first_mock_prompt=page.locator('#speakingPrompt').text_content()
@@ -4611,6 +4620,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.get_by_role('button',name='발음 피드백',exact=True)).to_have_count(0)
                 first = page.locator('#speakingRecordings details').first
                 expect(page.locator('#speakingBatchStatus')).to_contain_text('0/11 완료')
+                expect(page.locator('#speakingFocusSummary')).to_be_hidden()  # The report already leads.
+                self.assertEqual(page.locator('#speakingRecordings details[open]').count(),11)
                 # Real exam tools are per question, only here at the end. A
                 # failed transcription must not block saving a partial answer.
                 expect(page.locator('#speakingRecordings .speaking-review-actions .notebook-quick-actions')).to_have_count(11)
@@ -4723,19 +4734,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("student={id:'different-student'};window.studioSpeakingSimulation.sync()")
                 expect(page.locator('#speakingSetup')).to_be_visible()
                 self.assertEqual(page.locator('#speakingRecordings audio').count(),0)
-                self.assertEqual(page.evaluate('stopped'),11)
+                self.assertEqual(page.evaluate('stopped'),12)  # 11 answers and one microphone check
                 page.locator('[data-speaking-exam=opic]').click()
                 page.locator('#speakingStart').click()
                 expect(page.locator('#speakingSurveyCount')).to_have_text('1 / 7')
                 for _ in range(7):
                     page.locator('#speakingSurveyOptions input').first.check()
                     page.locator('#speakingSurveyNext').click()
-                expect(page.locator('#speakingAssessment')).to_be_visible()
                 page.locator('#speakingAssessmentOptions input').nth(2).check()
-                expect(page.locator('#speakingOpicGoal option[value="IH"]')).to_contain_text('예상 밖')
-                page.locator('#speakingOpicGoal').select_option('IH')
-                page.locator('#speakingAssessmentNext').click()
+                page.locator('#speakingOpicGoal input[value=IH]').check()
+                expect(page.locator('#speakingOpicGoalNote')).to_contain_text('예상 밖')
                 expect(page.locator('#speakingOrientation')).to_be_visible()
+                page.locator('#speakingVoiceChoice').check()
+                page.locator('#speakingAutoTranscribe').check()
                 page.locator('#speakingBeginExam').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 15')
                 expect(page.locator('#speakingQuestion .notebook-quick-actions,#speakingQuestion .notebook-selection-tools')).to_have_count(0)
@@ -4781,14 +4792,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
                 page.evaluate("currentStudioView='profile';window.studioSpeakingSimulation.sync()")
                 expect(page.locator('#speakingSetup')).to_be_visible()
-                self.assertEqual(page.evaluate('stopped'),13)
+                self.assertEqual(page.evaluate('stopped'),14)
                 # Practice answers can be analyzed and retried immediately, without exposing
                 # these controls during the real simulation or repeating existing AI feedback.
                 page.evaluate("student={id:'fake-student'};currentStudioView='myLessons';window.studioSpeakingSimulation.sync()")
                 page.locator('[data-speaking-mode=practice]').click()
                 page.locator('[data-speaking-exam=toss]').click()
-                page.locator('#speakingTossGoal').select_option('160')
                 page.locator('#speakingStart').click()
+                page.locator('#speakingTossGoal input[value=\"160\"]').check()
+                page.locator('#speakingVoiceChoice').check()
+                page.locator('#speakingAutoTranscribe').check()
                 page.locator('#speakingBeginExam').click()
                 practice_prompt=page.locator('#speakingPrompt').text_content()
                 self.assertNotEqual(practice_prompt,first_mock_prompt)
@@ -4919,8 +4932,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingSetup')).to_be_visible()
                 # Declining automatic transfer must not prevent practice or send audio.
                 page.evaluate("student={id:'consent-test'};allowSpeaking=false;window.studioSpeakingSimulation.sync()")
-                page.locator('#speakingTossGoal').select_option('150')
                 page.locator('#speakingStart').click()
+                page.locator('#speakingTossGoal input[value=\"150\"]').check()
+                page.locator('#speakingVoiceChoice').check()
+                page.locator('#speakingBeginExam').click()
+                expect(page.locator('#speakingStatus')).to_contain_text('한 번 더 눌러 주세요')
                 page.locator('#speakingBeginExam').click()
                 page.locator('#speakingAdvance').click()
                 page.locator('#speakingAdvance').click()
