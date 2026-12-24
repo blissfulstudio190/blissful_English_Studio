@@ -386,6 +386,25 @@ async function speakingPronunciationWav(blob){
  if(frames<1600)throw Error('녹음이 너무 짧습니다. 다시 녹음해 주세요.');
  return renderRecordingWav(decoded,0,frames);
 }
+// The provider accepts 30 seconds at a time. Cut long answers at the quietest moment before that.
+async function* speakingPronunciationClips(blob,current=()=>true){
+ const decoded=await decodeStudyRecording(blob,{sampleRate:16000}),samples=decoded.getChannelData(0);
+ const frames=Math.round(decoded.duration*16000),limit=480000,span=3200;
+ for(let offset=0;frames-offset>=1600&&current();){
+  let size=frames-offset;
+  if(size>limit){
+   let quiet=Infinity;
+   for(let at=offset+limit-80000;at+span<=offset+limit;at+=span/2){
+    let energy=0;for(let i=at;i<at+span;i++)energy+=samples[i]*samples[i];
+    if(energy<quiet){quiet=energy;size=at+span/2-offset;}
+   }
+  }
+  const audio=await renderRecordingWav(decoded,offset,size);
+  if(!current())return;
+  yield {audio,start:offset/16000,seconds:size/16000,whole:size===frames};
+  offset+=size;
+ }
+}
 async function* speakingRecordingWavs(blob,current=()=>true){
  const decoded=await decodeStudyRecording(blob,{sampleRate:16000});
  if(decoded.duration>2400.5)throw Error('40분 이하의 녹음만 변환할 수 있습니다.');

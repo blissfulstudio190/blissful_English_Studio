@@ -3,7 +3,6 @@ import {el,action} from './ui.js';
 import {bands,score} from './insights.js';
 // Owner-adjustable: at or above these averages a label reads Clear.
 export const clearFrom={accuracy:80,fluency:80};
-export const minimumSeconds=5,minimumWords=5;
 const opicLevels=['NL','NM','NH','IL','IM1','IM2','IM3','IH','AL'];
 const soundNames={'θ':'th','ð':'th','ɹ':'r','r':'r','ʃ':'sh','ʒ':'s','tʃ':'ch','dʒ':'j','ŋ':'ng','j':'y','ɡ':'g'};
 const reasons={
@@ -21,15 +20,6 @@ export function deliveryLabel(kind,value){
  const n=score({accuracy:value});
  return n===null?'':n>=clearFrom[kind]?'Clear':'Needs practice';
 }
-// Start, middle and end of the exam. Very short answers say little about delivery.
-export function pickChecks(answers){
- const usable=answers.flatMap((a,i)=>a?.recorded&&a.seconds>=minimumSeconds&&
-  (!a.transcript||a.transcript.trim().split(/\s+/).length>=minimumWords)?[i]:[]);
- if(usable.length<=3)return usable;
- const first=usable[0],last=usable.at(-1),center=(answers.length-1)/2;
- const middle=usable.slice(1,-1).sort((a,b)=>Math.abs(a-center)-Math.abs(b-center)||a-b)[0];
- return [first,middle,last];
-}
 // A sound heard in two different words is stronger evidence than a single low score.
 export function weakestSound(checks){
  const groups=new Map();
@@ -45,14 +35,19 @@ export function weakestSound(checks){
  const {hits,words}=ranked[0],worst=hits[0];
  return {question:worst.question,start:worst.start??null,sound:worst.sound,guide:worst.guide,words:words.slice(0,3)};
 }
+// Each check is one clip of an answer. Longer clips count for more.
 export function combineChecks(checks){
  const average=key=>{
-  const values=checks.map(c=>score({accuracy:c.metrics?.[key]})).filter(n=>n!==null);
-  return values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length):null;
+  let total=0,seconds=0;
+  for(const check of checks){
+   const value=score({accuracy:check.metrics?.[key]});if(value===null)continue;
+   total+=value*check.seconds;seconds+=check.seconds;
+  }
+  return seconds?Math.round(total/seconds):null;
  };
  const accuracy=average('accuracy'),fluency=average('fluency');
  if(accuracy===null)return {delivery:null,sound:null};
- return {delivery:{checked:checks.length,accuracy,...(fluency===null?{}:{fluency})},sound:weakestSound(checks)};
+ return {delivery:{checked:new Set(checks.map(c=>c.question)).size,accuracy,...(fluency===null?{}:{fluency}),full:true},sound:weakestSound(checks)};
 }
 // History is newest first. Only a full exam of the same type is comparable.
 export function previousExam(history,r){
@@ -151,7 +146,7 @@ function deliverySection(delivery,failed){
   const row=el('div','','sk-delivery'),state=el('strong',value);state.dataset.clear=String(value==='Clear');
   row.append(el('span',label),state,el('p',value==='Clear'?clear:practice,'sk-note'));section.append(row);
  }
- section.append(el('p','답변 '+delivery.checked+'개의 앞부분을 최대 30초씩 확인했어요.'+(failed?' '+failed:''),'sk-note'));
+ section.append(el('p','답변 '+delivery.checked+(delivery.full?'개를 처음부터 끝까지 확인했어요.':'개의 앞부분을 최대 30초씩 확인했어요.')+(failed?' '+failed:''),'sk-note'));
  return section;
 }
 function practiceSection(view,play){

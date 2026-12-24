@@ -1523,7 +1523,7 @@ test('OPIc always begins with a self introduction and the two exams have distinc
 
 test('speaking pronunciation only encodes the first 30 seconds and rejects empty audio',async()=>{
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
-  const start=source.indexOf('async function speakingPronunciationWav('),end=source.indexOf('async function* speakingRecordingWavs(',start);
+  const start=source.indexOf('async function speakingPronunciationWav('),end=source.indexOf('async function* speakingPronunciationClips(',start);
   let duration=121,rendered=[];
   const encode=vm.runInNewContext(source.slice(start,end)+';speakingPronunciationWav',{
     decodeStudyRecording:async()=>({duration}),renderRecordingWav:async(_decoded,offset,frames)=>{rendered.push([offset,frames]);return 'encoded';}
@@ -1533,6 +1533,25 @@ test('speaking pronunciation only encodes the first 30 seconds and rejects empty
   duration=.01;await assert.rejects(encode({}),/녹음이 너무 짧습니다/);
 });
 
+
+test('exam pronunciation clips cover a whole answer and cut long ones where the speaker is quiet',async()=>{
+  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const start=source.indexOf('async function* speakingPronunciationClips('),end=source.indexOf('async function* speakingRecordingWavs(',start);
+  let seconds=70;
+  const clips=vm.runInNewContext(source.slice(start,end)+';speakingPronunciationClips',{
+    decodeStudyRecording:async()=>{
+      const samples=new Float32Array(seconds*16000).fill(.5);samples.fill(0,27*16000,28*16000);
+      return {duration:seconds,getChannelData:()=>samples};
+    },renderRecordingWav:async(_decoded,offset,frames)=>[offset,frames]
+  });
+  const rows=[];for await(const clip of clips({}))rows.push(clip);
+  assert.ok(rows[1].start>27&&rows[1].start<28);
+  assert.ok(rows.every(row=>row.seconds<=30&&!row.whole));
+  assert.equal(rows.reduce((sum,row)=>sum+row.audio[1],0),70*16000);
+  rows.forEach((row,i)=>assert.equal(row.audio[0],i?rows[i-1].audio[0]+rows[i-1].audio[1]:0));
+  seconds=30;rows.length=0;for await(const clip of clips({}))rows.push(clip);
+  assert.deepEqual(rows.map(row=>[row.start,row.seconds,row.whole]),[[0,30,true]]);
+});
 
 test('manual PDF reading regions preserve source offsets and omit only selected geometry',()=>{
  const text='HEADER body one two FOOTER';
