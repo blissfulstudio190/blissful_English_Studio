@@ -149,6 +149,89 @@ function journalDiff(before,after){
  return {removed,added};
 }
 
+// Smallest replacements that turn one passage into the other. Line breaks the writer
+// made are kept: a correction may change words and add a paragraph, never merge them.
+function journalTextEdits(before,after){
+ const {removed,added}=journalDiff(before,after);
+ // Characters outside the marked ranges are the same on both sides, in the same order.
+ const kept=(text,ranges)=>{
+  const result=[];let at=0;
+  for(let i=0;i<text.length;i++){
+   while(at<ranges.length&&i>=ranges[at].end)at++;
+   if(!/\s/.test(text[i])&&!(at<ranges.length&&i>=ranges[at].start))result.push(i);
+  }
+  return result;
+ };
+ const a=kept(before,removed),b=kept(after,added),edits=[];
+ for(let k=0;k<=a.length;k++){
+  const from=k?a[k-1]+1:0,old=before.slice(from,k<a.length?a[k]:before.length);
+  let next=after.slice(k?b[k-1]+1:0,k<b.length?b[k]:after.length);
+  // Blank space at either end of the entry is not part of a correction.
+  if(old===next||(!old.trim()&&!next.trim()&&(!k||k===a.length||(old.includes('\n')&&next.includes('\n')))))continue;
+  if(old.includes('\n'))next=next.replace(/\s*\n\s*/g,'\n');
+  const lines=old.split('\n'),parts=next.split('\n'),extra=parts.length-lines.length;
+  if(extra>0)parts.unshift(parts.splice(0,extra+1).join('\n'));
+  let start=from;
+  lines.forEach((line,i)=>{
+   let text=parts[i]??'',head=0,tail=0;
+   // This break stays, so a space that stood in for it is not needed.
+   if(extra<0&&i===parts.length-1)text=text.trimEnd();
+   if(line.trim()||text.trim()||text.includes('\n')||lines.length===1){
+    while(head<line.length&&line[head]===text[head])head++;
+    while(tail<line.length-head&&tail<text.length-head&&line.at(-1-tail)===text.at(-1-tail))tail++;
+    if(head+tail<line.length||head+tail<text.length)
+     edits.push({start:start+head,end:start+line.length-tail,text:text.slice(head,text.length-tail)});
+   }
+   start+=line.length+1;
+  });
+ }
+ return edits;
+}
+const journalSameWords=(a,b)=>a.trim().replace(/\s+/g,' ')===b.trim().replace(/\s+/g,' ');
+
+// Read the editor as text while remembering where every character lives.
+function journalTextMap(roots){
+ const units=[];let text='',pending=false;
+ const add=(char,node,offset)=>{text+=char;units.push(node?{node,offset}:null)};
+ const divide=()=>{if(text&&!text.endsWith('\n'))pending=true};
+ function walk(node){
+  if(node.nodeType===3){
+   for(let i=0;i<node.data.length;i++){
+    if(pending){add('\n');pending=false}
+    add(node.data[i]==='\u00a0'?' ':node.data[i],node,i);
+   }
+   return;
+  }
+  if(node.nodeType!==1||node.matches('[data-journal-sticker],img'))return;
+  if(node.tagName==='BR'){if(pending){add('\n');pending=false}add('\n');return}
+  const block=/^(DIV|P|UL|OL|LI|H[1-6]|BLOCKQUOTE)$/.test(node.tagName);
+  if(block)divide();
+  for(const child of node.childNodes)walk(child);
+  if(block)divide();
+ }
+ for(const root of roots){divide();walk(root)}
+ return {text,units};
+}
+function journalMapRange({units},{start,end}){
+ const first=units[start],last=units[end-1];
+ if(!first||!last)return null;
+ const range=document.createRange();
+ range.setStart(first.node,first.offset);range.setEnd(last.node,last.offset+1);
+ return range;
+}
+// Change only the corrected characters, so fonts, colors, photos and stickers stay put.
+function applyJournalText(roots,after){
+ const {text,units}=journalTextMap(roots);
+ for(const edit of journalTextEdits(text,after).reverse()){
+  const first=units.slice(edit.start,edit.end).find(Boolean),before=units[edit.start-1],next=units[edit.start];
+  const spot=first||(before?{node:before.node,offset:before.offset+1}:next);
+  for(let i=edit.end-1;i>=edit.start;i--)units[i]?.node.deleteData(units[i].offset,1);
+  if(!edit.text)continue;
+  if(spot)spot.node.insertData(spot.offset,edit.text);
+  else roots[0].append(edit.text);
+ }
+}
+
 function journalPhraseOffsets(text,phrase){
  if(!phrase)return [];
  const offsets=[];const word=c=>!!c&&/[\p{L}\p{N}_]/u.test(c);

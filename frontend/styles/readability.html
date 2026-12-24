@@ -2885,7 +2885,15 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   font-family:var(--studio-display-font,Georgia,serif)!important;font-weight:400!important;font-synthesis:none!important;line-height:1.4
  }
  #studentJournalPage .journal-comparison>section>h3{margin:0 0 8px;font-size:20px}
- #studentJournalPage .journal-diff{display:block;white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere}
+ #studentJournalPage .journal-comparison>section{position:relative}
+ main.wrap #studentJournalPage .journal-compare-edit:not([hidden]){position:absolute;top:4px;right:4px;width:var(--studio-ui-control)!important;min-width:var(--studio-ui-control)!important;height:var(--studio-ui-control)!important;min-height:var(--studio-ui-control)!important;margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;color:#893638!important}
+ #studentJournalPage .journal-compare-actions:not([hidden]){display:flex;justify-content:flex-end;margin-top:8px}
+ main.wrap #studentJournalPage .journal-compare-apply{width:auto;margin:0!important;min-height:var(--studio-ui-control)!important;color:#154f28!important;border-color:#9cc7ab!important;background:#fff!important}
+ main.wrap #studentJournalPage .journal-compare-apply:disabled{opacity:.55}
+ #studentJournalPage .journal-compare-original>.diary-rich-wrap[data-journal-layout]{padding:0!important;border:0!important;border-image:none!important;background:none!important;box-shadow:none!important}
+ #studentJournalPage .journal-compare-original>.diary-rich-wrap .diary-rich-editor{min-height:0!important;padding:0!important;border:0!important;border-radius:4px;background:none!important;font-family:Georgia,"Gowun Dodum",serif;line-height:1.7}
+ #studentJournalPage .journal-diff[hidden]{display:none}
+ #studentJournalPage .journal-diff:not([hidden]){display:block;white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage)>[data-learning-list-toggle]{display:inline-flex;align-items:center;margin:0 0 6px}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-list-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:start;white-space:normal;overflow-wrap:anywhere;min-width:0}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-list-row>span{font-weight:650}

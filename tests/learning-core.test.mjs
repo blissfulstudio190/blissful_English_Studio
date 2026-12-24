@@ -2185,6 +2185,28 @@ test('journal feedback marks only edited words, letters and punctuation at UTF-1
  }
 });
 
+test('applying a correction changes only the corrected characters and keeps line breaks',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-tools.js',import.meta.url),'utf8');
+ const edits=vm.runInNewContext(code+'\n;journalTextEdits');
+ const apply=(before,after)=>Array.from(edits(before,after)).reverse()
+  .reduce((text,e)=>text.slice(0,e.start)+e.text+text.slice(e.end),before);
+ for(const [before,after,expected=after] of [
+  ['part of thd nature','part of the nature'],
+  ['I want to improve in my consistency.','I want to improve my consistency.'],
+  ['from having xonsistwnt routine.\nI hope','from having a consistent routine.\nI hope'],
+  ['a lot nore prosuctjve year nex tyear','a much more productive year next year'],
+  ['hello i am fine thank you','Hello, I am fine, thank you.'],
+  ['🌿 I has a book.','🌿 I have a book.'],
+  ['One.\n\nTwo has.','One.\nTwo have.','One.\n\nTwo have.'],
+  ['One.\nTwo.','One. Two.','One.\nTwo.'],
+  ['One. Two.','One.\nTwo.'],
+  ['Bad ending\nword start','Good\nbeginning start'],
+  ['I went home.\n','I went home.','I went home.\n'],
+  ['Same text.','Same text.']
+ ])assert.equal(apply(before,after),expected,before);
+ assert.deepEqual(Array.from(edits('part of thd nature','part of the nature'),e=>({...e})),[{start:10,end:11,text:'e'}]);
+});
+
 test('a draft queue serializes revisions and drains the newest pending note only',async()=>{
  let draft='A',release,version=0,active=0;
  const seen=[];
