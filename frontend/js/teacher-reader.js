@@ -1402,6 +1402,8 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function setAnnotationsOpen(on){
   const wasOpen=!annotationPanel.hidden;
   if(on&&!wasOpen)annotationViewport={id:documentId,viewport:captureReaderViewport()};
+  // The open tools menu would cover the first entries. Phones keep it, since it holds this button.
+  if(on&&!compactStudyMedia.matches)documentTools.open=false;
   annotationPanel.hidden=!on;root.classList.toggle('reader-annotations-open',on);savedAnnotations.setAttribute('aria-expanded',String(on));
   if(on){paintAnnotations(false);if(!wasOpen)annotationPanel.scrollTop=0}
   else if(wasOpen){
