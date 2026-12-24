@@ -99,6 +99,16 @@ const loadStorageUsage=(()=>{
  const panels=choices.map(tab=>document.getElementById(tab.getAttribute('aria-controls')));
  const enabled=()=>admin&&!student&&!config.review&&!window.studioStudentPreview&&currentStudioView==='teacherProfile';
  let request=0;
+ // Checkout hides bank transfer when deposit checks stop, even though it is still switched on.
+ async function bankOffState(){
+  if(local)return '사용 안 함';
+  try{
+   const state=await api('admin/system-status'),sync=state.bankapi_sync;
+   if(state.bankapi_auto_enabled===false)return '사용 안 함';
+   if(state.bankapi_auto_enabled!==true)return '확인 불가';
+   return sync?.mode==='automatic'?'입금 확인 끊김 · 마지막 '+seoulTimestamp(sync.checked):'입금 확인 기록 없음';
+  }catch{return '확인 불가';}
+ }
  async function showPaymentModes(){
   const version=++request;
   const status=$('#teacherBankCheck');
@@ -113,7 +123,8 @@ const loadStorageUsage=(()=>{
    const toggle=(on,label)=>on===true?label:on===false?'사용 안 함':'확인 불가';
    fields[0].textContent=toggle(modes.cardRequestEnabled,
     modes.cardInvoiceAuto===true?'자동 발송':modes.cardInvoiceAuto===false?'자동 발송 꺼짐':'자동 발송 확인 불가');
-   fields[1].textContent=toggle(modes.bankTransferEnabled,modes.bankAutoEnabled?'자동 입금 확인':'사용 중');
+   fields[1].textContent=modes.bankTransferEnabled===false?await bankOffState():toggle(modes.bankTransferEnabled,modes.bankAutoEnabled?'자동 입금 확인':'사용 중');
+   if(!active())return;
    fields[2].textContent=toggle(modes.cashReceiptEnabled,'발급 사용 중');
    status.textContent='';
   }catch{
