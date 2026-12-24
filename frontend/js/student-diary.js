@@ -851,8 +851,8 @@
   const correctionBase=()=>compared||(row?.corrected?row:null);
   const correctionText=()=>correctionBase()?.corrected||'';
   const editBefore=b('',()=>setBeforeEditing(!editingBefore),'secondary journal-compare-edit');
-  // Every explanation lives here, under After, beside the buttons that act on it.
-  const points=studioLearningPoint('Learning Points','h4');points.classList.add('journal-learning-points');
+  // Every explanation lives in its own box below After, beside the buttons that act on it.
+  const points=studioLearningPoint('Learning Points','h3');points.classList.add('journal-learning-points');
   const fixes=node('div','','journal-fixes'),fixStatus=node('span','','journal-fix-status');
   fixStatus.setAttribute('role','status');
   let fixRows=[],fixBase=null;
@@ -875,7 +875,7 @@
    appliedMark=acceptFixes(fixRows.filter((fix,i)=>openFix(fix,states[i])));paintComparison();
   },'secondary journal-compare-apply');
   const applyRow=node('div','','journal-compare-actions');applyRow.append(fixStatus,applyCorrection);
-  beforePane.pane.append(editBefore);points.append(fixes);afterPane.pane.append(points,applyRow);
+  beforePane.pane.append(editBefore);points.append(fixes);afterPane.pane.append(applyRow);comparison.append(points);
   function keepFix(fix,keep){
    compared.kept[keep?'add':'delete'](fix.item.key);
    dirty=isDirty();paintComparison();paint();setStudioNotice(status);scheduleSave();
@@ -897,10 +897,10 @@
     fix.keep=act('그대로 두기',()=>keepFix(fix,true));
     fix.apply=act('적용',()=>{acceptFixes([fix]);paintComparison()});fix.apply.classList.add('journal-fix-apply');
     fix.undo=act('실행 취소',()=>{if(compared.kept.has(item.key))keepFix(fix,false);else{acceptFixes([fix]);paintComparison()}});
-    root.append(change);
+    const copy=node('div','','journal-fix-copy');copy.append(change);root.append(copy);
     // One explanation can cover neighbouring corrections. Show it once, with the first.
     if(note&&note!==lastNote){
-     if(note.notes)root.append(studioFeedbackNote(note.notes,'journal-fix-reason',{learning:true}));
+     if(note.notes)copy.append(studioFeedbackNote(note.notes,'journal-fix-reason',{learning:true}));
      fix.saveHost=buttons;
     }else if(note)root.classList.add('journal-fix-continued');
     lastNote=note||null;
@@ -912,8 +912,8 @@
     const root=node('div','','journal-fix'),change=node('div','','journal-fix-change');
     change.append(markedText(issue.before,issue.changes.removed,'del'),node('span','→'),markedText(issue.after,issue.changes.added,'ins'));
     issue.saveHost=node('div','','journal-fix-actions');
-    root.append(change);
-    if(issue.notes)root.append(studioFeedbackNote(issue.notes,'journal-fix-reason',{learning:true}));
+    const copy=node('div','','journal-fix-copy');copy.append(change);root.append(copy);
+    if(issue.notes)copy.append(studioFeedbackNote(issue.notes,'journal-fix-reason',{learning:true}));
     root.append(issue.saveHost);return root;
    });
    for(const issue of review.explained)issue.saveHost||=fixRows.find(fix=>fix.note===issue&&fix.saveHost).saveHost;

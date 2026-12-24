@@ -817,7 +817,7 @@ class BrowserDiary(unittest.TestCase):
                     <section class="journal-compare-original"><h3><span class="journal-compare-word">Before</span></h3><span class="journal-diff studio-readable-source"><del>h</del>ello</span></section>
                     <section class="journal-compare-changes"><h3><span class="journal-compare-word">After</span></h3><span class="journal-diff studio-readable-source"><ins>H</ins>ello</span></section>
                 </div>
-                <section class="journal-learning-points"><h4>Learning Points</h4>
+                <section class="journal-learning-points"><h3>Learning Points</h3>
                     <div class="journal-fix-change"><span><del>h</del>ello</span><span>→</span><span><ins>H</ins>ello</span></div>
                 </section></section></main>""")
             for heading in page.locator('#studentJournalPage :is(h3,h4)').all():
@@ -7311,9 +7311,17 @@ class BrowserDiary(unittest.TestCase):
                         expect(rows.nth(1)).to_contain_text('철자예요.')
                         expect(rows.nth(1)).to_contain_text('적용했어요')
                         expect(left).to_have_text('1개 남음')
-                        # One Learning Points, inside After and nowhere else.
+                        # One Learning Points box, below After and nowhere else.
                         expect(page.get_by_role('heading',name='Learning Points')).to_have_count(1)
-                        expect(after.locator('.journal-learning-points')).to_be_visible()
+                        expect(after.locator('.journal-learning-points')).to_have_count(0)
+                        expect(page.locator('.journal-learning-points')).to_be_visible()
+                        self.assertTrue(page.evaluate('''()=>{
+                            const box=e=>e.getBoundingClientRect(),find=s=>document.querySelector(s);
+                            const after=box(find('.journal-compare-changes')),points=find('.journal-learning-points');
+                            const cards=[...points.querySelectorAll('.journal-fix')],paint=e=>getComputedStyle(e).backgroundColor;
+                            return box(points).top>=after.bottom&&Math.abs(box(points).right-after.right)<=1
+                                &&cards.every(card=>paint(card)!==paint(points))&&box(cards[1]).top-box(cards[0]).bottom>=8;
+                        }'''),width)
                         for tab in ('내가 쓴 글','다듬은 글'):
                             button(tab).click()
                             expect(page.locator('.journal-learning-points')).to_be_hidden()
