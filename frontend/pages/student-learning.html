@@ -61,7 +61,7 @@
     <div id="speakingOrientation" hidden>
       <div class="studio-heading-caption"><h3>시험 안내</h3><p class="tiny" id="speakingOrientationGuide"></p></div>
       <p id="speakingOrientationMeta"></p>
-      <label class="check"><input type="checkbox" id="speakingAutoTranscribe" checked>녹음 텍스트 자동 변환</label>
+      <label class="check"><input type="checkbox" id="speakingAutoTranscribe" checked><span id="speakingAutoLabel">녹음 텍스트 자동 변환</span></label>
       <p class="tiny" id="speakingAutoGuide"></p>
       <p lang="en" class="speaking-prompt" id="speakingSamplePrompt"></p>
       <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingSampleListen">샘플 문제 듣기</button><button type="button" class="secondary" id="speakingSampleMic">마이크 권한 확인</button><button type="button" class="secondary" id="speakingOrientationBack">이전</button><button type="button" class="primary" id="speakingBeginExam">시험 시작</button></div>
@@ -104,6 +104,7 @@
       <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingRetry">다시 녹음</button><button type="button" class="primary" id="speakingPracticeNext">다음 문항</button></div>
     </div>
     <div id="speakingReview" hidden>
+      <div id="speakingReport" hidden></div>
       <div class="studio-heading-caption"><h3>답변 및 피드백</h3><p class="tiny">공식 성적·발음 점수 아님</p></div><p id="speakingSummary" role="status"></p><p id="speakingReviewGoal" class="tiny"></p><p id="speakingAIStatus" class="tiny" role="status"></p>
       <div class="board-actions speaking-actions"><button type="button" class="primary" id="speakingAnalyzeAll" disabled>전체 AI 피드백</button><button type="button" class="secondary" id="speakingTranscribeAll" hidden disabled>전체 음성 변환</button><button type="button" class="secondary" id="speakingToggleAll">전체</button></div>
       <p class="tiny" id="speakingBatchStatus" role="status"></p>

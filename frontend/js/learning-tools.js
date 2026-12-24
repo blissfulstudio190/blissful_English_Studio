@@ -477,7 +477,7 @@ function renderStudyNoticeSettings(section){
  }
  const status=make('p','tiny');status.setAttribute('role','status');
  for(const [kind,policy] of Object.entries(StudioStudyNotices.policies)){
-  if(kind==='speaking'&&!owner.startsWith('student:'))continue;
+  if(['speaking','speakingExam'].includes(kind)&&!owner.startsWith('student:'))continue;
   const label=make('label','check study-notice-option'),check=make('input');check.type='checkbox';check.checked=StudioStudyNotices.remembered(kind,owner);
   const name=kind==='correction'?(teacher?'일기 AI 다듬기 동의 기억하기':'일기 · AI 다듬기')
    :teacher?policy.label+' · 앞으로 표시하지 않기':policy.label;

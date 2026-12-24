@@ -225,7 +225,7 @@ class StudioStructure(unittest.TestCase):
         student=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8').split('id="notificationForm"',1)[1].split('</form>',1)[0]
         kinds=('booking_reminder','admin_change_reminder','renewal_reminder')+NEW_NOTIFICATION_KINDS
         self.assertEqual(Counter(re.findall(r'name="([^"]+)"',student)),Counter(kind+'_'+channel for kind in kinds for channel in channels))
-        self.assertEqual(student.count('class="notice-channel-label"'),48)
+        self.assertEqual(student.count('class="notice-channel-label"'),51)
         for channel in ('email','push','web'):
             self.assertIn(f'<input name="student_board_notice_{channel}" type="checkbox" hidden/>',student)
         self.assertIn('name="review_gift_select_notice_web"',student)

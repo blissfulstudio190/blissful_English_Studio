@@ -1,5 +1,6 @@
 import {reviewCard,compareAudio} from './speaking-kit/ui.js';
 import {bridge} from './speaking-kit/bridge.js';
+import {reportWithAnswers} from './speaking-kit/exam-report.js';
 export {bridge,overview} from './speaking-kit/bridge.js';
 const element=(tag,text='',className='')=>{
  const el=document.createElement(tag);el.textContent=text;el.className=className;return el;
@@ -56,31 +57,36 @@ export function compare(host,history,ports){
  help.append(element('summary','측정 기준'),element('p','긴 침묵은 말하는 중 2초 이상 멈춘 횟수입니다. 어휘 다양성은 전체 단어 중 서로 다른 단어의 비율이고, 문법 지적 비율은 분석한 답변 중 문법 피드백이 있는 비율입니다. 답변 길이와 문제 유형에 따라 달라집니다.','sr-note'));
  section.append(heading,pickers,grid,matches,note,help);host.append(section);
 }
-export function answerView(host,owner,result,valid,ports=bridge(owner,valid,{teacher:true})){
- const button=element('button','답변','secondary studio-fold'),panel=element('div','','sr-answers');
+export function answerView(host,owner,result,valid,ports=bridge(owner,valid,{teacher:true}),history=[]){
+ const exam=result.mode==='exam',name=exam?'리포트':'답변';
+ const button=element('button',name,'secondary studio-fold'),panel=element('div','','sr-answers');
  const fold=open=>{
   button.setAttribute('aria-expanded',String(open));
-  button.title='답변 '+(open?'접기':'펼치기');button.setAttribute('aria-label',button.title);
+  button.title=name+' '+(open?'접기':'펼치기');button.setAttribute('aria-label',button.title);
  };
  button.type='button';fold(false);
 
  let opened=false;
- button.onclick=async()=>{
-  if(!valid())return;
+ async function toggle(){
+  if(!valid()||button.disabled)return;
   if(opened){
+   if(panel.querySelector('[data-dirty]')&&!confirm('작성 중인 코멘트를 닫을까요?'))return;
    for(const a of panel.querySelectorAll('audio'))a.pause();
-   ports.stop?.();panel.replaceChildren();fold(false);opened=false;return;
+    ports.stop?.();panel.replaceChildren();fold(false);opened=false;return;
   }
   button.disabled=true;
   try{
-   const answers=await ports.answers(result);
+   const detail=await ports.detail(result);
    if(!valid()||!host.isConnected)return;
-   if(!answers.length)throw Error();
+   if(!detail.answers.length)throw Error();
    panel.replaceChildren();
-   answers.forEach((a,i)=>panel.append(reviewCard(result,i,a,ports,i===0)));
-   fold(true);opened=true;
+    const cards=target=>detail.answers.forEach((a,i)=>target.append(reviewCard(result,i,a,ports,i===0)));
+    if(exam)reportWithAnswers(panel,result,detail,ports,history,cards);else cards(panel);
+    fold(true);opened=true;
   }catch{panel.textContent='답변을 불러오지 못했습니다. 다시 확인해 주세요.';}
   finally{button.disabled=false;}
- };
+ }
+ button.onclick=toggle;
  host.append(button,panel);
+ return {open:async()=>{if(!opened)await toggle();}};
 }
