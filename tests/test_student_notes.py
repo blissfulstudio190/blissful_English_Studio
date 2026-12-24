@@ -230,6 +230,10 @@ class StudentNotes(unittest.TestCase):
             self.assertNotIn(b'alice', call.call_args[0][0].data)
             self.post(consent=True, **ask)
             self.assertEqual(call.call_count, 1)
+            # The studio-wide monthly OpenAI limit stops new lookups before any request.
+            with patch('studio_diary.openai_allowed', return_value=False):
+                blocked = self.post(consent=True, **{**ask, 'text': 'on'})
+            self.assertEqual((blocked.status_code, blocked.json['code'], call.call_count), (429, 'openai_monthly_limit', 1))
             call.side_effect = OSError()
             self.assertEqual(self.post(consent=True, **{**ask, 'text': 'situation'}).status_code, 502)
             with self.db() as c:

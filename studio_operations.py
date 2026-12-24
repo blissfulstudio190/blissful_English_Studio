@@ -199,14 +199,14 @@ def _add_processing_checks(add, issue_count, counts, calendar_enabled):
         add('calendar_delay','Calendar synchronization','not_configured','Not configured')
 
 
-def _add_provider_checks(add, configured, counts, tts_ceiling, openai_warning_budget):
+def _add_provider_checks(add, configured, counts, tts_ceiling, openai_monthly_limit):
     import math
     tts_used, openai_used = counts['tts_used'], counts['openai_used']
     try:
-        warning_budget = float(openai_warning_budget)
-        if not math.isfinite(warning_budget) or warning_budget<=0: warning_budget = None
+        monthly_limit = float(openai_monthly_limit)
+        if not math.isfinite(monthly_limit) or monthly_limit<=0: monthly_limit = None
     except (ValueError, TypeError):
-        warning_budget = None
+        monthly_limit = None
     for key,label in [('email','Email delivery'),('paysync','PaySync'),('openai','OpenAI'),('azure','Azure Speech'),('toss','Toss Payments')]:
         add(key,label,'configured' if configured.get(key) else 'not_configured',
             'Configured; live provider availability not verified' if configured.get(key) else 'Not configured or not enabled')
@@ -214,13 +214,13 @@ def _add_provider_checks(add, configured, counts, tts_ceiling, openai_warning_bu
         'warning' if tts_ceiling and tts_used>=.8*tts_ceiling else 'ok',
         f'{tts_used:,} / {tts_ceiling:,} characters (local usage)')
     add('openai_budget','OpenAI monthly estimated cost',
-        'unknown' if warning_budget is None else 'warning' if openai_used>=.8*warning_budget else 'ok',
-        f'USD {openai_used:.2f} estimated' + (f' / {warning_budget:.2f} warning budget' if warning_budget else '') + '; not actual provider billing')
+        'unknown' if monthly_limit is None else 'warning' if openai_used>=.8*monthly_limit else 'ok',
+        f'USD {openai_used:.2f} estimated' + (f' / {monthly_limit:.2f} monthly limit' if monthly_limit else '') + '; not actual provider billing')
 
 
 def health_diagnostics(c, current, *, latest_backup, backup_configured,
                        bank_sync, bank_auto_enabled, calendar_enabled,
-                       configured, tts_ceiling, openai_warning_budget, disk_warning):
+                       configured, tts_ceiling, openai_monthly_limit, disk_warning):
     """Local evidence only: no provider requests, secrets, or individual records."""
     stamp = current.timestamp()
     month = current.strftime('%Y-%m')
@@ -239,7 +239,7 @@ def health_diagnostics(c, current, *, latest_backup, backup_configured,
     _add_financial_checks(c, issue_count, integrity, counts)
     _add_restore_check(c, tables, add, stamp, backup_configured)
     _add_processing_checks(add, issue_count, counts, calendar_enabled)
-    _add_provider_checks(add, configured, counts, tts_ceiling, openai_warning_budget)
+    _add_provider_checks(add, configured, counts, tts_ceiling, openai_monthly_limit)
     return checks
 
 

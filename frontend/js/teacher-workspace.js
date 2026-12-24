@@ -465,9 +465,16 @@ function syncTeacherWorkspaceNav(){
   disclosure.append(make('summary','','Studio Workspace'));content.setAttribute('aria-label','Teaching');
   const rail=matchMedia('(min-width:1350px)');
   // A desktop rail can stay open across destinations. A narrow dropdown only opens on request.
+  // Folding is a choice about this browser's window, so it survives a reload here only.
+  const railKey='studio-workspace-rail';
   let railOpen=true;
-  disclosure.open=rail.matches;
-  disclosure.addEventListener('toggle',()=>{if(rail.matches)railOpen=disclosure.open});
+  try{railOpen=localStorage.getItem(railKey)!=='folded'}catch{}
+  disclosure.open=rail.matches&&railOpen;
+  disclosure.addEventListener('toggle',()=>{
+   if(!rail.matches||railOpen===disclosure.open)return;
+   railOpen=disclosure.open;
+   try{localStorage.setItem(railKey,railOpen?'open':'folded')}catch{}
+  });
   rail.addEventListener('change',()=>{disclosure.open=rail.matches&&railOpen});
   const groups=new Map();
   for(const {key,group} of teacherWorkspaceActions.destinations){
@@ -499,38 +506,38 @@ function syncTeacherWorkspaceNav(){
 const teacherWorkspaceActions=(()=>{
  function entry(key,label,icon,open,tags,group,url){return {key,label,icon,open,tags,group,url}}
  const destinations=[
-  entry('search','통합 검색','search',openSearch,''),
-  entry('teacher','수업예약','calendar',()=>view('teacher'),'예약 캘린더 일정 예약가능시간 Calendar','수업'),
-  entry('extras','수강생','user',()=>view('extras'),'학생 화면 보기 학생화면보기 샘플 화면 보기 미리보기 관리 Students Account 탈퇴','수업'),
-  entry('teacherNotesPage','Lesson Notes','note',()=>view('teacherNotesPage'),'수업 일지 수업노트 미작성 피드백','수업'),
-  entry('teacherLibraryPage','Lesson Materials','folder',()=>openTeacherMaterialLibrary(),'수업 자료 교재 자료실','수업'),
-  entry('content','학습 콘텐츠','book',openContent,'학습컨텐츠 콘텐츠 관리','학습'),
-  entry('teacherReaderPage','Reader','book',()=>view('teacherReaderPage'),'리더 내 문서함','학습'),
-  entry('teacherMessagesPage','메시지','mail',()=>openQuestionInbox(),'질문 답장 Messages 미답변','소통'),
-  entry('sevenBeatitudes','커뮤니티','message',()=>view('sevenBeatitudes'),studioJournalLabels.community+' 공유 일기장','소통'),
-  entry('accountingPage','Accounting','wallet',()=>view('accountingPage'),'회계 수입 지출 정산 매출 세금 수강권 결제 환불','관리'),
-  entry('teacherProfile','설정','tools',()=>view('teacherProfile'),'Settings','관리')
+  entry('search','Search','search',openSearch,'통합 검색'),
+  entry('teacher','Calendar','calendar',()=>view('teacher'),'수업예약 예약 캘린더 일정 예약가능시간 수업','Lessons'),
+  entry('extras','Students','user',()=>view('extras'),'수강생 수업 학생 화면 보기 학생화면보기 샘플 화면 보기 미리보기 관리 Account 탈퇴','Lessons'),
+  entry('teacherNotesPage','Lesson Notes','note',()=>view('teacherNotesPage'),'수업 일지 수업노트 미작성 피드백','Lessons'),
+  entry('teacherLibraryPage','Lesson Materials','folder',()=>openTeacherMaterialLibrary(),'수업 자료 교재 자료실','Lessons'),
+  entry('content','Content','book',openContent,'Learning Content 학습 콘텐츠 학습컨텐츠 콘텐츠 관리','Learning'),
+  entry('teacherReaderPage','Reader','book',()=>view('teacherReaderPage'),'리더 내 문서함 학습','Learning'),
+  entry('teacherMessagesPage','Messages','mail',()=>openQuestionInbox(),'메시지 소통 질문 답장 미답변','Connect'),
+  entry('sevenBeatitudes','Community','message',()=>view('sevenBeatitudes'),studioJournalLabels.community+' 커뮤니티 소통 공유 일기장','Connect'),
+  entry('accountingPage','Accounting','wallet',()=>view('accountingPage'),'회계 관리 수입 지출 정산 매출 세금 수강권 결제 환불','Admin'),
+  entry('teacherProfile','Settings','tools',()=>view('teacherProfile'),'설정 관리','Admin')
  ];
  const learning=[
-  entry('topics','일기 주제 관리','note',()=>window.openDiaryTopics(),studioJournalLabels.diary+' journal topic 글쓰기 주제 예문 초안 일기주제 AI','학습 콘텐츠'),
-  entry('bank','모의고사 문제은행','book',null,'OPIc 오픽 TOSS TOEIC Speaking 토익 스피킹 시험 문제 출제 검수','학습 콘텐츠','/admin/question-bank')
+  entry('topics','Diary Topics','note',()=>window.openDiaryTopics(),studioJournalLabels.diary+' 일기 주제 관리 journal topic 글쓰기 주제 예문 초안 일기주제 AI','Content'),
+  entry('bank','Mock Test Question Bank','book',null,'모의고사 문제은행 OPIc 오픽 TOSS TOEIC Speaking 토익 스피킹 시험 문제 출제 검수','Content','/admin/question-bank')
  ];
- const settings=(key,label,tags)=>entry('setting-'+key,label,'tools',()=>view('teacherProfile',false,{settingsTab:key}),tags,'설정');
+ const settings=(key,label,tags)=>entry('setting-'+key,label,'tools',()=>view('teacherProfile',false,{settingsTab:key}),tags+' 설정','Settings');
  const catalog=new Map([...destinations,...learning,
-  settings('profile','프로필','이름 사진 계정'),
-  settings('learning','학습 설정','읽기 음성 팝업 학습 동의 AI 리더 Reader 저장 한도'),
-  settings('notifications','알림 설정','이메일 푸시 웹 휴대폰 알림'),
-  settings('integrations','연동','Google Calendar 구글 캘린더 동기화 결제 서비스 결제 테스트 계정'),
-  settings('system','시스템','관리자 변경 기록 database backup DB 백업 복구 System health 상태'),
-  entry('dailyBeatitudes','Toofish','book',()=>view('dailyBeatitudes'),'오늘의 글','커뮤니티'),
-  entry('reviews','수강후기','message',()=>view('reviews'),'후기 리뷰 리뷰 관리','커뮤니티'),
-  entry('direct','개인 메시지','mail',()=>window.openDirectMessage(),'쪽지 채팅 개인메시지 대화','메시지'),
-  entry('manual','수동 예약','calendar',()=>openTeacherBookingPicker(),'예약 추가 수동예약','수업예약')
+  settings('profile','Profile','프로필 이름 사진 계정'),
+  settings('learning','Learning Settings','학습 설정 읽기 음성 팝업 학습 동의 AI 리더 Reader 저장 한도'),
+  settings('notifications','Notification Settings','알림 설정 이메일 푸시 웹 휴대폰 알림'),
+  settings('integrations','Integrations','연동 Google Calendar 구글 캘린더 동기화 결제 서비스 결제 테스트 계정'),
+  settings('system','System','시스템 관리자 변경 기록 database backup DB 백업 복구 System health 상태'),
+  entry('dailyBeatitudes','Toofish','book',()=>view('dailyBeatitudes'),'오늘의 글 커뮤니티','Community'),
+  entry('reviews','Reviews','message',()=>view('reviews'),'수강후기 후기 리뷰 리뷰 관리 커뮤니티','Community'),
+  entry('direct','Direct Messages','mail',()=>window.openDirectMessage(),'개인 메시지 쪽지 채팅 대화','Messages'),
+  entry('manual','Add Booking','calendar',()=>openTeacherBookingPicker(),'수동 예약 예약 추가 수업예약','Calendar')
  ].map(item=>[item.key,item]));
  const allowed=()=>qaIdentity()==='teacher'&&!window.studioStudentPreview;
  const available=key=>!local||!['content','topics','bank'].includes(key);
  let recent=[],lastView='',values={},pending=null,lastCheck=0,epoch=0;
- const badgeInfo={teacherNotesPage:['notes','미작성 노트'],content:['topics','미승인 주제'],topics:['topics','미승인 주제'],teacherMessagesPage:['messages','미답변 대화'],direct:['direct','미답변 개인 메시지']};
+ const badgeInfo={teacherNotesPage:['notes','Unwritten notes'],content:['topics','Topics to approve'],topics:['topics','Topics to approve'],teacherMessagesPage:['messages','Unanswered messages'],direct:['direct','Unanswered direct messages']};
  function remember(key){
   if(key==='search'||!catalog.has(key))return;
   recent=[key,...recent.filter(k=>k!==key)].slice(0,4);
@@ -543,9 +550,9 @@ const teacherWorkspaceActions=(()=>{
   let badge=control.querySelector('.teacher-task-count');
   if(!count){if(badge){badge.remove();control.removeAttribute('title')}return}
   if(!badge){badge=make('span','teacher-task-count');control.append(badge)}
-  badge.setAttribute('aria-label',name+' '+count+'건');
+  badge.setAttribute('aria-label',name+': '+count);
   badge.textContent=count>99?'99+':String(count);
-  control.title=name+' '+count+'건';
+  control.title=name+': '+count;
  }
  function paint(){
   document.querySelectorAll('[data-workspace-action]').forEach(el=>decorate(el,el.dataset.workspaceAction));
@@ -554,7 +561,7 @@ const teacherWorkspaceActions=(()=>{
   const next=$('#teacherNextPending');
   if(next){
    next.hidden=!values.next_pending;
-   next.textContent=values.next_pending?values.next_pending+' · 미승인 주제 열기':'';
+   next.textContent=values.next_pending?values.next_pending+' · Open topic to approve':'';
   }
  }
  async function refresh(force=false){
@@ -589,7 +596,7 @@ const teacherWorkspaceActions=(()=>{
   const {label,icon,url}=catalog.get(key);
   const control=url?newTabLink(url,label):button(label,'secondary');
   control.dataset.workspaceAction=key;
-  if(url)control.setAttribute('aria-label',label+' (새 탭)');
+  if(url)control.setAttribute('aria-label',label+' (new tab)');
   control.addEventListener('click',event=>{
    if(!allowed()||!available(key)){event.preventDefault();return}
    visit(key,close);
@@ -600,12 +607,12 @@ const teacherWorkspaceActions=(()=>{
   const d=make('dialog','teacher-tool-dialog');
   d.id=id;d.setAttribute('aria-labelledby',id+'Title');
   const heading=make('h2','',title),header=make('div','month');
-  heading.id=id+'Title';header.append(heading,button('닫기','secondary',()=>d.close()));
+  heading.id=id+'Title';header.append(heading,button('Close','secondary',()=>d.close()));
   d.append(header);return d;
  }
  function openContent(){
   if($('#teacherLearningContent')?.open)return;
-  const d=toolDialog('teacherLearningContent','학습 콘텐츠'),items=make('div','teacher-tool-items');
+  const d=toolDialog('teacherLearningContent','Learning Content'),items=make('div','teacher-tool-items');
   for(const {key} of learning)items.append(actionControl(key,()=>d.close()));
   const next=button('','secondary',()=>{
    if(!allowed()||!values.next_pending)return;
@@ -616,8 +623,8 @@ const teacherWorkspaceActions=(()=>{
  }
  function openSearch(){
   if($('#teacherGlobalSearch')?.open)return;
-  const d=toolDialog('teacherGlobalSearch','통합 검색'),q=make('input'),host=make('div','teacher-tool-items'),status=make('p','tiny');
-  q.type='search';q.maxLength=100;q.placeholder='기능, 수강생, 수업, 노트, Reader 문서';q.setAttribute('aria-label','통합 검색어');
+  const d=toolDialog('teacherGlobalSearch','Search'),q=make('input'),host=make('div','teacher-tool-items'),status=make('p','tiny');
+  q.type='search';q.maxLength=100;q.placeholder='Menus, students, lessons, notes, files';q.setAttribute('aria-label','Search the workspace');
   q.id='teacherGlobalQuery';q.autofocus=true;host.id='teacherGlobalResults';status.id='teacherGlobalStatus';status.setAttribute('role','status');
   d.append(q,host,status);
   let timer,version=0,records=null,library=null;
@@ -629,7 +636,7 @@ const teacherWorkspaceActions=(()=>{
     const terms=[label,tags,group].join(' ');
     return key!=='search'&&available(key)&&matchesSearch(query,terms,terms.replace(/\s/g,''));
    }).map(item=>item.key):recent.filter(key=>available(key));
-   if(items.length)host.append(make('h3','',query?'기능':'최근 사용 메뉴'));
+   if(items.length)host.append(make('h3','',query?'Menus':'Recent'));
    for(const key of items)host.append(actionControl(key,()=>d.close()));
    if(!query)return;
    const result=(title,detail,action)=>{
@@ -638,7 +645,7 @@ const teacherWorkspaceActions=(()=>{
    };
    timer=setTimeout(async()=>{
     if(!valid())return;
-    status.textContent='검색 중…';
+    status.textContent='Searching…';
     const errors=[];
     const main=async()=>{
      try{
@@ -646,12 +653,12 @@ const teacherWorkspaceActions=(()=>{
       const [data,rows]=await records;if(!valid())return;
       const roster=new Map(data.students.map(s=>[s.id,s]));
       const names=new Map(data.students.map(s=>[s.id,teacherStudentName(s,data.students)]));
-      for(const s of data.students.filter(s=>matchesTeacherStudent(query,s)).slice(0,5))result(names.get(s.id),'수강생',()=>openManagedStudent(s.id));
+      for(const s of data.students.filter(s=>matchesTeacherStudent(query,s)).slice(0,5))result(names.get(s.id),'Student',()=>openManagedStudent(s.id));
       for(const r of rows.filter(r=>isConfirmedLesson(r)&&r.student_id&&matchesSearch(query,names.get(r.student_id)||r.name,r.date,r.start)).slice(0,5))result(names.get(r.student_id)||r.name,r.date+' '+r.start,()=>openCalendarNote(r));
       for(const note of data.items.filter(n=>n.kind==='note'&&n.booking&&roster.has(n.owner)&&matchesTeacherNote(query,n,names.get(n.owner))).slice(0,5)){
        result(note.title||'Lesson Note',names.get(note.owner),()=>openTeacherPickedLesson({student:roster.get(note.owner),note}));
       }
-     }catch{records=null;errors.push('수업과 수강생')}
+     }catch{records=null;errors.push('Lessons and students')}
     };
     const docs=async()=>{
      if(local)return;
@@ -662,7 +669,7 @@ const teacherWorkspaceActions=(()=>{
      }catch{library=null;errors.push('Reader')}
     };
     await Promise.all([main(),docs()]);
-    if(valid())status.textContent=errors.length?errors.join(', ')+' 검색을 완료하지 못했어요.':host.childElementCount?'':'검색 결과가 없습니다.';
+    if(valid())status.textContent=errors.length?'Search did not finish: '+errors.join(', ')+'.':host.childElementCount?'':'No results.';
    },250);
   }
   q.addEventListener('input',render);
