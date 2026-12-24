@@ -1527,30 +1527,30 @@ class ResponsiveStudyLayout(unittest.TestCase):
             bar, toggle, paper = (page.locator(q) for q in ('#readerSelectionActions', '.reader-page-toggle', '#readerPaper'))
             word = paper.locator('[data-offset]').nth(9)
             expect(word).to_be_visible()
+            overflow = page.locator('.reader-overflow-tools')
             for width, height, focus in ((813, 325, False), (568, 320, False), (640, 360, False), (932, 430, False), (813, 325, True)):
                 with self.subTest(width=width, focus=focus):
                     page.set_viewport_size(dict(width=width, height=height))
                     if focus:
                         page.locator('#readerFocusToggle').click()
                     expect(bar).to_be_hidden()
-                    dock, sheet, button = (item.bounding_box() for item in (page.locator('.document-reader-dock'), paper, toggle))
+                    dock, sheet = page.locator('.document-reader-dock').bounding_box(), paper.bounding_box()
+                    self.assertLess(dock['height'], 60)
                     self.assertLess(sheet['y'] - dock['y'] - dock['height'], 12)
-                    if not focus:
-                        edges = page.evaluate('''() => ['.reader-document-actions', '.document-reader-dock'].map(q => {
-                            const all = [...document.querySelectorAll(q + ' :is(button,summary)')].filter(b =>
-                                b.offsetWidth && !b.closest('.reader-mobile-tool-fields')).map(b => b.getBoundingClientRect());
-                            return {right: Math.max(...all.map(r => r.right)), heights: [...new Set(all.map(r => Math.round(r.height)))],
-                                rows: new Set(all.map(r => Math.round(r.top + r.height / 2))).size};
-                        })''')
-                        self.assertAlmostEqual(edges[0]['right'], edges[1]['right'], delta=1)
-                        self.assertEqual([edge['heights'] for edge in edges], [[44], [44]])
-                        self.assertEqual([edge['rows'] for edge in edges], [1, 2 if width <= 655 else 1])
-                        self.assertLess(button['y'] + button['height'], dock['y'])
-                        self.assertLessEqual(button['x'] + button['width'], width)
-                        toggle.click()
-                        expect(page.locator('#readerPageSidebar')).to_be_visible()
-                        toggle.click()
-                        expect(page.locator('#readerPageSidebar')).to_be_hidden()
+                    self.assertAlmostEqual(sheet['width'], dock['width'], delta=12)
+                    # Less frequent actions stay complete, usable and in order inside the document tools.
+                    tools = page.locator('.reader-mobile-tools > summary')
+                    tools.click()
+                    self.assertEqual(overflow.locator('button').evaluate_all('els => els.map(e => e.title)')[:2], ['이전 문장', '다음 문장'])
+                    expect(overflow.locator('button')).to_have_count(6)
+                    toggle.click()
+                    expect(page.locator('#readerPageSidebar')).to_be_visible()
+                    if not toggle.is_visible():
+                        tools.click()
+                    toggle.click()
+                    expect(page.locator('#readerPageSidebar')).to_be_hidden()
+                    if toggle.is_visible():
+                        tools.click()
                     word.scroll_into_view_if_needed()
                     before = word.bounding_box()
                     word.tap()
@@ -1561,10 +1561,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreaterEqual(shown['y'], before['y'] + before['height'])
                     page.keyboard.press('Escape')
                     expect(bar).to_be_hidden()
+            # Rotating back returns the same buttons to their places.
+            page.locator('#readerFocusToggle').click()
             page.set_viewport_size(dict(width=1366, height=820))
-            if page.locator('.reader-focus-mode').count():
-                page.locator('#readerFocusToggle').click()
+            expect(overflow).to_have_count(0)
             self.assertTrue(toggle.evaluate("el => el.previousElementSibling.id === 'readerPageSidebar'"))
+            self.assertEqual(page.locator('#readerTransport > button').evaluate_all('els => els.map(e => e.title)')[2::3], ['이전 문장', '다음 문장'])
+            self.assertEqual(page.locator('.reader-file-actions button').evaluate_all('els => els.map(e => e.dataset.studyIcon)'),
+                             ['shadowing', 'bookmark', 'download', 'save'])
             self.assertFalse(errors)
 
     def test_reader_toolbar_is_even_and_keeps_the_return_target_beside_settings(self):
@@ -1616,7 +1620,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     if mode != 'desktop':
                         # Phones reach the page after one, two or three tight rows.
                         top = page.evaluate("document.querySelector('#readerPaper').getBoundingClientRect().top + scrollY")
-                        limit = dict(collapsed=122, expanded=219).get(mode, 222 if width < 682 else 174)
+                        limit = dict(collapsed=122, expanded=219).get(mode, 126)
                         self.assertLessEqual(top, limit)
                     library = next(row for row in before if any(e[0] == 'readerLibraryOpen' for e in row))
                     names = [e[0] for e in library]
