@@ -17,7 +17,8 @@ import studio_request_context as context
 import studio_speaking_archive as archive
 from studio_speaking_survey import survey_snapshot
 from studio_speaking_history import merge_history, valid_history
-from studio_ai_budget import record_openai_usage, warn_provider_quota
+from studio_ai_budget import (OPENAI_LIMIT_MESSAGE, openai_allowed, record_openai_usage,
+                              transcription_cost, warn_provider_quota)
 from studio_speaking_feedback import (MAX_TRANSCRIPT, parse_suggestion, reserve_usage,
                                      suggestion_fields, suggestion_payload, validated_recording)
 
@@ -141,7 +142,11 @@ def register_routes(app):
             except (ValueError, TypeError):
                 return context.error('녹음 또는 답변 형식을 확인해 주세요. 녹음은 최대 120초입니다.')
             day = context.now().date().isoformat()
-            if not reserve_usage(c, student['id'], day, action):
+            # Validated recordings are 16 kHz, 16-bit mono WAV with a 44-byte header.
+            cost = transcription_cost((len(parameters) - 44) / 32000) if action == 'transcribe' else 0
+            if not openai_allowed(c, day, cost):
+                return context.error(OPENAI_LIMIT_MESSAGE, 429)
+            if not reserve_usage(c, student['id'], day, action, cost):
                 return context.error('오늘 AI 분석 이용 한도에 도달했습니다. 내일 다시 이용해 주세요.', 429)
         return run_provider(lambda: transcribe(parameters) if action == 'transcribe' else suggest(parameters, day), day)
 

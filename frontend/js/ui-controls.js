@@ -24,7 +24,7 @@ function notifyTeacherAttentionChanged(){
  if(qaIdentity()==='teacher')window.dispatchEvent(new CustomEvent('studio-attention-changed'));
 }
 
-// One display vocabulary for the journal, archive, and the approved My Learning
+// One display vocabulary for the journal, archive, and the approved 나의 학습
 // shortcut. These are UI labels only; route IDs, saved source kinds, and data
 // contracts must never depend on their wording.
 const studioJournalLabels=Object.freeze({

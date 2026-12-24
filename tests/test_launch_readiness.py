@@ -651,6 +651,61 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(feedback.call_args.args[0]['goal'], '150')
             self.assertEqual(feedback.call_args.args[0]['transcript'], 'I go park.')
             self.assertEqual(len(response.json['feedback']), 1)
+            # At the monthly OpenAI limit nothing is sent. Azure has separate limits.
+            stt.reset_mock()
+            with patch('studio_speaking_routes.openai_allowed', return_value=False):
+                response = self.post(student, path, {'action':'transcribe','consent':True,'audio':audio})
+            self.assertEqual(response.status_code, 429)
+            self.assertIn('이번 달 AI 사용 한도', response.json['error'])
+            stt.assert_not_called()
+
+    def test_admin_sees_paid_services_and_sets_monthly_limits(self):
+        import studio_paid_services as paid
+        import studio_pronunciation_routes as pronunciation
+        import studio_speech_service as speech
+        s, path, teacher, student = self.studio, '/api/admin/paid-services', self.teacher(), self.member()
+        day = s.now().date().isoformat()
+        rows = lambda response: {row['id']: row for row in response.json['services']}
+        for client in (student, s.app.test_client()):
+            self.assertEqual(client.get(path).status_code, 403)
+            self.assertEqual(self.post(client, path, dict(service='openai', limit=1)).status_code, 403)
+        try:
+            with s.db() as c:
+                before = paid.used(c, 'openai', day[:7])
+                paid.charge(c, 'openai', day, 12_340_000_000)
+                c.commit()
+            shown = teacher.get(path)
+            self.assertIn('no-store', shown.headers['Cache-Control'])
+            self.assertEqual({key: row['limit'] for key, row in rows(shown).items()},
+                             dict(openai=9000, azure_voice=3600, azure_pronunciation=None, sms=None))
+            self.assertAlmostEqual(rows(shown)['openai']['used'], 1234 + before / 1e7)
+            for invalid in (dict(service='openai', limit=-1), dict(service='openai', limit=100001), dict(service='sms', limit=1.5),
+                            dict(service='sms', limit='10'), dict(service='toss', limit=1), dict(service=['sms'], limit=1), dict(service='sms')):
+                self.assertEqual(self.post(teacher, path, invalid).status_code, 400, invalid)
+            self.assertEqual(rows(self.post(teacher, path, dict(service='azure_voice', limit=0)))['azure_voice']['limit'], 0)
+            with self.assertRaisesRegex(ValueError, '이번 달'):
+                s.tts_reserve('student_a', 1)
+            self.assertEqual(self.post(teacher, path, dict(service='azure_voice', limit=None)).status_code, 200)
+            with s.db() as c:
+                self.assertGreater(speech.tts_monthly_total(c), 10**11)
+            # A pronunciation check is refused before anything is counted or sent.
+            self.assertEqual(self.post(teacher, path, dict(service='azure_pronunciation', limit=1)).status_code, 200)
+            with s.db() as c, s.app.app_context():
+                claim, failure = pronunciation.reserve_assessment(c, 'limit-test', None, bytes(44 + 32000 * 20))
+                self.assertIsNone(failure)
+                claim, failure = pronunciation.reserve_assessment(c, 'limit-test', 'Again.', bytes(44 + 32000 * 20))
+                self.assertIsNone(claim)
+                self.assertEqual(failure[1], 429)
+                self.assertEqual(c.execute("SELECT uses FROM speech_daily WHERE owner='limit-test'").fetchone()[0], 1)
+            log = [r['detail'] for r in teacher.get('/api/admin/activity-log').json['items'] if r['action'] == 'Monthly limit']
+            self.assertIn('$36.00 → $0.00', log)
+            self.assertIn('한도 없음 → $0.01', log)
+        finally:
+            with s.db() as c:
+                for table in ('studio_service_limits', 'studio_service_usage', 'studio_openai_cost', 'assessment_requests'):
+                    c.execute('DROP TABLE IF EXISTS ' + table)
+                c.execute("DELETE FROM speech_daily WHERE owner='limit-test'")
+                c.commit()
 
     def test_shared_private_http_responses(self):
         from flask import Response
@@ -5805,6 +5860,22 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.teacher().get('/api/studio/materials?owner=student_b&id=paged-0').status_code,404)
             self.assertEqual(self.teacher().get('/api/studio/materials?owner=student_a&id=paged-0').status_code,200)
 
+    def test_storage_summary_is_admin_only_and_has_no_records(self):
+        from collections import namedtuple
+        usage = namedtuple('usage', 'total used free')
+        path = '/api/admin/storage'
+        with patch.object(self.studio.shutil, 'disk_usage', return_value=usage(1000, 860, 140)), \
+                patch.dict(os.environ, {'RENDER_SERVICE_ID': 'srv-abcdefghij12'}):
+            self.assertEqual(self.member().get(path).status_code, 403)
+            result = self.teacher().get(path)
+        self.assertEqual(result.headers['Cache-Control'], 'no-store')
+        self.assertEqual(set(result.json), {'total_bytes', 'free_bytes', 'used_percent', 'warning',
+                                            'database_bytes', 'backup_bytes', 'manage_url'})
+        self.assertEqual((result.json['free_bytes'], result.json['warning']), (140, 'high'))
+        self.assertTrue(result.json['manage_url'].endswith('/web/srv-abcdefghij12'))
+        with patch.dict(os.environ, {'RENDER_SERVICE_ID': '"><script>'}):
+            self.assertIsNone(self.teacher().get(path).json['manage_url'])
+
     def test_disk_warning_admin_only(self):
         from collections import namedtuple
         usage=namedtuple('Usage','total used free')
@@ -6085,14 +6156,30 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         with patch('studio_request_context.now', return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
             html=s.app.test_client().get('/').get_data(as_text=True)
-        self.assertIn('<b id="homeMonth">December 2026</b>',html)
+        self.assertIn('<b id="homeMonth">2026년 12월</b>',html)
         grid=html.split('id="homeCalendar">',1)[1].split('</div>',1)[0]
         self.assertEqual(grid.count('<button type="button"'),31)
         self.assertIn('class="day today active" disabled aria-label="2026-12-14"',grid)
         self.assertIn('class="day studio-public-holiday" disabled aria-label="2026-12-25"',grid)
         with patch('studio_request_context.now', return_value=datetime(2027,1,1,0,1,tzinfo=s.KST)):
             html=s.app.test_client().get('/').get_data(as_text=True)
-        self.assertIn('<b id="homeMonth">January 2027</b>',html)
+        self.assertIn('<b id="homeMonth">2027년 1월</b>',html)
+
+    def test_home_reviews_are_published_escaped_and_hidden_when_empty(self):
+        s=self.studio
+        client=s.app.test_client()
+        rows=[dict(rating=5,text='<b>좋아요</b>',anonymous=False,gift_notice='이벤트 참여 후기'),
+              dict(rating=5,text='익명',anonymous=True,gift_notice='')]
+        with patch('studio_lesson_reviews.published_reviews',return_value=rows):
+            html=client.get('/').get_data(as_text=True)
+        section=html.split('id="homeReviews"',1)[1].split('</section>',1)[0]
+        self.assertIn('&lt;b&gt;좋아요&lt;/b&gt;',section)
+        self.assertIn('이벤트 참여 후기',section)
+        self.assertNotIn('익명',section)
+        with patch('studio_lesson_reviews.published_reviews',return_value=[]):
+            html=client.get('/').get_data(as_text=True)
+        self.assertNotIn('id="homeReviews"',html)
+        self.assertNotIn('HOME_REVIEWS',html)
 
     def test_guest_home_calendar_real_available_slots(self):
         from datetime import datetime
@@ -6251,14 +6338,14 @@ class LaunchReadiness(unittest.TestCase):
             html=s.app.test_client().get('/').get_data(as_text=True)
             guide=re.search(r'<div class="home-hours-guide"[^>]*>(.*?)</div>',html,re.S).group(1)
             return re.findall(r'<span[^>]*>(.*?)</span>',guide)
-        self.assertEqual(shown(),['2027년 1월부터 · KST','Mon·Tue·Thu 12 PM – 10 PM','Wed·Fri 2 PM – 10 PM','Sat–Sun 11 AM – 10 PM'])
+        self.assertEqual(shown(),['2027년 1월부터 · KST','월·화·목 낮 12시 – 밤 10시','수·금 오후 2시 – 밤 10시','토–일 오전 11시 – 밤 10시'])
         # Open Wednesday and Friday from noon and close weekend evenings, every week.
         self.availability(teacher,True,'week',('2027-01-06','12:00','14:00'),('2027-01-08','12:00','14:00'))
         self.availability(teacher,False,'week',('2027-01-09','20:00','22:00'),('2027-01-10','20:00','22:00'))
-        self.assertEqual(shown()[1:],['Mon–Fri 12 PM – 10 PM','Sat–Sun 11 AM – 8 PM'])
+        self.assertEqual(shown()[1:],['월–금 낮 12시 – 밤 10시','토–일 오전 11시 – 오후 8시'])
         self.availability(teacher,False,'week',('2027-01-04','13:00','14:30'))
         self.availability(teacher,False,'week',('2027-01-10','11:00','22:00'))
-        self.assertEqual(shown()[1:],['Mon 12 PM – 1 PM, 2:30 PM – 10 PM','Tue–Fri 12 PM – 10 PM','Sat 11 AM – 8 PM'])
+        self.assertEqual(shown()[1:],['월 낮 12시 – 오후 1시, 오후 2시 30분 – 밤 10시','화–금 낮 12시 – 밤 10시','토 오전 11시 – 오후 8시'])
         # One changed date is not a regular hour.
         before=shown()
         self.availability(teacher,True,'date',('2027-01-11','09:00','10:00'))

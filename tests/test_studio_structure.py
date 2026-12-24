@@ -71,7 +71,7 @@ class StudioStructure(unittest.TestCase):
                 self.assertIn(f'{q}회권 {weeks}주',page)
             self.assertIn(f'<td>{n}분</td><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td>',page)
         self.assertIn('정규 4회권은 6주, 8회권은 10주',page)
-        self.assertIn('50분 체험 수업 · 24,000원',str(home_assets()))
+        self.assertIn('₩24,000',str(home_assets()))
         self.assertNotIn('{{pass:',str(home_assets()))
 
     def test_browser_operations_have_one_implementation(self):
@@ -85,7 +85,7 @@ class StudioStructure(unittest.TestCase):
                       "api('admin/records')", 'function collectPostMedia(',
                       'function studioMonthGrid(', 'function renderBookingMonth(', 'function setStudioCalendarDay(',
                       'function newTabLink(', "target='_blank'", "rel='noopener noreferrer'",
-                      "['Sun','Mon','Tue','Wed','Thu','Fri','Sat']"):
+                      "of '일월화수목금토'"):
             self.assertEqual(page.count(token),1,token)
         self.assertIn('bindStudioDropdown(settings,panel,{dock})',page)
         self.assertIn('copyBankValue(order.amount,copyStatus)',page)
@@ -140,7 +140,13 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(home.count('<h1'),1)
         self.assertIn('<h2>영어로 소통하는 즐거움</h2>',home)
         self.assertIn('<h3>50분 체험 수업</h3>',home)
-        self.assertNotIn('수강생 전용 Reader · Shadowing · My Journal',home)
+        # Visitors see what members can use between lessons, as information rather than extra buttons.
+        learning=home.split('id="homeLearning"',1)[1].split('</section>',1)[0]
+        self.assertEqual(learning.count('<li '),6)
+        self.assertNotIn('<button',learning)
+        # Introduction, learning examples, then the calendar.
+        self.assertLess(home.index('id="guestAccessCard"'),home.index('id="homeLearning"'))
+        self.assertLess(home.index('id="homeLearning"'),home.index('id="homeCalendarTitle"'))
         self.assertIn('영등포구청역 · 방배동 · 온라인',home)
         self.assertIn('id="guestTrialOpen" type="button">체험 수업 예약하기',home)
         self.assertIn('class="link" id="heroRegister"',home)
@@ -225,7 +231,7 @@ class StudioStructure(unittest.TestCase):
         student=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8').split('id="notificationForm"',1)[1].split('</form>',1)[0]
         kinds=('booking_reminder','admin_change_reminder','renewal_reminder')+NEW_NOTIFICATION_KINDS
         self.assertEqual(Counter(re.findall(r'name="([^"]+)"',student)),Counter(kind+'_'+channel for kind in kinds for channel in channels))
-        self.assertEqual(student.count('class="notice-channel-label"'),48)
+        self.assertEqual(student.count('class="notice-channel-label"'),51)
         for channel in ('email','push','web'):
             self.assertIn(f'<input name="student_board_notice_{channel}" type="checkbox" hidden/>',student)
         self.assertIn('name="review_gift_select_notice_web"',student)
@@ -486,7 +492,7 @@ class StudioStructure(unittest.TestCase):
     def test_learning_card_alignment(self):
         page=load_studio_page()
         self.assertIn('id="learning-card-alignment"',page)
-        self.assertIn('>My Learning<',page)
+        self.assertIn('>나의 학습<',page)
         self.assertIn('journey-next-row:last-child{border-bottom:0!important',page)
 
     def test_launch_guest_spacing(self):
@@ -1071,7 +1077,7 @@ class StudioStructure(unittest.TestCase):
         page=load_studio_page()
         self.assertNotIn('Availability · 예약가능시간',page)
         self.assertIn("student?'수강권 충전':'예약 가능 시간'",page)
-        self.assertIn('<span class="header-menu-label">예약 가능 시간</span>',page)
+        self.assertIn('<span data-short="예약" class="header-menu-label">예약 가능 시간</span>',page)
 
     def test_editable_signup_email(self):
         page=load_studio_page()
@@ -1144,7 +1150,7 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(attrs.get('type'),'button')
         self.assertNotIn('<span class="header-menu-label">Student login</span>',page)
         self.assertIn("$('#studentNav').hidden=!student||!!admin",page)
-        self.assertIn("$('#studentNav .header-menu-label').textContent='My Learning'",page)
+        self.assertIn("$('#studentNav .header-menu-label').textContent='나의 학습'",page)
         self.assertIn("$('#headerStudentSignIn').onclick=()=>view('loginPage')",page)
         self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons')}",page)
 

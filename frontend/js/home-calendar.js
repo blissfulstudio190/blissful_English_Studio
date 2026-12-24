@@ -1,13 +1,12 @@
 // Both the lightweight landing page and the full application use this grid.
 // Use UTC for civil day arithmetic so a browser offset cannot move a column.
 function studioMonthTitle(year,month){
- const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
- return months[month]+' '+year;
+ return year+'년 '+(month+1)+'월';
 }
 
 function studioMonthGrid(year,month,dayCell,headingTag='span'){
  const fragment=document.createDocumentFragment();
- for(const name of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']){
+ for(const name of '일월화수목금토'){
   fragment.append(make(headingTag,'dow',name));
  }
  const first=new Date(Date.UTC(year,month,1)),last=new Date(Date.UTC(year,month+1,0)).getUTCDate();
@@ -37,7 +36,7 @@ function setStudioCalendarDay(button,date,selected,min,max){
  const date=d=>new Date(d+'T12:00:00Z');
  const limit=()=>{const d=date(today());d.setUTCDate(d.getUTCDate()+90);return key(d)};
  const monthStart=d=>d.slice(0,7)+'-01';
- const weekdays=['일','월','화','수','목','금','토'];
+ const weekdays='일월화수목금토';
  const monthLabel=d=>{const v=date(d);return studioMonthTitle(v.getUTCFullYear(),v.getUTCMonth())};
  const dayLabel=d=>{const v=date(d);return (v.getUTCMonth()+1)+'월 '+v.getUTCDate()+'일 ('+weekdays[v.getUTCDay()]+')'};
  const timeLabel=t=>{const [h,m]=t.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'AM':'PM')};

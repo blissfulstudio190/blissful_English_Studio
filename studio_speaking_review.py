@@ -8,6 +8,21 @@ from studio_http import private_response
 from studio_request_context import active_member
 import studio_instructors as accounts
 import studio_mock_limits as mock_guests
+import studio_speaking_report as report
+
+
+def assigned_lead(db, context, owner):
+    """The lead instructor's login while this student is assigned to them."""
+    if (context.auth() or context.review_request() or session.get('review_scope')
+            or not session.get('instructor') or not isinstance(owner, str)):
+        return None
+    # Validate the ticket, current role and current assignment for every
+    # recording, including media range requests after the page was opened.
+    login = accounts.principal(db)
+    if login and accounts.lead(db) == login and db.execute(
+            'SELECT 1 FROM instructor_roster WHERE login=? AND owner=?', (login, owner)).fetchone():
+        return login
+    return None
 
 
 def permitted(db, context, owner, attempt):
@@ -20,12 +35,7 @@ def permitted(db, context, owner, attempt):
             '''SELECT 1 FROM speaking_results WHERE owner=? AND attempt=?
                AND json_extract(summary,'$.guest')=1''', (owner, attempt)).fetchone())
     if session.get('instructor'):
-        # Validate the ticket, current role and current assignment for every
-        # recording, including media range requests after the page was opened.
-        login = accounts.principal(db)
-        return bool(login and accounts.lead(db) == login and db.execute(
-            'SELECT 1 FROM instructor_roster WHERE login=? AND owner=?',
-            (login, owner)).fetchone())
+        return bool(assigned_lead(db, context, owner))
     student = active_member(db, member_lookup=context.student)
     return bool(student and str(student['id']) == owner)
 
@@ -42,6 +52,13 @@ def playback(db, key, position):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Content-Security-Policy'] = "default-src 'none'; sandbox"
     return response
+
+
+def comment(db, key):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='speaking_comments'").fetchone():
+        return ''
+    row = db.execute('SELECT text FROM speaking_comments WHERE owner=? AND attempt=?', key).fetchone()
+    return row[0] if row else ''
 
 
 def register_review(app, context, reply):
@@ -63,4 +80,5 @@ def register_review(app, context, reply):
                 return response or context.error('녹음이 없습니다.', 404)
             rows = db.execute("""SELECT details, mime FROM speaking_answers
                                  WHERE owner=? AND attempt=? ORDER BY position""", key)
-            return reply(dict(answers=[dict(json.loads(raw), recorded=bool(mime)) for raw, mime in rows]))
+            return reply(dict(answers=[dict(json.loads(raw), recorded=bool(mime)) for raw, mime in rows],
+                              report=report.read(db, *key), comment=comment(db, key)))

@@ -309,7 +309,7 @@ class SpeakingFeedbackTests(unittest.TestCase):
 
     def test_validated_audio_is_bounded_and_daily_usage_is_private(self):
         import base64, sqlite3
-        from studio_speaking_feedback import validated_recording, reserve_usage, PERSONAL_DAILY_LIMITS, STUDIO_DAILY_LIMIT
+        from studio_speaking_feedback import validated_recording, reserve_usage, PERSONAL_DAILY_LIMITS
         buf=BytesIO()
         with wave.open(buf,'wb') as w:
             w.setparams((1,2,16000,0,'NONE','not compressed'))
@@ -326,11 +326,55 @@ class SpeakingFeedbackTests(unittest.TestCase):
             for _ in range(PERSONAL_DAILY_LIMITS['suggest']-1):
                 self.assertTrue(reserve_usage(c,'test-owner','2026-12-18','suggest'))
             self.assertFalse(reserve_usage(c,'test-owner','2026-12-18','suggest'))
-            for n in range(STUDIO_DAILY_LIMIT-PERSONAL_DAILY_LIMITS['transcribe']):
+            # Other members share only the monthly OpenAI limit, not a daily studio count.
+            for n in range(120):
                 self.assertTrue(reserve_usage(c,'other-'+str(n),'2026-12-18','transcribe'))
-            self.assertFalse(reserve_usage(c,'new-owner','2026-12-18','transcribe'))
             self.assertTrue(reserve_usage(c,'test-owner','2026-12-19','transcribe'))
             self.assertEqual([r[1] for r in c.execute('PRAGMA table_info(speaking_ai_daily)')],['owner','day','action','uses'])
+
+    def test_monthly_openai_limit_is_ninety_dollars_and_resets(self):
+        import sqlite3
+        import studio_paid_services as paid
+        from studio_ai_budget import charge_openai, openai_allowed, transcription_cost
+        from studio_speaking_feedback import reserve_usage
+        self.assertEqual(transcription_cost(60), 4_500_000)  # USD 0.0045 per minute
+        with sqlite3.connect(':memory:', isolation_level=None) as c:
+            self.assertEqual(paid.limit_of(c, 'openai'), 9000)
+            minute = transcription_cost(60)
+            self.assertTrue(reserve_usage(c, 'a', '2026-12-30', 'transcribe', minute))
+            self.assertEqual(paid.used(c, 'openai', '2026-12'), minute)
+            charge_openai(c, '2026-12-30', 90_000_000_000 - 2 * minute)
+            self.assertFalse(reserve_usage(c, 'a', '2026-12-31', 'transcribe', 2 * minute))
+            self.assertTrue(reserve_usage(c, 'a', '2026-12-31', 'transcribe', minute))
+            self.assertFalse(openai_allowed(c, '2026-12-31'))
+            self.assertFalse(reserve_usage(c, 'b', '2026-12-31', 'suggest'))
+            self.assertEqual(paid.used(c, 'openai', '2026-12'), 90_000_000_000)
+            self.assertTrue(reserve_usage(c, 'b', '2027-01-01', 'suggest'))
+            # The administrator's new limit applies at once, in either direction.
+            paid.save_limit(c, 'openai', 10000, 1.0)
+            self.assertTrue(openai_allowed(c, '2026-12-31'))
+            paid.save_limit(c, 'openai', 0, 2.0)
+            self.assertFalse(openai_allowed(c, '2027-01-01'))
+            for invalid in (-1, 100001, 9.5, '90', True):
+                with self.assertRaises(ValueError):
+                    paid.save_limit(c, 'openai', invalid, 3.0)
+            self.assertEqual(paid.limit_of(c, 'openai'), 0)
+            with self.assertRaises(ValueError):
+                paid.save_limit(c, 'unknown', 1, 3.0)
+            # No limit is an explicit choice. Every other service keeps its own.
+            paid.save_limit(c, 'openai', None, 4.0)
+            self.assertTrue(openai_allowed(c, '2026-12-31', 10**15))
+            self.assertEqual([paid.limit_of(c, key) for key in paid.SERVICES], [None, 3600, None, None])
+            paid.save_limit(c, 'sms', 40, 5.0)
+            for expected in (True, True, False):
+                self.assertEqual(paid.allowed(c, 'sms', '2026-12-31', paid.SMS_MESSAGE), expected)
+                if expected:
+                    paid.charge(c, 'sms', '2026-12-31', paid.SMS_MESSAGE)
+            shown = {row['id']: row for row in paid.overview(c, '2027-01', 0)['services']}
+            self.assertEqual((shown['sms']['used'], shown['sms']['previous']), (0, 36))
+            self.assertEqual(paid.limit_changes(c)[0]['detail'], '한도 없음 → 40원')
+            self.assertEqual(paid.ceiling(c, 'azure_voice') // paid.VOICE_CHARACTER, 2_400_000)
+            self.assertEqual(round(paid.PRONUNCIATION_SECOND * 3600 / paid.NANO, 2), 1.3)
 
 
 if __name__ == '__main__':

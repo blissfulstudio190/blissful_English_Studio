@@ -1,5 +1,7 @@
 import json
+import sqlite3
 from datetime import datetime, timedelta
+from html import escape
 
 from flask import jsonify, request
 
@@ -32,7 +34,7 @@ def review_notice_key(owner,booking):
     return 'content:review_available_notice:'+booking+':'+owner
 
 
-def public_reviews():
+def published_reviews():
     with context.db() as c:
         paid={ident for g in studio_read(c,'review_gift') if review_rewards.gift_status(g) in ('sent','received') for ident in g.get('review_ids',[])}
         items=[]
@@ -41,7 +43,23 @@ def public_reviews():
             if r.get('booking') and not review_rewards.review_completed_booking(c,r['owner'],r['booking']): continue
             anonymous=bool(r['owner'].startswith('guest_'))
             items.append({'rating':r['rating'],'text':r['text'],'name':'Anonymous visitor · unverified' if anonymous else 'Verified student','anonymous':anonymous,'gift_notice': '컴포즈커피 기프티콘을 제공받은 후기입니다.' if r['id'] in paid else '컴포즈커피 기프티콘 제공 이벤트에 참여한 후기입니다.' if r.get('reward_units') else ''})
-        return jsonify(items=items)
+        return items
+
+
+def public_reviews():
+    return jsonify(items=published_reviews())
+
+
+def home_reviews():
+    """Newest verified, approved reviews for the public homepage; empty until one exists."""
+    try:
+        rows=[r for r in published_reviews() if not r['anonymous'] and r['text'].strip()][:3]
+    except sqlite3.Error:
+        return ''
+    if not rows: return ''
+    cards=''.join('<li><p class="home-review-stars" role="img" aria-label="별점 5점 만점에 {0}점">{1}</p><p class="home-review-text">{2}</p><p class="tiny">수강 인증 회원{3}</p></li>'.format(
+        int(r['rating']),'★'*int(r['rating']),escape(r['text'].strip()),' · '+escape(r['gift_notice']) if r['gift_notice'] else '') for r in rows)
+    return '<section class="card" id="homeReviews" aria-labelledby="homeReviewsTitle"><div class="home-reviews-heading"><h2 id="homeReviewsTitle">수강 후기</h2><a class="link" href="/?page=reviews">전체 보기</a></div><ul>'+cards+'</ul></section>'
 
 
 def moderate_review(c, owner, data):

@@ -140,7 +140,7 @@ function paintUnreadQuestions(unread){
  const count=Number(unread)||0,badge=$('#teacherMessageBadge'),today=$('#teacherTodayUnread');
  badge.textContent=String(count);badge.hidden=!count;
  if(today)today.textContent=String(count);
- $('#teacherMessagesNav').setAttribute('aria-label','Messages · 읽지 않은 질문 '+count+'개');
+ $('#teacherMessagesNav').setAttribute('aria-label','Messages · '+count+' unread');
 }
 async function refreshQuestionBadge(){if(qaIdentity()!=='teacher'||qaPollBusy)return;qaPollBusy=true;const epoch=qaEpoch,listEpoch=teacherMsgListEpoch;try{const d=await qaRequest('note-inbox');if(qaIdentity()!=='teacher'||epoch!==qaEpoch||listEpoch!==teacherMsgListEpoch)return;paintUnreadQuestions(d.unread);if(teacherMessagesActive()){const rows=d.threads||[];if(JSON.stringify(rows)!==JSON.stringify(teacherMsgRows)){teacherMsgRows=rows;paintTeacherMessageThreads()}}if(qaMode==='inbox'&&$('#noteQuestionDialog').open&&epoch===qaEpoch){qaInboxRows=d.threads;paintQuestionInbox()}}catch{}finally{qaPollBusy=false}}
 function paintQuestionInbox(){const el=$('#qaInboxList');el.replaceChildren();const batch=studioListPage(qaInboxRows,qaInboxPage,6);qaInboxPage=batch.page;if(!qaInboxRows.length)el.append(make('p','tiny','아직 학생의 질문이 없습니다.'));for(const r of batch.items){const b=button('','qa-thread'+(r.unread?' unread':''),()=>openQuestionConversation(r.note_id));const name=make('b','',r.student_name+(r.needs_reply?' · 답변 대기':'')+(r.unread?' · 새 질문 '+r.unread+'개':''));b.append(name,make('div','',r.title),make('div','tiny',r.preview),make('div','tiny',qaTimestamp(r.latest)));el.append(b)}studioPager($('#qaInboxPager'),batch,p=>{qaInboxPage=p;paintQuestionInbox()})}
@@ -529,6 +529,11 @@ async function openSiteNotice(row) {
     await refreshGarden();
     return;
    case 'note': await openQuestionConversation(row.note_id); return;
+   case 'exam_report':
+    window.requestSavedExam?.(row.note_id);
+    view('myLessons');
+    selectMyLessonTab('journey');
+    return;
   }
   if (identity === 'teacher' && target === 'teacher_health') {
    view('teacherProfile',false,{settingsTab:'system'});
@@ -650,7 +655,7 @@ async function startStudioWithEntry(){
  await startStudio();
  window.studioFriends?.link();
  if(!sessionReady||student||admin||publicPage||config.review||currentStudioView!=='account')return;
- if(['reviewNav','guestTrialOpen','guestTrialNav','mobileTrialShortcut','guestRecover','homePrices','homeFaq','contactCenterOpen'].includes(guestHomeEntry)){
+ if(['reviewNav','guestTrialOpen','guestTrialNav','guestRecover','homePrices','homeFaq','contactCenterOpen'].includes(guestHomeEntry)){
   const url=new URL(location.href);url.searchParams.delete('entry');history.replaceState(history.state,'',url);
   document.getElementById(guestHomeEntry==='guestTrialNav'?'guestTrialOpen':guestHomeEntry)?.click();
  }

@@ -81,11 +81,9 @@ function studioSampleSpeakingScreen(ui,examData){
  ui.Advance.parentElement.before(label,field);ui.Advance.after(done);
  ui.Setup.querySelector('p.tiny').textContent='미리보기에서는 녹음과 AI 분석 없이 글로 답해요. 설문과 결과는 이 창을 닫으면 사라져요.';
  ui.SurveySaveRow.replaceChildren(ui.SurveySave,'이 미리보기에서 설문 응답 기억하기');
- ui.AutoTranscribe.closest('label').hidden=true;
- ui.SampleMic.hidden=ui.SampleListen.hidden=true;ui.Retry.textContent='다시 답하기';
+ ui.SampleMic.hidden=ui.SampleListen.hidden=ui.ConsentGroup.hidden=true;ui.Retry.textContent='다시 답하기';
  function orientation(){
-  ui.OrientationGuide.textContent='모의고사 문항에 글로 답해 보세요. 한 문제만 풀고 결과를 확인할 수도 있어요.';
-  ui.AutoGuide.textContent='시간 제한 없이 연습하며 마이크를 켜거나 음성을 전송하지 않아요.';
+  ui.OrientationGuide.textContent='모의고사 문항에 글로 답해 보세요. 한 문제만 풀고 결과를 확인할 수도 있어요. 시간 제한 없이 연습하며 마이크를 켜거나 음성을 전송하지 않아요.';
  }
  function question(q,practice,prior,submit){
   field.value=prior?.transcript||'';

@@ -8,6 +8,7 @@ import time
 from flask import jsonify, session
 
 import studio_member_phone as member_phone
+import studio_paid_services as paid
 import studio_request_context as context
 import studio_settings as settings
 import studio_sms_delivery as sms_delivery
@@ -54,6 +55,9 @@ def register_routes(app):
                     return jsonify(error='시간당 최대 10회 발송 가능합니다.' if len(attempts)>=settings.SMS_HOURLY_LIMIT else '인증번호 재발송 대기 중입니다.',retry_after=math.ceil(retry_at-t)),429
                 next_retry_at=max(t+60, attempts[settings.SMS_HOURLY_LIMIT-2]['issued']+3600 if len(attempts)>=settings.SMS_HOURLY_LIMIT-1 else t)
                 if c.execute('SELECT COUNT(*) FROM trial_sms_attempts').fetchone()[0]>=settings.SMS_DAILY_LIMIT: return error('오늘의 인증 문자 발송 한도에 도달했습니다. 스튜디오에 문의해 주세요.',429)
+                day=context.now().date().isoformat()
+                if not paid.allowed(c,'sms',day,paid.SMS_MESSAGE): return error('이번 달 인증 문자 발송 한도에 도달했습니다. 스튜디오에 문의해 주세요.',429)
+                paid.charge(c,'sms',day,paid.SMS_MESSAGE)
                 c.execute('INSERT INTO trial_sms_attempts VALUES(?,?)',(phone,t))
                 c.execute('DELETE FROM trial_sms_challenges WHERE phone=?',(phone,))
                 c.execute('INSERT INTO trial_sms_challenges(id,phone,digest,expires) VALUES(?,?,?,?)',(challenge,phone,member_phone.sms_digest(challenge,phone,code),t+300));c.commit()

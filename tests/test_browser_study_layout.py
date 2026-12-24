@@ -506,6 +506,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for width, height in ((320, 740), (390, 844), (844, 390), (1280, 900)):
                     page.set_viewport_size({'width': width, 'height': height})
                     for selector in selectors:
+                        if selector == '#guestIntro h2' and width <= 480:
+                            # Beside the picture there is room for the whole title, so its caption goes below.
+                            self.assertTrue(page.locator(selector).evaluate("""heading=>{
+                                const caption=heading.nextElementSibling, text=document.createRange();text.selectNodeContents(heading);
+                                const lines=new Set([...text.getClientRects()].map(r=>Math.round(r.top))).size;
+                                return lines===1 && caption.getBoundingClientRect().top>=heading.getBoundingClientRect().bottom-1
+                                    && [heading,caption].every(el=>el.scrollWidth<=el.clientWidth+1);
+                            }"""), width)
+                            continue
                         with self.subTest(width=width, selector=selector):
                             self.assertTrue(page.locator(selector).evaluate("""heading=>{
                                 const caption=heading.nextElementSibling;
@@ -3405,8 +3414,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 panel = page.locator('.teacher-workspace-nav-items')
                 expect(panel).to_be_visible()
                 expect(panel.locator('button > [data-action-icon]')).to_have_count(11)
-                expect(panel.locator('[data-nav-view=content]')).to_have_text('학습 콘텐츠')
-                expect(panel.locator('[data-nav-view=search]')).to_have_text('통합 검색')
+                expect(panel.locator('[data-nav-view=content]')).to_have_text('Content')
+                expect(panel.locator('[data-nav-view=search]')).to_have_text('Search')
                 expect(panel.locator('[data-nav-view=teacherNotesPage] .teacher-task-count')).to_have_text('99+')
                 expect(page.locator('#teacherWorkspaceSideNav')).to_have_css('position', 'fixed')
                 for width, height in ((1349, 900), (390, 844), (320, 740), (667, 375), (800, 375), (844, 390)):
@@ -3424,7 +3433,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(panel.get_by_role('button').first).to_have_css('padding-left', '5px')
                     expect(panel).to_have_css('position', 'fixed')
                     expect(panel.get_by_role('button').first).to_have_css('display', 'flex')
-                    expect(panel.locator('.teacher-workspace-label')).to_have_text(['수업','학습','소통','관리'])
+                    expect(panel.locator('.teacher-workspace-label')).to_have_text(['Lessons','Learning','Connect','Admin'])
                     # A button can stay 44px high even if its label wraps onto two lines.
                     wraps = panel.evaluate("""panel => Array.from(panel.querySelectorAll('button')).filter(button=>{
                         const range=document.createRange();
@@ -3899,7 +3908,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertAlmostEqual(page.locator('#account').bounding_box()['width'],1280,delta=2)
                 home_width=page.locator('#account .home-calendar').bounding_box()['width']
                 welcome_width=page.locator('#account #guestAccessCard').bounding_box()['width']
-                self.assertAlmostEqual(home_width/(home_width+welcome_width),.72,delta=.02)
+                # The introduction sits above the calendar and shares both edges with it.
+                self.assertAlmostEqual(home_width,welcome_width,delta=1)
                 # Keep the original contact block at native scale and stop shrinking
                 # the studio mark before the two sides can overlap it.
                 for width, height in [(2560,120),(1520,112),(1280,104),(1160,104),(990,104),(844,104),(781,104)]:
@@ -4528,7 +4538,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
           function disposeInlineStudy(host){host.textContent=''}
           let student={id:'fake-student'},admin=false,config={review:false},publicPage=false,
               currentStudioView='myLessons',stopped=0,sent=[],spoken=[],notices=[],allowSpeaking=true,allowPronunciation=false,failed=false;
-          const exposureRequests=[];
+          const exposureRequests=[],saves=[],estimates=[];
           const recordings=new WeakMap();let recordingCount=0;
           async function api(path,data){
             if(!data)return {enabled:true};
@@ -4536,6 +4546,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
               exposureRequests.push(data);
               return {keys:[...new Set([...data.seed,...data.pending])]};
             }
+            if(path==='studio/speaking-results'){saves.push(data);return {account:student.id,rows:[]};}
+            if(data.action==='estimate'){estimates.push(data);return {band:'120–160',strength:null,fix:null};}
             sent.push(data);
             if(path==='studio/pronunciation')return {metrics:{accuracy:88,fluency:78,completeness:null},words:[],tips:['think — 연습할 소리 /θ/']};
             if(data.action==='transcribe'){
@@ -4547,6 +4559,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
               diagnostics:[{category:'grammar',before:'the cafe',after:'a cafe',note:'관사를 확인하세요.'},{category:'detail',before:'',after:'',note:'이유를 추가하세요.'}]};
           }
           async function requestStudyNotice(kind){notices.push(kind);return ['speakingPronunciation','shadowing'].includes(kind)?allowPronunciation:kind!=='speaking'||allowSpeaking;}
+          const studyNoticeChoice=kind=>({agreed:false,message:kind+' policy',set(on){if(on)notices.push(kind)}});
           async function speakingPronunciationWav(blob){return 'bounded-audio';}
           async function* speakingRecordingWavs(blob){
             if(!recordings.has(blob))recordings.set(blob,++recordingCount);
@@ -4636,11 +4649,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 check_action_sizes()
                 self.assertEqual(page.locator('[data-speaking-mode]').evaluate_all('els=>els.map(el=>el.dataset.speakingMode)'), ['practice','exam'])
                 page.locator('[data-speaking-exam=toss]').click()
-                expect(page.locator('#speakingTossGoalRow')).to_be_visible()
-                expect(page.locator('#speakingTossGoal option[value="150"]')).to_contain_text('IH')
-                page.locator('#speakingTossGoal').select_option('150')
                 page.locator('#speakingStart').click()
+                expect(page.locator('#speakingTossGoalGroup')).to_be_visible()
+                expect(page.locator('#speakingTossTable')).to_be_visible()
+                expect(page.locator('#speakingTossGoal label').filter(has_text='IH 150')).to_have_count(1)
+                page.locator('#speakingTossGoal input[value="150"]').check()
+                for width,height in ((320,740),(390,844),(844,360),(1280,800)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    check_action_sizes()
+                    expect(page.locator('#speakingBeginExam')).to_be_in_viewport()
+                page.set_viewport_size({'width':390,'height':844})
                 expect(page.locator('#speakingOrientation')).to_be_visible()
+                page.locator('#speakingVoiceChoice').check()
+                page.locator('#speakingAutoTranscribe').check()
                 page.locator('#speakingBeginExam').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
                 first_mock_prompt=page.locator('#speakingPrompt').text_content()
@@ -4705,12 +4726,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.evaluate("spoken.find(x=>x.text.includes('Could you tell me')).text.split('Could you tell me').length"),3)
                 self.assertTrue(page.evaluate("spoken.every(x=>x.voice==='male'&&x.tone==='toss-instructions')"))
                 self.assertEqual(page.evaluate("spoken.find(x=>x.text.includes('Could you tell me')).text.split('\\n').length"),2)
-                self.assertEqual(page.evaluate("notices.slice(0,2)"),['listening','speaking'])
+                self.assertEqual(page.evaluate("notices.slice(0,2)"),['listening','speakingExam'])
                 expect(page.locator('#speakingSummary')).to_have_text('11 / 11문항 녹음 완료')
                 self.assertEqual(page.locator('#speakingRecordings audio').count(),11)
+                # The report comes first, so a full exam opens with its answers folded.
+                expect(page.locator('#speakingReport')).to_be_visible()
+                self.assertEqual(page.locator('#speakingRecordings > details[open]').count(),0)
+                page.locator('#speakingToggleAll').click()
                 expect(page.get_by_role('button',name='발음 피드백',exact=True)).to_have_count(0)
                 first = page.locator('#speakingRecordings details').first
                 expect(page.locator('#speakingBatchStatus')).to_contain_text('0/11 완료')
+                expect(page.locator('#speakingFocusSummary')).to_be_hidden()  # The report already leads.
+                self.assertEqual(page.locator('#speakingRecordings details[open]').count(),11)
                 # Real exam tools are per question, only here at the end. A
                 # failed transcription must not block saving a partial answer.
                 expect(page.locator('#speakingRecordings .speaking-review-actions .notebook-quick-actions')).to_have_count(11)
@@ -4728,6 +4755,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#speakingTranscribeAll').click()
                 expect(page.locator('#speakingBatchStatus')).to_have_text('11문항 음성 변환 완료')
                 expect(first.locator('textarea')).to_have_value('I visit the cafe every Friday. It is relaxing.')
+                # One consent covers one analysis and the saves. Later saves keep the stored audio.
+                page.wait_for_function("saves.at(-1)?.band==='120–160'")
+                self.assertEqual(page.evaluate('estimates.length'),1)
+                self.assertTrue(page.evaluate("saves[0].answers.every(a=>a.audio)&&saves.slice(1).every(s=>s.keep&&s.answers.every(a=>!a.audio))"))
+                self.assertEqual(page.evaluate("notices.filter(x=>x!=='listening')"),['speakingExam','speaking'])
                 self.assertEqual(page.evaluate("sent.filter(x=>x.audio==='1-1').length"),1)
                 self.assertEqual(page.evaluate("sent.filter(x=>x.audio==='1-2').length"),2)
                 def expect_shadowing(review,text=None):
@@ -4818,19 +4850,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("student={id:'different-student'};window.studioSpeakingSimulation.sync()")
                 expect(page.locator('#speakingSetup')).to_be_visible()
                 self.assertEqual(page.locator('#speakingRecordings audio').count(),0)
-                self.assertEqual(page.evaluate('stopped'),11)
+                self.assertEqual(page.evaluate('stopped'),12)  # 11 answers and one microphone check
                 page.locator('[data-speaking-exam=opic]').click()
                 page.locator('#speakingStart').click()
                 expect(page.locator('#speakingSurveyCount')).to_have_text('1 / 7')
                 for _ in range(7):
                     page.locator('#speakingSurveyOptions input').first.check()
                     page.locator('#speakingSurveyNext').click()
-                expect(page.locator('#speakingAssessment')).to_be_visible()
                 page.locator('#speakingAssessmentOptions input').nth(2).check()
-                expect(page.locator('#speakingOpicGoal option[value="IH"]')).to_contain_text('예상 밖')
-                page.locator('#speakingOpicGoal').select_option('IH')
-                page.locator('#speakingAssessmentNext').click()
+                page.locator('#speakingOpicGoal input[value=IH]').check()
+                expect(page.locator('#speakingOpicGoalNote')).to_contain_text('예상 밖')
                 expect(page.locator('#speakingOrientation')).to_be_visible()
+                page.locator('#speakingVoiceChoice').check()
+                page.locator('#speakingAutoTranscribe').check()
                 page.locator('#speakingBeginExam').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 15')
                 expect(page.locator('#speakingQuestion .notebook-quick-actions,#speakingQuestion .notebook-selection-tools')).to_have_count(0)
@@ -4876,14 +4908,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
                 page.evaluate("currentStudioView='profile';window.studioSpeakingSimulation.sync()")
                 expect(page.locator('#speakingSetup')).to_be_visible()
-                self.assertEqual(page.evaluate('stopped'),13)
+                self.assertEqual(page.evaluate('stopped'),14)
                 # Practice answers can be analyzed and retried immediately, without exposing
                 # these controls during the real simulation or repeating existing AI feedback.
                 page.evaluate("student={id:'fake-student'};currentStudioView='myLessons';window.studioSpeakingSimulation.sync()")
                 page.locator('[data-speaking-mode=practice]').click()
                 page.locator('[data-speaking-exam=toss]').click()
-                page.locator('#speakingTossGoal').select_option('160')
                 page.locator('#speakingStart').click()
+                page.locator('#speakingTossGoal input[value=\"160\"]').check()
+                page.locator('#speakingVoiceChoice').check()
+                page.locator('#speakingAutoTranscribe').check()
                 page.locator('#speakingBeginExam').click()
                 practice_prompt=page.locator('#speakingPrompt').text_content()
                 self.assertNotEqual(practice_prompt,first_mock_prompt)
@@ -5014,8 +5048,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingSetup')).to_be_visible()
                 # Declining automatic transfer must not prevent practice or send audio.
                 page.evaluate("student={id:'consent-test'};allowSpeaking=false;window.studioSpeakingSimulation.sync()")
-                page.locator('#speakingTossGoal').select_option('150')
                 page.locator('#speakingStart').click()
+                page.locator('#speakingTossGoal input[value=\"150\"]').check()
+                page.locator('#speakingVoiceChoice').check()
+                page.locator('#speakingBeginExam').click()
+                expect(page.locator('#speakingStatus')).to_contain_text('한 번 더 눌러 주세요')
                 page.locator('#speakingBeginExam').click()
                 page.locator('#speakingAdvance').click()
                 page.locator('#speakingAdvance').click()
@@ -5222,6 +5259,27 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         }""")
                         row, logo = metrics['row'], metrics['logo']
                         labels = row[:5]
+                        if width <= 600:
+                            # Phones: logo, bell and more first, then five equal labelled tabs.
+                            words = nav.locator('.header-menu-label[data-short]').evaluate_all("""els => els
+                                .filter(e => e.getClientRects().length && !e.closest('.studio-adaptive-menu'))
+                                .map(e => { const b = e.closest('button,summary').getBoundingClientRect(), r = e.getBoundingClientRect();
+                                    return r.width > 10 && r.left >= b.left-1 && r.right <= b.right+1 && r.bottom <= b.bottom+1 })""")
+                            self.assertEqual(words, [True]*5)
+                            self.assertEqual({round(b['h']) for b in labels}, {48}, row)
+                            self.assertLessEqual(max(b['w'] for b in labels)-min(b['w'] for b in labels), 1, row)
+                            self.assertLessEqual(max(b['y'] for b in labels)-min(b['y'] for b in labels), 1, row)
+                            for left, right in zip(labels, labels[1:]):
+                                self.assertAlmostEqual(right['x']-left['right'], 4, delta=1, msg=str(row))
+                            self.assertAlmostEqual(labels[0]['x'], 12, delta=1)
+                            self.assertAlmostEqual(labels[-1]['right'], metrics['width']-12, delta=1)
+                            self.assertTrue(all(b['w'] == b['h'] == 44 and b['right'] <= metrics['width']-11 for b in row[5:]), row)
+                            self.assertGreater(labels[0]['y'], logo['bottom']-7)
+                            self.assertGreater(row[5]['x'], logo['right'])
+                            self.assertTrue(all(b['hit'] for b in row), row)
+                            self.assertLessEqual(metrics['bottom'], 110)
+                            self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                            return
                         self.assertEqual(len({b['clipped'] for b in labels}), 1, row)
                         icons_only = labels[0]['clipped']
                         mobile = width <= 760 or (width <= 960 and height <= 500)
@@ -5289,8 +5347,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 path = Path(os.environ['STUDY_SCREENSHOTS']) / f'header-{engine}-{width}-{scale}.png'
                                 nav.screenshot(path=str(path), animations='disabled')
                             check_student_row(width, height, home=True, scale=scale)
-                            for key, name in [('studentNav','My Learning'),('bookNav','수업 예약'),
-                                              ('passNav','수강권 충전'), ('profileNav','My Profile')]:
+                            for key, name in [('studentNav','나의 학습'),('bookNav','수업 예약'),
+                                              ('passNav','수강권 충전'), ('profileNav','내 정보')]:
                                 expect(nav.locator('#'+key)).to_have_accessible_name(name)
                             expect(nav.locator('#headerCommunity > summary')).to_have_accessible_name('커뮤니티')
                         if width in (390,987):
@@ -5343,7 +5401,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             }""")
                             expect(profile.locator('img')).to_be_visible()
                             expect(profile.locator('svg')).to_be_hidden()
-                            expect(profile).to_have_accessible_name('My Profile')
+                            expect(profile).to_have_accessible_name('내 정보')
                             avatar = profile.locator('img').bounding_box()
                             button = profile.bounding_box()
                             self.assertAlmostEqual(avatar['width'],avatar['height'],delta=.2)
@@ -5351,7 +5409,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertLessEqual(avatar['x']+avatar['width'],button['x']+button['width'])
                             page.evaluate("StudioCompactNavigation.setAvatar(null)")
                             expect(profile.locator('svg')).to_be_visible()
-                        for selector in ('#siteNoticeBell','#studioHeaderMenuToggle','#studentNav','#bookNav','#passNav','#profileNav','#headerCommunity > summary'):
+                        tabs = () if width <= 600 else ('#studentNav','#bookNav','#passNav','#profileNav','#headerCommunity > summary')
+                        for selector in ('#siteNoticeBell','#studioHeaderMenuToggle',*tabs):
                             control = page.locator(selector)
                             expect(control).to_have_css('box-shadow', 'none')
                             expect(control).to_have_css('opacity','1')
@@ -5361,7 +5420,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.set_viewport_size(dict(width=width,height=800))
                         page.evaluate("s=>document.documentElement.style.fontSize=(16*s)+'px'", scale)
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
-                        expect(nav.locator('#studentNav')).to_have_accessible_name('My Learning')
+                        expect(nav.locator('#studentNav')).to_have_accessible_name('나의 학습')
                         check_student_row(width,800,home=False,scale=scale)
                     page.locator('#studioHeaderMenuToggle').click()
                     expect(nav.locator('[data-overflow-source="studentLogout"]')).to_be_visible()
@@ -5469,8 +5528,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     expect(page.locator('#'+dest)).to_be_visible()
                                 self.assertTrue('studentLogout' in result['over'] and 'profileNav' not in result['over'])
                                 self.assertAlmostEqual(logo['x'],12,delta=1)
-                                self.assertAlmostEqual(menu['x'],logo['x']+logo['width']+12,delta=1)
-                                self.assertAlmostEqual(menu['y']+menu['height']/2,logo['y']+logo['height']/2,delta=2)
+                                if width<=600:
+                                    # Labelled tabs span the full row under the logo.
+                                    self.assertAlmostEqual(menu['x'],logo['x'],delta=1)
+                                    self.assertAlmostEqual(menu['width'],page.evaluate('document.documentElement.clientWidth')-24,delta=1)
+                                    self.assertGreater(page.locator('#studentNav').bounding_box()['y'],logo['y']+logo['height']-7)
+                                else:
+                                    self.assertAlmostEqual(menu['x'],logo['x']+logo['width']+12,delta=1)
+                                    self.assertAlmostEqual(menu['y']+menu['height']/2,logo['y']+logo['height']/2,delta=2)
                             heights=page.locator('#studioHeaderNav :is(.nav-left,.nav-right,.header-student-session)>button.link:visible,#headerCommunity:visible').evaluate_all('es=>es.map(e=>e.getBoundingClientRect().height)')
                             self.assertTrue(min(heights)>=44 and max(heights)-min(heights)<=1,(role,width,heights))
                             self.assertTrue(page.locator('#studioHeaderNav').evaluate("""nav=>[...nav.querySelectorAll('button.link:not([data-header-icon-only])')].filter(b=>b.getClientRects().length&&!b.closest('.studio-adaptive-menu,.header-community-menu')).every(b=>{
@@ -6886,6 +6951,8 @@ class VocabularyPracticeLayout(unittest.TestCase):
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         pages = ''.join((ROOT / 'frontend/pages' / name).read_text()
                         for name in ('home.html', 'studio-introduction.html', 'trial.html'))
+        from studio_pass_catalog import render_pass_values
+        pages = render_pass_values(pages)
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
