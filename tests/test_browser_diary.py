@@ -7736,6 +7736,24 @@ class BrowserDiary(unittest.TestCase):
             member.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()
             expect(member.locator('.garden-water-en')).to_have_text(english)
             expect(member.locator('.garden-water-ko')).to_have_text('정원이 자라고 있어요.')
+            # One quiet link leads to today's learning. The message waits, and can simply be closed.
+            invite=member.locator('.garden-water-popup').get_by_role('button',name='물주러 가기',exact=True)
+            expect(invite).to_be_visible()
+            for w,h in ((320,568),(844,390),(390,844)):
+                member.set_viewport_size(dict(width=w,height=h))
+                member.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+                self.assertTrue(member.locator('.garden-water-popup').evaluate("""e=>{
+                    const p=e.getBoundingClientRect(),b=e.querySelector('.garden-water-invite').getBoundingClientRect();
+                    return e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1&&b.height>=44&&b.bottom<=p.bottom&&b.right<=p.right
+                }"""),(w,h))
+            member.wait_for_timeout(4700)
+            expect(invite).to_be_visible()
+            invite.focus()
+            invite.press('Enter')
+            expect(member.locator('.garden-water-popup')).to_have_count(0)
+            expect(member.locator('#todayLearning')).to_have_attribute('open','')
+            expect(member.locator('#todayLearning > summary')).to_be_focused()
+            expect(member.locator('#todayLearning > summary')).to_be_in_viewport()
             rows.first.get_by_label('표시').click()
             expect(rows.first.get_by_label('표시')).to_be_checked()
             p.once('dialog',lambda dialog:dialog.accept())
