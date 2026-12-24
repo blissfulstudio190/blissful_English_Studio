@@ -28,14 +28,23 @@ def settings_fixture(browser):
         const $=query=>document.querySelector(query),config={},calls=[],local=false;
         let admin=true,student=null,currentStudioView='teacherProfile',stops=0;
         function stopTeacherProfileVoice(){ stops++; }
+        const usage={month:'2026-12',services:[
+          {id:'openai',label:'OpenAI',currency:'USD',maximum:100000,limit:9000,used:7450,previous:1820},
+          {id:'azure_voice',label:'Azure 음성 생성',currency:'USD',maximum:100000,limit:3600,used:812,previous:0},
+          {id:'azure_pronunciation',label:'Azure 발음 확인',currency:'USD',maximum:100000,limit:null,used:135,previous:0},
+          {id:'sms',label:'인증 문자',currency:'KRW',maximum:1000000,limit:null,used:1260,previous:0}],
+          counts:[{label:'카드 청구서',count:12},{label:'현금영수증',count:8}]};
         const api=async(path,data)=>{
           calls.push([path,data]);
+          if(path==='admin/paid-services'){if(data)usage.services.find(r=>r.id===data.service).limit=data.limit;return structuredClone(usage);}
           if(data)throw Error('Unexpected update');
           if(path==='admin/calendar/status')return {enabled:true,configured:true,failed:0,pending:0};
           if(path==='config')return {cardRequestEnabled:true,cardInvoiceAuto:true,bankTransferEnabled:true,
             bankAutoEnabled:true,cashReceiptEnabled:false,clientKey:'never-render-this'};
           if(path==='admin/bank-test-members')return {members:[
             {id:'1',email:'a-very-long-synthetic-email-address@example.invalid',name:'테스트',enabled:false}]};
+          if(path==='admin/storage')return window.storage||{total_bytes:1073741824,free_bytes:880803840,used_percent:18,
+            warning:'normal',database_bytes:41943040,backup_bytes:125829120,manage_url:'https://dashboard.render.com/web/srv-example'};
           if(path==='admin/system-status')return {checks:[],incidents:[],unresolved_payments:0};
           throw Error('Unexpected request');
         };
@@ -91,7 +100,65 @@ class TeacherSettings(unittest.TestCase):
             page.evaluate("selectTeacherSettingsTab('integrations')")
             self.assertFalse(page.evaluate("admin=false;selectTeacherSettingsTab('system')"))
             self.assertCountEqual(page.evaluate("calls.map(([path])=>path)"),
-                                  ['config','admin/calendar/status'] * 3 + ['admin/bank-test-members'])
+                                  ['config','admin/calendar/status'] * 3 + ['admin/bank-test-members','admin/paid-services','admin/storage'])
+
+    def test_paid_services_are_visible_and_limits_save_inline(self):
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = settings_fixture(browser)
+            page.evaluate("selectTeacherSettingsTab('system')")
+            card = page.locator('#paidServicesCard')
+            rows = card.locator('#paidServices .paid-service')
+            expect(rows).to_have_count(4)
+            openai, sms = rows.nth(0), rows.nth(3)
+            field, save = openai.get_by_label('OpenAI 월 한도 ($)'), openai.locator('button')
+            expect(openai).to_contain_text('$74.50 / $90.00')
+            expect(openai).to_contain_text('$15.50 남음 · 82% 사용 · 지난달 $18.20')
+            expect(openai.locator('progress')).to_have_attribute('data-level', 'high')
+            expect(sms).to_contain_text('1,260원')
+            expect(sms.locator('progress')).to_be_hidden()
+            expect(card).to_contain_text('1월 1일 초기화')
+            expect(card).to_contain_text('카드 청구서 12건 · 현금영수증 8건')
+            expect(save).to_be_disabled()
+            field.fill('150')
+            sms.get_by_label('인증 문자 월 한도 (원)').fill('5000')
+            # Leaving the tab, or saving another service, keeps an unsaved amount.
+            page.evaluate("selectTeacherSettingsTab('profile');usage.services[0].used=8000;selectTeacherSettingsTab('system')")
+            expect(openai).to_contain_text('$80.00 / $90.00')
+            sms.locator('button').click()
+            expect(sms).to_contain_text('1,260원 / 5,000원')
+            expect(card).to_contain_text('인증 문자 한도를 저장했습니다.')
+            expect(field).to_have_value('150')
+            field.press('Enter')
+            expect(openai).to_contain_text('$80.00 / $150.00')
+            self.assertEqual(page.evaluate("calls.at(-1)"), ['admin/paid-services', {'service': 'openai', 'limit': 15000}])
+            field.fill('50')
+            save.click()
+            expect(openai).to_contain_text('한도 도달 · 사용 중지됨')
+            field.fill('')
+            expect(save).to_have_text('한도 없이 저장')
+            save.click()
+            expect(openai).to_contain_text('한도 없음')
+            page.evaluate("document.getElementById('teacherLogout').click()")
+            expect(rows).to_have_count(0)
+
+    def test_storage_sits_with_paid_services_and_warns_when_low(self):
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = settings_fixture(browser)
+            page.evaluate("selectTeacherSettingsTab('system')")
+            storage = page.locator('#paidServicesCard #storageUsage')
+            expect(storage).to_contain_text('184MB / 1GB')
+            expect(storage).to_contain_text('840MB 남음 · 17% 사용')
+            expect(storage).to_contain_text('글·사진·문서 40MB · 백업 120MB')
+            expect(storage.locator('progress')).to_have_attribute('data-level', 'ok')
+            expect(storage.get_by_role('link', name='Render에서 늘리기')).to_have_attribute('rel', 'noopener noreferrer')
+            page.evaluate("""window.storage={total_bytes:1073741824,free_bytes:118111600,used_percent:89,warning:'high',
+                database_bytes:83886080,backup_bytes:838860800,manage_url:null};selectTeacherSettingsTab('system')""")
+            expect(storage).to_contain_text('곧 늘려야 해요')
+            expect(storage.locator('progress')).to_have_attribute('data-level', 'full')
+            expect(storage.get_by_role('link')).to_have_count(0)
+            page.evaluate("document.getElementById('teacherLogout').click()")
+            expect(storage).to_be_hidden()
+            expect(storage).to_be_empty()
 
     def test_tabs_fit_populated_views(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:

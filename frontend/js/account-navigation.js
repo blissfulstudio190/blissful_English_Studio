@@ -258,8 +258,20 @@ function syncAdminNavigation(){
  $('#extraNav .header-menu-label').textContent=teacher?'Students':'Student management';
  // The legacy board link duplicates Toofish. Preserve the hidden compatibility target, not a fourth menu item.
  $('#boardNav').classList.add('hidden');$('#boardNav').hidden=true;
+ // The workspace rail, or its dropdown, already lists these. syncNav restores them on
+ // Reader, Community and other pages that do not show the workspace menu.
+ if(document.body.classList.contains('teacher-compact-workspace')){
+  for(const id of ['extraNav','adminCalendarNav','accountingNav','teacherMessagesNav','teacherReaderNav','teacherProfileNav'])$('#'+id).classList.add('hidden');
+ }
  for(const nav of document.querySelectorAll('.admin-community-tabs'))nav.hidden=!teacher;
  window.StudioCompactNavigation?.sync(currentStudioView);
+ // Teacher menus are in English. Members and visitors keep the labels in the markup.
+ for(const [selector,english] of [['#aboutNav','About'],['#headerCommunity>summary','Community'],['#reviewNav','Reviews']]){
+  const label=$(selector+' .header-menu-label');
+  label.dataset.memberLabel??=label.textContent;
+  label.textContent=teacher?english:label.dataset.memberLabel;
+ }
+ if(teacher)$('#headerCommunity>summary').setAttribute('aria-label','Community');
 }
 document.querySelectorAll('[data-admin-community]').forEach(b=>b.addEventListener('click',()=>{if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)}));
 function syncSessionActions(){
@@ -328,7 +340,7 @@ function dailyJournalMode(id,mode){
  return id==='studentJournalPage'&&student?.id&&!admin&&(mode==='topic'||mode==='free')?mode:null;
 }
 function writeStudioRoute(id,replaceRoute,options,fromLearning,lookup){
- if(window.studioStudentPreview||local||publicPage||publicInitializing)return;
+ if(window.studioStudentPreview||window.studioMockExam||local||publicPage||publicInitializing)return;
  const route=studioRoutes[id],url=new URL(location.href);
  if(url.pathname.startsWith('/public/')||url.pathname==='/admin-login'){url.pathname='/';url.search=''}
  const query=url.searchParams;
@@ -384,6 +396,14 @@ function view(id,replaceRoute=false,options={}){
  if(id==='guestTrialPage'&&(student||admin)){
   id=admin?'teacher':lookup==='passes'?'passes':'student';
   if(lookup==='booking')options={...options,bookingPane:'upcoming'};
+ }
+ // Browser Back can also move between My Learning tabs without changing the page.
+ if(currentStudioView==='myLessons'&&(id!=='myLessons'||(options.learningTab||preferredLearningTab())!=='speaking')&&
+    window.studioSpeakingSimulation?.canLeave()===false){
+  if(replaceRoute){
+   const url=new URL(location.href);url.searchParams.set('tab','speaking');history.replaceState({},'',url.href);restoreCurrentRoute();
+  }
+  return false;
  }
  if(id!==currentStudioView){
   if(currentStudioView==='adminMaterialsPage'&&!leaveMaterialEditor()){

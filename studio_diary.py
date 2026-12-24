@@ -32,7 +32,7 @@ from studio_diary_schema import ensure_diary_schema as schema
 # Compatibility export for existing application callers.
 from studio_learning_rules import mistake_candidates
 from studio_correction import proofreading_payload, parse_proofreading_response
-from studio_ai_budget import learning_intro_active, record_openai_usage, warn_provider_quota
+from studio_ai_budget import OPENAI_LIMIT_MESSAGE, learning_intro_active, openai_allowed, record_openai_usage, warn_provider_quota
 
 
 from datetime import date
@@ -317,6 +317,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     def reserve_correction(c, owner, day, today):
         # A crashed worker cannot hold the day indefinitely. The token
         # prevents a late completion from releasing a newer reservation.
+        if not openai_allowed(c, today):
+            return None, reply(429, error=OPENAI_LIMIT_MESSAGE, code='openai_monthly_limit')
         stamp = time.time()
         c.execute('DELETE FROM diary_correction_requests WHERE started<?', (stamp - 120,))
         token = uuid.uuid4().hex
@@ -352,7 +354,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     def request_correction(original, today, *, target_expression=None):
         # Reuse the previously configured Content Studio proofreading key,
         # model and Responses API. Never send student identity or metadata.
-        payload = proofreading_payload(original, os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini', target_expression=target_expression)
+        return parse_proofreading_response(provider_request(
+            lambda model: proofreading_payload(original, model, target_expression=target_expression), today))
+
+    def provider_request(build_payload, today):
+        payload = build_payload(os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini')
         req = Request('https://api.openai.com/v1/responses',data=json.dumps(payload).encode(),
             headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'},method='POST')
         # One retry only for a potentially transient upstream rejection.
@@ -382,7 +388,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 app.logger.info('Diary correction retry: HTTP %s; delay=%s',exc.code,delay)
         with db() as c:
             record_openai_usage(c,today,payload['model'],result)
-        return parse_proofreading_response(result)
+        return result
 
     def correction_failure(owner, day, today, token, exc):
         provider_reason = getattr(exc, 'diary_reason', 'unknown')
@@ -519,3 +525,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     from studio_vocab_practice import register_vocab_practice
     register_vocab_practice(app, db, member_id, now, reply, schema,
                             reserve_correction, request_correction, correction_failure)
+
+    # Private notes reuse the member check, provider and budget, not diary storage.
+    from studio_note_routes import register_notes
+    register_notes(app, db, member_id, now, reply, teacher_allowed, schema,
+                   reserve_correction, provider_request, request_correction, correction_failure)

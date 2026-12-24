@@ -17,6 +17,9 @@ on:
       - 'tests/test_studio_operations.py'
       - 'tests/test_studio_accounting.py'
       - 'tests/test_launch_readiness.py'
+      - 'tests/test_mock_exams.py'
+      - 'static/mock-exam.css'
+      - 'templates/mock_exam.html'
       - 'tests/test_payssam_browser.py'
       - 'tests/test_invoice_provider_queue.py'
       - 'tests/test_invoice_voids.py'
@@ -60,6 +63,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_studio_operations.py -v
       - run: python -m unittest discover -s tests -p test_studio_accounting.py -v
       - run: python -m unittest discover -s tests -p test_launch_readiness.py -v
+      - run: python -m unittest discover -s tests -p test_mock_exams.py -v
       - run: python -m unittest discover -s tests -p test_invoice_provider_queue.py -v
       - run: python -m unittest discover -s tests -p test_invoice_voids.py -v
       - run: python -m unittest discover -s tests -p test_invoice_payments.py -v
@@ -81,6 +85,7 @@ jobs:
       - run: pip install Flask Pillow 'pypdfium2>=4.30,<6' playwright
       - run: python -m playwright install chromium
       - run: python -m unittest discover -s tests -p test_browser_signup.py -v
+      - run: python -m unittest discover -s tests -p test_mock_exams.py -v
       - run: python -m unittest discover -s tests -p test_browser_time_blocks.py -v
       - run: python -m unittest discover -s tests -p test_payssam_browser.py -v
       - run: python -m unittest discover -s tests -p test_payssam_void_browser.py -v

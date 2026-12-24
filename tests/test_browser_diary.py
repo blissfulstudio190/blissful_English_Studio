@@ -3967,7 +3967,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
-        self.assertEqual(layers[-3:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards')])
+        self.assertEqual(layers[-4:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes')])
         self.assertIn('frontend/styles/layers-09.html',layers)
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
         markup="""<main class="wrap">
@@ -6593,7 +6593,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(overflow['scroll'],overflow['width']+2,(width,selector,overflow))
                         self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'),(width,selector))
                     page.set_viewport_size({'width':1366,'height':900})
-                page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
+                page.evaluate("view('myLessons',false,{learningTab:'vocab'});selectNotebookPane('vocab')")
                 expect(page.locator('.notebook-vocab-entry')).to_have_count(10)
                 capture('notebook-desktop','#notesPanel')
                 expect(page.locator('.notebook-privacy')).to_have_count(0)
@@ -6913,7 +6913,7 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('#studentMaterialsSearch').fill('Work')
                 expect(page.locator('#studentMaterialsList .teacher-list-row')).to_have_count(1)
                 expect(page.locator('#studentMaterialPreview h3').first).to_have_text('Everyday English: Work')
-                page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
+                page.evaluate("view('myLessons',false,{learningTab:'vocab'});selectNotebookPane('vocab')")
                 page.evaluate("openMaterials()")
                 expect(page.locator('#studentMaterialsSearch')).to_have_value('Work')
                 expect(page.locator('#studentMaterialPreview h3').first).to_have_text('Everyday English: Work')
@@ -7785,6 +7785,24 @@ class BrowserDiary(unittest.TestCase):
             member.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()
             expect(member.locator('.garden-water-en')).to_have_text(english)
             expect(member.locator('.garden-water-ko')).to_have_text('정원이 자라고 있어요.')
+            # One quiet link leads to today's learning. The message waits, and can simply be closed.
+            invite=member.locator('.garden-water-popup').get_by_role('button',name='물주러 가기',exact=True)
+            expect(invite).to_be_visible()
+            for w,h in ((320,568),(844,390),(390,844)):
+                member.set_viewport_size(dict(width=w,height=h))
+                member.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+                self.assertTrue(member.locator('.garden-water-popup').evaluate("""e=>{
+                    const p=e.getBoundingClientRect(),b=e.querySelector('.garden-water-invite').getBoundingClientRect();
+                    return e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1&&b.height>=44&&b.bottom<=p.bottom&&b.right<=p.right
+                }"""),(w,h))
+            member.wait_for_timeout(4700)
+            expect(invite).to_be_visible()
+            invite.focus()
+            invite.press('Enter')
+            expect(member.locator('.garden-water-popup')).to_have_count(0)
+            expect(member.locator('#todayLearning')).to_have_attribute('open','')
+            expect(member.locator('#todayLearning > summary')).to_be_focused()
+            expect(member.locator('#todayLearning > summary')).to_be_in_viewport()
             rows.first.get_by_label('표시').click()
             expect(rows.first.get_by_label('표시')).to_be_checked()
             p.once('dialog',lambda dialog:dialog.accept())
@@ -8483,6 +8501,7 @@ class BrowserDiary(unittest.TestCase):
                 page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
                 page.wait_for_function("()=>!!student&&!!document.querySelector('#vocabTab')")
                 page.locator('#vocabTab').evaluate('e=>e.click()')
+                page.evaluate("selectNotebookPane('vocab')")
                 page.locator('#vocabList .study-shadow-toggle').first.click()
                 record('vocabulary',page.locator('#vocabList'))
                 page.get_by_role('button',name='스크랩').first.click()

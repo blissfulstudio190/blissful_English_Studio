@@ -90,8 +90,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('bindStudioDropdown(settings,panel,{dock})',page)
         self.assertIn('copyBankValue(order.amount,copyStatus)',page)
         self.assertIn('prepareAvatar(f.elements.photo.files[0],{quality:.82})',page)
-        self.assertEqual(page.count('StudioAutosave.createQueue('),3)
-        for component in ('student-diary','workspace-and-students','study-source'):
+        self.assertEqual(page.count('StudioAutosave.createQueue('),4)
+        for component in ('student-diary','student-notes','workspace-and-students','study-source'):
             js=(ROOT/'frontend/js'/f'{component}.js').read_text(encoding='utf-8')
             self.assertEqual(js.count('StudioAutosave.createQueue('),1,component)
         self.assertEqual(page.count('function openPdfSticky('),1)
@@ -225,7 +225,7 @@ class StudioStructure(unittest.TestCase):
         student=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8').split('id="notificationForm"',1)[1].split('</form>',1)[0]
         kinds=('booking_reminder','admin_change_reminder','renewal_reminder')+NEW_NOTIFICATION_KINDS
         self.assertEqual(Counter(re.findall(r'name="([^"]+)"',student)),Counter(kind+'_'+channel for kind in kinds for channel in channels))
-        self.assertEqual(student.count('class="notice-channel-label"'),48)
+        self.assertEqual(student.count('class="notice-channel-label"'),51)
         for channel in ('email','push','web'):
             self.assertIn(f'<input name="student_board_notice_{channel}" type="checkbox" hidden/>',student)
         self.assertIn('name="review_gift_select_notice_web"',student)
@@ -605,7 +605,8 @@ class StudioStructure(unittest.TestCase):
             self.assertNotRegex(content,r'학생|\b(?:Teacher|Student)s?\b',path)
         self.assertIn('발급 기관 · Issuer',page)
         self.assertIn('회원 로그인',page)
-        self.assertIn("editable?'내 수정본':'학생 수정본'",page)
+        self.assertIn("'내 수정본'",page)
+        self.assertNotIn('학생 수정본',page)
         self.assertIn("review?'Student Notes · 학생 노트':'My Notes · 내 노트'",page)
         self.assertNotIn('teacher approval',page)
         self.assertIn('학생 관리 메뉴',page)
