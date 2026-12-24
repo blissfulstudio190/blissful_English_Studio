@@ -5439,7 +5439,7 @@ details.studio-feature-description[hidden]{display:none!important}
   .reader-dock-title{order:0!important;flex:0 1 auto;min-width:0}
   .learning-actions{order:1!important;display:flex!important;flex:none!important;flex-wrap:nowrap!important;gap:4px!important;width:auto!important;margin:0!important;padding:0!important}
   >.diary-seek{
-   order:2!important;display:flex!important;align-items:center;flex:1 1 40px!important;flex-wrap:nowrap!important;gap:4px;width:auto!important;min-width:0!important;margin:0!important;padding:0!important;
+   order:2!important;display:flex!important;align-items:center;flex:1 1 20px!important;flex-wrap:nowrap!important;gap:4px;width:auto!important;min-width:0!important;margin:0!important;padding:0!important;
    container-type:inline-size;
    input[type=range]{flex:1 1 20px!important;min-width:20px!important;width:auto!important;margin:0!important}
    >span{flex:none;white-space:nowrap}
@@ -5450,7 +5450,7 @@ details.studio-feature-description[hidden]{display:none!important}
   /* The settings button ends the row, so its menu opens inward from that edge. */
   &.journal-playback .reader-dock-settings>.reader-settings-panel{left:auto!important;right:0!important}
   >:is(.message,p){order:9!important;flex:1 1 100%;margin:0;&:empty{display:none}}
-  .learning-actions>button{border:1px solid var(--studio-ui-control-border)!important;border-radius:var(--studio-control-radius)!important;background:#fff!important;&:disabled{background:#f2f4f6!important}}
+  .learning-actions>button{border:1px solid var(--studio-ui-control-border)!important;border-radius:var(--studio-control-radius)!important;&:not([data-playback-state=playing],[data-playback-state=loading]){background:#fff!important}&:disabled{background:#f2f4f6!important}}
   .reader-follow-position:disabled{opacity:.55}
   .reader-follow-position.study-return-floating{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;box-shadow:0 2px 8px #0003}
   .study-skip-tools{display:flex;gap:4px;>button{flex:1 1 0;min-height:44px;margin:0}}

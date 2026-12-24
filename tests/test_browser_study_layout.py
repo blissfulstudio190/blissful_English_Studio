@@ -5868,6 +5868,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(target).to_be_disabled()
                 page.locator(selector + ' .learning-actions button').first.click()
                 page.evaluate("fake.onWord(4)")
+                # The pause icon must stand out from its button while playing.
+                self.assertNotEqual(*page.locator(selector + ' .learning-actions button').first.evaluate(
+                    "b => [getComputedStyle(b).backgroundColor, getComputedStyle(b.querySelector('svg') || b).color]"))
                 page.evaluate("fake.onState('idle')")
                 # Stopping keeps the last word as the reading position.
                 filler = "document.body.append(Object.assign(document.createElement('div'), {id: 'filler', style: 'height:3000px'}))"
