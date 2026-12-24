@@ -3366,6 +3366,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  @media(max-width:1349px){
   body.teacher-compact-workspace #teacherWorkspaceSideNav{width:calc(100% - 2 * var(--studio-page-gutter));max-width:var(--studio-active-page-max);padding-inline:0}
  }
+ #adminNotePreview>.note-preview-actions{display:flex;flex-wrap:wrap;gap:var(--studio-control-gap,8px);margin-block:4px 12px}
+ #adminNotePreview>.note-preview-actions>button{margin:0}
  .teacher-workspace-nav-details{border:1px solid var(--studio-nav-line);border-radius:10px;padding:8px;background:#faf9f6}
  .teacher-workspace-nav-details>summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;box-sizing:border-box;white-space:nowrap;font-weight:600;cursor:pointer}
  /* Use the existing Latin-only Georgia / Hangul Gowun Dodum display stack in teacher navigation only. */
@@ -3495,6 +3497,15 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .teacher-workspace-nav-details:not([open]){padding:0}
  .teacher-workspace-nav-details:not([open])>summary{writing-mode:vertical-rl;justify-content:flex-start;gap:6px;padding:12px 0;width:100%}
  #teacherWorkspaceSideNav>.teacher-workspace-nav-details:not([open])>summary::after{order:-1;margin:0;transform:rotate(90deg)}
+}
+/* A short laptop window with a mouse shows every destination without scrolling the rail.
+   Touch screens keep the 44px targets. */
+@media screen and (min-width:1350px) and (max-height:820px) and (hover:hover) and (pointer:fine){
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items{gap:3px}
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items .teacher-workspace-group{gap:3px}
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items button{min-height:36px;padding-block:3px}
+ #teacherWorkspaceSideNav .teacher-workspace-label{line-height:1.2}
+ #teacherWorkspaceSideNav .teacher-workspace-nav-details{padding-block-end:6px}
 }
 @media screen and (max-width:660px){
  .teacher-library .teacher-library-layout{grid-template-columns:minmax(0,1fr);gap:12px}

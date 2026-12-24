@@ -3405,8 +3405,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 panel = page.locator('.teacher-workspace-nav-items')
                 expect(panel).to_be_visible()
                 expect(panel.locator('button > [data-action-icon]')).to_have_count(11)
-                expect(panel.locator('[data-nav-view=content]')).to_have_text('학습 콘텐츠')
-                expect(panel.locator('[data-nav-view=search]')).to_have_text('통합 검색')
+                expect(panel.locator('[data-nav-view=content]')).to_have_text('Content')
+                expect(panel.locator('[data-nav-view=search]')).to_have_text('Search')
                 expect(panel.locator('[data-nav-view=teacherNotesPage] .teacher-task-count')).to_have_text('99+')
                 expect(page.locator('#teacherWorkspaceSideNav')).to_have_css('position', 'fixed')
                 for width, height in ((1349, 900), (390, 844), (320, 740), (667, 375), (800, 375), (844, 390)):
@@ -3424,7 +3424,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(panel.get_by_role('button').first).to_have_css('padding-left', '5px')
                     expect(panel).to_have_css('position', 'fixed')
                     expect(panel.get_by_role('button').first).to_have_css('display', 'flex')
-                    expect(panel.locator('.teacher-workspace-label')).to_have_text(['수업','학습','소통','관리'])
+                    expect(panel.locator('.teacher-workspace-label')).to_have_text(['Lessons','Learning','Connect','Admin'])
                     # A button can stay 44px high even if its label wraps onto two lines.
                     wraps = panel.evaluate("""panel => Array.from(panel.querySelectorAll('button')).filter(button=>{
                         const range=document.createRange();
