@@ -626,7 +626,7 @@ async function openAllStudentNotes(ident,create=false,editBooking=''){
 }
 async function renderAllStudentNotes(){const ident=allNotesOwner,epoch=++allNotesEpoch;if(!admin||student||!ident||currentStudioView!=='adminAllNotesPage')return;const [data,bookings]=await loadTeacherLessonData();if(!admin||student||ident!==allNotesOwner||epoch!==allNotesEpoch||currentStudioView!=='adminAllNotesPage')return;const owner=rosterStudent(data,ident);if(!owner)throw Error('Student not found.');allNotesData=data;$('#adminAllNotesHeading').textContent=teacherStudentName(owner,data.students)+' · All lesson notes';allNoteBookings=[...bookings.filter(r=>r.student_id===ident),...historicalRows(data,ident)];allNoteRows=data.items.filter(n=>n.kind==='note'&&n.owner===ident);for(const r of allNoteBookings){if(!r.historical&&isConfirmedLesson(r)&&!allNoteRows.some(n=>n.booking===r.id))allNoteRows.push({booking:r.id,owner:ident,title:defaultNoteTitle(owner.name,r.date),lesson_date:r.date,lesson_start:r.start,unwritten:true});}allNoteRows.sort((a,b)=>{const ar=allNoteBookings.find(r=>r.id===a.booking),br=allNoteBookings.find(r=>r.id===b.booking);return ((br?.date||b.lesson_date||'')+(br?.start||'')).localeCompare((ar?.date||a.lesson_date||'')+(ar?.start||''))||Number(b.created||0)-Number(a.created||0)});paintAllStudentNotes();}
 function paintAllStudentNotes(){const el=$('#adminAllNotesList'),query=$('#adminAllNotesSearch').value;el.replaceChildren();const rows=allNoteRows.filter(n=>matchesTeacherNote(query,n,allNoteBookings.find(r=>r.id===n.booking)?.date));$('#adminAllNotesCount').textContent='총 '+rows.length+'개';if(!rows.length){el.append(make('p','tiny','수업일지가 없습니다.'));if(!inlineNoteTarget){$('#inlineNoteForm').classList.add('hidden');$('#adminNotePreview').textContent='수업일지가 없습니다.'}return}if(!rows.some(n=>n.booking===selectedNoteKey)&&!inlineNoteTarget)selectedNoteKey=rows[0].booking;for(const n of rows){const r=allNoteBookings.find(r=>r.id===n.booking),b=button('','teacher-list-row',()=>{detachNoteDraft($('#inlineNoteForm'));inlineNoteTarget=null;selectedNoteKey=n.booking;paintAllStudentNotes();collapseLearningListOnMobile("adminAllNotesPage")});b.classList.toggle('selected',n.booking===selectedNoteKey);b.append(make('span','',n.title||'Lesson notes'),make('small','tiny',(r?.date||n.lesson_date||'')+(n.unwritten?' · 미작성':'')+(n.historical?(lessonHasEnded(r||{date:n.lesson_date,end:n.lesson_start||'00:00'})?' · 과거 기록':' · 예정 기록'):'')));el.append(b)}if(!inlineNoteTarget)showInlineNotePreview(rows.find(n=>n.booking===selectedNoteKey)||rows[0]);}
-function showInlineNotePreview(n){resetNoteWritingLayout();detachNoteDraft($('#inlineNoteForm'));inlineNoteTarget=null;$('#inlineNoteForm').classList.add('hidden');const p=$('#adminNotePreview');p.replaceChildren();if(!n)return;const r=allNoteBookings.find(r=>r.id===n.booking);p.append(make('h3','',n.title),make('p','tiny',r?.date||n.lesson_date||''),button(n.unwritten?'Write · 작성':'Edit · 수정','secondary',()=>editInlineNote(n)));if(!n.unwritten){p.append(lessonNoteEmailButton(()=>({owner:allNotesOwner,booking:n.booking})));const body=make('div','extra-text');renderLessonBody(body,n);p.append(body);if(n.hw_today?.trim())mountLessonHomework(p,n,{teacher:true});if(n.attachment)p.append(lessonAttachmentActions(n.attachment,'lesson_note',{title:n.title}));if(n.id&&qaAllowed())p.append(questionButton(n));const privateNote=allNotesData?.items.find(x=>x.kind==='teacher_lesson_note'&&x.owner===allNotesOwner&&x.booking===n.booking);if(privateNote){p.append(make('h3','','Private note'),make('p','extra-text',privateNote.text))}}}
+function showInlineNotePreview(n){resetNoteWritingLayout();detachNoteDraft($('#inlineNoteForm'));inlineNoteTarget=null;$('#inlineNoteForm').classList.add('hidden');const p=$('#adminNotePreview');p.replaceChildren();if(!n)return;const r=allNoteBookings.find(r=>r.id===n.booking);const actions=make('div','note-preview-actions');p.append(make('h3','',n.title),make('p','tiny',r?.date||n.lesson_date||''),actions);actions.append(button(n.unwritten?'Write · 작성':'Edit · 수정','secondary',()=>editInlineNote(n)));if(!n.unwritten){actions.append(lessonNoteEmailButton(()=>({owner:allNotesOwner,booking:n.booking})));const body=make('div','extra-text');renderLessonBody(body,n);p.append(body);if(n.hw_today?.trim())mountLessonHomework(p,n,{teacher:true});if(n.attachment)p.append(lessonAttachmentActions(n.attachment,'lesson_note',{title:n.title}));if(n.id&&qaAllowed())p.append(questionButton(n));const privateNote=allNotesData?.items.find(x=>x.kind==='teacher_lesson_note'&&x.owner===allNotesOwner&&x.booking===n.booking);if(privateNote){p.append(make('h3','','Private note'),make('p','extra-text',privateNote.text))}}}
 function configurePreviousHomework(f,n){
  const fields=f.elements,previous=fields.hw_previous;
  let edited=!!n&&!n.unwritten,last=previous.value;
@@ -999,7 +999,7 @@ function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy(
  if(active==='speaking')ensureSpeakingScripts();
  syncMobileNav();
 }
-function activateMyLessonTab(tab,focus=false){if(!canViewMyNotes()||(tab==='speaking'&&(config.review||publicPage)))return;if(tab==='materials'){if(config.review||publicPage)return;openMaterials().catch(e=>$('#studentMaterialsList').textContent=e.message);if(focus)$('#learningInboxOpen').focus();return;}
+function activateMyLessonTab(tab,focus=false){if(!canViewMyNotes()||(tab==='speaking'&&(config.review||publicPage)))return;if(tab!=='speaking'&&currentStudioView==='myLessons'&&window.studioSpeakingSimulation?.canLeave()===false)return;if(tab==='materials'){if(config.review||publicPage)return;openMaterials().catch(e=>$('#studentMaterialsList').textContent=e.message);if(focus)$('#learningInboxOpen').focus();return;}
  if(currentStudioView!=='myLessons'){view('myLessons',false,{learningTab:tab,focusTab:focus});return;}
  if($('#'+(myLessonTabsConfig.find(([key])=>key===tab)?.[1]||'journeyTab')).getAttribute('aria-selected')==='true'){if(focus)selectMyLessonTab(tab,true);return;}
  selectMyLessonTab(tab,focus);
@@ -1139,7 +1139,7 @@ function speakingProgress(owner,teacher=false){
  const body=make('div');box.append(heading,body);
  const valid=()=>box.isConnected&&box.open&&(teacher?isManagedStudent(owner):!admin&&student?.id===owner&&studioLearningInteractive());
  const labels={task:'문항 요구사항',grammar:'문법',vocabulary:'어휘',organization:'답변 구성',detail:'구체적 근거',transcript_match:'지문 일치'};
- let version=0,reopen='';
+ let version=0,wanted=null,reopen='';
  function paint(rows){
   body.replaceChildren();
   if(!rows.length){body.append(make('p','tiny',teacher?'저장된 결과가 없습니다.':'시험 종료 후 결과를 저장하면 여기에 표시됩니다.'));return;}
@@ -1199,7 +1199,7 @@ function speakingProgress(owner,teacher=false){
     if(teacher&&r.archived&&(r.guest||String(owner).startsWith('mockguest_'))){
      const answers=make('div');row.append(answers);
      kit.then(module=>{
-      if(module&&valid()&&answers.isConnected)module.view.answerView(answers,owner,r,valid);
+      if(module&&valid()&&answers.isConnected)module.view.answerView(answers,owner,r,valid,module.view.bridge(owner,valid,{teacher:true,readOnly:true}));
      }).catch(()=>{answers.textContent='답변을 불러올 수 없습니다.';});
     }
     if(!teacher){
@@ -1207,7 +1207,11 @@ function speakingProgress(owner,teacher=false){
      if(r.archived){
       const answers=make('div');row.append(answers);
       kit.then(module=>{
-       if(module&&valid()&&answers.isConnected)module.view.answerView(answers,owner,r,valid,module.ports);
+       if(!module||!valid()||!answers.isConnected)return;
+       const saved=module.view.answerView(answers,owner,r,valid,module.ports,history);
+       if(wanted!==r.attempt)return;
+       wanted=null;row.open=true;
+       void saved.open().then(()=>{if(row.isConnected)row.scrollIntoView({block:'start'});});
       }).catch(()=>{answers.textContent='답변을 불러올 수 없습니다.';});
      }else row.append(make('p','tiny','요약만 저장된 기록입니다.'));
      if(r.guest&&r.archived&&r.tasks.some(t=>t.recorded&&!t.assessed))tools.append(finishGuestFeedback(r,row));
@@ -1256,6 +1260,8 @@ function speakingProgress(owner,teacher=false){
   }catch{if(valid()&&version===seq)body.replaceChildren(make('p','','결과를 확인할 수 없습니다. 잠시 후 다시 열어 주세요.'));}
  }
  box.ontoggle=()=>{if(valid())void load();else{version++;body.replaceChildren();}};
+ // A notice opens its own report. Setting open starts the usual load.
+ box.openAttempt=attempt=>{wanted=attempt;if(box.open)void load();else box.open=true;};
  return box;
 }
 

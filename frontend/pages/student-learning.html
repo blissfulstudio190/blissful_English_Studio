@@ -37,13 +37,13 @@
         <button type="button" class="secondary" data-speaking-mode="exam" aria-pressed="true"><strong>실전 모의고사</strong><span>시험 종료 후 전체 피드백</span></button>
       </div>
       <div id="speakingLibrary"></div>
-      <label id="speakingTossGoalRow" hidden>목표 점수<select id="speakingTossGoal" aria-label="TOEIC Speaking 목표 점수"></select></label>
       <p class="tiny">자체 제작 연습 문제이며 공식 시험 및 점수가 아닙니다. 저장한 녹음과 답변은 본인과 원본 열람 권한이 있는 수업 담당자만 확인할 수 있습니다.</p>
       <div class="speaking-actions">
         <button type="button" class="primary" id="speakingStart">설문조사 시작</button>
         <button type="button" class="secondary" id="speakingSurveyEdit" hidden>설문 수정</button>
         <button type="button" class="secondary" id="speakingSurveyNew" hidden>새 설문</button>
       </div>
+      <dl id="speakingSurveySummary" class="speaking-survey-summary" aria-label="저장된 설문" hidden></dl>
     </div>
     <div id="speakingSurvey" hidden>
       <div class="speaking-progress"><h3>Background Survey</h3><span id="speakingSurveyCount"></span></div>
@@ -52,19 +52,39 @@
       <label class="check" id="speakingSurveySaveRow" hidden><input type="checkbox" id="speakingSurveySave" checked>다음에도 쓸 수 있게 내 계정에 설문 응답 저장</label>
       <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingSurveyBack">이전</button><button type="button" class="primary" id="speakingSurveyNext">다음</button></div>
     </div>
-    <div id="speakingAssessment" hidden>
-      <h3>Self-Assessment</h3>
-      <fieldset class="speaking-fieldset"><legend>현재 영어 말하기 능력에 가장 가까운 설명을 선택하세요.</legend><div id="speakingAssessmentOptions" class="speaking-options"></div></fieldset>
-      <label>목표 등급<select id="speakingOpicGoal" aria-label="OPIc 목표 등급"></select></label>
-      <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingAssessmentBack">이전</button><button type="button" class="primary" id="speakingAssessmentNext">시험 안내</button></div>
-    </div>
-    <div id="speakingOrientation" hidden>
-      <div class="studio-heading-caption"><h3>시험 안내</h3><p class="tiny" id="speakingOrientationGuide"></p></div>
+    <div id="speakingOrientation" class="speaking-prep" hidden>
+      <div class="studio-heading-caption"><h3>시험 준비</h3><p class="tiny" id="speakingOrientationGuide"></p></div>
       <p id="speakingOrientationMeta"></p>
-      <label class="check"><input type="checkbox" id="speakingAutoTranscribe" checked>녹음 텍스트 자동 변환</label>
-      <p class="tiny" id="speakingAutoGuide"></p>
-      <p lang="en" class="speaking-prompt" id="speakingSamplePrompt"></p>
-      <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingSampleListen">샘플 문제 듣기</button><button type="button" class="secondary" id="speakingSampleMic">마이크 권한 확인</button><button type="button" class="secondary" id="speakingOrientationBack">이전</button><button type="button" class="primary" id="speakingBeginExam">시험 시작</button></div>
+      <fieldset id="speakingLevelGroup" class="speaking-fieldset"><legend>내 말하기 수준</legend><div id="speakingAssessmentOptions" class="speaking-options speaking-levels"></div></fieldset>
+      <fieldset id="speakingOpicGoalGroup" class="speaking-fieldset"><legend>목표 등급</legend><div id="speakingOpicGoal" class="speaking-goals"></div><p class="tiny" id="speakingOpicGoalNote" role="status"></p></fieldset>
+      <fieldset id="speakingTossGoalGroup" class="speaking-fieldset" hidden><legend>목표 점수</legend><div id="speakingTossGoal" class="speaking-goals"></div><p class="tiny" id="speakingTossGoalNote" role="status"></p></fieldset>
+      <table id="speakingTossTable" class="speaking-task-table" hidden>
+        <caption>문항별 시간</caption>
+        <thead><tr><th scope="col">유형</th><th scope="col">준비</th><th scope="col">답변</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">1–2 지문 읽기</th><td>45초</td><td>45초</td></tr>
+          <tr><th scope="row">3–4 사진 묘사</th><td>45초</td><td>30초</td></tr>
+          <tr><th scope="row">5–7 듣고 답하기</th><td>3초</td><td>15·15·30초</td></tr>
+          <tr><th scope="row">8–10 자료 보고 답하기</th><td>3초 <span>(자료 확인 45초)</span></td><td>15·15·30초</td></tr>
+          <tr><th scope="row">11 의견 말하기</th><td>45초</td><td>60초</td></tr>
+        </tbody>
+      </table>
+      <div class="speaking-device-check">
+        <button type="button" class="secondary" id="speakingSampleMic">마이크 확인</button>
+        <button type="button" class="secondary" id="speakingSampleListen">소리 확인</button>
+      </div>
+      <fieldset id="speakingConsentGroup" class="speaking-fieldset speaking-consents"><legend>자동 기능 <span>체크하면 전송에 동의해요</span></legend>
+        <div id="speakingVoiceRow" hidden><label class="check"><input type="checkbox" id="speakingVoiceChoice">문제를 음성으로 듣기</label>
+          <p class="tiny">문제 문장을 Azure로 보내요.</p>
+          <details><summary>자세한 안내</summary><p class="tiny" id="speakingVoiceInfo"></p></details></div>
+        <div id="speakingAutoRow" hidden><label class="check"><input type="checkbox" id="speakingAutoTranscribe"><span id="speakingAutoLabel"></span></label>
+          <p class="tiny" id="speakingAutoGuide"></p>
+          <details><summary>자세한 안내</summary><p class="tiny" id="speakingAutoInfo"></p></details></div>
+        <label class="check" id="speakingAutoSaveRow"><input type="checkbox" id="speakingAutoSave">끝나면 녹음과 결과를 My Progress에 자동 저장</label>
+      </fieldset>
+      <div class="speaking-start-bar" id="speakingStartBar">
+        <div class="speaking-actions"><button type="button" class="secondary" id="speakingOrientationBack">이전</button><button type="button" class="secondary" id="speakingTextStart" hidden>글로 시작하기</button><button type="button" class="primary" id="speakingBeginExam">시험 시작</button></div>
+      </div>
     </div>
     <div id="speakingAdjustment" hidden>
       <div class="speaking-progress"><div class="studio-heading-caption"><h3>Self-Assessment · 난이도 재조정</h3><p>1차 7문항을 마쳤습니다. 다음 문항의 난이도를 선택하세요.</p></div><strong id="speakingAdjustmentTime" aria-label="전체 남은 시간"></strong></div>
@@ -84,6 +104,7 @@
         <span>준비 <strong id="speakingPrepLimit"></strong></span>
         <span>답변 <strong id="speakingAnswerLimit"></strong></span>
       </div>
+      <div id="speakingRecordBar" class="speaking-record-bar" hidden><span id="speakingRecordTime"></span><span class="speaking-meter" id="speakingMeter" aria-hidden="true"><i></i></span></div>
       <progress id="speakingProgress" value="0" max="15" aria-label="문항 진행"></progress>
       <div class="speaking-task">
         <p id="speakingPrompt" class="speaking-prompt" lang="en"></p>
@@ -104,12 +125,12 @@
       <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingRetry">다시 녹음</button><button type="button" class="primary" id="speakingPracticeNext">다음 문항</button></div>
     </div>
     <div id="speakingReview" hidden>
-      <div class="studio-heading-caption"><h3>답변 및 피드백</h3><p class="tiny">공식 성적·발음 점수 아님</p></div><p id="speakingSummary" role="status"></p><p id="speakingReviewGoal" class="tiny"></p><p id="speakingAIStatus" class="tiny" role="status"></p>
-      <div class="board-actions speaking-actions"><button type="button" class="primary" id="speakingAnalyzeAll" disabled>전체 AI 피드백</button><button type="button" class="secondary" id="speakingTranscribeAll" hidden disabled>전체 음성 변환</button><button type="button" class="secondary" id="speakingToggleAll">전체</button></div>
+      <div id="speakingReport" hidden></div>
+      <div class="studio-heading-caption"><h3>답변 및 피드백</h3><p class="tiny">공식 성적·발음 점수 아님</p></div><p id="speakingSummary" role="status"></p><p id="speakingReviewGoal" class="tiny"></p><div id="speakingFocusSummary" class="speaking-focus-summary" hidden></div><p id="speakingAIStatus" class="tiny" role="status"></p>
+      <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingAnalyzeAll" disabled>전체 AI 피드백</button><button type="button" class="secondary" id="speakingTranscribeAll" hidden disabled>전체 음성 변환</button><button type="button" class="secondary" id="speakingToggleAll">전체</button></div>
       <p class="tiny" id="speakingBatchStatus" role="status"></p>
-      <div id="speakingFocusSummary" class="speaking-ai-feedback" hidden></div>
       <div id="speakingRecordings"></div>
-      <div class="board-actions speaking-actions"><button type="button" class="primary" id="speakingRestart">새 모의고사</button><button type="button" class="secondary" id="speakingFinish">연습 끝내기</button></div>
+      <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingRestart">새 모의고사</button><button type="button" class="secondary" id="speakingFinish">연습 끝내기</button></div>
     </div>
     <p class="message" id="speakingStatus" role="status"></p>
   </div>

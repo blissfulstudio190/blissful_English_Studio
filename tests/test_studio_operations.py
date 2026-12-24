@@ -105,7 +105,7 @@ class OperationalIntegrityTests(unittest.TestCase):
         def run(bank,latest):
             return health_diagnostics(c,current,latest_backup=latest,backup_configured=True,
                 bank_sync=bank,bank_auto_enabled=True,calendar_enabled=True,
-                configured={'email':True},tts_ceiling=100,openai_warning_budget='10',disk_warning='normal')
+                configured={'email':True},tts_ceiling=100,openai_monthly_limit='10',disk_warning='normal')
         statements = []
         c.set_trace_callback(statements.append)
         try:

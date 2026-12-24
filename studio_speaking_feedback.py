@@ -5,6 +5,7 @@ import json
 import wave
 from io import BytesIO
 import studio_mock_limits as mock_guests
+from studio_ai_budget import charge_openai, openai_allowed
 from studio_learning_rules import AI_TIP_LIMIT, AI_TIP_STYLE
 
 # Original tutoring targets, informed by the ACTFL proficiency continuum.
@@ -67,7 +68,6 @@ PERSONAL_DAILY_LIMITS = {'transcribe': 40, 'suggest': 30}
 FEEDBACK_CATEGORIES = (
     'task', 'grammar', 'vocabulary', 'organization', 'detail', 'transcript_match',
 )
-STUDIO_DAILY_LIMIT = 100
 
 
 def validated_recording(encoded):
@@ -216,8 +216,8 @@ def validated_diagnostics(points, fields, corrected, answer):
     return valid
 
 
-def reserve_usage(c, owner, day, action):
-    """Atomic daily attempt ceilings; no audio or transcript is persisted."""
+def reserve_usage(c, owner, day, action, cost=0):
+    """Atomic personal daily and studio monthly ceilings; no audio or transcript is persisted."""
     if action not in ('transcribe', 'suggest'):
         raise ValueError('Invalid action')
     c.execute('BEGIN IMMEDIATE')
@@ -228,18 +228,21 @@ def reserve_usage(c, owner, day, action):
         c.execute('DELETE FROM speaking_ai_daily WHERE day<?', (day,))
         own = c.execute('SELECT uses FROM speaking_ai_daily WHERE owner=? AND day=? AND action=?',
                         (owner, day, action)).fetchone()
-        # Mock exam guests and members each have their own daily pool.
+        # Members share only the monthly OpenAI limit. The public links keep their own daily pool too.
         guest = mock_guests.is_guest(owner)
-        total = c.execute('''SELECT COALESCE(SUM(uses),0) FROM speaking_ai_daily
-                             WHERE day=? AND action=? AND (substr(owner,1,?)=?)=?''',
-                          (day, action, len(mock_guests.PREFIX), mock_guests.PREFIX, guest)).fetchone()[0]
+        total = c.execute("""SELECT COALESCE(SUM(uses),0) FROM speaking_ai_daily
+                             WHERE day=? AND action=? AND substr(owner,1,?)=?""",
+                          (day, action, len(mock_guests.PREFIX), mock_guests.PREFIX)).fetchone()[0] if guest else 0
         personal = mock_guests.PERSONAL_AI_REQUESTS if guest else PERSONAL_DAILY_LIMITS[action]
-        ceiling = mock_guests.DAILY_AI_REQUESTS if guest else STUDIO_DAILY_LIMIT
-        if (own and own[0] >= personal) or total >= ceiling:
+        if ((own and own[0] >= personal) or total >= mock_guests.DAILY_AI_REQUESTS
+                or not openai_allowed(c, day, cost)):
             c.rollback()
             return False
         c.execute('''INSERT INTO speaking_ai_daily VALUES(?,?,?,1)
                   ON CONFLICT(owner,day,action) DO UPDATE SET uses=uses+1''', (owner, day, action))
+        # Audio is priced by length, so charge it before sending. Text is priced from its reply.
+        if cost:
+            charge_openai(c, day, cost)
         c.commit()
         return True
     except Exception:
