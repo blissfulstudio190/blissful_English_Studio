@@ -90,8 +90,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('bindStudioDropdown(settings,panel,{dock})',page)
         self.assertIn('copyBankValue(order.amount,copyStatus)',page)
         self.assertIn('prepareAvatar(f.elements.photo.files[0],{quality:.82})',page)
-        self.assertEqual(page.count('StudioAutosave.createQueue('),3)
-        for component in ('student-diary','workspace-and-students','study-source'):
+        self.assertEqual(page.count('StudioAutosave.createQueue('),4)
+        for component in ('student-diary','student-notes','workspace-and-students','study-source'):
             js=(ROOT/'frontend/js'/f'{component}.js').read_text(encoding='utf-8')
             self.assertEqual(js.count('StudioAutosave.createQueue('),1,component)
         self.assertEqual(page.count('function openPdfSticky('),1)

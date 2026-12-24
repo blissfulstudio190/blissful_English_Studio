@@ -1,0 +1,328 @@
+"""My Notebook notes in the real app with a disposable database and synthetic data."""
+import base64
+import json
+import os
+import tempfile
+import threading
+import time
+import unittest
+from io import BytesIO
+from pathlib import Path
+from unittest.mock import patch
+
+from playwright.sync_api import expect, sync_playwright
+
+SHOTS = os.environ.get('NOTES_SHOTS')
+
+
+class NotesBrowser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.env = patch.dict(os.environ, {
+            'BOOKING_DB': str(Path(cls.temp.name) / 'notes.sqlite3'), 'PUBLIC_DEPLOYMENT': '0', 'STAGING_MODE': '0',
+            'RENDER': 'false', 'REVIEW_MODE': '0', 'TOSS_CLIENT_KEY': '', 'TOSS_SECRET_KEY': '',
+            'ADMIN_KEY': 'local-regression-only-password', 'SESSION_SECRET': 'local-regression-only-session-secret-1234'})
+        cls.env.start()
+        import app as studio
+        from werkzeug.serving import make_server
+        cls.studio = studio
+        with studio.db() as c:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                      ('note_student', 'Note Example', 'note@example.invalid', '', studio.password_hash('Synthetic-notes-84!'), time.time(), 1, studio.POLICY_VERSION))
+            studio.studio_save(c, 'note', 'note_student', dict(title='Travel English', text='Could you tell me how to get there?', hw_today='Write three questions.', lesson_date='2026-12-22'), 'note-lesson')
+            studio.studio_save(c, 'lesson_material', 'note_student', dict(title='Phrasal Verbs', text='', attachment=dict(name='phrasal.pdf', data=base64.b64encode(b'%PDF-1.4').decode())), 'note-material')
+        cls.server = make_server('127.0.0.1', 0, studio.app, threaded=True)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.url = f'http://127.0.0.1:{cls.server.server_port}/'
+        cls.pw = sync_playwright().start()
+        channel = {} if Path(cls.pw.chromium.executable_path).exists() else dict(channel='chrome')
+        cls.browser = cls.pw.chromium.launch(headless=True, **channel)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.shutdown()
+        cls.env.stop()
+        cls.temp.cleanup()
+
+    def setUp(self):
+        with self.studio.db() as c:
+            if c.execute("SELECT 1 FROM sqlite_master WHERE name='student_notes'").fetchone():
+                c.execute('DELETE FROM student_notes')
+                c.execute('DELETE FROM student_note_folders')
+                c.execute('DELETE FROM student_note_setup')
+                c.commit()
+
+    def open(self, width=1280, height=900, **options):
+        context = self.browser.new_context(viewport=dict(width=width, height=height), service_workers='block', reduced_motion='reduce', **options)
+        self.addCleanup(context.close)
+        login = context.request.post(self.url + 'api/student/login', data=dict(email='note@example.invalid', password='Synthetic-notes-84!'), headers={'X-Booking-Request': '1'})
+        self.assertEqual(login.status, 200, login.text())
+        page = context.new_page()
+        self.errors = []
+        page.on('pageerror', lambda e: self.errors.append(str(e)))
+        self.confirms = []
+        page.on('dialog', lambda d: (self.confirms.append(d.message), d.accept()))
+        page.goto(self.url + '?page=learning&tab=vocab')
+        page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady&&!!student")
+        page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
+        expect(page.locator('#studentNotesCard')).to_be_visible()
+        expect(page.locator('.student-note-folders button', has_text='문법')).to_be_visible()
+        return page
+
+    def shot(self, page, name):
+        if SHOTS:
+            page.screenshot(path=f'{SHOTS}/{name}.png', full_page=False)
+
+    def stored(self):
+        with self.studio.db() as c:
+            return [dict(r) for r in c.execute('SELECT * FROM student_notes ORDER BY created')]
+
+    def editor(self, page):
+        return page.locator('#studentNoteForm .rich-editor')
+
+    def fits(self, page):
+        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+        outside = page.locator('#studentNotesCard :is(button,select,input,a):visible').evaluate_all(
+            """els=>els.filter(e=>!e.closest('.rich-tools-row,.student-note-folders')).map(e=>[e.textContent||e.placeholder,e.getBoundingClientRect()])
+              .filter(([,r])=>r.left<-1||r.right>innerWidth+1||r.height<43.5).map(([t,r])=>[t,r.left,r.right,r.height])""")
+        self.assertEqual(outside, [])
+
+    def test_untitled_note_autosaves_and_survives_navigation(self):
+        page = self.open()
+        page.get_by_role('button', name='새 노트').click()
+        self.editor(page).press_sequentially('It depends on the situation.')
+        expect(page.locator('.student-note-status')).to_have_text('저장됨')
+        self.assertEqual([n['text'] for n in self.stored()], ['It depends on the situation.'])
+        # Leave before the delay ends. The words are still sent and the editor keeps them.
+        self.editor(page).press_sequentially(' More')
+        page.evaluate("view('student')")
+        page.wait_for_function("!document.querySelector('#student').classList.contains('hidden')")
+        for _ in range(40):
+            if self.stored()[0]['text'].endswith('More'):
+                break
+            page.wait_for_timeout(100)
+        self.assertTrue(self.stored()[0]['text'].endswith('More'))
+        page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
+        expect(self.editor(page)).to_contain_text('More')
+        page.reload()
+        page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady&&!!student")
+        page.locator('.student-note-open').click()
+        expect(self.editor(page)).to_contain_text('More')
+        self.assertEqual((self.errors, self.confirms), ([], []))
+
+    def test_formatting_checklist_table_and_photo_round_trip(self):
+        page = self.open()
+        page.get_by_role('button', name='새 노트').click()
+        ed = self.editor(page)
+        ed.press_sequentially('Bold ')
+        page.locator('#studentNoteForm [aria-label="체크리스트"]').click()
+        # The caret stays after the existing words when a line becomes a checklist.
+        page.keyboard.type('Read')
+        expect(ed.locator('li').first).to_have_text('Bold Read')
+        ed.press('Enter')
+        ed.press_sequentially('Write')
+        box = ed.locator('li').first.bounding_box()
+        page.mouse.click(box['x'] - 18, box['y'] + 14)
+        expect(ed.locator('li').first).to_have_attribute('data-checked', 'true')
+        expect(ed.locator('li').nth(1)).to_have_attribute('data-checked', 'false')
+        ed.press('Control+End')
+        ed.press('Enter')
+        ed.press('Enter')
+        page.locator('#studentNoteForm [aria-label="표 넣기"]').click()
+        expect(ed.locator('td')).to_have_count(9)
+        ed.locator('td').first.click()
+        page.keyboard.type('Word')
+        page.keyboard.press('Tab')
+        page.keyboard.type('뜻')
+        page.locator('.student-note-table-tools').get_by_role('button', name='행 추가').click()
+        expect(ed.locator('tr')).to_have_count(4)
+        from PIL import Image
+        photo = BytesIO()
+        Image.effect_noise((2400, 1800), 90).convert('RGB').save(photo, format='JPEG', quality=95)
+        self.assertGreater(len(photo.getvalue()), 650000)
+        page.locator('#studentNoteForm input[type=file][accept="image/*"]').set_input_files(dict(name='p.jpg', mimeType='image/jpeg', buffer=photo.getvalue()))
+        expect(ed.locator('img')).to_have_count(1)
+        page.wait_for_timeout(400)
+        expect(page.locator('.student-note-status')).to_have_text('저장됨', timeout=10000)
+        page.get_by_role('button', name='노트 목록').click()
+        page.locator('.student-note-open').click()
+        for selector, count in (('td', 12), ('li[data-checked=true]', 1), ('img', 1)):
+            expect(ed.locator(selector)).to_have_count(count)
+        expect(ed.locator('td').nth(1)).to_have_text('뜻')
+        # Opening an unchanged note does not write it again.
+        revision = self.stored()[0]['revision']
+        page.wait_for_timeout(1500)
+        self.assertEqual(self.stored()[0]['revision'], revision)
+        self.assertEqual(self.errors, [])
+
+    def test_folders_search_favorite_import_files_and_sharing(self):
+        page = self.open()
+        page.locator('.student-note-folders button', has_text='문법').click()
+        page.get_by_role('button', name='새 노트').click()
+        page.get_by_label('노트 제목').fill('Grammar Notes')
+        self.editor(page).press_sequentially('Present perfect vs. past simple')
+        expect(page.locator('.student-note-status')).to_have_text('저장됨')
+        page.get_by_role('button', name='자료 가져오기').click()
+        page.locator('.student-note-source', has_text='Travel English').get_by_role('button').click()
+        expect(self.editor(page)).to_contain_text('Write three questions.')
+        page.locator('.student-note-kinds').get_by_role('button', name='수업 자료').click()
+        page.locator('.student-note-source', has_text='Phrasal').get_by_role('button').click()
+        expect(page.locator('.student-note-file')).to_contain_text('phrasal.pdf')
+        page.locator('input[aria-label="문서 선택"]').set_input_files(dict(name='handout.txt', mimeType='text/plain', buffer=b'Hello'))
+        expect(page.locator('.student-note-file')).to_have_count(2)
+        page.locator('.student-note-panel').get_by_role('button', name='닫기').click()
+        page.locator('.student-note-head .student-note-star').click()
+        expect(page.locator('.student-note-head .student-note-star')).to_have_attribute('aria-pressed', 'true')
+        self.assertEqual(self.stored()[0]['visibility'], 'private')
+        page.get_by_label('노트 공개 범위').select_option('teacher')
+        expect(page.locator('.student-note-status')).to_have_text('스튜디오와 공유했어요.')
+        self.assertEqual(self.stored()[0]['visibility'], 'teacher')
+        page.get_by_role('button', name='노트 목록').click()
+        expect(page.locator('.student-note-meta')).to_contain_text('문법')
+        page.locator('.student-note-folders button', has_text='즐겨찾기').click()
+        expect(page.locator('.student-note-row')).to_have_count(1)
+        page.locator('.student-note-folders button', has_text='전체').click()
+        page.get_by_label('노트 검색').fill('nothing here')
+        expect(page.locator('.student-note-list')).to_contain_text('검색 결과가 없어요.')
+        page.get_by_label('노트 검색').fill('perfect')
+        expect(page.locator('.student-note-row')).to_have_count(1)
+        page.get_by_role('button', name='새 폴더').click()
+        page.locator('.student-note-folder-form input').fill('여행')
+        page.locator('.student-note-folder-form').get_by_role('button', name='저장').click()
+        expect(page.locator('.student-note-folders button', has_text='여행')).to_have_attribute('aria-pressed', 'true')
+        self.assertEqual(self.errors, [])
+        # The teacher reads the shared copy from the student page.
+        teacher = self.browser.new_context()
+        self.addCleanup(teacher.close)
+        teacher.request.post(self.url + 'api/admin/login', data=dict(password='local-regression-only-password'), headers={'X-Booking-Request': '1'})
+        view = teacher.new_page()
+        view.goto(self.url)
+        view.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady&&!!admin")
+        view.evaluate("document.querySelector('main').append(studioSharedNotes('note_student'))")
+        view.locator('.student-shared-notes > summary').last.evaluate('e=>e.click()')
+        view.locator('.student-shared-row .student-note-open').last.evaluate('e=>e.click()')
+        expect(view.locator('.student-shared-note')).to_contain_text('Present perfect')
+
+    def test_conflict_keeps_both_versions(self):
+        page = self.open()
+        page.get_by_role('button', name='새 노트').click()
+        self.editor(page).press_sequentially('Mine')
+        expect(page.locator('.student-note-status')).to_have_text('저장됨')
+        with self.studio.db() as c:
+            c.execute("UPDATE student_notes SET text='Other tab',rich='Other tab',revision=revision+1")
+            c.commit()
+        self.editor(page).press_sequentially(' again')
+        page.get_by_role('button', name='내 내용을 새 노트로 저장').click()
+        expect(page.locator('.student-note-status')).to_have_text('저장됨')
+        self.assertEqual(sorted(n['text'] for n in self.stored()), ['Mine again', 'Other tab'])
+
+    def test_offline_edits_are_kept_and_retried(self):
+        page = self.open()
+        page.get_by_role('button', name='새 노트').click()
+        self.editor(page).press_sequentially('Kept')
+        expect(page.locator('.student-note-status')).to_have_text('저장됨')
+        page.route('**/api/student/notes', lambda r: r.abort())
+        self.editor(page).press_sequentially(' safely')
+        retry = page.get_by_role('button', name='다시 저장')
+        expect(retry).to_be_visible(timeout=10000)
+        page.unroute('**/api/student/notes')
+        retry.click()
+        expect(page.locator('.student-note-status')).to_have_text('저장됨')
+        self.assertEqual(self.stored()[0]['text'], 'Kept safely')
+
+    def test_players_dictionary_fullscreen_and_print(self):
+        page = self.open()
+        page.get_by_role('button', name='새 노트').click()
+        self.editor(page).press_sequentially('It depends on the situation.')
+        expect(page.locator('.student-note-status')).to_have_text('저장됨')
+        players = page.locator('.student-note-player')
+        players.get_by_role('button', name='Reader', exact=True).click()
+        expect(players.locator('.reader-panel')).to_be_visible()
+        self.shot(page, 'reader')
+        players.get_by_role('button', name='Shadowing', exact=True).first.click()
+        expect(players.locator('.diary-record-icon')).to_be_visible()
+        # Editing stops the player so it never reads old words.
+        self.editor(page).press_sequentially(' Ok')
+        expect(players.locator('.inline-study')).to_have_count(0)
+        self.editor(page).evaluate("""e=>{const t=document.createTreeWalker(e,4).nextNode(),r=document.createRange();r.setStart(t,3);r.setEnd(t,10);const s=getSelection();s.removeAllRanges();s.addRange(r)}""")
+        tools = page.locator('#studentNoteForm .notebook-selection-tools')
+        expect(tools).to_be_visible()
+        tools.get_by_role('button', name='단어장에 추가').click()
+        dialog = page.locator('.notebook-save-dialog')
+        expect(dialog.locator('input[name=expression]')).to_have_value('depends')
+        dialog.get_by_role('button', name='저장', exact=True).click()
+        with self.studio.db() as c:
+            for _ in range(30):
+                row = c.execute("SELECT payload FROM studio_items WHERE kind='vocab' AND owner='note_student'").fetchone()
+                if row:
+                    break
+                page.wait_for_timeout(100)
+        self.assertEqual(json.loads(row['payload'])['source_kind'], 'my_note')
+        dialog.get_by_role('button', name='계속 읽기').click()
+        full = page.locator('#studentNoteForm [data-rich-writing-focus]')
+        full.click()
+        self.assertTrue(page.evaluate("document.querySelector('#studentNoteForm').getBoundingClientRect().height>=innerHeight-1"))
+        self.shot(page, 'fullscreen')
+        page.keyboard.press('Escape')
+        page.evaluate("window.print=()=>{window.printed=[document.title,document.querySelector('#printReceipt').innerText,document.body.className]}")
+        page.get_by_role('button', name='PDF 저장').click()
+        title, text, cls = page.evaluate('window.printed')
+        self.assertIn('It depends', title)
+        self.assertIn('It depends on the situation.', text)
+        self.assertIn('printing-receipt', cls)
+        self.assertEqual(self.errors, [])
+
+    def test_ai_meaning_shows_in_the_page_and_saves_vocabulary(self):
+        with patch.dict(os.environ, {'NOTE_AI_APPROVED': '1', 'OPENAI_API_KEY': 'test-only'}):
+            page = self.open()
+            sent = []
+            answer = dict(meaning='~에 달려 있다', part_of_speech='동사', explanation='상황에 따라 결과가 달라질 때 써요.', example='It depends on the weather.', example_ko='날씨에 따라 달라요.')
+            page.route('**/api/student/notes/ai', lambda r: (sent.append(r.request.post_data_json), r.fulfill(json=answer)))
+            page.get_by_role('button', name='새 노트').click()
+            self.editor(page).press_sequentially('Hello. It depends on you. Bye.')
+            expect(page.locator('.student-note-status')).to_have_text('저장됨')
+            self.editor(page).evaluate("""e=>{const t=document.createTreeWalker(e,4).nextNode(),r=document.createRange();r.setStart(t,10);r.setEnd(t,17);const s=getSelection();s.removeAllRanges();s.addRange(r)}""")
+            page.get_by_role('button', name='뜻 보기').click()
+            page.get_by_role('button', name='동의하고 사용하기').click()
+            expect(page.locator('.student-note-answer')).to_contain_text('달려 있다')
+            self.assertEqual((sent[0]['text'], sent[0]['sentence']), ('depends', 'It depends on you.'))
+            self.shot(page, 'ai')
+            page.locator('.student-note-panel').get_by_role('button', name='단어장에 추가').click()
+            expect(page.locator('.student-note-panel .message')).to_contain_text('단어장')
+
+    def test_layout_on_phone_tablet_and_desktop(self):
+        for width, height in ((360, 740), (390, 844), (820, 1100), (844, 390), (1440, 900)):
+            with self.subTest(width=width):
+                self.setUp()
+                page = self.open(width, height)
+                samples = [('Useful English Expressions', 'It depends on the situation.\nThat makes sense.', '영어 표현'),
+                           ('Grammar Notes', 'Present perfect vs. past simple', '문법'), ('', '오늘 배운 표현 정리', '수업 필기')]
+                for title, text, folder in samples:
+                    page.evaluate("""async([title,text,folder])=>{const d=await studioJsonRequest('student/notes');
+                      const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+                      await studioJsonRequest('student/notes',{action:'save',id,revision:0,title,text,rich:text,folder:d.folders.find(f=>f.name===folder).id})}""", [title, text, folder])
+                page.evaluate('studioNotes.enter()')
+                expect(page.locator('.student-note-row')).to_have_count(3)
+                self.fits(page)
+                page.locator('#notesPanel').scroll_into_view_if_needed()
+                self.shot(page, f'list-{width}')
+                page.locator('.student-note-open').first.click()
+                ed = self.editor(page)
+                ed.click()
+                ed.press('Control+End')
+                ed.press('Enter')
+                page.locator('#studentNoteForm [aria-label="체크리스트"]').click()
+                page.keyboard.type('Review lesson notes')
+                page.keyboard.press('Enter')
+                page.keyboard.type('Record my answer')
+                expect(page.locator('.student-note-status')).to_have_text('저장됨')
+                self.fits(page)
+                self.shot(page, f'editor-{width}')
+                self.assertEqual(self.errors, [])
+
+
+if __name__ == '__main__':
+    unittest.main()
