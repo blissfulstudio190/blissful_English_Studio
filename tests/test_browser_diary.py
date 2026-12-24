@@ -7219,7 +7219,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-original .journal-sticker-resize')).to_have_count(0)
                 self.assertEqual(errors,[])
 
-    def test_comparison_edits_the_original_and_applies_the_correction(self):
+    def test_comparison_edits_the_original_and_applies_corrections(self):
         """Before and After stay separate. Stickers, formatting, undo and autosave survive both edits."""
         import time
         original='I want to improve in my work.\nIt is part of thd plan.'
@@ -7255,7 +7255,7 @@ class BrowserDiary(unittest.TestCase):
                         status=page.locator('.diary-save-status')
                         editor=page.get_by_role('textbox',name='영어 일기')
                         before,after=page.locator('.journal-compare-original'),page.locator('.journal-compare-changes')
-                        red,green=before.locator('del'),after.locator('ins')
+                        red,green=before.locator('del'),after.locator('.journal-diff ins')
                         expect(page.locator('[data-version]')).to_have_text(['내가 쓴 글','달라진 부분','다듬은 글'])
                         button('달라진 부분').click()
                         expect(red).to_have_text(['in','d'])
@@ -7274,7 +7274,8 @@ class BrowserDiary(unittest.TestCase):
                         # Practice reads the corrected text, so both edits step aside.
                         page.locator('.journal-practice-toggle').click()
                         expect(button('원문 수정')).to_be_hidden()
-                        expect(button('교정 적용하기')).to_be_hidden()
+                        expect(button('모두 적용하기')).to_be_hidden()
+                        expect(page.locator('.journal-fixes')).to_be_hidden()
                         page.locator('.journal-practice-toggle').click()
                         # Edit the original in place. The marks follow the typing.
                         button('원문 수정').click()
@@ -7293,35 +7294,82 @@ class BrowserDiary(unittest.TestCase):
                         self.assertEqual(stored()['original'],original.replace('thd','the'))
                         # The saved entry has no stored correction now, but the comparison stays open.
                         expect(editor).to_be_focused()
-                        expect(after).to_contain_text('It is part of the plan.')
+                        expect(after.locator('.journal-diff')).to_contain_text('It is part of the plan.')
                         button('원문 수정 완료').click()
                         expect(red).to_have_text(['in'])
                         expect(editor).to_be_hidden()
-                        # Nothing reaches the original until the button is pressed.
-                        button('교정 적용하기').click()
-                        expect(button('실행 취소')).to_be_visible()
-                        expect(red).to_have_count(0)
-                        expect(status).to_have_text('자동 저장됨')
-                        saved=stored()
-                        self.assertEqual(saved['original'],corrected)
-                        for part in ('<b>improve</b>','data-journal-sticker="cake"','data-journal-sticker="bounce"','rgb(161, 61, 69)'):
-                            self.assertIn(part,saved['rich'][0])
-                        button('실행 취소').click()
+                        # Leaving and coming back keeps the comparison, including what is left to do.
+                        page.reload(wait_until='domcontentloaded')
+                        page.wait_for_function("!!window.studentJournal && qaIdentity()==='student:compare'")
+                        page.evaluate("view('studentJournalPage')")
+                        button('달라진 부분').click()
                         expect(red).to_have_text(['in'])
-                        expect(button('교정 적용하기')).to_be_enabled()
+                        rows=page.locator('.journal-fix')
+                        left=page.locator('.journal-fix-status')
+                        expect(rows).to_have_count(2)
+                        expect(rows.nth(0).locator('.journal-fix-change')).to_have_text('in→빼기')
+                        expect(rows.nth(1).locator('.journal-fix-change')).to_have_text('thd→the')
+                        expect(rows.nth(1)).to_contain_text('철자예요.')
+                        expect(rows.nth(1)).to_contain_text('적용했어요')
+                        expect(left).to_have_text('1개 남음')
+                        # The list carries the explanation, so it is not repeated below.
+                        expect(page.locator('.journal-learning-points')).to_be_hidden()
+                        # Taking one correction back leaves the other alone.
+                        button('실행 취소: thd → the').click()
+                        expect(red).to_have_text(['in','d'])
+                        expect(left).to_have_text('2개 남음')
+                        button('그대로 두기: in → 빼기').click()
+                        expect(rows.nth(0)).to_contain_text('그대로 뒀어요')
+                        expect(red).to_have_text(['d'])
+                        expect(left).to_have_text('1개 남음')
+                        expect(status).to_have_text('자동 저장됨')
+                        self.assertEqual(stored()['comparison']['kept'],['4:4:in'])
+                        # Accepting everything respects the choice to keep one.
+                        self.assertTrue(page.evaluate('''()=>[...document.querySelectorAll('.journal-fixes button,.journal-compare-actions button')]
+                            .filter(b=>b.offsetWidth).every(b=>b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1)
+                            &&document.documentElement.scrollWidth<=innerWidth+1'''),width)
+                        button('모두 적용하기').click()
+                        expect(left).to_have_text('모두 확인했어요')
                         expect(status).to_have_text('자동 저장됨')
                         self.assertEqual(stored()['original'],original.replace('thd','the'))
-                        # Apply again, then undo from the ordinary writing toolbar.
-                        button('교정 적용하기').click()
+                        button('모두 실행 취소').click()
+                        expect(left).to_have_text('1개 남음')
+                        button('실행 취소: in → 빼기').click()
+                        expect(left).to_have_text('2개 남음')
+                        button('적용: in → 빼기').click()
+                        expect(red).to_have_text(['d'])
+                        # A sentence written later is never treated as something to remove.
+                        button('원문 수정').click()
+                        editor.press('Control+End')
+                        page.keyboard.insert_text(' See you soon.')
+                        button('원문 수정 완료').click()
+                        expect(left).to_have_text('1개 남음')
+                        button('적용: thd → the').click()
+                        expect(left).to_have_text('모두 확인했어요')
                         expect(status).to_have_text('자동 저장됨')
-                        self.assertEqual(stored()['original'],corrected)
+                        saved=stored()
+                        self.assertEqual(saved['original'],corrected+' See you soon.')
+                        self.assertEqual(saved['corrected'],'')
+                        # Its explanation can still be saved after the correction was accepted.
+                        note=rows.nth(1).locator('.journal-issue-save')
+                        expect(note).to_have_count(1)
+                        if width==390:
+                            note.click()
+                        expect(note).to_have_accessible_name('오답노트 저장됨')
+                        for part in ('<b>improve</b>','data-journal-sticker="cake"','data-journal-sticker="bounce"','rgb(161, 61, 69)'):
+                            self.assertIn(part,saved['rich'][0])
+                        # The ordinary undo button also takes back the last accepted correction.
                         button('내가 쓴 글').click()
-                        expect(editor).to_have_text('I want to improve my work.It is part of the plan.')
                         if not page.locator('.diary-rich-toolbar').is_visible():
                             page.locator('.journal-format>summary').click()
                         button('실행 취소').click()
-                        expect(editor).to_have_text('I want to improve in my work.It is part of the plan.')
+                        expect(editor).to_contain_text('It is part of thd plan. See you soon.')
                         expect(status).to_have_text('자동 저장됨')
+                        # Replacing the whole entry retires the comparison.
+                        editor.fill('Something completely different today.')
+                        expect(button('달라진 부분')).to_be_hidden()
+                        expect(status).to_have_text('자동 저장됨')
+                        self.assertNotIn('comparison',stored())
                         self.assertEqual(errors,[])
                         page.close()
                         client.post('/api/student/diary',json=dict(action='save',day=day,entry_id=stored()['entry_id'],original=original,rich=[rich,'']),headers=headers)

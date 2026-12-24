@@ -62,6 +62,19 @@ def ensure_diary_schema(c):
         AFTER DELETE ON students BEGIN
         DELETE FROM diary_correction_cache WHERE owner=OLD.id;
         END""")
+    # The correction a writer is still working through, private to the owner.
+    c.execute("""CREATE TABLE IF NOT EXISTS diary_comparisons (
+        owner TEXT NOT NULL, day TEXT NOT NULL, original TEXT NOT NULL,
+        corrected TEXT NOT NULL, feedback TEXT NOT NULL, kept TEXT NOT NULL,
+        PRIMARY KEY(owner,day))""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comparison_entry_deleted
+        AFTER DELETE ON private_diary BEGIN
+        DELETE FROM diary_comparisons WHERE owner=OLD.owner AND day=OLD.day;
+        END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comparison_student_deleted
+        AFTER DELETE ON students BEGIN
+        DELETE FROM diary_comparisons WHERE owner=OLD.id;
+        END""")
     # Keep failed provider calls in the shared cost ceiling without charging a student's success quota.
     c.execute("""CREATE TABLE IF NOT EXISTS diary_ai_failed_calls (
         day TEXT PRIMARY KEY, uses INTEGER NOT NULL)""")

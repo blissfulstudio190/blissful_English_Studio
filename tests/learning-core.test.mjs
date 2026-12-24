@@ -2185,6 +2185,33 @@ test('journal feedback marks only edited words, letters and punctuation at UTF-1
  }
 });
 
+test('each correction can be accepted and taken back on its own',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-tools.js',import.meta.url),'utf8');
+ const {list,states,splice}=vm.runInNewContext(code+'\n;({list:journalCorrections,states:journalCorrectionStates,splice:journalSplice})');
+ for(const [before,after,shown] of [
+  ['I want to improve in my work. A lot nore prosuctjve year.','I want to improve my work. A much more productive year.',['in→','lot→much','nore→more','prosuctjve→productive']],
+  ['from having xonsistwnt routine.','from having a consistent routine.',['xonsistwnt→a consistent']],
+  ['hello i am fine thank you','Hello, I am fine, thank you.',['hello→Hello,','i→I','→,','→.']],
+  ['go home','I go home',['→I']],
+  ['We saw the the','We saw the.',null]
+ ]){
+  const items=list(before,after);
+  if(shown)assert.deepEqual(Array.from(items,x=>x.before+'→'+x.after),shown,before);
+  let text=before;
+  items.forEach((_,i)=>{
+   const one=splice(before,states(items,before,after)[i].edit),state=states(items,one,after);
+   assert.equal(state[i].accepted,true,one);
+   text=splice(text,states(items,text,after)[i].edit);
+  });
+  assert.equal(text,after);
+  assert.ok(states(items,text,after).every(x=>x.accepted));
+  items.forEach((_,i)=>{text=splice(text,states(items,text,after)[i].edit)});
+  assert.equal(text,before);
+ }
+ const items=list('I has a book.','I have a book.'),now='A line I wrote later. I has a book. And one more.';
+ assert.equal(splice(now,states(items,now,'I have a book.')[0].edit),'A line I wrote later. I have a book. And one more.');
+});
+
 test('applying a correction changes only the corrected characters and keeps line breaks',()=>{
  const code=readFileSync(new URL('../frontend/js/journal-tools.js',import.meta.url),'utf8');
  const edits=vm.runInNewContext(code+'\n;journalTextEdits');

@@ -2887,9 +2887,23 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-comparison>section>h3{margin:0 0 8px;font-size:20px}
  #studentJournalPage .journal-comparison>section{position:relative}
  main.wrap #studentJournalPage .journal-compare-edit:not([hidden]){position:absolute;top:4px;right:4px;width:var(--studio-ui-control)!important;min-width:var(--studio-ui-control)!important;height:var(--studio-ui-control)!important;min-height:var(--studio-ui-control)!important;margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;color:#893638!important}
- #studentJournalPage .journal-compare-actions:not([hidden]){display:flex;justify-content:flex-end;margin-top:8px}
+ #studentJournalPage .journal-compare-actions:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--studio-ui-control);margin-top:8px;padding-top:8px;border-top:1px solid #e0e5df}
+ #studentJournalPage .journal-fix-status{color:#154f28;font-size:16px}
+ #studentJournalPage .journal-compare-apply[hidden],#studentJournalPage .journal-fix button[hidden]{display:none!important}
+ #studentJournalPage .journal-fixes:not([hidden]){display:block;margin-top:10px}
+ #studentJournalPage .journal-fix{border-top:1px solid #e0e5df;padding:8px 0;min-width:0}
+ #studentJournalPage .journal-fix-continued{border-top:0;padding-top:0}
+ #studentJournalPage .journal-fix-change{--studio-font:Georgia,"Gowun Dodum",serif;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:18px;line-height:1.5;overflow-wrap:anywhere}
+ #studentJournalPage .journal-fix-change del{background:#ffe5e5;color:#893638;text-decoration:none}
+ #studentJournalPage .journal-fix-change ins{background:#d7efe1;color:#154f28;text-decoration:none}
+ #studentJournalPage .journal-fix-done .journal-fix-change :is(del,ins){background:none;color:#56505f}
+ #studentJournalPage .journal-fix-reason{font-family:"Gowun Dodum",system-ui,sans-serif;font-size:16px;line-height:1.6;white-space:pre-wrap;margin:2px 0 0!important}
+ #studentJournalPage .journal-fix-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:6px}
+ #studentJournalPage .journal-fix-result{color:#56505f;font-size:15px}
+ #studentJournalPage .journal-fix-result:empty{display:none}
+ main.wrap #studentJournalPage .journal-fix-actions>button{width:auto;min-height:var(--studio-ui-control)!important;margin:0!important;background:#fff!important}
+ main.wrap #studentJournalPage .journal-fix-actions>.journal-fix-apply{color:#154f28!important;border-color:#9cc7ab!important}
  main.wrap #studentJournalPage .journal-compare-apply{width:auto;margin:0!important;min-height:var(--studio-ui-control)!important;color:#154f28!important;border-color:#9cc7ab!important;background:#fff!important}
- main.wrap #studentJournalPage .journal-compare-apply:disabled{opacity:.55}
  #studentJournalPage .journal-compare-original>.diary-rich-wrap[data-journal-layout]{padding:0!important;border:0!important;border-image:none!important;background:none!important;box-shadow:none!important}
  #studentJournalPage .journal-compare-original>.diary-rich-wrap .diary-rich-editor{min-height:0!important;padding:0!important;border:0!important;border-radius:4px;background:none!important;font-family:Georgia,"Gowun Dodum",serif;line-height:1.7}
  #studentJournalPage .journal-diff[hidden]{display:none}
