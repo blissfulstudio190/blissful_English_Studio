@@ -12,6 +12,13 @@ def init_workspace(database):
     c.execute('CREATE TABLE IF NOT EXISTS studio_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner_created ON studio_items(owner,created DESC)')
+    # Attachments live inside payload. These covering indexes answer the navigation
+    # badge and the notice poll without reading or parsing any attachment. A damaged
+    # row must not stop the server from starting; queries repeat these expressions.
+    c.execute("""CREATE INDEX IF NOT EXISTS studio_items_note_booking
+        ON studio_items(kind,owner,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.booking') END) WHERE kind='note'""")
+    c.execute("""CREATE INDEX IF NOT EXISTS studio_items_material_title
+        ON studio_items(kind,owner,created DESC,id,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.title') END) WHERE kind='lesson_material'""")
     init_learning_insights(c)
     encouragement_schema(c)
     init_vocab_practice(c)
