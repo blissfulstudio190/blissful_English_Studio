@@ -1085,16 +1085,45 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar .rich-tools-primary{flex:1 0 100%}
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar .rich-tools-format{display:contents}
 }
+/* Student surfaces: labels line up with their fields, and short forms use one row. */
+@media screen{
+ #lessonNoteBody .study-edit-disclosure:has(>.lesson-annotation-toolbar)>summary{float:left;margin:0 6px 0 0!important}
+ #lessonNoteBody .study-edit-disclosure>.lesson-annotation-toolbar{margin:0 0 8px;padding:0;background:transparent}
+ #learningTasks .learning-task-row .learning-task-label{align-items:center}
+ #learningTasks .learning-task-row .learning-task-label>input{margin:0;align-self:center}
+ #learningTaskDeadlineDialog.studio-inline-form #learningTaskDeadlineTitle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #learningTaskDeadlineDialog.studio-inline-form #learningTaskDeadlineEditForm{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px 10px}
+ #learningTaskDeadlineDialog.studio-inline-form label{margin:0}
+ #learningTaskDeadlineDialog.studio-inline-form #learningTaskDeadlineEditForm>label:first-of-type{display:contents}
+ #learningTaskDeadlineDialog.studio-inline-form :is(select,input[type=date]){width:100%;margin:0;box-sizing:border-box}
+ #learningTaskDeadlineDialog.studio-inline-form .check{order:1;min-height:44px;display:flex;align-items:center;gap:8px}
+ #learningTaskDeadlineDialog.studio-inline-form .board-actions{order:2;margin:0;justify-content:flex-end;flex-wrap:nowrap;gap:6px}
+ #learningTaskDeadlineDialog.studio-inline-form .board-actions button{white-space:nowrap}
+ #learningTaskDeadlineDialog.studio-inline-form label:first-of-type>select{min-width:0}
+ .notebook-save-dialog.studio-side-panel label{font-family:var(--studio-ui-font)!important;font-size:15px!important;margin:0}
+ .notebook-save-dialog.studio-side-panel h2{font-size:18px!important;line-height:1.35}
+ .notebook-save-dialog.studio-side-panel form{gap:8px}
+ .notebook-save-dialog.studio-side-panel textarea{min-height:64px!important;height:64px;field-sizing:content;max-height:30dvh}
+}
+@media screen and (max-width:850px){
+ #learningTaskDeadlineDialog.studio-inline-form :is(.check,.board-actions){grid-column:1/-1}
+}
+@media screen and (min-width:851px){
+ #studentProgress #learningTasks .learning-task-row{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;column-gap:8px}
+ #studentProgress #learningTasks .learning-task-row .learning-task-label{grid-area:1/1}
+ #studentProgress #learningTasks .learning-task-row .learning-task-actions{grid-area:1/3;flex-wrap:nowrap}
+ #studentProgress #learningTasks .learning-task-row>:not(.learning-task-label,.learning-task-actions,.learning-task-deadline){grid-row:1}
+ #learningTaskDeadlineDialog.studio-inline-form #learningTaskDeadlineEditForm{grid-template-columns:auto 150px auto 180px auto minmax(0,1fr);column-gap:10px}
+ #teacherReaderPage :is(#readerFolderDialog,#readerTitleDialog).studio-inline-form form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px}
+ #readerFolderDialog.studio-inline-form :is(h2,p){flex:1 1 100%}
+ :is(#readerFolderDialog,#readerTitleDialog).studio-inline-form label:not([hidden]){flex:1 1 220px}
+ :is(#readerFolderDialog,#readerTitleDialog).studio-inline-form .board-actions{flex:none;flex-wrap:nowrap}
+ .reader-sidebar #readerTitleDialog.studio-inline-form .board-actions{margin-inline-start:auto}
+}
 @media screen{
  dialog.studio-inline-form[open]:not(:modal){position:static!important;inset:auto!important;z-index:auto;width:auto!important;max-width:none!important;max-height:none!important;box-sizing:border-box;margin:8px 0!important;padding:12px!important;overflow:visible;border:1px solid var(--line)!important;border-radius:12px;background:#fff;box-shadow:none;scroll-margin:90px 0 16px}
  /* Above full-screen reading and writing, below notices and the toast. */
  .studio-side-panel{position:fixed!important;z-index:9000;box-sizing:border-box;margin:0!important;overflow:auto;overscroll-behavior:contain;background:#fff;color:var(--studio-ui-ink);border:1px solid var(--line)!important}
- .studio-dictionary{display:grid;gap:8px}
- .studio-dictionary-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
- .studio-dictionary-head h3{margin:0}
- .studio-dictionary input{width:100%;min-height:44px;margin:0;box-sizing:border-box;font-size:18px!important}
- .studio-dictionary-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
- .studio-dictionary button{min-height:44px;margin:0;width:auto;white-space:nowrap}
 }
 @media screen and (min-width:1000px) and (min-height:541px){
  .studio-side-panel{inset:calc(var(--panel-top,0px) + 12px) 12px auto auto!important;width:264px!important;max-height:calc(100dvh - var(--panel-top,0px) - 24px)!important;padding:12px!important;border-radius:12px;box-shadow:0 4px 18px #332b3e1f}

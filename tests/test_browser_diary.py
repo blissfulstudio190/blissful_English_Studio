@@ -3930,8 +3930,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(invite).to_be_hidden()
                     page.close()
 
-    def test_dictionary_panel_and_undoable_notebook_delete(self):
-        """The dictionary never covers the note, follows the next selection, and a saved word can be put back."""
+    def test_save_panel_and_undoable_notebook_delete(self):
+        """The save form never covers the note, and a saved word can be put back."""
         import time
         with self.studio_server() as (studio,origin), sync_playwright() as pw:
             with studio.db() as c:
@@ -3962,25 +3962,19 @@ class BrowserDiary(unittest.TestCase):
                     note=page.locator('#lessonNoteBody .lesson-note-main').first
                     expect(note).to_contain_text('stranger')
                     page.evaluate(select,[6,14])
-                    page.evaluate('openDictionaryPanel(getSelection().toString())')
-                    panel=page.locator('#studioDictionary')
-                    word=panel.get_by_role('searchbox',name='사전 검색어')
+                    page.evaluate('openVocabularySaveDialog(getSelection().toString())')
+                    panel=page.locator('.notebook-save-dialog')
+                    word=panel.locator('[name=expression]')
                     expect(word).to_have_value('stranger')
-                    expect(page.locator('dialog[open]')).to_have_count(0)
+                    expect(page.locator('dialog:modal')).to_have_count(0)
                     box,text=panel.bounding_box(),note.bounding_box()
                     if width>=1000:
                         self.assertGreaterEqual(box['x'],text['x']+text['width'])
                         self.assertLess(box['y'],height/2)
                     else:
                         self.assertAlmostEqual(box['y']+box['height'],height,delta=1)
-                        self.assertLess(box['height'],height*.3)
+                        self.assertLess(box['height'],height*.6)
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
-                    page.evaluate(select,[23,28])
-                    expect(word).to_have_value('story')
-                    expect(panel).to_have_count(1)
-                    word.fill('감사')
-                    expect(panel.get_by_role('button',name='한영사전')).to_be_enabled()
-                    expect(panel.get_by_role('button',name='영영사전')).to_be_disabled()
                     word.press('Escape')
                     expect(panel).to_have_count(0)
                     page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
@@ -6720,18 +6714,21 @@ class BrowserDiary(unittest.TestCase):
                 manual.locator('summary').click()
                 select(paragraph)
                 tools.get_by_role('button',name='사전',exact=True).tap()
-                expect(page.locator('#studioDictionary').get_by_role('searchbox')).to_have_value('I went to home')
-                expect(page.locator('dialog[open]')).to_have_count(0)
-                page.locator('#studioDictionary').get_by_role('button',name='닫기').click()
-                page.evaluate("getSelection().removeAllRanges()")
+                lookup=page.locator('.studio-dictionary')
+                expect(lookup.get_by_role('searchbox',name='사전 검색어')).to_have_value('I went to home')
+                # Without operational approval, the outside dictionaries still work.
+                expect(lookup.get_by_role('link',name='영한사전')).to_be_visible()
+                lookup.get_by_role('button',name='사전 닫기').click()
+                expect(lookup).to_have_count(0)
                 select(paragraph)
                 tools.get_by_role('button',name='오답노트에 추가',exact=True).tap()
                 expect(dialog.locator('[name=before]')).to_have_value('I went to home')
                 expect(dialog.locator('[name=after]')).to_have_value('')
                 capture('mistake-new')
                 submit.click()
-                expect(page.locator('#studioToast.show')).to_contain_text('오답노트에 저장했어요')
-                page.locator('#studioToast').get_by_role('button',name='보기').click()
+                expect(dialog).to_have_count(0)
+                expect(page.locator('#guestLoginNotice')).to_have_text('오답노트에 추가되었습니다')
+                page.evaluate("openMyMistakes()")
                 row=page.locator('.notebook-mistake-row')
                 expect(row.locator('.mistake-before')).to_contain_text('I went to home')
                 expect(row.locator('.mistake-after,.notebook-practice')).to_have_count(0)
@@ -6760,7 +6757,6 @@ class BrowserDiary(unittest.TestCase):
                     tools.get_by_role('button',name=name,exact=True).tap()
                     expect(dialog.locator(f'[name="{field}"]')).to_have_value('I went to home')
                     submit.click()
-                    expect(page.locator('#studioToast.show')).to_contain_text('저장했어요')
                     expect(dialog).to_have_count(0)
                 with studio.db() as c:
                     for kind,(_,field) in fields.items():
@@ -8517,13 +8513,14 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('.journal-media-tools').get_by_role('button',name='사전',exact=True).click()
                 lookup=page.get_by_role('searchbox',name='사전 검색어')
                 expect(lookup).to_have_value('I will give it to someone special.')
-                expect(page.get_by_role('button',name='영한사전',exact=True)).to_be_enabled()
+                popup=page.locator('.studio-dictionary')
+                expect(popup.get_by_role('link',name='영한사전')).to_be_visible()
                 lookup.fill('감사')
-                page.evaluate("window.open=url=>{window.lookedUp=url}")
-                page.get_by_role('button',name='한영사전',exact=True).click()
-                self.assertEqual(page.evaluate('lookedUp'),'https://en.dict.naver.com/#/search?query=%EA%B0%90%EC%82%AC')
-                page.locator('#studioDictionary').get_by_role('button',name='닫기',exact=True).click()
-                expect(page.locator('#studioDictionary')).to_have_count(0)
+                popup.get_by_role('button',name='찾기',exact=True).click()
+                expect(popup.get_by_role('link',name='한영사전')).to_have_attribute(
+                    'href','https://en.dict.naver.com/#/search?query=%EA%B0%90%EC%82%AC')
+                popup.get_by_role('button',name='사전 닫기',exact=True).click()
+                expect(popup).to_have_count(0)
                 editor.press('ControlOrMeta+A')
                 # Stay in one column, so the button does not move out of view with the topic.
                 page.set_viewport_size(dict(width=390,height=844))

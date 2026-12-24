@@ -166,8 +166,8 @@ function parkInlineForm(dialog){
  if(dialog.open)dialog.close();home.append(dialog);
 }
 function topModalDialog(){return [...document.querySelectorAll('dialog[open]')].filter(d=>d.matches(':modal')).at(-1)}
-// One panel at a time beside the text: top right on wide screens, a bottom sheet on
-// phones, above the on-screen keyboard. The dictionary and the save forms share it.
+// One form at a time beside the text: top right on wide screens, a bottom sheet on
+// phones, above the on-screen keyboard. Forms about selected text use it.
 let sidePanel=null;
 function sidePanelBeside(){return matchMedia('(min-width:1000px) and (min-height:541px)').matches}
 function fitSidePanel(){
@@ -214,48 +214,6 @@ function openSidePanelForm(dialog){
  mountSidePanel(dialog);dialog.show();fitSidePanel();revealAboveSidePanel(chosen);
 }
 
-// One dictionary for Reader, lessons, community and the journal. It follows the next
-// selection instead of reopening.
-let dictionaryFollow=0;
-function closeDictionaryPanel(){closeSidePanel(document.getElementById('studioDictionary'))}
-function openDictionaryPanel(seed=''){
- let panel=document.getElementById('studioDictionary');
- if(panel&&panel.parentElement!==(topModalDialog()||document.body)){closeDictionaryPanel();panel=null}
- if(!panel){
-  panel=make('section','studio-dictionary');panel.id='studioDictionary';panel.setAttribute('aria-label','사전');
-  const head=make('div','studio-dictionary-head'),field=make('input'),actions=make('div','studio-dictionary-actions');
-  const close=button('닫기','secondary',closeDictionaryPanel);
-  field.type='search';field.maxLength=120;field.autocomplete='off';field.placeholder='영어 또는 한국어';field.setAttribute('aria-label','사전 검색어');
-  const word=()=>field.value.trim(),korean=()=>/[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(word());
-  const english=button('영영사전','secondary',()=>openLearningDictionary(word(),'en'));
-  const naver=button('영한사전','primary',()=>openLearningDictionary(word(),'ko'));
-  field.oninput=()=>{naver.textContent=korean()?'한영사전':'영한사전';naver.disabled=!word();english.disabled=!word()||korean()};
-  field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();naver.click()}};
-  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDictionaryPanel()}});
-  head.append(make('h3','','사전'),close);actions.append(naver,english);panel.append(head,field,actions);
-  mountSidePanel(panel);
-  document.addEventListener('selectionchange',followDictionarySelection);
- }
- const field=panel.querySelector('input');
- setDictionaryWord(panel,seed);
- if(!field.value)field.focus({preventScroll:true});
- else revealAboveSidePanel();
-}
-function setDictionaryWord(panel,text){
- const field=panel.querySelector('input');
- field.value=String(text).replace(/\s+/g,' ').trim().slice(0,120);field.dispatchEvent(new Event('input'));
-}
-function followDictionarySelection(){
- const panel=document.getElementById('studioDictionary');
- if(!panel){document.removeEventListener('selectionchange',followDictionarySelection);return}
- clearTimeout(dictionaryFollow);
- dictionaryFollow=setTimeout(()=>{
-  const selection=getSelection(),text=selection?.toString().trim()||'';
-  const element=selection?.anchorNode?.nodeType===1?selection.anchorNode:selection?.anchorNode?.parentElement;
-  if(!panel.isConnected||!text||text.length>120||!element||element.closest('.studio-dictionary,button,header,footer,nav')||!element.closest('main,dialog'))return;
-  setDictionaryWord(panel,text);
- },300);
-}
 
 // Shared icon-only overflow action for buttons and native disclosure summaries.
 // The same graphic rotates on compact screens; keep the control's original

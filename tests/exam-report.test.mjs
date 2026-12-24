@@ -7,23 +7,15 @@ const kit=file=>readFileSync(new URL('../static/speaking-kit/'+file,import.meta.
 const rules=await import('data:text/javascript,'+encodeURIComponent(
  'const el=()=>{throw Error("DOM")},action=el;'+kit('insights.js')+kit('exam-report.js')));
 
-const answer=(seconds,transcript='one two three four five six',recorded=true)=>({seconds,transcript,recorded});
-const check=(question,accuracy,fluency,sounds=[])=>({question,metrics:{accuracy,fluency},sounds});
+const check=(question,accuracy,fluency,sounds=[],seconds=30)=>({question,seconds,metrics:{accuracy,fluency},sounds});
 const hit=(sound,word,score,start)=>({sound,word,score,start,guide:'tip'});
-
-test('delivery checks come from the start, middle and end and skip very short answers',()=>{
- assert.deepEqual(rules.pickChecks(Array.from({length:15},()=>answer(40))),[0,7,14]);
- const mixed=Array.from({length:15},()=>answer(40));
- mixed[0]=answer(3);mixed[7]=answer(40,'Yes I do.');mixed[14]=answer(40,'',false);
- assert.deepEqual(rules.pickChecks(mixed),[1,6,13]);
- assert.deepEqual(rules.pickChecks([answer(2),answer(20),answer(20,'')]),[1,2]);
- assert.deepEqual(rules.pickChecks([]),[]);
-});
 
 test('missing checks are left out instead of counting as zero',()=>{
  const {delivery}=rules.combineChecks([check(1,90,null),check(8,80,70)]);
- assert.deepEqual(delivery,{checked:2,accuracy:85,fluency:70});
- assert.deepEqual(rules.combineChecks([check(1,75,null)]).delivery,{checked:1,accuracy:75});
+ assert.deepEqual(delivery,{checked:2,accuracy:85,fluency:70,full:true});
+ // Clips of one answer count as one answer, and a short last clip weighs less.
+ assert.deepEqual(rules.combineChecks([check(1,90,90),check(1,60,60,[],10)]).delivery,{checked:1,accuracy:83,fluency:83,full:true});
+ assert.deepEqual(rules.combineChecks([check(1,75,null)]).delivery,{checked:1,accuracy:75,full:true});
  assert.deepEqual(rules.combineChecks([]),{delivery:null,sound:null});
  assert.equal(rules.deliveryLabel('accuracy',undefined),'');
  assert.equal(rules.deliveryLabel('accuracy',80),'Clear');

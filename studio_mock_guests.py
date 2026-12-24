@@ -18,7 +18,7 @@ LINKS = {
 GRACE = timedelta(hours=3)
 # A guest is only a student on these routes. Every other route sees a visitor.
 API_PATHS = frozenset('/api/studio/' + name for name in (
-    'opic-survey', 'speaking-history', 'speaking-results', 'speaking-report', 'speaking-feedback', 'tts'))
+    'opic-survey', 'speaking-history', 'speaking-results', 'speaking-report', 'speaking-feedback', 'pronunciation', 'tts'))
 
 
 def is_open(exam, now):

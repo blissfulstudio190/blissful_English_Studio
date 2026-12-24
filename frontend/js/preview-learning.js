@@ -83,13 +83,32 @@ function studioSampleLearning(state){
    notes.unshift(item);return item;
  }
  const postFor=(daily,id)=>(daily?state.daily:state.board)?.find(p=>p.id===id);
+ const folders=()=>[...new Set(byKind('vocab').map(r=>r.folder).filter(Boolean))].sort();
+ // A small fixed dictionary. The sample screen never contacts a provider.
+ function lookup(data){
+   const samples={
+     joy:['joy','/dʒɔɪ/','명사','기쁨, 즐거움','The children jumped for joy.','아이들은 기뻐서 뛰었다.'],
+     letter:['letter','/ˈlɛtər/','명사','편지','She wrote a letter to her friend.','그녀는 친구에게 편지를 썼다.'],
+     'look forward to':['look forward to','/lʊk ˈfɔrwərd tu/','구동사','~을 기대하다','I look forward to our next lesson.','다음 수업이 기대돼요.'],
+     kindness:['kindness','/ˈkaɪndnəs/','명사','친절, 다정한 행동','Thank you for your kindness.','친절에 감사드려요.'],
+     walk:['walk','/wɔk/','동사','걷다, 산책하다','We walk in the park every day.','우리는 매일 공원에서 걷는다.'],
+     감사:['gratitude','/ˈɡrætɪtud/','명사','감사, 고마움','He expressed his gratitude.','그는 감사를 표했다.']
+   };
+   const word=text(data.text),row=samples[word.toLowerCase()];
+   if(!row)throw Error('샘플 사전에서 joy, letter, kindness, look forward to 등을 찾아볼 수 있어요.');
+   const [expression,pronunciation,part_of_speech,meaning,example,example_translation]=row,has=!!text(data.sentence);
+   return {text:word,context_meaning:has?meaning:'',context_note:'',
+     senses:[{expression,pronunciation,part_of_speech,meaning,example,example_translation,fits_context:has}],
+     saved:byKind('vocab').filter(r=>r.expression.toLowerCase()===expression.toLowerCase()).map(r=>fields(r,['expression','meaning']))};
+ }
  function notebook(data){
    const {action,id,note_id}=data;
    const origin=fields(data,['source_kind','source_id','source_page','material_id']);
    if(action==='vocab_add'){
      const expression=required(text(data.expression)),meaning=text(data.meaning);
      if(byKind('vocab').some(r=>r.expression.toLowerCase()===expression.toLowerCase()&&(!meaning||r.meaning===meaning)))return {already_saved:true};
-     const item=addItem('vocab',{expression,meaning,...origin});
+     const details=fields(data,['pronunciation','part_of_speech','context_meaning','example','example_translation','source_sentence','folder']);
+     const item=addItem('vocab',{expression,meaning,...details,...origin});
      schedule.set(item.id,{stage:0,review_stage:0,next_review:today,due:true});
      return {ok:true,id:item.id};
    }
@@ -110,7 +129,7 @@ function studioSampleLearning(state){
      if(action==='vocab_update'){
        const expression=required(text(data.expression));
        if(expression!==item.expression)practice.delete(id);
-       item.expression=expression;item.meaning=text(data.meaning);
+       item.expression=expression;item.meaning=text(data.meaning);if(data.folder!==undefined)item.folder=text(data.folder);
      }else if(action==='scrap_update')item.memo=text(data.memo);
      else{
        if(item.post_id){const p=postFor(item.source_type==='daily',item.post_id.replace(/^daily:/,''));if(p)p.scrapped=false}
@@ -301,6 +320,7 @@ function studioSampleLearning(state){
     case 'learning/tasks':if(write)changeTask(data);return {items:taskList()};
     case 'learning/homework':return homeworkRequest(input,write);
     case 'learning/search':if(!write)return search(input.q);break;
+    case 'learning/dictionary':return write?lookup(data):{enabled:true,folders:folders()};
     case 'learning/vocab-practice':return writing(input,write);
     case 'learning/vocab-review':return reviewItems('vocab',q,data,write);
     case 'learning/mistakes':{

@@ -87,7 +87,25 @@ function centerNotice(message){
   if(!el){el=document.createElement('p');el.className='studio-inline-notice';el.setAttribute('role','status');dialog.prepend(el)}
   el.textContent=text;return;
  }
+ clearSavedNotice();
  const el=$('#guestLoginNotice');el.textContent=text;el.classList.remove('hidden');clearTimeout(guestPassTimer);guestPassTimer=setTimeout(()=>el.classList.add('hidden'),6000);
+}
+// A saved word or note is confirmed in the same corner, with the studio favicon.
+// The top layer keeps it visible above an open dialog without moving that page.
+function savedNotice(message){
+ const el=$('#guestLoginNotice'),icon=make('img');
+ icon.src='/blissful-bookmark-icon.png';icon.alt='';icon.width=icon.height=22;
+ clearTimeout(guestPassTimer);
+ if(el.matches(':popover-open'))el.hidePopover();
+ el.replaceChildren(icon,make('span','',message));
+ el.classList.add('saved-notice');el.classList.remove('hidden');
+ if(el.showPopover){el.popover='manual';el.showPopover()}
+ guestPassTimer=setTimeout(clearSavedNotice,3500);
+}
+function clearSavedNotice(){
+ const el=$('#guestLoginNotice');
+ if(el.popover&&el.matches(':popover-open'))el.hidePopover();
+ el.removeAttribute('popover');el.classList.remove('saved-notice');el.classList.add('hidden');
 }
 function shortagePassNotice(){if(!student||editing)return;centerNotice('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.')}
 function purchasePassNotice(){if(!student||editing)return;if(studentPassOrders().some(r=>['paid','demo'].includes(r.status))){shortagePassNotice();return;}centerNotice('즐거운 영어의 시작, 수강권을 준비해 주세요.')}
