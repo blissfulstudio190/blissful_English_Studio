@@ -3500,6 +3500,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.goto('https://studio.test/?page=teacher-lesson-notes')
                 summary = page.locator('.teacher-workspace-nav-details > summary')
                 expect(summary).to_be_visible()
+
+                def settle():
+                    # The header refits and the fold state is stored in the frames after a change.
+                    page.evaluate("""async()=>{for(let i=0;i<4;i++)await new Promise(requestAnimationFrame);
+                        await new Promise(r=>setTimeout(r));}""")
+
                 for view in ('teacher', 'extras', 'teacherNotesPage', 'adminAllNotesPage', 'teacherLibraryPage',
                              'adminMaterialsPage', 'teacherMessagesPage', 'teacherProfile', 'accountingPage'):
                     page.set_viewport_size(dict(width=1654, height=720))
@@ -3507,6 +3513,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#' + view)).to_be_visible()
                     for width in (1920, 1654, 1350):
                         page.set_viewport_size(dict(width=width, height=720))
+                        settle()
                         rights = []
                         for opened in (True, False):
                             with self.subTest(view=view, width=width, opened=opened):
@@ -3521,11 +3528,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                                        box['rail']['left'] - box['section']['right'], delta=1)
                                 self.assertGreaterEqual(summary.bounding_box()['height'], 44)
                             summary.click()
+                            settle()
                         # Folding returns the rail's width to the page.
                         self.assertGreater(rights[1], rights[0])
                     for width in (1349, 1024, 768, 390, 320):
                         with self.subTest(view=view, width=width):
                             page.set_viewport_size(dict(width=width, height=800))
+                            settle()
                             box = page.evaluate(geometry, view)
                             self.assertLessEqual(box['scroll'], box['width'])
                             self.assertAlmostEqual(box['rail']['left'], box['section']['left'], delta=1)
