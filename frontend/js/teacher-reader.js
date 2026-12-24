@@ -89,7 +89,6 @@
   if(state)status.dataset.noticeState=state;else delete status.dataset.noticeState;
   status.textContent=t;
  };
- const reportSaved=label=>duplicate=>report(duplicate?'이미 저장되어 있습니다.':label+'에 저장했습니다.',duplicate?'info':'success');
  const workspace=root.querySelector('.reader-workspace'),toolbar=root.querySelector('.reader-toolbar'),sidebar=root.querySelector('.reader-sidebar'),body=root.querySelector('.reader-body');
  const hero=root.querySelector('.reader-hero'),documentActions=hero.querySelector('.reader-document-actions'),dockAnchor=document.createComment('reader playback dock');
  const controls=make('div','reader-inline-controls reader-control-dock document-reader-dock');controls.dataset.studyTitle=root.querySelector('.reader-page-title')?.textContent.trim()||'Reader';toolbar.before(dockAnchor,controls);controls.append(toolbar,root.querySelector('.reader-progress'),status);
@@ -577,7 +576,7 @@
   window.getSelection()?.removeAllRanges();selectedHighlightRanges=[];pendingUserSelection=false;resetSelectionActions();report('');
   setShadowOpen(true);documentTools.open=false;playerDisclosure.open=false;
   const currentPage=page(),identity=qaIdentity();
-  const panel=openPractice(fileTitle+' · '+currentPage.label,text,[],false,true,shadowHost,null,true,null,{liveSource:[currentPaper],sourceRanges:parts,seek:true,feedbackView:{host:pronunciationBody,drawer:pronunciationDrawer,reveal:revealPronunciationDrawer,reset:resetPronunciationDrawer,show:showPronunciationDrawer,locate:locatePronunciationWord,clearMarks:clearPronunciationMarks,save:member()?word=>openVocabularySaveDialog(word,reportSaved('단어장'),readerNotebookOrigin()):null},isCurrent:()=>visible()&&page()===currentPage&&identity===qaIdentity()});
+  const panel=openPractice(fileTitle+' · '+currentPage.label,text,[],false,true,shadowHost,null,true,null,{liveSource:[currentPaper],sourceRanges:parts,seek:true,feedbackView:{host:pronunciationBody,drawer:pronunciationDrawer,reveal:revealPronunciationDrawer,reset:resetPronunciationDrawer,show:showPronunciationDrawer,locate:locatePronunciationWord,clearMarks:clearPronunciationMarks,save:member()?word=>openVocabularySaveDialog(word,null,readerNotebookOrigin()):null},isCurrent:()=>visible()&&page()===currentPage&&identity===qaIdentity()});
   const dock=panel?.querySelector('.shadow-control-dock');if(dock&&activateInlineStudy(panel))dockReader(dock);
  }
  setShadowOpen(false);
@@ -1247,7 +1246,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   saveVocab.disabled=!ready||!allowed||selectedText.length>200;
   saveMistake.disabled=!ready||!allowed||selectedText.length>12000;
   saveScrap.disabled=!ready||!allowed||selectedText.length>4000;
-  dictionary.disabled=!ready||selectedText.length>120;
+  dictionary.disabled=!ready||selectedText.length>200;
   selectionShadow.disabled=!ready;
  }
  function resetSelectionActions(){
@@ -1260,14 +1259,24 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   }else if(selectedRange)resetSelectionActions();
  },true);
  selectionActions.addEventListener('click',event=>{if(event.target.closest('button'))resetSelectionActions()});
- function saveSelection(save,label){
-  if(visible()&&canUseVocabulary()&&!window.studioStudentPreview&&selectedText)save(selectedText,reportSaved(label),readerNotebookOrigin());
+ function saveSelection(save){
+  if(visible()&&canUseVocabulary()&&!window.studioStudentPreview&&selectedText)save(selectedText,null,readerNotebookOrigin());
  }
- dictionary.onclick=()=>materialDictionaryPopup(selectedText);
- saveScrap.onclick=()=>saveSelection(openScrapSaveDialog,'스크랩');
+ // Both views keep source offsets, so the original passage supplies the context.
+ dictionary.onclick=()=>{
+  if(!selectedRange)return;
+  const {start,end,section}=selectedRange,selection=window.getSelection();
+  const words=selectedHighlightRanges.flatMap(range=>(originalWords.get(range.page)||[]).filter(word=>{
+   const at=Number(word.dataset.originalOffset);return at>=range.start&&at<range.end;
+  }));
+  const anchor=!pdfPane.hidden?words:selection.rangeCount&&!selection.isCollapsed&&paper.contains(selection.anchorNode)
+   ?selection.getRangeAt(0).cloneRange():active;
+  openStudioDictionary(selectedText,{anchor,origin:readerNotebookOrigin(),passage:{text:pages[section].text,start,end}});
+ };
+ saveScrap.onclick=()=>saveSelection(openScrapSaveDialog);
  selectionShadow.onclick=()=>{if(selectedRange){const range=selectedRange;if(range.section!==pageIndex)go(range.section);openShadow(range)}};
- saveVocab.onclick=()=>saveSelection(openVocabularySaveDialog,'단어장');
- saveMistake.onclick=()=>saveSelection(openMistakeSaveDialog,'오답노트');
+ saveVocab.onclick=()=>saveSelection(openVocabularySaveDialog);
+ saveMistake.onclick=()=>saveSelection(openMistakeSaveDialog);
  function showSelectedRange(text,start,end,highlightRanges=null,section=pageIndex){
   const p=pages[section];
   selectedHighlightRanges=highlightRanges||(text&&p?[{page:p.page,start:p.sourceOffset+start,end:p.sourceOffset+end}]:[]);

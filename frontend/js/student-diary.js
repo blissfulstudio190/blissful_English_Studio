@@ -793,8 +793,8 @@
   const attachments=node('div','','journal-attachments');
   const dictionary=b('',()=>{
    // Look up the selected words, in the entry or its corrected version.
-   const chosen=getSelection();
-   journalDictionary(node,b,dialog.contains(chosen?.anchorNode)?chosen.toString():'');
+   const chosen=getSelection(),inside=chosen?.rangeCount&&dialog.contains(chosen.anchorNode);
+   openStudioDictionary(inside?chosen.toString():'',{anchor:inside?chosen.getRangeAt(0).cloneRange():null,origin:notebookOrigin('journal')});
   });
   journalMediaLabel(dictionary,'dictionary','사전');dictionary.title='영한 · 한영 사전';dictionary.setAttribute('aria-haspopup','dialog');
   dictionary.onmousedown=event=>event.preventDefault();
@@ -943,7 +943,7 @@
      const candidate=result.candidates?.find(x=>x.before===item.before&&x.after===item.after);if(!candidate)continue;
      item.saved=candidate.saved;
      const save=b('오답노트',async()=>{if(!current(e)||row?.original!==data.original||!row.corrected)return;save.disabled=true;
-      try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;paintSave()}}
+      try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;paintSave();notebookSavedNotice('mistake')}}
       catch(err){if(current(e))setStudioNotice(status,err.message,'error')}finally{refreshReview()}
      },'secondary journal-issue-save');
      function paintSave(){
