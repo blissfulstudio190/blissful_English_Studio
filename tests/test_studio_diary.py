@@ -866,14 +866,15 @@ class DiaryTests(unittest.TestCase):
 
     def test_introductory_dates_and_budget_thresholds(self):
         from datetime import date
-        from studio_ai_budget import learning_intro_active, record_openai_usage, warn_tts_budget
+        from studio_ai_budget import learning_intro_active, record_openai_usage, save_openai_limit, warn_tts_budget
         self.assertFalse(learning_intro_active(date(2026,12,14)))
         self.assertTrue(learning_intro_active(date(2026,12,15)))
         self.assertTrue(learning_intro_active(date(2027,1,31)))
         self.assertFalse(learning_intro_active(date(2027,2,1)))
         with self.db() as c:
             c.execute('CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL)')
-            with patch.dict(os.environ,{'OPENAI_MONTHLY_LIMIT_USD':'1'}):
+            save_openai_limit(c,100,1.0)
+            with self.subTest('thresholds'):
                 record_openai_usage(c,'2026-12-15','gpt-4.1-mini',{'usage':{'input_tokens':2000000,'output_tokens':0}})
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],1)
                 record_openai_usage(c,'2026-12-15','gpt-4.1-mini',{'usage':{'input_tokens':500000,'output_tokens':0}})

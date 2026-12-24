@@ -333,16 +333,13 @@ class SpeakingFeedbackTests(unittest.TestCase):
             self.assertEqual([r[1] for r in c.execute('PRAGMA table_info(speaking_ai_daily)')],['owner','day','action','uses'])
 
     def test_monthly_openai_limit_is_ninety_dollars_and_resets(self):
-        import os, sqlite3
-        from unittest.mock import patch
-        from studio_ai_budget import charge_openai, openai_allowed, openai_monthly_limit, openai_spent, transcription_cost
+        import sqlite3
+        from studio_ai_budget import (charge_openai, openai_allowed, openai_monthly_limit, openai_spent,
+                                      save_openai_limit, transcription_cost)
         from studio_speaking_feedback import reserve_usage
         self.assertEqual(transcription_cost(60), 4_500_000)  # USD 0.0045 per minute
-        for value in ('', 'bad', '-1', 'NaN', 'Infinity'):
-            with patch.dict(os.environ, {'OPENAI_MONTHLY_LIMIT_USD': value}):
-                self.assertEqual(openai_monthly_limit(), 90)
-        with patch.dict(os.environ), sqlite3.connect(':memory:', isolation_level=None) as c:
-            os.environ.pop('OPENAI_MONTHLY_LIMIT_USD', None)
+        with sqlite3.connect(':memory:', isolation_level=None) as c:
+            self.assertEqual(openai_monthly_limit(c), 90)
             minute = transcription_cost(60)
             self.assertTrue(reserve_usage(c, 'a', '2026-12-30', 'transcribe', minute))
             self.assertEqual(openai_spent(c, '2026-12-30'), minute)
@@ -353,6 +350,15 @@ class SpeakingFeedbackTests(unittest.TestCase):
             self.assertFalse(reserve_usage(c, 'b', '2026-12-31', 'suggest'))
             self.assertEqual(openai_spent(c, '2026-12-31'), 90_000_000_000)
             self.assertTrue(reserve_usage(c, 'b', '2027-01-01', 'suggest'))
+            # The administrator's new limit applies at once, in either direction.
+            save_openai_limit(c, 10000, 1.0)
+            self.assertTrue(openai_allowed(c, '2026-12-31'))
+            save_openai_limit(c, 0, 2.0)
+            self.assertFalse(openai_allowed(c, '2027-01-01'))
+            for invalid in (-1, 100001, 9.5, '90', True, None):
+                with self.assertRaises(ValueError):
+                    save_openai_limit(c, invalid, 3.0)
+            self.assertEqual(openai_monthly_limit(c), 0)
 
 
 if __name__ == '__main__':

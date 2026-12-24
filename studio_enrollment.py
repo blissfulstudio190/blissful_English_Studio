@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from flask import jsonify, session
 
 from studio_http import private_json
+from studio_ai_budget import openai_limit_changes
 import studio_account_mail as account_mail
 import studio_member_merge as member_merge
 import studio_member_phone as member_phone
@@ -152,6 +153,7 @@ def register_routes(app):
             rows=[dict(created=r['created'],student=names.get(r['student_id'],'Former student'),action='Booking · '+r['action'],detail=(r['new_date'] or r['old_date'] or '')+' '+(r['new_start'] or r['old_start'] or '')) for r in c.execute("SELECT * FROM booking_events WHERE actor='admin' ORDER BY created DESC LIMIT 100")]
             rows += [dict(created=r['created'],student=names.get(r['owner'],'Former student'),action='Enrollment status',detail=r['previous']+' → '+r['current']) for r in studio_read(c,'teacher_enrollment_history',limit=100)]
             rows += [dict(created=r['updated'],student=names.get(r['owner'],'Former student'),action='Lesson note draft',detail='Saved revision') for r in c.execute("SELECT owner,updated FROM lesson_note_drafts ORDER BY updated DESC LIMIT 100")]
+            rows += [dict(created=created,student='OpenAI',action='AI limit',detail=f'${old/100:,.2f} → ${new/100:,.2f}') for old,new,created in openai_limit_changes(c)]
             return private_json(items=sorted(rows,key=lambda r:r['created'],reverse=True)[:100])
 
     @app.post('/api/admin/student-birth-date')

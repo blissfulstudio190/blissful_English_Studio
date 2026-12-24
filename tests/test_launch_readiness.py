@@ -659,6 +659,37 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('이번 달 AI 사용 한도', response.json['error'])
             stt.assert_not_called()
 
+    def test_admin_sees_ai_usage_and_sets_the_monthly_limit(self):
+        from studio_ai_budget import charge_openai, openai_allowed
+        path, teacher, student = '/api/admin/ai-usage', self.teacher(), self.member()
+        day = self.studio.now().date().isoformat()
+        for client in (student, self.studio.app.test_client()):
+            self.assertEqual(client.get(path).status_code, 403)
+            self.assertEqual(self.post(client, path, dict(limit_cents=1)).status_code, 403)
+        try:
+            with self.studio.db() as c:
+                charge_openai(c, day, 12_340_000_000)
+                charge_openai(c, '2026-01-05', 5_000_000_000)
+                c.commit()
+            shown = teacher.get(path)
+            self.assertIn('no-store', shown.headers['Cache-Control'])
+            self.assertEqual((shown.json['month'], shown.json['limit_usd']), (day[:7], 90))
+            self.assertGreaterEqual(shown.json['used_usd'], 12.34)
+            self.assertIn(dict(month='2026-01', used_usd=5), shown.json['history'])
+            for invalid in (-1, 100001, 1.5, '90', None, True):
+                self.assertEqual(self.post(teacher, path, dict(limit_cents=invalid)).status_code, 400)
+            self.assertEqual(self.post(teacher, path, dict(limit_cents=1050)).json['limit_usd'], 10.5)
+            with self.studio.db() as c:
+                self.assertFalse(openai_allowed(c, day))
+            self.assertEqual(teacher.get(path).json['limit_usd'], 10.5)
+            log = teacher.get('/api/admin/activity-log').json['items']
+            self.assertTrue(any(r['action'] == 'AI limit' and r['detail'] == '$90.00 → $10.50' for r in log))
+        finally:
+            with self.studio.db() as c:
+                c.execute('DROP TABLE IF EXISTS studio_openai_limits')
+                c.execute('DROP TABLE IF EXISTS studio_openai_cost')
+                c.commit()
+
     def test_shared_private_http_responses(self):
         from flask import Response
         from studio_http import private_json, private_response

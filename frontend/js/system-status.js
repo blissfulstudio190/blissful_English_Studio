@@ -3,6 +3,45 @@
 
 (()=>{const panel=$('#bankTestMemberPanel'),list=$('#bankTestMembers'),status=$('#bankTestMemberStatus');let epoch=0;async function load(){if(!admin||student||local)return;const g=++epoch;list.replaceChildren();status.textContent='';try{const r=await api('admin/bank-test-members');if(g!==epoch||!admin||student)return;if(!r.members.length){list.append(make('p','tiny','먼저 본인 이메일로 회원가입을 해 주세요.'));return;}for(const m of r.members){const row=make('div','admin-row');row.append(make('span','',m.name+' · '+m.email));const btn=button(m.enabled?'테스트 권한 해제':'테스트 계정 지정','secondary',async()=>{btn.disabled=true;try{await api('admin/bank-test-members',{owner:m.id,enabled:!m.enabled});await load()}catch(e){status.textContent=e.message;btn.disabled=false}});row.append(btn);list.append(row)}}catch(e){if(g===epoch)status.textContent=e.message}}panel.addEventListener('toggle',()=>{if(panel.open)load()});$('#teacherLogout').addEventListener('click',()=>{epoch++;panel.open=false;list.replaceChildren();status.textContent=''})})();
 
+// OpenAI only: this month's estimate and the administrator's own monthly limit.
+const loadAiUsage=(()=>{
+ const form=$('#aiUsageForm'),field=form.elements.limit,save=form.querySelector('button'),status=$('#aiUsageStatus');
+ let version=0,saved=null;
+ const usd=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const allowed=()=>admin&&!student&&!local&&!config.review&&!window.studioStudentPreview;
+ const cents=()=>Math.round(Number(field.value)*100);
+ const paint=()=>{save.disabled=saved===null||!field.value||cents()===saved;};
+ const tell=(text,state='success')=>{status.dataset.noticeState=state;status.textContent=text;};
+ function show(d,keepDraft){
+  const [year,month]=d.month.split('-').map(Number),next=month%12+1,percent=d.limit_usd?d.used_usd/d.limit_usd*100:100;
+  const reached=d.used_usd>=d.limit_usd;
+  $('#aiUsageUsed').textContent=usd(d.used_usd);$('#aiUsageLimit').textContent='/ '+usd(d.limit_usd);
+  $('#aiUsageBar').value=Math.min(100,percent);
+  $('#aiUsageBar').dataset.level=reached?'full':percent>=80?'high':'ok';
+  $('#aiUsageDetail').textContent=(reached?'한도에 도달해 새 AI 요청이 중지됐어요':usd(d.limit_usd-d.used_usd)+' 남음 · '+Math.floor(percent)+'% 사용')+' · '+next+'월 1일 초기화 · 예상 금액';
+  $('#aiUsageHistory').replaceChildren(...d.history.flatMap(r=>[make('dt','',r.month.replace('-','.')),make('dd','',usd(r.used_usd))]));
+  saved=Math.round(d.limit_usd*100);if(!keepDraft)field.value=String(d.limit_usd);paint();
+ }
+ async function load(){
+  if(!allowed())return;
+  const v=++version,draft=saved!==null&&field.value!==''&&cents()!==saved;
+  try{const d=await api('admin/ai-usage');if(v===version&&allowed())show(d,draft);}
+  catch(e){if(v===version)tell(e.message,'error');}
+ }
+ field.oninput=()=>{status.textContent='';paint();};
+ form.onsubmit=async event=>{
+  event.preventDefault();if(!allowed()||save.disabled)return;
+  const v=++version;save.disabled=field.disabled=true;status.textContent='';
+  try{const d=await api('admin/ai-usage',{limit_cents:cents()});if(v===version&&allowed()){show(d);tell('저장했습니다.');}}
+  catch(e){if(v===version)tell(e.message,'error');}
+  finally{field.disabled=false;paint();}
+ };
+ $('#teacherLogout').addEventListener('click',()=>{
+  version++;saved=null;form.reset();save.disabled=true;status.textContent='';$('#aiUsageUsed').textContent='—';
+  for(const id of ['#aiUsageLimit','#aiUsageDetail','#aiUsageHistory'])$(id).replaceChildren();$('#aiUsageBar').value=0;
+ });
+ return load;
+})();
 // Keep the same mounted forms while switching categories so unsaved edits survive.
 (()=>{
  const tabs=document.getElementById('teacherSettingsTabs');
@@ -57,6 +96,7 @@
   tabs.hidden=false;
   tabs.dataset.selected=key;
   if(key==='profile')$('#teacherIdentityCard').open=true;
+  if(key==='system'){$('#aiUsageCard').open=true;void loadAiUsage();}
   if(key==='notifications')$('#teacherQaPrefs').open=true;
   if(key==='integrations'){
    const calendar=$('#teacherCalendarSyncCard');

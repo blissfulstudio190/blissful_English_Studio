@@ -28,8 +28,10 @@ def settings_fixture(browser):
         const $=query=>document.querySelector(query),config={},calls=[],local=false;
         let admin=true,student=null,currentStudioView='teacherProfile',stops=0;
         function stopTeacherProfileVoice(){ stops++; }
+        const usage={month:'2026-12',used_usd:74.5,limit_usd:90,history:[{month:'2026-11',used_usd:18.2}]};
         const api=async(path,data)=>{
           calls.push([path,data]);
+          if(path==='admin/ai-usage'){if(data)usage.limit_usd=data.limit_cents/100;return structuredClone(usage);}
           if(data)throw Error('Unexpected update');
           if(path==='admin/calendar/status')return {enabled:true,configured:true,failed:0,pending:0};
           if(path==='config')return {cardRequestEnabled:true,cardInvoiceAuto:true,bankTransferEnabled:true,
@@ -91,7 +93,34 @@ class TeacherSettings(unittest.TestCase):
             page.evaluate("selectTeacherSettingsTab('integrations')")
             self.assertFalse(page.evaluate("admin=false;selectTeacherSettingsTab('system')"))
             self.assertCountEqual(page.evaluate("calls.map(([path])=>path)"),
-                                  ['config','admin/calendar/status'] * 3 + ['admin/bank-test-members'])
+                                  ['config','admin/calendar/status'] * 3 + ['admin/bank-test-members','admin/ai-usage'])
+
+    def test_ai_usage_is_visible_and_the_limit_saves_inline(self):
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = settings_fixture(browser)
+            page.evaluate("selectTeacherSettingsTab('system')")
+            card = page.locator('#aiUsageCard')
+            field, save = card.get_by_label('월 한도 (USD)'), card.get_by_role('button', name='저장')
+            expect(card).to_contain_text('$74.50 / $90.00')
+            expect(card).to_contain_text('$15.50 남음 · 82% 사용 · 1월 1일 초기화')
+            expect(card.locator('progress')).to_have_attribute('data-level', 'high')
+            expect(card.locator('#aiUsageHistory')).to_have_text('2026.11$18.20')
+            expect(save).to_be_disabled()
+            field.fill('150')
+            # Leaving and returning keeps an unsaved amount and refreshes usage.
+            page.evaluate("selectTeacherSettingsTab('profile');usage.used_usd=80;selectTeacherSettingsTab('system')")
+            expect(card).to_contain_text('$80.00 / $90.00')
+            expect(field).to_have_value('150')
+            save.click()
+            expect(card).to_contain_text('$80.00 / $150.00')
+            expect(card).to_contain_text('저장했습니다.')
+            expect(save).to_be_disabled()
+            self.assertEqual(page.evaluate("calls.at(-1)"), ['admin/ai-usage', {'limit_cents': 15000}])
+            field.fill('50')
+            field.press('Enter')
+            expect(card).to_contain_text('한도에 도달해 새 AI 요청이 중지됐어요')
+            page.evaluate("document.getElementById('teacherLogout').click()")
+            expect(card).not_to_contain_text('$80.00')
 
     def test_tabs_fit_populated_views(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:

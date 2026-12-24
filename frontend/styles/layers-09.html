@@ -404,6 +404,18 @@
 
 <style id="studio-health-diagnostic-list">
 @media screen{
+ .ai-usage-total{margin:4px 0;font-size:18px}
+ .ai-usage-total strong{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
+ #aiUsageBar{display:block;width:100%;height:12px;accent-color:#5f8a62}
+ #aiUsageBar[data-level=high]{accent-color:#966312}
+ #aiUsageBar[data-level=full]{accent-color:#9b394d}
+ #aiUsageForm{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:12px 0 0}
+ #aiUsageForm label{flex:0 1 180px;margin:0}
+ #aiUsageForm button{width:auto;margin:0;min-height:44px}
+ #aiUsageStatus:empty{display:none}
+ #aiUsageHistory{display:grid;grid-template-columns:max-content max-content;gap:4px 16px;margin:12px 0 0}
+ #aiUsageHistory:empty{display:none}
+ #aiUsageHistory dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
  #systemStatusPanel .studio-health-checks{display:grid;gap:0;margin:8px 0 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;padding:4px 10px}
  #systemStatusPanel .studio-health-checks>p{margin:6px 0 8px}
  #systemStatusPanel .studio-health-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px;padding:8px 0;border-top:1px solid #e5e7eb}
