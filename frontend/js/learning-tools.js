@@ -1530,13 +1530,16 @@ function expandableStudyText(root,container,{minLength=420,close=()=>{},card}={}
 function startRecordingClock(status,seconds=30){const started=performance.now();const format=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');const update=()=>{const s=Math.min(seconds||Infinity,Math.floor((performance.now()-started)/1000));status.textContent='녹음 중 · '+format(s)+(seconds?' / '+format(seconds):'');};update();return setInterval(update,200);}
 // Each practice surface owns one capture. Late permission grants and delayed
 // stop events must never touch a replacement recording or another owner's UI.
-function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError,onStream}={}){
+// A caller that records many times can lend one microphone stream instead of asking again.
+function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError,onStream,
+ openStream=()=>navigator.mediaDevices.getUserMedia({audio:true}),
+ closeStream=stream=>stream.getTracks().forEach(track=>track.stop())}={}){
  let active=null;
  function release(session){
   if(active===session)active=null;
   clearTimeout(session.timer);
   clearInterval(session.clock);
-  session.stream?.getTracks().forEach(track=>track.stop());
+  if(session.stream)closeStream(session.stream);
   session.stream=null;
  }
  function stop(){
@@ -1563,7 +1566,7 @@ function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError,on
     session.timer=setTimeout(()=>{if(active===session)stop()},durationMs);
     return true;
    }
-   session.stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   session.stream=await openStream();
    if(active!==session||!valid()){release(session);return false}
    prepare();
    const chunks=[],recorder=session.recorder=new MediaRecorder(session.stream);

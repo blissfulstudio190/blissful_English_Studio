@@ -5069,7 +5069,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("student={id:'different-student'};window.studioSpeakingSimulation.sync()")
                 expect(page.locator('#speakingSetup')).to_be_visible()
                 self.assertEqual(page.locator('#speakingRecordings audio').count(),0)
-                self.assertEqual(page.evaluate('stopped'),12)  # 11 answers and one microphone check
+                self.assertEqual(page.evaluate('stopped'),1)  # One microphone for the check and all 11 answers.
                 page.locator('[data-speaking-exam=opic]').click()
                 page.locator('#speakingStart').click()
                 expect(page.locator('#speakingSurveyCount')).to_have_text('1 / 7')
@@ -5113,7 +5113,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#speakingQuestionNumber')).to_have_text(f'{number} / 15')
                     expect(page.locator('#speakingQuestionType')).to_have_text('1st Session')
                     expect(page.locator('#speakingAdjustment')).to_be_hidden()
-                    expect(page.locator('#speakingSkip')).to_have_text('다음')
+                    expect(page.locator('#speakingSkip')).to_have_text('건너뛰기')
                     expect(page.locator('#speakingSimulationPanel')).to_have_class(re.compile('speaking-exam-active'))
                     expect(page.locator('#myLessonTabs')).to_be_hidden()
                     expect(page.locator('.speaking-interview')).to_be_visible()
@@ -5127,7 +5127,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
                 page.evaluate("currentStudioView='profile';window.studioSpeakingSimulation.sync()")
                 expect(page.locator('#speakingSetup')).to_be_visible()
-                self.assertEqual(page.evaluate('stopped'),14)
+                self.assertEqual(page.evaluate('stopped'),2)
                 # Practice answers can be analyzed and retried immediately, without exposing
                 # these controls during the real simulation or repeating existing AI feedback.
                 page.evaluate("student={id:'fake-student'};currentStudioView='myLessons';window.studioSpeakingSimulation.sync()")
@@ -5288,9 +5288,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("student={id:'consent-test'};allowSpeaking=false;window.studioSpeakingSimulation.sync()")
                 page.locator('#speakingStart').click()
                 page.locator('#speakingTossGoal input[value=\"150\"]').check()
-                page.locator('#speakingVoiceChoice').check()
-                page.locator('#speakingBeginExam').click()
-                expect(page.locator('#speakingStatus')).to_contain_text('한 번 더 눌러 주세요')
+                page.locator('#speakingAutoTranscribe').uncheck()
                 page.locator('#speakingBeginExam').click()
                 for number in range(1,5):
                     expect(page.locator('#speakingQuestionNumber')).to_have_text(f'{number} / 11')

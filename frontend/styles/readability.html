@@ -2166,8 +2166,10 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .speaking-interview-mark{width:94px;height:94px;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:5px;color:var(--studio-lavender-ink,#463360);background:var(--studio-lavender-surface,#eee8fa);margin-bottom:8px}
  .speaking-interview-mark i{width:5px;height:18px;border-radius:6px;background:currentColor}
  .speaking-interview-mark i:nth-child(2n){height:31px}.speaking-interview-mark i:nth-child(3){height:42px}
- .speaking-question-actions{justify-content:flex-end;margin-bottom:0;border-top:1px solid var(--line,#ddd);padding-top:12px}
- .speaking-question-actions #speakingListen:not([hidden]){margin-right:auto}
+ /* The main action is always at the bottom right. Everything else starts from the left. */
+ .speaking-actions:not(#speakingSetup *)>:is(.primary,#speakingFinish){order:1;margin-left:auto}
+ .speaking-feedback-bar{position:sticky;bottom:0;z-index:2;margin-bottom:0;background:var(--studio-page-bg);border-top:1px solid var(--line,#ddd);padding:8px 0 max(8px,env(safe-area-inset-bottom))}
+ .speaking-question-actions{margin-bottom:0;border-top:1px solid var(--line,#ddd);padding-top:12px}
  .speaking-question-actions:not(:has(button:not([hidden]))){display:none}
  #speakingQuestion[data-recording] #speakingPhase::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#b43e41;margin-right:6px;vertical-align:1px}
  .speaking-exam-active .speaking-simulation{max-width:1000px}
@@ -2216,7 +2218,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .speaking-start-bar .speaking-actions{margin:0}
  .speaking-start-bar .message{margin:0 0 6px}
  .speaking-start-bar .message:empty{display:none}
- .speaking-start-bar #speakingBeginExam{margin-left:auto}
  .speaking-prep :is(input,button){scroll-margin-bottom:140px}
  .speaking-record-bar{display:flex;align-items:center;gap:12px;min-height:32px;margin:8px 0;color:#8f2f33;font-variant-numeric:tabular-nums}
  /* Keep the space so the question does not jump when recording starts. */

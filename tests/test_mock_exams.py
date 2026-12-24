@@ -379,6 +379,10 @@ class MockExams(unittest.TestCase):
                 expect(advance).to_have_text('녹음 완료')
                 page.wait_for_timeout(1200)
                 shot('toss-question')
+                # The main action keeps one place: the bottom right corner.
+                corner = lambda name: page.locator('#speaking' + name).evaluate(
+                    'el=>{const r=el.getBoundingClientRect();return [Math.round(r.right),Math.round(innerHeight-r.bottom)]}')
+                asked = corner('Advance')
                 advance.click()
                 expect(page.locator('#speakingPracticeReview')).to_be_visible()
                 # Read aloud: pronunciation only, no transcript or AI edits.
@@ -388,6 +392,8 @@ class MockExams(unittest.TestCase):
                 page.get_by_role('button', name='동의하고 평가하기').click()
                 expect(page.locator('.speaking-pronunciation-feedback')).to_contain_text('Very good!')
                 shot('toss-feedback')
+                moved = [abs(a - b) for a, b in zip(asked, corner('PracticeNext'))]
+                self.assertLessEqual(max(moved), 16, moved)
                 page.locator('#speakingPracticeNext').click()
                 page.locator('#speakingSkip').click()
                 expect(page.locator('#speakingQuestionNumber')).to_contain_text('3 /')
@@ -425,8 +431,9 @@ class MockExams(unittest.TestCase):
                     page.locator('#speakingSurveyNext').click()
                 page.locator('#speakingAssessmentOptions input').nth(2).check()
                 page.locator('#speakingOpicGoal input[value="IM2"]').check()
-                # The full report also sends recordings to Azure, so it needs its own agreement.
-                expect(page.locator('#speakingAutoTranscribe')).not_to_be_checked()
+                # On by default. Pressing the named start button is the agreement.
+                expect(page.locator('#speakingAutoTranscribe')).to_be_checked()
+                expect(page.locator('#speakingBeginExam')).to_have_text('동의하고 시작')
                 expect(page.locator('#speakingAutoGuide')).to_contain_text('Azure')
                 expect(page.locator('#speakingAutoInfo')).to_contain_text('관리자가 확인할 수 있습니다')
                 page.locator('#speakingAutoTranscribe').check()

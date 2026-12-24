@@ -27,6 +27,10 @@ def enabled():
     return os.environ.get('SPEAKING_AI_APPROVED') == '1' and bool(os.environ.get('OPENAI_API_KEY'))
 
 
+class NoSpeech(ValueError):
+    """The provider answered, but heard no words in the recording."""
+
+
 def provider_request(url, content, content_type):
     req = Request(url, data=content, headers={
         'Authorization': 'Bearer ' + os.environ['OPENAI_API_KEY'],
@@ -50,7 +54,9 @@ def transcribe(audio):
     result = provider_request('https://api.openai.com/v1/audio/transcriptions', payload,
                               'multipart/form-data; boundary=' + boundary)
     text = result.get('text')
-    if not isinstance(text, str) or not text.strip() or len(text) > MAX_TRANSCRIPT:
+    if isinstance(text, str) and not text.strip():
+        raise NoSpeech('Empty transcription')
+    if not isinstance(text, str) or len(text) > MAX_TRANSCRIPT:
         raise ValueError('Missing or invalid transcription')
     return {'transcript': text.strip()}
 
@@ -159,8 +165,10 @@ def register_routes(app):
                     warn_provider_quota(c, day)
             app.logger.warning('Speaking AI provider failed: HTTP %s', error.code)
             return context.error('AI 분석 서비스가 응답하지 못했습니다. 잠시 후 다시 시도해 주세요.', 502)
-        except (OSError, ValueError, TypeError, AttributeError, KeyError):
-            app.logger.warning('Speaking AI provider failed without a usable result')
+        except NoSpeech:
+            return context.error('말소리를 찾지 못했어요. 마이크 가까이에서 다시 녹음해 주세요.', 422)
+        except (OSError, ValueError, TypeError, AttributeError, KeyError) as error:
+            app.logger.warning('Speaking AI provider failed without a usable result: %s', type(error).__name__)
             return context.error('음성 또는 답변을 분석하지 못했습니다. 잠시 후 다시 시도해 주세요.', 502)
 
     @app.post('/api/studio/speaking-saved-feedback')
