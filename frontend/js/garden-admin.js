@@ -1,4 +1,4 @@
-// Preview the same artwork as My Learning with a stable, synthetic variety order.
+// Preview the same artwork as 나의 학습 with a stable, synthetic variety order.
 window.studioGardenAdmin=(()=>{
  const panel=document.getElementById('gardenAdmin');
  if(!panel)return;

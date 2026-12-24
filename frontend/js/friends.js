@@ -147,7 +147,7 @@ window.studioFriends=(()=>{
    }
   })
  }
- // Garden settings and My Profile edit the same saved audience through this one control.
+ // Garden settings and 내 정보 edit the same saved audience through this one control.
  function audienceSelect(d,notice,current,saved=()=>{}){
   const select=make('select');select.setAttribute('aria-label','정원 공개 범위');select.dataset.menuIcons='lock people people globe';
   for(const [value,title] of Object.entries({private:'나만 보기',friends:'이웃만',members:'회원 전체',public:'전체 공개 (비회원 포함)'}))select.add(new Option(title,value));

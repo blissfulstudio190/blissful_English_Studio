@@ -73,8 +73,8 @@ def public_page_shell(current, business_fields, admin_link, *, template=load_stu
     page=template()
     # Render the current Korean month before any JavaScript or API request.
     # These placeholder dates become interactive in the independent calendar script.
-    month_label=current.strftime('%B %Y')
-    dates=['<span class="dow">'+day+'</span>' for day in ('Sun','Mon','Tue','Wed','Thu','Fri','Sat')]
+    month_label=f'{current.year}년 {current.month}월'
+    dates=['<span class="dow">'+day+'</span>' for day in '일월화수목금토']
     for day in Calendar(firstweekday=6).itermonthdays(current.year,current.month):
         if day==0:
             dates.append('<span></span>')

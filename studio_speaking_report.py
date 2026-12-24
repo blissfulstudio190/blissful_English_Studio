@@ -81,7 +81,7 @@ def sound(row, total):
     number, start = row.get('question'), row.get('start')
     if type(number) is not int or not 1 <= number <= total:
         raise ValueError('Unknown question')
-    if start is not None and (type(start) not in (int, float) or not 0 <= start <= 30):
+    if start is not None and (type(start) not in (int, float) or not 0 <= start <= 2400):
         raise ValueError('Invalid start time')
     words = row.get('words')
     if not isinstance(words, list) or not 1 <= len(words) <= 3:

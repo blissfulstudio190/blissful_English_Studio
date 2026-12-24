@@ -293,7 +293,7 @@ class NotesBrowser(unittest.TestCase):
                     break
                 page.wait_for_timeout(100)
         self.assertEqual(json.loads(row['payload'])['source_kind'], 'my_note')
-        dialog.get_by_role('button', name='계속 읽기').click()
+        expect(dialog).to_have_count(0)
         full = page.locator('#studentNoteForm [data-rich-writing-focus]')
         full.click()
         self.assertTrue(page.evaluate("document.querySelector('#studentNoteForm').getBoundingClientRect().height>=innerHeight-1"))
@@ -308,23 +308,38 @@ class NotesBrowser(unittest.TestCase):
         self.assertIn('printing-receipt', cls)
         self.assertEqual(self.errors, [])
 
-    def test_ai_meaning_shows_in_the_page_and_saves_vocabulary(self):
-        with patch.dict(os.environ, {'NOTE_AI_APPROVED': '1', 'OPENAI_API_KEY': 'test-only'}):
+    def test_shared_ai_dictionary_reads_the_note_sentence_and_saves_vocabulary(self):
+        with patch.dict(os.environ, {'DICTIONARY_AI_APPROVED': '1', 'OPENAI_API_KEY': 'test-only'}):
             page = self.open()
             sent = []
-            answer = dict(meaning='~에 달려 있다', part_of_speech='동사', explanation='상황에 따라 결과가 달라질 때 써요.', example='It depends on the weather.', example_ko='날씨에 따라 달라요.')
-            page.route('**/api/student/notes/ai', lambda r: (sent.append(r.request.post_data_json), r.fulfill(json=answer)))
+            answer = dict(context_meaning='~에 달려 있다', context_note='', saved=[], senses=[dict(
+                expression='depend', pronunciation='/dɪˈpɛnd/', part_of_speech='동사', meaning='~에 달려 있다',
+                example='It depends on the weather.', example_translation='날씨에 따라 달라요.', fits_context=True)])
+
+            def lookup(route):
+                if route.request.method != 'POST':
+                    return route.fulfill(json=dict(enabled=True, folders=[]))
+                sent.append(route.request.post_data_json)
+                return route.fulfill(json=answer)
+            page.route('**/api/learning/dictionary', lookup)
             page.get_by_role('button', name='새 노트').click()
             self.editor(page).press_sequentially('Hello. It depends on you. Bye.')
             expect(page.locator('.student-note-status')).to_have_text('저장됨')
             self.editor(page).evaluate("""e=>{const t=document.createTreeWalker(e,4).nextNode(),r=document.createRange();r.setStart(t,10);r.setEnd(t,17);const s=getSelection();s.removeAllRanges();s.addRange(r)}""")
-            page.get_by_role('button', name='뜻 보기').click()
-            page.get_by_role('button', name='동의하고 사용하기').click()
-            expect(page.locator('.student-note-answer')).to_contain_text('달려 있다')
+            page.locator('#studentNoteForm .notebook-selection-tools').get_by_role('button', name='사전', exact=True).click()
+            page.get_by_role('button', name='동의하고 찾기').click()
+            popup = page.locator('.studio-dictionary')
+            expect(popup.locator('.dictionary-context')).to_contain_text('달려 있다')
             self.assertEqual((sent[0]['text'], sent[0]['sentence']), ('depends', 'It depends on you.'))
             self.shot(page, 'ai')
-            page.locator('.student-note-panel').get_by_role('button', name='단어장에 추가').click()
-            expect(page.locator('.student-note-panel .message')).to_contain_text('단어장')
+            popup.locator('.dictionary-save').click()
+            expect(popup).to_have_count(0)
+            expect(page.locator('#guestLoginNotice')).to_have_text('단어장에 추가되었습니다')
+            with self.studio.db() as c:
+                saved = json.loads(c.execute("""SELECT payload FROM studio_items WHERE kind='vocab' AND owner='note_student'
+                    AND json_extract(payload,'$.expression')='depend'""").fetchone()['payload'])
+            self.assertEqual((saved['source_kind'], saved['source_sentence']), ('my_note', 'It depends on you.'))
+            self.assertEqual(self.errors, [])
 
     def test_layout_on_phone_tablet_and_desktop(self):
         for width, height in ((360, 740), (390, 844), (820, 1100), (844, 390), (1440, 900)):

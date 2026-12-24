@@ -17,7 +17,7 @@
  const visibilityLabels=Object.freeze({private:'나만 보기',member_only:'회원만 공개',public:'전체 공개'});
  // Older direct shares retain their real audience until the owner changes it.
  const visibilityLabel=value=>visibilityLabels[value]||visibilityLabels.private;
- const returnLabel=()=>isTeacher()?'일정으로 돌아가기':'My Learning으로 돌아가기';
+ const returnLabel=()=>isTeacher()?'일정으로 돌아가기':'나의 학습으로 돌아가기';
  const teacherEntry=document.getElementById('teacherJournalNav');if(teacherEntry)teacherEntry.onclick=()=>{if(isTeacher()&&eligible())view('studentJournalPage')};
  // Version the notice and isolate consent by the signed-in account.
  const JOURNAL_MAX_CHARS=2000;
@@ -809,8 +809,8 @@
   const attachments=node('div','','journal-attachments');
   const dictionary=b('',()=>{
    // Look up the selected words, in the entry or its corrected version.
-   const chosen=getSelection();
-   journalDictionary(node,b,dialog.contains(chosen?.anchorNode)?chosen.toString():'');
+   const chosen=getSelection(),inside=chosen?.rangeCount&&dialog.contains(chosen.anchorNode);
+   openStudioDictionary(inside?chosen.toString():'',{anchor:inside?chosen.getRangeAt(0).cloneRange():null,origin:notebookOrigin('journal')});
   });
   journalMediaLabel(dictionary,'dictionary','사전');dictionary.title='영한 · 한영 사전';dictionary.setAttribute('aria-haspopup','dialog');
   dictionary.onmousedown=event=>event.preventDefault();
@@ -1056,7 +1056,7 @@
      const save=b('오답노트',async()=>{
       if(!current(e)||review!==data||!canSaveMistake())return;
       save.disabled=true;
-      try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;paintSave()}}
+      try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;paintSave();notebookSavedNotice('mistake')}}
       catch(err){if(current(e))setStudioNotice(status,err.message,'error')}finally{refreshReview()}
      },'secondary journal-issue-save');
      function paintSave(){

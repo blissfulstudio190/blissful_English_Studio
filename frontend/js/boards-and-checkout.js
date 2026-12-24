@@ -31,7 +31,7 @@ function boardCategoryRows(teacher,rows){const category=teacher?'':$('#boardFilt
 function localPublicId(id){if(!id)return 'teacher';const member=localStudents().find(s=>s.id===id),chosen=englishDisplayName(member?.english_first_name,member?.english_last_name,member?.english_middle_initial)||member?.username;if(chosen)return chosen;let h=2166136261;for(const c of String(id))h=Math.imul(h^c.charCodeAt(0),16777619);return 'member-'+(h>>>0).toString(16).padStart(8,'0')}
 function boardMonthKey(t){const d=new Date(Number(t)*1000);return Number.isFinite(d.getTime())?seoulDayKey(d).slice(0,7):''}
 function boardMonthSelect(teacher){return $(teacher?'#adminBoardMonth':'#boardMonth')}
-function syncMonthOptions(select,rows,defaultValue='all',defaultLabel='전체 · All months'){const prev=select.value,keys=[...new Set(rows.map(p=>boardMonthKey(p.created)).filter(Boolean))].sort().reverse();select.replaceChildren(new Option(defaultLabel,defaultValue));for(const k of keys)select.add(new Option(studioMonthLabel(k,'en-US'),k));select.value=keys.includes(prev)?prev:defaultValue}
+function syncMonthOptions(select,rows,defaultValue='all',defaultLabel='전체 · All months'){const prev=select.value,keys=[...new Set(rows.map(p=>boardMonthKey(p.created)).filter(Boolean))].sort().reverse();select.replaceChildren(new Option(defaultLabel,defaultValue));for(const k of keys)select.add(new Option(studioMonthLabel(k),k));select.value=keys.includes(prev)?prev:defaultValue}
 function syncBoardMonths(teacher,rows){syncMonthOptions(boardMonthSelect(teacher),rows.filter(p=>!p.pinned))}
 function localThanksRows(){try{const rows=JSON.parse(previewStore.getItem('blissful-post-thanks-v1')||'[]');return Array.isArray(rows)?rows:[]}catch{return []}}
 function thanksFields(p,daily){if(!local)return {thanks_count:Number(p.thanks_count)||0,thanked:!!p.thanked};const key=(daily?'daily:':'')+p.id,rows=localThanksRows().filter(r=>r.post_key===key);return {thanks_count:rows.length,thanked:rows.some(r=>r.student_id===student?.id)}}
@@ -87,7 +87,25 @@ function centerNotice(message){
   if(!el){el=document.createElement('p');el.className='studio-inline-notice';el.setAttribute('role','status');dialog.prepend(el)}
   el.textContent=text;return;
  }
+ clearSavedNotice();
  const el=$('#guestLoginNotice');el.textContent=text;el.classList.remove('hidden');clearTimeout(guestPassTimer);guestPassTimer=setTimeout(()=>el.classList.add('hidden'),6000);
+}
+// A saved word or note is confirmed in the same corner, with the studio favicon.
+// The top layer keeps it visible above an open dialog without moving that page.
+function savedNotice(message){
+ const el=$('#guestLoginNotice'),icon=make('img');
+ icon.src='/blissful-bookmark-icon.png';icon.alt='';icon.width=icon.height=22;
+ clearTimeout(guestPassTimer);
+ if(el.matches(':popover-open'))el.hidePopover();
+ el.replaceChildren(icon,make('span','',message));
+ el.classList.add('saved-notice');el.classList.remove('hidden');
+ if(el.showPopover){el.popover='manual';el.showPopover()}
+ guestPassTimer=setTimeout(clearSavedNotice,3500);
+}
+function clearSavedNotice(){
+ const el=$('#guestLoginNotice');
+ if(el.popover&&el.matches(':popover-open'))el.hidePopover();
+ el.removeAttribute('popover');el.classList.remove('saved-notice');el.classList.add('hidden');
 }
 function shortagePassNotice(){if(!student||editing)return;centerNotice('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.')}
 function purchasePassNotice(){if(!student||editing)return;if(studentPassOrders().some(r=>['paid','demo'].includes(r.status))){shortagePassNotice();return;}centerNotice('즐거운 영어의 시작, 수강권을 준비해 주세요.')}

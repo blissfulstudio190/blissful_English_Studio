@@ -1,0 +1,54 @@
+<style id="studio-ai-dictionary">
+@media print{.studio-dictionary{display:none!important}}
+@media screen{
+ /* Above the page and any open dialog. The script sets the position and the available height. */
+ .studio-dictionary{
+  position:fixed;inset:auto;z-index:9000;margin:0;box-sizing:border-box;width:min(380px,calc(100vw - 16px));max-height:min(70dvh,520px);
+  display:flex;flex-direction:column;gap:8px;padding:0 12px 12px;overflow:hidden;
+  border:1px solid var(--studio-surface-border);border-radius:14px;background:#fff;color:var(--studio-ui-ink,#1f2937);
+  box-shadow:0 8px 28px rgb(48 35 64/.2);font:400 16px/1.5 var(--studio-ui-font,Arial,sans-serif);text-align:left;outline:0;overflow-wrap:anywhere
+ }
+ .studio-dictionary :is(h3,h4,p,ul){margin:0;padding:0;font-weight:400}
+ .studio-dictionary .dictionary-top{display:flex;align-items:center;gap:4px;margin:0 -12px;padding:0 4px;flex:none;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;border-bottom:1px solid #ece7f3}
+ .studio-dictionary .dictionary-top h3{flex:1;display:flex;align-items:center;gap:6px;font-size:16px!important;color:var(--studio-lavender-ink)}
+ .studio-dictionary .dictionary-top h3 svg{width:24px;height:24px}
+ .studio-dictionary button{margin:0;min-height:44px}
+ .studio-dictionary .dictionary-top button{width:44px;min-width:44px;padding:0;border:0;background:none;box-shadow:none;color:#5d5868;display:grid;place-items:center}
+ .studio-dictionary .dictionary-top button::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--dictionary-icon) center/18px no-repeat;mask:var(--dictionary-icon) center/18px no-repeat}
+ .studio-dictionary .dictionary-move{cursor:move;touch-action:none;--dictionary-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cg fill='%23000'%3E%3Ccircle cx='6' cy='4' r='1.5'/%3E%3Ccircle cx='12' cy='4' r='1.5'/%3E%3Ccircle cx='6' cy='9' r='1.5'/%3E%3Ccircle cx='12' cy='9' r='1.5'/%3E%3Ccircle cx='6' cy='14' r='1.5'/%3E%3Ccircle cx='12' cy='14' r='1.5'/%3E%3C/g%3E%3C/svg%3E")}
+ .studio-dictionary .dictionary-close{--dictionary-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='m4 4 10 10M14 4 4 14'/%3E%3C/svg%3E")}
+ .studio-dictionary .dictionary-search{display:flex;gap:6px;flex:none;margin:0}
+ .studio-dictionary .dictionary-search input{flex:1;width:auto;min-width:0;min-height:44px;margin:0;box-sizing:border-box;font-size:16px}
+ .studio-dictionary .dictionary-search button{width:auto;flex:none}
+ .studio-dictionary .message{flex:none}
+ .studio-dictionary .message:empty{display:none}
+ .studio-dictionary .dictionary-body{display:grid;gap:8px;min-height:0;overflow-y:auto;overscroll-behavior:contain;grid-template-columns:minmax(0,1fr)}
+ .studio-dictionary .dictionary-body:empty{display:none}
+ .studio-dictionary h4{font-size:14px!important;color:var(--studio-ui-muted)}
+ .studio-dictionary .dictionary-context{padding:8px 10px;border-radius:10px;background:var(--studio-lavender-surface)}
+ .studio-dictionary .dictionary-context-meaning{font-size:17px}
+ .studio-dictionary .dictionary-senses{list-style:none;display:grid;gap:8px}
+ .studio-dictionary .dictionary-sense{display:flex;align-items:flex-start;gap:8px}
+ .studio-dictionary .dictionary-sense+.dictionary-sense{border-top:1px solid #ece7f3;padding-top:8px}
+ .studio-dictionary .dictionary-copy{flex:1;min-width:0;user-select:text;-webkit-user-select:text}
+ .studio-dictionary .dictionary-word{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+ .studio-dictionary .dictionary-word b{font-size:17px;font-weight:600}
+ .studio-dictionary :is(.dictionary-sound,.dictionary-part){font-size:14px;color:var(--studio-ui-muted)}
+ .studio-dictionary .dictionary-example{font-size:14px;color:#404b57}
+ .studio-dictionary .dictionary-example>span{display:block}
+ .studio-dictionary .dictionary-save{flex:none}
+ .studio-dictionary .dictionary-folder{display:flex;flex-wrap:wrap;gap:6px}
+ .studio-dictionary .dictionary-folder :is(select,input:not([hidden])){flex:1 1 140px;width:auto;min-width:0;min-height:44px;margin:0;box-sizing:border-box;font-size:16px}
+ .studio-dictionary .dictionary-links{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+ .studio-dictionary .dictionary-links a{display:inline-flex;align-items:center;min-height:44px;padding:0;margin:0;border:0;background:none;color:var(--studio-lavender-ink);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+ .studio-dictionary .dictionary-links button{width:auto}
+ #guestLoginNotice.saved-notice:not(.hidden){display:flex!important;align-items:center;gap:8px;margin:0;overflow:hidden}
+ #guestLoginNotice.saved-notice img{width:22px;height:22px;flex:none;border-radius:5px}
+ #notesPanel #vocabCard .list-filters>label[hidden]{display:none!important}
+ .vocab-details{display:grid;gap:4px;margin:4px 0;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+ .vocab-details p{margin:0}
+ .vocab-details :is(.vocab-facts,.vocab-detail-label){color:var(--studio-ui-muted);font-size:14px}
+ .vocab-details .vocab-detail-label{margin-right:8px}
+ .vocab-details .vocab-detail-translation{display:block;color:var(--studio-ui-muted)}
+}
+</style>
