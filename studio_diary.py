@@ -352,7 +352,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     def request_correction(original, today, *, target_expression=None):
         # Reuse the previously configured Content Studio proofreading key,
         # model and Responses API. Never send student identity or metadata.
-        payload = proofreading_payload(original, os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini', target_expression=target_expression)
+        return parse_proofreading_response(provider_request(
+            lambda model: proofreading_payload(original, model, target_expression=target_expression), today))
+
+    def provider_request(build_payload, today):
+        payload = build_payload(os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini')
         req = Request('https://api.openai.com/v1/responses',data=json.dumps(payload).encode(),
             headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'},method='POST')
         # One retry only for a potentially transient upstream rejection.
@@ -382,7 +386,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 app.logger.info('Diary correction retry: HTTP %s; delay=%s',exc.code,delay)
         with db() as c:
             record_openai_usage(c,today,payload['model'],result)
-        return parse_proofreading_response(result)
+        return result
 
     def correction_failure(owner, day, today, token, exc):
         provider_reason = getattr(exc, 'diary_reason', 'unknown')
@@ -519,3 +523,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     from studio_vocab_practice import register_vocab_practice
     register_vocab_practice(app, db, member_id, now, reply, schema,
                             reserve_correction, request_correction, correction_failure)
+
+    # Private notes reuse the member check, provider and budget, not diary storage.
+    from studio_note_routes import register_notes
+    register_notes(app, db, member_id, now, reply, teacher_allowed, schema,
+                   reserve_correction, provider_request, request_correction, correction_failure)

@@ -3,6 +3,7 @@ import os
 import re
 from datetime import date
 
+import studio_mock_limits as mock_guests
 import studio_request_context as context
 import studio_settings as settings
 from studio_ai_budget import learning_intro_active, warn_tts_budget
@@ -67,6 +68,11 @@ def tts_reserve(owner, chars):
             warn_tts_budget(c,day,monthly,TTS_MONTHLY_TOTAL)
             c.commit()
             raise ValueError('이번 달 새 음성 생성 한도에 도달했습니다. 저장된 음성이나 기기 음성을 이용해 주세요.')
+        if mock_guests.is_guest(owner):
+            used = c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=? AND substr(owner,1,?)=?',
+                             (day, len(mock_guests.PREFIX), mock_guests.PREFIX)).fetchone()[0]
+            if used+chars>mock_guests.DAILY_SPEECH_CHARS:
+                raise ValueError('오늘의 비회원 음성 한도에 도달했습니다. 화면의 문제를 보고 진행해 주세요.')
         if not learning_intro_active(date.fromisoformat(day)) and (total+chars>TTS_DAILY_TOTAL or own+chars>(TTS_DAILY_TEACHER if owner=='teacher' else TTS_DAILY_STUDENT)): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
         c.execute('INSERT INTO tts_usage VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET chars=chars+excluded.chars',(owner,day,chars))
         warn_tts_budget(c,day,monthly+chars,TTS_MONTHLY_TOTAL)

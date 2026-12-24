@@ -90,6 +90,9 @@ const studioTaskAddLabel='+ To-do List';
 // Use the same paths for menu labels and compact actions. Shadowing keeps
 // the existing shared playback glyph and its separate selected-range outline.
 const notebookShapes=Object.freeze({
+ note:
+  `<path d="M5.2 2.6h9.6l4.4 4.4v14.4H5.2Z" fill="var(--notebook-tint)"/>
+   <path d="M14.6 2.8v4.4H19M8.2 11h8M8.2 14.4h8M8.2 17.8h5" fill="none"/>`,
  vocab:
   `<rect x="5.1" y="3.5" width="17.35" height="13.5" rx="2.3" fill="var(--notebook-tint)"/>
    <rect x="1.55" y="7.15" width="17.35" height="13.5" rx="2.3" fill="white"/>

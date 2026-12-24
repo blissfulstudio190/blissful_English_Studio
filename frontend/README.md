@@ -78,6 +78,14 @@ The existing shared speech engine, profile voice defaults and draggable mini-doc
 
 The private gallery renders the original journal with the same sanitized rich fragments and photo placement as the editor. It falls back to plain text for older entries. Public correction and sharing policies are unchanged. The main editor and gallery use the selected border around the full document. The 다꾸 and 스티커 menus use anchored dropdowns. Selecting a border or adding a sticker follows the same private autosave path as the text once the entry has body text.
 
+### My Notebook notes
+- `student-notes.js` owns 노트, the first tab of My Notebook. Notes are private to the student and separate from the teacher's Lesson Notes. They reuse `installRich`, `StudioAutosave`, `passagePractice`, `notebookSelectionTools` and the photo compressor; do not add another editor or player.
+- `studio_notes.py` owns storage, limits and the sanitizer (the shared allowlist plus tables). `studio_note_routes.py` holds the HTTP access, `studio_note_sources.py` the read-only import of Lesson Notes, Lesson Materials, speaking answers and journals, and `studio_note_ai.py` the optional AI dictionary.
+- Saving uses a revision number. A conflicting edit from another tab is kept as a new note, never overwritten. The client makes the id, so a retried first save cannot create a duplicate.
+- 수업 필기 is a fixed folder. It lists the Lesson Notes a student has edited by reading `student_lesson_note_edit`; it never copies them. Opening one uses the Lesson Notes page and its editor. The teacher workspace does not return or show these edits, and 자료 가져오기 prefers them to the original.
+- A note is private until the student chooses 스튜디오와 공유. The teacher then sees its latest text and files under 학생이 공유한 노트. Private notes and their number are never shown to the teacher.
+- AI 뜻 보기 and AI 다듬기 stay hidden until `NOTE_AI_APPROVED=1` and `OPENAI_API_KEY` are set. Update the privacy policy first: it currently limits this transfer to journals and vocabulary sentences. They share the journal correction quota and cost ledger.
+
 ### Comparing and applying a correction
 
 달라진 부분 keeps Before and After as separate panes. The pencil in Before moves the real rich editor into that pane, so its formatting, stickers and autosave are the ordinary ones, and CSS highlights mark the remaining differences while typing. Learning Points, a separate box below After, gives every correction its own card with its explanation, 그대로 두기 and 적용; 모두 적용하기 in After accepts whatever is still open. `journalCorrections` derives the list from the text that was corrected, never from later writing, so accepting cannot remove a sentence added since. `applyJournalText` edits only the changed characters inside existing text nodes. This list is the only Learning Points in the editor: advice that matches no single change is listed after the corrections, and AI 다듬기 opens this tab when it finishes.

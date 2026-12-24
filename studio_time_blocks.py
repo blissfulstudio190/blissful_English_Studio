@@ -15,7 +15,7 @@ from flask import jsonify
 
 import studio_request_context as context
 from studio_request_context import body, error, parse_date, teacher_required
-from studio_schedule import LOCATIONS, SCHEDULE, hm, mins, open_ranges
+from studio_schedule import LOCATIONS, SCHEDULE, hm, mins, open_ranges, weekday_groups, weekly_ranges
 
 HORIZON_DAYS = 90
 LESSONS = "status IN ('pending','processing','paid','demo','review')"
@@ -55,21 +55,46 @@ def cut_range(ranges, start, end):
 def client_schedule(c):
     """Current hours in the shape of frontend/schedule.json. No booking or block details."""
     today = str(context.now().date())
-    return dict(weekly=[json.loads(r['ranges']) for r in c.execute('SELECT ranges FROM schedule_weekly ORDER BY weekday')],
+    return dict(weekly=weekly_ranges(c),
                 days={r['date']: dict(ranges=json.loads(r['ranges']) if r['ranges'] else None, location=r['location'])
                       for r in c.execute('SELECT * FROM schedule_days WHERE date>=? ORDER BY date', (today,))},
                 holidays=SCHEDULE['holidays'], holidayYears=SCHEDULE['holidayYears'])
 
 
+def clock_label(minutes):
+    hour, minute = divmod(minutes, 60)
+    return f"{hour % 12 or 12}{f':{minute:02}' if minute else ''} {'AM' if hour < 12 else 'PM'}"
+
+
+def hours_guide(schedule, today):
+    """The regular hours shown above the public calendar."""
+    names = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
+    # While consecutive dates have their own hours, say when the regular ones begin.
+    start = today
+    while (schedule['days'].get(str(start)) or {}).get('ranges') is not None:
+        start += timedelta(days=1)
+    begins = '' if (start - today).days < 2 else (
+        f'{start.year}년 {start.month}월부터 · ' if start.day == 1 else f'{start.month}월 {start.day}일부터 · ')
+    parts = [f'<span class="home-hours-effective">{begins}KST</span>']
+    for days, ranges in weekday_groups(schedule['weekly']):
+        run = len(days) > 1 and days[-1] - days[0] == len(days) - 1
+        label = names[days[0]] + '–' + names[days[-1]] if run else '·'.join(names[day] for day in days)
+        parts.append(f"<span>{label} {', '.join(clock_label(a) + ' – ' + clock_label(b) for a, b in ranges)}</span>")
+    return ''.join(parts)
+
+
 def embed_schedule(page):
-    """Replace the first-run hours in the cached page with the current ones."""
+    """Put the current hours into the cached page: its data and the visible guide."""
     marker = '<script type="application/json" id="studioSchedule">'
     head, found, rest = page.partition(marker)
     if not found:
         return page
     with context.db() as c:
-        data = json.dumps(client_schedule(c), ensure_ascii=False, separators=(',', ':'))
-    return head + marker + data + rest[rest.index('</script>'):]
+        schedule = client_schedule(c)
+    data = json.dumps(schedule, ensure_ascii=False, separators=(',', ':'))
+    page = head + marker + data + rest[rest.index('</script>'):]
+    guide = '<div class="home-hours-guide" aria-label="수업 운영시간">'
+    return page.replace(guide, guide + hours_guide(schedule, context.now().date()), 1)
 
 
 def release_range(c, day, start, end, source=None):
