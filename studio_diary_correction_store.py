@@ -1,5 +1,6 @@
 """Owner-scoped correction reuse and daily provider usage projections."""
 import hashlib
+import json
 
 
 def apply_correction_if_unchanged(c, owner, day, original, corrected, feedback):
@@ -44,3 +45,37 @@ def correction_usage(c, owner, today):
         COALESCE(SUM(uses),0),
         (SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?)
         FROM diary_ai_usage WHERE day=?""", (owner,today,today)).fetchone()
+
+
+def valid_comparison(value):
+    """The client reports only which corrections the writer decided against."""
+    if value is None:
+        return True
+    kept = value.get('kept') if isinstance(value, dict) else None
+    return (isinstance(kept, list) and len(kept) <= 400
+            and all(isinstance(key, str) and len(key) <= 2100 for key in kept)
+            and sum(map(len, kept)) <= 12000)
+
+
+def store_comparison(c, owner, day, entry, comparison):
+    """Keep the correction being worked through after its original text changes.
+
+    The corrected text comes from the stored entry, never from the request.
+    """
+    kept = json.dumps(comparison['kept'], ensure_ascii=False)
+    updated = c.execute('UPDATE diary_comparisons SET kept=? WHERE owner=? AND day=?', (kept, owner, day))
+    if not updated.rowcount and entry and entry['corrected']:
+        c.execute('INSERT INTO diary_comparisons VALUES(?,?,?,?,?,?)',
+                  (owner, day, entry['original'], entry['corrected'], entry['feedback'], kept))
+
+
+def discard_comparison(c, owner, day):
+    c.execute('DELETE FROM diary_comparisons WHERE owner=? AND day=?', (owner, day))
+
+
+def reviewed_correction(c, owner, day):
+    """Return the text a correction was written for, even after some of it was accepted."""
+    return (c.execute('SELECT original,corrected,feedback FROM diary_comparisons WHERE owner=? AND day=?',
+                      (owner, day)).fetchone()
+            or c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',
+                         (owner, day)).fetchone())
