@@ -5805,6 +5805,22 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.teacher().get('/api/studio/materials?owner=student_b&id=paged-0').status_code,404)
             self.assertEqual(self.teacher().get('/api/studio/materials?owner=student_a&id=paged-0').status_code,200)
 
+    def test_storage_summary_is_admin_only_and_has_no_records(self):
+        from collections import namedtuple
+        usage = namedtuple('usage', 'total used free')
+        path = '/api/admin/storage'
+        with patch.object(self.studio.shutil, 'disk_usage', return_value=usage(1000, 860, 140)), \
+                patch.dict(os.environ, {'RENDER_SERVICE_ID': 'srv-abcdefghij12'}):
+            self.assertEqual(self.member().get(path).status_code, 403)
+            result = self.teacher().get(path)
+        self.assertEqual(result.headers['Cache-Control'], 'no-store')
+        self.assertEqual(set(result.json), {'total_bytes', 'free_bytes', 'used_percent', 'warning',
+                                            'database_bytes', 'backup_bytes', 'manage_url'})
+        self.assertEqual((result.json['free_bytes'], result.json['warning']), (140, 'high'))
+        self.assertTrue(result.json['manage_url'].endswith('/web/srv-abcdefghij12'))
+        with patch.dict(os.environ, {'RENDER_SERVICE_ID': '"><script>'}):
+            self.assertIsNone(self.teacher().get(path).json['manage_url'])
+
     def test_disk_warning_admin_only(self):
         from collections import namedtuple
         usage=namedtuple('Usage','total used free')

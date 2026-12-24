@@ -36,6 +36,8 @@ def settings_fixture(browser):
             bankAutoEnabled:true,cashReceiptEnabled:false,clientKey:'never-render-this'};
           if(path==='admin/bank-test-members')return {members:[
             {id:'1',email:'a-very-long-synthetic-email-address@example.invalid',name:'테스트',enabled:false}]};
+          if(path==='admin/storage')return window.storage||{total_bytes:1073741824,free_bytes:880803840,used_percent:18,
+            warning:'normal',database_bytes:41943040,backup_bytes:125829120,manage_url:'https://dashboard.render.com/web/srv-example'};
           if(path==='admin/system-status')return {checks:[],incidents:[],unresolved_payments:0};
           throw Error('Unexpected request');
         };
@@ -68,6 +70,11 @@ class TeacherSettings(unittest.TestCase):
             tabs.nth(3).press('ArrowRight')
             expect(tabs.nth(4)).to_be_focused()
             expect(page.locator('#databaseBackupPanel')).to_be_visible()
+            storage = page.locator('#teacherStorage')
+            expect(page.locator('#teacherStorageFree')).to_have_text('840MB 남음')
+            expect(storage).to_contain_text('전체 1GB 중 184MB 사용')
+            expect(storage.locator('dd')).to_have_text(['40MB', '120MB', '24MB'])
+            expect(storage.get_by_role('link', name='Render에서 늘리기')).to_have_attribute('rel', 'noopener noreferrer')
             page.locator('#databaseBackupPanel > summary').click()
             page.locator('#adminBackupPassword').fill('synthetic')
             tabs.nth(4).press('Home')
@@ -91,7 +98,7 @@ class TeacherSettings(unittest.TestCase):
             page.evaluate("selectTeacherSettingsTab('integrations')")
             self.assertFalse(page.evaluate("admin=false;selectTeacherSettingsTab('system')"))
             self.assertCountEqual(page.evaluate("calls.map(([path])=>path)"),
-                                  ['config','admin/calendar/status'] * 3 + ['admin/bank-test-members'])
+                                  ['config','admin/calendar/status'] * 3 + ['admin/bank-test-members', 'admin/storage'])
 
     def test_tabs_fit_populated_views(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
