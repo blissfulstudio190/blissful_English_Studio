@@ -1,6 +1,6 @@
 """Paint every sheet used by garden-art.js as minimal botanical watercolor.
 
-A light pencil line, sheer sage and petal washes that leave paper showing, and pigment
+A light pencil line, sheer leaf and petal washes that leave paper showing, and pigment
 pooled at the wet edge; the palette follows static/top-banner.webp. The detailed
 paintings in scripts/garden-source are the drawings underneath the flower, fruit,
 seed-head and watering-can washes; they are never served.
@@ -109,8 +109,9 @@ class Cell:
         # Paper shows along the lighter half; pigment runs to the base, the tip and the edge.
         ends = np.abs(np.clip(t, 0, 1) - .56) ** 1.5
         curl = np.clip(np.abs(side) / (np.abs(side[mask > 0]).max() + 1e-4), 0, 1)
-        depth = np.clip(.2 + .5 * ends + half * (.3 + .3 * curl) - .1 * (1 - half) * curl + .09 * pool + .2 * rim + .03 * PAPER, 0, 1)
-        color = A([232, 236, 206]) * (1 - depth[..., None]) + green * A([.58, .69, .58]) * depth[..., None]
+        depth = np.clip(.18 + .4 * ends + half * (.28 + .28 * curl) - .1 * (1 - half) * curl + .09 * pool + .2 * rim + .03 * PAPER, 0, 1)
+        lit = np.minimum(green * .62 + A([92, 92, 52]), 255)
+        color = lit * (1 - depth[..., None]) + green * A([.66, .8, .64]) * depth[..., None]
         color = color * (1 + WASH[(self.k + 2) % 6][..., None] * A([.03, .008, -.02], np.float32))
         soft = cv2.GaussianBlur(mask, (0, 0), 1.6).astype(np.float32) / 255
         self.form = (cv2.erode(mask, np.ones((5, 5), np.uint8)) / 255.).astype(np.float32)
@@ -119,7 +120,7 @@ class Cell:
         slip = pts + np.float32([1.6, -1.2]) * N / 608
         for i in range(0, len(slip) - 6, 6):
             press = .78 + .2 * np.sin(i * .021 + self.k * 1.7)       # the pen presses and eases
-            self.line(slip[i:i + 7] / N, INK, .0052, press)
+            self.line(slip[i:i + 7] / N, INK if length > .5 else green * .42, .0052 if length > .5 else .0034, press * min(1, .45 + length))
         self.clip = self.form
         if length > .6:                                                 # a few hatches turn the shaded half
             for q in np.linspace(.3, .66, 7):
@@ -192,8 +193,8 @@ def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, dep
     put = lambda p: place(bow(p), base, angle, length)                 # a living leaf is never quite straight
     shape = np.concatenate([np.stack([x, y], 1), np.stack([-x * .95, y], 1)[::-1]])
     if petiole:
-        c.line(place([[0, -petiole], [0, .05]], base, angle, length), sage(green) * .8, .013)
-    c.wash(put(shape), sage(green), base, angle, length)
+        c.line(place([[0, -petiole], [0, .05]], base, angle, length), living(green) * .8, .013)
+    c.wash(put(shape), living(green), base, angle, length)
     mid = put(np.stack([np.zeros(30), np.linspace(0, .97 if tip < 1.1 else .88, 30)], 1))
     ink = INK
     c.clip = c.form                                                    # veins never leave the leaf
@@ -205,19 +206,19 @@ def leaf(c, base, angle, length, green, width=.5, peak=.42, tip=1., teeth=0, dep
             at = s + (.03 if side > 0 else 0)
             reach = np.interp(min(at + arc, .99), t, x) * .74
             vein = curve([0, at], [side * reach * .62, at + arc * .32], [side * reach, at + arc * .9], 14)
-            c.shade([put(vein + A([0, .022]))], .012 if small else .02, .2)
+            c.shade([put(vein + A([0, .022]))], .012 if small else .02, .12)
             if not small:
                 c.line(put(vein - A([0, .012])), (240, 242, 214), .006, .3, .5)
             c.line(put(vein), ink, .0034 if small else .004, .6, .5)
-    c.shade([mid], .016 if small else .026, .22)
-    c.line(mid, ink, .005 if small else .0066, .85, .6)
+    c.shade([mid], .016 if small else .026, .14)
+    c.line(mid, living(green) * .45 if small else ink, .0036 if small else .0066, .85, .6)
     c.line(mid + A([.004, .004]), (238, 241, 210), .005, .5, .6)
     c.clip = None
 
 
-def sage(green):
-    """Pull every species toward the banner's gray green and keep a hint of its own hue."""
-    return A([140, 149, 112]) * .76 + A(green, float) * .24
+def living(green):
+    """The leaf color of the living plant, exactly as listed for each species."""
+    return A(green, float)
 
 
 B, D = (.08, .95), 45            # blade() in garden-art.js expects this diagonal
@@ -232,14 +233,14 @@ def simple(green, **spec):
     c = Cell()
     size, at = spec.pop('size', FULL), spec.pop('at', .06)
     if at > .06:                 # broad leaves stand clear of the stem on a long stalk
-        c.line([along(0), along(at + .03)], sage(green) * .95, .016)
+        c.line([along(0), along(at + .03)], living(green) * .95, .016)
     leaf(c, along(at), D, size - .08, green, petiole=.07 if at <= .06 else 0, **spec)
     return c
 
 
 def pinnate(green, pairs, size, **spec):
     c = Cell()
-    stalk = sage(green) * .8
+    stalk = living(green) * .8
     c.line([along(0), along(.72)], stalk, .014)
     for i in range(pairs):
         t = .26 + .4 * i / max(1, pairs - 1) if pairs > 1 else .42
@@ -251,25 +252,25 @@ def pinnate(green, pairs, size, **spec):
 
 def akebia():
     c = Cell()
-    g = (124, 158, 74)
-    c.line([along(0), along(.46)], sage(g) * .8, .014)
+    g = (112, 160, 72)
+    c.line([along(0), along(.46)], living(g) * .8, .014)
     for a, s in ((-118, .42), (118, .42), (-58, .5), (58, .5), (0, .54)):
         leaf(c, along(.46), D + a, s, g, width=.52, peak=.6, tip=.8, veins=5)
     return c
 
 
 def yuzu():
-    c = simple((104, 146, 62), width=.44, peak=.42, teeth=16, depth=.012, veins=7, size=1.16)
+    c = simple((82, 138, 50), width=.44, peak=.42, teeth=16, depth=.012, veins=7, size=1.16)
     d = Cell()
-    leaf(d, along(0), D, .3, (104, 146, 62), width=.5, peak=.68, tip=.8, veins=3)      # winged petiole
-    leaf(d, along(.24), D, .92, (104, 146, 62), width=.5, peak=.42, tip=1.15, teeth=16, depth=.012, veins=7)
+    leaf(d, along(0), D, .3, (82, 138, 50), width=.5, peak=.68, tip=.8, veins=3)      # winged petiole
+    leaf(d, along(.24), D, .92, (82, 138, 50), width=.5, peak=.42, tip=1.15, teeth=16, depth=.012, veins=7)
     return d
 
 
 def hibiscus():
     c = Cell()
-    g = (116, 152, 74)
-    c.line([along(0), along(.28)], sage(g) * .8, .014)
+    g = (104, 154, 62)
+    c.line([along(0), along(.28)], living(g) * .8, .014)
     for a, s, w in ((-40, .58, .46), (40, .58, .46), (0, .8, .5)):
         leaf(c, along(.26), D + a, s, g, width=w, peak=.45, teeth=8, depth=.04, veins=5)
     return c
@@ -277,8 +278,8 @@ def hibiscus():
 
 def peony():
     c = Cell()
-    g = (92, 136, 78)
-    c.line([along(0), along(.52)], sage(g) * .85 + A([25, -8, -8]), .016)
+    g = (76, 132, 60)
+    c.line([along(0), along(.52)], living(g) * .85 + A([25, -8, -8]), .016)
     for at, turn, size in ((.34, -60, .42), (.34, 60, .42), (.5, 0, .54)):
         o = along(at)
         for a, s in ((-34, .86), (34, .86), (0, 1.)):
@@ -288,7 +289,7 @@ def peony():
 
 def dissected(green, pairs, thin, silky=False):
     c = Cell()
-    c.line([along(0), along(.85)], sage(green) * .85, .014)
+    c.line([along(0), along(.85)], living(green) * .85, .014)
     for i in range(pairs):
         t = .24 + .56 * i / (pairs - 1)
         s = .42 * np.sin(np.pi * (.22 + .62 * i / (pairs - 1)))
@@ -326,35 +327,35 @@ def cotyledon(green, width, peak, size, notch=0.):
 
 LEAVES = [
     akebia,
-    lambda: simple((124, 160, 76), width=.5, peak=.5, tip=1.25, teeth=24, depth=.02, veins=9),
-    lambda: simple((116, 156, 74), width=.54, peak=.4, tip=1.35, arc=.36, veins=6),
-    lambda: simple((130, 162, 80), size=1.06, at=.12, width=.62, peak=.4, tip=1.6, teeth=26, depth=.016, veins=7),
-    lambda: simple((112, 154, 58), width=.27, peak=.55, tip=.8, veins=8),
+    lambda: simple((112, 164, 66), width=.5, peak=.5, tip=1.25, teeth=24, depth=.02, veins=9),
+    lambda: simple((100, 156, 62), width=.54, peak=.4, tip=1.35, arc=.36, veins=6),
+    lambda: simple((114, 164, 70), size=1.06, at=.12, width=.62, peak=.4, tip=1.6, teeth=26, depth=.016, veins=7),
+    lambda: simple((84, 142, 52), width=.27, peak=.55, tip=.8, veins=8),
     yuzu,
-    lambda: pinnate((84, 128, 62), 3, .36, width=.62, peak=.5, tip=.8, teeth=9, depth=.035, veins=6),
-    lambda: simple((118, 152, 78), size=1., at=.16, width=.68, peak=.38, tip=1.1, teeth=26, depth=.012, veins=8),
-    lambda: simple((112, 156, 60), width=.46, peak=.46, teeth=18, depth=.01, veins=8),
-    lambda: simple((132, 150, 112), width=.2, peak=.5, veins=4),
-    lambda: simple((82, 126, 62), width=.36, peak=.58, tip=.9, teeth=18, depth=.022, veins=9),
+    lambda: pinnate((72, 132, 52), 3, .36, width=.62, peak=.5, tip=.8, teeth=9, depth=.035, veins=6),
+    lambda: simple((94, 154, 58), size=1., at=.16, width=.68, peak=.38, tip=1.1, teeth=26, depth=.012, veins=8),
+    lambda: simple((86, 148, 46), width=.46, peak=.46, teeth=18, depth=.01, veins=8),
+    lambda: simple((128, 150, 112), width=.2, peak=.5, veins=4),
+    lambda: simple((70, 130, 54), width=.36, peak=.58, tip=.9, teeth=18, depth=.022, veins=9),
     painted_dandelion,
-    lambda: simple((108, 148, 66), width=.76, peak=.3, tip=1.15, teeth=11, depth=.035, heart=.09, arc=.26, veins=5, size=.94, at=.3),
-    lambda: simple((116, 156, 78), width=.36, peak=.76, tip=.7, teeth=8, depth=.03, veins=4, size=1.),
-    lambda: dissected((122, 152, 96), 5, .26),
-    lambda: simple((98, 146, 76), width=.86, peak=.3, tip=.95, teeth=16, depth=.022, heart=.16, arc=.28, veins=5, size=.88, at=.34),
-    lambda: simple((122, 158, 82), width=.44, peak=.3, tip=1.1, arc=.3, veins=5),
-    lambda: simple((126, 156, 104), width=.1, peak=.5, veins=0),
-    lambda: simple((104, 148, 72), width=.46, peak=.4, tip=.8, teeth=7, depth=.055, veins=5, size=1.05),
-    lambda: pinnate((84, 130, 70), 2, .36, width=.6, peak=.45, teeth=12, depth=.03, veins=6),
-    lambda: simple((126, 158, 82), width=.36, peak=.5, tip=1.1, veins=7),
+    lambda: simple((104, 158, 58), width=.76, peak=.3, tip=1.15, teeth=11, depth=.035, heart=.09, arc=.26, veins=5, size=.94, at=.3),
+    lambda: simple((100, 156, 64), width=.36, peak=.76, tip=.7, teeth=8, depth=.03, veins=4, size=1.),
+    lambda: dissected((112, 164, 74), 5, .26),
+    lambda: simple((78, 142, 58), width=.86, peak=.3, tip=.95, teeth=16, depth=.022, heart=.16, arc=.28, veins=5, size=.88, at=.34),
+    lambda: simple((116, 164, 72), width=.44, peak=.3, tip=1.1, arc=.3, veins=5),
+    lambda: simple((118, 160, 106), width=.1, peak=.5, veins=0),
+    lambda: simple((92, 150, 58), width=.46, peak=.4, tip=.8, teeth=7, depth=.055, veins=5, size=1.05),
+    lambda: pinnate((66, 126, 54), 2, .36, width=.6, peak=.45, teeth=12, depth=.03, veins=6),
+    lambda: simple((112, 160, 68), width=.36, peak=.5, tip=1.1, veins=7),
     hibiscus,
-    lambda: simple((120, 156, 78), width=.58, peak=.62, tip=.9, arc=.14, veins=9, size=1.1),
-    lambda: simple((104, 148, 80), width=.78, peak=.28, tip=1.35, heart=.12, arc=.28, veins=6, size=.92, at=.3),
-    lambda: simple((112, 156, 72), width=.68, peak=.45, tip=1.2, teeth=16, depth=.035, veins=7, size=1.02, at=.14),
+    lambda: simple((106, 160, 64), width=.58, peak=.62, tip=.9, arc=.14, veins=9, size=1.1),
+    lambda: simple((88, 152, 68), width=.78, peak=.28, tip=1.35, heart=.12, arc=.28, veins=6, size=.92, at=.3),
+    lambda: simple((92, 158, 58), width=.68, peak=.45, tip=1.2, teeth=16, depth=.035, veins=7, size=1.02, at=.14),
     peony,
-    lambda: simple((118, 154, 70), width=.33, peak=.48, tip=1.05, teeth=22, depth=.025, start=.45, veins=7),
-    lambda: simple((116, 152, 78), width=.62, peak=.68, tip=.75, veins=6, size=1.02),
-    lambda: dissected((128, 154, 108), 4, .2, silky=True),
-    lambda: simple((116, 160, 84), width=.28, peak=.5, tip=1.1, teeth=18, depth=.035, veins=8),
+    lambda: simple((102, 158, 54), width=.33, peak=.48, tip=1.05, teeth=22, depth=.025, start=.45, veins=7),
+    lambda: simple((98, 152, 62), width=.62, peak=.68, tip=.75, veins=6, size=1.02),
+    lambda: dissected((118, 162, 84), 4, .2, silky=True),
+    lambda: simple((108, 168, 70), width=.28, peak=.5, tip=1.1, teeth=18, depth=.035, veins=8),
     # Seed leaves: oval, round, slim, wide, paddle and notched.
     lambda: cotyledon((134, 172, 84), .52, .55, .86),
     lambda: cotyledon((130, 170, 86), .82, .55, .74),
@@ -702,8 +703,8 @@ def thin(art, strength=1., size=1.):
     depth = depth * strength + (1 - strength) * np.clip(depth + .25, 0, 1)
     pigment = lab.copy()
     pigment[..., 0] = np.clip(lab[..., 0] - 5, 16, 94)
-    pigment[..., 1] *= .92 * (1 - .4 * leafy)
-    pigment[..., 2] *= .92 * (1 - .4 * leafy)
+    pigment[..., 0] += 7 * leafy
+    pigment[..., 1:] *= .94
     pigment = cv2.cvtColor(pigment.astype(np.float32), cv2.COLOR_LAB2RGB).clip(0, 1) * 255
     out = A([253, 251, 246], np.float32) * (1 - depth[..., None]) + pigment * depth[..., None]
     ink = cv2.GaussianBlur(pigment, (0, 0), 5) * .22 + INK * .72
