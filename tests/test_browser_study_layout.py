@@ -943,20 +943,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(dialog.locator('textarea')).to_have_value('아침 산책')
                     page.evaluate("mode='ok'")
                     save.click()
-                    expect(notice).to_have_text('저장했습니다.')
-                    expect(notice).to_have_css('color', 'rgb(30, 78, 146)')
-                    expect(dialog.locator('.studio-visible-error')).to_be_hidden()
-                    dialog.locator('form').evaluate('f=>f.requestSubmit()')
+                    # A successful save closes the form at once and confirms it with the favicon.
+                    expect(dialog).to_have_count(0)
+                    toast = page.locator('#guestLoginNotice.saved-notice')
+                    expect(toast).to_have_text('단어장에 추가되었습니다')
+                    expect(toast.locator('img')).to_have_attribute('src', '/blissful-bookmark-icon.png')
                     self.assertEqual(page.evaluate('saves'), 2)
                     for width, height in ((320,740),(844,390),(1366,900)):
                         page.set_viewport_size(dict(width=width, height=height))
+                        page.evaluate("()=>{mode='duplicate';openScrapSaveDialog('A morning walk')}")
                         self.assertTrue(dialog.evaluate("d=>d.scrollWidth<=d.clientWidth+2 && d.getBoundingClientRect().right<=innerWidth"))
-                    dialog.get_by_role('button', name='계속 읽기').click()
-                    page.evaluate("()=>{mode='duplicate';openScrapSaveDialog('A morning walk')}")
-                    save.click()
-                    expect(notice).to_have_text('이미 저장되어 있습니다.')
-                    expect(notice).to_have_css('color', 'rgb(64, 75, 87)')
-                    dialog.get_by_role('button', name='계속 읽기').click()
+                        save.click()
+                        expect(dialog).to_have_count(0)
+                        expect(toast).to_have_text('이미 스크랩에 있습니다')
+                        self.assertTrue(toast.evaluate("e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0}"))
                     # Profile speech formerly inherited purple at every severity.
                     # Exercise every named region under the composed style cascade.
                     for region in ('profileVoiceStatus','teacherProfileVoiceStatus','teacherIdentityStatus',
@@ -1485,11 +1485,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         dialog = page.locator('dialog.notebook-save-dialog')
                         expect(dialog.locator('input')).to_have_value(expression)
                         dialog.get_by_role('button', name='저장', exact=True).click()
-                        expect(dialog.get_by_role('button', name='계속 읽기')).to_be_visible()
+                        expect(dialog).to_have_count(0)
                         self.assertEqual(saves.pop(), dict(action='vocab_add', account='student-example', expression=expression, meaning='',
                                                            source_kind='reader', source_id='sample', source_page=1))
                         self.assertFalse(saves)
-                        dialog.get_by_role('button', name='계속 읽기').click()
                         if not touch:
                             page.locator('#readerTextView').click()
                             page.locator('#readerPaper [data-offset]').nth(1).click()
@@ -1748,7 +1747,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     tools.locator(selector).click()
                     expect(dialog.locator(f'[name="{field}"]')).to_have_value(expected)
                     dialog.get_by_role('button',name='저장',exact=True).click()
-                    dialog.get_by_role('button',name='계속 읽기',exact=True).click()
+                    expect(dialog).to_have_count(0)
+                    expect(page.locator('#guestLoginNotice.saved-notice')).to_contain_text('에 추가되었습니다')
                     submitted=writes[-1]
                     self.assertEqual((submitted[field],submitted['source_kind'],submitted['source_id']),
                                      (expected,source,ident))
@@ -1780,6 +1780,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(tools.locator('#readerSelectionVocab')).to_be_enabled()
                 save('#readerSelectionVocab','expression','came','material','lesson')
                 pdf_words.nth(1).hover();page.mouse.down();pdf_words.nth(2).hover();page.mouse.up()
+                tools.locator('#readerSelectionDictionary').click()
+                popup=page.locator('.studio-dictionary')
+                expect(popup.get_by_role('searchbox')).to_have_value('came across')
+                expect(popup.get_by_role('link',name='영한사전')).to_be_visible()
+                self.assertTrue(page.evaluate("""()=>{
+                    const p=document.querySelector('.studio-dictionary').getBoundingClientRect();
+                    return [...document.querySelectorAll('#readerPdfImages .reader-pdf-word')].slice(1,3).every(word=>{
+                        const w=word.getBoundingClientRect();
+                        return p.right<=w.left||p.left>=w.right||p.bottom<=w.top||p.top>=w.bottom});
+                }"""))
+                popup.get_by_role('button',name='사전 닫기').click()
+                pdf_words.nth(1).hover();page.mouse.down();pdf_words.nth(2).hover();page.mouse.up()
                 save('#readerSelectionMistake','before','came across','material','lesson')
                 self.assertEqual(writes[-1]['source_page'],1)
                 page.evaluate("""()=>teacherReader.importFile(new File(['example'],'Body.txt'),null,
@@ -1790,6 +1802,193 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(errors,[])
             finally:
                 browser.close()
+
+    def test_ai_dictionary_popup_keeps_reading_and_saves_one_sense(self):
+        """The popup leaves text, scrolling and playback alone, on every screen size."""
+        folder = os.environ.get('DICTIONARY_SCREENSHOTS')
+        paragraph = 'We walked along the river for a while. Then we sat on the bank and watched the boats. '
+        text = '\n\n'.join([paragraph * 3] * 12)
+        items = [dict(id='saved-example', name='A walk', filename='Story.txt', size=len(text), accessed=int(time.time()))]
+        asked, writes, state = [], [], dict(fail=False)
+        senses = [dict(expression='bank', pronunciation='/bæŋk/', part_of_speech='명사', meaning=meaning, example=example,
+                       example_translation=translation, fits_context=fits) for meaning, example, translation, fits in (
+            ('강둑, 둑', 'They had a picnic on the bank.', '그들은 강둑에서 소풍을 했다.', True),
+            ('은행', 'The bank opens at nine.', '은행은 9시에 연다.', False))]
+
+        def on_api(path, request):
+            if path == '/api/learning/dictionary':
+                if request.method != 'POST':
+                    return dict(enabled=True, folders=['여행 영어'])
+                asked.append(request.post_data_json)
+                return dict(text='bank', direction='en-ko', kind='word', context_meaning='강가의 둑', context_note='강과 배가 함께 나와요.',
+                            senses=senses, saved=[dict(expression='Bank', meaning='은행')])
+            if request.method != 'POST':
+                return
+            if path == '/api/reader/library' and request.post_data_json['action'] == 'open':
+                return dict(items[0], pages=[dict(page=1, text=text, source='text')])
+            if path == '/api/studio/action':
+                writes.append(request.post_data_json)
+                return dict(ok=True)
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                for width, height, zoom in ((1366, 850, 1), (820, 1180, 1), (390, 844, 1), (320, 700, 1), (844, 390, 1), (1366, 850, 1.5)):
+                    with self.subTest(width=width, zoom=zoom):
+                        asked.clear(); writes.clear()
+                        page = self.open_reader_page(browser, items, on_api, has_touch=True, viewport=dict(width=width, height=height))
+                        errors = []; page.on('pageerror', lambda error: errors.append(str(error)))
+                        page.evaluate('z=>document.body.style.zoom=z', zoom)
+                        page.locator('.reader-library-document').click()
+                        expect(page.locator('#readerPaper [data-offset]').filter(has_text='bank').nth(10)).to_be_attached()
+                        spots = page.evaluate("""()=>{
+                            const area={left:10,top:10,right:990,bottom:790},size={width:380,height:400};
+                            const at=avoid=>{const s=StudioDictionary.chooseSpot(size,area,avoid);return [s.left,s.top,s.height,s.separate]};
+                            const line=(top,right=900)=>({left:100,right,top,bottom:top+30});
+                            return [at([]),at([line(100)]),at([line(700)]),at([line(700,500)]),at([line(420)])];
+                        }""")
+                        self.assertEqual(spots, [[610, 390, 400, False], [610, 390, 400, False], [610, 10, 400, False],
+                                                 [610, 390, 400, False], [610, 10, 400, False]])
+                        page.evaluate("""()=>{
+                            const words=[...document.querySelectorAll('#readerPaper [data-offset]')].filter(w=>w.textContent==='bank');
+                            const word=words[4],range=document.createRange();word.scrollIntoView({block:'end'});
+                            range.selectNodeContents(word);getSelection().removeAllRanges();getSelection().addRange(range);
+                            window.chosenWord=word;
+                        }""")
+                        lookup = page.locator('#readerSelectionDictionary')
+                        expect(lookup).to_be_enabled()
+                        page.wait_for_timeout(300)  # The selection toolbar settles before measuring.
+                        before = page.evaluate("()=>[scrollY,document.querySelector('#readerPaper').scrollTop]")
+                        # The words behind the popup keep their playback highlight.
+                        page.evaluate("chosenWord.nextElementSibling.classList.add('speech-word-active')")
+                        lookup.dispatch_event('click')
+                        popup = page.locator('.studio-dictionary')
+                        page.get_by_role('button', name='동의하고 찾기').click()
+                        expect(popup.locator('.dictionary-sense')).to_have_count(2)
+                        expect(popup.locator('.dictionary-context')).to_contain_text('강가의 둑')
+                        self.assertEqual(asked[0]['text'], 'bank')
+                        self.assertEqual(asked[0]['sentence'], 'Then we sat on the bank and watched the boats.')
+                        self.assertIn('walked along the river', asked[0]['paragraph'])
+                        page.wait_for_timeout(450)
+                        layout = page.evaluate("""()=>{
+                            const p=document.querySelector('.studio-dictionary').getBoundingClientRect(),w=chosenWord.getBoundingClientRect();
+                            return {inside:p.left>=0&&p.top>=0&&p.right<=innerWidth+1&&p.bottom<=innerHeight+1,
+                                covers:!(p.right<=w.left||p.left>=w.right||p.bottom<=w.top||p.top>=w.bottom),height:p.height,
+                                right:innerWidth-p.right,selected:String(getSelection()),reading:document.querySelectorAll('.speech-word-active').length,
+                                scroll:[scrollY,document.querySelector('#readerPaper').scrollTop]};
+                        }""")
+                        if folder:
+                            os.makedirs(folder, exist_ok=True)
+                            page.screenshot(path=f'{folder}/dictionary-{width}-{zoom}.png')
+                        self.assertTrue(layout['inside'], layout)
+                        self.assertFalse(layout['covers'], layout)
+                        self.assertGreater(layout['height'], 110, layout)
+                        self.assertLess(layout['right'], 32, layout)
+                        self.assertEqual((layout['selected'], layout['reading'], layout['scroll']), ('bank', 1, before))
+                        saves = popup.locator('.dictionary-save')
+                        expect(saves.nth(0)).to_be_enabled()
+                        expect(saves.nth(1)).to_be_disabled()  # This sense is already saved.
+                        self.assertTrue(popup.evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+                        # Drag by the header, then use the keyboard.
+                        box = popup.bounding_box()
+                        page.mouse.move(box['x'] + box['width'] / 2, box['y'] + 20)
+                        page.mouse.down(); page.mouse.move(box['x'] + box['width'] / 2 - 60, 60, steps=4); page.mouse.up()
+                        moved = popup.bounding_box()
+                        self.assertTrue(moved['x'] < box['x'] or moved['y'] != box['y'] or box['x'] < 13, (box, moved))
+                        popup.get_by_role('button', name='사전 위치 이동').press('ArrowDown')
+                        self.assertGreaterEqual(popup.bounding_box()['y'], moved['y'])
+                        # A failed save keeps the popup and can be repeated.
+                        popup.locator('select').evaluate("s=>{s.value='f:여행 영어';s.dispatchEvent(new Event('change'))}")
+                        page.evaluate("()=>{const real=api;window.realApi=api;api=async(path,...rest)=>{if(path==='studio/action')throw Error('저장 실패');return real(path,...rest)}}")
+                        saves.nth(0).click()
+                        expect(popup.locator('[role=status]').first).to_contain_text('저장 실패')
+                        page.evaluate('()=>{api=realApi}')
+                        saves.nth(0).click()
+                        expect(popup).to_have_count(0)
+                        toast = page.locator('#guestLoginNotice.saved-notice')
+                        expect(toast).to_have_text('단어장에 추가되었습니다')
+                        if folder:
+                            page.screenshot(path=f'{folder}/toast-{width}-{zoom}.png')
+                        self.assertEqual(len(writes), 1)
+                        self.assertEqual({key: writes[0].get(key) for key in ('expression', 'meaning', 'pronunciation', 'part_of_speech',
+                            'context_meaning', 'folder', 'source_kind', 'source_id', 'source_page', 'source_sentence')},
+                            dict(expression='bank', meaning='강둑, 둑', pronunciation='/bæŋk/', part_of_speech='명사', context_meaning='강가의 둑',
+                                 folder='여행 영어', source_kind='reader', source_id='saved-example', source_page=1,
+                                 source_sentence='Then we sat on the bank and watched the boats.'))
+                        self.assertEqual(page.evaluate("()=>[scrollY,document.querySelector('#readerPaper').scrollTop]"), before)
+                        # Escape closes only the popup, and the same lookup is not paid for twice.
+                        page.evaluate("openStudioDictionary('bank')")
+                        expect(popup.locator('.dictionary-sense')).to_have_count(2)
+                        page.evaluate("openStudioDictionary('bank')")
+                        expect(popup.locator('.dictionary-sense')).to_have_count(2)
+                        self.assertEqual(len(asked), 2)
+                        page.keyboard.press('Escape')
+                        expect(popup).to_have_count(0)
+                        self.assertEqual(errors, [])
+                        page.close()
+            finally:
+                browser.close()
+
+    def test_ai_dictionary_lookup_and_save_do_not_interrupt_playback(self):
+        text = 'We walked along the river for a while. Then we sat on the bank and watched the boats. ' * 20
+        item = dict(id='saved-example', name='A walk', filename='Story.txt', size=len(text), accessed=int(time.time()))
+        # A timed device voice. No audio or provider is involved.
+        voice = """(() => {
+            window.speechCalls=[];
+            window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};
+            const synth={speaking:false,paused:false,pending:false,addEventListener(){},removeEventListener(){},
+                getVoices:()=>[{name:'Google US English',lang:'en-US',voiceURI:'test',localService:true}],
+                speak(u){speechCalls.push('speak');this.speaking=true;const words=[...u.text.matchAll(/\\S+/g)];
+                    const next=()=>{const word=words.shift();if(!synth.speaking||!word)return;
+                        u.onboundary?.({name:'word',charIndex:word.index,charLength:word[0].length});setTimeout(next,120)};
+                    setTimeout(()=>{u.onstart?.({});next()},20)},
+                cancel(){speechCalls.push('cancel');this.speaking=false},pause(){speechCalls.push('pause')},resume(){speechCalls.push('resume')}};
+            Object.defineProperty(window,'speechSynthesis',{value:synth,configurable:true});
+        })()"""
+
+        def on_api(path, request):
+            if path == '/api/learning/dictionary':
+                if request.method != 'POST':
+                    return dict(enabled=True, folders=[])
+                return dict(context_meaning='강둑', context_note='', saved=[], senses=[dict(
+                    expression='bank', pronunciation='', part_of_speech='명사', meaning='강둑', example='', example_translation='', fits_context=True)])
+            if request.method == 'POST' and path == '/api/reader/library' and request.post_data_json['action'] == 'open':
+                return dict(item, pages=[dict(page=1, text=text, source='text')])
+            if path == '/api/studio/action':
+                return dict(ok=True)
+
+        class VoicedBrowser:
+            def __init__(self, browser):
+                self.browser = browser
+
+            def new_page(self, **options):
+                page = self.browser.new_page(**options)
+                page.add_init_script(voice)
+                return page
+
+        with sync_playwright() as p, p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None) as browser:
+            page = self.open_reader_page(VoicedBrowser(browser), [item], on_api, viewport=dict(width=1366, height=850))
+            page.locator('.reader-library-document').click()
+            expect(page.locator('#readerPaper [data-offset]').first).to_be_visible()
+            page.evaluate("()=>{const v=document.querySelector('#readerVoice');v.value='device:google';v.dispatchEvent(new Event('change',{bubbles:true}))}")
+            page.locator('.reader-play').click()
+            position = "()=>Number(document.querySelector('#readerPaper .speech-word-active')?.dataset.offset||0)"
+            page.wait_for_function('()=>('+position+')()>0')
+            page.evaluate("""()=>{
+                const word=[...document.querySelectorAll('#readerPaper [data-offset]')].filter(w=>w.textContent==='bank')[3],range=document.createRange();
+                range.selectNodeContents(word);getSelection().removeAllRanges();getSelection().addRange(range);speechCalls.length=0;
+            }""")
+            lookup = page.locator('#readerSelectionDictionary')
+            expect(lookup).to_be_enabled()
+            before = page.evaluate(position)
+            lookup.click()
+            page.get_by_role('button', name='동의하고 찾기').click()
+            page.locator('.dictionary-save').click()
+            expect(page.locator('.studio-dictionary')).to_have_count(0)
+            expect(page.locator('#guestLoginNotice')).to_have_text('단어장에 추가되었습니다')
+            page.wait_for_function('before=>('+position+')()>before', arg=before)
+            expect(page.locator('.reader-play')).to_have_attribute('aria-label', '일시 정지')
+            self.assertEqual(page.evaluate('speechCalls'), [])
 
     def test_reader_library_menu_preserves_rows(self):
         now = int(time.time())
@@ -4250,16 +4449,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_dictionary_calendar_and_note_dialog_action_spacing(self):
+    def test_calendar_and_note_dialog_action_spacing(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         calendar = re.search(r'<dialog id="calendarSubscriptionDialog".*?</dialog>', shell, re.S).group()
-        source = (ROOT / 'frontend/js/learning-tools.js').read_text()
         notes = (ROOT / 'frontend/js/lesson-management.js').read_text()
         controls = study_layout_helpers() + '\n'.join(re.search(r'function '+name+r'\(.*?\n\}', script, re.S).group()
-                             for name, script in [('notebookDictionaryButtons', source), ('materialDictionaryPopup', source),
-                                                  ('managementDialog', notes), ('addNoteFullscreen', notes)])
+                             for name, script in [('managementDialog', notes), ('addNoteFullscreen', notes)])
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
@@ -4272,7 +4469,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for width in (320, 390, 1440):
                     page.set_viewport_size(dict(width=width, height=810))
                     for command, selector in [
-                        ("materialDictionaryPopup('Example')", '.pdf-dictionary-dialog>button'),
                         ("document.getElementById('calendarSubscriptionDialog').showModal()",
                          '#calendarSubscriptionDialog .board-actions:last-of-type button'),
                         ("note.showModal()", '#privateLessonMemoDialog .month button'),
@@ -6660,7 +6856,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                                 && a.top<b.bottom && b.top<a.bottom && b.right<=e.parentElement.getBoundingClientRect().right+1;
                         }"""))
                         self.assertTrue(card.locator('.list-filters').evaluate("""e=>{
-                            const labels=[...e.querySelectorAll(':scope > label')].map(n=>n.getBoundingClientRect());
+                            const labels=[...e.querySelectorAll(':scope > label')].filter(n=>n.getClientRects().length).map(n=>n.getBoundingClientRect());
                             return labels.length===2 && Math.abs(labels[0].bottom-labels[1].bottom)<2;
                         }"""))
                         expect(shadow).to_have_attribute('aria-pressed','false')

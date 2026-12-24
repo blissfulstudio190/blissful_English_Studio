@@ -84,17 +84,3 @@ function studioSampleRecorder(status,finish){
   finish(new Blob([Uint8Array.from(wav,c=>c.charCodeAt(0))],{type:'audio/wav'}),Math.max(1000,Date.now()-start));
  }};
 }
-function studioSampleDictionary(word,lang){
- const words=new Map([
-  ['joy',['a feeling of great happiness','기쁨, 즐거움']],['letter',['a written message to someone','편지']],
-  ['look forward to',['to feel happy about something that will happen','~을 기대하다']],
-  ['kindness',['a thoughtful or caring act','친절, 다정한 행동']],['stranger',['someone you have never met','낯선 사람']],
-  ['feeling',['an emotion or a physical sensation','감정, 느낌']],['chains',['linked metal rings','사슬']],
-  ['rain',['water that falls from clouds','비']],['walk',['to move on foot','걷다, 산책하다']],
-  ['come through',['to be noticed or understood clearly','분명하게 전해지다']],['rejoice',['to feel or show great joy','기뻐하다']]
- ]);
- const entry=words.get(word.trim().toLowerCase()),dialog=make('dialog','studio-compact-dialog');
- dialog.append(make('h3','',word),make('p','',entry?entry[lang==='en'?0:1]:'샘플 사전에서 joy, letter, kindness, look forward to 등을 찾아볼 수 있어요.'),
-  button('닫기','secondary',()=>dialog.close()));
- showTemporaryDialog(dialog);
-}
