@@ -12,7 +12,7 @@ import studio_settings as settings
 from studio_items import studio_text
 from studio_passes import debit_pass, issued_pass_validity, lesson_end, usable_orders
 from studio_request_context import error, parse_date, teacher_required
-from studio_schedule import hm, hours, lesson_location, mins
+from studio_schedule import hm, lesson_location, mins
 
 
 def studio_grant(c,owner,n,q,reason):
@@ -36,9 +36,8 @@ def teacher_manual_booking(c, owner, target, data):
     duration = int(data.get('duration',0))
     start = data.get('start','')
     minute = mins(start)
-    opening, closing = hours(day)
     start_time = datetime.fromisoformat(f'{day}T{start}').replace(tzinfo=settings.KST)
-    if duration not in settings.PRICES or minute not in range(opening, closing-duration+1, 30) or start_time <= context.now():
+    if duration not in settings.PRICES or minute % 30 or start_time <= context.now():
         raise ValueError('Choose a valid future slot.')
     if start not in context.slots(c, day, duration, lead=0):
         raise ValueError('Time unavailable.')
@@ -46,7 +45,7 @@ def teacher_manual_booking(c, owner, target, data):
     status = 'paid' if checkout_policy.real_pass_mode() else 'demo'
     allocations = [] if invited else debit_pass(c, owner, duration, status, lesson_end(day,start,duration))
     mode = booking_slots.checked_lesson_mode(data.get('lesson_mode','in_person'))
-    location = lesson_location(day, mode, data.get('lesson_location'))
+    location = lesson_location(c, day, mode, data.get('lesson_location'))
     c.execute("""INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,
                  student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
               ('lesson_'+secrets.token_hex(16), str(day), start, hm(minute+duration), duration, 0, target['name'],

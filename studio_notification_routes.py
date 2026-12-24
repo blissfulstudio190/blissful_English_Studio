@@ -14,7 +14,7 @@ from studio_notification_state import (
 
 
 def register_notification_routes(app, *, db, auth, student, review_request, error, body,
-                                 throttled, parse_date, mins, hours, is_blocked, now, KST,
+                                 throttled, parse_date, mins, within_hours, now, KST,
                                  push_ready, notification_ready, notification_events, site_notice_rows):
     """Keep existing Flask endpoint names, guards, transaction scope and response keys."""
     @app.post('/api/student/notification-preferences')
@@ -38,8 +38,8 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
                     if (date_value,start,str(duration))==(a['watch_date'],a['watch_start'],a['watch_duration']) and a['watch_token']:
                         watch=(date_value,start,str(duration),a['watch_token'])
                     else:
-                        d=parse_date(date_value); t=mins(start); lo,hi=hours(d)
-                        if duration not in (25,50,100) or t<lo or t+duration>hi or (t-lo)%30 or is_blocked(d,t,t+duration) or datetime.fromisoformat(str(d)+'T'+start).replace(tzinfo=KST)<now()+timedelta(hours=5): raise ValueError('예약 가능한 날짜, 시작 시간 및 수업 시간을 선택해 주세요.')
+                        d=parse_date(date_value); t=mins(start)
+                        if duration not in (25,50,100) or t%30 or not within_hours(c,d,t,t+duration) or datetime.fromisoformat(str(d)+'T'+start).replace(tzinfo=KST)<now()+timedelta(hours=5): raise ValueError('예약 가능한 날짜, 시작 시간 및 수업 시간을 선택해 주세요.')
                         watch=(str(d),start,str(duration),secrets.token_hex(16))
                 except (TypeError,ValueError): return error('빈자리 알림은 앞으로 90일 이내, 5시간 이상 남은 운영 시간의 날짜·시간·수업 길이를 선택해 주세요.')
             c.execute('UPDATE students SET '+','.join(key+'=?' for key in prefs)+',watch_date=?,watch_start=?,watch_duration=?,watch_token=? WHERE id=?',(*[int(v) for v in prefs.values()],*watch,a['id']))

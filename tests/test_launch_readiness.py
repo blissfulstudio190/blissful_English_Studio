@@ -939,11 +939,11 @@ class LaunchReadiness(unittest.TestCase):
                     finally:
                         db.set_trace_callback(None)
                     reads = [q for q in statements if q.lstrip().upper().startswith('SELECT')]
-                    self.assertEqual(len(reads), 1)
-                    start, end = s.hours(day)
+                    # One read each for the day's hours and its bookings.
+                    self.assertEqual(len(reads), 2)
+                    start, end = 720, 1320
                     expected = [s.hm(t) for t in range(start, end - duration + 1, 30)
-                                if not s.is_blocked(day, t, t + duration)
-                                and not any('slot-' + status != exclude and t < 750 + 30*i and t + duration > 720 + 30*i
+                                if not any('slot-' + status != exclude and t < 750 + 30*i and t + duration > 720 + 30*i
                                             for i, status in enumerate(statuses[:6]))]
                     self.assertEqual(times, expected)
             self.assertNotIn('15:00', s.slots(db, day, 25, lead=9))
@@ -2567,7 +2567,7 @@ class LaunchReadiness(unittest.TestCase):
             failed=self.post(self.member('race_a'),'/api/book',dict(payload,repeat_count=2))
             self.assertEqual(failed.status_code,409,failed.get_data(as_text=True))
             with s.db() as c:
-                self.assertEqual(c.execute("SELECT COUNT(*) FROM bookings").fetchone()[0],0)
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM bookings WHERE student_id IS NOT NULL").fetchone()[0],0)
                 self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='pass-race_a'").fetchone()[0],1)
             gate=Barrier(2)
             def reserve(owner):
@@ -5930,6 +5930,72 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(guest.get('/studio-assets/core-invalid.js').status_code, 404)
         self.assertIn('no-store', teacher.get('/api/student/me').headers['Cache-Control'])
 
+    def test_member_styles_are_one_public_versioned_file(self):
+        import gzip, hashlib, re
+        guest = self.studio.app.test_client()
+        for client in (guest, self.member(), self.teacher()):
+            page = client.get('/?page=home')
+            html = page.get_data(as_text=True)
+            self.assertEqual(page.headers['Cache-Control'], 'no-store')
+            self.assertNotIn('<style', html.split('</head>', 1)[0])
+            url, digest = re.search(r'href="(/studio-assets/styles-([a-f0-9]{64})\.css)"', html).groups()
+            asset = client.get(url, headers={'Accept-Encoding':'gzip'})
+            self.assertEqual((asset.status_code, asset.mimetype), (200, 'text/css'))
+            self.assertIn('immutable', asset.headers['Cache-Control'])
+            self.assertNotIn('Set-Cookie', asset.headers)
+            self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest(), digest)
+        for name in ('styles-'+'0'*64+'.css', 'styles-'+digest+'.js'):
+            self.assertEqual(guest.get('/studio-assets/'+name).status_code, 404)
+
+    def test_static_media_is_cached_and_unversioned_code_revalidates(self):
+        guest = self.studio.app.test_client()
+        for path, policy in (('garden/leaves.webp', 'public, max-age=86400'),
+                             ('journal/rain.mp3', 'public, max-age=86400'),
+                             ('studio-select-menu.js', 'no-cache'), ('index.html', 'no-store'),
+                             ('missing.webp', 'no-store')):
+            with self.subTest(path=path):
+                response = guest.get('/static/'+path)
+                self.assertEqual(response.headers['Cache-Control'], policy)
+                response.close()
+        first = guest.get('/static/studio-select-menu.js')
+        again = guest.get('/static/studio-select-menu.js', headers={'If-None-Match': first.headers['ETag']})
+        self.assertEqual((again.status_code, again.headers['Cache-Control']), (304, 'no-cache'))
+        first.close()
+
+    def test_note_files_load_on_demand_for_their_owner_only(self):
+        s, note = self.studio, 'deferred-file-note'
+        attachment = {'name': 'handout.pdf', 'data': 'UHJpdmF0ZQ=='}
+        with s.db() as c:
+            s.studio_save(c, 'note', 'student_a', {'title': 'File', 'text': 'body', 'attachment': attachment}, note)
+            s.studio_save(c, 'teacher_lesson_note', 'student_a', {'text': 'private', 'attachment': attachment}, note+'-private')
+        try:
+            member, other, teacher = self.member(), self.member('student_b'), self.teacher()
+            deferred = {'X-Studio-Attachments': 'deferred'}
+            row = lambda r: next(x for x in r.json['items'] if x['id'] == note)
+            for client in (member, teacher):
+                self.assertEqual(row(client.get('/api/studio/workspace'))['attachment'], attachment)
+                self.assertEqual(row(client.get('/api/studio/workspace', headers=deferred))['attachment'],
+                                 {'name': 'handout.pdf', 'note_id': note})
+                loaded = client.get('/api/studio/note-attachment?id='+note)
+                self.assertEqual(loaded.json, {'attachment': attachment})
+                self.assertIn('no-store', loaded.headers['Cache-Control'])
+            self.assertEqual(other.get('/api/studio/note-attachment?id='+note).status_code, 404)
+            self.assertEqual(member.get('/api/studio/note-attachment?id='+note+'-private').status_code, 404)
+            self.assertEqual(teacher.get('/api/studio/note-attachment?id=student_a-note').status_code, 404)
+            self.assertEqual(s.app.test_client().get('/api/studio/note-attachment?id='+note).status_code, 401)
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM studio_items WHERE id IN (?,?)', (note, note+'-private'))
+
+    def test_badge_and_material_notices_never_parse_attachments(self):
+        with self.studio.db() as c:
+            for sql in ("SELECT 1 FROM bookings b WHERE EXISTS (SELECT 1 FROM studio_items n WHERE n.kind='note' "
+                        "AND n.owner=b.student_id AND CASE WHEN json_valid(n.payload) THEN json_extract(n.payload,'$.booking') END=+b.id)",
+                        "SELECT id,created,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.title') END AS title FROM studio_items "
+                        "WHERE kind='lesson_material' AND owner='student_a' ORDER BY created DESC LIMIT 100"):
+                plan = ' '.join(row['detail'] for row in c.execute('EXPLAIN QUERY PLAN '+sql))
+                self.assertRegex(plan, r'studio_items_(note_booking|material_title)')
+
     def test_public_home_assets_are_small_cached_and_role_safe(self):
         import gzip, hashlib, re
         from studio_public_home import home_css
@@ -6041,6 +6107,150 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(visitor.get('/api/slots?date=2026-12-15&duration=50').json['slots'],response.json['slots'])
             self.assertEqual(visitor.get('/api/slots?date=2026-12-14&duration=50').json['slots'],[])
             self.assertEqual(set(response.json),{'date','slots'})
+
+    def block_studio(self, name):
+        """A disposable database at 2026-12-25 12:00, with the teacher signed in."""
+        from datetime import datetime
+        s=self.studio
+        isolated=str(Path(self.temp.name)/(name+'.sqlite3'))
+        clock=patch('studio_request_context.now', return_value=datetime(2026,12,25,12,0,tzinfo=s.KST))
+        clock.start();self.addCleanup(clock.stop)
+        s.init_schema(isolated)
+        database=patch('studio_settings.DB', isolated)
+        database.start();self.addCleanup(database.stop)
+        teacher,visitor=self.teacher(),s.app.test_client()
+        def slots(day): return visitor.get(f'/api/slots?date={day}&duration=50').json['slots']
+        def blocks(): return [r for r in teacher.get('/api/admin/records').json['records'] if r['status']=='blocked']
+        return isolated,teacher,slots,blocks
+
+    def availability(self, client, opening, scope, *times, **extra):
+        return self.post(client,'/api/admin/availability',dict(extra,open=opening,scope=scope,times=[
+            dict(date=day,start=start,end=end) for day,start,end in times]))
+
+    def test_former_fixed_block_opens_and_never_returns(self):
+        s=self.studio
+        isolated,teacher,slots,blocks=self.block_studio('fixed-block')
+        day='2027-01-05'
+        self.assertEqual([(r['date'],r['start'],r['end'],r['block_source']) for r in blocks()],[(day,'19:00','22:00','fixed')])
+        self.assertIn('18:00',slots(day))
+        self.assertFalse({'18:30','19:00','21:00'}&set(slots(day)))
+        self.assertEqual(self.availability(teacher,True,'date',(day,'19:00','22:00')).status_code,200)
+        self.assertEqual(blocks(),[])
+        self.assertLessEqual({'18:30','19:00','21:00'},set(slots(day)))
+        s.init_schema(isolated)  # A restart must not restore it.
+        self.assertEqual(blocks(),[])
+
+    def test_one_date_opens_and_closes_without_touching_lessons(self):
+        s=self.studio
+        _,teacher,slots,blocks=self.block_studio('one-date')
+        day,next_week='2027-01-04','2027-01-11'
+        with s.db() as c:
+            for ident,status,start,end in (('lesson','paid','15:00','15:50'),('payment','review','17:00','17:50')):
+                c.execute('INSERT INTO bookings(id,date,start,end,status,student_id) VALUES(?,?,?,?,?,?)',(ident,day,start,end,status,'student_a'))
+            before=[tuple(r) for r in c.execute("SELECT * FROM bookings WHERE status<>'blocked' ORDER BY id")]
+        for start,end in (('14:30','16:00'),('17:00','18:00')):
+            for opening in (True,False):
+                self.assertEqual(self.availability(teacher,opening,'date',(day,start,end)).status_code,409)
+        self.assertEqual(self.availability(teacher,False,'date',(day,'12:00','14:30'),reason='Dentist').status_code,200)
+        self.assertEqual(self.availability(teacher,True,'date',(day,'12:30','13:30')).status_code,200)
+        self.assertEqual([(r['start'],r['end'],r['reason'],r['block_source']) for r in blocks() if r['date']==day],
+                         [('12:00','12:30','Dentist','manual'),('13:30','14:30','Dentist','manual')])
+        self.assertEqual([t for t in slots(day) if t<'15:00'],['12:30'])
+        # Outside regular hours, only this date is extended. 50 minutes need one continuous opening.
+        self.assertEqual(self.availability(teacher,True,'date',(day,'09:00','10:00')).status_code,200)
+        self.assertEqual([t for t in slots(day) if t<'12:00'],['09:00'])
+        self.assertNotIn('09:00',slots(next_week))
+        self.assertIn('12:00',slots(next_week))
+        # A student can book the new time, and a closed one stays refused.
+        with s.db() as c:
+            self.assertTrue(s.within_hours(c,s.parse_date(day),540,590))
+            self.assertFalse(s.within_hours(c,s.parse_date(day),570,620))
+            self.assertEqual([tuple(r) for r in c.execute("SELECT * FROM bookings WHERE status<>'blocked' ORDER BY id")],before)
+
+    def test_every_week_edits_regular_hours_and_keeps_exceptions_and_lessons(self):
+        s=self.studio
+        _,teacher,slots,blocks=self.block_studio('every-week')
+        # Dec 29 has its own December hours; other Tuesdays follow the regular week.
+        opened=self.availability(teacher,True,'week',('2027-01-12','10:00','11:00'))
+        self.assertEqual(opened.status_code,200,opened.json)
+        self.assertEqual(opened.json['kept'],['2026-12-29'])
+        for day in ('2027-01-12','2027-01-19','2027-03-23'):
+            self.assertIn('10:00',slots(day))
+        for day in ('2026-12-29','2027-01-13'):
+            self.assertNotIn('10:00',slots(day))
+        with s.db() as c:
+            c.execute("INSERT INTO bookings(id,date,start,end,status,student_id) VALUES('kept','2027-01-19','20:00','20:50','paid','student_a')")
+        closed=self.availability(teacher,False,'week',('2027-01-12','20:00','22:00'))
+        self.assertEqual([r['id'] for r in closed.json['lessons']],['kept'])
+        self.assertEqual(slots('2027-01-26')[-1],'19:00')
+        with s.db() as c:
+            self.assertEqual(c.execute("SELECT status FROM bookings WHERE id='kept'").fetchone()[0],'paid')
+        # The changed date itself follows the change even when it has its own hours.
+        self.assertEqual(self.availability(teacher,False,'week',('2026-12-29','12:00','13:00')).status_code,200)
+        self.assertEqual(slots('2026-12-29')[0],'13:00')
+        self.assertEqual(slots('2027-02-02')[:2],['10:00','13:00'])
+
+    def test_undo_restores_the_last_change_only(self):
+        s=self.studio
+        _,teacher,slots,blocks=self.block_studio('undo')
+        day='2027-01-05'
+        original,rows=slots(day),blocks()
+        def undo(token): return self.post(teacher,'/api/admin/availability/undo',dict(undo=token))
+        first=self.availability(teacher,True,'week',(day,'19:00','22:00')).json['undo']
+        self.assertEqual(blocks(),[])
+        self.assertEqual(undo(first).status_code,200)
+        self.assertEqual((slots(day),blocks()),(original,rows))
+        self.assertEqual(undo(first).status_code,409)
+        first=self.availability(teacher,False,'date',(day,'12:00','13:00')).json['undo']
+        second=self.availability(teacher,False,'week',(day,'13:00','14:00')).json['undo']
+        self.assertEqual(undo(first).status_code,409)
+        self.assertEqual(undo(second).status_code,200)
+        self.assertEqual(slots(day)[0],'13:00')
+        # A lesson booked after opening a time survives the undo.
+        opened=self.availability(teacher,True,'date',(day,'19:00','22:00')).json['undo']
+        with s.db() as c:
+            c.execute("INSERT INTO bookings(id,date,start,end,status,student_id) VALUES('new',?,'20:00','20:50','paid','student_a')",(day,))
+        self.assertEqual(undo(opened).status_code,200)
+        with s.db() as c:
+            self.assertEqual(c.execute("SELECT status FROM bookings WHERE id='new'").fetchone()[0],'paid')
+
+    def test_location_and_embedded_schedule_follow_teacher_changes(self):
+        import json,re
+        s=self.studio
+        _,teacher,slots,_=self.block_studio('location')
+        day='2027-01-06'
+        with s.db() as c:
+            c.execute("INSERT INTO bookings(id,date,start,end,status,student_id,lesson_mode,lesson_location) VALUES('here',?,'15:00','15:50','paid','student_a','in_person','yeongdeungpo')",(day,))
+        endpoint='/api/admin/availability/location'
+        self.assertEqual([r['id'] for r in self.post(teacher,endpoint,dict(date=day,location='bangbae')).json['lessons']],['here'])
+        from studio_schedule import lesson_location
+        with s.db() as c:
+            self.assertEqual(lesson_location(c,day,'in_person','bangbae'),'bangbae')
+            with self.assertRaisesRegex(ValueError,'방배'): lesson_location(c,day,'in_person','yeongdeungpo')
+        self.assertEqual(self.post(teacher,endpoint,dict(date=day,location=None)).status_code,200)
+        with s.db() as c: self.assertEqual(lesson_location(c,day,'in_person','yeongdeungpo'),'yeongdeungpo')
+        self.assertEqual(slots(day)[0],'14:00')  # Only the location changed.
+        self.assertEqual(self.post(teacher,endpoint,dict(date=day,location='busan')).status_code,400)
+        self.availability(teacher,True,'date',(day,'09:00','10:00'))
+        for client,path in ((s.app.test_client(),'/'),(teacher,'/?page=teacher')):
+            html=client.get(path).get_data(as_text=True)
+            data=json.loads(re.search(r'id="studioSchedule">(.*?)</script>',html,re.S).group(1))
+            self.assertEqual(data['days'][day],dict(ranges=[[540,600],[840,1320]],location=None))
+            self.assertNotIn('2026-12-15',data['days'])
+
+    def test_availability_requires_the_teacher_and_valid_times(self):
+        s=self.studio
+        _,teacher,_,_=self.block_studio('availability-access')
+        good=('2027-01-05','12:00','13:00')
+        for client in (self.member(),s.app.test_client()):
+            self.assertEqual(client.get('/api/admin/availability').status_code,401)
+            self.assertEqual(self.availability(client,True,'date',good).status_code,401)
+            for path in ('location','undo'):
+                self.assertEqual(self.post(client,'/api/admin/availability/'+path,{}).status_code,401)
+        for times in ([],[('2027-01-05','12:15','13:00')],[('2027-01-05','13:00','12:00')],[('2026-12-01','12:00','13:00')],[('2027-06-01','12:00','13:00')]):
+            self.assertEqual(self.availability(teacher,True,'date',*times).status_code,400)
+        self.assertEqual(self.availability(teacher,'yes','date',good).status_code,400)
+        self.assertEqual(self.availability(teacher,True,'month',good).status_code,400)
 
     def test_schema_order_migration_keeps_existing_rows_and_scans_columns_once(self):
         s=self.studio

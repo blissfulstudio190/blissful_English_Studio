@@ -7,6 +7,7 @@ from flask import jsonify, request
 from studio_http import private_response
 import studio_request_context as context
 from studio_diary import diary_entry_key, mistake_candidates
+from studio_diary_correction_store import reviewed_correction
 from studio_items import StudioActionError, studio_read, studio_save, studio_text
 from studio_notebook import check_notebook_account, notebook_origin
 from studio_request_context import body, error
@@ -146,8 +147,7 @@ def _diary_candidates(c, owner, day, entry_id):
     entry = diary_entry_key(day, entry_id)
     if not entry:
         raise ValueError('Invalid diary entry.')
-    row = c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',
-                    (owner, entry)).fetchone()
+    row = reviewed_correction(c, owner, entry)
     return mistake_candidates(*row) if row else None
 
 

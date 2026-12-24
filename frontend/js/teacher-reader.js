@@ -352,7 +352,26 @@
   else if(!landscape&&docBar.parentElement===controls)docBarAnchor.after(docBar);
   controls.classList.toggle('reader-landscape-toolbar',landscape);
  }
+ // Short landscape screens keep one toolbar row. Less frequent controls move, as the
+ // same nodes, into the document tools and return when there is room again.
+ const overflowTools=make('div','reader-overflow-tools');
+ overflowTools.setAttribute('role','group');overflowTools.setAttribute('aria-label','문장 이동 및 파일');
+ let oneRow=false;
+ function syncOneRow(){
+  const next=shallowStudyMedia.matches&&pages.length>0;
+  if(next===oneRow)return;
+  oneRow=next;root.classList.toggle('reader-one-row',oneRow);
+  if(oneRow){
+   overflowTools.append(prevSentence,nextSentence,bookmarkButton,downloadDocument,saveDocument,toggleSidebar);
+   advancedFields.after(overflowTools);
+  }else{
+   skipBack.before(prevSentence);skipForward.after(nextSentence);
+   fileActions.append(bookmarkButton,downloadDocument,saveDocument);
+   sidebar.after(toggleSidebar);overflowTools.remove();
+  }
+ }
  function syncReaderHeader(mode=studyLayoutMode(root)){
+  syncOneRow();
   const inHeader=mode!=='focus'&&!shallowStudyMedia.matches&&pages.length>0;
   if(inHeader){
    if(controls.parentElement!==hero)hero.append(controls);
@@ -361,22 +380,16 @@
    if(compactStudyMedia.matches){if(back.parentElement!==hero)controls.before(back);}
    else if(back.parentElement!==documentActions)documentActions.prepend(back);
   }else{
-   if(documentActions.parentElement!==hero)hero.append(documentActions);
-   const back=$r('studentReaderBack');if(back.parentElement!==documentActions)documentActions.prepend(back);
+   const actionsHost=oneRow&&mode!=='focus'?controls:hero;
+   if(documentActions.parentElement!==actionsHost)actionsHost===controls?controls.insertBefore(documentActions,mobileExpand):hero.append(documentActions);
+   const back=$r('studentReaderBack');
+   if(oneRow){if(back.parentElement!==hero)hero.append(back);}
+   else if(back.parentElement!==documentActions)documentActions.prepend(back);
    if(controls.parentElement!==workspace)dockAnchor.after(controls);
   }
   // Keep the same controls and page state when space beside the document tools runs out.
-  const narrowLandscape=shallowStudyMedia.matches&&root.clientWidth<820;
-  const navHost=narrowLandscape&&mode!=='focus'?documentActions:
-   narrowLandscape||root.clientWidth<480?progress.parentElement:docBar;
+  const navHost=!oneRow&&root.clientWidth<480?progress.parentElement:docBar;
   if(pageNav.parentElement!==navHost)navHost.prepend(pageNav);
-  // Short landscape screens keep the page-list button in the header, not on a row of its own.
-  const toggleInHeader=shallowStudyMedia.matches&&mode!=='focus'&&pages.length>0;
-  if(toggleInHeader!==(toggleSidebar.parentElement===documentActions)){
-   const focused=document.activeElement===toggleSidebar;
-   if(toggleInHeader)documentActions.prepend(toggleSidebar);else sidebar.after(toggleSidebar);
-   if(focused)toggleSidebar.focus({preventScroll:true});
-  }
   controls.classList.toggle('reader-grouped-dock',inHeader);
   const wide=inHeader&&root.clientWidth>=1100;
   root.classList.toggle('reader-wide-header',wide);
