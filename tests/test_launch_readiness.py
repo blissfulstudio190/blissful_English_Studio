@@ -5934,6 +5934,72 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(guest.get('/studio-assets/core-invalid.js').status_code, 404)
         self.assertIn('no-store', teacher.get('/api/student/me').headers['Cache-Control'])
 
+    def test_member_styles_are_one_public_versioned_file(self):
+        import gzip, hashlib, re
+        guest = self.studio.app.test_client()
+        for client in (guest, self.member(), self.teacher()):
+            page = client.get('/?page=home')
+            html = page.get_data(as_text=True)
+            self.assertEqual(page.headers['Cache-Control'], 'no-store')
+            self.assertNotIn('<style', html.split('</head>', 1)[0])
+            url, digest = re.search(r'href="(/studio-assets/styles-([a-f0-9]{64})\.css)"', html).groups()
+            asset = client.get(url, headers={'Accept-Encoding':'gzip'})
+            self.assertEqual((asset.status_code, asset.mimetype), (200, 'text/css'))
+            self.assertIn('immutable', asset.headers['Cache-Control'])
+            self.assertNotIn('Set-Cookie', asset.headers)
+            self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest(), digest)
+        for name in ('styles-'+'0'*64+'.css', 'styles-'+digest+'.js'):
+            self.assertEqual(guest.get('/studio-assets/'+name).status_code, 404)
+
+    def test_static_media_is_cached_and_unversioned_code_revalidates(self):
+        guest = self.studio.app.test_client()
+        for path, policy in (('garden/leaves.webp', 'public, max-age=86400'),
+                             ('journal/rain.mp3', 'public, max-age=86400'),
+                             ('studio-select-menu.js', 'no-cache'), ('index.html', 'no-store'),
+                             ('missing.webp', 'no-store')):
+            with self.subTest(path=path):
+                response = guest.get('/static/'+path)
+                self.assertEqual(response.headers['Cache-Control'], policy)
+                response.close()
+        first = guest.get('/static/studio-select-menu.js')
+        again = guest.get('/static/studio-select-menu.js', headers={'If-None-Match': first.headers['ETag']})
+        self.assertEqual((again.status_code, again.headers['Cache-Control']), (304, 'no-cache'))
+        first.close()
+
+    def test_note_files_load_on_demand_for_their_owner_only(self):
+        s, note = self.studio, 'deferred-file-note'
+        attachment = {'name': 'handout.pdf', 'data': 'UHJpdmF0ZQ=='}
+        with s.db() as c:
+            s.studio_save(c, 'note', 'student_a', {'title': 'File', 'text': 'body', 'attachment': attachment}, note)
+            s.studio_save(c, 'teacher_lesson_note', 'student_a', {'text': 'private', 'attachment': attachment}, note+'-private')
+        try:
+            member, other, teacher = self.member(), self.member('student_b'), self.teacher()
+            deferred = {'X-Studio-Attachments': 'deferred'}
+            row = lambda r: next(x for x in r.json['items'] if x['id'] == note)
+            for client in (member, teacher):
+                self.assertEqual(row(client.get('/api/studio/workspace'))['attachment'], attachment)
+                self.assertEqual(row(client.get('/api/studio/workspace', headers=deferred))['attachment'],
+                                 {'name': 'handout.pdf', 'note_id': note})
+                loaded = client.get('/api/studio/note-attachment?id='+note)
+                self.assertEqual(loaded.json, {'attachment': attachment})
+                self.assertIn('no-store', loaded.headers['Cache-Control'])
+            self.assertEqual(other.get('/api/studio/note-attachment?id='+note).status_code, 404)
+            self.assertEqual(member.get('/api/studio/note-attachment?id='+note+'-private').status_code, 404)
+            self.assertEqual(teacher.get('/api/studio/note-attachment?id=student_a-note').status_code, 404)
+            self.assertEqual(s.app.test_client().get('/api/studio/note-attachment?id='+note).status_code, 401)
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM studio_items WHERE id IN (?,?)', (note, note+'-private'))
+
+    def test_badge_and_material_notices_never_parse_attachments(self):
+        with self.studio.db() as c:
+            for sql in ("SELECT 1 FROM bookings b WHERE EXISTS (SELECT 1 FROM studio_items n WHERE n.kind='note' "
+                        "AND n.owner=b.student_id AND CASE WHEN json_valid(n.payload) THEN json_extract(n.payload,'$.booking') END=+b.id)",
+                        "SELECT id,created,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.title') END AS title FROM studio_items "
+                        "WHERE kind='lesson_material' AND owner='student_a' ORDER BY created DESC LIMIT 100"):
+                plan = ' '.join(row['detail'] for row in c.execute('EXPLAIN QUERY PLAN '+sql))
+                self.assertRegex(plan, r'studio_items_(note_booking|material_title)')
+
     def test_public_home_assets_are_small_cached_and_role_safe(self):
         import gzip, hashlib, re
         from studio_public_home import home_css
