@@ -262,7 +262,8 @@ function createStudyReturnTarget({control,follow,reading,ready,away,onPaint=()=>
   timer=setTimeout(()=>{
    if(reading())return;
    const next=ready()&&away();
-   if(next!==idleAway){idleAway=next;paint(false)}
+   // Repaint even without a change: the player itself may have scrolled in or out of view.
+   idleAway=next;paint(false);
   },166);
  }
  function paint(recheck=true){
