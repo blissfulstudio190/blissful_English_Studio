@@ -114,5 +114,6 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 - Lessons and unsettled payments are never changed. Closing regular hours lists the lessons that stay. Dates with their own hours stay as they are, and the count is shown.
 - The homepage hours and the search engine opening hours are generated from `schedule_weekly`.
 - Undo covers the latest change and is refused after any later one. Google Calendar sync is one-way (Studio to Google), so a Google event never closes a time.
+- Marking one open time also shows an inline lesson form: student, length and place. It uses the shared roster, `/api/admin/passes` and the existing `manual` action, so pass deduction, conflicts and calendar sync follow the Students page. The marked time suggests the length. After a refusal the calendar reloads and shows the reason; nothing is added. Closed times must be opened first. Covered by `tests/test_browser_time_blocks.py`.
 - The schema change adds three tables. A rollback ignores them: hours return to the previous release's file, while closed dates (`blocked` rows) still apply.
 - Next: owner review of the week view, then merge.

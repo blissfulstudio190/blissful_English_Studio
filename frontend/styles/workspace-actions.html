@@ -104,6 +104,10 @@
  .week-bar:empty{display:none}
  .week-bar strong{font-weight:400}
  .week-bar input{flex:1 1 150px;width:auto;min-width:0;min-height:44px;margin:0}
+ .week-book{display:flex;flex:1 0 100%;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;margin:0;padding-bottom:8px;border-bottom:1px solid #e3dbec}
+ #weekCard .week-book select{flex:1 1 180px;width:auto;min-width:0;min-height:44px;margin:0;font-size:16px}
+ #weekCard .week-book select[hidden]{display:none}
+ .week-book-note{flex-basis:100%;color:var(--studio-ui-error)}
  .week-actions,.week-kept{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
  .week-actions{margin-left:auto}
  .week-kept{flex-basis:100%}
@@ -128,6 +132,7 @@
  .week-name{max-width:100%;font-size:14px}
  .week-actions{margin-left:0;width:100%}
  #weekCard .week-actions button{flex:1 1 auto}
+ #weekCard .week-book :is(select,button){flex:1 1 40%}
 }
 /* Long lists below the first screen are drawn as they come near. `auto` keeps their
    last real height, so the page length and scroll position stay the same. */
