@@ -1844,14 +1844,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.evaluate('z=>document.body.style.zoom=z', zoom)
                         page.locator('.reader-library-document').click()
                         expect(page.locator('#readerPaper [data-offset]').filter(has_text='bank').nth(10)).to_be_attached()
-                        spots = page.evaluate("""()=>{
-                            const area={left:10,top:10,right:990,bottom:790},size={width:380,height:400};
-                            const at=avoid=>{const s=StudioDictionary.chooseSpot(size,area,avoid);return [s.left,s.top,s.height,s.separate]};
-                            const line=(top,right=900)=>({left:100,right,top,bottom:top+30});
-                            return [at([]),at([line(100)]),at([line(700)]),at([line(700,500)]),at([line(420)])];
-                        }""")
-                        self.assertEqual(spots, [[610, 390, 400, False], [610, 390, 400, False], [610, 10, 400, False],
-                                                 [610, 390, 400, False], [610, 10, 400, False]])
                         page.evaluate("""()=>{
                             const words=[...document.querySelectorAll('#readerPaper [data-offset]')].filter(w=>w.textContent==='bank');
                             const word=words[4],range=document.createRange();word.scrollIntoView({block:'end'});
@@ -1862,6 +1854,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(lookup).to_be_enabled()
                         page.wait_for_timeout(300)  # The selection toolbar settles before measuring.
                         before = page.evaluate("()=>[scrollY,document.querySelector('#readerPaper').scrollTop]")
+                        word_top = page.evaluate("()=>chosenWord.getBoundingClientRect().top")
                         # The words behind the popup keep their playback highlight.
                         page.evaluate("chosenWord.nextElementSibling.classList.add('speech-word-active')")
                         lookup.dispatch_event('click')
@@ -1877,8 +1870,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             const p=document.querySelector('.studio-dictionary').getBoundingClientRect(),w=chosenWord.getBoundingClientRect();
                             return {inside:p.left>=0&&p.top>=0&&p.right<=innerWidth+1&&p.bottom<=innerHeight+1,
                                 covers:!(p.right<=w.left||p.left>=w.right||p.bottom<=w.top||p.top>=w.bottom),height:p.height,
-                                right:innerWidth-p.right,selected:String(getSelection()),reading:document.querySelectorAll('.speech-word-active').length,
-                                scroll:[scrollY,document.querySelector('#readerPaper').scrollTop]};
+                                right:document.documentElement.getBoundingClientRect().right-p.right,top:p.top,bottom:innerHeight-p.bottom,
+                                header:document.querySelector('body>header').getBoundingClientRect().bottom,
+                                wordTop:w.top,wordSeen:w.top>=0&&w.bottom<=innerHeight+1,
+                                text:document.querySelector('#readerPaper').getBoundingClientRect().right-p.left,selected:String(getSelection()),reading:document.querySelectorAll('.speech-word-active').length,
+                                };
                         }""")
                         if folder:
                             os.makedirs(folder, exist_ok=True)
@@ -1886,20 +1882,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertTrue(layout['inside'], layout)
                         self.assertFalse(layout['covers'], layout)
                         self.assertGreater(layout['height'], 110, layout)
+                        self.assertTrue(layout['wordSeen'], (word_top, before, layout))
                         self.assertLess(layout['right'], 32, layout)
-                        self.assertEqual((layout['selected'], layout['reading'], layout['scroll']), ('bank', 1, before))
+                        if width >= 1000:
+                            # Top right, below the header. The text moves over instead of lying under the panel.
+                            self.assertLess(layout['top'] - max(0, layout['header']), 32, layout)
+                            self.assertLessEqual(layout['text'], 0, layout)
+                            self.assertLess(abs(layout['wordTop'] - word_top), 40, layout)
+                        else:
+                            self.assertLess(layout['bottom'], 2, layout)
+                        self.assertEqual((layout['selected'], layout['reading']), ('bank', 1))
                         saves = popup.locator('.dictionary-save')
                         expect(saves.nth(0)).to_be_enabled()
                         expect(saves.nth(1)).to_be_disabled()  # This sense is already saved.
                         self.assertTrue(popup.evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
-                        # Drag by the header, then use the keyboard.
-                        box = popup.bounding_box()
-                        page.mouse.move(box['x'] + box['width'] / 2, box['y'] + 20)
-                        page.mouse.down(); page.mouse.move(box['x'] + box['width'] / 2 - 60, 60, steps=4); page.mouse.up()
-                        moved = popup.bounding_box()
-                        self.assertTrue(moved['x'] < box['x'] or moved['y'] != box['y'] or box['x'] < 13, (box, moved))
-                        popup.get_by_role('button', name='사전 위치 이동').press('ArrowDown')
-                        self.assertGreaterEqual(popup.bounding_box()['y'], moved['y'])
                         # A failed save keeps the popup and can be repeated.
                         popup.locator('select').evaluate("s=>{s.value='f:여행 영어';s.dispatchEvent(new Event('change'))}")
                         page.evaluate("()=>{const real=api;window.realApi=api;api=async(path,...rest)=>{if(path==='studio/action')throw Error('저장 실패');return real(path,...rest)}}")
@@ -1919,6 +1915,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                  folder='여행 영어', source_kind='reader', source_id='saved-example', source_page=1,
                                  source_sentence='Then we sat on the bank and watched the boats.'))
                         self.assertEqual(page.evaluate("()=>[scrollY,document.querySelector('#readerPaper').scrollTop]"), before)
+                        # Looking up a word does not lose a half-written note.
+                        page.evaluate("openMistakeSaveDialog('bank')")
+                        note = page.locator('.notebook-save-dialog')
+                        note.locator('[name=explanation]').fill('강가의 둑')
+                        page.evaluate("openStudioDictionary('bank')")
+                        expect(popup.locator('.dictionary-sense')).to_have_count(2)
+                        expect(note).to_have_count(0)
+                        popup.get_by_role('button', name='사전 닫기').click()
+                        expect(note.locator('[name=explanation]')).to_have_value('강가의 둑')
+                        note.get_by_role('button', name='취소', exact=True).click()
+                        expect(note).to_have_count(0)
                         # Escape closes only the popup, and the same lookup is not paid for twice.
                         page.evaluate("openStudioDictionary('bank')")
                         expect(popup.locator('.dictionary-sense')).to_have_count(2)

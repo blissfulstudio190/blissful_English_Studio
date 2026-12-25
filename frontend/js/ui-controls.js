@@ -172,25 +172,32 @@ let sidePanel=null;
 function sidePanelBeside(){return matchMedia('(min-width:1000px) and (min-height:541px)').matches}
 function fitSidePanel(){
  if(!sidePanel)return;
- const view=window.visualViewport,lift=view?Math.max(0,innerHeight-view.height-view.offsetTop):0;
- sidePanel.el.style.setProperty('--panel-lift',lift+'px');
- sidePanel.el.style.setProperty('--panel-view',(view?.height||innerHeight)+'px');
+ // Fixed offsets are scaled by CSS zoom; viewport measurements are not.
+ const view=window.visualViewport,lift=view?Math.max(0,innerHeight-view.height-view.offsetTop):0,zoom=sidePanel.el.currentCSSZoom||1;
+ sidePanel.el.style.setProperty('--panel-lift',lift/zoom+'px');
+ sidePanel.el.style.setProperty('--panel-view',(view?.height||innerHeight)/zoom+'px');
+ const header=sidePanel.host===document.body&&document.querySelector('body>header');
+ sidePanel.el.style.setProperty('--panel-top',Math.max(0,header?header.getBoundingClientRect().bottom:0)/zoom+'px');
  sidePanel.host.style.setProperty('--side-panel-height',sidePanel.el.offsetHeight+16+'px');
 }
 function mountSidePanel(el){
  closeSidePanel();
- const host=topModalDialog()||document.body,header=document.querySelector('body>header');
+ const host=topModalDialog()||document.body;
  el.classList.add('studio-side-panel');
- el.style.setProperty('--panel-top',Math.max(0,host===document.body&&header?header.getBoundingClientRect().bottom:0)+'px');
  host.append(el);host.classList.add('side-panel-open');sidePanel={el,host};fitSidePanel();
  for(const type of ['resize','scroll'])window.visualViewport?.addEventListener(type,fitSidePanel);
 }
-function closeSidePanel(el=sidePanel?.el){
- if(!sidePanel||sidePanel.el!==el)return;
- const {host}=sidePanel;sidePanel=null;
+// Take the panel away without closing its form, so what was typed can return.
+function releaseSidePanel(){
+ if(!sidePanel)return null;
+ const {el,host}=sidePanel;sidePanel=null;
  for(const type of ['resize','scroll'])window.visualViewport?.removeEventListener(type,fitSidePanel);
  host.classList.remove('side-panel-open');host.style.removeProperty('--side-panel-height');
- if(el.open)el.close();el.remove();
+ el.remove();return el;
+}
+function closeSidePanel(el=sidePanel?.el){
+ if(!sidePanel||sidePanel.el!==el)return;
+ releaseSidePanel();if(el.open)el.close();
 }
 // Keep the chosen words above a bottom sheet.
 function selectedTextRect(){

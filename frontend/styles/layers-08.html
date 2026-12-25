@@ -1126,18 +1126,18 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
  .studio-side-panel{position:fixed!important;z-index:9000;box-sizing:border-box;margin:0!important;overflow:auto;overscroll-behavior:contain;background:#fff;color:var(--studio-ui-ink);border:1px solid var(--line)!important}
 }
 @media screen and (min-width:1000px) and (min-height:541px){
- .studio-side-panel{inset:calc(var(--panel-top,0px) + 12px) 12px auto auto!important;width:264px!important;max-height:calc(100dvh - var(--panel-top,0px) - 24px)!important;padding:12px!important;border-radius:12px;box-shadow:0 4px 18px #332b3e1f}
- dialog.studio-side-panel{width:320px!important}
+ .studio-side-panel{inset:calc(var(--panel-top,0px) + 12px) 12px auto auto!important;width:320px!important;max-height:calc(var(--panel-view,100dvh) - var(--panel-top,0px) - 24px);padding:12px!important;border-radius:12px;box-shadow:0 4px 18px #332b3e1f}
  /* The page moves over; the panel never lies on the passage. */
- body.side-panel-open main.wrap{margin-inline:12px 288px!important;width:auto!important;max-width:none!important}
- body.side-panel-open:has(>dialog.studio-side-panel) main.wrap{margin-inline-end:344px!important}
+ body.side-panel-open main.wrap{margin-inline:12px 344px!important;width:auto!important;max-width:none!important}
  body.side-panel-open main.wrap>section{max-width:100%!important}
  body.side-panel-open .reader-focus-mode{padding-inline-end:344px!important}
+ dialog.side-panel-open:modal:not([class*=fullscreen],.writing-focus,.practice-focus){margin-inline:auto 344px!important;max-width:calc(100vw - 368px)!important}
  dialog.side-panel-open:is([class*=fullscreen],.writing-focus,.practice-focus){padding-inline-end:344px!important}
 }
 @media screen and (max-width:999px),screen and (max-height:540px){
- .studio-side-panel{inset:auto 0 var(--panel-lift,0px) 0!important;width:auto!important;max-width:none!important;max-height:min(70dvh,calc(var(--panel-view,100dvh) - 12px))!important;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))!important;border-width:1px 0 0!important;border-radius:14px 14px 0 0;box-shadow:0 -4px 18px #332b3e1f}
+ .studio-side-panel{inset:auto 0 var(--panel-lift,0px) 0!important;width:auto!important;max-width:none!important;max-height:min(calc(var(--panel-view,100dvh)*.7),calc(var(--panel-view,100dvh) - 12px));padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))!important;border-width:1px 0 0!important;border-radius:14px 14px 0 0;box-shadow:0 -4px 18px #332b3e1f}
  .side-panel-open{padding-bottom:var(--side-panel-height,200px)!important}
+ .studio-dictionary{max-height:calc(var(--panel-view,100dvh)*.55)}
  body.side-panel-open #studioToast{bottom:calc(var(--side-panel-height,200px) + 8px)}
 }
 @media print{.studio-side-panel{display:none!important}}

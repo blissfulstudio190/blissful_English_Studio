@@ -2107,6 +2107,9 @@ function updateNotebookSelection(){
    if(tools)break;
   }
  }
+ const chosen=anchor===field?field?.value.slice(field.selectionStart,field.selectionEnd):selection?.toString();
+ // The open dictionary already shows this word. A new selection brings the tools back.
+ if(tools&&StudioDictionary.isFor(chosen))return hideNotebookSelectionTools(tools);
  if(tools?.isConnected&&(anchor===field||selection.toString().trim()))showNotebookSelectionTools(tools,anchor);
  else if(floatingNotebookTools?.dataset.passageSelection)hideNotebookSelectionTools(floatingNotebookTools);
 }
