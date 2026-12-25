@@ -1226,17 +1226,17 @@ class BrowserDiary(unittest.TestCase):
                     result=page.evaluate("""()=>{
                         const r=s=>document.querySelector(s).getBoundingClientRect();
                         const card=r('#studentProgress'),tasks=r('#learningTasks'),side=r('.learning-dashboard-side'),daily=r('.learning-daily');
-                        return {card:card.width,shell:r('#myLessons').width,tasks:tasks.width,side:side.width,sideX:side.left,taskRight:tasks.right,sideBottom:side.bottom,taskY:tasks.top,taskBottom:tasks.bottom,taskX:tasks.left,dailyX:daily.left,dailyRight:daily.right,dailyY:daily.top,dailyBottom:daily.bottom,progressBottom:r('.learning-study-grid').bottom,
+                        return {card:card.width,shell:r('#myLessons').width,tasks:tasks.width,side:side.width,sideX:side.left,taskRight:tasks.right,sideBottom:side.bottom,taskY:tasks.top,taskBottom:tasks.bottom,taskX:tasks.left,dailyX:daily.left,dailyRight:daily.right,dailyY:daily.top,dailyBottom:daily.bottom,
                             fits:document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('#learningTaskList').scrollWidth<=document.querySelector('#learningTaskList').clientWidth+1};
                     }""")
                     self.assertTrue(result['fits'],(width,result))
                     self.assertAlmostEqual(result['card'],result['shell'],delta=2)
-                    # Before the garden loads, Today's Learning spans the dashboard ahead of the private checklist.
+                    # Today's Learning spans the dashboard before the private checklist at every viewport size.
                     self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
                     self.assertAlmostEqual(result['taskX'],result['sideX'],delta=2)
                     self.assertAlmostEqual(result['taskRight'],result['sideX']+result['side'],delta=2)
                     self.assertGreaterEqual(result['taskY'],result['sideBottom']-1,(width,result))
-                    self.assertGreaterEqual(result['dailyY'],result['progressBottom']-1,(width,result))
+                    self.assertGreaterEqual(result['dailyY'],result['sideBottom']-1,(width,result))
                     self.assertGreaterEqual(result['taskY'],result['dailyBottom']-1,(width,result))
                     self.assertAlmostEqual(result['dailyX'],result['sideX'],delta=2)
                     self.assertAlmostEqual(result['dailyRight'],result['taskRight'],delta=2)
@@ -1323,23 +1323,19 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(details['x']+details['width']<=calendar['x']+1 or
                                     details['y']>=calendar['y']+calendar['height']-1,(width,details,calendar))
                     reports=page.locator('.learning-study-grid').bounding_box()
-                    today=page.locator('.learning-daily').bounding_box()
                     if width>=650:
                         self.assertAlmostEqual(garden['y'],lesson['y'],delta=2)
-                        # Today's Learning sits under the lesson and My Progress under the garden.
-                        for upper,lower in ((lesson,today),(garden,reports)):
-                            self.assertAlmostEqual(lower['x'],upper['x'],delta=2)
-                            self.assertAlmostEqual(lower['width'],upper['width'],delta=2)
-                            self.assertGreaterEqual(lower['y'],upper['y']+upper['height']-1)
-                            self.assertLessEqual(lower['y'],upper['y']+upper['height']+16)
-                        self.assertGreaterEqual(garden['x'],lesson['x']+lesson['width']-1)
-                        # Both columns end together.
-                        self.assertAlmostEqual(today['y']+today['height'],reports['y']+reports['height'],delta=1)
+                        # My Progress sits directly under the lesson, beside the taller garden.
+                        self.assertGreaterEqual(reports['y'],lesson['y']+lesson['height']-1)
+                        self.assertLessEqual(reports['y'],lesson['y']+lesson['height']+16)
+                        self.assertAlmostEqual(reports['width'],lesson['width'],delta=2)
+                        self.assertGreaterEqual(garden['x'],reports['x']+reports['width']-1)
+                        # Both columns end together, with no empty area under the garden.
+                        self.assertAlmostEqual(garden['y']+garden['height'],reports['y']+reports['height'],delta=1)
                     else:
                         # Phones: the garden follows today's task, before My Progress.
                         self.assertGreaterEqual(garden['y'],lesson['y']+lesson['height']-1)
                         self.assertGreaterEqual(reports['y'],garden['y']+garden['height']-1)
-                        self.assertGreaterEqual(today['y'],reports['y']+reports['height']-1)
                     collection=page.locator('#gardenCollection')
                     collection.evaluate("e=>{e.hidden=false;e.style.minHeight='80px'}")
                     opened=collection.bounding_box()
@@ -1350,7 +1346,6 @@ class BrowserDiary(unittest.TestCase):
                         self.assertGreaterEqual(opened['y'],garden['y']+garden['height']-1)
                         self.assertLessEqual(opened['y'],garden['y']+garden['height']+16)
                     collection.evaluate("e=>{e.hidden=true;e.style.minHeight=''}")
-                    page.locator('#learningGarden').evaluate("e=>{e.classList.add('hidden');e.style.minHeight=''}")
 
                     actions=page.locator('#learningQuickActions>button').all()
                     self.assertEqual([b.inner_text() for b in actions],['공유일기 읽기','새로운 표현 배워보기'])
@@ -6190,10 +6185,7 @@ class BrowserDiary(unittest.TestCase):
                         actions = today.locator('.today-learning-row:not([data-learning-tone=journal])>button').all()
                         self.assertTrue(actions)
                         for action in actions:
-                            # Today's Learning is one column beside My Progress, so actions share their right edge.
-                            other=action.bounding_box()
-                            self.assertAlmostEqual(b['x']+b['width'],other['x']+other['width'],delta=1)
-                            self.assertGreaterEqual(other['y'],b['y']+b['height'])
+                            self.assertAlmostEqual(b['y'],action.bounding_box()['y'],delta=1)
 
                 open_editor(guided,False)
                 expect(journal.locator('.journal-writing-modes [aria-pressed=true]')).to_have_text('오늘의 주제')
@@ -6403,8 +6395,9 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(daily.locator('button.primary').all_text_contents(),['숙제하기'])
                 area=[card['width']*card['height'] for card in cards]
                 self.assertEqual(max(area),area[0],(width,cards))
-                # Beside My Progress the column is narrow, so the cards stay stacked and read full width.
-                self.assertGreaterEqual(cards[2]['y'],cards[1]['y']+cards[1]['height'],(width,cards))
+                if width>=844:
+                    self.assertAlmostEqual(cards[1]['y'],cards[2]['y'],delta=1)
+                    self.assertAlmostEqual(controls[0]['y'],controls[1]['y'],delta=1)
                 boxes=controls[2:]
                 if width>320:self.assertGreater(boxes[0]['width'],boxes[1]['width'],(width,boxes))
                 self.assertLessEqual(abs(boxes[0]['y']-boxes[1]['y']),1,(width,boxes))
@@ -6413,9 +6406,7 @@ class BrowserDiary(unittest.TestCase):
                 preview.locator('#myProgressMenu>summary').click()
                 preview.locator('[data-progress-period=this_week]').click()
                 self.assertTrue(daily.evaluate('''el=>{
-                    const box=s=>el.ownerDocument.querySelector(s).getBoundingClientRect(),progress=box('.learning-study-grid'),today=box('.learning-daily');
-                    if(innerWidth>=650?Math.abs(progress.right-box('#learningGarden').right)>2||progress.left<today.right:today.top<progress.bottom)return false;
-                    const boxes=['#todayLearning','#learningTasks','#mistakeProgress','#myProgressReports'].map(s=>el.ownerDocument.querySelector(s).getBoundingClientRect());
+                    const boxes=['#myProgressOverview','#todayLearning','#learningTasks','#mistakeProgress','#myProgressReports'].map(s=>el.ownerDocument.querySelector(s).getBoundingClientRect());
                     return boxes.every((box,i)=>box.width>0&&(!i||box.top>=boxes[i-1].bottom-1));
                 }'''),width)
                 summaries=[item.bounding_box() for item in reports.locator('summary').all()]
@@ -8418,30 +8409,29 @@ class BrowserDiary(unittest.TestCase):
             darkest=min(pixels.getdata(),key=sum)
             self.assertLess(sum(darkest),660,darkest)
             self.assertLess(max(darkest)-min(darkest),14,darkest)
-            # Every step here has one light green on ivory, with a white start button. Today's Learning keeps its three tones.
+            # Every step here has one light green on a white card, with a white start button. Today's Learning keeps its three tones.
             tones=lambda selector:page.locator(selector).evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
             self.assertEqual(tones('#tenMinutes .ten-steps li'),['rgb(227, 238, 223)']*3)
             self.assertEqual(tones('#todayLearningList>.today-learning-row'),['rgb(248, 245, 237)','rgb(237, 243, 233)','rgb(240, 236, 246)'])
-            expect(box).to_have_css('background-color','rgb(248, 245, 237)')
+            expect(box).to_have_css('background-color','rgb(255, 255, 255)')
             expect(box.locator('.ten-start')).to_have_css('background-color','rgb(255, 255, 255)')
             fits('card')
-            # On wide screens the garden ends with the second card. Today's Learning and My Progress share the next row.
+            # On wide screens one large garden stands beside all three left cards. Today's Learning follows at full width.
             def beside(state):
                 for width,height in ((1366,900),(844,390)):
                     page.set_viewport_size(dict(width=width,height=height))
                     r=page.evaluate('''()=>{const b=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]};
-                        return {next:b('.journey-top-grid>.progress-next'),ten:b('#tenMinutes'),garden:b('#learningGarden'),progress:b('.learning-study-grid'),daily:b('.learning-daily'),tasks:b('#learningTasks')}}''')
+                        return {next:b('.journey-top-grid>.progress-next'),ten:b('#tenMinutes'),garden:b('#learningGarden'),progress:b('.learning-study-grid'),daily:b('.learning-daily')}}''')
                     message=(state,width,r)
                     self.assertLess(abs(r['garden'][1]-r['next'][1]),2,message)
-                    self.assertLess(abs(r['garden'][3]-r['ten'][3]),2,message)
-                    self.assertGreaterEqual(r['progress'][1],r['garden'][3],message)
-                    self.assertLess(abs(r['progress'][0]-r['garden'][0]),2,message)
-                    self.assertLess(abs(r['daily'][0]-r['ten'][0]),2,message)
-                    self.assertLess(abs(r['daily'][2]-r['ten'][2]),2,message)
-                    self.assertGreaterEqual(r['daily'][1],r['ten'][3],message)
-                    self.assertLess(abs(r['daily'][1]-r['progress'][1]),2,message)
-                    self.assertGreaterEqual(r['tasks'][1],max(r['daily'][3],r['progress'][3]),message)
-                    self.assertLess(abs(r['progress'][2]-r['garden'][2]),2,message)
+                    self.assertLess(abs(r['garden'][3]-r['progress'][3]),2,message)
+                    for card in ('ten','progress'):
+                        self.assertLess(abs(r[card][0]-r['next'][0]),2,message)
+                        self.assertLess(abs(r[card][2]-r['next'][2]),2,message)
+                    self.assertGreaterEqual(r['progress'][1],r['ten'][3],message)
+                    self.assertGreaterEqual(r['daily'][1],r['garden'][3],message)
+                    self.assertLess(abs(r['daily'][0]-r['next'][0]),2,message)
+                    self.assertLess(abs(r['daily'][2]-r['garden'][2]),2,message)
                     page.evaluate('scrollTo(0,150)');preview and page.screenshot(path=f'{preview}/{state}-{width}.png')
                 page.set_viewport_size(dict(width=390,height=844))
                 if preview:page.screenshot(path=preview+f'/{state}-390.png')
@@ -8547,14 +8537,14 @@ class BrowserDiary(unittest.TestCase):
             quiet.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
             expect(quiet.locator('#todayLearning')).to_be_visible()
             expect(start).to_be_hidden()
-            # Without the card, Today's Learning moves up and My Progress stays under the garden.
+            # Without the card, the garden stands beside the lesson and My Progress.
             quiet.set_viewport_size(dict(width=1366,height=900))
             if preview:quiet.screenshot(path=preview+'/without-1366.png',full_page=True)
             box=lambda s:quiet.locator(s).bounding_box()
-            lesson,today,plant,progress=(box(s) for s in ('.journey-top-grid>.progress-next','.learning-daily','#learningGarden','.learning-study-grid'))
-            self.assertLess(today['y']-lesson['y']-lesson['height'],20)
-            self.assertAlmostEqual(progress['x'],plant['x'],delta=2)
-            self.assertLess(abs(progress['y']-plant['y']-plant['height']-12),3)
+            progress,plant=box('.learning-study-grid'),box('#learningGarden')
+            self.assertAlmostEqual(progress['y']+progress['height'],plant['y']+plant['height'],delta=2)
+            more=box('#myProgressMore')
+            self.assertLessEqual(progress['y']+progress['height']-more['y']-more['height'],20)
             self.assertEqual(errors,[])
 
     def test_ten_minute_practice_opens_real_homework_and_continues(self):

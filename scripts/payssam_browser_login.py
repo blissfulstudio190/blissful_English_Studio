@@ -24,6 +24,20 @@ def _at(url, expected):
         target.scheme, target.netloc, target.path.rstrip("/"))
 
 
+def _card_after_heading(headings, names):
+    """Return the one exact business name listed below the management heading.
+
+    A menu, header or profile area may repeat the heading or the selected name.
+    Two names below the heading are two cards, so the choice stays ambiguous.
+    """
+    if not headings.count():
+        return None
+    title = headings.last.element_handle()
+    below = [index for index in range(names.count()) if names.nth(index).evaluate(
+        "(name, title) => !!(title.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING)", title)]
+    return names.nth(below[0]) if len(below) == 1 else None
+
+
 def _select_verified_merchant(page, report):
     """Select the exact full merchant from the observed management screen."""
     if not _at(page.url, MERCHANTS):
@@ -33,19 +47,16 @@ def _select_verified_merchant(page, report):
     report("사업장 관리 화면 확인")
     heading.first.wait_for(state="visible", timeout=6000)
     report(f"관리 사업장 제목 일치: {heading.count()}개")
-    if heading.count() != 1:
-        return False
     try:
         full.first.wait_for(state="visible", timeout=6000)
     finally:
         report(f"전체 사업장명 일치: {full.count()}개")
-    if full.count() != 1:
-        return False
+    card = _card_after_heading(heading, full)
     # Recheck before the click; never select from an unexpected route.
-    if not _at(page.url, MERCHANTS):
+    if card is None or not _at(page.url, MERCHANTS):
         return False
     report("확인된 사업장 카드 선택")
-    full.click(timeout=4000)
+    card.click(timeout=4000)
     page.wait_for_url(lambda url: _at(url, DASHBOARD), timeout=6000)
     full = page.get_by_text(MERCHANT, exact=True).filter(visible=True)
     short = page.get_by_text(_SHORT_MERCHANT).filter(visible=True)
@@ -55,8 +66,8 @@ def _select_verified_merchant(page, report):
     finally:
         report(f"대시보드 전체명/축약명 일치: {full.count()}/{short.count()}개")
     # The abbreviated label only corroborates a just-completed exact selection.
-    # A different/multiple visible business label never counts as confirmation.
-    return _at(page.url, DASHBOARD) and (full.count() + short.count() == 1)
+    # The dashboard may repeat it; a different business label never counts.
+    return _at(page.url, DASHBOARD) and (full.count() + short.count() >= 1)
 
 
 def verify_merchant(page, report=lambda _message: None):
@@ -78,7 +89,7 @@ def verify_merchant(page, report=lambda _message: None):
     except TimeoutError:
         pass
     report(f"대시보드 전체명/축약명 일치: {full.count()}/{shortened.count()}개")
-    if full.count() == 1 and shortened.count() == 0:
+    if full.count() >= 1 and shortened.count() == 0:
         return True
 
     if full.count() == 0 and shortened.count() == 1:

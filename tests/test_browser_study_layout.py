@@ -2184,7 +2184,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(panel.get_by_role('button').first).to_have_css('padding-left', '5px')
                         expect(panel.locator('.reader-library-management-meta')).to_contain_text('만료일')
                         buttons = panel.get_by_role('button')
-                        expect(buttons).to_have_count(5)
+                        expect(buttons).to_have_count(6)
                         for button in buttons.all():
                             self.assertGreaterEqual(button.bounding_box()['height'], 44)
                             button.click(trial=True)
@@ -2611,7 +2611,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 dialog.get_by_role('button', name='만들기').click()
                 expect(folders.locator('[aria-pressed=true] .reader-folder-label')).to_have_text('수업')
                 expect(rows).to_have_count(0)
-                folders.get_by_role('button', name='전체 문서').click()
+                folders.get_by_role('button', name='문서함').click()
                 expect(rows).to_have_count(2)
                 expect(folders.locator('.reader-folder-edit')).to_be_hidden()
                 page.reload()
@@ -2623,15 +2623,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 dialog.locator('#readerDestination').select_option(label='수업')
                 dialog.locator('#readerFolderTags').fill('reading')
                 dialog.get_by_role('button', name='이동', exact=True).click()
-                expect(lesson.locator('.reader-library-tags')).to_contain_text('#reading')
+                expect(page.locator('#studioToast.show')).to_contain_text('“수업” 폴더로 옮겼어요.')
+                expect(rows).to_have_count(1)
+                expect(lesson).to_have_count(0)
                 folders.get_by_text('수업', exact=True).click()
                 expect(rows).to_have_count(1)
+                expect(lesson.locator('.reader-library-tags')).to_have_text('#reading')
+                expect(folders.locator('.reader-folder-count')).to_have_text('1')
                 expect(folders.locator('.reader-folder-sheet .reader-library-excerpt')).to_have_text('A quiet morning.')
                 folders.get_by_role('button', name='폴더 편집').click()
                 name.fill('복습')
                 dialog.get_by_role('button', name='저장').click()
                 expect(folders.locator('[aria-pressed=true] .reader-folder-label')).to_have_text('복습')
-                expect(lesson.locator('.reader-library-tags')).to_contain_text('복습')
+                expect(lesson).to_have_count(1)
                 folders.get_by_role('button', name='폴더 편집').click()
                 remove = dialog.get_by_role('button', name='폴더 삭제')
                 page.once('dialog', lambda confirm: confirm.dismiss())
@@ -2644,6 +2648,182 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(lesson.locator('.reader-library-tags')).to_have_text('#reading')
                 lesson.locator('.reader-library-document').click()
                 expect(page.locator('#readerPaper')).to_have_text('A quiet morning.')
+            finally:
+                browser.close()
+
+    def library_fixture(self, count=24):
+        """A stateful synthetic library that records every move."""
+        now = time.time()
+        items = [dict(id=f'd{n}', name=f'Document {n:02}.txt', filename=f'Document {n:02}.txt', size=20,
+                      accessed=now - n, created=now - 9e6, position_page=0, position_offset=0, progress=None,
+                      folder='', tags=['reading'] if n == 0 else []) for n in range(count)]
+        moves = []
+
+        def api(path, req):
+            if path.endswith('/thumbnail'):
+                return dict(text='A quiet morning.')
+            if path != '/api/reader/library':
+                return None
+            if req.method == 'POST':
+                x = req.post_data_json
+                self.assertEqual(x['action'], 'move_documents')
+                for item in x['items']:
+                    row = next(r for r in items if r['id'] == item['id'])
+                    self.assertEqual(row['folder'], item['previous_folder'])
+                    row['folder'] = item['folder']
+                moves.append([(i['id'], i['folder']) for i in x['items']])
+                return dict(ok=True)
+            return dict(items=items, folders=['BLP', 'Novel'], limit=30, expiring=[])
+        return items, moves, api
+
+    def drag_document(self, page, source, target, drop=True):
+        source.hover()
+        page.mouse.down()
+        box = source.bounding_box()
+        page.mouse.move(box['x'] + 70, box['y'] + 30, steps=3)
+        page.wait_for_timeout(80)
+        target.hover()
+        target.hover()
+        expect(target).to_have_class(re.compile('reader-folder-target'))
+        if drop:
+            page.mouse.up()
+
+    def test_reader_documents_drag_into_and_out_of_folders(self):
+        """Real mouse drags move one document, keep its tags and can be undone."""
+        items, moves, api = self.library_fixture()
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = self.open_reader_page(browser, [], api, viewport=dict(width=1100, height=760))
+                folder = page.locator('.reader-folder', has_text='BLP')
+                row = page.locator('[data-library-id=d0]')
+                rows, count = page.locator('.reader-library-row'), folder.locator('.reader-folder-count')
+                toast = page.locator('#studioToast')
+                for part in ('.reader-library-thumbnail', '.reader-library-name'):
+                    self.drag_document(page, row.locator(part), folder)
+                    expect(row).to_have_count(0)
+                    expect(count).to_have_text('1')
+                    expect(page.locator('#readerLibrary')).to_be_visible()
+                    expect(page.locator('.reader-folder-target,.reader-folders-pinned')).to_have_count(0)
+                    expect(toast).to_have_css('color', 'rgb(255, 255, 255)')
+                    toast.get_by_role('button', name='되돌리기').click()
+                    expect(row.locator('.reader-library-tags')).to_have_text('#reading')
+                    expect(count).to_have_text('0')
+                self.assertEqual(moves, [[('d0', 'BLP')], [('d0', '')]] * 2)
+
+                # The folders follow a long list, below the site header, without moving its rows.
+                last = page.locator('[data-library-id=d23]')
+                last.scroll_into_view_if_needed()
+                before = last.bounding_box()['y']
+                self.drag_document(page, last.locator('.reader-library-name'), folder, drop=False)
+                self.assertAlmostEqual(last.bounding_box()['y'], before, delta=1)
+                header = page.locator('header').first.bounding_box()
+                self.assertGreaterEqual(folder.bounding_box()['y'], header['y'] + header['height'] - 1)
+                page.mouse.up()
+                expect(last).to_have_count(0)
+
+                folder.click()
+                expect(rows).to_have_count(1)
+                self.drag_document(page, last.locator('.reader-library-name'), page.locator('.reader-folder-back'))
+                expect(rows).to_have_count(0)
+                self.assertEqual(moves[-2:], [[('d23', 'BLP')], [('d23', '')]])
+            finally:
+                browser.close()
+
+    def test_reader_selects_several_documents_with_mouse_and_touch(self):
+        items, moves, api = self.library_fixture(6)
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = self.open_reader_page(browser, [], api, viewport=dict(width=1100, height=760))
+                name = lambda n: page.locator(f'[data-library-id=d{n}] .reader-library-document')
+                folder = page.locator('.reader-folder', has_text='BLP')
+                bar, picked = page.locator('#readerSelectionBar'), page.locator('.reader-library-picked')
+                name(0).click(modifiers=['Control'])
+                name(2).click(modifiers=['Shift'])
+                expect(bar).to_contain_text('3개 선택')
+                name(1).click()
+                expect(picked).to_have_count(2)
+                name(1).press('Escape')
+                expect(bar).to_be_hidden()
+                expect(name(1)).not_to_have_attribute('aria-pressed', re.compile('.'))
+                name(0).click(modifiers=['ControlOrMeta'])
+                name(2).click(modifiers=['ControlOrMeta'])
+                self.drag_document(page, name(2), folder)
+                expect(folder.locator('.reader-folder-count')).to_have_text('2')
+                expect(bar).to_be_hidden()
+                page.locator('#studioToast').get_by_role('button', name='되돌리기').click()
+                expect(page.locator('.reader-library-row')).to_have_count(6)
+                self.assertEqual(moves, [[('d0', 'BLP'), ('d2', 'BLP')], [('d0', ''), ('d2', '')]])
+                page.close()
+
+                moves.clear()
+                page = self.open_reader_page(browser, [], api, viewport=dict(width=390, height=740), has_touch=True, is_mobile=True)
+                touch = page.context.new_cdp_session(page)
+
+                def hold(el, scroll=0):
+                    el.scroll_into_view_if_needed()
+                    box = el.bounding_box()
+                    point = dict(x=box['x'] + 90, y=box['y'] + 25)
+                    touch.send('Input.dispatchTouchEvent', dict(type='touchStart', touchPoints=[point]))
+                    if scroll:
+                        point['y'] -= scroll
+                        touch.send('Input.dispatchTouchEvent', dict(type='touchMove', touchPoints=[point]))
+                    page.wait_for_timeout(700)
+                    touch.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[]))
+
+                bar, picked = page.locator('#readerSelectionBar'), page.locator('.reader-library-picked')
+                hold(name(1), scroll=40)
+                expect(picked).to_have_count(0)
+                hold(name(0))
+                expect(picked).to_have_count(1)
+                name(3).tap()
+                expect(bar).to_contain_text('2개 선택')
+                expect(bar).to_be_in_viewport(ratio=0.99)
+                bar.get_by_role('button', name='이동').tap()
+                dialog = page.locator('#readerFolderDialog')
+                expect(dialog.locator('h2')).to_have_text('문서 2개 이동')
+                expect(dialog.locator('#readerFolderTags')).to_be_hidden()
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+                dialog.locator('#readerDestination').select_option(label='Novel')
+                dialog.get_by_role('button', name='이동', exact=True).tap()
+                expect(page.locator('.reader-library-row')).to_have_count(4)
+                expect(bar).to_be_hidden()
+                self.assertEqual(moves, [[('d0', 'Novel'), ('d3', 'Novel')]])
+            finally:
+                browser.close()
+
+    def test_reader_library_progress_dates_continue_and_filed_search(self):
+        items, _, api = self.library_fixture(5)
+        now = time.time()
+        items[0].update(accessed=now)
+        items[1].update(folder='BLP', accessed=now - 86400, position_page=3, progress=0.424)
+        items[2].update(accessed=1735000000, position_offset=1, progress=0.001)
+        items[3].update(accessed=now, created=now)
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = self.open_reader_page(browser, [], api, viewport=dict(width=390, height=740))
+                rows, resume = page.locator('.reader-library-row'), page.locator('#readerContinue')
+                meta = lambda n: page.locator(f'[data-library-id=d{n}] .reader-library-meta')
+                expect(rows).to_have_count(4)
+                expect(meta(0)).to_contain_text('오늘 읽음')
+                expect(meta(2)).to_have_text('2024년 12월 24일 읽음 · 1%')
+                expect(meta(3)).to_have_text('오늘 추가')
+                expect(resume).to_contain_text('Document 01.txt')
+                expect(resume).to_contain_text('42%')
+                self.assertGreaterEqual(resume.bounding_box()['height'], 44)
+                self.assertLessEqual(resume.bounding_box()['height'], 50)
+                search = page.locator('#readerLibrarySearch')
+                search.fill('Document 01')
+                expect(meta(1)).to_have_text('어제 읽음 · 42%BLP')
+                expect(resume).to_be_hidden()
+                search.fill('')
+                expect(rows).to_have_count(4)
+                page.locator('.reader-folder', has_text='BLP').click()
+                expect(rows).to_have_count(1)
+                expect(resume).to_be_hidden()
+                expect(meta(1)).to_have_text('어제 읽음 · 42%')
             finally:
                 browser.close()
 

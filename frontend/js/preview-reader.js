@@ -4,8 +4,9 @@ function studioSampleReader(state){
  let seq=0,clock=state.ts;
  const id=()=> 'sample-reader-'+(++seq);
  const copy=value=>JSON.parse(JSON.stringify(value));
- const meta=({id,name,filename,size,created,accessed,position_page,position_offset,folder,tags,favorite})=>
-  ({id,name,filename,size,created,accessed,position_page,position_offset,folder,tags,favorite,expires:null});
+ const meta=({id,name,filename,size,created,accessed,position_page,position_offset,folder,tags,favorite,pages})=>
+  ({id,name,filename,size,created,accessed,position_page,position_offset,folder,tags,favorite,expires:null,
+    progress:position_page||position_offset?(position_page+position_offset/Math.max(1,pages[position_page].text.length))/pages.length:null});
  const latest=()=>Array.from(documents.values()).sort((a,b)=>b.accessed-a.accessed);
  function add(name,filename,texts,folder='',edit_rich=''){
   if(documents.size>=limit)throw Error('샘플 문서함이 가득 찼어요.');
@@ -114,6 +115,14 @@ function studioSampleReader(state){
  }
  function library(x){
   if(['create_folder','rename_folder','delete_folder'].includes(x.action))return folderChange(x);
+  if(x.action==='move_documents'){
+   for(const {folder} of x.items)if(folder&&!folders.has(folder)){
+    if(!x.create_folder)throw Error('폴더를 찾을 수 없어요.');
+    folders.add(folder);
+   }
+   for(const item of x.items)find(item.id).folder=item.folder;
+   return {ok:true};
+  }
   const doc=find(x.id);
   switch(x.action){
    case 'open':doc.accessed=++clock;return doc;

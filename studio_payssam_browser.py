@@ -18,6 +18,7 @@ STATE_FILE = Path("/etc/secrets/payssam-browser.json")
 _CONFIRM = re.compile(r"^1건의 청구서를\s*발송하시겠습니까\?$")
 _SUCCESS = re.compile(r"^청구서를\s*발송했습니다\.$")
 LOGIN_REQUIRED = "결제선생 로그인이 만료되었습니다. 결제선생 로그인을 다시 연결해 주세요."
+MERCHANT_UNCONFIRMED = "결제선생 사업장 확인 화면이 예상과 다릅니다."
 # The phone sends from the same prepaid balance, so it cannot recover this one.
 NO_POINTS = "결제선생 발송 가능 건수가 부족합니다."
 
@@ -174,15 +175,19 @@ def _signed_out(page):
 def _merchant(page):
     if not (_at(page.url, DASHBOARD) or _at(page.url, MERCHANTS)):
         raise DeliveryBlocked(LOGIN_REQUIRED)
+    stages = []
     try:
-        verified = verify_merchant(page)
+        verified = verify_merchant(page, report=stages.append)
     except Exception as exc:
         if not _transport_error(exc) and _signed_out(page):
             raise DeliveryBlocked(LOGIN_REQUIRED) from None
         raise
     if not verified:
-        raise DeliveryBlocked(LOGIN_REQUIRED if _signed_out(page)
-                              else "결제선생 사업장 정보가 일치하지 않습니다.")
+        if _signed_out(page):
+            raise DeliveryBlocked(LOGIN_REQUIRED)
+        # Stages are fixed text and match counts, never page content.
+        raise DeliveryBlocked(f"{MERCHANT_UNCONFIRMED} (마지막 단계: {stages[-1]})" if stages
+                              else MERCHANT_UNCONFIRMED)
     # Saved before any final click, so it can never delay a delivery result.
     _remember_session(page)
 

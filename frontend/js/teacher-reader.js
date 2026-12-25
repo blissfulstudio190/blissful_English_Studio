@@ -930,7 +930,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
     await api('reader/library',{action:'position',id,page:index,offset},undefined,{keepalive:true});
     if(qaIdentity()!==identity)return;
     const row=libraryRows.find(r=>r.id===id);
-    if(row){row.position_page=index;row.position_offset=offset;row.accessed=Date.now()/1000}
+    if(row){row.progress=Number(progress.value)/1000;row.position_page=index;row.position_offset=offset;row.accessed=Date.now()/1000}
     if(documentId===id)lastPosition=value;
    }catch{if(identity===qaIdentity()&&positionRequested===value)positionRequested=''}
   });
@@ -978,10 +978,21 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
     if(action==='delete'){libraryThumbCache.delete(r.id);if(!window.studioStudentPreview)window.StudioNativeBridge?.removeOffline?.(r.id);if(documentId===r.id)clear();}
     await refreshLibrary();
    }
+   return true;
   }catch(e){if(identity===qaIdentity()&&visible()){libraryStatus.textContent=e.message;if(!library.open)report(e.message)}}
   finally{if(token===libraryActionEpoch)libraryBusy=false}
  }
- function formatLibraryDate(t){return new Date(t*1000).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})}
+ function formatLibraryDate(t){
+  const day=time=>new Date(time).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),date=day(t*1000),now=Date.now();
+  if(date===day(now))return '오늘';
+  if(date===day(now-86400000))return '어제';
+  const [year,month,date_]=date.split('-').map(Number);
+  return (date.slice(0,4)===day(now).slice(0,4)?'':year+'년 ')+month+'월 '+date_+'일';
+ }
+ // A started document never reads as 0%.
+ function libraryProgress(r){
+  return (r.position_page>0||r.position_offset>0)&&Number.isFinite(r.progress)?Math.max(1,Math.round(r.progress*100))+'%':'';
+ }
  const folderBar=$r('readerFolders'),folderDialog=$r('readerFolderDialog'),folderForm=folderDialog.querySelector('form');
  const libraryFileType=$r('readerLibraryType'),destination=$r('readerDestination'),folderName=$r('readerFolderName'),folderTags=$r('readerFolderTags');
  const folderRemove=folderForm.querySelector('.danger'),folderCancel=folderForm.querySelector('.secondary'),folderSave=folderForm.querySelector('.primary');
@@ -992,10 +1003,10 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   if(!result.id)return;
   libraryReturnId=result.id;
   // Duplicate content keeps its original folder. Reveal it on the next library visit.
-  if(activeFolder&&result.folder!==activeFolder)activeFolder='';
+  if(activeFolder&&result.folder!==activeFolder)activeFolder=result.folder||'';
  }
  function resetLibraryFolders(){
-  activeFolder='';libraryFolders=[];paintFolders();syncFilterState();folderDialog.close();
+  activeFolder='';libraryFolders=[];clearPicked();continueReading.hidden=true;paintFolders();syncFilterState();folderDialog.close();
   destination.replaceChildren();folderForm.reset();
  }
  function folderNames(){
@@ -1005,6 +1016,106 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  $r('readerFolderNew').onclick=()=>{closeAddMenu(true);folderEditor('create')};
  folderEdit.onclick=()=>folderEditor('rename');
  folderBack.onclick=()=>{activeFolder='';paintLibrary();$r('readerLibrarySearch').focus({preventScroll:true})};
+ // Moving keeps tags. Several documents move together or not at all.
+ const documentDragType='application/x-studio-document';
+ let draggedDocuments=[];
+ function moveRequest(docs,target,create=false){
+  return {action:'move_documents',create_folder:create,items:docs.map(doc=>({id:doc.id,folder:target(doc),previous_folder:doc.folder||''}))};
+ }
+ function movedToast(docs,folder){
+  const undo=button('되돌리기','',()=>{undo.disabled=true;void moveDocuments(docs,doc=>doc.folder||'',folder)}),count=docs.length>1?'문서 '+docs.length+'개를 ':'';
+  studioToast(count+(folder?'“'+folder+'” 폴더로 옮겼어요.':'폴더에서 꺼냈어요.'),undo);
+ }
+ // With undoFrom, return each document to its own folder, including one that disappeared with its last document.
+ async function moveDocuments(docs,target,undoFrom=null){
+  const undone=undoFrom!==null,identity=qaIdentity();
+  const {action,...request}=moveRequest(docs,target,undone);
+  if(undone)for(const item of request.items)item.previous_folder=undoFrom;
+  const moved=await libraryAction(action,{},request);
+  if(!moved||identity!==qaIdentity()||!visible())return;
+  if(undone)studioToast('원래 위치로 되돌렸어요.');else movedToast(docs,target(docs[0]));
+ }
+
+ // Ctrl/Shift-click, a long press, or 문서 관리 → 여러 개 선택 picks documents. Then a plain press picks more.
+ const pickedDocuments=new Set(),selectionBar=$r('readerSelectionBar');
+ const [selectionCount,selectionMove,selectionCancel]=selectionBar.children;
+ let pickAnchor='';
+ function pickedRows(){return libraryRows.filter(r=>pickedDocuments.has(r.id))}
+ function paintSelection(){
+  const shown=[...libraryList.children].filter(el=>el.dataset.libraryId),ids=new Set(shown.map(el=>el.dataset.libraryId));
+  for(const id of [...pickedDocuments])if(!ids.has(id))pickedDocuments.delete(id);
+  for(const row of shown){
+   const picked=pickedDocuments.has(row.dataset.libraryId),name=row.querySelector('.reader-library-document');
+   row.classList.toggle('reader-library-picked',picked);
+   if(pickedDocuments.size)name.setAttribute('aria-pressed',String(picked));else name.removeAttribute('aria-pressed');
+  }
+  selectionBar.hidden=!pickedDocuments.size;selectionCount.textContent=pickedDocuments.size?pickedDocuments.size+'개 선택':'';
+ }
+ function clearPicked(){pickedDocuments.clear();pickAnchor='';paintSelection()}
+ function pickDocument(id,range=false){
+  const ids=[...libraryList.children].map(el=>el.dataset.libraryId).filter(Boolean),from=ids.indexOf(pickAnchor),to=ids.indexOf(id);
+  if(range&&from>=0)for(const each of ids.slice(Math.min(from,to),Math.max(from,to)+1))pickedDocuments.add(each);
+  else{if(!pickedDocuments.delete(id))pickedDocuments.add(id);pickAnchor=id}
+  paintSelection();
+ }
+ selectionMove.onclick=()=>folderEditor('move',pickedRows());
+ selectionCancel.onclick=()=>{const row=libraryItem(pickAnchor);clearPicked();row?.querySelector('.reader-library-document').focus({preventScroll:true})};
+ library.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.isComposing||event.defaultPrevented||!pickedDocuments.size||folderDialog.open)return;
+  event.preventDefault();selectionCancel.onclick();
+ });
+ function bindDocument(el,doc){
+  let timer=0,held=false,touch=false,x=0,y=0;
+  const cancel=()=>clearTimeout(timer);
+  // A mouse drags; on touch the same hold selects, so scrolling and selecting never start a drag.
+  el.addEventListener('pointerdown',event=>{
+   cancel();held=false;touch=event.pointerType==='touch';el.draggable=!touch;x=event.clientX;y=event.clientY;
+   if(touch&&event.isPrimary)timer=setTimeout(()=>{held=true;pickDocument(doc.id)},450);
+  });
+  el.addEventListener('pointermove',event=>{if(Math.hypot(event.clientX-x,event.clientY-y)>10)cancel()});
+  for(const type of ['pointerup','pointercancel','pointerleave'])el.addEventListener(type,cancel);
+  el.oncontextmenu=event=>{if(touch)event.preventDefault()};
+  el.onclick=event=>{
+   if(held){held=false;return}
+   if(pickedDocuments.size||event.ctrlKey||event.metaKey||event.shiftKey)pickDocument(doc.id,event.shiftKey);
+   else void libraryAction('open',doc);
+  };
+  el.draggable=true;
+  el.ondragstart=event=>{
+   if(busy||libraryBusy||folderDialog.open||!folderNames().length){event.preventDefault();return}
+   const docs=draggedDocuments=pickedDocuments.has(doc.id)?pickedRows():[doc];
+   event.dataTransfer.effectAllowed='move';event.dataTransfer.setData(documentDragType,doc.id);
+   let ghost=null;
+   if(docs.length>1){
+    ghost=make('div','reader-drag-count','문서 '+docs.length+'개');root.append(ghost);event.dataTransfer.setDragImage(ghost,-12,-8);
+   }
+   // Keep folders in reach from anywhere in a long list. Chrome cancels a drag if the page changes in this event.
+   setTimeout(()=>{
+    ghost?.remove();
+    if(draggedDocuments!==docs)return;
+    folderBar.classList.toggle('reader-folders-pinned',folderBar.offsetHeight<innerHeight/2);
+    folderBar.style.top=Math.max(0,document.querySelector('header')?.getBoundingClientRect().bottom||0)+'px';
+   });
+  };
+  el.ondragend=endDocumentDrag;
+ }
+ function endDocumentDrag(){
+  draggedDocuments=[];folderBar.classList.remove('reader-folders-pinned');folderBar.style.top='';
+  folderBar.querySelectorAll('.reader-folder-target').forEach(el=>el.classList.remove('reader-folder-target'));
+ }
+ function acceptDocument(el,folder){
+  const accepts=event=>draggedDocuments.some(doc=>(doc.folder||'')!==folder)&&event.dataTransfer.types.includes(documentDragType);
+  el.ondragenter=el.ondragover=event=>{
+   if(!accepts(event))return;
+   event.preventDefault();event.dataTransfer.dropEffect='move';el.classList.add('reader-folder-target');
+  };
+  el.ondragleave=event=>{if(!el.contains(event.relatedTarget))el.classList.remove('reader-folder-target')};
+  el.ondrop=event=>{
+   if(!accepts(event))return;
+   event.preventDefault();const docs=draggedDocuments.filter(doc=>(doc.folder||'')!==folder);endDocumentDrag();void moveDocuments(docs,()=>folder);
+  };
+ }
+ acceptDocument(folderBack,'');
  function paintFolders(){
   const names=folderNames();
   if(!names.includes(activeFolder))activeFolder='';
@@ -1024,26 +1135,29 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
     sheet.textContent=(row.filename||row.name).split('.').at(-1).toUpperCase().slice(0,4);
     cover.append(sheet);
    }
-   el.append(cover,make('span','reader-folder-label',name));
+   const caption=make('span','reader-folder-caption');
+   caption.append(make('span','reader-folder-label',name),make('span','reader-folder-count',String(docs.length)));
+   el.append(cover,caption);el.setAttribute('aria-label',name+', 문서 '+docs.length+'개');
+   acceptDocument(el,name);
    return el;
   });
   folderShelf.replaceChildren(...folders);
  }
- function folderEditor(mode,doc=null){
+ function folderEditor(mode,docs=[]){
   if(!visible()||busy||libraryBusy||folderDialog.open)return;
-  const identity=qaIdentity(),currentFolder=activeFolder,moving=mode==='move',renaming=mode==='rename';
+  const identity=qaIdentity(),currentFolder=activeFolder,moving=mode==='move',renaming=mode==='rename',doc=docs[0],many=docs.length>1;
   const current=()=>folderDialog.open&&visible()&&identity===qaIdentity();
   function pending(on){for(const el of folderForm.elements)el.disabled=on}
   function error(message){folderError.textContent=message;folderError.hidden=false}
   pending(false);folderError.hidden=true;
-  $r('readerFolderHeading').textContent=moving?'폴더로 이동':renaming?'폴더 편집':'새 폴더';
-  $r('readerFolderPicker').hidden=$r('readerTagsLabel').hidden=!moving;
+  $r('readerFolderHeading').textContent=many?'문서 '+docs.length+'개 이동':moving?'폴더로 이동':renaming?'폴더 편집':'새 폴더';
+  $r('readerFolderPicker').hidden=!moving;$r('readerTagsLabel').hidden=!moving||many;
   folderRemove.hidden=!renaming;folderSave.textContent=moving?'이동':renaming?'저장':'만들기';
   folderName.value=renaming?currentFolder:'';
   folderTags.value=(doc?.tags||[]).join(', ');
   const names=folderNames();
   destination.replaceChildren(new Option('폴더 없음',''),...names.map(name=>new Option(name,name)),new Option('＋ 새 폴더',''));
-  destination.value=doc?.folder||'';
+  destination.value=docs.every(d=>d.folder===doc.folder)&&doc?.folder||'';
   const creating=()=>moving&&destination.selectedIndex===names.length+1;
   destination.onchange=()=>{$r('readerFolderLabel').hidden=moving&&!creating();if(creating())folderName.focus()};
   destination.onchange();
@@ -1060,19 +1174,23 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    const target=creating()?value:destination.value;
    pending(true);folderError.hidden=true;
    try{
-    if(moving){
+    if(many)await api('reader/library',moveRequest(docs,()=>target,creating()));
+    else if(moving){
      await api('reader/library',{action:'organize',id:doc.id,folder:target,tags,require_existing_folder:!creating(),previous_folder:doc.folder||''});
     }else if(remove)await api('reader/library',{action:'delete_folder',folder:currentFolder});
     else if(renaming)await api('reader/library',{action:'rename_folder',folder:currentFolder,name:value});
     else await api('reader/library',{action:'create_folder',folder:value});
     if(!current())return;
     if(!moving)activeFolder=remove?'':value;
+    if(moving)clearPicked();
     folderDialog.close();await refreshLibrary();
+    const moved=moving?docs.filter(d=>(d.folder||'')!==target):[];
+    if(moved.length&&identity===qaIdentity()&&visible())movedToast(moved,target);
    }catch(e){if(current()){error(e.message);pending(false)}}
   }
-  folderRemove.onclick=()=>{if(confirm('“'+currentFolder+'” 폴더를 삭제할까요? 문서는 전체 문서에 그대로 남아요.'))void submit(true)};
+  folderRemove.onclick=()=>{if(confirm('“'+currentFolder+'” 폴더를 삭제할까요? 문서는 문서함에 그대로 남아요.'))void submit(true)};
   folderForm.onsubmit=e=>{e.preventDefault();void submit()};
-  openInlineForm(folderDialog,moving&&libraryItem(doc.id)||folderShelf);(moving?destination:folderName).focus();
+  openInlineForm(folderDialog,moving&&libraryItem(docs.at(-1).id)||folderShelf);(moving?destination:folderName).focus();
  }
  function syncFilterState(){
   const active=!!(libraryFileType.value||$r('readerLibraryFavorites').checked||$r('readerLibrarySort').value!=='recent');
@@ -1087,7 +1205,10 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  };
  function filteredLibrary(){
   const q=$r('readerLibrarySearch').value.trim().toLowerCase(),favorites=$r('readerLibraryFavorites').checked,sort=$r('readerLibrarySort').value;
-  const folder=activeFolder,extension=libraryFileType.value;const rows=libraryRows.filter(r=>(!favorites||r.favorite)&&(!folder||(r.folder||'')===folder)&&(!extension||String(r.filename||r.name).toLowerCase().endsWith('.'+extension))&&[r.name,r.folder,...(r.tags||[])].some(v=>String(v||'').toLowerCase().includes(q)));
+  const folder=activeFolder,extension=libraryFileType.value;
+  // Filed documents stay in their folder. A search or filter outside a folder looks everywhere.
+  const everywhere=!folder&&(q||favorites||extension);
+  const rows=libraryRows.filter(r=>(!favorites||r.favorite)&&(everywhere||(r.folder||'')===folder)&&(!extension||String(r.filename||r.name).toLowerCase().endsWith('.'+extension))&&[r.name,r.folder,...(r.tags||[])].some(v=>String(v||'').toLowerCase().includes(q)));
   return rows.sort(sort==='name'?(a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}):sort==='new'?(a,b)=>b.created-a.created:(a,b)=>b.accessed-a.accessed);
  }
  async function downloadSaved(r,annotated=false){
@@ -1113,7 +1234,8 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    actions.append(button(label,kind,()=>{closeMenu(true);callback()}));
   }
   item('제목 변경',()=>editReaderTitle(r));
-  item('폴더로 이동',()=>folderEditor('move',r));
+  item('폴더로 이동',()=>folderEditor('move',[r]));
+  item('여러 개 선택',()=>pickDocument(r.id));
   const pdf=/\.pdf$/i.test(r.filename||r.name);
   item(pdf?'원본 다운로드':'다운로드',()=>downloadSaved(r));
   if(pdf)item('주석 PDF 다운로드',()=>downloadSaved(r,true));
@@ -1122,7 +1244,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   return menu;
  }
  function paintLibraryThumbnail(node,preview){
-  if(preview.image){const img=make('img');img.alt='첫 페이지 미리보기';img.src='data:image/jpeg;base64,'+preview.image;node.replaceChildren(img)}
+  if(preview.image){const img=make('img');img.alt='첫 페이지 미리보기';img.draggable=false;img.src='data:image/jpeg;base64,'+preview.image;node.replaceChildren(img)}
   else if(preview.text){const excerpt=make('span','reader-library-excerpt',preview.text);excerpt.title='문서 첫 부분의 텍스트 미리보기';node.replaceChildren(excerpt)}
  }
  async function drainLibraryThumbnails(){
@@ -1150,16 +1272,21 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   }
  }
  function libraryRow(r){
-  const row=make('div','reader-library-row'),name=button('','reader-library-document',()=>libraryAction('open',r));
+  const row=make('div','reader-library-row'),name=button('','reader-library-document');
   const title=make('span','reader-library-name',r.name),type=make('span','reader-library-type',(r.filename||r.name).split('.').at(-1).toUpperCase());
   const extension=type.textContent.toLowerCase();type.dataset.fileType=['pdf','docx','txt'].includes(extension)?extension:'other';
   const hasPosition=r.position_page>0||r.position_offset>0;
-  const meta=make('span','reader-library-meta','최근 읽기 '+formatLibraryDate(r.accessed)+(hasPosition?' · 구간 '+(r.position_page+1):''));
+  const percent=libraryProgress(r),meta=make('span','reader-library-meta',formatLibraryDate(r.accessed)+(hasPosition||r.accessed>r.created?' 읽음':' 추가'));
+  if(percent){
+   const bar=make('span','reader-library-progress');bar.setAttribute('aria-hidden','true');bar.style.setProperty('--read',percent);
+   meta.append(' · ',bar,percent);
+  }
   const thumb=make('span','reader-library-thumbnail');thumb.dataset.documentId=r.id;thumb.append(type);
   const copy=make('span','reader-library-copy');copy.append(title,meta);
-  if(r.folder||r.tags?.length)meta.append(make('span','reader-library-tags',[r.folder,...(r.tags||[]).map(t=>'#'+t)].filter(Boolean).join(' · ')));
+  const folder=activeFolder?'':r.folder;
+  if(folder||r.tags?.length)meta.append(make('span','reader-library-tags',[folder,...(r.tags||[]).map(t=>'#'+t)].filter(Boolean).join(' · ')));
   if(r.expires&&r.expires-Date.now()/1000<=7*86400)copy.append(make('span','reader-library-expiring','만료일 '+formatLibraryDate(r.expires)));
-  name.append(thumb,copy);name.setAttribute('aria-label',r.name+(hasPosition?' · 마지막 위치에서 열기':' · 문서 열기'));
+  name.append(thumb,copy);bindDocument(name,r);name.setAttribute('aria-label',r.name+(percent?' · '+percent+' 읽음':'')+(hasPosition?' · 마지막 위치에서 열기':' · 문서 열기'));
   if(r.id===documentId){row.dataset.current='true';title.append(make('span','reader-library-current',' 열려 있음'))}
   const favorite=button(r.favorite?'★':'☆','secondary reader-library-star',()=>libraryAction('favorite',r,{favorite:!r.favorite}));
   favorite.setAttribute('aria-label',r.name+(r.favorite?' 즐겨찾기 해제':' 즐겨찾기 추가'));favorite.setAttribute('aria-pressed',String(!!r.favorite));favorite.title=r.favorite?'즐겨찾기 해제':'즐겨찾기 추가';
@@ -1167,20 +1294,32 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  // A document's own form opens under it; repainting the list puts the form away first.
  function libraryItem(id){return library.open&&[...libraryList.children].find(el=>el.dataset.libraryId===id)||null}
+ // One way back into the last started document, wherever it is filed.
+ const continueReading=$r('readerContinue');
+ function continueDocument(){
+  if(activeFolder||libraryRows.length<2||$r('readerLibrarySearch').value.trim()||$r('readerLibraryFavorites').checked||libraryFileType.value)return null;
+  return libraryRows.filter(libraryProgress).sort((a,b)=>b.accessed-a.accessed)[0]||null;
+ }
+ function paintContinue(){
+  const doc=continueDocument();continueReading.hidden=!doc;
+  if(!doc)return;
+  continueReading.replaceChildren(make('span','','이어서 읽기'),make('span','reader-continue-title',doc.name),make('span','',libraryProgress(doc)));
+  continueReading.onclick=()=>void libraryAction('open',doc);
+ }
  function paintLibrary(){
   libraryList.querySelectorAll('dialog').forEach(parkInlineForm);
   closeLibraryMenu();
   paintFolders();
   let rows=filteredLibrary();
-  if(restoreLibrarySelection&&library.open&&libraryRows.some(r=>r.id===libraryReturnId)&&!rows.some(r=>r.id===libraryReturnId)){
+  if(restoreLibrarySelection&&library.open&&libraryRows.some(r=>r.id===libraryReturnId)&&!rows.some(r=>r.id===libraryReturnId)&&continueDocument()?.id!==libraryReturnId){
    $r('readerLibrarySearch').value='';$r('readerLibraryFavorites').checked=false;libraryFileType.value='';
-   if(activeFolder&&!libraryRows.some(r=>r.id===libraryReturnId&&r.folder===activeFolder))activeFolder='';
+   activeFolder=libraryRows.find(r=>r.id===libraryReturnId).folder||'';
    paintFolders();rows=filteredLibrary();
   }
-  syncFilterState();libraryList.replaceChildren(...rows.map(libraryRow));watchLibraryThumbnails();
-  if(restoreLibrarySelection&&library.open){restoreLibrarySelection=false;const identity=qaIdentity(),selected=[...libraryList.children].find(row=>row.dataset.libraryId===libraryReturnId);if(selected)requestAnimationFrame(()=>{if(identity===qaIdentity()&&library.open&&selected.isConnected){selected.scrollIntoView({block:'nearest'});selected.querySelector('.reader-library-document')?.focus({preventScroll:true})}})}
+  syncFilterState();libraryList.replaceChildren(...rows.map(libraryRow));paintContinue();paintSelection();watchLibraryThumbnails();
+  if(restoreLibrarySelection&&library.open){restoreLibrarySelection=false;const identity=qaIdentity(),selected=[...libraryList.children].find(row=>row.dataset.libraryId===libraryReturnId)||(continueReading.hidden?null:continueReading);if(selected)requestAnimationFrame(()=>{if(identity===qaIdentity()&&library.open&&selected.isConnected){selected.scrollIntoView({block:'nearest'});(selected.querySelector('.reader-library-document')||selected).focus({preventScroll:true})}})}
 
-  if(!rows.length)libraryList.append(make('p','tiny reader-library-empty',activeFolder&&!libraryRows.some(r=>r.folder===activeFolder)?'＋ 추가로 새 문서를 넣거나 전체 문서에서 문서 관리 → 폴더로 이동을 선택하세요.':libraryRows.length?'조건에 맞는 문서가 없습니다.':'＋ 추가에서 문서를 열어 보세요.'));
+  if(!rows.length)libraryList.append(make('p','tiny reader-library-empty',activeFolder&&!libraryRows.some(r=>r.folder===activeFolder)?'＋ 추가로 새 문서를 넣거나 문서함에서 문서를 옮겨 주세요.':libraryRows.length&&!activeFolder&&libraryRows.every(r=>r.folder)&&!$r('readerLibrarySearch').value.trim()&&!$r('readerLibraryFavorites').checked&&!libraryFileType.value?'모든 문서가 폴더에 있어요.':libraryRows.length?'조건에 맞는 문서가 없습니다.':'＋ 추가에서 문서를 열어 보세요.'));
  }
  $r('readerLibraryOpen').onclick=async()=>{
   if(!visible()||returningToLibrary)return;
