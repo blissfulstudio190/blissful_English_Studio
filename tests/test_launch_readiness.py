@@ -6044,6 +6044,15 @@ class LaunchReadiness(unittest.TestCase):
             created=self.post(client,'/api/student/register',reg)
             self.assertEqual(created.status_code,200,created.get_data(as_text=True))
             self.assertEqual(created.json['student']['id'],owner)
+            # A new garden starts as 이웃만 and joins the public feed only when its owner opens it.
+            garden=self.post(client,'/api/friends',dict(action='list')).json
+            self.assertEqual(garden['audience'],'friends')
+            feed=lambda:[g['code'] for g in self.post(self.studio.app.test_client(),'/api/friends',dict(action='feed',seed=1)).json['items']]
+            self.assertNotIn(garden['code'],feed())
+            self.post(client,'/api/friends',dict(action='scope',audience='public'))
+            self.assertIn(garden['code'],feed())
+            self.post(client,'/api/friends',dict(action='scope',audience='private'))
+            self.assertNotIn(garden['code'],feed())
             items=client.get('/api/studio/workspace').json
             self.assertEqual(items['students'],[])
             self.assertTrue(any(r['kind']=='note' and r['text']=='Lesson prepared for learner' for r in items['items']))
