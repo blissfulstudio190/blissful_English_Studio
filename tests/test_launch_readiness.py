@@ -6765,7 +6765,7 @@ class LaunchReadiness(unittest.TestCase):
                           '93f2ee8e3f5c473a3f549068199b8c0d641fd4d4','7e6d68b220ffb42035e6d8a9a0acb516f84991d2'):
                 self.assertEqual(home.count('content="'+token+'"'),1)
 
-    def test_original_address_moves_visitors_but_keeps_sessions_and_callers(self):
+    def test_original_address_moves_everyone_but_keeps_callers_and_unfinished_returns(self):
         s=self.studio
         new,old='https://blissful-english-studio.com','https://blissful-english.onrender.com'
         with patch.object(s.settings,'BASE_URL',new):
@@ -6793,7 +6793,11 @@ class LaunchReadiness(unittest.TestCase):
                 with self.subTest(role=role):
                     member=s.app.test_client()
                     with member.session_transaction(base_url=old) as state: state.update(role)
-                    self.assertEqual(member.get('/',base_url=old).status_code,200)
+                    r=member.get('/?page=my-lessons',base_url=old)
+                    self.assertEqual((r.status_code,r.headers['Location']),(301,new+'/?page=my-lessons'))
+                    for returning in ('/?result=failed','/?page=signup&social=continue'):
+                        self.assertEqual(member.get(returning,base_url=old).status_code,200)
+                        self.assertEqual(guest.get(returning,base_url=old).status_code,301)
         # Without a different configured address there is nowhere to move, and never a loop.
         for base in (old,'','http://blissful-english-studio.com'):
             with patch.object(s.settings,'BASE_URL',base):
