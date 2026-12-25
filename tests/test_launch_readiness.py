@@ -5447,6 +5447,45 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM studio_items WHERE owner=?",(owner,))
                 c.execute("DELETE FROM students WHERE id=?",(owner,))
 
+    def test_teacher_can_message_several_students_privately_in_one_send(self):
+        import json
+        s=self.studio
+        path='/api/studio/direct-messages'
+        owners=['group_message_'+x for x in 'abc']
+        def rows(owner):
+            with s.db() as c: return s.studio_read(c,'direct_message',owner)
+        with s.db() as c:
+            for owner in owners+['trialguest_group']:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,1)',
+                          (owner,'Group Test',owner+'@example.com','','unused',time.time()))
+            c.execute("INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES('group_unverified','No','group_unverified@example.com','','unused',?,0)",(time.time(),))
+            c.execute("UPDATE students SET direct_message_notice=1 WHERE id LIKE 'group_message_%'")
+        with patch.dict(s.settings.ATTEMPTS,clear=True):
+            teacher=self.teacher()
+            data=dict(action='send_many',owners=owners[:2],text='New address',request_id='first')
+            self.assertEqual(self.post(teacher,path,data).status_code,200)
+            # Retrying after a lost response must not deliver the message twice.
+            self.assertEqual(self.post(teacher,path,data).status_code,200)
+            for owner in owners[:2]:
+                message,=rows(owner)
+                self.assertEqual((message['text'],message['sender'],message['student_read']),('New address','teacher',False))
+                self.assertFalse(any(other in json.dumps(message) for other in owners if other!=owner))
+                self.assertNotIn('first',json.dumps(message))
+                with s.db() as c:
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM content_notification_events WHERE kind='direct_message_notice' AND object_id=? AND student_id=?",(message['id'],owner)).fetchone()[0],1)
+            self.assertEqual(rows(owners[2]),[])
+            # One unavailable recipient stops the whole send.
+            for bad,status in (([owners[2],'missing'],409),([owners[2],'trialguest_group'],409),([owners[2],'group_unverified'],409),
+                               ([],400),([owners[2]]*2,400),(owners[2],400),([owners[2],1],400)):
+                with self.subTest(bad=bad):
+                    self.assertEqual(self.post(teacher,path,dict(data,owners=bad,request_id='bad')).status_code,status)
+            self.assertEqual(self.post(teacher,path,dict(data,owners=[owners[2]],text=' ',request_id='blank')).status_code,400)
+            self.assertEqual(rows(owners[2]),[])
+            student=s.app.test_client()
+            with student.session_transaction() as session: session.update(student_id=owners[0],student_version=0)
+            self.assertNotEqual(self.post(student,path,dict(data,owners=[owners[2]],request_id='student')).status_code,200)
+            self.assertEqual(rows(owners[2]),[])
+
     def test_direct_message_isolation(self):
         c = self.member()
         result = c.get('/api/studio/direct-messages?owner=student_b')

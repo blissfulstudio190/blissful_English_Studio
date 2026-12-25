@@ -2,6 +2,9 @@
 (()=>{
 let owner='',people=[],epoch=0,session=0,role='';
 const d=$('#directDialog'),f=$('#directForm'),status=$('#directStatus'),messages=$('#directMessages'),students=$('#directStudents'),search=$('#directSearch'),back=$('#directBack'),heading=$('#directHeading'),recipient=$('#directRecipient'),teacherSend=f.querySelector('button'),teacherComposer=f.elements.text;
+// GROUP is the draft/sending key while one message is written to every picked student.
+const GROUP='*',picked=new Set(),pickAll=$('#directPickAll'),pickClear=$('#directPickClear'),pickWrite=$('#directPickWrite');
+let batch={key:'',id:''};
 const mobile=window.matchMedia('(max-width:760px)'),drafts=new Map(),sending=new Map();
 const valid=()=>d.open&&role==='teacher'&&role===qaIdentity();
 const req=(suffix='',data)=>api('studio/direct-messages'+suffix,data);
@@ -11,9 +14,10 @@ function syncDirectViewport(){
  if(mobile.matches&&viewport){d.style.setProperty('--direct-viewport-height',viewport.height+'px');d.style.setProperty('--direct-viewport-top',viewport.offsetTop+'px')}
  else{d.style.removeProperty('--direct-viewport-height');d.style.removeProperty('--direct-viewport-top')}
  const person=people.find(p=>p.id===owner);
- $('#directHeadingText').textContent=mobile.matches&&person?person.name:'Private Messages';
+ $('#directHeadingText').textContent=mobile.matches&&owner?(owner===GROUP?countLabel(picked.size):person?.name||''):'Private Messages';
 }
-mobile.addEventListener('change',syncDirectViewport);
+mobile.addEventListener('change',()=>{syncDirectViewport();if(valid()&&!mobile.matches&&picked.size&&!owner)showGroup()});
+const countLabel=n=>n+(n===1?' student':' students');
 function resizeTeacherComposer(){
  teacherComposer.style.height='auto';
  teacherComposer.style.height=Math.max(44,Math.min(teacherComposer.scrollHeight+2,120))+'px';
@@ -22,6 +26,7 @@ teacherComposer.addEventListener('input',resizeTeacherComposer);
 function syncTeacherSend(){
  const busy=sending.has(owner);
  teacherSend.disabled=busy;
+ $('#directDirectory').inert=back.disabled=busy&&owner===GROUP;
  teacherComposer.readOnly=busy;
 }
 function saveDraft(){if(owner)drafts.set(owner,teacherComposer.value)}
@@ -47,17 +52,51 @@ function renderDirectConversation(target,rows,self){
   target.append(item);lastSender=m.sender;lastTime=time;
  });
 }
+function shownStudents(){
+ const q=search.value.trim().toLowerCase();
+ return people.filter(p=>(p.name+' '+p.username+' '+p.id).toLowerCase().includes(q));
+}
+function syncPicks(){
+ const shown=shownStudents(),count=shown.filter(p=>picked.has(p.id)).length;
+ for(const box of students.querySelectorAll('input'))box.checked=picked.has(box.value);
+ pickAll.disabled=!shown.length;pickAll.checked=!!count&&count===shown.length;pickAll.indeterminate=!!count&&count<shown.length;
+ $('#directPickText').textContent=picked.size?picked.size+' selected':'Select all';
+ pickClear.hidden=!picked.size;pickWrite.hidden=!picked.size;pickWrite.textContent='Message '+countLabel(picked.size);
+}
+function pick(ids,on){
+ if(!valid())return;
+ for(const id of ids)on?picked.add(id):picked.delete(id);
+ if(picked.size&&!mobile.matches)showGroup();
+ else if(!picked.size&&owner===GROUP)clearConversation();
+ syncPicks();
+}
+function showGroup(){
+ if(!valid()||!picked.size)return;
+ if(owner!==GROUP){
+  saveDraft();owner=GROUP;epoch++;teacherComposer.value=drafts.get(GROUP)||'';status.textContent='';
+  for(const row of students.querySelectorAll('[aria-current]'))row.removeAttribute('aria-current');
+ }
+ setConversation({name:'To '+countLabel(picked.size)+' · sent privately to each'});
+ const names=make('ul','direct-group-names');
+ for(const person of people)if(picked.has(person.id))names.append(make('li','',person.name));
+ messages.replaceChildren(names);f.hidden=false;syncTeacherSend();resizeTeacherComposer();
+}
 function directory(){
- const q=search.value.trim().toLowerCase();students.replaceChildren();
- for(const person of people.filter(p=>(p.name+' '+p.username+' '+p.id).toLowerCase().includes(q))){
-  const b=button('', 'secondary direct-student-row',()=>selectStudent(person.id));
+ const q=search.value.trim();students.replaceChildren();
+ for(const person of shownStudents()){
+  const line=make('div','direct-student-line'),label=make('label','direct-pick'),box=make('input');
+  box.type='checkbox';box.value=person.id;box.setAttribute('aria-label','Select '+person.name);
+  box.onchange=()=>pick([person.id],box.checked);label.append(box);
+  // While students are picked, the whole row toggles instead of discarding the selection.
+  const b=button('', 'secondary direct-student-row',()=>picked.size?pick([person.id],!picked.has(person.id)):selectStudent(person.id));
   b.dataset.owner=person.id;if(person.id===owner)b.setAttribute('aria-current','true');
   const avatar=make('span','direct-student-avatar',String(person.name||'?').trim().charAt(0)||'?');avatar.setAttribute('aria-hidden','true');
   b.append(avatar,make('span','direct-student-name',person.name+(person.needs_reply?' · 답변 대기':'')));
   if(person.unread){const badge=make('span','direct-unread',String(person.unread));badge.setAttribute('aria-label',person.unread+' unread messages');b.append(badge)}
-  const chevron=make('span','direct-chevron','›');chevron.setAttribute('aria-hidden','true');b.append(chevron);students.append(b);
+  const chevron=make('span','direct-chevron','›');chevron.setAttribute('aria-hidden','true');b.append(chevron);line.append(label,b);students.append(line);
  }
  if(!students.children.length)students.append(make('p','tiny direct-list-empty',q?'No matching students.':'No students.'));
+ syncPicks();
 }
 function setConversation(person){
  d.dataset.conversation=String(!!person);recipient.hidden=!person;recipient.textContent=person?.name||'';
@@ -65,19 +104,22 @@ function setConversation(person){
 }
 function selectStudent(id){
  if(!valid())return;const person=people.find(p=>p.id===id);if(!person)return;
- saveDraft();owner=id;teacherComposer.value=drafts.get(id)||'';setConversation(person);directory();syncTeacherSend();
+ saveDraft();picked.clear();owner=id;teacherComposer.value=drafts.get(id)||'';setConversation(person);directory();syncTeacherSend();
  if(mobile.matches)heading.focus({preventScroll:true});
  load();
 }
-function showDirectory(){
- if(!valid())return;const previous=owner;saveDraft();owner='';epoch++;setConversation(null);f.hidden=true;teacherComposer.value='';status.textContent='';
+function clearConversation(){
+ saveDraft();owner='';epoch++;setConversation(null);f.hidden=true;teacherComposer.value='';status.textContent='';
  messages.replaceChildren(make('p','tiny direct-empty','Select a student.'));
+}
+function showDirectory(){
+ if(!valid())return;const previous=owner;clearConversation();
  directory();const row=[...students.querySelectorAll('button')].find(b=>b.dataset.owner===previous);
- (row||search).focus({preventScroll:true});
+ (row||(previous===GROUP?pickAll:search)).focus({preventScroll:true});
 }
 async function load(){
  const e=++epoch,selected=owner;
- if(!valid()||!selected)return;
+ if(!valid()||!selected||selected===GROUP)return;
  f.hidden=true;messages.replaceChildren();status.textContent='Loading…';
  try{
   const data=await req('?owner='+encodeURIComponent(selected));if(!valid()||e!==epoch)return;
@@ -96,7 +138,7 @@ async function open(initialOwner=''){
  if(identity.startsWith('student:')){if(d.open)d.close();openProfile();selectProfilePane('messages');return;}
  if(identity!=='teacher')return;
  if(d.open){if(initialOwner)selectStudent(initialOwner);return;}
- role=identity;const current=++session;epoch++;owner='';people=[];drafts.clear();sending.clear();
+ role=identity;const current=++session;epoch++;owner='';people=[];picked.clear();syncPicks();drafts.clear();sending.clear();
  f.reset();f.hidden=true;teacherComposer.style.height='';syncTeacherSend();
  search.value='';messages.replaceChildren(make('p','tiny direct-empty','Select a student.'));students.replaceChildren();status.textContent='';
  setConversation(null);d.showModal();syncDirectViewport();
@@ -223,10 +265,13 @@ window.openDirectMessage=open;
 $('#directTeacherOpen').onclick=()=>open();
 $('#directClose').onclick=()=>d.close();
 back.onclick=showDirectory;
+pickAll.onchange=()=>pick(shownStudents().map(p=>p.id),pickAll.checked);
+pickClear.onclick=()=>{pick([...picked],false);pickAll.focus({preventScroll:true})};
+pickWrite.onclick=()=>{showGroup();heading.focus({preventScroll:true})};
 search.oninput=directory;
 d.addEventListener('close',()=>{
  if(d.open)return;
- session++;epoch++;role='';owner='';people=[];drafts.clear();sending.clear();f.reset();f.hidden=true;teacherComposer.style.height='';syncTeacherSend();
+ session++;epoch++;role='';owner='';people=[];picked.clear();drafts.clear();sending.clear();f.reset();f.hidden=true;teacherComposer.style.height='';syncTeacherSend();
  messages.replaceChildren();students.replaceChildren();status.textContent='';d.dataset.conversation='false';
  window.visualViewport?.removeEventListener('resize',syncDirectViewport);
  window.visualViewport?.removeEventListener('scroll',syncDirectViewport);
@@ -237,12 +282,24 @@ f.onsubmit=async e=>{
  e.preventDefault();const selected=owner,current=session,value=teacherComposer.value.trim();
  if(!valid()||!selected||f.hidden||!value||sending.has(selected))return;
  saveDraft();sending.set(selected,true);syncTeacherSend();status.textContent='';
+ const recipients=selected===GROUP?[...picked]:[selected];
  try{
-  await req('',{owner:selected,action:'send',text:value});
+  if(selected===GROUP){
+   // Reuse the ID when the same send is retried, so nobody receives it twice.
+   const key=JSON.stringify([recipients,value]);
+   if(batch.key!==key)batch={key,id:Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')};
+   await req('',{owners:recipients,action:'send_many',text:value,request_id:batch.id});
+   batch={key:'',id:''};
+  }else await req('',{owner:selected,action:'send',text:value});
   if(!valid()||current!==session)return;
-  const person=people.find(p=>p.id===selected);if(person){person.needs_reply=false;directory()}
+  for(const person of people)if(recipients.includes(person.id))person.needs_reply=false;
   notifyTeacherAttentionChanged();
   drafts.delete(selected);
+  if(selected===GROUP){
+   teacherComposer.value='';picked.clear();showDirectory();drafts.delete(GROUP);
+   status.textContent='Sent to '+countLabel(recipients.length)+'.';return;
+  }
+  directory();
   if(owner===selected){teacherComposer.value='';await load()}
  }catch(err){
   if(valid()&&current===session&&owner===selected)status.textContent=err.message;
