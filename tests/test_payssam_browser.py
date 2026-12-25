@@ -228,6 +228,62 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(self.grants, [True])
                 self.assertEqual(self.page.evaluate("window.clicks"), 1)
 
+    def _redirecting_dashboard(self, path, cards):
+        """Without a selected business, the dashboard moves elsewhere in the browser."""
+        self._management_routes(cards)
+        self.page.unroute("**/*")
+        self.selected = False
+        shell = ('<!doctype html><meta charset="utf-8"><script>setTimeout(() => '
+                 f'location.replace("{path}"), 100)</script>')
+        management = ('<!doctype html><meta charset="utf-8"><h3>관리 사업장</h3>' + cards)
+
+        def route_page(route):
+            url = route.request.url
+            if url == MERCHANTS:
+                self.selected, body = True, management
+            elif url == provider.ORIGIN + "/dashboard":
+                body = HTML.replace(provider.MERCHANT, "블리스풀 영어 스튜디오...") if self.selected else shell
+            else:
+                body = '<!doctype html><meta charset="utf-8"><p>안내</p>'
+            route.fulfill(status=200, content_type="text/html; charset=utf-8", body=body)
+        self.page.route("**/*", route_page)
+        self.page.goto(provider.ORIGIN + "/dashboard", wait_until="commit")
+
+    def test_dashboard_redirect_still_selects_the_exact_merchant(self):
+        for path in ("/myinfo/merchants", "/notice/123?token=SENSITIVE_TEST"):
+            with self.subTest(path):
+                self.grants.clear()
+                self._redirecting_dashboard(path, f'<a href="/dashboard">{provider.MERCHANT}</a>')
+                self.assertTrue(self.run_invoice())
+                self.assertTrue(self.selected)
+                self.assertEqual(self.grants, [True])
+                self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_dashboard_redirect_with_slow_business_list(self):
+        # The list arrives after the dashboard check: the live alert's 0/0 case.
+        card = f'<a href="/dashboard">{provider.MERCHANT}</a>'
+        self._redirecting_dashboard("/myinfo/merchants", (
+            "<div id=list></div><script>setTimeout(() => {list.innerHTML = '" + card + "'}, 3500)</script>"))
+        self.assertTrue(self.run_invoice())
+        self.assertTrue(self.selected)
+        self.assertEqual(self.grants, [True])
+
+    def test_dashboard_redirect_never_selects_another_merchant(self):
+        self._redirecting_dashboard(
+            "/myinfo/merchants", '<a href="/dashboard">블리스풀 영어 스튜디오 (Other)</a>')
+        with self.assertRaises(provider.DeliveryBlocked):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+
+    def test_unexpected_screen_report_has_no_query_or_identifier(self):
+        self._redirecting_dashboard("/notice/123?token=SENSITIVE_TEST", "")
+        reports = []
+        from playwright.sync_api import TimeoutError
+        with self.assertRaises(TimeoutError):
+            verify_merchant(self.page, report=reports.append)
+        self.assertTrue(any("/notice" in line for line in reports))
+        self.assertFalse(any("SENSITIVE_TEST" in line or "123" in line for line in reports))
+
     def test_menu_name_never_replaces_a_missing_card(self):
         self._management_routes(
             '<a href="/dashboard">블리스풀 영어 스튜디오 (Other)</a>',
