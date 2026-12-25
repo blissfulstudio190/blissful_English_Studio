@@ -2507,6 +2507,8 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   width:100%;min-height:clamp(180px,calc(var(--homework-view,100vh) - var(--homework-top,0px) - 400px),520px);field-sizing:content;resize:vertical;
   box-sizing:border-box;margin:0;padding:12px;border-radius:10px;line-height:1.6;font-weight:400
  }
+ /* Finished homework is for reading, so the box takes the height of its text. */
+ .lesson-homework-form.homework-finished textarea{min-height:120px}
  .lesson-homework-form textarea::placeholder{color:#545b63;opacity:1}
  .lesson-homework-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
  .homework-save-status{flex:1 1 9em;margin:0;font-size:16px;color:var(--studio-ui-ink)}
@@ -2537,7 +2539,11 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  /* The way to the homework, above the note and where reading ends. */
  .lesson-homework-open{width:auto!important;min-height:44px;margin:0!important;padding-inline:16px!important;font-size:17px!important}
  .lesson-original-heading>.lesson-homework-open{margin-inline-start:auto!important}
- .lesson-homework-next{display:flex;justify-content:flex-end;margin:12px 0}
+ .lesson-homework-next{width:max-content;max-width:100%;margin:12px 0}
+ /* One row: homework on the left, shadowing on the right. The player opens below both. */
+ .lesson-homework-next:has(~.lesson-note-speech){position:relative;z-index:1;margin-bottom:-46px}
+ .student-lesson-edit>.message:empty{display:none}
+ #lessonNoteBody .card>.note-question-button{font-size:16px!important}
  #studentNotePage #lessonNoteBody :is(.lesson-note-main,.lesson-hw-text,.lesson-change-text,.lesson-edit-form textarea){font-size:var(--study-reading-size,22px)!important}
  .lesson-original-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
  .lesson-original-heading>h3{margin:0}
@@ -2686,7 +2692,10 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress #todayLearningList>.today-homework-lead>.homework-accept-control>button{min-height:48px!important}
  @container today-learning (min-width:43rem){
   #studentProgress #todayLearningList:has(>.today-homework-lead){grid-template-columns:repeat(2,minmax(0,1fr))}
-  #studentProgress #todayLearningList:has(>.today-homework-lead)>.today-learning-row:not(.today-homework-lead){grid-row:2/span 3}
+  /* Two cards leave room for the action beside its text, so no row is spent on a lone button. */
+  #studentProgress #todayLearningList:has(>.today-homework-lead)>.today-learning-row:not(.today-homework-lead){grid-row:2;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;align-items:center;padding:8px 16px}
+  #studentProgress #todayLearningList:has(>.today-homework-lead)>.today-learning-row:not(.today-homework-lead)>:is(.today-learning-info,.today-learning-detail){grid-column:1}
+  #studentProgress #todayLearningList:has(>.today-homework-lead)>.today-learning-row:not(.today-homework-lead)>:is(button,.today-journal-actions){grid-column:2;grid-row:1/span 2;align-self:center;justify-self:end}
   #studentProgress #todayLearningList>.today-learning-row.today-homework-lead{grid-row:1;grid-template-columns:minmax(0,1fr) auto auto;align-items:center}
   #studentProgress #todayLearningList>.today-homework-lead>.today-learning-info{grid-column:1}
   #studentProgress #todayLearningList>.today-homework-lead>.today-learning-detail{grid-column:1;grid-row:2}

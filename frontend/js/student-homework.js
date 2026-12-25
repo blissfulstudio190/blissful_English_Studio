@@ -89,6 +89,7 @@ function studentHomeworkWorkspace(n){
    badge.textContent={not_started:'시작 전',in_progress:'작성 중',completed:'완료'}[state];badge.dataset.homeworkState=state;
    complete.hidden=completed&&field.value.trim()===submitted;complete.textContent=completed?'수정 완료':'숙제 완료';
    complete.disabled=!field.value.trim()||saving;save.disabled=saving||!autosave.dirty();
+   save.hidden=complete.hidden&&!autosave.dirty();form.classList.toggle('homework-finished',complete.hidden);
   };
   const send=async(action,value)=>{
    const result=await api('learning/homework',{action,note_id:n.id,text:value,expected_updated:revision});

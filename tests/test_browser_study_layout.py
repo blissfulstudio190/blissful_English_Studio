@@ -900,6 +900,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(status).to_have_text('숙제를 완료했습니다.')
                     expect(page.locator('.homework-task .homework-state')).to_have_text('완료')
                     expect(done).to_be_hidden()
+                    expect(page.get_by_role('button', name='저장', exact=True)).to_be_hidden()
                     answer.fill('We walked by the river together.')
                     page.get_by_role('button', name='수정 완료', exact=True).click()
                     expect(status).to_have_text('숙제를 완료했습니다.')
