@@ -172,6 +172,24 @@ function parkInlineForm(dialog){
  if(!home||dialog.parentElement===home)return;
  if(dialog.open)dialog.close();home.append(dialog);
 }
+// A few fields that take the place of their button. `save` reports its own errors
+// and returns true once the owner may repaint; Escape or 취소 brings the button back.
+function openInlineFields(control,fields,submitText,save){
+ const form=make('form','studio-inline-fields'),inputs={},done=submitButton(submitText,'primary');
+ const close=()=>{form.remove();control.hidden=false;control.focus({preventScroll:true})};
+ for(const {name,label,...attributes} of fields){
+  const input=make('input'),caption=make('label','',label);
+  Object.assign(input,attributes);caption.append(input);form.append(caption);inputs[name]=input;
+ }
+ form.append(done,button('취소','secondary',close));
+ form.onkeydown=e=>{if(e.key==='Escape'&&!e.isComposing){e.preventDefault();e.stopPropagation();close()}};
+ form.onsubmit=async e=>{
+  e.preventDefault();if(done.disabled)return;done.disabled=true;
+  try{await save(Object.fromEntries(Object.entries(inputs).map(([name,input])=>[name,input.value.trim()])))}
+  finally{done.disabled=false}
+ };
+ control.hidden=true;control.after(form);form.querySelector('input').focus({preventScroll:true});
+}
 function topModalDialog(){return [...document.querySelectorAll('dialog[open]')].filter(d=>d.matches(':modal')).at(-1)}
 // Shared icon-only overflow action for buttons and native disclosure summaries.
 // The same graphic rotates on compact screens; keep the control's original

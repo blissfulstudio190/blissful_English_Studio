@@ -1,4 +1,5 @@
 import os
+import time
 import json
 from io import BytesIO
 from urllib.error import HTTPError
@@ -790,6 +791,67 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_requests').fetchone()[0], 0)
             self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_cache').fetchone()[0], 0)
             self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0], 1)
+
+    def stream_events(self, *events):
+        return BytesIO(b''.join(b'event: x\ndata: ' + json.dumps(event).encode() + b'\n\n' for event in events))
+
+    def streamed(self, *, end='response.completed', status='completed', pieces=None):
+        text = json.dumps({'corrected': 'I have a "book".\nIt is 책 \U0001f600.', 'feedback': '[필수 교정] has → have'})
+        pieces = pieces or [text[i:i + 3] for i in range(0, len(text), 3)]
+        return self.stream_events(*[{'type': 'response.output_text.delta', 'delta': piece} for piece in pieces],
+            {'type': end, 'response': {'status': status, 'usage': {'input_tokens': 10, 'output_tokens': 20}, 'output': [
+                {'type': 'message', 'content': [{'type': 'output_text', 'text': text}]}]}})
+
+    def correct_live(self, answer):
+        self.assertEqual(self.post(action='save', original='I has a book.').status_code, 200)
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED': '1', 'OPENAI_API_KEY': 'fixture'}), \
+                patch('studio_correction_stream.SEND_SECONDS', 0), \
+                patch('studio_diary.urlopen', side_effect=answer) as send:
+            response = self.post(action='correct', consent=True, stream=True)
+            response.get_data()
+        return response, send
+
+    def test_live_correction_sends_text_then_the_saved_result(self):
+        response, send = self.correct_live(lambda req, timeout: self.streamed())
+        self.assertTrue(json.loads(send.call_args.args[0].data)['stream'])
+        self.assertEqual((response.status_code, response.mimetype), (200, 'application/x-ndjson'))
+        rows = [json.loads(line) for line in response.get_data(as_text=True).splitlines()]
+        corrected = 'I have a "book".\nIt is 책 \U0001f600.'
+        self.assertGreater(len(rows), 4)
+        self.assertEqual(''.join(row['text'] for row in rows[:-1]), corrected)
+        self.assertEqual([row['done'] for row in rows[:-1]], [False] * (len(rows) - 2) + [True])
+        self.assertEqual(rows[-1], {'status': 200, 'result': {'corrected': corrected, 'feedback': '[필수 교정] has → have'}})
+        self.assertEqual(self.get().json['items'][0]['corrected'], corrected)
+
+    def test_live_correction_is_saved_when_the_writer_leaves(self):
+        self.assertEqual(self.post(action='save', original='I has a book.').status_code, 200)
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED': '1', 'OPENAI_API_KEY': 'fixture'}), \
+                patch('studio_diary.urlopen', side_effect=lambda req, timeout: self.streamed()):
+            response = self.client.post('/api/student/diary', headers={'X-Test-Member': 'alice'}, buffered=False,
+                                        json=dict(action='correct', consent=True, stream=True))
+            next(iter(response.response))
+            response.close()
+            for _ in range(100):
+                if self.get().json['items'][0]['corrected']:
+                    break
+                time.sleep(.02)
+        self.assertTrue(self.get().json['items'][0]['corrected'].startswith('I have a'))
+
+    def test_live_correction_failures_return_the_use(self):
+        text = '{"corrected":"I have'
+        cut = lambda req, timeout: self.stream_events({'type': 'response.output_text.delta', 'delta': text})
+        incomplete = lambda req, timeout: self.streamed(end='response.incomplete', status='incomplete')
+        for answer, sent in ((OSError('offline'), False), (cut, True), (incomplete, True)):
+            with self.subTest(sent=sent, answer=answer):
+                response, _ = self.correct_live(answer)
+                self.assertEqual(response.status_code, 200 if sent else 502)
+                last = json.loads(response.get_data(as_text=True).splitlines()[-1]) if sent else {'status': 502, 'result': response.json}
+                self.assertEqual(last['status'], 502)
+                self.assertIn('차감되지 않았습니다', last['result']['error'])
+                self.assertEqual(self.get().json['items'][0]['corrected'], '')
+                with self.db() as c:
+                    self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0], 0)
+                    self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_requests').fetchone()[0], 0)
 
     def test_private_and_delete(self):
         self.assertEqual(self.client.get('/api/student/diary').status_code,403)

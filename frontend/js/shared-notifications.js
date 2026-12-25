@@ -7,14 +7,20 @@ function setStudioNotice(el,text='',state='info'){
 
 // Brief confirmation for a finished action. Errors stay inline beside their form.
 let studioToastTimer=0;
-function studioToast(text,action=null){
+function studioToast(text,action=null,hold=false){
  let el=document.getElementById('studioToast');
- if(!el){el=document.createElement('div');el.id='studioToast';el.setAttribute('role','status')}
+ if(!el){el=document.createElement('div');el.id='studioToast';el.setAttribute('role','status');el.dataset.noticeState='info'}
  const host=topModalDialog()||document.body;
  if(el.parentElement!==host)host.append(el);
  el.replaceChildren(text);if(action)el.append(action);
  el.classList.add('show');
- clearTimeout(studioToastTimer);studioToastTimer=setTimeout(()=>el.classList.remove('show'),action?studioUndoDelay:4000);
+ clearTimeout(studioToastTimer);if(!hold)studioToastTimer=setTimeout(()=>el.classList.remove('show'),action?studioUndoDelay:4000);
+}
+// A problem with no form of its own to show it. It stays until closed, without blocking the page.
+function studioProblem(text){
+ const close=document.createElement('button');close.type='button';close.textContent='닫기';
+ close.onclick=()=>document.getElementById('studioToast').classList.remove('show');
+ studioToast(text,close,true);
 }
 // Small saved items leave the list at once and can be put back from the toast.
 // The server delete runs only after that, so an interrupted page keeps the item.

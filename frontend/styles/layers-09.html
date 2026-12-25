@@ -46,13 +46,12 @@
 }
 </style>
 
-
 <style id="trial-signup-responsive-width">
 /* Wider, compact registration forms; leave the sign-in form unchanged. */
 @media screen {
  #guestTrialPage>.guest-trial-form,
  #authPage:has(#newName:not(.hidden))>.auth-page{
-  box-sizing:border-box;width:100%;max-width:1040px;min-width:0;margin-inline:auto;
+  box-sizing:border-box;width:100%;min-width:0;margin-inline:auto;
  }
  #guestTrialPage>.guest-trial-form,
  #authPage:has(#newName:not(.hidden)) #studentAuthCard{
@@ -109,7 +108,6 @@
  #authPage:has(#newName:not(.hidden)) #newEnglishNames>.fields{grid-template-columns:minmax(0,1fr)}
 }
 </style>
-
 
 <style id="studio-responsive-page-widths">
 /* Pass purchase defines the shared student and teacher column. Only the
@@ -171,7 +169,6 @@
 }
 </style>
 
-
 <style id="learning-reading-layout">
 @media screen{
  #teacherReaderPage .reader-workspace{position:relative;padding:6px 8px;min-width:0}
@@ -197,28 +194,27 @@
  #teacherReaderPage .reader-pdf-zoom button{min-width:32px}
  #teacherReaderPage #readerZoomFit{min-width:51px}
  #teacherReaderPage #readerLibrary{padding:12px;margin:0 0 10px;background:#fff;border-color:var(--studio-surface-border)}
- #teacherReaderPage #readerLibrary>summary{font-size:17px;color:var(--studio-text,#282b32);cursor:pointer}
+ #teacherReaderPage #readerLibrary>summary{color:var(--studio-text,#282b32);}
  #readerLibraryUsage{margin:4px 0 10px}
- #teacherReaderPage .reader-library-filters{display:flex;align-items:flex-end;gap:var(--studio-control-gap) 14px;flex-wrap:wrap;margin-bottom:8px}
- #teacherReaderPage .reader-library-filters label{margin:0;font-size:13px}
+
  #teacherReaderPage .reader-library-filters input[type=search],#teacherReaderPage .reader-library-filters select{margin-top:4px;min-height:40px}
  #teacherReaderPage .reader-library-search{flex:1 1 220px;max-width:420px;min-width:0}
  #teacherReaderPage .reader-library-favorite-filter{display:flex;align-items:center;gap:6px;min-height:40px}
- #teacherReaderPage .reader-library-favorite-filter input{width:auto;margin:0}
+ #teacherReaderPage .reader-library-favorite-filter input{margin:0}
  #readerLibraryList{display:grid;gap:0;max-height:min(52vh,520px);overflow:auto}
- #teacherReaderPage .reader-library-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 6px;border-top:1px solid #d1d5db;border-inline-start:3px solid transparent;background:#fff}
+ #teacherReaderPage .reader-library-row{display:grid;border-top:1px solid #d1d5db;border-inline-start:3px solid transparent;background:#fff}
  #teacherReaderPage .reader-library-row:nth-child(even){background:#f7f8fa}
  #teacherReaderPage .reader-library-row:hover{background:#f0edf6}
  #teacherReaderPage .reader-library-row[data-current=true]{background:#ece5f5;border-inline-start-color:#655087}
- #teacherReaderPage .reader-library-document{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;align-items:center;text-align:left;color:var(--studio-text,#282b32);background:transparent;border:0;min-width:0;width:100%;padding:5px;margin:0;font-weight:400}
+ #teacherReaderPage .reader-library-document{display:grid;align-items:center;color:var(--studio-text,#282b32);background:transparent;border:0;min-width:0;width:100%;margin:0;font-weight:400}
  #teacherReaderPage .reader-library-document:hover .reader-library-name{text-decoration:underline}
- #teacherReaderPage .reader-library-type{grid-row:span 2;display:grid;place-items:center;min-width:var(--studio-ui-control);min-height:42px;padding:3px;border:1px solid #aeb6c0;border-radius:7px;font-size:11px;font-weight:600;color:#354252;background:#e8ecf0}
+ #teacherReaderPage .reader-library-type{display:grid;place-items:center;min-width:var(--studio-ui-control);min-height:42px;padding:3px;border:1px solid #aeb6c0;border-radius:7px;font-weight:600;color:#354252;background:#e8ecf0}
  #teacherReaderPage .reader-library-type[data-file-type=pdf]{color:#8c3040;background:#fbe7e9;border-color:#deb0b9}
  #teacherReaderPage .reader-library-type[data-file-type=docx]{color:#244e83;background:#e3edf9;border-color:#a3bbdc}
  #teacherReaderPage .reader-library-type[data-file-type=txt]{color:#355d43;background:#e5efe5;border-color:#a7c3a8}
- #teacherReaderPage .reader-library-name{overflow-wrap:anywhere;font-size:15px;font-weight:600;line-height:1.4;color:#202a38}
+ #teacherReaderPage .reader-library-name{overflow-wrap:anywhere;}
  #teacherReaderPage .reader-library-meta{font-size:13px;line-height:1.45;color:#4b5563;overflow-wrap:anywhere}
- #teacherReaderPage .reader-library-current{display:inline-block;margin-inline-start:6px;padding:1px 6px;border-radius:4px;background:var(--studio-ui-accent);color:#fff;font-size:12px;font-weight:400;white-space:nowrap}
+ #teacherReaderPage .reader-library-current{display:inline-block;margin-inline-start:6px;padding:1px 6px;border-radius:4px;background:var(--studio-ui-accent);color:#fff;font-weight:400;}
  #teacherReaderPage .reader-library-star{width:40px;min-width:40px;min-height:40px;padding:4px;margin:0;font-size:21px;color:#625174}
  #teacherReaderPage .reader-library-star[aria-pressed=true]{color:#795b00;background:#fff5d2}
  #teacherReaderPage .reader-library-menu{margin:0;align-self:center}
@@ -230,7 +226,7 @@
  #teacherReaderPage .reader-highlight-palette button[aria-pressed="true"]{outline:2px solid #514365;outline-offset:1px}
  #teacherReaderPage .reader-highlight-palette button:focus-visible{outline:3px solid #42395b;outline-offset:2px}
  #teacherReaderPage .reader-highlight-palette:disabled button{opacity:.55;cursor:not-allowed}
- @media(max-width:540px){#teacherReaderPage .reader-library-row{gap:4px}#teacherReaderPage .reader-library-document{gap:2px 6px}#teacherReaderPage .reader-library-type{min-width:38px;font-size:10px}#teacherReaderPage .reader-library-meta{font-size:12px}}
+ @media(max-width:540px){#teacherReaderPage .reader-library-type{min-width:38px;}#teacherReaderPage .reader-library-meta{font-size:12px}}
 
  #teacherReaderPage .reader-paper-tools button{box-sizing:border-box;flex:0 0 auto;width:auto;min-height:34px;height:auto;margin:0;padding:4px 8px;font-size:13px;white-space:nowrap}
  #teacherReaderPage .reader-progress{flex-wrap:wrap;gap:6px;padding:2px 0}
@@ -238,7 +234,7 @@
  #teacherReaderPage .reader-layout-tools .reader-auto input{width:auto;height:auto;min-height:0;flex:none}
  #teacherReaderPage .reader-toolbar{gap:5px 10px;padding:4px 6px}
  #teacherReaderPage .reader-inline-controls{padding:5px 6px;gap:4px}
- #teacherReaderPage .reader-shadow-panel:not([hidden]){min-width:0;padding:8px;border-bottom:1px solid var(--studio-surface-border,#d1d5db)}
+ #teacherReaderPage .reader-shadow-panel:not([hidden]){min-width:0;border-bottom:1px solid var(--studio-surface-border,#d1d5db)}
  #teacherReaderPage .reader-shadow-panel .learning-practice{margin:0;min-width:0}
  #teacherReaderPage .reader-shadow-panel .reader-dock-row{flex-wrap:wrap}
  #teacherReaderPage .reader-shadow-panel audio{max-width:100%}
@@ -258,21 +254,21 @@
  #teacherReaderPage .reader-drag-handle{cursor:grab;touch-action:none}
  #teacherReaderPage .reader-visible-status{margin:4px 0 0;font-size:13px;line-height:1.4;color:#74451b;background:#fff5df;border-radius:5px;padding:4px 8px;overflow-wrap:anywhere}
  #teacherReaderPage .reader-visible-status:empty{display:none}
- #teacherReaderPage .reader-footer{margin:3px 0 0}
+
  #teacherReaderPage.reader-focus-mode:not(.hidden){position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;gap:0;overflow:hidden;background:#f8f8f5;padding:5px;box-sizing:border-box;width:auto;max-width:none;margin:0}
  body:has(#teacherReaderPage.reader-focus-mode:not(.hidden)){overflow:hidden}
  #teacherReaderPage.reader-focus-mode :is(.reader-hero,.reader-footer,#readerLibrary){display:none}
- #teacherReaderPage.reader-focus-mode .reader-workspace{display:flex;flex-direction:column;flex:1;min-height:0;margin:0;padding:4px;overflow:hidden}
- #teacherReaderPage.reader-focus-mode .reader-inline-controls{display:flex;flex-wrap:wrap;align-items:center;flex:none;gap:4px 8px;margin:0 0 4px;padding:4px}
+ #teacherReaderPage.reader-focus-mode .reader-workspace{display:flex;flex-direction:column;flex:1;margin:0;overflow:hidden}
+ #teacherReaderPage.reader-focus-mode .reader-inline-controls{display:flex;flex-wrap:wrap;align-items:center;flex:none;margin:0 0 4px;}
  #teacherReaderPage.reader-focus-mode .reader-toolbar{flex:1 1 740px;align-items:center;min-width:0;padding:0;border:0;background:transparent}
  #teacherReaderPage.reader-focus-mode .reader-toolbar>.reader-range{flex:1 1 95px;max-width:145px}
  #teacherReaderPage.reader-focus-mode .reader-toolbar>.reader-voice{flex:1 1 155px;max-width:230px}
  #teacherReaderPage.reader-focus-mode .reader-toolbar>.reader-font{flex:0 1 78px}
  #teacherReaderPage.reader-focus-mode .reader-progress{flex:1 1 205px;min-width:0}
  #teacherReaderPage.reader-focus-mode .reader-transport button{min-width:32px;min-height:32px;padding:4px 6px}
- #teacherReaderPage.reader-focus-mode .reader-body{flex:1;min-height:0;align-items:stretch}
+ #teacherReaderPage.reader-focus-mode .reader-body{flex:1;align-items:stretch}
  #teacherReaderPage.reader-focus-mode .reader-sidebar{min-height:0;overflow:auto}
- #teacherReaderPage.reader-focus-mode .reader-main{display:flex;flex-direction:column;min-height:0}
+ #teacherReaderPage.reader-focus-mode .reader-main{display:flex;flex-direction:column;}
  #teacherReaderPage.reader-focus-mode .reader-paper-tools{flex:none}
  #teacherReaderPage.reader-focus-mode :is(.reader-paper,.reader-pdf-pane){flex:1;min-height:0;height:auto;max-height:none;overflow:auto}
  #teacherReaderPage.reader-focus-mode .reader-word-sheet{max-width:1100px}
@@ -320,9 +316,9 @@
  }
  #profile .profile-menu>.profile-menu-button>span,
  #extras .student-management-tabs>button>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
- #accountingPage .acct-tabs button{min-height:40px;line-height:1.35}
- #adminStudentDirectory .student-sort-bar{flex-wrap:wrap;justify-content:flex-start;align-items:center;min-width:0}
- #adminStudentDirectory .student-sort-bar select{min-width:0;max-width:100%;flex:0 1 auto}
+ #accountingPage .acct-tabs button{min-height:40px;}
+ #adminStudentDirectory .student-sort-bar{justify-content:flex-start;min-width:0}
+ #adminStudentDirectory .student-sort-bar select{min-width:0;}
  #adminStudentDirectory #adminStudentSearch{box-sizing:border-box;width:100%;max-width:100%}
  main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) .search-filter{flex:1 1 180px;min-width:0;max-width:100%}
  main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) .search-filter input{box-sizing:border-box;width:100%;max-width:100%}
@@ -401,7 +397,6 @@
 }
 </style>
 
-
 <style id="studio-health-diagnostic-list">
 @media screen{
  #paidServices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin:8px 0}
@@ -436,7 +431,7 @@
 <style id="accounting-financial-control-layout">
 @media screen{
  #accountingPage .acct-control-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;margin:12px 0;align-items:start}
- #accountingPage .acct-control-grid>section{min-width:0;background:#fff;border:1px solid #d1d5db;border-radius:9px;padding:10px 12px}
+ #accountingPage .acct-control-grid>section{min-width:0;background:#fff;border-radius:9px;padding:10px 12px}
  #accountingPage .acct-control-grid h3{margin:0 0 5px}
  #accountingPage .acct-control-grid .acct-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0 0}
  #accountingPage .acct-attention-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}
@@ -484,12 +479,12 @@
 #teacherReaderPage .reader-inline-controls{position:sticky;top:0;z-index:22;width:auto;max-height:none;overflow:visible;transform:none;margin-bottom:8px;background:#fff;box-shadow:0 2px 8px #282b3212}
 #teacherReaderPage.reader-focus-mode .reader-inline-controls{position:relative;inset:auto;box-shadow:none}
 #teacherReaderPage .reader-workspace:has(.reader-inline-controls){padding-bottom:12px}
-#teacherReaderPage .reader-mobile-menu,#teacherReaderPage .reader-mobile-tools[hidden]{display:none}
+#teacherReaderPage .reader-mobile-tools[hidden]{display:none}
 #teacherReaderPage .reader-return-position{font-size:13px;white-space:nowrap;min-height:36px;width:auto;margin:0;padding:4px 8px}
 #teacherReaderPage .reader-mobile-tool-fields{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
 #teacherReaderPage .reader-mobile-tool-fields .reader-view-actions{display:contents}
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
- #teacherReaderPage .reader-mobile-menu{display:inline-flex;min-height:40px;width:auto;margin:0;padding:5px 10px;font-size:13px}
+
  #teacherReaderPage .reader-workspace:has(.reader-inline-controls){padding:4px}
  #teacherReaderPage .reader-inline-controls{padding:4px;margin:0 0 4px;gap:3px}
  #teacherReaderPage .reader-inline-controls .reader-toolbar{display:flex;flex:1 1 100%;flex-wrap:wrap;align-items:center;gap:3px;padding:0;margin:0;border:0;background:transparent}
