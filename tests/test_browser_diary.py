@@ -6186,7 +6186,10 @@ class BrowserDiary(unittest.TestCase):
                         actions = today.locator('.today-learning-row:not([data-learning-tone=journal])>button').all()
                         self.assertTrue(actions)
                         for action in actions:
-                            self.assertAlmostEqual(b['y'],action.bounding_box()['y'],delta=1)
+                            # Today's Learning is one column beside My Progress, so actions share their right edge.
+                            other=action.bounding_box()
+                            self.assertAlmostEqual(b['x']+b['width'],other['x']+other['width'],delta=1)
+                            self.assertGreaterEqual(other['y'],b['y']+b['height'])
 
                 open_editor(guided,False)
                 expect(journal.locator('.journal-writing-modes [aria-pressed=true]')).to_have_text('오늘의 주제')
@@ -8410,12 +8413,13 @@ class BrowserDiary(unittest.TestCase):
             pixels=Image.open(io.BytesIO(last.screenshot())).convert('RGB')
             darkest=min(pixels.getdata(),key=sum)
             self.assertLess(sum(darkest),660,darkest)
-            # Grey on a warm wooden sign: far from the green and brown of a filled step.
-            self.assertLess(max(darkest)-min(darkest),34,darkest)
-            # Steps stand on tinted rows, not on the card's white.
-            tones=box.locator('.ten-steps li').evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
-            today=page.locator('#todayLearningList>.today-learning-row').evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
-            self.assertEqual(len(set(tones)),3,tones);self.assertEqual(tones,today)
+            self.assertLess(max(darkest)-min(darkest),14,darkest)
+            # Every step here has one light green on ivory, with a white start button. Today's Learning keeps its three tones.
+            tones=lambda selector:page.locator(selector).evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
+            self.assertEqual(tones('#tenMinutes .ten-steps li'),['rgb(227, 238, 223)']*3)
+            self.assertEqual(tones('#todayLearningList>.today-learning-row'),['rgb(248, 245, 237)','rgb(237, 243, 233)','rgb(240, 236, 246)'])
+            expect(box).to_have_css('background-color','rgb(248, 245, 237)')
+            expect(box.locator('.ten-start')).to_have_css('background-color','rgb(255, 255, 255)')
             fits('card')
             # On wide screens the garden ends with the second card. Today's Learning and My Progress share the next row.
             def beside(state):
