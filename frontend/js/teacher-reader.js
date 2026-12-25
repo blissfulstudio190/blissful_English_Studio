@@ -1977,7 +1977,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   for(const [label,name,aria] of [['↶','undo','실행 취소'],['↷','redo','다시 실행']])studyIcon(action(label,name,aria,rows.primary),name,aria);
   for(const [label,name,aria] of [['B','bold','굵게'],['I','italic','기울임'],['U','underline','밑줄']])action(label,name,aria,rows.format).dataset.richMark=name;
   for(const [label,command,initial] of [['글자색','foreColor','#26242f'],['형광펜 색','hiliteColor','#fff1a8']])rows.format.append(richColorTool({label,command,initial,save:selection.save,apply:value=>cmd(command,value)}));
-  ed.addEventListener('paste',e=>{e.preventDefault();selection.save();cmd('insertText',e.clipboardData.getData('text/plain'))});
+  ed.addEventListener('paste',e=>{e.preventDefault();selection.save();if(selection.restore()){insertPlainText(e.clipboardData.getData('text/plain'));selection.save()}});
   form.append(make('h2','','문서 편집'),make('p','tiny',sample?'미리보기에서만 편집본을 보관해요.':'새 DOCX 편집본으로 저장합니다. 원본 표·그림·복잡한 배치는 유지되지 않을 수 있습니다.'),bar,ed,msg,save,button('취소','secondary',()=>d.close()));
   form.onsubmit=async e=>{e.preventDefault();if(!d.open||!visible()||id!==documentId||identity!==qaIdentity()||save.disabled)return;save.disabled=true;try{const result=await api('reader/library',{action:'save_edit',id,text:ed.innerText,rich:sanitizedRichHtml(ed.innerHTML,false)});if(id!==documentId||identity!==qaIdentity()||!visible())return;d.close();await libraryAction('open',{id:result.id})}catch(e){msg.textContent=e.message;save.disabled=false}};
   d.append(form);showTemporaryDialog(d);ed.focus()

@@ -3801,16 +3801,45 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 editor.evaluate(paste, [None, None, True])
                 expect(editor.locator('img')).to_have_count(1)
 
-                # The visible buttons copy the note and paste it back at the caret with its formatting.
+                # Copy and paste use the keyboard or the device menu; the toolbar has no buttons for them.
+                for name in ('복사', '붙여넣기'):
+                    expect(form.get_by_role('button', name=name, exact=True)).to_have_count(0)
                 editor.evaluate("e => { e.innerHTML = '<div><b>Bold</b> line</div><div>Second</div>'; e.focus(); getSelection().selectAllChildren(e); }")
-                form.get_by_role('button', name='복사', exact=True).click()
-                expect(form.get_by_role('button', name='복사됨', exact=True)).to_be_visible()
-                self.assertEqual(page.evaluate('navigator.clipboard.readText()').strip(), 'Bold line\nSecond')
+                page.keyboard.press('ControlOrMeta+c')
                 editor.evaluate("e => { e.replaceChildren(); e.focus(); }")
-                form.get_by_role('button', name='붙여넣기', exact=True).click()
+                page.keyboard.press('ControlOrMeta+v')
                 expect(editor).to_contain_text('Second')
                 self.assertEqual(editor.inner_text().strip(), 'Bold line\nSecond')
-                expect(editor.locator('b')).to_have_text('Bold')
+                self.assertTrue(editor.evaluate("""e => {
+                    const text = document.createTreeWalker(e, NodeFilter.SHOW_TEXT).nextNode();
+                    return text.data.startsWith('Bold') && Number(getComputedStyle(text.parentElement).fontWeight) >= 600;
+                }"""))
+
+                # Long plain text arrives in one step. One update per line took seconds.
+                plain = """(e, [before, text]) => {
+                    e.innerHTML = before; e.focus();
+                    const node = e.querySelector('b')?.firstChild || e;
+                    getSelection().collapse(node, node === e ? 0 : 2);
+                    let updates = 0;
+                    const count = () => updates++;
+                    e.addEventListener('input', count);
+                    const data = new DataTransfer(); data.setData('text/plain', text);
+                    e.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+                    e.removeEventListener('input', count);
+                    return updates;
+                }"""
+                blocks = lambda: editor.evaluate('e => [...e.children].map(line => line.textContent)')
+                lines = [f'Line {n}  <b>& kept</b>' for n in range(150)]
+                lines[3] = ''
+                self.assertLessEqual(editor.evaluate(plain, ['', '\r\n'.join(lines)]), 2)
+                self.assertEqual(blocks(), lines)
+                expect(editor.locator('b')).to_have_count(0)
+                editor.evaluate(plain, ['<div>x <b>bold</b> y</div>', 'one\n\n  two\nthree'])
+                self.assertEqual(blocks(), ['x boone', '', '  two', 'threeld y'])
+                self.assertEqual(''.join(editor.locator('b').all_inner_texts()).split(), ['boone', 'twothreeld'])
+                page.keyboard.press('ControlOrMeta+z')
+                self.assertEqual(editor.inner_text().strip(), 'x bold y')
+                editor.fill('Second')
 
                 materials = form.locator('[data-note-details=materials]')
                 materials.evaluate('e => e.open = true')

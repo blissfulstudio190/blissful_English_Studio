@@ -160,6 +160,25 @@ function pastedRichHtml(html){
  }
  const result=make('div');result.append(richFragment(source.innerHTML));return result.innerHTML;
 }
+// The browser's insertText rebuilds the page once per line, so long pasted text took
+// seconds. Insert the lines together, keeping the formatting at the caret.
+function insertPlainText(text){
+ const lines=String(text||'').replace(/\r\n?/g,'\n').split('\n'),at=()=>{const node=getSelection().anchorNode;return node?.nodeType===1?node:node?.parentElement};
+ const editor=at()?.closest('[contenteditable=true]');
+ if(lines.length<3||!editor||at().closest('li')){document.execCommand('insertText',false,text);return}
+ // A leading line break only starts the next line.
+ if(!lines[0])document.execCommand('insertText',false,lines.shift()+'\n');
+ const keepSpaces=/pre|break-spaces/.test(getComputedStyle(editor).whiteSpace),chain=[];
+ for(let el=at();el&&el!==editor&&!/^(DIV|P|H[1-6]|BLOCKQUOTE)$/.test(el.tagName);el=el.parentElement)chain.push(el);
+ const row=line=>{
+  const block=make('div');
+  if(!line){block.append(make('br'));return block}
+  let node=document.createTextNode(keepSpaces?line:line.replace(/^ | $/g,'\u00a0').replace(/ {2}/g,' \u00a0'));
+  for(const el of chain){const copy=el.cloneNode(false);copy.append(node);node=copy}
+  block.append(node);return block;
+ };
+ document.execCommand('insertHTML',false,lines.map(line=>row(line).outerHTML).join(''));
+}
 // Keep the writing line above a sticky save bar or an on-screen keyboard.
 function followRichCaret(ed,form){
  const selection=getSelection();
@@ -311,7 +330,7 @@ function installRich(id,name){
  function insertClipboard({html='',text='',image=null}){
   if(image&&!text.trim()){void insertImage(image);return}
   const rich=!html?'':id==='studentNoteForm'&&/<table/i.test(html)?sanitizedRichHtml(html,true,false,true):pastedRichHtml(html);
-  if(rich)command('insertHTML',rich);else if(text)command('insertText',text);
+  if(rich)command('insertHTML',rich);else if(text&&selection.restore()){clearTyping();insertPlainText(text);sync()}
   requestAnimationFrame(()=>followRichCaret(ed,f));
  }
  ed.addEventListener('paste',e=>{
@@ -321,35 +340,6 @@ function installRich(id,name){
  });
  ed.addEventListener('input',e=>{if(/^insert/.test(e.inputType||''))requestAnimationFrame(()=>followRichCaret(ed,f))});
  window.visualViewport?.addEventListener('resize',()=>followRichCaret(ed,f));
- if(lesson){
-  const copy=button('복사','secondary',async()=>{
-   const range=selection.range,part=make('div');
-   part.append(range&&!range.collapsed&&ed.contains(range.commonAncestorContainer)?range.cloneContents():richFragment(ed.innerHTML));
-   // Lay the copy out once so its plain text keeps the editor's line breaks.
-   part.className='rich-editor';part.style.cssText='position:fixed;left:-9999px;top:0;white-space:pre-wrap';part.inert=true;
-   document.body.append(part);const text=part.innerText,html='<div style="white-space:pre-wrap">'+sanitizedRichHtml(part.innerHTML)+'</div>';part.remove();
-   try{
-    if(!text.trim()&&!html.includes('<img '))return;
-    if(window.ClipboardItem&&navigator.clipboard?.write)await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([text],{type:'text/plain'}),'text/html':new Blob([html],{type:'text/html'})})]);
-    else await copyStudioText(text);
-    copy.textContent='복사됨';setTimeout(()=>{copy.textContent='복사'},1500);
-   }catch{alert('복사하지 못했어요. 본문을 길게 눌러 복사해 주세요.')}
-  });
-  const paste=button('붙여넣기','secondary',async()=>{
-   try{
-    const data={};
-    if(navigator.clipboard?.read){
-     for(const item of await navigator.clipboard.read())for(const type of item.types){
-      const blob=await item.getType(type);
-      if(type==='text/html')data.html=await blob.text();else if(type==='text/plain')data.text=await blob.text();else if(type.startsWith('image/'))data.image=blob;
-     }
-    }else data.text=await navigator.clipboard.readText();
-    insertClipboard(data);
-   }catch{alert('브라우저가 붙여넣기를 허용하지 않았어요. 본문을 길게 누르고 붙여넣기를 선택해 주세요.')}
-  });
-  copy.title='선택한 글 복사 (선택하지 않으면 전체)';paste.title='커서 위치에 붙여넣기';
-  for(const control of [copy,paste]){control.onmousedown=e=>{saveSelection();e.preventDefault()};control.setAttribute('aria-live','polite');bar.append(control)}
- }
  if(lesson){
   const zoom=make('select','note-editor-zoom');zoom.setAttribute('aria-label','화면 확대');zoom.title='화면만 확대해요. 글씨 크기는 바뀌지 않아요.';
   for(const n of [75,100,125,150,175,200])zoom.add(new Option('화면 '+n+'%',String(n)));
