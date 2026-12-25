@@ -100,6 +100,27 @@ class LearningInsightsTests(unittest.TestCase):
         self.c.execute("DELETE FROM students WHERE id='a'")
         self.assertEqual([r['owner'] for r in self.c.execute('SELECT owner FROM study_time')], ['b'])
 
+    def test_ten_minute_day_merges_once_a_day_and_belongs_to_its_owner(self):
+        from datetime import timedelta
+        from studio_ten_minutes import init_ten_minutes, record_ten_minutes, ten_minute_day
+        init_ten_minutes(self.c);init_ten_minutes(self.c)
+        day=self.now.date().isoformat()
+        step=lambda kind,count=1:dict(kind=kind,count=count)
+        self.assertIsNone(ten_minute_day(self.c,'a',day))
+        self.assertEqual(record_ten_minutes(self.c,'a',[step('words',3)],False,self.now),dict(finished=False,steps=[step('words',3)]))
+        done=dict(finished=True,steps=[step('words',3),step('mistakes',2),step('speak')])
+        self.assertEqual(record_ten_minutes(self.c,'a',[step('speak'),step('mistakes',2)],True,self.now),done)
+        # A repeat, or a little more practice later, never reopens a finished day.
+        self.assertEqual(record_ten_minutes(self.c,'a',[step('words',1)],False,self.now),done)
+        self.assertIsNone(ten_minute_day(self.c,'b',day))
+        self.assertIsNone(ten_minute_day(self.c,'a',(self.now+timedelta(days=1)).date().isoformat()))
+        for steps,finished in (([],True),(None,True),([step('other')],True),([step('words',4)],True),([step('words',True)],True),
+                               ([step(['words'])],True),(['words'],True),([step('words')],1),([step('words')]*5,True)):
+            with self.assertRaises(ValueError):record_ten_minutes(self.c,'b',steps,finished,self.now)
+        record_ten_minutes(self.c,'b',[step('homework')],True,self.now)
+        self.c.execute("DELETE FROM students WHERE id='a'")
+        self.assertEqual([r['owner'] for r in self.c.execute('SELECT owner FROM ten_minute_days')],['b'])
+
     def test_accepted_homework_uses_teacher_date_then_next_lesson(self):
         from unittest.mock import patch
         from studio_learning_tasks import apply_task_change, learning_tasks

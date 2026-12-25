@@ -16,6 +16,7 @@ from studio_student_homework import homework_record, homework_status
 from studio_learning_record_routes import register_routes as register_learning_record_routes
 from studio_speaking_results import has_results
 from studio_study_time import register_routes as register_study_time_routes
+from studio_ten_minutes import register_routes as register_ten_minute_routes, ten_minute_day
 from studio_learning_progress import journal_daily_state, journal_summary, progress_periods
 from studio_notebook import notebook_items
 from studio_request_context import error, teacher_required
@@ -28,6 +29,7 @@ from studio_vocab_review import vocab_review_cohorts
 def register_routes(app):
     register_learning_record_routes(app)
     register_study_time_routes(app)
+    register_ten_minute_routes(app)
     register_encouragement_routes(app)
     register_lesson_prep_routes(app)
     @app.get('/api/admin/student-learning')
@@ -76,4 +78,4 @@ def register_routes(app):
                 has_speaking_results=has_results(c,owner),
                 progress=periods['month'],progress_periods=periods,
                 progress_starts=period_starts(current.date()),progress_default=default_period(current.date()),
-                encouragements=encouragements(c)))
+                encouragements=encouragements(c),ten_minutes=ten_minute_day(c,owner,day)))

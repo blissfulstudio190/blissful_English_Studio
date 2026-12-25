@@ -2,6 +2,7 @@
 import studio_request_context as context
 from studio_learning_insights import init_learning_insights
 from studio_study_time import init_study_time
+from studio_ten_minutes import init_ten_minutes
 from studio_learning_encouragement import encouragement_schema
 from studio_vocab_practice import init_vocab_practice
 
@@ -23,6 +24,7 @@ def init_workspace(database):
     encouragement_schema(c)
     init_vocab_practice(c)
     init_study_time(c)
+    init_ten_minutes(c)
     c.execute('CREATE TABLE IF NOT EXISTS account_invite_attempts(recipient_hash TEXT NOT NULL,created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS account_invite_attempts_created ON account_invite_attempts(created)')
     c.execute('CREATE TABLE IF NOT EXISTS post_thanks(post_key TEXT NOT NULL,student_id TEXT NOT NULL,PRIMARY KEY(post_key,student_id))')
