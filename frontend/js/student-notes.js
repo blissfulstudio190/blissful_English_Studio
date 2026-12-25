@@ -284,7 +284,8 @@
  }
  compact.addEventListener('change',placeToolbar);
  for(const event of ['resize','scroll'])window.visualViewport?.addEventListener(event,placeToolbar);
- placeToolbar();
+ // No keyboard is open while this code loads, so do not ask for the page's size yet.
+ toolbar.classList.toggle('lesson-note-actions',compact.matches);form.style.setProperty('--note-keyboard','0px');
  const inEditor=()=>{const sel=getSelection();return !!sel?.rangeCount&&ed.contains(sel.getRangeAt(0).commonAncestorContainer)};
  function focusEditor(){
   if(inEditor()){ed.focus({preventScroll:true});return}

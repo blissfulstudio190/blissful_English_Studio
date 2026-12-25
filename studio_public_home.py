@@ -127,8 +127,6 @@ def home_assets():
     markup = re.sub(r'<img class="studio-banner-art"[^>]*>',
         rf'<picture><source {wide_banner} srcset="{wide_src}" width="1900" height="140">\g<0></picture>',
         markup, count=1)
-    markup = markup.replace('<img src="/blissful-footer-wordmark.png"', '<picture><source type="image/webp" srcset="/blissful-footer-wordmark.webp"><img src="/blissful-footer-wordmark.png"')
-    markup = markup.replace('width="180" loading="lazy" decoding="async"></button>', 'width="180" height="69" loading="lazy" decoding="async"></picture></button>', 1)
     markup = markup.replace('<body>', '<body data-light-home data-studio-session-role="guest" class="studio-visitor-nav">', 1)
     # Preserve role-specific header behavior without initializing private forms.
     parser = HomeIds()
@@ -145,6 +143,8 @@ def home_assets():
         for name in ('public-home.js', 'home-calendar.js', 'compact-navigation.js')))
     # The standalone guest page has no secondary workspace tabs.
     script_source = script_source.partition('// STUDIO_WORKSPACE_TABS')[0]
+    # Whole-line comments document the source, not the guest download.
+    script_source = re.sub(r'^[ \t]*//.*\n', '', script_source, flags=re.M)
     # Include every possible class token referenced by the guest code, even
     # tokens also used as ordinary JS variables. Dynamic classes are retained.
     classes = parser.classes | set(re.findall(r'[a-zA-Z_][\w-]*', script_source))

@@ -117,11 +117,49 @@ const loadStudioScript = (() => {
  }
  return load;
 })();
-async function ensureStudioScripts(identity,publicFeed=false){
+async function ensureStudioScripts(identity,publicFeed=false,study=true){
   const core = document.getElementById('studioCore');
   if (!core || !(publicFeed || identity?.student || identity?.teacher)) return;
   if (identity?.teacher && typeof loadAccounting !== 'function') await loadStudioScript(core.dataset.accounting);
-  if (!window.studentJournal) await loadStudioScript(core.dataset.study);
+  if (study && !window.studentJournal) await loadStudioScript(core.dataset.study);
+}
+// These landing pages work without the Reader and journal. Show them first, then load
+// that code. A press made in between starts the load at once and runs when it is ready.
+const studioLightViews=new Set(['account','student','teacher']);
+function opensLightView(){
+ if(initialPublicPage||window.studioMockExam||location.hash)return false;
+ // A mock test saved before signing up opens its result first (takeClaimedMockResult).
+ try{if(localStorage.getItem('studio-mock-claim'))return false}catch{}
+ const query=new URLSearchParams(location.search),page=viewForRoute(query.get('page'));
+ // A signed-in member without a specific page opens the learning overview, which needs the study code.
+ const first=student&&(!page||page==='loginPage'||page==='signupPage')?studentHomeView():page;
+ return [...query.keys()].every(key=>key==='page')&&(!first||studioLightViews.has(first));
+}
+function loadStudyAfterFirstView(){
+ if(!document.getElementById('studioCore')||window.studentJournal||!(student||admin))return;
+ const identity={student,teacher:admin};let running=null,queued=null,failed=false,moved=false;
+ const move=()=>{moved=true};window.addEventListener('popstate',move);
+ const load=()=>running??=ensureStudioScripts(identity).then(()=>{
+  document.removeEventListener('click',hold,true);
+  if(failed)sessionStatus('');
+  if(!(student||admin))return;
+  syncNav();
+  // Back or Forward may have opened a page that needed this code.
+  window.removeEventListener('popstate',move);
+  if(moved&&!studioLightViews.has(currentStudioView))view(currentStudioView,true);
+ }).catch(error=>{running=null;throw error});
+ function hold(event){
+  // Plain links, fields and the reload button do not depend on this code.
+  const target=event.target.closest?.('button,summary,[role=button]');
+  if(!event.isTrusted||!target||target.closest('#studioSessionStatus'))return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const first=!queued;queued=target;
+  if(first)load().then(()=>{const next=queued;queued=null;if(next.isConnected)next.click()},
+   error=>{queued=null;failed=true;sessionStatus(error.message,true)});
+ }
+ document.addEventListener('click',hold,true);
+ const start=()=>{const run=()=>load().catch(()=>{});window.requestIdleCallback?requestIdleCallback(run,{timeout:1000}):setTimeout(run,200)};
+ if(document.readyState==='complete')start();else window.addEventListener('load',start,{once:true});
 }
 // Only an authorized student's selected mock-test screen needs the speaking bundle.
 let speakingLoadPending=null;
@@ -1091,6 +1129,8 @@ function renderBundleOptions(){
 }
 $('#bundleDuration').onchange=bundleTotal;$('#bundleQuantity').onchange=bundleTotal;
 let cartItem=null, activeWindow=null, requesting=false;
+// Members start with learning. Trial guests and payment reviewers start with booking.
+function studentHomeView(){return student?.guest_trial||config.review?'student':'myLessons'}
 const studioRoutes={account:'home',student:'booking',myLessons:'my-lessons',studentJournalPage:'my-journal',profile:'profile',passes:'passes',checkout:'order',orderReceived:'order-received',studentMaterialsPage:'materials',studentNotePage:'lesson-note',studentHomeworkPage:'homework',loginPage:'login',signupPage:'signup',teacher:'admin',dailyBeatitudes:'daily-beatitudes',sevenBeatitudes:'seven-days-beatitudes',neighborsPage:'neighbors',about:'about',reviews:'reviews',guestTrialPage:'trial',teacherNotesPage:'teacher-lesson-notes',teacherLibraryPage:'teacher-lesson-materials',adminAllNotesPage:'teacher-note',adminMaterialsPage:'teacher-material',teacherProfile:'teacher-profile',teacherMessagesPage:'teacher-messages',accountingPage:'accounting',teacherReaderPage:'reader',extras:'students'};
 const studentPrivateViews=new Set(['student','myLessons','profile','passes','checkout','orderReceived','studentMaterialsPage','studentNotePage','studentHomeworkPage','studentJournalPage','neighborsPage']);
 const viewForRoute=route=>route==='cart'?'checkout':route==='board'?'sevenBeatitudes':Object.keys(studioRoutes).find(id=>studioRoutes[id]===route)||(route==='content-studio'?'dailyBeatitudes':null);
