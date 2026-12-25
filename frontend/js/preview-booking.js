@@ -176,7 +176,7 @@ function appendSampleSettlement(container,order){
    await window.studioPreviewRequest('sample/settle-order',{id:order.id});
    await loadPasses();
    centerNotice(label+' · '+orderSummaryText(order));
-  }catch(e){control.disabled=false;alert(e.message);}
+  }catch(e){control.disabled=false;studioProblem(e.message);}
  });
  container.append(control);
 }
