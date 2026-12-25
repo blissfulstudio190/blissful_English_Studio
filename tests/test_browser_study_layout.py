@@ -797,6 +797,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
         with sync_playwright() as p:
             for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                # Each browser starts with unwritten homework.
+                responses['/api/learning/homework'] = dict(accepted=False, text='', completed=False, updated=None)
                 browser = getattr(p, engine).launch(headless=True)
                 try:
                     page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block')
