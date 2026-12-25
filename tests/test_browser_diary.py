@@ -8468,6 +8468,97 @@ class BrowserDiary(unittest.TestCase):
                 post.locator('.study-shadow-toggle').click()
                 record('Favbread',post)
 
+    def test_notebook_refresh_keeps_open_practice(self):
+        """A slow notebook refresh must not close a recording, a draft or a memo already in use."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('speaker','Sample','speaker@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                for key,expression in (('v1','Take a moment'),('v2','Make a plan'),('v3','Keep in touch')):
+                    studio.studio_save(c,'vocab','speaker',dict(expression=expression,meaning='뜻'),key)
+                studio.studio_save(c,'scrap','speaker',dict(title='Take a walk',text='Take a walk by the river.'),'s1')
+            client=studio.app.test_client()
+            with client.session_transaction() as session:session.update(student_id='speaker',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True,args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']) as browser:
+                page=browser.new_page(viewport=dict(width=360,height=780),service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.route('**/api/studio/pronunciation',lambda r:r.fulfill(json=dict(enabled=True)))
+                page.goto(origin+'/?page=my-lessons&tab=vocab',wait_until='domcontentloaded')
+                page.wait_for_function("()=>!!student&&vocabItems.length===3")
+                page.evaluate("selectNotebookPane('vocab')")
+                row=lambda text:page.locator('#vocabList .notebook-vocab-entry').filter(has_text=text)
+                expect(row('Take a moment')).to_be_visible()
+
+                # Hold the server answer so the student always acts before it arrives.
+                page.evaluate("""()=>{const load=workspace;
+                    workspace=async()=>{const data=await load();await new Promise(done=>window.releaseNotebook=done);return data};
+                    window.refreshNotebook=()=>{window.releaseNotebook=null;window.notebookRefresh=loadVocabulary()}}""")
+                def refresh(act):
+                    page.evaluate('refreshNotebook()')
+                    page.wait_for_function('()=>!!window.releaseNotebook')
+                    act()
+                    page.evaluate('async()=>{releaseNotebook();await notebookRefresh}')
+
+                word=row('Take a moment')
+                mic=word.locator('.diary-record-icon')
+                def start():
+                    word.locator('.study-shadow-toggle').first.click()
+                    mic.click()
+                    expect(mic).to_have_attribute('data-recording','true')
+                refresh(start)
+                expect(mic).to_have_attribute('data-recording','true')
+                page.wait_for_timeout(600)
+                mic.click()
+                expect(word.locator('.speech-feedback-action')).to_be_enabled()
+                # The finished take also survives, while other rows show the new data in order.
+                def change():
+                    with studio.db() as c:
+                        studio.studio_save(c,'vocab','speaker',dict(expression='Call it a day',meaning='마치다'),'v4')
+                        c.execute("DELETE FROM studio_items WHERE id='v2'")
+                change()
+                refresh(lambda:None)
+                expect(word.locator('.speech-feedback-action')).to_be_enabled()
+                expect(row('Make a plan')).to_have_count(0)
+                expect(row('Call it a day')).to_have_count(1)
+                self.assertEqual(page.evaluate("[...document.querySelectorAll('#vocabList .notebook-pronounce')].map(e=>e.textContent)"),
+                                 page.evaluate('vocabItems.map(r=>r.expression)'))
+
+                editing=row('Keep in touch')
+                def edit():
+                    editing.locator('.vocab-management > summary').click()
+                    page.get_by_role('button',name='표현 편집',exact=True).locator('visible=true').click()
+                    editing.get_by_label('뜻 또는 예문',exact=True).fill('연락하고 지내다')
+                refresh(edit)
+                field=editing.get_by_label('뜻 또는 예문',exact=True)
+                expect(field).to_have_value('연락하고 지내다')
+                page.evaluate('window.releaseNotebook=null')
+                editing.locator('.vocab-expression-editor').get_by_role('button',name='저장',exact=True).click()
+                page.wait_for_function('()=>!!window.releaseNotebook')
+                page.evaluate('releaseNotebook()')
+                expect(row('연락하고 지내다')).to_have_count(1)
+                expect(editing.locator('.vocab-expression-editor')).to_be_hidden()
+
+                page.evaluate("selectNotebookPane('scrap')")
+                scrap=page.locator('#scrapList .saved-post')
+                def note():
+                    scrap.locator('.study-shadow-toggle').click()
+                    scrap.locator('.scrap-memo > summary').click()
+                    scrap.get_by_label('스크랩 메모',exact=True).fill('River words')
+                refresh(note)
+                expect(scrap.locator('.shadow-control-dock')).to_be_visible()
+                expect(scrap.get_by_label('스크랩 메모',exact=True)).to_have_value('River words')
+
+                # A record changed elsewhere is always shown, even while its row is open.
+                with studio.db() as c:
+                    studio.studio_save(c,'vocab','speaker',dict(expression='Take a break',meaning='쉬다'),'v1')
+                page.evaluate("selectNotebookPane('vocab')")
+                refresh(lambda:None)
+                expect(row('Take a break')).to_have_count(1)
+                expect(row('Take a moment')).to_have_count(0)
+
     def test_teacher_plans_topics_by_month(self):
         with self.studio_server() as (studio,origin), sync_playwright() as pw:
             client=studio.app.test_client()
