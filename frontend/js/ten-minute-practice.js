@@ -27,12 +27,30 @@
   reset();
   if(!canUseVocabulary()||!studioLearningInteractive())return;
   owner=qaIdentity();today=d;plan=steps(d);
-  if(!plan.length)return;
+  if(!plan.length){paintStart(d);return}
   const list=make('ul','ten-steps');
   for(const step of plan){
    const row=make('li');row.append(make('span','',step.name),make('span','ten-minutes',step.minutes+'분'));list.append(row);
   }
   host.append(make('h3','','오늘의 10분'),make('p','ten-hint','마음이 갈 때, 하나만 해도 좋아요'),list,button('10분 공부하기','secondary ten-start',()=>void start()));
+  host.hidden=false;
+ }
+ // Before the first lesson note there is nothing to review yet. Offer two small starts instead.
+ // The card above already books a lesson.
+ function paintStart(d){
+  const total=d.progress_periods?.all;
+  if(!total||d.recent_note||total.lessons)return;
+  const rows=[
+   ['영어로 한 문장 써 보기',!!(d.recent_journal||d.journal_status),'써 보기',()=>view('studentJournalPage',false,{journalPane:'new'})],
+   ['오늘의 표현 들어 보기',!!total.listen,'들어 보기',()=>view('dailyBeatitudes')]];
+  if(rows.every(row=>row[1]))return;
+  const list=make('ul','ten-steps start-steps');
+  for(const [name,done,action,open] of rows){
+   const row=make('li');
+   row.append(make('span','',name),done?make('span','start-done','했어요 ✓'):button(action,'secondary',()=>{if(owner===qaIdentity())open()}));
+   list.append(row);
+  }
+  host.append(make('h3','','처음이라면 하나씩'),make('p','ten-hint','순서 없이, 편한 것부터 해 보세요'),list);
   host.hidden=false;
  }
  const valid=id=>id===run&&running&&owner===qaIdentity()&&host.isConnected;
