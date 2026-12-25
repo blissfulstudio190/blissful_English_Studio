@@ -176,8 +176,26 @@ class BrowserSignup(unittest.TestCase):
             page.evaluate("openManagedStudent('a','manual')")
             expect(page.locator('#adminStudentDetails')).to_contain_text('History unavailable')
             expect(page.locator('#manualOwner')).to_contain_text('테스트 가')
-            expect(page.locator('#manualDurations')).to_contain_text('잔여 수강권 없음')
-            expect(page.locator('#manualSlots button')).to_have_count(0)
+            # A student without passes can still be booked, explicitly without one.
+            form = page.locator('#manualForm')
+            expect(page.locator('#manualDurations button')).to_have_count(3)
+            expect(page.locator('#manualDurations')).to_contain_text('수강권 없이')
+            page.locator('#manualDurations .duration-50').click()
+            expect(form.locator('[name=duration]')).to_have_value('50')
+            expect(form.locator('button[type=submit]')).to_have_text('Reserve without pass')
+            page.locator('#manualSlots button[data-time="15:00"]').click()
+            shots = os.environ.get('STUDIO_ROSTER_SHOTS')
+            for width in (1280, 390, 320):
+                page.set_viewport_size(dict(width=width, height=844))
+                self.assertLessEqual(form.evaluate('f=>f.scrollWidth-f.clientWidth'), 1)
+                if shots:
+                    form.screenshot(path=f'{shots}/manual-{width}.png')
+            page.set_viewport_size(dict(width=1280, height=720))
+            form.evaluate('f=>f.requestSubmit()')
+            expect(page.locator('#extraStatus')).to_have_text('Saved successfully.')
+            self.assertEqual([actions[0][k] for k in ('action', 'owner', 'duration', 'without_pass')],
+                             ['manual', 'a', '50', True])
+            actions.clear()
 
             page.evaluate('openTeacherBookingPicker()')
             picker = page.locator('#teacherStudentPicker')
@@ -200,6 +218,7 @@ class BrowserSignup(unittest.TestCase):
             self.assertEqual(len(actions), 1)
             self.assertEqual([actions[0][k] for k in ('action', 'owner', 'duration', 'start')],
                              ['manual', 'b', '50', '15:00'])
+            self.assertIs(actions[0]['without_pass'], False)
 
     def test_lesson_note_student_list_matches_default_student_directory(self):
         people = [
@@ -212,6 +231,7 @@ class BrowserSignup(unittest.TestCase):
             dict(id='joined', name='Joined', invited_at=1, invited_pending=0, invitation_delivery='sent'),
             dict(id='inactive', name='Inactive', enrollment_status='inactive'),
             dict(id='withdrawn', name='Withdrawn', enrollment_status='withdrawn'),
+            dict(id='copy', name='Zoe', invited_at=1, invited_pending=1, invitation_delivery='private', duplicate=True),
         ]
         roster = [dict(dict(email=p['id']+'@example.invalid', created=1700000000), **p) for p in people]
         with sync_playwright() as pw, pw.chromium.launch() as browser:
@@ -231,6 +251,51 @@ class BrowserSignup(unittest.TestCase):
             expect(picker).to_have_text(directory)
             notes.get_by_role('searchbox').fill('Withdrawn')
             expect(picker).to_have_count(0)
+
+            # Manual booking reads the same roster, searches it and follows later changes.
+            page.evaluate('openTeacherBookingPicker()')
+            dialog = page.locator('#teacherStudentPicker')
+            choices = dialog.locator('.teacher-picker-students button')
+            search = dialog.get_by_role('searchbox', name='학생 이름 검색')
+            expect(choices).to_have_text(directory)
+            search.fill('테스트')
+            expect(choices).to_have_text(['테스트 가', '테스트 나'])
+            changed = [p for p in roster if p['id'] != 'a'] + [
+                dict(id='new', name='테스트 다', email='new@example.invalid', created=1700000001)]
+            page.route('**/api/admin/student-roster*', lambda route: route.fulfill(
+                json=dict(revision='two', students=changed)))
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(choices).to_have_text(['테스트 나', '테스트 다'])
+            expect(search).to_have_value('테스트')
+            for width in (1280, 390, 320):
+                page.set_viewport_size(dict(width=width, height=800))
+                self.assertLessEqual(dialog.evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+            shots = os.environ.get('STUDIO_ROSTER_SHOTS')
+            if shots:
+                page.set_viewport_size(dict(width=390, height=844))
+                page.screenshot(path=shots + '/picker.png')
+            # No name is dropped from a long roster, and the last one can be reached.
+            search.fill('')
+            page.unroute('**/api/admin/student-roster*')
+            page.route('**/api/admin/student-roster*', lambda route: route.fulfill(json=dict(
+                revision='three', students=[dict(id=f's{n}', name=f'Student {n:03}') for n in range(130)])))
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(choices).to_have_count(130)
+            choices.last.scroll_into_view_if_needed()
+            expect(choices.last).to_be_in_viewport()
+            page.unroute('**/api/admin/student-roster*')
+            page.route('**/api/admin/student-roster*', lambda route: route.fulfill(
+                json=dict(revision='two', students=changed)))
+            page.keyboard.press('Escape')
+
+            # An open Students list follows the same change.
+            page.evaluate("view('extras')")
+            expect(names).to_have_count(6)
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(names.filter(has_text='테스트 다')).to_have_count(1)
+            expect(names.filter(has_text='테스트 가')).to_have_count(0)
+            page.locator('#adminEnrollmentFilter').select_option('all')
+            expect(page.locator('#adminStudentList')).to_contain_text('중복')
 
     def test_member_ledger_keeps_owner_on_submit_and_allows_unlinked_general_entries(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
@@ -384,7 +449,7 @@ class BrowserSignup(unittest.TestCase):
                                 self.assertAlmostEqual(box['x'] - boxes[index-1]['right'], 8, delta=1, msg=boxes)
 
             page.goto('https://studio.test/')
-            page.wait_for_function('sessionReady')
+            page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
             page.evaluate("view('about')")
             check_row('.about-price-actions button', 2, [320, 360, 390], equal_width=False)
             page.evaluate("view('account')")
@@ -392,7 +457,7 @@ class BrowserSignup(unittest.TestCase):
 
             reads['/api/student/me']['student'] = member
             page.goto('https://studio.test/?page=booking')
-            page.wait_for_function('sessionReady')
+            page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
             expect(page.locator('#bookingBuyPass')).to_be_visible()
             expect(page.locator('#pay')).to_be_disabled()
             # Without a pass, buying one is the only action shown.
@@ -441,7 +506,7 @@ class BrowserSignup(unittest.TestCase):
             ]:
                 reads['/api/student/me']['student'] = member
                 page.goto('https://studio.test/')
-                page.wait_for_function('sessionReady')
+                page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                 for previous, current, trigger, dialog in cases:
                     with self.subTest(previous=previous, current=current):
                         page.evaluate('id=>view(id)', previous)
@@ -2864,6 +2929,72 @@ class BrowserSignup(unittest.TestCase):
                     server.shutdown()
                     thread.join(timeout=5)
                     server.server_close()
+
+
+class StudentLanding(unittest.TestCase):
+    def test_members_open_learning_and_trials_open_booking(self):
+        """Real sign-in form and Flask session; no provider or production data."""
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
+                'BOOKING_DB':str(Path(temp)/'landing.sqlite3'), 'PUBLIC_DEPLOYMENT':'0',
+                'STAGING_MODE':'0', 'RENDER':'false', 'REVIEW_MODE':'0',
+                'SESSION_SECRET':'synthetic-browser-session-secret-for-landing'}):
+            import app as studio
+            import studio_settings as settings
+            database=str(Path(temp)/'landing.sqlite3')
+            password='Synthetic-landing-84!'
+            studio.init_schema(database)
+            studio.init_workspace(database)
+            server=make_server('127.0.0.1',0,studio.app,threaded=True)
+            origin=f'http://127.0.0.1:{server.server_port}'
+            thread=threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            try:
+                with patch.multiple(settings,DB=database,PUBLIC=True,STAGING=False,REVIEW_MODE=False,BASE_URL=origin), \
+                        patch.dict(studio.app.config,SESSION_COOKIE_SECURE=False), \
+                        sync_playwright() as pw, pw.chromium.launch() as browser:
+                    with studio.db() as c:
+                        c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
+                                     VALUES(?,?,?,?,?,?,1,?)""",('landing','Demo','landing@example.invalid','',
+                                     studio.password_hash(password),1,settings.POLICY_VERSION))
+                    def login(page,path):
+                        page.goto(origin+path)
+                        page.fill('#studentEmail','landing@example.invalid')
+                        page.fill('#studentPassword',password)
+                        page.click('#studentSubmit')
+                    for size in ({'width':1366,'height':900},{'width':390,'height':844}):
+                        with browser.new_context(viewport=size,locale='ko-KR') as context:
+                            page=context.new_page()
+                            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin) else r.abort())
+                            login(page,'/?page=login')
+                            expect(page.locator('#myLessons')).to_be_visible()
+                            expect(page.locator('#student')).to_be_hidden()
+                            expect(page.locator('#journeyTab')).to_have_attribute('aria-selected','true')
+                            # A lesson-free member still has a direct way to book.
+                            expect(page.locator('#myLessons').get_by_role('button',name='수업 예약하기')).to_be_visible()
+                            if size['width']>=650:
+                                # The pot rests at the bottom of a tall garden card, just above the watering row.
+                                expect(page.locator('#gardenArt svg, #gardenArt img').first).to_be_visible()
+                                plant=page.locator('#learningGarden .garden-main').bounding_box()
+                                pot=page.locator('#gardenArt').bounding_box()
+                                self.assertLessEqual(plant['y']+plant['height']-pot['y']-pot['height'],12)
+                            if os.environ.get('LANDING_SHOTS'):
+                                page.wait_for_timeout(1000)
+                                page.screenshot(path=os.environ['LANDING_SHOTS']+f"/landing-{size['width']}.png")
+                            for path in ('/','/?page=login'):
+                                page.goto(origin+path)
+                                expect(page.locator('#myLessons')).to_be_visible()
+                            page.goto(origin+'/?page=booking')
+                            expect(page.locator('#student')).to_be_visible()
+                            self.assertEqual(page.evaluate("""()=>{const old=student;
+                                student={...old,guest_trial:1};const target=studentHomeView();student=old;return target}"""),'student')
+                    with browser.new_context() as context:
+                        page=context.new_page()
+                        login(page,'/?page=login&returnPage=passes')
+                        expect(page.locator('#passes')).to_be_visible()
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
+                server.server_close()
 
 
 class ProfileHistory(unittest.TestCase):

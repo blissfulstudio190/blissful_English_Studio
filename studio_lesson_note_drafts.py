@@ -34,14 +34,36 @@ def draft_payload(draft, latest):
     return json.dumps(data, ensure_ascii=False)
 
 
+def draft_writer(x):
+    # One open editor and its save number. Kept with the draft, never returned.
+    editor, number = x.get('editor'), x.get('save_number')
+    if editor is None and number is None:
+        return None
+    if not isinstance(editor, str) or not 1 <= len(editor) <= 64 or type(number) is not int:
+        raise ValueError('Invalid draft editor.')
+    return [editor, number]
+
+
+def read_payload(row):
+    draft = json.loads(row['payload'])
+    return draft, draft.pop('_writer', None)
+
+
 def save_draft(c, owner, booking, x, current, latest, error):
-    if type(x.get('expected')) is not int or x['expected'] != current:
-        return None, error('다른 창의 초안이 변경되었습니다. 수정 기록을 확인해 주세요.',409)
     draft = x.get('draft')
     if not isinstance(draft, dict):
         return None, error('Invalid draft.',400)
-    payload = draft_payload(draft, latest)
-    if not latest or payload != latest['payload']:
+    writer = draft_writer(x)
+    data = json.loads(draft_payload(draft, latest))
+    saved, last_writer = read_payload(latest) if latest else (None, None)
+    if type(x.get('expected')) is not int or x['expected'] != current:
+        # The newest draft may be this editor's own save whose answer was lost.
+        # An older request that arrives late has a lower number and stays refused.
+        own = writer and last_writer and writer[0] == last_writer[0] and writer[1] > last_writer[1]
+        if not own and data != saved:
+            return None, error('다른 창에서 이 수업일지의 초안이 바뀌었습니다.',409)
+    if data != saved:
+        payload = json.dumps({**data, '_writer': writer} if writer else data, ensure_ascii=False)
         current = c.execute(
             'INSERT INTO lesson_note_drafts(owner,booking,payload,updated) VALUES(?,?,?,?)',
             (owner, booking, payload, time.time())
@@ -65,7 +87,7 @@ def draft_version(c, owner, booking, x, error):
     if not row:
         return error('초안 기록이 없습니다.',404)
     c.commit()
-    return private_json(version=row['id'],draft=json.loads(row['payload']),updated=row['updated'])
+    return private_json(version=row['id'],draft=read_payload(row)[0],updated=row['updated'])
 
 
 def draft_response(c, owner, booking, x, action, error):
@@ -84,7 +106,7 @@ def draft_response(c, owner, booking, x, action, error):
         (owner, booking)
     )]
     c.commit()
-    return private_json(version=current, draft=json.loads(latest['payload']) if latest else None,
+    return private_json(version=current, draft=read_payload(latest)[0] if latest else None,
                             history=history)
 
 

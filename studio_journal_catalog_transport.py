@@ -35,6 +35,6 @@ class CatalogCache:
 
 def fetch_json(url, opener=urlopen):
     req = Request(url, headers={'Accept':'application/json',
-        'User-Agent':'BlissfulEnglishStudio/1.0 (music catalog; blissful-english.onrender.com)'})
+        'User-Agent':'BlissfulEnglishStudio/1.0 (music catalog; blissful-english-studio.com)'})
     with opener(req, timeout=6) as response:
         return json.loads(response.read(512 * 1024))

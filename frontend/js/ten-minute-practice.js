@@ -1,21 +1,24 @@
 // 오늘의 10분: one gentle path through reviews the member already has.
 // It opens in place on My Learning. Schedules, homework, recording and garden
-// growth stay with their existing owners; nothing here is saved separately.
+// growth stay with their existing owners; only the day's closing
+// (which steps were done, and whether all were) is saved here.
 (function(){
  const host=document.getElementById('tenMinutes');
  if(!host)return;
  const wordLimit=3,mistakeLimit=2;
- let owner='',running=false,run=0,plan=[],index=0,today=null,garden=null,spoken='';
+ let owner='',running=false,run=0,plan=[],index=0,today=null,garden=null,spoken='',done=[],closing=false,moment=0;
+ const growth=text=>{document.getElementById('gardenGrowthNote').textContent=text};
  const plain=text=>String(text).normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/[^\p{L}\p{N}' ]+/gu,' ').replace(/\s+/g,' ').trim();
- function reset(){run++;owner='';running=false;plan=[];index=0;today=null;garden=null;spoken='';host.replaceChildren();host.hidden=true}
+ function reset(){if(owner!==qaIdentity())growth('');run++;owner='';running=closing=false;plan=[];done=[];index=0;today=null;garden=null;spoken='';host.replaceChildren();host.hidden=true}
  // A refresh of the same member's overview never interrupts a practice in progress.
- function clear(){if(owner!==qaIdentity())reset();else if(!running)host.hidden=true}
+ function clear(){if(owner!==qaIdentity())reset();else if(!running&&!closing)host.hidden=true}
+ const stepName=(kind,count)=>({words:'표현 '+count+'개 떠올리기',homework:'숙제',mistakes:'문장 고쳐 쓰기',speak:'배운 표현으로 말하기'})[kind];
  function steps(d){
   const list=[],words=Number(d.insights?.vocab_due)||0,homework=d.homework?.text?.trim()&&!d.homework.completed;
-  if(words)list.push({kind:'words',name:'표현 '+Math.min(words,wordLimit)+'개 떠올리기',minutes:3});
-  if(homework)list.push({kind:'homework',name:'숙제',minutes:4});
-  else if(d.mistakes_due)list.push({kind:'mistakes',name:'문장 고쳐 쓰기',minutes:4});
-  if(words||d.mistakes_due&&!homework)list.push({kind:'speak',name:'배운 표현으로 말하기',minutes:3});
+  if(words)list.push({kind:'words',name:stepName('words',Math.min(words,wordLimit)),minutes:3});
+  if(homework)list.push({kind:'homework',name:stepName('homework'),minutes:4});
+  else if(d.mistakes_due)list.push({kind:'mistakes',name:stepName('mistakes'),minutes:4});
+  if(words||d.mistakes_due&&!homework)list.push({kind:'speak',name:stepName('speak'),minutes:3});
   return list;
  }
  function paint(d){
@@ -24,15 +27,49 @@
    if(plan[index]?.kind==='homework'&&d.homework?.completed&&host.querySelector('[data-ten-homework]'))void finish();
    return;
   }
+  const settled=closing&&owner===qaIdentity();
   reset();
   if(!canUseVocabulary()||!studioLearningInteractive())return;
   owner=qaIdentity();today=d;plan=steps(d);
-  if(!plan.length)return;
+  if(d.ten_minutes){paintDone(d.ten_minutes,plan.length>0,settled);return}
+  if(!plan.length){paintStart(d);return}
   const list=make('ul','ten-steps');
   for(const step of plan){
    const row=make('li');row.append(make('span','',step.name),make('span','ten-minutes',step.minutes+'분'));list.append(row);
   }
   host.append(make('h3','','오늘의 10분'),make('p','ten-hint','마음이 갈 때, 하나만 해도 좋아요'),list,button('10분 공부하기','secondary ten-start',()=>void start()));
+  host.hidden=false;
+ }
+ // The day is closed: the card keeps its place until tomorrow. Stopping early is enough too,
+ // so it never shows what was left undone.
+ function paintDone(record,more,focus){
+  const list=make('ul','ten-steps'),heading=make('h3','ten-finish',record.finished?'Finished!':'오늘은 여기까지, 충분해요');
+  heading.tabIndex=-1;if(record.finished)heading.lang='en';
+  for(const {kind,count} of record.steps){
+   const row=make('li'),check=make('span','ten-check','✓');check.setAttribute('role','img');check.setAttribute('aria-label','완료');
+   row.append(make('span','',stepName(kind,count)),check);list.append(row);
+  }
+  host.replaceChildren(heading,...(record.finished?[make('p','ten-hint','오늘의 10분을 다 했어요')]:[]),list);
+  if(more)host.append(actions(button('조금 더 하기','link',()=>void start())));
+  host.hidden=false;
+  if(focus&&(document.activeElement===document.body||host.contains(document.activeElement)))heading.focus({preventScroll:true});
+ }
+ // Before the first lesson note there is nothing to review yet. Offer two small starts instead.
+ // The card above already books a lesson.
+ function paintStart(d){
+  const total=d.progress_periods?.all;
+  if(!total||d.recent_note||total.lessons)return;
+  const rows=[
+   ['영어로 한 문장 써 보기',!!(d.recent_journal||d.journal_status),'써 보기',()=>view('studentJournalPage',false,{journalPane:'new'})],
+   ['오늘의 표현 들어 보기',!!total.listen,'들어 보기',()=>view('dailyBeatitudes')]];
+  if(rows.every(row=>row[1]))return;
+  const list=make('ul','ten-steps start-steps');
+  for(const [name,done,action,open] of rows){
+   const row=make('li');
+   row.append(make('span','',name),done?make('span','start-done','했어요 ✓'):button(action,'secondary',()=>{if(owner===qaIdentity())open()}));
+   list.append(row);
+  }
+  host.append(make('h3','','처음이라면 하나씩'),make('p','ten-hint','순서 없이, 편한 것부터 해 보세요'),list);
   host.hidden=false;
  }
  const valid=id=>id===run&&running&&owner===qaIdentity()&&host.isConnected;
@@ -43,7 +80,7 @@
  async function start(){
   if(owner!==qaIdentity()||!plan.length)return;
   if(running){reveal();return}
-  running=true;index=0;spoken='';garden=null;const id=++run;
+  running=true;index=0;spoken='';done=[];garden=null;const id=++run;
   void learningApi('garden').then(d=>{if(valid(id)&&!garden)garden=d}).catch(()=>{});
   await open();
   if(valid(id))reveal();
@@ -54,8 +91,9 @@
  }
  // One screen at a time. Leaving is always the first control.
  function screen(title,...content){
+  moment++;
   const step=plan[index],bar=make('div','ten-bar'),heading=make('h3','',title);
-  heading.tabIndex=-1;
+  heading.tabIndex=-1;growth('');
   bar.append(button('나중에 하기','link',stop),make('span','tiny',step.name+' · '+(index+1)+'/'+plan.length));
   host.replaceChildren(bar,heading,...content);
   heading.focus({preventScroll:true});
@@ -63,7 +101,7 @@
  const actions=(...items)=>{const row=make('div','ten-actions');row.append(...items);return row};
  async function open(){
   const step=plan[index],id=run;
-  if(!step){stop();return}
+  if(!step){leave();return}
   try{
    if(step.kind==='words'){
     screen('불러오는 중…');
@@ -90,10 +128,11 @@
   return [actions(send('아직 어려워요',false,'secondary'),send('기억났어요',true,'secondary')),status];
  }
  async function words(rows,id){
+  if(!rows.length){skip();return}
   let at=0;
   function show(){
    const r=rows[at];
-   if(!r){void finish();return}
+   if(!r){void finish(rows.length);return}
    spoken||=r.expression;
    const card=make('div','ten-card'),meaning=r.meaning?.trim();
    card.append(make('p','ten-prompt',meaning||r.expression));
@@ -110,10 +149,11 @@
   show();
  }
  async function mistakes(rows,id){
+  if(!rows.length){skip();return}
   let at=0;
   function show(){
    const r=rows[at];
-   if(!r){void finish();return}
+   if(!r){void finish(rows.length);return}
    spoken||=r.after;
    const save=remembered=>api('learning/mistakes',{action:'review',id:r.id,remembered});
    const card=make('div','ten-card');card.append(make('p','ten-expression',r.before));
@@ -142,11 +182,11 @@
   const h=today.homework,card=make('div','ten-card');
   card.dataset.tenHomework='';card.append(make('p','ten-homework',h.text));
   screen('지난 수업 숙제예요',card,actions(
-   button(index+1<plan.length?'다음에 할게요':'닫기','link',()=>{index+1<plan.length?next():stop()}),
+   button(index+1<plan.length?'다음에 할게요':'닫기','link',()=>{index+1<plan.length?next():leave()}),
    button('숙제하기','secondary',()=>showLessonNote(h.booking,h.date,{noteId:h.note_id,homework:true}))));
  }
  function speak(){
-  if(!spoken){stop();return}
+  if(!spoken){skip();return}
   const card=make('div','ten-card'),expression=make('p','ten-expression',spoken);
   card.append(expression);
   const practice=notebookPractice('말하기',expression);
@@ -155,19 +195,40 @@
   practice.querySelector('.study-shadow-toggle')?.click();
  }
  function next(){index++;void open()}
- // Growth is shown only when the member's real garden grew.
- async function finish(){
-  const id=run,last=index+1>=plan.length,picture=make('div','ten-garden'),line=make('p','ten-hint',last?'오늘도 함께해 주셔서 고마워요.':'오늘은 여기까지여도 충분해요.');
-  screen('잘하셨어요',picture,line,last?actions(button('닫기','secondary',stop))
-   :actions(button('오늘은 여기까지 할게요','link',stop),button('조금 더 하기','secondary',next)));
+ // A step with nothing left to show drops out instead of counting as done.
+ function skip(){plan.splice(index,1);void open()}
+ const leave=()=>done.length?void conclude(done.length===plan.length):stop();
+ async function finish(count=1){
+  if(closing||!running||owner!==qaIdentity())return;
+  done.push({kind:plan[index].kind,count});
+  if(index+1>=plan.length){void conclude(done.length===plan.length);void grew();return}
+  screen('잘하셨어요',make('p','ten-hint','오늘은 여기까지여도 충분해요.'),
+   actions(button('오늘은 여기까지 할게요','link',()=>void conclude(false)),button('조금 더 하기','secondary',next)));
+  await grew();
+ }
+ // The garden itself shows its growth, and only when the member's real garden grew.
+ async function grew(){
+  const who=owner,at=moment,before=garden;
   try{
-   const before=garden,d=await learningApi('garden');
-   if(!valid(id))return;
+   const d=await learningApi('garden');
+   if(who!==qaIdentity()||who!==owner)return;
    garden=d;paintGarden(d);
-   if(!picture.isConnected)return;
-   gardenView(d,owner,'tenMinutes').show(picture,'tenGardenMeaning');
-   if(before&&(d.growth_points>before.growth_points||d.master_count>before.master_count))host.querySelector('h3').textContent='정원이 조금 자랐어요';
+   if(at===moment&&before&&(d.growth_points>before.growth_points||d.master_count>before.master_count))growth('정원이 조금 자랐어요');
   }catch{}
  }
- window.StudioTenMinutes=Object.freeze({paint,clear,start,available:()=>owner===qaIdentity()&&!host.hidden&&plan.length>0});
+ // Close the day in place. The card shows it at once and the overview follows.
+ async function conclude(finished){
+  if(closing||owner!==qaIdentity())return;
+  closing=true;
+  const id=run;let record={finished,steps:done},failed='';
+  try{record=(await api('learning/ten-minutes',{steps:done,finished})).ten_minutes}catch(e){failed=e.message}
+  if(!valid(id))return;
+  running=false;run++;
+  paintDone(record,false,true);
+  if(failed){
+   closing=false;
+   const status=make('p','tiny','완료 기록을 저장하지 못했어요. '+failed);status.setAttribute('role','status');host.append(status);
+  }else await refreshLearningOverview();
+ }
+ window.StudioTenMinutes=Object.freeze({paint,clear,start,available:()=>owner===qaIdentity()&&!host.hidden&&!today?.ten_minutes&&plan.length>0});
 })();

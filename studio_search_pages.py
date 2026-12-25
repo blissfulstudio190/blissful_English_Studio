@@ -28,17 +28,19 @@ SEO_TITLE = '영어로 소통하는 즐거움 블리스풀 스튜디오'
 SEO_DESCRIPTION = '영등포구청역·방배역 대면 및 화상 영어회화 수업. 억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기.'
 SEO_SECTIONS = {'beatitudes':'The Beatitudes'}
 SEO_FOOTER = ''
+# Public Search Console ownership tag for https://blissful-english-studio.com/
+SEO_GOOGLE_VERIFICATION = 'Nf5rUzb3Rac7t0h2aEfGRaODDL8HD_gYQWtvxD6d4Xo'
 
 
 def seo_origin():
     # Never build canonical URLs from a caller-controlled Host header.
-    for value in (settings.BASE_URL,os.environ.get('RENDER_EXTERNAL_URL',''), 'https://blissful-english.onrender.com'):
+    for value in (settings.BASE_URL,os.environ.get('RENDER_EXTERNAL_URL',''), 'https://blissful-english-studio.com'):
         try:
             u=urlsplit(value.rstrip('/'))
             if u.scheme=='https' and u.hostname and not (u.username or u.password or u.path or u.query or u.fragment):
                 return value.rstrip('/')
         except ValueError: pass
-    return 'https://blissful-english.onrender.com'
+    return 'https://blissful-english-studio.com'
 
 
 def seo_enabled():
@@ -86,8 +88,9 @@ def seo_apply_head(page,title,description,path,kind='page',post=None):
     if kind in ('home','about','article'):
         tags.extend([meta('og:image',origin+'/static/top-banner.webp',True),meta('og:image:alt','Blissful English Studio 영어회화 스튜디오 배너',True),meta('twitter:image',origin+'/static/top-banner.webp')])
     if kind=='home':
-        token=os.environ.get('GOOGLE_SITE_VERIFICATION','').strip()
-        if token and re.fullmatch(r'[A-Za-z0-9_+=/-]{10,256}',token): tags.append(meta('google-site-verification',token))
+        # The environment token keeps the original address verified; Google allows several tags.
+        for token in dict.fromkeys((os.environ.get('GOOGLE_SITE_VERIFICATION','').strip(),SEO_GOOGLE_VERIFICATION)):
+            if token and re.fullmatch(r'[A-Za-z0-9_+=/-]{10,256}',token): tags.append(meta('google-site-verification',token))
     graph=[]
     if seo_enabled():
         if kind in ('home','about'):

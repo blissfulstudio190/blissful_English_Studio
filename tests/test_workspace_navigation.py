@@ -60,6 +60,16 @@ class WorkspaceNavigation(unittest.TestCase):
             def nav(key):
                 return rail.locator('[data-nav-view="'+key+'"]')
             nav('content').locator('.teacher-task-count').wait_for()
+            # Only the teacher's own press is remembered across a passing narrow window.
+            for press in (False, True):
+                details = rail.locator('details')
+                if press:
+                    details.locator(':scope > summary').click()
+                page.set_viewport_size({'width': 1300, 'height': 900})
+                page.set_viewport_size({'width': 1460, 'height': 900})
+                expect(details).to_have_js_property('open', not press)
+            details.locator(':scope > summary').click()
+            expect(details).to_have_js_property('open', True)
             self.assertEqual(rail.locator('button').first.get_attribute('data-nav-view'), 'search')
             for label, actions in {
                 'Lessons': ['teacher', 'extras', 'teacherNotesPage', 'teacherLibraryPage'],

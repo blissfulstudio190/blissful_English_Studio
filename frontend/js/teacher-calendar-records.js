@@ -1,7 +1,7 @@
 let teacherCalendarEpoch=0,teacherCalendarBusy=false;
 $('#teacherLogout').addEventListener('click',()=>{
  teacherCalendarEpoch++;teacherCalendarBusy=false;
- unwrittenOwner='';unwrittenNotes=[];$('#teacherUnwrittenList').replaceChildren();clearWeekSelection();weekView.note=null;adminCalendarRows=[];$('#weekGrid').replaceChildren();$('#weekBar').replaceChildren();
+ unwrittenOwner='';unwrittenNotes=[];$('#teacherUnwrittenList').replaceChildren();clearWeekSelection();weekView.note=null;weekView.people=null;adminCalendarRows=[];$('#weekGrid').replaceChildren();$('#weekBar').replaceChildren();
 });
 async function refresh(){
  if(!admin||student)return;
@@ -20,7 +20,7 @@ async function refresh(){
 
 // The week view opens and closes time. Selection is a set of 'date time' keys in one
 // state (open or closed), so the save bar always has a single, clear action.
-const weekView={start:null,day:null,from:540,to:1320,picked:new Map(),closing:false,lesson:null,note:null,drag:null,saving:false};
+const weekView={start:null,day:null,from:540,to:1320,picked:new Map(),closing:false,lesson:null,note:null,drag:null,saving:false,booking:{},people:null};
 function weekDate(day,offset){const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10)}
 function weekDates(){return Array.from({length:7},(_,i)=>weekDate(weekView.start,i))}
 function weekLabel(date){return studentDateLabel(date)}
@@ -47,7 +47,7 @@ function weekRangeText(times){
  const text=times.slice(0,3).map(x=>weekLabel(x.date)+' '+hm(x.start)+'–'+hm(x.end)).join(', ');
  return text+(times.length>3?' 외 '+(times.length-3)+'곳':'');
 }
-function clearWeekSelection(){weekView.picked.clear();weekView.lesson=null}
+function clearWeekSelection(){weekView.picked.clear();weekView.lesson=null;weekView.booking={}}
 function showWeek(date){
  const first=today(),last=weekDate(first,90);
  const day=date<first?first:date>last?last:date;
@@ -119,13 +119,90 @@ function paintWeek(){
   return;
  }
  const closing=weekView.closing,verb=closing?'닫기':'열기',days=new Set(times.map(x=>x.date)).size,cells=[...weekView.picked.values()];
+ const booking=closing&&times.length===1?weekBookingForm(times[0]):null;
+ if(booking)bar.append(booking);
  bar.append(make('strong','',weekRangeText(times)));
  if(!closing)bar.append(make('span','',[...new Set(cells.map(weekReason))].join(', ')));
  else{const input=make('input');input.placeholder='사유 (선택)';input.maxLength=100;input.value=reason;input.setAttribute('aria-label','사유');bar.append(input)}
  const save=scope=>saveWeek('admin/availability',{times:times.map(x=>({date:x.date,start:hm(x.start),end:hm(x.end)})),open:!closing,scope,reason:bar.querySelector('input')?.value||''},weekRangeText(times)+(scope==='week'?' 매주':'')+(closing?' 닫았어요':' 열었어요'));
  const actions=make('div','week-actions');
- actions.append(button((days>1?'선택한 날만 ':'이 날만 ')+verb,'primary',()=>save('date')),button('매주 '+verb,'secondary',()=>save('week')),button('선택 취소','secondary',()=>{clearWeekSelection();paintWeek()}));
+ actions.append(button((days>1?'선택한 날만 ':'이 날만 ')+verb,booking?'secondary':'primary',()=>save('date')),button('매주 '+verb,'secondary',()=>save('week')),button('선택 취소','secondary',()=>{clearWeekSelection();paintWeek()}));
  bar.append(actions);
+}
+// Adding a lesson uses the same roster, passes and booking action as the Students page.
+function loadWeekPeople(){
+ if(weekView.people&&(!weekView.people.ready||Date.now()-weekView.people.at<60000))return;
+ const people=weekView.people={at:Date.now(),ready:false,students:[],orders:[]};
+ const current=()=>weekView.people===people&&qaIdentity()==='teacher';
+ Promise.all([
+  local?workspace():api('admin/student-roster',undefined,'GET',{noStore:true}),
+  local?{orders:allOrders()}:api('admin/passes')
+ ]).then(([roster,passes])=>{
+  if(!current())return;
+  Object.assign(people,{ready:true,students:roster.students,orders:passes.orders});paintWeek();
+ }).catch(e=>{
+  if(!current())return;
+  Object.assign(people,{ready:true,at:0,error:e.message});paintWeek();
+ });
+}
+function weekBookingLengths(date,start,target){
+ const {orders}=weekView.people,begins=seoulLessonMillis(date,start),passless=manualWithoutPass(target,orders);
+ return [25,50,100].map(n=>{
+  const usable=orders.filter(o=>projectedPassExpiry(o,begins)>=begins+n*60000);
+  const count=target.invited_pending||passless?null:manualPassCount(target,n,0,usable);
+  const label=n+'분 · '+(target.invited_pending?'임시 예약':passless?'수강권 없이':count+'회')+' · '+hm(mins(start)+n)+'까지';
+  return {n,label,count,open:count!==0&&available(date,n,adminCalendarRows,0).includes(start)};
+ }).filter(x=>x.count!==0);
+}
+function weekBookingForm(time){
+ const {date}=time,start=hm(time.start),booking=weekView.booking;
+ if(!available(date,25,adminCalendarRows,0).includes(start))return null;
+ // A repaint while choosing must not start another request.
+ if(!booking.asked){booking.asked=true;loadWeekPeople()}
+ const people=weekView.people,form=make('form','week-book'),who=make('select'),length=make('select');
+ const place=$('#manualForm').elements.lesson_mode.cloneNode(true),submit=submitButton('수업 추가');
+ who.name='owner';who.setAttribute('aria-label','학생');
+ length.name='duration';length.setAttribute('aria-label','수업 시간');place.setAttribute('aria-label','수업 방식');
+ const students=people?.ready?studentRoster(people.students):[],target=students.find(s=>s.id===booking.owner);
+ who.append(new Option(people?.ready?'학생 선택':'학생 불러오는 중…',''),...students.map(s=>new Option(teacherStudentName(s,people.students),s.id)));
+ who.value=target?.id||'';who.disabled=!people?.ready;
+ const lengths=target?weekBookingLengths(date,start,target):[],open=lengths.filter(x=>x.open);
+ for(const x of lengths){const option=new Option(x.label,x.n);option.disabled=!x.open;length.append(option)}
+ // The marked time decides the length. One marked cell means a regular 50-minute lesson.
+ const span=time.end-time.start,fits=open.filter(x=>span<=30?x.n===50:x.n<=span).at(-1)||open[0];
+ const chosen=open.find(x=>x.n===booking.duration)||fits;
+ if(chosen)length.value=String(chosen.n);else length.selectedIndex=-1;
+ length.hidden=!target||!lengths.length;
+ if(booking.place)place.value=booking.place;
+ form.append(who,length,place,submit);showModeLocation(form,date);
+ submit.disabled=!chosen;
+ const text=booking.error||people?.error||(target&&!chosen?'이 시간에 쓸 수 있는 수강권이 없어요':'');
+ if(text){const note=make('span','week-book-note',text);note.setAttribute('role','alert');form.append(note)}
+ const repaint=name=>{paintWeek();$('#weekBar').querySelector('[name='+name+']')?.focus({preventScroll:true})};
+ who.onchange=()=>{booking.owner=who.value;booking.duration=0;booking.error='';repaint('owner')};
+ length.onchange=()=>{booking.duration=Number(length.value);booking.error=''};
+ place.onchange=()=>{booking.place=place.value};
+ form.onsubmit=e=>{
+  e.preventDefault();
+  if(!target||!length.value)return;
+  void addWeekLesson({action:'manual',owner:target.id,date,start,duration:length.value,...locationSelection(place.value),
+   without_pass:manualWithoutPass(target,people.orders)},teacherStudentName(target,people.students));
+ };
+ return form;
+}
+async function addWeekLesson(data,name){
+ if(weekView.saving)return;weekView.saving=true;
+ for(const el of $('#weekBar').querySelectorAll('button,select'))el.disabled=true;
+ const booking=weekView.booking;
+ try{
+  await extraAction(data);
+  clearWeekSelection();
+  weekView.note={text:name+' · '+weekLabel(data.date)+' '+data.start+'–'+hm(mins(data.start)+Number(data.duration))+' 수업을 추가했어요'};
+ }catch(e){
+  // Keep the choices. If the time is gone after the reload, the note still explains why.
+  booking.error=e.message;booking.asked=false;weekView.note={text:e.message,error:true};
+ }finally{weekView.saving=false;weekView.people=null}
+ try{await refresh()}catch(e){weekView.note={text:e.message,error:true};drawWeek()}
 }
 function paintWeekLesson(bar,row){
  bar.append(make('strong','',weekLessonName(row)),make('span','',weekLabel(row.date)+' '+row.start+'–'+row.end+' · '+lessonModeLabel(row)));
@@ -140,7 +217,7 @@ function paintWeekLesson(bar,row){
 }
 function pickWeekCells(cells,closing){
  if(weekView.closing!==closing)weekView.picked.clear();
- weekView.closing=closing;weekView.lesson=null;weekView.note=null;
+ weekView.closing=closing;weekView.lesson=null;weekView.note=null;weekView.booking.error='';
  for(const cell of cells)weekView.picked.set(weekKey(cell.date,cell.t),cell);
 }
 function tapWeekCell(cell){

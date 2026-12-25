@@ -2090,6 +2090,34 @@ class LaunchReadiness(unittest.TestCase):
             with studio.db() as c:
                 c.execute("DELETE FROM studio_items WHERE id=? OR (kind='learning_position' AND json_extract(payload,'$.source_id')=?)",(ident,ident))
 
+    def test_note_draft_accepts_own_lost_save_but_not_another_window(self):
+        s = self.studio
+        teacher, path = self.teacher(), '/api/admin/lesson-note-draft'
+        def save(text, expected, editor=None, number=None):
+            data = dict(owner='student_a',booking='new-date-note',action='save',expected=expected,draft=dict(text=text))
+            if editor:data.update(editor=editor,save_number=number)
+            return self.post(teacher,path,data)
+        try:
+            first = save('One',0,'window-a',1)
+            self.assertEqual(first.status_code,200,first.json)
+            self.assertNotIn('_writer',first.json['draft'])
+            # The answer to the first save never arrived.
+            second = save('One, two',0,'window-a',3)
+            self.assertEqual(second.status_code,200,second.json)
+            self.assertEqual(second.json['draft']['text'],'One, two')
+            # A late earlier request, another window and an older page cannot overwrite it.
+            for args in (('window-a',2),('window-b',9),()):
+                self.assertEqual(save('Stale',0,*args).status_code,409)
+            # The same content is not a conflict.
+            same = save('One, two',0,'window-b',1)
+            self.assertEqual((same.status_code,same.json['version']),(200,second.json['version']))
+            self.assertEqual(save('Bad',second.json['version'],'window-a','4').status_code,400)
+            old = self.post(teacher,path,dict(owner='student_a',booking='new-date-note',action='version',version=first.json['version']))
+            self.assertNotIn('_writer',old.json['draft'])
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM lesson_note_drafts WHERE booking='new-date-note' AND owner='student_a'")
+
     def test_new_date_note_draft_is_private_until_published(self):
         s = self.studio
         teacher, member = self.teacher(), self.member()
@@ -4530,6 +4558,77 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(order['status'],'card_pending')
             self.assertFalse({'invoice_provider','invoice_code','invoice_state'} & set(order))
 
+    def test_blocked_playwright_hands_over_at_once_only_before_grant(self):
+        import studio_card_invoices as invoices
+        import studio_payssam_browser as browser
+        for reason, granted, opted_in, expected in (
+                (browser.LOGIN_REQUIRED, False, '1', ('macrodroid_fallback', 'queued')),
+                (browser.MERCHANT_UNCONFIRMED + ' (마지막 단계: 전체 사업장명 일치: 2개)', False, '1', ('macrodroid_fallback', 'queued')),
+                (browser.LOGIN_REQUIRED, False, '0', ('playwright', 'failed')),
+                (browser.NO_POINTS, False, '1', ('playwright', 'failed')),
+                ('청구서 발송 결과를 확인할 수 없습니다.', True, '1', ('playwright', 'review'))):
+            def attempt(*args, authorize, capacity):
+                if granted:
+                    self.assertTrue(authorize())
+                raise browser.DeliveryBlocked(reason)
+            with self.subTest(reason=reason, opted_in=opted_in), self.galaxy_queue() as q, \
+                    patch.dict(os.environ, PAYSSAM_PLAYWRIGHT_ENABLED='1',
+                               PAYSSAM_MACRODROID_FALLBACK_ENABLED=opted_in), \
+                    patch('studio_payssam_browser.configured', return_value=True), \
+                    patch('studio_payssam_attempt.send_isolated', side_effect=attempt):
+                ident = q.buy(invoice_phone='01000000001').json['id']
+                invoices._tick()
+                job = q.row(ident)
+                self.assertEqual((job['provider'], job['state']), expected)
+                q.connection.assert_not_called()
+
+    def test_missing_browser_login_sends_new_order_to_the_phone(self):
+        import studio_card_invoices as invoices
+        with self.galaxy_queue() as q, patch.dict(os.environ, PAYSSAM_PLAYWRIGHT_ENABLED='1',
+                PAYSSAM_MACRODROID_FALLBACK_ENABLED='1'), \
+                patch('studio_payssam_browser.configured', return_value=False):
+            ident = q.buy(invoice_phone='01000000001').json['id']
+            self.assertEqual(q.row(ident)['provider'], 'macrodroid_fallback')
+            ref = q.tick()
+            claim = q.event('claim', ref).json['claim']
+            self.assertEqual(q.event('authorize', ref, claim).status_code, 200)
+            self.assertEqual(q.event('sent', ref, claim).status_code, 200)
+            self.assertEqual(q.row(ident)['state'], 'sent')
+            q.connection.assert_called_once()
+
+    def test_idle_login_check_warns_once_a_day_and_clears_on_recovery(self):
+        import studio_payssam_browser as browser
+        import studio_payssam_session as session
+        expired = browser.DeliveryBlocked(browser.LOGIN_REQUIRED)
+        with self.galaxy_queue() as q, patch.object(session, '_next_check', 0), \
+                patch('studio_payssam_attempt.check_session_isolated') as check:
+            base = 1_800_000_000
+            def run(offset):
+                alerts = []
+                session.dispatch(self.studio.DB, lambda: base+offset, alerts, fallback_enabled=True)
+                return alerts
+            def warnings():
+                return [n for n in q.notices() if ':session:' in n['id']]
+            check.side_effect = browser.DeliveryRetryable('fixture outage')
+            self.assertFalse(run(0))
+            self.assertFalse(warnings())
+            check.side_effect = expired
+            self.assertFalse(run(60))
+            self.assertEqual(check.call_count, 1)
+            self.assertEqual(len(run(400)), 1)
+            self.assertFalse(run(400+7200))
+            self.assertEqual(len(warnings()), 1)
+            self.assertIn('전용폰', warnings()[0]['detail'])
+            self.assertEqual(len(run(400+86400)), 1)
+            check.side_effect = None
+            run(400+2*86400)
+            self.assertFalse(warnings())
+            # A waiting order always has priority over the check.
+            q.buy(invoice_phone='01000000001')
+            count = check.call_count
+            run(400+3*86400)
+            self.assertEqual(check.call_count, count)
+
     def test_playwright_reorder_preserves_cancellation_and_never_sends_twice(self):
         import studio_card_invoices as invoices
         sent = []
@@ -5348,6 +5447,45 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM studio_items WHERE owner=?",(owner,))
                 c.execute("DELETE FROM students WHERE id=?",(owner,))
 
+    def test_teacher_can_message_several_students_privately_in_one_send(self):
+        import json
+        s=self.studio
+        path='/api/studio/direct-messages'
+        owners=['group_message_'+x for x in 'abc']
+        def rows(owner):
+            with s.db() as c: return s.studio_read(c,'direct_message',owner)
+        with s.db() as c:
+            for owner in owners+['trialguest_group']:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,1)',
+                          (owner,'Group Test',owner+'@example.com','','unused',time.time()))
+            c.execute("INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES('group_unverified','No','group_unverified@example.com','','unused',?,0)",(time.time(),))
+            c.execute("UPDATE students SET direct_message_notice=1 WHERE id LIKE 'group_message_%'")
+        with patch.dict(s.settings.ATTEMPTS,clear=True):
+            teacher=self.teacher()
+            data=dict(action='send_many',owners=owners[:2],text='New address',request_id='first')
+            self.assertEqual(self.post(teacher,path,data).status_code,200)
+            # Retrying after a lost response must not deliver the message twice.
+            self.assertEqual(self.post(teacher,path,data).status_code,200)
+            for owner in owners[:2]:
+                message,=rows(owner)
+                self.assertEqual((message['text'],message['sender'],message['student_read']),('New address','teacher',False))
+                self.assertFalse(any(other in json.dumps(message) for other in owners if other!=owner))
+                self.assertNotIn('first',json.dumps(message))
+                with s.db() as c:
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM content_notification_events WHERE kind='direct_message_notice' AND object_id=? AND student_id=?",(message['id'],owner)).fetchone()[0],1)
+            self.assertEqual(rows(owners[2]),[])
+            # One unavailable recipient stops the whole send.
+            for bad,status in (([owners[2],'missing'],409),([owners[2],'trialguest_group'],409),([owners[2],'group_unverified'],409),
+                               ([],400),([owners[2]]*2,400),(owners[2],400),([owners[2],1],400)):
+                with self.subTest(bad=bad):
+                    self.assertEqual(self.post(teacher,path,dict(data,owners=bad,request_id='bad')).status_code,status)
+            self.assertEqual(self.post(teacher,path,dict(data,owners=[owners[2]],text=' ',request_id='blank')).status_code,400)
+            self.assertEqual(rows(owners[2]),[])
+            student=s.app.test_client()
+            with student.session_transaction() as session: session.update(student_id=owners[0],student_version=0)
+            self.assertNotEqual(self.post(student,path,dict(data,owners=[owners[2]],request_id='student')).status_code,200)
+            self.assertEqual(rows(owners[2]),[])
+
     def test_direct_message_isolation(self):
         c = self.member()
         result = c.get('/api/studio/direct-messages?owner=student_b')
@@ -5495,11 +5633,21 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(client.get(route,headers=headers).json['state'],'ready')
                     create.assert_not_called()
                 self.assertEqual(before,(daily.stat().st_mtime_ns,weekly.stat().st_mtime_ns))
+                # With outside storage set up, the day is finished only when that copy arrived too.
+                with patch('studio_offsite_backup.enabled',return_value=True), \
+                        patch('studio_offsite_backup.upload',side_effect=[OSError('offline'),None]) as upload:
+                    self.assertEqual(client.get(route,headers=headers).json['state'],'pending')
+                    for expected in ('pending','ready'):
+                        self.assertEqual(client.post(route,headers=headers,json={}).json['state'],'already_saved')
+                        self.assertEqual(client.get(route,headers=headers).json['state'],expected)
+                    self.assertEqual(upload.call_args.args,(daily,date.date()))
+                    self.assertEqual(client.post(route,headers=headers,json={}).status_code,200)
+                    self.assertEqual(upload.call_count,2)
                 s.record_restore_evidence(weekly.name,'failed')
                 self.assertEqual(client.get(route,headers=headers).json['state'],'pending')
             finally:
                 with s.db() as c:
-                    c.execute('DELETE FROM backup_restore_evidence WHERE name=?',(weekly.name,))
+                    c.execute("DELETE FROM backup_restore_evidence WHERE name=? OR name LIKE 'offsite-%'",(weekly.name,))
                 daily.unlink(missing_ok=True)
                 weekly.unlink(missing_ok=True)
 
@@ -5786,6 +5934,63 @@ class LaunchReadiness(unittest.TestCase):
             self.assertTrue(row['invitation_activated_at'])
             self.assertEqual(self.post(teacher,'/api/admin/account-invitation',invite).status_code,409)
 
+    def test_one_student_roster_and_manual_booking_without_a_pass(self):
+        from datetime import timedelta
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'student-roster.sqlite3')
+        s.init_schema(isolated)
+        s.init_workspace(isolated)
+        with patch.multiple('studio_settings',DB=isolated):
+            teacher=self.teacher()
+            route='/api/admin/student-roster'
+            self.assertIn(s.app.test_client().get(route).status_code,(401,403))
+            with s.db() as c:
+                def add(ident,name,phone='',status='active',email='',verified=1):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,enrollment_status) VALUES(?,?,?,?,?,?,?,?)',
+                              (ident,name,email or ident+'@example.invalid',phone,'unused',1,verified,status))
+                def private(ident,name,phone='',email=''):
+                    add(ident,name,phone,email=ident+'@invite.blissful.invalid',verified=0)
+                    c.execute("INSERT INTO student_invitations(student_id,email,created,delivery_state) VALUES(?,?,1,'private')",
+                              (ident,email or ident+'@invite.blissful.invalid'))
+                add('member','김하나','010-1111-2222')
+                add('left','이둘','01033334444','withdrawn')
+                add('paused','박셋',status='inactive')
+                add('trialguest_old','김하나','+821011112222')
+                private('copy','김 하나'.replace(' ',''),'+821011112222')
+                private('mailcopy','다른 이름',email='MEMBER@example.invalid')
+                private('sibling','김두리','010-1111-2222')
+                private('returning','이둘','01033334444')
+            rows=teacher.get('/api/studio/workspace').json['students']
+            self.assertEqual({r['id'] for r in rows if r['duplicate']},{'trialguest_old','copy','mailcopy'})
+            roster=teacher.get(route).json
+            self.assertEqual(roster['students'],rows)
+            self.assertNotIn('students',teacher.get(route+'?revision='+roster['revision']).json)
+            from studio_student_roster import listed_ids
+            with s.db() as c:
+                self.assertEqual(listed_ids(c),{'member','sibling','returning'})
+            people=teacher.get('/api/studio/direct-messages').json['students']
+            self.assertEqual({p['id'] for p in people},{'member','paused'})
+
+            day=(s.now().date()+timedelta(days=2)).isoformat()
+            slots='/api/admin/manual-slots?owner=member&date='+day+'&duration='
+            time=teacher.get(slots+'50').json['slots'][0]
+            booking=dict(action='manual',owner='member',date=day,start=time,duration=50,lesson_mode='in_person')
+            # A pass is never skipped silently: the no-pass choice must be explicit.
+            self.assertEqual(self.post(teacher,'/api/studio/action',booking).status_code,400)
+            saved=self.post(teacher,'/api/studio/action',dict(booking,without_pass=True))
+            self.assertEqual(saved.status_code,200,saved.get_data(as_text=True))
+            with s.db() as c:
+                row=c.execute("SELECT pass_order,pass_allocations,amount FROM bookings WHERE student_id='member'").fetchone()
+                self.assertEqual(tuple(row),(None,'[]',0))
+            granted=self.post(teacher,'/api/studio/action',dict(action='adjust',owner='member',duration=50,delta=1))
+            self.assertEqual(granted.status_code,200,granted.get_data(as_text=True))
+            self.assertEqual(teacher.get(slots+'25').json['slots'],[])
+            later=teacher.get(slots+'50').json['slots'][-1]
+            self.assertEqual(self.post(teacher,'/api/studio/action',dict(booking,start=later,without_pass=True)).status_code,400)
+            self.assertEqual(self.post(teacher,'/api/studio/action',dict(booking,start=later)).status_code,200)
+            with s.db() as c:
+                self.assertEqual(c.execute("SELECT SUM(remaining) FROM pass_orders WHERE student_id='member'").fetchone()[0],0)
+
     def test_signup_code_link_purchase_and_booking_flow(self):
         import re
         from datetime import timedelta
@@ -6006,15 +6211,17 @@ class LaunchReadiness(unittest.TestCase):
         member, teacher = self.member(), self.teacher()
         with teacher.session_transaction() as sess:
             sess.permanent = True
-        for client, groups in [(guest, ['home']), (member, ['core','study']),
-                               (teacher, ['core','accounting','study'])]:
+        for client, groups in [(guest, ['home']), (member, ['core']), (teacher, ['core','accounting'])]:
             page = client.get('/')
             self.assertEqual(page.headers['Cache-Control'], 'no-store')
             scripts = re.findall(r' src="(/studio-assets/(\w+)-([a-f0-9]+)\.js)"', page.get_data(as_text=True))
             self.assertEqual([group for _,group,_ in scripts], groups)
             links = re.findall(r'<link rel="preload" as="script" href="([^"]+)">', page.get_data(as_text=True))
             self.assertEqual(links, [url for url,_,_ in scripts])
-            for url, _, digest in scripts:
+            # The Reader and journal code is fetched early at low priority and runs after the first page.
+            later = re.findall(r'<link rel="preload" as="script" fetchpriority="low" href="(/studio-assets/(study)-([a-f0-9]+)\.js)">', page.get_data(as_text=True))
+            self.assertEqual(len(later), 0 if client is guest else 1)
+            for url, _, digest in scripts + later:
                 asset = client.get(url, headers={'Accept-Encoding':'gzip'})
                 self.assertNotIn('Set-Cookie', asset.headers)
                 self.assertIn('immutable', asset.headers['Cache-Control'])
@@ -6513,6 +6720,50 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('failed',client.get(path).location)
             provider.assert_not_called()
 
+    def test_social_login_returns_to_the_new_or_original_studio_address_only(self):
+        from urllib.parse import parse_qs, urlsplit
+        s=self.studio
+        self.social_browser()
+        new,old='https://blissful-english-studio.com','https://blissful-english.onrender.com'
+        path='/api/student/social/google/'
+        # Before the switch, the new address must not offer an unregistered callback.
+        for base,origins in ((old,(old,)),(new,(new,old))):
+            with patch.object(s.settings,'BASE_URL',base):
+                for origin in (new,old,'https://outside.example',new+'.evil.test'):
+                    with self.subTest(base=base,origin=origin):
+                        client=s.app.test_client()
+                        offered=client.get('/api/config',base_url=origin).json['socialProviders']
+                        started=client.post(path+'start',json={},headers={'X-Booking-Request':'1'},base_url=origin)
+                        if origin not in origins:
+                            self.assertEqual(offered,[])
+                            self.assertEqual(started.status_code,404)
+                            continue
+                        self.assertEqual(offered,['google'])
+                        q=parse_qs(urlsplit(started.json['url']).query)
+                        self.assertEqual(q['redirect_uri'],[origin+path+'callback'])
+                        with patch('studio_social_providers.read_json',side_effect=[{'access_token':'temporary'},
+                                {'sub':'address-'+origin,'email':'address@gmail.com','email_verified':True}]) as fetch:
+                            done=client.get(path+'callback?code=synthetic&state='+q['state'][0],base_url=origin)
+                        self.assertNotIn('failed',done.location)
+                        # The token exchange must repeat the exact authorized callback.
+                        self.assertEqual(fetch.call_args_list[0].kwargs['data']['redirect_uri'],origin+path+'callback')
+
+    def test_search_pages_use_the_configured_studio_address(self):
+        s=self.studio
+        with patch.object(s.settings,'BASE_URL','https://blissful-english-studio.com'):
+            # Visiting through the original address must still point search engines to the new one.
+            client=s.app.test_client()
+            for page in ('/','/robots.txt','/sitemap.xml','/public/about'):
+                with self.subTest(page=page):
+                    text=client.get(page,base_url='https://blissful-english.onrender.com').get_data(as_text=True)
+                    self.assertIn('https://blissful-english-studio.com/',text)
+                    self.assertNotIn('onrender.com',text)
+            with patch.dict(os.environ,{'GOOGLE_SITE_VERIFICATION':'original-address-token'}):
+                home=client.get('/').get_data(as_text=True)
+            for token in ('original-address-token','Nf5rUzb3Rac7t0h2aEfGRaODDL8HD_gYQWtvxD6d4Xo',
+                          '93f2ee8e3f5c473a3f549068199b8c0d641fd4d4','7e6d68b220ffb42035e6d8a9a0acb516f84991d2'):
+                self.assertEqual(home.count('content="'+token+'"'),1)
+
     def test_social_same_verified_email_preserves_account_and_stable_subject(self):
         s=self.studio
         with s.db() as c:
@@ -6530,7 +6781,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(c.execute("SELECT COUNT(*) FROM students WHERE email='returning@gmail.com'").fetchone()[0],1)
             self.assertEqual(c.execute("SELECT owner FROM studio_items WHERE id='social-keep'").fetchone()[0],'social-returning')
         another,path=self.social_browser(target='//outside.example')
-        self.assertEqual(self.social_result(another,path,dict(profile,email='other@gmail.com')),'/?page=booking')
+        self.assertEqual(self.social_result(another,path,dict(profile,email='other@gmail.com')),'/?page=my-lessons')
         self.assertEqual(another.get('/api/student/me').json['student']['id'],'social-returning')
         conflict,path=self.social_browser()
         self.assertIn('failed',self.social_result(conflict,path,dict(profile,sub='different')))
@@ -6590,12 +6841,12 @@ class LaunchReadiness(unittest.TestCase):
             wrong=str((int(code)+1)%1000000).zfill(6)
             self.assertEqual(self.post(client,endpoint,dict(body,code=wrong)).status_code,400)
             self.assertEqual(self.post(s.app.test_client(),endpoint,dict(body,code=code)).status_code,409)
-            self.assertEqual(self.post(client,endpoint,dict(body,code=code)).json['target'],'booking')
+            self.assertEqual(self.post(client,endpoint,dict(body,code=code)).json['target'],'my-lessons')
             self.assertEqual(client.get('/api/student/me').json['student']['id'],'social-email')
             self.assertEqual(self.post(client,endpoint,dict(body,code=code)).status_code,409)
         self.assertEqual(set(client.get('/api/student/social/accounts').json['providers']),{'google','naver','kakao'})
         returning,path=self.social_browser('naver')
-        self.assertEqual(self.social_result(returning,path,{'resultcode':'00','response':{'id':'a'}}),'/?page=booking')
+        self.assertEqual(self.social_result(returning,path,{'resultcode':'00','response':{'id':'a'}}),'/?page=my-lessons')
         self.assertEqual(returning.get('/api/student/me').json['student']['id'],'social-email')
 
 

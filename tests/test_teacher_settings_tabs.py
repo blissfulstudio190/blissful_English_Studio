@@ -40,13 +40,13 @@ def settings_fixture(browser):
           if(data&&path==='admin/bank-test-members'&&window.testMembers){window.testMembers.find(m=>m.id===data.owner).enabled=data.enabled;return {ok:true};}
           if(data)throw Error('Unexpected update');
           if(path==='admin/calendar/status')return {enabled:true,configured:true,failed:0,pending:0};
-          if(path==='config')return {cardRequestEnabled:true,cardInvoiceAuto:true,bankTransferEnabled:true,
-            bankAutoEnabled:true,cashReceiptEnabled:false,clientKey:'never-render-this'};
+          if(path==='config')return {cardRequestEnabled:true,cardInvoiceAuto:true,bankTransferEnabled:!window.bankStatus,
+            bankAutoEnabled:!window.bankStatus,cashReceiptEnabled:false,clientKey:'never-render-this'};
           if(path==='admin/bank-test-members')return {members:window.testMembers||[
             {id:'1',email:'a-very-long-synthetic-email-address@example.invalid',name:'테스트',enabled:true}]};
           if(path==='admin/storage')return window.storage||{total_bytes:1073741824,free_bytes:880803840,used_percent:18,
             warning:'normal',database_bytes:41943040,backup_bytes:125829120,manage_url:'https://dashboard.render.com/web/srv-example'};
-          if(path==='admin/system-status')return {checks:[],incidents:[],unresolved_payments:0};
+          if(path==='admin/system-status')return window.bankStatus||{checks:[],incidents:[],unresolved_payments:0};
           throw Error('Unexpected request');
         };
         const seoulTimestamp=()=> '2026-12-21';
@@ -124,6 +124,24 @@ class TeacherSettings(unittest.TestCase):
             self.assertFalse(page.evaluate("admin=false;selectTeacherSettingsTab('system')"))
             self.assertCountEqual(page.evaluate("calls.map(([path])=>path)"),
                                   ['config','admin/calendar/status'] * 3 + ['admin/bank-test-members','admin/paid-services','admin/storage'])
+
+    def test_stopped_deposit_checks_are_not_shown_as_switched_off(self):
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = settings_fixture(browser)
+            expect(page.locator('#teacherBankMode')).to_have_text('자동 입금 확인')
+            sync = {'mode': 'automatic', 'checked': 1797605766}
+            for status, text in (
+                    ({'bankapi_auto_enabled': True, 'bankapi_sync': sync}, '입금 확인 끊김 · 마지막 2026-12-21'),
+                    ({'bankapi_auto_enabled': True, 'bankapi_sync': None}, '입금 확인 기록 없음'),
+                    ({'bankapi_auto_enabled': False, 'bankapi_sync': sync}, '사용 안 함'),
+                    ({}, '확인 불가')):
+                with self.subTest(text=text):
+                    page.evaluate('status=>{window.bankStatus=status}', status)
+                    page.set_viewport_size({'width': 320, 'height': 800})
+                    page.evaluate("selectTeacherSettingsTab('integrations')")
+                    expect(page.locator('#teacherBankMode')).to_have_text(text)
+                    self.assertTrue(page.evaluate(
+                        "document.querySelector('#teacherPaymentServices').scrollWidth<=document.querySelector('#teacherPaymentServices').clientWidth"))
 
     def test_paid_services_are_visible_and_limits_save_inline(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:

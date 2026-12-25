@@ -20,6 +20,11 @@ import studio_request_context as context
 import studio_settings as settings
 
 
+# The studio's original address keeps working for students who still use it.
+# It is a constant, so a request can select it but never introduce a host.
+# Keep its callback registered with every provider.
+LEGACY_ORIGIN = 'https://blissful-english.onrender.com'
+
 # The browser chooses an enum, never an endpoint, scope or callback URL.
 PROVIDERS = {
     'kakao': ('https://kauth.kakao.com/oauth/authorize', 'https://kauth.kakao.com/oauth/token',
@@ -38,20 +43,32 @@ def credentials(provider):
     return tuple(os.environ.get(prefix + field, '').strip() for field in ('ID', 'SECRET'))
 
 
+def login_origin():
+    """Return the approved origin this request arrived on, or an empty string.
+
+    The Host header only selects between the two fixed origins. Cookies are
+    host-scoped, so the round trip must end on the address where it began.
+    """
+    canonical = urlsplit(settings.BASE_URL)
+    if canonical.scheme != 'https':
+        return ''
+    for origin in (settings.BASE_URL, LEGACY_ORIGIN):
+        if urlsplit(origin).netloc.lower() == request.host.lower():
+            return origin
+    return ''
+
+
 def available():
     if (not context.is_live_member_environment() or session.get('teacher') or session.get('student_id')
             or 'BlissfulStudioApp/' in request.user_agent.string):
         return []
-    # Never construct redirect_uri from forwarded host headers. Cookies are
-    # scoped to the canonical host, including across the provider round trip.
-    origin = urlsplit(settings.BASE_URL)
-    if origin.scheme != 'https' or origin.netloc.lower() != request.host.lower():
+    if not login_origin():
         return []
     return [key for key in PROVIDERS if all(credentials(key))]
 
 
 def callback_url(provider):
-    return settings.BASE_URL + '/api/student/social/' + provider + '/callback'
+    return (login_origin() or settings.BASE_URL) + '/api/student/social/' + provider + '/callback'
 
 
 def digest(value):

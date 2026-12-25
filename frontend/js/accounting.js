@@ -207,7 +207,7 @@ async function acctOpen(k='expense',entry=null,owner=''){
  const students=roster.students||[];
  const option=s=>new Option(teacherStudentName(s,students),s.id);
  if(context.owner)fields.student_id.replaceChildren(option(selected));
- else fields.student_id.replaceChildren(new Option('Unlinked / general',''),...students.map(option));
+ else fields.student_id.replaceChildren(new Option('Unlinked / general',''),...studentRoster(students,undefined,selected?.id).map(option));
  fields.student_id.value=selected?.id||'';
  fields.student_id.disabled=!!context.owner;
  $('#acctStudentLabel').firstChild.textContent=context.owner?'Member':'Member (optional)';

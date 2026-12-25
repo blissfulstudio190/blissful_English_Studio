@@ -172,6 +172,31 @@ const StudioDictionary=(()=>{
   row.append(select,field);return row;
  }
 
+ // Definitions ----------------------------------------------------------------
+ // The account keeps the choice for every device. This browser's copy only avoids a flash on opening.
+ const modes={ko:['영한','영한사전'],en:['영영','영영사전']},chosenModes=new Map();
+ const modeKey=()=>'blissful-dictionary-mode-v1:'+qaIdentity();
+ function rememberedMode(){
+  try{return chosenModes.get(qaIdentity())||(localStorage.getItem(modeKey())==='en'?'en':'ko')}catch{return 'ko'}
+ }
+ function rememberMode(mode){try{localStorage.setItem(modeKey(),mode)}catch{}}
+ function paintMode(state){for(const control of state.modes.children)control.setAttribute('aria-pressed',String(control.dataset.mode===state.mode))}
+ function modePicker(state){
+  const group=make('div','dictionary-mode');group.setAttribute('role','group');group.setAttribute('aria-label','사전 종류');
+  for(const [mode,[label,title]] of Object.entries(modes)){
+   const control=button(label,'secondary',()=>chooseMode(state,mode));
+   control.dataset.mode=mode;control.title=title;control.setAttribute('aria-label',title);group.append(control);
+  }
+  return group;
+ }
+ function chooseMode(state,mode){
+  if(open!==state||state.saving||state.mode===mode)return;
+  state.mode=mode;chosenModes.set(state.identity,mode);rememberMode(mode);paintMode(state);
+  // A failed save still keeps the choice in this browser and never blocks the lookup.
+  if(!local&&state.identity&&studioLearningInteractive())void api('learning/dictionary/mode',{mode}).catch(()=>{});
+  if(state.query)void lookup(state,state.query);
+ }
+
  // Entry -------------------------------------------------------------------
  const words=value=>flat(value).toLowerCase();
  const glosses=value=>String(value||'').split(/[,;/·]/).map(words).filter(Boolean);
@@ -224,8 +249,9 @@ const StudioDictionary=(()=>{
  function externalLinks(state,query,manual=false){
   if(window.studioSampleSession||!query)return null;
   const row=make('div','dictionary-links');
-  row.append(newTabLink(externalRoots.ko+encodeURIComponent(query),korean(query)?'한영사전':'영한사전'));
-  if(!korean(query))row.append(newTabLink(externalRoots.en+encodeURIComponent(query),'영영사전'));
+  const links=[newTabLink(externalRoots.ko+encodeURIComponent(query),korean(query)?'한영사전':'영한사전')];
+  if(!korean(query))links[state.mode==='en'?'unshift':'push'](newTabLink(externalRoots.en+encodeURIComponent(query),'영영사전'));
+  row.append(...links);
   if(manual&&canUseVocabulary()&&studioLearningInteractive()&&!korean(query))row.append(notebookLabel(button('직접 추가','secondary',()=>{
    const origin=state.origin;close();openVocabularySaveDialog(query,null,origin);
   }),'vocab'));
@@ -275,7 +301,6 @@ const StudioDictionary=(()=>{
   state.query=text;state.body.replaceChildren();setStudioNotice(state.status);
   if(!text)return place(state,true);
   const current=()=>open===state&&token===state.request&&state.identity===qaIdentity();
-  const key=JSON.stringify([state.identity,text,state.sentence]);
   if(text.length>limits.text){setStudioNotice(state.status,limits.text+'자 이하로 선택해 주세요.','error');return place(state,true)}
   if(!/[A-Za-zㄱ-ㅎㅏ-ㅣ가-힣]/.test(text)){setStudioNotice(state.status,'영어나 한국어를 입력해 주세요.','error');return place(state,true)}
   try{
@@ -284,15 +309,18 @@ const StudioDictionary=(()=>{
     state.capability=local||!studioLearningInteractive()?{enabled:false}:await api('learning/dictionary');
     if(!current())return;
     state.folders=state.capability.folders||[];
+    // A choice made on another device applies unless the learner has just chosen here.
+    if(!chosenModes.has(state.identity)&&modes[state.capability.mode]){state.mode=state.capability.mode;rememberMode(state.mode);paintMode(state)}
    }
    if(!state.capability.enabled){paintFallback(state,'AI 사전을 아직 이용할 수 없어요. 아래 사전에서 찾아보세요.','info');return}
+   const {mode}=state,key=JSON.stringify([state.identity,text,state.sentence,mode]);
    let entry=cache.get(key);
    if(!entry){
     const agreed=await keepSelection(()=>requestStudyNotice('dictionary',{preferRemember:true,current}));
     if(!agreed){if(current())paintFallback(state,'동의하면 AI 사전을 이용할 수 있어요.','info');return}
     if(!current())return;
     setStudioNotice(state.status,'뜻을 찾고 있어요…');
-    entry=await api('learning/dictionary',{text,sentence:state.sentence,paragraph:state.paragraph,consent:true});
+    entry=await api('learning/dictionary',{text,sentence:state.sentence,paragraph:state.paragraph,mode,consent:true});
     if(cache.size>=40)cache.delete(cache.keys().next().value);
     cache.set(key,entry);
     if(!current())return;
@@ -321,14 +349,15 @@ const StudioDictionary=(()=>{
   const host=[...document.querySelectorAll('dialog:modal')].at(-1)||document.body;
   const source=anchorRect(anchor)?passage||anchorPassage(anchor):passage;
   const context=source&&source.end>source.start?passageContext(source):{sentence:'',paragraph:''};
-  const state={panel,body,status,anchor,host,origin:{...origin},...context,query:'',request:0,folders:[],capability:null,
+  const state={panel,body,status,anchor,host,origin:{...origin},...context,query:'',request:0,folders:[],capability:null,mode:rememberedMode(),
    identity:qaIdentity(),account:typeof student==='undefined'?undefined:student?.id,view:currentStudioView,dragged:false,box:null,events:new AbortController()};
   // A saved source is always one of the coordinates the notebook understands.
   delete state.origin.source_prompt;
   panel.setAttribute('role','dialog');panel.setAttribute('aria-label','AI 사전');panel.tabIndex=-1;
   const move=button('','dictionary-move',()=>{}),dismiss=button('','dictionary-close',dismissPopup);
   move.setAttribute('aria-label','사전 위치 이동');move.title='끌어서 이동';dismiss.setAttribute('aria-label','사전 닫기');dismiss.title='닫기';
-  top.append(move,notebookLabel(make('h3','','AI 사전'),'dictionary'),dismiss);
+  state.modes=modePicker(state);paintMode(state);
+  top.append(move,notebookLabel(make('h3','','AI 사전'),'dictionary'),state.modes,dismiss);
   field.type='search';field.maxLength=limits.text;field.autocomplete='off';field.placeholder='영어 또는 한국어';field.value=flat(query).slice(0,limits.text);
   field.setAttribute('aria-label','사전 검색어');
   form.setAttribute('role','search');form.append(field,submitButton('찾기','secondary'));

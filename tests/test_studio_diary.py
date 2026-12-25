@@ -1,4 +1,5 @@
 import os
+import time
 import json
 from io import BytesIO
 from urllib.error import HTTPError
@@ -73,7 +74,7 @@ class DiaryTests(unittest.TestCase):
         Image.new('RGB',(3,3),'green').save(buffer,format='PNG')
         image = base64.b64encode(buffer.getvalue()).decode()
         song = dict(track='morning', start=2, length=10)
-        card = dict(layout='paper', font='serif', ratio='square', photo='fit')
+        card = dict(layout='lined', font='serif', ratio='square', photo='fit')
         row = self.post(action='save', original='Members entry', image=image,
                         design=dict(card, mood='happy', **song)).json['item']
         args = dict(action='publish', visibility='member_only', manual_review=True,
@@ -347,7 +348,7 @@ class DiaryTests(unittest.TestCase):
             c.execute("INSERT INTO diary_designs VALUES('alice','2026-12-15','paper','serif','square','fit',1)")
         self.post(action='save', original='Private.', free_topic=True)
         before = self.get().json['items'][0]
-        self.assertEqual(before['design'], dict(layout='paper', font='serif', ratio='square', photo='fit'))
+        self.assertEqual(before['design'], dict(layout='plain', font='serif', ratio='square', photo='fit'))
         preview = self.post(action='preview', day=before['day']).json
         self.assertTrue(preview['display_name'])
         self.assertNotIn('Private.', str(preview))
@@ -371,7 +372,7 @@ class DiaryTests(unittest.TestCase):
             self.client.get(route+'?q=Artist',headers=headers)
             provider.assert_called_once()
             self.assertTrue(provider.call_args.args[0].full_url.startswith('https://itunes.apple.com/search?'))
-        design=dict(layout='paper',font='serif',ratio='square',photo='fit',track='apple:12345678')
+        design=dict(layout='lined',font='serif',ratio='square',photo='fit',track='apple:12345678')
         for invalid in (dict(design,track='apple:../track'),dict(design,start=0,length=5)):
             self.assertEqual(self.post(action='save',original='Hello.',design=invalid).status_code,400)
         row=self.post(action='save',original='Hello.',design=design).json['item']
@@ -497,7 +498,7 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(self.client.post(route+'/verify', json={'track':track}, headers=headers).status_code, 404)
         self.assertFalse(valid_music(clip))
         self.assertIsNone(music_clip(track, 10, 15))
-        design = dict(layout='paper', font='serif', ratio='square', photo='fit', **clip)
+        design = dict(layout='lined', font='serif', ratio='square', photo='fit', **clip)
         self.assertEqual(self.post(action='save', original='Hello.', design=design).status_code, 400)
         row = self.post(action='save', original='Hello.').json['item']
         self.assertEqual(self.post(action='design', design=design).status_code, 400)
@@ -522,7 +523,7 @@ class DiaryTests(unittest.TestCase):
             self.assertIn(key,TRACKS)
             self.assertGreater((root/'static/journal'/(key+'.mp3')).stat().st_size,10000)
         song=dict(track='palmlane',start=3,length=15)
-        saved=self.post(action='save',original='A seaside walk',design=dict(layout='paper',font='serif',ratio='square',photo='fit',**song)).json['item']
+        saved=self.post(action='save',original='A seaside walk',design=dict(layout='lined',font='serif',ratio='square',photo='fit',**song)).json['item']
         result=self.post(action='publish',visibility='public',share_consent=True,music=song,updated=saved['updated'])
         self.assertEqual(result.status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],song)
@@ -562,13 +563,13 @@ class DiaryTests(unittest.TestCase):
         for bad in [dict(clip,length=0),dict(clip,length=-1),dict(clip,length=True),
                     dict(clip,length=1.5),dict(clip,start=-1),dict(clip,length=9999)]:
             self.assertFalse(valid_music(bad))
-        saved=self.post(action='save',original='Music',design=dict(layout='paper',font='serif',ratio='square',photo='fit',**clip)).json['item']
+        saved=self.post(action='save',original='Music',design=dict(layout='lined',font='serif',ratio='square',photo='fit',**clip)).json['item']
         self.assertEqual(self.post(action='publish',visibility='public',share_consent=True,music=clip,updated=saved['updated']).status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
 
     def test_public_music_requires_current_clip_consent_and_never_exposes_design(self):
         clip = dict(track='winter', start=20, length=15)
-        design = dict(layout='letter', font='serif', ratio='square', photo='fit', mood='happy', **clip)
+        design = dict(layout='airmail', font='serif', ratio='square', photo='fit', mood='happy', **clip)
         entry = self.post(action='save', original='A day.', design=design).json['item']
         def feed():
             return self.client.get('/api/diary/community').json['items']
@@ -586,7 +587,7 @@ class DiaryTests(unittest.TestCase):
         self.assertTrue(self.get().json['items'][0]['share_music'])
         self.assertEqual(feed()[0]['music'], clip)
         self.assertFalse({'design','mood','music_id','music_start','music_length'} & feed()[0].keys())
-        self.post(action='design', design=dict(design, layout='paper'))
+        self.post(action='design', design=dict(design, layout='lined'))
         self.assertEqual(feed()[0]['music'], clip)
         self.post(action='design', design=dict(design, start=12))
         self.assertNotIn('music', feed()[0])
@@ -599,7 +600,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.get().json['items'][0]['design']['start'], 12)
 
     def test_only_reviewed_card_and_song_reach_the_public_board(self):
-        card = dict(layout='botanical', font='serif', ratio='post', photo='fill',
+        card = dict(layout='wildflower', font='serif', ratio='post', photo='fill',
                     align='left', zoom=120, x=0, y=100)
         song = dict(track='apple:12345678')
         design = dict(card, mood='rainy', **song)
@@ -625,7 +626,7 @@ class DiaryTests(unittest.TestCase):
             self.assertNotIn(private, shared)
 
         # An autosave in another tab is not consent to change the public card.
-        self.post(action='design', design=dict(design, layout='letter'))
+        self.post(action='design', design=dict(design, layout='airmail'))
         self.assertEqual(publish(card, music=song).status_code, 409)
         self.assertEqual(feed()[0], shared)
         self.post(action='design', design=dict(design, track='morning'))
@@ -640,7 +641,7 @@ class DiaryTests(unittest.TestCase):
 
     def test_adding_music_resurfaces_a_post_but_repeat_confirmation_does_not(self):
         clip = dict(track='morning', start=2, length=10)
-        card = dict(layout='paper', font='serif', ratio='square', photo='fit')
+        card = dict(layout='lined', font='serif', ratio='square', photo='fit')
         entry = self.post(action='save', original='Older.', design=dict(card, **clip)).json['item']
         self.post('bob', action='save', original='Newer.')
         self.publish('bob')
@@ -664,7 +665,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(first()['music'], clip)
 
     def test_reviewed_mood_uses_the_post_audience_and_saved_snapshot(self):
-        card = dict(layout='botanical', font='serif', ratio='square', photo='fit')
+        card = dict(layout='wildflower', font='serif', ratio='square', photo='fit')
         design = dict(card, mood='acoustic')
         entry = self.post(action='save', original='Cozy morning', design=design).json['item']
         feed = '/api/diary/community'
@@ -697,7 +698,7 @@ class DiaryTests(unittest.TestCase):
 
     def test_private_moods_round_trip_and_clear(self):
         self.post(action='save',original='A walk by the river.')
-        appearance=dict(layout='botanical',font='serif',ratio='square',photo='fit')
+        appearance=dict(layout='wildflower',font='serif',ratio='square',photo='fit')
         for mood in ('happy','excited','proud','worship','hopeful','inspired','calm','acoustic','relaxed',
                      'curious','thoughtful','nostalgic','tired','anxious','stressed','sad','lonely','angry','rainy'):
             with self.subTest(mood=mood):
@@ -709,7 +710,7 @@ class DiaryTests(unittest.TestCase):
 
     def test_private_card_preserves_legacy_versions_feedback_and_sharing(self):
         day = '2026-12-15'
-        design = dict(layout='letter', font='serif', ratio='square', photo='fit', track='grace', start=3, length=10,
+        design = dict(layout='airmail', font='serif', ratio='square', photo='fit', track='grace', start=3, length=10,
                       mood='calm', align='center', zoom=120, x=0, y=100)
         self.post(action='save', original='I has tea.', rich=['<b>I has tea.</b>', ''])
         with self.db() as c:
@@ -720,7 +721,7 @@ class DiaryTests(unittest.TestCase):
             else:
                 self.assertEqual(self.publish(visibility=visibility).status_code,200)
             before = self.get().json['items'][0]
-            design['layout'] = 'paper' if visibility == 'public' else 'letter'
+            design['layout'] = 'lined' if visibility == 'public' else 'airmail'
             self.assertEqual(self.post(action='design', design=design).status_code, 200)
             self.assertEqual(self.get().json['items'][0], dict(before, design=design))
             self.assertEqual(self.post('bob', action='design', design=design).status_code, 404)
@@ -738,7 +739,7 @@ class DiaryTests(unittest.TestCase):
 
     def test_free_topic_and_design_are_entry_scoped_and_validated(self):
         day = '2026-12-15'
-        design = dict(layout='botanical', font='sans-serif', ratio='portrait', photo='fill')
+        design = dict(layout='wildflower', font='sans-serif', ratio='portrait', photo='fill')
         self.post(action='save', original='First.')
         with self.db() as c:
             c.execute("INSERT INTO diary_topics VALUES(?,'Daily prompt','','','')", (day,))
@@ -860,6 +861,67 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_requests').fetchone()[0], 0)
             self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_cache').fetchone()[0], 0)
             self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0], 1)
+
+    def stream_events(self, *events):
+        return BytesIO(b''.join(b'event: x\ndata: ' + json.dumps(event).encode() + b'\n\n' for event in events))
+
+    def streamed(self, *, end='response.completed', status='completed', pieces=None):
+        text = json.dumps({'corrected': 'I have a "book".\nIt is 책 \U0001f600.', 'feedback': '[필수 교정] has → have'})
+        pieces = pieces or [text[i:i + 3] for i in range(0, len(text), 3)]
+        return self.stream_events(*[{'type': 'response.output_text.delta', 'delta': piece} for piece in pieces],
+            {'type': end, 'response': {'status': status, 'usage': {'input_tokens': 10, 'output_tokens': 20}, 'output': [
+                {'type': 'message', 'content': [{'type': 'output_text', 'text': text}]}]}})
+
+    def correct_live(self, answer):
+        self.assertEqual(self.post(action='save', original='I has a book.').status_code, 200)
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED': '1', 'OPENAI_API_KEY': 'fixture'}), \
+                patch('studio_correction_stream.SEND_SECONDS', 0), \
+                patch('studio_diary.urlopen', side_effect=answer) as send:
+            response = self.post(action='correct', consent=True, stream=True)
+            response.get_data()
+        return response, send
+
+    def test_live_correction_sends_text_then_the_saved_result(self):
+        response, send = self.correct_live(lambda req, timeout: self.streamed())
+        self.assertTrue(json.loads(send.call_args.args[0].data)['stream'])
+        self.assertEqual((response.status_code, response.mimetype), (200, 'application/x-ndjson'))
+        rows = [json.loads(line) for line in response.get_data(as_text=True).splitlines()]
+        corrected = 'I have a "book".\nIt is 책 \U0001f600.'
+        self.assertGreater(len(rows), 4)
+        self.assertEqual(''.join(row['text'] for row in rows[:-1]), corrected)
+        self.assertEqual([row['done'] for row in rows[:-1]], [False] * (len(rows) - 2) + [True])
+        self.assertEqual(rows[-1], {'status': 200, 'result': {'corrected': corrected, 'feedback': '[필수 교정] has → have'}})
+        self.assertEqual(self.get().json['items'][0]['corrected'], corrected)
+
+    def test_live_correction_is_saved_when_the_writer_leaves(self):
+        self.assertEqual(self.post(action='save', original='I has a book.').status_code, 200)
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED': '1', 'OPENAI_API_KEY': 'fixture'}), \
+                patch('studio_diary.urlopen', side_effect=lambda req, timeout: self.streamed()):
+            response = self.client.post('/api/student/diary', headers={'X-Test-Member': 'alice'}, buffered=False,
+                                        json=dict(action='correct', consent=True, stream=True))
+            next(iter(response.response))
+            response.close()
+            for _ in range(100):
+                if self.get().json['items'][0]['corrected']:
+                    break
+                time.sleep(.02)
+        self.assertTrue(self.get().json['items'][0]['corrected'].startswith('I have a'))
+
+    def test_live_correction_failures_return_the_use(self):
+        text = '{"corrected":"I have'
+        cut = lambda req, timeout: self.stream_events({'type': 'response.output_text.delta', 'delta': text})
+        incomplete = lambda req, timeout: self.streamed(end='response.incomplete', status='incomplete')
+        for answer, sent in ((OSError('offline'), False), (cut, True), (incomplete, True)):
+            with self.subTest(sent=sent, answer=answer):
+                response, _ = self.correct_live(answer)
+                self.assertEqual(response.status_code, 200 if sent else 502)
+                last = json.loads(response.get_data(as_text=True).splitlines()[-1]) if sent else {'status': 502, 'result': response.json}
+                self.assertEqual(last['status'], 502)
+                self.assertIn('차감되지 않았습니다', last['result']['error'])
+                self.assertEqual(self.get().json['items'][0]['corrected'], '')
+                with self.db() as c:
+                    self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0], 0)
+                    self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_requests').fetchone()[0], 0)
 
     def test_private_and_delete(self):
         self.assertEqual(self.client.get('/api/student/diary').status_code,403)
@@ -1281,9 +1343,47 @@ class DiaryTests(unittest.TestCase):
         self.assertIn('data-journal-frame="tape"',clean_diary_rich([img%'tape',''])[0])
         self.assertNotIn('data-journal-frame',clean_diary_rich([img%'evil',''])[0])
         base=dict(font='serif',ratio='square',photo='fit')
-        for layout in ('lined','grid','dotted','kraft'):
+        for layout in ('lined','grid','dotted','ringnote','wildflower','eucalyptus','sunset','night','airmail','news','craft'):
             self.assertTrue(valid_design(dict(base,layout=layout)))
         self.assertFalse(valid_design(dict(base,layout='unknown')))
+
+    def test_retired_papers_open_on_plain_paper_and_keep_everything_else(self):
+        from studio_diary_design import RETIRED_LAYOUTS, OPTIONS
+        self.assertFalse(RETIRED_LAYOUTS & set(OPTIONS['layout']))
+        design=dict(layout='lined',font='serif',ratio='square',photo='fit',mood='happy',track='morning')
+        saved=self.post(action='save',original='An older entry',design=design).json['item']
+        card={k:v for k,v in design.items() if k not in ('track','mood')}
+        self.assertEqual(self.post(action='publish',visibility='public',share_consent=True,updated=saved['updated'],
+                                   card_design=card,manual_review=True).status_code,200)
+        with self.db() as c:
+            c.execute("UPDATE diary_designs SET layout='botanical',published_card=REPLACE(published_card,'lined','botanical')")
+        self.assertEqual(self.get().json['items'][0]['design'],dict(design,layout='plain'))
+        self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['card_design'],dict(card,layout='plain'))
+        # A page left open across the update can still save.
+        self.assertEqual(self.post(action='design',day=saved['day'],entry_id=saved.get('entry_id'),design=dict(design,layout='kraft')).status_code,200)
+        self.assertEqual(self.get().json['items'][0]['design']['layout'],'plain')
+
+    def test_tapes_stretch_and_memo_writing_is_bounded_plain_text(self):
+        from studio_diary_rich import clean_diary_rich, MEMOS
+        import re
+        from pathlib import Path
+        def clean(sticker,attrs):
+            return clean_diary_rich([f'<span data-journal-sticker="{sticker}" {attrs}></span>',''])[0]
+        long_tape='data-journal-placement="500,300,600,0,12000,2"'
+        self.assertIn(long_tape,clean('tape-sage',long_tape))
+        self.assertNotIn('placement',clean('bear',long_tape))
+        for ratio in (999,25001):
+            self.assertNotIn('placement',clean('tape-sage',long_tape.replace('12000',str(ratio))))
+        note=clean('memo-yellow','data-journal-note="&lt;b&gt;Hi&quot; onclick=&quot;x"')
+        self.assertIn('data-journal-note="&lt;b&gt;Hi&quot; onclick=&quot;x"',note)
+        self.assertIn('data-journal-note="'+'a'*60+'"',clean('memo-yellow','data-journal-note="'+'a'*500+'"'))
+        self.assertNotIn('note',clean('bear','data-journal-note="Hi"'))
+        placed='data-journal-placement="500,1000,180,0,1000,2" data-journal-set data-journal-big'
+        self.assertIn('data-journal-big="" data-journal-set=""',clean('bear',placed))
+        self.assertNotIn('data-journal-set',clean('bear','data-journal-set'))
+        source=(Path(__file__).resolve().parents[1]/'frontend/js/journal-placement.js').read_text(encoding='utf-8')
+        memos=source[source.index('const journalMemos={'):].split('}')[0]
+        self.assertEqual(set(re.findall(r"'?([a-z-]+)'?:\d+",memos)),set(MEMOS))
 
     def test_feed_marks_entries_written_from_the_daily_topic(self):
         feed='/api/diary/community?page=1'
@@ -1585,7 +1685,7 @@ class DiaryTests(unittest.TestCase):
               +f'<img src="{src}" data-journal-photo="left" data-journal-placement="300,600,400,30,1333,1" onerror="evil()">'
               +'<img src="https://example.invalid/x" data-journal-photo="wide">'
               +'<span data-journal-sticker="unknown"></span>', '']
-        design={'layout':'lavender','font':'serif','ratio':'post','photo':'fit'}
+        design={'layout':'sunset','font':'serif','ratio':'post','photo':'fit'}
         response=self.post(action='save',original='Hello world',rich=rich,design=design)
         self.assertEqual(response.status_code,200)
         item=response.json['item']
@@ -1608,7 +1708,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.get(feed).json['items'],[])
         shared=self.client.get(feed,headers={'X-Test-Member':'bob'}).json['items'][0]
         self.assertEqual(shared['journal_rich'],item['rich'])
-        self.assertEqual(shared['card_design']['layout'],'lavender')
+        self.assertEqual(shared['card_design']['layout'],'sunset')
         self.assertEqual(self.post(**{**kwargs,'manual_review':False},rich_presentation=True).status_code,400)
         self.assertEqual(self.post(action='save',original='Updated',rich=['Updated','']).status_code,200)
         self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'bob'}).json['items'],[])

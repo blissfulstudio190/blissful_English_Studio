@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from flask import request, Response
 from studio_http import PRIVATE_CACHE, private_json
 from studio_journal_music import register_music_catalog
-from studio_diary_design import public_card, valid_design, store_design
+from studio_diary_design import current_design, public_card, valid_design, store_design
 from studio_diary_entries import journal_entries
 from studio_diary_sharing import FEED_SCOPES, set_visibility, unpublish
 from studio_journal_tracks import music_clip, valid_music
@@ -32,7 +32,9 @@ from studio_diary_recordings import register_diary_recordings
 from studio_diary_schema import ensure_diary_schema as schema
 # Compatibility export for existing application callers.
 from studio_learning_rules import mistake_candidates
+from studio_request_timing import ai_call
 from studio_correction import proofreading_payload, parse_proofreading_response
+from studio_correction_stream import read_events, stream_reply
 from studio_ai_budget import OPENAI_LIMIT_MESSAGE, learning_intro_active, openai_allowed, record_openai_usage, warn_provider_quota
 
 
@@ -354,14 +356,15 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             c.commit()
         return True
 
-    def request_correction(original, today, *, target_expression=None):
+    def request_correction(original, today, *, target_expression=None, on_text=None):
         # Reuse the previously configured Content Studio proofreading key,
         # model and Responses API. Never send student identity or metadata.
         return parse_proofreading_response(provider_request(
-            lambda model: proofreading_payload(original, model, target_expression=target_expression), today))
+            lambda model: proofreading_payload(original, model, target_expression=target_expression), today, on_text))
 
-    def provider_request(build_payload, today):
+    def provider_request(build_payload, today, on_text=None):
         payload = build_payload(os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini')
+        if on_text: payload['stream'] = True
         req = Request('https://api.openai.com/v1/responses',data=json.dumps(payload).encode(),
             headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'},method='POST')
         # One retry only for a potentially transient upstream rejection.
@@ -369,8 +372,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         deadline = time.monotonic() + 28
         for attempt in range(2):
             try:
-                with urlopen(req,timeout=min(20,max(1,deadline-time.monotonic()))) as res:
-                    result=json.loads(res.read(100000))
+                with ai_call('diary_correction',payload['model']) as call:
+                    with urlopen(req,timeout=min(20,max(1,deadline-time.monotonic()))) as res:
+                        # The writer sees a streamed answer grow, so it may take longer.
+                        result=read_events(res,call.watch(on_text),75) if on_text else json.loads(res.read(100000))
+                        call['result']=result
                 break
             except HTTPError as exc:
                 provider_code, provider_type, provider_reason, limits = diary_provider_diagnostics(app, exc)
@@ -414,9 +420,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             return reply(502,error='현재 AI 다듬기 서비스가 일시적으로 응답하지 못하고 있어요. 사용 횟수는 차감되지 않았습니다. 잠시 후 다시 시도해 주세요.',code='diary_provider_busy')
         return reply(502,error='문장을 다듬지 못했어요. 사용 횟수는 차감되지 않았습니다. 다시 시도해 주세요.')
 
-    def complete_correction(owner, day, today, original, token, manual_review=False):
+    def complete_correction(owner, day, today, original, token, manual_review=False, on_text=None):
         try:
-            corrected, feedback = request_correction(original, today)
+            corrected, feedback = request_correction(original, today, on_text=on_text)
         except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
             return correction_failure(owner, day, today, token, exc)
         with db() as c:
@@ -454,6 +460,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             return reply(display_name=diary_display_names(c,teacher_display_name,TEACHER_DIARY_OWNER).get(owner, 'Member'))
         if action == 'publish':
             return publish_diary(c, owner, day, data)
+        if 'design' in data:
+            data['design'] = current_design(data['design'])
         if 'design' in data and not valid_design(data['design']):
             return reply(400, error='일기 디자인을 확인해 주세요.')
         if not valid_comparison(data.get('comparison')):
@@ -521,7 +529,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             original, token, error = prepare_correction(c, owner, day, today, data)
             if error is not None:
                 return error
-        return complete_correction(owner, day, today, original, token, data.get('manual_review') is True)
+        def complete(on_text=None):
+            return complete_correction(owner, day, today, original, token, data.get('manual_review') is True, on_text)
+        return stream_reply(app, complete) if data.get('stream') is True else complete()
 
     # The writing workspace uses the same reservation, provider, cost ledger and
     # failure policy without creating diary entries or enabling diary AI.

@@ -291,6 +291,21 @@ and keep it in encrypted external storage. Restoration must use an isolated
 copy, never the live database. A successful local restore drill does not
 verify the off-site copy.
 
+### Outside backup copy (December 25, 2026)
+
+The daily and weekly files share a disk with the live database. When all four settings below are on the **web service**, the same scheduled run also sends an encrypted copy to S3-compatible storage at another company. Without them nothing changes, and System Status says the backups are only on this server.
+
+| Setting | Value |
+| --- | --- |
+| `OFFSITE_BACKUP_URL` | `https://storage-address/bucket-name` |
+| `OFFSITE_BACKUP_KEY_ID`, `OFFSITE_BACKUP_SECRET` | A key that can only read and write this private bucket |
+| `OFFSITE_BACKUP_PASSPHRASE` | 20 or more characters, also kept somewhere outside Render |
+| `OFFSITE_BACKUP_REGION` | Optional; `auto` unless the storage company names one |
+
+The file is encrypted (AES-256-GCM) before it leaves. Seven daily copies replace one another and the first copy of each month stays. Each upload's size is checked. A failed copy keeps the server's own backup, leaves the day pending so the next window tries again, and turns System Status critical once 36 hours pass without a copy.
+
+**Losing the passphrase makes the copies unreadable, and nobody can recover it.** To restore, download a copy and run `python studio_offsite_backup.py copy.enc restored.sqlite3` with the passphrase set, then follow the isolated restore steps above. Do this once after setup. Only a stand-in storage service was used in tests.
+
 ## Analytics quality and reporting (December 2026)
 
 - GA sources live in `frontend/analytics/` and are composed only into the
@@ -438,3 +453,59 @@ Lab medians on synthetic data (60 members, 1,800 notes with 300 300-KB files, 60
 | Member notice poll | 13 ms | 4 ms |
 
 Next: style recalculation dominates what remains (about 1.1 MB of CSS, 418 `:has()` uses). Production CPU, memory, database size and field performance are unmeasured.
+
+### Fewer style and layout passes (2026-12-25)
+
+Style recalculation on this stylesheet costs about the same whether one or many elements changed, because `html` and `body` carry `:has()` rules. The gain comes from asking for layout less often:
+
+- Adaptive menus take their width from the resize observer, skip notices that change no input, and reuse a measurement taken with the same items and width, checking only that it still fits. Fonts, text size and window changes clear it.
+- The error summary checks a message's text before its visibility. The study dock checks ownership and hidden ancestors before geometry. A hidden Reader reads no width.
+- Page changes scroll only when the page has scrolled since the last one.
+- `#records`, the month grid and upcoming bookings use `content-visibility:auto`, so they are drawn when near the viewport. Full-page screenshots leave them blank. They clip at the edge, so `#records` keeps room for focus rings.
+- The Studio Workspace rail remembers only the teacher's own press, not a resize.
+- The guest script drops whole-line comments at build time.
+
+Lab results on the same synthetic data, 390 px, 4x CPU slowdown, 20 Mbps and 180 ms latency; not field data. Each figure is the median of three runs, and the range is two rounds, alternating with main at 87a92f3 ("before"). The machine's speed varies.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Member first load | 3.2-3.5 s | 2.4-3.0 s |
+| Member repeat load | 2.2-2.5 s | 1.6-2.4 s |
+| Teacher first load | 2.9-3.8 s | 2.7-2.8 s |
+| Teacher repeat load | 2.8-3.3 s | 1.8-2.2 s |
+| Member opens Reader | 654-790 ms | 242-364 ms |
+| Teacher opens Reader | 947-1,186 ms | 445-540 ms |
+| Teacher opens Students | 618-691 ms | 236-374 ms |
+| Teacher first opens the calendar | 512-533 ms | 492-612 ms |
+
+First content paints at about 1.1 s in both. The calendar holds more than 200 upcoming bookings here, which is what keeps it near 0.5 s. Median member menu click to paint fell from about 285 ms to 210 ms, and member pages scrolled at 57-60 fps. Menus showed the same destinations as before in 420 combinations of role, page and width.
+Production runs in Oregon, so each request from Korea also pays the ocean round trip.
+
+### First load, server threads and timing (2026-12-25)
+
+- **Study code after the first page.** Home, Booking and the teacher calendar open without the Reader and journal bundle. It is fetched early at low priority and runs once the page has loaded (`loadStudyAfterFirstView`). Until then a button press is held, starts the load at once and then runs. Other pages still wait for the bundle, and so does a mock-test result saved before signing up. A new landing page belongs in `studioLightViews` only if it works without that bundle. The learning overview, where members land, also opens first; its other tabs still wait.
+- **Header.** Menus ask for fonts after loading, and read their width again when the page's class changes instead of measuring once with the old width.
+- **Footer logo.** Signed-in pages use the 34 KB WebP that guests already had, not also the 114 KB PNG.
+- **Threads.** `studio_request_timing.widen_server` raises Waitress's default from 4 to 8 on Render. One AI answer can hold a thread for up to 28 seconds. `--threads` in the start command still wins.
+- **Timing logs.** Logger `studio.timing` writes `Slow API request` at 300 ms or more, `API timing` every 10 minutes while requests arrive (count, p50, p95, max and the three slowest endpoints), and `AI call` with the kind, model, seconds, output tokens and outcome. They hold no member, query, body or answer. Queue wait and network time are not included.
+
+Lab results against main at ec4bed05: same synthetic data, cold cache, HTTP/2, 20 Mbps, median of five loads. Not field data.
+
+| First load | Before | After |
+| --- | --- | --- |
+| Member, phone (4x slower CPU), 180 ms | 2.9 s | 1.9 s |
+| Teacher, phone (4x slower CPU), 180 ms | 3.0 s | 2.2 s |
+| Member, phone (4x slower CPU), 80 ms | 2.6 s | 2.0 s |
+| Teacher, phone (4x slower CPU), 80 ms | 2.7 s | 2.3 s |
+| Member, desktop, 180 ms | 1.1 s | 1.0 s |
+| Teacher, desktop, 180 ms | 1.2 s | 1.1 s |
+
+Single teacher phone loads ranged from 2.1 to 2.6 s. Teacher pages scrolled at 56-60 fps with the CPU slowed four times. Correction prompts already ask only for the text and short tips, so most AI time is the provider writing.
+
+### Live diary correction (2026-12-25)
+
+AI 다듬기 in the journal sends `stream: true`. `studio_correction_stream.py` reads the provider's event stream on its own thread and passes the corrected text on as JSON lines; the last line holds the status and the saved result. Nothing is sent before the first text, so an early failure keeps its normal HTTP status. If the writer leaves, the correction is still saved. If it fails midway, the unfinished text goes away and the use is returned. Requests without `stream` answer as before, and so do vocabulary and note corrections. The `AI call` log line adds `first text`. Tests use a stand-in provider; no real provider stream was available.
+
+## Unused style cleanup (December 25, 2026)
+
+About 60 KB of the 1.19 MB style source was removed. A rule went only if it needs a class or ID that no source file contains, or if a later rule with the same selector, conditions and importance always replaces it. Nested rules and newer CSS values were left alone. The computed style of every element on the guest, member and teacher pages was compared with main in Chromium and matched. When you delete a screen, delete its rules too.

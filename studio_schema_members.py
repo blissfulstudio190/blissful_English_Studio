@@ -58,6 +58,7 @@ def member_profile(c):
     c.execute("DROP TRIGGER IF EXISTS students_google_voice_default")
     c.execute(f"""CREATE TRIGGER IF NOT EXISTS students_emma_voice_default AFTER INSERT ON students
         WHEN NEW.speech_voice='device:google' BEGIN UPDATE students SET speech_voice='{DEFAULT_READING_VOICE}' WHERE id=NEW.id; END""")
+    if 'dictionary_mode' not in cols: c.execute("ALTER TABLE students ADD COLUMN dictionary_mode TEXT NOT NULL DEFAULT 'ko'")
     if 'birth_date' not in cols: c.execute('ALTER TABLE students ADD COLUMN birth_date TEXT')
     for key in ('guest_contact_email','guest_focus','english_last_name','english_first_name','english_middle_initial'):
         if key not in cols: c.execute('ALTER TABLE students ADD COLUMN '+key+' TEXT')

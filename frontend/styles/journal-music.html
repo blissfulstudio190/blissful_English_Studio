@@ -100,6 +100,29 @@
  #studentJournalPage .journal-practice-heading:has(.journal-apple-mini) .journal-apple-toggle{margin-inline-start:0}
  .journal-practice-heading .journal-music>:is(.journal-song-credit,p){order:2;flex-basis:100%;min-width:0;text-align:end}
  .journal-song-credit:empty{display:none}
+ /* With room, tools, song and formatting share one row, so a song adds no empty line.
+    An open player or credit still takes the full row below them. */
+ @media screen and (min-width:600px){
+  main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading:has(>.journal-music>.journal-music-player)>.journal-media-tools{flex:0 1 auto}
+  /* Tools, play, title and formatting keep this order in every open and closed state. */
+  #studentJournalPage .journal-practice-heading:has(>.journal-music>.journal-music-player)>:is(.journal-format,.journal-format[open])>summary,
+  #studentJournalPage .journal-practice-heading:has(>.journal-music>.journal-music-player)>.journal-format{order:3}
+  #studentJournalPage .journal-practice-heading:has(>.journal-music>.journal-music-player) .diary-rich-toolbar{order:5}
+  #studentJournalPage .journal-practice-heading>.journal-music>.journal-song-editor{order:2;flex:0 1 auto;max-width:min(40%,360px)}
+  #studentJournalPage .journal-practice-heading .journal-apple-toggle{order:2;max-width:min(40%,360px)}
+  #studentJournalPage .journal-practice-heading .journal-apple-player:not(.journal-apple-mini){order:4}
+  #studentJournalPage .journal-practice-heading .journal-music>:is(.journal-song-credit,p){order:4}
+ }
+ /* On a phone the song keeps its own row and starts where the tools and the page start.
+    Focus mode hides the tools, so there it stays beside the formatting button. */
+ @media screen and (max-width:599px){
+  #studentJournalPage:not(.writing-focus) .journal-practice-heading>.journal-music>.journal-song-editor{margin-inline:-10px auto;max-width:100%}
+  /* The 44px touch area reaches into the page margin, so the icon itself lines up. */
+  #studentJournalPage:not(.writing-focus) .journal-practice-heading>.journal-music>.journal-song-editor>.journal-song{justify-content:flex-start;padding:0 0 0 12px}
+  #studentJournalPage:not(.writing-focus) .journal-practice-heading .journal-apple-toggle{margin-inline:0 auto;padding-inline-start:2px;max-width:100%}
+  #studentJournalPage:not(.writing-focus) .journal-practice-heading .journal-apple-mini{margin:0}
+  #studentJournalPage:not(.writing-focus) .journal-practice-heading .journal-music>:is(.journal-song-credit,p){text-align:start}
+ }
  .diary-music-consent:not([hidden]){
   display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:10px;
   padding:12px;margin:0;background:#f5f1fa;border-radius:10px;cursor:pointer;line-height:1.55;font-size:14px
@@ -111,7 +134,7 @@
  /* The feed shares its touch row with More and, when available, Bookmark. */
  @media screen{
   #sevenBeatitudesFeed .diary-feed-body .music-credit{clear:right}
-  #sevenBeatitudesFeed .diary-feed-tools .journal-apple-toggle{font-size:max(14px,.875rem);min-width:44px}
+  #sevenBeatitudesFeed .diary-feed-tools .journal-apple-toggle{font-size:max(14px,.875rem);min-width:44px;padding-inline-start:0}
   #sevenBeatitudesFeed .journal-apple-toggle>span{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
   #sevenBeatitudesFeed .diary-feed-tools .feed-music{
    --music-icon:10px;--music-inset:0px;--music-triangle:5px;--music-play-width:8px;--music-stop:9px;
@@ -245,7 +268,7 @@
  .journal-music .music-row>.music-pick[aria-pressed=true]{color:#50317e}
  .music-lengths .music-length[aria-pressed=true]{background:#eee6fa;color:#50317e}
  .music-cover[data-track=rain]{background:repeating-linear-gradient(110deg,#c5e5f5 0 2px,transparent 2px 8px),linear-gradient(#587591,#bacdd6)}
- .music-cover{width:46px;height:46px;border-radius:9px;flex:none;background:radial-gradient(circle at 65% 37%,#fff4b4 0 14%,transparent 15%),radial-gradient(ellipse 95% 55% at 15% 102%,#964d69 99%,transparent),linear-gradient(160deg,#ee8897,#ffce72 70%,#b86268 71%)}
+ .music-cover{flex:none;background:radial-gradient(circle at 65% 37%,#fff4b4 0 14%,transparent 15%),radial-gradient(ellipse 95% 55% at 15% 102%,#964d69 99%,transparent),linear-gradient(160deg,#ee8897,#ffce72 70%,#b86268 71%)}
  .music-cover[data-genre=jazz]{background:radial-gradient(circle at 32% 64%,#edbc70 0 18%,transparent 19%),linear-gradient(125deg,#382940 46%,#985063 47%)}
  .music-cover[data-genre=bossaNova]{background:radial-gradient(circle at 62% 31%,#fff6ca 0 14%,transparent 15%),linear-gradient(155deg,#ffb479 52%,#4caa9d 53%)}
  .music-cover[data-genre=lofi]{background:linear-gradient(50deg,#383965 28%,transparent 29%),linear-gradient(142deg,#785996,#efadc3)}

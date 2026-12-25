@@ -34,7 +34,8 @@ def valid_image(src):
 
 class RichCleaner(HTMLParser):
     tags={'b','strong','i','em','u','s','strike','div','p','br','span','font','ul','ol','li','img','h1','h2','h3','h4','blockquote','sub','sup'}
-    fonts={'Gowun Dodum','Georgia','Arial','Times New Roman','Verdana','Tahoma','Courier New','sans-serif','serif'}
+    fonts={'Gowun Dodum','Georgia','Arial','Times New Roman','Verdana','Tahoma','Courier New','sans-serif','serif',
+           'Gaegu','Nanum Pen Script','Gamja Flower'}
     def __init__(self):
         super().__init__(convert_charrefs=True); self.out=[]; self.stack=[]; self.images=0
     def allowed_styles(self, css):

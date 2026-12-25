@@ -21,7 +21,7 @@ _TEMPORARY = '결제선생 브라우저 응답이 중단되어 새 브라우저�
 _PROTOCOL = '결제선생 브라우저 제어 응답을 확인할 수 없습니다.'
 _ENV = ('PATH', 'HOME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'TMP', 'TEMP',
         'PLAYWRIGHT_BROWSERS_PATH', 'LD_LIBRARY_PATH', 'XDG_CACHE_HOME',
-        'FONTCONFIG_PATH', 'SSL_CERT_FILE', 'SSL_CERT_DIR')
+        'FONTCONFIG_PATH', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'PAYSSAM_SESSION_FILE')
 
 
 def _write(stream, message):
@@ -109,6 +109,11 @@ def _exchange(channel, payload, authorize, capacity, attempt_seconds, result_sec
             if message.get('status') == 'retry':
                 raise DeliveryRetryable(_TEMPORARY)
             raise DeliveryBlocked('결제선생의 납부 내역을 확인해 주세요.')
+        if payload.get('operation') == 'session':
+            # A login check can never request a grant.
+            if event != 'result':
+                raise DeliveryBlocked(_PROTOCOL)
+            return _result(message, True, 'active')
         if event == 'capacity' and capacity is not None and not authorized and type(message.get('low')) is bool:
             channel.send({'ok': bool(capacity(message['low']))})
         elif event == 'authorize' and not authorized:
@@ -172,6 +177,11 @@ def payment_isolated(name, phone, item, amount):
                 BROWSER_ATTEMPT_SECONDS, BROWSER_RESULT_SECONDS)
 
 
+def check_session_isolated():
+    return _run(dict(operation='session'), None, None, [sys.executable, str(Path(__file__).resolve())],
+                BROWSER_ATTEMPT_SECONDS, BROWSER_RESULT_SECONDS)
+
+
 def _child_request(event, **fields):
     _write(sys.stdout.buffer, dict(event=event, **fields))
     reply = _decode(sys.stdin.buffer.readline(_LIMIT))
@@ -190,6 +200,11 @@ def _child():
     from studio_payssam_browser import send_invoice
     try:
         payload = _decode(sys.stdin.buffer.readline(_LIMIT))
+        if payload.get('operation') == 'session':
+            from studio_payssam_browser import check_session
+            check_session()
+            _write(sys.stdout.buffer, dict(event='result', status='active', reason=''))
+            return
         args = payload['name'], payload['phone'], payload['item'], payload['amount']
         def authorize():
             return _child_request('authorize')

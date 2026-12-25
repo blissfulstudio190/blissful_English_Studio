@@ -4,6 +4,7 @@ import http.client
 import json
 import logging
 import os
+from pathlib import Path
 import re
 import secrets
 import time
@@ -20,6 +21,7 @@ import studio_member_phone as member_phone
 import studio_order_policy as order_policy
 import studio_payssam_browser as payssam_browser
 import studio_payssam_attempt as payssam_attempt
+import studio_payssam_session as payssam_session
 from studio_invoice_timing import WORKER_POLL_SECONDS
 import studio_request_context as context
 import studio_settings as settings
@@ -99,7 +101,8 @@ def _queue_enabled():
 
 def automatic():
     if payssam_browser.requested():
-        return checkout_policy.card_request_enabled() and payssam_browser.configured()
+        return checkout_policy.card_request_enabled() and (
+            payssam_browser.configured() or bool(_fallback_configuration()))
     return _queue_enabled() and bool(_configuration())
 
 
@@ -117,14 +120,15 @@ def prepare_alert(c, order_id, student, duration, quantity, amount, created, rec
             alerts = []
             queue.record_configuration_failure(c, order_id, created, alerts=alerts)
             return lambda: _send_alerts(alerts)
-        provider = 'playwright'
+        # Without a usable browser login the phone takes the order from the start.
+        provider = 'playwright' if payssam_browser.configured() else queue.DEVICE_FALLBACK
     else:
         config = _configuration()
         if not config:
             return
         path, _ = config
         provider = 'macrodroid'
-    if provider == 'playwright' or _queue_enabled():
+    if provider != 'macrodroid' or _queue_enabled():
         # Public, order-specific tag. Never disclose a job binding, claim, or webhook token.
         code = secrets.token_hex(6).upper()
         reference = _reference(order_id, student, duration, quantity, amount, recipient_phone, code)
@@ -210,7 +214,10 @@ def _tick():
                                    fallback_notify=(lambda delivery: _notify(fallback[0], delivery))
                                    if fallback else None)
             if not pause and payssam_browser.payment_requested():
-                payments.dispatch(settings.DB, time.time, _sent_details, alerts)
+                if payments.dispatch(settings.DB, time.time, _sent_details, alerts):
+                    return pause
+            if not pause and payssam_browser.configured():
+                payssam_session.dispatch(settings.DB, time.time, alerts, fallback_enabled=bool(fallback))
             return pause
         finally:
             _send_alerts(alerts)
@@ -239,6 +246,9 @@ def _worker():
 def start_worker():
     if (_queue_enabled() and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE
             and (payssam_browser.requested() or _device())):
+        # Renewed login state lives beside the private database, never in the repository.
+        os.environ.setdefault('PAYSSAM_SESSION_FILE',
+                              str(Path(settings.DB).resolve().with_name('payssam-session.json')))
         threading.Thread(target=_worker, name='card-invoices', daemon=True).start()
 
 

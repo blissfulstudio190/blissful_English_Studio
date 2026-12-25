@@ -100,6 +100,27 @@ class LearningInsightsTests(unittest.TestCase):
         self.c.execute("DELETE FROM students WHERE id='a'")
         self.assertEqual([r['owner'] for r in self.c.execute('SELECT owner FROM study_time')], ['b'])
 
+    def test_ten_minute_day_merges_once_a_day_and_belongs_to_its_owner(self):
+        from datetime import timedelta
+        from studio_ten_minutes import init_ten_minutes, record_ten_minutes, ten_minute_day
+        init_ten_minutes(self.c);init_ten_minutes(self.c)
+        day=self.now.date().isoformat()
+        step=lambda kind,count=1:dict(kind=kind,count=count)
+        self.assertIsNone(ten_minute_day(self.c,'a',day))
+        self.assertEqual(record_ten_minutes(self.c,'a',[step('words',3)],False,self.now),dict(finished=False,steps=[step('words',3)]))
+        done=dict(finished=True,steps=[step('words',3),step('mistakes',2),step('speak')])
+        self.assertEqual(record_ten_minutes(self.c,'a',[step('speak'),step('mistakes',2)],True,self.now),done)
+        # A repeat, or a little more practice later, never reopens a finished day.
+        self.assertEqual(record_ten_minutes(self.c,'a',[step('words',1)],False,self.now),done)
+        self.assertIsNone(ten_minute_day(self.c,'b',day))
+        self.assertIsNone(ten_minute_day(self.c,'a',(self.now+timedelta(days=1)).date().isoformat()))
+        for steps,finished in (([],True),(None,True),([step('other')],True),([step('words',4)],True),([step('words',True)],True),
+                               ([step(['words'])],True),(['words'],True),([step('words')],1),([step('words')]*5,True)):
+            with self.assertRaises(ValueError):record_ten_minutes(self.c,'b',steps,finished,self.now)
+        record_ten_minutes(self.c,'b',[step('homework')],True,self.now)
+        self.c.execute("DELETE FROM students WHERE id='a'")
+        self.assertEqual([r['owner'] for r in self.c.execute('SELECT owner FROM ten_minute_days')],['b'])
+
     def test_accepted_homework_uses_teacher_date_then_next_lesson(self):
         from unittest.mock import patch
         from studio_learning_tasks import apply_task_change, learning_tasks
@@ -308,6 +329,30 @@ class LearningInsightsTests(unittest.TestCase):
         result=self.call('search?q=hello')
         self.assertEqual(result.status_code,200)
         self.assertFalse(any(r['kind']=='journal' for r in result.json['items']))
+    def test_reader_moves_are_all_or_nothing_and_progress_follows_pages(self):
+        from studio_reader_library import create_reader_folder, move_reader_documents, reader_progress
+        c=sqlite3.connect(':memory:'); self.addCleanup(c.close); c.row_factory=sqlite3.Row
+        c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)'); c.execute("INSERT INTO students VALUES('a'),('b')")
+        reader_library_init(c)
+        pages=[dict(page=1,text='abcd'),dict(page=1,text='efgh'),dict(page=2,text='')]
+        one,two=[reader_library_store(c,'a',n,n.encode(),pages,100) for n in ('one.txt','two.txt')]
+        other=reader_library_store(c,'b','x.txt',b'x',pages,100)
+        create_reader_folder(c,'a','BLP'); c.commit()
+        where=lambda: {r['id']:r['folder'] for r in reader_library_list(c,'a')}
+        item=lambda i,to,was='': dict(id=i,folder=to,previous_folder=was)
+        for bad in ([item(one,'BLP'),item(other,'BLP')],[item(one,'BLP'),item(two,'BLP','Old')],[item(one,'Missing')]):
+            with self.assertRaises(LookupError), c: move_reader_documents(c,'a',dict(items=bad))
+            self.assertEqual(where(),{one:'',two:''})
+        for bad in (None,[],[one],[dict(id=one,folder=1,previous_folder='')]):
+            with self.assertRaises(ValueError): move_reader_documents(c,'a',dict(items=bad))
+        move_reader_documents(c,'a',dict(items=[item(one,'BLP'),item(two,'New')],create_folder=True))
+        self.assertEqual(where(),{one:'BLP',two:'New'})
+        self.assertEqual([reader_progress(pages,*at) for at in ((0,2),(1,0),(2,0),(9,0))],[.125,.25,.5,.5])
+        self.assertEqual(reader_progress([dict(page=1,text='abcd')],0,99),1)
+        self.assertEqual({r['progress'] for r in reader_library_list(c,'a')},{None})
+        c.execute('UPDATE reader_library SET position_page=2 WHERE id=?',(one,))
+        self.assertEqual({r['id']:r['progress'] for r in reader_library_list(c,'a')},{one:.5,two:None})
+
     def test_organization_migration_and_snapshot(self):
         self.assertEqual(reader_library_list(self.c,'a')[0]['tags'],[])
         organize_reader_document(self.c,(self.doc,'b'),'Other',['secret'])

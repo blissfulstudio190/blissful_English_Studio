@@ -92,7 +92,7 @@ async function browserPushSubscription(timeoutMs = 0) {
       let target = query().get('returnPage');
       try { if (!safeRoutes.has(target) && typeof pendingStudentView !== 'undefined' && pendingStudentView && typeof studioRoutes !== 'undefined') target = studioRoutes[pendingStudentView]; } catch {}
       form.elements.password.value = '';
-      location.replace('/?page=' + (safeRoutes.has(target) ? target : 'booking'));
+      location.replace('/?page=' + (safeRoutes.has(target) ? target : 'my-lessons'));
     } catch (error) {
       status('studentError',error.message);
       setPending(false); submit.textContent = '로그인'; submit.disabled = false;
@@ -113,7 +113,7 @@ async function browserPushSubscription(timeoutMs = 0) {
       try { for (const key of ['blissful.cart.v1.studio','blissful-policy-return','blissful-trial-intent']) storageSet(sessionStorage,key,null); } catch {}
       location.replace('/');
     } catch (error) {
-      alert('로그아웃을 확인하지 못했습니다. ' + error.message);
+      studioProblem('로그아웃을 확인하지 못했습니다. ' + error.message);
       setPending(false); button.disabled = false;
       if (label) label.textContent = '로그아웃';
     }
