@@ -15,6 +15,7 @@ from scripts.payssam_browser_login import DASHBOARD, MERCHANT, MERCHANTS, ORIGIN
 STATE_FILE = Path("/etc/secrets/payssam-browser.json")
 _CONFIRM = re.compile(r"^1건의 청구서를\s*발송하시겠습니까\?$")
 _SUCCESS = re.compile(r"^청구서를\s*발송했습니다\.$")
+LOGIN_REQUIRED = "결제선생 로그인이 만료되었습니다. 결제선생 로그인을 다시 연결해 주세요."
 
 
 class DeliveryBlocked(Exception):
@@ -104,11 +105,24 @@ def _unique_visible(locator):
     return visible
 
 
+def _signed_out(page):
+    # An expired session first serves the requested page, then the manager site
+    # redirects in the browser to ORIGIN/?returnUrl=... where login is shown.
+    return _at(page.evaluate("window.location.href"), ORIGIN)
+
+
 def _merchant(page):
     if not (_at(page.url, DASHBOARD) or _at(page.url, MERCHANTS)):
-        raise DeliveryBlocked("결제선생 로그인이 필요합니다. 관리자에서 인증 상태를 확인해 주세요.")
-    if not verify_merchant(page):
-        raise DeliveryBlocked("결제선생 사업장 정보가 일치하지 않습니다.")
+        raise DeliveryBlocked(LOGIN_REQUIRED)
+    try:
+        verified = verify_merchant(page)
+    except Exception as exc:
+        if not _transport_error(exc) and _signed_out(page):
+            raise DeliveryBlocked(LOGIN_REQUIRED) from None
+        raise
+    if not verified:
+        raise DeliveryBlocked(LOGIN_REQUIRED if _signed_out(page)
+                              else "결제선생 사업장 정보가 일치하지 않습니다.")
 
 
 def _check_form(page, name, phone, item, amount):

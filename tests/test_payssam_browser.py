@@ -250,6 +250,38 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.visited.count(provider.ORIGIN + "/dashboard"), 1)
         self.assertEqual(self.page.get_by_role("button", name="발송", exact=True).count(), 0)
 
+    def _expired_session_routes(self, *, dashboard=None):
+        """The manager site serves its shell, then redirects to login in the browser."""
+        redirect = ('<!doctype html><meta charset="utf-8"><script>setTimeout(() => location.replace('
+                    '"/?returnUrl=" + encodeURIComponent(location.pathname)), 100)</script>')
+        login = '<!doctype html><meta charset="utf-8"><h1>매니저 로그인</h1>'
+        self.page.unroute("**/*")
+
+        def route_page(route):
+            url = route.request.url
+            if url.startswith(provider.ORIGIN + "/?returnUrl="):
+                body = login
+            elif url == provider.ORIGIN + "/dashboard":
+                body = dashboard or redirect
+            elif url == MERCHANTS:
+                body = redirect
+            else:
+                return route.abort()
+            route.fulfill(status=200, content_type="text/html; charset=utf-8", body=body)
+        self.page.route("**/*", route_page)
+        self.page.goto(provider.ORIGIN + "/dashboard", wait_until="commit")
+
+    def test_expired_login_is_not_reported_as_wrong_merchant(self):
+        for label, dashboard in (
+                ("dashboard", None),
+                ("management", HTML.replace(provider.MERCHANT, "블리스풀 영어 스튜디오..."))):
+            with self.subTest(redirected_from=label):
+                self._expired_session_routes(dashboard=dashboard)
+                with self.assertRaises(provider.DeliveryBlocked) as failure:
+                    self.run_invoice()
+                self.assertEqual(str(failure.exception), provider.LOGIN_REQUIRED)
+                self.assertFalse(self.grants)
+
     def test_wrong_receipt_count_never_returns_success(self):
         self.page.get_by_text("1 건", exact=True).evaluate("(el) => el.textContent = '2 건'")
         with self.assertRaisesRegex(provider.DeliveryBlocked, "발송 결과"):
