@@ -486,3 +486,7 @@ Lab results against main at ec4bed05: same synthetic data, cold cache, HTTP/2, 2
 | Teacher, desktop, 180 ms | 1.2 s | 1.1 s |
 
 Single teacher phone loads ranged from 2.1 to 2.6 s. Teacher pages scrolled at 56-60 fps with the CPU slowed four times. Correction prompts already ask only for the text and short tips, so most AI time is the provider writing.
+
+## Unused style cleanup (December 25, 2026)
+
+About 60 KB of the 1.19 MB style source was removed. A rule went only if it needs a class or ID that no source file contains, or if a later rule with the same selector, conditions and importance always replaces it. Nested rules and newer CSS values were left alone. The computed style of every element on the guest, member and teacher pages was compared with main in Chromium and matched. When you delete a screen, delete its rules too.

@@ -493,7 +493,6 @@ class StudioStructure(unittest.TestCase):
         page=load_studio_page()
         self.assertIn('id="learning-card-alignment"',page)
         self.assertIn('>나의 학습<',page)
-        self.assertIn('journey-next-row:last-child{border-bottom:0!important',page)
 
     def test_launch_guest_spacing(self):
         page=load_studio_page()
@@ -1159,13 +1158,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("$('#headerStudentSignIn').onclick=()=>view('loginPage')",page)
         self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons')}",page)
 
-    def test_lavender_bottom_navigation_and_install_hover(self):
+    def test_install_hover(self):
         page=load_studio_page()
-        style=page.split('<style id="mobile-nav-soft-pastel-final">',1)[1].split('</style>',1)[0]
-        self.assertIn('background:#fff!important;border-top-color:#e3d8ee!important',style)
-        self.assertIn('background:#eee5f8!important;border-color:#e0d3ed!important;color:#66517e!important',style)
-        self.assertIn('background:#e1d0f1!important',style)
-        self.assertIn('outline:2px solid #795ca7!important',style)
         self.assertIn('footer .footer-utility>button#installApp:not([hidden]):is(:hover,:focus-visible){background:transparent!important;color:#51346f!important',page)
 
     def test_signup_payload_explicit_consent_and_policy(self):
@@ -1221,7 +1215,6 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('footer .footer-home-brand{margin:0 auto!important;min-height:0}',css)
         self.assertIn('height:clamp(28px,3.8vh,34px)!important',css)
         self.assertIn('footer .footer-business-row{margin-top:3px;padding-top:4px}',css)
-        self.assertIn('padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))',css)
         self.assertIn('padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))',css)
         self.assertNotIn('overflow:hidden',css)
         self.assertNotIn('position:fixed',css)
@@ -1304,7 +1297,6 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('#authPage .auth-page{margin-bottom:0!important}',css)
         self.assertIn('body>footer{padding-top:0!important;margin-top:0!important}',css)
         self.assertIn('body>footer .footer-home-brand{margin-top:0!important}',css)
-        self.assertIn('padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important',css)
         self.assertNotIn('>main.wrap{padding-top:',css)
         self.assertNotIn('>header{',css)
         self.assertNotIn('overflow:hidden',css)
