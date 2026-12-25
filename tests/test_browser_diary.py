@@ -7749,6 +7749,8 @@ class BrowserDiary(unittest.TestCase):
             goal,meter=page.locator('#gardenStage'),page.locator('#gardenProgress .garden-leaves')
             live=lambda:page.evaluate('window.liveMeters')
             def settled(text,label):
+                # First steps for a new member sit above the garden, and growth waits until it is seen.
+                page.locator('#learningGarden').scroll_into_view_if_needed()
                 expect(goal).to_have_text(text)
                 expect(meter).to_have_attribute('aria-label',label)
                 expect(page.locator('.garden-before,.garden-fill')).to_have_count(0)
@@ -8910,7 +8912,7 @@ class BrowserDiary(unittest.TestCase):
                     return (await studioJsonRequest('student/diary',{action:'publish',day:e.day,entry_id:e.entry_id||e.day,visibility:'public',share_consent:true,updated:e.updated})).visibility}"""),'public')
 
                 page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
-                page.wait_for_function("()=>!!student&&!!document.querySelector('#vocabTab')")
+                page.wait_for_function("()=>!!student&&!!window.studentJournal&&!!document.querySelector('#vocabTab')")
                 page.locator('#vocabTab').evaluate('e=>e.click()')
                 page.evaluate("selectNotebookPane('vocab')")
                 page.locator('#vocabList .study-shadow-toggle').first.click()
