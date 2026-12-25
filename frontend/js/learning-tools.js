@@ -379,7 +379,7 @@ function learningForm(parent,fields,submit,handler){const f=make('form','learnin
 async function learningApi(path,data,options={}){if(local)throw Error('실제 서버에 로그인 후 이용해 주세요.');try{return await studioJsonRequest('studio/'+path,data,undefined,{noStore:true,...options})}catch(e){if(e.httpStatus===404)throw Error('서버에 최신 학습 기능이 배포되었는지 확인해 주세요 (HTTP 404).');throw e}}
 async function decodeStudyRecording(blob,options){const C=window.AudioContext||window.webkitAudioContext;if(!C||!window.OfflineAudioContext)throw Error('이 브라우저에서는 음성 변환을 지원하지 않습니다.');const ctx=options?new C(options):new C();try{return await ctx.decodeAudioData(await blob.arrayBuffer())}finally{await ctx.close()}}
 function studyWavBase64(buffer){const samples=buffer.getChannelData(0),out=new ArrayBuffer(44+samples.length*2),v=new DataView(out);function str(at,s){for(let i=0;i<s.length;i++)v.setUint8(at+i,s.charCodeAt(i))}str(0,'RIFF');v.setUint32(4,out.byteLength-8,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,samples.length*2,true);for(let i=0;i<samples.length;i++){const n=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,n<0?n*32768:n*32767,true)}const bytes=new Uint8Array(out);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary)}
-async function renderRecordingWav(decoded,offset,frames){const off=new OfflineAudioContext(1,frames,16000),src=off.createBufferSource();src.buffer=decoded;src.connect(off.destination);src.start(0,offset/16000);return studyWavBase64(await off.startRendering())}
+async function renderRecordingWav(decoded,offset,frames,volume=1){const off=new OfflineAudioContext(1,frames,16000),src=off.createBufferSource();src.buffer=decoded;if(volume===1)src.connect(off.destination);else{const gain=off.createGain();gain.gain.value=volume;src.connect(gain).connect(off.destination);}src.start(0,offset/16000);return studyWavBase64(await off.startRendering())}
 async function recordingWav(blob,maxSeconds=30){if(![30,120].includes(maxSeconds))throw Error('Unsupported audio duration.');const decoded=await decodeStudyRecording(blob);if(decoded.duration>maxSeconds+(maxSeconds===30?.05:.3))throw Error(maxSeconds+'초 이하로 녹음해 주세요.');return renderRecordingWav(decoded,0,Math.min(maxSeconds*16000,Math.round(decoded.duration*16000)))}
 // Assess only the first bounded clip; do not transfer the rest of a long answer.
 async function speakingPronunciationWav(blob){
@@ -407,12 +407,29 @@ async function* speakingPronunciationClips(blob,current=()=>true){
   offset+=size;
  }
 }
+// The loudest tenth of a second and the highest sample, both from 0 to 1.
+function recordingLevel(samples){
+ let loudest=0,peak=0;
+ for(let at=0;at<samples.length;at+=1600){
+  const end=Math.min(at+1600,samples.length);let energy=0;
+  for(let i=at;i<end;i++){const v=Math.abs(samples[i]);energy+=v*v;if(v>peak)peak=v;}
+  loudest=Math.max(loudest,Math.sqrt(energy/(end-at)));
+ }
+ return {loudest,peak};
+}
 async function* speakingRecordingWavs(blob,current=()=>true){
  const decoded=await decodeStudyRecording(blob,{sampleRate:16000});
  if(decoded.duration>2400.5)throw Error('40분 이하의 녹음만 변환할 수 있습니다.');
  const frames=Math.round(decoded.duration*16000),total=Math.max(1,Math.ceil(frames/(120*16000))),size=Math.ceil(frames/total);
+ // Nothing to transcribe: say so here instead of paying for an empty answer.
+ const {loudest,peak}=recordingLevel(decoded.getChannelData(0));
+ const silent=text=>Object.assign(Error(text),{httpStatus:422});
+ if(frames<8000)throw silent('녹음이 너무 짧아요. 다시 녹음해 주세요.');
+ if(loudest<.003)throw silent('녹음에 소리가 거의 없어요. 마이크를 확인하고 다시 녹음해 주세요.');
+ // A quiet microphone is raised before sending. A normal one is left alone.
+ const volume=peak<.4?Math.min(8,.8/peak):1;
  for(let offset=0,part=1;offset<frames&&current();offset+=size,part++){
-  const audio=await renderRecordingWav(decoded,offset,Math.min(size,frames-offset));
+  const audio=await renderRecordingWav(decoded,offset,Math.min(size,frames-offset),volume);
   if(!current())return;
   yield {audio,part,total};
  }
@@ -1532,13 +1549,16 @@ function expandableStudyText(root,container,{minLength=420,close=()=>{},card}={}
 function startRecordingClock(status,seconds=30){const started=performance.now();const format=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');const update=()=>{const s=Math.min(seconds||Infinity,Math.floor((performance.now()-started)/1000));status.textContent='녹음 중 · '+format(s)+(seconds?' / '+format(seconds):'');};update();return setInterval(update,200);}
 // Each practice surface owns one capture. Late permission grants and delayed
 // stop events must never touch a replacement recording or another owner's UI.
-function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError,onStream}={}){
+// A caller that records many times can lend one microphone stream instead of asking again.
+function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError,onStream,
+ openStream=()=>navigator.mediaDevices.getUserMedia({audio:true}),
+ closeStream=stream=>stream.getTracks().forEach(track=>track.stop())}={}){
  let active=null;
  function release(session){
   if(active===session)active=null;
   clearTimeout(session.timer);
   clearInterval(session.clock);
-  session.stream?.getTracks().forEach(track=>track.stop());
+  if(session.stream)closeStream(session.stream);
   session.stream=null;
  }
  function stop(){
@@ -1565,7 +1585,7 @@ function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError,on
     session.timer=setTimeout(()=>{if(active===session)stop()},durationMs);
     return true;
    }
-   session.stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   session.stream=await openStream();
    if(active!==session||!valid()){release(session);return false}
    prepare();
    const chunks=[],recorder=session.recorder=new MediaRecorder(session.stream);

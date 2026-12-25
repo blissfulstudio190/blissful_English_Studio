@@ -230,6 +230,35 @@ class ExamEvidence(unittest.TestCase):
             self.assertIsNone(reserve_exam(db, 'b', day, 'exam-two'))
         self.assertEqual([bool(reserve_practice(db, 'a', normal)) for _ in range(6)], [False] * 5 + [True])
 
+    def test_transcription_request_and_empty_answer(self):
+        import io
+        import os
+        import wave
+        import studio_speaking_routes as speaking
+        clip = io.BytesIO()
+        with wave.open(clip, 'wb') as out:
+            out.setparams((1, 2, 16000, 0, 'NONE', 'NONE'))
+            out.writeframes(b'\x00\x40' * 8000)
+        with patch.object(speaking, 'provider_request', return_value=dict(text=' Hello. ')) as call, \
+                patch.dict(os.environ, OPENAI_TRANSCRIBE_MODEL=''):
+            self.assertEqual(speaking.transcribe(clip.getvalue()), dict(transcript='Hello.'))
+            sent = call.call_args.args[1]
+            self.assertIn(b'name="languages[]"\r\n\r\nen\r\n', sent)
+            self.assertIn(b'name="languages[]"\r\n\r\nko\r\n', sent)
+            self.assertIn(clip.getvalue(), sent)
+            call.return_value = dict(text='')
+            with self.assertRaisesRegex(speaking.NoSpeech, '0.5s, peak 0.500'):
+                speaking.transcribe(clip.getvalue())
+
+    def test_read_passages_need_no_transcript(self):
+        tasks = [task for task, n in zip(TASKS['toss'], (2, 2, 3, 3, 1)) for _ in range(n)]
+        rows = [dict(task=task, question='Prompt', context='', transcript='' if task == 'Read aloud' else SPOKEN)
+                for task in tasks]
+        self.assertEqual(full_mock(dict(exam='toss', items=rows))['items'][0]['transcript'], '')
+        rows[2]['transcript'] = ''
+        with self.assertRaises(ValueError):
+            full_mock(dict(exam='toss', items=rows))
+
     def test_guests_share_a_daily_pronunciation_pool(self):
         from datetime import date
         import studio_mock_limits as limits

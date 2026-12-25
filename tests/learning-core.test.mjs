@@ -1541,12 +1541,12 @@ test('each goal has a concise description and Korea TOEIC scores map to the publ
 
 test('long speaking answers are encoded in bounded sequential chunks and cancel on identity change', async () => {
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
-  const start=source.indexOf('async function* speakingRecordingWavs(');
-  const end=source.indexOf('\n}',start)+2;
-  const calls=[];let active=true;
+  const start=source.indexOf('function recordingLevel(');
+  const end=source.indexOf('\n}',source.indexOf('async function* speakingRecordingWavs('))+2;
+  const calls=[];let active=true,duration=241,level=.5,volume=0;
   const stream=vm.runInNewContext(source.slice(start,end)+';speakingRecordingWavs',{
-    decodeStudyRecording:async()=>({duration:241}),
-    renderRecordingWav:async(_decoded,offset,length)=>{calls.push([offset,length]);return 'wave-'+offset;}
+    decodeStudyRecording:async()=>({duration,getChannelData:()=>new Float32Array(16000).fill(level)}),
+    renderRecordingWav:async(_decoded,offset,length,gain)=>{volume=gain;calls.push([offset,length]);return 'wave-'+offset;}
   });
   const chunks=[];
   for await(const chunk of stream({},()=>active))chunks.push(chunk);
@@ -1557,6 +1557,16 @@ test('long speaking answers are encoded in bounded sequential chunks and cancel 
   calls.length=0;
   for await(const chunk of stream({},()=>active)){assert.equal(chunk.part,1);active=false;}
   assert.equal(calls.length,1);
+  assert.equal(volume,1);
+  // A quiet microphone is raised. Silence and accidental taps are never sent.
+  active=true;level=.1;duration=20;
+  for await(const chunk of stream({},()=>active))assert.equal(chunk.total,1);
+  assert.ok(volume>7.9&&volume<=8);
+  calls.length=0;
+  const send=async()=>{for await(const chunk of stream({},()=>active))void chunk;};
+  level=.001;await assert.rejects(send,error=>error.httpStatus===422&&/소리가 거의 없어요/.test(error.message));
+  level=.5;duration=.3;await assert.rejects(send,error=>error.httpStatus===422&&/너무 짧아요/.test(error.message));
+  assert.equal(calls.length,0);
 });
 
 test('OPIc always begins with a self introduction and the two exams have distinct exam-style Azure voice presets', () => {
