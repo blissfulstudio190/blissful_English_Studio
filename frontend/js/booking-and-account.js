@@ -133,22 +133,23 @@ function opensLightView(){
 }
 function loadStudyAfterFirstView(){
  if(!document.getElementById('studioCore')||window.studentJournal||!(student||admin))return;
- const identity={student,teacher:admin};let running=null,queued=null;
+ const identity={student,teacher:admin};let running=null,queued=null,failed=false;
  const load=()=>running??=ensureStudioScripts(identity).then(()=>{
   document.removeEventListener('click',hold,true);
+  if(failed)sessionStatus('');
   if(!(student||admin))return;
   syncNav();
   // Back or Forward may have changed the page while the code was loading.
   if(!studioLightViews.has(currentStudioView))view(currentStudioView,true);
  }).catch(error=>{running=null;throw error});
  function hold(event){
-  // Plain links and fields do not depend on this code.
+  // Plain links, fields and the reload button do not depend on this code.
   const target=event.target.closest?.('button,summary,[role=button]');
-  if(!event.isTrusted||!target)return;
+  if(!event.isTrusted||!target||target.closest('#studioSessionStatus'))return;
   event.preventDefault();event.stopImmediatePropagation();
   const first=!queued;queued=target;
   if(first)load().then(()=>{const next=queued;queued=null;if(next.isConnected)next.click()},
-   error=>{queued=null;sessionStatus(error.message,true)});
+   error=>{queued=null;failed=true;sessionStatus(error.message,true)});
  }
  document.addEventListener('click',hold,true);
  const start=()=>{const run=()=>load().catch(()=>{});window.requestIdleCallback?requestIdleCallback(run,{timeout:1000}):setTimeout(run,200)};

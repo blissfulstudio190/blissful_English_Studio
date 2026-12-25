@@ -11,6 +11,7 @@ from flask import request, session
 
 from studio_http import private_json
 from studio_question_routes import register_bank
+from studio_request_timing import ai_call
 from studio_speaking_plan_routes import register_plan
 from studio_speaking_results import register_results
 from studio_speaking_estimate import full_mock, estimate_payload, parse_estimate
@@ -45,8 +46,9 @@ def provider_request(url, content, content_type):
         'Authorization': 'Bearer ' + os.environ['OPENAI_API_KEY'],
         'Content-Type': content_type, 'Accept': 'application/json'}, method='POST')
     # No automatic retry: repeated audio submissions could incur additional charges.
-    with urlopen(req, timeout=25) as response:
-        return json.loads(response.read(150000))
+    with ai_call('speaking_' + url.rsplit('/', 1)[-1]) as call, urlopen(req, timeout=25) as response:
+        call['result'] = json.loads(response.read(150000))
+    return call['result']
 
 
 def describe_recording(audio):

@@ -57,6 +57,7 @@ import studio_pass_checkout as pass_checkout
 import studio_pass_orders as pass_orders
 import studio_payment_results as payment_results
 import studio_pronunciation_routes as pronunciation_routes
+import studio_request_timing as request_timing
 import studio_speaking_routes as speaking_routes
 import studio_public_config as public_config
 import studio_push_delivery as push_delivery
@@ -164,6 +165,9 @@ if settings.STAGING and settings.REVIEW_MODE and os.environ.get('PREPARE_PRODUCT
     app.logger.warning('Isolated production database schema prepared; integrity check passed.')
 
 calendar_outbox.init_calendar_outbox()
+# First, so that the measured time covers every other hook.
+request_timing.register(app)
+if os.environ.get('RENDER')=='true': request_timing.widen_server()
 guest_trials.register_routes(app)
 email_verification.register_routes(app)
 access_policy.register_routes(app)
