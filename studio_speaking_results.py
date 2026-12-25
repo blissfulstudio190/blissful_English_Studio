@@ -73,11 +73,14 @@ def delivery(data, mode):
     row = data.get('delivery')
     if row is None:
         return {}
-    if mode != 'exam' or not isinstance(row, dict) or number(row.get('checked'), 3) < 1:
+    if mode != 'exam' or not isinstance(row, dict) or number(row.get('checked'), 15) < 1:
         raise ValueError('Invalid delivery')
     result = dict(checked=row['checked'], accuracy=number(row.get('accuracy'), 100))
     if row.get('fluency') is not None:
         result['fluency'] = number(row['fluency'], 100)
+    # Earlier reports covered only the first 30 seconds of up to three answers.
+    if row.get('full') is True:
+        result['full'] = True
     return dict(delivery=result)
 
 

@@ -89,7 +89,6 @@
   if(state)status.dataset.noticeState=state;else delete status.dataset.noticeState;
   status.textContent=t;
  };
- const reportSaved=label=>duplicate=>report(duplicate?'이미 저장되어 있습니다.':label+'에 저장했습니다.',duplicate?'info':'success');
  const workspace=root.querySelector('.reader-workspace'),toolbar=root.querySelector('.reader-toolbar'),sidebar=root.querySelector('.reader-sidebar'),body=root.querySelector('.reader-body');
  const hero=root.querySelector('.reader-hero'),documentActions=hero.querySelector('.reader-document-actions'),dockAnchor=document.createComment('reader playback dock');
  const controls=make('div','reader-inline-controls reader-control-dock document-reader-dock');controls.dataset.studyTitle=root.querySelector('.reader-page-title')?.textContent.trim()||'Reader';toolbar.before(dockAnchor,controls);controls.append(toolbar,root.querySelector('.reader-progress'),status);
@@ -393,14 +392,11 @@
   controls.classList.toggle('reader-grouped-dock',inHeader);
   const wide=inHeader&&root.clientWidth>=1100;
   root.classList.toggle('reader-wide-header',wide);
-  // Share the document row when it fits. Otherwise keep this group outside
-  // the collapsible document tools, including in portrait and landscape.
-  // Phones place it after the page, where showing it cannot move the text.
-  const main=paper.parentElement,last=compactStudyMedia.matches;
-  const target=last?null:wide?quickStrip:$r('readerAnnotations');
-  if(last?main.lastElementChild!==selectionActions:selectionActions.nextElementSibling!==target){
+  // The selection tools have one place on every screen: over the top right of the page.
+  const target=$r('readerAnnotations');
+  if(selectionActions.nextElementSibling!==target){
    const focused=selectionActions.contains(document.activeElement)?document.activeElement:null;
-   if(last)main.append(selectionActions);else target.before(selectionActions);
+   target.before(selectionActions);
    focused?.focus({preventScroll:true});
   }
   root.style.setProperty('--reader-layout-zoom',String(root.currentCSSZoom||1));
@@ -577,7 +573,7 @@
   window.getSelection()?.removeAllRanges();selectedHighlightRanges=[];pendingUserSelection=false;resetSelectionActions();report('');
   setShadowOpen(true);documentTools.open=false;playerDisclosure.open=false;
   const currentPage=page(),identity=qaIdentity();
-  const panel=openPractice(fileTitle+' · '+currentPage.label,text,[],false,true,shadowHost,null,true,null,{liveSource:[currentPaper],sourceRanges:parts,seek:true,feedbackView:{host:pronunciationBody,drawer:pronunciationDrawer,reveal:revealPronunciationDrawer,reset:resetPronunciationDrawer,show:showPronunciationDrawer,locate:locatePronunciationWord,clearMarks:clearPronunciationMarks,save:member()?word=>openVocabularySaveDialog(word,reportSaved('단어장'),readerNotebookOrigin()):null},isCurrent:()=>visible()&&page()===currentPage&&identity===qaIdentity()});
+  const panel=openPractice(fileTitle+' · '+currentPage.label,text,[],false,true,shadowHost,null,true,null,{liveSource:[currentPaper],sourceRanges:parts,seek:true,feedbackView:{host:pronunciationBody,drawer:pronunciationDrawer,reveal:revealPronunciationDrawer,reset:resetPronunciationDrawer,show:showPronunciationDrawer,locate:locatePronunciationWord,clearMarks:clearPronunciationMarks,save:member()?word=>openVocabularySaveDialog(word,null,readerNotebookOrigin()):null},isCurrent:()=>visible()&&page()===currentPage&&identity===qaIdentity()});
   const dock=panel?.querySelector('.shadow-control-dock');if(dock&&activateInlineStudy(panel))dockReader(dock);
  }
  setShadowOpen(false);
@@ -1247,27 +1243,59 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   saveVocab.disabled=!ready||!allowed||selectedText.length>200;
   saveMistake.disabled=!ready||!allowed||selectedText.length>12000;
   saveScrap.disabled=!ready||!allowed||selectedText.length>4000;
-  dictionary.disabled=!ready||selectedText.length>120;
+  dictionary.disabled=!ready||selectedText.length>200;
   selectionShadow.disabled=!ready;
+  if(!ready)selectionActions.classList.remove('reader-selection-room');
+  else placeSelectionActions();
+ }
+ // The tools unfold over the top right corner of the page, directly below the
+ // toolbar, so the text stays still. Make room only when they would hide the
+ // selected words or an open panel.
+ function placeSelectionActions(){
+  if(selectionActions.classList.contains('reader-selection-room'))return;
+  root.style.setProperty('--reader-selection-top',(hero.contains(controls)?hero:controls).offsetHeight+'px');
+  root.style.setProperty('--reader-selection-height',selectionActions.offsetHeight+'px');
+  const bar=selectionActions.getBoundingClientRect(),surface=pdfPane.hidden?paper:pdfPane;
+  const spot=word=>pdfPane.hidden?{page:pages[word.dataset.section]?.page,at:pages[word.dataset.section]?.sourceOffset+Number(word.dataset.offset)}
+   :{page:Number(word.dataset.physical),at:Number(word.dataset.originalOffset)};
+  const covered=[...surface.querySelectorAll(pdfPane.hidden?'[data-offset]':'[data-original-offset]')].some(word=>{
+   const r=word.getBoundingClientRect();if(!r.width||r.bottom<=bar.top||r.top>=bar.bottom||r.right<=bar.left||r.left>=bar.right)return false;
+   const {page,at}=spot(word);return selectedHighlightRanges.some(x=>x.page===page&&at<x.end&&at+word.textContent.length>x.start);
+  });
+  selectionActions.classList.toggle('reader-selection-room',covered||!$r('readerAnnotations').hidden||!$r('readerShadowPanel').hidden);
  }
  function resetSelectionActions(){
   selectedText='';selectedRange=null;selectionTabEntered=false;
   paintSelectionActions();
  }
+ let selectionPress=false;
  root.addEventListener('pointerdown',event=>{
-  if(selectionActions.contains(event.target)){
+  selectionPress=selectionActions.contains(event.target);
+  if(selectionPress){
    if(event.pointerType==='mouse')event.preventDefault();
   }else if(selectedRange)resetSelectionActions();
  },true);
+ // The tap that selects a word can end on tools that have just unfolded over it.
+ selectionActions.addEventListener('click',event=>{if(event.detail&&!selectionPress){event.preventDefault();event.stopPropagation()}},true);
  selectionActions.addEventListener('click',event=>{if(event.target.closest('button'))resetSelectionActions()});
- function saveSelection(save,label){
-  if(visible()&&canUseVocabulary()&&!window.studioStudentPreview&&selectedText)save(selectedText,reportSaved(label),readerNotebookOrigin());
+ function saveSelection(save){
+  if(visible()&&canUseVocabulary()&&!window.studioStudentPreview&&selectedText)save(selectedText,null,readerNotebookOrigin());
  }
- dictionary.onclick=()=>materialDictionaryPopup(selectedText);
- saveScrap.onclick=()=>saveSelection(openScrapSaveDialog,'스크랩');
+ // Both views keep source offsets, so the original passage supplies the context.
+ dictionary.onclick=()=>{
+  if(!selectedRange)return;
+  const {start,end,section}=selectedRange,selection=window.getSelection();
+  const words=selectedHighlightRanges.flatMap(range=>(originalWords.get(range.page)||[]).filter(word=>{
+   const at=Number(word.dataset.originalOffset);return at>=range.start&&at<range.end;
+  }));
+  const anchor=!pdfPane.hidden?words:selection.rangeCount&&!selection.isCollapsed&&paper.contains(selection.anchorNode)
+   ?selection.getRangeAt(0).cloneRange():active;
+  openStudioDictionary(selectedText,{anchor,origin:readerNotebookOrigin(),passage:{text:pages[section].text,start,end}});
+ };
+ saveScrap.onclick=()=>saveSelection(openScrapSaveDialog);
  selectionShadow.onclick=()=>{if(selectedRange){const range=selectedRange;if(range.section!==pageIndex)go(range.section);openShadow(range)}};
- saveVocab.onclick=()=>saveSelection(openVocabularySaveDialog,'단어장');
- saveMistake.onclick=()=>saveSelection(openMistakeSaveDialog,'오답노트');
+ saveVocab.onclick=()=>saveSelection(openVocabularySaveDialog);
+ saveMistake.onclick=()=>saveSelection(openMistakeSaveDialog);
  function showSelectedRange(text,start,end,highlightRanges=null,section=pageIndex){
   const p=pages[section];
   selectedHighlightRanges=highlightRanges||(text&&p?[{page:p.page,start:p.sourceOffset+start,end:p.sourceOffset+end}]:[]);
@@ -1374,6 +1402,8 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function setAnnotationsOpen(on){
   const wasOpen=!annotationPanel.hidden;
   if(on&&!wasOpen)annotationViewport={id:documentId,viewport:captureReaderViewport()};
+  // The open tools menu would cover the first entries. Phones keep it, since it holds this button.
+  if(on&&!compactStudyMedia.matches)documentTools.open=false;
   annotationPanel.hidden=!on;root.classList.toggle('reader-annotations-open',on);savedAnnotations.setAttribute('aria-expanded',String(on));
   if(on){paintAnnotations(false);if(!wasOpen)annotationPanel.scrollTop=0}
   else if(wasOpen){

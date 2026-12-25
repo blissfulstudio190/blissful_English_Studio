@@ -65,7 +65,8 @@
 
  #notesPanel .vocab-pronunciation>.source-study-actions{align-items:center;margin:0}
  #notesPanel .vocab-pronunciation>.source-study-actions>.vocab-management{flex:none}
- #notesPanel .vocab-management>summary[data-studio-more]{width:44px!important;min-width:44px!important;height:44px;box-sizing:border-box;padding:0!important;justify-content:center;border-radius:var(--studio-control-radius);border-color:var(--studio-ui-control-border)}
+ #notesPanel .vocab-management>summary[data-studio-more]{display:inline-flex!important;align-items:center;list-style:none;white-space:nowrap;width:44px!important;min-width:44px!important;height:44px;box-sizing:border-box;padding:0!important;justify-content:center;border-radius:var(--studio-control-radius);border-color:var(--studio-ui-control-border)}
+ #notesPanel .vocab-management>summary[data-studio-more]::-webkit-details-marker{display:none}
  #notesPanel .vocab-meaning-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:6px}
  #notesPanel .vocab-meaning-row>.extra-text{flex:1 1 9em;min-width:0;margin:0;font:400 18px/1.5 Georgia,"Gowun Dodum",serif;color:var(--studio-ui-ink);overflow-wrap:anywhere}
  #notesPanel .vocab-meaning-row>.extra-text:empty{visibility:hidden}

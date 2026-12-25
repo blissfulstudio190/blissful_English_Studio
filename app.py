@@ -11,6 +11,7 @@ import studio_access_policy as access_policy
 import studio_accounting as accounting
 import studio_instructor_routes as instructor_routes
 import studio_admin_session as admin_session
+import studio_ai_dictionary as ai_dictionary
 import studio_analytics as analytics
 import studio_bank_orders as bank_orders
 import studio_bank_reconciliation as bank_reconciliation
@@ -242,6 +243,7 @@ register_reader_library_routes(
 tts_routes.register_routes(app)
 pronunciation_routes.register_routes(app)
 speaking_routes.register_routes(app)
+ai_dictionary.register_routes(app)
 mock_exams.register_routes(app)
 mock_claims.register_routes(app)
 instructor_routes.register_instructors(app, context, private_json)

@@ -346,11 +346,6 @@
   shadow.querySelector('button').setAttribute('aria-label','쉐도잉');
   playerHost.replaceChildren(listen,shadow);
   tools=notebookSelectionTools([ed],()=>notebookOrigin('my_note',note?.exists?note.id:''));
-  if(aiReady){
-   const meaning=button('뜻 보기','secondary student-note-meaning',()=>{const text=selected();if(text)void askMeaning(text)});
-   const selected=bindStudySelection(meaning,()=>[ed]);
-   meaning.addEventListener('pointerdown',event=>{if(event.pointerType==='mouse')event.preventDefault()});tools.prepend(meaning);
-  }
   form.append(tools);
  }
 
@@ -365,36 +360,6 @@
   return {message,active};
  }
  const consent=()=>StudioStudyNotices.request('noteAI',{owner,current:valid});
- function sentenceAround(text){
-  const all=body(),at=all.indexOf(text);if(at<0)return '';
-  const start=Math.max(...['.','!','?','\n'].map(mark=>all.lastIndexOf(mark,at-1)))+1;
-  const ends=['.','!','?','\n'].map(mark=>all.indexOf(mark,at+text.length)).filter(i=>i>=0);
-  return all.slice(start,ends.length?Math.min(...ends)+1:undefined).trim().slice(0,600);
- }
- async function askMeaning(text){
-  hideNotebookSelectionTools(tools);
-  if(text.length>120){paintState(note,'120자 이하로 선택해 주세요.',true);retry.hidden=true;return}
-  const sentence=sentenceAround(text);
-  if(!await consent())return;
-  const {message,active}=openPanel('meaning',text);setStudioNotice(message,'뜻을 찾는 중…');
-  try{
-   const data=await call({kind:'meaning',text,sentence,consent:true},'/ai');
-   if(!active())return;
-   setStudioNotice(message);
-   const lines=make('div','student-note-answer');
-   lines.append(make('strong','',data.meaning),make('span','tiny',data.part_of_speech),make('p','',data.explanation));
-   if(data.example)lines.append(make('p','',data.example),make('p','tiny',data.example_ko));
-   const save=notebookLabel(button('단어장에 추가','primary',async()=>{
-    save.disabled=true;
-    try{
-     const result=await api('studio/action',{action:'vocab_add',account:student.id,expression:text,
-      meaning:[data.meaning,data.example].filter(Boolean).join('\n').slice(0,1000),...notebookOrigin('my_note',note?.exists?note.id:'')});
-     if(active())setStudioNotice(message,result.already_saved?'이미 단어장에 있어요.':'단어장에 저장했어요.','success');
-    }catch(err){save.disabled=false;if(active())setStudioNotice(message,err.message,'error')}
-   }),'vocab');
-   const row=make('div','student-note-panel-actions');row.append(save,...notebookDictionaryButtons(()=>text));panel.append(lines,row);
-  }catch(err){if(active()){setStudioNotice(message,err.message,'error');panel.append(...notebookDictionaryButtons(()=>text))}}
- }
  async function askCorrection(){
   const picked=polishSelection(),text=picked||body().trim(),range=picked&&inEditor()?getSelection().getRangeAt(0).cloneRange():null;
   if(!text)return;
