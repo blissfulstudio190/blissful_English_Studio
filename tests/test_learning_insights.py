@@ -308,6 +308,30 @@ class LearningInsightsTests(unittest.TestCase):
         result=self.call('search?q=hello')
         self.assertEqual(result.status_code,200)
         self.assertFalse(any(r['kind']=='journal' for r in result.json['items']))
+    def test_reader_moves_are_all_or_nothing_and_progress_follows_pages(self):
+        from studio_reader_library import create_reader_folder, move_reader_documents, reader_progress
+        c=sqlite3.connect(':memory:'); self.addCleanup(c.close); c.row_factory=sqlite3.Row
+        c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)'); c.execute("INSERT INTO students VALUES('a'),('b')")
+        reader_library_init(c)
+        pages=[dict(page=1,text='abcd'),dict(page=1,text='efgh'),dict(page=2,text='')]
+        one,two=[reader_library_store(c,'a',n,n.encode(),pages,100) for n in ('one.txt','two.txt')]
+        other=reader_library_store(c,'b','x.txt',b'x',pages,100)
+        create_reader_folder(c,'a','BLP'); c.commit()
+        where=lambda: {r['id']:r['folder'] for r in reader_library_list(c,'a')}
+        item=lambda i,to,was='': dict(id=i,folder=to,previous_folder=was)
+        for bad in ([item(one,'BLP'),item(other,'BLP')],[item(one,'BLP'),item(two,'BLP','Old')],[item(one,'Missing')]):
+            with self.assertRaises(LookupError), c: move_reader_documents(c,'a',dict(items=bad))
+            self.assertEqual(where(),{one:'',two:''})
+        for bad in (None,[],[one],[dict(id=one,folder=1,previous_folder='')]):
+            with self.assertRaises(ValueError): move_reader_documents(c,'a',dict(items=bad))
+        move_reader_documents(c,'a',dict(items=[item(one,'BLP'),item(two,'New')],create_folder=True))
+        self.assertEqual(where(),{one:'BLP',two:'New'})
+        self.assertEqual([reader_progress(pages,*at) for at in ((0,2),(1,0),(2,0),(9,0))],[.125,.25,.5,.5])
+        self.assertEqual(reader_progress([dict(page=1,text='abcd')],0,99),1)
+        self.assertEqual({r['progress'] for r in reader_library_list(c,'a')},{None})
+        c.execute('UPDATE reader_library SET position_page=2 WHERE id=?',(one,))
+        self.assertEqual({r['id']:r['progress'] for r in reader_library_list(c,'a')},{one:.5,two:None})
+
     def test_organization_migration_and_snapshot(self):
         self.assertEqual(reader_library_list(self.c,'a')[0]['tags'],[])
         organize_reader_document(self.c,(self.doc,'b'),'Other',['secret'])

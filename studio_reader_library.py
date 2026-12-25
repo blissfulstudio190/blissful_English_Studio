@@ -56,9 +56,26 @@ def reader_library_prune(c,stamp):
 def reader_library_meta(row):
     return dict({k:row[k] for k in ('id','name','filename','created','accessed','expires','position_page','position_offset','favorite','size','folder')},tags=json.loads(row['tags']))
 
+def reader_progress(pages, index, offset):
+    """Share of the document read. Each physical page counts equally, as in the Reader's own progress bar."""
+    if not pages:
+        return None
+    index = min(max(0, index), len(pages)-1)
+    sizes = [max(1, len(page['text'])) for page in pages]
+    totals = {}
+    for page, size in zip(pages, sizes):
+        totals[page['page']] = totals.get(page['page'], 0) + size
+    done = sum(size / totals[page['page']] for page, size in zip(pages[:index], sizes))
+    done += min(max(0, offset), len(pages[index]['text'])) / totals[pages[index]['page']]
+    return round(min(1, done / len(totals)), 4)
+
 def reader_library_list(c,owner):
-    return [reader_library_meta(r) for r in c.execute(
-        "SELECT id,name,filename,created,accessed,expires,position_page,position_offset,favorite,folder,tags,length(raw) size FROM reader_library WHERE owner=? ORDER BY favorite DESC,accessed DESC",(owner,))]
+    # Page text is read only for documents that have been started.
+    rows = c.execute("""SELECT id,name,filename,created,accessed,expires,position_page,position_offset,favorite,
+        folder,tags,length(raw) size,CASE WHEN position_page>0 OR position_offset>0 THEN pages END started
+        FROM reader_library WHERE owner=? ORDER BY favorite DESC,accessed DESC""", (owner,))
+    return [dict(reader_library_meta(r), progress=reader_progress(
+        json.loads(r['started']), r['position_page'], r['position_offset']) if r['started'] else None) for r in rows]
 
 def reader_library_has_capacity(c,owner,incoming_bytes):
     count,size=c.execute("SELECT COUNT(*),COALESCE(SUM(length(raw)),0) FROM reader_library WHERE owner=?",(owner,)).fetchone()
@@ -132,6 +149,24 @@ def change_reader_folder(c, owner, x):
     else:
         raise ValueError('Invalid folder action.')
     c.execute('UPDATE reader_library SET folder=? WHERE owner=? AND folder=?', (target, owner, folder))
+
+def move_reader_documents(c, owner, x):
+    """Move documents together inside the library's write transaction: all of them or none."""
+    items = x.get('items')
+    if not isinstance(items, list) or not 0 < len(items) <= READER_TEACHER_LIMIT:
+        raise ValueError('이동할 문서를 선택해 주세요.')
+    for item in items:
+        if not isinstance(item, dict) or any(not isinstance(item.get(k), str) for k in ('id', 'folder', 'previous_folder')):
+            raise ValueError('이동할 문서를 선택해 주세요.')
+        folder = item['folder']
+        if folder and folder not in reader_library_folders(c, owner):
+            if x.get('create_folder') is not True:
+                raise LookupError('폴더를 찾을 수 없어요. 문서함을 새로 열어 주세요.')
+            create_reader_folder(c, owner, folder)
+        moved = c.execute('UPDATE reader_library SET folder=? WHERE id=? AND owner=? AND folder=?',
+                          (folder, item['id'], owner, item['previous_folder']))
+        if moved.rowcount != 1:
+            raise LookupError('문서 위치가 변경됐어요. 문서함을 새로 열어 주세요.')
 
 def organize_reader_document(c,key,folder,tags):
     """Validate small owner-scoped organizational metadata without loading attachments."""

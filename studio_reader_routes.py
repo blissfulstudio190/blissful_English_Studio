@@ -16,7 +16,7 @@ from studio_reader_edits import EDIT_ACTIONS, apply_reader_edit
 from studio_reader_thumbnails import ReaderThumbnailCache
 from studio_reader_bookmarks import update_bookmarks
 from studio_reader_library import (
-    change_reader_folder, create_reader_folder, organize_reader_document,
+    change_reader_folder, create_reader_folder, move_reader_documents, organize_reader_document,
     reader_document_title, reader_library_folders,
 )
 from studio_reader_reading_area import change_reading_area
@@ -145,6 +145,9 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
                     if x.get('action') in ('create_folder','rename_folder','delete_folder'):
                         change_reader_folder(c,owner,x)
                         response=jsonify(ok=True,folders=reader_library_folders(c,owner))
+                    elif x.get('action')=='move_documents':
+                        move_reader_documents(c,owner,x)
+                        response=jsonify(ok=True)
                     else:
                         if not isinstance(ident,str) or len(ident)!=32: return error('Document not found.',404)
                         response=jsonify(**apply_library_action(c,owner,ident,x,stamp))
