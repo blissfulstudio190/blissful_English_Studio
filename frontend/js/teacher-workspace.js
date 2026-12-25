@@ -53,7 +53,7 @@ $('#inlineNoteForm').onsubmit=async e=>{
   if(!exit&&inlineNoteTarget===t&&created){
    enhanceTeacherNoteForm(f,t.n,allNotesData,t.owner,key,allNoteBookings);
   }
- }catch(err){resumeNoteDraft(f);if(t===inlineNoteTarget)setStudioNotice(status,err.message,'error')}
+ }catch(err){resumeNoteDraft(f);if(t===inlineNoteTarget){if(err.draftConflict)setStudioNotice(status);else setStudioNotice(status,err.message,'error')}}
  finally{unlock();refreshLessonNoteEmailButton(f)}
 };
 

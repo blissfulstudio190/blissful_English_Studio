@@ -2,6 +2,7 @@
 import unittest
 import json
 import os
+import re
 from contextlib import contextmanager
 from unittest.mock import patch
 from pathlib import Path
@@ -4075,6 +4076,107 @@ class BrowserDiary(unittest.TestCase):
                 session.update(student_id='private-user',student_version=0,review_scope=False)
             self.assertNotIn('Kept',member.get('/api/studio/workspace').get_data(as_text=True))
             self.assertEqual(member.post('/api/admin/lesson-note-draft',json=dict(owner='private-user',booking=booking),headers={'X-Booking-Request':'1'}).status_code,403)
+
+    def test_lesson_note_draft_conflict_is_resolved_in_the_editor(self):
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('draft-user','Sample','draft@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(teacher=True,review_scope=False)
+            post=lambda path,data:client.post(path,json=data,headers={'X-Booking-Request':'1'}).get_json()
+            booking=post('/api/studio/action',dict(action='historical_note',owner='draft-user',lesson_date='2026-12-01',title='T',text='Body'))['booking']
+            draft=lambda action='get',**x:post('/api/admin/lesson-note-draft',dict(action=action,owner='draft-user',booking=booking,**x))
+            def published():
+                return next(r['text'] for r in client.get('/api/studio/workspace').get_json()['items'] if r['kind']=='note' and r['booking']==booking)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None) as browser:
+                context=browser.new_context(service_workers='block')
+                context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                context.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                errors=[]
+                def window(width=1440,height=900):
+                    page=context.new_page();page.set_viewport_size(dict(width=width,height=height))
+                    page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.on('dialog',lambda d:d.accept())
+                    page.goto(origin+'/?page=admin',wait_until='domcontentloaded')
+                    page.wait_for_function('sessionReady&&teacherEditorsReady')
+                    page.evaluate("openAllStudentNotes('draft-user')")
+                    page.locator('#adminNotePreview').get_by_role('button',name='Edit').click()
+                    expect(page.locator('.note-draft-panel')).to_contain_text(re.compile('준비됨|복원됨'))
+                    return page
+                text=lambda page:page.locator('#inlineNoteForm .rich-editor')
+                panel=lambda page:page.locator('#inlineNoteForm .note-draft-panel')
+                choice=lambda page,name:panel(page).get_by_role('button',name=name,exact=True)
+                def write(page,value):
+                    text(page).fill(value)
+                    expect(panel(page)).to_contain_text('초안 저장됨')
+                reach=lambda page:page.locator('#inlineNoteForm').get_by_role('button',name='Save',exact=True).click()
+
+                # One window: a save reached the server but its answer was lost.
+                one=window()
+                def lose(route):
+                    route.fetch();route.abort()
+                one.route('**/api/admin/lesson-note-draft',lose,times=1)
+                text(one).fill('First')
+                expect(panel(one)).to_contain_text('저장 실패')
+                self.assertEqual(draft()['draft']['text'],'First')
+                write(one,'First and second')
+                expect(choice(one,'이 창 내용 사용')).to_be_hidden()
+                self.assertEqual(draft()['draft']['text'],'First and second')
+                # The same for the Save button, followed by more writing.
+                one.route('**/api/studio/action',lose,times=1)
+                reach(one)
+                expect(one.locator('#inlineNoteStatus')).not_to_be_empty()
+                self.assertEqual(published(),'First and second')
+                write(one,'Third')
+                reach(one)
+                expect(one.locator('#studioToast.show')).to_contain_text('저장했어요')
+                self.assertEqual(published(),'Third')
+                one.close()
+
+                for width,height in ((1440,900),(390,844),(844,390)):
+                    for name in ('이 창 내용 사용','다른 창 내용 사용'):
+                        mine,theirs=f'Here {width} {name}',f'There {width} {name}'
+                        kept,other=(mine,theirs) if name.startswith('이') else (theirs,mine)
+                        with self.subTest(width=width,choice=name):
+                            here,there=window(width,height),window()
+                            write(there,theirs)
+                            text(here).fill(mine)
+                            expect(choice(here,name)).to_be_visible()
+                            # Save publishes nothing until a version is chosen.
+                            before=published();reach(here)
+                            expect(panel(here)).to_contain_text('남길 내용을 골라')
+                            expect(here.locator('#inlineNoteForm')).not_to_have_attribute('inert','')
+                            expect(here.locator('#inlineNoteStatus')).to_be_empty()
+                            self.assertEqual(published(),before)
+                            self.assertEqual(draft()['draft']['text'],theirs)
+                            expect(choice(here,name)).to_be_in_viewport()
+                            self.assertTrue(here.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+                            boxes=[choice(here,n).bounding_box() for n in ('이 창 내용 사용','다른 창 내용 사용')]
+                            self.assertAlmostEqual(boxes[0]['y'],boxes[1]['y'],delta=1)
+                            self.assertAlmostEqual(boxes[0]['height'],boxes[1]['height'],delta=1)
+                            # Leaving and reopening keeps this window's text and the choice.
+                            here.evaluate("openAllStudentNotes('draft-user')")
+                            here.locator('#adminNotePreview').get_by_role('button',name='Edit').click()
+                            expect(choice(here,name)).to_be_visible()
+                            expect(text(here)).to_have_text(mine)
+                            choice(here,name).click()
+                            expect(panel(here)).to_contain_text('초안 저장됨')
+                            expect(choice(here,name)).to_be_hidden()
+                            expect(here.locator('#inlineNoteStatus')).to_be_empty()
+                            expect(text(here)).to_have_text(kept)
+                            state=draft()
+                            self.assertEqual(state['draft']['text'],kept)
+                            versions=[draft('version',version=v['id'])['draft']['text'] for v in state['history']]
+                            self.assertIn(other,versions)
+                            reach(here)
+                            expect(here.locator('#studioToast.show')).to_contain_text('저장했어요')
+                            self.assertEqual(published(),kept)
+                            here.close();there.close()
+                self.assertEqual(errors,[])
 
     def test_real_teacher_writers_enter_and_leave_full_screen(self):
         """Every teacher writer in the composed app, with its real page and style cascade."""
