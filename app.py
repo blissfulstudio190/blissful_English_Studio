@@ -7,6 +7,7 @@ import time
 from collections import defaultdict, deque
 from pathlib import Path
 
+import studio_canonical_address as canonical_address
 import studio_access_policy as access_policy
 import studio_accounting as accounting
 import studio_instructor_routes as instructor_routes
@@ -171,6 +172,7 @@ if os.environ.get('RENDER')=='true': request_timing.widen_server()
 guest_trials.register_routes(app)
 email_verification.register_routes(app)
 access_policy.register_routes(app)
+app.before_request(canonical_address.redirect_original_address)
 app.before_request(access_policy.staging_access)
 app.before_request(access_policy.protect_posts)
 app.before_request(access_policy.restrict_trial_guest)

@@ -6828,11 +6828,12 @@ class LaunchReadiness(unittest.TestCase):
     def test_search_pages_use_the_configured_studio_address(self):
         s=self.studio
         with patch.object(s.settings,'BASE_URL','https://blissful-english-studio.com'):
-            # Visiting through the original address must still point search engines to the new one.
+            # Neither address may point search engines to the original one.
             client=s.app.test_client()
             for page in ('/','/robots.txt','/sitemap.xml','/public/about'):
                 with self.subTest(page=page):
-                    text=client.get(page,base_url='https://blissful-english.onrender.com').get_data(as_text=True)
+                    base='https://blissful-english.onrender.com' if page=='/robots.txt' else 'https://blissful-english-studio.com'
+                    text=client.get(page,base_url=base).get_data(as_text=True)
                     self.assertIn('https://blissful-english-studio.com/',text)
                     self.assertNotIn('onrender.com',text)
             with patch.dict(os.environ,{'GOOGLE_SITE_VERIFICATION':'original-address-token'}):
@@ -6840,6 +6841,40 @@ class LaunchReadiness(unittest.TestCase):
             for token in ('original-address-token','Nf5rUzb3Rac7t0h2aEfGRaODDL8HD_gYQWtvxD6d4Xo',
                           '93f2ee8e3f5c473a3f549068199b8c0d641fd4d4','7e6d68b220ffb42035e6d8a9a0acb516f84991d2'):
                 self.assertEqual(home.count('content="'+token+'"'),1)
+
+    def test_original_address_moves_visitors_but_keeps_sessions_and_callers(self):
+        s=self.studio
+        new,old='https://blissful-english-studio.com','https://blissful-english.onrender.com'
+        with patch.object(s.settings,'BASE_URL',new):
+            guest=s.app.test_client()
+            for path in ('/','/?page=login&next=a%26b','/home-screen','/public/about','/public/journal/%ED%95%9C','/sitemap.xml','/rss.xml','/policy/privacy'):
+                with self.subTest(moved=path):
+                    r=guest.get(path,base_url=old)
+                    self.assertEqual((r.status_code,r.headers['Location']),(301,new+path))
+                    self.assertNotIn('X-Robots-Tag',r.headers)
+                    # Browsers must not keep the move, so that it can be undone.
+                    self.assertEqual(r.headers['Cache-Control'],'no-store')
+                    self.assertNotEqual(guest.get(path,base_url=new).status_code,301)
+            for path in ('/healthz','/robots.txt','/api/config','/favicon.ico','/blissful-studio-icon-192.png','/service-worker.js',
+                         '/payment/fail','/payment/success','/calendar/subscription/unknown.ics','/api/student/social/google/callback'):
+                with self.subTest(kept=path):
+                    r=guest.get(path,base_url=old)
+                    self.assertNotEqual(r.status_code,301)
+                    self.assertFalse(r.headers.get('Location','').startswith(new))
+            self.assertNotEqual(guest.post('/api/student/login',json={},headers={'X-Booking-Request':'1'},base_url=old).status_code,301)
+            verifier={'User-Agent':'Mozilla/5.0 (compatible; Google-Site-Verification/1.0)'}
+            self.assertEqual(guest.get('/',base_url=old,headers=verifier).status_code,200)
+            for host in ('https://outside.example',old+'.evil.test'):
+                self.assertNotEqual(guest.get('/public/about',base_url=host).status_code,301)
+            for role in ({'student_id':'member'},{'teacher':True}):
+                with self.subTest(role=role):
+                    member=s.app.test_client()
+                    with member.session_transaction(base_url=old) as state: state.update(role)
+                    self.assertEqual(member.get('/',base_url=old).status_code,200)
+        # Without a different configured address there is nowhere to move, and never a loop.
+        for base in (old,'','http://blissful-english-studio.com'):
+            with patch.object(s.settings,'BASE_URL',base):
+                self.assertNotEqual(s.app.test_client().get('/public/about',base_url=old).status_code,301)
 
     def test_social_same_verified_email_preserves_account_and_stable_subject(self):
         s=self.studio
