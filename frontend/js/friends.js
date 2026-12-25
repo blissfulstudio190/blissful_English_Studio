@@ -354,10 +354,11 @@ window.studioFriends=(()=>{
   if(!strip){
    const host=document.getElementById('learningGarden');
    strip=make('div','friend-strip');host.append(strip);
-   settingsButton=button('설정','garden-settings',openSettings);
+   settingsButton=button('','garden-settings',openSettings);
    settingsButton.setAttribute('aria-label','정원 설정');
    settingsButton.setAttribute('aria-haspopup','dialog');
-   settingsButton.dataset.actionIcon='tools';
+   settingsButton.title='정원 설정';
+   const glyph=make('span');glyph.dataset.actionIcon='settings';glyph.setAttribute('aria-hidden','true');settingsButton.append(glyph);
    host.querySelector('.garden-heading')?.append(settingsButton);
   }
   const water=asyncButton(d.watered?'물주기 완료':'물주기',async b=>{

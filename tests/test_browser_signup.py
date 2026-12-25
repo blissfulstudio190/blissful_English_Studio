@@ -2976,8 +2976,8 @@ class StudentLanding(unittest.TestCase):
                                 # The pot rests at the bottom of a tall garden card, just above the watering row.
                                 expect(page.locator('#gardenArt svg, #gardenArt img').first).to_be_visible()
                                 plant=page.locator('#learningGarden .garden-main').bounding_box()
-                                stage=page.locator('#learningGarden .garden-current').bounding_box()
-                                self.assertLessEqual(plant['y']+plant['height']-stage['y']-stage['height'],12)
+                                pot=page.locator('#gardenArt').bounding_box()
+                                self.assertLessEqual(plant['y']+plant['height']-pot['y']-pot['height'],12)
                             if os.environ.get('LANDING_SHOTS'):
                                 page.wait_for_timeout(1000)
                                 page.screenshot(path=os.environ['LANDING_SHOTS']+f"/landing-{size['width']}.png")

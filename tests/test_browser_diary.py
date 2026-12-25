@@ -8335,7 +8335,10 @@ class BrowserDiary(unittest.TestCase):
 
     def test_ten_minute_practice_connects_reviews_speaking_and_the_garden(self):
         """The real member flow: watering, recall, a correction, speaking, and growth earned once a day."""
+        import io
+        import os
         import time
+        preview=os.environ.get('TEN_MINUTE_PREVIEW')
         with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch(
                 args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']) as browser:
             import studio_request_context
@@ -8380,7 +8383,56 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("document.documentElement.style.zoom=''")
             expect(box.locator('h3')).to_have_text('오늘의 10분')
             expect(box.locator('li>span:first-child')).to_have_text(['표현 3개 떠올리기','문장 고쳐 쓰기','배운 표현으로 말하기'])
+            # Garden settings is a visible symbol without words, with its name kept for assistive technology.
+            gear=page.locator('#learningGarden').get_by_role('button',name='정원 설정',exact=True)
+            expect(gear).to_have_text('')
+            shape=gear.evaluate('''e=>{const r=e.getBoundingClientRect(),i=e.querySelector('[data-action-icon=settings]'),g=getComputedStyle(i,'::before'),c=i.getBoundingClientRect();
+                return {w:r.width,h:r.height,icon:g.width,mask:g.maskImage!=='none',dx:c.x+c.width/2-r.x-r.width/2,dy:c.y+c.height/2-r.y-r.height/2}}''')
+            self.assertTrue(shape['mask'] and shape['icon']=='22px',shape)
+            self.assertGreaterEqual(min(shape['w'],shape['h']),43.5,shape)
+            self.assertLess(max(abs(shape['dx']),abs(shape['dy'])),1,shape)
+            # The stage and its meter are above the plant; steps still to fill are plain grey.
+            for width in (320,390,844,1366):
+                page.set_viewport_size(dict(width=width,height=844))
+                stage,meter,pot=(page.locator(s).bounding_box() for s in ('#gardenStage','#gardenProgress','#gardenArt'))
+                self.assertLessEqual(stage['y']+stage['height'],meter['y']+1,width)
+                self.assertLessEqual(meter['y']+meter['height'],pot['y']+1,width)
+            page.set_viewport_size(dict(width=390,height=844))
+            page.wait_for_function("!document.querySelector('#gardenProgress .garden-waiting')")
+            page.wait_for_timeout(400)
+            from PIL import Image
+            last=page.locator('#gardenProgress [data-garden-step="5"]')
+            pixels=Image.open(io.BytesIO(last.screenshot())).convert('RGB')
+            darkest=min(pixels.getdata(),key=sum)
+            self.assertLess(sum(darkest),660,darkest)
+            self.assertLess(max(darkest)-min(darkest),14,darkest)
+            # Every step here has one light green on a white card, with a white start button. Today's Learning keeps its three tones.
+            tones=lambda selector:page.locator(selector).evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
+            self.assertEqual(tones('#tenMinutes .ten-steps li'),['rgb(227, 238, 223)']*3)
+            self.assertEqual(tones('#todayLearningList>.today-learning-row'),['rgb(248, 245, 237)','rgb(237, 243, 233)','rgb(240, 236, 246)'])
+            expect(box).to_have_css('background-color','rgb(255, 255, 255)')
+            expect(box.locator('.ten-start')).to_have_css('background-color','rgb(255, 255, 255)')
             fits('card')
+            # On wide screens one large garden stands beside all three left cards. Today's Learning follows at full width.
+            def beside(state):
+                for width,height in ((1366,900),(844,390)):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    r=page.evaluate('''()=>{const b=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]};
+                        return {next:b('.journey-top-grid>.progress-next'),ten:b('#tenMinutes'),garden:b('#learningGarden'),progress:b('.learning-study-grid'),daily:b('.learning-daily')}}''')
+                    message=(state,width,r)
+                    self.assertLess(abs(r['garden'][1]-r['next'][1]),2,message)
+                    self.assertLess(abs(r['garden'][3]-r['progress'][3]),2,message)
+                    for card in ('ten','progress'):
+                        self.assertLess(abs(r[card][0]-r['next'][0]),2,message)
+                        self.assertLess(abs(r[card][2]-r['next'][2]),2,message)
+                    self.assertGreaterEqual(r['progress'][1],r['ten'][3],message)
+                    self.assertGreaterEqual(r['daily'][1],r['garden'][3],message)
+                    self.assertLess(abs(r['daily'][0]-r['next'][0]),2,message)
+                    self.assertLess(abs(r['daily'][2]-r['garden'][2]),2,message)
+                    page.evaluate('scrollTo(0,150)');preview and page.screenshot(path=f'{preview}/{state}-{width}.png')
+                page.set_viewport_size(dict(width=390,height=844))
+                if preview:page.screenshot(path=preview+f'/{state}-390.png')
+            beside('card')
             # The watering message leads here. Nothing opens over the page.
             page.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()
             page.locator('.garden-water-popup').get_by_role('button',name='물주러 가기',exact=True).click()
@@ -8396,36 +8448,74 @@ class BrowserDiary(unittest.TestCase):
             press('정답 보기');press('아직 어려워요');expect(box).to_contain_text('탑승 수속을 하다')
             self.assertEqual(points('recall'),1)
             press('정답 보기');press('기억났어요')
-            expect(box.locator('h3')).to_have_text('정원이 조금 자랐어요')
-            expect(box.locator('.ten-garden .garden-watercolor')).to_be_visible()
+            # Growth is told in the garden itself, never as a second plant in this card.
+            note=page.locator('#learningGarden #gardenGrowthNote')
+            expect(note).to_have_text('정원이 조금 자랐어요')
+            expect(page.locator('#gardenArt .garden-watercolor')).to_be_visible()
+            expect(box.locator('h3')).to_have_text('잘하셨어요')
+            expect(box.locator('.garden-watercolor')).to_have_count(0)
+            expect(box).not_to_contain_text('자랐어요')
             expect(box).not_to_contain_text('남았어요')
             self.assertEqual(points('recall'),1)
             with studio.db() as c:
                 self.assertEqual({r['item_id']:r['stage'] for r in c.execute('SELECT * FROM vocab_review_schedule')},{'w0':1,'w1':0,'w2':1})
             fits('between')
+            beside('between')
             # A refresh of the overview keeps the member's place.
             page.evaluate('refreshLearningOverview()')
             expect(page.locator('#todayLearning')).to_be_visible()
-            press('조금 더 하기')
+            expect(note).to_have_text('정원이 조금 자랐어요')
+            press('조금 더 하기');expect(note).to_be_empty()
             field=box.get_by_label('다시 써 보면?')
             field.fill('I was waiting during two hours');press('확인하기')
             expect(box.locator('.ten-note')).to_have_text('길이를 말할 때는 for를 써요.')
             fits('hint')
             field.fill('i was waiting for two hours');press('확인하기')
             expect(box.locator('.ten-note')).to_contain_text('스스로 고쳤어요')
-            press('다음');expect(box.locator('.ten-garden .garden-watercolor')).to_be_visible()
+            press('다음');expect(box.locator('h3')).to_have_text('잘하셨어요');expect(note).to_have_text('정원이 조금 자랐어요')
             self.assertEqual(points('correct'),1)
             press('조금 더 하기')
             expect(box.locator('h3')).to_have_text('소리 내어 말해 볼까요?')
             expect(box.locator('.ten-expression')).to_have_text('look forward to')
             expect(box.locator('.diary-record-icon')).to_be_visible()
             fits('speak')
-            press('다 했어요');expect(box).to_contain_text('오늘도 함께해 주셔서 고마워요.')
-            press('닫기')
-            # One expression is still due, so the card returns without the finished steps.
-            expect(box.locator('li>span:first-child')).to_have_text(['표현 1개 떠올리기','배운 표현으로 말하기'])
-            press('10분 공부하기');press('나중에 하기')
+            # The card closes in place. Nothing else has to be pressed, and it stays closed for the day.
+            press('다 했어요');expect(box.locator('h3')).to_have_text('Finished!')
+            finished=['표현 3개 떠올리기','문장 고쳐 쓰기','배운 표현으로 말하기']
+            expect(box).to_contain_text('오늘의 10분을 다 했어요')
+            expect(box.locator('li>span:first-child')).to_have_text(finished)
+            expect(box.get_by_role('img',name='완료')).to_have_count(3)
+            expect(box.get_by_role('button',name='10분 공부하기')).to_have_count(0)
+            # One expression is still due, so a quiet link remains.
+            expect(box.get_by_role('button',name='조금 더 하기',exact=True)).to_be_visible()
+            expect(box.locator('h3')).to_be_focused()
+            fits('finished');beside('finished')
+            page.reload(wait_until='domcontentloaded')
+            expect(box.locator('h3')).to_have_text('Finished!')
+            expect(box.locator('li>span:first-child')).to_have_text(finished)
+            press('조금 더 하기');expect(box.locator('h3')).to_have_text('영어로 뭐라고 했죠?')
+            press('나중에 하기');expect(box.locator('h3')).to_have_text('Finished!')
+            # Tomorrow starts afresh.
+            with studio.db() as c:c.execute("UPDATE ten_minute_days SET day='2026-01-01'")
+            page.reload(wait_until='domcontentloaded')
             expect(box.locator('h3')).to_have_text('오늘의 10분')
+            expect(box.locator('li>span:first-child')).to_have_text(['표현 1개 떠올리기','배운 표현으로 말하기'])
+            # Stopping after one step is enough, and nothing says what was left.
+            press('10분 공부하기');press('정답 보기');press('기억났어요');press('오늘은 여기까지 할게요')
+            expect(box.locator('h3')).to_have_text('오늘은 여기까지, 충분해요')
+            expect(box.locator('li>span:first-child')).to_have_text(['표현 1개 떠올리기'])
+            expect(box).not_to_contain_text('Finished!')
+            fits('enough');beside('enough')
+            # A failed save says so and keeps what was done on the screen.
+            with studio.db() as c:
+                c.execute("UPDATE ten_minute_days SET day='2026-01-02' WHERE day<>'2026-01-01'")
+                c.execute("UPDATE vocab_review_schedule SET next_review='2026-01-01' WHERE item_id='w0'")
+            page.reload(wait_until='domcontentloaded')
+            press('10분 공부하기');press('정답 보기');press('기억났어요')
+            page.route('**/api/learning/ten-minutes',lambda r:r.abort())
+            press('오늘은 여기까지 할게요')
+            expect(box.get_by_role('status')).to_contain_text('완료 기록을 저장하지 못했어요.')
+            expect(box.locator('li')).to_have_count(1)
             self.assertEqual(errors,[])
             # A brand-new member has nothing to review, so the same card offers two first steps.
             with studio.db() as c:
@@ -8444,6 +8534,14 @@ class BrowserDiary(unittest.TestCase):
             quiet.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
             expect(quiet.locator('#todayLearning')).to_be_visible()
             expect(start).to_be_hidden()
+            # Without the card, the garden stands beside the lesson and My Progress.
+            quiet.set_viewport_size(dict(width=1366,height=900))
+            if preview:quiet.screenshot(path=preview+'/without-1366.png',full_page=True)
+            box=lambda s:quiet.locator(s).bounding_box()
+            progress,plant=box('.learning-study-grid'),box('#learningGarden')
+            self.assertAlmostEqual(progress['y']+progress['height'],plant['y']+plant['height'],delta=2)
+            more=box('#myProgressMore')
+            self.assertLessEqual(progress['y']+progress['height']-more['y']-more['height'],20)
             self.assertEqual(errors,[])
 
     def test_ten_minute_practice_opens_real_homework_and_continues(self):
@@ -8468,7 +8566,8 @@ class BrowserDiary(unittest.TestCase):
             page.evaluate("api('learning/homework',{note_id:'n1',action:'complete',text:'I went to Jeju. It was fun.'})")
             # Coming back after the existing homework form was submitted finishes the step.
             page.evaluate('refreshLearningOverview()')
-            expect(box).to_contain_text('오늘도 함께해 주셔서 고마워요.')
+            expect(box.locator('h3')).to_have_text('Finished!')
+            expect(box.locator('li>span:first-child')).to_have_text(['숙제'])
 
     def test_friend_garden_and_conversation(self):
         import os

@@ -818,8 +818,7 @@
  #studentProgress .journey-top-grid>#learningGarden{grid-column:2;grid-row:1/span 2;display:flex;flex-direction:column}
  #studentProgress .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
  #studentProgress #learningGarden #gardenArt{width:min(56%,176px)}
- #studentProgress .journey-top-grid:has(#myProgressMore[open])>#learningGarden #gardenArt{width:min(90%,320px)}
- #studentProgress #learningGarden .garden-current{display:block;width:min(100%,242px);text-align:center}
+ #studentProgress .journey-top-grid:has(#myProgressMore[open])>#learningGarden #gardenArt{width:min(90%,340px)}
  #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>:is(.progress-next,.learning-study-grid){grid-column:1/-1}
  /* Phones open the collection under its garden; two columns keep it below both. */
  #studentProgress .journey-top-grid>#gardenCollection{grid-column:1/-1;order:1}
@@ -848,7 +847,11 @@
 .garden-leaves{max-width:242px;gap:4px;margin:5px 0}
 .garden-leaves>svg{flex:1 1 0;min-width:0;max-width:28px;height:auto;aspect-ratio:30/26}
 .garden-leaves>svg:last-child{aspect-ratio:1;max-width:30px}
-.garden-leaf-wash{opacity:.28}
+.garden-leaf-wash{opacity:.42}
+/* My Garden: the stage and its meter on top, the pot below, at every width. */
+#learningGarden .garden-main{display:flex;flex-direction:column;align-items:center;gap:8px}
+#learningGarden .garden-current{display:block;width:min(100%,242px);text-align:center}
+#learningGarden #gardenArt{width:min(56%,150px);align-self:center}
 #gardenSeeds{margin:8px 0}
 #gardenSeeds .tiny{margin:6px 0 0}
 #learningGarden .garden-seed-title{margin:0 0 6px;font:400 1.0625rem/1.35 var(--studio-display-font,Georgia,serif);color:#304737}
@@ -957,20 +960,10 @@ svg.garden-waiting{opacity:0}
 .teacher-garden-card .garden-main{grid-template-columns:min(32%,124px) minmax(0,1fr)}
 @container (max-width:20rem){
  .garden-main{grid-template-columns:33% minmax(0,1fr)}
- .garden-current{display:contents}
- #gardenArt{grid-column:1;grid-row:1/4}
- #gardenStage,#gardenProgress,#gardenLevel{grid-column:2}
- #gardenStage{align-self:end}
- #gardenProgress{align-self:start}
- #gardenBloom{grid-column:1/-1}
- #gardenBloom:empty,#gardenLevel:empty{display:none}
  .garden-main{row-gap:0}
 }
 @container (max-width:14rem){
  .garden-main,.teacher-garden-card .garden-main{display:flex;flex-direction:column;align-items:stretch;gap:4px}
- #gardenArt{width:112px;max-width:100%;align-self:center}
- #gardenStage{align-self:center}
- #gardenProgress{align-self:stretch}
  .garden-leaves{margin-inline:auto}
 }
 @media(max-width:649.98px){#studentProgress .journey-top-grid>.learning-study-grid{align-self:start}}
@@ -1531,6 +1524,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  [data-study-icon="play"],[data-action-icon="play"]{--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.5 20 12 7 19.5z'/%3E%3C/svg%3E")}
  [data-study-icon="pause"],[data-action-icon="pause"]{--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 4h4v16H6zM14 4h4v16h-4z'/%3E%3C/svg%3E")}
  [data-study-icon="tools"],[data-action-icon="tools"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16M4%2012h16M4%2018h16M8%204v4M16%2010v4M10%2016v4%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="settings"],[data-action-icon="settings"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%223%22%2F%3E%3Cpath%20d%3D%22M12%202v3m0%2014v3M2%2012h3m14%200h3M5%205l2%202m10%2010%202%202M19%205l-2%202M7%2017l-2%202%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%227%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="settings"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M10%202h4l.5%202.8%202.2%201.3%202.7-1%202%203.5-2.2%201.8v2.6l2.2%201.8-2%203.5-2.7-1-2.2%201.3L14%2022h-4l-.5-2.8-2.2-1.3-2.7%201-2-3.5%202.2-1.8v-2.6L2.6%208.6l2-3.5%202.7%201%202.2-1.3zM12%209a3%203%200%201%200%200%206%203%203%200%200%200%200-6z%22%2F%3E%3C%2Fsvg%3E")}
  /* Center play, stop and mic at y=20. The smaller stop leaves room for the microphone cradle. */
  [data-study-icon="float"]{
