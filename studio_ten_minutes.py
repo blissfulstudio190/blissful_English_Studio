@@ -27,6 +27,14 @@ def ten_minute_day(c, owner, day):
                 steps=[dict(kind=kind, count=row[kind]) for kind in STEP_LIMITS if row[kind]])
 
 
+def reviewed_on(c, owner, day, mistakes, homework_saved):
+    """Whether the member reviewed an expression or correction, or completed the latest homework, on this day."""
+    return bool(any(item.get('last_review') == day for item in mistakes)
+                or str((homework_saved or {}).get('completed_at') or '').startswith(day)
+                or c.execute("""SELECT 1 FROM vocab_review_schedule v JOIN studio_items i ON i.id=v.item_id
+                    WHERE i.owner=? AND i.kind='vocab' AND v.last_review=? LIMIT 1""", (owner, day)).fetchone())
+
+
 def record_ten_minutes(c, owner, steps, finished, current):
     """Merge into the day inside the caller's transaction. Repeats change nothing and a finished day stays finished."""
     if type(finished) is not bool or not isinstance(steps, list) or not 1 <= len(steps) <= len(STEP_LIMITS):

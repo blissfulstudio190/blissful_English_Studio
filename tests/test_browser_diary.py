@@ -8505,7 +8505,7 @@ class BrowserDiary(unittest.TestCase):
             expect(box.locator('li>span:first-child')).to_have_text(['표현 1개 떠올리기'])
             expect(box).not_to_contain_text('Finished!')
             fits('enough');beside('enough')
-            # With nothing left to review the card stays as Finished!, even when no practice was recorded here today.
+            # With nothing left to review the card stays. Reviews done today, wherever they were done, finish the day.
             with studio.db() as c:
                 c.execute("UPDATE ten_minute_days SET day='2026-01-03' WHERE day<>'2026-01-01'")
                 before=[tuple(r) for r in c.execute('SELECT item_id,next_review FROM vocab_review_schedule')]
@@ -8518,6 +8518,18 @@ class BrowserDiary(unittest.TestCase):
             expect(box.locator('li')).to_have_count(0)
             expect(box.get_by_role('button')).to_have_count(0)
             fits('nothing-due');beside('nothing-due')
+            # The same empty schedule without a review today is a day to rest, not a finished one.
+            with studio.db() as c:
+                reviewed=[tuple(r) for r in c.execute('SELECT last_review,item_id FROM vocab_review_schedule')]
+                c.execute("UPDATE vocab_review_schedule SET last_review='2026-01-01'")
+                mistake=json.loads(c.execute("SELECT payload FROM studio_items WHERE id='m1'").fetchone()[0])
+                c.execute("UPDATE studio_items SET payload=? WHERE id='m1'",(json.dumps({**mistake,'last_review':'2026-01-01'}),))
+            page.reload(wait_until='domcontentloaded')
+            expect(box.locator('h3')).to_have_text('오늘은 쉬어 가는 날')
+            expect(box).not_to_contain_text('Finished!')
+            expect(box.get_by_role('button')).to_have_count(0)
+            fits('rest');beside('rest')
+            with studio.db() as c:c.executemany('UPDATE vocab_review_schedule SET last_review=? WHERE item_id=?',reviewed)
             with studio.db() as c:
                 c.executemany('UPDATE vocab_review_schedule SET next_review=? WHERE item_id=?',[(when,item) for item,when in before])
                 if added:c.execute("DELETE FROM vocab_review_schedule WHERE item_id='w3'")
@@ -8544,12 +8556,12 @@ class BrowserDiary(unittest.TestCase):
                 self.assertGreaterEqual(start.get_by_role('button').bounding_box()['height'],43.5)
             start.get_by_role('button',name='써 보기',exact=True).click()
             expect(quiet.locator('#studentJournalPage')).to_be_visible()
-            # Once both are done there is no card, and watering still leads to Today's Learning.
+            # Once both are done there is still nothing to review, so the card says to rest.
             quiet.evaluate("api('student/diary',{action:'save',day:'%s',original:'Hello.'})"%day)
             quiet.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
             expect(quiet.locator('#todayLearning')).to_be_visible()
-            expect(start).to_be_hidden()
-            # Without the card, the garden stands beside the lesson and My Progress.
+            expect(start.locator('h3')).to_have_text('오늘은 쉬어 가는 날')
+            # The garden stands beside the lesson, this card and My Progress.
             quiet.set_viewport_size(dict(width=1366,height=900))
             if preview:quiet.screenshot(path=preview+'/without-1366.png',full_page=True)
             box=lambda s:quiet.locator(s).bounding_box()

@@ -21,8 +21,6 @@
   if(words||d.mistakes_due&&!homework)list.push({kind:'speak',name:stepName('speak'),minutes:3});
   return list;
  }
- // Only a member with something to review can have finished it.
- const reviewed=d=>!!(d.vocabulary||d.mistake_progress?.waiting||d.mistake_progress?.completed||d.homework?.completed);
  function paint(d){
   if(running&&owner===qaIdentity()){
    today=d;host.hidden=false;
@@ -35,9 +33,12 @@
   owner=qaIdentity();today=d;plan=steps(d);
   if(d.ten_minutes){paintDone(d.ten_minutes,plan.length>0,settled);return}
   if(!plan.length){
-   // Nothing left to review is a finished day too, wherever the reviews were done.
-   if(reviewed(d))paintDone({finished:true,steps:[]},false,false,'오늘 복습할 건 다 했어요');
-   else paintStart(d);
+   // Reviews done today finish the day wherever they were done. A day with none is for resting.
+   if(d.reviewed_today)paintDone({finished:true,steps:[]},false,false,'오늘 복습할 건 다 했어요');
+   else{
+    if(!d.vocabulary&&!d.mistake_progress?.waiting&&!d.mistake_progress?.completed)paintStart(d);
+    if(host.hidden)paintRest();
+   }
    return;
   }
   const list=make('ul','ten-steps');
@@ -60,6 +61,10 @@
   if(more)host.append(actions(button('조금 더 하기','link',()=>void start())));
   host.hidden=false;
   if(focus&&(document.activeElement===document.body||host.contains(document.activeElement)))heading.focus({preventScroll:true});
+ }
+ function paintRest(){
+  host.append(make('h3','ten-finish','오늘은 쉬어 가는 날'),make('p','ten-hint','복습할 게 없어요. 편히 쉬어 가세요'));
+  host.hidden=false;
  }
  // Before the first lesson note there is nothing to review yet. Offer two small starts instead.
  // The card above already books a lesson.
