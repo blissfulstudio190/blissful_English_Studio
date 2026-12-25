@@ -65,12 +65,26 @@ class RequestTimer:
         log.info(summary(finished))
 
 
+class AiCall(dict):
+    """One provider call: its reply as `result`, and when its first text arrived."""
+    def __init__(self):
+        super().__init__()
+        self.started, self.first = time.perf_counter(), None
+
+    def watch(self, on_text):
+        def seen(text, done):
+            if self.first is None:
+                self.first = time.perf_counter() - self.started
+            on_text(text, done)
+        return seen
+
+
 @contextmanager
 def ai_call(kind, model=''):
     """Log how long one provider call took. Put the reply in the yielded dict as `result`."""
     if has_request_context():
         g.studio_ai_call = True
-    started, call, outcome = time.perf_counter(), {}, 'ok'
+    call, outcome = AiCall(), 'ok'
     try:
         yield call
     except Exception as exc:
@@ -80,8 +94,10 @@ def ai_call(kind, model=''):
         result = call.get('result')
         usage = result.get('usage') if isinstance(result, dict) else None
         tokens = usage.get('output_tokens') if isinstance(usage, dict) else None
-        log.info('AI call: %s %s %.1f s, output tokens %s, %s', kind, model or '-',
-                 time.perf_counter() - started, tokens if type(tokens) is int else '-', outcome)
+        log.info('AI call: %s %s %.1f s%s, output tokens %s, %s', kind, model or '-',
+                 time.perf_counter() - call.started,
+                 '' if call.first is None else f' (first text {call.first:.1f} s)',
+                 tokens if type(tokens) is int else '-', outcome)
 
 
 def widen_server():

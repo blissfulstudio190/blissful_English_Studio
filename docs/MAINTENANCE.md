@@ -486,3 +486,7 @@ Lab results against main at ec4bed05: same synthetic data, cold cache, HTTP/2, 2
 | Teacher, desktop, 180 ms | 1.2 s | 1.1 s |
 
 Single teacher phone loads ranged from 2.1 to 2.6 s. Teacher pages scrolled at 56-60 fps with the CPU slowed four times. Correction prompts already ask only for the text and short tips, so most AI time is the provider writing.
+
+### Live diary correction (2026-12-25)
+
+AI 다듬기 in the journal sends `stream: true`. `studio_correction_stream.py` reads the provider's event stream on its own thread and passes the corrected text on as JSON lines; the last line holds the status and the saved result. Nothing is sent before the first text, so an early failure keeps its normal HTTP status. If the writer leaves, the correction is still saved. If it fails midway, the unfinished text goes away and the use is returned. Requests without `stream` answer as before, and so do vocabulary and note corrections. The `AI call` log line adds `first text`. Tests use a stand-in provider; no real provider stream was available.
