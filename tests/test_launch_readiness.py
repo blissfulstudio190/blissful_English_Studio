@@ -6648,6 +6648,10 @@ class LaunchReadiness(unittest.TestCase):
                     text=client.get(page,base_url='https://blissful-english.onrender.com').get_data(as_text=True)
                     self.assertIn('https://blissful-english-studio.com/',text)
                     self.assertNotIn('onrender.com',text)
+            with patch.dict(os.environ,{'GOOGLE_SITE_VERIFICATION':'original-address-token'}):
+                home=client.get('/').get_data(as_text=True)
+            for token in ('original-address-token','Nf5rUzb3Rac7t0h2aEfGRaODDL8HD_gYQWtvxD6d4Xo'):
+                self.assertEqual(home.count('content="'+token+'"'),1)
 
     def test_social_same_verified_email_preserves_account_and_stable_subject(self):
         s=self.studio
