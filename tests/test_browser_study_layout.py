@@ -4005,6 +4005,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
                             const workspace=async()=>({students:[{id:'student',name:'Sample student'},{id:'other',name:'Another student'}]});
                             const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name;
+                            const isDirectoryAccount=()=>true,enrollmentStatus=()=>'active',compareStudentNames=()=>0;
                             let attempts=0;
                             async function api(path,data){if(data?.action==='assign'){attempts++;if(attempts===1)throw Error('Request failed');return {assigned:1}}return {page:1,pages:1,items:[{id:'material',title:'Sample material with a long title',filename:'sample.pdf'}]}}
                         """+library+"mountTeacherLibrary(document.querySelector(\'#teacherLibraryPage\'))")

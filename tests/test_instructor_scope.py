@@ -16,8 +16,10 @@ class InstructorScope(unittest.TestCase):
         self.addCleanup(db.close)
         db.row_factory=sqlite3.Row
         db.executescript("""
-        CREATE TABLE students(id TEXT PRIMARY KEY,name TEXT);
-        INSERT INTO students VALUES('a','Student A'),('b','Student B');
+        CREATE TABLE students(id TEXT PRIMARY KEY,name TEXT,email TEXT NOT NULL DEFAULT '',phone TEXT,
+            guest_contact_email TEXT,enrollment_status TEXT NOT NULL DEFAULT 'active');
+        CREATE TABLE student_invitations(student_id TEXT,email TEXT,delivery_state TEXT,activated_at REAL);
+        INSERT INTO students(id,name) VALUES('a','Student A'),('b','Student B');
         CREATE TABLE bookings(id TEXT,date TEXT,start TEXT,student_id TEXT,status TEXT,duration INTEGER);
         INSERT INTO bookings VALUES('bk','2026-12-11','13:00','a','no_show',50);
         CREATE TABLE pass_orders(id TEXT,student_id TEXT,duration INTEGER,amount INTEGER,remaining REAL,
@@ -51,6 +53,12 @@ class InstructorScope(unittest.TestCase):
         credentials=dict(login='reader',password='Fictional!87Blue')
         self.assertEqual(self.admin.post(self.manage,json=dict(credentials,action='create',owners=['a'])).status_code,200)
         self.assertEqual(self.teacher.post('/api/instructor/login',json=credentials).status_code,200)
+
+    def test_directory_drops_withdrawn_students_but_never_an_existing_assignment(self):
+        self.db.execute("INSERT INTO students(id,name) VALUES('c','Student C')")
+        self.db.execute("UPDATE students SET enrollment_status='withdrawn' WHERE id IN ('a','b')")
+        shown=self.admin.get(self.manage).json['students']
+        self.assertEqual([s['id'] for s in shown],['a','c'])
 
     def test_scoped_access_and_revocation(self):
         self.assertEqual(self.teacher.get(self.manage).status_code,403)
