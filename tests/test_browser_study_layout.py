@@ -4,7 +4,7 @@ import re
 import time
 import unittest
 from pathlib import Path
-from studio_sources import learning_tools_source, student_diary_source
+from studio_sources import journal_style_blocks, learning_tools_source, student_diary_source
 
 from playwright.sync_api import sync_playwright, expect
 from test_browser_diary import journal_dropdown_script, study_layout_helpers
@@ -6255,7 +6255,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
         diary = student_diary_source()
-        styles += ''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        styles += journal_style_blocks()
         daily = compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/pages/daily-beatitudes.html -->').replace(
             'class="hidden" id="dailyBeatitudes"', 'id="dailyBeatitudes"',1)
         daily = daily.replace('<h2>게시글</h2>',

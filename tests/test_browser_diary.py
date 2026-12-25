@@ -6,7 +6,7 @@ import re
 from contextlib import contextmanager
 from unittest.mock import patch
 from pathlib import Path
-from studio_sources import learning_tools_source, student_diary_source
+from studio_sources import journal_style_blocks, learning_tools_source, student_diary_source
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -133,7 +133,7 @@ class BrowserDiary(unittest.TestCase):
         diary=student_diary_source()
         rich=(ROOT/'frontend/js/rich-text.js').read_text()
         card=(ROOT/'frontend/js/journal-card.js').read_text()
-        style=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        style=journal_style_blocks()
         editor=diary[diary.index(' function appendPicture('):diary.index(' function renderIllustrated(')]+diary[diary.index(' function pictureField('):diary.index(' return Object.freeze({appendPicture,')]
         picture_png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAALUlEQVR4nO3NIQEAMAgAsPPmeBKRjgo4zFZgUZ3vwj9ZxWKxWCwWi8VisVi8MulXAgPqgkL0AAAAAElFTkSuQmCC')
         with sync_playwright() as p:
@@ -400,7 +400,7 @@ class BrowserDiary(unittest.TestCase):
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
         diary=student_diary_source()
-        styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        styles+=journal_style_blocks()
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
             <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>Daily Blessing</h2><span class="community-intro">일상과 생각을 영어로</span></div><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div><button class="secondary journal-writing-focus" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button></div>
             <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><details class="journal-picker journal-mood"><summary class="journal-media-action">🙂 Mood</summary></details><button class="secondary">사진</button><button class="secondary">다꾸</button></div>
@@ -489,7 +489,7 @@ class BrowserDiary(unittest.TestCase):
         shell=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
         diary=student_diary_source()
-        styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        styles+=journal_style_blocks()
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
         <div class="diary-editor-heading">Daily Blessing</div>
         <div class="journal-practice-workspace"><section class="journal-lesson">
@@ -4346,13 +4346,14 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     def test_shared_surface_system_desktop_and_mobile(self):
-        # Load the same style layers as the real page, without needing any production data.
+        # Load the same style layers as the real page, including the ones the journal adds
+        # after them, without needing any production data.
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
         self.assertEqual(layers[-6:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','first-visit')])
         self.assertIn('frontend/styles/layers-09.html',layers)
-        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)+journal_style_blocks()
         markup="""<main class="wrap">
           <section id="studentJournalPage">
             <div class="diary-study-flow">
@@ -4375,7 +4376,7 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width,gap in ((1280,'12px'),(390,'10px')):
+                for width,gap in ((1280,'10px'),(390,'8px')):
                     page=browser.new_page(viewport={'width':width,'height':800})
                     page.set_content(styles+markup)
                     def prop(selector,name):
@@ -10395,7 +10396,7 @@ class BrowserDiary(unittest.TestCase):
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
         diary=student_diary_source()
-        dynamic_styles=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        dynamic_styles=journal_style_blocks()
         materials=(ROOT/'frontend/pages/student-learning.html').read_text().replace('class="hidden" id="myLessons"','id="myLessons"',1).replace('id="lessonWorkspace" class="hidden"','id="lessonWorkspace"',1).replace('class="hidden" id="studentMaterialsPage"','id="studentMaterialsPage"',1)
         notes=(ROOT/'frontend/pages/teacher-lesson-notes.html').read_text().replace('class="hidden" id="adminAllNotesPage"','id="adminAllNotesPage"',1)
         teacher_materials=(ROOT/'frontend/pages/teacher-materials.html').read_text().replace('class="hidden" id="adminMaterialsPage"','id="adminMaterialsPage"',1)

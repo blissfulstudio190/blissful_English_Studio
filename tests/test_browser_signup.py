@@ -1132,7 +1132,7 @@ class BrowserSignup(unittest.TestCase):
               </div></div></section>
             <section id="accountingPage"><nav class="acct-tabs"><button>Overview</button>
               <button>Transactions</button><button>Expenses</button></nav></section>
-            <section id="studentJournalPage"><div class="journal-list"><button class="journal-row">
+            <section id="studentJournalPage"><div class="journal-list"><button class="journal-row journal-card">
               <span class="journal-copy"><span class="journal-topic">2026-12-16 - A very long journal topic for a small screen</span>
               <span class="journal-preview">A long journal entry with anUnusuallyLongUnbrokenWordThatShouldNotOverflowTheAvailableWidth.</span></span>
               <span class="journal-visibility">선생님만</span></button></div></section>
@@ -1163,7 +1163,7 @@ class BrowserSignup(unittest.TestCase):
                         columns = page.locator('#myLessonTabs').evaluate(
                             'e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')
                         self.assertGreaterEqual(columns, 2, 'Reader and journal shortcut must not override narrow layout')
-                    self.assertEqual(page.locator('.journal-row').evaluate('e=>getComputedStyle(e).display'), 'grid')
+                    self.assertEqual(page.locator('.journal-row').evaluate('e=>getComputedStyle(e).display'), 'flex')
                     page.close()
             finally:
                 browser.close()

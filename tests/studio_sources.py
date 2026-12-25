@@ -1,4 +1,5 @@
 """Feature sources that the page loads as several files, in page order."""
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,3 +30,10 @@ def learning_tools_source():
 
 def student_diary_source():
     return read_scripts(STUDENT_DIARY)
+
+
+def journal_style_blocks():
+    """Styles that the journal scripts add after the page styles."""
+    source = student_diary_source()
+    blocks = re.findall(r'const studioJournalStyles=`([\s\S]*?)`;', source) + re.findall(r"node\('style',`([\s\S]*?)`\)", source)
+    return ''.join(f'<style>{css}</style>' for css in blocks)
