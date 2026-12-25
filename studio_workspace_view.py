@@ -11,8 +11,8 @@ from studio_items import studio_read
 from studio_lesson_note_store import attach_note_metadata, unwritten_note_count
 from studio_vocab_review import mastered_vocab_ids
 from studio_request_context import auth, error
-from studio_student_preview_data import ELIGIBLE as PREVIEW_ELIGIBLE
 from studio_student_homework import attach_homework_status
+from studio_student_roster import register_routes as register_roster, student_rows
 
 
 def studio_workspace():
@@ -39,7 +39,7 @@ def studio_workspace():
         if a and not teacher:
             attach_homework_status(c, a['id'], [row for row in items if row['kind'] == 'note'])
         attach_daily_sources(c, [row for row in items if row['kind'] == 'scrap'])
-        return jsonify(items=items,students=[dict(r) for r in c.execute(f'SELECT id,name,({PREVIEW_ELIGIBLE}) AS preview_eligible,CASE WHEN email LIKE \'%@invite.blissful.invalid\' THEN COALESCE((SELECT NULLIF(i.email,students.email) FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),\'\') ELSE COALESCE(guest_contact_email,email) END AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending,enrollment_status FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referrals.referral_code(c,a['id']) if a else None)
+        return jsonify(items=items,students=student_rows(c) if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referrals.referral_code(c,a['id']) if a else None)
 
 
 def note_attachment():
@@ -76,3 +76,4 @@ def register_routes(app):
     app.get('/api/studio/workspace')(studio_workspace)
     app.get('/api/studio/note-attachment')(note_attachment)
     app.get('/api/admin/workspace-attention')(workspace_attention)
+    register_roster(app)

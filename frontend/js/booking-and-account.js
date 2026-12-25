@@ -131,9 +131,9 @@ function opensLightView(){
  // A mock test saved before signing up opens its result first (takeClaimedMockResult).
  try{if(localStorage.getItem('studio-mock-claim'))return false}catch{}
  const query=new URLSearchParams(location.search),page=viewForRoute(query.get('page'));
- // A signed-in member without a specific page opens the learning overview, which needs the study code.
+ // A signed-in member without a specific page opens the learning overview. Its other tabs need the study code.
  const first=student&&(!page||page==='loginPage'||page==='signupPage')?studentHomeView():page;
- return [...query.keys()].every(key=>key==='page')&&(!first||studioLightViews.has(first));
+ return [...query.keys()].every(key=>key==='page')&&(!first||studioLightViews.has(first)||first==='myLessons'&&!!student&&preferredLearningTab()==='journey');
 }
 function loadStudyAfterFirstView(){
  if(!document.getElementById('studioCore')||window.studentJournal||!(student||admin))return;
@@ -211,6 +211,19 @@ async function studioJsonRequest(path,data,method,options={}){
  try{return await read}finally{if(studioSharedReads.get(path)===read)studioSharedReads.delete(path)}
 }
 const studioSharedReads=new Map();
+// One JSON object a line: text as it is written, then the final status and result.
+async function readStudioStream(res,onText){
+ const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let rest='';
+ while(true){
+  const {done,value}=await reader.read();if(done)throw Error('Stream ended early');
+  const lines=(rest+value).split('\n');rest=lines.pop();
+  for(const line of lines.filter(Boolean)){
+   const item=JSON.parse(line);
+   if('status' in item)return item;
+   onText(item);
+  }
+ }
+}
 // A single JSON transport; access policy and binary responses remain in their callers.
 async function studioJsonFetch(path,data,method,options={}){
 const verb=method||(data?'POST':'GET'),isRead=verb.toUpperCase()==='GET',startup=isRead&&['config','student/me'].includes(path);
@@ -222,8 +235,8 @@ for(let attempt=0;attempt<attempts;attempt++){
  try{
   let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1',...options.headers},signal:controller.signal,credentials:'same-origin',...(options.keepalive?{keepalive:true}:{}),...(options.noStore||isRead&&['config','policies','student/me','student/passes'].includes(path)?{cache:'no-store'}:{}),...(data?{body:JSON.stringify(data)}:{})});
   if(startup&&attempt+1<attempts&&[408,500,502,503,504].includes(res.status)){await new Promise(resolve=>setTimeout(resolve,700));continue}
-  let obj;try{obj=await res.json()}catch(e){if(controller.signal.aborted)throw e;let err=Error('서버 응답을 읽을 수 없습니다 (HTTP '+res.status+'). '+(isRead?'잠시 후 다시 시도해 주세요.':'다시 요청하기 전에 처리 내역을 확인해 주세요.'));err.httpStatus=res.status;throw err}
-  if(!res.ok){let err=Error(obj?.error||options.failureMessage||'요청을 처리하지 못했습니다.');err.response=obj;err.httpStatus=res.status;if(options.sessionCheck&&student&&![ 'student/me','student/login','student/register','student/logout'].includes(path)&&[401,403].includes(res.status))checkStudentSession();throw err}return obj
+  let obj,ok=res.ok,status=res.status;try{if(options.onText&&res.headers?.get('Content-Type')?.startsWith('application/x-ndjson')){const last=await readStudioStream(res,options.onText);obj=last.result;status=last.status;ok=status<400}else obj=await res.json()}catch(e){if(controller.signal.aborted)throw e;let err=Error('서버 응답을 읽을 수 없습니다 (HTTP '+res.status+'). '+(isRead?'잠시 후 다시 시도해 주세요.':'다시 요청하기 전에 처리 내역을 확인해 주세요.'));err.httpStatus=res.status;throw err}
+  if(!ok){let err=Error(obj?.error||options.failureMessage||'요청을 처리하지 못했습니다.');err.response=obj;err.httpStatus=status;if(options.sessionCheck&&student&&![ 'student/me','student/login','student/register','student/logout'].includes(path)&&[401,403].includes(res.status))checkStudentSession();throw err}return obj
  }catch(e){
   if(external?.aborted)throw new DOMException('Request cancelled','AbortError');
   const network=controller.signal.aborted||e instanceof TypeError;
@@ -723,7 +736,7 @@ function openAdminCashReceipt(order){
  d.addEventListener('close',()=>{num.value='';approval.value='';},{once:true});d.append(heading,f);d.showModal();
 }
 function cashReceiptHelp(){const details=make('details','cash-receipt-help'),summary=make('summary','cash-receipt-info','ⓘ');summary.setAttribute('aria-label','현금영수증 발급 안내');summary.title='현금영수증 발급 안내';details.append(summary,make('p','tiny',cashReceiptTimingGuide));return details;}
-function appendCashReceipt(r,left,actions,teacher){const cr=r.cash_receipt;if(!cr){if(!teacher&&student?.bank_test_allowed&&config.cashReceiptEnabled&&Number(r.amount)===1&&r.status==='paid'&&r.payment_method==='bank'&&r.payment_live===1)actions.append(button('현금영수증 발급','secondary',()=>requestTestCashReceipt(r)));return;}const states={waiting_payment:'입금 확인 후 발급',queued:'발급 대기',submitting:'발급 요청 중',PENDING:'국세청 처리 중',ISSUED:'발급 완료',FAILED:'발급 실패 · 확인 필요',uncertain:'발급 확인 필요',CANCELED:'취소 완료',skipped:'발급하지 않음',external_recorded:'외부 발급 내역 등록',external_cancel_required:'외부 취소 확인 필요'};left.append(make('div','tiny','현금영수증 · '+(states[cr.status]||'확인 필요')+(cr.self_issued?' (자진발급)':'')));if(!teacher&&['waiting_payment','queued','submitting','PENDING'].includes(cr.status))left.append(cashReceiptHelp());if(cr.cancel_status)left.append(make('div','tiny','현금영수증 취소 · '+(states[cr.cancel_status]||'확인 필요')));if(teacher){if(cr.approval)left.append(make('div','tiny','국세청 승인번호 · '+cr.approval));if(['FAILED','uncertain','submitting'].includes(cr.status)||['FAILED','uncertain','submitting'].includes(cr.cancel_status)){const link=newTabLink('https://paysync.kr/','페이싱크에서 확인');actions.append(link);}}else if(['queued','submitting','PENDING'].includes(cr.status)&&!cr.self_issued&&!cr.cancel_status){const pending=button('현금영수증 발급 처리 중','secondary',()=>{});pending.disabled=true;pending.setAttribute('aria-label','현금영수증 발급 처리 중');actions.append(pending);}else if(config.cashReceiptEnabled&&!cr.self_issued&&cr.status==='ISSUED'&&!cr.cancel_status){actions.append(button('현금영수증 보기','secondary',async()=>{if(globalThis.studioSampleSession)return viewOrderReceipt(r.id,'cash');try{const out=await api('student/cash-receipt/'+encodeURIComponent(r.id));if(out.url)location.assign(out.url);}catch(e){alert(e.message||'현금영수증을 확인할 수 없습니다.')}}));}}
+function appendCashReceipt(r,left,actions,teacher){const cr=r.cash_receipt;if(!cr){if(!teacher&&student?.bank_test_allowed&&config.cashReceiptEnabled&&Number(r.amount)===1&&r.status==='paid'&&r.payment_method==='bank'&&r.payment_live===1)actions.append(button('현금영수증 발급','secondary',()=>requestTestCashReceipt(r)));return;}const states={waiting_payment:'입금 확인 후 발급',queued:'발급 대기',submitting:'발급 요청 중',PENDING:'국세청 처리 중',ISSUED:'발급 완료',FAILED:'발급 실패 · 확인 필요',uncertain:'발급 확인 필요',CANCELED:'취소 완료',skipped:'발급하지 않음',external_recorded:'외부 발급 내역 등록',external_cancel_required:'외부 취소 확인 필요'};left.append(make('div','tiny','현금영수증 · '+(states[cr.status]||'확인 필요')+(cr.self_issued?' (자진발급)':'')));if(!teacher&&['waiting_payment','queued','submitting','PENDING'].includes(cr.status))left.append(cashReceiptHelp());if(cr.cancel_status)left.append(make('div','tiny','현금영수증 취소 · '+(states[cr.cancel_status]||'확인 필요')));if(teacher){if(cr.approval)left.append(make('div','tiny','국세청 승인번호 · '+cr.approval));if(['FAILED','uncertain','submitting'].includes(cr.status)||['FAILED','uncertain','submitting'].includes(cr.cancel_status)){const link=newTabLink('https://paysync.kr/','페이싱크에서 확인');actions.append(link);}}else if(['queued','submitting','PENDING'].includes(cr.status)&&!cr.self_issued&&!cr.cancel_status){const pending=button('현금영수증 발급 처리 중','secondary',()=>{});pending.disabled=true;pending.setAttribute('aria-label','현금영수증 발급 처리 중');actions.append(pending);}else if(config.cashReceiptEnabled&&!cr.self_issued&&cr.status==='ISSUED'&&!cr.cancel_status){actions.append(button('현금영수증 보기','secondary',async()=>{if(globalThis.studioSampleSession)return viewOrderReceipt(r.id,'cash');try{const out=await api('student/cash-receipt/'+encodeURIComponent(r.id));if(out.url)location.assign(out.url);}catch(e){studioProblem(e.message||'현금영수증을 확인할 수 없습니다.')}}));}}
 function invoiceLabel(order){
  const state=order.invoice_state;
  if(!state)return '';
@@ -822,9 +835,9 @@ async function requestOrderChange(order,kind,control){
   if(receivedBankOrder?.id===order.id)Object.assign(receivedBankOrder,{request_kind:kind,request_state:'pending'});
   renderPurchaseHistory();
   centerNotice(orderRequestLabel(order)+' · '+orderSummaryText(order));
- }catch(e){if(student?.id===owner&&!admin)alert(e.message)}
+ }catch(e){if(student?.id===owner&&!admin)studioProblem(e.message)}
  finally{control.disabled=false}
- if(student?.id===owner&&!admin)try{await loadPasses()}catch(e){if(student?.id===owner)alert(e.message)}
+ if(student?.id===owner&&!admin)try{await loadPasses()}catch(e){if(student?.id===owner)studioProblem(e.message)}
 }
 async function decideOrderRequest(order,action,control){
  if(!admin||student||local||config.review||control.disabled)return;
@@ -835,9 +848,9 @@ async function decideOrderRequest(order,action,control){
  try{
   await api('admin/order-request',{id:order.id,request_id:order.request_id,action,verified:action==='cancel'});
   if(admin&&!student)centerNotice(action==='cancel'?'주문이 취소됐어요.':subject+' 요청을 거절했어요.');
- }catch(e){if(admin&&!student)alert(e.message)}
+ }catch(e){if(admin&&!student)studioProblem(e.message)}
  finally{control.disabled=false}
- if(admin&&!student)try{await loadExtras()}catch(e){if(admin&&!student)alert(e.message)}
+ if(admin&&!student)try{await loadExtras()}catch(e){if(admin&&!student)studioProblem(e.message)}
 }
 function appendOrderRequest(r,left,actions,teacher){
  if(pendingOrderRequest(r)){
@@ -1030,7 +1043,7 @@ async function openBankIssueOrder(id){
 async function handleBankTransfer(r,action){
  if(!admin||student||local||config.review||currentStudioView!=='accountingPage')return;
  if(action!=='reject'||!confirm('실제 입금이 없거나 반환 완료된 신청만 취소하세요. 계속할까요?'))return;
- try{await api('admin/bank-transfer',{id:r.id,action,amount:0,reference:'',verified:true});if($('#bankIssueDialog')?.open)$('#bankIssueDialog').close();await loadAccounting()}catch(e){alert(e.message)}
+ try{await api('admin/bank-transfer',{id:r.id,action,amount:0,reference:'',verified:true});if($('#bankIssueDialog')?.open)$('#bankIssueDialog').close();await loadAccounting()}catch(e){studioProblem(e.message)}
 }
 
 function passExpiryDate(r){const ms=expiryMillis(r);return Number.isFinite(ms)?seoulDayKey(ms):''}
@@ -1213,7 +1226,7 @@ async function deletePendingBankOrder(order){
   if(receivedBankOrder?.owner===owner&&receivedBankOrder.id===order.id)receivedBankOrder.status='bank_rejected';
   setStudioNotice($('#checkoutError'));
   await loadPasses();
- }catch(e){alert(e.message||'주문 취소 상태를 확인해 주세요.');if(student?.id===owner&&!admin)try{await loadPasses()}catch(_){}}
+ }catch(e){studioProblem(e.message||'주문 취소 상태를 확인해 주세요.');if(student?.id===owner&&!admin)try{await loadPasses()}catch(_){}}
  finally{
   bankCancelBusy=false;
   if(student?.id===owner&&!admin){
@@ -1228,7 +1241,7 @@ async function requestBankOrderCancellation(order){
  if(!confirm('아직 입금하지 않은 주문만 취소할 수 있습니다. 입금하지 않으셨다면 주문 취소를 요청해 주세요. 이미 입금하셨다면 고객센터로 문의해 주세요.'))return;
  bankCancelBusy=true;
  try{await api('student/bank-order/cancel-request',{id:order.id,not_transferred:true});if(student?.id===owner&&!admin)await loadPasses();}
- catch(e){alert(e.message||'취소 요청을 처리하지 못했습니다. 충전 내역을 확인해 주세요.');if(student?.id===owner&&!admin)try{await loadPasses()}catch(_){}}
+ catch(e){studioProblem(e.message||'취소 요청을 처리하지 못했습니다. 충전 내역을 확인해 주세요.');if(student?.id===owner&&!admin)try{await loadPasses()}catch(_){}}
  finally{bankCancelBusy=false;if(student?.id===owner&&!admin&&currentStudioView==='orderReceived')renderBankOrderReceived();}
 }
 function makeBankGrowthIndicator(){
@@ -1301,8 +1314,8 @@ async function deleteCardOrder(order){
   await api('student/card-order/delete',{id:order.id});
   if(student?.id!==owner)return;
   if(receivedBankOrder?.id===order.id)receivedBankOrder.status='card_cancelled';
- }catch(e){if(student?.id===owner)alert(e.message);}
- if(student?.id===owner)try{await loadPasses()}catch(e){alert(e.message)}
+ }catch(e){if(student?.id===owner)studioProblem(e.message);}
+ if(student?.id===owner)try{await loadPasses()}catch(e){studioProblem(e.message)}
 }
 function renderBankOrderReceived(){
  const section=ensureBankOrderReceived();section.replaceChildren();

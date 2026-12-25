@@ -90,7 +90,7 @@ async function viewOrderReceipt(id,kind='payment'){
   const canvas=await renderReceiptCanvas(el);
   if(epoch!==receiptPreviewEpoch||student?.id!==owner||previewOrderId!==id||!dialog.open||admin)return;
   el.append(canvas);el.classList.add('receipt-rendered');
- }catch(e){if(epoch===receiptPreviewEpoch&&student?.id===owner&&!admin)alert(e.message||'영수증을 불러오지 못했습니다.');console.warn('Receipt preview rendering failed',e);}
+ }catch(e){if(epoch===receiptPreviewEpoch&&student?.id===owner&&!admin)studioProblem(e.message||'영수증을 불러오지 못했습니다.');console.warn('Receipt preview rendering failed',e);}
 }
 function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Member';const stamp=Number(order?.paid_at||order?.created);const day=Number.isFinite(stamp)&&stamp>0?seoulDayKey(studioTimestampMillis(stamp)):today();return name+'-'+day+'-receipt.pdf';}
 function buildManualReceipt(r,el,preview=false){
@@ -276,6 +276,6 @@ async function printOrder(id){
   const filename=kind==='refund'?receipt.id+'-refund-receipt.pdf':receiptFilename(order);
   await exportReceiptPDF(el,filename,owner);
  }
- catch(e){if(student?.id===owner&&!admin)alert('영수증 PDF를 생성하지 못했습니다. 다시 시도해 주세요.');}
+ catch(e){if(student?.id===owner&&!admin)studioProblem('영수증 PDF를 생성하지 못했습니다. 다시 시도해 주세요.');}
  finally{button.disabled=false;el.replaceChildren();el.classList.remove('compact-purchase-receipt');}
 }

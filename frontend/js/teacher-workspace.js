@@ -53,7 +53,7 @@ $('#inlineNoteForm').onsubmit=async e=>{
   if(!exit&&inlineNoteTarget===t&&created){
    enhanceTeacherNoteForm(f,t.n,allNotesData,t.owner,key,allNoteBookings);
   }
- }catch(err){resumeNoteDraft(f);if(t===inlineNoteTarget)setStudioNotice(status,err.message,'error')}
+ }catch(err){resumeNoteDraft(f);if(t===inlineNoteTarget){if(err.draftConflict)setStudioNotice(status);else setStudioNotice(status,err.message,'error')}}
  finally{unlock();refreshLessonNoteEmailButton(f)}
 };
 
@@ -289,7 +289,7 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
   catch(e){if(current())message(e.message);return}
   finally{loading.remove()}
   if(!current())return;
-  const eligible=roster.filter(s=>isTeacherPickerStudent(s)&&(!s.enrollment_status||s.enrollment_status==='active'||s.id===owner));
+  const eligible=studentRoster(roster,isTeacherPickerStudent,owner);
   const selectedOwners=new Set();
   if(eligible.some(s=>s.id===owner))selectedOwners.add(owner);
   const filter=make('input'),students=make('div','teacher-library-students'),footer=make('div','teacher-library-assignment-footer');
@@ -317,7 +317,7 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
    students.replaceChildren();
    // Keep every recipient visible when a search or the result limit hides their row.
    const selected=eligible.filter(s=>selectedOwners.has(s.id));
-   const matches=eligible.filter(s=>!selectedOwners.has(s.id)&&matchesTeacherStudent(filter.value,s)).slice(0,100);
+   const matches=eligible.filter(s=>!selectedOwners.has(s.id)&&matchesTeacherStudent(filter.value,s));
    for(const s of [...selected,...matches]){
     const label=make('label','check'),check=make('input');check.type='checkbox';check.checked=selectedOwners.has(s.id);check.onchange=()=>{check.checked?selectedOwners.add(s.id):selectedOwners.delete(s.id);updateSend()};label.append(check,document.createTextNode(teacherStudentName(s,roster)));students.append(label)
    }
@@ -332,6 +332,31 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
 function isTeacherPickerStudent(person){
  return !!person?.id&&!String(person.id).startsWith('trialguest_');
 }
+// Every student picker matches the default Students list: active accounts, one entry per
+// person, sorted by name. `keep` retains a student who is already chosen.
+function studentRoster(students,allowed=()=>true,keep=''){
+ return students.filter(s=>s.id===keep||isDirectoryAccount(s)&&!s.duplicate&&enrollmentStatus(s)==='active'&&allowed(s))
+  .sort(compareStudentNames);
+}
+// Follow sign-ups, edits and withdrawals while a student list stays on screen.
+function followStudentRoster(live,apply){
+ if(local)return;
+ let revision='',busy=false;
+ const stop=()=>{clearInterval(timer);document.removeEventListener('visibilitychange',check)};
+ async function check(){
+  if(!live())return stop();
+  if(busy||document.hidden)return;
+  busy=true;
+  try{
+   const data=await api('admin/student-roster?revision='+revision,undefined,'GET',{noStore:true});
+   if(!live())return stop();
+   if(Array.isArray(data.students)&&apply(data.students)!==false)revision=data.revision;
+  }catch{/* Keep the current list; the next check retries. */}
+  finally{busy=false}
+ }
+ const timer=setInterval(check,20000);
+ document.addEventListener('visibilitychange',check);
+}
 function matchesTeacherStudent(query,s,...extra){
  return matchesSearch(query,s.name,s.english_first_name,s.english_last_name,s.username,s.public_id,s.email,s.phone,...extra);
 }
@@ -344,8 +369,12 @@ function setNoteLibrarySelection(form,r){
  field.value=r.id;
  const clear=form.querySelector('[data-note-library-clear]');if(clear)clear.hidden=false;
  if(!form.elements.teaching_materials.value)form.elements.teaching_materials.value=r.title;
- if(!r.attachment&&r.text&&confirm('Insert this material’s text into Today’s Lesson?')){const editor=form.querySelector('.rich-editor');if(editor){editor.append(make('p','',r.title),richFragment(r.rich||''));if(!r.rich)editor.append(make('p','',r.text));editor.dispatchEvent(new Event('input',{bubbles:true}))}else form.elements.text.value=[form.elements.text.value,r.text].filter(Boolean).join('\n\n');}
- const status=form.querySelector('[data-note-library-status]');if(status)status.textContent=r.attachment?'Selected: '+r.attachment.name:'Selected: '+r.title;
+ const insert=()=>{const editor=form.querySelector('.rich-editor');if(editor){editor.append(make('p','',r.title),richFragment(r.rich||''));if(!r.rich)editor.append(make('p','',r.text));editor.dispatchEvent(new Event('input',{bubbles:true}))}else form.elements.text.value=[form.elements.text.value,r.text].filter(Boolean).join('\n\n');form.dispatchEvent(new Event('input',{bubbles:true}))};
+ const status=form.querySelector('[data-note-library-status]');
+ if(status){
+  status.textContent=r.attachment?'Selected: '+r.attachment.name:'Selected: '+r.title;
+  if(!r.attachment&&r.text){const add=button('Insert text into Today’s Lesson','secondary compact-action',()=>{insert();add.remove()});status.append(' ',add)}
+ }
  form.dispatchEvent(new Event('input',{bubbles:true}));
 }
 $('#adminMaterialLibrary').onclick=()=>openTeacherMaterialLibrary({owner:materialPageOwner});
@@ -391,10 +420,10 @@ async function loadTeacherNotesPage(){
   if(current())mountTeacherLessonPicker(host,data,bookings);
  }catch(error){if(current())host.textContent=error.message}
 }
-function renderTeacherStudentPicker(list,students,query,choose){
+function renderTeacherStudentPicker(list,students,query,choose,everyone=students){
  list.replaceChildren();
- const matches=students.filter(s=>isTeacherPickerStudent(s)&&matchesTeacherStudent(query,s)).slice(0,100);
- for(const s of matches)list.append(button(teacherStudentName(s,students),'secondary',()=>choose(s.id)));
+ const matches=students.filter(s=>matchesTeacherStudent(query,s));
+ for(const s of matches)list.append(button(teacherStudentName(s,everyone),'secondary',()=>choose(s.id)));
  if(!matches.length)list.append(make('p','tiny','No matching students.'));
 }
 function mountTeacherLessonPicker(host,data,bookings){
@@ -421,9 +450,7 @@ function mountTeacherLessonPicker(host,data,bookings){
  }
  function paintStudents(){
   teacherNotesFilters={date:date.value,query:q.value,mode:'student'};
-  // Match the default Students list: active accounts, sorted by name.
-  const roster=data.students.filter(s=>isDirectoryAccount(s)&&enrollmentStatus(s)==='active').sort(compareStudentNames);
-  renderTeacherStudentPicker(students,roster,q.value,openAllStudentNotes);
+  renderTeacherStudentPicker(students,studentRoster(data.students,isTeacherPickerStudent),q.value,openAllStudentNotes,data.students);
  }
  function changeView(mode){
   const calendar=mode==='date';
@@ -440,13 +467,14 @@ async function openTeacherBookingPicker(){
  const d=managementDialog('teacherStudentPicker','수업 예약'),host=d.querySelector('[id$="Body"]');
  showTemporaryDialog(d);host.textContent='Loading…';
  try{
-  const data=await workspace();
+  let everyone=(await workspace()).students;
   if(!d.open||qaIdentity()!=='teacher')return;
-  const q=make('input'),list=make('div','teacher-picker-students');q.type='search';q.placeholder='Search students';q.setAttribute('aria-label','Search students');host.replaceChildren(q,list);
+  const q=make('input'),list=make('div','teacher-picker-students');q.type='search';q.placeholder='학생 이름 검색';q.setAttribute('aria-label','학생 이름 검색');host.replaceChildren(q,list);
   function paint(){
-   renderTeacherStudentPicker(list,data.students,q.value,id=>{d.close();openManagedStudent(id,'manual')});
+   renderTeacherStudentPicker(list,studentRoster(everyone),q.value,id=>{d.close();openManagedStudent(id,'manual')},everyone);
   }
   q.oninput=paint;paint();q.focus();
+  followStudentRoster(()=>d.open&&list.isConnected&&qaIdentity()==='teacher',students=>{everyone=students;paint()});
  }catch(e){if(d.open)host.textContent=e.message}
 }
 function syncTeacherWorkspaceNav(){

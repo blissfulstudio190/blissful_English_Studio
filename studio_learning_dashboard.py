@@ -19,6 +19,7 @@ from studio_study_time import register_routes as register_study_time_routes
 from studio_learning_progress import journal_daily_state, journal_summary, progress_periods
 from studio_notebook import notebook_items
 from studio_request_context import error, teacher_required
+from studio_lesson_prep import register_routes as register_lesson_prep_routes
 from studio_learning_encouragement import encouragements, register_routes as register_encouragement_routes
 from studio_review_periods import default_period, period_starts
 from studio_vocab_review import vocab_review_cohorts
@@ -28,6 +29,7 @@ def register_routes(app):
     register_learning_record_routes(app)
     register_study_time_routes(app)
     register_encouragement_routes(app)
+    register_lesson_prep_routes(app)
     @app.get('/api/admin/student-learning')
     @teacher_required('Admin access required.')
     def admin_student_learning():

@@ -2110,36 +2110,21 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    if(!follow.following&&isStudyPlaybackActive(playingState))follow.returnToTarget();else centerReadingWord(word,pdfPane);
   }else if(!markingGesture)studyFollowPlayback(word,playingState,follow,pdfPane);
  }
- // Playback follows its own word. When idle, compare the saved reading position
- // with the visible page after scrolling settles, without moving the document.
- let idleAway=false,idleTimer=null;
  function idleReadingTarget(){
   return pdfPane.hidden?studyWordAt(words,position,true)?.span:activeOriginal?.isConnected?activeOriginal:pdfActive;
  }
  function idleTargetAway(){
   const target=idleReadingTarget(),pane=pdfPane.hidden?paper:pdfPane;
-  if(!visible()||!pages.length||!target?.isConnected)return false;
+  if(!visible()||!target?.isConnected)return false;
   if(target!==pdfActive)return !studyReadingTargetVisible(target,pane);
   // Word geometry is not loaded, so only a page wholly out of view counts as away.
   const bounds=studyReadingBounds(studyFollowPane(pane)),rect=target.getBoundingClientRect();
   return rect.bottom<=bounds.top||rect.top>=bounds.bottom;
  }
- function checkIdlePosition(){
-  clearTimeout(idleTimer);
-  idleTimer=setTimeout(()=>{
-   if(isStudyPlaybackActive(playingState))return;
-   const away=idleTargetAway();
-   if(away!==idleAway){idleAway=away;paintFollow(false)}
-  },166);
- }
- function paintFollow(recheck=true){
-  const reading=isStudyPlaybackActive(playingState);root.classList.toggle('reader-playback-active',reading);
-  if(reading)idleAway=false;else if(recheck)checkIdlePosition();
-  const hidden=!pages.length||(reading?follow.following:!idleAway);
-  // Keep its place in the toolbar and only change whether it can be used.
-  if(backToReading.disabled!==hidden)backToReading.disabled=hidden;
- }
- document.addEventListener('scroll',()=>{if(visible()&&!isStudyPlaybackActive(playingState))checkIdlePosition()},{passive:true,capture:true});
+ const returnTarget=createStudyReturnTarget({control:backToReading,follow,
+  reading:()=>isStudyPlaybackActive(playingState),ready:()=>pages.length>0,away:idleTargetAway,
+  onPaint:reading=>root.classList.toggle('reader-playback-active',reading)});
+ function paintFollow(){returnTarget.paint()}
  function centerReadingWord(target,pane){studyScrollTarget(target,pane,{force:true})}
  for(const pane of [paper,pdfPane])pane.tabIndex=0;
  // Capture both inner document scrolling and outer page scrolling in normal mode.
@@ -2153,7 +2138,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    }
    const target=idleReadingTarget();
    if(target)centerReadingWord(target,pdfPane.hidden?paper:pdfPane);
-   idleAway=false;paintFollow();readerViewport=captureReaderViewport();return;
+   returnTarget.returned();readerViewport=captureReaderViewport();return;
   }
   if(!follow.returnToTarget()&&!pdfPane.hidden&&!activeOriginal?.isConnected){
    // Next word geometry may still be loading. Center it when available instead

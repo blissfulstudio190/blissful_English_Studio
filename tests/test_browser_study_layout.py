@@ -1130,19 +1130,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             toggle.click()
                         box = page.locator('.journal-practice-heading').evaluate("""row=>{
                             const box=e=>{const r=e.getBoundingClientRect();return {x:r.left,y:r.top,right:r.right,bottom:r.bottom,w:r.width}};
-                            return {row:box(row),title:box(row.querySelector('textarea')),edit:box(row.querySelector('summary')),
+                            return {row:box(row),title:box(row.querySelector('textarea')),edit:box(row.querySelector('.journal-format>summary')),
                                 song:box(row.querySelector('.journal-apple-toggle')),overflow:row.scrollWidth>row.clientWidth+1};
                         }""")
                         context = (bool(title), width, expanded, box)
                         self.assertFalse(box['overflow'], context)
-                        self.assertAlmostEqual(box['song']['right'], box['row']['right'], delta=1, msg=context)
-                        # Beside a short title, an opened player may move below the edit button.
-                        self.assertTrue(box['edit']['right'] <= box['song']['x'] + 1 or
-                                        box['edit']['bottom'] <= box['song']['y'] + 1, context)
-                        # The title, the tool row and the song each keep their own row.
+                        # The title owns its row. The song shares the tool row where it fits,
+                        # and otherwise starts a row of its own at the left edge.
                         self.assertAlmostEqual(box['title']['w'], box['row']['w'], delta=1, msg=context)
                         self.assertGreaterEqual(box['edit']['y'], box['title']['bottom'] - 1, context)
-                        self.assertGreaterEqual(box['song']['y'], box['edit']['bottom'] - 1, context)
+                        if width >= 600:
+                            self.assertAlmostEqual(box['song']['y'], box['edit']['y'], delta=1, msg=context)
+                            self.assertLessEqual(box['song']['right'], box['edit']['x'] + 1, context)
+                        else:
+                            self.assertGreaterEqual(box['song']['y'], box['edit']['bottom'] - 1, context)
                 page.close()
 
     def test_journal_version_tabs_stay_in_place(self):
@@ -2984,8 +2985,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page=browser.new_page(viewport={'width':390,'height':844})
                 page.set_content('<main></main>')
                 page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
+                popups=[]
+                page.on('dialog',lambda d:(popups.append(d.message),d.dismiss()))
                 page.add_script_tag(content="const $=s=>document.querySelector(s);"+UI_CONTROLS+
                     study_layout_helpers()+"function wrapStudyEditingToolbar(){};"+rich)
+                page.add_script_tag(path=ROOT/'frontend/js/shared-notifications.js')
                 # Use the real mounted form markup without starting authenticated APIs.
                 page.evaluate("""({html,forms})=>{
                     const doc=new DOMParser().parseFromString(html,'text/html');
@@ -3010,14 +3014,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         chooser.value.set_files(photo)
                         expect(editor.locator('img')).to_have_count(count)
                         expect(picker).to_have_js_property('value','')
-                    errors=[]
-                    page.once('dialog',lambda d:(errors.append(d.message),d.dismiss()))
                     with page.expect_file_chooser() as chooser:
                         form.get_by_role('button',name='이미지 삽입',exact=True).click()
                     chooser.value.set_files(dict(name='bad.pdf',mimeType='application/pdf',buffer=b'not an image'))
                     page.wait_for_function("document.querySelector('#"+id+" .rich-toolbar input[type=file]').value === ''")
-                    self.assertEqual(len(errors),1)
-                    self.assertIn('지원되는 이미지 형식',errors[0])
+                    problem=page.locator('#studioToast.show')
+                    expect(problem).to_contain_text('지원되는 이미지 형식')
+                    problem.get_by_role('button',name='닫기').click()
+                    expect(problem).to_have_count(0)
+                    self.assertEqual(popups,[])
                     expect(editor.locator('img')).to_have_count(2)
                     self.assertIn('Synthetic example',editor.inner_text())
                     form.evaluate('el=>el.reset()')
@@ -3463,6 +3468,88 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(remove).to_be_hidden()
                 page.locator('#profile h1').click()
                 expect(editor).to_be_hidden()
+            finally:
+                browser.close()
+
+    def test_lesson_prep_opens_a_short_brief_for_unfinished_lessons(self):
+        from datetime import datetime, timezone, timedelta
+        from urllib.parse import urlsplit, parse_qs
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        people = [dict(id='one', name='Example One', enrollment_status='active'), dict(id='two', name='Example Two', enrollment_status='active')]
+        def lesson(ident, owner, day, start, end, **extra):
+            return dict(id=ident, student_id=owner, name=owner, date=day, start=start, end=end, duration=50, amount=1,
+                        status='paid', focus='Daily conversation', **extra)
+        lessons = [lesson('past', 'one', '2025-05-09', '14:00', '14:50'),
+                   lesson('done', 'two', '2025-05-16', '09:00', '09:50', lesson_note_status='unwritten'),
+                   lesson('soon', 'one', '2025-05-16', '18:00', '18:50', lesson_note_status='written')]
+        brief = dict(booking='soon', start='Start with the finished homework. Ask which part was hard.', practice_days=4,
+                     expressions=[dict(expression='run out of time', meaning='x', missed=True), dict(expression='<b>follow up</b>', meaning='x', missed=False)],
+                     homework=dict(booking='past', date='2025-05-09', text='Write about a trip.', status='completed', answer='I went to the airport.'),
+                     last_note=dict(booking='past', date='2025-05-09', title='Travel'))
+        asked, fail = [], []
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if url.path == '/api/admin/lesson-prep':
+                asked.append((route.request.method, parse_qs(url.query)['booking'][0]))
+                return route.fulfill(status=500, json=dict(error='Try again.')) if fail else route.fulfill(json=brief)
+            if url.path == '/api/student/me':
+                return route.fulfill(json=dict(student=None, teacher=True))
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], students=people, records=lessons, bookings=lessons, slots=[], voices=[]))
+            return route.abort()
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport=dict(width=1440, height=900), service_workers='block')
+                page.set_default_timeout(6000)
+                errors = []
+                page.on('pageerror', lambda exc: errors.append(str(exc)))
+                page.clock.install(time=datetime(2025, 5, 16, 13, 45, tzinfo=timezone(timedelta(hours=9))))
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=teacher')
+                rows = page.locator('#teacherTodayLessons .teacher-today-row')
+                expect(rows).to_have_count(2)
+                # The finished lesson asks only for its note. Nothing loads until the teacher opens a brief.
+                expect(rows.nth(0).locator('.lesson-prep')).to_have_count(0)
+                prep = rows.nth(1).locator('.lesson-prep')
+                self.assertEqual(asked, [])
+                fail.append(1)
+                prep.locator('summary').click()
+                expect(prep).to_contain_text('Try again.')
+                prep.locator('summary').click(); fail.clear(); prep.locator('summary').click()
+                expect(prep.locator('.lesson-prep-start')).to_have_text(brief['start'])
+                self.assertEqual(asked, [('GET', 'soon')] * 2)
+                expect(prep).to_contain_text('Homework · Finished')
+                expect(prep).to_contain_text('Practiced on 4 of the last 7 days · Last lesson 2025-05-09 · Travel')
+                expect(prep.locator('li').nth(0)).to_contain_text('Missed at the last review')
+                expect(prep.locator('li').nth(1)).to_contain_text('<b>follow up</b>')
+                self.assertIsNone(re.search('[가-힣]', prep.inner_text()))
+                for width in (320, 390, 768, 1440):
+                    page.set_viewport_size(dict(width=width, height=900))
+                    page.wait_for_function('() => document.documentElement.scrollWidth <= innerWidth + 1')
+                    self.assertGreaterEqual(prep.locator('summary').bounding_box()['height'], 44)
+                    note = rows.nth(1).get_by_role('button', name='Lesson Note').or_(rows.nth(1).get_by_role('button', name='Review note'))
+                    self.assertLess(note.bounding_box()['y'], prep.bounding_box()['y'])
+                    # Time and name share one line; the lesson type and the brief start under the name.
+                    for row in rows.all():
+                        time, name = row.locator(':scope > strong').bounding_box(), row.locator(':scope > div > strong').bounding_box()
+                        kind = row.locator(':scope > div > span').bounding_box()
+                        self.assertAlmostEqual(time['y'] + time['height'] / 2, name['y'] + name['height'] / 2, delta=1)
+                        self.assertAlmostEqual(kind['x'], name['x'], delta=1)
+                        self.assertLess(kind['height'], 30)
+                    self.assertAlmostEqual(prep.locator('summary').bounding_box()['x'], name['x'], delta=1)
+                    if os.environ.get('NOTE_SHOTS'):
+                        page.screenshot(path='/tmp/prep-%s.png' % width)
+                expect(prep.get_by_role('button', name='View homework')).to_be_visible()
+                prep.get_by_role('button', name='View homework').click()
+                expect(page.locator('#adminAllNotesPage')).to_be_visible()
+                self.assertEqual(errors, [])
             finally:
                 browser.close()
 
@@ -4005,6 +4092,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
                             const workspace=async()=>({students:[{id:'student',name:'Sample student'},{id:'other',name:'Another student'}]});
                             const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name;
+                            const isDirectoryAccount=()=>true,enrollmentStatus=()=>'active',compareStudentNames=()=>0;
                             let attempts=0;
                             async function api(path,data){if(data?.action==='assign'){attempts++;if(attempts===1)throw Error('Request failed');return {assigned:1}}return {page:1,pages:1,items:[{id:'material',title:'Sample material with a long title',filename:'sample.pdf'}]}}
                         """+library+"mountTeacherLibrary(document.querySelector(\'#teacherLibraryPage\'))")
@@ -6513,7 +6601,56 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(trigger).to_be_focused()
                 expect(panel).to_be_hidden()
 
+            def small_reader(selector):
+                """The Reader beside a text keeps one even row and the full Reader's order."""
+                for width, height in ((320, 640), (413, 800), (813, 325), (1280, 800)):
+                    page.set_viewport_size(dict(width=width, height=height))
+                    wide = page.locator(selector).evaluate('e => e.clientWidth >= 376')
+                    skips = page.locator(selector + ' .learning-actions .speech-skip')
+                    expect(skips).to_have_count(2 if wide else 0)
+                    row = page.locator(selector).evaluate("""dock => [...dock.querySelectorAll(
+                        '.learning-actions>button,.diary-seek input,.reader-follow-position,.reader-dock-settings>summary')].map(e => {
+                        const r = e.getBoundingClientRect(); return [e.title || 'slider', r.left, r.right, r.top + r.height / 2, r.height, r.width]
+                    }).sort((a, b) => a[1] - b[1])""")
+                    self.assertEqual([e[0] for e in row][-3:], ['slider', '읽던 위치로 가기', '재생 설정'], (selector, width))
+                    for a, b in zip(row, row[1:]):
+                        self.assertAlmostEqual(a[3], b[3], delta=1, msg=row)
+                        if 'slider' not in (a[0], b[0]):
+                            self.assertAlmostEqual(b[1] - a[2], 4, delta=1, msg=row)
+                    self.assertEqual({(round(e[5]), round(e[4])) for e in row if e[0] != 'slider'}, {(44, 44)}, row)
+                page.set_viewport_size(dict(width=413, height=800))
+                # The words start on the toolbar's own edge, without a second frame around them.
+                self.assertEqual(page.locator(selector).evaluate("""dock => {
+                    const text = [...dock.closest('main').querySelectorAll('.material-reading-text,.lesson-note-main,.journal-shared-text')]
+                        .find(e => e.offsetWidth), box = text.getBoundingClientRect(), edge = dock.getBoundingClientRect(), css = getComputedStyle(text);
+                    return [Math.round(box.left - edge.left), Math.round(box.right - edge.right), css.borderLeftWidth, css.paddingLeft]
+                }"""), [0, 0, '0px', '0px'], selector)
+                target = page.locator(selector + ' .reader-follow-position')
+                expect(target).to_be_disabled()
+                page.locator(selector + ' .learning-actions button').first.click()
+                page.evaluate("fake.onWord(4)")
+                # The pause icon must stand out from its button while playing.
+                pause = page.locator(selector + ' .learning-actions button').first
+                expect(pause).to_have_css('background-color', 'rgb(36, 59, 83)')
+                expect(pause.locator('svg')).to_have_css('color', 'rgb(255, 255, 255)')
+                page.evaluate("fake.onState('idle')")
+                # Stopping keeps the last word as the reading position.
+                filler = "document.body.append(Object.assign(document.createElement('div'), {id: 'filler', style: 'height:3000px'}))"
+                page.evaluate(filler)
+                page.evaluate('scrollTo(0, document.documentElement.scrollHeight)')
+                expect(target).to_be_enabled()
+                expect(target).to_be_in_viewport()
+                target.click()
+                expect(target).to_be_disabled()
+                page.evaluate("document.querySelector('#filler').remove()")
+
             page.goto('https://studio.test/?page=my-lessons&tab=lessons')
+            page.evaluate("""() => { window.createSelectableSpeech = options => {
+                window.fake = options; let state = 'idle';
+                const set = next => { state = next; options.onState(next) };
+                return {get state() { return state }, start: () => set('playing'), pause: () => set('paused'), resume: () => set('playing'),
+                        stop: () => set('idle'), seek() {}, skip() {}, dispose() {}};
+            } }""")
             page.locator('.lesson-note-link').click()
             lesson_shadow=page.locator('#lessonNoteBody .lesson-note-speech .study-shadow-toggle')
             lesson_shadow.click()
@@ -6522,6 +6659,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.locator('#lessonNoteBody .reader-dock-settings>summary').click()
             page.locator('#lessonNoteBody .study-mode-switch').click()
             check('#lessonNoteBody .study-read-dock', 390, 844)
+            small_reader('#lessonNoteBody .study-read-dock')
             lesson_shadow.click()
             expect_shadowing_state(lesson_shadow, False)
             expect(page.locator('#lessonNoteBody .source-study-player')).to_be_empty()
@@ -6532,6 +6670,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.locator('#studentMaterialPreview .reader-dock-settings>summary').click()
             page.locator('#studentMaterialPreview .study-mode-switch').click()
             check('#studentMaterialPreview .study-read-dock', 320, 740)
+            small_reader('#studentMaterialPreview .study-read-dock')
             page.evaluate("view('myLessons',false,{learningTab:'vocab'});selectNotebookPane('vocab')")
             page.locator('.notebook-vocab-entry').get_by_role('button', name='Shadowing', exact=True).click()
             check('#notesPanel .shadow-control-dock', 390, 844)
@@ -6547,6 +6686,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             row.locator('.reader-dock-settings>summary').click()
             row.locator('.study-mode-switch').click()
             check('#sevenBeatitudesFeed .study-read-dock', 1440, 900)
+            small_reader('#sevenBeatitudesFeed .study-read-dock')
 
     def test_playback_landscape_and_focus(self):
         source = (ROOT / 'static/index.html').read_text()
@@ -6846,12 +6986,160 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             box=control.bounding_box()
                             self.assertGreaterEqual(box['height'],44,(width,control.inner_text()))
                             self.assertGreaterEqual(box['width'],44,(width,control.inner_text()))
-                page.once('dialog',lambda dialog: dialog.accept('Updated task'))
                 page.get_by_role('button',name='수정',exact=True).click()
+                page.get_by_role('textbox',name='할 일 내용').fill('Updated task')
+                page.keyboard.press('Enter')
                 expect(page.locator('.learning-task-label span')).to_have_text('Updated task')
                 page.get_by_role('button',name='삭제',exact=True).click()
                 expect(page.locator('.learning-task-row')).to_have_count(0)
                 expect(page.locator('#learningTaskCount')).to_have_text('0 / 0 Completed')
+            finally:
+                browser.close()
+
+    def test_learning_task_text_is_edited_in_place(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
+        section = re.search(r'<section class="learning-overview-section" id="learningTasks" hidden>.*?</section>',
+                            learning, re.S).group(0)
+        tools = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        renderer = tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
+        long_text = 'Read chapter six aloud and write three new expressions. ' * 4
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for width in (320, 390, 1280):
+                    page = browser.new_page(viewport={'width': width, 'height': 900})
+                    popups = []
+                    page.on('dialog', lambda d: (popups.append(d.message), d.dismiss()))
+                    page.set_content(styles + '<main class="wrap">' + section + '<p id="elsewhere">Elsewhere</p></main>')
+                    page.evaluate('text=>window.longText=text', long_text.strip())
+                    page.add_script_tag(content="""
+                        const $=selector=>document.querySelector(selector);
+                        """ + UI_CONTROLS + """
+                        let fail=false,calls=[],tasks=[{id:'one',text:longText,done:false},{id:'two',text:'새벽기도',done:false}];
+                        async function changeLearningTask(data){
+                            calls.push(data);if(fail)return false;
+                            Object.assign(tasks.find(t=>t.id===data.id),data);paintLearningTasks(tasks);return true;
+                        }
+                        """ + renderer + "paintLearningTasks(tasks);")
+                    rows = page.locator('.learning-task-row')
+                    first, second = rows.nth(0), rows.nth(1)
+                    field = page.get_by_role('textbox', name='할 일 내용')
+                    text = first.locator('.learning-task-label>span')
+                    before, height = text.bounding_box(), first.bounding_box()['height']
+                    first.get_by_role('button', name='수정', exact=True).click()
+                    expect(field).to_be_focused()
+                    expect(field).to_have_value(long_text.strip())
+                    expect(field).to_have_css('background-color', 'rgb(255, 255, 255)')
+                    after = field.bounding_box()
+                    for key in ('x', 'y', 'width', 'height'):
+                        self.assertAlmostEqual(before[key], after[key], delta=2, msg=(width, key))
+                    self.assertAlmostEqual(first.bounding_box()['height'], height, delta=2)
+                    # Typing and clicking in the text never checks the task.
+                    field.click()
+                    page.keyboard.press('Space')
+                    self.assertEqual(page.evaluate('calls'), [])
+                    page.keyboard.press('Escape')
+                    expect(text).to_have_text(long_text.strip())
+                    expect(first.get_by_role('button', name='수정', exact=True)).to_be_focused()
+                    self.assertEqual(page.evaluate('calls'), [])
+                    # The same button saves.
+                    first.get_by_role('button', name='수정', exact=True).click()
+                    field.fill('Saved with the button')
+                    first.get_by_role('button', name='저장', exact=True).click()
+                    expect(text).to_have_text('Saved with the button')
+                    # A tap elsewhere saves too, and so does opening another task.
+                    first.get_by_role('button', name='수정', exact=True).click()
+                    field.fill('Saved by leaving')
+                    page.locator('#elsewhere').click()
+                    expect(text).to_have_text('Saved by leaving')
+                    first.get_by_role('button', name='수정', exact=True).click()
+                    field.fill('Saved by moving on')
+                    second.get_by_role('button', name='수정', exact=True).click()
+                    expect(text).to_have_text('Saved by moving on')
+                    expect(field).to_have_value('새벽기도')
+                    # Another action on the list keeps the unsaved text.
+                    field.fill('새벽기도 5:30')
+                    first.get_by_role('button', name='Urgent', exact=True).click()
+                    expect(first.get_by_role('button', name='Urgent', exact=True)).to_have_attribute('aria-pressed', 'true')
+                    expect(field).to_have_value('새벽기도 5:30')
+                    # A failed save keeps it too, and it can be sent again.
+                    page.evaluate('fail=true')
+                    field.press('Enter')
+                    expect(field).to_have_value('새벽기도 5:30')
+                    expect(field).to_be_editable()
+                    page.evaluate('fail=false')
+                    field.press('Enter')
+                    expect(field).to_have_count(0)
+                    expect(second.locator('.learning-task-label>span')).to_have_text('새벽기도 5:30')
+                    # An empty text is never sent.
+                    sent = page.evaluate('calls.length')
+                    second.get_by_role('button', name='수정', exact=True).click()
+                    field.fill('  ')
+                    field.press('Enter')
+                    expect(second.locator('.learning-task-label>span')).to_have_text('새벽기도 5:30')
+                    self.assertEqual(page.evaluate('calls.length'), sent)
+                    self.assertEqual(popups, [])
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_inline_fields_and_problem_notice_replace_browser_popups(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        workspace = (ROOT / 'frontend/js/workspace-and-students.js').read_text()
+        meeting = workspace[workspace.index('function validMeetUrl('):workspace.index('function adminBookingLine(')]
+        notices = (ROOT / 'frontend/js/shared-notifications.js').read_text()
+        for script in (ROOT / 'frontend/js').glob('*.js'):
+            code = script.read_text()
+            self.assertIsNone(re.search(r'(?<![\w.])alert\(', code), script.name)
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for width in (320, 1280):
+                    page = browser.new_page(viewport={'width': width, 'height': 800})
+                    popups, errors = [], []
+                    page.on('dialog', lambda d: (popups.append(d.message), d.dismiss()))
+                    page.on('pageerror', lambda e: errors.append(str(e)))
+                    page.set_content(styles + '<main class="wrap"><div id="host"></div></main>')
+                    page.add_script_tag(content='const $=s=>document.querySelector(s);' + UI_CONTROLS + notices + """
+                        let local=false,fail=false,calls=[];
+                        async function api(path,data){calls.push(data);if(fail)throw Error('링크를 저장하지 못했습니다.');return {}}
+                        """ + meeting + "$('#host').append(onlineMeetingAdmin({id:'r1',meeting_url:''}));")
+                    register = page.get_by_role('button', name='회의 링크 등록')
+                    register.click()
+                    field = page.get_by_label('Google Meet 링크 (비우면 제거)')
+                    expect(field).to_be_focused()
+                    self.assertGreaterEqual(field.bounding_box()['height'], 44)
+                    self.assertTrue(page.locator('#host').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    field.press('Escape')
+                    expect(register).to_be_focused()
+                    register.click()
+                    field.fill('not a link')
+                    field.press('Enter')
+                    toast = page.locator('#studioToast.show')
+                    expect(toast).to_contain_text('올바른 Google Meet 링크를 입력해 주세요.')
+                    expect(field).to_have_value('not a link')
+                    self.assertEqual(page.evaluate('calls'), [])
+                    # The message waits to be closed and is not repeated in the error panel.
+                    page.wait_for_timeout(4500)
+                    expect(toast).to_be_visible()
+                    expect(page.locator('.studio-visible-error:visible')).to_have_count(0)
+                    box = toast.bounding_box()
+                    self.assertGreaterEqual(box['x'], 0)
+                    self.assertLessEqual(box['x'] + box['width'], width)
+                    toast.get_by_role('button', name='닫기').click()
+                    expect(toast).to_have_count(0)
+                    field.fill('https://meet.google.com/abc-defg-hij')
+                    page.get_by_role('button', name='저장', exact=True).click()
+                    expect(page.get_by_role('link', name='수업 입장')).to_be_visible()
+                    expect(field).to_have_count(0)
+                    self.assertEqual(page.evaluate('calls'), [{'id': 'r1', 'url': 'https://meet.google.com/abc-defg-hij'}])
+                    self.assertEqual((popups, errors), ([], []))
+                    page.close()
             finally:
                 browser.close()
 

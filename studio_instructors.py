@@ -5,6 +5,7 @@ import time
 
 from flask import session
 from studio_security import new_password_error, password_hash, password_matches
+from studio_student_roster import listed_ids
 
 
 def install(db):
@@ -40,8 +41,10 @@ def directory(db):
     roster = {}
     for login, owner in db.execute('SELECT login,owner FROM instructor_roster'):
         roster.setdefault(login, []).append(owner)
+    # Saving replaces the whole assignment, so never hide a student who is already assigned.
+    shown = listed_ids(db).union(*roster.values())
     accounts = db.execute('SELECT login,enabled FROM instructors ORDER BY login')
-    return dict(lead=lead(db), students=[dict(id=k, name=v) for k,v in people],
+    return dict(lead=lead(db), students=[dict(id=k, name=v) for k,v in people if k in shown],
                 accounts=[dict(login=k, enabled=bool(v), owners=roster.get(k, [])) for k,v in accounts])
 
 

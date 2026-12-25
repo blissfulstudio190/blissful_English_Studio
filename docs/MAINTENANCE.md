@@ -483,7 +483,7 @@ Production runs in Oregon, so each request from Korea also pays the ocean round 
 
 ### First load, server threads and timing (2026-12-25)
 
-- **Study code after the first page.** Home, Booking and the teacher calendar open without the Reader and journal bundle. It is fetched early at low priority and runs once the page has loaded (`loadStudyAfterFirstView`). Until then a button press is held, starts the load at once and then runs. Other pages still wait for the bundle, and so does a mock-test result saved before signing up. A new landing page belongs in `studioLightViews` only if it works without that bundle.
+- **Study code after the first page.** Home, Booking and the teacher calendar open without the Reader and journal bundle. It is fetched early at low priority and runs once the page has loaded (`loadStudyAfterFirstView`). Until then a button press is held, starts the load at once and then runs. Other pages still wait for the bundle, and so does a mock-test result saved before signing up. A new landing page belongs in `studioLightViews` only if it works without that bundle. The learning overview, where members land, also opens first; its other tabs still wait.
 - **Header.** Menus ask for fonts after loading, and read their width again when the page's class changes instead of measuring once with the old width.
 - **Footer logo.** Signed-in pages use the 34 KB WebP that guests already had, not also the 114 KB PNG.
 - **Threads.** `studio_request_timing.widen_server` raises Waitress's default from 4 to 8 on Render. One AI answer can hold a thread for up to 28 seconds. `--threads` in the start command still wins.
@@ -501,3 +501,11 @@ Lab results against main at ec4bed05: same synthetic data, cold cache, HTTP/2, 2
 | Teacher, desktop, 180 ms | 1.2 s | 1.1 s |
 
 Single teacher phone loads ranged from 2.1 to 2.6 s. Teacher pages scrolled at 56-60 fps with the CPU slowed four times. Correction prompts already ask only for the text and short tips, so most AI time is the provider writing.
+
+### Live diary correction (2026-12-25)
+
+AI 다듬기 in the journal sends `stream: true`. `studio_correction_stream.py` reads the provider's event stream on its own thread and passes the corrected text on as JSON lines; the last line holds the status and the saved result. Nothing is sent before the first text, so an early failure keeps its normal HTTP status. If the writer leaves, the correction is still saved. If it fails midway, the unfinished text goes away and the use is returned. Requests without `stream` answer as before, and so do vocabulary and note corrections. The `AI call` log line adds `first text`. Tests use a stand-in provider; no real provider stream was available.
+
+## Unused style cleanup (December 25, 2026)
+
+About 60 KB of the 1.19 MB style source was removed. A rule went only if it needs a class or ID that no source file contains, or if a later rule with the same selector, conditions and importance always replaces it. Nested rules and newer CSS values were left alone. The computed style of every element on the guest, member and teacher pages was compared with main in Chromium and matched. When you delete a screen, delete its rules too.
