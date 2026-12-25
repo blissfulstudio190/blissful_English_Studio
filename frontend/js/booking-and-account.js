@@ -128,19 +128,23 @@ async function ensureStudioScripts(identity,publicFeed=false,study=true){
 const studioLightViews=new Set(['account','student','teacher']);
 function opensLightView(){
  if(initialPublicPage||window.studioMockExam||location.hash)return false;
+ // A mock test saved before signing up opens its result first (takeClaimedMockResult).
+ try{if(localStorage.getItem('studio-mock-claim'))return false}catch{}
  const query=new URLSearchParams(location.search),page=viewForRoute(query.get('page'));
  return [...query.keys()].every(key=>key==='page')&&(!page||studioLightViews.has(page));
 }
 function loadStudyAfterFirstView(){
  if(!document.getElementById('studioCore')||window.studentJournal||!(student||admin))return;
- const identity={student,teacher:admin};let running=null,queued=null,failed=false;
+ const identity={student,teacher:admin};let running=null,queued=null,failed=false,moved=false;
+ const move=()=>{moved=true};window.addEventListener('popstate',move);
  const load=()=>running??=ensureStudioScripts(identity).then(()=>{
   document.removeEventListener('click',hold,true);
   if(failed)sessionStatus('');
   if(!(student||admin))return;
   syncNav();
-  // Back or Forward may have changed the page while the code was loading.
-  if(!studioLightViews.has(currentStudioView))view(currentStudioView,true);
+  // Back or Forward may have opened a page that needed this code.
+  window.removeEventListener('popstate',move);
+  if(moved&&!studioLightViews.has(currentStudioView))view(currentStudioView,true);
  }).catch(error=>{running=null;throw error});
  function hold(event){
   // Plain links, fields and the reload button do not depend on this code.

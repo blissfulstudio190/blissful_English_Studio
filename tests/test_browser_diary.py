@@ -6580,7 +6580,7 @@ class BrowserDiary(unittest.TestCase):
                 errors=[]
                 page.on('pageerror',lambda error:errors.append(str(error)))
                 page.goto(origin,wait_until='domcontentloaded')
-                page.wait_for_function("typeof view==='function' && student?.id==='learner'")
+                page.wait_for_function("!!window.studentJournal && student?.id==='learner'")
                 def capture(name,selector):
                     if not screenshots:return
                     dest=Path(screenshots);dest.mkdir(parents=True,exist_ok=True)

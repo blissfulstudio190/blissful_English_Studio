@@ -201,7 +201,7 @@ class NotesBrowser(unittest.TestCase):
         teacher.request.post(self.url + 'api/admin/login', data=dict(password='local-regression-only-password'), headers={'X-Booking-Request': '1'})
         view = teacher.new_page()
         view.goto(self.url)
-        view.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady&&!!admin")
+        view.wait_for_function("typeof studioSharedNotes==='function'&&typeof sessionReady!=='undefined'&&sessionReady&&!!admin")
         view.evaluate("document.querySelector('main').append(studioSharedNotes('note_student'))")
         view.locator('.student-shared-notes > summary').last.evaluate('e=>e.click()')
         view.locator('.student-shared-row .student-note-open').last.evaluate('e=>e.click()')

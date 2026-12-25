@@ -94,6 +94,20 @@ class BrowserFirstLoad(unittest.TestCase):
             expect(page.locator('#teacherReaderPage')).to_be_visible()
             expect(page.locator('#studioSessionStatus')).to_be_hidden()
 
+    def test_back_to_a_page_that_needs_the_code_draws_it_once_loaded(self):
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            held = []
+            page = self.open(browser, '/', held)
+            page.wait_for_function("typeof currentStudioView==='string'&&currentStudioView==='teacher'")
+            page.evaluate("history.replaceState({},'','/?page=reader');dispatchEvent(new PopStateEvent('popstate'))")
+            page.wait_for_timeout(300)
+            for route, answer in held:
+                route.fulfill(**answer)
+            held.clear()
+            page.wait_for_function('!!window.teacherReader')
+            expect(page.locator('#teacherReaderPage')).to_be_visible()
+            self.assertEqual(self.errors, [])
+
     def test_page_that_needs_the_code_still_waits_for_it(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page = self.open(browser, '/?page=reader', None)
