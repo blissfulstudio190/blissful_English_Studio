@@ -131,9 +131,9 @@ function opensLightView(){
  // A mock test saved before signing up opens its result first (takeClaimedMockResult).
  try{if(localStorage.getItem('studio-mock-claim'))return false}catch{}
  const query=new URLSearchParams(location.search),page=viewForRoute(query.get('page'));
- // A signed-in member without a specific page opens the learning overview, which needs the study code.
+ // A signed-in member without a specific page opens the learning overview. Its other tabs need the study code.
  const first=student&&(!page||page==='loginPage'||page==='signupPage')?studentHomeView():page;
- return [...query.keys()].every(key=>key==='page')&&(!first||studioLightViews.has(first));
+ return [...query.keys()].every(key=>key==='page')&&(!first||studioLightViews.has(first)||first==='myLessons'&&!!student&&preferredLearningTab()==='journey');
 }
 function loadStudyAfterFirstView(){
  if(!document.getElementById('studioCore')||window.studentJournal||!(student||admin))return;
