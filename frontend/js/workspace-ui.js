@@ -34,7 +34,7 @@
 // name, existing SVG controls, and application-specific event handlers.
 (()=>{
  const groups=[
-  ['folder',/^폴더로 이동$/],
+  ['folder',/^폴더로 이동$/],['check',/^여러 개 선택$/],
   ['mistakes',/^(?:오답노트|my mistakes)(?:\s*·\s*\d+)?$/i],
   ['repeat',/^단어장 복습(?:\s*·\s*\d+)?$/i],
   ['journal-shared',/^공유일기 읽기$/],['expression',/^새로운 표현 배워보기$/],['book-resume',/^책 마저 읽기$/],

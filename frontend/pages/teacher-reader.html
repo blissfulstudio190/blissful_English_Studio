@@ -35,9 +35,10 @@
 <div data-studio-dropdown><span id="readerLibraryPolicy"></span><span id="readerLibraryUsage"></span></div>
 </details>
 <p id="readerLibraryExpiry" role="status" hidden></p>
+<button type="button" class="secondary" id="readerContinue" hidden></button>
 <div id="readerFolders" role="group" aria-label="문서 검색 및 폴더">
 <div class="reader-library-filters">
-<button type="button" class="secondary reader-folder-back" aria-label="전체 문서" title="전체 문서" hidden><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg><span>전체 문서</span></button>
+<button type="button" class="secondary reader-folder-back" aria-label="문서함" title="문서함" hidden><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg><span>문서함</span></button>
 <label class="reader-library-search"><input type="search" id="readerLibrarySearch" aria-label="문서 검색" placeholder="문서 검색"></label>
 <details id="readerFilterMenu" class="reader-dropdown">
 <summary id="readerFilterToggle" aria-label="필터 및 정렬" title="필터 및 정렬"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h18M6 12h12M10 18h4"/></svg><span>필터</span></summary>
@@ -51,7 +52,8 @@
 </div>
 <div class="reader-folder-shelf" role="group" aria-label="문서 폴더"></div>
 </div>
-<p id="readerLibraryStatus" class="tiny" role="status"></p><div id="readerLibraryList" class="reader-library-list" aria-label="저장된 문서 목록"></div></details>
+<p id="readerLibraryStatus" class="tiny" role="status"></p><div id="readerLibraryList" class="reader-library-list" aria-label="저장된 문서 목록"></div>
+<div id="readerSelectionBar" role="group" aria-label="선택한 문서" hidden><span role="status"></span><button type="button" class="primary">이동</button><button type="button" class="secondary">취소</button></div></details>
 <dialog id="readerFolderDialog" class="studio-compact-dialog reader-edit-dialog" aria-labelledby="readerFolderHeading">
 <form>
 <h2 id="readerFolderHeading"></h2>
