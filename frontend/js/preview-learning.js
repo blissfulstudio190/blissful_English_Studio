@@ -27,7 +27,7 @@ function studioSampleLearning(state){
    credits.add(token);counts[activity]++;return true;
  }
  state.garden=()=>({level:'unassessed',points:24+credits.size,growth_points:24+credits.size,master_count:0,
-   today:2+credits.size,limit:12,counts:{...counts},garden_name:state.me.student.garden_name||''});
+   today:2+credits.size,limit:12,counts:{...counts}});
  function taskList(){
    return tasks.map(t=>{
      const done=t.done;
@@ -311,6 +311,7 @@ function studioSampleLearning(state){
     case 'studio/workspace':if(!write)return {items:notes,students:[],adjustments:[],code:'SAMPLE'};break;
     case 'studio/action':if(write)return notebook(data);break;
     case 'studio/garden':{
+      if(write&&data.look){state.gardenPreferences.look={...state.gardenPreferences.look,...data.look};return {...state.garden(),...state.gardenPreferences,awarded:false}}
       if(write&&(!['read','listen','shadow'].includes(data.activity)||!data.item_hash))return unavailable();
       const awarded=write&&award(data.activity,data.item_hash);
       return {...state.garden(),...state.gardenPreferences,awarded};

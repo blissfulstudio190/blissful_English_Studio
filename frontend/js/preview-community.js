@@ -162,21 +162,25 @@ function studioSampleCommunity(state){
   }
   return unavailable();
  }
- const mine=state.gardenPreferences={garden_name:'AS-Garden',watered:false,drops:0,wilt:0};
+ const mine=state.gardenPreferences={watered:false,drops:0,wilt:0,audience:'friends'};
  const own='0101010101010101';
- let audience='friends',discoverable=false;
+ let discoverable=false;
  const people=[
   {name:'Mina',code:'0202020202020202',state:'friends',unread:1},
   {name:'June',code:'0303030303030303',state:'received'},
-  {name:'Alex Garden',code:'0404040404040404',state:'none'}
+  {name:'Alex',code:'0404040404040404',state:'none'}
  ];
+ const garden=(item,code)=>({name:item===mine?name():item.name,seed:code,phase:5,wilt:0,mine:item===mine,
+  can_water:true,watered:!!item.watered,drops:item.drops||0,
+  growing_place:0,pots:[{place:1,slot:12,glaze:1},{place:2,slot:7,glaze:3}]});
  threads.set(people[0].code,[{id:sequence++,text:'How was your day?',mine:false,created:ts-600}]);
  const person=p=>({code:p.code,name:p.name,state:p.state,visit:p.state!=='blocked',unread:p.unread||0});
  function friends(d){
   const {code,action}=d;
   switch(action){
-   case 'list':return {...mine,code:own,audience,discoverable,people:people.filter(p=>p.state!=='none').map(person)};
+   case 'list':return {...mine,code:own,discoverable,people:people.filter(p=>p.state!=='none').map(person)};
    case 'count':return {count:people.reduce((n,p)=>n+(p.state==='received')+(p.unread||0),0)};
+   case 'feed':return {more:false,after:'',items:people.filter(p=>p.state!=='blocked').map(p=>({code:p.code,state:p.state,...garden(p,p.code)}))};
    case 'search':{
     const query=d.query.trim().toLowerCase();
     return {people:people.filter(p=>p.state!=='blocked'&&p.name.toLowerCase().includes(query)).map(person)};
@@ -184,19 +188,15 @@ function studioSampleCommunity(state){
    case 'author':return d.post===favbread.find(item=>!item.can_delete)?.post_key?person(people[0]):unavailable();
    case 'scope':
     if(!['private','members','public','friends'].includes(d.audience))return unavailable();
-    audience=d.audience;return {audience};
-   case 'rename':
-    if(!d.name||d.name.trim().length<2||d.name.length>32)return unavailable();
-    mine.garden_name=d.name.trim();return {garden_name:mine.garden_name};
+    mine.audience=d.audience;return {audience:mine.audience};
    case 'discoverability':discoverable=!!d.enabled;return {discoverable};
   }
   const p=people.find(item=>item.code===code);
   if(action==='visit'||action==='water'){
-   const garden=code===own?mine:p;
-   if(!garden||garden.state==='blocked')return unavailable();
-   if(action==='water'&&!garden.watered){garden.watered=true;garden.drops=(garden.drops||0)+1}
-   return {name:garden.name||garden.garden_name,seed:code,phase:5,wilt:0,mine:garden===mine,
-    can_water:true,watered:!!garden.watered,drops:garden.drops||0};
+   const item=code===own?mine:p;
+   if(!item||item.state==='blocked')return unavailable();
+   if(action==='water'&&!item.watered){item.watered=true;item.drops=(item.drops||0)+1}
+   return garden(item,code);
   }
   if(!p)return unavailable();
   if(action==='chat'||action==='send'){

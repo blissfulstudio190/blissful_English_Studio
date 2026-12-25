@@ -85,8 +85,19 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('name="withdraw_detail"',profile)
         privacy=(ROOT/'policies/privacy.txt').read_text(encoding='utf-8')
         self.assertIn('탈퇴 시 별도로 동의한 경우에만',privacy)
+        self.assertIn('Greenhouse의 기본 설정은 ‘이웃만’이며',privacy)
         management=(pages/'student-management.html').read_text(encoding='utf-8')
         self.assertIn('보관에 동의한 이름만 최대 1년간 보관합니다.',management)
+
+    def test_every_greenhouse_background_is_painted(self):
+        import json
+        art=ROOT/'static/garden'
+        skies=json.loads((ROOT/'frontend/shared/greenhouse-look.json').read_text(encoding='utf-8'))['sky']
+        self.assertEqual((len({k for k,_ in skies}),len({name for _,name in skies})),(len(skies),len(skies)))
+        self.assertTrue((art/'greenhouse-pick-sky.webp').is_file())
+        for key,_ in skies:
+            name={'dawn-1':'dawn','rain-1':'rain','rainbow-1':'rainbow'}.get(key,key)
+            self.assertTrue(key in ('auto','weather') or (art/f'greenhouse-sky-{name}.webp').is_file(),name)
 
     def test_pass_catalog_renders_the_checkout_and_every_public_offer(self):
         import json

@@ -107,7 +107,7 @@ function studentHomeworkWorkspace(n){
     if(!await autosave.settle()||!valid())return;
     const value=field.value,result=await send('complete',value);
     if(!valid())return;autosave.acknowledge(value);
-    status.textContent=result.awarded?'완료 · 정원 +1 pt':'숙제를 완료했습니다.';
+    status.textContent=result.awarded?'완료 · Greenhouse +1 pt':'숙제를 완료했습니다.';
     void refreshGarden();void refreshLearningOverview();refreshSiteNotices();
    }catch(e){if(valid())status.textContent=e.message}
    finally{submitting=false;if(valid()){field.readOnly=false;paint()}}

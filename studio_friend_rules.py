@@ -18,10 +18,10 @@ def permitted(scope, me, owner, state):
             or (scope == 'friends' and state == 'friends'))
 
 
-def person_view(target, me, state):
+def person_view(target, me, state, names):
     """The shared minimal friend projection excludes private profile fields."""
     other = target['owner']
-    return dict(name=target['garden_name'], code=target['code'], state=state,
+    return dict(name=names.get(other, 'Member'), code=target['code'], state=state,
                 visit=permitted(target['audience'], me, other, state))
 
 

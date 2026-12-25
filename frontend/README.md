@@ -33,6 +33,11 @@ Student transaction history reuses the management ledger projection, filters ord
 ### Shared reading preferences
 Teacher session bootstrap and the private speech-voice endpoint reuse one preference lookup. Reader and Shadowing retain their existing shared playback and voice controls; the unused inline-dock no-op and its call sites are removed.
 
+### Garden feed
+Neighbors opens on 둘러보기, a feed of gardens (`feed` in `studio_friends.py`). Visitors without an account and the teacher see gardens set to 전체 공개; members also see 회원 전체 and their neighbors' 이웃만 gardens. The audience each member chose is the only way in, and it is checked on every page and every watering. New gardens stay 이웃만 until the member changes it. Gardens have no name of their own (owner decision, December 2026): members see the owner as in shared journals (`diary_display_names`), visitors without an account get no name, and a member's own card shows no title. Screens call it Greenhouse in English, never 정원 or 온실. `seed` keeps one shuffled order while scrolling; `after` is the last garden's place in it. `garden_view` is the one projection for visits and the feed; `greenhouse` in `studio_garden_care.py` follows the placement rules of `greenhousePlaces` and sends only the pots on view. The audience is edited in two places: the icon on the member's own Greenhouse and the top of the feed.
+
+배경 opens under the Greenhouse, so each choice shows on the real card. `frontend/shared/greenhouse-look.json` is the one list of backgrounds; the server checks against it, and `greenhouse-pick-sky.webp` holds their small pictures in the same order. `garden_looks` keeps only what the member chose. The usual background is morning, afternoon or night by the clock; live weather is the choice 오늘 날씨.
+
 ### CSS cascade cleanup
 Removed 135 earlier declarations (including 16 priority declarations) where a later declaration in the same source file has the same selector, value, importance and conditional context. Kept named style blocks used by existing tests, responsive states, and nonidentical fallback rules. This is a conservative cascade-preserving cleanup, not a complete design-system rewrite.
 

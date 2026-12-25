@@ -7,7 +7,7 @@ from flask import request
 import studio_request_context as context
 import studio_settings as settings
 from studio_garden_progress import GARDEN_LIMIT, garden_progress, garden_level_progress
-from studio_garden_care import care, garden_layouts, garden_seeds, plant_seed, save_garden_layout, settle_plant
+from studio_garden_care import care, garden_layouts, garden_look, garden_seeds, plant_seed, save_garden_layout, save_garden_look, settle_plant
 from studio_garden_messages import manage_water_messages, message_order, water_messages
 from studio_friends import profile
 from studio_http import private_json
@@ -20,7 +20,7 @@ GARDEN_MILESTONE_TEXT={5:'작은 새싹이 돋았어요!',15:'새로운 잎이 �
 
 def garden_notice_text(obj):
     _,threshold=map(int,obj.split('-'))
-    return GARDEN_MILESTONE_TEXT[threshold],'Garden에서 확인해 보세요.'
+    return GARDEN_MILESTONE_TEXT[threshold],'Greenhouse에서 확인해 보세요.'
 
 
 def queue_garden_growth(c,owner,before,after):
@@ -98,6 +98,8 @@ def register_routes(app):
                 if 'seed' in x:
                     if not plant_seed(c,owner,garden_level_progress(c,owner),x.get('cycle'),x['seed']):
                         return error('지금은 이 씨앗을 고를 수 없어요. 새로고침한 뒤 다시 골라 주세요.',409)
+                elif 'look' in x:
+                    if not save_garden_look(c,owner,x['look']): return error('배경을 저장하지 못했어요. 새로고침한 뒤 다시 골라 주세요.')
                 elif 'layout' in x:
                     if not save_garden_layout(c,owner,garden_level_progress(c,owner),x['layout']):
                         return error('화분 위치를 저장하지 못했어요. 새로고침한 뒤 다시 옮겨 주세요.',409)
@@ -107,6 +109,7 @@ def register_routes(app):
             progress.update(care(c,owner,day,owner))
             progress['seeds']=garden_seeds(c,owner,progress)
             progress['layouts']=garden_layouts(c,owner)
-            progress['garden_name']=profile(c,owner)['garden_name']
+            progress['look']=garden_look(c,owner)
+            progress['audience']=profile(c,owner)['audience']
             c.commit()
             return private_json(awarded=awarded,**progress)
