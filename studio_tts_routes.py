@@ -73,7 +73,7 @@ def register_routes(app):
         except (ValueError,TypeError) as e: return error(str(e),400)
         except RuntimeError as e:
             app.logger.warning('Azure TTS runtime failure: %s',type(e).__name__)
-            return error('Azure 음성 생성에 실패했습니다.',502)
+            return error('음성을 불러오지 못했어요.',502)
         except (OSError,wave.Error,EOFError) as e:
             app.logger.warning('Azure TTS audio failure: %s',type(e).__name__)
-            return error('Azure 음성 생성에 실패했습니다. 다시 시도해 주세요.',502)
+            return error('음성을 불러오지 못했어요.',502)

@@ -27,6 +27,9 @@ def draft_payload(draft, latest):
     if 'library_material_id' in draft or 'library_material_id' in prior:
         data['library_material_id'] = library_selection(draft, prior)
     data.update(draft_lesson_date(draft, prior))
+    # Present only while the teacher-only note has an unsaved change.
+    if 'teacher_private' in draft:
+        data['teacher_private'] = studio_text(draft, 'teacher_private', 8000, required=False)
     data['rich'] = clean_rich(draft.get('rich'))
     return json.dumps(data, ensure_ascii=False)
 

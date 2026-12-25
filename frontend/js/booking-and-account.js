@@ -363,7 +363,7 @@ function showNextPaymentApproval(){
  const dismiss=()=>{if(paymentNoticeActive!==surface)return;clearTimeout(paymentNoticeTimer);if(surface.open)surface.close();surface.remove();paymentNoticeActive=null;showNextPaymentApproval()};
  const close=button('닫기','secondary',dismiss);close.setAttribute('aria-label','결제 완료 알림 닫기');surface.append(close);
  paymentNoticeActive=surface;
- const topDialog=[...document.querySelectorAll('dialog[open]')].at(-1);
+ const topDialog=[...document.querySelectorAll('dialog:modal')].at(-1);
  if(topDialog||currentStudioView==='orderReceived')surface.classList.add('studio-payment-inline');
  const host=topDialog||document.querySelector('main.wrap')||document.body;
  host.prepend(surface);
@@ -1094,8 +1094,8 @@ function renderBundleOptions(){
 }
 $('#bundleDuration').onchange=bundleTotal;$('#bundleQuantity').onchange=bundleTotal;
 let cartItem=null, activeWindow=null, requesting=false;
-const studioRoutes={account:'home',student:'booking',myLessons:'my-lessons',studentJournalPage:'my-journal',profile:'profile',passes:'passes',checkout:'order',orderReceived:'order-received',studentMaterialsPage:'materials',studentNotePage:'lesson-note',loginPage:'login',signupPage:'signup',teacher:'admin',dailyBeatitudes:'daily-beatitudes',sevenBeatitudes:'seven-days-beatitudes',neighborsPage:'neighbors',about:'about',reviews:'reviews',guestTrialPage:'trial',teacherNotesPage:'teacher-lesson-notes',teacherLibraryPage:'teacher-lesson-materials',adminAllNotesPage:'teacher-note',adminMaterialsPage:'teacher-material',teacherProfile:'teacher-profile',teacherMessagesPage:'teacher-messages',accountingPage:'accounting',teacherReaderPage:'reader',extras:'students'};
-const studentPrivateViews=new Set(['student','myLessons','profile','passes','checkout','orderReceived','studentMaterialsPage','studentNotePage','studentJournalPage','neighborsPage']);
+const studioRoutes={account:'home',student:'booking',myLessons:'my-lessons',studentJournalPage:'my-journal',profile:'profile',passes:'passes',checkout:'order',orderReceived:'order-received',studentMaterialsPage:'materials',studentNotePage:'lesson-note',studentHomeworkPage:'homework',loginPage:'login',signupPage:'signup',teacher:'admin',dailyBeatitudes:'daily-beatitudes',sevenBeatitudes:'seven-days-beatitudes',neighborsPage:'neighbors',about:'about',reviews:'reviews',guestTrialPage:'trial',teacherNotesPage:'teacher-lesson-notes',teacherLibraryPage:'teacher-lesson-materials',adminAllNotesPage:'teacher-note',adminMaterialsPage:'teacher-material',teacherProfile:'teacher-profile',teacherMessagesPage:'teacher-messages',accountingPage:'accounting',teacherReaderPage:'reader',extras:'students'};
+const studentPrivateViews=new Set(['student','myLessons','profile','passes','checkout','orderReceived','studentMaterialsPage','studentNotePage','studentHomeworkPage','studentJournalPage','neighborsPage']);
 const viewForRoute=route=>route==='cart'?'checkout':route==='board'?'sevenBeatitudes':Object.keys(studioRoutes).find(id=>studioRoutes[id]===route)||(route==='content-studio'?'dailyBeatitudes':null);
 let sessionReady=local||!!publicPage,sessionCheckBusy=false,pendingStudentView=null;
 function sessionStorageKey(name){return 'blissful.'+name+'.v1.'+(location.pathname.startsWith('/review')?'review':'studio')}

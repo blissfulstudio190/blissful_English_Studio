@@ -2,7 +2,7 @@
 window.StudioStudyTime=(function(){
  const TICK=2000,REPORT=60,IDLE=120000;
  const pages={dailyBeatitudes:'community',sevenBeatitudes:'community',studentJournalPage:'journal',
-  teacherReaderPage:'reader',studentMaterialsPage:'materials',studentNotePage:'notes'};
+  teacherReaderPage:'reader',studentMaterialsPage:'materials',studentNotePage:'notes',studentHomeworkPage:'notes'};
  let owner='',area='',seconds=0,sampled=0,touched=0,timer=null,sending=Promise.resolve();
  const member=()=>{
   const identity=String(qaIdentity()||'');

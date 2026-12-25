@@ -32,7 +32,7 @@
   #myLessons :is(#lessonNoteSearch, #studentMaterialsSearch) {
     background: var(--studio-filter-bg, #e9f0eb);
   }
-  #scrapCard :is(.list-filters, .notebook-source-filter),
+  #scrapCard .list-filters,
   #lessonNotesCard .history-heading {
     --studio-filter-control-height: var(--studio-ui-control);
     margin: 0;
@@ -41,14 +41,6 @@
     border: 0;
     border-radius: var(--studio-control-radius);
     box-shadow: none;
-  }
-  #scrapCard .list-filters { border-radius: 8px 8px 0 0; }
-  #scrapCard .notebook-source-filter { border-radius: 0 0 8px 8px; padding-top: 0; gap: 6px; }
-  @media (min-width: 700px) {
-    #notesPanel #scrapCard:not([hidden], .hidden) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-    #scrapCard > :not(.list-filters, .notebook-source-filter) { grid-column: 1 / -1; min-width: 0; }
-    #scrapCard .list-filters { border-radius: 8px 0 0 8px; }
-    #scrapCard .notebook-source-filter { border-radius: 0 8px 8px 0; padding: 6px 8px 6px 0; }
   }
   #scrapCard .list-filters label {
     display: flex;

@@ -342,6 +342,16 @@ class MockExams(unittest.TestCase):
                 context = browser.new_context(viewport=dict(width=390, height=844), permissions=['microphone'])
                 context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
                 page = context.new_page()
+                page.add_init_script('''window.soundLog=[];
+                  const play=HTMLMediaElement.prototype.play;
+                  HTMLMediaElement.prototype.play=function(){
+                    if(this.src.startsWith('data:audio/wav')&&this.src.length>5000){
+                      soundLog.push('beep');this.addEventListener('ended',()=>soundLog.push('beep end'),{once:true,capture:true});
+                    }
+                    return play.call(this);
+                  };
+                  const start=MediaRecorder.prototype.start;
+                  MediaRecorder.prototype.start=function(...a){soundLog.push('record');return start.apply(this,a);};''')
                 page.set_default_timeout(15000)
                 problems = []
                 page.on('pageerror', lambda e: problems.append(str(e)))
@@ -380,9 +390,12 @@ class MockExams(unittest.TestCase):
                 expect(page.locator('#speakingQuestion').get_by_text('문항 오류 신고')).to_be_hidden()
                 advance.click()
                 expect(advance).to_have_text('답변 시작')
+                page.wait_for_function("soundLog.includes('beep end')")
                 advance.click()
                 expect(advance).to_have_text('녹음 완료')
                 page.wait_for_timeout(1200)
+                # One beep starts the preparation and one ends just before the recording begins.
+                self.assertEqual(page.evaluate('soundLog'), ['beep', 'beep end', 'beep', 'beep end', 'record'])
                 shot('toss-question')
                 # The main action keeps one place: the bottom right corner.
                 corner = lambda name: page.locator('#speaking' + name).evaluate(

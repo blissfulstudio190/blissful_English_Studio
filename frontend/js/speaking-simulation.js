@@ -5,7 +5,7 @@
  // Fail closed in read-only snapshots and incomplete sandbox initialization.
  const sampleSession=window.studioStudentPreview&&window.studioSelectedStudentPreview===false&&window.studioSampleSession;
  if(window.studioStudentPreview&&!sampleSession)return;
- const names=['Title','Setup','TossGoal','Start','Exit','SurveyEdit','SurveyNew','SurveySummary','SurveySaveRow','SurveySave','Survey','SurveyCount','SurveyProgress','SurveyTitle','SurveyOptions','SurveyBack','SurveyNext','ShowText','QuestionMore','PracticeMore','LevelGroup','AssessmentOptions','OpicGoalGroup','OpicGoal','OpicGoalNote','TossGoalGroup','TossGoalNote','TossTable','Orientation','OrientationMeta','OrientationGuide','ConsentGroup','VoiceRow','VoiceChoice','VoiceInfo','AutoRow','AutoTranscribe','AutoLabel','AutoGuide','AutoInfo','AutoSaveRow','AutoSave','StartBar','TextStart','OrientationBack','SampleListen','SampleMic','BeginExam','Adjustment','AdjustmentTime','Question','QuestionNumber','QuestionType','Progress','Phase','Countdown','RecordBar','RecordTime','Meter','TimeLimits','ReadingLimitRow','ReadingLimit','PrepLimit','AnswerLimit','Prompt','Picture','Information','Listen','Advance','Skip','PracticeReview','PracticeTitle','PracticeAIStatus','PracticeContent','Retry','PracticeNext','Review','Report','Summary','ReviewGoal','AIStatus','AnalyzeAll','TranscribeAll','ToggleAll','BatchStatus','FocusSummary','Recordings','Restart','Finish','Status'];
+ const names=['Title','Setup','TossGoal','Start','Exit','SurveyEdit','SurveyNew','SurveySummary','SurveySaveRow','SurveySave','Survey','SurveyCount','SurveyProgress','SurveyTitle','SurveyOptions','SurveyBack','SurveyNext','InterviewNote','ShowText','QuestionMore','PracticeMore','LevelGroup','AssessmentOptions','OpicGoalGroup','OpicGoal','OpicGoalNote','TossGoalGroup','TossGoalNote','TossTable','Orientation','OrientationMeta','OrientationGuide','ConsentGroup','VoiceRow','VoiceChoice','VoiceInfo','AutoRow','AutoTranscribe','AutoLabel','AutoGuide','AutoInfo','AutoSaveRow','AutoSave','StartBar','TextStart','OrientationBack','SampleListen','SampleMic','BeginExam','Adjustment','AdjustmentTime','Question','QuestionNumber','QuestionType','Progress','Phase','Countdown','RecordBar','RecordTime','Meter','TimeLimits','ReadingLimitRow','ReadingLimit','PrepLimit','AnswerLimit','Prompt','Picture','Information','Listen','Advance','Skip','PracticeReview','PracticeTitle','PracticeAIStatus','PracticeContent','Retry','PracticeNext','Review','Report','Summary','ReviewGoal','AIStatus','AnalyzeAll','TranscribeAll','ToggleAll','BatchStatus','FocusSummary','Recordings','Restart','Finish','Status'];
  const ui=Object.fromEntries(names.map(id=>[id,get(id)])),data=StudioSpeakingExam;
  const sample=sampleSession?studioSampleSpeakingScreen(ui,data):null;
  const readingSize=typeof studyReadingSizeControl==='function'?studyReadingSizeControl(()=>[ui.Prompt,...panel.querySelectorAll('.speaking-model-answer,.speaking-review-prompt')].filter(Boolean)):null;
@@ -13,7 +13,7 @@
  // A public link opens one exam and delivers every finished attempt to the teacher.
  const mock=window.studioMockExam||null;
  const OPIC_TOTAL=40*60,OPIC_SUGGESTED_SECONDS=120,OPIC_FIRST_SESSION=7;
- let exam='opic',mode='exam',questions=[],index=0,results=[],owner='',phase='setup',session=0,timer=null,overallTimer=null,deadline=0,expired=false,recorder=null,speech=null,surveyIndex=0,answers=[],level=0,goal='',plan=null,adjusted=false,listens=[],speechTimeout=null;
+ let directed=new Set(),exam='opic',mode='exam',questions=[],index=0,results=[],owner='',phase='setup',session=0,timer=null,overallTimer=null,deadline=0,expired=false,recorder=null,speech=null,surveyIndex=0,answers=[],level=0,goal='',plan=null,adjusted=false,listens=[],speechTimeout=null;
  let autoTranscribe=false,voiceApproved=null,voiceCache=new Map(),speechRun=0,speechUrl=null,speechButton=null,speechLabel='',pronunciationCapability=null;
  const active=()=>!!student?.id&&!student.guest_trial&&!admin&&!config.review&&!publicPage&&currentStudioView==='myLessons'&&!panel.classList.contains('hidden');
  const ownsSession=()=>active()&&String(student.id)===owner;
@@ -22,7 +22,8 @@
  const library=get('Library');
  let requestPlan=null,firstTakes=[],librarySeq=0;
  // Optional services must not keep a student from starting. Older browsers lack timeout().
- const SOUND_WAIT=10000,START_WAIT=6000,startSignal=()=>({signal:AbortSignal.timeout?.(START_WAIT)});
+ let replyTimer=null;
+ const REPLAY_WAIT=5000,SOUND_WAIT=10000,START_WAIT=6000,startSignal=()=>({signal:AbortSignal.timeout?.(START_WAIT)});
  const surveyEndpoint='studio/opic-survey',surveyVersion=1;
  let savedSurvey=null;
  function showSurveyActions(snapshot=null){
@@ -192,10 +193,10 @@
   }catch{void context?.close?.().catch(()=>{});}
  }
  function status(message=''){ui.Status.textContent=message;}
- function clearTimer(){if(timer!==null)clearInterval(timer);timer=null;}
+ function clearTimer(){if(timer!==null)clearInterval(timer);timer=null;clearInterval(replyTimer);replyTimer=null;}
  function clearOverallTimer(){if(overallTimer!==null)clearInterval(overallTimer);overallTimer=null;}
  function stopSpeech(){
-  ++speechRun;
+  ++speechRun;ui.Question.removeAttribute('data-speaking');
   if(speechTimeout!==null)clearTimeout(speechTimeout);speechTimeout=null;
   if(speech){speech.onended=speech.onerror=null;speech.pause();speech.removeAttribute('src');speech=null;}
   clearTimeout(slowTimer);
@@ -366,7 +367,7 @@
  function renderOrientation(){
   show('orientation');status();ui.SampleListen.textContent='소리 확인';restoreChoices();paintMic();void prepareConsent();
   ui.OrientationMeta.textContent=exam==='opic'?(isPractice()?'12–15문항 · 전체 시간 제한 없음':'12–15문항 · 전체 40분 · 문항별 시간 제한 없음'):'11문항 · 유형별 준비 및 답변 타이머';
-  ui.OrientationGuide.textContent=isPractice()?'문항마다 녹음을 다시 듣고, AI 피드백을 확인하거나 다시 답변할 수 있습니다.':exam==='opic'?'질문은 최대 두 번 듣고 답변하세요. 1차 7문항 후 난이도를 다시 선택합니다.':'시험을 시작하면 안내 음성, 준비 시간, 답변 녹음이 순서대로 자동 진행됩니다.';
+  ui.OrientationGuide.textContent=isPractice()?'문항마다 녹음을 다시 듣고, AI 피드백을 확인하거나 다시 답변할 수 있습니다.':exam==='opic'?'음성을 켜면 질문은 소리로만 나오고 최대 두 번 들을 수 있어요. 질문이 끝나면 5초 뒤 자동으로 녹음돼요. 1차 7문항 후 난이도를 다시 선택합니다.':'시험을 시작하면 안내 음성, 준비 시간, 답변 녹음이 순서대로 자동 진행됩니다. 음성을 켜면 8–10번 질문은 소리로만 나와요.';
   sample?.orientation();
   libraryRequest=fetchLibrary(session);prepareFocus();
   if(requestPlan){
@@ -417,9 +418,10 @@
   return cache.get(key);
  }
  function prefetchNextVoice(){
+  const guide=directions(index+1);
   if(!voiceApproved||!questions[index+1]||exam==='opic'&&index===OPIC_FIRST_SESSION-1&&!adjusted)return;
   // Only the next prompt, never personal survey answers or recorded audio.
-  void voiceAudio(voiceText(questions[index+1])).catch(()=>{});
+  void voiceAudio(guide?guide[1]:voiceText(questions[index+1])).catch(()=>{});
  }
  async function beginExam(){
   if(!ownsSession()||phase!=='orientation'||ui.BeginExam.disabled)return;
@@ -475,11 +477,11 @@
     adjusted=true;
    }
    if(!questions.length){status('문항이 변경되었거나 현재 출제할 수 없습니다. 연습을 종료하고 다른 문항을 선택하세요.');return;}
-   index=0;listens=[];suspendInlineStudy();
+   index=0;listens=[];directed=new Set();suspendInlineStudy();
    if(voiceApproved){
     waiting('첫 질문을 준비하고 있어요…');
     // The question screen keeps waiting for the same audio and has its own text fallback.
-    try{await orSkip(Promise.race([voiceAudio(voiceText(questions[0])),new Promise(resolve=>setTimeout(resolve,START_WAIT))]));}catch{}
+    try{await orSkip(Promise.race([voiceAudio(directions(0)?.[1]||voiceText(questions[0])),new Promise(resolve=>setTimeout(resolve,START_WAIT))]));}catch{}
     if(!valid())return;
    }
    if(textOnly)voiceApproved=false;
@@ -606,13 +608,34 @@
   }));
   return notes;
  }
+ // As in the real tests, OPIc questions and TOEIC 8–10 are heard, not read. Practice adds a
+ // button for the text. Without voice, or when the sound fails, the text is always shown.
+ const heardOnly=q=>!sample&&speechAvailable()&&(exam==='opic'||!!q.information);
+ const showPrompt=visible=>{ui.Prompt.hidden=!visible;ui.ShowText.hidden=visible||!isPractice();};
+ const directions=at=>exam==='toss'&&!isPractice()&&!sample&&!directed.has(at)?data.tossDirections[at]:null;
+ function renderDirections([title,text]){
+  const at=index;
+  ui.QuestionMore.replaceChildren();questionNotes.replaceChildren();
+  show('question');clearTimer();phase='directions';status();
+  ui.QuestionType.textContent=title;ui.QuestionNumber.textContent='Directions';
+  ui.Progress.max=questions.length;ui.Progress.value=index;
+  ui.Prompt.textContent=text;showPrompt(true);
+  ui.TimeLimits.hidden=ui.Picture.hidden=ui.Information.hidden=true;
+  ui.Listen.hidden=ui.Advance.hidden=ui.Skip.hidden=true;
+  ui.Phase.textContent='시험 안내';ui.Countdown.textContent='—';
+  const begin=()=>{directed.add(at);renderQuestion();};
+  // Without sound, leave enough time to read the directions.
+  const read=()=>{phase='directions';countdown(Math.ceil(text.split(/\s+/).length/2.5),begin);};
+  if(!speechAvailable()){read();return;}
+  void voiceAudio(voiceText(question())).catch(()=>{});
+  speak(text,ui.Listen,failed=>{if(failed)read();else begin();});
+ }
  function renderQuestion(){
   const q=question();if(!q||expired){review();return;}
+  const guide=directions(index);if(guide){renderDirections(guide);return;}
   ui.QuestionMore.replaceChildren(...(isPractice()?[questionMenu(q)]:[]));
   if(!q.picture)rememberQuestion(q);show('question');phase='ready';status();ui.QuestionNumber.textContent=(index+1)+' / '+questions.length;ui.QuestionType.textContent=exam==='opic'&&!(isPractice()&&adjusted)?(index<OPIC_FIRST_SESSION?'1st Session':'2nd Session'):q.type;
-  ui.Progress.max=questions.length;ui.Progress.value=index;ui.Prompt.textContent=q.prompt;ui.Prompt.hidden=exam==='opic'&&!isPractice()&&speechAvailable();renderPicture(q);renderTimeLimits(q);
-  // The real OPIc never shows the question. Reading it is a choice, one question at a time.
-  ui.ShowText.hidden=!ui.Prompt.hidden||exam!=='opic';
+  ui.Progress.max=questions.length;ui.Progress.value=index;ui.Prompt.textContent=q.prompt;showPrompt(!heardOnly(q));ui.InterviewNote.textContent='질문을 듣고 답변하세요.';renderPicture(q);renderTimeLimits(q);
   renderInformation(q);ui.Phase.textContent=exam==='opic'?(isPractice()?'문항 연습':'전체 남은 시간 · 문제 듣기'):'문항 준비';ui.Countdown.textContent=exam==='opic'&&isPractice()?'—':data.clock(exam==='opic'?remaining():q.reading||q.prep);
   ui.Listen.hidden=exam==='toss'&&!isPractice();ui.Listen.textContent=isPractice()?'문제 듣기':'문제 듣기 ('+(listens[index]||0)+'/2)';ui.Listen.disabled=!speechAvailable()||!isPractice()&&(listens[index]||0)>=2;
   ui.Advance.hidden=exam==='toss'&&!isPractice();ui.Advance.disabled=false;ui.Advance.textContent=exam==='toss'?'준비 시작':'답변 시작';ui.Skip.hidden=exam==='toss'&&!isPractice();ui.Skip.disabled=false;
@@ -638,20 +661,33 @@
   const tick=()=>{if(!current(token)){cleanup();return;}const left=Math.max(0,(until-performance.now())/1000);ui.Countdown.textContent=data.clock(left);if(left===0){clearTimer();done();}};
   timer=setInterval(tick,100);tick();
  }
- function beginPreparation(){const q=question();phase='prepare';ui.Skip.hidden=true;ui.Phase.textContent='준비 시간';ui.Advance.hidden=!isPractice();ui.Advance.disabled=false;ui.Advance.textContent='답변 시작';countdown(q.prep,record);}
+ function beginPreparation(){const q=question();phase='prepare';void beep();ui.Skip.hidden=true;ui.Phase.textContent='준비 시간';ui.Advance.hidden=!isPractice();ui.Advance.disabled=false;ui.Advance.textContent='답변 시작';countdown(q.prep,record);}
  function playTossPrompt(){
-  const q=question();clearTimer();phase='listening';ui.Skip.hidden=true;ui.Prompt.hidden=false;ui.Phase.textContent='문제 듣기';ui.Countdown.textContent=data.clock(q.prep);ui.Advance.disabled=true;ui.Listen.hidden=true;
-  speak(voiceText(q),ui.Listen,beginPreparation);
+  const q=question();clearTimer();phase='listening';ui.Skip.hidden=true;if(!heardOnly(q))showPrompt(true);ui.Phase.textContent='문제 듣기';ui.Countdown.textContent=data.clock(q.prep);ui.Advance.disabled=true;ui.Listen.hidden=true;
+  speak(voiceText(q),ui.Listen,()=>beginPreparation());
  }
  function beginTossQuestion(){
   questionNotes.replaceChildren();
   const q=question();
-  if(q.reading){phase='reading';ui.Skip.hidden=true;ui.Prompt.hidden=!isPractice();ui.Phase.textContent='자료 읽기';ui.Advance.textContent='준비 시작';countdown(q.reading,playTossPrompt);}else playTossPrompt();
+  if(q.reading){phase='reading';ui.Skip.hidden=true;if(!isPractice())showPrompt(false);ui.Phase.textContent='자료 읽기';ui.Advance.textContent='준비 시작';countdown(q.reading,playTossPrompt);}else playTossPrompt();
  }
  function listenOpic(){
   if(phase!=='ready'||!speechAvailable()||(listens[index]||0)>=2)return;
-  listens[index]=(listens[index]||0)+1;phase='listening';ui.Listen.disabled=true;ui.Advance.disabled=true;ui.Skip.disabled=true;
-  speak(question().prompt,ui.Listen,()=>{phase='ready';ui.Listen.textContent='문제 듣기 ('+listens[index]+'/2)';ui.Listen.disabled=listens[index]>=2;ui.Advance.disabled=false;ui.Skip.disabled=false;});
+  clearTimer();listens[index]=(listens[index]||0)+1;phase='listening';ui.InterviewNote.textContent='질문을 듣고 답변하세요.';ui.Listen.disabled=true;ui.Advance.disabled=true;ui.Skip.disabled=true;
+  speak(question().prompt,ui.Listen,failed=>{phase='ready';ui.Listen.textContent='문제 듣기 ('+listens[index]+'/2)';ui.Listen.disabled=listens[index]>=2;ui.Advance.disabled=false;ui.Skip.disabled=false;if(!failed&&ui.Prompt.hidden)replyCountdown();});
+ }
+ // As in the real OPIc, the answer starts by itself unless the question is played again.
+ // When the sound fails, the text appears and the answer starts with the button.
+ function replyCountdown(){
+  const token=session,until=performance.now()+(listens[index]<2?REPLAY_WAIT:1000);
+  const tick=()=>{
+   if(!current(token)||phase!=='ready'||expired){clearInterval(replyTimer);replyTimer=null;return;}
+   if(document.hidden)return;
+   const left=Math.ceil((until-performance.now())/1000);
+   ui.InterviewNote.textContent=Math.max(1,left)+'초 뒤 녹음이 시작돼요.'+(listens[index]<2?' 다시 들으려면 문제 듣기를 누르세요.':'');
+   if(left<=0){clearInterval(replyTimer);replyTimer=null;void record();}
+  };
+  clearInterval(replyTimer);replyTimer=setInterval(tick,200);tick();
  }
  function next(blob=null,elapsed=0){
   if(blob?.size)results[index]={blob,url:URL.createObjectURL(blob),elapsed};
@@ -673,6 +709,8 @@
   if(limit<=0){expired=true;review();return;}
   phase='permission';ui.Phase.textContent='마이크 준비 중';ui.Listen.hidden=true;ui.Advance.hidden=exam==='toss'&&!isPractice();ui.Advance.disabled=true;ui.Skip.hidden=true;ui.Skip.disabled=true;
   if(exam==='toss')ui.Countdown.textContent=data.clock(limit);
+  // The recording and its timer start after the beep, so the beep is not part of the answer.
+  if(exam==='toss'||!isPractice()){await beep();if(!current(token)||phase!=='permission')return;}
   recorder=createStudyRecorder(ui.RecordTime,{durationMs:limit*1000,clockSeconds:exam==='opic'?0:limit,onStream:watchLevel,openStream:openMic,closeStream:restMic,onError:()=>{if(current(token))captureFailed('녹음을 사용할 수 없습니다. 다시 시도해 주세요.');}});
   try{
    const started=await recorder.start(()=>current(token)&&phase==='permission'&&!document.hidden&&!expired,()=>{},(blob,elapsed)=>{
@@ -680,7 +718,7 @@
    });
    if(!current(token)||expired)return;
    if(!started){captureFailed('마이크를 시작할 수 없습니다.');return;}
-   phase='recording';status();ui.RecordBar.hidden=false;ui.Question.dataset.recording='true';ui.Phase.textContent=exam==='opic'&&!isPractice()?'전체 남은 시간 · 답변 중':'답변 중';ui.Advance.textContent=exam==='opic'&&!isPractice()?'다음':'녹음 완료';ui.Advance.disabled=exam==='toss'&&!isPractice();
+   phase='recording';status();ui.InterviewNote.textContent='듣고 있어요. 답변이 끝나면 '+(isPractice()?'녹음 완료를':'다음을')+' 누르세요.';ui.RecordBar.hidden=false;ui.Question.dataset.recording='true';ui.Phase.textContent=exam==='opic'&&!isPractice()?'전체 남은 시간 · 답변 중':'답변 중';ui.Advance.textContent=exam==='opic'&&!isPractice()?'다음':'녹음 완료';ui.Advance.disabled=exam==='toss'&&!isPractice();
    if(exam==='toss')countdown(limit,finishRecording);prefetchNextVoice();
   }catch{if(current(token))captureFailed('마이크 권한 또는 브라우저의 녹음 지원을 확인해 주세요.');}
  }
@@ -690,6 +728,26 @@
  // One player is started by the tap and reused for every question.
  let player=null,slowTimer=null;
  const SILENCE='data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
+ let beepSound='';
+ function beep(){
+  if(!player||sample)return Promise.resolve();
+  stopSpeech();
+  return new Promise(resolve=>{
+   const sound=speech=player;
+   const done=()=>{clearTimeout(limit);sound.onended=sound.onerror=null;resolve();};
+   // A blocked or missing sound must never hold up the answer.
+   const limit=setTimeout(done,900);
+   try{
+    if(!beepSound){
+     const samples=new Float32Array(4800);
+     for(let i=0;i<samples.length;i++)samples[i]=.5*Math.sin(2*Math.PI*880*i/16000)*Math.min(1,i/160,(samples.length-i)/480);
+     beepSound='data:audio/wav;base64,'+studyWavBase64({getChannelData:()=>samples});
+    }
+    sound.onended=sound.onerror=done;sound.volume=1;sound.src=beepSound;
+    Promise.resolve(sound.play()).catch(done);
+   }catch{done();}
+  });
+ }
  function unlockSound(){
   if(player||sample)return;
   player=new Audio(SILENCE);
@@ -703,8 +761,8 @@
   const finish=(failed=false)=>{
    if(!valid())return;
    stopSpeech();
-   if(failed){if(['listening','ready'].includes(phase)){ui.Prompt.hidden=false;ui.ShowText.hidden=true;}status('시험 음성을 사용할 수 없어 화면의 문제를 표시합니다.');}
-   if(done)done();
+   if(failed){if(['listening','ready'].includes(phase))showPrompt(true);status('시험 음성을 사용할 수 없어 화면의 문제를 표시합니다.');}
+   if(done)done(failed);
   };
   if(!speechAvailable()){finish(true);return;}
   suspendInlineStudy();button.textContent='음성 준비 중…';
@@ -717,7 +775,7 @@
     speechUrl=URL.createObjectURL(blob);speech=player||new Audio();speech.src=speechUrl;speech.preload='auto';
     speech.onended=()=>finish();speech.onerror=()=>finish(true);button.textContent='듣는 중…';
     await speech.play();
-    if(valid())clearTimeout(slowTimer);
+    if(valid()){clearTimeout(slowTimer);ui.Question.dataset.speaking='true';}
    }catch{finish(true);}
   })();
  }
@@ -1414,7 +1472,7 @@
   else if(phase==='reading'&&isPractice())playTossPrompt();
   else if(phase==='error'||phase==='prepare'&&isPractice())void record();
   else if(phase==='recording'&&(exam==='opic'||isPractice()))finishRecording();};
- ui.ShowText.onclick=()=>{ui.Prompt.hidden=false;ui.ShowText.hidden=true;};
+ ui.ShowText.onclick=()=>{if(isPractice())showPrompt(true);};
  ui.Listen.onclick=()=>{
   unlockSound();
   if(!ownsSession()||phase!=='ready')return;
@@ -1451,7 +1509,7 @@
  window.addEventListener('pagehide',cleanup);
  document.addEventListener('visibilitychange',()=>{
   if(!document.hidden){keepAwake(wakeWanted);if(phase==='interrupted'&&ownsSession())renderQuestion();return;}
-  if(!['ready','reading','listening','prepare','permission','recording','finishing','error'].includes(phase))return;
+  if(!['directions','ready','reading','listening','prepare','permission','recording','finishing','error'].includes(phase))return;
   ++session;releaseCapture();phase='interrupted';ui.Advance.disabled=true;ui.Listen.disabled=true;ui.Skip.disabled=true;status('화면이 전환되어 현재 문항이 중단되었습니다. 돌아오면 다시 시작합니다.');
  });
  for(const id of ['studentLogout','teacherLogout'])document.getElementById(id)?.addEventListener('click',cleanup);
