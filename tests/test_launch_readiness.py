@@ -145,6 +145,70 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
 
+    def test_garden_feed_follows_each_audience_choice(self):
+        with self.studio.db() as c:
+            for key in ('student_c','student_d'):
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,1)',(key,key,key+'@example.invalid','','x',1))
+            c.execute('UPDATE students SET verified=1')
+        def clean():
+            with self.studio.db() as c:
+                c.execute("DELETE FROM students WHERE id IN ('student_c','student_d') OR id LIKE 'feed\\_%' ESCAPE '\\'")
+                c.execute("DELETE FROM learning_garden WHERE owner LIKE 'feed\\_%' ESCAPE '\\'")
+                c.execute("DELETE FROM friend_pairs")
+                c.execute("DELETE FROM friend_profiles")
+        self.addCleanup(clean)
+        clients={key:self.member(key) for key in ('student_a','student_b','student_c','student_d')}
+        guest=self.studio.app.test_client()
+        def call(client,action,status=200,**extra):
+            response=self.post(client,'/api/friends',dict(action=action,**extra))
+            self.assertEqual(response.status_code,status,response.data)
+            return response.json
+        def codes(client,seed=7):
+            found,after=[],''
+            while True:
+                page=call(client,'feed',seed=seed,after=after)
+                found+=[item['code'] for item in page['items']];after=page['after']
+                if not page['more']:return found
+        code={key:call(client,'list')['code'] for key,client in clients.items()}
+        a,b=clients['student_a'],clients['student_b']
+        # Nobody appears until they open their garden.
+        self.assertEqual((codes(guest),codes(a)),([],[]))
+        call(clients['student_b'],'scope',audience='public')
+        call(clients['student_c'],'scope',audience='members')
+        self.assertEqual(codes(guest),[code['student_b']])
+        self.assertEqual(set(codes(a)),{code['student_b'],code['student_c']})
+        self.assertEqual(codes(self.teacher()),[code['student_b']])
+        # 이웃만 needs an accepted request.
+        call(a,'request',code=code['student_d'])
+        self.assertNotIn(code['student_d'],codes(a))
+        call(clients['student_d'],'accept',code=code['student_a'])
+        self.assertIn(code['student_d'],codes(a))
+        self.assertNotIn(code['student_d'],codes(b))
+        item=call(guest,'feed',seed=1)['items'][0]
+        self.assertEqual(set(item),{'code','state','seed','name','phase','new_seed','variety_offset','wilt','drops','mine','watered','can_water'})
+        self.assertFalse(item['can_water'])
+        # A block hides the garden from both sides.
+        call(a,'block',code=code['student_b'])
+        self.assertNotIn(code['student_b'],codes(a))
+        call(a,'scope',audience='public')
+        self.assertNotIn(code['student_a'],codes(b))
+        call(b,'scope',audience='private')
+        self.assertNotIn(code['student_b'],codes(guest))
+        for bad in (dict(),dict(seed=-1),dict(seed=True),dict(seed=1,after='x'),dict(seed=1,after=3)):
+            call(guest,'feed',status=400,**bad)
+        # Pages never repeat or skip a garden, and bare gardens come last.
+        with self.studio.db() as c:
+            for i in range(30):
+                key=f'feed_{i}'
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,1)',(key,key,key+'@example.invalid','','x',1))
+                c.execute("INSERT INTO friend_profiles(owner,code,audience) VALUES(?,?,'public')",(key,format(i+1,'016x')))
+                if i<15:c.execute('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',(key,'2026-12-20','read','a'*64,1))
+        found=codes(guest)
+        self.assertEqual((len(found),len(set(found))),(31,31))
+        self.assertEqual(set(found[:15]),{format(i+1,'016x') for i in range(15)})
+        self.assertEqual(found,codes(guest))
+        self.assertNotEqual(found,codes(guest,seed=8))
+
     def test_garden_water_messages_require_admin_and_current_text(self):
         path = '/api/admin/garden/water-messages'
         admin, member = self.teacher(), self.member()
@@ -355,55 +419,27 @@ class LaunchReadiness(unittest.TestCase):
         # One enabled message is the only case in which neighbours may match.
         self.assertEqual([next_water_message(c, 'member') for _ in range(3)], [[only['en'], only['ko']]] * 3)
 
-    def test_garden_name_migration_backfills_without_replacing_legacy_tokens(self):
+    def test_friend_profiles_keep_tokens_and_ignore_retired_garden_names(self):
         import sqlite3
-        from studio_friends import schema
+        from studio_friends import schema, profile
         with sqlite3.connect(':memory:') as db:
             db.row_factory=sqlite3.Row
-            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, birth_date TEXT)')
-            db.executemany('INSERT INTO students VALUES(?,?,?,?)',[('one','Jane','Yoon','1990-05-09'),('two','John','Yu','1990-05-09')])
-            db.execute("CREATE TABLE friend_profiles(owner TEXT PRIMARY KEY,code TEXT UNIQUE NOT NULL,audience TEXT NOT NULL DEFAULT 'friends')")
-            db.executemany('INSERT INTO friend_profiles VALUES(?,?,?)',[
-                ('one','a'*16,'private'),('two','b'*16,'public')])
-            schema(db)
-            rows=db.execute('SELECT * FROM friend_profiles ORDER BY owner').fetchall()
-            self.assertEqual([(r['code'],r['audience'],r['discoverable']) for r in rows],
-                             [('a'*16,'private',0),('b'*16,'public',0)])
-            names=[r['garden_name'] for r in rows]
-            self.assertEqual(names,['JY-Garden','JY-Garden-09'])
-            schema(db)
-            self.assertEqual([r['garden_name'] for r in db.execute('SELECT * FROM friend_profiles ORDER BY owner')],names)
-
-    def test_garden_default_name_initials_md_ymd_and_further_collisions(self):
-        import sqlite3
-        from studio_friends import schema, profile, birthday_suffixes
-        with sqlite3.connect(':memory:') as db:
-            db.row_factory=sqlite3.Row
-            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, birth_date TEXT)')
-            rows=[('a','Jane','Yoon','1990-05-09'),('b','Jack','Yu','1990-05-09'),
-                  ('c','James','Young','1990-05-09'),('d','Jen','Yoon','1990-05-09'),
-                  ('e','Jo','Yoon','1995-05-09'),('f','Jade','Yoon',None),
-                  ('g','Jun',None,'1990-05-09'),('h','June','Yoon','1990-12-25'),
-                  ('i','Jay','Yoon','1990-12-25')]
-            db.executemany('INSERT INTO students VALUES(?,?,?,?)',rows)
-            schema(db)
-            names={row[0]:profile(db,row[0])['garden_name'] for row in rows if row[0] not in ('f','g')}
-            self.assertEqual(names,{'a':'JY-Garden','b':'JY-Garden-09','c':'JY-Garden-009',
-                'd':'JY-Garden-0091','e':'JY-Garden-509','h':'JY-Garden-15','i':'JY-Garden-015'})
-            self.assertRegex(profile(db,'f')['garden_name'],r'^JY-Garden-[0-9]{2,4}$')
-            self.assertRegex(profile(db,'g')['garden_name'],r'^Garden-[A-F0-9]{6}$')
-            self.assertEqual(birthday_suffixes('1995-07-21'),('01','501'))
-            self.assertEqual(birthday_suffixes('1987-11-30'),('10','710'))
-            db.execute("UPDATE students SET english_first_name='Changed', birth_date='2001-01-01' WHERE id='a'")
-            self.assertEqual(profile(db,'a')['garden_name'],'JY-Garden')
-            schema(db)
-            self.assertEqual(profile(db,'c')['garden_name'],'JY-Garden-009')
+            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY)')
+            db.execute("CREATE TABLE friend_profiles(owner TEXT PRIMARY KEY,code TEXT UNIQUE NOT NULL,audience TEXT NOT NULL DEFAULT 'friends',garden_name TEXT,garden_name_key TEXT)")
+            db.execute('CREATE UNIQUE INDEX friend_garden_name ON friend_profiles(garden_name_key)')
+            db.execute("INSERT INTO friend_profiles VALUES('one',?,'public','JK-Garden','jk-garden')",('a'*16,))
+            schema(db);schema(db)
+            kept=profile(db,'one')
+            self.assertEqual((kept['code'],kept['audience'],kept['discoverable'],kept['garden_name']),('a'*16,'public',0,'JK-Garden'))
+            for owner in ('two','three'):
+                made=profile(db,owner)
+                self.assertEqual((made['audience'],made['garden_name'],profile(db,owner)['code']),('friends',None,made['code']))
 
     def test_friend_discovery_requires_consent_and_never_exposes_private_profile(self):
         keys = ('discovery-a', 'discovery-b', 'discovery-c')
         a,b,c = (self.member(key) for key in keys)
         with self.studio.db() as db:
-            for key, first, last in zip(keys, ('Alice','May','May'), ('Green','Brown','Stone')):
+            for key, first, last in zip(keys, ('Zelda','Maybelle','Maybelle'), ('Green','Brown','Stone')):
                 db.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,
                     policy_version,english_first_name,english_last_name,birth_date)
                     VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
@@ -414,68 +450,67 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(r.status_code,status,r.data)
             return r
         try:
-            own=call(a,'list').json
-            other=call(b,'list').json
-            third=call(c,'list').json
-            self.assertEqual((own['garden_name'], other['garden_name'], third['garden_name']),('AG-Garden','MB-Garden','MS-Garden'))
-            self.assertEqual(len({own['garden_name'],other['garden_name'],third['garden_name']}),3)
-            self.assertEqual(call(b,'list').json['garden_name'],other['garden_name'])
+            own,other,third=(call(x,'list').json for x in (a,b,c))
+            self.assertNotIn('garden_name',own)
+            self.assertNotIn('garden_name',a.get('/api/studio/garden').json)
             self.assertFalse(other['discoverable'])
             def results(query):
                 response=call(a,'search',query=query)
                 self.assertIn('no-store',response.headers['Cache-Control'])
                 return response.json['people']
-            self.assertEqual(results(other['garden_name']),[])
-            self.assertEqual(results(other['code'].upper()),[])
+            self.assertEqual(results('Maybelle'),[])
             call(b,'discoverability',status=400,enabled='true')
-            renamed=call(b,'rename',name='May Garden').json
-            self.assertEqual(renamed['code'],other['code'])
-            self.assertEqual(renamed['garden_name'],'May Garden')
-            self.assertEqual(results('May Garden'),[])
-            call(c,'rename',status=409,name='  ｍＡＹ  garden ')
             call(b,'discoverability',enabled=True)
-            self.assertTrue(call(b,'list').json['discoverable'])
-            match=results('  mAy  Garden ')
+            match=results('  mAybelle ')
             self.assertEqual(len(match),1)
             self.assertEqual(set(match[0]),{'name','code','state','visit'})
-            self.assertEqual(match[0]['name'],'May Garden')
-            self.assertEqual(match[0]['code'],other['code'])
-            self.assertEqual(results(other['garden_name']),[])
-            for private in ('Private Korean name', '1990-01-01','01012345678','May','May B','Ma',other['code']):
+            # The same name shared journals show. Only the initial of a family name tells two apart.
+            self.assertEqual((match[0]['name'],match[0]['code']),('Maybelle B',other['code']))
+            call(c,'discoverability',enabled=True)
+            self.assertEqual({p['name'] for p in results('Maybelle')},{'Maybelle B','Maybelle S'})
+            self.assertEqual([p['code'] for p in results('maybelle s')],[third['code']])
+            # With a nickname, the English name no longer finds this member. The nickname does, however it is spaced.
+            with patch('studio_request_context.throttled', return_value=False):
+                self.assertEqual(self.post(b,'/api/student/nickname',dict(nickname='Book Worm')).status_code,200)
+                self.assertEqual({p['name'] for p in results('Maybelle')},{'Maybelle S'})
+                self.assertEqual(results('Maybelle B'),[])
+                for query in ('book worm','BookWorm','book-worm'):
+                    self.assertEqual([(p['name'],p['code']) for p in results(query)],[('Book Worm',other['code'])])
+                self.assertEqual(self.post(b,'/api/student/nickname',dict(nickname='')).status_code,200)
+            for private in ('Private Korean name','1990-01-01','01012345678','Maybelle Brown','Brown','May',other['code']):
                 self.assertEqual(results(private),[])
             call(a,'discoverability',enabled=True)
-            self.assertEqual(results(own['garden_name']),[])
-            call(c,'rename',name='나의 정원')
-            call(c,'discoverability',enabled=True)
-            self.assertEqual(results('나의 정원')[0]['code'],third['code'])
+            self.assertEqual(results('Zelda'),[])
             self.assertEqual(call(b,'count').json,{'count':0})
             call(a,'request',code=other['code'])
             self.assertEqual((call(a,'count').json['count'],call(b,'count').json['count'],call(c,'count').json['count']),(0,1,0))
-            self.assertEqual(results('May Garden')[0]['state'],'sent')
+            self.assertEqual(results('Maybelle B')[0]['state'],'sent')
             call(b,'accept',code=own['code'])
             self.assertEqual(call(b,'count').json['count'],0)
-            call(b,'rename',name='새 정원 27')
-            self.assertEqual(results('May Garden'),[])
-            self.assertEqual(results('새 정원 27')[0]['state'],'friends')
-            self.assertEqual(call(a,'list').json['people'][0]['name'],'새 정원 27')
-            self.assertEqual(b.get('/api/studio/garden').json['garden_name'],'새 정원 27')
+            self.assertEqual(results('Maybelle B')[0]['state'],'friends')
+            self.assertEqual(call(a,'list').json['people'][0]['name'],'Maybelle B')
             call(a,'send',code=other['code'],text='Still friends')
             self.assertEqual((call(a,'count').json['count'],call(b,'count').json['count']),(0,1))
             call(self.studio.app.test_client(),'count',status=403)
             self.assertEqual(call(b,'chat',code=own['code']).json['items'][0]['text'],'Still friends')
+            # A visitor without an account sees an open garden but never whose it is.
+            call(b,'scope',audience='public')
+            guest=self.studio.app.test_client()
+            self.assertIsNone(call(guest,'visit',code=other['code']).json['name'])
+            self.assertEqual([i['name'] for i in call(guest,'feed',seed=1).json['items'] if i['code']==other['code']],[None])
+            self.assertEqual(call(a,'visit',code=other['code']).json['name'],'Maybelle B')
             call(b,'block',code=own['code'])
-            self.assertEqual(results('새 정원 27'),[])
-            self.assertEqual(call(b,'search',query=own['garden_name']).json['people'],[])
+            self.assertEqual(results('Maybelle B'),[])
+            self.assertEqual(call(b,'search',query='Zelda').json['people'],[])
             call(b,'unblock',code=own['code'])
             call(b,'discoverability',enabled=False)
-            self.assertEqual(results('새 정원 27'),[])
+            self.assertEqual(results('Maybelle B'),[])
             for client in (self.studio.app.test_client(),self.teacher()):
-                call(client,'search',status=403,query='새 정원 27')
-                call(client,'rename',status=403,name='new name')
+                call(client,'search',status=403,query='Maybelle')
                 call(client,'discoverability',status=403,enabled=True)
-            for query in ('','a','x'*33,None,123,'<script>','abc@example.com'):
+            for query in ('','a','x'*65,None,123):
                 call(a,'search',status=400,query=query)
-                call(a,'rename',status=400,name=query)
+            call(a,'rename',status=400,name='My own garden')
         finally:
             with self.studio.db() as db:
                 db.executemany('DELETE FROM students WHERE id=?',[(key,) for key in keys])
@@ -598,6 +633,80 @@ class LaunchReadiness(unittest.TestCase):
                 for table in ('learning_garden','learning_garden_cycles','garden_seed_choices','studio_items'):
                     c.execute('DELETE FROM '+table+' WHERE owner=?',(owner,))
                 c.execute('DELETE FROM students WHERE id=?',(owner,))
+
+    def test_a_plant_takes_a_hundred_learning_days_without_shrinking_old_gardens(self):
+        import sqlite3
+        import studio_garden_progress as progress
+        c=sqlite3.connect(':memory:'); self.addCleanup(c.close)
+        c.execute('CREATE TABLE learning_garden(owner,day)')
+        c.executemany('INSERT INTO learning_garden VALUES(?,?)',
+                      [('a','2026-12-31')]*12+[('a','2027-01-01')]*12+[('a','2027-01-02')]*3)
+        self.assertEqual(progress.growth_steps(c,'a'),14)
+        self.assertEqual(progress.growth_steps(c,'nobody'),0)
+
+    def test_level_picks_the_plant_and_never_swaps_one_already_growing(self):
+        import sqlite3
+        from studio_garden_care import (LEVEL_SPECIES, garden_order, garden_seeds, plant_seed, save_garden_layout,
+                                        garden_layouts, settle_plant, species_index, water_schema)
+        from studio_learning_rules import garden_growth_state
+        groups=[group for _,group in LEVEL_SPECIES]
+        self.assertEqual(sorted(i for group in groups for i in group),list(range(30)))
+        self.assertEqual([len(group) for group in groups],[10,10,10])
+        with sqlite3.connect(':memory:') as c:
+            c.execute('CREATE TABLE learning_garden(owner,created)'); water_schema(c)
+            def kind(owner,growth):
+                order=garden_order(c,owner,growth); return species_index(owner,order[growth['master_count']%len(order)])
+            for owner in ('ann','ben','kim-42','한글'):
+                for level,group in (('unassessed',0),('A2',0),('B1',1),('C2',2)):
+                    for total in (0,3,102,204):
+                        self.assertIn(kind(owner,garden_growth_state(level,total)),groups[group])
+                    self.assertTrue(all(species_index(owner,s) in groups[group]
+                                        for s in garden_seeds(c,owner,garden_growth_state(level,95))['offers']))
+            # The sprout settles its kind; an assessment afterwards changes only the next plant.
+            before,after=garden_growth_state('A1',4),garden_growth_state('A1',5)
+            planted=kind('ann',before); settle_plant(c,'ann',before,after)
+            for level in ('A1','B2','C2'):
+                self.assertEqual(kind('ann',garden_growth_state(level,40)),planted)
+            nxt=garden_growth_state('B1',95); offer=garden_seeds(c,'ann',nxt)
+            self.assertTrue(plant_seed(c,'ann',nxt,1,offer['offers'][0]))
+            self.assertIn(kind('ann',garden_growth_state('C1',101)),groups[1])
+            # A plant that was already growing before this rule keeps its original kind.
+            self.assertEqual(garden_order(c,'old',garden_growth_state('A1',34)),garden_order(c,'old'))
+            two=garden_growth_state('A1',230)
+            good=[None,0,-1,1,None]
+            self.assertTrue(save_garden_layout(c,'ann',two,{'view':'phone','places':good}))
+            self.assertEqual(garden_layouts(c,'ann'),{'phone':good})
+            self.assertEqual(garden_layouts(c,'ben'),{})
+            for bad in (None,{},{'view':'phone','places':[0]*5},{'view':'phone','places':[-1,2,None,None,None]},
+                        {'view':'wide','places':good},{'view':'x','places':good},{'view':[],'places':good},
+                        {'view':'phone','places':[None,0,None,1,None]},{'view':'phone','places':[-1,True,None,None,None]},
+                        {'view':'phone','places':[-1,'0',None,None,None]}):
+                self.assertFalse(save_garden_layout(c,'ann',two,bad))
+
+    def test_greenhouse_weather_is_shared_private_and_never_blocks(self):
+        import studio_weather as weather
+        def hour(time_,clouds,symbol): return {'time':time_,'data':{'instant':{'details':{'cloud_area_fraction':clouds}},'next_1_hours':{'summary':{'symbol_code':symbol}}}}
+        noon=1798254000  # 2026-12-26T03:00:00Z
+        sky=lambda clouds,symbol='':{'properties':{'timeseries':[hour('2026-12-26T01:00:00Z',5,'heavyrain'),hour('2026-12-26T03:00:00Z',clouds,symbol)]}}
+        for expected,forecast,at in (('cloudy',sky(95.0),noon),('clear',sky(40.0),noon),('rain',sky(95.0,'lightrainshowers_day'),noon),
+                                     ('cloudy',sky(99.0,'lightsnow'),noon),('clear',sky(95.0),noon+86400)):
+            self.assertEqual(weather.describe(forecast,at),expected)
+        self.assertEqual(self.studio.app.test_client().get('/api/studio/sky').status_code,403)
+        with patch.dict(weather._state,weather='clear',until=0.0), patch.dict(os.environ,RENDER='true'):
+            with patch.object(weather,'_fetch',return_value=('rain',time.time()+3600)) as fetch:
+                self.assertEqual((weather.weather_now(),weather.weather_now(),fetch.call_count),('rain','rain',1))
+            # When the rain stops, a rainbow shows for a while and then gives way to the real sky.
+            weather._state.update(until=0.0)
+            with patch.object(weather,'_fetch',return_value=('cloudy',time.time()+3600)):
+                self.assertEqual((weather.weather_now(),weather.weather_now()),('rainbow','rainbow'))
+            weather._state.update(rainbow=time.time()-1)
+            self.assertEqual(weather.weather_now(),'cloudy')
+            # A failed answer after rain is no reason for a rainbow.
+            weather._state.update(weather='rain',until=0.0)
+            with patch.object(weather,'_fetch',side_effect=OSError) as fetch:
+                self.assertEqual((weather.weather_now(),weather.weather_now(),fetch.call_count),('clear','clear',1))
+        with patch.dict(weather._state,weather='clear',until=0.0), patch.object(weather,'_fetch') as fetch:
+            weather.weather_now(); fetch.assert_not_called()
 
     def test_garden_wilt_is_visual_only(self):
         import sqlite3
@@ -1348,12 +1457,13 @@ class LaunchReadiness(unittest.TestCase):
             'admin_student_accounting':('/api/admin/accounting/student','GET'),
             'admin_accounting_entry':('/api/admin/accounting/entry','POST'),
             'admin_accounting_receipt':('/api/admin/accounting/receipt/<ident>','GET'),
+            'admin_accounting_import':('/api/admin/accounting/import/<action>','POST'),
         }
         rules={rule.endpoint:rule for rule in s.app.url_map.iter_rules()}
         for endpoint,(url,method) in expected.items():
             self.assertEqual(rules[endpoint].rule,url)
             self.assertIn(method,rules[endpoint].methods)
-            target=url.replace('<ident>','not-found')
+            target=url.replace('<ident>','not-found').replace('<action>','preview')
             response=member.get(target) if method=='GET' else self.post(member,target,{})
             self.assertEqual(response.status_code,403)
         response=teacher.get('/api/admin/accounting/student?owner=student_a')
@@ -1952,6 +2062,8 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM studio_items WHERE id LIKE 'legacy-mistake-%'")
 
     def test_garden_completion_passes_seed_to_next_plant_and_retains_history(self):
+        # Several activities on one day still count one step each here, whatever the date of the run.
+        rule=patch('studio_garden_progress.GARDEN_DAILY_FROM','9999-01-01'); rule.start(); self.addCleanup(rule.stop)
         from studio_student_preview_data import selected_snapshot
         owner='garden_fixture'
         studio=self.studio
@@ -1982,8 +2094,8 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('UPDATE learning_garden_cycles SET completed=0 WHERE owner=?',(owner,))
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
             teacher_garden=self.teacher().get(teacher_path).json['garden']
-            self.assertRegex(growth['garden_name'],r'^Garden-[A-F0-9]{6}$')
-            private_fields={'awarded','wilt','watered','drops','garden_name','seeds'}
+            self.assertNotIn('garden_name',growth)
+            private_fields={'awarded','wilt','watered','drops','seeds','layouts'}
             expected={key:value for key,value in growth.items() if key not in private_fields}
             self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))
@@ -2762,6 +2874,51 @@ class LaunchReadiness(unittest.TestCase):
                             if private.get('booking')==n.get('booking'):
                                 c.execute('DELETE FROM studio_items WHERE id=?',(private['id'],))
                         c.execute('DELETE FROM studio_items WHERE id=?',(n['id'],))
+
+    def test_only_a_trial_pass_needs_phone_verification(self):
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'purchase-phone.sqlite3')
+        s.init_schema(isolated)
+        self.assertFalse(s.settings.SIGNUP_PHONE_VERIFICATION_REQUIRED)
+        bank={'bank':'Test','account':'000','holder':'Test'}
+        with patch.multiple('studio_settings',DB=isolated,PUBLIC=True,STAGING=False,REVIEW_MODE=False,MAIL_READY=True,
+                            GUEST_TRIAL_ENABLED=True,BANK_ENABLED=True,BANK_ACCOUNT=bank), \
+                patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}), \
+                patch('studio_request_context.throttled',return_value=False), \
+                patch('studio_account_mail.deliver_email',return_value=True) as mail, \
+                patch('studio_sms_delivery.send_solapi_sms',return_value=True) as sms:
+            import re
+            self.assertEqual(self.bank_relay().status_code,200)
+            client=s.app.test_client()
+            self.assertFalse(client.get('/api/config').json['signupPhoneVerificationRequired'])
+            email='buy-phone@example.invalid';phone='01000009375'
+            self.post(client,'/api/student/signup-email',{'email':email})
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
+            self.post(client,'/api/student/signup-verify',{'email':email,'code':code})
+            joined=self.post(client,'/api/student/register',dict(phone=phone,email=email,name='Regression',
+                english_first_name='Buyer',english_last_name='Tester',birth_date='1990-01-01',password='Z7!qT9fL2s',
+                consent='on',policy_version=s.POLICY_VERSION))
+            self.assertEqual(joined.status_code,200,joined.json)
+            self.assertEqual(joined.json['student']['phone_verified'],0)
+            sms.assert_not_called()
+            order={'duration':25,'quantity':4,'method':'bank','order_before_transfer':True,'depositor':'Regression',
+                   'policy_version':s.POLICY_VERSION,'accept':True}
+            trial={**order,'duration':50,'quantity':1}
+            blocked=self.post(client,'/api/passes/purchase',trial)
+            self.assertEqual(blocked.status_code,403)
+            self.assertIn('휴대폰 인증',blocked.json['error'])
+            bought=self.post(client,'/api/passes/purchase',order)
+            self.assertEqual(bought.status_code,200,bought.json)
+            sms.assert_not_called()
+            with s.db() as c:
+                c.execute('DELETE FROM pass_orders')
+            fields=dict(phone=phone,consent=True,policy_version=s.POLICY_VERSION,purpose='member')
+            self.assertEqual(self.post(client,'/api/guest-trial/send',fields).status_code,200)
+            verified=self.post(client,'/api/student/phone-verify',{**fields,'code':sms.call_args.args[1]})
+            self.assertEqual(verified.json['student']['phone_verified'],1)
+            bought=self.post(client,'/api/passes/purchase',trial)
+            self.assertEqual(bought.status_code,200,bought.json)
+            self.assertEqual(sms.call_count,1)
 
     def test_signup_phone_independent_of_email(self):
         studio=self.studio
@@ -3801,13 +3958,23 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
 
     def test_bilingual_search_site_name(self):
+        import json, re
         s=self.studio
         name='블리스풀 영어 스튜디오 Blissful English Studio'
         with patch('studio_search_pages.seo_enabled', return_value=True):
             page=s.seo_apply_head('<html><head><title>Old</title></head><body></body></html>',s.SEO_TITLE,s.SEO_DESCRIPTION,'/',kind='home')
         self.assertIn('<meta property="og:site_name" content="'+name+'">',page)
         self.assertIn('"@type":"WebSite","@id":"'+s.seo_origin()+'/#website","name":"'+name+'"',page)
-        self.assertIn('"alternateName":["Blissful English Studio","블리스풀 영어 스튜디오","블리스풀 스튜디오"]',page)
+        self.assertIn('"alternateName":["Blissful English Studio","블리스풀 영어 스튜디오","블리스풀 스튜디오","Blissful Studio","블리스풀 영어","Blissful English"]',page)
+        with patch('studio_search_pages.seo_enabled', return_value=True):
+            home=s.app.test_client().get('/').get_data(as_text=True)
+        data=json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',home,re.S).group(1))
+        studio=next(x for x in data['@graph'] if x['@id'].endswith('/#studio'))
+        visible=re.sub(r'<(script|style)\b.*?</\1>','',home[home.index('<body'):],flags=re.S)
+        for searched in ('블리스풀 스튜디오','블리스풀 영어','블리스풀 영어 스튜디오','Blissful Studio','Blissful English Studio','Blissful English'):
+            with self.subTest(searched=searched):
+                self.assertIn(searched,[studio['name'],*studio['alternateName']])
+                self.assertIn(searched,visible)
         self.assertIn('<title>'+s.SEO_TITLE+'</title>',page)
 
     def test_brand_first_home_description_and_about_credentials(self):
@@ -3819,6 +3986,10 @@ class LaunchReadiness(unittest.TestCase):
             page=client.get(path).get_data(as_text=True)
             self.assertIn('<meta name="description" content="'+expected+'">',page)
             self.assertIn('<meta property="og:description" content="'+expected+'">',page)
+            # Education credentials belong on the introduction page, not the home card.
+            guest_card=page.split('id="guestIntro"',1)[1].split('id="homeLearning"',1)[0]
+            for credential in ('토론토대학','런던대학','LLB','TESOL'):
+                self.assertNotIn(credential,guest_card)
         with patch('studio_search_pages.seo_enabled', return_value=True):
             response=client.get('/public/about')
             self.assertEqual(response.status_code,200)
@@ -4619,6 +4790,12 @@ class LaunchReadiness(unittest.TestCase):
             self.assertFalse(run(400+7200))
             self.assertEqual(len(warnings()), 1)
             self.assertIn('전용폰', warnings()[0]['detail'])
+            check.side_effect = browser.DeliveryBlocked('fixture step')
+            self.assertEqual(len(run(400+2*7200)), 1)
+            self.assertFalse(run(400+3*7200))
+            self.assertEqual(len(warnings()), 1)
+            self.assertIn('fixture step', warnings()[0]['detail'])
+            check.side_effect = expired
             self.assertEqual(len(run(400+86400)), 1)
             check.side_effect = None
             run(400+2*86400)
@@ -5779,6 +5956,72 @@ class LaunchReadiness(unittest.TestCase):
                 for owner in owners:
                     c.execute('UPDATE students SET english_first_name=NULL,english_last_name=NULL,english_middle_initial=NULL WHERE id=?',(owner,))
 
+    def test_nickname_replaces_public_names_and_only_the_teacher_sees_who_it_is(self):
+        s=self.studio
+        keys=('nick_a','nick_b','nick_c')
+        names=(('Mina','Han'),('Jiyoung','Lee'),(None,None))
+        with s.db() as c:
+            for key,(first,last) in zip(keys,names):
+                c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name)
+                    VALUES(?,?,?,?,?,?,?,?,?,?)""",(key,'본명 '+key,key+'@example.invalid','','unused',time.time(),1,s.POLICY_VERSION,first,last))
+            c.execute("INSERT INTO board_posts(id,title,content,category,created,updated,visibility) VALUES('nick-post','Title','Text','notice',?,?,'members')",(time.time(),time.time()))
+        a,b,plain=(self.member(key) for key in keys)
+        save=lambda client,value:self.post(client,'/api/student/nickname',dict(nickname=value))
+        def comment(client):
+            posts=client.get('/api/board').json['posts']
+            return [x for p in posts if p['id']=='nick-post' for x in p['comments']]
+        try:
+            with patch('studio_request_context.throttled', return_value=False):
+                with s.db() as c:
+                    c.execute("INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES('nick-comment','nick-post','nick_a','x','Hello',?)",(time.time(),))
+                self.assertEqual([x['name'] for x in comment(b)],['Mina H'])
+                # Unclear, look-alike and staff-like names are refused with a field the form can focus.
+                for value in ('a','x'*21,'12345','<b>hi</b>','Мina','Teacher Kim','블리스풀 짱','ji young','Jiyoung L','Blissful',7,['Sunny']):
+                    result=save(a,value)
+                    self.assertEqual((result.status_code,result.json.get('field')),(409,'nickname'),value)
+                result=save(a,'  햇살   Mina ')
+                self.assertEqual(result.status_code,200,result.json)
+                self.assertEqual(result.json['student']['nickname'],'햇살 Mina')
+                # Another member cannot take it, however it is spaced or cased.
+                for value in ('햇살mina','햇살-MINA','mina'):self.assertEqual(save(b,value).status_code,409,value)
+                # Members see only the nickname. The teacher also sees the registered name.
+                seen=comment(b)[0]
+                self.assertEqual(seen['name'],'햇살 Mina');self.assertNotIn('real_name',seen);self.assertNotIn('본명',str(comment(b)))
+                self.assertEqual((comment(self.teacher())[0]['name'],comment(self.teacher())[0]['real_name']),('햇살 Mina','본명 nick_a'))
+                roster=self.teacher().get('/api/admin/student-roster').json['students']
+                self.assertEqual({r['id']:r['nickname'] for r in roster if r['id'] in keys},{'nick_a':'햇살 Mina','nick_b':None,'nick_c':None})
+                # A member without an English name can use a nickname alone.
+                self.assertEqual(save(plain,'Bookworm').status_code,200)
+                # Clearing the nickname restores the English name.
+                self.assertEqual(save(a,'').status_code,200)
+                self.assertEqual([x['name'] for x in comment(b)],['Mina H'])
+                self.assertEqual(save(plain,None).status_code,200)
+                # Abuse is refused in its usual disguises, while ordinary names that contain such letters work.
+                for value in ('시발','씨 발 놈','시1발','이 병신아','Fuck you','f u c k','fuuuck','b1tch','sh1t','s e x','big ass','A$$'):
+                    self.assertEqual(save(plain,value).status_code,409,value)
+                for value in ('Ashita','Cassie','Essex','Nigel','Yoshitaka','시원한 발걸음','보라 지우','Lee 2026'):
+                    self.assertEqual(save(plain,value).status_code,200,value)
+                # Only the teacher can remove a nickname, and only the one they saw. Nobody can take it again.
+                remove=lambda client,value:self.post(client,'/api/admin/student-nickname/remove',dict(student_id='nick_c',nickname=value))
+                self.assertEqual(remove(b,'Lee 2026').status_code,403)
+                self.assertEqual(remove(self.teacher(),'Yoshitaka').status_code,409)
+                self.assertEqual(remove(self.teacher(),'Lee 2026').status_code,200)
+                self.assertEqual(remove(self.teacher(),'Lee 2026').status_code,409)
+                for client in (plain,b):
+                    refused=save(client,'lee2026');self.assertEqual(refused.status_code,409);self.assertIn('사용할 수 없게 한',refused.json['error'])
+                self.assertEqual(save(plain,'Bookworm').status_code,200)
+                self.assertEqual(save(plain,None).status_code,200)
+                self.assertEqual(save(s.app.test_client(),'Nobody').status_code,403)
+                self.assertEqual(save(self.teacher(),'Nobody').status_code,403)
+                # Signing up later under a taken nickname asks for initials instead of repeating it.
+                self.assertEqual(save(b,'Karen P').status_code,200)
+                with s.db() as c,self.assertRaises(ValueError):s.choose_student_middle_initial(c,'Karen','Park','')
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM board_comments WHERE id='nick-comment'");c.execute("DELETE FROM board_posts WHERE id='nick-post'")
+                c.executemany('DELETE FROM students WHERE id=?',[(key,) for key in keys])
+                c.execute('DELETE FROM removed_nicknames')
+
     def test_registration_field_errors_do_not_expose_values(self):
         s=self.studio
         client=s.app.test_client()
@@ -5924,6 +6167,15 @@ class LaunchReadiness(unittest.TestCase):
             created=self.post(client,'/api/student/register',reg)
             self.assertEqual(created.status_code,200,created.get_data(as_text=True))
             self.assertEqual(created.json['student']['id'],owner)
+            # A new garden starts as 이웃만 and joins the public feed only when its owner opens it.
+            garden=self.post(client,'/api/friends',dict(action='list')).json
+            self.assertEqual(garden['audience'],'friends')
+            feed=lambda:[g['code'] for g in self.post(self.studio.app.test_client(),'/api/friends',dict(action='feed',seed=1)).json['items']]
+            self.assertNotIn(garden['code'],feed())
+            self.post(client,'/api/friends',dict(action='scope',audience='public'))
+            self.assertIn(garden['code'],feed())
+            self.post(client,'/api/friends',dict(action='scope',audience='private'))
+            self.assertNotIn(garden['code'],feed())
             items=client.get('/api/studio/workspace').json
             self.assertEqual(items['students'],[])
             self.assertTrue(any(r['kind']=='note' and r['text']=='Lesson prepared for learner' for r in items['items']))
@@ -6751,11 +7003,12 @@ class LaunchReadiness(unittest.TestCase):
     def test_search_pages_use_the_configured_studio_address(self):
         s=self.studio
         with patch.object(s.settings,'BASE_URL','https://blissful-english-studio.com'):
-            # Visiting through the original address must still point search engines to the new one.
+            # Neither address may point search engines to the original one.
             client=s.app.test_client()
             for page in ('/','/robots.txt','/sitemap.xml','/public/about'):
                 with self.subTest(page=page):
-                    text=client.get(page,base_url='https://blissful-english.onrender.com').get_data(as_text=True)
+                    base='https://blissful-english.onrender.com' if page=='/robots.txt' else 'https://blissful-english-studio.com'
+                    text=client.get(page,base_url=base).get_data(as_text=True)
                     self.assertIn('https://blissful-english-studio.com/',text)
                     self.assertNotIn('onrender.com',text)
             with patch.dict(os.environ,{'GOOGLE_SITE_VERIFICATION':'original-address-token'}):
@@ -6763,6 +7016,44 @@ class LaunchReadiness(unittest.TestCase):
             for token in ('original-address-token','Nf5rUzb3Rac7t0h2aEfGRaODDL8HD_gYQWtvxD6d4Xo',
                           '93f2ee8e3f5c473a3f549068199b8c0d641fd4d4','7e6d68b220ffb42035e6d8a9a0acb516f84991d2'):
                 self.assertEqual(home.count('content="'+token+'"'),1)
+
+    def test_original_address_moves_everyone_but_keeps_callers_and_unfinished_returns(self):
+        s=self.studio
+        new,old='https://blissful-english-studio.com','https://blissful-english.onrender.com'
+        with patch.object(s.settings,'BASE_URL',new):
+            guest=s.app.test_client()
+            for path in ('/','/?page=login&next=a%26b','/home-screen','/public/about','/public/journal/%ED%95%9C','/sitemap.xml','/rss.xml','/policy/privacy'):
+                with self.subTest(moved=path):
+                    r=guest.get(path,base_url=old)
+                    self.assertEqual((r.status_code,r.headers['Location']),(301,new+path))
+                    self.assertNotIn('X-Robots-Tag',r.headers)
+                    # Browsers must not keep the move, so that it can be undone.
+                    self.assertEqual(r.headers['Cache-Control'],'no-store')
+                    self.assertNotEqual(guest.get(path,base_url=new).status_code,301)
+            for path in ('/healthz','/robots.txt','/api/config','/favicon.ico','/blissful-studio-icon-192.png','/service-worker.js',
+                         '/payment/fail','/payment/success','/calendar/subscription/unknown.ics','/api/student/social/google/callback'):
+                with self.subTest(kept=path):
+                    r=guest.get(path,base_url=old)
+                    self.assertNotEqual(r.status_code,301)
+                    self.assertFalse(r.headers.get('Location','').startswith(new))
+            self.assertNotEqual(guest.post('/api/student/login',json={},headers={'X-Booking-Request':'1'},base_url=old).status_code,301)
+            verifier={'User-Agent':'Mozilla/5.0 (compatible; Google-Site-Verification/1.0)'}
+            self.assertEqual(guest.get('/',base_url=old,headers=verifier).status_code,200)
+            for host in ('https://outside.example',old+'.evil.test'):
+                self.assertNotEqual(guest.get('/public/about',base_url=host).status_code,301)
+            for role in ({'student_id':'member'},{'teacher':True}):
+                with self.subTest(role=role):
+                    member=s.app.test_client()
+                    with member.session_transaction(base_url=old) as state: state.update(role)
+                    r=member.get('/?page=my-lessons',base_url=old)
+                    self.assertEqual((r.status_code,r.headers['Location']),(301,new+'/?page=my-lessons'))
+                    for returning in ('/?result=failed','/?page=signup&social=continue'):
+                        self.assertEqual(member.get(returning,base_url=old).status_code,200)
+                        self.assertEqual(guest.get(returning,base_url=old).status_code,301)
+        # Without a different configured address there is nowhere to move, and never a loop.
+        for base in (old,'','http://blissful-english-studio.com'):
+            with patch.object(s.settings,'BASE_URL',base):
+                self.assertNotEqual(s.app.test_client().get('/public/about',base_url=old).status_code,301)
 
     def test_social_same_verified_email_preserves_account_and_stable_subject(self):
         s=self.studio

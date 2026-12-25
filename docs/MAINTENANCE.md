@@ -409,9 +409,10 @@ requiring IDs or classes absent from the guest markup and JS vocabulary. Optiona
 selectors are deliberately kept; generic and unknown rules are not discarded.
 The CSS and home calendar/navigation scripts are fingerprinted cacheable
 assets; session HTML and private responses remain no-store. The homepage uses
-only its existing Gowun Dodum and variable Noto Sans KR fonts, subset to static
-public UI characters (never runtime business/session data; other text falls back
-to system fonts). Calendar date formatting avoids ICU initialization during the
+only its existing Gowun Dodum and variable Noto Sans KR fonts. Gowun Dodum is served
+by this site from `static/fonts` with every character available, on every page; rebuild
+it with `scripts/build-gowun-dodum.py`. Noto Sans KR is subset to static public UI
+characters (never runtime business/session data; other text falls back to system fonts). Calendar date formatting avoids ICU initialization during the
 first paint. Native-app user agents retain the full integration shell, and guest
 visibility restoration checks for an account change. Responsive
 WebP variants are derived from the original banner/wordmark. Existing logos

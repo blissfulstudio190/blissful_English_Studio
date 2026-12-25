@@ -24,7 +24,7 @@ class WeeklyTopicsUI(unittest.TestCase):
         self.db = sqlite3.connect(':memory:', isolation_level=None)
         self.addCleanup(self.db.close)
         self.db.row_factory = sqlite3.Row
-        self.db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, english_middle_initial TEXT)')
+        self.db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, english_middle_initial TEXT,name TEXT,nickname TEXT,nickname_key TEXT)')
         app = Flask(__name__)
         app.testing = True
         register_diary(app, lambda: self.db, lambda: None, lambda: datetime(2026, 12, 22, 9),

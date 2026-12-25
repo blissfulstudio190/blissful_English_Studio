@@ -23,7 +23,9 @@ from studio_schedule import hm, weekday_groups, weekly_ranges
 # Public, server-rendered search pages. Do not expose staging APIs or reviewer data.
 SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','seo_article','seo_about','seo_journal'))
 SEO_SITE_NAME = '블리스풀 영어 스튜디오 Blissful English Studio'
-SEO_SITE_ALTERNATE_NAMES = ['Blissful English Studio', '블리스풀 영어 스튜디오', '블리스풀 스튜디오']
+# Every name people search for. Keep the preferred spellings first.
+SEO_SITE_ALTERNATE_NAMES = ['Blissful English Studio', '블리스풀 영어 스튜디오', '블리스풀 스튜디오',
+                            'Blissful Studio', '블리스풀 영어', 'Blissful English']
 SEO_TITLE = '영어로 소통하는 즐거움 블리스풀 스튜디오'
 SEO_DESCRIPTION = '영등포구청역·방배역 대면 및 화상 영어회화 수업. 억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기.'
 SEO_SECTIONS = {'beatitudes':'The Beatitudes'}
@@ -51,7 +53,7 @@ def seo_enabled():
 def seo_business_schema():
     origin=seo_origin(); name='Blissful English Studio'
     org={'@type':'LocalBusiness' if settings.BUSINESS.get('BUSINESS_ADDRESS') else 'Organization', '@id':origin+'/#studio',
-         'name':name,'alternateName':settings.BUSINESS.get('BUSINESS_NAME') or '블리스풀 스튜디오',
+         'name':name,'alternateName':list(dict.fromkeys(filter(None,[settings.BUSINESS.get('BUSINESS_NAME'),*SEO_SITE_ALTERNATE_NAMES[1:]]))),
          'url':origin+'/', 'description':SEO_DESCRIPTION, 'image':origin+'/static/top-banner.webp'}
     for key,prop in [('BUSINESS_PHONE','telephone'),('BUSINESS_EMAIL','email')]:
         if settings.BUSINESS.get(key): org[prop]=settings.BUSINESS[key]
@@ -208,7 +210,7 @@ def journal_search_html(post, path):
     page = render_template_string("""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ title }}</title><link rel="icon" href="/favicon.ico">
+<title>{{ title }}</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/static/fonts/gelasio.css?v=1">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f8f7f4;color:#312e35;font:16px/1.7 system-ui,sans-serif}
 main,nav{max-width:760px;margin:auto;padding:20px}nav{display:flex;flex-wrap:wrap;gap:16px;align-items:center}

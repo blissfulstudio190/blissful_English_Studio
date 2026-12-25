@@ -31,19 +31,14 @@ def default_lesson_note_title(name, lesson_date):
     return f'{name or "Member"} · {months[d.month-1]} {d.day}, {d.year}'[:160]
 
 GARDEN_LEVELS=('unassessed','A0','A1','A2','B1','B2','C1','C2')
-# Growth points are independent of teacher assessments. Only the flowering and later gates require a level.
-GARDEN_GATES=((35,'B1'),(60,'C1'),(100,'C2'))
+# One plant takes 100 growth steps at every English level: about six months at four learning days a week.
+GARDEN_PLANT_STEPS=100
 def garden_growth_state(level,total,completed=0):
     level=level if level in GARDEN_LEVELS else 'unassessed'
-    rank=GARDEN_LEVELS.index(level)
-    total=max(0,int(total)); completed=max(0,min(int(completed),total//100))
-    if level=='C2': completed=max(completed,total//100)
-    cycle_points=total-completed*100
-    growth=min(cycle_points,99); locked_level=None
-    for threshold,required in GARDEN_GATES:
-        if rank<GARDEN_LEVELS.index(required) and cycle_points>=threshold:
-            growth=min(growth,threshold-1); locked_level=required; break
-    return dict(level=level,cycle_points=cycle_points,growth_points=growth,locked_level=locked_level,master_count=completed)
+    total=max(0,int(total)); completed=total//GARDEN_PLANT_STEPS
+    growth=total-completed*GARDEN_PLANT_STEPS
+    # locked_level stays in the response for older open pages; nothing is locked by level any more.
+    return dict(level=level,cycle_points=growth,growth_points=growth,locked_level=None,master_count=completed)
 
 def tts_word_positions(text, events, plain=True):
     """Map Azure WordBoundary event text to original UTF-16 positions for the browser.

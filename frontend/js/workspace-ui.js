@@ -73,6 +73,7 @@
   ['bell',/^(?:빈자리 알림 (?:신청|저장)|알림\s?신청|이 기기 연결|이 기기 휴대폰 알림 연결)$/i],
   ['message',/^(?:favbread(?:\s*공개 게시판)?|게시판에서 보기|댓글 더 보기)$/i],
   ['report',/^(?:reports|overview|미리보기|수강후기)$/i],
+  ['water-drop',/^(?:오늘 )?물주기(?: 완료)?$/],
  ];
  const controlSelector='button';
  const explicitIconSelector='[data-study-icon],.speech-control-icon,[data-speech-action]';

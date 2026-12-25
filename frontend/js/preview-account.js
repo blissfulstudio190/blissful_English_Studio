@@ -72,6 +72,10 @@ function studioSampleAccount(state){
     for(const field of ['english_first_name','english_middle_initial','english_last_name'])account[field]=String(data[field]||'').trim();
     account.public_id=[account.english_first_name,account.english_last_name.slice(0,1)].filter(Boolean).join(' ');
     return {student:account};
+   case 'student/nickname':
+    if(!write)return unavailable();
+    account.nickname=String(data.nickname||'').trim()||null;
+    return {student:account};
    case 'student/avatar':
     if(!write||data.avatar&&!/^data:image\/(?:jpeg|png|webp);base64,/.test(data.avatar))return unavailable();
     account.avatar=data.avatar||null;

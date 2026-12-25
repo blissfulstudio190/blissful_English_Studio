@@ -1,19 +1,67 @@
-"""Visual care is independent of earned points, levels and garden milestones."""
+"""Garden plants and care. The level picks the kind of plant; it never holds growth back."""
+import json
 import random
 from collections import Counter
 from datetime import date, datetime
 
 VARIETIES = 30
+# Species indexes in garden-art.js: garden flowers, then flowering shrubs, then fruit trees.
+LEVEL_SPECIES = (
+    (('unassessed', 'A0', 'A1', 'A2'), frozenset({11, 12, 13, 14, 15, 16, 17, 18, 28, 29})),
+    (('B1', 'B2'), frozenset({6, 19, 20, 21, 22, 23, 24, 25, 26, 27})),
+    (('C1', 'C2'), frozenset({0, 1, 2, 3, 4, 5, 7, 8, 9, 10})),
+)
 
 # Keep every previously earned plant and the one in progress at the palette
 # change. Null timestamps belong to the original garden. No member migration.
 PALETTE_CHANGE = datetime.fromisoformat('2026-12-21T04:00:00+09:00').timestamp()
 
 
-def garden_order(c, owner):
-    order = _base_order(c, owner)
-    chosen = dict(c.execute('SELECT cycle,variety FROM garden_seed_choices WHERE owner=?', (owner,)).fetchall())
+def _choices(c, owner):
+    return dict(c.execute('SELECT cycle,variety FROM garden_seed_choices WHERE owner=?', (owner,)).fetchall())
+
+
+def garden_order(c, owner, growth=None):
+    """Species slot for every plant. With growth, a pot still sprouting follows the member's level."""
+    order, chosen = _base_order(c, owner), _choices(c, owner)
+    if growth and growth['growth_points'] < 5 and growth['master_count'] not in chosen:
+        chosen[growth['master_count']] = _level_plant(order, chosen, owner, growth)
     return planted_order(order, chosen) if chosen else order
+
+
+def species_index(owner, slot):
+    """The species garden-art.js draws for this member's slot (gardenVariety)."""
+    seed, mask = art_seed(owner), 0xffffffff
+
+    def pick(salt, count):
+        v = seed ^ salt
+        v = ((v ^ (v >> 16)) * 0x7feb352d) & mask
+        v = ((v ^ (v >> 15)) * 0x846ca68b) & mask
+        return (v ^ (v >> 16)) % count
+    start, count = (0, 19) if slot < 19 else (19, 11)
+    return start + (pick(0x125adf, count) + (slot - start) * (1 + pick(0x7391ac, count - 1))) % count
+
+
+def level_slots(owner, level):
+    species = next((group for levels, group in LEVEL_SPECIES if level in levels), LEVEL_SPECIES[0][1])
+    return [slot for slot in range(VARIETIES) if species_index(owner, slot) in species]
+
+
+def _level_plant(base, chosen, owner, growth):
+    order, cycle = planted_order(base, chosen) if chosen else base, growth['master_count']
+    grown = Counter(order[i % len(order)] for i in range(cycle))
+    slots = level_slots(owner, growth['level'])
+    fewest = min(grown[slot] for slot in slots)
+    return random.Random(f'garden-plant:{owner}:{cycle}').choice([slot for slot in slots if grown[slot] == fewest])
+
+
+def settle_plant(c, owner, before, after):
+    """Fix the kind once its sprout is grown, so a later level change never swaps the plant."""
+    if before['master_count'] == after['master_count'] and before['growth_points'] < 5 <= after['growth_points']:
+        chosen = _choices(c, owner)
+        if before['master_count'] not in chosen:
+            c.execute('INSERT OR IGNORE INTO garden_seed_choices(owner,cycle,variety) VALUES(?,?,?)',
+                      (owner, before['master_count'], _level_plant(_base_order(c, owner), chosen, owner, before)))
 
 
 def planted_order(base, chosen):
@@ -30,8 +78,8 @@ def planted_order(base, chosen):
     return order
 
 
-def seed_choice(growth, order, owner, chosen=None):
-    """Three seeds from species this garden has not grown, once the current seeds are ripe.
+def seed_choice(growth, order, owner, chosen=None, slots=range(VARIETIES)):
+    """Three seeds from the level's species this garden has grown least, once the current seeds are ripe.
 
     A seed can be chosen while the soil is watered (90-99 points) or, when points jump
     past that window, before the new seed has sprouted. The offer never changes on refresh.
@@ -42,15 +90,14 @@ def seed_choice(growth, order, owner, chosen=None):
     elif not cycle or n >= 5 or (chosen is not None and cycle in chosen):
         return None
     grown = Counter(order[i % len(order)] for i in range(cycle))
-    fewest = min(grown[slot] for slot in range(VARIETIES))
-    pool = [slot for slot in range(VARIETIES) if grown[slot] == fewest]
+    fewest = min(grown[slot] for slot in slots)
+    pool = [slot for slot in slots if grown[slot] == fewest]
     offers = random.Random(f'garden-seeds:{owner}:{cycle}').sample(pool, min(3, len(pool)))
     return dict(cycle=cycle, offers=offers, chosen=(chosen or {}).get(cycle))
 
 
 def garden_seeds(c, owner, growth):
-    chosen = dict(c.execute('SELECT cycle,variety FROM garden_seed_choices WHERE owner=?', (owner,)).fetchall())
-    return seed_choice(growth, garden_order(c, owner), owner, chosen)
+    return seed_choice(growth, garden_order(c, owner, growth), owner, _choices(c, owner), level_slots(owner, growth['level']))
 
 
 def plant_seed(c, owner, growth, cycle, variety):
@@ -86,6 +133,29 @@ def water_schema(c):
         owner TEXT, day TEXT, visitor TEXT, PRIMARY KEY(owner,day,visitor))""")
     c.execute("""CREATE TABLE IF NOT EXISTS garden_seed_choices(
         owner TEXT NOT NULL, cycle INTEGER NOT NULL, variety INTEGER NOT NULL, PRIMARY KEY(owner,cycle))""")
+    c.execute("""CREATE TABLE IF NOT EXISTS garden_layouts(
+        owner TEXT NOT NULL, view TEXT NOT NULL, places TEXT NOT NULL, PRIMARY KEY(owner,view))""")
+
+
+# Places a pot can stand: the middle of the bench first, then both sides, then the shelves.
+LAYOUT_PLACES = {'wide': 9, 'phone': 5}
+
+
+def garden_layouts(c, owner):
+    return {row[0]: json.loads(row[1]) for row in c.execute('SELECT view,places FROM garden_layouts WHERE owner=?', (owner,))}
+
+
+def save_garden_layout(c, owner, growth, data):
+    """places[i] is the finished plant's cycle, -1 for the growing pot, or None for an empty place."""
+    view, places = (data.get('view'), data.get('places')) if isinstance(data, dict) else (None, None)
+    if not isinstance(view, str) or view not in LAYOUT_PLACES or not isinstance(places, list) or len(places) != LAYOUT_PLACES[view]:
+        return False
+    pots = [pot for pot in places if pot is not None]
+    if any(type(pot) is not int or not -1 <= pot < growth['master_count'] for pot in pots) or len(set(pots)) != len(pots) or -1 not in pots:
+        return False
+    c.execute("""INSERT INTO garden_layouts(owner,view,places) VALUES(?,?,?)
+        ON CONFLICT(owner,view) DO UPDATE SET places=excluded.places""", (owner, view, json.dumps(places)))
+    return True
 
 
 def care(c, owner, today, visitor):

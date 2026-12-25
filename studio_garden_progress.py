@@ -8,15 +8,21 @@ from studio_items import studio_read
 from studio_learning_rules import garden_growth_state
 
 GARDEN_LIMIT = 12
+# From this day a plant grows one step per learning day, however many times it is watered.
+# Earlier activities keep the step they already earned, so no garden shrinks.
+GARDEN_DAILY_FROM = '2027-01-01'
 
 
-def garden_level_progress(c, owner, *, total=None, persist=True):
+def growth_steps(c, owner):
+    return c.execute('''SELECT COUNT(CASE WHEN day<? THEN 1 END)+COUNT(DISTINCT CASE WHEN day>=? THEN day END)
+                        FROM learning_garden WHERE owner=?''', (GARDEN_DAILY_FROM, GARDEN_DAILY_FROM, owner)).fetchone()[0]
+
+
+def garden_level_progress(c, owner, *, persist=True):
     latest = next(iter(studio_read(c, 'teacher_level_history', owner, limit=1)), {})
-    if total is None:
-        total = c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=?', (owner,)).fetchone()[0]
     old = c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?', (owner,)).fetchone()
     completed = old['completed'] if old else 0
-    result = garden_growth_state(latest.get('level', 'unassessed'), total, completed)
+    result = garden_growth_state(latest.get('level', 'unassessed'), growth_steps(c, owner), completed)
     if persist and result['master_count'] > completed:
         c.execute("""INSERT INTO learning_garden_cycles(owner,completed) VALUES(?,?)
             ON CONFLICT(owner) DO UPDATE SET completed=MAX(completed,excluded.completed)""",
@@ -29,8 +35,8 @@ def garden_progress(c, owner, day=None, *, persist=False):
                         FROM learning_garden WHERE owner=? GROUP BY activity''', (day, owner)).fetchall()
     counts = {row['activity']: row['n'] for row in rows}
     total = sum(counts.values())
-    result = garden_level_progress(c, owner, total=total, persist=persist)
-    result.update(points=total, counts=counts, variety_order=garden_order(c, owner))
+    result = garden_level_progress(c, owner, persist=persist)
+    result.update(points=total, counts=counts, variety_order=garden_order(c, owner, result))
     if day is not None:
         result.update(today=sum(row['today'] or 0 for row in rows), limit=GARDEN_LIMIT)
     return result

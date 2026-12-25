@@ -37,7 +37,7 @@
   summary.dataset.actionIcon='report';details.append(summary);
   addMetrics(details,[...(!studentMode?[['학습한 날',week.total.active_days+'일']]:[]),['수업 시간',week.total.minutes+'분'],['읽기',week.total.read+'회'],['듣기',week.total.listen+'회'],['따라 읽기',week.total.shadow+'회'],...(week.total.homework?[['숙제',week.total.homework+'회']]:[])]);
   const table=make('div','insight-days');for(const d of week.days){const row=make('div','insight-day');row.append(make('span','',d.date.slice(5)),make('span','',d.lessons?d.minutes+'분 수업':'—'),make('span','',d.read+' 읽기 · '+d.listen+' 듣기 · '+d.shadow+' 쉐도잉'+(d.homework?' · '+d.homework+' 숙제':'')+(studentMode?' · '+d.write+' 일기':'')));table.append(row)}details.append(table);
-  details.append(make('p','tiny','수업 시간과 Garden에 기록된 활동 횟수입니다.'));return details;
+  details.append(make('p','tiny','수업 시간과 Greenhouse에 기록된 활동 횟수입니다.'));return details;
  }
  function nextCard(data){
   const box=make('section','insight-next');const next=data.next_lesson;

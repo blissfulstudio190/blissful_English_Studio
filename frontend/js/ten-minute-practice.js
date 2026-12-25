@@ -21,6 +21,8 @@
   if(words||d.mistakes_due&&!homework)list.push({kind:'speak',name:stepName('speak'),minutes:3});
   return list;
  }
+ // The highlighter color tells the day apart: green to do, sky blue done, ivory to rest.
+ const title=(text,color,style='')=>{const h=make('h3',style);h.append(make('span','title-mark title-mark--'+color,text));return h};
  function paint(d){
   if(running&&owner===qaIdentity()){
    today=d;host.hidden=false;
@@ -32,27 +34,39 @@
   if(!canUseVocabulary()||!studioLearningInteractive())return;
   owner=qaIdentity();today=d;plan=steps(d);
   if(d.ten_minutes){paintDone(d.ten_minutes,plan.length>0,settled);return}
-  if(!plan.length){paintStart(d);return}
+  if(!plan.length){
+   // Reviews done today finish the day wherever they were done. A day with none is for resting.
+   if(d.reviewed_today)paintDone({finished:true,steps:[]},false,false,'오늘 복습할 건 다 했어요');
+   else{
+    if(!d.vocabulary&&!d.mistake_progress?.waiting&&!d.mistake_progress?.completed)paintStart(d);
+    if(host.hidden)paintRest();
+   }
+   return;
+  }
   const list=make('ul','ten-steps');
   for(const step of plan){
    const row=make('li');row.append(make('span','',step.name),make('span','ten-minutes',step.minutes+'분'));list.append(row);
   }
-  host.append(make('h3','','오늘의 10분'),make('p','ten-hint','마음이 갈 때, 하나만 해도 좋아요'),list,button('10분 공부하기','secondary ten-start',()=>void start()));
+  host.append(title('오늘의 10분','green'),make('p','ten-hint','마음이 갈 때, 하나만 해도 좋아요'),list,button('10분 공부하기','secondary ten-start',()=>void start()));
   host.hidden=false;
  }
  // The day is closed: the card keeps its place until tomorrow. Stopping early is enough too,
  // so it never shows what was left undone.
- function paintDone(record,more,focus){
-  const list=make('ul','ten-steps'),heading=make('h3','ten-finish',record.finished?'Finished!':'오늘은 여기까지, 충분해요');
+ function paintDone(record,more,focus,hint='오늘의 10분을 다 했어요'){
+  const list=make('ul','ten-steps'),heading=title(record.finished?'Finished!':'오늘은 여기까지, 충분해요','sky','ten-finish');
   heading.tabIndex=-1;if(record.finished)heading.lang='en';
   for(const {kind,count} of record.steps){
    const row=make('li'),check=make('span','ten-check','✓');check.setAttribute('role','img');check.setAttribute('aria-label','완료');
    row.append(make('span','',stepName(kind,count)),check);list.append(row);
   }
-  host.replaceChildren(heading,...(record.finished?[make('p','ten-hint','오늘의 10분을 다 했어요')]:[]),list);
+  host.replaceChildren(heading,...(record.finished?[make('p','ten-hint',hint)]:[]),...(record.steps.length?[list]:[]));
   if(more)host.append(actions(button('조금 더 하기','link',()=>void start())));
   host.hidden=false;
   if(focus&&(document.activeElement===document.body||host.contains(document.activeElement)))heading.focus({preventScroll:true});
+ }
+ function paintRest(){
+  host.append(title('오늘은 쉬어 가는 날','ivory'),make('p','ten-hint','복습할 게 없어요. 편히 쉬어 가세요'));
+  host.hidden=false;
  }
  // Before the first lesson note there is nothing to review yet. Offer two small starts instead.
  // The card above already books a lesson.
@@ -69,7 +83,7 @@
    row.append(make('span','',name),done?make('span','start-done','했어요 ✓'):button(action,'secondary',()=>{if(owner===qaIdentity())open()}));
    list.append(row);
   }
-  host.append(make('h3','','처음이라면 하나씩'),make('p','ten-hint','순서 없이, 편한 것부터 해 보세요'),list);
+  host.append(title('처음이라면 하나씩','green'),make('p','ten-hint','순서 없이, 편한 것부터 해 보세요'),list);
   host.hidden=false;
  }
  const valid=id=>id===run&&running&&owner===qaIdentity()&&host.isConnected;
@@ -213,7 +227,7 @@
    const d=await learningApi('garden');
    if(who!==qaIdentity()||who!==owner)return;
    garden=d;paintGarden(d);
-   if(at===moment&&before&&(d.growth_points>before.growth_points||d.master_count>before.master_count))growth('정원이 조금 자랐어요');
+   if(at===moment&&before&&(d.growth_points>before.growth_points||d.master_count>before.master_count))growth('Greenhouse가 조금 자랐어요');
   }catch{}
  }
  // Close the day in place. The card shows it at once and the overview follows.

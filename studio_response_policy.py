@@ -1,5 +1,6 @@
 from flask import request
 
+import studio_canonical_address as canonical_address
 import studio_search_pages as search_pages
 import studio_settings as settings
 
@@ -27,11 +28,16 @@ def static_cache_policy(filename):
     suffix = filename.rpartition('.')[2].lower()
     if suffix in ('webp', 'png', 'jpg', 'jpeg', 'svg', 'mp3'):
         return 'public, max-age=86400'
+    if suffix == 'woff2':
+        return 'public, max-age=31536000, immutable'  # a new file gets a new name or ?v=
     # Unversioned code must match the page: keep a copy, but revalidate every use.
     return 'no-cache' if suffix in ('js', 'css') else 'no-store'
 
 
 def robots_policy(status):
+    # A noindex on the move itself would drop the page instead of transferring it.
+    if canonical_address.moved(status):
+        return None
     if request.endpoint in search_pages.SEO_ENDPOINTS:
         return 'noindex' if status != 200 or not search_pages.seo_enabled() else None
     # Googlebot-Image may crawl only these fixed public favicon assets.
@@ -51,6 +57,9 @@ def headers(resp):
     resp.headers['Permissions-Policy']='camera=(), geolocation=(), microphone=(self)'
     resp.headers['Cache-Control'] = public_cache_policy(resp.status_code)
     if request.endpoint in ('analytics_frame',): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
+    if request.endpoint == 'static' and request.path.endswith('.woff2'):
+        # The sandboxed student preview has an opaque origin; fonts always need CORS there.
+        resp.headers['Access-Control-Allow-Origin'] = '*'
     robots = robots_policy(resp.status_code)
     if robots:
         resp.headers['X-Robots-Tag'] = robots

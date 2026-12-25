@@ -33,7 +33,7 @@ class StudentNotes(unittest.TestCase):
                 c.close()
         self.db = db
         with db() as c:
-            c.executescript("""CREATE TABLE students(id TEXT PRIMARY KEY,english_first_name TEXT,english_last_name TEXT,english_middle_initial TEXT);
+            c.executescript("""CREATE TABLE students(id TEXT PRIMARY KEY,english_first_name TEXT,english_last_name TEXT,english_middle_initial TEXT,name TEXT,nickname TEXT,nickname_key TEXT);
                 INSERT INTO students(id) VALUES('alice'),('bob');
                 CREATE TABLE bookings(id TEXT,student_id TEXT,date TEXT);
                 CREATE TABLE studio_items(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,payload TEXT,created REAL);
