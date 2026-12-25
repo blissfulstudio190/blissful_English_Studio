@@ -382,7 +382,7 @@ class BrowserSignup(unittest.TestCase):
                                 self.assertAlmostEqual(box['x'] - boxes[index-1]['right'], 8, delta=1, msg=boxes)
 
             page.goto('https://studio.test/')
-            page.wait_for_function('sessionReady')
+            page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
             page.evaluate("view('about')")
             check_row('.about-price-actions button', 2, [320, 360, 390], equal_width=False)
             page.evaluate("view('account')")
@@ -390,7 +390,7 @@ class BrowserSignup(unittest.TestCase):
 
             reads['/api/student/me']['student'] = member
             page.goto('https://studio.test/?page=booking')
-            page.wait_for_function('sessionReady')
+            page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
             expect(page.locator('#bookingBuyPass')).to_be_visible()
             expect(page.locator('#pay')).to_be_disabled()
             # Without a pass, buying one is the only action shown.
@@ -439,7 +439,7 @@ class BrowserSignup(unittest.TestCase):
             ]:
                 reads['/api/student/me']['student'] = member
                 page.goto('https://studio.test/')
-                page.wait_for_function('sessionReady')
+                page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                 for previous, current, trigger, dialog in cases:
                     with self.subTest(previous=previous, current=current):
                         page.evaluate('id=>view(id)', previous)

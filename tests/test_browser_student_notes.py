@@ -71,7 +71,7 @@ class NotesBrowser(unittest.TestCase):
         self.confirms = []
         page.on('dialog', lambda d: (self.confirms.append(d.message), d.accept()))
         page.goto(self.url + '?page=learning&tab=vocab')
-        page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady&&!!student")
+        page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady&&!!student&&!!window.studentJournal")
         page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
         expect(page.locator('#studentNotesCard')).to_be_visible()
         expect(page.locator('.student-note-folders button', has_text='문법')).to_be_visible()
@@ -113,7 +113,7 @@ class NotesBrowser(unittest.TestCase):
         page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
         expect(self.editor(page)).to_contain_text('More')
         page.reload()
-        page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady&&!!student")
+        page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady&&!!student&&!!window.studentJournal")
         page.locator('.student-note-open').click()
         expect(self.editor(page)).to_contain_text('More')
         self.assertEqual((self.errors, self.confirms), ([], []))
