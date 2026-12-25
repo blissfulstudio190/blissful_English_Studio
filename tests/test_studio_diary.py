@@ -1211,7 +1211,7 @@ class DiaryTests(unittest.TestCase):
         self.assertIn('data-journal-frame="tape"',clean_diary_rich([img%'tape',''])[0])
         self.assertNotIn('data-journal-frame',clean_diary_rich([img%'evil',''])[0])
         base=dict(font='serif',ratio='square',photo='fit')
-        for layout in ('lined','grid','dotted','gingham','lace','wildflower','airmail','night','ringnote'):
+        for layout in ('lined','grid','dotted','ringnote','wildflower','eucalyptus','sunset','night','airmail','news','craft'):
             self.assertTrue(valid_design(dict(base,layout=layout)))
         self.assertFalse(valid_design(dict(base,layout='unknown')))
 
@@ -1553,7 +1553,7 @@ class DiaryTests(unittest.TestCase):
               +f'<img src="{src}" data-journal-photo="left" data-journal-placement="300,600,400,30,1333,1" onerror="evil()">'
               +'<img src="https://example.invalid/x" data-journal-photo="wide">'
               +'<span data-journal-sticker="unknown"></span>', '']
-        design={'layout':'lace','font':'serif','ratio':'post','photo':'fit'}
+        design={'layout':'sunset','font':'serif','ratio':'post','photo':'fit'}
         response=self.post(action='save',original='Hello world',rich=rich,design=design)
         self.assertEqual(response.status_code,200)
         item=response.json['item']
@@ -1576,7 +1576,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.get(feed).json['items'],[])
         shared=self.client.get(feed,headers={'X-Test-Member':'bob'}).json['items'][0]
         self.assertEqual(shared['journal_rich'],item['rich'])
-        self.assertEqual(shared['card_design']['layout'],'lace')
+        self.assertEqual(shared['card_design']['layout'],'sunset')
         self.assertEqual(self.post(**{**kwargs,'manual_review':False},rich_presentation=True).status_code,400)
         self.assertEqual(self.post(action='save',original='Updated',rich=['Updated','']).status_code,200)
         self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'bob'}).json['items'],[])

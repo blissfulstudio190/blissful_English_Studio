@@ -139,15 +139,15 @@ function journalMoodPicker(node,b,initial,changed){
  return {...picker,get value(){return value}};
 }
 
-const journalPapers={plain:'기본',lined:'줄 노트',grid:'모눈 노트',dotted:'도트 노트',ringnote:'링 노트',gingham:'깅엄',lace:'레이스',wildflower:'들꽃',airmail:'편지지',night:'밤하늘'};
+const journalPapers={plain:'기본',lined:'줄 노트',grid:'모눈 노트',dotted:'도트 노트',ringnote:'링 노트',airmail:'편지지',wildflower:'들꽃',eucalyptus:'잎사귀',sunset:'노을',night:'밤하늘',news:'신문지',craft:'크래프트'};
 // A paper with matching stickers: [sticker, horizontal place, size, angle]. A tape's size is a share of the page.
 const journalSets=[
- ['버터 모닝','gingham',[['tape-peach',250,42,0],['toast',590,76,350],['coffee',760,84,6],['sun',925,72,0]]],
- ['러블리','lace',[['ribbon',90,80,350],['strawberry',590,72,8],['cake',760,84,0],['heart',925,68,10]]],
- ['봄 산책','wildflower',[['tape-sage',250,42,0],['tulip',590,76,352],['rabbit',760,84,0],['daisy',925,68,10]]],
- ['여행 편지','airmail',[['postmark',90,88,345],['camera',590,78,354],['letter',760,78,8],['heart',925,58,12]]],
- ['포근한 밤','night',[['tape-lavender',250,42,0],['moon',590,70,350],['bear',760,84,0],['tea',925,76,4]]],
- ['공부 노트','ringnote',[['clip',80,64,20],['pencil',590,74,8],['book',760,82,0],['check',925,60,8]]],
+ ['들꽃 산책','wildflower',[['tape-sage',250,42,0],['wc-fern',590,80,0],['wc-poppy',760,84,0],['wc-lavender',925,80,4]]],
+ ['숲속 티켓','eucalyptus',[['ticket',90,84,352],['wc-eucalyptus',590,84,0],['tag',760,80,8],['wax',925,64,0]]],
+ ['노을 편지','sunset',[['tape-floral',250,42,0],['postage',590,84,356],['wc-lavender',760,84,0],['wax',925,64,8]]],
+ ['별밤','night',[['tape-grid',250,42,0],['word-goodday',590,84,0],['wc-moon',760,80,0],['star',925,56,10]]],
+ ['콜라주','news',[['tape-kraft',250,42,0],['receipt',590,84,354],['newsprint',760,84,4],['wax',925,64,0]]],
+ ['공부 노트','ringnote',[['clip',90,72,14],['pencil',590,70,8],['book',760,78,0],['check',925,60,6]]],
 ];
 function journalDecorations({node,b,picker,initial,readText,changed,active,applySet}){
  const mood=journalMoodPicker(node,b,initial?.mood,changed);
@@ -219,53 +219,46 @@ function journalLines(ctx,text,width){
  return lines;
 }
 
-// Shared pictures carry the same paper as the entry, as a frame around the text.
+// Shared pictures carry the same paper as the entry. The art is loaded before drawing.
+const journalPaperArt={wildflower:'wildflower-top',eucalyptus:'eucalyptus-top',sunset:'sunset-top',night:'night-top',news:'page-news',craft:'page-craft',airmail:'postage'};
+const journalPaperImages=new Map();
+function loadJournalPaper(layout){
+ const name=journalPaperArt[layout];
+ if(!name)return Promise.resolve();
+ if(!journalPaperImages.has(name)){
+  const image=new Image();image.src=journalArtUrl(name);
+  // A picture without its paper is better than no picture, so a failed load is not fatal.
+  journalPaperImages.set(name,{image,ready:image.decode().catch(()=>journalPaperImages.delete(name))});
+ }
+ return journalPaperImages.get(name).ready;
+}
+// Returns how far the writing moves down to clear the artwork.
 function drawJournalFrame(ctx,layout,height){
- const w=1080,edge=36,inside=ctx.fillStyle;
- const disc=(x,y,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()};
- const outside=(color,draw)=>{
-  ctx.save();ctx.fillStyle=color;ctx.fillRect(0,0,w,height);draw();ctx.restore();
-  ctx.fillStyle=inside;ctx.fillRect(edge,edge,w-2*edge,height-2*edge);
- };
- if(layout==='gingham')outside('#fffaf0',()=>{
-  ctx.fillStyle='#f3d27a80';
-  for(let x=0;x<w;x+=48)ctx.fillRect(x,0,24,height);
-  for(let y=0;y<height;y+=48)ctx.fillRect(0,y,w,24);
- });
- else if(layout==='lace'){
-  outside('#f5bfc8',()=>{});
-  for(const [length,at] of [[w,(d,s)=>[d,s?height-edge:edge]],[height,(d,s)=>[s?w-edge:edge,d]]]){
-   const count=Math.round((length-2*edge)/42),step=(length-2*edge)/count;
-   for(let i=0;i<=count;i++)for(const side of [0,1]){const [x,y]=at(edge+i*step,side);disc(x,y,step/2,inside)}
+ const w=1080,edge=36,inside=ctx.fillStyle,image=journalPaperImages.get(journalPaperArt[layout])?.image,ready=!!image?.naturalWidth;
+ const page=()=>{ctx.fillStyle=inside;ctx.fillRect(edge,edge,w-2*edge,height-2*edge)};
+ if(layout==='ringnote'){
+  ctx.fillStyle='#c9d0c0';ctx.fillRect(0,0,w,height);page();
+  for(let y=80;y<height-60;y+=54){
+   ctx.fillStyle='#d8d0c2';ctx.beginPath();ctx.arc(54,y,8,0,7);ctx.fill();
+   ctx.fillStyle='#8d8478';ctx.fillRect(12,y-3,42,5);
   }
- }
- else if(layout==='airmail')outside(inside,()=>{
-  for(let i=-Math.ceil(height/40);i<w/40;i++){
-   ctx.fillStyle=i%2?'#c9665f':'#5f83ab';ctx.beginPath();
-   ctx.moveTo(i*40,height);ctx.lineTo(i*40+24,height);ctx.lineTo(i*40+24+height,0);ctx.lineTo(i*40+height,0);ctx.fill();
+ }else if(layout==='airmail'){
+  for(let i=-Math.ceil(height/44);i<w/44;i++){
+   ctx.fillStyle=i%2?'#b4665f':'#5d7793';ctx.beginPath();
+   ctx.moveTo(i*44,height);ctx.lineTo(i*44+24,height);ctx.lineTo(i*44+24+height,0);ctx.lineTo(i*44+height,0);ctx.fill();
   }
- });
- else if(layout==='night')outside('#2f3a5c',()=>{
-  for(let i=0;i<110;i++){
-   const along=i*.618%1,across=5+i*17%27;
-   const [x,y]=i%2?[along*w,i%4>1?across:height-across]:[i%4?across:w-across,along*height];
-   disc(x,y,1.500+i%3,'#f7e7b7');
-  }
- });
- else if(layout==='ringnote'){
-  outside('#cdc0e3',()=>{});
-  for(let y=80;y<height-60;y+=54){disc(54,y,8,'#b3a2d1');ctx.fillStyle='#8a7a9e';ctx.fillRect(12,y-3,42,6)}
- }
- else if(layout==='wildflower')for(const [x,y,r,color] of [[34,34,34,'#eeb1a6'],[96,20,20,'#f0cd83'],[20,98,20,'#ffffff'],[w-34,height-34,34,'#eeb1a6'],[w-96,height-20,20,'#f0cd83'],[w-20,height-98,20,'#ffffff']]){
-  for(let k=0;k<5;k++)disc(x+Math.cos(k*1.257)*r*.55,y+Math.sin(k*1.257)*r*.55,r*.45,color);
-  disc(x,y,r*.28,'#c98d3f');
- }
+  page();if(ready)ctx.drawImage(image,w-300,58,230,110);
+ }else if(ready&&(layout==='news'||layout==='craft')){
+  ctx.fillStyle=ctx.createPattern(image,'repeat');ctx.fillRect(0,0,w,height);page();
+ }else if(ready&&(layout==='sunset'||layout==='night')){ctx.drawImage(image,0,0,w,236);return 170}
+ else if(ready){ctx.drawImage(image,0,0,528,220);return 170}
+ return 0;
 }
 
 function drawJournalCard(canvas,{text,title,day,image,style},index,scale=1){
  const {layout,font,ratio}=style;
  const themes={
-  gingham:['#fffdf7','#4f4022'],lace:['#fffaf8','#6b3442'],wildflower:['#f8f7ec','#3d4d38'],airmail:['#fbf5e8','#453b2c'],night:['#fdf8ea','#2f3a5c'],ringnote:['#fffefb','#43385a'],
+  wildflower:['#fdfbf5','#3f4a3a'],eucalyptus:['#fdfbf5','#37493f'],sunset:['#fdfaf4','#5a3f42'],night:['#fbfaf6','#2f3a5c'],airmail:['#fbf7ee','#453b2c'],ringnote:['#fefdf9','#3f3c36'],news:['#fdfbf5','#3d362e'],craft:['#fdfbf5','#46382a'],
   plain:['#ffffff','#222b35'],lined:['#fffefa','#2f3340'],grid:['#ffffff','#2f3340'],dotted:['#ffffff','#2f3340']
  };
  const [paper,ink]=themes[layout]||themes.plain;
@@ -274,22 +267,22 @@ function drawJournalCard(canvas,{text,title,day,image,style},index,scale=1){
  const ctx=canvas.getContext('2d'),width=920,step=66;
  ctx.scale(scale,scale);
  ctx.fillStyle=paper;ctx.fillRect(0,0,1080,height);
- drawJournalFrame(ctx,layout,height);
- ctx.fillStyle=ink;ctx.font='32px sans-serif';ctx.fillText(day,80,95);
+ const top=drawJournalFrame(ctx,layout,height);
+ ctx.fillStyle=ink;ctx.font='32px sans-serif';ctx.fillText(day,80,95+top);
  ctx.font='46px '+font;
  const lines=journalLines(ctx,title?title+'\n\n'+text:text,width);
  const photoHeight=image?Math.round(height*.4):0;
- const capacity=Math.floor((height-240)/step), first=Math.floor((height-240-photoHeight)/step);
+ const capacity=Math.floor((height-240-top)/step), first=Math.floor((height-240-top-photoHeight)/step);
  const pages=1+Math.ceil(Math.max(0,lines.length-first)/capacity);
  const start=index?first+(index-1)*capacity:0;
  const visible=lines.slice(start,start+(index?capacity:first));
- let y=195;
+ let y=195+top;
  if(!index&&image){
   const scale=Math[style.photo==='fill'?'max':'min'](width/image.naturalWidth,photoHeight/image.naturalHeight);
   const zoom=style.photo==='fill'?(style.zoom||100)/100:1;
   const w=image.naturalWidth*scale*zoom,h=image.naturalHeight*scale*zoom;
-  ctx.save();ctx.beginPath();ctx.rect(80,130,width,photoHeight);ctx.clip();
-  ctx.drawImage(image,80+(width-w)*(style.x??50)/100,130+(photoHeight-h)*(style.y??50)/100,w,h);ctx.restore();
+  ctx.save();ctx.beginPath();ctx.rect(80,130+top,width,photoHeight);ctx.clip();
+  ctx.drawImage(image,80+(width-w)*(style.x??50)/100,130+top+(photoHeight-h)*(style.y??50)/100,w,h);ctx.restore();
   y+=photoHeight;
  }
  const align=style.align||'left';
@@ -346,6 +339,8 @@ async function shareFavbreadPost(item,card,active,feedback){
    if(!active()||document.hidden)return;
   }
   if(photo&&!photo.naturalWidth)throw Error();
+  await loadJournalPaper(item.card_design?.layout);
+  if(!active()||document.hidden)return;
   const images=favbreadImages(item,photo);
   if(!active()||document.hidden)return;
   if(native){

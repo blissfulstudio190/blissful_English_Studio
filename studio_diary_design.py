@@ -5,7 +5,8 @@ import json
 from studio_journal_tracks import music_clip, valid_music
 
 OPTIONS = {
-    'layout': ('plain', 'lined', 'grid', 'dotted', 'ringnote', 'gingham', 'lace', 'wildflower', 'airmail', 'night'),
+    'layout': ('plain', 'lined', 'grid', 'dotted', 'ringnote', 'wildflower',
+               'eucalyptus', 'sunset', 'night', 'airmail', 'news', 'craft'),
     'font': ('serif', 'sans-serif', 'monospace'),
     'ratio': ('square', 'portrait', 'post'),
     'photo': ('fit', 'fill'),

@@ -5,18 +5,22 @@ from html import escape
 from studio_markup import RichCleaner, valid_image
 
 JOURNAL_STICKERS = frozenset((
+    'wc-poppy', 'wc-lavender', 'wc-eucalyptus', 'wc-fern', 'wc-moon', 'wc-wash',
+    'ticket', 'receipt', 'newsprint', 'doily', 'tag', 'postage',
+    'tape-floral', 'tape-kraft', 'tape-grid', 'tape-sage', 'tape-lavender', 'tape-peach',
+    'memo-yellow', 'memo-grid', 'memo-check', 'tracing', 'torn', 'label',
+    'dymo', 'word-thanks', 'word-goodday', 'word-grateful', 'word-hope', 'word-rest',
+    'date', 'postmark', 'wax', 'check', 'doodle', 'star',
+    'clip', 'binder', 'corner', 'pin', 'ribbon', 'bookmark',
+    'book', 'pencil', 'camera', 'headphones', 'gift', 'letter',
+    'leaf', 'tulip', 'daisy', 'sun', 'cloud', 'umbrella',
+    'coffee', 'cake', 'toast', 'strawberry', 'icecream', 'cookie',
     'bear', 'rabbit', 'cat', 'flower', 'tea', 'heart',
-    'bounce', 'wave', 'love', 'sparkle', 'dance', 'sleep',
-    'leaf', 'tulip', 'daisy', 'clover', 'mushroom', 'tree', 'sun', 'cloud', 'umbrella',
-    'snowman', 'rainbow', 'moon', 'coffee', 'cake', 'toast', 'strawberry', 'icecream', 'cookie',
-    'book', 'pencil', 'camera', 'headphones', 'gift', 'letter', 'tape-lavender', 'tape-sage',
-    'tape-peach', 'ribbon', 'clip', 'star', 'word-thanks', 'word-goodday', 'word-grateful',
-    'word-yay', 'word-hope', 'word-rest',
-    'memo-yellow', 'memo-pink', 'memo-grid', 'label', 'torn', 'bubble', 'postage', 'postmark',
-    'wax', 'check', 'bookmark', 'doodle'))
+    'bounce', 'wave', 'love', 'sparkle', 'dance', 'sleep'))
 # Tapes stretch along one axis. Memos hold a short text of their own.
-TAPES = frozenset(('tape-lavender', 'tape-sage', 'tape-peach'))
-MEMOS = frozenset(('memo-yellow', 'memo-pink', 'memo-grid', 'label', 'torn', 'bubble'))
+TAPES = frozenset(('tape-floral', 'tape-kraft', 'tape-grid', 'tape-sage', 'tape-lavender', 'tape-peach'))
+MEMOS = frozenset(('memo-yellow', 'memo-grid', 'memo-check', 'tracing', 'torn', 'label',
+                   'ticket', 'receipt', 'tag', 'dymo', 'date'))
 MAX_MEMO_TEXT = 60
 MAX_TAPE_RATIO = 25_000
 PHOTO_LAYOUTS = frozenset(('left', 'right', 'wide'))

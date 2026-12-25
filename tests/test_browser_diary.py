@@ -150,7 +150,7 @@ class BrowserDiary(unittest.TestCase):
                   const studyEditingDisclosure=()=>{};let updates=0;"""+editor+"""
                   const pic=diaryRichPicture(node('textarea'),{original:'A lovely morning in the garden.'},()=>updates++,()=>true);
                   const host=document.querySelector('main');host.append(pic.choose,pic.picker.menu,pic.heading,pic.root,pic.media,pic.message);
-                  pic.root.dataset.journalLayout='lace';""")
+                  pic.root.dataset.journalLayout='sunset';""")
                 self.assertEqual(errors,[])
                 editor_box=page.get_by_role('textbox',name='영어 일기')
                 editor_box.click()
@@ -5519,7 +5519,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
                 page.get_by_role('button',name='다꾸',exact=True).click()
                 expect(page.locator('.journal-decor-panel .journal-sticker-panel')).to_have_count(0)
-                expect(page.locator('.journal-border-option')).to_have_count(10)
+                expect(page.locator('.journal-border-option')).to_have_count(12)
                 expect(page.get_by_text('★ 현재 디자인 저장')).to_have_count(0)
                 expect(page.locator('.journal-card-panel, .journal-export-fields')).to_have_count(0)
                 page.get_by_role('button',name='들꽃',exact=True).click()
@@ -7112,10 +7112,10 @@ class BrowserDiary(unittest.TestCase):
                         panel=page.locator(selector)
                         expect(panel).to_be_visible()
                         if trigger=='다꾸':
-                            # Drawing, ten papers and six sets, without scrolling or opening anything.
-                            expect(panel.locator('button:visible')).to_have_count(17)
+                            # Drawing, twelve papers and six sets, without scrolling or opening anything.
+                            expect(panel.locator('button:visible')).to_have_count(19)
                         elif trigger=='스티커':
-                            for pack in ('일반','움직임','자연','날씨','간식','일상','테이프','글자','메모지','스탬프'):
+                            for pack in ('수채화','빈티지','테이프','메모지','글자','스탬프','소품','일상','자연','카페','캐릭터','움직임'):
                                 button(pack).click()
                                 expect(panel.locator('.journal-sticker-choice:visible')).to_have_count(6)
                         else:
@@ -7157,7 +7157,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertIn('data-journal-frame="polaroid"',clean_diary_rich([editor.evaluate('e=>e.innerHTML'),''])[0])
                 button('선택 항목 삭제').click()
                 expect(drawing).to_have_count(0)
-                for paper_name in ('줄 노트','모눈 노트','도트 노트','링 노트','깅엄','레이스','편지지','밤하늘','들꽃'):
+                for paper_name in ('줄 노트','모눈 노트','도트 노트','링 노트','편지지','잎사귀','노을','밤하늘','신문지','크래프트','들꽃'):
                     button('다꾸').click()
                     button(paper_name).click()
                     self.assertNotEqual(page.evaluate("[document.querySelector('.diary-rich-wrap'),document.querySelector('.diary-rich-editor')].map(e=>getComputedStyle(e).backgroundImage+getComputedStyle(e).backgroundColor).join()"),'')
@@ -7165,7 +7165,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('.journal-format>summary').click()
                 button('스티커').click()
                 button('테이프').click()
-                button('라벤더 테이프').click()
+                button('도트 테이프').click()
                 button('장식 메뉴').click()
                 button('복제').click()
                 expect(editor.locator('[data-journal-sticker=tape-lavender]')).to_have_count(2)
@@ -7310,7 +7310,7 @@ class BrowserDiary(unittest.TestCase):
                             lines.every(l=>r.top>=l.bottom-3||r.bottom<=l.top+3||r.left>=l.right-1||r.right<=l.left+1);
                     });
                 }"""
-                sets=(('버터 모닝','gingham'),('러블리','lace'),('봄 산책','wildflower'),('여행 편지','airmail'),('포근한 밤','night'),('공부 노트','ringnote'))
+                sets=(('들꽃 산책','wildflower'),('숲속 티켓','eucalyptus'),('노을 편지','sunset'),('콜라주','news'),('별밤','night'),('공부 노트','ringnote'))
                 for name,layout in sets:
                     button('다꾸').click();button(name).click()
                     expect(paper).to_have_attribute('data-journal-layout',layout)
@@ -7325,18 +7325,18 @@ class BrowserDiary(unittest.TestCase):
                 if not page.locator('.diary-rich-toolbar').is_visible():
                     page.locator('.journal-format>summary').click()
                 button('실행 취소').click()
-                expect(editor.locator('[data-journal-sticker=moon]')).to_have_count(1)
+                expect(editor.locator('[data-journal-sticker=wc-moon]')).to_have_count(1)
                 button('다시 실행').click()
                 expect(editor.locator('[data-journal-sticker=pencil]')).to_have_count(1)
                 # A memo sits beside the text and takes writing of its own.
                 editor.press('ControlOrMeta+Home')
-                button('스티커').click();button('메모지').click();button('노란 메모지').click()
+                button('스티커').click();button('메모지').click();button('떡메모지').click()
                 field=page.get_by_role('textbox',name='메모에 쓰기')
                 expect(field).to_be_visible()
                 memo=editor.locator('[data-journal-sticker=memo-yellow]')
                 field.fill('Buy "flowers"')
                 expect(memo).to_have_attribute('data-journal-note','Buy "flowers"')
-                expect(memo).to_have_accessible_name('노란 메모지: Buy "flowers"')
+                expect(memo).to_have_accessible_name('떡메모지: Buy "flowers"')
                 self.assertGreaterEqual(memo.evaluate("e=>parseFloat(getComputedStyle(e,'::after').fontSize)"),12)
                 for width in (320,390,1366):
                     page.set_viewport_size(dict(width=width,height=844))
@@ -7373,9 +7373,33 @@ class BrowserDiary(unittest.TestCase):
                 expect(shown.locator('[data-journal-sticker=memo-yellow]')).to_have_attribute('data-journal-note','Buy "flowers"')
                 expect(shown.locator('[data-journal-stretch]')).to_have_count(1)
                 # Pictures made for sharing draw every paper.
-                self.assertTrue(page.evaluate("""()=>Object.keys(journalPapers).every(layout=>{
-                    const canvas=document.createElement('canvas');
-                    return drawJournalCard(canvas,{text:'Hello',day:'2026-12-25',style:{layout,font:'serif',ratio:'post'}},0,.2)===1&&canvas.width>0;
+                pictures=page.evaluate("""async()=>{
+                    const seen=[];
+                    for(const layout of Object.keys(journalPapers)){
+                        await loadJournalPaper(layout);
+                        const canvas=document.createElement('canvas');
+                        const pages=drawJournalCard(canvas,{text:'Hello',day:'2026-12-25',style:{layout,font:'serif',ratio:'post'}},0,.2);
+                        seen.push([layout,pages,canvas.toDataURL().length]);
+                    }
+                    return seen;
+                }""")
+                self.assertEqual([pages for _,pages,_ in pictures],[1]*12)
+                sizes={name:size for name,_,size in pictures}
+                for name in ('wildflower','eucalyptus','sunset','night','news','craft','airmail','ringnote'):
+                    self.assertGreater(sizes[name],sizes['plain']*1.5,sizes)
+                # Every painted sticker and paper has its file, and none is missing.
+                self.assertEqual(page.evaluate("""async()=>{
+                    const names=[...journalPaintedStickers,...Object.values(journalPaperArt),'wildflower-foot','eucalyptus-foot'];
+                    const bad=await Promise.all(names.map(async n=>(await fetch(journalArtUrl(n))).ok?'':n));
+                    return bad.filter(Boolean);
+                }"""),[])
+                # Small labels keep their words on the label itself.
+                self.assertTrue(page.evaluate("""()=>Object.keys(journalMemos).every(id=>{
+                    const box=document.createElement('div');box.className='journal-rich-fragment';box.style.width='600px';document.body.append(box);
+                    const mark=journalSticker(id);journalMemoText(mark,'2026. 12. 25');box.append(mark);
+                    const css=getComputedStyle(mark,'::after'),r=mark.getBoundingClientRect();
+                    const fits=getComputedStyle(mark,'::before').backgroundSize.startsWith('100%')&&parseFloat(css.height)<=r.height*1.05+1&&parseFloat(css.fontSize)>=11;
+                    box.remove();return fits;
                 })"""))
                 self.assertEqual(errors,[])
 
