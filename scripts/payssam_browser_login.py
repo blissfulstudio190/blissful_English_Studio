@@ -24,6 +24,19 @@ def _at(url, expected):
         target.scheme, target.netloc, target.path.rstrip("/"))
 
 
+def _same_origin(url):
+    parsed, target = urlsplit(url), urlsplit(ORIGIN)
+    return (parsed.scheme, parsed.netloc) == (target.scheme, target.netloc)
+
+
+def _screen(url):
+    """Name a provider screen without its query, fragment or identifiers."""
+    if not _same_origin(url):
+        return "외부 화면"
+    parts = [part for part in urlsplit(url).path.split("/") if re.fullmatch(r"[A-Za-z-]{1,24}", part)]
+    return "/" + "/".join(parts[:3])
+
+
 def _card_after_heading(headings, names):
     """Return the one exact business name listed below the management heading.
 
@@ -89,10 +102,13 @@ def verify_merchant(page, report=lambda _message: None):
     except TimeoutError:
         pass
     report(f"대시보드 전체명/축약명 일치: {full.count()}/{shortened.count()}개")
-    if full.count() >= 1 and shortened.count() == 0:
+    # The page may have left for the business list while waiting. A name listed
+    # there is not a selected business, so only a live dashboard counts.
+    on_dashboard = _at(page.evaluate("window.location.href"), DASHBOARD)
+    if on_dashboard and full.count() >= 1 and shortened.count() == 0:
         return True
 
-    if full.count() == 0 and shortened.count() == 1:
+    if on_dashboard and full.count() == 0 and shortened.count() == 1:
         # Match only the exact name attached to the label. An explicitly
         # contradictory full merchant title must never authorize an invoice.
         attributes = [shortened.get_attribute(attr) for attr in ("title", "aria-label")]
@@ -113,8 +129,16 @@ def verify_merchant(page, report=lambda _message: None):
     # The real sidebar truncates the name even in its dropdown and may expose
     # no tooltip. The operator verified this exact same-origin management route
     # displays the full name, and choosing its card returns to the dashboard.
-    if not _at(page.url, DASHBOARD):
-        return False
+    # A session without a selected business may also leave the dashboard itself.
+    current_url = page.evaluate("window.location.href")
+    if _at(current_url, MERCHANTS):
+        report("대시보드에서 사업장 관리 화면으로 이동됨")
+        page.wait_for_url(lambda url: _at(url, MERCHANTS), timeout=6000)
+        return _select_verified_merchant(page, report)
+    if not _at(current_url, DASHBOARD):
+        report("대시보드에서 다른 화면으로 이동됨: " + _screen(current_url))
+        if _at(current_url, ORIGIN) or not _same_origin(current_url):
+            return False
     report("정확한 전체 이름을 확인하기 위해 사업장 관리 화면으로 이동")
     page.goto(MERCHANTS, wait_until="domcontentloaded", timeout=8000)
     return _select_verified_merchant(page, report)

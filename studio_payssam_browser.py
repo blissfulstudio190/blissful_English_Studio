@@ -228,7 +228,13 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
             and isinstance(amount, int) and 0 < amount <= 1_000_000):
         raise DeliveryBlocked("청구서 정보가 올바르지 않습니다.")
 
-    _unique_visible(page.get_by_text("청구서 발송", exact=True)).click()
+    # The business label can render before the rest of a just-opened dashboard.
+    compose = page.get_by_text("청구서 발송", exact=True)
+    try:
+        compose.filter(visible=True).first.wait_for(state="visible")
+    except Exception as exc:
+        _blocked_or_disconnected(exc, "결제선생 화면 구성이 달라 발송을 중단했습니다.")
+    _unique_visible(compose).click()
     page.locator("#name").wait_for(state="visible")
     for selector, value in (("#name", name), ("#phone", phone),
                             ("#reason", item), ("#amount", str(amount))):
