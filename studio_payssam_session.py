@@ -18,7 +18,7 @@ def _idle(c, now):
 
 
 def dispatch(database, clock, alerts, *, fallback_enabled=False):
-    """At most one notice a day while disconnected; reconnecting clears it."""
+    """At most one notice a day per cause while disconnected; reconnecting clears it."""
     global _next_check
     now = clock()
     if now < _next_check:
@@ -46,6 +46,8 @@ def dispatch(database, clock, alerts, *, fallback_enabled=False):
             key = invoice_notice_key('session', datetime.fromtimestamp(now, _KST).strftime('%Y%m%d'))
             detail = reason + (' 연결할 때까지 새 카드 청구서는 전용폰으로 발송합니다.' if fallback_enabled
                                else ' 연결할 때까지 카드 청구서가 자동 발송되지 않습니다.')
+            # A different cause on the same day replaces the earlier notice.
+            c.execute('DELETE FROM teacher_notice_events WHERE id=? AND detail!=?', (key, detail))
             if record_teacher_notice(c, key, 'system_error', '', detail, now):
                 alerts.append(key)
         c.commit()
