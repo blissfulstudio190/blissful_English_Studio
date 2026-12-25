@@ -6,8 +6,9 @@
  if(!host)return;
  const wordLimit=3,mistakeLimit=2;
  let owner='',running=false,run=0,plan=[],index=0,today=null,garden=null,spoken='';
+ const growth=text=>{document.getElementById('gardenGrowthNote').textContent=text};
  const plain=text=>String(text).normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/[^\p{L}\p{N}' ]+/gu,' ').replace(/\s+/g,' ').trim();
- function reset(){run++;owner='';running=false;plan=[];index=0;today=null;garden=null;spoken='';host.replaceChildren();host.hidden=true}
+ function reset(){run++;owner='';running=false;plan=[];index=0;today=null;garden=null;spoken='';growth('');host.replaceChildren();host.hidden=true}
  // A refresh of the same member's overview never interrupts a practice in progress.
  function clear(){if(owner!==qaIdentity())reset();else if(!running)host.hidden=true}
  function steps(d){
@@ -73,7 +74,7 @@
  // One screen at a time. Leaving is always the first control.
  function screen(title,...content){
   const step=plan[index],bar=make('div','ten-bar'),heading=make('h3','',title);
-  heading.tabIndex=-1;
+  heading.tabIndex=-1;growth('');
   bar.append(button('나중에 하기','link',stop),make('span','tiny',step.name+' · '+(index+1)+'/'+plan.length));
   host.replaceChildren(bar,heading,...content);
   heading.focus({preventScroll:true});
@@ -173,18 +174,17 @@
   practice.querySelector('.study-shadow-toggle')?.click();
  }
  function next(){index++;void open()}
- // Growth is shown only when the member's real garden grew.
+ // The garden itself shows its growth, and only when the member's real garden grew.
  async function finish(){
-  const id=run,last=index+1>=plan.length,picture=make('div','ten-garden'),line=make('p','ten-hint',last?'오늘도 함께해 주셔서 고마워요.':'오늘은 여기까지여도 충분해요.');
-  screen('잘하셨어요',picture,line,last?actions(button('닫기','secondary',stop))
+  const id=run,last=index+1>=plan.length,line=make('p','ten-hint',last?'오늘도 함께해 주셔서 고마워요.':'오늘은 여기까지여도 충분해요.');
+  screen('잘하셨어요',line,last?actions(button('닫기','secondary',stop))
    :actions(button('오늘은 여기까지 할게요','link',stop),button('조금 더 하기','secondary',next)));
   try{
    const before=garden,d=await learningApi('garden');
    if(!valid(id))return;
    garden=d;paintGarden(d);
-   if(!picture.isConnected)return;
-   gardenView(d,owner,'tenMinutes').show(picture,'tenGardenMeaning');
-   if(before&&(d.growth_points>before.growth_points||d.master_count>before.master_count))host.querySelector('h3').textContent='정원이 조금 자랐어요';
+   if(!line.isConnected)return;
+   if(before&&(d.growth_points>before.growth_points||d.master_count>before.master_count))growth('정원이 조금 자랐어요');
   }catch{}
  }
  window.StudioTenMinutes=Object.freeze({paint,clear,start,available:()=>owner===qaIdentity()&&!host.hidden&&plan.length>0});

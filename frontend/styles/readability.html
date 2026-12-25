@@ -829,18 +829,20 @@
 .learning-dashboard-side{display:grid;gap:10px;min-width:0}
 #studentProgress .learning-dashboard-side .journey-top-grid{margin:0;grid-template-columns:minmax(0,1fr)!important;gap:10px;align-items:stretch}
 @media(min-width:650px){
- /* My Progress fills the space under the next lesson. Garden keeps the second column. */
- #studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:auto 1fr}
- #studentProgress .journey-top-grid>:is(.progress-next,.learning-study-grid){grid-column:1}
- /* Garden matches the left column. Its plant takes the spare height, and more when My Progress opens. */
+ /* Left: next lesson, 오늘의 10분, Today's Learning. Right: the garden beside the first two rows, then My Progress.
+    Without 오늘의 10분, Today's Learning moves up beside the garden and My Progress. */
+ #studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:auto 1fr auto}
+ #studentProgress .journey-top-grid>.progress-next{grid-column:1}
+ #studentProgress .journey-top-grid>.learning-daily{grid-column:1;grid-row:2/span 2}
+ #studentProgress .journey-top-grid>.learning-study-grid{grid-column:2;grid-row:3}
+ /* The plant takes the garden's spare height. */
  #studentProgress .journey-top-grid>#learningGarden{grid-column:2;grid-row:1/span 2;display:flex;flex-direction:column}
  #studentProgress .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
  #studentProgress #learningGarden #gardenArt{width:min(56%,176px)}
- #studentProgress .journey-top-grid:has(#myProgressMore[open])>#learningGarden #gardenArt{width:min(90%,320px)}
  #studentProgress #learningGarden .garden-current{display:block;width:min(100%,242px);text-align:center}
- #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>:is(.progress-next,.learning-study-grid){grid-column:1/-1}
+ #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>:is(.progress-next,.learning-study-grid,.learning-daily){grid-column:1/-1;grid-row:auto}
  /* Phones open the collection under its garden; two columns keep it below both. */
- #studentProgress .journey-top-grid>#gardenCollection{grid-column:1/-1;order:1}
+ #studentProgress .journey-top-grid>#gardenCollection{grid-column:1/-1;grid-row:4}
  #studentProgress .journey-top-grid>.learning-study-grid{align-self:stretch;display:flex;flex-direction:column}
  #studentProgress .journey-top-grid>.learning-study-grid>#learningGoalActions{flex:1;display:flex;flex-direction:column}
  #studentProgress #learningGoalActions>#myProgressOverview{flex:1}

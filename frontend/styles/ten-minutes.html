@@ -1,22 +1,23 @@
 <style>
 /* 오늘의 10분 on My Learning. No filled primary button: this is an invitation. */
-#tenMinutes{margin:0;padding:14px;border:1px solid var(--studio-surface-border);border-radius:10px;background:#fff;scroll-margin-top:90px;display:grid;gap:10px;min-width:0}
+#tenMinutes{margin:0;padding:14px;border:1px solid var(--studio-surface-border);border-radius:10px;background:#fff;scroll-margin-top:90px;display:grid;align-content:start;gap:10px;min-width:0}
 #tenMinutes[hidden]{display:none}
-/* Under the next lesson. The garden keeps its place beside all three cards. */
+/* Under the next lesson, level with the garden's lower edge. Today's Learning follows below. */
 @media(min-width:650px){
- #studentProgress .learning-dashboard-side .journey-top-grid:has(>#tenMinutes:not([hidden])){grid-template-rows:auto auto 1fr}
- #studentProgress .journey-top-grid>#tenMinutes{grid-column:1}
- #studentProgress .journey-top-grid:has(>#tenMinutes:not([hidden]))>#learningGarden{grid-row:1/span 3}
- #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>#tenMinutes{grid-column:1/-1}
+ #studentProgress .journey-top-grid>#tenMinutes{grid-column:1;grid-row:2}
+ #studentProgress .journey-top-grid:has(>#tenMinutes:not([hidden])):has(>#learningGarden:not(.hidden))>.learning-daily{grid-row:3}
+ #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>#tenMinutes{grid-column:1/-1;grid-row:auto}
 }
-#tenMinutes .start-steps li{align-items:center}
 #tenMinutes .start-steps button{flex:none;min-width:min(6.5rem,45%);min-height:44px;margin:0;font-size:1rem}
 #tenMinutes .start-done{min-width:6.5rem;text-align:center;color:#304f3b;font-size:1rem}
 #tenMinutes h3{margin:0;font-size:1.25rem;line-height:1.35;font-weight:400;outline:0}
 #tenMinutes p{margin:0}
 #tenMinutes .ten-hint{color:#404b57;font-size:1rem}
 #tenMinutes .ten-steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-#tenMinutes .ten-steps li{display:flex;justify-content:space-between;gap:12px;font-size:1.0625rem}
+/* Each step is a tinted row in the same tones as Today's Learning, so it reads apart from the white card. */
+#tenMinutes .ten-steps li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;box-sizing:border-box;padding:8px 12px;border-radius:8px;background:#edf3e9;color:#1f2937;font-size:1.0625rem}
+#tenMinutes .ten-steps li:nth-child(3n+2){background:#f8f5ed}
+#tenMinutes .ten-steps li:nth-child(3n){background:#f0ecf6}
 #tenMinutes .ten-minutes{flex:none;color:#404b57;font-size:1rem}
 #tenMinutes button.secondary{min-height:48px;font-size:1.0625rem}
 #tenMinutes .ten-start{width:100%;margin:2px 0 0;background:#e4ede3;border-color:#c3d2c1;color:#304f3b}
@@ -35,6 +36,7 @@
 #tenMinutes .ten-actions>button{margin:0}
 #tenMinutes .ten-actions>button.secondary{flex:1 1 7.5rem}
 @media (min-width:700px){#tenMinutes .ten-actions>button.secondary{flex:0 1 14rem}#tenMinutes .ten-start{width:min(14rem,100%);justify-self:end}}
-#tenMinutes .ten-garden{justify-self:center;width:min(190px,60%)}
-#tenMinutes .ten-garden .garden-watercolor{display:block;width:100%;height:auto}
+/* Growth earned here is told beside the member's real plant, not in this card. */
+#gardenGrowthNote{margin:0;color:#304737;font-size:1.125rem;line-height:1.4;word-break:keep-all}
+#gardenGrowthNote:empty{display:none}
 </style>
