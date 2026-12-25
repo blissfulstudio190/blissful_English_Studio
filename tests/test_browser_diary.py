@@ -8424,6 +8424,17 @@ class BrowserDiary(unittest.TestCase):
                 self.assertLess(mark.bounding_box()['width'],card.bounding_box()['width']*.75)
             marked('오늘의 10분','green')
             marked('다음 수업','lavender',page.locator('.journey-top-grid>.progress-next'))
+            # Booking stands at the right edge, centered beside the title and its message.
+            for width in (320,390,700,1366):
+                page.set_viewport_size(dict(width=width,height=844))
+                r=page.evaluate('''()=>['.progress-next','.progress-next .title-mark','#progressNext>p','#progressNext>button'].map(s=>{
+                    const r=document.querySelector('.journey-top-grid '+s).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom}})''')
+                card,title,text,book=r
+                self.assertLessEqual(card['right']-book['right'],14,(width,r))
+                self.assertGreaterEqual(book['x'],max(title['right'],text['right'])-1,(width,r))
+                self.assertLess(abs(book['y']+book['bottom']-card['y']-card['bottom'])/2,3,(width,r))
+                self.assertGreaterEqual(book['bottom']-book['y'],43.5,(width,r))
+            page.set_viewport_size(dict(width=390,height=844))
             fits('card')
             # On wide screens one large garden stands beside all three left cards. Today's Learning follows at full width.
             def beside(state):
