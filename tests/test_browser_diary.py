@@ -8340,6 +8340,7 @@ class BrowserDiary(unittest.TestCase):
 
     def test_ten_minute_practice_connects_reviews_speaking_and_the_garden(self):
         """The real member flow: watering, recall, a correction, speaking, and growth earned once a day."""
+        import io
         import os
         import time
         preview=os.environ.get('TEN_MINUTE_PREVIEW')
@@ -8387,6 +8388,29 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("document.documentElement.style.zoom=''")
             expect(box.locator('h3')).to_have_text('오늘의 10분')
             expect(box.locator('li>span:first-child')).to_have_text(['표현 3개 떠올리기','문장 고쳐 쓰기','배운 표현으로 말하기'])
+            # Garden settings is a visible symbol without words, with its name kept for assistive technology.
+            gear=page.locator('#learningGarden').get_by_role('button',name='정원 설정',exact=True)
+            expect(gear).to_have_text('')
+            shape=gear.evaluate('''e=>{const r=e.getBoundingClientRect(),i=e.querySelector('[data-action-icon=settings]'),g=getComputedStyle(i,'::before'),c=i.getBoundingClientRect();
+                return {w:r.width,h:r.height,icon:g.width,mask:g.maskImage!=='none',dx:c.x+c.width/2-r.x-r.width/2,dy:c.y+c.height/2-r.y-r.height/2}}''')
+            self.assertTrue(shape['mask'] and shape['icon']=='22px',shape)
+            self.assertGreaterEqual(min(shape['w'],shape['h']),43.5,shape)
+            self.assertLess(max(abs(shape['dx']),abs(shape['dy'])),1,shape)
+            # The stage and its meter are above the plant; steps still to fill are plain grey.
+            for width in (320,390,844,1366):
+                page.set_viewport_size(dict(width=width,height=844))
+                stage,meter,pot=(page.locator(s).bounding_box() for s in ('#gardenStage','#gardenProgress','#gardenArt'))
+                self.assertLessEqual(stage['y']+stage['height'],meter['y']+1,width)
+                self.assertLessEqual(meter['y']+meter['height'],pot['y']+1,width)
+            page.set_viewport_size(dict(width=390,height=844))
+            page.wait_for_function("!document.querySelector('#gardenProgress .garden-waiting')")
+            page.wait_for_timeout(400)
+            from PIL import Image
+            last=page.locator('#gardenProgress [data-garden-step="5"]')
+            pixels=Image.open(io.BytesIO(last.screenshot())).convert('RGB')
+            darkest=min(pixels.getdata(),key=sum)
+            self.assertLess(sum(darkest),660,darkest)
+            self.assertLess(max(darkest)-min(darkest),14,darkest)
             # Steps stand on tinted rows, not on the card's white.
             tones=box.locator('.ten-steps li').evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
             self.assertEqual(len(set(tones)),3,tones);self.assertNotIn('rgb(255, 255, 255)',tones)

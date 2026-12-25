@@ -142,10 +142,15 @@ function whenPainted(svg){
  if(urls.every(url=>settledSheets.get(url).done))return svg;
  return svg.replace(/^<svg(?: class="([^"]*)")?/,(_,names)=>`<svg class="${names?names+' ':''}garden-waiting"`);
 }
+// What is still to fill is a flat grey shape, never a paler painting. An SVG filter
+// is used because some browsers ignore CSS filters inside an SVG.
+function unfilledMarker(art,id){
+ return `<filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0"/></filter><g class="garden-leaf-wash"><g filter="url(#${id})">${art}</g></g>`;
+}
 function gardenMeter({leaves,target,marker,plant},live=false){
  const row=leaves.map((fill,i)=>{
   const art=progressMarker(marker,plant,i);
-  const wash=live||fill<1?`<g class="garden-leaf-wash">${art}</g>`:'';
+  const wash=live||fill<1?unfilledMarker(art,`garden-unfilled-${marker}-${plant.index}-${i}`):'';
   const color=live?`<svg class="garden-fill" width="${fill*30}" height="26" overflow="hidden">${art}</svg>`:fill===1?art:fill===0?'':`<svg width="${fill*30}" height="26" overflow="hidden">${art}</svg>`;
   return whenPainted(`<svg viewBox="0 0 30 26" data-garden-marker="${marker}" data-garden-step="${i+1}" aria-hidden="true" overflow="hidden">${wash}${color}</svg>`);
  }).join('');
