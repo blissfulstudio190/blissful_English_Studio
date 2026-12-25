@@ -1,0 +1,100 @@
+<style id="practice-steps">
+/* Shared inline practice: listen, record, then feedback. The journal and the document
+   Reader keep their own one-row players. */
+@layer studioIconSizing{
+ .source-study-actions>button.study-shadow-toggle:not([hidden]){
+  display:inline-flex!important;align-items:center;justify-content:center;gap:5px!important;flex:none!important;
+  width:auto!important;inline-size:auto!important;max-width:none!important;max-inline-size:none!important;
+  padding:6px 9px!important;white-space:nowrap
+ }
+ .source-study-actions>button.study-shadow-toggle::before{flex:none;width:26px!important;height:26px!important;margin:0!important}
+ .source-study-actions>button.study-shadow-toggle::after{content:'쉐도잉';font:400 16px/1.35 var(--studio-ui-font);color:currentColor}
+ .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon{
+  display:flex!important;flex:auto!important;width:100%!important;inline-size:100%!important;min-width:0!important;min-inline-size:0!important;
+  max-width:none!important;max-inline-size:none!important;height:auto!important;block-size:auto!important;min-height:62px!important;min-block-size:62px!important;max-height:none!important;
+  padding:6px 2px!important;gap:4px!important;align-self:stretch!important;white-space:normal!important;font-size:15px!important
+ }
+ .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon>.practice-record-label{display:block!important}
+ .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon::before{flex:none!important;width:22px!important;height:22px!important;margin:0!important}
+ .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button:not([hidden]){min-height:62px!important;min-block-size:62px!important;align-self:stretch!important}
+ .practice-steps .reader-settings-panel>button.study-dock-toggle{width:auto!important;inline-size:auto!important;max-width:100%!important;max-inline-size:100%!important;gap:6px!important;padding:4px 10px!important;font-size:16px!important}
+}
+@media screen{
+ .reader-control-dock.practice-steps:not(.study-mini-dock){
+  &>.reader-dock-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;min-width:0}
+  .learning-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));flex:1 0 100%;gap:6px!important;margin:0!important;min-width:0}
+  .learning-actions>button:not([hidden]){
+   display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+   width:100%!important;height:auto!important;min-width:0!important;min-height:62px!important;margin:0!important;padding:6px 2px!important;
+   font:400 15px/1.25 var(--studio-ui-font)!important;white-space:normal;word-break:keep-all;text-align:center
+  }
+  .learning-actions>button>span{position:static!important;display:block!important;width:auto!important;height:auto!important;clip:auto!important;clip-path:none!important;overflow:visible!important;margin:0!important;font:inherit!important;color:inherit}
+  .learning-actions>button>svg{width:22px;height:22px;flex:none}
+  .speech-feedback-action::before{
+   content:"";flex:none;width:22px;height:22px;background:currentColor;
+   --step-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v12H11l-5 4v-4H4ZM8.5 10l2.3 2.3 4.7-4.6'/%3E%3C/svg%3E");
+   -webkit-mask:var(--step-icon) center/contain no-repeat;mask:var(--step-icon) center/contain no-repeat
+  }
+  .reader-dock-row>.message{flex:1 1 130px;min-width:0;margin:0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+  .reader-dock-row>.message:empty{display:none}
+  .practice-step-stop{flex:none;width:44px;min-width:44px!important;min-height:44px!important;margin:0 0 0 auto}
+  .practice-step-stop[hidden]{display:none!important}
+  .reader-dock-settings:not([open]),.reader-dock-settings.study-settings-dropdown{flex:none;margin-inline-start:auto}
+  .practice-step-stop:not([hidden])~.reader-dock-settings{margin-inline-start:0}
+  .practice-take-label{margin:6px 0 2px;font-size:16px;line-height:1.35;color:var(--studio-ui-ink)}
+  .practice-take-label:has(+audio[hidden]){display:none}
+  .practice-take-label+audio{width:100%;margin:0}
+ }
+ /* Recording time reads at body size, with the elapsed part of the limit below it. */
+ .message[data-recording=true]{
+  padding-bottom:9px;font-size:17px!important;color:#9b2632!important;font-variant-numeric:tabular-nums;
+  background:linear-gradient(#c94750,#c94750) 0 100%/calc(var(--recorded,0)*100%) 6px no-repeat,
+   linear-gradient(#ecd9db,#ecd9db) 0 100%/100% 6px no-repeat
+ }
+}
+</style>
+<style id="notebook-compact">
+@media screen{
+ /* The selected value names each filter, so the caption is kept for screen readers only. */
+ #notesPanel .list-filters>label>span,
+ main.wrap #dailyFeed .daily-filters>label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ #notesPanel .list-filters>label{position:relative}
+ #notesPanel .vocab-recall-row{display:flex;align-items:center;flex-wrap:wrap;gap:0 10px;margin:6px 0}
+ #notesPanel .vocab-recall-row>.notebook-review-filter{margin:0}
+ #notesPanel .vocab-recall-row>#vocabCount{margin:0 0 0 auto;white-space:nowrap}
+
+ #notesPanel .vocab-pronunciation>.source-study-actions{align-items:center;margin:0}
+ #notesPanel .vocab-pronunciation>.source-study-actions>.vocab-management{flex:none}
+ #notesPanel .vocab-management>summary[data-studio-more]{display:inline-flex!important;align-items:center;list-style:none;white-space:nowrap;width:44px!important;min-width:44px!important;height:44px;box-sizing:border-box;padding:0!important;justify-content:center;border-radius:var(--studio-control-radius);border-color:var(--studio-ui-control-border)}
+ #notesPanel .vocab-management>summary[data-studio-more]::-webkit-details-marker{display:none}
+ #notesPanel .vocab-meaning-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:6px}
+ #notesPanel .vocab-meaning-row>.extra-text{flex:1 1 9em;min-width:0;margin:0;font:400 18px/1.5 Georgia,"Gowun Dodum",serif;color:var(--studio-ui-ink);overflow-wrap:anywhere}
+ #notesPanel .vocab-meaning-row>.extra-text:empty{visibility:hidden}
+ #notesPanel .vocab-meaning-row>.notebook-entry-actions{flex:none;margin:0 0 0 auto!important}
+ #notesPanel .vocab-meaning-row>.notebook-entry-actions>button{min-height:var(--studio-ui-control);padding:6px 12px!important;font:400 var(--studio-ui-control-font)/1.35 var(--studio-display-font)!important}
+
+ #notesPanel #scrapCard .list-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border-radius:var(--studio-control-radius)}
+ #notesPanel #scrapCard .list-filters>label{display:block;margin:0;min-width:0}
+ #notesPanel #scrapCard .list-filters>.notebook-source-filter{padding:0;background:transparent}
+ #notesPanel #scrapCard .list-filters>.search-filter{grid-column:1/-1}
+ #notesPanel #scrapCard .list-filters :is(select,input){width:100%;max-width:100%;box-sizing:border-box}
+ #notesPanel #scrapList .saved-post>.board-actions{align-items:flex-start;gap:6px;margin:2px 0 0;padding:0;border:0}
+ #notesPanel #scrapList .scrap-memo{flex:1 1 auto;margin:0;min-width:0}
+ #notesPanel #scrapList .scrap-memo[open]{flex-basis:100%}
+ @media(min-width:700px){
+  #notesPanel #scrapCard .list-filters{grid-template-columns:auto auto minmax(0,1fr)}
+  #notesPanel #scrapCard .list-filters>.search-filter{grid-column:auto}
+ }
+ @media(max-width:480px){
+  #notesPanel .notebook-navigation{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  #notesPanel .notebook-navigation>button{width:100%;padding-inline:2px!important}
+  #notesPanel .notebook-navigation>button>svg{display:none}
+ }
+}
+@media screen and (max-width:760px),screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
+ main.wrap #dailyFeed .daily-filters{display:flex!important;flex-wrap:wrap!important}
+ main.wrap #dailyFeed .daily-filters>label:not([hidden]){position:relative;display:block!important;flex:1 1 90px;width:auto!important}
+ main.wrap #dailyFeed .daily-filters>label:has(input[type=search]){flex-basis:100%;order:1}
+ main.wrap #dailyFeed .daily-filters select{padding-inline:6px!important;text-overflow:ellipsis}
+}
+</style>
