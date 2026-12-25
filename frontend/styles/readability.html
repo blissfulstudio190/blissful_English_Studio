@@ -931,6 +931,10 @@
 .garden-label>label.garden-name{display:block;margin:0;padding:0;cursor:pointer;line-height:1.35}
 .garden-label>label.garden-name:hover{text-decoration:underline;text-underline-offset:.18em}
 .garden-crown{transform-origin:140px 215px;transform-box:view-box}
+/* garden-art.js clears this once every image of the illustration is ready. */
+svg:is(.garden-watercolor,[data-garden-marker],[data-garden-target]){transition:opacity .25s ease-out}
+svg.garden-waiting{opacity:0}
+@media(prefers-reduced-motion:reduce){svg:is(.garden-watercolor,[data-garden-marker],[data-garden-target]){transition:none}}
 @keyframes garden-breeze{
  0%,100%{transform:rotate(0deg)}
  27%{transform:rotate(-3.5deg)}
@@ -943,6 +947,12 @@
 @media (prefers-reduced-motion:no-preference) and (hover:hover){
  .garden-illustration:hover .garden-crown{animation:garden-breeze 1.45s ease-in-out}
 }
+/* Soft white watercolor paper behind every plant. Raise v with artVersion in garden-art.js. */
+:is(.garden-card,.teacher-garden-card,#gardenCollection,.garden-specimen,.garden-water-popup.garden-water-popup,.neighbor-surface .garden-visit,#gardenAdmin .garden-admin-tile,#gardenAdmin .garden-admin-stage){
+ background:#fcfaf2 url(/static/garden/paper.webp?v=2) center/384px;border-color:#e6dcc4
+}
+.garden-water-scene.garden-water-scene{background:none}
+.garden-latin{--studio-font:"Snell Roundhand","Dancing Script","Segoe Script",cursive;display:block;font-family:var(--studio-font)!important;font-size:1.05rem;font-weight:400;font-style:italic;font-synthesis:none;line-height:1.3;color:#6b5136}
 /* A gain fills the meter once. Each drawing finishes in its own way, then the goal answers. */
 .garden-before{position:absolute;inset:auto 0 0;pointer-events:none}
 .garden-before>svg{display:block;width:100%;height:auto}
@@ -959,9 +969,9 @@
  .garden-rise .garden-illustration .garden-crown{animation:garden-rise .7s ease-out}
  .garden-step-filled{animation:garden-unfurl .5s ease-out;transform-origin:10% 90%}
  .garden-step-filled[data-garden-marker=sprouting]{animation-name:garden-sprouting;transform-origin:50% 100%}
- .garden-step-filled[data-garden-marker=bloom]{animation-name:garden-petal;transform-origin:50% 100%}
+ .garden-step-filled[data-garden-marker=bud]{animation-name:garden-petal;transform-origin:50% 100%}
  .garden-step-filled[data-garden-marker=water]{animation-name:garden-petal;transform-origin:50% 0}
- .garden-step-filled:is([data-garden-marker=bud],[data-garden-marker=pod]){animation-name:garden-swell;transform-origin:50% 100%}
+ .garden-step-filled:is([data-garden-marker=bloom],[data-garden-marker=pod]){animation-name:garden-swell;transform-origin:50% 100%}
  .garden-step-filled[data-garden-marker=fruit-forming]{animation-name:garden-swell;transform-origin:50% 30%}
  .garden-step-filled[data-garden-marker=fruit-ripening]{animation-name:garden-ripen;transform-origin:50% 30%}
  .garden-goal-met{animation:garden-goal .52s ease-out}
@@ -3179,9 +3189,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   display:flex;flex:none;align-items:center;justify-content:center;flex-wrap:wrap;
   gap:var(--studio-control-gap);padding:4px;min-width:0
  }
- #teacherReaderPage .reader-paper-tools>#readerSelectionActions:not([hidden]){
-  padding:0 10px 0 0;border-right:1px solid var(--studio-surface-border,#dedbd9);flex-wrap:nowrap
- }
  #teacherReaderPage.reader-mobile-collapsed .reader-main:not(:has(>#readerShadowPanel:not([hidden]),>#readerAnnotations:not([hidden]))){
   /* The paper is the scroll container. Focusing a word must not scroll the toolbar underneath the player. */
   display:flex;flex-direction:column;overflow:clip;
@@ -3190,12 +3197,20 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage.reader-mobile-collapsed .reader-main>:is(#readerPaper,#readerPdfPane){
   min-height:96px;flex-shrink:1
  }
- /* Phones show the selection tools only for a selection, below the page, so the words
-    being selected do not move. */
+ /* The selection tools appear only for a selection, as wide as their five buttons, over the
+    top right corner of the page. The words being selected do not move. */
+ #teacherReaderPage .reader-main>#readerSelectionActions:not(:has(button:enabled)){display:none!important}
+ #teacherReaderPage .reader-main>#readerSelectionActions:not([hidden]){
+  position:sticky;top:0;z-index:3;box-sizing:border-box;width:max-content;max-width:100%;padding:4px;
+  margin:0 0 calc(-1*var(--reader-selection-height,54px)) auto;justify-content:flex-end;
+  background:var(--studio-surface,#fff);border:1px solid var(--studio-surface-border,#dedbd9);border-radius:0 0 0 10px
+ }
+ /* The selected words are under the tools: move the page down instead of hiding them. */
+ #teacherReaderPage .reader-main>#readerSelectionActions.reader-selection-room{margin-bottom:0}
+ /* Stay below a toolbar that is pinned to the top of the screen. */
+ #teacherReaderPage:not(.reader-focus-mode,:has(.reader-landscape-toolbar)) #readerSelectionActions,
+ #teacherReaderPage:not(.reader-focus-mode):is(.reader-playback-active,:has(#readerBackToReading:enabled)) .document-reader-dock.reader-landscape-toolbar~.reader-body #readerSelectionActions{top:var(--reader-selection-top,0px)}
  @media (max-width:760px),(orientation:landscape) and (max-height:540px) and (max-width:1100px){
-  #teacherReaderPage #readerSelectionActions:not(:has(button:enabled)){display:none!important}
-  #teacherReaderPage .reader-main>#readerSelectionActions{position:sticky;bottom:0;z-index:3;flex:none;background:var(--studio-surface,#fff)}
-  body:has(>.study-mini-dock:not([data-moved])) #teacherReaderPage .reader-main>#readerSelectionActions{bottom:var(--study-mini-space,0px)}
   #teacherReaderPage .reader-main{overflow:clip}
   /* The same 4px separates every row, from the site header down to the page. */
   #teacherReaderPage:not(.reader-empty,.reader-focus-mode){
