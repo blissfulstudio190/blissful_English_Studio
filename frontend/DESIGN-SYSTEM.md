@@ -125,6 +125,8 @@ Use 20px between student dashboard sections (16px on narrow screens) and 12px be
 
 - Student private-message conversations span the full profile width, 8px below navigation. Group messages by author and minute with time and read status underneath. Reserve space for the input and Send button as the viewport changes. Only the conversation list scrolls when messages exceed the available height. The journal keeps its standard page width; its title/date/new-entry controls share one desktop row, attachment tools are secondary, and touch controls remain accessible on small screens.
 
+- Teacher Private Messages: checkboxes in the student list start one message for several students. Each receives a separate private message and never sees the other recipients. While students are picked, the whole row toggles. A failed send keeps the text and selection, and a retry reuses the same request ID.
+
 ### Teacher material library assignment
 Select materials in the library list; the content-sized assignment action appears only when there is a selection. Assignment replaces the list and toolbar with a dedicated searchable student-selection step. Back returns to the library without sending. A failed request keeps the selected materials and students; a successful or already-assigned result clears the selection, returns to the refreshed library, and shows a concise non-blocking status. Retain independent delivery snapshots and the server's duplicate prevention. The list uses explicit checkbox sizing and safe minimum widths; preview and edit retain their existing controls.
 

@@ -3055,6 +3055,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         const api=async (path,data)=>{
           if(data){window.requests.push(data);
             if(data.action==='read'){rows[data.owner].forEach(m=>{if(data.ids.includes(m.id))m.teacher_read=true});return {ok:true}}
+            if(data.action==='send_many'){if(window.failGroup){window.failGroup=false;throw Error('Connection lost')}return {ok:true}}
             if(data.action==='send'){rows[data.owner].push({id:'sent-'+rows[data.owner].length,sender:'teacher',text:data.text,created:1766100030});return {ok:true}}
           }
           if(!path.includes('?owner='))return {students:people};
@@ -3120,6 +3121,49 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#directForm textarea')).to_have_value('')
                 page.keyboard.press('Escape')
                 expect(page.locator('#directDialog')).not_to_be_visible()
+
+                # One private message for several students: tick, write, send.
+                page.locator('#directTeacherOpen').click()
+                page.locator('#directSearch').fill('sample-b')
+                page.locator('#directPickAll').check()
+                expect(page.locator('#directRecipient')).to_contain_text('To 1 student')
+                page.locator('#directSearch').fill('')
+                self.assertTrue(page.locator('#directPickAll').evaluate('e=>e.indeterminate'))
+                page.locator('#directStudents [data-owner="a"]').click()
+                expect(page.locator('#directStudents input:checked')).to_have_count(2)
+                expect(page.locator('#directMessages .direct-group-names li')).to_have_text(['Sample A','Sample B'])
+                expect(page.locator('#directPickWrite')).not_to_be_visible()
+                page.locator('#directPickClear').click()
+                expect(page.locator('#directForm')).not_to_be_visible()
+                page.locator('#directPickAll').check()
+                page.locator('#directForm textarea').fill('Hello all')
+                page.evaluate('window.failGroup=true')
+                page.locator('#directForm button').click()
+                expect(page.locator('#directStatus')).to_have_text('Connection lost')
+                expect(page.locator('#directForm textarea')).to_have_value('Hello all')
+                expect(page.locator('#directStudents input:checked')).to_have_count(2)
+                page.locator('#directForm button').click()
+                expect(page.locator('#directStatus')).to_have_text('Sent to 2 students.')
+                expect(page.locator('#directStudents input:checked')).to_have_count(0)
+                group=page.evaluate('requests.filter(r=>r.action==="send_many")')
+                self.assertEqual([r['owners'] for r in group],[['a','b']]*2)
+                self.assertEqual(len({r['request_id'] for r in group}),1)
+                for width in (390,320):
+                    page.set_viewport_size({'width':width,'height':640})
+                    page.locator('#directPickAll').check()
+                    expect(page.locator('#directDirectory')).to_be_visible()
+                    write=page.locator('#directPickWrite')
+                    expect(write).to_have_text('Message 2 students')
+                    self.assertLessEqual(write.bounding_box()['y']+write.bounding_box()['height'],640)
+                    self.assertLessEqual(write.bounding_box()['x']+write.bounding_box()['width'],width-10)
+                    self.assertGreaterEqual(page.locator('.direct-student-line .direct-pick').first.bounding_box()['width'],40)
+                    write.click()
+                    expect(page.locator('#directHeadingText')).to_have_text('2 students')
+                    expect(page.locator('#directForm')).to_be_visible()
+                    page.locator('#directBack').click()
+                    expect(page.locator('#directStudents input:checked')).to_have_count(2)
+                    page.locator('#directPickClear').click()
+                    self.assertTrue(page.locator('#directDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
             finally:
                 browser.close()
 
