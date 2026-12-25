@@ -8411,6 +8411,30 @@ class BrowserDiary(unittest.TestCase):
             self.assertEqual(tones('#todayLearningList>.today-learning-row'),['rgb(248, 245, 237)','rgb(237, 243, 233)','rgb(240, 236, 246)'])
             expect(box).to_have_css('background-color','rgb(255, 255, 255)')
             expect(box.locator('.ten-start')).to_have_css('background-color','rgb(255, 255, 255)')
+            # Only the title text is highlighted, one color for each state. The cards stay white.
+            strokes=dict(green='rgb(211, 230, 203)',sky='rgb(205, 226, 250)',ivory='rgb(244, 233, 203)',lavender='rgb(229, 218, 244)')
+            def marked(text,color,card=box):
+                mark=card.locator('.title-mark')
+                expect(mark).to_have_text(text)
+                expect(mark).to_have_css('background-color',strokes[color])
+                expect(card).to_have_css('background-color','rgb(255, 255, 255)')
+                # The stroke keeps the title's own typeface and leaves its text on the card's left edge.
+                self.assertTrue(mark.evaluate('''e=>{const a=getComputedStyle(e),b=getComputedStyle(e.parentElement);
+                    return a.fontFamily===b.fontFamily&&a.fontWeight===b.fontWeight&&Math.abs(parseFloat(a.paddingLeft)+parseFloat(a.marginLeft))<.1}'''))
+                self.assertLess(mark.bounding_box()['width'],card.bounding_box()['width']*.75)
+            marked('오늘의 10분','green')
+            marked('다음 수업','lavender',page.locator('.journey-top-grid>.progress-next'))
+            # Booking stands at the right edge, centered beside the title and its message.
+            for width in (320,390,700,1366):
+                page.set_viewport_size(dict(width=width,height=844))
+                r=page.evaluate('''()=>['.progress-next','.progress-next .title-mark','#progressNext>p','#progressNext>button'].map(s=>{
+                    const r=document.querySelector('.journey-top-grid '+s).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom}})''')
+                card,title,text,book=r
+                self.assertLessEqual(card['right']-book['right'],14,(width,r))
+                self.assertGreaterEqual(book['x'],max(title['right'],text['right'])-1,(width,r))
+                self.assertLess(abs(book['y']+book['bottom']-card['y']-card['bottom'])/2,3,(width,r))
+                self.assertGreaterEqual(book['bottom']-book['y'],43.5,(width,r))
+            page.set_viewport_size(dict(width=390,height=844))
             fits('card')
             # On wide screens one large garden stands beside all three left cards. Today's Learning follows at full width.
             def beside(state):
@@ -8488,6 +8512,8 @@ class BrowserDiary(unittest.TestCase):
             # One expression is still due, so a quiet link remains.
             expect(box.get_by_role('button',name='조금 더 하기',exact=True)).to_be_visible()
             expect(box.locator('h3')).to_be_focused()
+            marked('Finished!','sky')
+            self.assertEqual(tones('#tenMinutes .ten-steps li'),['rgb(220, 234, 250)']*3)
             fits('finished');beside('finished')
             page.reload(wait_until='domcontentloaded')
             expect(box.locator('h3')).to_have_text('Finished!')
@@ -8505,6 +8531,42 @@ class BrowserDiary(unittest.TestCase):
             expect(box.locator('li>span:first-child')).to_have_text(['표현 1개 떠올리기'])
             expect(box).not_to_contain_text('Finished!')
             fits('enough');beside('enough')
+            # With nothing left to review the card stays. Reviews done today, wherever they were done, finish the day.
+            with studio.db() as c:
+                c.execute("UPDATE ten_minute_days SET day='2026-01-03' WHERE day<>'2026-01-01'")
+                before=[tuple(r) for r in c.execute('SELECT item_id,next_review FROM vocab_review_schedule')]
+                c.execute("UPDATE vocab_review_schedule SET next_review='2999-01-01'")
+                c.execute("INSERT INTO vocab_review_schedule(item_id,stage,next_review,last_review) VALUES('w3',1,'2999-01-01',?) ON CONFLICT(item_id) DO NOTHING",(day,))
+                added='w3' not in [r[0] for r in before]
+            page.reload(wait_until='domcontentloaded')
+            expect(box.locator('h3')).to_have_text('Finished!')
+            expect(box).to_contain_text('오늘 복습할 건 다 했어요')
+            expect(box.locator('li')).to_have_count(0)
+            expect(box.get_by_role('button')).to_have_count(0)
+            expect(box.locator('h3')).to_have_css('color','rgb(31, 41, 55)')
+            expect(box.locator('h3')).to_have_css('font-weight','400')
+            expect(box.locator('h3')).to_have_css('font-family',re.compile('^Georgia, "Studio Georgia Latin", "Gowun Dodum"'))
+            marked('Finished!','sky')
+            fits('nothing-due');beside('nothing-due')
+            # The same empty schedule without a review today is a day to rest, not a finished one.
+            with studio.db() as c:
+                reviewed=[tuple(r) for r in c.execute('SELECT last_review,item_id FROM vocab_review_schedule')]
+                c.execute("UPDATE vocab_review_schedule SET last_review='2026-01-01'")
+                mistake=json.loads(c.execute("SELECT payload FROM studio_items WHERE id='m1'").fetchone()[0])
+                c.execute("UPDATE studio_items SET payload=? WHERE id='m1'",(json.dumps({**mistake,'last_review':'2026-01-01'}),))
+            page.reload(wait_until='domcontentloaded')
+            expect(box.locator('h3')).to_have_text('오늘은 쉬어 가는 날')
+            expect(box).not_to_contain_text('Finished!')
+            expect(box.get_by_role('button')).to_have_count(0)
+            expect(box.locator('h3')).to_have_css('color','rgb(31, 41, 55)')
+            expect(box.locator('h3')).to_have_css('font-weight','400')
+            expect(box.locator('h3')).to_have_css('font-family',re.compile('^"Studio Georgia Latin", "Gowun Dodum"'))
+            marked('오늘은 쉬어 가는 날','ivory')
+            fits('rest');beside('rest')
+            with studio.db() as c:c.executemany('UPDATE vocab_review_schedule SET last_review=? WHERE item_id=?',reviewed)
+            with studio.db() as c:
+                c.executemany('UPDATE vocab_review_schedule SET next_review=? WHERE item_id=?',[(when,item) for item,when in before])
+                if added:c.execute("DELETE FROM vocab_review_schedule WHERE item_id='w3'")
             # A failed save says so and keeps what was done on the screen.
             with studio.db() as c:
                 c.execute("UPDATE ten_minute_days SET day='2026-01-02' WHERE day<>'2026-01-01'")
@@ -8528,12 +8590,12 @@ class BrowserDiary(unittest.TestCase):
                 self.assertGreaterEqual(start.get_by_role('button').bounding_box()['height'],43.5)
             start.get_by_role('button',name='써 보기',exact=True).click()
             expect(quiet.locator('#studentJournalPage')).to_be_visible()
-            # Once both are done there is no card, and watering still leads to Today's Learning.
+            # Once both are done there is still nothing to review, so the card says to rest.
             quiet.evaluate("api('student/diary',{action:'save',day:'%s',original:'Hello.'})"%day)
             quiet.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
             expect(quiet.locator('#todayLearning')).to_be_visible()
-            expect(start).to_be_hidden()
-            # Without the card, the garden stands beside the lesson and My Progress.
+            expect(start.locator('h3')).to_have_text('오늘은 쉬어 가는 날')
+            # The garden stands beside the lesson, this card and My Progress.
             quiet.set_viewport_size(dict(width=1366,height=900))
             if preview:quiet.screenshot(path=preview+'/without-1366.png',full_page=True)
             box=lambda s:quiet.locator(s).bounding_box()

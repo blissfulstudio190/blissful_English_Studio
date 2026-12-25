@@ -121,6 +121,20 @@ class LearningInsightsTests(unittest.TestCase):
         self.c.execute("DELETE FROM students WHERE id='a'")
         self.assertEqual([r['owner'] for r in self.c.execute('SELECT owner FROM ten_minute_days')],['b'])
 
+    def test_reviewed_today_needs_a_review_or_homework_from_that_day(self):
+        from studio_ten_minutes import reviewed_on
+        from studio_vocab_review import init_vocab_review
+        init_vocab_review(self.c)
+        day=self.now.date().isoformat()
+        check=lambda owner='a',mistakes=(),homework=None:reviewed_on(self.c,owner,day,mistakes,homework)
+        self.assertFalse(check())
+        self.assertFalse(check(mistakes=[{'last_review':'2026-12-16'},{}],homework={'completed_at':'2026-12-16T23:59:00+09:00'}))
+        self.assertTrue(check(mistakes=[{'last_review':day}]))
+        self.assertTrue(check(homework={'completed_at':day+'T00:01:00+09:00'}))
+        self.c.execute("INSERT INTO vocab_review_schedule VALUES('a-vocab',1,'2026-12-18',?)",(day,))
+        self.assertTrue(check())
+        self.assertFalse(check('b'))
+
     def test_accepted_homework_uses_teacher_date_then_next_lesson(self):
         from unittest.mock import patch
         from studio_learning_tasks import apply_task_change, learning_tasks

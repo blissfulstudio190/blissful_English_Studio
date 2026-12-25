@@ -13,14 +13,27 @@
 }
 #tenMinutes .start-steps button{flex:none;min-width:min(6.5rem,45%);min-height:44px;margin:0;font-size:1rem}
 #tenMinutes .start-done{min-width:6.5rem;text-align:center;color:#304f3b;font-size:1rem}
-#tenMinutes h3{margin:0;font-size:1.25rem;line-height:1.35;font-weight:400;outline:0}
+/* The shared card heading rule is bold Arial with !important. This card's titles use the display fonts. */
+#tenMinutes h3{margin:0;font-family:var(--studio-display-font)!important;font-size:1.25rem;line-height:1.35;font-weight:400!important;font-synthesis:none;color:#1f2937;outline:0}
 #tenMinutes p{margin:0}
 #tenMinutes .ten-hint{color:#404b57;font-size:1rem}
 #tenMinutes .ten-steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 /* Steps are light green rows on the white card and the start button is white. */
 #tenMinutes .ten-steps li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;box-sizing:border-box;padding:8px 12px;border-radius:8px;background:#e3eedf;color:#1f2937;font-size:1.0625rem}
-#tenMinutes .ten-finish{color:#304f3b;font-size:1.375rem}
-#tenMinutes .ten-finish:lang(en){font-family:var(--studio-display-font,Georgia,serif);font-size:1.625rem;font-synthesis:none}
+/* Done rows wear the sky blue of the 100-minute pass, as steps to do wear light green. */
+#tenMinutes .ten-finish~.ten-steps li{background:#dceafa}
+#tenMinutes .ten-finish~.ten-steps .ten-check{color:#315c87}
+/* A highlighter stroke around the whole title text. The cards stay white. */
+#studentProgress .title-mark{font-family:inherit!important;font-weight:inherit!important;padding:.08em .3em;margin-inline:-.3em;border-radius:5px;background:var(--title-mark);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+/* The next lesson's calendar icon is highlighted with its words. */
+#studentProgress .journey-next-head>.title-mark{justify-self:start}
+#studentProgress .title-mark--green{--title-mark:#d3e6cb}
+#studentProgress .title-mark--sky{--title-mark:#cde2fa}
+#studentProgress .title-mark--ivory{--title-mark:#f4e9cb}
+#studentProgress .title-mark--lavender{--title-mark:#e5daf4}
+#tenMinutes .ten-finish{font-size:1.375rem}
+/* Georgia first, so the exclamation mark is drawn in the same face as the letters. */
+#tenMinutes .ten-finish:lang(en){font-family:Georgia,var(--studio-display-font)!important;font-size:1.625rem}
 #tenMinutes .ten-check{flex:none;color:#304f3b;font-size:1.125rem}
 #tenMinutes .ten-minutes{flex:none;color:#404b57;font-size:1rem}
 #tenMinutes button.secondary{min-height:48px;font-size:1.0625rem}
