@@ -49,7 +49,7 @@
  #studentNotesCard#studentNotesCard .study-shadow-toggle::after{content:'쉐도잉';font:400 16px/1.35 var(--studio-ui-font);color:var(--studio-ui-ink)}
  #studentNotesCard#studentNotesCard .study-shadow-toggle::before{flex:none;width:24px!important;height:24px!important;margin:0!important}
  }
- .student-note-listen .study-practice-toggle[aria-expanded=false]::before{width:0!important;height:0!important;border-block:7px solid transparent;border-inline-start:11px solid var(--studio-ui-play);background:none!important;mask:none!important;-webkit-mask:none!important}
+ .student-note-listen .study-practice-toggle[aria-expanded=false]::before{width:0;height:0;border-block:7px solid transparent;border-inline-start:11px solid var(--studio-ui-play);background:none;mask:none;-webkit-mask:none}
  .student-note-actions{align-items:flex-start;margin-top:10px}
  .student-note-player{display:contents}
  .student-note-player>.source-study-tools{margin:0;min-width:0}
@@ -99,12 +99,12 @@
  #studentNoteForm .student-note-writing{display:flex;flex-direction:column}
  /* One row of everyday tools stays above the keyboard while writing. */
  #studentNoteForm#studentNoteForm .rich-toolbar.rich-tools.rich-tools{
-  order:2;position:sticky;top:auto!important;bottom:var(--note-keyboard,0px);z-index:5;flex-wrap:wrap;gap:0!important;margin:6px 0 0!important;padding:4px!important;
+  order:2;position:sticky;top:auto;bottom:var(--note-keyboard,0px);z-index:5;flex-wrap:wrap;gap:0!important;margin:6px 0 0!important;padding:4px!important;
   border:1px solid var(--studio-nav-line)!important;border-radius:10px;background:#f8f9fa;box-shadow:0 -2px 8px #0000000d
  }
  #studentNoteForm#studentNoteForm .student-note-more-tools.student-note-more-tools{display:inline-flex!important;order:9;font-weight:400!important}
  #studentNoteForm .student-note-more-tools[aria-expanded=true]{background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important}
- #studentNoteForm .rich-tools:not([data-all-tools]) .rich-tools-primary{display:none!important}
+ #studentNoteForm .rich-tools:not([data-all-tools]) .rich-tools-primary{display:none}
  #studentNoteForm#studentNoteForm .rich-tools.rich-tools:not([data-all-tools]) .rich-tools-format>:not([data-rich-mark=bold],.student-note-key,.student-note-more-tools){display:none!important}
  #studentNoteForm .rich-tools .rich-tools-format{flex:1 0 100%;justify-content:space-between}
  #studentNoteForm .rich-tools[data-all-tools] .rich-tools-format{justify-content:flex-start}
@@ -119,7 +119,7 @@
 :is(#studentNoteForm,.student-shared-note,.student-note-print) img{display:block;max-width:100%;height:auto;margin:8px 0;border-radius:6px}
 :is(#studentNoteForm,.student-shared-note,.student-note-print) h3{margin:10px 0 4px;font-size:1.1em}
 @media print{
- body.printing-receipt #printReceipt.student-note-print{display:block!important;box-sizing:border-box;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;color:#1f2937;font:12pt/1.65 "Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif;text-align:left}
+ body.printing-receipt #printReceipt.student-note-print{display:block!important;box-sizing:border-box;width:100%!important;max-width:none;margin:0!important;padding:0!important;border:0;box-shadow:none;color:#1f2937;font:12pt/1.65 "Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif;text-align:left}
  .student-note-print h1{margin:0 0 4px!important;font-size:20pt!important;font-weight:400!important;text-align:left}
  .student-note-print-meta{margin:0 0 14px!important;color:#66706a;font-size:10pt!important}
  .student-note-print .rich-render{white-space:pre-wrap;overflow-wrap:anywhere}

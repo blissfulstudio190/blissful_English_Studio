@@ -512,8 +512,8 @@ About 60 KB of the 1.19 MB style source was removed. A rule went only if it need
 
 ## 2026-12-26: priority overrides and large feature files
 
-- **Styles.** `!important` uses fell from 3,706 to 2,972. A flag was removed only when, for every rule that can meet it, the same rule still wins by specificity and order. Declarations that another rule always beat were removed too, along with 527 emptied or unreachable rules (the retired `#mobileNav` and others).
+- **Styles.** `!important` uses fell from 3,706 to 3,085. A flag was removed only when, for every rule that can meet it, the same rule still wins by specificity and order.
+- **Dead rules.** 279 declarations were removed because another rule matches every element they match and always beats them, judged from the selectors alone. Rules for controls that no longer exist, such as `#mobileNav`, went too.
 - **Evidence.** Which rules can meet was read from 2,088 page states recorded while every browser test ran, plus the class lists in the source. States that no test opens rely on the source lists only.
 - **Remaining.** Most of the remaining flags still beat an older, more specific rule. Removing them needs that older rule rewritten, one screen at a time.
-- **Scripts.** `learning-tools.js` is now eleven files in the same order; the compiled core script is byte-identical. The journal's editor, late styles and shared feed left `student-diary.js`. `teacher-reader.js` stays whole.
-
+- **Scripts.** `learning-tools.js` is now eleven files in the same order; the split left the compiled core script byte-identical. The journal's editor, late styles and shared feed left `student-diary.js`. `teacher-reader.js` stays whole.
