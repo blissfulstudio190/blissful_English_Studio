@@ -6186,7 +6186,10 @@ class BrowserDiary(unittest.TestCase):
                         actions = today.locator('.today-learning-row:not([data-learning-tone=journal])>button').all()
                         self.assertTrue(actions)
                         for action in actions:
-                            self.assertAlmostEqual(b['y'],action.bounding_box()['y'],delta=1)
+                            # Today's Learning is one column beside My Progress, so actions share their right edge.
+                            other=action.bounding_box()
+                            self.assertAlmostEqual(b['x']+b['width'],other['x']+other['width'],delta=1)
+                            self.assertGreaterEqual(other['y'],b['y']+b['height'])
 
                 open_editor(guided,False)
                 expect(journal.locator('.journal-writing-modes [aria-pressed=true]')).to_have_text('오늘의 주제')
