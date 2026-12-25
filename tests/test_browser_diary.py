@@ -925,6 +925,54 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_garden_plant_waits_for_its_images_instead_of_showing_a_bare_stem(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for points in (3,10,25,38,55,85):
+                    page=browser.new_page(viewport={'width':390,'height':844})
+                    held=[]
+                    page.route('https://garden.test/static/garden/*',lambda route:held.append(route))
+                    def serve(route):
+                        route.fulfill(path=ROOT/'static/garden'/route.request.url.split('/')[-1].split('?')[0],content_type='image/webp')
+                    page.set_content('<base href="https://garden.test/">'+styles+'<main id="plants"></main>')
+                    page.add_script_tag(content=art+""";
+                        const plants=document.querySelector('#plants');
+                        function draw(n){
+                            const g=StudioGardenArt.growth('',n,0,null,'garden-catalog');
+                            plants.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,'garden-catalog','x',0,undefined,true)+StudioGardenArt.meter(g);
+                        }
+                        draw(%d);"""%points)
+                    drawings=page.locator('#plants>svg')
+                    page.wait_for_timeout(200)
+                    self.assertTrue(held)
+                    # Every sheet but one of the plant's own has arrived: the stem still may not stand alone.
+                    late=page.locator('#plants>.garden-watercolor .garden-crown image').last.get_attribute('href')
+                    self.assertEqual(sum(route.request.url.endswith(late) for route in held),1)
+                    for route in held:
+                        if not route.request.url.endswith(late):serve(route)
+                    page.wait_for_timeout(400)
+                    self.assertEqual(drawings.first.evaluate('e=>getComputedStyle(e).opacity'),'0',points)
+                    self.assertGreater(drawings.first.bounding_box()['height'],0,'The space is kept while loading.')
+                    serve(next(route for route in held if route.request.url.endswith(late)))
+                    expect(page.locator('.garden-waiting')).to_have_count(0)
+                    expect(drawings.first).to_have_css('opacity','1')
+                    # Ready artwork is drawn at once when progress refreshes.
+                    self.assertEqual(page.evaluate("n=>{draw(n);return plants.querySelectorAll('.garden-waiting').length}",points),0)
+                    page.close()
+                # A missing image must not hide the plant for good.
+                page=browser.new_page()
+                page.route('https://garden.test/static/garden/*',lambda r:r.abort())
+                page.set_content('<base href="https://garden.test/">'+styles+'<main id="plants"></main>')
+                page.add_script_tag(content=art+";document.querySelector('#plants').innerHTML=StudioGardenArt.plant(2,25,0,'garden-catalog');")
+                expect(page.locator('#plants>svg')).to_have_css('opacity','1')
+            finally:
+                browser.close()
+
     def test_garden_hover_plain_pot_meanings_and_collection(self):
         import re
         from studio_page import load_studio_page
@@ -943,7 +991,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':1366,'height':900})
                 page.route('https://garden.test/static/garden/*',lambda r:r.fulfill(
-                    path=ROOT/'static/garden'/r.request.url.split('/')[-1],content_type='image/webp'))
+                    path=ROOT/'static/garden'/r.request.url.split('/')[-1].split('?')[0],content_type='image/webp'))
                 page.set_content('<base href="https://garden.test/">'+styles+
                                  '<main class="wrap"><section id="myLessons">'+body+'</section></main>')
                 page.add_script_tag(content="""
@@ -958,7 +1006,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#learningGarden')).not_to_contain_text('Today ·')
                 expect(page.locator('#gardenProgress .garden-leaves>svg')).to_have_count(6)
                 meter=page.locator('#gardenProgress .garden-leaves')
-                expect(meter).to_have_attribute('aria-label','Full bloom · 4 of 5 blooming stages filled')
+                expect(meter).to_have_attribute('aria-label','Full bloom · 4 of 5 buds filled')
                 expect(meter.locator('.garden-leaf-wash')).to_have_count(1)
                 expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
                 page.evaluate("Object.assign(sample,{growth_points:35});refreshGarden()")
@@ -969,7 +1017,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenArt .garden-watering-pot')).to_have_count(1)
                 expect(page.locator('#gardenArt button')).to_have_attribute('title','Dandelion · Until a seed is buried · Flower meaning / 꽃말')
                 expect(page.locator('#gardenArt .garden-crown')).to_have_count(0)
-                expect(meter.locator('[data-garden-target=buried] image')).to_have_attribute('href','/static/garden/watering-pot.webp')
+                expect(meter.locator('[data-garden-target=buried] image')).to_have_attribute('href',re.compile(r'^/static/garden/watering-pot\.webp\?v=\d+$'))
                 page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
                 page.evaluate("""()=>{
@@ -978,8 +1026,8 @@ class BrowserDiary(unittest.TestCase):
                 }""")
                 expect(page.locator('#gardenStage')).to_have_text('Until it fruits')
                 expect(meter.locator('[data-garden-marker=fruit-forming]')).to_have_count(5)
-                expect(meter.locator('[data-garden-step="1"] image').first).to_have_attribute('href','/static/garden/flowers.webp')
-                expect(meter.locator('[data-garden-step="5"] image').first).to_have_attribute('href','/static/garden/fruit.webp')
+                expect(meter.locator('[data-garden-step="1"] image').first).to_have_attribute('href',re.compile(r'^/static/garden/flowers\.webp\?v=\d+$'))
+                expect(meter.locator('[data-garden-step="5"] image').first).to_have_attribute('href',re.compile(r'^/static/garden/fruit\.webp\?v=\d+$'))
                 page.evaluate("Object.assign(sample,{growth_points:85});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
                 expect(meter.locator('[data-garden-marker=fruit-ripening]')).to_have_count(5)
@@ -988,7 +1036,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
                 expect(page.locator('#gardenBloom .garden-name')).to_have_text('Dandelion')
                 expect(meter.locator('[data-garden-marker=pod]')).to_have_count(5)
-                self.assertEqual(meter.evaluate("e=>[...new Set([...e.querySelectorAll('image')].map(i=>i.getAttribute('href')))].sort()"),['/static/garden/kernels.webp','/static/garden/seeds.webp'])
+                self.assertEqual(meter.evaluate("e=>[...new Set([...e.querySelectorAll('image')].map(i=>i.getAttribute('href').split('?')[0]))].sort()"),['/static/garden/kernels.webp','/static/garden/seeds.webp'])
                 page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
                 expect(page.locator('#gardenCurrentMeaning')).to_be_hidden()
@@ -1090,7 +1138,7 @@ class BrowserDiary(unittest.TestCase):
                     renderTeacherGarden(directory,extraOwner,studentDirectoryEpoch);
                 """)
                 card=page.locator('.teacher-garden-card')
-                expect(card.locator('.garden-leaves')).to_have_attribute('aria-label','Leaves · 0 of 5 bud stages filled')
+                expect(card.locator('.garden-leaves')).to_have_attribute('aria-label','Leaves · 0 of 5 petals filled')
                 expect(card.locator('.garden-leaf-wash')).to_have_count(5)
                 expect(card.locator('button.garden-illustration')).to_have_count(0)
                 page.evaluate("""async()=>{
@@ -7565,7 +7613,7 @@ class BrowserDiary(unittest.TestCase):
                     result=page.evaluate("""pair=>{
                         const box=document.createElement('div');
                         box.innerHTML=StudioGardenArt.plant(3,57,2,'popup','test',0,undefined,true);
-                        studioFriends.presentWaterMessage(box.firstElementChild,57,pair);
+                        studioFriends.presentWaterMessage(box.firstElementChild,pair);
                         const d=document.querySelector('.garden-water-popup'),q=s=>d.querySelector(s);
                         const outer=d.getBoundingClientRect(),words=q('.garden-water-text').getBoundingClientRect();
                         const scene=q('.garden-water-scene').getBoundingClientRect();
@@ -7595,7 +7643,7 @@ class BrowserDiary(unittest.TestCase):
             page.evaluate("document.documentElement.style.removeProperty('font-size')")
             page.set_viewport_size(dict(width=390,height=844))
             page.evaluate("""pair=>{const box=document.createElement('div');box.innerHTML=StudioGardenArt.plant(3,57,2,'popup','test',0,undefined,true);
-                studioFriends.presentWaterMessage(box.firstElementChild,57,pair)}""",long)
+                studioFriends.presentWaterMessage(box.firstElementChild,pair)}""",long)
             for width,height in ((667,375),(390,844)):
                 page.set_viewport_size(dict(width=width,height=height))
                 page.wait_for_function("()=>{const d=document.querySelector('.garden-water-popup');return d.scrollHeight<=d.clientHeight&&d.scrollWidth<=d.clientWidth}")
@@ -7653,6 +7701,7 @@ class BrowserDiary(unittest.TestCase):
             form.get_by_role('button',name='미리보기').click()
             expect(popup.locator('.garden-water-en')).to_have_text(english)
             expect(popup.locator('.garden-water-ko')).to_have_text(korean)
+            self.assertTrue(popup.locator('.garden-water-ko').evaluate("e=>getComputedStyle(e).fontFamily.replaceAll('\"','').startsWith('Gowun Dodum')"))
             popup.click()
             with studio.db() as c:
                 for table in ('garden_water','learning_garden'):
@@ -7812,7 +7861,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(popup.evaluate("""(el, selector) =>
                     el.querySelector('.garden-watercolor').isEqualNode(document.querySelector(selector))
                 """,plant))
-                expect(popup.locator('image[href$="watering-pot.webp"]')).to_have_count(1)
+                expect(popup.locator('image[href*="watering-pot.webp"]')).to_have_count(1)
                 self.assertTrue(popup.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                 popup.click()
                 expect(popup).to_have_count(0)

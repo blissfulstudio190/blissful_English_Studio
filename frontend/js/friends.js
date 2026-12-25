@@ -9,7 +9,7 @@ window.studioFriends=(()=>{
  let waterPopup,waterOwner;
  // The server keeps each visitor's turn, so a reload or another device never restarts the round.
  function showWaterMessage(d,plant,invite){
-  if(d.water_message&&plant)presentWaterMessage(plant,d.phase,d.water_message,invite);
+  if(d.water_message&&plant)presentWaterMessage(plant,d.water_message,invite);
  }
  // The usual sizes come from CSS. When a long message or enlarged text would need scrolling,
  // share the reduction between the picture and the words, and only as much as it takes.
@@ -31,7 +31,7 @@ window.studioFriends=(()=>{
  }
  // Use the same scene for an administrator's local preview, without consuming a watering.
  // `invite` adds one quiet link to today's learning on the member's own dashboard.
- function presentWaterMessage(plant,phase,[english,korean],invite){
+ function presentWaterMessage(plant,[english,korean],invite){
   const en=make('div','garden-water-en',english),ko=make('div','garden-water-ko',korean);
   en.lang='en';ko.lang='ko';en.id='gardenWaterEnglish';ko.id='gardenWaterKorean';
   const popup=make('dialog','studio-compact-dialog garden-water-popup');
@@ -42,7 +42,7 @@ window.studioFriends=(()=>{
   const scene=make('div','garden-water-scene');
   scene.append(plant.cloneNode(true));
   if(!plant.querySelector('.garden-watering-pot')){
-   scene.insertAdjacentHTML('beforeend',StudioGardenArt.wateringCan(phase))
+   scene.insertAdjacentHTML('beforeend',StudioGardenArt.wateringCan())
   }
   const words=make('div','garden-water-text');
   words.append(en,ko);
