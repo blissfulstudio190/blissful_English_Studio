@@ -384,7 +384,7 @@ window.studioFriends=(()=>{
    }catch(e){if(who===qaIdentity()&&b.isConnected)b.previousSibling.textContent=e.message}
   },'primary');water.disabled=!!d.watered;water.classList.add('garden-water-button');
   strip.dataset.owner=qaIdentity();
-  strip.replaceChildren(make('span','',d.wilt?'시들었어요':'오늘 받은 물 '+(d.drops||0)+'회'),water)
+  strip.replaceChildren(make('span','',d.wilt?'시들었어요':''),water)
  }
  function link(){
   const key=new URLSearchParams(location.hash.slice(1)).get('garden');

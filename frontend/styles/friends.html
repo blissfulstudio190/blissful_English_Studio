@@ -11,8 +11,8 @@
  .neighbor-surface button.primary,#learningGarden .friend-strip button.primary{background:#315f50;color:white}
  #learningGarden .friend-strip :is(span,button){font-family:"Gowun Dodum","Malgun Gothic","Apple SD Gothic Neo",sans-serif!important;font-weight:400!important}
  /* Watering is water-blue, with a watering can, wherever it appears. */
- .neighbor-surface button.primary.garden-water-button,#learningGarden .friend-strip button.primary.garden-water-button{background:#2d6799;border-color:#2d6799;color:#fff}
- .neighbor-surface button.primary.garden-water-button:hover:enabled,#learningGarden .friend-strip button.primary.garden-water-button:hover:enabled{background:#245681}
+ .neighbor-surface button.primary.garden-water-button,#learningGarden .friend-strip button.primary.garden-water-button{background:rgb(52 172 255/.44);border-color:rgb(206 234 255/.7);color:#fff;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+ .neighbor-surface button.primary.garden-water-button:hover:enabled,#learningGarden .friend-strip button.primary.garden-water-button:hover:enabled{background:rgb(44 150 232/.58)}
  [data-action-icon="watering-can"]{--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.2 10.5h8.6l1.2 9.5H7zM7.6 16.5 3.3 8.2M1.3 9.4l4-2.3M9.3 10.5c.2-4.6 6.3-4.6 6.5 0M17.2 12.5c5-1 5.2 5.5.5 5.8'/%3E%3C/svg%3E")}
  button.garden-water-button.garden-water-button[data-action-icon]::before{width:22px;height:22px;margin-inline-end:6px;vertical-align:-4px;flex:none}
  .neighbor-surface button:disabled,#learningGarden .friend-strip button:disabled{opacity:.72}

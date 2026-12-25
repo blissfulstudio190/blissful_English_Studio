@@ -63,6 +63,7 @@
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .garden-current{order:-1;display:block;box-sizing:border-box;width:min(100%,232px);margin-top:4px;margin-inline:auto;padding:5px 14px;border-radius:14px;background:rgb(255 255 252/.8);text-align:center}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .garden-leaves{width:min(242px,100%);margin:3px auto 0}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenArt{width:min(56%,232px)}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .friend-strip>:not(button):empty{display:none}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .friend-strip>:not(button){flex:none;margin-right:auto;padding:2px 10px;border-radius:10px;background:rgb(255 255 252/.8)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{position:relative;isolation:isolate}
 #greenhousePlants,.greenhouse-shelves{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none}
@@ -95,7 +96,7 @@
  .greenhouse-lamp::after{animation:greenhouse-twinkle 4.1s ease-in-out -2.6s infinite}
 }
 /* Rain falls outside, behind the glass and the plants, and ends at the bench. */
-#learningGarden[data-weather="rain"] .greenhouse-shelves::before,#learningGarden[data-weather="rain"] .greenhouse-shelves::after{display:block;inset:0 0 var(--bench,22.4%);opacity:.75;animation:none;-webkit-mask:linear-gradient(#000 88%,transparent);mask:linear-gradient(#000 88%,transparent)}
+#learningGarden[data-weather="rain"] .greenhouse-shelves::before,#learningGarden[data-weather="rain"] .greenhouse-shelves::after{display:block;inset:0 0 var(--bench,17%);opacity:.75;animation:none;-webkit-mask:linear-gradient(#000 88%,transparent);mask:linear-gradient(#000 88%,transparent)}
 #learningGarden[data-weather="rain"] .greenhouse-shelves::before{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='190' height='240'%3E%3Cpath d='M64 151l-3.4 21M37 94l-3.5 22M125 160l-3.5 22M20 155l-2.1 13M124 66l-3.4 21M63 49l-3.8 24M124 138l-3.4 21M125 101l-3.7 23M42 59l-3.7 23M42 222l-3.4 21M42 -18l-3.4 21M103 189l-2.1 13M175 198l-2.2 14M44 194l-3.5 22M14 77l-2.1 13M72 121l-3.5 22' stroke='%23f4f9fc' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E")}
 #learningGarden[data-weather="rain"] .greenhouse-shelves::after{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='130' height='170'%3E%3Cpath d='M33 94l-3.0 19M20 49l-3.8 24M9 21l-2.4 15M35 129l-2.6 16M55 164l-2.1 13M55 -6l-2.1 13M62 124l-3.2 20M53 126l-3.5 22M28 103l-2.2 14M66 59l-2.1 13M93 68l-3.4 21M56 121l-3.0 19' stroke='%23dfeaf1' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E");opacity:.6}
 @media(prefers-reduced-motion:no-preference){
@@ -112,7 +113,7 @@
 .greenhouse-lamp::after{content:"";display:none;position:absolute;inset:0;background:url(/static/garden/greenhouse-stars-1c.webp) var(--sky-x,50%) 0/cover no-repeat}
 #learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-lamp::after{display:block}
 /* Stars stay in the sky, above the bench. */
-#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::before,#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::after,#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-lamp::after{clip-path:inset(0 0 var(--bench,22.4%))}
+#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::before,#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::after,#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-lamp::after{clip-path:inset(0 0 var(--bench,17%))}
 #learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"] .greenhouse-shelves::before{background-image:url(/static/garden/greenhouse-stars-2a.webp)}
 #learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"] .greenhouse-shelves::after{background-image:url(/static/garden/greenhouse-stars-2b.webp)}
 #learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"] .greenhouse-lamp::after{background-image:url(/static/garden/greenhouse-stars-2c.webp)}
@@ -148,12 +149,13 @@
 .greenhouse-plant[data-place="7"]{--x:9%}
 .greenhouse-plant[data-place="8"]{--x:91%}
 @media(max-width:1039.98px){
- .greenhouse-shelves,.greenhouse-lamp{--bench:23%}
+ .greenhouse-shelves,.greenhouse-lamp{--bench:20%}
  .greenhouse-shelves i{display:none}
  .greenhouse-lamp{background-position:98.5% -58px;background-size:auto 178px}
  .greenhouse-lamp::before{left:91%;top:112px;width:460px;height:380px}
- .greenhouse-plant{width:92px;--y:52px}
- .greenhouse-plant:is([data-place="3"],[data-place="4"]){--y:60px;width:86px}
+ .greenhouse-plant{width:92px;--y:47px}
+ #learningGarden #gardenArt{top:9px}
+ .greenhouse-plant:is([data-place="3"],[data-place="4"]){--y:49px;width:86px}
 }
 @media(max-width:1039.98px){
  #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse-wide.webp)}
