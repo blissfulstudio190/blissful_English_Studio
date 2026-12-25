@@ -32,13 +32,13 @@ SEO_FOOTER = ''
 
 def seo_origin():
     # Never build canonical URLs from a caller-controlled Host header.
-    for value in (settings.BASE_URL,os.environ.get('RENDER_EXTERNAL_URL',''), 'https://blissful-english.onrender.com'):
+    for value in (settings.BASE_URL,os.environ.get('RENDER_EXTERNAL_URL',''), 'https://blissful-english-studio.com'):
         try:
             u=urlsplit(value.rstrip('/'))
             if u.scheme=='https' and u.hostname and not (u.username or u.password or u.path or u.query or u.fragment):
                 return value.rstrip('/')
         except ValueError: pass
-    return 'https://blissful-english.onrender.com'
+    return 'https://blissful-english-studio.com'
 
 
 def seo_enabled():

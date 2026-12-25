@@ -18,7 +18,7 @@ npm run check:bundle
 npm start
 ```
 
-Use a development/test deployment with fictional accounts for testing account changes, payments and learning. The default address is the previously used studio production address, `https://blissful-english.onrender.com`; the public HTTPS homepage returned HTTP 200 during development. Confirm that this remains the canonical origin before signing or distributing binaries. The launcher icon uses the current public PWA icon. For a test deployment, set `BLISSFUL_STUDIO_ORIGIN` in the build environment to the exact HTTPS origin (no path). Run only public/guest smoke checks against production, and do not make live AI or payment requests. Expo Go can be used for basic interface smoke tests, but is not a substitute for a signed, standalone build.
+Use a development/test deployment with fictional accounts for testing account changes, payments and learning. The default address is the studio production address, `https://blissful-english-studio.com`. Confirm that this remains the canonical origin before signing or distributing binaries. The launcher icon uses the current public PWA icon. For a test deployment, set `BLISSFUL_STUDIO_ORIGIN` in the build environment to the exact HTTPS origin (no path). Run only public/guest smoke checks against production, and do not make live AI or payment requests. Expo Go can be used for basic interface smoke tests, but is not a substitute for a signed, standalone build.
 
 ### Build locally or with EAS (after owner approval)
 

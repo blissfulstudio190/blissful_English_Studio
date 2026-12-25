@@ -20,7 +20,7 @@ test('rejects non-HTTPS or ambiguous build origins', () => {
 
 test('top-level only exact origin allowed; HTTPS embeds remain external to app session', () => {
   for (const url of [origin + '.evil.test', 'https://evil.test/' + origin,
-    'https://evil.blissful-english.onrender.com', origin + ':8443/', 'https://meet.google.com/abc-defg-hij']) {
+    'https://evil.blissful-english-studio.com', origin + ':8443/', 'https://meet.google.com/abc-defg-hij']) {
     assert.equal(classify(url), 'external', url);
     assert.equal(classify(url, origin, { isTopFrame: false }), 'frame', url);
   }
@@ -28,9 +28,9 @@ test('top-level only exact origin allowed; HTTPS embeds remain external to app s
 });
 
 test('unsafe, local and untrusted custom schemes never navigate', () => {
-  for (const url of ['http://blissful-english.onrender.com', 'javascript:alert(1)',
+  for (const url of ['http://blissful-english-studio.com', 'javascript:alert(1)',
     'file:///etc/passwd', 'content://contacts', 'data:text/html,hi', 'intent://open', 'blob:' + origin + '/1',
-    'https://evil.test@blissful-english.onrender.com', 'https://blissful-english.onrender.com@evil.test',
+    'https://evil.test@blissful-english-studio.com', 'https://blissful-english-studio.com@evil.test',
     ' https://evil.test', 'https://evil.test\\x', 'https://evil.test/\nfoo', '', null]) {
     assert.equal(classify(url), 'block', String(url));
   }

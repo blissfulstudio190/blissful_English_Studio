@@ -2,7 +2,7 @@
 
 // This is a build-time choice, not an editable address field. Never route credentials
 // to a guessed hostname or a user-supplied origin.
-const PRODUCTION_ORIGIN = 'https://blissful-english.onrender.com';
+const PRODUCTION_ORIGIN = 'https://blissful-english-studio.com';
 const APP_USER_AGENT = 'BlissfulStudioApp/1.0';
 
 // Use the same strict parsing rules for build configuration and WebView navigation.

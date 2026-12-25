@@ -4,13 +4,13 @@
 
 ## 설정
 
-운영 서비스의 `PUBLIC_BASE_URL`과 아래 주소의 도메인이 같은지 확인합니다. 별도 도메인으로 운영하면 세 주소의 도메인을 함께 변경합니다. 등록한 주소와 방문 중인 도메인이 다르면 로그인 버튼이 나타나지 않습니다.
+운영 주소는 `https://blissful-english-studio.com`입니다. 기존 주소 `https://blissful-english.onrender.com`을 쓰는 학생도 로그인할 수 있도록 **각 콘솔에 두 도메인의 콜백을 모두 등록**하고 기존 콜백은 지우지 않습니다. 아래 새 콜백을 먼저 등록한 다음 `PUBLIC_BASE_URL`을 새 주소로 변경합니다. 순서가 바뀌면 새 주소에서 간편 로그인이 실패합니다. 두 주소 외의 도메인에서는 로그인 버튼이 나타나지 않습니다.
 
 | 개발자 콘솔 | 리디렉션 URI | Render 환경변수 |
 | --- | --- | --- |
-| [카카오](https://developers.kakao.com/console/app) | `https://blissful-english.onrender.com/api/student/social/kakao/callback` | `KAKAO_LOGIN_CLIENT_ID` (REST API 키), `KAKAO_LOGIN_CLIENT_SECRET` |
-| [네이버](https://developers.naver.com/apps/#/list) | `https://blissful-english.onrender.com/api/student/social/naver/callback` | `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET` |
-| [Google](https://console.cloud.google.com/auth/clients) | `https://blissful-english.onrender.com/api/student/social/google/callback` | `GOOGLE_LOGIN_CLIENT_ID`, `GOOGLE_LOGIN_CLIENT_SECRET` |
+| [카카오](https://developers.kakao.com/console/app) | `https://blissful-english-studio.com/api/student/social/kakao/callback` | `KAKAO_LOGIN_CLIENT_ID` (REST API 키), `KAKAO_LOGIN_CLIENT_SECRET` |
+| [네이버](https://developers.naver.com/apps/#/list) | `https://blissful-english-studio.com/api/student/social/naver/callback` | `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET` |
+| [Google](https://console.cloud.google.com/auth/clients) | `https://blissful-english-studio.com/api/student/social/google/callback` | `GOOGLE_LOGIN_CLIENT_ID`, `GOOGLE_LOGIN_CLIENT_SECRET` |
 
 1. 카카오 로그인을 활성화하고 REST API 키의 리디렉션 URI와 클라이언트 시크릿을 설정합니다. 동의 항목은 필요한 경우 이메일만 사용합니다. 채널 추가, 친구 목록, 메시지 전송은 사용하지 않습니다.
 2. 네이버 로그인 웹 환경에 서비스 주소와 콜백을 등록합니다. 이메일 외의 추가 프로필은 요청하지 않습니다. 네이버에 필요한 검수를 완료한 뒤 일반 사용자 접근을 확인합니다.

@@ -356,7 +356,7 @@ function installRich(id,name){
 // Static teacher forms are mounted by initializeTeacherEditors after session verification.
 function studioCopyright(){return '© '+new Date().getFullYear()+' Blissful English Studio. All rights reserved. (Original studio materials only.) 원문 링크 공유 허용 · 무단 복제 및 재배포 금지.'}
 function studioCopyrightLine(){return make('p','tiny studio-rights-notice',studioCopyright())}
-function socialURL(p,page,source){const u=new URL('https://blissful-english.onrender.com');if(!local&&location.protocol==='https:'&&!location.pathname.startsWith('/review'))u.host=location.host;u.pathname='/public/'+(page==='board'?'student-board':'beatitudes')+'/'+encodeURIComponent(p.id);if(source){u.searchParams.set('utm_source',source);u.searchParams.set('utm_medium','social')}return u.href}
+function socialURL(p,page,source){const u=new URL('https://blissful-english-studio.com');if(!local&&location.protocol==='https:'&&!location.pathname.startsWith('/review'))u.host=location.host;u.pathname='/public/'+(page==='board'?'student-board':'beatitudes')+'/'+encodeURIComponent(p.id);if(source){u.searchParams.set('utm_source',source);u.searchParams.set('utm_medium','social')}return u.href}
 function socialShareable(p,page){return !config.review&&!location.pathname.startsWith('/review')&&p.shareable!==false&&p.shareable!==0&&(page==='board'?p.visibility==='public':p.published===true)}
 async function socialCopy(text){try{await copyStudioText(text);return true}catch{prompt('복사해 주세요 / Copy this text',text);return false}}
 function socialOpen(url){window.open(url,'_blank','noopener,noreferrer')}
