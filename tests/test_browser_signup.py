@@ -2662,20 +2662,6 @@ class BrowserSignup(unittest.TestCase):
                     cell.evaluate('element=>window.initialCalendarCell=element')
                     cell.click()
                     page.wait_for_function("window.initialCalendarCell?.isConnected && window.initialCalendarCell.getAttribute('aria-pressed')==='true'")
-                    # Today can be open with no times left, for example on a holiday evening.
-                    # Use the real schedule, but move on to a day that still has a lesson time.
-                    slots=page.locator('#homeSlots button')
-                    def find_open_day():
-                        days=page.locator('#homeCalendar button[data-home-date]:enabled')
-                        for index in range(days.count()):
-                            days.nth(index).click()
-                            page.wait_for_function("!document.querySelector('#homeSlotHint').textContent.includes('확인 중')")
-                            if slots.count():
-                                return True
-                        return False
-                    if not find_open_day():
-                        page.locator('#homeNext').click()
-                        self.assertTrue(find_open_day())
                     page.locator('#homeSlots button').first.click()
                     choice=page.locator('#guestBookingChoice')
                     self.assertTrue(choice.is_visible())
