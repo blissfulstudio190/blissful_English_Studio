@@ -12,10 +12,11 @@ def init(c):
       receipt_name TEXT NOT NULL DEFAULT '', receipt_type TEXT NOT NULL DEFAULT '', receipt BLOB,
       created REAL NOT NULL, voided REAL)""")
     columns = {row[1] for row in c.execute('PRAGMA table_info(accounting_entries)')}
-    for name in ('student_id', 'void_reason'):
+    for name in ('student_id', 'void_reason', 'import_id'):
         if name not in columns:
             c.execute("ALTER TABLE accounting_entries ADD COLUMN " + name + " TEXT NOT NULL DEFAULT ''")
     c.execute("CREATE INDEX IF NOT EXISTS accounting_entries_student ON accounting_entries(student_id,day)")
+    c.execute("CREATE INDEX IF NOT EXISTS accounting_entries_import ON accounting_entries(import_id) WHERE import_id<>''")
     c.execute("CREATE INDEX IF NOT EXISTS accounting_entries_day ON accounting_entries(day,kind)")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS accounting_settlement_ref ON accounting_entries(reference) WHERE kind='settlement' AND voided IS NULL")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS accounting_recurring_month ON accounting_entries(template_id,substr(day,1,7)) WHERE template_id<>'' AND voided IS NULL")

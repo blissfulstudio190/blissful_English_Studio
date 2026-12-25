@@ -1348,12 +1348,13 @@ class LaunchReadiness(unittest.TestCase):
             'admin_student_accounting':('/api/admin/accounting/student','GET'),
             'admin_accounting_entry':('/api/admin/accounting/entry','POST'),
             'admin_accounting_receipt':('/api/admin/accounting/receipt/<ident>','GET'),
+            'admin_accounting_import':('/api/admin/accounting/import/<action>','POST'),
         }
         rules={rule.endpoint:rule for rule in s.app.url_map.iter_rules()}
         for endpoint,(url,method) in expected.items():
             self.assertEqual(rules[endpoint].rule,url)
             self.assertIn(method,rules[endpoint].methods)
-            target=url.replace('<ident>','not-found')
+            target=url.replace('<ident>','not-found').replace('<action>','preview')
             response=member.get(target) if method=='GET' else self.post(member,target,{})
             self.assertEqual(response.status_code,403)
         response=teacher.get('/api/admin/accounting/student?owner=student_a')

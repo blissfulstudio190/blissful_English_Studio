@@ -1,0 +1,106 @@
+"""Review one uploaded Excel file in the composed Accounting page with synthetic rows."""
+import unittest
+from datetime import date
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+from studio_accounting_validation import CATEGORIES
+from studio_assets import public_scripts, public_styles, startup_shell
+
+
+def entry(row, kind, description, amount, **extra):
+    return dict(dict(row=row, kind=kind, day='2026-12-01', merchant=description, description=description,
+                     amount=amount, method='Card', category='', student_id='', reference='', suggested=False,
+                     recorded='', possible=''), **extra)
+
+
+class AccountingImportPage(unittest.TestCase):
+    def test_review_partial_save_undo_and_phone_rows(self):
+        rows = [entry(2, 'expense', '월세', 500000, category='Rent', suggested=True),
+                entry(3, 'expense', '한솔상사', 42000), entry(4, 'expense', '교보문고', None, category='Teaching materials'),
+                entry(5, 'sale', '입금', 360000, possible='Pass payment · 2026-12-01 · Casey'),
+                entry(6, 'sale', 'Casey 입금', 190000, recorded='Pass payment · 2026-12-01 · Casey')]
+        zero = dict.fromkeys(('gross', 'refund', 'legacy_gross', 'legacy_refund', 'manual_sales', 'expenses', 'fees',
+                              'net_receipts', 'cash_surplus', 'settlements', 'pending_refunds', 'unused', 'reserved', 'expired',
+                              'ended', 'noshow', 'teaching_minutes', 'students', 'output_vat_recorded', 'input_vat_recorded',
+                              'unknown_vat', 'real_test_receipts', 'real_test_refunds'), 0)
+        report = dict(start='2026-12-01', end='2026-12-31', payments=[], excluded_payments=[], entries=[], passes=[],
+                      templates=[], categories=CATEGORIES, totals=zero, bundles={}, expense_categories={}, monthly={},
+                      flow={}, performance={}, attention={}, exceptions={}, monthly_closes=[], excluded_order_ids=[])
+        data = {'/api/student/me': dict(teacher=True, student=None), '/api/config': dict(demo=True, business=[]),
+                '/api/studio/workspace': dict(students=[dict(id='s', name='Casey', created=1)], adjustments=[], items=[]),
+                '/api/admin/accounting': report, '/api/admin/accounting/import/preview': dict(rows=rows, categories=CATEGORIES),
+                '/api/admin/accounting/import/save': dict(ok=True), '/api/admin/accounting/import/undo': dict(ok=True)}
+        shell = startup_shell(date(2026, 12, 26), (), 'teacher')
+        assets = {f'/studio-assets/{key}-{h}.js': body for key, (h, body, _) in public_scripts().items()}
+        assets[f'/studio-assets/styles-{public_styles()[0]}.css'] = public_styles()[1]
+        errors, writes = [], []
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            if url.path == '/':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=shell)
+            if url.path in assets:
+                return route.fulfill(content_type='text/css' if url.path.endswith('.css') else 'application/javascript',
+                                     body=assets[url.path])
+            if '/import/' in url.path:
+                writes.append((url.path.rsplit('/', 1)[1], route.request.post_data_json))
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=data.get(url.path, dict(items=[], rows=[], students=[], orders=[], messages=[],
+                                                                  slots=[], notifications=[], records=[], bookings=[], threads=[])))
+            return route.fulfill(status=204)
+
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(viewport={'width': 1460, 'height': 900}, service_workers='block', timezone_id='Asia/Seoul')
+            page.clock.set_fixed_time('2026-12-26T03:00:00Z')
+            page.route('**/*', serve)
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.goto('https://studio.test/?page=accounting', wait_until='domcontentloaded')
+            expect(page.locator('#acctUpload')).to_be_visible()
+            # A drop outside the Accounting section still opens the review, never the raw file.
+            handled = page.evaluate("""()=>{const d=new DataTransfer();d.items.add(new File(['x'],'december.xlsx'));
+                return !document.body.dispatchEvent(new DragEvent('drop',{dataTransfer:d,bubbles:true,cancelable:true}))}""")
+            self.assertTrue(handled)
+            review = page.locator('#acctImport')
+            heads = review.locator('.acct-import-group h3')
+            expect(heads).to_have_text(['Needs a check (3)', 'Ready (1)'])
+            expect(review.locator('details')).not_to_have_attribute('open', '')
+            expect(review.locator('.field-check')).to_have_count(2)
+            expect(review.get_by_text('Suggested', exact=True)).to_have_count(1)
+            boxes = review.locator('.acct-import-group').last.locator('.acct-import-row').first
+            self.assertLess(boxes.bounding_box()['height'], 64)
+            page.set_viewport_size({'width': 390, 'height': 844})
+            ready = review.locator('.acct-import-group').last.locator('.acct-import-row').first
+            tops = [ready.locator('.acct-import-'+k).bounding_box() for k in ('description', 'amount', 'day', 'category')]
+            self.assertLess(abs(tops[0]['y']-tops[1]['y']), 4)
+            self.assertGreater(tops[3]['y'], tops[0]['y']+tops[0]['height']-1)
+            self.assertLess(tops[2]['y'], tops[3]['y']+tops[3]['height'])
+            self.assertLess(ready.bounding_box()['height'], 100)
+            expect(ready.get_by_role('button', name='Leave out')).to_be_hidden()
+            ready.locator('.acct-import-more').click()
+            expect(ready.get_by_role('button', name='Leave out')).to_be_visible()
+            self.assertEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+            page.set_viewport_size({'width': 1460, 'height': 900})
+            page.get_by_label('Category, row 3').select_option('Equipment')
+            page.get_by_role('button', name='Yes, leave out').click()
+            expect(heads).to_have_text(['Needs a check (1)', 'Ready (2)'])
+            page.get_by_role('button', name='Save 2 entries').click()
+            expect(page.locator('#acctImportStatus')).to_contain_text('2 entries saved.')
+            expect(heads).to_have_text(['Needs a check (1)'])
+            page.get_by_label('Amount, row 4').fill('33000')
+            page.get_by_label('Amount, row 4').press('Tab')
+            page.get_by_role('button', name='Save 1 entry').click()
+            expect(page.locator('#acctImportStatus')).to_contain_text('3 entries saved.')
+            expect(review).to_be_hidden()
+            page.locator('#acctImportStatus').get_by_role('button', name='Undo').click()
+            expect(page.locator('#acctImportStatus')).to_have_text('Upload removed.')
+            saved = [w[1] for w in writes if w[0] == 'save']
+            self.assertEqual([[r['row'] for r in s['entries']] for s in saved], [[2, 3], [4]])
+            self.assertEqual([w[1]['import_id'] for w in writes if w[0] == 'undo'], [s['import_id'] for s in saved])
+            self.assertEqual(errors, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -8,6 +8,7 @@ from flask import Response, jsonify, request
 from studio_http import private_json
 from studio_notification_state import MANUAL_PAYMENT_PREFIX, record_teacher_notice
 import studio_accounting as accounting
+import studio_accounting_import as accounting_import
 
 
 def record_payment_adjustment(c, data, action, current):
@@ -161,6 +162,20 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
             return jsonify(ok=True)
         except LedgerActionError as exc: return error(str(exc),exc.status)
         except sqlite3.IntegrityError: return error('This settlement reference or monthly repeat already exists.',409)
+        except (ValueError,TypeError) as exc: return error(str(exc),400)
+
+    @app.post('/api/admin/accounting/import/<action>')
+    def admin_accounting_import(action):
+        if not auth(): return error('Admin login required.',403)
+        steps={'preview':accounting_import.preview,'save':accounting_import.save,'undo':accounting_import.undo}
+        if action not in steps: return error('Invalid action.',404)
+        try:
+            with connect() as c:
+                c.execute('BEGIN' if action=='preview' else 'BEGIN IMMEDIATE')
+                result=steps[action](c,body(),now())
+                c.commit()
+            return private_json(result if action=='preview' else dict(ok=True))
+        except sqlite3.IntegrityError: return error('A settlement reference in this file already exists.',409)
         except (ValueError,TypeError) as exc: return error(str(exc),400)
 
     @app.get('/api/admin/accounting/receipt/<ident>')
