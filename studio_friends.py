@@ -116,15 +116,14 @@ def assign_default_name(c, owner):
         pass
 
 
-def profile(c, owner, audience='friends'):
-    """The saved garden profile, created on first use. `audience` applies only to a new one."""
+def profile(c, owner):
     current = c.execute('SELECT * FROM friend_profiles WHERE owner=?',(owner,)).fetchone()
     if current and current['garden_name_key']:
         return current
     if not current:
         # Opaque stable token is internal only: existing links and in-flight actions survive renames.
         c.execute('INSERT INTO friend_profiles(owner,code,audience) VALUES(?,?,?)',
-                  (owner, secrets.token_hex(8), audience))
+                  (owner, secrets.token_hex(8), 'friends'))
     assign_default_name(c, owner)
     return c.execute('SELECT * FROM friend_profiles WHERE owner=?', (owner,)).fetchone()
 

@@ -12,7 +12,6 @@ import studio_request_context as context
 import studio_settings as settings
 import studio_signup_email as email_verification
 import studio_social_links as social_links
-from studio_friends import profile as garden_profile
 from studio_notification_state import NOTIFICATION_KINDS, record_teacher_notice
 from studio_request_context import body, error, review_request, set_student
 from studio_security import new_password_error, password_hash, validate_english_name
@@ -96,8 +95,6 @@ def register_routes(app):
                     record_teacher_notice(c,'signup:'+ident,'signup',ident,'',time.time())
                 else:
                     c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,english_last_name,english_first_name,english_middle_initial,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,context.now().timestamp(),1,settings.POLICY_VERSION,time.time(),english_last,english_first,middle,birthday))
-                # The signup form says that a new garden starts open to everyone. Earlier members keep theirs.
-                garden_profile(c, ident, audience='public')
                 if social:
                     social_links.attach(c, ident, email, x['social_ticket'])
                 # Transactional payment/issuance and upcoming lesson reminders are on by default for new members.
