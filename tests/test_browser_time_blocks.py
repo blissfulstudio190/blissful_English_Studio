@@ -26,6 +26,21 @@ class BrowserTimeBlocks(unittest.TestCase):
         cls.studio = app
         app.app.config.update(TESTING=True)
 
+    def serve(self, client):
+        def handle(route):
+            req, url = route.request, urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            reply = client.open(url.path + ('?' + url.query if url.query else ''), method=req.method,
+                                data=req.post_data_buffer, headers={
+                                    k: v for k, v in req.headers.items() if k in ('content-type', 'x-booking-request')})
+            route.fulfill(status=reply.status_code, body=reply.data, content_type=reply.content_type)
+        return handle
+
+    def setUp(self):
+        with self.studio.db() as c:
+            c.execute("DELETE FROM bookings WHERE status<>'blocked'")
+
     def test_week_view_opens_closes_undoes_and_keeps_lessons(self):
         s, day = self.studio, '2027-01-05'
         with s.db() as c:
@@ -40,15 +55,7 @@ class BrowserTimeBlocks(unittest.TestCase):
             return visitor.get(f'/api/slots?date={date}&duration=50').json['slots']
 
         errors = []
-
-        def serve(route):
-            req, url = route.request, urlsplit(route.request.url)
-            if url.hostname != 'studio.test':
-                return route.abort()
-            reply = client.open(url.path + ('?' + url.query if url.query else ''), method=req.method,
-                                data=req.post_data_buffer, headers={
-                                    k: v for k, v in req.headers.items() if k in ('content-type', 'x-booking-request')})
-            route.fulfill(status=reply.status_code, body=reply.data, content_type=reply.content_type)
+        serve = self.serve(client)
 
         fixed = datetime(2026, 12, 25, 12, 0, tzinfo=s.KST)
         preview = os.environ.get('TIME_BLOCK_PREVIEW')
@@ -145,6 +152,124 @@ class BrowserTimeBlocks(unittest.TestCase):
                 "e=>{e.value='bangbae';e.dispatchEvent(new Event('change'))}")
             expect(bar).to_contain_text('장소를 바꿨어요')
             expect(grid.locator(f'[data-date="{day}"] select')).to_have_value('bangbae')
+            self.assertEqual(errors, [])
+
+
+    def test_lesson_is_added_from_the_calendar(self):
+        import studio_checkout_policy
+        s, day = self.studio, '2026-12-29'
+        fixed = datetime(2026, 12, 25, 12, 0, tzinfo=s.KST)
+        with s.db() as c:
+            status = 'paid' if studio_checkout_policy.real_pass_mode() else 'demo'
+            for ident, name in (('dana', 'Dana Sample'), ('evan', 'Evan Sample'), ('fran', 'Fran Sample')):
+                c.execute("INSERT INTO students(id,name,email,phone,password_hash,created) VALUES(?,?,?,'','x',1)",
+                          (ident, name, ident + '@example.test'))
+            for ident, owner, duration, expiry in (
+                    ('dana50', 'dana', 50, '2027-03-01'), ('dana100', 'dana', 100, '2027-03-01'),
+                    ('fran50', 'fran', 50, '2026-12-27')):
+                c.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,expires_at)
+                             VALUES(?,?,?,4,4,0,?,1,?)""",
+                          (ident, owner, duration, status, datetime.fromisoformat(expiry + 'T00:00+09:00').timestamp()))
+        client = s.app.test_client()
+        errors, preview = [], os.environ.get('TIME_BLOCK_PREVIEW')
+
+        def booked(owner):
+            with s.db() as c:
+                return [tuple(r) for r in c.execute("""SELECT date,start,end,duration,pass_order,lesson_mode,lesson_location
+                    FROM bookings WHERE student_id=? AND status IN ('paid','demo') ORDER BY date,start""", (owner,))]
+
+        with patch('studio_request_context.now', return_value=fixed), patch('time.time', return_value=fixed.timestamp()), \
+                sync_playwright() as pw, pw.chromium.launch() as browser:
+            with client.session_transaction() as sess:
+                sess['teacher'] = True
+            page = browser.new_page(viewport={'width': 1460, 'height': 1000}, service_workers='block')
+            page.clock.set_fixed_time(fixed)
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.route('**/*', self.serve(client))
+            page.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
+            grid, bar = page.locator('#weekGrid'), page.locator('#weekBar')
+            who, length, place = (bar.get_by_label(x, exact=True) for x in ('학생', '수업 시간', '수업 방식'))
+            add = bar.get_by_role('button', name='수업 추가', exact=True)
+
+            def cell(date, time):
+                return grid.locator(f'[data-key="{date} {time}"]')
+
+            def choose(select, value):
+                expect(select).to_be_enabled()  # The roster loads after the first tap.
+                select.evaluate("(e,v)=>{e.value=v;e.dispatchEvent(new Event('change'))}", value)
+
+            expect(grid.locator('.week-day')).to_have_count(7)
+            # The month calendar leads to the same week, where the student is chosen in place.
+            page.locator('.admin-cal-day', has=page.locator('.admin-day-area', has_text='29')).get_by_role(
+                'button', name='+', exact=True).click()
+            cell(day, '14:00').click()
+            expect(who).to_be_enabled()
+            expect(length).to_be_hidden()
+            expect(add).to_be_disabled()
+            choose(who, 'dana')
+            self.assertEqual(length.locator('option').all_text_contents(),
+                             ['50분 · 4회 · 14:50까지', '100분 · 4회 · 15:40까지'])
+            expect(length).to_have_value('50')
+            # Marking a longer time keeps the student and suggests the longer lesson.
+            for time in ('14:30', '15:00', '15:30'):
+                cell(day, time).click()
+            expect(who).to_have_value('dana')
+            expect(length).to_have_value('100')
+            choose(length, '50')
+            choose(place, 'online')
+            for name, width, height in (('desktop', 1460, 1000), ('phone', 320, 800), ('phone-390', 390, 844), ('landscape', 844, 390)):
+                page.set_viewport_size(dict(width=width, height=height))
+                boxes = bar.locator('.week-book :is(select,button):visible').evaluate_all(
+                    'els=>els.map(e=>{const r=e.getBoundingClientRect(),b=e.closest(".week-bar").getBoundingClientRect();'
+                    'return [r.height,r.left>=b.left&&r.right<=b.right+1]})')
+                self.assertEqual(len(boxes), 4)
+                self.assertTrue(all(h >= 44 and inside for h, inside in boxes), (name, boxes))
+                self.assertLessEqual(page.locator('#weekCard').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
+                if preview:
+                    cell(day, '14:00').evaluate("e=>e.scrollIntoView({block:'center'})")
+                    page.screenshot(path=f'{preview}/add-{name}.png')
+            page.set_viewport_size(dict(width=1460, height=1000))
+            add.click()
+            expect(bar).to_contain_text('Dana Sample · 12월 29일 (화) 14:00–14:50 수업을 추가했어요')
+            expect(cell(day, '14:00')).to_contain_text('Dana Sample')
+            if preview:
+                page.screenshot(path=f'{preview}/add-done.png')
+            self.assertEqual(booked('dana'), [(day, '14:00', '14:50', 50, 'dana50', 'online', 'online')])
+            with s.db() as c:
+                self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='dana50'").fetchone()[0], 3)
+
+            # A 100-minute lesson is not offered when the next lesson is too close.
+            cell(day, '13:00').click()
+            expect(who).to_have_value('')
+            choose(who, 'dana')
+            self.assertEqual(length.locator('option').evaluate_all('els=>els.map(e=>[e.value,e.disabled])'),
+                             [['50', False], ['100', True]])
+            # A pass that ends before the lesson cannot pay for it.
+            choose(who, 'fran')
+            expect(bar.get_by_role('alert')).to_have_text('이 시간에 쓸 수 있는 수강권이 없어요')
+            expect(add).to_be_disabled()
+            # No pass at all: the lesson is added without one, as on the Students page.
+            choose(who, 'evan')
+            expect(length.locator('option:checked')).to_contain_text('수강권 없이')
+            add.click()
+            expect(cell(day, '13:00')).to_contain_text('Evan Sample')
+            self.assertEqual(booked('evan'), [(day, '13:00', '13:50', 50, None, 'in_person', 'yeongdeungpo')])
+
+            # Someone else took the time meanwhile: explain, reload and add nothing.
+            cell('2026-12-30', '15:00').click()
+            choose(who, 'dana')
+            with s.db() as c:
+                c.execute("""INSERT INTO bookings(id,date,start,end,duration,name,status,student_id)
+                             VALUES('taken','2026-12-30','15:00','15:50',50,'Casey Sample',?,'casey')""", (status,))
+            add.click()
+            expect(bar.get_by_role('alert')).to_contain_text('Time unavailable.')
+            expect(cell('2026-12-30', '15:00')).to_contain_text('Casey Sample')
+            self.assertEqual(len(booked('dana')), 1)
+            # Separate times can still be closed together, without a lesson form.
+            cell('2026-12-30', '13:00').click()
+            cell('2026-12-31', '13:00').click()
+            expect(bar.locator('.week-book')).to_have_count(0)
+            expect(bar.get_by_role('button', name='선택한 날만 닫기')).to_be_visible()
             self.assertEqual(errors, [])
 
 

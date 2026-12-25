@@ -418,8 +418,8 @@ function renderManualCalendar(){
  });
 }
 // A student with no usable pass at all is booked without one; otherwise the pass is used.
-function manualWithoutPass(target){
- return !!target&&!target.invited_pending&&![25,50,100].some(n=>manualPassCount(target,n)>=1);
+function manualWithoutPass(target,orders=manualOrderRows){
+ return !!target&&!target.invited_pending&&![25,50,100].some(n=>manualPassCount(target,n,0,orders)>=1);
 }
 function renderManualDurations(){
  const f=$('#manualForm'),el=$('#manualDurations'),target=currentManagedStudent();
@@ -446,8 +446,8 @@ function renderManualDurations(){
 function manualPassBalance(target,duration,until=0){
  return target.invited_pending||manualWithoutPass(target)?1:manualPassCount(target,duration,until);
 }
-function manualPassCount(target,duration,until=0){
- return manualOrderRows.filter(o=>o.student_id===target.id&&Number(o.duration)===duration&&activePass(o)&&expiryMillis(o)>=until)
+function manualPassCount(target,duration,until=0,orders=manualOrderRows){
+ return orders.filter(o=>o.student_id===target.id&&Number(o.duration)===duration&&activePass(o)&&expiryMillis(o)>=until)
   .reduce((sum,o)=>sum+Number(o.remaining),0);
 }
 
