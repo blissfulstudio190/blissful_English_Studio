@@ -465,3 +465,24 @@ Lab results on the same synthetic data, 390 px, 4x CPU slowdown, 20 Mbps and 180
 
 First content paints at about 1.1 s in both. The calendar holds more than 200 upcoming bookings here, which is what keeps it near 0.5 s. Median member menu click to paint fell from about 285 ms to 210 ms, and member pages scrolled at 57-60 fps. Menus showed the same destinations as before in 420 combinations of role, page and width.
 Production runs in Oregon, so each request from Korea also pays the ocean round trip.
+
+### First load, server threads and timing (2026-12-25)
+
+- **Study code after the first page.** Home, Booking and the teacher calendar open without the Reader and journal bundle. It is fetched early at low priority and runs once the page has loaded (`loadStudyAfterFirstView`). Until then a button press is held, starts the load at once and then runs. Other pages still wait for the bundle, and so does a mock-test result saved before signing up. A new landing page belongs in `studioLightViews` only if it works without that bundle.
+- **Header.** Menus ask for fonts after loading, and read their width again when the page's class changes instead of measuring once with the old width.
+- **Footer logo.** Signed-in pages use the 34 KB WebP that guests already had, not also the 114 KB PNG.
+- **Threads.** `studio_request_timing.widen_server` raises Waitress's default from 4 to 8 on Render. One AI answer can hold a thread for up to 28 seconds. `--threads` in the start command still wins.
+- **Timing logs.** Logger `studio.timing` writes `Slow API request` at 300 ms or more, `API timing` every 10 minutes while requests arrive (count, p50, p95, max and the three slowest endpoints), and `AI call` with the kind, model, seconds, output tokens and outcome. They hold no member, query, body or answer. Queue wait and network time are not included.
+
+Lab results against main at ec4bed05: same synthetic data, cold cache, HTTP/2, 20 Mbps, median of five loads. Not field data.
+
+| First load | Before | After |
+| --- | --- | --- |
+| Member, phone (4x slower CPU), 180 ms | 2.9 s | 1.9 s |
+| Teacher, phone (4x slower CPU), 180 ms | 3.0 s | 2.2 s |
+| Member, phone (4x slower CPU), 80 ms | 2.6 s | 2.0 s |
+| Teacher, phone (4x slower CPU), 80 ms | 2.7 s | 2.3 s |
+| Member, desktop, 180 ms | 1.1 s | 1.0 s |
+| Teacher, desktop, 180 ms | 1.2 s | 1.1 s |
+
+Single teacher phone loads ranged from 2.1 to 2.6 s. Teacher pages scrolled at 56-60 fps with the CPU slowed four times. Correction prompts already ask only for the text and short tips, so most AI time is the provider writing.
