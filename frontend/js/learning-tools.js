@@ -310,7 +310,9 @@ function paintGardenSeeds(seeds){
 }
 // The greenhouse starts empty. Place 0 is the middle of the bench, 1-4 its sides and 5-8 the shelves.
 // The student can move any pot. My collection still holds every plant once the places are full.
-const greenhousePhone=matchMedia('(max-width:649.98px)');
+// Two dashboard columns are still narrow on a tablet, so it uses the phone places.
+const greenhousePhone=matchMedia('(max-width:1039.98px)');
+const plantTone=(index,cycle)=>(.8+((index*7+cycle*3)%10)*.055).toFixed(2);
 const growingPot=-1;
 let gardenLayouts={},gardenLayoutSave=Promise.resolve();
 const greenhouseView=()=>greenhousePhone.matches?'phone':'wide';
@@ -334,6 +336,7 @@ function paintGreenhouse(count){
  if(!host)return;
  const places=greenhousePlaces(count);
  $('#gardenArt').dataset.place=places.indexOf(growingPot);
+ $('#gardenArt').style.setProperty('--tone',plantTone(StudioGardenArt.variety(gardenOwner,count,gardenOrder).index,count));
  const key=[gardenOwner,count,...places,...(gardenOrder||[])].join();
  if(host.dataset.key===key)return;
  host.dataset.key=key;
@@ -348,6 +351,7 @@ function paintGreenhouse(count){
    plant.setAttribute('role','button');
    plant.setAttribute('aria-label',v.name+' · '+v.ko+' 화분 옮기기, 방향키로도 옮길 수 있어요');
    plant.innerHTML=StudioGardenArt.plant(3,57,cycle,gardenOwner,'greenhouse'+cycle,0,gardenOrder);
+   plant.style.setProperty('--tone',plantTone(v.index,cycle));
    movablePot(plant,()=>cycle);
   }
   plant.dataset.place=place;
