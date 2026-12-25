@@ -5523,11 +5523,21 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(client.get(route,headers=headers).json['state'],'ready')
                     create.assert_not_called()
                 self.assertEqual(before,(daily.stat().st_mtime_ns,weekly.stat().st_mtime_ns))
+                # With outside storage set up, the day is finished only when that copy arrived too.
+                with patch('studio_offsite_backup.enabled',return_value=True), \
+                        patch('studio_offsite_backup.upload',side_effect=[OSError('offline'),None]) as upload:
+                    self.assertEqual(client.get(route,headers=headers).json['state'],'pending')
+                    for expected in ('pending','ready'):
+                        self.assertEqual(client.post(route,headers=headers,json={}).json['state'],'already_saved')
+                        self.assertEqual(client.get(route,headers=headers).json['state'],expected)
+                    self.assertEqual(upload.call_args.args,(daily,date.date()))
+                    self.assertEqual(client.post(route,headers=headers,json={}).status_code,200)
+                    self.assertEqual(upload.call_count,2)
                 s.record_restore_evidence(weekly.name,'failed')
                 self.assertEqual(client.get(route,headers=headers).json['state'],'pending')
             finally:
                 with s.db() as c:
-                    c.execute('DELETE FROM backup_restore_evidence WHERE name=?',(weekly.name,))
+                    c.execute("DELETE FROM backup_restore_evidence WHERE name=? OR name LIKE 'offsite-%'",(weekly.name,))
                 daily.unlink(missing_ok=True)
                 weekly.unlink(missing_ok=True)
 

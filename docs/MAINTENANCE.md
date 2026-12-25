@@ -291,6 +291,21 @@ and keep it in encrypted external storage. Restoration must use an isolated
 copy, never the live database. A successful local restore drill does not
 verify the off-site copy.
 
+### Outside backup copy (December 25, 2026)
+
+The daily and weekly files share a disk with the live database. When all four settings below are on the **web service**, the same scheduled run also sends an encrypted copy to S3-compatible storage at another company. Without them nothing changes, and System Status says the backups are only on this server.
+
+| Setting | Value |
+| --- | --- |
+| `OFFSITE_BACKUP_URL` | `https://storage-address/bucket-name` |
+| `OFFSITE_BACKUP_KEY_ID`, `OFFSITE_BACKUP_SECRET` | A key that can only read and write this private bucket |
+| `OFFSITE_BACKUP_PASSPHRASE` | 20 or more characters, also kept somewhere outside Render |
+| `OFFSITE_BACKUP_REGION` | Optional; `auto` unless the storage company names one |
+
+The file is encrypted (AES-256-GCM) before it leaves. Seven daily copies replace one another and the first copy of each month stays. Each upload's size is checked. A failed copy keeps the server's own backup, leaves the day pending so the next window tries again, and turns System Status critical once 36 hours pass without a copy.
+
+**Losing the passphrase makes the copies unreadable, and nobody can recover it.** To restore, download a copy and run `python studio_offsite_backup.py copy.enc restored.sqlite3` with the passphrase set, then follow the isolated restore steps above. Do this once after setup. Only a stand-in storage service was used in tests.
+
 ## Analytics quality and reporting (December 2026)
 
 - GA sources live in `frontend/analytics/` and are composed only into the

@@ -1,4 +1,5 @@
 """Aggregate operational diagnostics. Read-only queries; never expose account identifiers."""
+from studio_offsite_backup import enabled as offsite_enabled
 from studio_notification_state import record_teacher_notice
 
 def operational_integrity(c, current):
@@ -175,11 +176,17 @@ def _add_financial_checks(c, issue_count, integrity, counts):
 def _add_restore_check(c, tables, add, stamp, backup_configured):
     exists = tables.__contains__
     if exists('backup_restore_evidence'):
-        drill=c.execute('SELECT state,checked_at FROM backup_restore_evidence ORDER BY checked_at DESC LIMIT 1').fetchone()
+        drill=c.execute("SELECT state,checked_at FROM backup_restore_evidence WHERE name NOT LIKE 'offsite-%' ORDER BY checked_at DESC LIMIT 1").fetchone()
         age_days=(stamp-drill[1])/86400 if drill else None
         add('restore_drill','Isolated database restore',
             'not_configured' if not backup_configured and not drill else 'warning' if not drill else 'critical' if drill[0]=='failed' else 'warning' if age_days>8 else 'ok',
-            'No recorded restore drill' if not drill else ('Last drill failed' if drill[0]=='failed' else 'Last drill passed')+f' · {max(0,age_days):.1f} days ago; external backup not tested')
+            'No recorded restore drill' if not drill else ('Last drill failed' if drill[0]=='failed' else 'Last drill passed')+f' · {max(0,age_days):.1f} days ago')
+        tries,arrived=c.execute("SELECT COUNT(*),MAX(CASE WHEN state='passed' THEN checked_at END) FROM backup_restore_evidence WHERE name LIKE 'offsite-%'").fetchone()
+        hours=(stamp-arrived)/3600 if arrived else None
+        add('offsite_backup','Outside backup copy',
+            'not_configured' if not offsite_enabled() else 'ok' if arrived and hours<=36 else 'critical' if tries else 'warning',
+            'Backups are only on this server' if not offsite_enabled() else f'Last copy arrived {max(0,hours):.1f} hours ago' if arrived else
+            'No copy has arrived' if tries else 'No copy sent yet')
 
 
 def _add_processing_checks(add, issue_count, counts, calendar_enabled):
