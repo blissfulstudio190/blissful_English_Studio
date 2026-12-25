@@ -19,6 +19,10 @@
 #tenMinutes .ten-steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 /* Steps are light green rows on the white card and the start button is white. */
 #tenMinutes .ten-steps li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;box-sizing:border-box;padding:8px 12px;border-radius:8px;background:#e3eedf;color:#1f2937;font-size:1.0625rem}
+/* A closed or resting day wears the soft sky blue of the 100-minute pass. */
+#tenMinutes:has(>.ten-finish){background:#dceafa;border-color:#9ab9dc}
+#tenMinutes:has(>.ten-finish) .ten-steps li{background:#fff}
+#tenMinutes:has(>.ten-finish) .ten-check{color:#315c87}
 #tenMinutes .ten-finish{color:#315c87;font-size:1.375rem}
 #tenMinutes .ten-finish:lang(en){font-family:var(--studio-display-font,Georgia,serif);font-size:1.625rem;font-synthesis:none}
 #tenMinutes .ten-check{flex:none;color:#304f3b;font-size:1.125rem}
