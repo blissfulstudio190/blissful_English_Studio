@@ -21,6 +21,8 @@
   if(words||d.mistakes_due&&!homework)list.push({kind:'speak',name:stepName('speak'),minutes:3});
   return list;
  }
+ // The highlighter color tells the day apart: green to do, sky blue done, ivory to rest.
+ const title=(text,color,style='')=>{const h=make('h3',style);h.append(make('span','title-mark title-mark--'+color,text));return h};
  function paint(d){
   if(running&&owner===qaIdentity()){
    today=d;host.hidden=false;
@@ -45,13 +47,13 @@
   for(const step of plan){
    const row=make('li');row.append(make('span','',step.name),make('span','ten-minutes',step.minutes+'분'));list.append(row);
   }
-  host.append(make('h3','','오늘의 10분'),make('p','ten-hint','마음이 갈 때, 하나만 해도 좋아요'),list,button('10분 공부하기','secondary ten-start',()=>void start()));
+  host.append(title('오늘의 10분','green'),make('p','ten-hint','마음이 갈 때, 하나만 해도 좋아요'),list,button('10분 공부하기','secondary ten-start',()=>void start()));
   host.hidden=false;
  }
  // The day is closed: the card keeps its place until tomorrow. Stopping early is enough too,
  // so it never shows what was left undone.
  function paintDone(record,more,focus,hint='오늘의 10분을 다 했어요'){
-  const list=make('ul','ten-steps'),heading=make('h3','ten-finish',record.finished?'Finished!':'오늘은 여기까지, 충분해요');
+  const list=make('ul','ten-steps'),heading=title(record.finished?'Finished!':'오늘은 여기까지, 충분해요','sky','ten-finish');
   heading.tabIndex=-1;if(record.finished)heading.lang='en';
   for(const {kind,count} of record.steps){
    const row=make('li'),check=make('span','ten-check','✓');check.setAttribute('role','img');check.setAttribute('aria-label','완료');
@@ -63,7 +65,7 @@
   if(focus&&(document.activeElement===document.body||host.contains(document.activeElement)))heading.focus({preventScroll:true});
  }
  function paintRest(){
-  host.append(make('h3','','오늘은 쉬어 가는 날'),make('p','ten-hint','복습할 게 없어요. 편히 쉬어 가세요'));
+  host.append(title('오늘은 쉬어 가는 날','ivory'),make('p','ten-hint','복습할 게 없어요. 편히 쉬어 가세요'));
   host.hidden=false;
  }
  // Before the first lesson note there is nothing to review yet. Offer two small starts instead.
@@ -81,7 +83,7 @@
    row.append(make('span','',name),done?make('span','start-done','했어요 ✓'):button(action,'secondary',()=>{if(owner===qaIdentity())open()}));
    list.append(row);
   }
-  host.append(make('h3','','처음이라면 하나씩'),make('p','ten-hint','순서 없이, 편한 것부터 해 보세요'),list);
+  host.append(title('처음이라면 하나씩','green'),make('p','ten-hint','순서 없이, 편한 것부터 해 보세요'),list);
   host.hidden=false;
  }
  const valid=id=>id===run&&running&&owner===qaIdentity()&&host.isConnected;

@@ -8411,6 +8411,19 @@ class BrowserDiary(unittest.TestCase):
             self.assertEqual(tones('#todayLearningList>.today-learning-row'),['rgb(248, 245, 237)','rgb(237, 243, 233)','rgb(240, 236, 246)'])
             expect(box).to_have_css('background-color','rgb(255, 255, 255)')
             expect(box.locator('.ten-start')).to_have_css('background-color','rgb(255, 255, 255)')
+            # Only the title text is highlighted, one color for each state. The cards stay white.
+            strokes=dict(green='rgb(211, 230, 203)',sky='rgb(205, 226, 250)',ivory='rgb(244, 233, 203)',lavender='rgb(229, 218, 244)')
+            def marked(text,color,card=box):
+                mark=card.locator('.title-mark')
+                expect(mark).to_have_text(text)
+                self.assertIn(strokes[color],mark.evaluate('e=>getComputedStyle(e).backgroundImage'))
+                expect(card).to_have_css('background-color','rgb(255, 255, 255)')
+                # The stroke keeps the title's own typeface and leaves its text on the card's left edge.
+                self.assertTrue(mark.evaluate('''e=>{const a=getComputedStyle(e),b=getComputedStyle(e.parentElement);
+                    return a.fontFamily===b.fontFamily&&a.fontWeight===b.fontWeight&&Math.abs(parseFloat(a.paddingLeft)+parseFloat(a.marginLeft))<.1}'''))
+                self.assertLess(mark.bounding_box()['width'],card.bounding_box()['width']*.75)
+            marked('오늘의 10분','green')
+            marked('다음 수업','lavender',page.locator('.journey-top-grid>.progress-next'))
             fits('card')
             # On wide screens one large garden stands beside all three left cards. Today's Learning follows at full width.
             def beside(state):
@@ -8488,6 +8501,8 @@ class BrowserDiary(unittest.TestCase):
             # One expression is still due, so a quiet link remains.
             expect(box.get_by_role('button',name='조금 더 하기',exact=True)).to_be_visible()
             expect(box.locator('h3')).to_be_focused()
+            marked('Finished!','sky')
+            self.assertEqual(tones('#tenMinutes .ten-steps li'),['rgb(220, 234, 250)']*3)
             fits('finished');beside('finished')
             page.reload(wait_until='domcontentloaded')
             expect(box.locator('h3')).to_have_text('Finished!')
@@ -8520,7 +8535,7 @@ class BrowserDiary(unittest.TestCase):
             expect(box.locator('h3')).to_have_css('color','rgb(31, 41, 55)')
             expect(box.locator('h3')).to_have_css('font-weight','400')
             expect(box.locator('h3')).to_have_css('font-family',re.compile('^Georgia, "Studio Georgia Latin", "Gowun Dodum"'))
-            expect(box).to_have_css('background-color','rgb(220, 234, 250)')
+            marked('Finished!','sky')
             fits('nothing-due');beside('nothing-due')
             # The same empty schedule without a review today is a day to rest, not a finished one.
             with studio.db() as c:
@@ -8535,7 +8550,7 @@ class BrowserDiary(unittest.TestCase):
             expect(box.locator('h3')).to_have_css('color','rgb(31, 41, 55)')
             expect(box.locator('h3')).to_have_css('font-weight','400')
             expect(box.locator('h3')).to_have_css('font-family',re.compile('^"Studio Georgia Latin", "Gowun Dodum"'))
-            expect(box).to_have_css('background-color','rgb(255, 255, 255)')
+            marked('오늘은 쉬어 가는 날','ivory')
             fits('rest');beside('rest')
             with studio.db() as c:c.executemany('UPDATE vocab_review_schedule SET last_review=? WHERE item_id=?',reviewed)
             with studio.db() as c:
