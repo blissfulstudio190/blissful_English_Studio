@@ -138,12 +138,11 @@ class ExamReportFlow(unittest.TestCase):
         ui('AutoRow').locator('summary').click()
         for name in ('OpenAI', 'Azure Speech', 'My Progress에 저장', '삭제'):
             expect(ui('AutoRow')).to_contain_text(name)
+        expect(ui('BeginExam')).to_have_text('동의하고 시작')
         ui('AutoTranscribe').set_checked(consent)
         self.shot(page, 'consent', ui('Orientation'))
         ui('BeginExam').click()
         expect(page.locator('dialog[open]')).to_have_count(0)
-        expect(ui('Status')).to_contain_text('한 번 더 눌러 주세요')
-        ui('BeginExam').click()
         for number in range(1, 13):
             expect(ui('QuestionNumber')).to_contain_text(f'{number} / ')
             if number in skip:

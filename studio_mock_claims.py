@@ -41,8 +41,9 @@ def move_exam_records(c, old, new):
     if 'speaking_ai_daily' in tables:
         # The member starts with a full member allowance.
         c.execute('DELETE FROM speaking_ai_daily WHERE owner=?', (old,))
-    if 'speaking_exam_checks' in tables:
-        c.execute('DELETE FROM speaking_exam_checks WHERE owner=?', (old,))
+    for table in ('speaking_exam_checks', 'speech_daily'):
+        if table in tables:
+            c.execute(f'DELETE FROM {table} WHERE owner=?', (old,))
     # Signing up creates its own notice for the same person.
     c.execute("DELETE FROM teacher_notice_events WHERE kind='signup' AND owner=?", (old,))
 

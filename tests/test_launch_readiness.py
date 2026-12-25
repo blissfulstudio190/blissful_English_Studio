@@ -642,6 +642,13 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.json['transcript'], 'I went to the park.')
             self.assertIn('no-store', response.headers['Cache-Control'])
             stt.assert_called_once_with(buf.getvalue())
+            # A recording without speech is not reported as an outage.
+            from studio_speaking_routes import NoSpeech
+            stt.side_effect = NoSpeech()
+            silent = self.post(student, path, {'action':'transcribe','consent':True,'audio':audio})
+            self.assertEqual(silent.status_code, 422)
+            self.assertIn('말소리를 찾지 못했어요', silent.json['error'])
+            stt.side_effect = None
             invalid = dict(action='suggest', consent=True, exam='toss', goal='155', task='Respond to questions',
                            question='Where do you go?', transcript='I go park.', answer_seconds=15)
             self.assertEqual(self.post(student, path, invalid).status_code, 400)
