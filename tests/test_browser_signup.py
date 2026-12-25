@@ -2646,8 +2646,6 @@ class BrowserSignup(unittest.TestCase):
                         requests.append(route.request.post_data_json)
                         route.fulfill(json={'ok':True})
                     page.route('**/api/student/signup-email',signup_email)
-                    # Today has no open time left late in the day, so do not depend on the clock.
-                    page.route('**/api/slots?*',lambda route:route.fulfill(json={'slots':['20:00']}))
                     # The canonical homepage must work without the complete app.
                     page.goto(origin+'/', wait_until='load')
                     page.locator('#homeCalendar .day').first.wait_for()
