@@ -282,6 +282,7 @@ function studioSampleLearning(state){
    info.insights={...info.insights,vocab_due:vocab.filter(r=>r.due).length,week:{days,total:{...week,active_days:week.days}}};
    return Object.assign(info,{tasks:taskList(),vocabulary:vocab.length,mistake_progress:mistake,mistakes_due:mistake.due,
      has_speaking_results:true,
+     reviewed_today:[...vocab,...mistakes].some(r=>r.last_review===today)||!!homework.completed,
      review_cohorts:{vocab:cohorts(vocab),mistake:cohorts(mistakes)},progress:month,
      progress_starts:starts,progress_default:dateAt(1).endsWith('-01')?'month':weekday===0?'this_week':'today',encouragements:state.encouragements||{},
      progress_periods:{today:progress(today),this_week:progress(starts.this_week),week,month,all,months_1:rollingPeriod(1),months_3:rollingPeriod(3),

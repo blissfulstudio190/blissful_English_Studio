@@ -1272,6 +1272,20 @@ async function refreshLearningProgress(){
   window.StudioLearningInsights?.exams(d);
  }catch{}
 }
+// Beside the garden, the opened figures lie over the cards below, so anything outside or Escape folds them.
+// Phones keep them in the page flow.
+(function(){
+ const over=matchMedia('(min-width:650px)');
+ const opened=()=>over.matches&&document.querySelector('#myProgressMore[open]');
+ const outside=e=>{const more=opened();if(more&&!e.target.closest?.('.learning-study-grid'))more.open=false};
+ document.addEventListener('pointerdown',outside);
+ document.addEventListener('focusin',outside);
+ document.addEventListener('keydown',e=>{
+  const more=opened();
+  if(e.key!=='Escape'||!more||e.defaultPrevented||document.querySelector('dialog[open],#myProgressMenu[open]'))return;
+  const inside=more.contains(document.activeElement);more.open=false;if(inside)more.querySelector('summary').focus({preventScroll:true});
+ });
+})();
 async function openMyMistakes(onlyId='',initialStage='all',initialMonth='all'){
  if(!canUseVocabulary()||local)return;
  if(!studioLearningInteractive()){

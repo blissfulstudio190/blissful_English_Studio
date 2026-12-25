@@ -832,17 +832,21 @@
  /* My Progress fills the space under the next lesson. Garden keeps the second column. */
  #studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:auto 1fr}
  #studentProgress .journey-top-grid>:is(.progress-next,.learning-study-grid){grid-column:1}
- /* Garden matches the left column. Its plant takes the spare height, and more when My Progress opens. */
+ /* Garden matches the left column. Its plant takes the spare height, and My Progress opens over the cards below without changing either column. */
  #studentProgress .journey-top-grid>#learningGarden{grid-column:2;grid-row:1/span 2;display:flex;flex-direction:column}
  #studentProgress .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
  #studentProgress #learningGarden #gardenArt{width:min(56%,176px)}
- #studentProgress .journey-top-grid:has(#myProgressMore[open])>#learningGarden #gardenArt{width:min(90%,340px)}
  #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>:is(.progress-next,.learning-study-grid){grid-column:1/-1}
  /* Phones open the collection under its garden; two columns keep it below both. */
  #studentProgress .journey-top-grid>#gardenCollection{grid-column:1/-1;order:1}
  #studentProgress .journey-top-grid>.learning-study-grid{align-self:stretch;display:flex;flex-direction:column}
  #studentProgress .journey-top-grid>.learning-study-grid>#learningGoalActions{flex:1;display:flex;flex-direction:column}
  #studentProgress #learningGoalActions>#myProgressOverview{flex:1}
+ /* The opened figures continue the My Progress card downward: same edges, one shadow under the end. */
+ #studentProgress .learning-study-grid:has(#myProgressMore[open]){position:relative;z-index:3}
+ #studentProgress #myProgressMore{position:relative}
+ #studentProgress #myProgressMenu[open]{z-index:2}
+ #studentProgress #myProgressPanel{position:absolute;z-index:1;top:100%;inset-inline:-11px;box-sizing:border-box;padding:0 10px 10px;background:var(--studio-surface);border:1px solid var(--studio-surface-border);border-top:0;border-radius:0 0 10px 10px;box-shadow:0 14px 18px -10px rgba(31,41,55,.28)}
 }
 
 /* Garden and collection share plant artwork and the English / Korean disclosure. */
@@ -3750,7 +3754,10 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #learningTasks .learning-task-moves{display:flex;flex:none;align-self:start}
  #learningTasks .learning-task-moves>button:disabled{opacity:.35;cursor:default}
  #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button) .journey-calendar-icon{display:none!important}
- #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button){grid-template-columns:minmax(0,1fr)}
+ /* Without a lesson, booking stands at the right of the title and its message, in one short card. */
+ #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button) #progressNext{display:contents}
+ #studentProgress .progress-next #progressNext:has(>button)>p{grid-column:1;grid-row:2}
+ #studentProgress .progress-next #progressNext:has(>p)>button.secondary{grid-column:2;grid-row:1/3;align-self:center;justify-self:end;width:auto}
  #profile #passHistoryCard .journey-pass-totals{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
  #profile #profileEmailPassword[hidden]{display:none!important}
  .studio-form-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px}
