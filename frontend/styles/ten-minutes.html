@@ -25,7 +25,8 @@
 #tenMinutes:has(>.ten-finish) .ten-steps li{background:#fff}
 #tenMinutes:has(>.ten-finish) .ten-check{color:#315c87}
 #tenMinutes .ten-finish{font-size:1.375rem}
-#tenMinutes .ten-finish:lang(en){font-size:1.625rem}
+/* Georgia first, so the exclamation mark is drawn in the same face as the letters. */
+#tenMinutes .ten-finish:lang(en){font-family:Georgia,var(--studio-display-font)!important;font-size:1.625rem}
 #tenMinutes .ten-check{flex:none;color:#304f3b;font-size:1.125rem}
 #tenMinutes .ten-minutes{flex:none;color:#404b57;font-size:1rem}
 #tenMinutes button.secondary{min-height:48px;font-size:1.0625rem}

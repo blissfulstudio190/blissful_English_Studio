@@ -8519,7 +8519,7 @@ class BrowserDiary(unittest.TestCase):
             expect(box.get_by_role('button')).to_have_count(0)
             expect(box.locator('h3')).to_have_css('color','rgb(31, 41, 55)')
             expect(box.locator('h3')).to_have_css('font-weight','400')
-            expect(box.locator('h3')).to_have_css('font-family',re.compile('^"Studio Georgia Latin", "Gowun Dodum"'))
+            expect(box.locator('h3')).to_have_css('font-family',re.compile('^Georgia, "Studio Georgia Latin", "Gowun Dodum"'))
             expect(box).to_have_css('background-color','rgb(220, 234, 250)')
             fits('nothing-due');beside('nothing-due')
             # The same empty schedule without a review today is a day to rest, not a finished one.
