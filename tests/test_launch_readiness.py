@@ -6532,7 +6532,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(c.execute("SELECT COUNT(*) FROM students WHERE email='returning@gmail.com'").fetchone()[0],1)
             self.assertEqual(c.execute("SELECT owner FROM studio_items WHERE id='social-keep'").fetchone()[0],'social-returning')
         another,path=self.social_browser(target='//outside.example')
-        self.assertEqual(self.social_result(another,path,dict(profile,email='other@gmail.com')),'/?page=booking')
+        self.assertEqual(self.social_result(another,path,dict(profile,email='other@gmail.com')),'/?page=my-lessons')
         self.assertEqual(another.get('/api/student/me').json['student']['id'],'social-returning')
         conflict,path=self.social_browser()
         self.assertIn('failed',self.social_result(conflict,path,dict(profile,sub='different')))
@@ -6592,12 +6592,12 @@ class LaunchReadiness(unittest.TestCase):
             wrong=str((int(code)+1)%1000000).zfill(6)
             self.assertEqual(self.post(client,endpoint,dict(body,code=wrong)).status_code,400)
             self.assertEqual(self.post(s.app.test_client(),endpoint,dict(body,code=code)).status_code,409)
-            self.assertEqual(self.post(client,endpoint,dict(body,code=code)).json['target'],'booking')
+            self.assertEqual(self.post(client,endpoint,dict(body,code=code)).json['target'],'my-lessons')
             self.assertEqual(client.get('/api/student/me').json['student']['id'],'social-email')
             self.assertEqual(self.post(client,endpoint,dict(body,code=code)).status_code,409)
         self.assertEqual(set(client.get('/api/student/social/accounts').json['providers']),{'google','naver','kakao'})
         returning,path=self.social_browser('naver')
-        self.assertEqual(self.social_result(returning,path,{'resultcode':'00','response':{'id':'a'}}),'/?page=booking')
+        self.assertEqual(self.social_result(returning,path,{'resultcode':'00','response':{'id':'a'}}),'/?page=my-lessons')
         self.assertEqual(returning.get('/api/student/me').json['student']['id'],'social-email')
 
 

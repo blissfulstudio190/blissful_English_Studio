@@ -131,7 +131,9 @@ function opensLightView(){
  // A mock test saved before signing up opens its result first (takeClaimedMockResult).
  try{if(localStorage.getItem('studio-mock-claim'))return false}catch{}
  const query=new URLSearchParams(location.search),page=viewForRoute(query.get('page'));
- return [...query.keys()].every(key=>key==='page')&&(!page||studioLightViews.has(page));
+ // A signed-in member without a specific page opens the learning overview, which needs the study code.
+ const first=student&&(!page||page==='loginPage'||page==='signupPage')?studentHomeView():page;
+ return [...query.keys()].every(key=>key==='page')&&(!first||studioLightViews.has(first));
 }
 function loadStudyAfterFirstView(){
  if(!document.getElementById('studioCore')||window.studentJournal||!(student||admin))return;
@@ -1127,6 +1129,8 @@ function renderBundleOptions(){
 }
 $('#bundleDuration').onchange=bundleTotal;$('#bundleQuantity').onchange=bundleTotal;
 let cartItem=null, activeWindow=null, requesting=false;
+// Members start with learning. Trial guests and payment reviewers start with booking.
+function studentHomeView(){return student?.guest_trial||config.review?'student':'myLessons'}
 const studioRoutes={account:'home',student:'booking',myLessons:'my-lessons',studentJournalPage:'my-journal',profile:'profile',passes:'passes',checkout:'order',orderReceived:'order-received',studentMaterialsPage:'materials',studentNotePage:'lesson-note',studentHomeworkPage:'homework',loginPage:'login',signupPage:'signup',teacher:'admin',dailyBeatitudes:'daily-beatitudes',sevenBeatitudes:'seven-days-beatitudes',neighborsPage:'neighbors',about:'about',reviews:'reviews',guestTrialPage:'trial',teacherNotesPage:'teacher-lesson-notes',teacherLibraryPage:'teacher-lesson-materials',adminAllNotesPage:'teacher-note',adminMaterialsPage:'teacher-material',teacherProfile:'teacher-profile',teacherMessagesPage:'teacher-messages',accountingPage:'accounting',teacherReaderPage:'reader',extras:'students'};
 const studentPrivateViews=new Set(['student','myLessons','profile','passes','checkout','orderReceived','studentMaterialsPage','studentNotePage','studentHomeworkPage','studentJournalPage','neighborsPage']);
 const viewForRoute=route=>route==='cart'?'checkout':route==='board'?'sevenBeatitudes':Object.keys(studioRoutes).find(id=>studioRoutes[id]===route)||(route==='content-studio'?'dailyBeatitudes':null);

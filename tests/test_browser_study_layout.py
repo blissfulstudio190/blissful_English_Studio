@@ -225,7 +225,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(rows.nth(0).get_by_role('button')).to_have_count(0)
                 session.update(student=dict(id='fictional',name='Example'),teacher=False)
                 page.goto('https://studio.test/')
-                expect(page.locator('#student')).to_be_visible()
+                expect(page.locator('#myLessons')).to_be_visible()
                 page.evaluate("openProfile()")
                 page.evaluate("selectProfilePane('personal')")
                 page.locator('#withdrawDetails summary').click(timeout=7000)
@@ -321,10 +321,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     session.update(student=person if role=='student' else None,teacher=role=='teacher')
                     page.goto('https://studio.test/')
                     # Wait for the authenticated initial route before navigating away.
-                    page.wait_for_function("""role => sessionReady && (!(student||admin)||!!window.studentJournal) &&
+                    landing='teacher' if role=='teacher' else 'myLessons'
+                    page.wait_for_function("""([role,landing]) => sessionReady && (!(student||admin)||!!window.studentJournal) &&
                         qaIdentity()===(role==='teacher'?'teacher':'student:fictional') &&
-                        currentStudioView===role""",arg=role)
-                    expect(page.locator('#'+role)).to_be_visible()
+                        currentStudioView===landing""",arg=[role,landing])
+                    expect(page.locator('#'+landing)).to_be_visible()
                     for view_id in views:
                         page.evaluate('id=>view(id)',view_id)
                         expect(page.locator('#'+view_id)).to_be_visible()
