@@ -642,6 +642,13 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.json['transcript'], 'I went to the park.')
             self.assertIn('no-store', response.headers['Cache-Control'])
             stt.assert_called_once_with(buf.getvalue())
+            # A recording without speech is not reported as an outage.
+            from studio_speaking_routes import NoSpeech
+            stt.side_effect = NoSpeech()
+            silent = self.post(student, path, {'action':'transcribe','consent':True,'audio':audio})
+            self.assertEqual(silent.status_code, 422)
+            self.assertIn('말소리를 찾지 못했어요', silent.json['error'])
+            stt.side_effect = None
             invalid = dict(action='suggest', consent=True, exam='toss', goal='155', task='Respond to questions',
                            question='Where do you go?', transcript='I go park.', answer_seconds=15)
             self.assertEqual(self.post(student, path, invalid).status_code, 400)
@@ -651,6 +658,86 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(feedback.call_args.args[0]['goal'], '150')
             self.assertEqual(feedback.call_args.args[0]['transcript'], 'I go park.')
             self.assertEqual(len(response.json['feedback']), 1)
+            # At the monthly OpenAI limit nothing is sent. Azure has separate limits.
+            stt.reset_mock()
+            with patch('studio_speaking_routes.openai_allowed', return_value=False):
+                response = self.post(student, path, {'action':'transcribe','consent':True,'audio':audio})
+            self.assertEqual(response.status_code, 429)
+            self.assertIn('이번 달 AI 사용 한도', response.json['error'])
+            stt.assert_not_called()
+
+    def test_speaking_failures_name_their_reason_without_learner_text(self):
+        import base64, wave
+        from io import BytesIO
+        path, student, buf = '/api/studio/speaking-feedback', self.member(), BytesIO()
+        with wave.open(buf, 'wb') as w:
+            w.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+            w.writeframes(b'\x00' * 3200)
+        recording = dict(action='transcribe', consent=True, audio=base64.b64encode(buf.getvalue()).decode())
+        answer = dict(action='suggest', consent=True, exam='toss', goal='150', task='Respond to questions',
+                      question='Where do you go?', transcript='My secret answer.', answer_seconds=15)
+        reply = lambda text: dict(status='completed', output=[dict(type='message', content=[dict(type='output_text', text=text)])])
+        with patch.dict(os.environ, {'SPEAKING_AI_APPROVED': '1', 'OPENAI_API_KEY': 'test-only'}):
+            for data, provider, status, logged in (
+                    (recording, dict(return_value=dict(text='  ')), 422, 'heard no words'),
+                    (recording, dict(return_value=dict()), 502, 'transcribe, ValueError: Missing or invalid transcription'),
+                    (recording, dict(side_effect=TimeoutError('My secret answer.')), 502, 'transcribe, TimeoutError'),
+                    (answer, dict(return_value=dict(status='incomplete')), 502, 'suggest, ValueError: Incomplete speaking feedback'),
+                    (answer, dict(return_value=reply('My secret answer.')), 502, 'suggest, JSONDecodeError')):
+                with self.subTest(logged=logged), patch('studio_speaking_routes.provider_request', **provider), \
+                     self.assertLogs(self.studio.app.logger, level='WARNING') as logs:
+                    response = self.post(student, path, data)
+                self.assertEqual(response.status_code, status)
+                self.assertIn(logged, logs.output[-1])
+                self.assertNotIn('secret', ' '.join(logs.output))
+
+    def test_admin_sees_paid_services_and_sets_monthly_limits(self):
+        import studio_paid_services as paid
+        import studio_pronunciation_routes as pronunciation
+        import studio_speech_service as speech
+        s, path, teacher, student = self.studio, '/api/admin/paid-services', self.teacher(), self.member()
+        day = s.now().date().isoformat()
+        rows = lambda response: {row['id']: row for row in response.json['services']}
+        for client in (student, s.app.test_client()):
+            self.assertEqual(client.get(path).status_code, 403)
+            self.assertEqual(self.post(client, path, dict(service='openai', limit=1)).status_code, 403)
+        try:
+            with s.db() as c:
+                before = paid.used(c, 'openai', day[:7])
+                paid.charge(c, 'openai', day, 12_340_000_000)
+                c.commit()
+            shown = teacher.get(path)
+            self.assertIn('no-store', shown.headers['Cache-Control'])
+            self.assertEqual({key: row['limit'] for key, row in rows(shown).items()},
+                             dict(openai=9000, azure_voice=3600, azure_pronunciation=None, sms=None))
+            self.assertAlmostEqual(rows(shown)['openai']['used'], 1234 + before / 1e7)
+            for invalid in (dict(service='openai', limit=-1), dict(service='openai', limit=100001), dict(service='sms', limit=1.5),
+                            dict(service='sms', limit='10'), dict(service='toss', limit=1), dict(service=['sms'], limit=1), dict(service='sms')):
+                self.assertEqual(self.post(teacher, path, invalid).status_code, 400, invalid)
+            self.assertEqual(rows(self.post(teacher, path, dict(service='azure_voice', limit=0)))['azure_voice']['limit'], 0)
+            with self.assertRaisesRegex(ValueError, '이번 달'):
+                s.tts_reserve('student_a', 1)
+            self.assertEqual(self.post(teacher, path, dict(service='azure_voice', limit=None)).status_code, 200)
+            with s.db() as c:
+                self.assertGreater(speech.tts_monthly_total(c), 10**11)
+            # A pronunciation check is refused before anything is counted or sent.
+            self.assertEqual(self.post(teacher, path, dict(service='azure_pronunciation', limit=1)).status_code, 200)
+            with s.db() as c, s.app.app_context():
+                claim, failure = pronunciation.reserve_assessment(c, 'limit-test', None, bytes(44 + 32000 * 20))
+                self.assertIsNone(failure)
+                claim, failure = pronunciation.reserve_assessment(c, 'limit-test', 'Again.', bytes(44 + 32000 * 20))
+                self.assertIsNone(claim)
+                self.assertEqual(failure[1], 429)
+                self.assertEqual(c.execute("SELECT uses FROM speech_daily WHERE owner='limit-test'").fetchone()[0], 1)
+            log = [r['detail'] for r in teacher.get('/api/admin/activity-log').json['items'] if r['action'] == 'Monthly limit']
+            self.assertIn('$36.00 → $0.00', log)
+            self.assertIn('한도 없음 → $0.01', log)
+        finally:
+            with s.db() as c:
+                for table in ('studio_service_limits', 'studio_service_usage', 'studio_openai_cost', 'assessment_requests'):
+                    c.execute('DROP TABLE IF EXISTS ' + table)
+                c.execute("DELETE FROM speech_daily WHERE owner='limit-test'")
+                c.commit()
 
     def test_shared_private_http_responses(self):
         from flask import Response
@@ -939,11 +1026,11 @@ class LaunchReadiness(unittest.TestCase):
                     finally:
                         db.set_trace_callback(None)
                     reads = [q for q in statements if q.lstrip().upper().startswith('SELECT')]
-                    self.assertEqual(len(reads), 1)
-                    start, end = s.hours(day)
+                    # One read each for the day's hours and its bookings.
+                    self.assertEqual(len(reads), 2)
+                    start, end = 720, 1320
                     expected = [s.hm(t) for t in range(start, end - duration + 1, 30)
-                                if not s.is_blocked(day, t, t + duration)
-                                and not any('slot-' + status != exclude and t < 750 + 30*i and t + duration > 720 + 30*i
+                                if not any('slot-' + status != exclude and t < 750 + 30*i and t + duration > 720 + 30*i
                                             for i, status in enumerate(statuses[:6]))]
                     self.assertEqual(times, expected)
             self.assertNotIn('15:00', s.slots(db, day, 25, lead=9))
@@ -1473,6 +1560,10 @@ class LaunchReadiness(unittest.TestCase):
             with studio.db() as db:
                 studio.studio_save(db,'note',owner,dict(text='Teacher changed this later',title='Fixture'),note)
             self.assertEqual(self.post(member,path,dict(edit,text='Revision')).status_code,200)
+            # The student's own version never reaches the teacher's workspace.
+            kinds = lambda client: {r['kind'] for r in client.get('/api/studio/workspace').json['items']}
+            self.assertIn('student_lesson_note_edit', kinds(member))
+            self.assertNotIn('student_lesson_note_edit', kinds(self.teacher()))
             self.assertEqual(self.post(member,path,annot).status_code,200)
             self.assertEqual(self.post(member,path,dict(annot,marks=[dict(start=False,end=1,type='underline')])).status_code,400)
             original = studio.studio_read
@@ -2567,7 +2658,7 @@ class LaunchReadiness(unittest.TestCase):
             failed=self.post(self.member('race_a'),'/api/book',dict(payload,repeat_count=2))
             self.assertEqual(failed.status_code,409,failed.get_data(as_text=True))
             with s.db() as c:
-                self.assertEqual(c.execute("SELECT COUNT(*) FROM bookings").fetchone()[0],0)
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM bookings WHERE student_id IS NOT NULL").fetchone()[0],0)
                 self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='pass-race_a'").fetchone()[0],1)
             gate=Barrier(2)
             def reserve(owner):
@@ -5695,6 +5786,63 @@ class LaunchReadiness(unittest.TestCase):
             self.assertTrue(row['invitation_activated_at'])
             self.assertEqual(self.post(teacher,'/api/admin/account-invitation',invite).status_code,409)
 
+    def test_one_student_roster_and_manual_booking_without_a_pass(self):
+        from datetime import timedelta
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'student-roster.sqlite3')
+        s.init_schema(isolated)
+        s.init_workspace(isolated)
+        with patch.multiple('studio_settings',DB=isolated):
+            teacher=self.teacher()
+            route='/api/admin/student-roster'
+            self.assertIn(s.app.test_client().get(route).status_code,(401,403))
+            with s.db() as c:
+                def add(ident,name,phone='',status='active',email='',verified=1):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,enrollment_status) VALUES(?,?,?,?,?,?,?,?)',
+                              (ident,name,email or ident+'@example.invalid',phone,'unused',1,verified,status))
+                def private(ident,name,phone='',email=''):
+                    add(ident,name,phone,email=ident+'@invite.blissful.invalid',verified=0)
+                    c.execute("INSERT INTO student_invitations(student_id,email,created,delivery_state) VALUES(?,?,1,'private')",
+                              (ident,email or ident+'@invite.blissful.invalid'))
+                add('member','김하나','010-1111-2222')
+                add('left','이둘','01033334444','withdrawn')
+                add('paused','박셋',status='inactive')
+                add('trialguest_old','김하나','+821011112222')
+                private('copy','김 하나'.replace(' ',''),'+821011112222')
+                private('mailcopy','다른 이름',email='MEMBER@example.invalid')
+                private('sibling','김두리','010-1111-2222')
+                private('returning','이둘','01033334444')
+            rows=teacher.get('/api/studio/workspace').json['students']
+            self.assertEqual({r['id'] for r in rows if r['duplicate']},{'trialguest_old','copy','mailcopy'})
+            roster=teacher.get(route).json
+            self.assertEqual(roster['students'],rows)
+            self.assertNotIn('students',teacher.get(route+'?revision='+roster['revision']).json)
+            from studio_student_roster import listed_ids
+            with s.db() as c:
+                self.assertEqual(listed_ids(c),{'member','sibling','returning'})
+            people=teacher.get('/api/studio/direct-messages').json['students']
+            self.assertEqual({p['id'] for p in people},{'member','paused'})
+
+            day=(s.now().date()+timedelta(days=2)).isoformat()
+            slots='/api/admin/manual-slots?owner=member&date='+day+'&duration='
+            time=teacher.get(slots+'50').json['slots'][0]
+            booking=dict(action='manual',owner='member',date=day,start=time,duration=50,lesson_mode='in_person')
+            # A pass is never skipped silently: the no-pass choice must be explicit.
+            self.assertEqual(self.post(teacher,'/api/studio/action',booking).status_code,400)
+            saved=self.post(teacher,'/api/studio/action',dict(booking,without_pass=True))
+            self.assertEqual(saved.status_code,200,saved.get_data(as_text=True))
+            with s.db() as c:
+                row=c.execute("SELECT pass_order,pass_allocations,amount FROM bookings WHERE student_id='member'").fetchone()
+                self.assertEqual(tuple(row),(None,'[]',0))
+            granted=self.post(teacher,'/api/studio/action',dict(action='adjust',owner='member',duration=50,delta=1))
+            self.assertEqual(granted.status_code,200,granted.get_data(as_text=True))
+            self.assertEqual(teacher.get(slots+'25').json['slots'],[])
+            later=teacher.get(slots+'50').json['slots'][-1]
+            self.assertEqual(self.post(teacher,'/api/studio/action',dict(booking,start=later,without_pass=True)).status_code,400)
+            self.assertEqual(self.post(teacher,'/api/studio/action',dict(booking,start=later)).status_code,200)
+            with s.db() as c:
+                self.assertEqual(c.execute("SELECT SUM(remaining) FROM pass_orders WHERE student_id='member'").fetchone()[0],0)
+
     def test_signup_code_link_purchase_and_booking_flow(self):
         import re
         from datetime import timedelta
@@ -5801,6 +5949,22 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.teacher().get('/api/studio/materials?owner=student_b&id=paged-0').status_code,404)
             self.assertEqual(self.teacher().get('/api/studio/materials?owner=student_a&id=paged-0').status_code,200)
 
+    def test_storage_summary_is_admin_only_and_has_no_records(self):
+        from collections import namedtuple
+        usage = namedtuple('usage', 'total used free')
+        path = '/api/admin/storage'
+        with patch.object(self.studio.shutil, 'disk_usage', return_value=usage(1000, 860, 140)), \
+                patch.dict(os.environ, {'RENDER_SERVICE_ID': 'srv-abcdefghij12'}):
+            self.assertEqual(self.member().get(path).status_code, 403)
+            result = self.teacher().get(path)
+        self.assertEqual(result.headers['Cache-Control'], 'no-store')
+        self.assertEqual(set(result.json), {'total_bytes', 'free_bytes', 'used_percent', 'warning',
+                                            'database_bytes', 'backup_bytes', 'manage_url'})
+        self.assertEqual((result.json['free_bytes'], result.json['warning']), (140, 'high'))
+        self.assertTrue(result.json['manage_url'].endswith('/web/srv-abcdefghij12'))
+        with patch.dict(os.environ, {'RENDER_SERVICE_ID': '"><script>'}):
+            self.assertIsNone(self.teacher().get(path).json['manage_url'])
+
     def test_disk_warning_admin_only(self):
         from collections import namedtuple
         usage=namedtuple('Usage','total used free')
@@ -5899,15 +6063,17 @@ class LaunchReadiness(unittest.TestCase):
         member, teacher = self.member(), self.teacher()
         with teacher.session_transaction() as sess:
             sess.permanent = True
-        for client, groups in [(guest, ['home']), (member, ['core','study']),
-                               (teacher, ['core','accounting','study'])]:
+        for client, groups in [(guest, ['home']), (member, ['core']), (teacher, ['core','accounting'])]:
             page = client.get('/')
             self.assertEqual(page.headers['Cache-Control'], 'no-store')
             scripts = re.findall(r' src="(/studio-assets/(\w+)-([a-f0-9]+)\.js)"', page.get_data(as_text=True))
             self.assertEqual([group for _,group,_ in scripts], groups)
             links = re.findall(r'<link rel="preload" as="script" href="([^"]+)">', page.get_data(as_text=True))
             self.assertEqual(links, [url for url,_,_ in scripts])
-            for url, _, digest in scripts:
+            # The Reader and journal code is fetched early at low priority and runs after the first page.
+            later = re.findall(r'<link rel="preload" as="script" fetchpriority="low" href="(/studio-assets/(study)-([a-f0-9]+)\.js)">', page.get_data(as_text=True))
+            self.assertEqual(len(later), 0 if client is guest else 1)
+            for url, _, digest in scripts + later:
                 asset = client.get(url, headers={'Accept-Encoding':'gzip'})
                 self.assertNotIn('Set-Cookie', asset.headers)
                 self.assertIn('immutable', asset.headers['Cache-Control'])
@@ -5929,6 +6095,72 @@ class LaunchReadiness(unittest.TestCase):
             self.assertNotIn('href="'+speaking[1]+'"',html)
         self.assertEqual(guest.get('/studio-assets/core-invalid.js').status_code, 404)
         self.assertIn('no-store', teacher.get('/api/student/me').headers['Cache-Control'])
+
+    def test_member_styles_are_one_public_versioned_file(self):
+        import gzip, hashlib, re
+        guest = self.studio.app.test_client()
+        for client in (guest, self.member(), self.teacher()):
+            page = client.get('/?page=home')
+            html = page.get_data(as_text=True)
+            self.assertEqual(page.headers['Cache-Control'], 'no-store')
+            self.assertNotIn('<style', html.split('</head>', 1)[0])
+            url, digest = re.search(r'href="(/studio-assets/styles-([a-f0-9]{64})\.css)"', html).groups()
+            asset = client.get(url, headers={'Accept-Encoding':'gzip'})
+            self.assertEqual((asset.status_code, asset.mimetype), (200, 'text/css'))
+            self.assertIn('immutable', asset.headers['Cache-Control'])
+            self.assertNotIn('Set-Cookie', asset.headers)
+            self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest(), digest)
+        for name in ('styles-'+'0'*64+'.css', 'styles-'+digest+'.js'):
+            self.assertEqual(guest.get('/studio-assets/'+name).status_code, 404)
+
+    def test_static_media_is_cached_and_unversioned_code_revalidates(self):
+        guest = self.studio.app.test_client()
+        for path, policy in (('garden/leaves.webp', 'public, max-age=86400'),
+                             ('journal/rain.mp3', 'public, max-age=86400'),
+                             ('studio-select-menu.js', 'no-cache'), ('index.html', 'no-store'),
+                             ('missing.webp', 'no-store')):
+            with self.subTest(path=path):
+                response = guest.get('/static/'+path)
+                self.assertEqual(response.headers['Cache-Control'], policy)
+                response.close()
+        first = guest.get('/static/studio-select-menu.js')
+        again = guest.get('/static/studio-select-menu.js', headers={'If-None-Match': first.headers['ETag']})
+        self.assertEqual((again.status_code, again.headers['Cache-Control']), (304, 'no-cache'))
+        first.close()
+
+    def test_note_files_load_on_demand_for_their_owner_only(self):
+        s, note = self.studio, 'deferred-file-note'
+        attachment = {'name': 'handout.pdf', 'data': 'UHJpdmF0ZQ=='}
+        with s.db() as c:
+            s.studio_save(c, 'note', 'student_a', {'title': 'File', 'text': 'body', 'attachment': attachment}, note)
+            s.studio_save(c, 'teacher_lesson_note', 'student_a', {'text': 'private', 'attachment': attachment}, note+'-private')
+        try:
+            member, other, teacher = self.member(), self.member('student_b'), self.teacher()
+            deferred = {'X-Studio-Attachments': 'deferred'}
+            row = lambda r: next(x for x in r.json['items'] if x['id'] == note)
+            for client in (member, teacher):
+                self.assertEqual(row(client.get('/api/studio/workspace'))['attachment'], attachment)
+                self.assertEqual(row(client.get('/api/studio/workspace', headers=deferred))['attachment'],
+                                 {'name': 'handout.pdf', 'note_id': note})
+                loaded = client.get('/api/studio/note-attachment?id='+note)
+                self.assertEqual(loaded.json, {'attachment': attachment})
+                self.assertIn('no-store', loaded.headers['Cache-Control'])
+            self.assertEqual(other.get('/api/studio/note-attachment?id='+note).status_code, 404)
+            self.assertEqual(member.get('/api/studio/note-attachment?id='+note+'-private').status_code, 404)
+            self.assertEqual(teacher.get('/api/studio/note-attachment?id=student_a-note').status_code, 404)
+            self.assertEqual(s.app.test_client().get('/api/studio/note-attachment?id='+note).status_code, 401)
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM studio_items WHERE id IN (?,?)', (note, note+'-private'))
+
+    def test_badge_and_material_notices_never_parse_attachments(self):
+        with self.studio.db() as c:
+            for sql in ("SELECT 1 FROM bookings b WHERE EXISTS (SELECT 1 FROM studio_items n WHERE n.kind='note' "
+                        "AND n.owner=b.student_id AND CASE WHEN json_valid(n.payload) THEN json_extract(n.payload,'$.booking') END=+b.id)",
+                        "SELECT id,created,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.title') END AS title FROM studio_items "
+                        "WHERE kind='lesson_material' AND owner='student_a' ORDER BY created DESC LIMIT 100"):
+                plan = ' '.join(row['detail'] for row in c.execute('EXPLAIN QUERY PLAN '+sql))
+                self.assertRegex(plan, r'studio_items_(note_booking|material_title)')
 
     def test_public_home_assets_are_small_cached_and_role_safe(self):
         import gzip, hashlib, re
@@ -6015,14 +6247,30 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         with patch('studio_request_context.now', return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
             html=s.app.test_client().get('/').get_data(as_text=True)
-        self.assertIn('<b id="homeMonth">December 2026</b>',html)
+        self.assertIn('<b id="homeMonth">2026년 12월</b>',html)
         grid=html.split('id="homeCalendar">',1)[1].split('</div>',1)[0]
         self.assertEqual(grid.count('<button type="button"'),31)
         self.assertIn('class="day today active" disabled aria-label="2026-12-14"',grid)
         self.assertIn('class="day studio-public-holiday" disabled aria-label="2026-12-25"',grid)
         with patch('studio_request_context.now', return_value=datetime(2027,1,1,0,1,tzinfo=s.KST)):
             html=s.app.test_client().get('/').get_data(as_text=True)
-        self.assertIn('<b id="homeMonth">January 2027</b>',html)
+        self.assertIn('<b id="homeMonth">2027년 1월</b>',html)
+
+    def test_home_reviews_are_published_escaped_and_hidden_when_empty(self):
+        s=self.studio
+        client=s.app.test_client()
+        rows=[dict(rating=5,text='<b>좋아요</b>',anonymous=False,gift_notice='이벤트 참여 후기'),
+              dict(rating=5,text='익명',anonymous=True,gift_notice='')]
+        with patch('studio_lesson_reviews.published_reviews',return_value=rows):
+            html=client.get('/').get_data(as_text=True)
+        section=html.split('id="homeReviews"',1)[1].split('</section>',1)[0]
+        self.assertIn('&lt;b&gt;좋아요&lt;/b&gt;',section)
+        self.assertIn('이벤트 참여 후기',section)
+        self.assertNotIn('익명',section)
+        with patch('studio_lesson_reviews.published_reviews',return_value=[]):
+            html=client.get('/').get_data(as_text=True)
+        self.assertNotIn('id="homeReviews"',html)
+        self.assertNotIn('HOME_REVIEWS',html)
 
     def test_guest_home_calendar_real_available_slots(self):
         from datetime import datetime
@@ -6041,6 +6289,180 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(visitor.get('/api/slots?date=2026-12-15&duration=50').json['slots'],response.json['slots'])
             self.assertEqual(visitor.get('/api/slots?date=2026-12-14&duration=50').json['slots'],[])
             self.assertEqual(set(response.json),{'date','slots'})
+
+    def block_studio(self, name):
+        """A disposable database at 2026-12-25 12:00, with the teacher signed in."""
+        from datetime import datetime
+        s=self.studio
+        isolated=str(Path(self.temp.name)/(name+'.sqlite3'))
+        clock=patch('studio_request_context.now', return_value=datetime(2026,12,25,12,0,tzinfo=s.KST))
+        clock.start();self.addCleanup(clock.stop)
+        s.init_schema(isolated)
+        database=patch('studio_settings.DB', isolated)
+        database.start();self.addCleanup(database.stop)
+        teacher,visitor=self.teacher(),s.app.test_client()
+        def slots(day): return visitor.get(f'/api/slots?date={day}&duration=50').json['slots']
+        def blocks(): return [r for r in teacher.get('/api/admin/records').json['records'] if r['status']=='blocked']
+        return isolated,teacher,slots,blocks
+
+    def availability(self, client, opening, scope, *times, **extra):
+        return self.post(client,'/api/admin/availability',dict(extra,open=opening,scope=scope,times=[
+            dict(date=day,start=start,end=end) for day,start,end in times]))
+
+    def test_former_fixed_block_opens_and_never_returns(self):
+        s=self.studio
+        isolated,teacher,slots,blocks=self.block_studio('fixed-block')
+        day='2027-01-05'
+        self.assertEqual([(r['date'],r['start'],r['end'],r['block_source']) for r in blocks()],[(day,'19:00','22:00','fixed')])
+        self.assertIn('18:00',slots(day))
+        self.assertFalse({'18:30','19:00','21:00'}&set(slots(day)))
+        self.assertEqual(self.availability(teacher,True,'date',(day,'19:00','22:00')).status_code,200)
+        self.assertEqual(blocks(),[])
+        self.assertLessEqual({'18:30','19:00','21:00'},set(slots(day)))
+        s.init_schema(isolated)  # A restart must not restore it.
+        self.assertEqual(blocks(),[])
+
+    def test_one_date_opens_and_closes_without_touching_lessons(self):
+        s=self.studio
+        _,teacher,slots,blocks=self.block_studio('one-date')
+        day,next_week='2027-01-04','2027-01-11'
+        with s.db() as c:
+            for ident,status,start,end in (('lesson','paid','15:00','15:50'),('payment','review','17:00','17:50')):
+                c.execute('INSERT INTO bookings(id,date,start,end,status,student_id) VALUES(?,?,?,?,?,?)',(ident,day,start,end,status,'student_a'))
+            before=[tuple(r) for r in c.execute("SELECT * FROM bookings WHERE status<>'blocked' ORDER BY id")]
+        for start,end in (('14:30','16:00'),('17:00','18:00')):
+            for opening in (True,False):
+                self.assertEqual(self.availability(teacher,opening,'date',(day,start,end)).status_code,409)
+        self.assertEqual(self.availability(teacher,False,'date',(day,'12:00','14:30'),reason='Dentist').status_code,200)
+        self.assertEqual(self.availability(teacher,True,'date',(day,'12:30','13:30')).status_code,200)
+        self.assertEqual([(r['start'],r['end'],r['reason'],r['block_source']) for r in blocks() if r['date']==day],
+                         [('12:00','12:30','Dentist','manual'),('13:30','14:30','Dentist','manual')])
+        self.assertEqual([t for t in slots(day) if t<'15:00'],['12:30'])
+        # Outside regular hours, only this date is extended. 50 minutes need one continuous opening.
+        self.assertEqual(self.availability(teacher,True,'date',(day,'09:00','10:00')).status_code,200)
+        self.assertEqual([t for t in slots(day) if t<'12:00'],['09:00'])
+        self.assertNotIn('09:00',slots(next_week))
+        self.assertIn('12:00',slots(next_week))
+        # A student can book the new time, and a closed one stays refused.
+        with s.db() as c:
+            self.assertTrue(s.within_hours(c,s.parse_date(day),540,590))
+            self.assertFalse(s.within_hours(c,s.parse_date(day),570,620))
+            self.assertEqual([tuple(r) for r in c.execute("SELECT * FROM bookings WHERE status<>'blocked' ORDER BY id")],before)
+
+    def test_every_week_edits_regular_hours_and_keeps_exceptions_and_lessons(self):
+        s=self.studio
+        _,teacher,slots,blocks=self.block_studio('every-week')
+        # Dec 29 has its own December hours; other Tuesdays follow the regular week.
+        opened=self.availability(teacher,True,'week',('2027-01-12','10:00','11:00'))
+        self.assertEqual(opened.status_code,200,opened.json)
+        self.assertEqual(opened.json['kept'],['2026-12-29'])
+        for day in ('2027-01-12','2027-01-19','2027-03-23'):
+            self.assertIn('10:00',slots(day))
+        for day in ('2026-12-29','2027-01-13'):
+            self.assertNotIn('10:00',slots(day))
+        with s.db() as c:
+            c.execute("INSERT INTO bookings(id,date,start,end,status,student_id) VALUES('kept','2027-01-19','20:00','20:50','paid','student_a')")
+        closed=self.availability(teacher,False,'week',('2027-01-12','20:00','22:00'))
+        self.assertEqual([r['id'] for r in closed.json['lessons']],['kept'])
+        self.assertEqual(slots('2027-01-26')[-1],'19:00')
+        with s.db() as c:
+            self.assertEqual(c.execute("SELECT status FROM bookings WHERE id='kept'").fetchone()[0],'paid')
+        # The changed date itself follows the change even when it has its own hours.
+        self.assertEqual(self.availability(teacher,False,'week',('2026-12-29','12:00','13:00')).status_code,200)
+        self.assertEqual(slots('2026-12-29')[0],'13:00')
+        self.assertEqual(slots('2027-02-02')[:2],['10:00','13:00'])
+
+    def test_undo_restores_the_last_change_only(self):
+        s=self.studio
+        _,teacher,slots,blocks=self.block_studio('undo')
+        day='2027-01-05'
+        original,rows=slots(day),blocks()
+        def undo(token): return self.post(teacher,'/api/admin/availability/undo',dict(undo=token))
+        first=self.availability(teacher,True,'week',(day,'19:00','22:00')).json['undo']
+        self.assertEqual(blocks(),[])
+        self.assertEqual(undo(first).status_code,200)
+        self.assertEqual((slots(day),blocks()),(original,rows))
+        self.assertEqual(undo(first).status_code,409)
+        first=self.availability(teacher,False,'date',(day,'12:00','13:00')).json['undo']
+        second=self.availability(teacher,False,'week',(day,'13:00','14:00')).json['undo']
+        self.assertEqual(undo(first).status_code,409)
+        self.assertEqual(undo(second).status_code,200)
+        self.assertEqual(slots(day)[0],'13:00')
+        # A lesson booked after opening a time survives the undo.
+        opened=self.availability(teacher,True,'date',(day,'19:00','22:00')).json['undo']
+        with s.db() as c:
+            c.execute("INSERT INTO bookings(id,date,start,end,status,student_id) VALUES('new',?,'20:00','20:50','paid','student_a')",(day,))
+        self.assertEqual(undo(opened).status_code,200)
+        with s.db() as c:
+            self.assertEqual(c.execute("SELECT status FROM bookings WHERE id='new'").fetchone()[0],'paid')
+
+    def test_location_and_embedded_schedule_follow_teacher_changes(self):
+        import json,re
+        s=self.studio
+        _,teacher,slots,_=self.block_studio('location')
+        day='2027-01-06'
+        with s.db() as c:
+            c.execute("INSERT INTO bookings(id,date,start,end,status,student_id,lesson_mode,lesson_location) VALUES('here',?,'15:00','15:50','paid','student_a','in_person','yeongdeungpo')",(day,))
+        endpoint='/api/admin/availability/location'
+        self.assertEqual([r['id'] for r in self.post(teacher,endpoint,dict(date=day,location='bangbae')).json['lessons']],['here'])
+        from studio_schedule import lesson_location
+        with s.db() as c:
+            self.assertEqual(lesson_location(c,day,'in_person','bangbae'),'bangbae')
+            with self.assertRaisesRegex(ValueError,'방배'): lesson_location(c,day,'in_person','yeongdeungpo')
+        self.assertEqual(self.post(teacher,endpoint,dict(date=day,location=None)).status_code,200)
+        with s.db() as c: self.assertEqual(lesson_location(c,day,'in_person','yeongdeungpo'),'yeongdeungpo')
+        self.assertEqual(slots(day)[0],'14:00')  # Only the location changed.
+        self.assertEqual(self.post(teacher,endpoint,dict(date=day,location='busan')).status_code,400)
+        self.availability(teacher,True,'date',(day,'09:00','10:00'))
+        for client,path in ((s.app.test_client(),'/'),(teacher,'/?page=teacher')):
+            html=client.get(path).get_data(as_text=True)
+            data=json.loads(re.search(r'id="studioSchedule">(.*?)</script>',html,re.S).group(1))
+            self.assertEqual(data['days'][day],dict(ranges=[[540,600],[840,1320]],location=None))
+            self.assertNotIn('2026-12-15',data['days'])
+
+    def test_public_hours_follow_the_regular_week(self):
+        import json,re
+        from datetime import datetime
+        s=self.studio
+        _,teacher,_,_=self.block_studio('public-hours')
+        def shown():
+            html=s.app.test_client().get('/').get_data(as_text=True)
+            guide=re.search(r'<div class="home-hours-guide"[^>]*>(.*?)</div>',html,re.S).group(1)
+            return re.findall(r'<span[^>]*>(.*?)</span>',guide)
+        self.assertEqual(shown(),['2027년 1월부터 · KST','월·화·목 낮 12시 – 밤 10시','수·금 오후 2시 – 밤 10시','토–일 오전 11시 – 밤 10시'])
+        # Open Wednesday and Friday from noon and close weekend evenings, every week.
+        self.availability(teacher,True,'week',('2027-01-06','12:00','14:00'),('2027-01-08','12:00','14:00'))
+        self.availability(teacher,False,'week',('2027-01-09','20:00','22:00'),('2027-01-10','20:00','22:00'))
+        self.assertEqual(shown()[1:],['월–금 낮 12시 – 밤 10시','토–일 오전 11시 – 오후 8시'])
+        self.availability(teacher,False,'week',('2027-01-04','13:00','14:30'))
+        self.availability(teacher,False,'week',('2027-01-10','11:00','22:00'))
+        self.assertEqual(shown()[1:],['월 낮 12시 – 오후 1시, 오후 2시 30분 – 밤 10시','화–금 낮 12시 – 밤 10시','토 오전 11시 – 오후 8시'])
+        # One changed date is not a regular hour.
+        before=shown()
+        self.availability(teacher,True,'date',('2027-01-11','09:00','10:00'))
+        self.assertEqual(shown(),before)
+        with patch('studio_request_context.now', return_value=datetime(2027,1,4,12,0,tzinfo=s.KST)):
+            self.assertEqual(shown()[0],'KST')
+        import studio_search_pages as search_pages
+        with patch.dict(search_pages.settings.BUSINESS,BUSINESS_ADDRESS='Example street'):
+            hours=search_pages.seo_business_schema()['openingHoursSpecification']
+        self.assertEqual([(h['dayOfWeek'],h['opens'],h['closes']) for h in hours],[
+            (['Monday'],'12:00','13:00'),(['Monday'],'14:30','22:00'),
+            (['Tuesday','Wednesday','Thursday','Friday'],'12:00','22:00'),(['Saturday'],'11:00','20:00')])
+
+    def test_availability_requires_the_teacher_and_valid_times(self):
+        s=self.studio
+        _,teacher,_,_=self.block_studio('availability-access')
+        good=('2027-01-05','12:00','13:00')
+        for client in (self.member(),s.app.test_client()):
+            self.assertEqual(client.get('/api/admin/availability').status_code,401)
+            self.assertEqual(self.availability(client,True,'date',good).status_code,401)
+            for path in ('location','undo'):
+                self.assertEqual(self.post(client,'/api/admin/availability/'+path,{}).status_code,401)
+        for times in ([],[('2027-01-05','12:15','13:00')],[('2027-01-05','13:00','12:00')],[('2026-12-01','12:00','13:00')],[('2027-06-01','12:00','13:00')]):
+            self.assertEqual(self.availability(teacher,True,'date',*times).status_code,400)
+        self.assertEqual(self.availability(teacher,'yes','date',good).status_code,400)
+        self.assertEqual(self.availability(teacher,True,'month',good).status_code,400)
 
     def test_schema_order_migration_keeps_existing_rows_and_scans_columns_once(self):
         s=self.studio
@@ -6167,7 +6589,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(c.execute("SELECT COUNT(*) FROM students WHERE email='returning@gmail.com'").fetchone()[0],1)
             self.assertEqual(c.execute("SELECT owner FROM studio_items WHERE id='social-keep'").fetchone()[0],'social-returning')
         another,path=self.social_browser(target='//outside.example')
-        self.assertEqual(self.social_result(another,path,dict(profile,email='other@gmail.com')),'/?page=booking')
+        self.assertEqual(self.social_result(another,path,dict(profile,email='other@gmail.com')),'/?page=my-lessons')
         self.assertEqual(another.get('/api/student/me').json['student']['id'],'social-returning')
         conflict,path=self.social_browser()
         self.assertIn('failed',self.social_result(conflict,path,dict(profile,sub='different')))
@@ -6227,12 +6649,12 @@ class LaunchReadiness(unittest.TestCase):
             wrong=str((int(code)+1)%1000000).zfill(6)
             self.assertEqual(self.post(client,endpoint,dict(body,code=wrong)).status_code,400)
             self.assertEqual(self.post(s.app.test_client(),endpoint,dict(body,code=code)).status_code,409)
-            self.assertEqual(self.post(client,endpoint,dict(body,code=code)).json['target'],'booking')
+            self.assertEqual(self.post(client,endpoint,dict(body,code=code)).json['target'],'my-lessons')
             self.assertEqual(client.get('/api/student/me').json['student']['id'],'social-email')
             self.assertEqual(self.post(client,endpoint,dict(body,code=code)).status_code,409)
         self.assertEqual(set(client.get('/api/student/social/accounts').json['providers']),{'google','naver','kakao'})
         returning,path=self.social_browser('naver')
-        self.assertEqual(self.social_result(returning,path,{'resultcode':'00','response':{'id':'a'}}),'/?page=booking')
+        self.assertEqual(self.social_result(returning,path,{'resultcode':'00','response':{'id':'a'}}),'/?page=my-lessons')
         self.assertEqual(returning.get('/api/student/me').json['student']['id'],'social-email')
 
 

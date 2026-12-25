@@ -555,13 +555,17 @@ test('mistake review names keep one shared five-R sequence for the progress filt
 
 });
 
-test('Today’s Learning has a fixed order and direct owner-scoped actions, with references separate', () => {
+// The one place that names the homework button.
+const homeworkLabels=(source=>source.slice(source.indexOf('const homeworkActionLabels='),source.indexOf('function homeworkAvailable(')))(
+  readFileSync(new URL('../frontend/js/student-homework.js',import.meta.url),'utf8'));
+
+test('Today’s Learning leads with unfinished homework and keeps direct owner-scoped actions, with references separate', () => {
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
   const script=source.slice(source.indexOf('function paintTodayLearning('),source.indexOf('async function refreshLearningOverview()'));
-  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...items){this.children.push(...items)},replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}});
+  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...items){this.children.push(...items)},prepend(item){this.children=[item,...this.children.filter(child=>child!==item)]},classList:{add(){}},replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}});
   const ids=Object.fromEntries(['todayLearningList','learningReferenceList','learningReferences','todayLearning'].map(id=>['#'+id,make('div')]));
   const calls=[];let owner='student:one';
-  const paint=vm.runInNewContext(script+';paintTodayLearning',{
+  const paint=vm.runInNewContext(homeworkLabels+script+';paintTodayLearning',{
     $:key=>ids[key],make,studioLearningPrompts:sharedLearningPrompts,studioLearningInteractive:()=>true,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
     window:{StudioLearningInsights:{review:()=>calls.push('review')}},
     studioTaskAddLabel:'+ To-do List',openLearningTaskForm:date=>calls.push(['task',date]),
@@ -571,15 +575,21 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   });
   paint({topic:'Reflection',journal_done:true,insights:{vocab_due:2},homework:{text:'Write a sentence',booking:'booking',date:'2026-12-21',note_id:'note',status:'in_progress',accepted:false},recent_note:{booking:'class',date:'2026-12-20',title:'Prior lesson'}});
   const rows=ids['#todayLearningList'].children;
-  assert.deepEqual(rows.map(row=>row.children[0].children[0].textContent),['오늘의 일기','오늘의 복습','Homework']);
-  assert.deepEqual(rows.map(row=>row.children[1].textContent),['일기 쓰기','복습하기','숙제하기']);
-  assert.equal(rows[0].children[0].children[1].textContent,'완료');
-  assert.deepEqual(rows.map(row=>row.children.at(-1).textContent),['Reflection','복습할 표현 2개','Write a sentence']);
-  assert.equal(rows[2].children[2].noteId,'note');
+  assert.deepEqual(rows.map(row=>row.children[0].children[0].textContent),['Homework','오늘의 일기','오늘의 복습']);
+  assert.deepEqual(rows.map(row=>row.children[1].textContent),['이어 쓰기','일기 쓰기','복습하기']);
+  assert.match(rows[0].children[1].cls,/primary/);
+  assert.equal(rows[1].children[0].children[1].textContent,'완료');
+  assert.deepEqual(rows.map(row=>row.children.at(-1).textContent),['Write a sentence','Reflection','복습할 표현 2개']);
+  assert.equal(rows[0].children[2].noteId,'note');
   rows.forEach(row=>row.children[1].click());
   ids['#learningReferenceList'].children[0].children[1].click();
-  assert.deepEqual(calls,[['studentJournalPage','new'],'review',['booking','2026-12-21','note',true],['class','2026-12-20',undefined,undefined]]);
-  owner='student:two';rows[1].children[1].click();assert.equal(calls.length,4);
+  assert.deepEqual(calls,[['booking','2026-12-21','note',true],['studentJournalPage','new'],'review',['class','2026-12-20',undefined,undefined]]);
+  owner='student:two';rows[2].children[1].click();assert.equal(calls.length,4);
+  // Finished homework steps back to its usual place.
+  paint({insights:{vocab_due:0},homework:{text:'Write a sentence',booking:'booking',note_id:'note',status:'completed',completed:true}});
+  const done=ids['#todayLearningList'].children;
+  assert.deepEqual(done.map(row=>row.children[1].textContent),['일기 쓰기','복습 보기','숙제보기']);
+  assert.match(done[2].children[1].cls,/secondary/);
   paint({journal_status:'in_progress',journal_done:false,journal_draft_id:'today~draft',insights:{vocab_due:0}});
   const draft=ids['#todayLearningList'].children[0];
   assert.equal(draft.children[0].children[1].textContent,'작성 중');
@@ -642,10 +652,10 @@ test('an untitled journal is named after the date it is written for',()=>{
 test('shared learning questions distinguish empty homework for teachers and learners',()=>{
   assert.ok(Object.isFrozen(sharedLearningPrompts));
   const tools=readFileSync(new URL('../frontend/js/lesson-management.js',import.meta.url),'utf8');
-  const homework=tools.slice(tools.indexOf('function hasLessonHomework('),tools.indexOf("\n{\n const form=$('#noteForm')",tools.indexOf('function hasLessonHomework(')));
+  const homework=tools.slice(tools.indexOf('function hasLessonHomework('),tools.indexOf("\nfunction managementDialog(",tools.indexOf('function hasLessonHomework(')));
   const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},closest(){return null},querySelector(selector){return this.children.find(c=>c.cls.split(' ').includes(selector.slice(1)))}});
   let owner='student:fixture';const opened=[];
-  const {renderLessonBody,lessonHomeworkSummary,lessonRecordBody}=vm.runInNewContext(homework+';({renderLessonBody,lessonHomeworkSummary,lessonRecordBody})',{
+  const {renderLessonBody,lessonHomeworkSummary,lessonRecordBody}=vm.runInNewContext(homeworkLabels+homework+';({renderLessonBody,lessonHomeworkSummary,lessonRecordBody})',{
     studentDateLabel:day=>day,button:(text,cls,onclick)=>Object.assign(make('button',cls,text),{onclick,attrs:{},setAttribute(k,v){this.attrs[k]=v}}),showLessonNote:(...args)=>opened.push(args),
     make,studioLearningPrompts:sharedLearningPrompts,qaIdentity:()=>owner,renderRich(){},homeworkGoalNames:{}
   });
@@ -666,8 +676,8 @@ test('shared learning questions distinguish empty homework for teachers and lear
   const labels=(note,options)=>Array.from(actions(note,options),b=>b.textContent);
   const canAnswer=true;
   assert.deepEqual(labels({hw_today:'Write'},{canAnswer}),['수업 일지 보기','숙제하기']);
-  assert.deepEqual(labels({hw_today:'Write',homework_status:'in_progress'},{canAnswer}),['수업 일지 보기','이어서 작성']);
-  assert.deepEqual(labels({hw_today:'Write',homework_status:'completed'},{canAnswer}),['수업 일지 보기','숙제 보기']);
+  assert.deepEqual(labels({hw_today:'Write',homework_status:'in_progress'},{canAnswer}),['수업 일지 보기','이어 쓰기']);
+  assert.deepEqual(labels({hw_today:'Write',homework_status:'completed'},{canAnswer}),['수업 일지 보기','숙제보기']);
   assert.deepEqual(labels({hw_today:' '},{canAnswer}),['수업 일지 보기']);
   assert.deepEqual(labels({hw_today:'Write'},{}),['수업 일지 보기']);
   assert.deepEqual(labels(undefined,{failed:true,canAnswer}),['수업 일지 보기']);
@@ -756,7 +766,7 @@ test('teacher material assignment has its own screen, preserves failed selection
     if(data?.action==='assign'){attempts++;payloads.push(data);return attempts===1?Promise.reject(Error('Retry available')):Promise.resolve({assigned:1})}
     return Promise.resolve(listing);
   }
-  const context={make,button,panel,location:{href:"https://studio.test/"},api,qaIdentity:()=> 'teacher',local:false,config:{review:false},document:{createTextNode:s=>s},Option:function(label,value){return {label,value}},URLSearchParams,workspace:async()=>({students:[{id:'student',name:'Sample student'}]}),matchesSearch:()=>true,teacherStudentName:s=>s.name,studioPager(){},materialPageOwner:'other',clearTimeout,setTimeout};
+  const context={make,button,panel,location:{href:"https://studio.test/"},api,qaIdentity:()=> 'teacher',local:false,config:{review:false},document:{createTextNode:s=>s},Option:function(label,value){return {label,value}},URLSearchParams,workspace:async()=>({students:[{id:'student',name:'Sample student'}]}),matchesSearch:()=>true,teacherStudentName:s=>s.name,isDirectoryAccount:()=>true,enrollmentStatus:()=>'active',compareStudentNames:()=>0,studioPager(){},materialPageOwner:'other',clearTimeout,setTimeout};
   await vm.runInNewContext('let activeLibrary;'+script+';mountTeacherLibrary(panel)',context);
   await new Promise(resolve=>setImmediate(resolve));
   const [toolbar,grid,actions,assignment,status]=panel.children[1].children;
@@ -861,16 +871,16 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
-    [0,0,"student:fixture",0,"bf8ced34d51a68ecc509cb9410a088a60d80541acf465389c3b38686487457fe"],
-    [0,1,"student:fixture",0,"fc03fa2985e9c3c2a103128767d3c10a6f726c7b3aa1de25138a4f733d3fe091"],
-    [7,0,"student:fixture",1,"8b8ff2185d9896ba9cae61d0f7652773e11e118e3dec3f262f6b6264d7dbe69e"],
-    [20,0,"student:fixture",2,"e93df8f4fabfc7131afdff9b33364022a67d1ec90ee7eea53eaa0a6a258a867a"],
-    [35,0,"student:fixture",3,"a49212af9baaec164259b747ea9384f9e2bdf7e39ec44365b714f0b8e407401b"],
-    [50,0,"student:fixture",3,"9cfc61bd8dbacc16629f7f5e0e4e8fd47d3ba228ee9a2dd4eafb7687a9a19692"],
-    [59,0,"student:fixture",3,"a86958ef79d2c0bbd37cdb29ed6ca279f72ee4fbf13764b453411cbb93dd66ea"],
-    [65,0,"student:fixture",4,"486340a85ce07ecd46c74b385422b6b229ca0a9fcf5dab41fc781394d2006938"],
-    [85,0,"teacher",4,"90cf972a8193cd7c8bf4c2d783f738c2949552ba2bcf8f685c9a85322e5e0264"],
-    [99,0,"한글",4,"4476d2869fa859a7fe205b1b960324e82c2dca729cc07b960dba867527eaa7ae"],
+    [0,0,"student:fixture",0,"8ae0a75e0aa63e71b4ee3b02da553292fd0825464e897c3de4ea4e015a3b5ffb"],
+    [0,1,"student:fixture",0,"3803d7d6ac6c6d239d42f1a5508d611fb5cb0585a743e698636486313e8ca1dd"],
+    [7,0,"student:fixture",1,"035b36f81801c003511a034963168d48ba307b0d2f5160d8fae42a52d28b2d7a"],
+    [20,0,"student:fixture",2,"d1ba6a133d08bf0460b7edc3207b706c2cee11a03ca267f5695df8e652f965ae"],
+    [35,0,"student:fixture",3,"d81ae73e91e730e0b0296bf64907af274b1b3d9d1aca22fa3a13d64c97b3c623"],
+    [50,0,"student:fixture",3,"dcf5dd2c22b597c805acae98a9c7e9b254bc71375fba1827f1b9bc5d61afe1f6"],
+    [59,0,"student:fixture",3,"811518fabb721eea0361ce0af5d3d442a1b16f920cf134198f83365f0cf1b31e"],
+    [65,0,"student:fixture",4,"f1226cf2f59c3753c6b26906f50bbfd300125672a7c0ff12047f743db2bb50bd"],
+    [85,0,"teacher",4,"0cf9c4396993ad3ea0c4c279726b5fbef8c35a82260a6004feb5ac7078e45f4d"],
+    [99,0,"한글",4,"bce6194e75ebeee034111b998ab9f67ac96e9aa594f1b2ca6529c11c36dcd9be"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
@@ -930,7 +940,7 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
       const image=svg.split('data-garden-target=')[1].split('>')[1];
       assert.ok(image.includes('<'));
       const goalSvg=svg.slice(svg.lastIndexOf('data-garden-target='));
-      assert.match(goalSvg,/href="\/static\/garden\/(?:growth|leaves|flowers|buds|kernels|fruit|watering-pot)\.webp"/);
+      assert.match(goalSvg,/href="\/static\/garden\/(?:growth|leaves|flowers|buds|kernels|fruit|watering-pot|species-\d+)\.webp\?v=\d+"/);
       if(n===start)targets.add(goalSvg.replace(/data-garden-target="[^"]+"/,''));
     }
     assert.equal(targets.size,intervals.length,'every distinct milestone uses a distinct drawing');
@@ -966,6 +976,54 @@ test('garden gains split at each milestone and end on the real meter state', () 
   assert.doesNotMatch(art.meter(g),/garden-fill/);
 });
 
+test('Repainted garden sheets get a new address', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const hash=createHash('sha256');
+  for(const name of ['buds','flowers','fruit','growth','kernels','leaves','paper','seeds','watering-pot',...Array.from({length:30},(_,i)=>`species-${i}`)])hash.update(readFileSync(new URL(`../static/garden/${name}.webp`,import.meta.url)));
+  // Browsers keep the sheets for a day: after repainting, raise artVersion and update both values.
+  assert.deepEqual([source.match(/const artVersion=(\d+);/)[1],hash.digest('hex').slice(0,16)],['2','7d1a13b205077298']);
+});
+
+test('Leaves and flowers on one plant differ in view, tint and shape', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const styles=readFileSync(new URL('../frontend/styles/readability.html',import.meta.url),'utf8');
+  const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog';
+  assert.equal(styles.match(/paper\.webp\?v=(\d+)/)[1],source.match(/const artVersion=(\d+);/)[1]);
+  let folded=0;
+  for(let cycle=0;cycle<art.speciesCount;cycle++){
+    const {index,latin}=art.variety(owner,cycle),fruiting=art.plant(4,70,cycle,owner),blooming=art.plant(3,59,cycle,owner);
+    assert.match(latin,/^[A-Z][a-z]+ (?:× )?[a-z]+$/);
+    // Only this plant's own strip is requested.
+    assert.deepEqual([...new Set((fruiting+blooming).match(/species-\d+/g))],['species-'+index]);
+    const views=svg=>new Set([...svg.matchAll(/<image x="-?(\d+)"[^>]+species-/g)].map(m=>Number(m[1])));
+    if([...views(fruiting)].some(view=>view>0&&view<5))folded++;
+    assert.ok([...views(blooming)].filter(view=>view>5).length>=2,'companion flowers are seen differently');
+    // Petals gather until it buds, then single buds until it blooms.
+    for(const [n,icon,goal] of [[20,11,'species-'],[45,10,'flowers']]){
+      const [steps,target]=art.meter(art.growth('',n,cycle,null,owner)).split('data-garden-target');
+      assert.deepEqual([...views(steps)],[icon]);
+      assert.doesNotMatch(steps,/buds\.webp|flowers\.webp/);
+      assert.ok(target.includes(goal)&&(n>40||views(target).has(10)));
+    }
+    assert.ok(new Set(fruiting.match(/skewX\([^)]+\) scale\([^)]+\)/g)).size>=3,'leaf shapes');
+    assert.equal(fruiting,art.plant(4,70,cycle,owner),'the drawing stays the same on every visit');
+  }
+  assert.ok(folded>=25);
+});
+
+test('Young plants are never mirror images and never lose all their leaves', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog',lean=new Set();
+  for(let cycle=0;cycle<art.speciesCount;cycle++){
+    for(let n=5;n<35;n++)assert.ok(art.plant(2,n,cycle,owner).match(/skewX/g)?.length>=2,`${cycle} at ${n}`);
+    if(art.variety(owner,cycle).leaf==='rosette')continue;
+    const pair=[...art.plant(1,10,cycle,owner).matchAll(/translate\(([\d.]+) ([\d.]+)\) scale\((-?1) 1\)/g)].slice(0,2).map(m=>m.slice(1).map(Number));
+    assert.notEqual(pair[0][1],pair[1][1],'seed leaves sit at different heights');
+    lean.add(pair[0][2]);
+  }
+  assert.equal(lean.size,2,'species lean to either side');
+});
+
 test('Every stage uses the species own seed, leaf, bud and flower', () => {
   const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
   const art=vm.runInNewContext(source+'\n;StudioGardenArt');
@@ -978,7 +1036,10 @@ test('Every stage uses the species own seed, leaf, bud and flower', () => {
       return cells(art.plant(g.stage,n,cycle,owner)+art.meter(g),sheet);
     };
     assert.deepEqual([...own(0,'kernels')],[index]);
-    assert.deepEqual([...own(20,'leaves')],[index]);
+    // Young leaves come from the shared sheet or from the plant's own strip of views.
+    const young=art.plant(2,20,cycle,owner);
+    assert.ok(young.includes(`species-${index}.webp`));
+    assert.ok([...own(20,'leaves')].every(cell=>cell===index));
     assert.deepEqual([...own(38,'buds')],[index]);
     for(const n of [43,51,59])assert.deepEqual([...own(n,'flowers')],[index]);
     // Early shrubs flower on leafless twigs, and their leaves follow.
@@ -1490,12 +1551,12 @@ test('each goal has a concise description and Korea TOEIC scores map to the publ
 
 test('long speaking answers are encoded in bounded sequential chunks and cancel on identity change', async () => {
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
-  const start=source.indexOf('async function* speakingRecordingWavs(');
-  const end=source.indexOf('\n}',start)+2;
-  const calls=[];let active=true;
+  const start=source.indexOf('function recordingLevel(');
+  const end=source.indexOf('\n}',source.indexOf('async function* speakingRecordingWavs('))+2;
+  const calls=[];let active=true,duration=241,level=.5,volume=0;
   const stream=vm.runInNewContext(source.slice(start,end)+';speakingRecordingWavs',{
-    decodeStudyRecording:async()=>({duration:241}),
-    renderRecordingWav:async(_decoded,offset,length)=>{calls.push([offset,length]);return 'wave-'+offset;}
+    decodeStudyRecording:async()=>({duration,getChannelData:()=>new Float32Array(16000).fill(level)}),
+    renderRecordingWav:async(_decoded,offset,length,gain)=>{volume=gain;calls.push([offset,length]);return 'wave-'+offset;}
   });
   const chunks=[];
   for await(const chunk of stream({},()=>active))chunks.push(chunk);
@@ -1506,6 +1567,16 @@ test('long speaking answers are encoded in bounded sequential chunks and cancel 
   calls.length=0;
   for await(const chunk of stream({},()=>active)){assert.equal(chunk.part,1);active=false;}
   assert.equal(calls.length,1);
+  assert.equal(volume,1);
+  // A quiet microphone is raised. Silence and accidental taps are never sent.
+  active=true;level=.1;duration=20;
+  for await(const chunk of stream({},()=>active))assert.equal(chunk.total,1);
+  assert.ok(volume>7.9&&volume<=8);
+  calls.length=0;
+  const send=async()=>{for await(const chunk of stream({},()=>active))void chunk;};
+  level=.001;await assert.rejects(send,error=>error.httpStatus===422&&/소리가 거의 없어요/.test(error.message));
+  level=.5;duration=.3;await assert.rejects(send,error=>error.httpStatus===422&&/너무 짧아요/.test(error.message));
+  assert.equal(calls.length,0);
 });
 
 test('OPIc always begins with a self introduction and the two exams have distinct exam-style Azure voice presets', () => {
@@ -1523,7 +1594,7 @@ test('OPIc always begins with a self introduction and the two exams have distinc
 
 test('speaking pronunciation only encodes the first 30 seconds and rejects empty audio',async()=>{
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
-  const start=source.indexOf('async function speakingPronunciationWav('),end=source.indexOf('async function* speakingRecordingWavs(',start);
+  const start=source.indexOf('async function speakingPronunciationWav('),end=source.indexOf('async function* speakingPronunciationClips(',start);
   let duration=121,rendered=[];
   const encode=vm.runInNewContext(source.slice(start,end)+';speakingPronunciationWav',{
     decodeStudyRecording:async()=>({duration}),renderRecordingWav:async(_decoded,offset,frames)=>{rendered.push([offset,frames]);return 'encoded';}
@@ -1533,6 +1604,25 @@ test('speaking pronunciation only encodes the first 30 seconds and rejects empty
   duration=.01;await assert.rejects(encode({}),/녹음이 너무 짧습니다/);
 });
 
+
+test('exam pronunciation clips cover a whole answer and cut long ones where the speaker is quiet',async()=>{
+  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const start=source.indexOf('async function* speakingPronunciationClips('),end=source.indexOf('async function* speakingRecordingWavs(',start);
+  let seconds=70;
+  const clips=vm.runInNewContext(source.slice(start,end)+';speakingPronunciationClips',{
+    decodeStudyRecording:async()=>{
+      const samples=new Float32Array(seconds*16000).fill(.5);samples.fill(0,27*16000,28*16000);
+      return {duration:seconds,getChannelData:()=>samples};
+    },renderRecordingWav:async(_decoded,offset,frames)=>[offset,frames]
+  });
+  const rows=[];for await(const clip of clips({}))rows.push(clip);
+  assert.ok(rows[1].start>27&&rows[1].start<28);
+  assert.ok(rows.every(row=>row.seconds<=30&&!row.whole));
+  assert.equal(rows.reduce((sum,row)=>sum+row.audio[1],0),70*16000);
+  rows.forEach((row,i)=>assert.equal(row.audio[0],i?rows[i-1].audio[0]+rows[i-1].audio[1]:0));
+  seconds=30;rows.length=0;for await(const clip of clips({}))rows.push(clip);
+  assert.deepEqual(rows.map(row=>[row.start,row.seconds,row.whole]),[[0,30,true]]);
+});
 
 test('manual PDF reading regions preserve source offsets and omit only selected geometry',()=>{
  const text='HEADER body one two FOOTER';
@@ -1684,7 +1774,7 @@ test('light homepage schedules calendar after paint and uses Korean midnight ind
  vm.runInNewContext(source,{Date:FixedDate,window:{},location:{protocol:'https:',pathname:'/'},fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({slots:[]})}},document:{body:{dataset:{lightHome:'',studioSessionRole:'guest'}},getElementById:id=>ids[id],createElement:element,createDocumentFragment:()=>element('fragment')},requestAnimationFrame:fn=>frames.push(fn),console});
  assert.equal(calls.length,0);frames.shift()();assert.equal(calls.length,0);frames.shift()();
  await new Promise(resolve=>setImmediate(resolve));
- assert.match(calls[0],/date=2027-01-01/);assert.equal(ids.homeMonth.textContent,'January 2027');
+ assert.match(calls[0],/date=2027-01-01/);assert.equal(ids.homeMonth.textContent,'2027년 1월');
  assert.match(ids.homeSlotTitle.textContent,/1월 1일/);
 });
 
@@ -1818,7 +1908,7 @@ test('shared Reader preserves the source word on voice and speed changes and exp
  assert.equal(player.state,'playing');assert.equal(positions.at(-1),6);
  clips[1].currentTime=3;clips[1].ontimeupdate();assert.equal(player.position,11);
  clips[1].onerror();assert.equal(player.state,'paused');assert.equal(player.position,11);
- assert.match(f.status.textContent,/읽던 위치/);assert.equal(requests.length,2);assert.deepEqual(devices,[]);
+ assert.match(f.status.textContent,/읽던 곳/);assert.equal(requests.length,2);assert.deepEqual(devices,[]);
  player.resume();await flush();assert.equal(requests[2].text,'Gamma.');
  resolve(requests[2],[{offset:0,time:0}]);await flush();assert.equal(player.state,'playing');assert.equal(player.position,11);
  player.pause();change(voice,'azure:andrew');await flush();
@@ -1920,6 +2010,23 @@ test('TTS transport forwards an explicit cancellation signal while retaining a t
  controller.abort();assert.equal(signal.aborted,true);
 });
 
+
+test('voice requests outlast a server restart but accept a final answer at once',async()=>{
+ const code=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+ const slice=code.slice(code.indexOf("const voiceUnavailable="),code.indexOf('async function requestAzureAudio('))+';requestAzureSpeech';
+ const run=answers=>{
+  const waits=[];let sent=0;
+  const request=vm.runInNewContext(slice,{AbortController,AbortSignal,DOMException,
+   setTimeout:(done,ms)=>{waits.push(ms);queueMicrotask(done);return 1},clearTimeout(){},
+   fetch:async()=>{const next=answers[Math.min(sent++,answers.length-1)];if(next instanceof Error)throw next;return next}});
+  return {request,waits,sent:()=>sent};
+ };
+ const gateway={ok:false,status:502,json:async()=>{throw Error('HTML')}},limit={ok:false,status:400,json:async()=>({error:'한도'})};
+ const restart=run([gateway,new TypeError('Failed to fetch'),{ok:true}]);
+ assert.equal((await restart.request('Hello','ava')).ok,true);assert.equal(restart.sent(),3);assert.deepEqual(restart.waits,[1500,3000]);
+ const final=run([limit]);await assert.rejects(final.request('Hello','ava'),/한도/);assert.equal(final.sent(),1);
+ const down=run([gateway]);await assert.rejects(down.request('Hello','ava'),/음성을 불러오지 못했어요/);assert.equal(down.sent(),5);
+});
 
 test('natural speech uses sentence boundaries, avoids orphan tails and retains exact offsets',()=>{
  const sentence='The preference shareholders receive a dividend. ';
@@ -2143,7 +2250,7 @@ test('Studio month filters keep the selected calendar key in Korean and English'
   const midnight=Date.parse('2026-12-31T15:00:00Z')/1000;
   syncMonthOptions(select,[midnight-1,midnight,midnight+1].map(created=>({created})));
   assert.deepEqual(select.options.map(o=>o.value),['all','2027-01','2026-12']);
-  assert.deepEqual(select.options.slice(1).map(o=>o.text),['January 2027','December 2026']);
+  assert.deepEqual(select.options.slice(1).map(o=>o.text),['2027년 1월','2026년 12월']);
   assert.equal(select.value,'2026-12');
   assert.equal(studioMonthLabel('2027-01'),'2027년 1월');
   assert.equal(studioMonthLabel('2026-12'),'2026년 12월');
@@ -2183,6 +2290,55 @@ test('journal feedback marks only edited words, letters and punctuation at UTF-1
   assert.deepEqual(Array.from(removed,r=>before.slice(r.start,r.end)),red,before);
   assert.deepEqual(Array.from(added,r=>after.slice(r.start,r.end)),green,after);
  }
+});
+
+test('each correction can be accepted and taken back on its own',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-tools.js',import.meta.url),'utf8');
+ const {list,states,splice}=vm.runInNewContext(code+'\n;({list:journalCorrections,states:journalCorrectionStates,splice:journalSplice})');
+ for(const [before,after,shown] of [
+  ['I want to improve in my work. A lot nore prosuctjve year.','I want to improve my work. A much more productive year.',['in→','lot→much','nore→more','prosuctjve→productive']],
+  ['from having xonsistwnt routine.','from having a consistent routine.',['xonsistwnt→a consistent']],
+  ['hello i am fine thank you','Hello, I am fine, thank you.',['hello→Hello,','i→I','→,','→.']],
+  ['go home','I go home',['→I']],
+  ['We saw the the','We saw the.',null]
+ ]){
+  const items=list(before,after);
+  if(shown)assert.deepEqual(Array.from(items,x=>x.before+'→'+x.after),shown,before);
+  let text=before;
+  items.forEach((_,i)=>{
+   const one=splice(before,states(items,before,after)[i].edit),state=states(items,one,after);
+   assert.equal(state[i].accepted,true,one);
+   text=splice(text,states(items,text,after)[i].edit);
+  });
+  assert.equal(text,after);
+  assert.ok(states(items,text,after).every(x=>x.accepted));
+  items.forEach((_,i)=>{text=splice(text,states(items,text,after)[i].edit)});
+  assert.equal(text,before);
+ }
+ const items=list('I has a book.','I have a book.'),now='A line I wrote later. I has a book. And one more.';
+ assert.equal(splice(now,states(items,now,'I have a book.')[0].edit),'A line I wrote later. I have a book. And one more.');
+});
+
+test('applying a correction changes only the corrected characters and keeps line breaks',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-tools.js',import.meta.url),'utf8');
+ const edits=vm.runInNewContext(code+'\n;journalTextEdits');
+ const apply=(before,after)=>Array.from(edits(before,after)).reverse()
+  .reduce((text,e)=>text.slice(0,e.start)+e.text+text.slice(e.end),before);
+ for(const [before,after,expected=after] of [
+  ['part of thd nature','part of the nature'],
+  ['I want to improve in my consistency.','I want to improve my consistency.'],
+  ['from having xonsistwnt routine.\nI hope','from having a consistent routine.\nI hope'],
+  ['a lot nore prosuctjve year nex tyear','a much more productive year next year'],
+  ['hello i am fine thank you','Hello, I am fine, thank you.'],
+  ['🌿 I has a book.','🌿 I have a book.'],
+  ['One.\n\nTwo has.','One.\nTwo have.','One.\n\nTwo have.'],
+  ['One.\nTwo.','One. Two.','One.\nTwo.'],
+  ['One. Two.','One.\nTwo.'],
+  ['Bad ending\nword start','Good\nbeginning start'],
+  ['I went home.\n','I went home.','I went home.\n'],
+  ['Same text.','Same text.']
+ ])assert.equal(apply(before,after),expected,before);
+ assert.deepEqual(Array.from(edits('part of thd nature','part of the nature'),e=>({...e})),[{start:10,end:11,text:'e'}]);
 });
 
 test('a draft queue serializes revisions and drains the newest pending note only',async()=>{

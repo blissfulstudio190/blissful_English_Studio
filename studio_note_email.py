@@ -34,7 +34,7 @@ def register_routes(app):
         mail['From'] = settings.MAIL_FROM
         mail['To'] = recipient
         mail['Subject'] = '[Blissful English Studio] 수업일지 안내'
-        mail.set_content('새로운 수업일지 또는 수정된 수업일지를 확인해 주세요.\n\n로그인 후 My Learning에서 확인할 수 있습니다.\n' + settings.BASE_URL)
+        mail.set_content('새로운 수업일지 또는 수정된 수업일지를 확인해 주세요.\n\n로그인 후 나의 학습에서 확인할 수 있습니다.\n' + settings.BASE_URL)
         if not account_mail.deliver_email(mail):
             return error('Email could not be sent. Try again later.', 502)
         return jsonify(ok=True)

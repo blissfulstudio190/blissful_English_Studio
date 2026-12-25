@@ -3,6 +3,7 @@
 All callers must resolve the owner and enforce teacher/student access first.
 """
 from studio_items import StudioActionError, studio_save, studio_text
+from studio_student_roster import listed_ids
 
 
 _LESSON_QUESTIONS = """
@@ -63,12 +64,16 @@ _DIRECT_MEMBERS = "s.verified=1 AND s.id NOT LIKE 'trial%'"
 
 def direct_message_students(c, names):
     """Fetch one aggregate instead of reading all message bodies per student."""
-    rows = c.execute(f"""SELECT s.id,s.name,s.username,COALESCE(m.unread,0) AS unread,m.needs_reply
+    # Keep existing conversations reachable, including those counted in the unread badge.
+    listed = listed_ids(c, ('active','inactive'))
+    rows = c.execute(f"""SELECT s.id,s.name,s.username,COALESCE(m.unread,0) AS unread,m.needs_reply,
+               m.owner IS NOT NULL AS has_thread
         FROM students s LEFT JOIN ({_DIRECT_THREADS}) m ON m.owner=s.id
         WHERE {_DIRECT_MEMBERS} ORDER BY s.name""")
     return [dict(id=r['id'], name=names.get(r['id'],r['name']),
                  username=r['username'] or '', unread=r['unread'],
-                 needs_reply=bool(r['needs_reply'])) for r in rows]
+                 needs_reply=bool(r['needs_reply']))
+            for r in rows if r['id'] in listed or r['has_thread']]
 
 
 def teacher_reply_counts(c):

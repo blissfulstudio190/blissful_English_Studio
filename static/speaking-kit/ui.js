@@ -1,4 +1,5 @@
 import {studyPlan,names,series,score,matching} from './insights.js';
+import {reportWithAnswers} from './exam-report.js';
 export const el=(tag,text='',cls='')=>{
  const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;
 };
@@ -174,7 +175,7 @@ export function reviewCard(r,i,a,ports,opened=false){
   if(task.id)controls.append(action('Try Again',()=>ports.retry(r,i,a)));
   card.append(controls);
  }
- for(const [title,value,tools,kind] of [['Your Answer',a.transcript,true],['After Edit',a.corrected,true],['Suggested Answer · '+r.goal,a.suggested,true],['Learning Points',a.feedback,false,'writing'],['발음 피드백',a.pronunciation,false,'pronunciation']]){
+ for(const [title,value,tools,kind] of [['Your Answer',a.transcript,true],['After Edit',a.corrected,true],['Suggested Answer'+(r.goal?' · '+r.goal:''),a.suggested,true],['Learning Points',a.feedback,false,'writing'],['발음 피드백',a.pronunciation,false,'pronunciation']]){
   if(!value)continue;
   const feedback=ports.feedback||(typeof window.studioFeedbackList==='function'?(text,kind)=>window.studioFeedbackList(text,{kind,separator:/\n+/}):null);
   const heading=el('h5',title),source=kind&&feedback?feedback(value,kind):el('p',value);
@@ -197,7 +198,7 @@ export function archiveList(host,history,ports,stars=null){
  for(const r of history){
   const chosen=stars?.filter(x=>x.attempt===r.attempt);
   if(stars&&!chosen.length)continue;
-  const row=box(dateLabel(r)+' · '+(r.mode==='exam'?'실전':'연습')+' · '+(r.band||'목표 '+r.goal));
+  const row=box(dateLabel(r)+' · '+(r.mode==='exam'?'실전':'연습')+' · '+(r.band||'목표 '+(r.goal||'미정')));
   records.set(r.attempt,row);
   const stage=el('div');row.append(stage);list.append(row);
   let version=0;
@@ -207,12 +208,14 @@ export function archiveList(host,history,ports,stars=null){
    if(!r.archived){stage.append(note('요약만 저장된 기록입니다.'));return;}
    stage.append(note('불러오는 중…'));
    try{
-    const answers=await ports.answers(r);
+    const detail=await ports.detail(r);
     if(!ports.valid()||!stage.isConnected||token!==version)return;
     stage.replaceChildren();
-    answers.forEach((a,i)=>{
-     if(!chosen||chosen.some(x=>x.position===i))stage.append(reviewCard(r,i,a,ports,!stage.childElementCount));
+    const cards=host=>detail.answers.forEach((a,i)=>{
+     if(!chosen||chosen.some(x=>x.position===i))host.append(reviewCard(r,i,a,ports,!host.childElementCount));
     });
+    if(chosen||r.mode!=='exam')cards(stage);
+    else reportWithAnswers(stage,r,detail,ports,history,cards);
    }catch{stage.replaceChildren(note('답변을 불러올 수 없습니다. 다시 열어 주세요.'));}
   };
  }

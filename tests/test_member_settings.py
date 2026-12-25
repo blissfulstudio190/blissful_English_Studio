@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright, expect
 
-from studio_assets import public_scripts, startup_shell
+from studio_assets import public_scripts, public_styles, startup_shell
 from studio_shortcut_icons import studio_footer_wordmark_png, studio_footer_wordmark_webp
 
 
@@ -18,6 +18,7 @@ class MemberSettings(unittest.TestCase):
         shell = startup_shell(date(2026, 12, 22), (), 'student')
         assets = {f'/studio-assets/{key}-{digest}.js': body
                   for key, (digest, body, _) in public_scripts().items()}
+        assets[f'/studio-assets/styles-{public_styles()[0]}.css'] = public_styles()[1]
         responses = {
             '/api/config': dict(business=[]),
             '/api/student/me': dict(teacher=False, student=dict(
@@ -45,7 +46,8 @@ class MemberSettings(unittest.TestCase):
             if url.path=='/blissful-footer-wordmark.png':
                 return route.fulfill(content_type='image/png',body=studio_footer_wordmark_png())
             if url.path in assets:
-                return route.fulfill(body=assets[url.path],content_type='application/javascript')
+                return route.fulfill(body=assets[url.path],
+                                     content_type='text/css' if url.path.endswith('.css') else 'application/javascript')
             if url.path == '/api/friends':
                 return friends(route)
             if url.path.startswith('/api/'):
@@ -65,7 +67,7 @@ class MemberSettings(unittest.TestCase):
             expect(page.locator('#profileStudyNoticeSettings')).to_be_visible()
             expect(page.locator('#profileSpeechSettings')).to_be_hidden()
             expect(page.locator('#profileSpeechSettings input[type=checkbox]')).to_have_count(0)
-            expect(page.locator('#profileStudyNoticeSettings .study-notice-option')).to_have_count(6)
+            expect(page.locator('#profileStudyNoticeSettings .study-notice-option')).to_have_count(9)
             expect(page.locator('#profileStudyNoticeSettings')).to_contain_text('OPIc / TOSS')
             check = page.locator('#profileStudyNoticeSettings input').first
             check.click()

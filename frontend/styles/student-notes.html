@@ -1,0 +1,128 @@
+<style id="student-notes">
+@media screen{
+ #studentNotesCard :is([hidden],.hidden){display:none!important}
+ .student-note-top,.student-note-folders,.student-note-folder-actions,.student-note-folder-form,.student-note-head,.student-note-settings,.student-note-actions,.student-note-panel-actions,.student-note-kinds,.student-note-table-tools{
+  display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap);min-width:0
+ }
+ #studentNotesCard :is(button,select,input[type=search],.student-note-folder-form input,.student-note-file a){margin:0;width:auto;min-height:var(--studio-ui-control)}
+ #studentNotesCard :is(.student-note-top,.student-note-folders,.student-note-folder-actions,.student-note-settings){margin:0 0 8px}
+ #studentNotesCard .student-note-top>input{flex:1 1 180px;min-width:0}
+ #studentNotesCard .student-note-folders>button{padding:6px 12px;border:1px solid var(--studio-nav-line);background:var(--studio-surface);color:var(--studio-nav-ink);font-weight:400}
+ #studentNotesCard .student-note-folders>button[aria-pressed=true]{background:var(--studio-nav-selected);border-color:var(--studio-nav-edge);color:var(--studio-nav-strong)}
+ .student-note-folder-form input{flex:1 1 160px;min-width:0}
+ .student-note-list,.student-note-sources{display:grid;gap:8px}
+ .student-note-row{display:flex;align-items:center;gap:4px;border:1px solid var(--studio-nav-line);border-radius:var(--studio-card-radius);background:var(--studio-surface);min-width:0;padding-inline-end:6px}
+ .student-note-row:hover{border-color:#927bad}
+ .student-note-row>.student-note-open,.student-shared-row>.student-note-open{
+  display:grid!important;flex:1 1 0;gap:2px;justify-items:start;text-align:left;min-width:0;padding:12px 14px!important;
+  border:0!important;background:transparent!important;color:var(--studio-ui-ink);box-shadow:none!important;font-weight:400;white-space:normal
+ }
+ .student-note-open strong{font:400 1.1rem/1.4 var(--studio-display-font);overflow-wrap:anywhere}
+ .student-note-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#46514f;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+ .student-note-meta{color:var(--studio-sage-ink);font-size:15px}
+ #studentNotesCard .student-note-star{flex:none;width:44px;padding:0;border:0;background:transparent;color:#b08a2e;font-size:22px;box-shadow:none}
+ .student-note-head{margin-bottom:4px}
+ #studentNotesCard .student-note-more{flex:none;margin:0;padding:0;border:0;background:none}
+ #studentNotesCard .student-note-more>summary{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;list-style:none;cursor:pointer;border-radius:8px}
+ .student-note-menu:not(.studio-dropdown-panel){display:none}
+ #studentNotesCard .student-note-menu.studio-dropdown-panel>button{display:flex;align-items:center;width:100%;padding:8px 14px;border:0;background:transparent;font-weight:400;box-shadow:none}
+ #studentNoteForm .student-note-more-tools{display:none!important}
+ .student-note-status{flex:1 1 48px;min-width:0;margin:0!important;color:var(--studio-ui-muted);font-size:15px;overflow-wrap:anywhere}
+ .student-note-status[data-notice-state=error]{flex-basis:100%;order:9}
+ #studentNoteForm{display:block;margin:0;padding:0;border:0;background:transparent;box-shadow:none}
+ #studentNoteForm .student-note-title{display:block;margin:0 0 6px}
+ #studentNoteForm .student-note-title input{box-sizing:border-box;width:100%;margin:0;padding:8px 4px;border:0;border-bottom:1px solid var(--studio-surface-border);border-radius:0;background:transparent;font:400 21px/1.4 var(--studio-display-font);box-shadow:none}
+ #studentNoteForm .student-note-settings>[data-rich-writing-focus]{margin-inline-start:auto}
+ /* Every tool stays in view. */
+ #studentNoteForm .rich-tools .rich-tools-format{flex-wrap:wrap;overflow:visible}
+ #studentNoteForm .rich-editor{position:relative;min-height:clamp(260px,46dvh,560px);max-height:none;overflow:visible;padding:14px;font-size:18px;line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap;scroll-margin-bottom:90px}
+ #studentNoteForm .rich-editor[data-empty]::before{content:attr(data-placeholder);position:absolute;color:#6b7280;pointer-events:none}
+ .student-note-table-tools{margin:4px 0}
+ #studentNotesCard .student-note-table-tools button{padding:4px 10px;font-size:15px}
+ @layer studioIconSizing{
+ /* Written labels: an icon alone is hard to recognise. */
+ #studentNotesCard#studentNotesCard .student-note-player .source-study-actions>button:is(.study-practice-toggle,.study-shadow-toggle){
+  display:inline-flex!important;align-items:center;gap:6px!important;flex:none!important;width:auto!important;inline-size:auto!important;min-width:0!important;min-inline-size:0!important;max-width:none!important;max-inline-size:none!important;
+  margin:0!important;padding:6px 10px!important;white-space:nowrap;font-family:var(--studio-ui-font)!important
+ }
+ #studentNotesCard#studentNotesCard .student-note-listen button>span{display:inline!important;position:static!important;width:auto!important;height:auto!important;clip:auto!important;clip-path:none!important;overflow:visible!important;margin:0!important;font:400 16px/1.35 var(--studio-ui-font)!important;color:var(--studio-ui-ink)}
+ #studentNotesCard#studentNotesCard .study-shadow-toggle::after{content:'쉐도잉';font:400 16px/1.35 var(--studio-ui-font);color:var(--studio-ui-ink)}
+ #studentNotesCard#studentNotesCard .study-shadow-toggle::before{flex:none;width:24px!important;height:24px!important;margin:0!important}
+ }
+ .student-note-listen .study-practice-toggle[aria-expanded=false]::before{width:0!important;height:0!important;border-block:7px solid transparent;border-inline-start:11px solid var(--studio-ui-play);background:none!important;mask:none!important;-webkit-mask:none!important}
+ .student-note-actions{align-items:flex-start;margin-top:10px}
+ .student-note-player{display:contents}
+ .student-note-player>.source-study-tools{margin:0;min-width:0}
+ .student-note-player>.source-study-tools:has(.source-study-player:not(:empty)){flex:1 0 100%;order:-1}
+ .student-note-panel{margin-top:10px;padding:12px 14px;border:1px solid var(--studio-nav-line);border-radius:var(--studio-card-radius);background:var(--studio-sage-surface);min-width:0}
+ .student-note-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .student-note-panel-heading h3{margin:0;font-size:18px;font-weight:400;overflow-wrap:anywhere}
+ .student-note-panel>*{margin-block:0 8px}
+ .student-note-panel>input{box-sizing:border-box;width:100%!important}
+ #studentNotesCard .student-note-kinds button[aria-pressed=true]{background:var(--studio-lavender-surface);color:var(--studio-lavender-ink);border-color:#9481b5}
+ .student-note-sources{max-height:360px;overflow:auto}
+ .student-note-source{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:var(--studio-surface)}
+ .student-note-source>div{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}
+ .student-note-source>button{flex:none}
+ .student-note-answer{padding:10px 12px;border-radius:8px;background:var(--studio-surface);overflow-wrap:anywhere}
+ .student-note-answer strong{font-size:18px;margin-inline-end:8px}
+ .student-note-answer p{margin:4px 0;line-height:1.6}
+ .student-note-corrected{white-space:pre-wrap}
+ .student-note-files{display:grid;gap:6px}
+ .student-note-files:not(:empty){margin-top:10px}
+ .student-note-file{display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap);padding:6px 6px 6px 12px;border:1px solid var(--studio-nav-line);border-radius:8px}
+ .student-note-file>span{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+ #studentNotesCard .student-note-file>a{display:inline-flex;align-items:center;padding:6px 10px;border:1px solid var(--studio-ui-control-border);border-radius:var(--studio-control-radius);color:var(--studio-ui-ink);text-decoration:none}
+ .student-shared-row{border-top:1px solid var(--studio-nav-line)}
+ .student-shared-note{display:grid;padding:8px 14px 14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+ form#studentNoteForm.studio-writing-fullscreen{padding:max(12px,env(safe-area-inset-top)) max(14px,calc((100vw - 860px)/2)) 24px!important;background:#fff!important}
+ form#studentNoteForm.studio-writing-fullscreen .student-note-settings>[data-rich-writing-focus]{position:static!important}
+}
+@media screen and (max-width:600px){
+ #studentNotesCard.card{padding:10px}
+ #studentNotesCard .student-note-head{gap:5px}
+ #studentNotesCard .student-note-top>input{flex:1 1 100%;order:3}
+ #studentNotesCard .student-note-top>.primary{flex:1 1 auto}
+ #studentNotesCard .student-note-folders{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:4px}
+ #studentNotesCard .student-note-folders>button{flex:none;white-space:nowrap}
+ #studentNotesCard .student-note-settings>select{flex:1 1 0;min-width:0}
+ #studentNoteForm .rich-editor{padding:12px 10px}
+}
+@media screen and (min-width:601px) and (min-height:700px){
+ /* The bar follows a long note where it does not crowd the writing area. */
+ #studentNoteForm .rich-toolbar.rich-tools{position:sticky;top:64px;z-index:5}
+ form#studentNoteForm.studio-writing-fullscreen .rich-toolbar.rich-tools{top:0}
+}
+@media screen and (max-width:600px),screen and (max-height:520px) and (max-width:960px){
+ #myLessons.student-note-open-page>:is(.hero,#myLessonTabs),#myLessons.student-note-open-page .notebook-navigation{display:none!important}
+ #studentNotesCard.card:has(#studentNoteEditor:not([hidden])){padding:4px 2px;border:0;background:transparent;box-shadow:none}
+ #studentNoteForm .student-note-writing{display:flex;flex-direction:column}
+ /* One row of everyday tools stays above the keyboard while writing. */
+ #studentNoteForm#studentNoteForm .rich-toolbar.rich-tools.rich-tools{
+  order:2;position:sticky;top:auto!important;bottom:var(--note-keyboard,0px);z-index:5;flex-wrap:wrap;gap:0!important;margin:6px 0 0!important;padding:4px!important;
+  border:1px solid var(--studio-nav-line)!important;border-radius:10px;background:#f8f9fa;box-shadow:0 -2px 8px #0000000d
+ }
+ #studentNoteForm#studentNoteForm .student-note-more-tools.student-note-more-tools{display:inline-flex!important;order:9;font-weight:400!important}
+ #studentNoteForm .student-note-more-tools[aria-expanded=true]{background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important}
+ #studentNoteForm .rich-tools:not([data-all-tools]) .rich-tools-primary{display:none!important}
+ #studentNoteForm#studentNoteForm .rich-tools.rich-tools:not([data-all-tools]) .rich-tools-format>:not([data-rich-mark=bold],.student-note-key,.student-note-more-tools){display:none!important}
+ #studentNoteForm .rich-tools .rich-tools-format{flex:1 0 100%;justify-content:space-between}
+ #studentNoteForm .rich-tools[data-all-tools] .rich-tools-format{justify-content:flex-start}
+ #studentNoteForm .rich-editor{min-height:max(240px,calc(100dvh - 330px))}
+}
+/* Land below the fixed header and the pinned homework row. */
+.student-lesson-edit{scroll-margin-top:130px}
+/* Note formatting shared by the editor, the teacher's copy and the printed page. */
+:is(#studentNoteForm,.student-shared-note,.student-note-print) table{width:100%;margin:8px 0;border-collapse:collapse;table-layout:fixed}
+:is(#studentNoteForm,.student-shared-note,.student-note-print) :is(td,th){min-width:40px;padding:6px 8px;border:1px solid #b9c0b8;vertical-align:top;overflow-wrap:anywhere;font-weight:400;text-align:left}
+:is(#studentNoteForm,.student-shared-note,.student-note-print) :is(ul,ol){margin:6px 0;padding-inline-start:28px}
+:is(#studentNoteForm,.student-shared-note,.student-note-print) img{display:block;max-width:100%;height:auto;margin:8px 0;border-radius:6px}
+:is(#studentNoteForm,.student-shared-note,.student-note-print) h3{margin:10px 0 4px;font-size:1.1em}
+@media print{
+ body.printing-receipt #printReceipt.student-note-print{display:block!important;box-sizing:border-box;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;color:#1f2937;font:12pt/1.65 "Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif;text-align:left}
+ .student-note-print h1{margin:0 0 4px!important;font-size:20pt!important;font-weight:400!important;text-align:left}
+ .student-note-print-meta{margin:0 0 14px!important;color:#66706a;font-size:10pt!important}
+ .student-note-print .rich-render{white-space:pre-wrap;overflow-wrap:anywhere}
+ .student-note-print :is(tr,img,li){break-inside:avoid}
+}
+</style>

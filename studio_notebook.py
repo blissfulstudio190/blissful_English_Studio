@@ -5,6 +5,7 @@ import time
 from studio_board import scrap_snapshot
 from studio_items import StudioActionError, decode_item, studio_save, studio_text
 from studio_question_rules import attempt_id
+from studio_vocab_details import dictionary_details, folder_name, normalized, same_meaning
 from studio_vocab_review import set_vocab_mastered
 from studio_request_context import now
 
@@ -50,7 +51,7 @@ def notebook_origin(db, owner, data, restricted):
         raise StudioActionError('Member sign-in required.', 403)
     if kind == 'speaking':
         return speaking_origin(data)
-    if kind not in ('reader', 'journal', 'material', 'lesson_note', 'community', 'manual'):
+    if kind not in ('reader', 'journal', 'material', 'lesson_note', 'community', 'manual', 'my_note'):
         raise ValueError('Invalid notebook source.')
     ident = studio_text(data, 'source_id', 160, required=False)
     if ident:
@@ -59,6 +60,8 @@ def notebook_origin(db, owner, data, restricted):
                                (ident, owner, time.time())).fetchone()
         elif kind == 'journal':
             valid = db.execute("SELECT 1 FROM private_diary WHERE day=? AND owner=?", (ident, owner)).fetchone()
+        elif kind == 'my_note':
+            valid = db.execute("SELECT 1 FROM student_notes WHERE id=? AND owner=?", (ident, owner)).fetchone()
         elif kind in ('material', 'lesson_note'):
             valid = db.execute("SELECT 1 FROM studio_items WHERE id=? AND owner=? AND kind=?",
                                (ident, owner, 'lesson_material' if kind == 'material' else 'note')).fetchone()
@@ -117,18 +120,22 @@ def update_saved_item(db, owner, kind, data, edits):
 def add_expression(db, owner, data, restricted):
     expression = studio_text(data, 'expression', 200)
     meaning = studio_text(data, 'meaning', 1000, required=False)
-    normalized = ' '.join(expression.casefold().split())
+    details = dictionary_details(data)
+    key = normalized(expression)
     count = 0
     # Keep Python Unicode case folding for older Korean and English entries.
     # Stream just the comparison fields, even if a legacy entry carries other large fields.
     for previous, definition in db.execute("""SELECT json_extract(payload,'$.expression'), json_extract(payload,'$.meaning')
                                               FROM studio_items WHERE kind='vocab' AND owner=?""", (owner,)):
         count += 1
-        if normalized == ' '.join((previous or '').casefold().split()) and (not meaning or (definition or '') == meaning):
+        if key != normalized(previous):
+            continue
+        # Dictionary wording varies between lookups, so compare its glosses. Typed meanings stay exact.
+        if not meaning or (definition or '') == meaning or (data.get('from_dictionary') is True and same_meaning(definition, meaning)):
             return True
     if count >= 300:
         raise ValueError('최대 300개까지 저장할 수 있습니다.')
-    payload = dict(expression=expression, meaning=meaning, **notebook_origin(db, owner, data, restricted))
+    payload = dict(expression=expression, meaning=meaning, **details, **notebook_origin(db, owner, data, restricted))
     if data.get('material_id'):
         if restricted:
             raise StudioActionError('Member sign-in required.', 403)
@@ -163,6 +170,8 @@ def update_notebook(db, owner, action, data, *, restricted, review_scope):
         edits = {'meaning': studio_text(data, 'meaning', 1000, required=False)}
         if 'expression' in data:
             edits['expression'] = studio_text(data, 'expression', 200)
+        if 'folder' in data:
+            edits['folder'] = folder_name(data)
         update_saved_item(db, owner, 'vocab', data, edits)
     elif action == 'vocab_review':
         if restricted:

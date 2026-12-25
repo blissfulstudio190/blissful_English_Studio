@@ -265,7 +265,7 @@ function syncCompactStudyDock(dock){
 // A visible element and its normalized position survive reflow or PDF zoom.
 // The binary search keeps anchor capture cheap even for long documents.
 function captureStudyAnchor(pane,items,previous=null){
- if(!pane.clientHeight||!items.length)return null;
+ if(!items.length||!pane.clientHeight)return null;
  const view=pane.getBoundingClientRect();
  const at=(index,rect)=>({node:items[index],index,y:(view.top-rect.top)/Math.max(1,rect.height),x:(view.left+view.width/2-rect.left)/Math.max(1,rect.width)});
  // During ordinary scrolling the previous visible page/paragraph usually remains visible.
@@ -318,7 +318,7 @@ function makeStudyMini(source){
   else for(const evt of ['input','change'])copy.addEventListener(evt,()=>{if(!source.isConnected||el.disabled)return;el.value=copy.value;el.dispatchEvent(new Event(evt,{bubbles:true}));sync()});
   host.append(copy);pairs.push([el,copy]);
  }
- for(const el of source.querySelectorAll('.learning-actions button,.reader-transport button,.reader-dock-settings [data-study-secondary],.reader-dock-settings [data-speech-action]')){
+ for(const el of source.querySelectorAll('.learning-actions button,.practice-step-stop,.reader-transport button,.reader-dock-settings [data-study-secondary],.reader-dock-settings [data-speech-action]')){
   if(el.closest('.diary-recording-actions')||el.matches('.reader-drag-handle,.reader-reset-position,.reader-unpin,.reader-minimize'))continue;
   proxy(el,source.classList.contains('document-reader-dock')&&el.hasAttribute('data-study-secondary')?settings:actions);
  }
@@ -400,7 +400,7 @@ function setStudyDockSuppressed(value){studyDockSuppressed=value;try{localStorag
 function closeStudyDock(source){setStudyDockSuppressed(true);const panel=[...inlineStudyPanels.keys()].find(p=>p.contains(source));if(panel){inlineStudyPanels.get(panel)?.suspend();if(activeInlineStudy===panel)activeInlineStudy=null}else if(activePractice?.suspend)activePractice.suspend();else if(activePractice){activePractice.dispose();activePractice=null}undockReader(source)}
 function visibleStudyDocks(){
  const modal=[...document.querySelectorAll('dialog:modal')].at(-1),identity=qaIdentity();
- return [...document.querySelectorAll('.reader-control-dock')].filter(d=>identity&&studyDockToggles.has(d)&&d.dataset.studyOwner===identity&&d.isConnected&&d.getClientRects().length&&!d.closest('.hidden,[hidden],dialog:not([open]),details:not([open])')&&(!modal||modal.contains(d)));
+ return [...document.querySelectorAll('.reader-control-dock')].filter(d=>identity&&studyDockToggles.has(d)&&d.dataset.studyOwner===identity&&d.isConnected&&!d.closest('.hidden,[hidden],dialog:not([open]),details:not([open])')&&(!modal||modal.contains(d))&&d.getClientRects().length);
 }
 function refreshStudyDockChooser(candidates=visibleStudyDocks()){
  const dock=floatingMini;if(!dock?.isConnected)return;const select=dock.querySelector('.reader-switch-mode');if(!select)return;
@@ -509,6 +509,8 @@ function offerStudyDock(dock){
   // As in the full Reader, the return target sits directly before the settings.
   const target=row.querySelector(':scope > .reader-follow-position');
   if(target)settings.before(target);
+  // The numbered practice steps keep optional tools in playback settings.
+  if(dock.matches('.practice-steps'))studySettingsHost(settings).append(toggle);
   syncCompactStudyDock(dock);
   dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button,.reader-dock-settings [data-speech-action],.reader-dock-settings [data-study-secondary]');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)});
  }

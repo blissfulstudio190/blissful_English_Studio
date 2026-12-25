@@ -37,7 +37,7 @@ function renderDirectConversation(target,rows,self){
   const item=make('div','direct-message-row'+(mine?' mine':'')),bubble=make('div','direct-bubble'+(mine?' mine':''));
   bubble.append(make('p','',m.text));item.append(bubble);
   const labels=[],next=rows[i+1];
-  // In My Profile the time and receipt share the last bubble of each minute.
+  // In 내 정보 the time and receipt share the last bubble of each minute.
   const showTime=self==='student'
    ? !created||next?.sender!==m.sender||Math.floor(timestamp(next)/60000)!==Math.floor(created/60000)
    : lastSender!==m.sender||lastTime!==time;
@@ -110,7 +110,7 @@ async function open(initialOwner=''){
   if(typeof initialOwner==='string'&&people.some(p=>p.id===initialOwner))selectStudent(initialOwner);
  }catch(err){if(valid()&&current===session)status.textContent=err.message}
 }
-// The student conversation lives in My Profile; the teacher directory remains a dialog.
+// The student conversation lives in 내 정보; the teacher directory remains a dialog.
 const panel=$('#profileDirectPanel'),list=$('#profileDirectMessages'),form=$('#profileDirectForm'),note=$('#profileDirectStatus'),refresh=$('#profileDirectRefresh'),send=form.querySelector('button');
 let profileEpoch=0,profileOwner='',profileState=null,layoutFrame=0;
 const composer=form.elements.text;

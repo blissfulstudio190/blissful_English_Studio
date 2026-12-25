@@ -27,7 +27,7 @@ class StudioStructure(unittest.TestCase):
         reader=(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8')
         controls=(ROOT/'frontend/js/ui-controls.js').read_text(encoding='utf-8')
         self.assertIn("function notebookGlyph(kind)",controls)
-        self.assertIn("bind(notebookDialogButton('scrap'),openScrapSaveDialog",tools)
+        self.assertIn("add('scrap',openScrapSaveDialog",tools)
         self.assertIn("notebookAction($('#scrapAdd'),'scrap','스크랩에 추가',true)",tools)
         self.assertIn("notebookAction(control,'scrap',saved?'스크랩 완료':'스크랩'",tools)
         self.assertIn("renderPostScrap(control,true)",tools)
@@ -35,7 +35,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("[bookmarkButton,'bookmark']",reader)
         reader_page=(pages/'teacher-reader.html').read_text(encoding='utf-8')
         self.assertIn('id="readerSelectionScrap" aria-label="스크랩에 추가"',reader_page)
-        self.assertIn("saveScrap.onclick=()=>saveSelection(openScrapSaveDialog,'스크랩')",reader)
+        self.assertIn("saveScrap.onclick=()=>saveSelection(openScrapSaveDialog)",reader)
         self.assertNotIn("button('스크랩','secondary'",tools+reader)
         self.assertNotIn('>표현 저장하기</button>',notebook)
         checkout=(pages/'checkout.html').read_text(encoding='utf-8')
@@ -71,7 +71,7 @@ class StudioStructure(unittest.TestCase):
                 self.assertIn(f'{q}회권 {weeks}주',page)
             self.assertIn(f'<td>{n}분</td><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td>',page)
         self.assertIn('정규 4회권은 6주, 8회권은 10주',page)
-        self.assertIn('50분 체험 수업 · 24,000원',str(home_assets()))
+        self.assertIn('₩24,000',str(home_assets()))
         self.assertNotIn('{{pass:',str(home_assets()))
 
     def test_browser_operations_have_one_implementation(self):
@@ -85,13 +85,13 @@ class StudioStructure(unittest.TestCase):
                       "api('admin/records')", 'function collectPostMedia(',
                       'function studioMonthGrid(', 'function renderBookingMonth(', 'function setStudioCalendarDay(',
                       'function newTabLink(', "target='_blank'", "rel='noopener noreferrer'",
-                      "['Sun','Mon','Tue','Wed','Thu','Fri','Sat']"):
+                      "of '일월화수목금토'"):
             self.assertEqual(page.count(token),1,token)
         self.assertIn('bindStudioDropdown(settings,panel,{dock})',page)
         self.assertIn('copyBankValue(order.amount,copyStatus)',page)
         self.assertIn('prepareAvatar(f.elements.photo.files[0],{quality:.82})',page)
-        self.assertEqual(page.count('StudioAutosave.createQueue('),3)
-        for component in ('student-diary','workspace-and-students','study-source'):
+        self.assertEqual(page.count('StudioAutosave.createQueue('),4)
+        for component in ('student-diary','student-notes','workspace-and-students','study-source'):
             js=(ROOT/'frontend/js'/f'{component}.js').read_text(encoding='utf-8')
             self.assertEqual(js.count('StudioAutosave.createQueue('),1,component)
         self.assertEqual(page.count('function openPdfSticky('),1)
@@ -140,7 +140,13 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(home.count('<h1'),1)
         self.assertIn('<h2>영어로 소통하는 즐거움</h2>',home)
         self.assertIn('<h3>50분 체험 수업</h3>',home)
-        self.assertNotIn('수강생 전용 Reader · Shadowing · My Journal',home)
+        # Visitors see what members can use between lessons, as information rather than extra buttons.
+        learning=home.split('id="homeLearning"',1)[1].split('</section>',1)[0]
+        self.assertEqual(learning.count('<li '),6)
+        self.assertNotIn('<button',learning)
+        # Introduction, learning examples, then the calendar.
+        self.assertLess(home.index('id="guestAccessCard"'),home.index('id="homeLearning"'))
+        self.assertLess(home.index('id="homeLearning"'),home.index('id="homeCalendarTitle"'))
         self.assertIn('영등포구청역 · 방배동 · 온라인',home)
         self.assertIn('id="guestTrialOpen" type="button">체험 수업 예약하기',home)
         self.assertIn('class="link" id="heroRegister"',home)
@@ -225,7 +231,7 @@ class StudioStructure(unittest.TestCase):
         student=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8').split('id="notificationForm"',1)[1].split('</form>',1)[0]
         kinds=('booking_reminder','admin_change_reminder','renewal_reminder')+NEW_NOTIFICATION_KINDS
         self.assertEqual(Counter(re.findall(r'name="([^"]+)"',student)),Counter(kind+'_'+channel for kind in kinds for channel in channels))
-        self.assertEqual(student.count('class="notice-channel-label"'),48)
+        self.assertEqual(student.count('class="notice-channel-label"'),51)
         for channel in ('email','push','web'):
             self.assertIn(f'<input name="student_board_notice_{channel}" type="checkbox" hidden/>',student)
         self.assertIn('name="review_gift_select_notice_web"',student)
@@ -486,7 +492,7 @@ class StudioStructure(unittest.TestCase):
     def test_learning_card_alignment(self):
         page=load_studio_page()
         self.assertIn('id="learning-card-alignment"',page)
-        self.assertIn('>My Learning<',page)
+        self.assertIn('>나의 학습<',page)
         self.assertIn('journey-next-row:last-child{border-bottom:0!important',page)
 
     def test_launch_guest_spacing(self):
@@ -586,6 +592,11 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(page, render_pass_values(expected))
         self.assertNotIn('{{pass:',page)
 
+    def test_policies_have_no_merge_markers(self):
+        for path in (ROOT/'policies').glob('*.txt'):
+            with self.subTest(path=path.name):
+                self.assertNotRegex(path.read_text(encoding='utf-8'), r'(?m)^(<{7}|={7}|>{7})')
+
     def test_student_message_composer_and_preview_label(self):
         page=load_studio_page()
         composer = page.split('id="profileDirectForm"',1)[1].split('</form>',1)[0]
@@ -605,7 +616,8 @@ class StudioStructure(unittest.TestCase):
             self.assertNotRegex(content,r'학생|\b(?:Teacher|Student)s?\b',path)
         self.assertIn('발급 기관 · Issuer',page)
         self.assertIn('회원 로그인',page)
-        self.assertIn("editable?'내 수정본':'학생 수정본'",page)
+        self.assertIn("'내 수정본'",page)
+        self.assertNotIn('학생 수정본',page)
         self.assertIn("review?'Student Notes · 학생 노트':'My Notes · 내 노트'",page)
         self.assertNotIn('teacher approval',page)
         self.assertIn('학생 관리 메뉴',page)
@@ -953,30 +965,40 @@ class StudioStructure(unittest.TestCase):
         page = load_studio_page()
         self.assertIn("history.scrollRestoration='manual'", page)
         self.assertIn("window.scrollTo({top:0,left:0,behavior:'instant'})", page)
-        self.assertIn("if(epoch===pageScrollEpoch)top()", page)
+        self.assertIn("if(epoch===pageScrollEpoch&&pageScrolled){pageScrolled=false;top()}", page)
         self.assertIn("resetPageScroll()}\n// Localize native", page)
         self.assertNotIn("$('#studentAuthCard').scrollIntoView", page)
         self.assertIn("$('#boardSignIn').onclick=()=>openStudentAuth(false)", page)
+
+    def schedule_db(self):
+        import sqlite3
+        from studio_schedule import init_schedule
+        c = sqlite3.connect(':memory:', isolation_level=None)
+        c.row_factory = sqlite3.Row
+        self.addCleanup(c.close)
+        init_schedule(c)
+        return c
 
     def test_december_availability_and_holidays(self):
         import json
         import re
         from datetime import date, timedelta
-        from studio_schedule import hours, lesson_location, SCHEDULE
+        from studio_schedule import open_ranges, lesson_location, SCHEDULE
+        c = self.schedule_db()
         start = date(2026,12,15)
         for offset in range(17):
             d = start + timedelta(days=offset)
-            expected = (1200,1320) if d.day in (18,21,25,28) else (720,960) if d.weekday() in (1,2,3) else (1140,1320) if d.weekday()==5 else (990,1320)
-            self.assertEqual(hours(d), expected)
-            self.assertEqual(lesson_location(d,'in_person'),'yeongdeungpo')
-            self.assertEqual(lesson_location(d,'online'),'online')
-        self.assertEqual(hours(date(2026,12,14)),(720,1320))
-        self.assertEqual(hours(date(2027,1,1)),(840,1320))
-        self.assertEqual(lesson_location(date(2027,1,5),'in_person'),'yeongdeungpo')
-        self.assertEqual(lesson_location(date(2027,2,2),'in_person','bangbae'),'bangbae')
-        self.assertEqual(lesson_location(date(2027,2,3),'in_person','bangbae'),'bangbae')
+            expected = [1200,1320] if d.day in (18,21,25,28) else [720,960] if d.weekday() in (1,2,3) else [1140,1320] if d.weekday()==5 else [990,1320]
+            self.assertEqual(open_ranges(c,d), [expected])
+            self.assertEqual(lesson_location(c,d,'in_person'),'yeongdeungpo')
+            self.assertEqual(lesson_location(c,d,'online'),'online')
+        self.assertEqual(open_ranges(c,date(2026,12,14)),[[720,1320]])
+        self.assertEqual(open_ranges(c,date(2027,1,1)),[[840,1320]])
+        self.assertEqual(lesson_location(c,date(2027,1,5),'in_person'),'yeongdeungpo')
+        self.assertEqual(lesson_location(c,date(2027,2,2),'in_person','bangbae'),'bangbae')
+        self.assertEqual(lesson_location(c,date(2027,2,3),'in_person','bangbae'),'bangbae')
         with self.assertRaises(ValueError):
-            lesson_location(date(2026,12,15),'in_person','bangbae')
+            lesson_location(c,date(2026,12,15),'in_person','bangbae')
         self.assertEqual(SCHEDULE['holidays']['2026-12-25'],'성탄절')
         self.assertIn('2027-02-09', SCHEDULE['holidays'])
         page = load_studio_page()
@@ -987,35 +1009,30 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn("b.classList.add('lesson-area-day')",page)
         self.assertIn('markHoliday(label,date)',page)
 
-    def test_january_location_and_block(self):
+    def test_january_location(self):
         from datetime import date, timedelta
-        from studio_schedule import lesson_location, restricted_location, is_blocked, hours
+        from studio_schedule import lesson_location, restricted_location
+        c=self.schedule_db()
         for offset in range(31):
             day=date(2027,1,1)+timedelta(days=offset)
-            self.assertEqual(restricted_location(day),'yeongdeungpo')
-            self.assertEqual(lesson_location(day,'in_person'),'yeongdeungpo')
-            self.assertEqual(lesson_location(day,'online'),'online')
+            self.assertEqual(restricted_location(c,day),'yeongdeungpo')
+            self.assertEqual(lesson_location(c,day,'in_person'),'yeongdeungpo')
+            self.assertEqual(lesson_location(c,day,'online'),'online')
             with self.assertRaises(ValueError):
-                lesson_location(day,'in_person','bangbae')
-        self.assertIsNone(restricted_location(date(2027,2,1)))
-        day=date(2027,1,5)
-        self.assertEqual(hours(day),(720,1320))
-        self.assertTrue(is_blocked(day,1140,1190))
-        self.assertTrue(is_blocked(day,1120,1170))
-        self.assertTrue(is_blocked(day,1260,1320))
-        self.assertFalse(is_blocked(day,1090,1140))
-        self.assertFalse(is_blocked(day,1320,1380))
-        self.assertFalse(is_blocked(date(2027,1,6),1140,1190))
-        self.assertIn('restricted=!!restrictedLocation(d)',load_studio_page())
+                lesson_location(c,day,'in_person','bangbae')
+        self.assertIsNone(restricted_location(c,date(2027,2,1)))
+        self.assertIn('only=restrictedLocation(d)',load_studio_page())
 
     def test_regular_hours_from_january(self):
         from datetime import date, timedelta
-        from studio_schedule import hours, SCHEDULE
+        from studio_schedule import open_ranges, SCHEDULE
+        c=self.schedule_db()
         expected=((720,1320),(720,1320),(840,1320),(720,1320),(840,1320),(660,1320),(660,1320))
         for offset in range(62):
             day=date(2027,1,1)+timedelta(days=offset)
-            self.assertEqual(hours(day),expected[day.weekday()])
-        self.assertEqual(SCHEDULE['blockedTimes'],{'2027-01-05':[[1140,1320]]})
+            self.assertEqual(open_ranges(c,day),[list(expected[day.weekday()])])
+        # Closed time belongs in the database, where the teacher can see and open it.
+        self.assertEqual(set(SCHEDULE),{'weekly','days','holidays','holidayYears'})
 
     def test_minimal_business_footer_layout(self):
         page=load_studio_page()
@@ -1065,7 +1082,7 @@ class StudioStructure(unittest.TestCase):
         page=load_studio_page()
         self.assertNotIn('Availability · 예약가능시간',page)
         self.assertIn("student?'수강권 충전':'예약 가능 시간'",page)
-        self.assertIn('<span class="header-menu-label">예약 가능 시간</span>',page)
+        self.assertIn('<span data-short="예약" class="header-menu-label">예약 가능 시간</span>',page)
 
     def test_editable_signup_email(self):
         page=load_studio_page()
@@ -1138,7 +1155,7 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(attrs.get('type'),'button')
         self.assertNotIn('<span class="header-menu-label">Student login</span>',page)
         self.assertIn("$('#studentNav').hidden=!student||!!admin",page)
-        self.assertIn("$('#studentNav .header-menu-label').textContent='My Learning'",page)
+        self.assertIn("$('#studentNav .header-menu-label').textContent='나의 학습'",page)
         self.assertIn("$('#headerStudentSignIn').onclick=()=>view('loginPage')",page)
         self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons')}",page)
 

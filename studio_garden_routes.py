@@ -1,3 +1,4 @@
+import hashlib
 import re
 import time
 
@@ -55,6 +56,12 @@ def award_garden_activity(c, owner, day, activity, item_hash, *, once=False):
     if awarded:
         queue_garden_growth(c, owner, before, garden_level_progress(c, owner))
     return awarded
+
+
+def award_review(c, owner, day, activity):
+    """One growth point a day for reviewing, whatever the member remembered."""
+    digest = hashlib.sha256(('review:' + activity).encode()).hexdigest()
+    return award_garden_activity(c, owner, day, activity, digest)
 
 
 def register_routes(app):

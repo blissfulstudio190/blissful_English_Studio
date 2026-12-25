@@ -24,14 +24,16 @@ from studio_diary_comments import register_diary_comments
 from studio_diary_topic_months import register_diary_topic_months
 from studio_diary_topics import register_diary_topics
 from studio_diary_correction_store import (
-    apply_correction_if_unchanged, correction_usage, find_correction, remember_correction,
+    apply_correction_if_unchanged, correction_usage, discard_comparison, find_correction, remember_correction,
+    store_comparison, valid_comparison,
 )
 from studio_diary_recordings import register_diary_recordings
 from studio_diary_schema import ensure_diary_schema as schema
 # Compatibility export for existing application callers.
 from studio_learning_rules import mistake_candidates
+from studio_request_timing import ai_call
 from studio_correction import proofreading_payload, parse_proofreading_response
-from studio_ai_budget import learning_intro_active, record_openai_usage, warn_provider_quota
+from studio_ai_budget import OPENAI_LIMIT_MESSAGE, learning_intro_active, openai_allowed, record_openai_usage, warn_provider_quota
 
 
 from datetime import date
@@ -281,6 +283,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         changed = not old or old['original'] != original
         if old and changed:
             remember_correction(c,owner,day,old['original'],old['corrected'],old['feedback'],now().isoformat())
+        if data.get('comparison') is not None:
+            store_comparison(c, owner, day, old, data['comparison'])
+        elif changed:
+            discard_comparison(c, owner, day)
         # Identical passages can have different feedback in different entries.
         cached = find_correction(c,owner,day,original) if changed else None
         c.execute("""INSERT INTO private_diary(owner,day,original,updated) VALUES(?,?,?,?)
@@ -312,6 +318,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     def reserve_correction(c, owner, day, today):
         # A crashed worker cannot hold the day indefinitely. The token
         # prevents a late completion from releasing a newer reservation.
+        if not openai_allowed(c, today):
+            return None, reply(429, error=OPENAI_LIMIT_MESSAGE, code='openai_monthly_limit')
         stamp = time.time()
         c.execute('DELETE FROM diary_correction_requests WHERE started<?', (stamp - 120,))
         token = uuid.uuid4().hex
@@ -347,7 +355,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     def request_correction(original, today, *, target_expression=None):
         # Reuse the previously configured Content Studio proofreading key,
         # model and Responses API. Never send student identity or metadata.
-        payload = proofreading_payload(original, os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini', target_expression=target_expression)
+        return parse_proofreading_response(provider_request(
+            lambda model: proofreading_payload(original, model, target_expression=target_expression), today))
+
+    def provider_request(build_payload, today):
+        payload = build_payload(os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini')
         req = Request('https://api.openai.com/v1/responses',data=json.dumps(payload).encode(),
             headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'},method='POST')
         # One retry only for a potentially transient upstream rejection.
@@ -355,8 +367,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         deadline = time.monotonic() + 28
         for attempt in range(2):
             try:
-                with urlopen(req,timeout=min(20,max(1,deadline-time.monotonic()))) as res:
-                    result=json.loads(res.read(100000))
+                with ai_call('diary_correction',payload['model']) as call:
+                    with urlopen(req,timeout=min(20,max(1,deadline-time.monotonic()))) as res:
+                        call['result']=result=json.loads(res.read(100000))
                 break
             except HTTPError as exc:
                 provider_code, provider_type, provider_reason, limits = diary_provider_diagnostics(app, exc)
@@ -377,7 +390,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 app.logger.info('Diary correction retry: HTTP %s; delay=%s',exc.code,delay)
         with db() as c:
             record_openai_usage(c,today,payload['model'],result)
-        return parse_proofreading_response(result)
+        return result
 
     def correction_failure(owner, day, today, token, exc):
         provider_reason = getattr(exc, 'diary_reason', 'unknown')
@@ -415,6 +428,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             if not apply_correction_if_unchanged(c, owner, day, original, corrected, feedback):
                 c.commit()
                 return reply(409,error='일기가 변경되었습니다. 다시 시도해 주세요.')
+            discard_comparison(c, owner, day)
             remember_correction(c,owner,day,original,corrected,feedback,now().isoformat())
             if manual_review:
                 # The review is private advice, not authorization to replace public writing.
@@ -441,11 +455,19 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             return publish_diary(c, owner, day, data)
         if 'design' in data and not valid_design(data['design']):
             return reply(400, error='일기 디자인을 확인해 주세요.')
-        if action == 'design':
-            if 'design' not in data:
-                return reply(400, error='일기 디자인을 선택해 주세요.')
-            if not c.execute('SELECT 1 FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone():
+        if not valid_comparison(data.get('comparison')):
+            return reply(400, error='교정 선택을 확인해 주세요.')
+        if action in ('design', 'comparison'):
+            if action not in data:
+                return reply(400, error='저장할 내용을 확인해 주세요.' if action == 'comparison' else '일기 디자인을 선택해 주세요.')
+            entry = c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone()
+            if not entry:
                 return reply(404, error='일기를 먼저 저장해 주세요.')
+            if data.get('comparison') is not None:
+                store_comparison(c, owner, day, entry, data['comparison'])
+            if action == 'comparison':
+                c.commit()
+                return reply(ok=True)
             store_design(c, owner, day, data['design'])
             c.commit()
             return reply(ok=True, design=data['design'])
@@ -505,3 +527,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     from studio_vocab_practice import register_vocab_practice
     register_vocab_practice(app, db, member_id, now, reply, schema,
                             reserve_correction, request_correction, correction_failure)
+
+    # Private notes reuse the member check, provider and budget, not diary storage.
+    from studio_note_routes import register_notes
+    register_notes(app, db, member_id, now, reply, teacher_allowed, schema,
+                   reserve_correction, provider_request, request_correction, correction_failure)

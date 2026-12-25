@@ -866,21 +866,40 @@ class DiaryTests(unittest.TestCase):
 
     def test_introductory_dates_and_budget_thresholds(self):
         from datetime import date
-        from studio_ai_budget import learning_intro_active, record_openai_usage, warn_tts_budget
+        from studio_ai_budget import learning_intro_active, record_openai_usage
+        import studio_paid_services as paid
         self.assertFalse(learning_intro_active(date(2026,12,14)))
         self.assertTrue(learning_intro_active(date(2026,12,15)))
         self.assertTrue(learning_intro_active(date(2027,1,31)))
         self.assertFalse(learning_intro_active(date(2027,2,1)))
         with self.db() as c:
             c.execute('CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL)')
-            with patch.dict(os.environ,{'OPENAI_BUDGET_WARNING_USD':'1'}):
+            paid.save_limit(c,'openai',100,1.0)
+            paid.save_limit(c,'azure_voice',100,1.0)
+            c.execute('CREATE TABLE IF NOT EXISTS tts_usage(owner TEXT, day TEXT, chars INTEGER NOT NULL, PRIMARY KEY(owner,day))')
+            c.execute("INSERT INTO tts_usage VALUES('budget','2026-12-15',60000)")
+            with self.subTest('thresholds'):
                 record_openai_usage(c,'2026-12-15','gpt-4.1-mini',{'usage':{'input_tokens':2000000,'output_tokens':0}})
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],1)
                 record_openai_usage(c,'2026-12-15','gpt-4.1-mini',{'usage':{'input_tokens':500000,'output_tokens':0}})
-                warn_tts_budget(c,'2026-12-15',90,100)
-                warn_tts_budget(c,'2026-12-15',90,100)
+                paid.warn(c,'azure_voice','2026-12-15')
+                paid.warn(c,'azure_voice','2026-12-15')
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],5)
                 self.assertEqual(c.execute('SELECT nanodollars FROM studio_openai_cost').fetchone()[0],1000000000)
+
+    def test_monthly_openai_limit_blocks_corrections_without_a_request(self):
+        from studio_ai_budget import charge_openai
+        with self.db() as c:
+            charge_openai(c,'2026-12-15',90000000000)
+            c.commit()
+        self.assertEqual(self.post(action='save',original='Hello there').status_code,200)
+        with patch('studio_diary.openai_allowed',wraps=__import__('studio_ai_budget').openai_allowed) as check, \
+             patch.dict(os.environ,{'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}), patch('studio_diary.urlopen') as send:
+            blocked=self.post(action='correct',consent=True)
+        self.assertEqual((blocked.status_code,blocked.json['code']),(429,'openai_monthly_limit'))
+        self.assertIn('다음 달',blocked.json['error'])
+        check.assert_called_once()
+        send.assert_not_called()
 
     def test_daily_limit_and_provider_failure(self):
         result = {'status':'completed','output':[{'type':'message','content':[
@@ -1029,6 +1048,40 @@ class DiaryTests(unittest.TestCase):
                 with self.db() as c:
                     self.assertEqual(c.execute("SELECT COUNT(*) FROM diary_correction_cache WHERE owner='alice'").fetchone()[0],0)
                     self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0],1)
+
+    def test_comparison_survives_editing_and_stays_private(self):
+        self.post(action='save',original='I has a book.')
+        with self.db() as c:
+            c.execute("UPDATE private_diary SET corrected='I have a book.',feedback='Use have.' WHERE owner='alice'")
+        item=lambda: self.get().json['items'][0]
+        self.assertNotIn('comparison',item())
+        self.assertEqual(self.post(action='comparison',comparison={'kept':['1:2:has']}).status_code,200)
+        expected=dict(original='I has a book.',corrected='I have a book.',feedback='Use have.',kept=['1:2:has'])
+        self.assertEqual(item()['comparison'],expected)
+        # Text sent by the browser never becomes the stored correction.
+        edited=self.post(action='save',original='I has a book. New line.',
+                         comparison={'kept':[],'corrected':'Injected.'}).json['item']
+        self.assertEqual(edited['corrected'],'')
+        self.assertEqual(edited['comparison'],dict(expected,kept=[]))
+        for value in ({}, [], {'kept':'x'}, {'kept':[1]}, {'kept':['x'*2101]}, {'kept':['x']*401}):
+            self.assertEqual(self.post(action='comparison',comparison=value).status_code,400,value)
+        self.assertEqual(self.post(action='comparison').status_code,400)
+        self.assertEqual(self.post('bob',action='comparison',comparison={'kept':[]}).status_code,404)
+        self.assertEqual(self.get('bob').json['items'],[])
+        self.assertEqual(self.post(action='save',original='A new story.').json['item'].get('comparison'),None)
+        # With no correction there is nothing to compare.
+        self.post(action='save',original='A newer story.',comparison={'kept':[]})
+        self.assertNotIn('comparison',item())
+        for removal in ('entry','student'):
+            self.post(action='save',original='Third text.')
+            with self.db() as c:
+                c.execute("UPDATE private_diary SET corrected='The third text.' WHERE owner='alice'")
+            self.post(action='comparison',comparison={'kept':[]})
+            self.assertIn('comparison',item())
+            if removal=='entry': self.post(action='delete')
+            with self.db() as c:
+                if removal=='student': c.execute("DELETE FROM students WHERE id='alice'")
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_comparisons').fetchone()[0],0)
 
     def test_topic_photo_projection_and_approval_remain_scoped(self):
         self.get()

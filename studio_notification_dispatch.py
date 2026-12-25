@@ -143,7 +143,7 @@ def dispatch_member_event(c, tally, stamp, key, email, subject, content):
     preference = notice_feed.notification_preference(key)
     if preference and preference not in NOTIFICATION_KINDS:
         return
-    if preference in ('review_available_notice', 'review_gift_notice', 'review_gift_select_notice'):
+    if preference in ('review_available_notice', 'review_gift_notice', 'review_gift_select_notice', 'exam_comment_notice'):
         _, _, object_id, owner_id = key.split(':', 3)
         if not notice_visibility.content_notification_allowed(c, dict(kind=preference, object_id=object_id, student_id=owner_id)):
             return

@@ -127,11 +127,8 @@ def home_assets():
     markup = re.sub(r'<img class="studio-banner-art"[^>]*>',
         rf'<picture><source {wide_banner} srcset="{wide_src}" width="1900" height="140">\g<0></picture>',
         markup, count=1)
-    markup = markup.replace('<img src="/blissful-footer-wordmark.png"', '<picture><source type="image/webp" srcset="/blissful-footer-wordmark.webp"><img src="/blissful-footer-wordmark.png"')
-    markup = markup.replace('width="180" loading="lazy" decoding="async"></button>', 'width="180" height="69" loading="lazy" decoding="async"></picture></button>', 1)
     markup = markup.replace('<body>', '<body data-light-home data-studio-session-role="guest" class="studio-visitor-nav">', 1)
     # Preserve role-specific header behavior without initializing private forms.
-    markup = markup.replace('class="primary hidden" id="mobileTrialShortcut"', 'class="primary" id="mobileTrialShortcut"')
     parser = HomeIds()
     parser.feed(markup)
     full_head = compose_studio_page(ROOT, head)
@@ -146,10 +143,15 @@ def home_assets():
         for name in ('public-home.js', 'home-calendar.js', 'compact-navigation.js')))
     # The standalone guest page has no secondary workspace tabs.
     script_source = script_source.partition('// STUDIO_WORKSPACE_TABS')[0]
+    # Whole-line comments document the source, not the guest download.
+    script_source = re.sub(r'^[ \t]*//.*\n', '', script_source, flags=re.M)
     # Include every possible class token referenced by the guest code, even
     # tokens also used as ordinary JS variables. Dynamic classes are retained.
     classes = parser.classes | set(re.findall(r'[a-zA-Z_][\w-]*', script_source))
-    css = fingerprint(home_css(styles, parser.ids, classes))
+    # Published reviews are added per request, after this cached shell is built.
+    ids = parser.ids | {'homeReviews', 'homeReviewsTitle'}
+    classes |= {'home-reviews-heading', 'home-review-stars', 'home-review-text'}
+    css = fingerprint(home_css(styles, ids, classes))
     script = fingerprint(script_source)
     full_head = STYLE.sub('', full_head)
     full_head = full_head.replace('as="image" href="/static/top-banner.webp" fetchpriority="high"',
@@ -158,7 +160,7 @@ def home_assets():
     full_head = full_head.replace('&amp;family=Nanum+Gothic:wght@400;700', '').replace('Noto+Sans+KR:wght@400;500;600;700', 'Noto+Sans+KR:wght@400..700')
     full_head = full_head.replace('<script src="/analytics-client.js"></script>',
         '<script defer src="/analytics-client.js"></script>')
-    public_chars = ''.join(sorted(set(re.findall(r'[가-힣ㄱ-ㅎㅏ-ㅣ]', markup+script_source+full_head)) | set(chr(n) for n in range(32,127)) | set('·‹›₩…–—×✕✓')))
+    public_chars = ''.join(sorted(set(re.findall(r'[가-힣ㄱ-ㅎㅏ-ㅣ]', markup+script_source+full_head)) | set(chr(n) for n in range(32,127)) | set('·‹›₩…–—×✕✓년월일부터화수목금토오전낮후밤시분')))
     full_head = full_head.replace('display=swap"', 'display=swap&amp;text='+quote(public_chars, safe='')+'"')
     full_head += '<link rel="stylesheet" href="/studio-assets/home-'+css[0]+'.css">'
     full_head += '<link rel="preload" as="script" href="/studio-assets/home-'+script[0]+'.js">'
