@@ -8543,6 +8543,57 @@ class BrowserDiary(unittest.TestCase):
             self.assertLessEqual(progress['y']+progress['height']-more['y']-more['height'],20)
             self.assertEqual(errors,[])
 
+    def test_my_progress_opens_over_the_cards_below(self):
+        import time
+        preview=os.environ.get('PROGRESS_PREVIEW')
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('viewer','Sam','viewer@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'vocab','viewer',dict(expression='follow up',meaning='후속 조치를 하다'),'v1')
+            client=studio.app.test_client()
+            with client.session_transaction() as sess:sess.update(student_id='viewer',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            page=browser.new_page(viewport=dict(width=1366,height=1000),service_workers='block',reduced_motion='reduce')
+            errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
+            expect(page.locator('#todayLearning')).to_be_visible();expect(page.locator('#tenMinutes')).to_be_visible()
+            expect(page.locator('#gardenArt .garden-watercolor')).to_be_visible()
+            more,fold,panel=page.locator('#myProgressMore'),page.locator('#myProgressMore>summary'),page.locator('#myProgressPanel')
+            around=('#learningGarden','#gardenArt','.learning-study-grid','.learning-daily','#learningTasks')
+            boxes=lambda:[page.evaluate('s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.x,r.y+scrollY,r.width,r.height]}',s) for s in around]
+            for width,height in ((1366,1000),(844,390),(700,900)):
+                page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(100)
+                expect(more).not_to_have_attribute('open','')
+                before=boxes();fold.click();expect(panel).to_be_visible()
+                for a,b in zip(before,boxes()):
+                    for x,y in zip(a,b):self.assertAlmostEqual(x,y,delta=1)
+                card,below=page.locator('.learning-study-grid').bounding_box(),panel.bounding_box()
+                self.assertAlmostEqual(card['x'],below['x'],delta=1);self.assertAlmostEqual(card['width'],below['width'],delta=1)
+                self.assertGreater(below['y']+below['height'],card['y']+card['height'])
+                # Every figure is on top of the covered cards and can be read.
+                self.assertTrue(panel.evaluate("""e=>[...e.querySelectorAll('.monthly-progress-metric')].every(t=>{t.scrollIntoView({block:'center'});
+                    const r=t.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})"""))
+                self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                if preview:
+                    page.evaluate('scrollTo(0,150)');page.screenshot(path=f'{preview}/open-{width}.png')
+                # The period menu still works on top of the open figures.
+                page.locator('#myProgressMenu>summary').click();page.locator('[data-progress-period=all]').click()
+                expect(more).to_have_attribute('open','')
+                fold.focus();page.keyboard.press('Escape');expect(more).not_to_have_attribute('open','');expect(fold).to_be_focused()
+                fold.click();page.locator('#gardenStage').click();expect(more).not_to_have_attribute('open','')
+                fold.click();page.locator('#learningTaskText').focus();expect(more).not_to_have_attribute('open','')
+            # A phone has nothing beside the card, so the figures push the page down and stay open.
+            page.set_viewport_size(dict(width=390,height=844));page.wait_for_timeout(100)
+            before=page.locator('.learning-study-grid').bounding_box()['height'];fold.click()
+            self.assertGreater(page.locator('.learning-study-grid').bounding_box()['height'],before+100)
+            if preview:page.screenshot(path=preview+'/open-390.png')
+            page.locator('#myProgressTitle').click();page.locator('#learningTaskText').focus()
+            expect(more).to_have_attribute('open','')
+            self.assertEqual(errors,[])
+
     def test_ten_minute_practice_opens_real_homework_and_continues(self):
         import time
         with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
