@@ -120,7 +120,7 @@ class ExamReportFlow(unittest.TestCase):
 
     def sit_exam(self, page, consent=True, skip=()):
         """A 12-question OPIc exam through the actual survey, consent and recording screens."""
-        page.wait_for_function('sessionReady')
+        page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
         page.evaluate("activateMyLessonTab('speaking')")
         ui = lambda name: page.locator('#speaking' + name)
         page.locator('[data-speaking-mode=exam]').click()
@@ -264,7 +264,7 @@ class ExamReportFlow(unittest.TestCase):
             page = self.open(browser, student)
             notice = student.get('/api/studio/notification-center').json['items'][0]
             self.assertEqual((notice['target'], notice['note_id']), ('exam_report', first['attempt']))
-            page.wait_for_function('sessionReady')
+            page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
             page.evaluate('row=>openSiteNotice(row)', notice)
             saved = page.locator('#myProgressReports .sk-report')
             expect(saved.locator('.sk-teacher')).to_contain_text('과거형으로 함께 연습해요')
