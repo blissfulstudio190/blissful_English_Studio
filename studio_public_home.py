@@ -157,7 +157,7 @@ def home_assets():
     full_head = full_head.replace('as="image" href="/static/top-banner.webp" fetchpriority="high"',
         f'as="image" {wide_banner} href="{wide_src}" fetchpriority="high"><link rel="preload" '
         f'as="image" {compact_banner} href="{compact_src}" fetchpriority="high"')
-    full_head = full_head.replace('&amp;family=Nanum+Gothic:wght@400;700', '').replace('Noto+Sans+KR:wght@400;500;600;700', 'Noto+Sans+KR:wght@400..700')
+    full_head = full_head.replace('family=Nanum+Gothic:wght@400;700&amp;', '').replace('Noto+Sans+KR:wght@400;500;600;700', 'Noto+Sans+KR:wght@400..700')
     full_head = full_head.replace('<script src="/analytics-client.js"></script>',
         '<script defer src="/analytics-client.js"></script>')
     public_chars = ''.join(sorted(set(re.findall(r'[가-힣ㄱ-ㅎㅏ-ㅣ]', markup+script_source+full_head)) | set(chr(n) for n in range(32,127)) | set('·‹›₩…–—×✕✓년월일부터화수목금토오전낮후밤시분')))
