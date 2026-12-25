@@ -1,5 +1,6 @@
 import sqlite3
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone, timedelta
 from studio_operations import operational_integrity, health_diagnostics, record_health_alerts, financial_integrity, _valid_booking_allocation
 
@@ -117,7 +118,7 @@ class OperationalIntegrityTests(unittest.TestCase):
             'database', 'backup', 'disk', 'bank', 'overlap', 'orphan_payment',
             'missing_ledger', 'pass_balance', 'duplicate_payment_reference',
             'invalid_pass_units', 'orphan_receipt', 'receipt_not_queued',
-            'invalid_refund_total', 'invalid_booking_allocation', 'restore_drill',
+            'invalid_refund_total', 'invalid_booking_allocation', 'restore_drill', 'offsite_backup',
             'payment_review', 'receipt_failure', 'receipt_delay', 'notification_failure',
             'calendar_delay', 'email', 'paysync', 'openai', 'azure', 'toss',
             'tts_budget', 'openai_budget',
@@ -131,6 +132,16 @@ class OperationalIntegrityTests(unittest.TestCase):
         self.assertEqual(result['restore_drill']['state'],'warning')
         c.execute('INSERT INTO backup_restore_evidence VALUES (?,?,?)',('weekly','failed',stamp-60))
         self.assertEqual({x['key']:x['state'] for x in run(None,stamp-60)}['restore_drill'],'critical')
+        with patch('studio_operations.offsite_enabled',return_value=True):
+            outside=lambda:{x['key']:x['state'] for x in run(None,stamp-60)}['offsite_backup']
+            self.assertEqual(outside(),'warning')
+            c.execute('INSERT INTO backup_restore_evidence VALUES (?,?,?)',('offsite-2026-12-24','passed',stamp-3600))
+            self.assertEqual(outside(),'ok')
+            c.execute('UPDATE backup_restore_evidence SET checked_at=? WHERE name=?',(stamp-37*3600,'offsite-2026-12-24'))
+            c.execute('INSERT INTO backup_restore_evidence VALUES (?,?,?)',('offsite-2026-12-25','failed',stamp-30))
+            self.assertEqual(outside(),'critical')
+            self.assertEqual({x['key']:x['state'] for x in run(None,stamp-60)}['restore_drill'],'critical')
+        c.execute("DELETE FROM backup_restore_evidence WHERE name LIKE 'offsite-%'")
         c.execute("UPDATE backup_restore_evidence SET state='passed'")
         self.assertEqual({x['key']:x['state'] for x in run(None,stamp-60)}['restore_drill'],'ok')
         for key in ('bank','receipt_failure','receipt_delay','calendar_delay','notification_failure','tts_budget','openai_budget','payment_review'):

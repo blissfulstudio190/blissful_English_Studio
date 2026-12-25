@@ -11,5 +11,8 @@ imageio-ffmpeg>=0.5,<1
 tesserocr==2.13.0
 tessdata.fast-eng==1.0.0
 
+# Encrypts the outside backup copy (Web Push already installs it).
+cryptography>=42
+
 # Install the existing Web Push dependency in the production build.
 -r requirements-push.txt

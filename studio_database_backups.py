@@ -12,6 +12,7 @@ from pathlib import Path
 from flask import Response, jsonify, request, session
 
 import studio_member_profile as member_profile
+import studio_offsite_backup as offsite
 import studio_request_context as context
 import studio_settings as settings
 from backup import (
@@ -79,6 +80,24 @@ def verify_weekly_restore(source):
         app.logger.warning('Unable to record weekly restore evidence')
 
 
+def offsite_done(day):
+    with context.db(settings.DB,timeout=2) as c:
+        row=c.execute('SELECT state FROM backup_restore_evidence WHERE name=?',('offsite-'+day.isoformat(),)).fetchone()
+    return bool(row and row[0]=='passed')
+
+
+def save_offsite_copy(source,day):
+    # A failed copy never undoes the backup on this server. The next scheduled run tries again.
+    if not offsite.enabled() or offsite_done(day): return
+    try:
+        offsite.upload(source,day)
+        state='passed'
+    except Exception as exc:
+        state='failed'
+        app.logger.warning('Outside backup copy failed: %s',type(exc).__name__)
+    record_restore_evidence('offsite-'+day.isoformat(),state)
+
+
 def scheduled_backup_paths(folder, day):
     year,week,_=day.isocalendar()
     return (folder/f'blissful-daily-{day.isoformat()}.sqlite3',
@@ -94,7 +113,7 @@ def daily_backup_status(current):
     if ready:
         with context.db(settings.DB,timeout=2) as c:
             evidence=c.execute('SELECT state FROM backup_restore_evidence WHERE name=?',(weekly.name,)).fetchone()
-        ready=bool(evidence and evidence[0]=='passed')
+        ready=bool(evidence and evidence[0]=='passed') and (not offsite.enabled() or offsite_done(day))
     return dict(state='ready' if ready else 'pending',date=day.isoformat())
 
 
@@ -117,6 +136,7 @@ def run_daily_backup(current):
         for kind,keep in [('daily',7),('weekly',4)]:
             files=[p for p in backup_files(folder) if p.name.startswith('blissful-'+kind+'-')]
             for p in files[keep:]: p.unlink()
+        save_offsite_copy(daily,day)
         return {'state':'created' if created else 'already_saved','date':day.isoformat()}
 
 
