@@ -32,7 +32,7 @@ class DiaryTests(unittest.TestCase):
                 c.close()
         self.db = db
         with db() as c:
-            c.execute('CREATE TABLE students(id TEXT PRIMARY KEY,english_first_name TEXT,english_last_name TEXT,english_middle_initial TEXT)')
+            c.execute('CREATE TABLE students(id TEXT PRIMARY KEY,english_first_name TEXT,english_last_name TEXT,english_middle_initial TEXT,name TEXT,nickname TEXT,nickname_key TEXT)')
             c.executemany('INSERT INTO students(id) VALUES(?)',[('alice',),('bob',)])
         app = Flask(__name__)
         app.testing = True
@@ -1460,6 +1460,14 @@ class DiaryTests(unittest.TestCase):
             c.execute("UPDATE students SET english_last_name='Kang' WHERE id='bob'")
             c.execute("UPDATE students SET english_middle_initial='HJ' WHERE id='alice'")
         self.assertEqual(label(),'Emma HJ K')
+        with self.db() as c:c.execute("UPDATE students SET name='Private',nickname='Sunny',nickname_key='sunny' WHERE id='alice'")
+        self.assertEqual(label(),'Sunny')
+        self.assertNotIn('real_name',self.client.get(feed).json['items'][0])
+        # An existing nickname is never repeated by another member's first name.
+        with self.db() as c:
+            c.execute("UPDATE students SET nickname=NULL,nickname_key=NULL WHERE id='alice'")
+            c.execute("UPDATE students SET english_first_name='Grace',nickname='Emma',nickname_key='emma' WHERE id='bob'")
+        self.assertEqual(label(),'Emma K')
         self.assertNotIn('owner',self.client.get(feed).json['items'][0])
 
     def test_teacher_only_sharing_is_not_visible_to_members(self):

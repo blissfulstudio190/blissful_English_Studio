@@ -84,6 +84,23 @@ def birthday_suffixes(value):
     return md, f'{birthday.year % 10}{md}'
 
 
+def nickname_garden(nickname):
+    return nickname + '-Garden'
+
+
+AUTOMATIC_NAME = re.compile(r'[A-Z]{2}-Garden(-[0-9]{2,8})?|Garden-[0-9A-F]{6}')
+
+
+def follow_nickname(c, owner, previous, nickname):
+    """Rename a garden that still has its automatic name. A name the member chose stays."""
+    row = c.execute('SELECT garden_name FROM friend_profiles WHERE owner=?', (owner,)).fetchone()
+    if not row or not row['garden_name'] or previous == nickname:
+        return
+    if AUTOMATIC_NAME.fullmatch(row['garden_name']) or previous and row['garden_name'] == nickname_garden(previous):
+        c.execute('UPDATE friend_profiles SET garden_name=NULL,garden_name_key=NULL WHERE owner=?', (owner,))
+        assign_default_name(c, owner)
+
+
 def assign_default_name(c, owner):
     def reserve(name):
         try:
@@ -93,8 +110,10 @@ def assign_default_name(c, owner):
         except sqlite3.IntegrityError:
             return False
 
-    # Use only the registered English first/last initials, never the legal name.
-    member = c.execute('SELECT english_first_name,english_last_name FROM students WHERE id=?', (owner,)).fetchone()
+    # A nickname is already unique. Otherwise use only the registered English initials, never the legal name.
+    member = c.execute('SELECT nickname,english_first_name,english_last_name FROM students WHERE id=?', (owner,)).fetchone()
+    if member and member['nickname'] and reserve(nickname_garden(member['nickname'])):
+        return
     first = english_initial(member['english_first_name']) if member else ''
     last = english_initial(member['english_last_name']) if member else ''
     if first and last:

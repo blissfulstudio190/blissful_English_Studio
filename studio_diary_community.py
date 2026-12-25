@@ -10,6 +10,7 @@ from studio_diary_sharing import MEMBER_POST, set_visibility
 from studio_diary_topic_plan import topic_for
 from studio_journal_tracks import music_clip
 from studio_http import PRIVATE_CACHE
+from studio_nicknames import name_key, nickname_owners
 
 
 TEACHER_DIARY_OWNER = "__studio_teacher_private_diary__"
@@ -39,8 +40,11 @@ def journal_search_available():
 def diary_display_names(c, teacher_display_name, teacher_owner):
     # Match names case-insensitively; never expose the full surname or Korean name.
     from collections import Counter
-    rows=c.execute("SELECT id,english_first_name,english_last_name,english_middle_initial FROM students").fetchall()
+    rows=c.execute("SELECT id,nickname,nickname_key,english_first_name,english_last_name,english_middle_initial FROM students").fetchall()
     names={}
+    nicknames={row['id']:row['nickname'] for row in rows if row['nickname']}
+    # A member who joins later never shows the same label as an existing nickname.
+    used={row['nickname_key'] for row in rows if row['nickname_key']}
     for row in rows:
         first=(row['english_first_name'] or '').strip()
         last=(row['english_last_name'] or '').strip()[:1].upper()
@@ -51,12 +55,15 @@ def diary_display_names(c, teacher_display_name, teacher_owner):
     base_counts=Counter((first.casefold(),last.casefold()) for first,last,middle in names.values())
     labels={}
     for owner,(first,last,middle) in names.items():
-        if first_counts[first.casefold()]==1:
+        if owner in nicknames:
+            labels[owner]=nicknames[owner]
+        elif first_counts[first.casefold()]==1 and name_key(first) not in used:
             labels[owner]=first
-        elif base_counts[(first.casefold(),last.casefold())]==1:
+        elif base_counts[(first.casefold(),last.casefold())]==1 and name_key(first+last) not in used:
             labels[owner]=' '.join(x for x in (first,last) if x)
         else:
             labels[owner]=' '.join(x for x in (first,middle,last) if x)
+    labels={**nicknames,**labels}
     labels[teacher_owner]=teacher_display_name(c)
     return labels
 
@@ -169,9 +176,12 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
                 (viewer or '',member,SEARCH_POLICY,teacher_owner,today,day,day,(int(page)-1)*20)).fetchall()
             labels=diary_display_names(c, teacher_display_name, teacher_owner)
             photos=author_photos(c, {row['owner'] for row in rows[:20]}) if viewer else {}
+            real_names=nickname_owners(c) if viewer==teacher_owner else {}
             items=[]
             for row in rows[:20]:
                 item = feed_item(row, viewer, labels.get(row['owner'], 'Member'))
+                if row['owner'] in real_names:
+                    item['real_name']=real_names[row['owner']]
                 if photos.get(row['owner']):
                     item['author_photo']='/api/diary/community/photo?post='+item['post_key']
                 if row['uses_topic']:

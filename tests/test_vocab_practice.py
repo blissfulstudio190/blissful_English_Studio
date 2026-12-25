@@ -40,7 +40,7 @@ class VocabPracticeTests(unittest.TestCase):
             finally: c.close()
         self.db=db
         with db() as c:
-            c.execute('CREATE TABLE students(id TEXT PRIMARY KEY,english_first_name TEXT,english_last_name TEXT,english_middle_initial TEXT)')
+            c.execute('CREATE TABLE students(id TEXT PRIMARY KEY,english_first_name TEXT,english_last_name TEXT,english_middle_initial TEXT,name TEXT,nickname TEXT,nickname_key TEXT)')
             c.executemany('INSERT INTO students(id) VALUES(?)',[('alice',),('bob',)])
             c.execute('CREATE TABLE studio_items(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,payload TEXT,created REAL)')
             c.execute('CREATE TABLE learning_garden(owner TEXT,day TEXT,activity TEXT,item_hash TEXT,created REAL,PRIMARY KEY(owner,day,activity,item_hash))')
