@@ -108,15 +108,25 @@
       <progress id="speakingProgress" value="0" max="15" aria-label="문항 진행"></progress>
       <div class="speaking-task">
         <p id="speakingPrompt" class="speaking-prompt" lang="en"></p>
-        <div class="speaking-interview"><svg class="speaking-interviewer" viewBox="0 0 160 160" aria-hidden="true">
-          <circle cx="80" cy="80" r="78" fill="#eee8fa"/>
-          <path d="M22 158c4-32 26-44 58-44s54 12 58 44z" fill="#6b5b95"/><path d="M62 116l18 20 18-20-6-6H68z" fill="#fffaf2"/>
-          <g class="speaking-interviewer-head"><circle cx="80" cy="27" r="14" fill="#5a3b2e"/><path d="M42 74c-3-30 14-44 38-44s41 14 38 44l-6 14H48z" fill="#5a3b2e"/>
-          <path d="M70 100h20v14c-5 6-15 6-20 0z" fill="#e3a987"/><ellipse cx="80" cy="77" rx="31" ry="33" fill="#f2c3a2"/>
-          <path d="M49 70c4-18 18-24 34-24-4 10-16 18-34 24zM83 46c14 0 25 8 28 24-13-3-23-11-28-24z" fill="#5a3b2e"/>
-          <g class="speaking-interviewer-eyes" fill="#33241d"><circle cx="67" cy="77" r="3.4"/><circle cx="93" cy="77" r="3.4"/></g>
-          <g fill="none" stroke="#463360" stroke-width="2.4"><circle cx="67" cy="77" r="10"/><circle cx="93" cy="77" r="10"/><path d="M77 76q3-2 6 0"/></g>
-          <path class="speaking-interviewer-smile" d="M71 95q9 7 18 0" fill="none" stroke="#a24b45" stroke-width="2.6" stroke-linecap="round"/><ellipse class="speaking-interviewer-mouth" cx="80" cy="97" rx="7" ry="5" fill="#8d3a38"/></g>
+        <div class="speaking-interview"><svg class="speaking-interviewer" viewBox="0 0 200 200" aria-hidden="true">
+          <clipPath id="speakingInterviewerFrame"><circle cx="100" cy="100" r="96"/></clipPath>
+          <circle cx="100" cy="100" r="96" fill="#fbeee6"/>
+          <g clip-path="url(#speakingInterviewerFrame)" stroke="#4a3027" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M36 206c0-36 20-53 48-55h32c28 2 48 19 48 55z" fill="#7d8350"/>
+          <path d="M88 134h24v16c-6 8-18 8-24 0z" fill="#fbdcc6"/>
+          <path d="M79 151c10 13 32 13 42 0l5 8c-14 16-38 16-52 0z" fill="#8c925c"/>
+          <path d="M100 178c-7-9-15 0-8 7l8 7 8-7c7-7-1-16-8-7z" fill="#b99bd6" stroke="#6b4a8e" stroke-width="2.2"/>
+          <g class="speaking-interviewer-head">
+          <circle cx="50" cy="131" r="19" fill="#a87350"/><path d="M41 133c0-10 15-12 17-3 1 7-8 9-10 4" fill="none" stroke-width="2.4"/>
+          <path d="M44 92c0-36 24-60 58-60s58 24 58 60c0 16-5 29-14 38H62c-12-8-18-21-18-38z" fill="#a87350"/>
+          <path d="M55 96c0-30 18-48 47-48s47 18 47 48c0 28-19 46-47 46S55 124 55 96z" fill="#fde5d4"/>
+          <path d="M94 34c-4 24-18 42-42 56-4-34 14-55 42-56zM94 34c10 26 30 44 58 54 2-34-24-56-58-54z" fill="#a87350"/>
+          <path d="M94 34q-3-9 6-13" fill="none"/>
+          <g class="speaking-interviewer-eyes" fill="#3a251e" stroke="none"><ellipse cx="82" cy="104" rx="4.6" ry="6.4"/><ellipse cx="124" cy="104" rx="4.6" ry="6.4"/></g>
+          <path d="M67 116l-2 6M73 116l-2 6M135 116l-2 6M141 116l-2 6" fill="none" stroke="#f0998a" stroke-width="2.6"/>
+          <path class="speaking-interviewer-smile" d="M94 117q9 9 18 0" fill="none"/>
+          <path class="speaking-interviewer-mouth" d="M93 115q10-3 20 0c0 9-4 13-10 13s-10-4-10-13z" fill="#c6605a"/>
+          </g></g>
         </svg><strong lang="en">Listen and respond</strong><span id="speakingInterviewNote">질문을 듣고 답변하세요.</span></div>
         <img id="speakingPicture" class="speaking-picture" hidden alt="사진 묘사 연습 이미지">
         <div id="speakingInformation" hidden lang="en"></div>
