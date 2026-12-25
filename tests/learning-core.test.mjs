@@ -861,16 +861,16 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
-    [0,0,"student:fixture",0,"bf8ced34d51a68ecc509cb9410a088a60d80541acf465389c3b38686487457fe"],
-    [0,1,"student:fixture",0,"fc03fa2985e9c3c2a103128767d3c10a6f726c7b3aa1de25138a4f733d3fe091"],
-    [7,0,"student:fixture",1,"8b8ff2185d9896ba9cae61d0f7652773e11e118e3dec3f262f6b6264d7dbe69e"],
-    [20,0,"student:fixture",2,"e93df8f4fabfc7131afdff9b33364022a67d1ec90ee7eea53eaa0a6a258a867a"],
-    [35,0,"student:fixture",3,"a49212af9baaec164259b747ea9384f9e2bdf7e39ec44365b714f0b8e407401b"],
-    [50,0,"student:fixture",3,"9cfc61bd8dbacc16629f7f5e0e4e8fd47d3ba228ee9a2dd4eafb7687a9a19692"],
-    [59,0,"student:fixture",3,"a86958ef79d2c0bbd37cdb29ed6ca279f72ee4fbf13764b453411cbb93dd66ea"],
-    [65,0,"student:fixture",4,"486340a85ce07ecd46c74b385422b6b229ca0a9fcf5dab41fc781394d2006938"],
-    [85,0,"teacher",4,"90cf972a8193cd7c8bf4c2d783f738c2949552ba2bcf8f685c9a85322e5e0264"],
-    [99,0,"한글",4,"4476d2869fa859a7fe205b1b960324e82c2dca729cc07b960dba867527eaa7ae"],
+    [0,0,"student:fixture",0,"8ae0a75e0aa63e71b4ee3b02da553292fd0825464e897c3de4ea4e015a3b5ffb"],
+    [0,1,"student:fixture",0,"3803d7d6ac6c6d239d42f1a5508d611fb5cb0585a743e698636486313e8ca1dd"],
+    [7,0,"student:fixture",1,"035b36f81801c003511a034963168d48ba307b0d2f5160d8fae42a52d28b2d7a"],
+    [20,0,"student:fixture",2,"d1ba6a133d08bf0460b7edc3207b706c2cee11a03ca267f5695df8e652f965ae"],
+    [35,0,"student:fixture",3,"d81ae73e91e730e0b0296bf64907af274b1b3d9d1aca22fa3a13d64c97b3c623"],
+    [50,0,"student:fixture",3,"dcf5dd2c22b597c805acae98a9c7e9b254bc71375fba1827f1b9bc5d61afe1f6"],
+    [59,0,"student:fixture",3,"811518fabb721eea0361ce0af5d3d442a1b16f920cf134198f83365f0cf1b31e"],
+    [65,0,"student:fixture",4,"f1226cf2f59c3753c6b26906f50bbfd300125672a7c0ff12047f743db2bb50bd"],
+    [85,0,"teacher",4,"0cf9c4396993ad3ea0c4c279726b5fbef8c35a82260a6004feb5ac7078e45f4d"],
+    [99,0,"한글",4,"bce6194e75ebeee034111b998ab9f67ac96e9aa594f1b2ca6529c11c36dcd9be"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
@@ -930,7 +930,7 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
       const image=svg.split('data-garden-target=')[1].split('>')[1];
       assert.ok(image.includes('<'));
       const goalSvg=svg.slice(svg.lastIndexOf('data-garden-target='));
-      assert.match(goalSvg,/href="\/static\/garden\/(?:growth|leaves|flowers|buds|kernels|fruit|watering-pot)\.webp"/);
+      assert.match(goalSvg,/href="\/static\/garden\/(?:growth|leaves|flowers|buds|kernels|fruit|watering-pot|species-\d+)\.webp\?v=\d+"/);
       if(n===start)targets.add(goalSvg.replace(/data-garden-target="[^"]+"/,''));
     }
     assert.equal(targets.size,intervals.length,'every distinct milestone uses a distinct drawing');
@@ -966,6 +966,54 @@ test('garden gains split at each milestone and end on the real meter state', () 
   assert.doesNotMatch(art.meter(g),/garden-fill/);
 });
 
+test('Repainted garden sheets get a new address', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const hash=createHash('sha256');
+  for(const name of ['buds','flowers','fruit','growth','kernels','leaves','paper','seeds','watering-pot',...Array.from({length:30},(_,i)=>`species-${i}`)])hash.update(readFileSync(new URL(`../static/garden/${name}.webp`,import.meta.url)));
+  // Browsers keep the sheets for a day: after repainting, raise artVersion and update both values.
+  assert.deepEqual([source.match(/const artVersion=(\d+);/)[1],hash.digest('hex').slice(0,16)],['2','7d1a13b205077298']);
+});
+
+test('Leaves and flowers on one plant differ in view, tint and shape', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const styles=readFileSync(new URL('../frontend/styles/readability.html',import.meta.url),'utf8');
+  const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog';
+  assert.equal(styles.match(/paper\.webp\?v=(\d+)/)[1],source.match(/const artVersion=(\d+);/)[1]);
+  let folded=0;
+  for(let cycle=0;cycle<art.speciesCount;cycle++){
+    const {index,latin}=art.variety(owner,cycle),fruiting=art.plant(4,70,cycle,owner),blooming=art.plant(3,59,cycle,owner);
+    assert.match(latin,/^[A-Z][a-z]+ (?:× )?[a-z]+$/);
+    // Only this plant's own strip is requested.
+    assert.deepEqual([...new Set((fruiting+blooming).match(/species-\d+/g))],['species-'+index]);
+    const views=svg=>new Set([...svg.matchAll(/<image x="-?(\d+)"[^>]+species-/g)].map(m=>Number(m[1])));
+    if([...views(fruiting)].some(view=>view>0&&view<5))folded++;
+    assert.ok([...views(blooming)].filter(view=>view>5).length>=2,'companion flowers are seen differently');
+    // Petals gather until it buds, then single buds until it blooms.
+    for(const [n,icon,goal] of [[20,11,'species-'],[45,10,'flowers']]){
+      const [steps,target]=art.meter(art.growth('',n,cycle,null,owner)).split('data-garden-target');
+      assert.deepEqual([...views(steps)],[icon]);
+      assert.doesNotMatch(steps,/buds\.webp|flowers\.webp/);
+      assert.ok(target.includes(goal)&&(n>40||views(target).has(10)));
+    }
+    assert.ok(new Set(fruiting.match(/skewX\([^)]+\) scale\([^)]+\)/g)).size>=3,'leaf shapes');
+    assert.equal(fruiting,art.plant(4,70,cycle,owner),'the drawing stays the same on every visit');
+  }
+  assert.ok(folded>=25);
+});
+
+test('Young plants are never mirror images and never lose all their leaves', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog',lean=new Set();
+  for(let cycle=0;cycle<art.speciesCount;cycle++){
+    for(let n=5;n<35;n++)assert.ok(art.plant(2,n,cycle,owner).match(/skewX/g)?.length>=2,`${cycle} at ${n}`);
+    if(art.variety(owner,cycle).leaf==='rosette')continue;
+    const pair=[...art.plant(1,10,cycle,owner).matchAll(/translate\(([\d.]+) ([\d.]+)\) scale\((-?1) 1\)/g)].slice(0,2).map(m=>m.slice(1).map(Number));
+    assert.notEqual(pair[0][1],pair[1][1],'seed leaves sit at different heights');
+    lean.add(pair[0][2]);
+  }
+  assert.equal(lean.size,2,'species lean to either side');
+});
+
 test('Every stage uses the species own seed, leaf, bud and flower', () => {
   const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
   const art=vm.runInNewContext(source+'\n;StudioGardenArt');
@@ -978,7 +1026,10 @@ test('Every stage uses the species own seed, leaf, bud and flower', () => {
       return cells(art.plant(g.stage,n,cycle,owner)+art.meter(g),sheet);
     };
     assert.deepEqual([...own(0,'kernels')],[index]);
-    assert.deepEqual([...own(20,'leaves')],[index]);
+    // Young leaves come from the shared sheet or from the plant's own strip of views.
+    const young=art.plant(2,20,cycle,owner);
+    assert.ok(young.includes(`species-${index}.webp`));
+    assert.ok([...own(20,'leaves')].every(cell=>cell===index));
     assert.deepEqual([...own(38,'buds')],[index]);
     for(const n of [43,51,59])assert.deepEqual([...own(n,'flowers')],[index]);
     // Early shrubs flower on leafless twigs, and their leaves follow.
