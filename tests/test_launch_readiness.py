@@ -6721,7 +6721,8 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertNotIn('onrender.com',text)
             with patch.dict(os.environ,{'GOOGLE_SITE_VERIFICATION':'original-address-token'}):
                 home=client.get('/').get_data(as_text=True)
-            for token in ('original-address-token','Nf5rUzb3Rac7t0h2aEfGRaODDL8HD_gYQWtvxD6d4Xo'):
+            for token in ('original-address-token','Nf5rUzb3Rac7t0h2aEfGRaODDL8HD_gYQWtvxD6d4Xo',
+                          '93f2ee8e3f5c473a3f549068199b8c0d641fd4d4','7e6d68b220ffb42035e6d8a9a0acb516f84991d2'):
                 self.assertEqual(home.count('content="'+token+'"'),1)
 
     def test_social_same_verified_email_preserves_account_and_stable_subject(self):
