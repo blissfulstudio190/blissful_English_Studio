@@ -6681,6 +6681,49 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('failed',client.get(path).location)
             provider.assert_not_called()
 
+    def test_social_login_returns_to_the_new_or_original_studio_address_only(self):
+        from urllib.parse import parse_qs, urlsplit
+        s=self.studio
+        self.social_browser()
+        new,old='https://blissful-english-studio.com','https://blissful-english.onrender.com'
+        path='/api/student/social/google/'
+        # Before the switch, the new address must not offer an unregistered callback.
+        for base,origins in ((old,(old,)),(new,(new,old))):
+            with patch.object(s.settings,'BASE_URL',base):
+                for origin in (new,old,'https://outside.example',new+'.evil.test'):
+                    with self.subTest(base=base,origin=origin):
+                        client=s.app.test_client()
+                        offered=client.get('/api/config',base_url=origin).json['socialProviders']
+                        started=client.post(path+'start',json={},headers={'X-Booking-Request':'1'},base_url=origin)
+                        if origin not in origins:
+                            self.assertEqual(offered,[])
+                            self.assertEqual(started.status_code,404)
+                            continue
+                        self.assertEqual(offered,['google'])
+                        q=parse_qs(urlsplit(started.json['url']).query)
+                        self.assertEqual(q['redirect_uri'],[origin+path+'callback'])
+                        with patch('studio_social_providers.read_json',side_effect=[{'access_token':'temporary'},
+                                {'sub':'address-'+origin,'email':'address@gmail.com','email_verified':True}]) as fetch:
+                            done=client.get(path+'callback?code=synthetic&state='+q['state'][0],base_url=origin)
+                        self.assertNotIn('failed',done.location)
+                        # The token exchange must repeat the exact authorized callback.
+                        self.assertEqual(fetch.call_args_list[0].kwargs['data']['redirect_uri'],origin+path+'callback')
+
+    def test_search_pages_use_the_configured_studio_address(self):
+        s=self.studio
+        with patch.object(s.settings,'BASE_URL','https://blissful-english-studio.com'):
+            # Visiting through the original address must still point search engines to the new one.
+            client=s.app.test_client()
+            for page in ('/','/robots.txt','/sitemap.xml','/public/about'):
+                with self.subTest(page=page):
+                    text=client.get(page,base_url='https://blissful-english.onrender.com').get_data(as_text=True)
+                    self.assertIn('https://blissful-english-studio.com/',text)
+                    self.assertNotIn('onrender.com',text)
+            with patch.dict(os.environ,{'GOOGLE_SITE_VERIFICATION':'original-address-token'}):
+                home=client.get('/').get_data(as_text=True)
+            for token in ('original-address-token','Nf5rUzb3Rac7t0h2aEfGRaODDL8HD_gYQWtvxD6d4Xo'):
+                self.assertEqual(home.count('content="'+token+'"'),1)
+
     def test_social_same_verified_email_preserves_account_and_stable_subject(self):
         s=self.studio
         with s.db() as c:
