@@ -2,6 +2,8 @@
 
 All callers must resolve the owner and enforce teacher/student access first.
 """
+import hashlib
+
 from studio_items import StudioActionError, studio_save, studio_text
 from studio_student_roster import listed_ids
 
@@ -59,6 +61,7 @@ _DIRECT_THREADS = """
                ROW_NUMBER() OVER (PARTITION BY m.owner ORDER BY m.created DESC,m.id DESC) AS position
         FROM studio_items m WHERE m.kind='direct_message'
     ) GROUP BY owner"""
+MAX_RECIPIENTS = 200
 _DIRECT_MEMBERS = "s.verified=1 AND s.id NOT LIKE 'trial%'"
 
 
@@ -87,6 +90,38 @@ def teacher_reply_counts(c):
             {_LESSON_QUESTIONS}
         ) q JOIN students s ON s.id=q.owner WHERE q.position=1 AND q.sender='student'""").fetchone()[0]
     return direct, questions
+
+
+def send_direct_messages(c, data, throttled, notify):
+    """Copy one teacher message into each selected private conversation, all or none.
+
+    The request ID makes a retry after a lost response safe. Message IDs are derived
+    from it, so nothing in a student's conversation reveals the other recipients.
+    """
+    text = studio_text(data,'text',3000)
+    batch = studio_text(data,'request_id',64)
+    owners = data.get('owners')
+    if (not isinstance(owners,list) or not 1<=len(owners)<=MAX_RECIPIENTS
+            or not all(isinstance(i,str) and i for i in owners) or len(set(owners))!=len(owners)):
+        raise ValueError('Select the students to message.')
+    marks = ','.join('?'*len(owners))
+    found = c.execute(f"SELECT COUNT(*) FROM students s WHERE {_DIRECT_MEMBERS} AND s.id IN ({marks})", owners).fetchone()[0]
+    if found != len(owners):
+        raise StudioActionError('A selected student is no longer available. Reopen this window and try again.',409)
+    ids = {owner: hashlib.sha256(f'direct:{batch}:{owner}'.encode()).hexdigest()[:32] for owner in owners}
+    sent = {row[0] for row in c.execute(f'SELECT id FROM studio_items WHERE id IN ({marks})', list(ids.values()))}
+    if len(sent) == len(owners):
+        return
+    if c.execute(f"""SELECT 1 FROM studio_items WHERE kind='direct_message' AND owner IN ({marks})
+                     GROUP BY owner HAVING COUNT(*)>=2000""", owners).fetchone():
+        raise StudioActionError('Conversation limit reached for a selected student.',409)
+    if throttled('direct_message'):
+        raise StudioActionError('Please try again later.',429)
+    for owner, ident in ids.items():
+        if ident in sent:
+            continue
+        studio_save(c,'direct_message',owner,dict(text=text,sender='teacher',teacher_read=True,student_read=False),ident)
+        notify(c,'direct_message_notice',ident,owner=owner)
 
 
 def mark_messages_read(c, kind, owner, messages, teacher, ids, limit):

@@ -30,6 +30,18 @@
 #directDialog .direct-grid{display:grid;grid-template-columns:minmax(200px, .8fr) minmax(0,1.6fr);gap:0;flex:1;min-height:0;min-width:0;overflow:hidden}
 #directDirectory{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;border-inline-end:1px solid var(--line)}
 #directSearch{flex:none;width:calc(100% - 24px);margin:12px;min-height:var(--studio-ui-control);padding:8px 10px;border:1px solid var(--line);border-radius:9px;font-size:16px}
+#directDialog .direct-pick-bar{display:flex;align-items:center;justify-content:space-between;flex:none;min-height:44px;padding-inline-end:12px;border-block:1px solid var(--line)}
+#directDialog .direct-pick{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;padding:0 12px;font-size:14px;font-weight:400;cursor:pointer}
+#directDialog .direct-pick input{flex:none;width:18px;min-width:18px;height:18px;min-height:18px;margin:0;padding:0;accent-color:#795ca7}
+#directDialog #directPickClear{min-height:44px;margin:0;padding:0 4px;font-size:14px}
+#directDialog .direct-student-line{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}
+#directDialog .direct-student-line .direct-pick{flex:none}
+#directDialog .direct-student-line .direct-student-row{flex:1;width:auto;border:0;padding-inline-start:0!important}
+#directDialog .direct-student-line:has(input:checked){background:#f3edf8}
+#directDialog .direct-student-line:has(input:checked) .direct-student-row{background:transparent}
+#directDialog #directPickWrite{display:none}
+#directDialog .direct-group-names{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+#directDialog .direct-group-names li{padding:4px 10px;border-radius:14px;background:#eee7f5;color:#4f3a68;font-size:14px;overflow-wrap:anywhere}
 #directStudents{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
 #directDialog .direct-student-row{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;min-width:0;text-align:start;padding:9px 12px!important;margin:0!important;border:0;border-bottom:1px solid var(--line);border-radius:0;background:white;color:var(--ink);font:inherit}
 #directDialog .direct-student-row[aria-current="true"]{background:#eee7f5}
@@ -54,6 +66,7 @@
  #directDialog .direct-header{padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
  #directDialog .direct-grid{grid-template-columns:minmax(0,1fr)}
  #directDialog #directDirectory{border:0}
+ #directDialog #directPickWrite{display:block;flex:none;width:calc(100% - 24px);box-sizing:border-box;min-height:44px;margin:8px 12px calc(8px + env(safe-area-inset-bottom))}
  #directDialog:not([data-conversation="true"]) .direct-main{display:none}
  #directDialog[data-conversation="true"] #directDirectory{display:none}
  #directDialog[data-conversation="true"] #directBack{display:inline-flex}

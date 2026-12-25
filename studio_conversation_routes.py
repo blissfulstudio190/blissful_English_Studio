@@ -7,7 +7,7 @@ import studio_notice_visibility as notice_visibility
 import studio_pass_orders as pass_orders
 import studio_request_context as context
 from studio_conversations import (
-    direct_message_students, mark_messages_read, question_threads, send_note_question,
+    direct_message_students, mark_messages_read, question_threads, send_direct_messages, send_note_question,
 )
 from studio_notification_state import record_teacher_notice
 from studio_items import StudioActionError, studio_read, studio_save, studio_text
@@ -26,6 +26,10 @@ def register_routes(app):
                 if not teacher and not a: return error('Member sign-in required.',403)
                 if request.method=='POST': c.execute('BEGIN IMMEDIATE')
                 x=body() if request.method=='POST' else request.args
+                if teacher and x.get('action')=='send_many':
+                    send_direct_messages(c, x, context.throttled, notice_visibility.queue_content_notification)
+                    c.commit()
+                    return jsonify(ok=True)
                 owner=studio_text(x,'owner',100,False) if teacher else a['id']
                 if teacher and not owner and request.method=='GET':
                     names=pass_orders.admin_student_display_names(c)
@@ -49,6 +53,7 @@ def register_routes(app):
                     c.commit()
                     return jsonify(ok=True)
                 return jsonify(messages=sorted(messages,key=lambda m:(m['created'],m['id'])))
+        except StudioActionError as e: return error(str(e),e.status)
         except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
     @app.get('/api/studio/note-inbox')
