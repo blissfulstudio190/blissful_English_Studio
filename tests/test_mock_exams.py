@@ -1,6 +1,7 @@
 """Name-only mock exam links: access limits, expiry, teacher results and the real guest screen.
 
 Uses a disposable database and synthetic recordings; no provider is called."""
+from array import array
 import base64
 from datetime import datetime, timedelta
 import importlib.util
@@ -317,7 +318,11 @@ class MockExams(unittest.TestCase):
         base = f'http://127.0.0.1:{server.server_port}'
         import studio_pronunciation_routes as speech
         import studio_speaking_routes as speaking
-        heard = []
+        heard, loudness = [], []
+        def transcribe(audio):
+            samples = array('h', audio[44:])
+            loudness.append(max(map(abs, samples)) / 32768)
+            return dict(transcript='Synthetic answer.')
         def assess(audio):
             heard.append(len(audio))
             return dict(metrics=dict(accuracy=85, fluency=70, completeness=None), words=[], tips=[], sounds=[])
@@ -325,7 +330,7 @@ class MockExams(unittest.TestCase):
         with patch.multiple(speech, speech_service=ready, request_unscripted_assessment=assess,
                             request_assessment=lambda reference, audio, partial: dict(
                                 metrics=dict(accuracy=85, fluency=70, completeness=None), words=[], tips=[], sounds=[])), \
-                patch.multiple(speaking, enabled=lambda: True, transcribe=lambda audio: dict(transcript='Synthetic answer.'),
+                patch.multiple(speaking, enabled=lambda: True, transcribe=transcribe,
                             suggest=lambda fields, day: dict(
                                 corrected_answer='Corrected.', suggested_answer='A model answer.', feedback=['근거를 더하세요.'],
                                 diagnostics=[dict(category='detail', before='', after='', note='근거를 더하세요.')])), \
@@ -451,6 +456,9 @@ class MockExams(unittest.TestCase):
                 expect(page.locator('.speaking-report-heading')).to_contain_text('Mock Exam Report')
                 expect(page.locator('#speakingReport')).to_contain_text('답변 1개를 처음부터 끝까지 확인했어요.')
                 self.assertEqual(len(heard), 1)
+                # The microphone stays open between answers. Later recordings must still carry sound.
+                self.assertGreaterEqual(len(loudness), 2)
+                self.assertGreater(min(loudness), .1, loudness)
                 shot('opic-review')
                 self.assertEqual(problems, [])
 

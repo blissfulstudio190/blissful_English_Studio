@@ -2,6 +2,8 @@
 import json
 import os
 import secrets
+import sys
+from array import array
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -40,6 +42,14 @@ def provider_request(url, content, content_type):
         return json.loads(response.read(150000))
 
 
+def describe_recording(audio):
+    """Length and loudness only, to tell a silent microphone from a provider problem."""
+    samples = array('h', audio[44:])
+    if sys.byteorder == 'big':
+        samples.byteswap()
+    return f'{len(samples) / 16000:.1f}s, peak {max(map(abs, samples), default=0) / 32768:.3f}'
+
+
 def transcribe(audio):
     # Use the current file-transcription model and a randomized multipart boundary.
     boundary = 'StudioSpeech' + secrets.token_hex(16)
@@ -49,13 +59,15 @@ def transcribe(audio):
             header += f'; filename="{filename}"\r\nContent-Type: audio/wav'
         return (header + '\r\n\r\n').encode() + value + b'\r\n'
     model = os.environ.get('OPENAI_TRANSCRIBE_MODEL', '').strip() or 'gpt-transcribe'
-    payload = (part('model', model.encode()) + part('file', audio, filename='answer.wav')
+    # The older models take one language in another field, so they get no hint.
+    hints = b''.join(part('languages[]', code) for code in (b'en', b'ko')) if model == 'gpt-transcribe' else b''
+    payload = (part('model', model.encode()) + hints + part('file', audio, filename='answer.wav')
                + f'--{boundary}--\r\n'.encode())
     result = provider_request('https://api.openai.com/v1/audio/transcriptions', payload,
                               'multipart/form-data; boundary=' + boundary)
     text = result.get('text')
     if isinstance(text, str) and not text.strip():
-        raise NoSpeech('Empty transcription')
+        raise NoSpeech(describe_recording(audio))
     if not isinstance(text, str) or len(text) > MAX_TRANSCRIPT:
         raise ValueError('Missing or invalid transcription')
     return {'transcript': text.strip()}
@@ -165,7 +177,8 @@ def register_routes(app):
                     warn_provider_quota(c, day)
             app.logger.warning('Speaking AI provider failed: HTTP %s', error.code)
             return context.error('AI 분석 서비스가 응답하지 못했습니다. 잠시 후 다시 시도해 주세요.', 502)
-        except NoSpeech:
+        except NoSpeech as error:
+            app.logger.warning('Speaking AI heard no words: %s', error)
             return context.error('말소리를 찾지 못했어요. 마이크 가까이에서 다시 녹음해 주세요.', 422)
         except (OSError, ValueError, TypeError, AttributeError, KeyError) as error:
             app.logger.warning('Speaking AI provider failed without a usable result: %s', type(error).__name__)

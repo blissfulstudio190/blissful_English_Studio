@@ -796,10 +796,16 @@
     if(!still())return false;
     if(chunk.part<=parts.length)continue; // Already received: do not send again.
     message.textContent='음성을 텍스트로 변환 중… '+chunk.part+'/'+chunk.total;
-    const response=await api('studio/speaking-feedback',{action:'transcribe',consent:true,audio:chunk.audio});
+    let response;
+    try{response=await api('studio/speaking-feedback',{action:'transcribe',consent:true,audio:chunk.audio});}
+    catch(error){
+     // A pause of two minutes inside a long answer is not a failed answer.
+     if(error.httpStatus!==422||chunk.total<2||!still())throw error;
+     parts.push('');continue;
+    }
     if(!still())return false;
     if(typeof response.transcript!=='string'||!response.transcript.trim())throw Error('변환된 음성이 없습니다. 답변을 직접 입력해 주세요.');
-    parts.push(response.transcript);result.transcript=transcript.value=parts.join(' ').slice(0,12000);
+    parts.push(response.transcript);result.transcript=transcript.value=parts.filter(Boolean).join(' ').slice(0,12000);
    }
    if(!still())return false;
    if(!parts.length||!transcript.value.trim())throw Error('변환된 음성이 없습니다. 답변을 직접 입력해 주세요.');
