@@ -1,7 +1,7 @@
 // Synthetic teacher preview only. Every collection belongs to this iframe's lifetime.
 function studioSampleCommunity(state){
  const {entries,topic,today,me,ts,unavailable}=state;
- const name=()=>me.student.public_id||me.student.name;
+ const name=()=>me.student.nickname||me.student.public_id||me.student.name;
  const copy=value=>JSON.parse(JSON.stringify(value));
  const key=row=>row.entry_id||row.day;
  const stamp=()=>Date.now()/1000;

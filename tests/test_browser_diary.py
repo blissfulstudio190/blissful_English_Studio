@@ -8605,6 +8605,71 @@ class BrowserDiary(unittest.TestCase):
             self.assertLessEqual(progress['y']+progress['height']-more['y']-more['height'],20)
             self.assertEqual(errors,[])
 
+    def test_nickname_form_and_teacher_names(self):
+        import time
+        preview=os.environ.get('NICKNAME_PREVIEW')
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            with studio.db() as c:
+                for key,name,first,last in (('mina','한미나','Mina','Han'),('jiyoung','이지영','Jiyoung','Lee')):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                              (key,name,key+'@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION,first,last))
+                c.execute("INSERT INTO board_posts(id,title,content,category,created,updated,visibility) VALUES('p','Notice','Text','notice',?,?,'members')",(time.time(),time.time()))
+                c.execute("INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES('c','p','mina','x','Hello',?)",(time.time(),))
+            errors=[]
+            def signed(path,**values):
+                client=studio.app.test_client()
+                with client.session_transaction() as sess:sess.update(review_scope=False,**values)
+                cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                page=browser.new_context(viewport=dict(width=1366,height=900),service_workers='block',reduced_motion='reduce').new_page()
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin+path,wait_until='domcontentloaded');return page
+            page=signed('/?page=profile',student_id='mina',student_version=0)
+            field,save,status,hint=(page.locator(s) for s in ('#profileNickname','#savePublicId','#publicIdStatus','#publicIdHint'))
+            page.locator('[data-profile-pane=personal][data-profile-group=settings]').click()
+            expect(field).to_be_visible();expect(field).to_have_value('')
+            expect(hint).to_contain_text('댓글 표시 이름: Mina H')
+            field.fill('Jiyoung');save.click()
+            expect(status).to_contain_text('이미 사용 중인 이름이에요');expect(field).to_be_focused();expect(field).to_have_value('Jiyoung')
+            # A mistake in the English name saves neither field.
+            field.fill('햇살 미나');page.locator('#profileEnglishFirst').fill('123');save.click()
+            expect(status).not_to_be_empty()
+            with studio.db() as c:self.assertIsNone(c.execute("SELECT nickname FROM students WHERE id='mina'").fetchone()[0])
+            page.locator('#profileEnglishFirst').fill('Mina');save.click()
+            expect(status).to_have_text('공개 프로필이 저장되었습니다.');expect(hint).to_have_text('공유 일기와 댓글 표시 이름: 햇살 미나')
+            for width in (1366,390,320):
+                page.set_viewport_size(dict(width=width,height=844))
+                self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                box=page.locator('.public-id-box').bounding_box();nick=field.bounding_box();first=page.locator('#profileEnglishFirst').bounding_box();last=page.locator('#profileEnglishLast').bounding_box()
+                self.assertAlmostEqual(nick['x'],first['x'],delta=1);self.assertAlmostEqual(nick['x']+nick['width'],last['x']+last['width'],delta=1)
+                self.assertLess(nick['y'],first['y']);self.assertGreaterEqual(nick['height'],43.5);self.assertLessEqual(nick['x']+nick['width'],box['x']+box['width']+1)
+                if preview:page.locator('.public-id-box').scroll_into_view_if_needed();page.screenshot(path=f'{preview}/profile-{width}.png')
+            page.reload(wait_until='domcontentloaded')
+            expect(field).to_have_value('햇살 미나')
+            # The teacher finds the student by nickname and sees both names together.
+            teacher=signed('/',teacher=True,student_id=None)
+            teacher.wait_for_function('typeof openTeacherStudents==="function"||typeof view==="function"')
+            teacher.evaluate("view('extras')")
+            teacher.locator('#adminStudentSearch').fill('햇살')
+            row=teacher.locator('.student-directory-row')
+            expect(row).to_have_count(1);expect(row).to_contain_text('한미나');expect(row.locator('.directory-nickname')).to_have_text('@햇살 미나')
+            if preview:teacher.screenshot(path=preview+'/teacher.png')
+            row.locator('.directory-name-link').click()
+            line=teacher.locator('.student-nickname-line');remove=line.get_by_role('button',name='Remove nickname 햇살 미나')
+            expect(line).to_contain_text('Nickname: 햇살 미나')
+            self.assertGreaterEqual(remove.bounding_box()['height'],43.5)
+            if preview:line.scroll_into_view_if_needed();teacher.screenshot(path=preview+'/remove.png')
+            teacher.once('dialog',lambda d:d.dismiss());remove.click();expect(line).to_be_visible()
+            asked=[];teacher.once('dialog',lambda d:(asked.append(d.message),d.accept()));remove.click()
+            expect(line).to_have_count(0);self.assertIn('햇살 미나',asked[0])
+            with studio.db() as c:self.assertIsNone(c.execute("SELECT nickname FROM students WHERE id='mina'").fetchone()[0])
+            # The student sees the English name again, and the same nickname is refused.
+            page.reload(wait_until='domcontentloaded')
+            expect(field).to_have_value('');expect(hint).to_contain_text('댓글 표시 이름: Mina H')
+            field.fill('햇살미나');save.click();expect(status).to_contain_text('스튜디오에서 사용할 수 없게 한 닉네임이에요')
+            self.assertEqual(errors,[])
+
     def test_my_progress_opens_over_the_cards_below(self):
         import time
         preview=os.environ.get('PROGRESS_PREVIEW')

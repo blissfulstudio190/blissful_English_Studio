@@ -358,7 +358,7 @@ function followStudentRoster(live,apply){
  document.addEventListener('visibilitychange',check);
 }
 function matchesTeacherStudent(query,s,...extra){
- return matchesSearch(query,s.name,s.english_first_name,s.english_last_name,s.username,s.public_id,s.email,s.phone,...extra);
+ return matchesSearch(query,s.name,s.english_first_name,s.english_last_name,s.nickname,s.username,s.public_id,s.email,s.phone,...extra);
 }
 function matchesTeacherNote(query,n,...extra){
  return matchesSearch(query,n.title,n.teaching_materials,n.text,n.hw_previous,n.hw_today,n.lesson_date,...extra);

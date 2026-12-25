@@ -5,6 +5,7 @@ from studio_diary_social import comment_item
 from flask import request
 from studio_diary_schema import ensure_diary_schema as schema
 from studio_diary_community import visible_post, diary_display_names
+from studio_nicknames import nickname_owners
 
 
 def delete_comment(c, owner, day, author, teacher, data, reply):
@@ -77,6 +78,7 @@ def register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_displ
                     return failure
                 c.commit()
             labels=diary_display_names(c, teacher_display_name, teacher_owner)
+            real_names=nickname_owners(c) if teacher else {}
             comments=[]
             for row in c.execute("""SELECT dc.id,dc.author,dc.text,dc.created,
                 (SELECT COUNT(*) FROM diary_comment_likes l WHERE l.comment_id=dc.id) AS likes,
@@ -87,6 +89,8 @@ def register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_displ
                 (author or '',owner,day,bool(author))):
                 comments.append(comment_item(row, author, labels.get(row['author'], 'Member'),
                                              moderator=teacher))
+                if row['author'] in real_names:
+                    comments[-1]['real_name']=real_names[row['author']]
             if len(comments)>3:
                 comments.sort(key=lambda x:x['likes'],reverse=True)
             return reply(comments=comments,can_comment=bool(author))

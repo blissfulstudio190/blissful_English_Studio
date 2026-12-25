@@ -8,7 +8,7 @@ from studio_garden_progress import garden_progress
 # Only activated real accounts. Private-only/staged invitations and trial guests
 # cannot be impersonated; no session state or student credentials are used.
 ELIGIBLE = "verified=1 AND email NOT LIKE '%@invite.blissful.invalid' AND substr(id,1,11)<>'trialguest_' AND COALESCE(enrollment_status,'active')<>'withdrawn'"
-PROFILE_FIELDS = ('id,name,english_first_name,english_last_name,english_middle_initial,username,email,phone,'
+PROFILE_FIELDS = ('id,name,english_first_name,english_last_name,english_middle_initial,nickname,username,email,phone,'
                   'phone_verified,verified,policy_version,avatar,speech_voice')
 NOTE_FIELDS = ('updated','booking','title','text','hw_previous','hw_today',
                'teaching_materials','lesson_date','lesson_start','student_name','historical')

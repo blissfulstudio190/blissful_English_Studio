@@ -2766,8 +2766,61 @@ $('#scrapSource').onchange=$('#scrapMonth').onchange=$('#scrapSearch').oninput=(
 $('#lessonNoteSearch').oninput=()=>{notesPage=1;paginateLessonNotes()};
 for(const t of [false,true])$(t?'#adminBoardSearch':'#boardSearch').oninput=()=>{boardViewState(t).page=1;renderBoardPage(t)};
 function validateUsername(value){const x=String(value||'').trim().toLowerCase();if(!/^[a-z0-9_]{4,24}$/.test(x)||['admin','teacher','administrator','moderator'].includes(x))throw Error('아이디는 영문·숫자·밑줄 4–24자로 입력해 주세요. 관리자용 아이디는 사용할 수 없습니다.');return x}
-function renderPublicId(){if(!student)return;const first=$('#profileEnglishFirst'),last=$('#profileEnglishLast'),disabled=!!config.review||!!student.guest_trial;first.value=student.english_first_name||'';last.value=student.english_last_name||'';first.readOnly=last.readOnly=disabled;const middle=$('#profileEnglishMiddle');middle.value=student.english_middle_initial||'';middle.disabled=disabled||!middle.value;$('#profileMiddleField').classList.toggle('hidden',!middle.value);$('#savePublicId').classList.toggle('hidden',disabled);setStudioNotice($('#publicIdStatus'));const display=englishDisplayName(first.value,last.value,student.english_middle_initial);$('#publicIdHint').textContent=display?'댓글 표시 이름: '+display:'영문 이름을 설정하면 댓글에 이름과 성의 첫 글자만 표시됩니다. 기존 표시 이름: '+(student.public_id||student.username||localPublicId(student.id))}
-$('#savePublicId').onclick=async()=>{if(!student||student.guest_trial||config.review)return;const owner=student.id,b=$('#savePublicId');b.disabled=true;try{const english_first_name=validateEnglishName($('#profileEnglishFirst').value),english_last_name=validateEnglishName($('#profileEnglishLast').value),english_middle_initial=$('#profileEnglishMiddle').disabled?'':$('#profileEnglishMiddle').value.trim();if(local){const rows=localStudents(),r=rows.find(s=>s.id===owner);if(!r)throw Error('다시 로그인해 주세요.');const same=englishDisplayName(r.english_first_name,r.english_last_name).toLowerCase()===englishDisplayName(english_first_name,english_last_name).toLowerCase();Object.assign(r,{english_first_name,english_last_name,english_middle_initial:localMiddleInitial(english_first_name,english_last_name,english_middle_initial,owner,same?r.english_middle_initial:'')});setLocalStudents(rows);student=safeStudent(r)}else{const response=await api('student/english-name',{english_first_name,english_last_name,english_middle_initial});if(student?.id!==owner)return;student=response.student}renderPublicId();renderAvatar();setStudioNotice($('#publicIdStatus'),'영문 이름이 저장되었습니다.','success')}catch(e){if(e.response?.field==='english_middle_initial'){$('#profileMiddleField').classList.remove('hidden');$('#profileEnglishMiddle').disabled=false;$('#profileEnglishMiddle').focus()}setStudioNotice($('#publicIdStatus'),e.message,'error')}finally{b.disabled=false}};
+// The nickname is optional. Until a member sets one, their English name is shown as before.
+function renderPublicId(){
+ if(!student)return;
+ const nickname=$('#profileNickname'),first=$('#profileEnglishFirst'),last=$('#profileEnglishLast'),middle=$('#profileEnglishMiddle');
+ const disabled=!!config.review||!!student.guest_trial;
+ nickname.value=student.nickname||'';first.value=student.english_first_name||'';last.value=student.english_last_name||'';
+ nickname.readOnly=first.readOnly=last.readOnly=disabled;
+ middle.value=student.english_middle_initial||'';middle.disabled=disabled||!middle.value;
+ $('#profileMiddleField').classList.toggle('hidden',!middle.value);
+ $('#savePublicId').classList.toggle('hidden',disabled);
+ setStudioNotice($('#publicIdStatus'));
+ const display=englishDisplayName(first.value,last.value,student.english_middle_initial);
+ $('#publicIdHint').textContent=student.nickname?'공유 일기와 댓글 표시 이름: '+student.nickname:
+  display?'댓글 표시 이름: '+display+'. 닉네임을 정하면 공유 일기와 댓글에 닉네임이 보여요.':
+  '닉네임이나 영문 이름을 설정해 주세요. 기존 표시 이름: '+(student.public_id||student.username||localPublicId(student.id));
+}
+async function saveNickname(nickname,owner){
+ if(local){
+  const rows=localStudents(),r=rows.find(s=>s.id===owner);if(!r)throw Error('다시 로그인해 주세요.');
+  r.nickname=nickname||null;setLocalStudents(rows);student=safeStudent(r);return true;
+ }
+ const response=await api('student/nickname',{nickname});
+ if(student?.id!==owner)return false;
+ student=response.student;return true;
+}
+async function saveEnglishName(names,owner){
+ const {english_first_name,english_last_name,english_middle_initial}=names;
+ if(local){
+  const rows=localStudents(),r=rows.find(s=>s.id===owner);if(!r)throw Error('다시 로그인해 주세요.');
+  const same=englishDisplayName(r.english_first_name,r.english_last_name).toLowerCase()===englishDisplayName(english_first_name,english_last_name).toLowerCase();
+  Object.assign(r,{english_first_name,english_last_name,english_middle_initial:localMiddleInitial(english_first_name,english_last_name,english_middle_initial,owner,same?r.english_middle_initial:'')});
+  setLocalStudents(rows);student=safeStudent(r);return true;
+ }
+ const response=await api('student/english-name',names);
+ if(student?.id!==owner)return false;
+ student=response.student;return true;
+}
+$('#savePublicId').onclick=async()=>{
+ if(!student||student.guest_trial||config.review)return;
+ const owner=student.id,b=$('#savePublicId'),middle=$('#profileEnglishMiddle');
+ const nickname=$('#profileNickname').value.trim().replace(/\s+/g,' '),first=$('#profileEnglishFirst').value.trim(),last=$('#profileEnglishLast').value.trim(),initial=middle.disabled?'':middle.value.trim();
+ const renamed=first!==(student.english_first_name||'')||last!==(student.english_last_name||'')||initial!==(student.english_middle_initial||'');
+ b.disabled=true;
+ try{
+  // Check the English name first, so a typing mistake there never leaves half of the form saved.
+  const names=renamed?{english_first_name:validateEnglishName(first),english_last_name:validateEnglishName(last),english_middle_initial:initial}:null;
+  if(names&&!await saveEnglishName(names,owner))return;
+  if(nickname!==(student.nickname||'')&&!await saveNickname(nickname,owner))return;
+  renderPublicId();renderAvatar();setStudioNotice($('#publicIdStatus'),'공개 프로필이 저장되었습니다.','success');
+ }catch(e){
+  if(e.response?.field==='english_middle_initial'){$('#profileMiddleField').classList.remove('hidden');middle.disabled=false;middle.focus()}
+  if(e.response?.field==='nickname')$('#profileNickname').focus();
+  setStudioNotice($('#publicIdStatus'),e.message,'error');
+ }finally{b.disabled=false}
+};
 
 
 
