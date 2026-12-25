@@ -357,7 +357,7 @@ window.studioFriends=(()=>{
    settingsButton=button('','garden-settings',openSettings);
    settingsButton.setAttribute('aria-label','정원 설정');settingsButton.title='정원 설정';
    settingsButton.setAttribute('aria-haspopup','dialog');
-   settingsButton.append(teacherActionIcon('settings'));
+   settingsButton.append(teacherActionIcon('more'));
    host.querySelector('.garden-heading')?.append(settingsButton);
   }
   const water=asyncButton(d.watered?'물주기 완료':'물주기',async b=>{

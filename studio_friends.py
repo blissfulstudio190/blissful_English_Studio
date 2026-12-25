@@ -229,7 +229,7 @@ def _garden_visit(c, me, target, today, water):
             result['water_message'] = next_water_message(c, me)
     growth = garden_level_progress(c, other, persist=False)
     return private_json(**result, name=target['garden_name'], seed=art_seed(other), mine=mine, can_water=bool(me),
-                        **appearance(growth, garden_order(c, other), own=mine),
+                        **appearance(growth, garden_order(c, other, growth), own=mine),
                         **care(c, other, today, me))
 
 

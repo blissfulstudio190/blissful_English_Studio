@@ -35,11 +35,23 @@
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenArt{width:min(56%,232px)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .friend-strip>:not(button){flex:none;margin-right:auto;padding:2px 10px;border-radius:10px;background:rgb(255 255 252/.8)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{position:relative;isolation:isolate}
-#greenhousePlants,.greenhouse-shelves{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none}
+#greenhousePlants,.greenhouse-shelves{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none}
 .greenhouse-shelves i{position:absolute;top:52%;left:3%;width:30%;height:9px;border-radius:2px;background:linear-gradient(#ead5b4,#d2b58c);box-shadow:0 5px 7px rgb(90 74 50/.16)}
 .greenhouse-shelves i+i{left:auto;right:3%}
 .greenhouse-plant{position:absolute;left:var(--x);bottom:var(--y,64px);width:136px;transform:translateX(-50%)}
-.greenhouse-plant svg{display:block;width:100%;height:auto}
+.greenhouse-plant svg{display:block;width:100%;height:auto;pointer-events:none}
+/* Pots move by dragging. A vertical swipe on a phone still scrolls the page. */
+.greenhouse-plant::after{content:"";position:absolute;inset:12% 22% 0;pointer-events:auto}
+.greenhouse-plant,#learningGarden #gardenArt{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+.greenhouse-plant:focus-visible{outline:2px solid #305d4f;outline-offset:-2px;border-radius:12px}
+.greenhouse-moving{cursor:grabbing!important;z-index:3;filter:drop-shadow(0 8px 6px rgb(70 60 40/.28))}
+#learningGarden .garden-main{pointer-events:none;position:relative;z-index:1}
+#learningGarden :is(.garden-current,#gardenArt,#gardenBloom){pointer-events:auto}
+#learningGarden>:not(.garden-main,.greenhouse-shelves,#greenhousePlants){position:relative;z-index:2}
+#learningGarden #gardenArt{position:relative;left:0}
+#learningGarden #gardenArt[data-place="1"]{left:-23%}
+#learningGarden #gardenArt[data-place="2"]{left:23%}
+.greenhouse-plant[data-place="0"]{--x:50%}
 .greenhouse-plant[data-place="1"]{--x:27%}
 .greenhouse-plant[data-place="2"]{--x:73%}
 .greenhouse-plant[data-place="3"]{--x:10%;--y:76px}

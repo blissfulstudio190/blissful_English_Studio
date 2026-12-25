@@ -265,6 +265,9 @@ function resetGarden(owner=''){
  gardenOwner=owner;
  gardenOrder=undefined;
  gardenSeenMaster=null;
+ gardenLayouts={};
+ $('#greenhousePlants').replaceChildren();
+ delete $('#greenhousePlants').dataset.key;
  $('#learningGarden').classList.toggle('hidden',!owner);
  for(const sel of ['gardenArt','gardenStage','gardenProgress','gardenSeeds','gardenHomework','gardenLevel','gardenBloom','gardenList','gardenSource','gardenToggle']){
   $('#'+sel).replaceChildren();
@@ -305,29 +308,130 @@ function paintGardenSeeds(seeds){
  }
  host.replaceChildren(title,row,status);
 }
-// The greenhouse starts empty. Each finished plant keeps its place; once full, a new one takes the oldest place.
-// My collection still holds every plant.
+// The greenhouse starts empty. Place 0 is the middle of the bench, 1-4 its sides and 5-8 the shelves.
+// The student can move any pot. My collection still holds every plant once the places are full.
 const greenhousePhone=matchMedia('(max-width:649.98px)');
+const growingPot=-1;
+let gardenLayouts={},gardenLayoutSave=Promise.resolve();
+const greenhouseView=()=>greenhousePhone.matches?'phone':'wide';
+// The growing pot is larger, so it stays on the inner bench.
+const potFits=(pot,place)=>pot!==growingPot||place<3;
+function greenhousePlaces(count){
+ const size=greenhousePhone.matches?5:9,saved=gardenLayouts[greenhouseView()];
+ const recent=Array.from({length:Math.min(count,size-1)},(_,i)=>count-1-i);
+ const places=Array(size).fill(null);
+ if(Array.isArray(saved))saved.slice(0,size).forEach((pot,place)=>{if((pot===growingPot||recent.includes(pot))&&potFits(pot,place)&&!places.includes(pot))places[place]=pot});
+ if(!places.includes(growingPot))places[places[0]===null?0:places.findIndex((pot,place)=>pot===null&&place<3)]=growingPot;
+ for(const cycle of recent.reverse()){
+  if(places.includes(cycle))continue;
+  const usual=cycle%(size-1)+1;
+  places[places[usual]===null?usual:places.indexOf(null)]=cycle;
+ }
+ return places;
+}
 function paintGreenhouse(count){
  const host=$('#greenhousePlants');
  if(!host)return;
- const places=greenhousePhone.matches?4:8;
- const key=[gardenOwner,count,places,...(gardenOrder||[])].join();
+ const places=greenhousePlaces(count);
+ $('#gardenArt').dataset.place=places.indexOf(growingPot);
+ const key=[gardenOwner,count,...places,...(gardenOrder||[])].join();
  if(host.dataset.key===key)return;
  host.dataset.key=key;
- const plants=[];
- for(let cycle=Math.max(0,count-places);cycle<count;cycle++){
-  const plant=make('div','greenhouse-plant');
-  plant.dataset.place=cycle%places+1;
-  plant.innerHTML=StudioGardenArt.plant(3,57,cycle,gardenOwner,'greenhouse'+cycle,0,gardenOrder);
-  plants.push(plant);
- }
- host.replaceChildren(...plants);
+ const kept=new Map([...host.children].map(plant=>[plant.dataset.plant,plant]));
+ host.replaceChildren(...places.flatMap((cycle,place)=>{
+  if(cycle===null||cycle===growingPot)return [];
+  const v=StudioGardenArt.variety(gardenOwner,cycle,gardenOrder),id=[gardenOwner,cycle,v.key].join();
+  let plant=kept.get(id);
+  if(!plant){
+   plant=make('div','greenhouse-plant');
+   plant.dataset.plant=id;plant.tabIndex=0;
+   plant.setAttribute('role','button');
+   plant.setAttribute('aria-label',v.name+' · '+v.ko+' 화분 옮기기, 방향키로도 옮길 수 있어요');
+   plant.innerHTML=StudioGardenArt.plant(3,57,cycle,gardenOwner,'greenhouse'+cycle,0,gardenOrder);
+   movablePot(plant,()=>cycle);
+  }
+  plant.dataset.place=place;
+  return [plant];
+ }));
 }
+function movePot(pot,to){
+ const view=greenhouseView(),places=greenhousePlaces(gardenSeenMaster||0),from=places.indexOf(pot);
+ // Dropping on another pot swaps the two.
+ if(from<0||to===from||!potFits(pot,to)||(places[to]!==null&&!potFits(places[to],from)))return false;
+ [places[from],places[to]]=[places[to],pot];
+ const owner=gardenOwner;
+ gardenLayouts={...gardenLayouts,[view]:places};
+ paintGreenhouse(gardenSeenMaster||0);
+ gardenLayoutSave=gardenLayoutSave.then(async()=>{
+  if(owner!==qaIdentity()||local)return;
+  try{await learningApi('garden',{layout:{view,places}})}
+  catch(err){if(owner===qaIdentity())studioToast(err.message)}
+ });
+ return true;
+}
+function movablePot(element,potOf){
+ let start=null,moved=false;
+ // Bench and shelf places in card pixels; a pot stands on its bottom edge.
+ const spots=pot=>{
+  const card=$('#learningGarden').getBoundingClientRect(),probe=make('div','greenhouse-plant');
+  probe.style.visibility='hidden';$('#greenhousePlants').append(probe);
+  const list=[];
+  for(let place=0;place<(greenhousePhone.matches?5:9);place++){
+   if(!potFits(pot,place))continue;
+   probe.dataset.place=place;
+   const box=probe.getBoundingClientRect();
+   list.push({place,x:box.left+box.width/2-card.left,y:box.bottom-card.top});
+  }
+  probe.remove();
+  return list;
+ };
+ const follow=on=>{
+  // Follow the pointer anywhere on the page: a quick drag leaves the pot before its first move.
+  for(const [type,act] of [['pointermove',onMove],['pointerup',onDrop],['pointercancel',reset]])window[on?'addEventListener':'removeEventListener'](type,act);
+ };
+ function reset(){element.style.translate='';element.classList.remove('greenhouse-moving');start=null;follow(false)}
+ element.addEventListener('pointerdown',event=>{
+  if(event.button||!event.isPrimary)return;
+  start={x:event.clientX,y:event.clientY,id:event.pointerId};moved=false;follow(true);
+ });
+ function onMove(event){
+  if(!start||event.pointerId!==start.id)return;
+  const x=event.clientX-start.x,y=event.clientY-start.y;
+  if(!moved){
+   if(Math.hypot(x,y)<6)return;
+   moved=true;element.classList.add('greenhouse-moving');
+  }
+  element.style.translate=x+'px '+y+'px';
+ }
+ function onDrop(event){
+  if(!start||event.pointerId!==start.id)return;
+  if(moved){
+   const card=$('#learningGarden').getBoundingClientRect(),box=element.getBoundingClientRect(),pot=potOf();
+   const x=box.left+box.width/2-card.left,y=box.bottom-card.top;
+   const near=spots(pot).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
+   movePot(pot,near.place);
+  }
+  reset();
+ }
+ element.addEventListener('dragstart',event=>event.preventDefault());
+ // A drag must not also open the flower's meaning.
+ element.addEventListener('click',event=>{if(moved){moved=false;event.preventDefault();event.stopPropagation()}},true);
+ element.addEventListener('keydown',event=>{
+  const step={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+  if(!step)return;
+  const pot=potOf(),all=spots(pot),here=all.find(spot=>spot.place===greenhousePlaces(gardenSeenMaster||0).indexOf(pot));
+  const next=here&&all.filter(spot=>step[0]?(spot.x-here.x)*step[0]>4&&Math.abs(spot.y-here.y)<40:(spot.y-here.y)*step[1]>=40)
+   .sort((a,b)=>Math.hypot(a.x-here.x,a.y-here.y)-Math.hypot(b.x-here.x,b.y-here.y))[0];
+  event.preventDefault();
+  if(next&&movePot(pot,next.place))(element.isConnected?element:null)?.focus({preventScroll:true});
+ });
+}
+movablePot($('#gardenArt'),()=>growingPot);
 greenhousePhone.addEventListener('change',()=>{if(gardenOwner&&gardenSeenMaster!==null)paintGreenhouse(gardenSeenMaster)});
 function paintGarden(d){
  gardenOrder=d.variety_order;
  const {g,show}=gardenView(d,gardenOwner,'garden');
+ if(d.layouts)gardenLayouts=d.layouts;
  paintGreenhouse(g.cycle);
  window.studioFriends?.mount(d);
  const newMaster=gardenSeenMaster!==null&&g.cycle>gardenSeenMaster;

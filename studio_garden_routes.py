@@ -7,7 +7,7 @@ from flask import request
 import studio_request_context as context
 import studio_settings as settings
 from studio_garden_progress import GARDEN_LIMIT, garden_progress, garden_level_progress
-from studio_garden_care import care, garden_seeds, plant_seed
+from studio_garden_care import care, garden_layouts, garden_seeds, plant_seed, save_garden_layout, settle_plant
 from studio_garden_messages import manage_water_messages, message_order, water_messages
 from studio_friends import profile
 from studio_http import private_json
@@ -54,7 +54,9 @@ def award_garden_activity(c, owner, day, activity, item_hash, *, once=False):
     awarded = c.execute('INSERT OR IGNORE INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
                         (owner, day, activity, item_hash, time.time())).rowcount == 1
     if awarded:
-        queue_garden_growth(c, owner, before, garden_level_progress(c, owner))
+        after = garden_level_progress(c, owner)
+        settle_plant(c, owner, before, after)
+        queue_garden_growth(c, owner, before, after)
     return awarded
 
 
@@ -96,11 +98,15 @@ def register_routes(app):
                 if 'seed' in x:
                     if not plant_seed(c,owner,garden_level_progress(c,owner),x.get('cycle'),x['seed']):
                         return error('지금은 이 씨앗을 고를 수 없어요. 새로고침한 뒤 다시 골라 주세요.',409)
+                elif 'layout' in x:
+                    if not save_garden_layout(c,owner,garden_level_progress(c,owner),x['layout']):
+                        return error('화분 위치를 저장하지 못했어요. 새로고침한 뒤 다시 옮겨 주세요.',409)
                 elif activity not in ('read','listen','shadow') or not isinstance(item,str) or not re.fullmatch(r'[a-f0-9]{64}',item): return error('Invalid learning activity.')
                 else: awarded=award_garden_activity(c,owner,day,activity,item)
             progress=garden_progress(c,owner,day,persist=True)
             progress.update(care(c,owner,day,owner))
             progress['seeds']=garden_seeds(c,owner,progress)
+            progress['layouts']=garden_layouts(c,owner)
             progress['garden_name']=profile(c,owner)['garden_name']
             c.commit()
             return private_json(awarded=awarded,**progress)

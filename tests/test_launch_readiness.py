@@ -599,6 +599,55 @@ class LaunchReadiness(unittest.TestCase):
                     c.execute('DELETE FROM '+table+' WHERE owner=?',(owner,))
                 c.execute('DELETE FROM students WHERE id=?',(owner,))
 
+    def test_a_plant_takes_a_hundred_learning_days_without_shrinking_old_gardens(self):
+        import sqlite3
+        import studio_garden_progress as progress
+        c=sqlite3.connect(':memory:'); self.addCleanup(c.close)
+        c.execute('CREATE TABLE learning_garden(owner,day)')
+        c.executemany('INSERT INTO learning_garden VALUES(?,?)',
+                      [('a','2026-12-31')]*12+[('a','2027-01-01')]*12+[('a','2027-01-02')]*3)
+        self.assertEqual(progress.growth_steps(c,'a'),14)
+        self.assertEqual(progress.growth_steps(c,'nobody'),0)
+
+    def test_level_picks_the_plant_and_never_swaps_one_already_growing(self):
+        import sqlite3
+        from studio_garden_care import (LEVEL_SPECIES, garden_order, garden_seeds, plant_seed, save_garden_layout,
+                                        garden_layouts, settle_plant, species_index, water_schema)
+        from studio_learning_rules import garden_growth_state
+        groups=[group for _,group in LEVEL_SPECIES]
+        self.assertEqual(sorted(i for group in groups for i in group),list(range(30)))
+        self.assertEqual([len(group) for group in groups],[10,10,10])
+        with sqlite3.connect(':memory:') as c:
+            c.execute('CREATE TABLE learning_garden(owner,created)'); water_schema(c)
+            def kind(owner,growth):
+                order=garden_order(c,owner,growth); return species_index(owner,order[growth['master_count']%len(order)])
+            for owner in ('ann','ben','kim-42','한글'):
+                for level,group in (('unassessed',0),('A2',0),('B1',1),('C2',2)):
+                    for total in (0,3,102,204):
+                        self.assertIn(kind(owner,garden_growth_state(level,total)),groups[group])
+                    self.assertTrue(all(species_index(owner,s) in groups[group]
+                                        for s in garden_seeds(c,owner,garden_growth_state(level,95))['offers']))
+            # The sprout settles its kind; an assessment afterwards changes only the next plant.
+            before,after=garden_growth_state('A1',4),garden_growth_state('A1',5)
+            planted=kind('ann',before); settle_plant(c,'ann',before,after)
+            for level in ('A1','B2','C2'):
+                self.assertEqual(kind('ann',garden_growth_state(level,40)),planted)
+            nxt=garden_growth_state('B1',95); offer=garden_seeds(c,'ann',nxt)
+            self.assertTrue(plant_seed(c,'ann',nxt,1,offer['offers'][0]))
+            self.assertIn(kind('ann',garden_growth_state('C1',101)),groups[1])
+            # A plant that was already growing before this rule keeps its original kind.
+            self.assertEqual(garden_order(c,'old',garden_growth_state('A1',34)),garden_order(c,'old'))
+            two=garden_growth_state('A1',230)
+            good=[None,0,-1,1,None]
+            self.assertTrue(save_garden_layout(c,'ann',two,{'view':'phone','places':good}))
+            self.assertEqual(garden_layouts(c,'ann'),{'phone':good})
+            self.assertEqual(garden_layouts(c,'ben'),{})
+            for bad in (None,{},{'view':'phone','places':[0]*5},{'view':'phone','places':[-1,2,None,None,None]},
+                        {'view':'wide','places':good},{'view':'x','places':good},{'view':[],'places':good},
+                        {'view':'phone','places':[None,0,None,1,None]},{'view':'phone','places':[-1,True,None,None,None]},
+                        {'view':'phone','places':[-1,'0',None,None,None]}):
+                self.assertFalse(save_garden_layout(c,'ann',two,bad))
+
     def test_garden_wilt_is_visual_only(self):
         import sqlite3
         from studio_garden_care import care, water_schema
@@ -1952,6 +2001,8 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM studio_items WHERE id LIKE 'legacy-mistake-%'")
 
     def test_garden_completion_passes_seed_to_next_plant_and_retains_history(self):
+        # Several activities on one day still count one step each here, whatever the date of the run.
+        rule=patch('studio_garden_progress.GARDEN_DAILY_FROM','9999-01-01'); rule.start(); self.addCleanup(rule.stop)
         from studio_student_preview_data import selected_snapshot
         owner='garden_fixture'
         studio=self.studio
@@ -1983,7 +2034,7 @@ class LaunchReadiness(unittest.TestCase):
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
             teacher_garden=self.teacher().get(teacher_path).json['garden']
             self.assertRegex(growth['garden_name'],r'^Garden-[A-F0-9]{6}$')
-            private_fields={'awarded','wilt','watered','drops','garden_name','seeds'}
+            private_fields={'awarded','wilt','watered','drops','garden_name','seeds','layouts'}
             expected={key:value for key,value in growth.items() if key not in private_fields}
             self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))

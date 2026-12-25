@@ -2985,14 +2985,44 @@ class StudentLanding(unittest.TestCase):
                             self.assertLessEqual(steps['y']+steps['height'],pot['y']+1)
                             self.assertLessEqual(scene['y']+scene['height']-pot['y']-pot['height'],12)
                             # The greenhouse starts empty and only the student's finished plants fill it.
-                            places=page.locator('#greenhousePlants .greenhouse-plant')
-                            expect(places).to_have_count(0)
+                            pots=page.locator('#greenhousePlants .greenhouse-plant')
+                            expect(pots).to_have_count(0)
                             room=8 if size['width']>=650 else 4
-                            for finished,shown in ((3,3),(room,room),(room+1,room)):
-                                page.evaluate('n=>paintGreenhouse(n)',finished)
-                                expect(places).to_have_count(shown)
-                                self.assertEqual(places.evaluate_all('all=>new Set(all.map(e=>e.dataset.place)).size'),shown)
-                            page.evaluate('()=>paintGreenhouse(0)')
+                            for finished,shown in ((3,3),(room+1,room),(room,room)):
+                                page.evaluate('n=>{gardenSeenMaster=n;paintGreenhouse(n)}',finished)
+                                expect(pots).to_have_count(shown)
+                                self.assertEqual(pots.evaluate_all('all=>new Set(all.map(e=>e.dataset.place)).size'),shown)
+                            # The server and the drawing agree on every species, so the level rule shows the right kind.
+                            from studio_garden_care import species_index
+                            self.assertEqual(page.evaluate('Array.from({length:30},(_,i)=>StudioGardenArt.variety(gardenOwner,0,[i]).index)'),
+                                             [species_index('landing',i) for i in range(30)])
+                            # Dragging one pot onto another swaps them; the browser keeps and sends the new places.
+                            page.evaluate('''()=>{window.sentLayouts=[];window.realLearningApi=learningApi;
+                                learningApi=async(path,data)=>{sentLayouts.push(data.layout);return {}}}''')
+                            page.locator('#learningGarden').scroll_into_view_if_needed()
+                            first=page.locator('.greenhouse-plant[data-place="1"]'); second=page.locator('.greenhouse-plant[data-place="2"]')
+                            name=first.get_attribute('data-plant'); other=second.get_attribute('data-plant')
+                            def drag(source,target):
+                                a,b=source.bounding_box(),target.bounding_box()
+                                page.mouse.move(a['x']+a['width']/2,a['y']+a['height']*.85); page.mouse.down()
+                                page.mouse.move(b['x']+b['width']/2,b['y']+b['height']*.85,steps=6); page.mouse.up()
+                            drag(first,second)
+                            expect(second).to_have_attribute('data-plant',name)
+                            expect(first).to_have_attribute('data-plant',other)
+                            # The growing pot moves too, and arrow keys do the same as dragging.
+                            drag(page.locator('#gardenArt'),first)
+                            expect(page.locator('#gardenArt')).to_have_attribute('data-place','1')
+                            expect(page.locator('.greenhouse-plant[data-place="0"]')).to_have_attribute('data-plant',other)
+                            page.locator('.greenhouse-plant[data-place="0"]').press('ArrowRight')
+                            expect(second).to_have_attribute('data-plant',other)
+                            page.wait_for_function('sentLayouts.length===3')
+                            self.assertEqual(page.evaluate('sentLayouts.at(-1).places.length'),room+1)
+                            page.evaluate('()=>{learningApi=realLearningApi;gardenLayouts={};gardenSeenMaster=0;paintGreenhouse(0)}')
+                            # A real save survives a reload.
+                            page.evaluate('()=>movePot(growingPot,2)')
+                            page.wait_for_timeout(300); page.evaluate('()=>gardenLayoutSave'); page.reload()
+                            expect(page.locator('#gardenArt')).to_have_attribute('data-place','2')
+                            page.evaluate('()=>movePot(growingPot,0)'); page.evaluate('()=>gardenLayoutSave')
                             if os.environ.get('LANDING_SHOTS'):
                                 page.wait_for_timeout(1000)
                                 page.screenshot(path=os.environ['LANDING_SHOTS']+f"/landing-{size['width']}.png")

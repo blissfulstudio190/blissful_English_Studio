@@ -876,7 +876,7 @@ class StudioStructure(unittest.TestCase):
         self.assertFalse(password_matches('\ud800invalid-password', hashed))
         self.assertEqual(validate_username('  Sample_ID '), 'sample_id')
         self.assertEqual(default_lesson_note_title('Student','2026-12-14'), 'Student · December 14, 2026')
-        self.assertEqual(garden_growth_state('A1', 40)['growth_points'], 34)
+        self.assertEqual(garden_growth_state('A1', 40)['growth_points'], 40)
         self.assertNotIn('onclick=', clean_rich('<b onclick="bad()">Hello</b>'))
         self.assertEqual(teacher_reader_document(b'Hello', '.txt')[0]['text'], 'Hello')
 
