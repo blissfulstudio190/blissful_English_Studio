@@ -4639,7 +4639,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         }
                         if (button.matches('[data-action-icon="practice"]')) {
                             const icon=getComputedStyle(button, '::before');
-                            return [button.textContent, fits, rect.height, rect.width === 44 && parseFloat(icon.width) >= 20 && icon.maskImage !== 'none' && icon.backgroundColor === 'rgb(64, 64, 64)'];
+                            return [button.textContent, fits, rect.height, rect.width >= 44 && getComputedStyle(button,'::after').content.includes('쉐도잉') && parseFloat(icon.width) >= 20 && icon.maskImage !== 'none' && icon.backgroundColor === 'rgb(64, 64, 64)'];
                         }
                         if (button.matches('.studio-fold')) {
                             const icon=getComputedStyle(button, '::after');
@@ -4980,7 +4980,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 shadow=practice.locator('.speaking-answer-practice .study-shadow-toggle')
                 expect(shadow).to_have_attribute('data-action-icon','practice')
                 expect(shadow).to_have_css('font-size','0px')
-                expect(shadow).to_have_css('width','44px')
+                self.assertGreater(shadow.bounding_box()['width'],44)  # Icon and written label.
                 self.assertTrue(shadow.evaluate("el=>Math.abs(el.getBoundingClientRect().right-el.closest('.source-study-actions').getBoundingClientRect().right)<1"))
                 expect(practice.get_by_label('My answer',exact=True)).to_be_editable()
                 expect(practice.locator('textarea')).to_be_editable()
@@ -5951,8 +5951,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
             opic.click()
             expect_shadowing_state(opic, True)
             actions=first.locator('.shadow-control-dock .learning-actions button:visible')
-            expect(actions.filter(has_text='Feedback')).to_be_visible()
-            self.assertEqual({round(b.bounding_box()['height']) for b in actions.all()},{44})
+            self.assertEqual([b.inner_text().strip() for b in actions.all()],['원어민 듣기','녹음','발음 피드백'])
+            self.assertEqual(len({round(b.bounding_box()['height']) for b in actions.all()}),1)
+            self.assertGreaterEqual(actions.first.bounding_box()['height'],60)
             first.locator('.reader-dock-settings>summary').click()
             first.get_by_role('button',name='Reader',exact=True).click()
             expect(first.locator('.read-inline')).to_be_visible()
@@ -6014,7 +6015,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 trigger.click()
                 expect(panel).to_be_in_viewport(ratio=0.99)
                 self.assertEqual((dock.bounding_box(), trigger.bounding_box()), before, selector)
-                self.assert_floating_toggle(dock)
+                if dock.evaluate("e=>e.matches('.practice-steps')"):
+                    # Optional tools sit in settings, with a written label.
+                    expect(panel.get_by_role('button', name='플로팅 플레이어 켜기', exact=True)).to_contain_text('플로팅')
+                else:
+                    self.assert_floating_toggle(dock)
                 self.assertTrue(panel.evaluate('e => e.scrollWidth <= e.clientWidth + 1'))
                 volume = panel.get_by_label('음량', exact=True)
                 volume.press('ArrowLeft')
@@ -6721,7 +6726,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         page.goto('https://studio.test/?page=passes')
                         expect(page.locator('#passes')).to_be_visible()
                         page.evaluate("view('myLessons', false, {learningTab:'vocab'});selectNotebookPane('vocab')")
-                        row = page.locator('.notebook-vocab-entry > .notebook-entry-actions')
+                        row = page.locator('.notebook-vocab-entry .vocab-pronunciation > .source-study-actions')
                         trigger = row.locator('.vocab-management > summary')
                         menu = row.locator('.vocab-management-actions')
                         trigger.evaluate("e => e.scrollIntoView({block:'center', behavior:'instant'})")
@@ -7060,7 +7065,8 @@ class VocabularyPracticeLayout(unittest.TestCase):
             page.evaluate("view('myLessons',false,{learningTab:'vocab'});selectNotebookPane('vocab')")
             check('.notebook-creation-actions>details', 2)
             check('#vocabRecallControls>button', 3)
-            check('.notebook-vocab-entry>.notebook-entry-actions>button, .vocab-management>summary', 2, equal=True)
+            check('.vocab-pronunciation>.source-study-actions>button, .vocab-management>summary', 2)
+            check('.vocab-meaning-row>.notebook-entry-actions>button', 1)
             page.evaluate("view('studentJournalPage',false,{journalPane:'entry:demo'})")
             check('.journal-media-tools .journal-media-action', 5, compact=True)
             check('.diary-writing-heading .journal-switch>button', 3)
