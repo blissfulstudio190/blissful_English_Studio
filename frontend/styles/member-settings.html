@@ -165,6 +165,14 @@
  background:var(--studio-surface);color:#234939;white-space:nowrap
 }
 #learningGarden .garden-heading .garden-settings:hover{background:#eaf2eb}
+/* In the greenhouse the menu is a slim upright three-dot button. The area that answers a finger stays 44px. */
+#learningGarden .garden-heading{min-height:44px;flex-wrap:nowrap}
+#studentProgress #learningGarden .garden-heading>.garden-settings[data-studio-more]{
+ position:relative;display:inline-grid!important;place-items:center!important;flex:0 0 22px!important;box-sizing:border-box!important;
+ width:22px!important;min-width:22px!important;max-width:22px!important;height:28px!important;min-height:28px!important;max-height:28px!important;padding:0!important;border-radius:8px
+}
+#studentProgress #learningGarden .garden-heading>.garden-settings::after{content:"";position:absolute;inset:-9px -15px -9px -8px}
+#studentProgress #learningGarden .garden-heading>.garden-settings>.studio-more-icon{width:16px!important;height:16px!important;transform:rotate(90deg)!important}
 #studioFriendsDialog .garden-privacy select{flex:1 1 auto}
 #studioFriendsDialog .garden-privacy button{white-space:nowrap}
 @container member-tabs (max-width:28rem){
