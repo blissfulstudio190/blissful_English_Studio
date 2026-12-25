@@ -13,18 +13,19 @@
 }
 #tenMinutes .start-steps button{flex:none;min-width:min(6.5rem,45%);min-height:44px;margin:0;font-size:1rem}
 #tenMinutes .start-done{min-width:6.5rem;text-align:center;color:#304f3b;font-size:1rem}
-#tenMinutes h3{margin:0;font-size:1.25rem;line-height:1.35;font-weight:400;outline:0}
+/* The shared card heading rule is bold Arial with !important. This card's titles use the display fonts. */
+#tenMinutes h3{margin:0;font-family:var(--studio-display-font)!important;font-size:1.25rem;line-height:1.35;font-weight:400!important;font-synthesis:none;color:#1f2937;outline:0}
 #tenMinutes p{margin:0}
 #tenMinutes .ten-hint{color:#404b57;font-size:1rem}
 #tenMinutes .ten-steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 /* Steps are light green rows on the white card and the start button is white. */
 #tenMinutes .ten-steps li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;box-sizing:border-box;padding:8px 12px;border-radius:8px;background:#e3eedf;color:#1f2937;font-size:1.0625rem}
-/* A closed or resting day wears the soft sky blue of the 100-minute pass. */
+/* A finished day wears the soft sky blue of the 100-minute pass. A resting day stays white. */
 #tenMinutes:has(>.ten-finish){background:#dceafa;border-color:#9ab9dc}
 #tenMinutes:has(>.ten-finish) .ten-steps li{background:#fff}
 #tenMinutes:has(>.ten-finish) .ten-check{color:#315c87}
-#tenMinutes .ten-finish{color:#315c87;font-size:1.375rem}
-#tenMinutes .ten-finish:lang(en){font-family:var(--studio-display-font,Georgia,serif);font-size:1.625rem;font-synthesis:none}
+#tenMinutes .ten-finish{font-size:1.375rem}
+#tenMinutes .ten-finish:lang(en){font-size:1.625rem}
 #tenMinutes .ten-check{flex:none;color:#304f3b;font-size:1.125rem}
 #tenMinutes .ten-minutes{flex:none;color:#404b57;font-size:1rem}
 #tenMinutes button.secondary{min-height:48px;font-size:1.0625rem}

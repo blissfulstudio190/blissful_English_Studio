@@ -63,7 +63,7 @@
   if(focus&&(document.activeElement===document.body||host.contains(document.activeElement)))heading.focus({preventScroll:true});
  }
  function paintRest(){
-  host.append(make('h3','ten-finish','오늘은 쉬어 가는 날'),make('p','ten-hint','복습할 게 없어요. 편히 쉬어 가세요'));
+  host.append(make('h3','','오늘은 쉬어 가는 날'),make('p','ten-hint','복습할 게 없어요. 편히 쉬어 가세요'));
   host.hidden=false;
  }
  // Before the first lesson note there is nothing to review yet. Offer two small starts instead.
