@@ -37,12 +37,13 @@ def settings_fixture(browser):
         const api=async(path,data)=>{
           calls.push([path,data]);
           if(path==='admin/paid-services'){if(data)usage.services.find(r=>r.id===data.service).limit=data.limit;return structuredClone(usage);}
+          if(data&&path==='admin/bank-test-members'&&window.testMembers){window.testMembers.find(m=>m.id===data.owner).enabled=data.enabled;return {ok:true};}
           if(data)throw Error('Unexpected update');
           if(path==='admin/calendar/status')return {enabled:true,configured:true,failed:0,pending:0};
           if(path==='config')return {cardRequestEnabled:true,cardInvoiceAuto:true,bankTransferEnabled:!window.bankStatus,
             bankAutoEnabled:!window.bankStatus,cashReceiptEnabled:false,clientKey:'never-render-this'};
-          if(path==='admin/bank-test-members')return {members:[
-            {id:'1',email:'a-very-long-synthetic-email-address@example.invalid',name:'테스트',enabled:false}]};
+          if(path==='admin/bank-test-members')return {members:window.testMembers||[
+            {id:'1',email:'a-very-long-synthetic-email-address@example.invalid',name:'테스트',enabled:true}]};
           if(path==='admin/storage')return window.storage||{total_bytes:1073741824,free_bytes:880803840,used_percent:18,
             warning:'normal',database_bytes:41943040,backup_bytes:125829120,manage_url:'https://dashboard.render.com/web/srv-example'};
           if(path==='admin/system-status')return window.bankStatus||{checks:[],incidents:[],unresolved_payments:0};
@@ -59,6 +60,28 @@ def settings_fixture(browser):
 
 
 class TeacherSettings(unittest.TestCase):
+    def test_bank_test_list_shows_only_designated_members(self):
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = settings_fixture(browser)
+            page.set_viewport_size({'width':390,'height':844})
+            page.evaluate("""()=>{window.testMembers=[['가나','a',true],['다라','b',true],['마바','c',false],['사아','d',false]]
+              .map(([name,id,enabled])=>({id,name,email:id+'@example.invalid',enabled}));}""")
+            page.locator('#bankTestMemberPanel > summary').click()
+            rows, search = page.locator('#bankTestMembers .admin-row'), page.locator('#bankTestMemberSearch')
+            expect(rows).to_have_count(2)
+            expect(page.locator('#bankTestMembers')).not_to_contain_text('마바')
+            search.fill('마바')
+            expect(rows).to_have_count(3)
+            rows.filter(has_text='마바').get_by_role('button').click()
+            expect(search).to_have_value('')
+            expect(rows).to_have_count(3)
+            rows.filter(has_text='마바').get_by_role('button').click()
+            expect(rows).to_have_count(2)
+            search.fill('없는 이름')
+            expect(page.locator('#bankTestMemberStatus')).to_have_text('추가할 회원이 없습니다.')
+            search.fill('')
+            self.assertFalse(page.evaluate('document.documentElement.scrollWidth>innerWidth'))
+
     def test_teacher_tabs_and_sensitive_state(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page = settings_fixture(browser)
@@ -73,7 +96,7 @@ class TeacherSettings(unittest.TestCase):
             expect(page.locator('#teacherProfile a[href="/admin/question-bank"],#teacherPreviewCard')).to_have_count(0)
             expect(page.locator('#systemStatusPanel #bankTestMemberPanel')).to_have_count(0)
             page.locator('#bankTestMemberPanel > summary').click()
-            expect(page.locator('#bankTestMembers')).to_contain_text('테스트 계정 지정')
+            expect(page.locator('#bankTestMembers')).to_contain_text('테스트 권한 해제')
             tabs.nth(3).press('ArrowRight')
             expect(tabs.nth(4)).to_be_focused()
             expect(page.locator('#databaseBackupPanel')).to_be_visible()

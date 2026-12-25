@@ -642,6 +642,13 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.json['transcript'], 'I went to the park.')
             self.assertIn('no-store', response.headers['Cache-Control'])
             stt.assert_called_once_with(buf.getvalue())
+            # A recording without speech is not reported as an outage.
+            from studio_speaking_routes import NoSpeech
+            stt.side_effect = NoSpeech()
+            silent = self.post(student, path, {'action':'transcribe','consent':True,'audio':audio})
+            self.assertEqual(silent.status_code, 422)
+            self.assertIn('말소리를 찾지 못했어요', silent.json['error'])
+            stt.side_effect = None
             invalid = dict(action='suggest', consent=True, exam='toss', goal='155', task='Respond to questions',
                            question='Where do you go?', transcript='I go park.', answer_seconds=15)
             self.assertEqual(self.post(student, path, invalid).status_code, 400)
@@ -658,6 +665,31 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.status_code, 429)
             self.assertIn('이번 달 AI 사용 한도', response.json['error'])
             stt.assert_not_called()
+
+    def test_speaking_failures_name_their_reason_without_learner_text(self):
+        import base64, wave
+        from io import BytesIO
+        path, student, buf = '/api/studio/speaking-feedback', self.member(), BytesIO()
+        with wave.open(buf, 'wb') as w:
+            w.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+            w.writeframes(b'\x00' * 3200)
+        recording = dict(action='transcribe', consent=True, audio=base64.b64encode(buf.getvalue()).decode())
+        answer = dict(action='suggest', consent=True, exam='toss', goal='150', task='Respond to questions',
+                      question='Where do you go?', transcript='My secret answer.', answer_seconds=15)
+        reply = lambda text: dict(status='completed', output=[dict(type='message', content=[dict(type='output_text', text=text)])])
+        with patch.dict(os.environ, {'SPEAKING_AI_APPROVED': '1', 'OPENAI_API_KEY': 'test-only'}):
+            for data, provider, status, logged in (
+                    (recording, dict(return_value=dict(text='  ')), 422, 'heard no words'),
+                    (recording, dict(return_value=dict()), 502, 'transcribe, ValueError: Missing or invalid transcription'),
+                    (recording, dict(side_effect=TimeoutError('My secret answer.')), 502, 'transcribe, TimeoutError'),
+                    (answer, dict(return_value=dict(status='incomplete')), 502, 'suggest, ValueError: Incomplete speaking feedback'),
+                    (answer, dict(return_value=reply('My secret answer.')), 502, 'suggest, JSONDecodeError')):
+                with self.subTest(logged=logged), patch('studio_speaking_routes.provider_request', **provider), \
+                     self.assertLogs(self.studio.app.logger, level='WARNING') as logs:
+                    response = self.post(student, path, data)
+                self.assertEqual(response.status_code, status)
+                self.assertIn(logged, logs.output[-1])
+                self.assertNotIn('secret', ' '.join(logs.output))
 
     def test_admin_sees_paid_services_and_sets_monthly_limits(self):
         import studio_paid_services as paid

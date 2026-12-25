@@ -152,7 +152,7 @@ const StudioSpeakingExam = (() => {
   [50,'NL/NM','암기한 표현·기초 의사소통'],
   [80,'NH','짧은 의견, 근거 설명은 제한적'],
   [100,'IL','간단한 문장, 복잡한 설명은 어려움'],
-  [110,'IM1','기초 정보와 일상 대화'],[120,'IM2','기초 정보와 일상 대화'],[130,'IM3','기초 정보와 일상 대화'],
+  [110,'IM1','기초 정보와 일상 대화 (IM 하위)'],[120,'IM2','기초 정보와 일상 대화 (IM 중간)'],[130,'IM3','기초 정보와 일상 대화 (IM 상위)'],
   [150,'IH','관련 의견과 이유 전달'],[170,'AL','업무 설명·의견을 연결해 전달'],
   [190,'AM','복잡한 요청과 의견을 효과적으로 설명'],[200,'AH','정확하고 명료한 업무 의사소통']
  ];
@@ -163,7 +163,15 @@ const StudioSpeakingExam = (() => {
   return value+'점 '+band[1]+' · '+band[2];
  }
  goalChoices.opic=goals.opic;
- const goalLabel=(exam,value)=>exam==='opic'?value:tossBands.find(([maximum])=>Number(value)<=maximum)[1].split('/')[0]+' '+value;
+ // Every level in one short row, shown under the goal buttons.
+ function goalGuide(exam){
+  if(exam==='opic')return goals.opic.map(value=>({name:value,range:'',text:opicDescriptions[value],values:[value]}));
+  return tossBands.map(([maximum,name,text],i)=>{
+   const minimum=i?tossBands[i-1][0]+10:0;
+   return {name,range:(minimum===maximum?'':minimum+'–')+maximum+'점',text,values:goals.toss.filter(v=>Number(v)>=minimum&&Number(v)<=maximum)};
+  });
+ }
+ const goalLabel=(exam,value)=>!value?'정하지 않음':exam==='opic'?value:tossBands.find(([maximum])=>Number(value)<=maximum)[1].split('/')[0]+' '+value;
  const topicKey=topic=>'opic:topic:'+topic+':';
  function surveyTopics(answers,random=Math.random,history=[]){
   const selected=new Set();
@@ -379,6 +387,15 @@ const StudioSpeakingExam = (() => {
  }
  function clock(seconds){const s=Math.max(0,Math.ceil(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
  const voiceProfiles=Object.freeze({opic:Object.freeze({voice:'jenny',tone:'opic-interview'}),toss:Object.freeze({voice:'male',tone:'toss-instructions'})});
+ // The timed exam explains each part once, on screen and aloud, before its first question.
+ // Written for the studio. The text never changes, so each account's speech cache can reuse it.
+ const tossDirections=Object.freeze({
+  0:['Questions 1–2','Questions 1 and 2. Read a text aloud. You will read the text on your screen aloud. You have 45 seconds to get ready and 45 seconds to read each text.'],
+  2:['Questions 3–4','Questions 3 and 4. Describe a picture. You will describe the picture on your screen in as much detail as you can. You have 45 seconds to get ready and 30 seconds to speak about each picture.'],
+  4:['Questions 5–7','Questions 5 to 7. Respond to questions. Imagine that you are taking part in a telephone interview. You have 3 seconds to get ready after each question. Speak for 15 seconds on questions 5 and 6, and for 30 seconds on question 7.'],
+  7:['Questions 8–10','Questions 8 to 10. Respond to questions using the information provided. First, you have 45 seconds to read the information. Then listen to three questions. You have 3 seconds to get ready after each question. Speak for 15 seconds on questions 8 and 9, and for 30 seconds on question 10. You will hear question 10 twice.'],
+  10:['Question 11','Question 11. Express an opinion. You will give your opinion about a topic and explain your reasons. You have 45 seconds to get ready and 60 seconds to speak.']
+ });
  // Budget by complete linked tasks. Practice feedback and re-recording are untimed.
  function quickPractice(items,minutes,weak=[]){
   const groups=new Map();
@@ -396,5 +413,5 @@ const StudioSpeakingExam = (() => {
   }
   return chosen.length?chosen:weighted[0];
  }
- return Object.freeze({configure,catalog,recall,similar,available,quickPractice,practicePool,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,validSurvey,assessment,levelLabels,surveyLabels,goals,goalChoices,goalLabel,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
+ return Object.freeze({configure,catalog,recall,similar,available,quickPractice,practicePool,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,validSurvey,assessment,levelLabels,surveyLabels,goals,goalChoices,goalLabel,goalOption,goalGuide,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles,tossDirections});
 })();

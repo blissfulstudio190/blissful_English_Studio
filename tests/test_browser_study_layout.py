@@ -161,10 +161,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.wait_for_selector('#inlineNoteForm')
             for width in (320, 390):
                 page.set_viewport_size(dict(width=width, height=840))
-                back = page.locator('#adminAllNotesClose').bounding_box()
-                workspace = page.locator('#adminAllNotesPage [data-note-workspace-toggle]').bounding_box()
+                back = page.locator('#inlineNoteCancel').bounding_box()
+                more = page.locator('#adminAllNotesPage [data-note-more]').bounding_box()
                 self.assertAlmostEqual(back['height'], 44, delta=1)
-                self.assertAlmostEqual(back['y'], workspace['y'], delta=1)
+                self.assertAlmostEqual(more['height'], 44, delta=1)
+                self.assertLessEqual(more['x'] + more['width'], width)
+                expect(page.locator('#adminAllNotesClose')).to_be_hidden()
 
     def test_withdrawals_named_and_anonymous_rows_fit(self):
         from urllib.parse import urlsplit
@@ -640,7 +642,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     editor.fill('Keep the draft')
                     self.assertNotIn(person['id'], page.url)
                     self.assertNotIn(record['id'], page.url)
-                    page.get_by_role('button', name='Choose from Material Library').click()
+                    page.get_by_role('button', name='자료실에서 선택').click()
                     expect(page.locator('.teacher-library-row')).to_be_visible()
                     expect(page.locator('dialog[open]')).to_have_count(0)
                     expect(editor).to_be_hidden()
@@ -723,19 +725,34 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('dialog[open]')).to_have_count(0)
                     self.assertNotIn(note['id'], page.url)
                     self.assertNotIn(lesson['id'], page.url)
-                    page.locator('#lessonNoteBody .lesson-homework summary').click()
+                    # The note is only for reading. Homework opens on its own page, from the top or the end.
+                    expect(page.locator('#lessonNoteBody textarea')).to_have_count(0)
+                    expect(page.locator('.lesson-homework-open')).to_have_text(['숙제하기', '숙제하기'])
+                    page.locator('.lesson-homework-open').last.click()
+                    expect(page.locator('#studentHomeworkPage')).to_be_visible()
+                    self.assertNotIn(note['id'], page.url)
+                    self.assertNotIn(note['id'], page.evaluate('JSON.stringify(history.state)'))
                     answer = page.locator('.lesson-homework-form textarea')
                     answer.fill('I enjoyed the ending.')
                     page.once('dialog', lambda dialog: dialog.dismiss())
-                    page.locator('#noteClose').click()
+                    page.locator('#homeworkClose').click()
                     page.wait_for_function('activeStudentNote && !activeStudentNote.leaving')
                     expect(answer).to_have_value('I enjoyed the ending.')
                     self.assertEqual(writes[-1]['note_id'], note['id'])
                     reject = False
+                    # Back returns to the same note, then to the list.
+                    page.go_back()
+                    expect(page.locator('#lessonNoteBody .lesson-note-main')).to_contain_text('A short passage.')
+                    self.assertEqual(writes[-1]['text'], 'I enjoyed the ending.')
+                    expect(page.locator('#studentHomeworkBody')).to_be_empty()
                     page.go_back()
                     expect(link).to_be_visible()
-                    self.assertEqual(writes[-1]['text'], 'I enjoyed the ending.')
                     expect(page.locator('#lessonNoteBody')).to_be_empty()
+                    # A reload forgets which note it was.
+                    page.go_forward()
+                    expect(page.locator('#lessonNoteBody .lesson-note-main')).to_be_visible()
+                    page.reload()
+                    expect(link).to_be_visible()
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
@@ -767,12 +784,21 @@ class ResponsiveStudyLayout(unittest.TestCase):
             path = urlsplit(route.request.url).path
             if route.request.resource_type == 'document':
                 return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path == '/api/learning/homework' and route.request.method == 'POST':
+                sent = route.request.post_data_json
+                answer = responses[path]
+                done = answer['completed'] or sent['action'] == 'complete'
+                responses[path] = dict(answer, text=sent['text'], completed=done, updated='2026-12-25T03:29:00+00:00',
+                                       submitted_text=sent['text'] if sent['action'] == 'complete' else answer.get('submitted_text', ''))
+                return route.fulfill(json=dict(responses[path], awarded=False))
             if path.startswith('/api/'):
                 return route.fulfill(json=responses.get(path, dict(items=[], records=[], slots=[], voices=[])))
             return route.abort()
 
         with sync_playwright() as p:
             for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                # Each browser starts with unwritten homework.
+                responses['/api/learning/homework'] = dict(accepted=False, text='', completed=False, updated=None)
                 browser = getattr(p, engine).launch(headless=True)
                 try:
                     page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block')
@@ -786,8 +812,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#lessonNotesCount')).to_have_text('전체 5건')
                     expect(rows.nth(0).locator('.lesson-record-topic')).to_have_text('Weekend plans')
                     expect(rows.nth(0).locator('.pill')).to_have_text('수업 완료')
-                    for index, labels in enumerate((['수업 일지 보기', '숙제하기'], ['수업 일지 보기', '이어서 작성'],
-                                                    ['수업 일지 보기', '숙제 보기'], ['수업 일지 보기'], [])):
+                    for index, labels in enumerate((['수업 일지 보기', '숙제하기'], ['수업 일지 보기', '이어 쓰기'],
+                                                    ['수업 일지 보기', '숙제보기'], ['수업 일지 보기'], [])):
                         expect(rows.nth(index).locator('.lesson-record-actions > button')).to_have_text(labels)
                     expect(rows.nth(3)).to_contain_text('등록된 숙제가 없어요.')
                     expect(rows.nth(4)).to_contain_text('아직 등록된 수업 일지가 없어요.')
@@ -822,49 +848,76 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#studentRecords > .admin-row:visible')).to_have_count(1)
                     page.locator('#lessonNoteSearch').fill('')
                     rows.nth(0).get_by_role('button', name='숙제하기').click()
-                    expect(page.locator('#studentNotePage')).to_be_visible()
+                    expect(page.locator('#studentHomeworkPage')).to_be_visible()
                     answer = page.locator('.lesson-homework-form textarea')
                     expect(answer).to_be_focused()
-                    page.locator('#lessonNoteBody').get_by_label('수업 일지 글자 크기').select_option('28')
-                    for selector in ('.lesson-note-main', '.lesson-homework-assignment .lesson-hw-text', '.lesson-homework-form textarea'):
-                        expect(page.locator('#lessonNoteBody ' + selector)).to_have_css('font-size', '28px')
+                    expect(page.get_by_role('button', name='+ To-do List')).to_be_hidden()
+                    expect(page.locator('.lesson-homework-actions > button')).to_have_text(['저장', '숙제 완료'])
+                    answer.fill('We walked by the river.')
+                    toggle, lesson_text = page.locator('#homeworkNoteToggle'), page.locator('#homeworkNote')
+                    expect(lesson_text).to_be_hidden()
+                    toggle.click()
+                    expect(toggle).to_have_text('일지 닫기')
+                    expect(lesson_text.locator('.lesson-note-main')).to_contain_text('A short passage about the morning.')
+                    page.locator('#studentHomeworkBody').get_by_label('수업 일지 글자 크기').select_option('28')
+                    for selector in ('.lesson-note-main', '.homework-task .lesson-hw-text', '.lesson-homework-form textarea'):
+                        expect(page.locator('#studentHomeworkBody ' + selector)).to_have_css('font-size', '28px')
                     # 480px approximates a phone with its keyboard open.
                     for width, height in ((320, 700), (390, 844), (390, 480), (844, 390), (1100, 800), (1280, 800), (1440, 900), (1920, 1080)):
-                        with self.subTest(engine=engine, workspace=width, height=height):
-                            page.set_viewport_size(dict(width=width, height=height))
-                            page.evaluate("document.querySelector('.lesson-note-main').scrollIntoView({block:'start',behavior:'instant'})")
-                            page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-                            page.evaluate("Promise.all(document.querySelector('.lesson-homework').getAnimations().map(a => a.finished)).then(() => null)")
-                            result = page.evaluate("""() => {
-                                const box = s => document.querySelector(s).getBoundingClientRect();
-                                const panel = box('.lesson-homework'), note = box('.lesson-homework-workspace > .card'), header = box('body > header');
-                                const beside = innerWidth >= 1240, page = box('#studentNotePage > .teacher-page-heading');
-                                return {
-                                    pinned: panel.top >= Math.max(0, header.bottom) - 1 && panel.bottom <= innerHeight + 1,
-                                    readable: beside ? note.right <= panel.left : innerHeight - panel.bottom >= 130,
-                                    standard: Math.abs(note.left - page.left) < 1 && Math.abs((beside ? panel : note).right - page.right) < 1
-                                        && Math.abs(page.width - Math.min(innerWidth > 1100 ? innerWidth * .88 : innerWidth, 1280)) < (innerWidth > 1100 ? 2 : 80),
-                                    roomy: !beside || panel.width >= 390,
-                                    fits: document.documentElement.scrollWidth <= innerWidth + 1,
-                                    legible: [...document.querySelectorAll('.lesson-homework :is(summary, label, button, .lesson-homework-assignment-head)')]
-                                        .filter(e => !e.closest('.study-reading-size')).every(e => parseFloat(getComputedStyle(e).fontSize) >= 18)
-                                };
-                            }""")
-                            self.assertTrue(all(result.values()), result)
+                        for opened in (True, False):
+                            with self.subTest(engine=engine, workspace=width, height=height, note=opened):
+                                page.set_viewport_size(dict(width=width, height=height))
+                                if (toggle.get_attribute('aria-expanded') == 'true') != opened:
+                                    toggle.click()
+                                expect(lesson_text).to_be_visible(visible=opened)
+                                page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                                page.evaluate("document.querySelector('.homework-answer').scrollIntoView({block:'end',behavior:'instant'})")
+                                page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                                result = page.evaluate("""opened => {
+                                    const box = s => document.querySelector(s).getBoundingClientRect();
+                                    const task = box('.homework-task'), form = box('.homework-answer'), header = box('body > header'), note = box('#homeworkNote');
+                                    const beside = innerWidth >= 1000, page = box('#studentHomeworkPage > .teacher-page-heading');
+                                    return {
+                                        // The task stays above the answer unless a short screen needs the room.
+                                        pinned: innerHeight <= 520 || task.top >= Math.max(0, header.bottom) - 1 && task.bottom < innerHeight / 2,
+                                        beside: !opened || !beside || note.left >= form.right && Math.abs(note.right - page.right) < 1,
+                                        above: !opened || beside || note.bottom <= form.top && note.height <= innerHeight * .42,
+                                        full: opened && beside || Math.abs(form.left - page.left) < 1 && Math.abs(form.right - page.right) < 1,
+                                        fits: document.documentElement.scrollWidth <= innerWidth + 1,
+                                        targets: [...document.querySelectorAll('#studentHomeworkPage button:not([hidden])')].filter(e => e.getClientRects().length)
+                                            .every(e => box('#' + (e.id || (e.id = 'b' + Math.random().toString(36).slice(2)))).height >= 44 && e.scrollWidth <= e.clientWidth + 1),
+                                        legible: [...document.querySelectorAll('.homework-task h3, .lesson-homework-form label, .lesson-homework-actions > button')]
+                                            .every(e => parseFloat(getComputedStyle(e).fontSize) >= 18)
+                                    };
+                                }""", opened)
+                                self.assertTrue(all(result.values()), result)
+                    # Opening and closing the note never touched the answer.
+                    expect(answer).to_have_value('We walked by the river.')
+                    status = page.locator('.homework-save-status')
+                    expect(status).to_have_text(re.compile(r'^저장됨 .*12:29$'))
+                    done = page.get_by_role('button', name='숙제 완료', exact=True)
+                    done.click()
+                    expect(status).to_have_text('숙제를 완료했습니다.')
+                    expect(page.locator('.homework-task .homework-state')).to_have_text('완료')
+                    expect(done).to_be_hidden()
+                    expect(page.get_by_role('button', name='저장', exact=True)).to_be_hidden()
+                    answer.fill('We walked by the river together.')
+                    page.get_by_role('button', name='수정 완료', exact=True).click()
+                    expect(status).to_have_text('숙제를 완료했습니다.')
+                    self.assertEqual(responses['/api/learning/homework']['submitted_text'], 'We walked by the river together.')
                     page.set_viewport_size(dict(width=390, height=844))
                     page.go_back()
                     rows.nth(0).get_by_role('button', name='수업 일지 보기').click()
-                    expect(page.locator('#lessonNoteBody .lesson-homework')).not_to_have_attribute('open', '')
+                    expect(page.locator('#studentNotePage')).to_be_visible()
                     page.go_back()
                     page.set_viewport_size(dict(width=1440, height=900))
-                    rows.nth(0).get_by_role('button', name='수업 일지 보기').click()
-                    expect(answer).to_be_visible()
-                    expect(answer).not_to_be_focused()
-                    page.go_back()
-                    rows.nth(2).get_by_role('button', name='수업 일지 보기').click()
-                    expect(page.locator('#studentNotePage')).to_be_visible()
-                    expect(page.locator('#lessonNoteBody .lesson-homework')).not_to_have_attribute('open', '')
-                    self.assertAlmostEqual(page.locator('#lessonNoteBody .card').first.bounding_box()['width'], 1440*.88, delta=1)
+                    for index, label in ((0, '숙제하기'), (1, '이어 쓰기'), (2, '숙제보기')):
+                        rows.nth(index).get_by_role('button', name='수업 일지 보기').click()
+                        # The note always has the full width. Homework never opens by itself.
+                        expect(page.locator('.lesson-homework-open')).to_have_text([label, label])
+                        expect(page.locator('#studentNotePage textarea')).to_have_count(0)
+                        self.assertAlmostEqual(page.locator('#lessonNoteBody .card').first.bounding_box()['width'], 1440*.88, delta=1)
+                        page.go_back()
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
@@ -949,6 +1002,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(toast).to_have_text('단어장에 추가되었습니다')
                     expect(toast.locator('img')).to_have_attribute('src', '/blissful-bookmark-icon.png')
                     self.assertEqual(page.evaluate('saves'), 2)
+                    page.evaluate("()=>{mode='duplicate';openScrapSaveDialog('A morning walk')}")
                     for width, height in ((320,740),(844,390),(1366,900)):
                         page.set_viewport_size(dict(width=width, height=height))
                         page.evaluate("()=>{mode='duplicate';openScrapSaveDialog('A morning walk')}")
@@ -1358,31 +1412,42 @@ class ResponsiveStudyLayout(unittest.TestCase):
         expect(page.locator('#readerLibrary')).to_be_visible()
         return page
 
-    def assert_notebook_icons(self, row, kinds):
+    def assert_notebook_icons(self, row, kinds, captions=False):
         icons = row.locator('button[data-notebook-action]:visible').evaluate_all("""buttons => buttons.map(b => {
             const kind=b.dataset.notebookAction,svg=b.querySelector('svg.notebook-glyph');
             const r=b.getBoundingClientRect(),g=svg.getBoundingClientRect(),zoom=r.width/44;
             const dx=(g.left+g.right-r.left-r.right)/(2*zoom),dy=(g.top+g.bottom-r.top-r.bottom)/(2*zoom);
             // The leading + and its gap move the W about six pixels right of the button center.
             const centered=kind==='vocab' ? getComputedStyle(b,'::before').content==='"+"' && dx>=4 && dx<=7 : Math.abs(dx)<=1;
+            // A captioned button keeps its icon above the name.
+            const caption=b.querySelector('.notebook-caption')?.getBoundingClientRect();
+            const placed=caption ? g.bottom<=caption.top+1 && Math.abs(dx)<=6 : centered && Math.abs(dy)<=1;
             return [kind,svg.dataset.glyph,b.innerText.trim(),b.offsetWidth,b.offsetHeight,
-                    g.width/zoom,g.height/zoom,centered && Math.abs(dy)<=1];
+                    g.width/zoom,g.height/zoom,placed];
         })""")
         expected = []
         for kind in kinds:
             size = 28 if kind == 'vocab' else 36
+            if captions:
+                name = dict(vocab='단어장', mistake='오답', dictionary='사전', scrap='스크랩')[kind]
+                expected.append([kind, kind, name, 44, 54, 26 if kind == 'vocab' else 30, 30, True])
+                continue
             expected.append([kind, kind, '', 44, 44, size, size, True])
         self.assertEqual(icons, expected)
 
     def assert_reader_selection_idle(self, bar):
-        """Idle tools fold away on phones and stay inactive elsewhere."""
-        collapsed = bar.evaluate("""el=>matchMedia('(max-width:760px),(orientation:landscape) and (max-height:540px) and (max-width:1100px)').matches""")
+        """Idle tools stay folded on every screen."""
         expect(bar.locator('button:enabled')).to_have_count(0)
-        if collapsed:
-            expect(bar).to_be_hidden()
-        else:
-            expect(bar).to_be_visible()
-            expect(bar.locator('button:visible:disabled')).to_have_count(5)
+        expect(bar).to_be_hidden()
+
+    def assert_reader_selection_place(self, bar):
+        """As wide as five buttons, over the top right corner of the page."""
+        self.assertTrue(bar.evaluate("""el => {
+            const r = el.getBoundingClientRect(), zoom = el.currentCSSZoom || 1;
+            const pane = [...document.querySelectorAll('#readerPaper,#readerPdfPane')].find(e => e.offsetWidth).getBoundingClientRect();
+            return Math.abs(r.right - pane.right) <= 2 && r.width <= Math.min(256 * zoom, pane.width) + 1 &&
+                (Math.abs(r.top - pane.top) <= 4 || Math.abs(r.bottom - pane.top) <= 4);
+        }"""), bar.bounding_box())
 
     def test_reader_contextual_vocabulary(self):
         """Restoring a marker does not activate the toolbar until a real selection."""
@@ -1434,7 +1499,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         vocab = page.locator('#readerSelectionVocab')
                         expect(word).to_have_class(re.compile('speech-original-active'))
                         self.assert_reader_selection_idle(bar)
-                        self.assertEqual(vocab.inner_text().strip(), '')
+                        self.assertEqual(vocab.text_content().strip(), '단어장')
                         expect(page.locator('#readerBookmark')).to_have_attribute('data-study-icon', 'bookmark')
                         expect(bar.locator('[data-study-icon="bookmark"]')).to_have_count(0)
                         before = word.bounding_box()
@@ -1447,11 +1512,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(vocab).to_have_accessible_name('단어장에 추가')
                         self.assertEqual(vocab.evaluate("b => getComputedStyle(b, '::before').content"), '"+"')
                         expect(vocab.locator('svg')).to_be_visible()
-                        self.assert_notebook_icons(bar, ['vocab', 'mistake', 'dictionary', 'scrap'])
+                        self.assert_notebook_icons(bar, ['vocab', 'mistake', 'dictionary', 'scrap'], captions=True)
                         self.assertTrue(vocab.evaluate("""button => {
                             const r = button.getBoundingClientRect();
                             const pane = document.querySelector('#readerPdfPane').getBoundingClientRect();
-                            return (innerWidth <= 760 ? r.top >= pane.bottom - 1 : r.bottom <= pane.top + 1) &&
+                            const dock = document.querySelector('.document-reader-dock').getBoundingClientRect();
+                            return r.top >= dock.bottom - 1 && r.bottom <= pane.top + 64 &&
                                 r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
                                 button.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
                         }"""))
@@ -1467,7 +1533,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(page.locator('#readerPdfPane')).to_be_focused()
                         select()
                         expect(vocab).to_be_enabled()
-                        page.locator('.reader-pdf-overlay').click(position=dict(x=8, y=8))
+                        page.locator('.reader-pdf-overlay').click(position=dict(x=8, y=160))
                         self.assert_reader_selection_idle(bar)
                         if touch:
                             select()
@@ -1567,16 +1633,33 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#readerPageSidebar')).to_be_hidden()
                     if toggle.is_visible():
                         tools.click()
-                    word.scroll_into_view_if_needed()
-                    before = word.bounding_box()
-                    word.tap()
-                    expect(bar).to_be_visible()
-                    self.assertEqual(word.bounding_box(), before)
-                    shown = bar.bounding_box()
-                    self.assertLessEqual(shown['y'] + shown['height'], height + 1)
-                    self.assertGreaterEqual(shown['y'], before['y'] + before['height'])
-                    page.keyboard.press('Escape')
-                    expect(bar).to_be_hidden()
+                    # The tools unfold directly below the player. Only words they would
+                    # cover move, by exactly the height of the tools.
+                    for place in ('start', 'center'):
+                        word.evaluate("(el, block) => { el.scrollIntoView({block}); scrollTo(0, 0) }", place)
+                        before = word.bounding_box()
+                        word.tap()
+                        expect(bar).to_be_visible()
+                        shown, after = bar.bounding_box(), word.bounding_box()
+                        player = page.locator('.document-reader-dock').bounding_box()
+                        self.assertGreaterEqual(shown['y'], player['y'] + player['height'] - 1)
+                        self.assertLess(shown['y'] - player['y'] - player['height'], 12)
+                        covered = before['y'] < shown['y'] + shown['height'] and before['x'] + before['width'] > shown['x']
+                        self.assertAlmostEqual(after['y'] - before['y'], shown['height'] if covered else 0, delta=1)
+                        self.assert_reader_selection_place(bar)
+                        page.keyboard.press('Escape')
+                        expect(bar).to_be_hidden()
+                        self.assertEqual(word.bounding_box(), before)
+                    if not focus:
+                        # While the player is pinned to the screen, the tools stay below it.
+                        word.tap()
+                        page.evaluate("() => { const e = document.querySelector('#readerPaper'); e.scrollTop = 1500; scrollTo(0, 60) }")
+                        expect(page.locator('#readerBackToReading')).to_be_enabled()
+                        shown, player = bar.bounding_box(), page.locator('.document-reader-dock').bounding_box()
+                        self.assertGreaterEqual(shown['y'], player['y'] + player['height'] - 1)
+                        self.assertLess(shown['y'] - player['y'] - player['height'], 12)
+                        page.keyboard.press('Escape')
+                        page.evaluate('() => scrollTo(0, 0)')
             # Rotating back returns the same buttons to their places.
             page.locator('#readerFocusToggle').click()
             page.set_viewport_size(dict(width=1366, height=820))
@@ -1686,6 +1769,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 tools=page.locator('#readerSelectionActions')
                 dialog=page.locator('.notebook-save-dialog[open]')
                 self.assert_reader_selection_idle(tools)
+                word.click()
                 actions=tools.locator('button:visible')
                 for index,name in enumerate(('단어장에 추가','오답노트에 추가','사전','스크랩에 추가','선택 구간 쉐도잉')):
                     expect(actions.nth(index)).to_have_accessible_name(name)
@@ -1696,23 +1780,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     if width<=390:
                         expect(page.locator('#readerMobileExpand')).to_have_attribute('aria-expanded','false')
                     expect(tools.locator('button:visible:enabled')).to_have_count(5)
-                    self.assert_notebook_icons(tools, ['vocab', 'mistake', 'dictionary', 'scrap'])
+                    self.assert_notebook_icons(tools, ['vocab', 'mistake', 'dictionary', 'scrap'], captions=True)
                     self.assertTrue(tools.evaluate('''el=>{
                         const rect=el.getBoundingClientRect();
                         const paper=document.querySelector('#readerPaper').getBoundingClientRect();
                         return !el.matches('.notebook-floating,[popover]') &&
-                            (el.closest('.reader-mobile-collapsed')||matchMedia('(orientation:landscape) and (max-height:540px)').matches
-                                ?rect.top>=paper.top+96&&rect.bottom<=innerHeight+1
-                                :rect.bottom<=paper.top+1) &&
+                            rect.top>=document.querySelector('.document-reader-dock').getBoundingClientRect().bottom-1&&
+                            (rect.top<=paper.top+1||rect.bottom<=paper.top+1) &&
                             rect.left>=0&&rect.right<=document.documentElement.getBoundingClientRect().right+1;
                     }'''),width)
+                    self.assert_reader_selection_place(tools)
                     if scale==1:
                         self.assertTrue(tools.evaluate('''el=>new Set([...el.querySelectorAll('button')].map(b=>b.offsetTop)).size===1'''),width)
                     self.assertTrue(tools.evaluate("""el=>[...el.querySelectorAll('button')].every(b=>{
                         const r=b.getBoundingClientRect();
-                        const iconOnly=!b.innerText.trim()||parseFloat(getComputedStyle(b).fontSize)===0;
+                        const named=b.querySelector('.notebook-caption').getBoundingClientRect(),inside=named.left>=r.left&&named.right<=r.right&&named.bottom<=r.bottom;
                         return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&
-                            iconOnly&&b.offsetWidth>=44&&b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1&&
+                            inside&&b.offsetWidth>=44&&b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1&&
                             b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
                     })"""),width)
                     self.assertTrue(tools.locator('#readerSelectionShadow').evaluate(
@@ -1824,8 +1908,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             const line=(top,right=900)=>({left:100,right,top,bottom:top+30});
                             return [at([]),at([line(100)]),at([line(700)]),at([line(700,500)]),at([line(420)])];
                         }""")
-                        self.assertEqual(spots, [[610, 390, 400, False], [610, 390, 400, False], [610, 10, 400, False],
-                                                 [610, 390, 400, False], [610, 10, 400, False]])
+                        self.assertEqual(spots, [[610, 10, 400, False], [610, 390, 400, False], [610, 10, 400, False],
+                                                 [610, 10, 400, False], [610, 10, 400, False]])
                         page.evaluate("""()=>{
                             const words=[...document.querySelectorAll('#readerPaper [data-offset]')].filter(w=>w.textContent==='bank');
                             const word=words[4],range=document.createRange();word.scrollIntoView({block:'end'});
@@ -1837,7 +1921,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.wait_for_timeout(300)  # The selection toolbar settles before measuring.
                         before = page.evaluate("()=>[scrollY,document.querySelector('#readerPaper').scrollTop]")
                         # The words behind the popup keep their playback highlight.
-                        page.evaluate("chosenWord.nextElementSibling.classList.add('speech-word-active')")
+                        page.evaluate("()=>{chosenWord.nextElementSibling.classList.add('speech-word-active');document.querySelector('#teacherReaderPage').classList.add('reader-playback-active')}")
                         lookup.dispatch_event('click')
                         popup = page.locator('.studio-dictionary')
                         page.get_by_role('button', name='동의하고 찾기').click()
@@ -1863,6 +1947,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertLess(layout['right'], 32, layout)
                         self.assertEqual((layout['selected'], layout['reading'], layout['scroll']), ('bank', 1, before))
                         saves = popup.locator('.dictionary-save')
+                        more = popup.locator('.dictionary-more')
+                        if width <= 760 or height <= 540:
+                            # Phones start with the first sense. Everything else is one tap away.
+                            expect(saves.nth(0)).to_be_visible()
+                            expect(saves.nth(1)).to_be_hidden()
+                            expect(more).to_have_text('다른 뜻 1개 · 더 보기')
+                            more.click()
+                            expect(popup.locator('select')).to_be_visible()
+                        expect(more).to_have_count(0)
                         expect(saves.nth(0)).to_be_enabled()
                         expect(saves.nth(1)).to_be_disabled()  # This sense is already saved.
                         self.assertTrue(popup.evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
@@ -1893,18 +1986,105 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                  folder='여행 영어', source_kind='reader', source_id='saved-example', source_page=1,
                                  source_sentence='Then we sat on the bank and watched the boats.'))
                         self.assertEqual(page.evaluate("()=>[scrollY,document.querySelector('#readerPaper').scrollTop]"), before)
+                        # Looking up a word does not lose a half-written note.
+                        page.evaluate("openMistakeSaveDialog('bank')")
+                        note = page.locator('.notebook-save-dialog')
+                        note.locator('[name=explanation]').fill('강가의 둑')
+                        page.evaluate("openStudioDictionary('bank')")
+                        expect(popup.locator('.dictionary-sense')).to_have_count(2)
+                        popup.get_by_role('button', name='사전 닫기').click()
+                        expect(note.locator('[name=explanation]')).to_have_value('강가의 둑')
+                        note.get_by_role('button', name='취소', exact=True).click()
+                        expect(note).to_have_count(0)
                         # Escape closes only the popup, and the same lookup is not paid for twice.
                         page.evaluate("openStudioDictionary('bank')")
                         expect(popup.locator('.dictionary-sense')).to_have_count(2)
                         page.evaluate("openStudioDictionary('bank')")
                         expect(popup.locator('.dictionary-sense')).to_have_count(2)
                         self.assertEqual(len(asked), 2)
+                        if zoom == 1:
+                            # At rest it opens at the top right, below the player, on every screen.
+                            page.evaluate('''()=>{
+                                document.querySelector('#teacherReaderPage').classList.remove('reader-playback-active');
+                                for(const e of document.querySelectorAll('.speech-word-active'))e.classList.remove('speech-word-active');
+                                const words=[...document.querySelectorAll('#readerPaper [data-offset]')].filter(w=>{const r=w.getBoundingClientRect();return r.top>0&&r.bottom<innerHeight-4});
+                                window.restWord=words.filter(w=>w.offsetLeft<80).at(-1);
+                                openStudioDictionary('bank',{anchor:restWord});
+                            }''')
+                            expect(popup.locator('.dictionary-sense')).to_have_count(2)
+                            page.wait_for_timeout(450)
+                            place, player, word = popup.bounding_box(), page.locator('.document-reader-dock').bounding_box(), page.evaluate(
+                                '()=>{const r=restWord.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}}')
+                            if folder:
+                                page.screenshot(path=f'{folder}/rest-{width}.png')
+                            self.assertGreaterEqual(place['y'], player['y'] + player['height'])
+                            self.assertLess(place['y'], height * .4)
+                            self.assertGreaterEqual(place['height'], 190)
+                            self.assertLess(width - place['x'] - place['width'], 32)
+                            self.assertTrue(place['y'] + place['height'] <= word['y'] or place['x'] >= word['x'] + word['width'], (place, word))
                         page.keyboard.press('Escape')
                         expect(popup).to_have_count(0)
                         self.assertEqual(errors, [])
                         page.close()
             finally:
                 browser.close()
+
+    def test_saving_forms_open_beside_the_text_and_protect_written_words(self):
+        """The dictionary's place, no dimmed page, and no lost writing."""
+        text = 'We came across a quiet garden. ' * 60
+        item = dict(id='saved-example', name='A walk', filename='Story.txt', size=len(text), accessed=int(time.time()))
+        writes = []
+
+        def on_api(path, request):
+            if request.method != 'POST':
+                return
+            if path == '/api/reader/library' and request.post_data_json['action'] == 'open':
+                return dict(item, pages=[dict(page=1, text=text, source='text')])
+            if path in ('/api/studio/action', '/api/learning/mistakes'):
+                writes.append(request.post_data_json)
+                return dict(saved=1, id='new', ok=True)
+
+        with sync_playwright() as p, p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None) as browser:
+            for width, height in ((1366, 850), (820, 1180), (390, 844), (320, 700), (844, 390)):
+                with self.subTest(width=width):
+                    writes.clear()
+                    page = self.open_reader_page(browser, [item], on_api, has_touch=True, viewport=dict(width=width, height=height))
+                    errors = []; page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.locator('.reader-library-document').click()
+                    words = page.locator('#readerPaper [data-offset]').filter(has_text='came')
+                    expect(words.first).to_be_visible()
+                    words.first.click()
+                    page.locator('#readerSelectionMistake').click()
+                    form = page.locator('.notebook-save-dialog')
+                    expect(form.locator('[name=before]')).to_have_value('came')
+                    expect(form.locator('[name=after]')).to_be_focused()
+                    page.wait_for_timeout(100)
+                    self.assertFalse(form.evaluate("d=>d.matches(':modal')"))
+                    place, word, player = form.bounding_box(), words.first.bounding_box(), page.locator('.document-reader-dock').bounding_box()
+                    self.assertTrue(place['x'] >= word['x'] + word['width'] or place['y'] >= word['y'] + word['height'], (place, word))
+                    self.assertGreaterEqual(place['y'], player['y'] + player['height'])
+                    self.assertLessEqual(place['y'] + place['height'], height + 1)
+                    self.assertLess(width - place['x'] - place['width'], 32)
+                    save = form.get_by_role('button', name='저장', exact=True)
+                    self.assertTrue(save.evaluate("b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"))
+                    # Written words are never replaced by another form.
+                    form.locator('[name=after]').fill('came upon')
+                    page.evaluate("openVocabularySaveDialog('garden')")
+                    expect(form).to_have_count(1)
+                    expect(form.locator('[name=after]')).to_have_value('came upon')
+                    save.click()
+                    expect(form).to_have_count(0)
+                    self.assertEqual((writes[-1]['before'], writes[-1]['after']), ('came', 'came upon'))
+                    # An untouched form gives way, and Escape closes only the form.
+                    page.evaluate("openMistakeSaveDialog('quiet')")
+                    page.evaluate("openVocabularySaveDialog('garden')")
+                    expect(form).to_have_count(1)
+                    expect(form.locator('[name=expression]')).to_have_value('garden')
+                    page.keyboard.press('Escape')
+                    expect(form).to_have_count(0)
+                    expect(page.locator('#readerPaper')).to_be_visible()
+                    self.assertEqual(errors, [])
+                    page.close()
 
     def test_ai_dictionary_lookup_and_save_do_not_interrupt_playback(self):
         text = 'We walked along the river for a while. Then we sat on the bank and watched the boats. ' * 20
@@ -2329,8 +2509,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(dialog.locator('#readerEntryFolder')).to_contain_text('Notes')
                 expect(dialog).to_be_in_viewport(ratio=0.99)
                 self.assertTrue(dialog.evaluate('d => d.scrollWidth <= d.clientWidth + 1'))
+                # In the page, an enlarged form scrolls like any other content.
                 page.evaluate('document.body.style.zoom = "200%"')
-                expect(dialog).to_be_in_viewport(ratio=0.99)
+                save.scroll_into_view_if_needed()
                 expect(save).to_be_in_viewport(ratio=0.99)
                 self.assertTrue(dialog.evaluate('d => d.scrollWidth <= d.clientWidth + 1'))
                 page.evaluate('document.body.style.zoom = ""')
@@ -2670,7 +2851,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         rich = rich[:rich.index('function installRich(')] + rich[rich.index('function installRich('):rich.index('\n}', rich.index('function installRich('))+2]
         rich = journal_dropdown_script() + rich
         controller = (ROOT / 'frontend/js/lesson-management.js').read_text()
-        layout = controller[controller.index('let noteWritingFocusController;'):controller.index('let noteContextSerial=')]
+        layout = controller[controller.index('let noteWritingFocusController'):controller.index('let noteContextSerial=')]
         list_controls = controller[controller.index('function setLearningListCollapsed('):controller.index('function collapseLearningListOnMobile(')]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=['--no-sandbox'], executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -2685,6 +2866,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     """ + UI_CONTROLS + """
                     """ + study_layout_helpers() + """
                     function wrapStudyEditingToolbar(){}
+                    const allNotesData=null,allNotesOwner='';
                     const page=$('#adminAllNotesPage'),toggle=button('Notes','secondary',()=>setLearningListCollapsed(page,!page.classList.contains('learning-list-collapsed')));
                     toggle.dataset.learningListToggle='1';toggle.dataset.listLabel='Notes';page.querySelector('.teacher-page-heading').append(toggle);
                 """ + list_controls + layout + rich + """
@@ -2730,10 +2912,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             page.screenshot(path='/tmp/note-%s-open.png'%width)
                             section.evaluate('e=>e.open=false')
                 page.set_viewport_size({'width':1440,'height':900})
+                page.locator('[data-note-more]').click()
                 page.get_by_role('button',name='Show workspace').click()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
-                page.get_by_role('button',name='Notes 펼치기').click()
-                expect(page.locator('.teacher-list-pane')).to_be_visible()
                 page.get_by_role('button',name='Full screen',exact=True).click()
                 expect(page.locator('header')).to_be_hidden()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
@@ -2753,19 +2934,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertIn('144px',page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"))
                 # Zoom changes the view, not the saved HTML.
                 before=page.evaluate("richValue(document.querySelector('#inlineNoteForm'))")
-                f.get_by_label('Editor zoom',exact=True).select_option('150')
+                f.get_by_label('화면 확대',exact=True).select_option('150')
                 self.assertEqual(page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"),before)
-                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'1.5')
+                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'2.0625')
                 ed.press('End')
                 f.get_by_label('글씨 크기',exact=True).select_option('72')
                 ed.press('Space')
                 ed.press('A')
                 self.assertIn('72px',page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"))
-                f.get_by_label('Editor zoom',exact=True).select_option('100')
+                f.get_by_label('화면 확대',exact=True).select_option('100')
                 page.get_by_role('button',name='Exit full screen',exact=True).click()
                 expect(page.locator('header')).to_be_visible()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
-                expect(page.locator('.teacher-list-pane')).to_be_visible()
+                expect(page.locator('.teacher-list-pane')).to_be_hidden()
                 page.evaluate('resetNoteWritingLayout(true,false)')
                 for width in (1440,390,320):
                     page.set_viewport_size({'width':width,'height':800})
@@ -2775,7 +2956,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreater(ed.bounding_box()['width'],min(790,width)*.75)
                     self.assertGreater(ed.bounding_box()['height'],300)
                     self.assertEqual(f.locator('.note-writing-toolbar').evaluate('el=>getComputedStyle(el).position'),'sticky')
-                    self.assertEqual(f.locator('.lesson-note-actions').evaluate('el=>getComputedStyle(el).position'),'sticky' if width>660 else 'static')
+                    self.assertEqual(f.locator('.lesson-note-actions').evaluate('el=>getComputedStyle(el).position'),'sticky')
                     save,exit_button=f.locator('.lesson-note-actions button[type=submit]').all()
                     a,b=save.bounding_box(),exit_button.bounding_box()
                     self.assertAlmostEqual(a['y'],b['y'],delta=1)
@@ -4433,24 +4614,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
         calendar = re.search(r'<dialog id="calendarSubscriptionDialog".*?</dialog>', shell, re.S).group()
         notes = (ROOT / 'frontend/js/lesson-management.js').read_text()
         controls = study_layout_helpers() + '\n'.join(re.search(r'function '+name+r'\(.*?\n\}', script, re.S).group()
-                             for name, script in [('managementDialog', notes), ('addNoteFullscreen', notes)])
+                             for name, script in [('managementDialog', notes)])
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(reduced_motion='reduce')
                 page.set_content('<!doctype html><html lang="ko">'+styles+calendar)
                 page.add_script_tag(content=UI_CONTROLS+'\n'+controls+"""
-                 const note=managementDialog('privateLessonMemoDialog','Private note');
-                 addNoteFullscreen(note);
                 """)
                 for width in (320, 390, 1440):
                     page.set_viewport_size(dict(width=width, height=810))
                     for command, selector in [
                         ("document.getElementById('calendarSubscriptionDialog').showModal()",
                          '#calendarSubscriptionDialog .board-actions:last-of-type button'),
-                        ("note.showModal()", '#privateLessonMemoDialog .month button'),
-                        ("note.showModal(); note.querySelector('[data-note-fullscreen]').click()",
-                         '#privateLessonMemoDialog.note-fullscreen .month button')
                     ]:
                         page.evaluate(command)
                         boxes = page.locator(selector).evaluate_all(
@@ -4801,6 +4977,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.clock.install()
                 page.route('https://preview.invalid/static/toss-picture-*.webp', lambda route:
                     route.fulfill(path=str(ROOT / 'static' / route.request.url.rsplit('/', 1)[-1])))
+                page.route('https://preview.invalid/static/speaking-interviewer/*.webp', lambda route:
+                    route.fulfill(path=str(ROOT / 'static/speaking-interviewer' / route.request.url.rsplit('/', 1)[-1])))
                 page.route('https://preview.invalid/static/toss-pictures/*.webp', lambda route:
                     route.fulfill(path=str(ROOT / 'static/toss-pictures' / route.request.url.rsplit('/', 1)[-1])))
                 page.set_content('<base href="https://preview.invalid/">' + styles + '<main class="wrap">' + pages.read_text() + '</main>')
@@ -4835,7 +5013,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         }
                         if (button.matches('[data-action-icon="practice"]')) {
                             const icon=getComputedStyle(button, '::before');
-                            return [button.textContent, fits, rect.height, rect.width === 44 && parseFloat(icon.width) >= 20 && icon.maskImage !== 'none' && icon.backgroundColor === 'rgb(64, 64, 64)'];
+                            return [button.textContent, fits, rect.height, rect.width >= 44 && getComputedStyle(button,'::after').content.includes('쉐도잉') && parseFloat(icon.width) >= 20 && icon.maskImage !== 'none' && icon.backgroundColor === 'rgb(64, 64, 64)'];
                         }
                         if (button.matches('.studio-fold')) {
                             const icon=getComputedStyle(button, '::after');
@@ -4855,7 +5033,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingTossGoalGroup')).to_be_visible()
                 expect(page.locator('#speakingTossTable')).to_be_visible()
                 expect(page.locator('#speakingTossGoal label').filter(has_text='IH 150')).to_have_count(1)
+                expect(page.locator('#speakingTossGoal input[value=""]')).to_be_checked()
+                expect(page.locator('#speakingTossGoalNote li')).to_have_count(10)
                 page.locator('#speakingTossGoal input[value="150"]').check()
+                expect(page.locator('#speakingTossGoalNote li.selected')).to_contain_text('IH · 140–150점')
                 for width,height in ((320,740),(390,844),(844,360),(1280,800)):
                     page.set_viewport_size({'width':width,'height':height})
                     check_action_sizes()
@@ -4894,7 +5075,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     else:
                         expect(page.locator('#speakingReadingLimitRow')).to_be_hidden()
                     expect(page.locator('#speakingPhase')).to_have_text('준비 시간')
+                    # Questions 8 to 10 are heard only, and the timed exam offers no text button.
+                    if number in (8,9,10):
+                        expect(page.locator('#speakingPrompt')).to_be_hidden()
+                        expect(page.locator('#speakingInformation')).to_be_visible()
+                    else:
+                        expect(page.locator('#speakingPrompt')).to_be_visible()
+                    expect(page.locator('#speakingShowText')).to_be_hidden()
                     expect(page.locator('#speakingAdvance')).to_be_hidden()
+                    expect(page.locator('#speakingListen')).to_be_hidden()
+                    expect(page.locator('#speakingQuestion .speaking-more')).to_have_count(0)
                     expect(page.locator('#speakingSkip')).to_be_hidden()
                     page.clock.fast_forward(prep*1000+50)
                     expect(page.locator('#speakingPhase')).to_have_text('답변 중')
@@ -4926,6 +5116,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual(page.evaluate('sent.length'),0)
                     timed_question(number,prep,answer,reading)
                 self.assertEqual(page.evaluate("spoken.find(x=>x.text.includes('Could you tell me')).text.split('Could you tell me').length"),3)
+                # Each part is explained once, before its first question.
+                guides=page.evaluate("[...new Set(spoken.map(x=>x.text).filter(x=>/^Questions? \\d/.test(x)).map(x=>x.split('.')[0]))]")
+                self.assertEqual(guides,['Questions 1 and 2','Questions 3 and 4','Questions 5 to 7','Questions 8 to 10','Question 11'])
                 self.assertTrue(page.evaluate("spoken.every(x=>x.voice==='male'&&x.tone==='toss-instructions')"))
                 self.assertEqual(page.evaluate("spoken.find(x=>x.text.includes('Could you tell me')).text.split('\\n').length"),2)
                 self.assertEqual(page.evaluate("notices.slice(0,2)"),['listening','speakingExam'])
@@ -4936,18 +5129,30 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.locator('#speakingRecordings > details[open]').count(),0)
                 page.locator('#speakingToggleAll').click()
                 expect(page.get_by_role('button',name='발음 피드백',exact=True)).to_have_count(0)
-                first = page.locator('#speakingRecordings details').first
-                expect(page.locator('#speakingBatchStatus')).to_contain_text('0/11 완료')
+                # The two read passages keep their recordings, without a transcript or AI edits.
+                reading = page.locator('#speakingRecordings > details').first
+                expect(reading.locator('audio')).to_be_visible()
+                expect(reading.locator('textarea')).to_be_hidden()
+                expect(reading.get_by_role('button',name='AI 다듬기',exact=True)).to_have_count(0)
+                expect(reading.get_by_role('button',name='텍스트 변환',exact=False)).to_have_count(0)
+                # Reports are behind ⋯, only after the timed exam.
+                expect(reading.get_by_role('button',name='신고하기')).to_be_hidden()
+                reading.get_by_label('문항 메뉴').click()
+                expect(reading.get_by_role('button',name='신고하기')).to_be_visible()
+                page.keyboard.press('Escape')
+                expect(reading.get_by_role('button',name='신고하기')).to_be_hidden()
+                first = page.locator('#speakingRecordings > details').nth(2)
+                expect(page.locator('#speakingBatchStatus')).to_contain_text('0/9 완료')
                 expect(page.locator('#speakingFocusSummary')).to_be_hidden()  # The report already leads.
-                self.assertEqual(page.locator('#speakingRecordings details[open]').count(),11)
+                self.assertEqual(page.locator('#speakingRecordings > details[open]').count(),11)
                 # Real exam tools are per question, only here at the end. A
                 # failed transcription must not block saving a partial answer.
                 expect(page.locator('#speakingRecordings .speaking-review-actions .notebook-quick-actions')).to_have_count(11)
                 first.locator('.speaking-review-actions .notebook-quick-actions').get_by_role('button',name='오답노트에 추가',exact=True).click()
                 failed_note=page.evaluate('mistake')
                 self.assertEqual((failed_note['source_exam'],failed_note['source_mode'],failed_note['source_question']),
-                                 ('toss','exam',1))
-                self.assertEqual(failed_note['source_prompt'],first_mock_prompt)
+                                 ('toss','exam',3))
+                self.assertEqual(failed_note['source_prompt'],first.locator('.speaking-review-prompt').text_content())
                 self.assertEqual(failed_note['before'],'I visit the cafe every Friday.')
                 self.assertFalse(failed_note['after'])
                 expect(first.locator('textarea')).to_have_value('I visit the cafe every Friday.')
@@ -4955,7 +5160,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(first.get_by_role('button',name='AI 다듬기',exact=True)).to_be_disabled()
                 self.assertEqual(page.evaluate('sent.map(x=>x.audio)'),['1-1','1-2'])
                 page.locator('#speakingTranscribeAll').click()
-                expect(page.locator('#speakingBatchStatus')).to_have_text('11문항 음성 변환 완료')
+                expect(page.locator('#speakingBatchStatus')).to_have_text('9문항 음성 변환 완료')
                 expect(first.locator('textarea')).to_have_value('I visit the cafe every Friday. It is relaxing.')
                 # One consent covers one analysis and the saves. Later saves keep the stored audio.
                 page.wait_for_function("saves.at(-1)?.band==='120–160'")
@@ -4981,7 +5186,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         const node=el.firstChild;
                         window.getSelection().setBaseAndExtent(node,offsets[0],node,offsets[1]);
                     }""",[start,end])
-                answer_review=page.locator('#speakingRecordings > details').nth(2)
+                answer_review=page.locator('#speakingRecordings > details').nth(3)
                 answer_toggle=answer_review.locator('.speaking-answer-practice .study-shadow-toggle')
                 expect_shadowing(answer_review)
                 answer_toggle.click()
@@ -5014,21 +5219,21 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(first.locator('.speaking-suggested-answer')).to_be_visible()
                 expect(first.get_by_role('button',name='AI 다듬기',exact=True)).to_be_disabled()
                 page.locator('#speakingAnalyzeAll').click()
-                expect(page.locator('#speakingBatchStatus')).to_have_text('11문항 AI 피드백 완료')
-                self.assertEqual(page.locator('#speakingRecordings .speaking-suggested-answer').count(),11)
+                expect(page.locator('#speakingBatchStatus')).to_have_text('9문항 AI 피드백 완료')
+                self.assertEqual(page.locator('#speakingRecordings .speaking-suggested-answer').count(),9)
                 check_action_sizes()
                 for number,phrase in ((3,'whiteboard'),(4,'a café')):
-                    reviewed=page.locator('#speakingRecordings details').nth(number-1)
+                    reviewed=page.locator('#speakingRecordings > details').nth(number-1)
                     expect(reviewed.locator('img.speaking-picture')).to_have_attribute('src',f'/static/toss-picture-{number:02}.webp')
                     expect(reviewed.locator('.speaking-picture-example')).to_be_hidden()
                     reviewed.get_by_role('button',name='예시 답변 펼치기').click()
                     expect(reviewed.locator('.speaking-picture-example')).to_contain_text(phrase)
                 self.assertTrue(page.evaluate("sent.some(x=>x.action==='suggest'&&x.context.includes('four adults'))"))
                 self.assertTrue(page.evaluate("sent.some(x=>x.action==='suggest'&&x.context.includes('five adults'))"))
-                expect(page.locator('#speakingFocusSummary')).to_contain_text('문법 · 11문항')
-                expect(page.locator('#speakingFocusSummary')).to_contain_text('구체적인 근거 · 11문항')
+                expect(page.locator('#speakingFocusSummary')).to_contain_text('문법 · 9문항')
+                expect(page.locator('#speakingFocusSummary')).to_contain_text('구체적인 근거 · 9문항')
                 expect(page.locator('#speakingFocusSummary')).to_contain_text('관사를 확인하세요.')
-                self.assertEqual(page.evaluate('sent.length'),24)
+                self.assertEqual(page.evaluate('sent.length'),20)
                 # A selection in another answer must not replace this answer's model text.
                 select_passage(first.locator('.speaking-corrected-answer'),8,14)
                 answer_toggle.click()
@@ -5042,17 +5247,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 suggested.get_by_role('button',name='Shadowing',exact=True).click()
                 expect(suggested.locator('.source-study-player')).to_have_text('after work')
                 expect_shadowing(first)
-                self.assertEqual(page.evaluate('sent.length'),24)
+                self.assertEqual(page.evaluate('sent.length'),20)
                 page.locator('#speakingToggleAll').click()
                 expect(suggested.locator('.source-study-player')).to_be_empty()
                 expect_shadowing(answer_review)
-                self.assertEqual(page.locator('#speakingRecordings details[open]').count(),0)
+                self.assertEqual(page.locator('#speakingRecordings > details[open]').count(),0)
                 page.locator('#speakingToggleAll').click()
-                self.assertEqual(page.locator('#speakingRecordings details[open]').count(),11)
+                self.assertEqual(page.locator('#speakingRecordings > details[open]').count(),11)
                 page.evaluate("student={id:'different-student'};window.studioSpeakingSimulation.sync()")
                 expect(page.locator('#speakingSetup')).to_be_visible()
                 self.assertEqual(page.locator('#speakingRecordings audio').count(),0)
-                self.assertEqual(page.evaluate('stopped'),12)  # 11 answers and one microphone check
+                self.assertEqual(page.evaluate('stopped'),1)  # One microphone for the check and all 11 answers.
                 page.locator('[data-speaking-exam=opic]').click()
                 page.locator('#speakingStart').click()
                 expect(page.locator('#speakingSurveyCount')).to_have_text('1 / 7')
@@ -5082,8 +5287,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#speakingListen').click()
                 expect(page.locator('#speakingListen')).to_be_disabled()
                 self.assertEqual(page.evaluate("spoken.filter(x=>x.text.includes('introduce yourself')).length"),1)
-                page.locator('#speakingAdvance').click()
+                # After the second listen the answer starts by itself.
+                expect(page.locator('#speakingInterviewNote')).to_contain_text('뒤 녹음이 시작돼요')
+                page.clock.run_for(1300)
                 expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
+                expect(page.locator('#speakingInterviewNote')).to_contain_text('듣고 있어요')
                 expect(page.locator('#speakingAdvance')).to_have_text('다음')
                 expect(page.locator('#speakingAdvance')).to_be_enabled()
                 expect(page.locator('#speakingSkip')).to_be_hidden()
@@ -5096,10 +5304,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#speakingQuestionNumber')).to_have_text(f'{number} / 15')
                     expect(page.locator('#speakingQuestionType')).to_have_text('1st Session')
                     expect(page.locator('#speakingAdjustment')).to_be_hidden()
-                    expect(page.locator('#speakingSkip')).to_have_text('다음')
+                    expect(page.locator('#speakingSkip')).to_have_text('건너뛰기')
                     expect(page.locator('#speakingSimulationPanel')).to_have_class(re.compile('speaking-exam-active'))
                     expect(page.locator('#myLessonTabs')).to_be_hidden()
                     expect(page.locator('.speaking-interview')).to_be_visible()
+                    if number==2:
+                        # Without a replay, recording starts five seconds after the question.
+                        expect(page.locator('#speakingInterviewNote')).to_contain_text('다시 들으려면')
+                        page.clock.run_for(5300)
+                        expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
+                        page.locator('#speakingAdvance').click()
+                        page.clock.run_for(100)
+                        continue
+                    # The timed exam never offers the text of a question that can be heard.
+                    expect(page.locator('#speakingShowText')).to_be_hidden()
                     page.locator('#speakingSkip').click()
                 expect(page.locator('#speakingAdjustment')).to_be_visible()
                 expect(page.locator('#speakingAdjustment')).to_contain_text('1차 7문항')
@@ -5110,7 +5328,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
                 page.evaluate("currentStudioView='profile';window.studioSpeakingSimulation.sync()")
                 expect(page.locator('#speakingSetup')).to_be_visible()
-                self.assertEqual(page.evaluate('stopped'),14)
+                self.assertEqual(page.evaluate('stopped'),2)
                 # Practice answers can be analyzed and retried immediately, without exposing
                 # these controls during the real simulation or repeating existing AI feedback.
                 page.evaluate("student={id:'fake-student'};currentStudioView='myLessons';window.studioSpeakingSimulation.sync()")
@@ -5150,10 +5368,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingPracticeNext')).to_have_text('다음 문항')
                 check_action_sizes()
                 practice=page.locator('#speakingPracticeContent')
-                expect(practice.locator('textarea')).to_have_value('I visit the cafe every Friday.')
+                # Read aloud is checked by sound only.
+                expect(practice.locator('textarea')).to_be_hidden()
+                for name in ('텍스트 변환','AI 다듬기'):
+                    expect(practice.get_by_role('button',name=name,exact=True)).to_have_count(0)
                 practice.locator('.notebook-quick-actions').get_by_role('button',name='오답노트에 추가',exact=True).click()
                 self.assertEqual(page.evaluate('[mistake.source_id,mistake.before,mistake.after]'),
-                                 [practice_note['source_id'],'I visit the cafe every Friday.',''])
+                                 [practice_note['source_id'],'',''])
                 pronunciation = practice.get_by_role('button',name='발음 피드백',exact=True)
                 expect(pronunciation).to_be_enabled()
                 before_pronunciation=page.evaluate("sent.filter(x=>x.mode==='speaking-read-aloud').length")
@@ -5169,20 +5390,39 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(pronunciation).to_be_disabled()
                 self.assertEqual(page.evaluate("sent.filter(x=>x.mode==='speaking-read-aloud').at(-1)"),{'mode':'speaking-read-aloud','audio':'bounded-audio','consent':True,'reference':practice_prompt})
                 self.assertIn('shadowing',page.evaluate('notices'))
+                shadow=practice.locator('.speaking-answer-practice .study-shadow-toggle')
+                shadow.click()
+                expect_shadowing(practice,practice_prompt)
+                shadow.click()
+                page.locator('#speakingPracticeNext').click()
+                for number in (2,3,4):
+                    expect(question_notes).to_have_attribute('aria-label',f'{number}번 노트')
+                    if number in (3,4):
+                        expected_photo='supermarket' if number==3 else 'library'
+                        expect(page.locator('#speakingPicture')).to_have_attribute('src',f'/static/toss-pictures/{expected_photo}.webp')
+                    page.locator('#speakingSkip').click()
+                expect(page.locator('#speakingQuestionNumber')).to_have_text('5 / 11')
+                page.locator('#speakingAdvance').click()
+                page.locator('#speakingAdvance').click()
+                expect(page.locator('#speakingPhase')).to_have_text('답변 중')
+                page.locator('#speakingAdvance').click()
+                page.clock.run_for(100)
+                expect(page.locator('#speakingPracticeReview')).to_be_visible()
+                expect(practice.locator('textarea')).to_have_value('I visit the cafe every Friday.')
+                practice_prompt=practice.locator('.speaking-review-prompt').text_content()
                 practice.get_by_role('button',name='AI 다듬기',exact=True).click()
                 expect(practice.get_by_role('heading',name='After Edit',exact=True)).to_be_visible()
                 expect(practice.get_by_role('heading',name='AI 추천 답변 · 160점',exact=True)).to_be_visible()
                 expect(practice.locator('.speaking-suggested-answer')).to_contain_text('after work')
-                shadow=practice.locator('.speaking-answer-practice .study-shadow-toggle')
                 expect(shadow).to_have_attribute('data-action-icon','practice')
                 expect(shadow).to_have_css('font-size','0px')
-                expect(shadow).to_have_css('width','44px')
+                self.assertGreater(shadow.bounding_box()['width'],44)  # Icon and written label.
                 self.assertTrue(shadow.evaluate("el=>Math.abs(el.getBoundingClientRect().right-el.closest('.source-study-actions').getBoundingClientRect().right)<1"))
                 expect(practice.get_by_label('My answer',exact=True)).to_be_editable()
                 expect(practice.locator('textarea')).to_be_editable()
                 expect(practice.locator('label').filter(has_text='My answer')).to_have_text('My answer')
                 shadow.click()
-                expect_shadowing(practice,practice_prompt)
+                expect_shadowing(practice,'I visit the cafe every Friday.')
                 shadow.click()
                 expect_shadowing(practice)
                 select_passage(practice.locator('.speaking-review-prompt'),0,12)
@@ -5191,7 +5431,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 first_take = practice.locator('audio').get_attribute('src')
                 page.locator('#speakingRetry').click()
                 expect(page.locator('.speaking-passage .source-study-player:visible')).to_have_count(0)
-                expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
+                expect(page.locator('#speakingQuestionNumber')).to_have_text('5 / 11')
                 self.assertEqual(practice.locator('audio').count(),0)
                 expect(practice.get_by_role('button',name='발음 피드백',exact=True)).to_have_count(0)
                 page.locator('#speakingAdvance').click()
@@ -5214,7 +5454,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(models.get_by_role('button',name='스크랩',exact=True)).to_have_count(2)
                 expect(models.get_by_role('button',name='Shadowing',exact=True)).to_have_count(2)
                 shadow.click()
-                expect_shadowing(practice,practice_prompt)
+                expect_shadowing(practice,'I visit the cafe every Friday.')
                 listen.first.click()
                 expect_shadowing(practice)
                 expect(models.locator('.source-study-player:visible')).to_have_text('I visit a cafe every Friday.')
@@ -5224,13 +5464,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(models.locator('.source-study-player:visible')).to_have_count(0)
                 page.locator('#speakingPracticeNext').click()
                 expect(page.locator('.speaking-passage .source-study-player:visible')).to_have_count(0)
-                for number in range(2,12):
+                for number in range(6,12):
                     expect(question_notes).to_have_attribute('aria-label',f'{number}번 노트')
-                    if number in (3,4):
-                        expected_photo='supermarket' if number==3 else 'library'
-                        expect(page.locator('#speakingPicture')).to_have_attribute('src',f'/static/toss-pictures/{expected_photo}.webp')
                     page.locator('#speakingSkip').click()
-                expect(page.locator('#speakingSummary')).to_have_text('1 / 11문항 녹음 완료')
+                expect(page.locator('#speakingSummary')).to_have_text('2 / 11문항 녹음 완료')
                 expect(page.locator('#speakingRecordings .speaking-suggested-answer')).to_have_count(1)
                 expect(page.locator('#speakingAnalyzeAll')).to_be_disabled()
                 expect(page.locator('#speakingRestart')).to_have_text('새 모의고사')
@@ -5239,7 +5476,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.once('dialog', lambda dialog: dialog.dismiss())
                 page.locator('#speakingFinish').click()
                 expect(page.locator('#speakingReview')).to_be_visible()
-                expect(page.locator('#speakingRecordings audio')).to_have_count(1)
+                expect(page.locator('#speakingRecordings audio')).to_have_count(2)
                 page.once('dialog', lambda dialog: dialog.accept())
                 page.locator('#speakingFinish').click()
                 expect(page.locator('#speakingSimulationPanel')).to_be_hidden()
@@ -5252,10 +5489,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("student={id:'consent-test'};allowSpeaking=false;window.studioSpeakingSimulation.sync()")
                 page.locator('#speakingStart').click()
                 page.locator('#speakingTossGoal input[value=\"150\"]').check()
-                page.locator('#speakingVoiceChoice').check()
+                page.locator('#speakingAutoTranscribe').uncheck()
                 page.locator('#speakingBeginExam').click()
-                expect(page.locator('#speakingStatus')).to_contain_text('한 번 더 눌러 주세요')
-                page.locator('#speakingBeginExam').click()
+                for number in range(1,5):
+                    expect(page.locator('#speakingQuestionNumber')).to_have_text(f'{number} / 11')
+                    page.locator('#speakingSkip').click()
                 page.locator('#speakingAdvance').click()
                 page.locator('#speakingAdvance').click()
                 expect(page.locator('#speakingPhase')).to_have_text('답변 중')
@@ -5267,7 +5505,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(practice.get_by_role('button',name='텍스트 변환',exact=True)).to_be_enabled()
                 self.assertEqual(page.evaluate('sent.length'),before)
                 page.locator('#speakingPracticeNext').click()
-                for _ in range(10):
+                for _ in range(6):
                     page.locator('#speakingSkip').click()
                 expect(page.locator('#speakingReview')).to_be_visible()
                 page.once('dialog', lambda dialog: dialog.dismiss())
@@ -5280,6 +5518,56 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingStart')).to_be_focused()
                 expect(page.locator('#speakingRecordings audio')).to_have_count(0)
                 expect(page.locator('#speakingSimulationPanel')).to_be_visible()
+                # Practice plays the question first and offers its text behind a button.
+                prompt,show=page.locator('#speakingPrompt'),page.locator('#speakingShowText')
+                def begin(exam,mode):
+                    page.evaluate("id=>{student={id};window.studioSpeakingSimulation.sync()}",exam+'-'+mode)
+                    page.locator(f'[data-speaking-mode={mode}]').click()
+                    page.locator(f'[data-speaking-exam={exam}]').click()
+                    page.locator('#speakingStart').click()
+                    for _ in range(7 if exam=='opic' else 0):
+                        page.locator('#speakingSurveyOptions input').first.check()
+                        page.locator('#speakingSurveyNext').click()
+                    if exam=='opic':
+                        page.locator('#speakingAssessmentOptions input').nth(2).check()
+                    page.locator('#speakingVoiceChoice').check()
+                    page.locator('#speakingBeginExam').click()
+                begin('opic','practice')
+                for _ in range(2):
+                    expect(prompt).to_be_hidden()
+                    expect(page.locator('.speaking-interview')).to_be_visible()
+                    show.click()
+                    expect(prompt).to_be_visible()
+                    expect(show).to_be_hidden()
+                    page.locator('#speakingSkip').click()
+                begin('toss','practice')
+                for number in range(1,8):
+                    expect(page.locator('#speakingQuestionNumber')).to_have_text(f'{number} / 11')
+                    expect(prompt).to_be_visible()
+                    expect(show).to_be_hidden()
+                    page.locator('#speakingSkip').click()
+                expect(prompt).to_be_hidden()
+                page.locator('#speakingAdvance').click()
+                expect(page.locator('#speakingPhase')).to_have_text('자료 읽기')
+                expect(prompt).to_be_hidden()
+                page.locator('#speakingAdvance').click()
+                expect(page.locator('#speakingPhase')).to_have_text('준비 시간')
+                expect(prompt).to_be_hidden()
+                show.click()
+                expect(prompt).to_be_visible()
+                # When the sound fails, the timed exam still shows the directions and the question.
+                page.evaluate("()=>{requestAzureAudio=async()=>{throw Error('Test voice failure')}}")
+                begin('toss','exam')
+                expect(page.locator('#speakingPhase')).to_have_text('시험 안내')
+                expect(prompt).to_contain_text('Read a text aloud')
+                page.clock.run_for(5000)
+                expect(page.locator('#speakingPhase')).to_have_text('시험 안내')
+                page.clock.run_for(12000)
+                expect(page.locator('#speakingPhase')).to_have_text('준비 시간')
+                expect(prompt).to_be_visible()
+                begin('opic','exam')
+                expect(prompt).to_be_visible()
+                expect(show).to_be_hidden()
             finally:
                 browser.close()
 
@@ -6147,8 +6435,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
             opic.click()
             expect_shadowing_state(opic, True)
             actions=first.locator('.shadow-control-dock .learning-actions button:visible')
-            expect(actions.filter(has_text='Feedback')).to_be_visible()
-            self.assertEqual({round(b.bounding_box()['height']) for b in actions.all()},{44})
+            self.assertEqual([b.inner_text().strip() for b in actions.all()],['모범 예시 듣기','녹음','발음 피드백'])
+            self.assertEqual(len({round(b.bounding_box()['height']) for b in actions.all()}),1)
+            self.assertGreaterEqual(actions.first.bounding_box()['height'],60)
             first.locator('.reader-dock-settings>summary').click()
             first.get_by_role('button',name='Reader',exact=True).click()
             expect(first.locator('.read-inline')).to_be_visible()
@@ -6210,7 +6499,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 trigger.click()
                 expect(panel).to_be_in_viewport(ratio=0.99)
                 self.assertEqual((dock.bounding_box(), trigger.bounding_box()), before, selector)
-                self.assert_floating_toggle(dock)
+                if dock.evaluate("e=>e.matches('.practice-steps')"):
+                    # Optional tools sit in settings, with a written label.
+                    expect(panel.get_by_role('button', name='플로팅 플레이어 켜기', exact=True)).to_contain_text('플로팅')
+                else:
+                    self.assert_floating_toggle(dock)
                 self.assertTrue(panel.evaluate('e => e.scrollWidth <= e.clientWidth + 1'))
                 volume = panel.get_by_label('음량', exact=True)
                 volume.press('ArrowLeft')
@@ -6917,7 +7210,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         page.goto('https://studio.test/?page=passes')
                         expect(page.locator('#passes')).to_be_visible()
                         page.evaluate("view('myLessons', false, {learningTab:'vocab'});selectNotebookPane('vocab')")
-                        row = page.locator('.notebook-vocab-entry > .notebook-entry-actions')
+                        row = page.locator('.notebook-vocab-entry .vocab-pronunciation > .source-study-actions')
                         trigger = row.locator('.vocab-management > summary')
                         menu = row.locator('.vocab-management-actions')
                         trigger.evaluate("e => e.scrollIntoView({block:'center', behavior:'instant'})")
@@ -7256,7 +7549,8 @@ class VocabularyPracticeLayout(unittest.TestCase):
             page.evaluate("view('myLessons',false,{learningTab:'vocab'});selectNotebookPane('vocab')")
             check('.notebook-creation-actions>details', 2)
             check('#vocabRecallControls>button', 3)
-            check('.notebook-vocab-entry>.notebook-entry-actions>button, .vocab-management>summary', 2, equal=True)
+            check('.vocab-pronunciation>.source-study-actions>button, .vocab-management>summary', 2)
+            check('.vocab-meaning-row>.notebook-entry-actions>button', 1)
             page.evaluate("view('studentJournalPage',false,{journalPane:'entry:demo'})")
             check('.journal-media-tools .journal-media-action', 5, compact=True)
             check('.diary-writing-heading .journal-switch>button', 3)

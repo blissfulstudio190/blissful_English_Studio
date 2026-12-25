@@ -133,7 +133,7 @@
   }
   for(const r of detail.rows){
    const item=node('article');
-   item.append(node('h2',new Date(r.created*1000).toLocaleDateString('ko-KR')+' · '+(r.exam==='opic'?'OPIc':'TOEIC Speaking')+' · 목표 '+r.goal));
+   item.append(node('h2',new Date(r.created*1000).toLocaleDateString('ko-KR')+' · '+(r.exam==='opic'?'OPIc':'TOEIC Speaking')+' · 목표 '+(r.goal||'미정')));
    if(r.band)item.append(node('p','텍스트 기준 예상 범위 · '+r.band+' (비공식)'));
    item.append(node('p','녹음 '+r.tasks.filter(t=>t.recorded).length+'/'+r.tasks.length+'문항'));
    if(detail.reviewAnswers&&r.archived)review.then(kit=>{
