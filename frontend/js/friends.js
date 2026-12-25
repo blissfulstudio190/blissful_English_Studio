@@ -179,6 +179,13 @@ window.studioFriends=(()=>{
    profileGarden.querySelector('#profileGardenAudience').replaceChildren(audienceSelect(d,notice,current))
   }catch(e){if(current())setStudioNotice(notice,e.message,'error')}
  }
+ // The licence of the weather data asks for this credit.
+ function weatherCredit(){
+  const credit=make('p','garden-weather-credit');
+  const link=(text,href)=>{const a=make('a','',text);a.href=href;a.rel='license noopener';return a};
+  credit.append('정원 하늘 날씨: ',link('MET Norway','https://api.met.no/'),' · ',link('CC BY 4.0','https://creativecommons.org/licenses/by/4.0/'));
+  return credit;
+ }
  function gardenPreferences(d){
   const id=epoch,code=d.code,sharing=line();sharing.classList.add('friend-sharing');
   // Change only the link controls. An unsaved name must survive an audience change.
@@ -205,7 +212,7 @@ window.studioFriends=(()=>{
   discover.setAttribute('aria-pressed',String(!!d.discoverable));discover.setAttribute('aria-label','정원 이름 검색 허용');
   const settings=line(select,discover);settings.classList.add('garden-privacy');
   syncSharing();
-  body.replaceChildren(make('strong','','내 정원 이름'),nameForm,make('strong','','정원 공개 범위'),settings,sharing);
+  body.replaceChildren(make('strong','','내 정원 이름'),nameForm,make('strong','','정원 공개 범위'),settings,sharing,weatherCredit());
  }
  // Neighbors page: one list request feeds all three tabs and the menu count.
  const tabNames={neighbors:'My Neighbors',find:'이웃 찾기',requests:'이웃 신청'};

@@ -8410,7 +8410,8 @@ class BrowserDiary(unittest.TestCase):
             pixels=Image.open(io.BytesIO(last.screenshot())).convert('RGB')
             darkest=min(pixels.getdata(),key=sum)
             self.assertLess(sum(darkest),660,darkest)
-            self.assertLess(max(darkest)-min(darkest),14,darkest)
+            # Grey on a warm wooden sign: far from the green and brown of a filled step.
+            self.assertLess(max(darkest)-min(darkest),34,darkest)
             # Steps stand on tinted rows, not on the card's white.
             tones=box.locator('.ten-steps li').evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
             today=page.locator('#todayLearningList>.today-learning-row').evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')

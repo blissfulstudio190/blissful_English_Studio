@@ -338,7 +338,16 @@ function greenhouseSky(now=new Date()){
  if(time<rise-40||time>=set+40)return 'night';
  return time<rise+40?'dawn':time<set-60?'day':'sunset';
 }
-const paintSky=()=>{$('#learningGarden').dataset.sky=greenhouseSky()};
+let skyWeather='clear',skyChecked=0;
+const paintSky=()=>{
+ const card=$('#learningGarden'),sky=greenhouseSky();
+ card.dataset.sky=skyWeather!=='clear'&&sky!=='night'?skyWeather:sky;
+ card.dataset.weather=skyWeather;
+ if(!gardenOwner||Date.now()-skyChecked<1800000)return;
+ // The server answers for the studio's own area; the student's location is never asked for.
+ skyChecked=Date.now();
+ learningApi('sky').then(r=>{skyWeather=['cloudy','rain'].includes(r.weather)?r.weather:'clear';paintSky()}).catch(()=>{});
+};
 setInterval(()=>{if(!document.hidden)paintSky()},300000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)paintSky()});
 function paintGreenhouse(count){
@@ -361,13 +370,19 @@ function paintGreenhouse(count){
    plant.dataset.plant=id;plant.tabIndex=0;
    plant.setAttribute('role','button');
    plant.setAttribute('aria-label',v.name+' · '+v.ko+' 화분 옮기기, 방향키로도 옮길 수 있어요');
-   plant.innerHTML=StudioGardenArt.plant(3,57,cycle,gardenOwner,'greenhouse'+cycle,0,gardenOrder);
+   plant.innerHTML=glazedPlant(StudioGardenArt.plant(3,57,cycle,gardenOwner,'greenhouse'+cycle,0,gardenOrder),cycle%5);
+   // Neighbouring plants differ in height, as on a real shelf.
+   plant.style.setProperty('--height',[1,.88,1.08,.94,1.12,.9,1.04][cycle%7]);
    plant.style.setProperty('--tone',plantTone(v.index,cycle));
    movablePot(plant,()=>cycle);
   }
   plant.dataset.place=place;
   return [plant];
  }));
+}
+// Finished plants stand in five plain glazes; the striped pot belongs to the one still growing.
+function glazedPlant(svg,glaze){
+ return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=1"/>');
 }
 function movePot(pot,to){
  const view=greenhouseView(),places=greenhousePlaces(gardenSeenMaster||0),from=places.indexOf(pot);

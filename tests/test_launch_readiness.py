@@ -649,6 +649,24 @@ class LaunchReadiness(unittest.TestCase):
                         {'view':'phone','places':[-1,'0',None,None,None]}):
                 self.assertFalse(save_garden_layout(c,'ann',two,bad))
 
+    def test_greenhouse_weather_is_shared_private_and_never_blocks(self):
+        import studio_weather as weather
+        def hour(time_,clouds,symbol): return {'time':time_,'data':{'instant':{'details':{'cloud_area_fraction':clouds}},'next_1_hours':{'summary':{'symbol_code':symbol}}}}
+        noon=1798254000  # 2026-12-26T03:00:00Z
+        sky=lambda clouds,symbol='':{'properties':{'timeseries':[hour('2026-12-26T01:00:00Z',5,'heavyrain'),hour('2026-12-26T03:00:00Z',clouds,symbol)]}}
+        for expected,forecast,at in (('cloudy',sky(95.0),noon),('clear',sky(40.0),noon),('rain',sky(95.0,'lightrainshowers_day'),noon),
+                                     ('cloudy',sky(99.0,'lightsnow'),noon),('clear',sky(95.0),noon+86400)):
+            self.assertEqual(weather.describe(forecast,at),expected)
+        self.assertEqual(self.studio.app.test_client().get('/api/studio/sky').status_code,403)
+        with patch.dict(weather._state,weather='clear',until=0.0), patch.dict(os.environ,RENDER='true'):
+            with patch.object(weather,'_fetch',return_value=('rain',time.time()+3600)) as fetch:
+                self.assertEqual((weather.weather_now(),weather.weather_now(),fetch.call_count),('rain','rain',1))
+            weather._state.update(until=0.0)
+            with patch.object(weather,'_fetch',side_effect=OSError) as fetch:
+                self.assertEqual((weather.weather_now(),weather.weather_now(),fetch.call_count),('clear','clear',1))
+        with patch.dict(weather._state,weather='clear',until=0.0), patch.object(weather,'_fetch') as fetch:
+            weather.weather_now(); fetch.assert_not_called()
+
     def test_garden_wilt_is_visual_only(self):
         import sqlite3
         from studio_garden_care import care, water_schema
