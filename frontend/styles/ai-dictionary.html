@@ -8,6 +8,15 @@
   border:1px solid var(--studio-surface-border);border-radius:14px;background:#fff;color:var(--studio-ui-ink,#1f2937);
   box-shadow:0 8px 28px rgb(48 35 64/.2);font:400 16px/1.5 var(--studio-ui-font,Arial,sans-serif);text-align:left;outline:0;overflow-wrap:anywhere
  }
+ .studio-dictionary .dictionary-rest{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+ .studio-dictionary .dictionary-rest[hidden]{display:none}
+ /* Saving forms share the dictionary's place. The script sets position and height. */
+ dialog.notebook-save-dialog.studio-beside-form{
+  position:fixed;right:auto;bottom:auto;z-index:8990;margin:0;width:min(380px,calc(100vw - 16px));max-width:none!important;
+  padding:0 12px 12px;border:1px solid var(--studio-surface-border);border-radius:14px;box-shadow:0 8px 28px rgb(48 35 64/.2);overscroll-behavior:contain
+ }
+ .studio-beside-form h2{margin:0;min-height:44px;display:flex;align-items:center;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}
+ .studio-beside-form .notebook-dialog-actions{position:sticky;bottom:-12px;padding-block:6px;background:inherit}
  .studio-dictionary :is(h3,h4,p,ul){margin:0;padding:0;font-weight:400}
  .studio-dictionary .dictionary-top{display:flex;align-items:center;gap:4px;margin:0 -12px;padding:0 4px;flex:none;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;border-bottom:1px solid #ece7f3}
  .studio-dictionary .dictionary-top h3{flex:1;display:flex;align-items:center;gap:6px;font-size:16px!important;color:var(--studio-lavender-ink)}

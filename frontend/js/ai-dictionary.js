@@ -6,7 +6,7 @@ const StudioDictionary=(()=>{
  const readingMarks='.speech-word-active,.speech-original-active';
  const limits={text:200,sentence:600,around:700};
  const cache=new Map();
- let open=null;
+ let open=null,form=null;
 
  const flat=text=>String(text||'').replace(/\s+/g,' ').trim();
  const korean=text=>/[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(text);
@@ -122,9 +122,9 @@ const StudioDictionary=(()=>{
   apply(state,{left:Math.max(area.left,Math.min(left,area.right-size.width)),top:Math.max(area.top,Math.min(top,area.bottom-height)),width:size.width,height});
  }
  function place(state,force=false){
-  if(open!==state||!state.panel.isConnected)return;
+  if(open!==state&&form!==state||!state.panel.isConnected)return;
   if(state.dragged)return moveTo(state,state.box.left,state.box.top);
-  const avoid=[anchorRect(state.anchor),readingRect()].filter(Boolean);
+  const avoid=[anchorRect(state.anchor),readingRect(),form&&form!==state&&anchorRect(form.panel)].filter(Boolean);
   // Stay put while the text is visible. Moving for every spoken word would distract.
   if(!force&&state.box){
    const rect=state.panel.getBoundingClientRect();
@@ -240,11 +240,20 @@ const StudioDictionary=(()=>{
    state.body.append(context);
   }
   const list=make('ul','dictionary-senses');
-  for(const sense of entry.senses)list.append(senseRow(state,entry,sense));
+  // Phones start with the first sense, so more of the text stays visible.
+  const short=compactStudyMedia.matches,rest=short?make('div','dictionary-rest'):state.body,others=short?make('ul','dictionary-senses'):list;
+  entry.senses.forEach((sense,i)=>(i?others:list).append(senseRow(state,entry,sense)));
   if(entry.context_meaning)state.body.append(make('h4','','사전 뜻'));
   state.body.append(list);
-  if(canUseVocabulary()&&studioLearningInteractive())state.body.append(folderPicker(state));
-  const links=externalLinks(state,state.query);if(links)state.body.append(links);
+  if(short&&others.children.length)rest.append(others);
+  if(canUseVocabulary()&&studioLearningInteractive())rest.append(folderPicker(state));
+  const links=externalLinks(state,state.query);if(links)rest.append(links);
+  if(short&&rest.children.length){
+   const count=others.children.length,more=button(count?'다른 뜻 '+count+'개 · 더 보기':'더 보기','secondary dictionary-more',()=>{
+    more.remove();rest.hidden=false;place(state,true);rest.querySelector('button:enabled,select,a')?.focus({preventScroll:true});
+   });
+   more.setAttribute('aria-expanded','false');rest.hidden=true;state.body.append(more,rest);
+  }
   state.body.scrollTop=0;
  }
  // The outside dictionaries and manual entry stay available without the AI service.
@@ -343,6 +352,39 @@ const StudioDictionary=(()=>{
   (field.value?panel:field).focus({preventScroll:true});
   if(field.value)void lookup(state,field.value);
  }
- return Object.freeze({show,close,chooseSpot,passageContext});
+ // A saving form opens in the dictionary's place, so the text stays readable while typing.
+ // It is a non-modal dialog that keeps its own submit, cancel and account checks.
+ function showForm(dialog,{anchor=null}={}){
+  if(form){
+   if(form.changed()){
+    form.fields[0].focus({preventScroll:true});centerNotice('작성 중인 내용을 먼저 저장하거나 취소해 주세요.');return false;
+   }
+   form.panel.close();
+  }
+  const selection=getSelection(),host=[...document.querySelectorAll('dialog:modal')].at(-1)||document.body;
+  if(!anchor&&selection.rangeCount&&!selection.isCollapsed)anchor=selection.getRangeAt(0).cloneRange();
+  close();
+  const fields=[...dialog.querySelectorAll('input,textarea')],before=fields.map(field=>field.value),events=new AbortController(),{signal}=events;
+  const state={panel:dialog,body:dialog,anchor,host,dragged:false,box:null,identity:qaIdentity(),view:currentStudioView,fields,
+   changed:()=>fields.some((field,i)=>field.value!==before[i])};
+  const cancel=()=>{if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close()};
+  dialog.classList.add('studio-beside-form');
+  document.addEventListener('keydown',event=>{
+   if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||open||!dialog.contains(document.activeElement)&&document.querySelector('dialog:modal')&&host===document.body)return;
+   event.preventDefault();event.stopImmediatePropagation();cancel();
+  },{capture:true,signal});
+  const again=()=>place(state,true);
+  addEventListener('resize',again,{signal});window.visualViewport?.addEventListener('resize',again,{signal});
+  // Leaving the page closes an untouched form. Written words stay until saved or cancelled.
+  const timer=setInterval(()=>{
+   if(!dialog.isConnected||state.identity!==qaIdentity()||host.matches('dialog:not([open])')||state.view!==currentStudioView&&!state.changed())dialog.close();
+  },400);
+  dialog.addEventListener('close',()=>{clearInterval(timer);events.abort();if(form===state)form=null;dialog.remove()},{once:true});
+  form=state;host.append(dialog);dialog.show();
+  bindDrag(state,dialog.querySelector('h2'));place(state,true);
+  return true;
+ }
+ return Object.freeze({show,close,chooseSpot,passageContext,showForm});
 })();
 function openStudioDictionary(query,options){StudioDictionary.show(query,options)}
+function openBesideText(dialog,options){return StudioDictionary.showForm(dialog,options)}
