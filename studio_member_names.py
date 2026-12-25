@@ -5,6 +5,7 @@ from flask import jsonify
 import studio_request_context as context
 import studio_settings as settings
 import studio_signup_email as email_verification
+from studio_nicknames import name_key, remove_nickname, set_nickname
 from studio_request_context import body, error, review_request
 from studio_security import (
     english_display_name, validate_english_name, validate_middle_initial, validate_username,
@@ -21,6 +22,8 @@ def choose_student_middle_initial(c,first,last,value,owner=None,previous=None):
         label=english_display_name(row['english_first_name'],row['english_last_name'],row['english_middle_initial'])
         if other and other.casefold()==base: duplicate=True
         if label: occupied.add(label.casefold())
+    taken={r[0] for r in c.execute('SELECT nickname_key FROM students WHERE id<>? AND nickname_key IS NOT NULL',(owner or '',))}
+    if name_key(base) in taken: occupied.add(base)
     # Keep a previously assigned initial when saving the same base name.
     if not duplicate and base not in occupied and not previous: return None
     if not value:
@@ -47,6 +50,30 @@ def register_routes(app):
                 return jsonify(student=dict(context.student(c)))
         except ValueError as e: return error(str(e))
         except sqlite3.IntegrityError: return error('이미 사용 중인 아이디입니다.',409)
+
+    @app.post('/api/student/nickname')
+    def set_student_nickname():
+        if review_request() or settings.REVIEW_MODE: return error('심사용 화면에서는 이용할 수 없습니다.',403)
+        if context.throttled('nickname'): return error('잠시 후 다시 시도해 주세요.',429)
+        with context.db() as c:
+            c.execute('BEGIN IMMEDIATE'); account=context.active_member(c)
+            if not account: return error('회원 로그인 후 이용해 주세요.',403)
+            try: set_nickname(c,account['id'],body().get('nickname'))
+            except ValueError as e: return jsonify(error=str(e),field='nickname'),409
+            c.commit()
+            return jsonify(student=dict(context.student(c)))
+
+    @app.post('/api/admin/student-nickname/remove')
+    @context.teacher_required('Admin access required.')
+    def remove_student_nickname():
+        x=body(); owner,nickname=x.get('student_id'),x.get('nickname')
+        if not isinstance(owner,str) or not isinstance(nickname,str): return error('Student not found.')
+        with context.db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if not remove_nickname(c,owner,nickname,context.now().timestamp()):
+                return error('This nickname has already changed. Reopen the student.',409)
+            c.commit()
+        return jsonify(ok=True)
 
     @app.post('/api/student/english-name')
     def set_student_english_name():

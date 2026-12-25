@@ -2,6 +2,7 @@
 import time
 
 from studio_documents import reader_library_init, reader_library_prune
+from studio_nicknames import nickname_column
 from studio_notification_state import NOTIFICATION_KINDS
 from studio_speech_config import DEFAULT_READING_VOICE
 
@@ -62,6 +63,7 @@ def member_profile(c):
     if 'birth_date' not in cols: c.execute('ALTER TABLE students ADD COLUMN birth_date TEXT')
     for key in ('guest_contact_email','guest_focus','english_last_name','english_first_name','english_middle_initial'):
         if key not in cols: c.execute('ALTER TABLE students ADD COLUMN '+key+' TEXT')
+    nickname_column(c)
 
 def member_notifications(c):
     """Migrate event and channel flags as one transaction."""

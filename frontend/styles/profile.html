@@ -148,6 +148,7 @@
  #profile :is(.studio-settings-section,#profileCertificates,#withdrawForm) :is(input:not([type=checkbox]),select,textarea):focus:not([aria-invalid=true]){
   --profile-field-bg:var(--studio-surface);border-color:var(--studio-ui-focus);outline:2px solid var(--studio-ui-focus);outline-offset:1px
  }
+ #profile .public-id-box .fields>.full{grid-column:1/-1}
  #profile .profile-public-actions{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px;flex-wrap:wrap}
  #profile #publicIdHint{margin:0;overflow-wrap:anywhere;color:var(--studio-ui-muted)}
  #profile :is(#profileSave,#savePublicId,#notificationSave,#pushConnect,#certificatePreview){
