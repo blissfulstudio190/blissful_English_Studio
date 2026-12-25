@@ -155,11 +155,11 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.page.url, MERCHANTS)
         self.assertEqual(self.visited.count(provider.ORIGIN + "/dashboard"), 1)
 
-    def _management_routes(self, cards, *, returned_label="블리스풀 영어 스튜디오..."):
+    def _management_routes(self, cards, *, returned_label="블리스풀 영어 스튜디오...", before=""):
         self.page.unroute("**/*")
         self.visited = []
         dashboard = HTML.replace(provider.MERCHANT, returned_label)
-        management = '<meta charset="utf-8"><h2>내 관리 사업장 1</h2><h3>관리 사업장</h3>' + cards
+        management = '<meta charset="utf-8">' + before + '<h2>내 관리 사업장 1</h2><h3>관리 사업장</h3>' + cards
 
         def route_page(route):
             url = route.request.url
@@ -212,6 +212,32 @@ class BrowserTest(unittest.TestCase):
                     self.run_invoice()
                 self.assertEqual(self.visited.count(provider.ORIGIN + "/dashboard"), 1)
                 self.assertFalse(self.grants)
+
+    def test_repeated_labels_of_the_right_merchant_are_accepted(self):
+        full, short = provider.MERCHANT, "블리스풀 영어 스튜디오..."
+        card = f'<a href="/dashboard">{full}</a>'
+        for label, dashboard, before in (
+                ("full name twice", f"{full}</p><p>{full}", ""),
+                ("short name twice", f"{short}</p><p>{short}", ""),
+                ("short and full name", f"{short}</p><p>{full}", ""),
+                ("name and heading in the menu", short, f"<nav><p>관리 사업장</p><p>{full}</p></nav>")):
+            with self.subTest(label):
+                self.grants.clear()
+                self._management_routes(card, returned_label=dashboard, before=before)
+                self.assertTrue(self.run_invoice())
+                self.assertEqual(self.grants, [True])
+                self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_menu_name_never_replaces_a_missing_card(self):
+        self._management_routes(
+            '<a href="/dashboard">블리스풀 영어 스튜디오 (Other)</a>',
+            before=f"<nav><p>{provider.MERCHANT}</p></nav>")
+        with self.assertRaises(provider.DeliveryBlocked) as failure:
+            self.run_invoice()
+        self.assertIn(provider.MERCHANT_UNCONFIRMED, str(failure.exception))
+        self.assertIn("전체 사업장명 일치: 1개", str(failure.exception))
+        self.assertLessEqual(len(str(failure.exception)), 200)
+        self.assertFalse(self.grants)
 
     def test_wrong_selected_dashboard_after_exact_card_is_blocked(self):
         self._management_routes(
