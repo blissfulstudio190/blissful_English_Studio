@@ -2173,9 +2173,18 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .speaking-exam-active[data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{display:grid;justify-items:center;text-align:center;gap:8px;padding:20px 0}
  .speaking-interview strong{font-size:21px;font-weight:600}
  .speaking-interview span{font-size:16px;color:var(--muted,#626866)}
- .speaking-interview-mark{width:94px;height:94px;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:5px;color:var(--studio-lavender-ink,#463360);background:var(--studio-lavender-surface,#eee8fa);margin-bottom:8px}
- .speaking-interview-mark i{width:5px;height:18px;border-radius:6px;background:currentColor}
- .speaking-interview-mark i:nth-child(2n){height:31px}.speaking-interview-mark i:nth-child(3){height:42px}
+ .speaking-interviewer{width:min(200px,46vw);height:auto;margin-bottom:4px}
+ .speaking-interviewer-mouth,[data-speaking] .speaking-interviewer-smile{visibility:hidden}
+ [data-speaking] .speaking-interviewer-mouth{visibility:visible}
+ .speaking-interviewer :is(.speaking-interviewer-head,.speaking-interviewer-eyes,.speaking-interviewer-mouth){transform-box:fill-box;transform-origin:center}
+ @media(prefers-reduced-motion:no-preference){
+  .speaking-interviewer-eyes{animation:speaking-blink 4.6s infinite}
+  [data-speaking] .speaking-interviewer-mouth{animation:speaking-talk .32s infinite alternate ease-in-out}
+  [data-recording] .speaking-interviewer-head{animation:speaking-nod 3.4s infinite ease-in-out}
+ }
+ @keyframes speaking-blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+ @keyframes speaking-talk{from{transform:scaleY(.3)}to{transform:scaleY(1.15)}}
+ @keyframes speaking-nod{0%,70%,100%{transform:translateY(0)}80%{transform:translateY(3px)}}
  /* The main action is always at the bottom right. Everything else starts from the left. */
  .speaking-actions:not(#speakingSetup *)>:is(.primary,#speakingFinish){order:1;margin-left:auto}
  .speaking-feedback-bar{position:sticky;bottom:0;z-index:2;margin-bottom:0;background:var(--studio-page-bg);border-top:1px solid var(--line,#ddd);padding:8px 0 max(8px,env(safe-area-inset-bottom))}
@@ -4639,7 +4648,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   #speakingQuestion{margin-top:8px}
   .speaking-clock{padding:6px 8px}
   .speaking-question-actions{margin-top:6px;padding-top:6px}
-  .speaking-interview-mark{width:48px;height:48px;margin:0}
+  .speaking-interviewer{width:72px;margin:0}
   .speaking-exam-active[data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{padding:4px 0}
   .speaking-interview strong{font-size:18px}
  }

@@ -108,7 +108,16 @@
       <progress id="speakingProgress" value="0" max="15" aria-label="문항 진행"></progress>
       <div class="speaking-task">
         <p id="speakingPrompt" class="speaking-prompt" lang="en"></p>
-        <div class="speaking-interview"><div class="speaking-interview-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><strong lang="en">Listen and respond</strong><span>질문을 듣고 답변하세요.</span></div>
+        <div class="speaking-interview"><svg class="speaking-interviewer" viewBox="0 0 160 160" aria-hidden="true">
+          <circle cx="80" cy="80" r="78" fill="#eee8fa"/>
+          <path d="M22 158c4-32 26-44 58-44s54 12 58 44z" fill="#6b5b95"/><path d="M62 116l18 20 18-20-6-6H68z" fill="#fffaf2"/>
+          <g class="speaking-interviewer-head"><circle cx="80" cy="27" r="14" fill="#5a3b2e"/><path d="M42 74c-3-30 14-44 38-44s41 14 38 44l-6 14H48z" fill="#5a3b2e"/>
+          <path d="M70 100h20v14c-5 6-15 6-20 0z" fill="#e3a987"/><ellipse cx="80" cy="77" rx="31" ry="33" fill="#f2c3a2"/>
+          <path d="M49 70c4-18 18-24 34-24-4 10-16 18-34 24zM83 46c14 0 25 8 28 24-13-3-23-11-28-24z" fill="#5a3b2e"/>
+          <g class="speaking-interviewer-eyes" fill="#33241d"><circle cx="67" cy="77" r="3.4"/><circle cx="93" cy="77" r="3.4"/></g>
+          <g fill="none" stroke="#463360" stroke-width="2.4"><circle cx="67" cy="77" r="10"/><circle cx="93" cy="77" r="10"/><path d="M77 76q3-2 6 0"/></g>
+          <path class="speaking-interviewer-smile" d="M71 95q9 7 18 0" fill="none" stroke="#a24b45" stroke-width="2.6" stroke-linecap="round"/><ellipse class="speaking-interviewer-mouth" cx="80" cy="97" rx="7" ry="5" fill="#8d3a38"/></g>
+        </svg><strong lang="en">Listen and respond</strong><span id="speakingInterviewNote">질문을 듣고 답변하세요.</span></div>
         <img id="speakingPicture" class="speaking-picture" hidden alt="사진 묘사 연습 이미지">
         <div id="speakingInformation" hidden lang="en"></div>
       </div>
