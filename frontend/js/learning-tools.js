@@ -305,28 +305,30 @@ function paintGardenSeeds(seeds){
  }
  host.replaceChildren(title,row,status);
 }
-// The greenhouse starts empty; every finished plant takes a place, the newest nearest the current pot.
-const greenhousePlaces=8;
-function paintGreenhouse(g){
+// The greenhouse starts empty. Each finished plant keeps its place; once full, a new one takes the oldest place.
+// My collection still holds every plant.
+const greenhousePhone=matchMedia('(max-width:649.98px)');
+function paintGreenhouse(count){
  const host=$('#greenhousePlants');
  if(!host)return;
- const key=gardenOwner+':'+g.cycle+':'+(gardenOrder||[]).join();
+ const places=greenhousePhone.matches?4:8;
+ const key=[gardenOwner,count,places,...(gardenOrder||[])].join();
  if(host.dataset.key===key)return;
  host.dataset.key=key;
  const plants=[];
- for(let place=0;place<Math.min(g.cycle,greenhousePlaces);place++){
-  const cycle=g.cycle>greenhousePlaces?g.cycle-1-place:place;
+ for(let cycle=Math.max(0,count-places);cycle<count;cycle++){
   const plant=make('div','greenhouse-plant');
-  plant.dataset.place=place+1;
+  plant.dataset.place=cycle%places+1;
   plant.innerHTML=StudioGardenArt.plant(3,57,cycle,gardenOwner,'greenhouse'+cycle,0,gardenOrder);
   plants.push(plant);
  }
  host.replaceChildren(...plants);
 }
+greenhousePhone.addEventListener('change',()=>{if(gardenOwner&&gardenSeenMaster!==null)paintGreenhouse(gardenSeenMaster)});
 function paintGarden(d){
  gardenOrder=d.variety_order;
  const {g,show}=gardenView(d,gardenOwner,'garden');
- paintGreenhouse(g);
+ paintGreenhouse(g.cycle);
  window.studioFriends?.mount(d);
  const newMaster=gardenSeenMaster!==null&&g.cycle>gardenSeenMaster;
  if(gardenSeenMaster!==g.cycle){

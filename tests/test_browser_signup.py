@@ -2984,6 +2984,15 @@ class StudentLanding(unittest.TestCase):
                             pot=page.locator('#gardenArt').bounding_box()
                             self.assertLessEqual(steps['y']+steps['height'],pot['y']+1)
                             self.assertLessEqual(scene['y']+scene['height']-pot['y']-pot['height'],12)
+                            # The greenhouse starts empty and only the student's finished plants fill it.
+                            places=page.locator('#greenhousePlants .greenhouse-plant')
+                            expect(places).to_have_count(0)
+                            room=8 if size['width']>=650 else 4
+                            for finished,shown in ((3,3),(room,room),(room+1,room)):
+                                page.evaluate('n=>paintGreenhouse(n)',finished)
+                                expect(places).to_have_count(shown)
+                                self.assertEqual(places.evaluate_all('all=>new Set(all.map(e=>e.dataset.place)).size'),shown)
+                            page.evaluate('()=>paintGreenhouse(0)')
                             if os.environ.get('LANDING_SHOTS'):
                                 page.wait_for_timeout(1000)
                                 page.screenshot(path=os.environ['LANDING_SHOTS']+f"/landing-{size['width']}.png")
