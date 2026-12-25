@@ -1327,8 +1327,19 @@ class BrowserDiary(unittest.TestCase):
                         # Both columns end together, with no empty area under the garden.
                         self.assertAlmostEqual(garden['y']+garden['height'],reports['y']+reports['height'],delta=1)
                     else:
-                        self.assertGreaterEqual(reports['y'],lesson['y']+lesson['height']-1)
-                        self.assertGreaterEqual(garden['y'],reports['y']+reports['height']-1)
+                        # Phones: the garden follows today's task, before My Progress.
+                        self.assertGreaterEqual(garden['y'],lesson['y']+lesson['height']-1)
+                        self.assertGreaterEqual(reports['y'],garden['y']+garden['height']-1)
+                    collection=page.locator('#gardenCollection')
+                    collection.evaluate("e=>{e.hidden=false;e.style.minHeight='80px'}")
+                    opened=collection.bounding_box()
+                    if width>=650:
+                        below=page.locator('.learning-study-grid').bounding_box()
+                        self.assertGreaterEqual(opened['y'],below['y']+below['height']-1)
+                    else:
+                        self.assertGreaterEqual(opened['y'],garden['y']+garden['height']-1)
+                        self.assertLessEqual(opened['y'],garden['y']+garden['height']+16)
+                    collection.evaluate("e=>{e.hidden=true;e.style.minHeight=''}")
 
                     actions=page.locator('#learningQuickActions>button').all()
                     self.assertEqual([b.inner_text() for b in actions],['공유일기 읽기','새로운 표현 배워보기'])
