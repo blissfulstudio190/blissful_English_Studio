@@ -142,6 +142,7 @@ _TEACHER_TITLE_PREFIXES = (
     (invoice_notice_key('manual-success', ''), '청구서 직접 발송 완료'),
     (invoice_notice_key('retry', ''), '청구서 발송 지연 · 자동 재시도 중'),
     (invoice_notice_key('points', ''), '쌤포인트 잔여량 확인'),
+    (invoice_notice_key('session', ''), '결제선생 로그인 확인 필요'),
     (INVOICE_NOTICE_PREFIX, '청구서 발송 확인 필요'),
     ('system_error:ai-budget:', 'AI 서비스 비용 알림'),
 )

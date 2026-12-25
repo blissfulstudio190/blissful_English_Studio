@@ -219,17 +219,31 @@ class ProviderQueueTest(unittest.TestCase):
         self.assertEqual(self.c.execute("SELECT status FROM pass_orders WHERE id='new'").fetchone()[0], 'card_pending')
         self.assertFalse(teacher_notice_dispatchable(self.c, {'id':key}))
 
-    def test_no_fallback_for_untagged_historical_or_nontransient_failure(self):
-        self.exhaust_browser('untagged', tagged=False)
-        self.assertEqual(self.state('untagged'), 'failed')
-        self.add('blocked', 'playwright')
-        self.c.execute("UPDATE card_invoice_jobs SET invoice_code='ABCDEF123456' WHERE order_id='blocked'")
-        # Failure is terminal even if the opt-in is set.
+    def fail_claimed(self, order_id, *, code='ABCDEF123456', reason=None):
+        self.add(order_id, 'playwright')
+        self.c.execute('UPDATE card_invoice_jobs SET invoice_code=? WHERE order_id=?', (code, order_id))
         delivery = queue._next(self.c, self.now+200, self.eligible, provider='playwright', fallback_enabled=True)
         claim = queue.transition(self.c, 'claim', delivery, '', self.now+201, self.eligible, provider='playwright')
         self.assertTrue(queue.transition(self.c, 'failed', delivery, claim, self.now+202, self.eligible,
-                                         provider='playwright', fallback_enabled=True))
-        self.assertEqual(self.state('blocked'), 'failed')
+                                         provider='playwright', fallback_enabled=True, failure_message=reason))
+        # The old browser lease can neither authorize nor fail the order again.
+        for event in ('authorize', 'failed'):
+            self.assertIsNone(queue.transition(self.c, event, delivery, claim, self.now+203, self.eligible,
+                                               provider='playwright', fallback_enabled=True))
+            if self.c.in_transaction:
+                self.c.rollback()
+
+    def test_pre_grant_failure_uses_phone_but_untagged_or_no_points_does_not(self):
+        self.exhaust_browser('untagged', tagged=False)
+        self.assertEqual(self.state('untagged'), 'failed')
+        self.fail_claimed('historical', code=None)
+        self.assertEqual(self.state('historical'), 'failed')
+        self.fail_claimed('points', code='ABCDEF123457', reason=queue.browser.NO_POINTS)
+        self.assertEqual(self.state('points'), 'failed')
+        self.fail_claimed('blocked')
+        self.assertEqual(tuple(self.c.execute(
+            "SELECT provider,state,attempts FROM card_invoice_jobs WHERE order_id='blocked'").fetchone()),
+            (queue.DEVICE_FALLBACK, 'queued', 0))
 
     def test_fallback_expired_pre_grant_is_manual_candidate_not_automatic_retry(self):
         now, _, _ = self.exhaust_browser()
@@ -677,6 +691,17 @@ print(json.dumps({'event':'result','status':'sent','reason':''}),flush=True)
         with self.assertRaises(DeliveryBlocked):
             self.run_child(code, authorize=authorize)
         authorize.assert_called_once_with()
+
+    def test_login_check_never_receives_a_grant(self):
+        from studio_payssam_attempt import _run
+        from studio_payssam_browser import DeliveryBlocked
+        def run(message):
+            return _run({'operation':'session'}, None, None, [sys.executable, '-c',
+                f"import sys;sys.stdin.readline();print('{message}',flush=True)"], 5, 5)
+        self.assertTrue(run('{"event":"result","status":"active","reason":""}'))
+        for message in ('{"event":"authorize"}', '{"event":"result","status":"sent","reason":""}'):
+            with self.assertRaises(DeliveryBlocked):
+                run(message)
 
     def test_timing_budget_and_unrelated_secrets_are_not_inherited(self):
         import os
