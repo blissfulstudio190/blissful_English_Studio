@@ -2,11 +2,14 @@
 /* 오늘의 10분 on My Learning. No filled primary button: this is an invitation. */
 #tenMinutes{margin:0;padding:14px;border:1px solid #e6dcc4;border-radius:10px;background:#f8f5ed;scroll-margin-top:90px;display:grid;align-content:start;gap:10px;min-width:0}
 #tenMinutes[hidden]{display:none}
-/* Under the next lesson, level with the garden's lower edge. Today's Learning follows below. */
+/* Under the next lesson. The garden keeps its place beside all three cards. */
 @media(min-width:650px){
- #studentProgress .journey-top-grid>#tenMinutes{grid-column:1;grid-row:2}
- #studentProgress .journey-top-grid:has(>#tenMinutes:not([hidden])):has(>#learningGarden:not(.hidden))>.learning-daily{grid-row:3}
- #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>#tenMinutes{grid-column:1/-1;grid-row:auto}
+ #studentProgress .learning-dashboard-side .journey-top-grid:has(>#tenMinutes:not([hidden])){grid-template-rows:auto auto 1fr}
+ #studentProgress .journey-top-grid>#tenMinutes{grid-column:1}
+ /* Three cards make the garden tall, so its plant is larger too. */
+ #studentProgress .journey-top-grid:has(>#tenMinutes:not([hidden])):not(:has(#myProgressMore[open]))>#learningGarden #gardenArt{width:min(72%,280px)}
+ #studentProgress .journey-top-grid:has(>#tenMinutes:not([hidden]))>#learningGarden{grid-row:1/span 3}
+ #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>#tenMinutes{grid-column:1/-1}
 }
 #tenMinutes .start-steps button{flex:none;min-width:min(6.5rem,45%);min-height:44px;margin:0;font-size:1rem}
 #tenMinutes .start-done{min-width:6.5rem;text-align:center;color:#304f3b;font-size:1rem}
