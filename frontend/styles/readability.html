@@ -3457,8 +3457,15 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .live-lesson-actions>.live-lesson-meet{border:1px solid currentColor;text-decoration:none}
  @media(max-width:560px){.live-lesson-actions{flex:1 1 100%}.live-lesson-actions>:is(button,a){flex:1 1 0}}
  #teacherTodayLessons>.teacher-today-row.is-live{background:#f3f8f5}
- #teacherTodayLessons>.teacher-today-row{display:grid;grid-template-columns:60px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}
- .teacher-today-row>div{display:grid;gap:2px;overflow-wrap:anywhere}
+ /* Time and name share the first line; the lesson type and Lesson prep start under the name. */
+ #teacherTodayLessons>.teacher-today-row{--time-column:52px;display:grid;grid-template-columns:var(--time-column) minmax(0,1fr) auto;align-items:center;gap:2px 8px;padding:8px 0;border-bottom:1px solid var(--line)}
+ #teacherTodayLessons>.teacher-today-row:last-child{border-bottom:0;padding-bottom:0}
+ #teacherUnwrittenNotes{margin-top:8px}
+ .teacher-today-row>div{display:contents}
+ .teacher-today-row>strong,.teacher-today-row>div>*{min-width:0;margin:0;line-height:1.4;overflow-wrap:anywhere}
+ .teacher-today-row>div>strong{grid-column:2;grid-row:1}
+ .teacher-today-row>div>span{grid-column:2;grid-row:2}
+ #teacherTodayLessons>.teacher-today-row>button{grid-column:3;grid-row:1/span 2;min-width:118px;margin:0}
  .teacher-workspace-nav{padding:8px 12px;margin-inline:auto;max-width:1200px}
  @media(max-width:1349px){
   body.teacher-compact-workspace #teacherWorkspaceSideNav{width:calc(100% - 2 * var(--studio-page-gutter));max-width:var(--studio-active-page-max);padding-inline:0}
@@ -3612,7 +3619,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .teacher-today-metrics{gap:var(--studio-control-gap)}
  .teacher-dashboard-metric{padding:var(--studio-action-padding-block) var(--studio-action-padding-compact);min-height:64px}
  .teacher-dashboard-metric strong{font-size:21px}
- #teacherTodayLessons>.teacher-today-row{grid-template-columns:46px minmax(0,1fr) auto;gap:5px}
+ .teacher-today-row>div>span{grid-column:2/-1}
+ #teacherTodayLessons>.teacher-today-row>button{grid-row:1}
  .teacher-library button,.teacher-picker-students button{min-height:44px}
  .teacher-workspace-nav{padding:5px 8px}
 }
