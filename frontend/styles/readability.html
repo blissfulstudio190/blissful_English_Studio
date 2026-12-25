@@ -834,7 +834,7 @@
  #studentProgress .journey-top-grid>:is(.progress-next,.learning-study-grid){grid-column:1}
  /* Garden matches the left column. Its plant takes the spare height, and more when My Progress opens. */
  #studentProgress .journey-top-grid>#learningGarden{grid-column:2;grid-row:1/span 2;display:flex;flex-direction:column}
- #studentProgress .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px}
+ #studentProgress .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
  #studentProgress #learningGarden #gardenArt{width:min(56%,176px)}
  #studentProgress .journey-top-grid:has(#myProgressMore[open])>#learningGarden #gardenArt{width:min(90%,320px)}
  #studentProgress #learningGarden .garden-current{display:block;width:min(100%,242px);text-align:center}

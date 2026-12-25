@@ -2971,6 +2971,12 @@ class StudentLanding(unittest.TestCase):
                             expect(page.locator('#journeyTab')).to_have_attribute('aria-selected','true')
                             # A lesson-free member still has a direct way to book.
                             expect(page.locator('#myLessons').get_by_role('button',name='수업 예약하기')).to_be_visible()
+                            if size['width']>=650:
+                                # The pot rests at the bottom of a tall garden card, just above the watering row.
+                                expect(page.locator('#gardenArt svg, #gardenArt img').first).to_be_visible()
+                                plant=page.locator('#learningGarden .garden-main').bounding_box()
+                                stage=page.locator('#learningGarden .garden-current').bounding_box()
+                                self.assertLessEqual(plant['y']+plant['height']-stage['y']-stage['height'],12)
                             if os.environ.get('LANDING_SHOTS'):
                                 page.wait_for_timeout(1000)
                                 page.screenshot(path=os.environ['LANDING_SHOTS']+f"/landing-{size['width']}.png")
