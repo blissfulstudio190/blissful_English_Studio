@@ -108,7 +108,17 @@
       <progress id="speakingProgress" value="0" max="15" aria-label="문항 진행"></progress>
       <div class="speaking-task">
         <p id="speakingPrompt" class="speaking-prompt" lang="en"></p>
-        <div class="speaking-interview"><div class="speaking-interview-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><strong lang="en">Listen and respond</strong><span>질문을 듣고 답변하세요.</span></div>
+        <div class="speaking-interview"><div class="speaking-interviewer" aria-hidden="true">
+          <img src="/static/speaking-interviewer/body.webp" alt="" width="480" height="480" loading="lazy" decoding="async">
+          <div class="speaking-interviewer-head"><img src="/static/speaking-interviewer/head.webp" alt="" width="480" height="480" loading="lazy" decoding="async">
+          <svg viewBox="0 0 400 400"><g class="speaking-interviewer-eyes" fill="#33221d"><ellipse cx="179" cy="150" rx="5.4" ry="7.6"/><ellipse cx="237" cy="150" rx="5.4" ry="7.6"/></g>
+          <g fill="none" stroke="#46302a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path class="speaking-interviewer-smile" d="M190 196c9 9 25 9 34 0"/>
+          <g class="speaking-interviewer-mouth" fill="#ee9c96" stroke-width="2.8">
+          <path d="M196 198c7-3 15-3 22 0-3 6-7 8-11 8s-8-2-11-8z"/>
+          <path d="M193 196c9-3 19-3 28 0-1 10-7 16-14 16s-13-6-14-16z"/>
+          <path d="M207 194c5 0 8 4 8 8 0 5-3 9-8 9s-8-4-8-9c0-4 3-8 8-8z"/>
+          <path d="M194 200c8 4 18 4 26 0" fill="none"/></g></g></svg></div>
+        </div><strong lang="en">Listen and respond</strong><span id="speakingInterviewNote">질문을 듣고 답변하세요.</span></div>
         <img id="speakingPicture" class="speaking-picture" hidden alt="사진 묘사 연습 이미지">
         <div id="speakingInformation" hidden lang="en"></div>
       </div>

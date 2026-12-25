@@ -5,7 +5,7 @@
  // Fail closed in read-only snapshots and incomplete sandbox initialization.
  const sampleSession=window.studioStudentPreview&&window.studioSelectedStudentPreview===false&&window.studioSampleSession;
  if(window.studioStudentPreview&&!sampleSession)return;
- const names=['Title','Setup','TossGoal','Start','Exit','SurveyEdit','SurveyNew','SurveySummary','SurveySaveRow','SurveySave','Survey','SurveyCount','SurveyProgress','SurveyTitle','SurveyOptions','SurveyBack','SurveyNext','ShowText','QuestionMore','PracticeMore','LevelGroup','AssessmentOptions','OpicGoalGroup','OpicGoal','OpicGoalNote','TossGoalGroup','TossGoalNote','TossTable','Orientation','OrientationMeta','OrientationGuide','ConsentGroup','VoiceRow','VoiceChoice','VoiceInfo','AutoRow','AutoTranscribe','AutoLabel','AutoGuide','AutoInfo','AutoSaveRow','AutoSave','StartBar','TextStart','OrientationBack','SampleListen','SampleMic','BeginExam','Adjustment','AdjustmentTime','Question','QuestionNumber','QuestionType','Progress','Phase','Countdown','RecordBar','RecordTime','Meter','TimeLimits','ReadingLimitRow','ReadingLimit','PrepLimit','AnswerLimit','Prompt','Picture','Information','Listen','Advance','Skip','PracticeReview','PracticeTitle','PracticeAIStatus','PracticeContent','Retry','PracticeNext','Review','Report','Summary','ReviewGoal','AIStatus','AnalyzeAll','TranscribeAll','ToggleAll','BatchStatus','FocusSummary','Recordings','Restart','Finish','Status'];
+ const names=['Title','Setup','TossGoal','Start','Exit','SurveyEdit','SurveyNew','SurveySummary','SurveySaveRow','SurveySave','Survey','SurveyCount','SurveyProgress','SurveyTitle','SurveyOptions','SurveyBack','SurveyNext','InterviewNote','ShowText','QuestionMore','PracticeMore','LevelGroup','AssessmentOptions','OpicGoalGroup','OpicGoal','OpicGoalNote','TossGoalGroup','TossGoalNote','TossTable','Orientation','OrientationMeta','OrientationGuide','ConsentGroup','VoiceRow','VoiceChoice','VoiceInfo','AutoRow','AutoTranscribe','AutoLabel','AutoGuide','AutoInfo','AutoSaveRow','AutoSave','StartBar','TextStart','OrientationBack','SampleListen','SampleMic','BeginExam','Adjustment','AdjustmentTime','Question','QuestionNumber','QuestionType','Progress','Phase','Countdown','RecordBar','RecordTime','Meter','TimeLimits','ReadingLimitRow','ReadingLimit','PrepLimit','AnswerLimit','Prompt','Picture','Information','Listen','Advance','Skip','PracticeReview','PracticeTitle','PracticeAIStatus','PracticeContent','Retry','PracticeNext','Review','Report','Summary','ReviewGoal','AIStatus','AnalyzeAll','TranscribeAll','ToggleAll','BatchStatus','FocusSummary','Recordings','Restart','Finish','Status'];
  const ui=Object.fromEntries(names.map(id=>[id,get(id)])),data=StudioSpeakingExam;
  const sample=sampleSession?studioSampleSpeakingScreen(ui,data):null;
  const readingSize=typeof studyReadingSizeControl==='function'?studyReadingSizeControl(()=>[ui.Prompt,...panel.querySelectorAll('.speaking-model-answer,.speaking-review-prompt')].filter(Boolean)):null;
@@ -22,7 +22,8 @@
  const library=get('Library');
  let requestPlan=null,firstTakes=[],librarySeq=0;
  // Optional services must not keep a student from starting. Older browsers lack timeout().
- const SOUND_WAIT=10000,START_WAIT=6000,startSignal=()=>({signal:AbortSignal.timeout?.(START_WAIT)});
+ let replyTimer=null;
+ const REPLAY_WAIT=5000,SOUND_WAIT=10000,START_WAIT=6000,startSignal=()=>({signal:AbortSignal.timeout?.(START_WAIT)});
  const surveyEndpoint='studio/opic-survey',surveyVersion=1;
  let savedSurvey=null;
  function showSurveyActions(snapshot=null){
@@ -192,10 +193,10 @@
   }catch{void context?.close?.().catch(()=>{});}
  }
  function status(message=''){ui.Status.textContent=message;}
- function clearTimer(){if(timer!==null)clearInterval(timer);timer=null;}
+ function clearTimer(){if(timer!==null)clearInterval(timer);timer=null;clearInterval(replyTimer);replyTimer=null;}
  function clearOverallTimer(){if(overallTimer!==null)clearInterval(overallTimer);overallTimer=null;}
  function stopSpeech(){
-  ++speechRun;
+  ++speechRun;ui.Question.removeAttribute('data-speaking');
   if(speechTimeout!==null)clearTimeout(speechTimeout);speechTimeout=null;
   if(speech){speech.onended=speech.onerror=null;speech.pause();speech.removeAttribute('src');speech=null;}
   clearTimeout(slowTimer);
@@ -366,7 +367,7 @@
  function renderOrientation(){
   show('orientation');status();ui.SampleListen.textContent='소리 확인';restoreChoices();paintMic();void prepareConsent();
   ui.OrientationMeta.textContent=exam==='opic'?(isPractice()?'12–15문항 · 전체 시간 제한 없음':'12–15문항 · 전체 40분 · 문항별 시간 제한 없음'):'11문항 · 유형별 준비 및 답변 타이머';
-  ui.OrientationGuide.textContent=isPractice()?'문항마다 녹음을 다시 듣고, AI 피드백을 확인하거나 다시 답변할 수 있습니다.':exam==='opic'?'질문은 최대 두 번 듣고 답변하세요. 1차 7문항 후 난이도를 다시 선택합니다.':'시험을 시작하면 안내 음성, 준비 시간, 답변 녹음이 순서대로 자동 진행됩니다.';
+  ui.OrientationGuide.textContent=isPractice()?'문항마다 녹음을 다시 듣고, AI 피드백을 확인하거나 다시 답변할 수 있습니다.':exam==='opic'?'질문은 최대 두 번 들을 수 있고, 질문이 끝나면 5초 뒤 자동으로 녹음돼요. 1차 7문항 후 난이도를 다시 선택합니다.':'시험을 시작하면 안내 음성, 준비 시간, 답변 녹음이 순서대로 자동 진행됩니다.';
   sample?.orientation();
   libraryRequest=fetchLibrary(session);prepareFocus();
   if(requestPlan){
@@ -638,10 +639,10 @@
   const tick=()=>{if(!current(token)){cleanup();return;}const left=Math.max(0,(until-performance.now())/1000);ui.Countdown.textContent=data.clock(left);if(left===0){clearTimer();done();}};
   timer=setInterval(tick,100);tick();
  }
- function beginPreparation(){const q=question();phase='prepare';ui.Skip.hidden=true;ui.Phase.textContent='준비 시간';ui.Advance.hidden=!isPractice();ui.Advance.disabled=false;ui.Advance.textContent='답변 시작';countdown(q.prep,record);}
+ function beginPreparation(){const q=question();phase='prepare';void beep();ui.Skip.hidden=true;ui.Phase.textContent='준비 시간';ui.Advance.hidden=!isPractice();ui.Advance.disabled=false;ui.Advance.textContent='답변 시작';countdown(q.prep,record);}
  function playTossPrompt(){
   const q=question();clearTimer();phase='listening';ui.Skip.hidden=true;ui.Prompt.hidden=false;ui.Phase.textContent='문제 듣기';ui.Countdown.textContent=data.clock(q.prep);ui.Advance.disabled=true;ui.Listen.hidden=true;
-  speak(voiceText(q),ui.Listen,beginPreparation);
+  speak(voiceText(q),ui.Listen,()=>beginPreparation());
  }
  function beginTossQuestion(){
   questionNotes.replaceChildren();
@@ -650,8 +651,21 @@
  }
  function listenOpic(){
   if(phase!=='ready'||!speechAvailable()||(listens[index]||0)>=2)return;
-  listens[index]=(listens[index]||0)+1;phase='listening';ui.Listen.disabled=true;ui.Advance.disabled=true;ui.Skip.disabled=true;
-  speak(question().prompt,ui.Listen,()=>{phase='ready';ui.Listen.textContent='문제 듣기 ('+listens[index]+'/2)';ui.Listen.disabled=listens[index]>=2;ui.Advance.disabled=false;ui.Skip.disabled=false;});
+  clearTimer();listens[index]=(listens[index]||0)+1;phase='listening';ui.InterviewNote.textContent='질문을 듣고 답변하세요.';ui.Listen.disabled=true;ui.Advance.disabled=true;ui.Skip.disabled=true;
+  speak(question().prompt,ui.Listen,failed=>{phase='ready';ui.Listen.textContent='문제 듣기 ('+listens[index]+'/2)';ui.Listen.disabled=listens[index]>=2;ui.Advance.disabled=false;ui.Skip.disabled=false;if(!failed&&ui.Prompt.hidden)replyCountdown();});
+ }
+ // As in the real OPIc, the answer starts by itself unless the question is played again.
+ // A learner who opens the text gets time to read it and starts the answer with the button.
+ function replyCountdown(){
+  const token=session,until=performance.now()+(listens[index]<2?REPLAY_WAIT:1000);
+  const tick=()=>{
+   if(!current(token)||phase!=='ready'||expired){clearInterval(replyTimer);replyTimer=null;return;}
+   if(document.hidden)return;
+   const left=Math.ceil((until-performance.now())/1000);
+   ui.InterviewNote.textContent=Math.max(1,left)+'초 뒤 녹음이 시작돼요.'+(listens[index]<2?' 다시 들으려면 문제 듣기를 누르세요.':'');
+   if(left<=0){clearInterval(replyTimer);replyTimer=null;void record();}
+  };
+  clearInterval(replyTimer);replyTimer=setInterval(tick,200);tick();
  }
  function next(blob=null,elapsed=0){
   if(blob?.size)results[index]={blob,url:URL.createObjectURL(blob),elapsed};
@@ -673,6 +687,8 @@
   if(limit<=0){expired=true;review();return;}
   phase='permission';ui.Phase.textContent='마이크 준비 중';ui.Listen.hidden=true;ui.Advance.hidden=exam==='toss'&&!isPractice();ui.Advance.disabled=true;ui.Skip.hidden=true;ui.Skip.disabled=true;
   if(exam==='toss')ui.Countdown.textContent=data.clock(limit);
+  // The recording and its timer start after the beep, so the beep is not part of the answer.
+  if(exam==='toss'||!isPractice()){await beep();if(!current(token)||phase!=='permission')return;}
   recorder=createStudyRecorder(ui.RecordTime,{durationMs:limit*1000,clockSeconds:exam==='opic'?0:limit,onStream:watchLevel,openStream:openMic,closeStream:restMic,onError:()=>{if(current(token))captureFailed('녹음을 사용할 수 없습니다. 다시 시도해 주세요.');}});
   try{
    const started=await recorder.start(()=>current(token)&&phase==='permission'&&!document.hidden&&!expired,()=>{},(blob,elapsed)=>{
@@ -680,7 +696,7 @@
    });
    if(!current(token)||expired)return;
    if(!started){captureFailed('마이크를 시작할 수 없습니다.');return;}
-   phase='recording';status();ui.RecordBar.hidden=false;ui.Question.dataset.recording='true';ui.Phase.textContent=exam==='opic'&&!isPractice()?'전체 남은 시간 · 답변 중':'답변 중';ui.Advance.textContent=exam==='opic'&&!isPractice()?'다음':'녹음 완료';ui.Advance.disabled=exam==='toss'&&!isPractice();
+   phase='recording';status();ui.InterviewNote.textContent='듣고 있어요. 답변이 끝나면 다음을 누르세요.';ui.RecordBar.hidden=false;ui.Question.dataset.recording='true';ui.Phase.textContent=exam==='opic'&&!isPractice()?'전체 남은 시간 · 답변 중':'답변 중';ui.Advance.textContent=exam==='opic'&&!isPractice()?'다음':'녹음 완료';ui.Advance.disabled=exam==='toss'&&!isPractice();
    if(exam==='toss')countdown(limit,finishRecording);prefetchNextVoice();
   }catch{if(current(token))captureFailed('마이크 권한 또는 브라우저의 녹음 지원을 확인해 주세요.');}
  }
@@ -690,6 +706,26 @@
  // One player is started by the tap and reused for every question.
  let player=null,slowTimer=null;
  const SILENCE='data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
+ let beepSound='';
+ function beep(){
+  if(!player||sample)return Promise.resolve();
+  stopSpeech();
+  return new Promise(resolve=>{
+   const sound=speech=player;
+   const done=()=>{clearTimeout(limit);sound.onended=sound.onerror=null;resolve();};
+   // A blocked or missing sound must never hold up the answer.
+   const limit=setTimeout(done,900);
+   try{
+    if(!beepSound){
+     const samples=new Float32Array(4800);
+     for(let i=0;i<samples.length;i++)samples[i]=.5*Math.sin(2*Math.PI*880*i/16000)*Math.min(1,i/160,(samples.length-i)/480);
+     beepSound='data:audio/wav;base64,'+studyWavBase64({getChannelData:()=>samples});
+    }
+    sound.onended=sound.onerror=done;sound.volume=1;sound.src=beepSound;
+    Promise.resolve(sound.play()).catch(done);
+   }catch{done();}
+  });
+ }
  function unlockSound(){
   if(player||sample)return;
   player=new Audio(SILENCE);
@@ -704,7 +740,7 @@
    if(!valid())return;
    stopSpeech();
    if(failed){if(['listening','ready'].includes(phase)){ui.Prompt.hidden=false;ui.ShowText.hidden=true;}status('시험 음성을 사용할 수 없어 화면의 문제를 표시합니다.');}
-   if(done)done();
+   if(done)done(failed);
   };
   if(!speechAvailable()){finish(true);return;}
   suspendInlineStudy();button.textContent='음성 준비 중…';
@@ -717,7 +753,7 @@
     speechUrl=URL.createObjectURL(blob);speech=player||new Audio();speech.src=speechUrl;speech.preload='auto';
     speech.onended=()=>finish();speech.onerror=()=>finish(true);button.textContent='듣는 중…';
     await speech.play();
-    if(valid())clearTimeout(slowTimer);
+    if(valid()){clearTimeout(slowTimer);ui.Question.dataset.speaking='true';}
    }catch{finish(true);}
   })();
  }
@@ -1414,7 +1450,7 @@
   else if(phase==='reading'&&isPractice())playTossPrompt();
   else if(phase==='error'||phase==='prepare'&&isPractice())void record();
   else if(phase==='recording'&&(exam==='opic'||isPractice()))finishRecording();};
- ui.ShowText.onclick=()=>{ui.Prompt.hidden=false;ui.ShowText.hidden=true;};
+ ui.ShowText.onclick=()=>{if(phase==='ready')clearTimer();ui.Prompt.hidden=false;ui.ShowText.hidden=true;};
  ui.Listen.onclick=()=>{
   unlockSound();
   if(!ownsSession()||phase!=='ready')return;
