@@ -8517,6 +8517,7 @@ class BrowserDiary(unittest.TestCase):
             expect(box).to_contain_text('오늘 복습할 건 다 했어요')
             expect(box.locator('li')).to_have_count(0)
             expect(box.get_by_role('button')).to_have_count(0)
+            expect(box.locator('h3')).to_have_css('color','rgb(49, 92, 135)')
             fits('nothing-due');beside('nothing-due')
             # The same empty schedule without a review today is a day to rest, not a finished one.
             with studio.db() as c:
@@ -8528,6 +8529,7 @@ class BrowserDiary(unittest.TestCase):
             expect(box.locator('h3')).to_have_text('오늘은 쉬어 가는 날')
             expect(box).not_to_contain_text('Finished!')
             expect(box.get_by_role('button')).to_have_count(0)
+            expect(box.locator('h3')).to_have_css('color','rgb(49, 92, 135)')
             fits('rest');beside('rest')
             with studio.db() as c:c.executemany('UPDATE vocab_review_schedule SET last_review=? WHERE item_id=?',reviewed)
             with studio.db() as c:
