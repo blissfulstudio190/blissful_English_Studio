@@ -322,7 +322,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.goto('https://studio.test/')
                     # Wait for the authenticated initial route before navigating away.
                     landing='teacher' if role=='teacher' else 'myLessons'
-                    page.wait_for_function("""([role,landing]) => sessionReady &&
+                    page.wait_for_function("""([role,landing]) => sessionReady && (!(student||admin)||!!window.studentJournal) &&
                         qaIdentity()===(role==='teacher'?'teacher':'student:fictional') &&
                         currentStudioView===landing""",arg=[role,landing])
                     expect(page.locator('#'+landing)).to_be_visible()
@@ -948,7 +948,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.on('pageerror', lambda exc: errors.append(str(exc)))
                     page.route('**/*', serve)
                     page.goto('https://studio.test/')
-                    page.wait_for_function('sessionReady')
+                    page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                     page.evaluate("""async()=>{
                         const item={id:'pdf',title:'Sample',text:'',attachment:{name:'Sample.pdf',data:'YWJj'}};
                         const second={...item,id:'pdf2',attachment:{name:'Sample.pdf',data:'ZGVm'}};
@@ -1058,7 +1058,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page = browser.new_page(viewport=dict(width=width, height=800), service_workers='block')
                 page.route('**/*', serve)
                 page.goto('https://studio.test/?page=passes')
-                page.wait_for_function('sessionReady')
+                page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                 page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                 expect(page.locator('.journal-apple-toggle')).to_be_visible()
                 page.locator('.journal-media-tools .journal-media-action').nth(2).click()
@@ -1118,7 +1118,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page = browser.new_page(viewport=dict(width=430, height=800), service_workers='block')
                 page.route('**/*', serve)
                 page.goto('https://studio.test/?page=passes')
-                page.wait_for_function('sessionReady')
+                page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                 page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                 expect(page.locator('.journal-apple-toggle')).to_have_text('Love Options')
                 self.assertFalse(page.get_by_label('Title (Topic)').get_attribute('placeholder'))
@@ -1171,7 +1171,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page = browser.new_page(viewport=dict(width=width, height=height), service_workers='block')
                     page.route('**/*', serve)
                     page.goto('https://studio.test/?page=passes')
-                    page.wait_for_function('sessionReady')
+                    page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                     page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                     tabs = page.locator('.journal-switch>[data-version]')
                     expect(tabs).to_have_count(3)
@@ -1246,7 +1246,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page = browser.new_page()
                     page.route('**/*', serve)
                     page.goto('https://studio.test/')
-                    page.wait_for_function('sessionReady')
+                    page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                     page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                     lesson = page.locator('.journal-lesson')
                     launch = page.locator('.journal-practice-toggle')
@@ -6378,7 +6378,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page = browser.new_page(service_workers='block', viewport=dict(width=390, height=844))
             page.route('**/*', serve)
             page.goto('https://studio.test/')
-            page.wait_for_function('sessionReady')
+            page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
             page.evaluate("""async()=>{
                 const ui=await import('/static/speaking-kit/ui.js');
                 const kit=await import('/static/speaking-kit/bridge.js');
@@ -7515,7 +7515,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
             page.add_init_script("HTMLMediaElement.prototype.play = async function() {}")
             page.route('**/*', serve)
             page.goto('https://studio.test/?page=passes')
-            page.wait_for_function('sessionReady')
+            page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
 
             def check(selector, count, equal=False, compact=False):
                 actions = page.locator(selector)

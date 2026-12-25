@@ -95,10 +95,13 @@ def script_tags(role):
     core = f'<script id="studioCore" src="{urls["core"]}" data-study="{urls["study"]}" data-accounting="{urls["accounting"]}" data-speaking="{urls["speaking"]}"></script>'
     if role == 'teacher':
         core += f'<script src="{urls["accounting"]}"></script>'
-    study = f'<script src="{urls["study"]}"></script>' if role != 'guest' else ''
     preload = ''.join(f'<link rel="preload" as="script" href="{url}">'
-                      for url in re.findall(r' src="([^"]+)"', core + study))
-    return core, study, preload
+                      for url in re.findall(r' src="([^"]+)"', core))
+    # The Reader and journal run after the first page is up (ensureStudioScripts).
+    # Fetch them early, but behind everything that page needs.
+    if role != 'guest':
+        preload += f'<link rel="preload" as="script" fetchpriority="low" href="{urls["study"]}">'
+    return core, preload
 
 
 @lru_cache(maxsize=1)
@@ -112,5 +115,5 @@ def shell_sections(day, fields):
 
 def startup_shell(day, fields, role):
     head, body, middle, footer = shell_sections(day, fields)
-    core, study, preload = script_tags(role)
-    return ''.join((head, preload, body, core, middle, study, footer))
+    core, preload = script_tags(role)
+    return ''.join((head, preload, body, core, middle, footer))

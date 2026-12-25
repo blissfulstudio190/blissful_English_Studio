@@ -6006,15 +6006,17 @@ class LaunchReadiness(unittest.TestCase):
         member, teacher = self.member(), self.teacher()
         with teacher.session_transaction() as sess:
             sess.permanent = True
-        for client, groups in [(guest, ['home']), (member, ['core','study']),
-                               (teacher, ['core','accounting','study'])]:
+        for client, groups in [(guest, ['home']), (member, ['core']), (teacher, ['core','accounting'])]:
             page = client.get('/')
             self.assertEqual(page.headers['Cache-Control'], 'no-store')
             scripts = re.findall(r' src="(/studio-assets/(\w+)-([a-f0-9]+)\.js)"', page.get_data(as_text=True))
             self.assertEqual([group for _,group,_ in scripts], groups)
             links = re.findall(r'<link rel="preload" as="script" href="([^"]+)">', page.get_data(as_text=True))
             self.assertEqual(links, [url for url,_,_ in scripts])
-            for url, _, digest in scripts:
+            # The Reader and journal code is fetched early at low priority and runs after the first page.
+            later = re.findall(r'<link rel="preload" as="script" fetchpriority="low" href="(/studio-assets/(study)-([a-f0-9]+)\.js)">', page.get_data(as_text=True))
+            self.assertEqual(len(later), 0 if client is guest else 1)
+            for url, _, digest in scripts + later:
                 asset = client.get(url, headers={'Accept-Encoding':'gzip'})
                 self.assertNotIn('Set-Cookie', asset.headers)
                 self.assertIn('immutable', asset.headers['Cache-Control'])

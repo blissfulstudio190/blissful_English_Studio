@@ -31,6 +31,7 @@ from studio_diary_recordings import register_diary_recordings
 from studio_diary_schema import ensure_diary_schema as schema
 # Compatibility export for existing application callers.
 from studio_learning_rules import mistake_candidates
+from studio_request_timing import ai_call
 from studio_correction import proofreading_payload, parse_proofreading_response
 from studio_ai_budget import OPENAI_LIMIT_MESSAGE, learning_intro_active, openai_allowed, record_openai_usage, warn_provider_quota
 
@@ -366,8 +367,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         deadline = time.monotonic() + 28
         for attempt in range(2):
             try:
-                with urlopen(req,timeout=min(20,max(1,deadline-time.monotonic()))) as res:
-                    result=json.loads(res.read(100000))
+                with ai_call('diary_correction',payload['model']) as call:
+                    with urlopen(req,timeout=min(20,max(1,deadline-time.monotonic()))) as res:
+                        call['result']=result=json.loads(res.read(100000))
                 break
             except HTTPError as exc:
                 provider_code, provider_type, provider_reason, limits = diary_provider_diagnostics(app, exc)

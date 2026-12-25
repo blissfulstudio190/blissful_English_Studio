@@ -22,6 +22,7 @@ from studio_items import studio_text
 from studio_pronunciation import assessment_feedback, score
 from studio_question_rules import attempt_id
 from studio_request_context import body, error, review_request
+from studio_request_timing import ai_call
 from studio_web import app
 
 
@@ -125,7 +126,7 @@ def request_assessment(reference, audio, *, partial=False):
     params={'ReferenceText':reference,'GradingSystem':'HundredMark','Granularity':'Phoneme','PhonemeAlphabet':'IPA','Dimension':'Comprehensive','EnableMiscue':not partial,'EnableProsodyAssessment':False}
     req=Request('https://'+speech_service.SPEECH_REGION+'.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed',data=audio,headers={'Ocp-Apim-Subscription-Key':speech_service.SPEECH_KEY,'Content-Type':'audio/wav; codecs=audio/pcm; samplerate=16000','Pronunciation-Assessment':base64.b64encode(json.dumps(params).encode()).decode(),'Accept':'application/json'},method='POST')
     try:
-        with urlopen(req,timeout=25) as response: result=json.loads(response.read(2000000))
+        with ai_call('pronunciation'), urlopen(req,timeout=25) as response: result=json.loads(response.read(2000000))
         best=result.get('NBest',[])
         if result.get('RecognitionStatus')!='Success' or not best: return error('음성을 인식하지 못했습니다. 다시 녹음해 주세요.',422)
         feedback = assessment_feedback(best[0], partial=partial)
