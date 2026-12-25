@@ -241,7 +241,7 @@
     if(!(e.ctrlKey||e.metaKey)||e.altKey||!/^[zy]$/i.test(e.key))return;
     if(travelMedia(e.shiftKey||/^y$/i.test(e.key)?'redo':'undo'))e.preventDefault();
    });
-   ed.addEventListener('paste',e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));sync()});
+   ed.addEventListener('paste',e=>{e.preventDefault();insertPlainText(e.clipboardData.getData('text/plain'));sync()});
    ed.addEventListener('drop',e=>e.preventDefault());
   }
   const rows=richToolRows(bar);
