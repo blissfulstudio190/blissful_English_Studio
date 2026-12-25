@@ -2,7 +2,7 @@
 @media screen{
  #teacherWorkspaceSideNav .teacher-workspace-nav-items button{
   display:flex;align-items:center;justify-content:flex-start;gap:6px;min-height:44px;
-  box-sizing:border-box;position:relative;min-width:0;line-height:1.25;
+  box-sizing:border-box;position:relative;min-width:0;font-size:16px;line-height:1.25;
  }
  #teacherWorkspaceSideNav .teacher-workspace-nav-items button>[data-action-icon]{flex:none}
  #teacherWorkspaceSideNav .teacher-workspace-nav-items button>[data-action-icon]::before,
@@ -10,7 +10,7 @@
  .teacher-workspace-group{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;align-content:start}
  #teacherWorkspaceSideNav .teacher-workspace-label{
   display:flex;align-items:center;gap:6px;color:#415c4c;
-  font-family:var(--studio-display-font)!important;font-weight:400!important;
+  font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none;
   font-size:1rem;line-height:1.35;white-space:nowrap
  }
  #teacherWorkspaceSideNav .teacher-workspace-group button:focus-visible{outline-offset:-2px}
@@ -79,7 +79,7 @@
  .week-toolbar h2{margin:0;font-size:18px}
  .week-toolbar button{margin:0;min-width:44px;min-height:44px}
  .week-move{display:flex;align-items:center;gap:4px}
- .week-move b{min-width:9.5em;text-align:center;font-size:16px}
+ .week-move b{min-width:9.5em;text-align:center;font-weight:400;font-size:16px}
  .week-legend{display:flex;gap:6px;margin-left:auto;font-size:14px}
  .week-legend span{padding:4px 8px;border-radius:6px;border:1px solid #bfd3c1}
  .week-strip{display:none}
@@ -87,10 +87,10 @@
  .week-day{min-width:0}
  /* The date stays in view below the fixed site menu. */
  .week-head{position:sticky;top:64px;z-index:2;display:grid;gap:4px;padding:4px 0 6px;background:#fff;text-align:center}
- .week-head b{font-size:15px;line-height:1.3}
+ .week-head b{font-weight:400;font-size:15px;line-height:1.3}
  #weekCard .week-head select{width:100%;min-width:0;min-height:36px;margin:0;padding:4px;font-size:14px}
  .week-times{display:grid;gap:2px}
- #weekCard .week-cell{display:flex;align-items:center;gap:6px;min-width:0;width:100%;height:28px;margin:0;padding:0 6px;border:1px solid transparent;border-radius:5px;font-size:14px;line-height:1.2;text-align:left;user-select:none}
+ #weekCard .week-cell{display:flex;align-items:center;gap:6px;min-width:0;width:100%;height:28px;margin:0;padding:0 6px;border:1px solid transparent;border-radius:5px;font-size:14px;font-weight:400;line-height:1.2;text-align:left;user-select:none}
  .week-time{font-variant-numeric:tabular-nums}
  .week-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  #weekCard .open{background:#fff;border-color:#a9c2ab;color:#26352c}
@@ -102,7 +102,8 @@
  #weekCard .week-more{width:100%;min-height:36px;margin:6px 0;font-size:14px}
  .week-bar{position:sticky;bottom:8px;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:10px;border:1px solid #cfc2df;border-radius:10px;background:#fff;box-shadow:0 4px 16px #2a1a4022;font-size:16px;overflow-wrap:anywhere}
  .week-bar:empty{display:none}
- .week-bar input{flex:1 1 150px;width:auto;min-height:44px;margin:0}
+ .week-bar strong{font-weight:400}
+ .week-bar input{flex:1 1 150px;width:auto;min-width:0;min-height:44px;margin:0}
  .week-book{display:flex;flex:1 0 100%;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;margin:0;padding-bottom:8px;border-bottom:1px solid #e3dbec}
  #weekCard .week-book select{flex:1 1 180px;width:auto;min-width:0;min-height:44px;margin:0;font-size:16px}
  #weekCard .week-book select[hidden]{display:none}

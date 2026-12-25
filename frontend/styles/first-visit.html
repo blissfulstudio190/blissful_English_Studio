@@ -7,12 +7,12 @@
  }
  #account #guestIntro{
   display:grid;grid-template-columns:96px minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:0 18px;
-  padding:0;margin:0!important;text-align:start
+  padding:0!important;margin:0!important;text-align:start
  }
  #account #guestIntro .guest-intro-art{grid-area:1/1/3/2;display:block;width:96px;height:96px;border-radius:12px;object-fit:cover}
  #account #guestIntro .guest-intro-copy{grid-area:1/2/3/3;min-width:0;display:grid;gap:4px}
- #account #guestIntro .studio-heading-caption{display:flex;flex-flow:row wrap;align-items:baseline;gap:0 10px;margin:0;text-align:start}
- #account #guestIntro .studio-heading-caption>h2{font-size:1.5rem!important;line-height:1.3!important;text-align:start;white-space:nowrap;max-width:none;flex:none}
+ #account #guestIntro .studio-heading-caption{display:flex;flex-flow:row wrap;align-items:baseline;gap:0 10px;margin:0!important;text-align:start}
+ #account #guestIntro .studio-heading-caption>h2{font-size:1.5rem!important;line-height:1.3!important;text-align:start;white-space:nowrap;max-width:none!important;flex:none}
  #account #guestIntro .studio-heading-caption>p.tiny{white-space:nowrap}
  #account #guestIntro .guest-intro-line{display:flex;flex-wrap:wrap;gap:0;margin:0;font:400 15px/1.55 var(--studio-display-font);color:var(--studio-ui-ink);overflow:hidden}
  #account #guestIntro .guest-intro-credentials{font-size:14px;color:var(--studio-ui-muted)}
@@ -22,30 +22,31 @@
  #account #guestIntro .guest-intro-line{padding-inline-start:0;margin-inline-start:0}
  #account #guestIntro .trial-offer{
   grid-area:1/3;display:flex;align-items:center;justify-content:space-between;gap:16px;
-  margin:0;padding:0!important;background:transparent!important;border:0
+  margin:0!important;padding:0!important;background:transparent!important;border:0
  }
  #account #guestIntro .trial-offer>div{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;min-width:0}
  #account #guestIntro .trial-offer h3{white-space:nowrap;font-size:15px!important;line-height:1.35}
- #account #guestIntro .trial-offer .trial-price{margin:0;line-height:1.2;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ #account #guestIntro .trial-offer .trial-price{margin:0;line-height:1.2;max-width:100%;white-space:normal;overflow-wrap:anywhere!important}
  #account #guestIntro #guestTrialOpen:not(.hidden){
-  width:auto!important;min-width:0;min-height:48px!important;margin:0;padding:8px 18px!important;white-space:nowrap;
+  width:auto!important;min-width:0;min-height:48px!important;margin:0!important;padding:8px 18px!important;white-space:nowrap;
   background:var(--studio-ui-accent)!important;border-color:var(--studio-ui-accent)!important;color:#fff!important
  }
  #account #guestIntro #guestTrialOpen:not(.hidden):hover{background:#54416f!important}
  #account #guestIntro .guest-intro-links{grid-area:2/3;display:flex;align-items:center;justify-content:flex-end;gap:0 6px;min-width:0}
- #account #guestIntro .trial-links{border:0;padding:0!important;gap:0 8px;flex-wrap:nowrap}
- #account #guestIntro .trial-account-actions{gap:0;flex-wrap:nowrap}
+ #account #guestIntro .trial-links{border:0!important;padding:0!important;gap:0 8px;flex-wrap:nowrap}
+ #account #guestIntro .trial-account-actions{gap:0!important;flex-wrap:nowrap}
  #account #guestIntro .trial-account-actions :is(#heroRegister,#heroSignIn){font-size:13px!important;padding:4px 6px!important}
  #account #guestIntro .trial-links .link{padding-inline:4px!important}
 
  #account #homeCalendarTitle{scroll-margin-top:12px}
- #account .welcome-layout{grid-template-columns:minmax(0,1fr);max-width:none}
+ #account .welcome-layout{grid-template-columns:minmax(0,1fr)!important;max-width:none}
  #account .welcome-layout>.home-calendar{grid-column:1/-1;width:100%;max-width:none!important}
  /* Guests choose a time or the trial button; members keep their booking shortcut. */
- body:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]) #account #homeBook{display:none}
+ body:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]) #account #homeBook{display:none!important}
+ #account .home-times #homeSlotTitle{margin-top:0!important}
 
  /* What members can use between lessons. Information only, so no button styling. */
- body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]) #homeLearning{display:none}
+ body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]) #homeLearning{display:none!important}
  #account #homeLearning{margin:0 0 12px;padding:14px 16px!important}
  #homeLearning .home-learning-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
  #homeLearning h2{margin:0;font:400 1.25rem/1.35 var(--studio-display-font)!important;font-synthesis:none!important;word-break:keep-all}
@@ -103,7 +104,7 @@
   #account #guestIntro{grid-template-columns:64px minmax(0,1fr)}
   #account #guestIntro .guest-intro-art{width:64px;height:64px;align-self:start;margin-top:4px}
   #account #guestIntro .studio-heading-caption>h2{font-size:1.25rem!important}
-  #account #guestIntro .studio-heading-caption>h2{white-space:nowrap;letter-spacing:-.02em;max-width:none;flex:none}
+  #account #guestIntro .studio-heading-caption>h2{white-space:nowrap;letter-spacing:-.02em;max-width:none!important;flex:none}
   #account #guestIntro .studio-heading-caption>p.tiny,#account #guestIntro .guest-intro-line{font-size:13px!important;letter-spacing:-.02em}
   #account #guestIntro .guest-intro-line>span{margin-inline-start:-.7em;padding-inline-start:.7em;margin-inline-end:.7em}
   #account #guestIntro .guest-intro-line>span::before{width:.7em}
@@ -149,7 +150,7 @@
  body:not([data-studio-session-role="teacher"]):not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
   & :is(.nav-left,.nav-right,.header-student-session)>button.link:has(>[data-short]):not([data-adaptive-overflow],[hidden],.hidden),
   & #headerCommunity:not([data-adaptive-overflow],[hidden],.hidden)>summary{
-   display:flex!important;flex-direction:column;align-items:center;justify-content:center;
+   display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;
    gap:2px!important;padding:0!important;height:48px!important;min-height:48px!important;
    &>.header-menu-label{
     position:static!important;width:auto!important;height:auto!important;overflow:visible;clip-path:none!important;
@@ -170,9 +171,9 @@
  /* Students: logo, notices and more on the first row, five equal tabs on the second. */
  body[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav){
   padding-block:6px!important;
-  &>#homeNav.global-banner{z-index:1;align-self:start}
+  &>#homeNav.global-banner{z-index:1;align-self:start!important}
   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
-   grid-area:1/1/2/3;display:grid!important;
+   grid-area:1/1/2/3!important;display:grid!important;
    grid-template-columns:repeat(5,minmax(0,1fr))!important;grid-template-rows:44px 48px;justify-content:stretch!important;gap:4px!important;
    &>#siteNoticeBar:not([hidden]){grid-area:1/4/2/5;justify-self:end;width:44px!important;height:44px!important}
    & #studioHeaderMenuToggle:not([hidden]){grid-area:1/5/2/6;justify-self:end;width:44px!important;height:44px!important}
@@ -201,8 +202,8 @@
  #student #weeklyLimitHint,#signupEnglishPreview{word-break:keep-all}
 }
 @media screen and (min-width:761px) and (max-width:840px){
- #student .booking-summary .summary-grid{grid-template-columns:minmax(0,1fr)}
- #student .booking-summary .summary-grid>.summary{grid-column:1/-1}
+ #student .booking-summary .summary-grid{grid-template-columns:minmax(0,1fr)!important}
+ #student .booking-summary .summary-grid>.summary{grid-column:1/-1!important}
 }
 </style>
 

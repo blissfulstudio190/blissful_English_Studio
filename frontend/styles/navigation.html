@@ -50,7 +50,7 @@ summary[data-studio-more]::-webkit-details-marker{display:none}
  /* Keep one 44px touch target, with no redundant text, padding or marker. */
  :is(main.wrap,dialog,#teacherReaderPage,#learningToolsDialog,#studioFriendsDialog) :is(button,summary)[data-studio-more]:not([hidden]):not(.hidden):not([data-adaptive-unused]),
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) [data-adaptive-nav]>.studio-adaptive-trigger[data-studio-more]:not([hidden]):not(.hidden):not([data-adaptive-unused]){
-  box-sizing:border-box;display:inline-grid!important;place-items:center!important;flex:0 0 44px!important;
+  box-sizing:border-box!important;display:inline-grid!important;place-items:center!important;flex:0 0 44px!important;
   width:44px!important;min-width:44px!important;max-width:44px!important;height:44px!important;min-height:44px!important;max-height:44px!important;
   margin:0!important;padding:0!important;gap:0!important;list-style:none;line-height:1!important
  }
@@ -64,7 +64,7 @@ main.wrap [data-adaptive-nav][data-adaptive-justify][data-adaptive-fixed]>button
 main.wrap [data-adaptive-nav][data-adaptive-justify][data-adaptive-fixed]>button>.studio-adaptive-short-label{display:inline!important;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;text-overflow:clip;overflow:visible}
 main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) [data-adaptive-nav][data-adaptive-justify]:not([data-adaptive-measuring]):has(>.studio-adaptive-trigger[data-adaptive-unused]){align-items:stretch!important}
 main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) [data-adaptive-nav][data-adaptive-justify]:not([data-adaptive-measuring]):has(>.studio-adaptive-trigger[data-adaptive-unused])>button:not(.studio-adaptive-trigger):not(.hidden):not([hidden]){
- flex:1 1 0!important;width:0!important;min-width:0!important;max-width:100%!important;white-space:normal!important;padding-inline:3px!important;flex-wrap:wrap;align-content:center!important;text-align:center
+ flex:1 1 0!important;width:0!important;min-width:0!important;max-width:100%!important;white-space:normal!important;padding-inline:3px!important;flex-wrap:wrap!important;align-content:center!important;text-align:center!important
 }
 /* At extreme zoom, two balanced rows preserve the 44px target rather than
    hiding an essential destination behind More. */

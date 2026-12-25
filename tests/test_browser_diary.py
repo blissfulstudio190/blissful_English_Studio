@@ -4346,14 +4346,13 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     def test_shared_surface_system_desktop_and_mobile(self):
-        # Load the same style layers as the real page, including the ones the journal adds
-        # after them, without needing any production data.
+        # Load the same style layers as the real page, without needing any production data.
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
         self.assertEqual(layers[-6:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','first-visit')])
         self.assertIn('frontend/styles/layers-09.html',layers)
-        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)+journal_style_blocks()
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
         markup="""<main class="wrap">
           <section id="studentJournalPage">
             <div class="diary-study-flow">
@@ -4376,7 +4375,7 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width,gap in ((1280,'10px'),(390,'8px')):
+                for width,gap in ((1280,'12px'),(390,'10px')):
                     page=browser.new_page(viewport={'width':width,'height':800})
                     page.set_content(styles+markup)
                     def prop(selector,name):

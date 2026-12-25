@@ -4,15 +4,16 @@
  :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-card.journal-card{
   --card-inset:16px;--card-title:max(21px,1.3125rem);
   display:flex!important;flex-direction:column;align-items:stretch;gap:0;box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:0!important;
-  overflow:visible;border:1px solid var(--journal-edge,#dfe3da)!important;border-radius:12px!important;background:#fff!important;box-shadow:none;
-  text-align:left;white-space:normal;}
+  overflow:visible;border:1px solid var(--journal-edge,#dfe3da)!important;border-radius:12px!important;background:#fff!important;box-shadow:none!important;
+  text-align:left;white-space:normal;font-weight:400
+ }
  .journal-card>.journal-card-heading{
   display:flex;flex-direction:column;align-items:flex-start;gap:4px;box-sizing:border-box;width:100%;min-width:0;padding:10px var(--card-inset) 12px;
   background:#eff4ec;border-radius:11px 11px 0 0
  }
  :is(#studentJournalPage,#sevenBeatitudes #sevenBeatitudesFeed) .journal-card-heading>:is(h3,.journal-entry-topic){
   display:block!important;box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin:0!important;overflow:visible!important;overflow-wrap:anywhere;white-space:normal!important;text-wrap:pretty;
-  font:400 var(--card-title)/1.4 Georgia,'Gowun Dodum',serif!important;color:#35582e!important
+  font:400 var(--card-title)/1.4 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#35582e!important
  }
  #sevenBeatitudes #sevenBeatitudesFeed .journal-card-heading>h3>a{font:inherit!important;color:inherit!important;text-decoration:none!important}
  #sevenBeatitudes #sevenBeatitudesFeed .journal-card-heading>h3>a:is(:hover,:focus-visible){color:var(--studio-fold-hover)!important}
@@ -53,7 +54,7 @@
  #sevenBeatitudesFeed .community-text-preview{padding:0!important;cursor:pointer}
  #sevenBeatitudesFeed .community-text-preview:is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft]){padding:12px 12px 0!important}
  #sevenBeatitudes :is(.community-topic-photo,.community-photo-preview):not([hidden]){
-  display:block;float:right;width:auto;height:auto;max-width:min(40%,240px);max-height:150px!important;margin:0 0 4px 12px!important;border-radius:10px
+  display:block;float:right;width:auto;height:auto;max-width:min(40%,240px)!important;max-height:150px!important;margin:0 0 4px 12px!important;border-radius:10px
  }
  #sevenBeatitudesFeed .community-text-preview :is(img,video,table,[data-journal-sticker]){display:none!important}
  /* A flow root would count as one line for the clamp. */
@@ -61,14 +62,14 @@
  #sevenBeatitudesFeed .community-text-preview p{margin-block:0}
  /* The card already carries the writer's border color. Notebook papers keep their pattern. */
  #sevenBeatitudesFeed .journal-card .journal-shared-text[data-journal-layout]:not(:is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft])),
- #studentJournalPage .journal-card .journal-original[data-journal-layout]:not(:is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft])){border:0;border-radius:0;padding:0!important;box-shadow:none}
+ #studentJournalPage .journal-card .journal-original[data-journal-layout]:not(:is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft])){border:0!important;border-radius:0;padding:0!important;box-shadow:none!important}
  #sevenBeatitudesFeed .journal-card .journal-shared-text:not(:is([data-journal-layout=grid],[data-journal-layout=dotted],[data-journal-layout=lined],[data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft])),
  #studentJournalPage .journal-card .journal-original:not(:is([data-journal-layout=grid],[data-journal-layout=dotted],[data-journal-layout=lined],[data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft])){background:none!important}
  :is(#sevenBeatitudesFeed .journal-shared-text,#studentJournalPage .journal-original):is([data-journal-layout=grid],[data-journal-layout=dotted]):not(.community-text-preview){padding:10px!important;border-radius:8px!important}
 
  /* Below 700px the view buttons take their own row, leaving room for the date and volume. */
  @media(max-width:700px){
-  main.wrap #sevenBeatitudes .beatitudes-filter-toolbar>.journal-modes{flex:1 0 100%;width:100%!important}
+  main.wrap #sevenBeatitudes .beatitudes-filter-toolbar>.journal-modes{flex:1 0 100%!important;width:100%!important}
   main.wrap #sevenBeatitudes .beatitudes-filter-toolbar>.journal-modes>button{flex:1 1 0!important}
  }
  /* Shared feed only */
@@ -82,17 +83,17 @@
  #sevenBeatitudesFeed .diary-feed-actions{position:absolute;inset-block-start:0;inset-inline-end:2px}
  #sevenBeatitudesFeed .diary-feed-actions .post-more{
   display:grid;place-items:center;box-sizing:border-box;width:44px!important;min-width:44px;height:44px;min-height:44px;
-  margin:0;padding:0!important;background:none!important;border:0;border-radius:8px;box-shadow:none;color:#5d5868
+  margin:0;padding:0!important;background:none!important;border:0!important;border-radius:8px;box-shadow:none!important;color:#5d5868
  }
  #sevenBeatitudesFeed .post-more.post-more>.studio-more-icon{width:18px!important;height:18px!important;transform:rotate(90deg)!important}
  #sevenBeatitudesFeed .diary-feed-actions .post-more:is(:hover,[aria-expanded=true]){color:var(--studio-fold-hover)}
  #sevenBeatitudesFeed .post-options button.post-options-item.post-options-item{
-  display:block!important;float:none;width:100%!important;max-width:none!important;height:auto!important;max-height:none;min-height:44px;margin:0!important;padding:8px 14px!important;
-  background:transparent;border:0;border-radius:8px;box-shadow:none;color:#302b3b!important;text-align:left;text-decoration:none;white-space:nowrap;font:400 max(16px,1rem)/1.4 'Gowun Dodum',sans-serif!important;text-indent:0;letter-spacing:normal;opacity:1
+  display:block!important;float:none;width:100%!important;max-width:none!important;height:auto!important;max-height:none!important;min-height:44px;margin:0!important;padding:8px 14px!important;
+  background:transparent;border:0;border-radius:8px;box-shadow:none;color:#302b3b!important;text-align:left;text-decoration:none;white-space:nowrap;font:400 max(16px,1rem)/1.4 'Gowun Dodum',sans-serif!important;text-indent:0!important;letter-spacing:normal!important;opacity:1
  }
  #sevenBeatitudesFeed .post-options button.post-options-item:is(:hover,:focus-visible){background:#f1eff6}
  #sevenBeatitudesFeed .post-options button.post-options-item[aria-pressed=true]{color:var(--studio-fold-hover)!important}
- #sevenBeatitudesFeed .post-options button.post-options-item::before,#sevenBeatitudesFeed .post-options button.post-options-item>:is(svg,img){display:none}
+ #sevenBeatitudesFeed .post-options button.post-options-item::before,#sevenBeatitudesFeed .post-options button.post-options-item>:is(svg,img){display:none!important}
  #sevenBeatitudesFeed .diary-feed-body.diary-feed-body{container:post-body / inline-size;padding-bottom:4px}
  #sevenBeatitudesFeed .diary-feed-tools{display:flex;flex-wrap:wrap;min-width:0;max-width:100%;margin:8px 0 0}
  #sevenBeatitudesFeed .diary-feed-tools :is(.journal-apple-attachment,.feed-music){max-width:100%;min-width:0;flex:0 1 auto}
@@ -102,9 +103,9 @@
  #sevenBeatitudesFeed .diary-feed-reactions{display:flex;gap:4px;margin-top:auto;padding:0 8px 4px}
  #sevenBeatitudesFeed .diary-feed-reactions>.diary-feed-reaction{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto!important;min-width:44px;min-height:44px;margin:0;padding:0 8px!important;
-  background:none!important;border:0;border-radius:8px;box-shadow:none;color:#5d5868!important;opacity:1;font:400 max(14px,.875rem)/1 'Gowun Dodum',sans-serif;font-variant-numeric:tabular-nums
+  background:none!important;border:0!important;border-radius:8px;box-shadow:none!important;color:#5d5868!important;opacity:1;font:400 max(14px,.875rem)/1 'Gowun Dodum',sans-serif;font-variant-numeric:tabular-nums
  }
- #sevenBeatitudesFeed .diary-feed-reactions>.diary-feed-reaction::before{display:none}
+ #sevenBeatitudesFeed .diary-feed-reactions>.diary-feed-reaction::before{display:none!important}
  #sevenBeatitudesFeed .diary-feed-reactions svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
  #sevenBeatitudesFeed .diary-feed-reactions>.diary-feed-reaction:is([aria-pressed=true],[aria-expanded=true]){color:var(--studio-fold-hover)!important}
  #sevenBeatitudesFeed .diary-feed-reactions>button[aria-pressed=true] svg{fill:currentColor}
@@ -117,12 +118,12 @@
 
  /* Today's topic: lavender, English first */
  #sevenBeatitudes #sevenBeatitudesTopic:not([hidden],.hidden){
-  display:block;margin:0 0 12px!important;padding:14px 16px!important;border:1px solid #ddd0ee!important;border-radius:12px;background:#f3edfb!important;box-shadow:none
+  display:block;margin:0 0 12px!important;padding:14px 16px!important;border:1px solid #ddd0ee!important;border-radius:12px!important;background:#f3edfb!important;box-shadow:none!important
  }
  .community-topic-heading{display:flow-root}
  .community-topic-copy{display:flow-root;min-width:0}
  #sevenBeatitudesTopic .community-topic-date{margin:0 0 2px;font:400 max(13px,.8125rem)/1.5 'Gowun Dodum',sans-serif!important;color:#6b5a86!important}
- #sevenBeatitudes #sevenBeatitudesTopic h3{margin:0;font:400 max(21px,1.3125rem)/1.4 Georgia,'Gowun Dodum',serif!important;color:#51386f;overflow-wrap:anywhere;text-wrap:pretty;white-space:pre-line}
+ #sevenBeatitudes #sevenBeatitudesTopic h3{margin:0;font:400 max(21px,1.3125rem)/1.4 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#51386f;overflow-wrap:anywhere;text-wrap:pretty;white-space:pre-line}
  #sevenBeatitudes #sevenBeatitudesTopic .community-topic-folded :is(h3,.community-topic-body){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
  #sevenBeatitudesTopic .community-topic-body{margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere;font:400 max(16px,1rem)/1.6 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#4b4059!important}
  #sevenBeatitudesTopic .community-topic-hint{margin:6px 0 0;font:400 max(15px,.9375rem)/1.6 'Gowun Dodum',sans-serif!important;color:#5b4c70!important;word-break:keep-all}
@@ -138,9 +139,9 @@
  #sevenBeatitudes .community-topic-actions>button{
   flex:0 1 auto;width:auto;min-height:44px;margin:0;padding:8px 14px;border:1px solid #cdbbe4;border-radius:10px;background:#fff;box-shadow:none;color:#51386f;font:400 max(15px,.9375rem)/1.3 'Gowun Dodum',sans-serif!important
  }
- #sevenBeatitudes .community-topic-actions>button::before{display:none}
+ #sevenBeatitudes .community-topic-actions>button::before{display:none!important}
  #sevenBeatitudes .community-topic-actions>button:hover{background:#ece3f8}
- main.wrap #studentJournalPage .journal-topic-folded:not([open]) .journal-prompt{display:none}
+ main.wrap #studentJournalPage .journal-topic-folded:not([open]) .journal-prompt{display:none!important}
  main.wrap #studentJournalPage .journal-writing-modes{margin:8px 0;width:fit-content}
  main.wrap #studentJournalPage .journal-writing-modes[hidden],main.wrap #studentJournalPage .journal-writing-modes>button[hidden]{display:none!important}
  main.wrap #studentJournalPage .journal-writing-modes>button{min-height:44px;margin:0!important;padding:6px 14px!important;font:400 var(--journal-ui)/1.35 var(--journal-font)!important}

@@ -5,14 +5,14 @@
   display:grid;grid-template-columns:auto fit-content(18%) minmax(0,1fr);align-items:center;
   gap:var(--studio-menu-gap) var(--studio-control-gap);position:relative;z-index:3;isolation:isolate
  }
- #profile #profileDisplayName{font-size:16px;overflow-wrap:anywhere}
+ #profile #profileDisplayName{font-size:16px;font-weight:500;overflow-wrap:anywhere}
  #profile #profilePhotoEdit {
   position:relative;display:grid;place-items:center;width:48px;height:48px;min-height:var(--studio-ui-control);
   border:0;border-radius:50%;margin:0;padding:0;background:transparent;box-shadow:none;overflow:visible
  }
  #profile #profilePhotoEdit #profileAvatar {
   display:grid;place-items:center;width:100%!important;height:100%!important;margin:0;
-  border-radius:50%;overflow:hidden;line-height:1;background:#f0ebd1;color:#685a34
+  border-radius:50%;overflow:hidden;font-size:20px;line-height:1;background:#f0ebd1;color:#685a34
  }
  #profileAvatar img{width:100%;height:100%;object-fit:cover}
  #profile #profilePhotoEdit>svg {
@@ -44,7 +44,7 @@
   width:auto;margin:0;padding:4px 12px;border:1px solid var(--studio-nav-line);border-radius:var(--studio-control-radius);box-shadow:none;
   background:var(--studio-surface);color:var(--studio-nav-strong);font-size:1.0625rem;line-height:1.4;white-space:normal
  }
- #profile #profilePhotoEditor button::before{display:none}
+ #profile #profilePhotoEditor button::before{display:none!important}
  #profile #profilePhotoEditor button:hover{background:var(--studio-nav-hover)}
  #profile #profilePhotoEditor button:disabled{opacity:.6;cursor:wait}
  #profile #profilePhotoEditor .avatar-primary{background:var(--studio-nav-accent);border-color:transparent;color:var(--studio-surface)}
@@ -110,7 +110,7 @@
   padding:6px 8px;margin:0 0 2px;border:0;border-radius:8px
  }
  #profile .booking-history-filters label{
-  display:flex;align-items:center;gap:6px;min-width:0;margin:0;color:#34483e
+  display:flex;align-items:center;gap:6px;min-width:0;margin:0;font-size:15px;color:#34483e
  }
  #profile :is(.booking-history-filters,.purchase-filters) select{
   min-width:0;min-height:var(--studio-ui-control);width:auto;max-width:100%;margin:0;padding:4px 6px;
@@ -121,17 +121,17 @@
   padding:10px 6px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere
  }
  #profile .profile-history-row+.profile-history-row{border-top:1px solid var(--studio-surface-border)}
- #profile .res-date{font-size:17px;color:#27303c;font-variant-numeric:tabular-nums}
+ #profile .res-date{font-size:17px;font-weight:600;color:#27303c;font-variant-numeric:tabular-nums}
  #profile .res-info{grid-column:1;font-size:14px;color:#505d67}
- #profile .res-status{grid-column:2;grid-row:1/3;max-width:10em;font-size:14px;color:#326147;background:#e2efe6;border-radius:6px;padding:3px 7px}
+ #profile .res-status{grid-column:2;grid-row:1/3;max-width:10em;font-size:14px;font-weight:600;color:#326147;background:#e2efe6;border-radius:6px;padding:3px 7px}
  #profile .res-status.changed{background:#eeeaf7;color:#5b4981}
  #profile .res-status.cancelled{background:#f9e8e8;color:#903d41}
  #profile :is(#bookingEventPager,#profileLessonPager):empty{display:none}
 
- #profile .profile-details{padding:0;background:transparent}
+ #profile .profile-details{display:grid;gap:0;min-width:0;padding:0;background:transparent}
  #profile .profile-details .studio-settings-section{padding:6px 0 10px}
  #profile .studio-settings-section+.studio-settings-section{border-top:1px solid var(--studio-surface-border);padding-top:12px}
- #profile .studio-settings-section h3{margin:0 0 8px;color:#473862;font-size:18px;}
+ #profile .studio-settings-section h3{margin:0 0 8px;color:#473862;font-size:18px;font-weight:600}
  #profile #profileForm h3{color:#344f42}
  #profile #profileForm .studio-account-heading{margin-top:12px}
  #profile .profile-details .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
