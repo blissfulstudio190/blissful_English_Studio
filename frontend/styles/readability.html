@@ -2170,7 +2170,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .speaking-task{border:1px solid var(--line,#dce0d8);border-radius:12px;min-height:180px;padding:clamp(14px,3vw,28px);display:grid;align-content:center;min-width:0;background:var(--studio-reading-surface)}
  .speaking-task .speaking-prompt{margin:0}
  .speaking-interview{display:none}
- .speaking-exam-active[data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{display:grid;justify-items:center;text-align:center;gap:8px;padding:20px 0}
+ [data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{display:grid;justify-items:center;text-align:center;gap:8px;padding:20px 0}
  .speaking-interview strong{font-size:21px;font-weight:600}
  .speaking-interview span{font-size:16px;color:var(--muted,#626866)}
  .speaking-interviewer{position:relative;width:min(220px,52vw);aspect-ratio:1;margin-bottom:4px}
@@ -4668,7 +4668,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   .speaking-clock{padding:6px 8px}
   .speaking-question-actions{margin-top:6px;padding-top:6px}
   .speaking-interviewer{width:72px;margin:0}
-  .speaking-exam-active[data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{padding:4px 0}
+  [data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{padding:4px 0}
   .speaking-interview strong{font-size:18px}
  }
 
