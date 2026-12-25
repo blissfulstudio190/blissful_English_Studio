@@ -283,13 +283,24 @@ function fillNoteEditor(){
  f.dataset.owner=target.id;
  detachNoteDraft(f);f.elements.title.value=n?.title||defaultNoteTitle(name,date);setRichEditor(f,n?.text||'',n?.rich);fillLessonFields(f,n,extraData,target.id,choice.value,name,date,extraLessonBookings);$('#noteAttachmentStatus').textContent=n?.attachment?'Existing attachment: '+n.attachment.name+' (retained unless replaced)':'';setLessonNoteEmailTarget(f,()=>n?{owner:n.owner,booking:n.booking}:null);f.querySelector('[data-note-list]').onclick=()=>openAllStudentNotes(target.id);beginNoteDraft(f,target.id,choice.value);}
 // Note identifiers stay in the signed-in page. A cold link opens the list.
+// History keeps only a random key, so Back returns from the homework to its note.
+const studentNoteViews=new Set(['studentNotePage','studentHomeworkPage']),lessonVisits=new Map();
+function rememberLesson(lesson){
+ for(const [key,visit] of lessonVisits)if(visit.lesson===lesson)return {lesson:key};
+ const key=Math.random().toString(36).slice(2);
+ lessonVisits.set(key,{owner:student.id,lesson});return {lesson:key};
+}
+function recallLesson(){
+ const visit=lessonVisits.get(history.state?.lesson);
+ return visit&&visit.owner===student?.id?visit.lesson:undefined;
+}
 let activeStudentNote=null;
 function clearStudentNote(){
  const note=activeStudentNote;
  if(!note)return;
  activeStudentNote=null;
  note.writer?.dispose();
- const body=$('#lessonNoteBody');disposeInlineStudy(body);body.replaceChildren();
+ disposeInlineStudy(note.body);note.body.replaceChildren();$('#homeworkNoteToggle').hidden=true;
 }
 async function finishStudentHomework(){
  const note=activeStudentNote,writer=note?.writer;
@@ -311,10 +322,12 @@ window.addEventListener('beforeunload',event=>{
 });
 function showLessonNote(id,lessonDate='',options={}){
  if(!canViewMyNotes())return;
- view('studentNotePage',false,{lesson:{id,lessonDate,options}});
+ const homework=options.homework&&canUseVocabulary()&&!local&&!config.review;
+ view(homework?'studentHomeworkPage':'studentNotePage',false,{lesson:{id,lessonDate,options}});
 }
-async function loadStudentNote({id,lessonDate,options}){
- const owner=student.id,note=activeStudentNote={owner,url:location.href,fromNotebook:!!options.studentEdit},el=$('#lessonNoteBody');
+async function loadStudentNote({id,lessonDate,options},homework=false){
+ const owner=student.id,el=homework?$('#studentHomeworkBody'):$('#lessonNoteBody');
+ const note=activeStudentNote={owner,url:location.href,state:history.state,body:el,fromNotebook:!!options.studentEdit};
  const current=()=>note===activeStudentNote&&student?.id===owner&&canViewMyNotes();
  el.textContent='수업일지를 불러오는 중입니다.';
  try{
@@ -323,8 +336,9 @@ async function loadStudentNote({id,lessonDate,options}){
   const r=data.items.find(x=>x.kind==='note'&&x.owner===owner&&(options.noteId?x.id===options.noteId:x.booking===id));
   if(!r){el.textContent='아직 등록된 수업일지가 없습니다.';return}
   const related=kind=>data.items.find(x=>x.kind===kind&&x.note_id===r.id&&x.owner===owner);
-  el.replaceChildren(noteWithQuestions({...r,student_name:r.student_name||student.name,lesson_date:r.lesson_date||lessonDate},
-   'Lesson Notes',related('lesson_annotation'),related('student_lesson_note_edit'),options));
+  const lesson={...r,student_name:r.student_name||student.name,lesson_date:r.lesson_date||lessonDate};
+  if(homework){el.replaceChildren(homeworkAvailable(lesson)?studentHomeworkWorkspace(lesson):make('p','','등록된 숙제가 없어요.'));return}
+  el.replaceChildren(noteWithQuestions(lesson,'Lesson Notes',related('lesson_annotation'),related('student_lesson_note_edit'),options));
   // Opened from My Notebook: go straight to the student's own version.
   if(options.studentEdit)requestAnimationFrame(()=>{if(current())el.querySelector('.student-lesson-edit')?.scrollIntoView({block:'start',behavior:'instant'})});
  }catch(error){if(current())el.textContent=error.message}
@@ -636,7 +650,7 @@ async function openAllStudentNotes(ident,create=false,editBooking=''){
 }
 async function renderAllStudentNotes(){const ident=allNotesOwner,epoch=++allNotesEpoch;if(!admin||student||!ident||currentStudioView!=='adminAllNotesPage')return;const [data,bookings]=await loadTeacherLessonData();if(!admin||student||ident!==allNotesOwner||epoch!==allNotesEpoch||currentStudioView!=='adminAllNotesPage')return;const owner=rosterStudent(data,ident);if(!owner)throw Error('Student not found.');allNotesData=data;paintNotesHeading();allNoteBookings=[...bookings.filter(r=>r.student_id===ident),...historicalRows(data,ident)];allNoteRows=data.items.filter(n=>n.kind==='note'&&n.owner===ident);for(const r of allNoteBookings){if(!r.historical&&isConfirmedLesson(r)&&!allNoteRows.some(n=>n.booking===r.id))allNoteRows.push({booking:r.id,owner:ident,title:defaultNoteTitle(owner.name,r.date),lesson_date:r.date,lesson_start:r.start,unwritten:true});}allNoteRows.sort((a,b)=>{const ar=allNoteBookings.find(r=>r.id===a.booking),br=allNoteBookings.find(r=>r.id===b.booking);return ((br?.date||b.lesson_date||'')+(br?.start||'')).localeCompare((ar?.date||a.lesson_date||'')+(ar?.start||''))||Number(b.created||0)-Number(a.created||0)});paintAllStudentNotes();}
 function paintAllStudentNotes(){const el=$('#adminAllNotesList'),query=$('#adminAllNotesSearch').value;el.replaceChildren();const rows=allNoteRows.filter(n=>matchesTeacherNote(query,n,allNoteBookings.find(r=>r.id===n.booking)?.date));$('#adminAllNotesCount').textContent='총 '+rows.length+'개';if(!rows.length){el.append(make('p','tiny','수업일지가 없습니다.'));if(!inlineNoteTarget){$('#inlineNoteForm').classList.add('hidden');$('#adminNotePreview').textContent='수업일지가 없습니다.'}return}if(!rows.some(n=>n.booking===selectedNoteKey)&&!inlineNoteTarget)selectedNoteKey=rows[0].booking;for(const n of rows){const r=allNoteBookings.find(r=>r.id===n.booking),b=button('','teacher-list-row',()=>{detachNoteDraft($('#inlineNoteForm'));inlineNoteTarget=null;selectedNoteKey=n.booking;paintAllStudentNotes();collapseLearningListOnMobile("adminAllNotesPage")});b.classList.toggle('selected',n.booking===selectedNoteKey);b.append(make('span','',n.title||'Lesson notes'),make('small','tiny',(r?.date||n.lesson_date||'')+(n.unwritten?' · 미작성':'')+(n.historical?(lessonHasEnded(r||{date:n.lesson_date,end:n.lesson_start||'00:00'})?' · 과거 기록':' · 예정 기록'):'')));el.append(b)}if(!inlineNoteTarget)showInlineNotePreview(rows.find(n=>n.booking===selectedNoteKey)||rows[0]);}
-function showInlineNotePreview(n){resetNoteWritingLayout();detachNoteDraft($('#inlineNoteForm'));inlineNoteTarget=null;$('#inlineNoteForm').classList.add('hidden');const p=$('#adminNotePreview');p.replaceChildren();if(!n)return;const r=allNoteBookings.find(r=>r.id===n.booking);const actions=make('div','note-preview-actions');p.append(make('h3','',n.title),make('p','tiny',r?.date||n.lesson_date||''),actions);actions.append(button(n.unwritten?'Write · 작성':'Edit · 수정','secondary',()=>editInlineNote(n)));if(!n.unwritten){actions.append(lessonNoteEmailButton(()=>({owner:allNotesOwner,booking:n.booking})));const body=make('div','extra-text');renderLessonBody(body,n);p.append(body);if(n.hw_today?.trim())mountLessonHomework(p,n,{teacher:true});if(n.attachment)p.append(lessonAttachmentActions(n.attachment,'lesson_note',{title:n.title}));if(n.id&&qaAllowed())p.append(questionButton(n));const privateNote=allNotesData?.items.find(x=>x.kind==='teacher_lesson_note'&&x.owner===allNotesOwner&&x.booking===n.booking);if(privateNote){p.append(make('h3','','Private note'),make('p','extra-text',privateNote.text))}}}
+function showInlineNotePreview(n){resetNoteWritingLayout();detachNoteDraft($('#inlineNoteForm'));inlineNoteTarget=null;$('#inlineNoteForm').classList.add('hidden');const p=$('#adminNotePreview');p.replaceChildren();if(!n)return;const r=allNoteBookings.find(r=>r.id===n.booking);const actions=make('div','note-preview-actions');p.append(make('h3','',n.title),make('p','tiny',r?.date||n.lesson_date||''),actions);actions.append(button(n.unwritten?'Write · 작성':'Edit · 수정','secondary',()=>editInlineNote(n)));if(!n.unwritten){actions.append(lessonNoteEmailButton(()=>({owner:allNotesOwner,booking:n.booking})));const body=make('div','extra-text');renderLessonBody(body,n);p.append(body);if(n.hw_today?.trim())mountTeacherHomework(p,n);if(n.attachment)p.append(lessonAttachmentActions(n.attachment,'lesson_note',{title:n.title}));if(n.id&&qaAllowed())p.append(questionButton(n));const privateNote=allNotesData?.items.find(x=>x.kind==='teacher_lesson_note'&&x.owner===allNotesOwner&&x.booking===n.booking);if(privateNote){p.append(make('h3','','Private note'),make('p','extra-text',privateNote.text))}}}
 function configurePreviousHomework(f,n){
  const fields=f.elements,previous=fields.hw_previous;
  let edited=!!n&&!n.unwritten,last=previous.value;

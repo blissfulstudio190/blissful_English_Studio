@@ -6265,20 +6265,25 @@ class BrowserDiary(unittest.TestCase):
                 buttons=(guided,review,do,add)
                 controls=[button.bounding_box() for button in buttons]
                 for button,box in zip(buttons,controls):
-                    if button is not guided:
-                        self.assertAlmostEqual(box['width'],controls[1]['width'],delta=1)
-                        self.assertLessEqual(box['width'],100)
-                    self.assertAlmostEqual(box['height'],44,delta=1)
-                    self.assertTrue(button.evaluate("e=>e.scrollWidth<=e.clientWidth+1&&getComputedStyle(e).fontWeight==='400'"))
-                if width==1366:
-                    self.assertLessEqual(max(b['y'] for b in controls)-min(b['y'] for b in controls),1)
-                elif width<=390:
-                    edges=[b['x']+b['width'] for b in (controls[0],controls[1],controls[3])]
-                    self.assertLessEqual(max(edges)-min(edges),1,(width,controls))
+                    self.assertAlmostEqual(box['height'],44 if button in (guided,review) else 48,delta=1)
+                    self.assertTrue(button.evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+                self.assertLessEqual(controls[1]['width'],100)
+                # Unfinished homework is the first and largest card, with the only filled button.
+                cards=daily.evaluate("""el=>[...el.children].map(row=>{const r=row.getBoundingClientRect();
+                    return {tone:row.dataset.learningTone,x:r.x,y:r.y,width:r.width,height:r.height}})""")
+                self.assertEqual([card['tone'] for card in cards],['homework','journal','review'])
+                self.assertAlmostEqual(cards[0]['width'],daily.bounding_box()['width'],delta=1)
+                self.assertTrue(all(card['y']>=cards[0]['y']+cards[0]['height'] for card in cards[1:]),(width,cards))
+                self.assertEqual(daily.locator('button.primary').all_text_contents(),['숙제하기'])
+                area=[card['width']*card['height'] for card in cards]
+                self.assertEqual(max(area),area[0],(width,cards))
+                if width>=844:
+                    self.assertAlmostEqual(cards[1]['y'],cards[2]['y'],delta=1)
+                    self.assertAlmostEqual(controls[0]['y'],controls[1]['y'],delta=1)
                 boxes=controls[2:]
+                if width>320:self.assertGreater(boxes[0]['width'],boxes[1]['width'],(width,boxes))
                 self.assertLessEqual(abs(boxes[0]['y']-boxes[1]['y']),1,(width,boxes))
                 self.assertGreaterEqual(boxes[1]['x'],boxes[0]['x']+boxes[0]['width']+7,(width,boxes))
-                self.assertLessEqual(homework.bounding_box()['y']+homework.bounding_box()['height']-boxes[0]['y']-boxes[0]['height'],10,(width,boxes))
                 # The recent seven-day record belongs to the weekly overview.
                 preview.locator('#myProgressMenu>summary').click()
                 preview.locator('[data-progress-period=this_week]').click()

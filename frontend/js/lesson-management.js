@@ -234,7 +234,6 @@ function lessonHomeworkSummary(n,failed=false){
  }
  return box;
 }
-const lessonHomeworkActions={in_progress:'이어서 작성',completed:'숙제 보기'};
 function lessonRecordBody(r,n,{failed=false,canAnswer=false}={}){
  const body=make('div','lesson-record-body');
  if(!n&&!failed){body.append(make('p','tiny','아직 등록된 수업 일지가 없어요.'));return body}
@@ -242,7 +241,7 @@ function lessonRecordBody(r,n,{failed=false,canAnswer=false}={}){
  const open=button('수업 일지 보기','secondary lesson-note-link',()=>showLessonNote(r.id,r.date));
  open.setAttribute('aria-label',when+' 수업 일지 보기');actions.append(open);
  if(canAnswer&&hasLessonHomework(n?.hw_today)){
-  const label=lessonHomeworkActions[n.homework_status]||'숙제하기';
+  const label=homeworkActionLabel(n.homework_status);
   const answer=button(label,(n.homework_status==='completed'?'secondary':'primary')+' lesson-homework-link',()=>showLessonNote(r.id,r.date,{homework:true}));
   answer.setAttribute('aria-label',when+' '+label);actions.append(answer);
  }
