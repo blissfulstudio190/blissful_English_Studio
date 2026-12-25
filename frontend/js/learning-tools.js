@@ -345,15 +345,17 @@ function greenhouseSky(now=new Date()){
 let skyWeather='clear',skyChecked=0;
 const paintSky=()=>{
  const card=$('#learningGarden'),sky=greenhouseSky();
- card.dataset.sky=skyWeather!=='clear'&&sky!=='night'?skyWeather:sky;
- card.dataset.weather=skyWeather;
+ // A rainbow needs daylight; after dark the sky is simply clear again.
+ const weather=skyWeather==='rainbow'&&sky==='night'?'clear':skyWeather;
+ card.dataset.sky=weather!=='clear'&&sky!=='night'?weather:sky;
+ card.dataset.weather=weather;
  // Where a sky has several paintings, each day of the year shows the next one.
  const now=new Date(),day=Math.round((new Date(now.getFullYear(),now.getMonth(),now.getDate())-new Date(now.getFullYear(),0,1))/864e5);
- card.dataset.painting=day%({day:2,cloudy:3,sunset:6,night:3}[card.dataset.sky]||1)+1;
+ card.dataset.painting=day%({dawn:2,day:4,cloudy:3,sunset:6,night:3}[card.dataset.sky]||1)+1;
  if(!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
  skyChecked=Date.now();
- learningApi('sky').then(r=>{skyWeather=['cloudy','rain'].includes(r.weather)?r.weather:'clear';paintSky()}).catch(()=>{});
+ learningApi('sky').then(r=>{skyWeather=['cloudy','rain','rainbow'].includes(r.weather)?r.weather:'clear';paintSky()}).catch(()=>{});
 };
 setInterval(()=>{if(!document.hidden)paintSky()},300000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)paintSky()});

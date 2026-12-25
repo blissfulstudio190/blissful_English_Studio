@@ -110,7 +110,7 @@ window.studioFriends=(()=>{
     garden(r,key,back);
     if(r.mine)refreshGarden();
     showWaterMessage(r,body.querySelector('.garden-visit>svg'))
-   },'primary');water.disabled=d.watered;box.append(water)
+   },'primary');water.disabled=d.watered;water.classList.add('garden-water-button');box.append(water)
   }else box.append(make('small','','로그인한 회원만 물을 줄 수 있어요.'));
   if(d.mine)body.append(make('small','garden-care-note','3일 쉬면 조금 시들고 7일째 더 시들어요. 물을 주면 오늘 한 단계, 공부하면 바로 회복돼요.'))
  }
@@ -382,7 +382,7 @@ window.studioFriends=(()=>{
        document.getElementById('todayLearning')?.hidden===false?visitTodayLearning:null)
     }
    }catch(e){if(who===qaIdentity()&&b.isConnected)b.previousSibling.textContent=e.message}
-  },'primary');water.disabled=!!d.watered;
+  },'primary');water.disabled=!!d.watered;water.classList.add('garden-water-button');
   strip.dataset.owner=qaIdentity();
   strip.replaceChildren(make('span','',d.wilt?'시들었어요':'오늘 받은 물 '+(d.drops||0)+'회'),water)
  }

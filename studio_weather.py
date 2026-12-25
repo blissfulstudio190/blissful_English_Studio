@@ -17,8 +17,9 @@ from studio_http import private_json
 
 URL = 'https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=37.53&lon=126.90'
 OVERCAST = 80
+RAINBOW_SECONDS = 90 * 60
 _lock = threading.Lock()
-_state = dict(weather='clear', until=0.0)
+_state = dict(weather='clear', until=0.0, rainbow=0.0)
 
 
 def describe(forecast, now):
@@ -46,20 +47,31 @@ def _fetch(now):
     return describe(forecast, now), min(max(until, now + 1800), now + 7200)
 
 
+def _shown(now):
+    return 'rainbow' if now < _state['rainbow'] else _state['weather']
+
+
 def weather_now():
     now = time.time()
     # One request at a time; everyone else gets the last answer without waiting.
     if now < _state['until'] or os.environ.get('RENDER') != 'true' or not _lock.acquire(blocking=False):
-        return _state['weather']
+        return _shown(now)
     try:
         weather, until = _fetch(now)
     except Exception:
         # The sky simply stays clear. Try again later without disturbing the page.
         weather, until = 'clear', now + 900
+        _state['rainbow'] = 0.0
+    else:
+        # The rain has just passed: a rainbow stays for a while.
+        if weather == 'rain':
+            _state['rainbow'] = 0.0
+        elif _state['weather'] == 'rain':
+            _state['rainbow'] = now + RAINBOW_SECONDS
     finally:
         _lock.release()
     _state.update(weather=weather, until=until)
-    return weather
+    return _shown(now)
 
 
 def register_routes(app):

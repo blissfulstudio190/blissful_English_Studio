@@ -661,7 +661,14 @@ class LaunchReadiness(unittest.TestCase):
         with patch.dict(weather._state,weather='clear',until=0.0), patch.dict(os.environ,RENDER='true'):
             with patch.object(weather,'_fetch',return_value=('rain',time.time()+3600)) as fetch:
                 self.assertEqual((weather.weather_now(),weather.weather_now(),fetch.call_count),('rain','rain',1))
+            # When the rain stops, a rainbow shows for a while and then gives way to the real sky.
             weather._state.update(until=0.0)
+            with patch.object(weather,'_fetch',return_value=('cloudy',time.time()+3600)):
+                self.assertEqual((weather.weather_now(),weather.weather_now()),('rainbow','rainbow'))
+            weather._state.update(rainbow=time.time()-1)
+            self.assertEqual(weather.weather_now(),'cloudy')
+            # A failed answer after rain is no reason for a rainbow.
+            weather._state.update(weather='rain',until=0.0)
             with patch.object(weather,'_fetch',side_effect=OSError) as fetch:
                 self.assertEqual((weather.weather_now(),weather.weather_now(),fetch.call_count),('clear','clear',1))
         with patch.dict(weather._state,weather='clear',until=0.0), patch.object(weather,'_fetch') as fetch:
