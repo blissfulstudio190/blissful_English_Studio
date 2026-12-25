@@ -1847,8 +1847,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             const line=(top,right=900)=>({left:100,right,top,bottom:top+30});
                             return [at([]),at([line(100)]),at([line(700)]),at([line(700,500)]),at([line(420)])];
                         }""")
-                        self.assertEqual(spots, [[610, 390, 400, False], [610, 390, 400, False], [610, 10, 400, False],
-                                                 [610, 390, 400, False], [610, 10, 400, False]])
+                        self.assertEqual(spots, [[610, 10, 400, False], [610, 390, 400, False], [610, 10, 400, False],
+                                                 [610, 10, 400, False], [610, 10, 400, False]])
                         page.evaluate("""()=>{
                             const words=[...document.querySelectorAll('#readerPaper [data-offset]')].filter(w=>w.textContent==='bank');
                             const word=words[4],range=document.createRange();word.scrollIntoView({block:'end'});
@@ -1860,7 +1860,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.wait_for_timeout(300)  # The selection toolbar settles before measuring.
                         before = page.evaluate("()=>[scrollY,document.querySelector('#readerPaper').scrollTop]")
                         # The words behind the popup keep their playback highlight.
-                        page.evaluate("chosenWord.nextElementSibling.classList.add('speech-word-active')")
+                        page.evaluate("()=>{chosenWord.nextElementSibling.classList.add('speech-word-active');document.querySelector('#teacherReaderPage').classList.add('reader-playback-active')}")
                         lookup.dispatch_event('click')
                         popup = page.locator('.studio-dictionary')
                         page.get_by_role('button', name='동의하고 찾기').click()
@@ -1922,6 +1922,26 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.evaluate("openStudioDictionary('bank')")
                         expect(popup.locator('.dictionary-sense')).to_have_count(2)
                         self.assertEqual(len(asked), 2)
+                        if zoom == 1:
+                            # At rest it opens at the top right, below the player, on every screen.
+                            page.evaluate('''()=>{
+                                document.querySelector('#teacherReaderPage').classList.remove('reader-playback-active');
+                                for(const e of document.querySelectorAll('.speech-word-active'))e.classList.remove('speech-word-active');
+                                const words=[...document.querySelectorAll('#readerPaper [data-offset]')].filter(w=>{const r=w.getBoundingClientRect();return r.top>0&&r.bottom<innerHeight-4});
+                                window.restWord=words.filter(w=>w.offsetLeft<80).at(-1);
+                                openStudioDictionary('bank',{anchor:restWord});
+                            }''')
+                            expect(popup.locator('.dictionary-sense')).to_have_count(2)
+                            page.wait_for_timeout(450)
+                            place, player, word = popup.bounding_box(), page.locator('.document-reader-dock').bounding_box(), page.evaluate(
+                                '()=>{const r=restWord.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}}')
+                            if folder:
+                                page.screenshot(path=f'{folder}/rest-{width}.png')
+                            self.assertGreaterEqual(place['y'], player['y'] + player['height'])
+                            self.assertLess(place['y'], height * .4)
+                            self.assertGreaterEqual(place['height'], 200)
+                            self.assertLess(width - place['x'] - place['width'], 32)
+                            self.assertTrue(place['y'] + place['height'] <= word['y'] or place['x'] >= word['x'] + word['width'], (place, word))
                         page.keyboard.press('Escape')
                         expect(popup).to_have_count(0)
                         self.assertEqual(errors, [])
