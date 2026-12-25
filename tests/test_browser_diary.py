@@ -4396,7 +4396,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(field).to_have_value('')
                     expect(mine.get_by_role('button',name='댓글 · 1',exact=True)).to_have_attribute('aria-expanded','true')
                     expect(menu).to_have_attribute('aria-expanded','false')
-                    expect(other.locator('.post-more,.diary-feed-edit,.diary-feed-delete')).to_have_count(0)
+                    # Another member's entry offers a report, never editing or deletion.
+                    expect(other.locator('.diary-feed-edit,.diary-feed-delete')).to_have_count(0)
+                    expect(other.locator('.post-options-item')).to_have_text(['신고'])
                     expect(edit).to_be_hidden()
                     expect(delete).to_be_hidden()
                     self.assertGreaterEqual(menu.bounding_box()['width'],44)
