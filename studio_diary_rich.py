@@ -14,6 +14,11 @@ JOURNAL_STICKERS = frozenset((
     'word-yay', 'word-hope', 'word-rest',
     'memo-yellow', 'memo-pink', 'memo-grid', 'label', 'torn', 'bubble', 'postage', 'postmark',
     'wax', 'check', 'bookmark', 'doodle'))
+# Tapes stretch along one axis. Memos hold a short text of their own.
+TAPES = frozenset(('tape-lavender', 'tape-sage', 'tape-peach'))
+MEMOS = frozenset(('memo-yellow', 'memo-pink', 'memo-grid', 'label', 'torn', 'bubble'))
+MAX_MEMO_TEXT = 60
+MAX_TAPE_RATIO = 25_000
 PHOTO_LAYOUTS = frozenset(('left', 'right', 'wide'))
 PHOTO_FRAMES = frozenset(('polaroid', 'tape', 'rounded'))
 # Keep each feed page bounded even when all entries have inline photos.
@@ -25,8 +30,14 @@ MIN_STICKER_PX, MAX_STICKER_PX = 44, 120
 
 def sticker_layout(attrs):
     """Only inline stickers use a pixel size. Free placement includes its own size."""
-    placement = decoration_placement(attrs.get('data-journal-placement'))
+    sticker = attrs['data-journal-sticker']
+    placement = decoration_placement(attrs.get('data-journal-placement'), tape=sticker in TAPES)
     size = attrs.get('data-journal-size') or ''
+    if placement:
+        # Markers without a value: pulled past 120px, or part of a one-tap decoration set.
+        for marker in ('data-journal-big', 'data-journal-set'):
+            if marker in attrs:
+                placement += f' {marker}=""'
     if placement or not re.fullmatch(r'[0-9]{2,3}', size):
         return placement
     if MIN_STICKER_PX <= int(size) <= MAX_STICKER_PX:
@@ -34,7 +45,15 @@ def sticker_layout(attrs):
     return ''
 
 
-def decoration_placement(value, photo=False):
+def memo_text(attrs):
+    """Plain text drawn on a memo by CSS. It is never part of the entry's own text."""
+    if attrs['data-journal-sticker'] not in MEMOS or 'data-journal-note' not in attrs:
+        return ''
+    text = re.sub(r'[\x00-\x09\x0b-\x1f\x7f]', '', attrs['data-journal-note'] or '')[:MAX_MEMO_TEXT]
+    return f' data-journal-note="{escape(text, quote=True)}"'
+
+
+def decoration_placement(value, photo=False, tape=False):
     """Strict numerical geometry only; never accept client CSS."""
     if not re.fullmatch(r'[0-9]{1,4},[0-9]{1,4},[0-9]{1,4},[0-9]{1,3}(?:,[0-9]{1,5},[0-9]{1,2})?', value or ''):
         return ''
@@ -47,9 +66,9 @@ def decoration_placement(value, photo=False):
             return ''
     else:
         ratio, layer = numbers[4:]
-        if not (50 <= size <= 900 and 200 <= ratio <= 5000 and 1 <= layer <= 33):
+        if not (50 <= size <= 900 and 1 <= layer <= 33):
             return ''
-        if not photo and ratio != 1000:
+        if not (200 <= ratio <= 5000 if photo else 1000 <= ratio <= MAX_TAPE_RATIO if tape else ratio == 1000):
             return ''
     geometry = ','.join(map(str, numbers))
     return f' data-journal-placement="{geometry}"'
@@ -76,7 +95,7 @@ class DiaryRichCleaner(RichCleaner):
             sticker = attrs['data-journal-sticker']
             if sticker in JOURNAL_STICKERS and self.budget['stickers'] < MAX_STICKERS:
                 self.budget['stickers'] += 1
-                self.out.append(f'<span data-journal-sticker="{sticker}"{sticker_layout(attrs)} contenteditable="false">')
+                self.out.append(f'<span data-journal-sticker="{sticker}"{sticker_layout(attrs)}{memo_text(attrs)} contenteditable="false">')
                 self.stack.append('span')
                 return
             # Invalid or over-budget decoration: retain only ordinary safe text.

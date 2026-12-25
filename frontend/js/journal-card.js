@@ -27,8 +27,10 @@ function journalDecorationPicker(node,saveSelection){
  const picker=journalDropdown(node,'다꾸',panel);
  journalMediaLabel(picker.trigger,'design','다꾸');
  picker.trigger.onmousedown=saveSelection;
- panel.append(borders);
- return {...picker,borders};
+ const sets=node('div','','journal-set-list');
+ sets.setAttribute('role','group');sets.setAttribute('aria-label','한 번에 꾸미기');
+ panel.append(borders,sets);
+ return {...picker,borders,sets};
 }
 
 // Stickers live in the writing toolbar, next to the text they decorate.
@@ -137,20 +139,39 @@ function journalMoodPicker(node,b,initial,changed){
  return {...picker,get value(){return value}};
 }
 
-function journalDecorations({node,b,picker,initial,readText,changed,active}){
+const journalPapers={plain:'기본',lined:'줄 노트',grid:'모눈 노트',dotted:'도트 노트',ringnote:'링 노트',gingham:'깅엄',lace:'레이스',wildflower:'들꽃',airmail:'편지지',night:'밤하늘'};
+// A paper with matching stickers: [sticker, horizontal place, size, angle]. A tape's size is a share of the page.
+const journalSets=[
+ ['버터 모닝','gingham',[['tape-peach',250,42,0],['toast',590,76,350],['coffee',760,84,6],['sun',925,72,0]]],
+ ['러블리','lace',[['ribbon',90,80,350],['strawberry',590,72,8],['cake',760,84,0],['heart',925,68,10]]],
+ ['봄 산책','wildflower',[['tape-sage',250,42,0],['tulip',590,76,352],['rabbit',760,84,0],['daisy',925,68,10]]],
+ ['여행 편지','airmail',[['postmark',90,88,345],['camera',590,78,354],['letter',760,78,8],['heart',925,58,12]]],
+ ['포근한 밤','night',[['tape-lavender',250,42,0],['moon',590,70,350],['bear',760,84,0],['tea',925,76,4]]],
+ ['공부 노트','ringnote',[['clip',80,64,20],['pencil',590,74,8],['book',760,82,0],['check',925,60,8]]],
+];
+function journalDecorations({node,b,picker,initial,readText,changed,active,applySet}){
  const mood=journalMoodPicker(node,b,initial?.mood,changed);
- const {menu:toggle,close,borders:list}=picker;
- const layouts={plain:'기본',lined:'줄 노트',grid:'모눈 노트',dotted:'도트 노트',kraft:'크라프트지',botanical:'Botanical',letter:'Vintage Letter',cafe:'Cozy Café',lavender:'Lavender',scrapbook:'Memories',daydream:'Daydream',auto:'자동',signature:'Signature',paper:'Paper',handwritten:'손글씨',editorial:'매거진',minimal:'미니멀'};
- let layout=Object.hasOwn(layouts,initial?.layout)?initial.layout:'plain';
- for(const [id,label] of Object.entries(layouts)){
+ const {menu:toggle,close,borders:list,sets}=picker;
+ let layout=Object.hasOwn(journalPapers,initial?.layout)?initial.layout:'plain';
+ for(const [id,label] of Object.entries(journalPapers)){
   const option=b('',()=>{
    close(true);
    if(layout!==id){layout=id;changed()}
   },'journal-border-option');
-  const sample=node('span','','journal-border-sample');
+  // The sample is the real paper, drawn small.
+  const sample=node('span','Aa','journal-border-sample');
   sample.dataset.journalLayout=id;sample.setAttribute('aria-hidden','true');
   option.dataset.layout=id;option.append(sample,node('span',label));list.append(option);
  }
+ for(const [name,paper,stickers] of applySet?journalSets:[]){
+  const option=b('',()=>{
+   if(!applySet(stickers))return;
+   close(true);layout=paper;changed();
+  },'journal-set-option');
+  const art=node('span');art.dataset.journalSticker=stickers.at(-2)[0];art.setAttribute('aria-hidden','true');
+  option.append(art,node('span',name));sets.append(option);
+ }
+ sets.hidden=!sets.children.length;
  // Music recommendations still use the five existing soundtrack categories.
  const genres={excited:'happy',proud:'happy',hopeful:'happy',inspired:'happy',curious:'happy',nostalgic:'acoustic',
   thoughtful:'calm',relaxed:'calm',tired:'calm',anxious:'calm',stressed:'calm',sad:'rainy',lonely:'rainy',angry:'calm'};
@@ -198,39 +219,64 @@ function journalLines(ctx,text,width){
  return lines;
 }
 
+// Shared pictures carry the same paper as the entry, as a frame around the text.
+function drawJournalFrame(ctx,layout,height){
+ const w=1080,edge=36,inside=ctx.fillStyle;
+ const disc=(x,y,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()};
+ const outside=(color,draw)=>{
+  ctx.save();ctx.fillStyle=color;ctx.fillRect(0,0,w,height);draw();ctx.restore();
+  ctx.fillStyle=inside;ctx.fillRect(edge,edge,w-2*edge,height-2*edge);
+ };
+ if(layout==='gingham')outside('#fffaf0',()=>{
+  ctx.fillStyle='#f3d27a80';
+  for(let x=0;x<w;x+=48)ctx.fillRect(x,0,24,height);
+  for(let y=0;y<height;y+=48)ctx.fillRect(0,y,w,24);
+ });
+ else if(layout==='lace'){
+  outside('#f5bfc8',()=>{});
+  for(const [length,at] of [[w,(d,s)=>[d,s?height-edge:edge]],[height,(d,s)=>[s?w-edge:edge,d]]]){
+   const count=Math.round((length-2*edge)/42),step=(length-2*edge)/count;
+   for(let i=0;i<=count;i++)for(const side of [0,1]){const [x,y]=at(edge+i*step,side);disc(x,y,step/2,inside)}
+  }
+ }
+ else if(layout==='airmail')outside(inside,()=>{
+  for(let i=-Math.ceil(height/40);i<w/40;i++){
+   ctx.fillStyle=i%2?'#c9665f':'#5f83ab';ctx.beginPath();
+   ctx.moveTo(i*40,height);ctx.lineTo(i*40+24,height);ctx.lineTo(i*40+24+height,0);ctx.lineTo(i*40+height,0);ctx.fill();
+  }
+ });
+ else if(layout==='night')outside('#2f3a5c',()=>{
+  for(let i=0;i<110;i++){
+   const along=i*.618%1,across=5+i*17%27;
+   const [x,y]=i%2?[along*w,i%4>1?across:height-across]:[i%4?across:w-across,along*height];
+   disc(x,y,1.500+i%3,'#f7e7b7');
+  }
+ });
+ else if(layout==='ringnote'){
+  outside('#cdc0e3',()=>{});
+  for(let y=80;y<height-60;y+=54){disc(54,y,8,'#b3a2d1');ctx.fillStyle='#8a7a9e';ctx.fillRect(12,y-3,42,6)}
+ }
+ else if(layout==='wildflower')for(const [x,y,r,color] of [[34,34,34,'#eeb1a6'],[96,20,20,'#f0cd83'],[20,98,20,'#ffffff'],[w-34,height-34,34,'#eeb1a6'],[w-96,height-20,20,'#f0cd83'],[w-20,height-98,20,'#ffffff']]){
+  for(let k=0;k<5;k++)disc(x+Math.cos(k*1.257)*r*.55,y+Math.sin(k*1.257)*r*.55,r*.45,color);
+  disc(x,y,r*.28,'#c98d3f');
+ }
+}
+
 function drawJournalCard(canvas,{text,title,day,image,style},index,scale=1){
  const {layout,font,ratio}=style;
  const themes={
-  plain:['#ffffff','#222b35',''],lined:['#fffefa','#2f3340',''],grid:['#ffffff','#2f3340',''],dotted:['#ffffff','#2f3340',''],kraft:['#e6d3b5','#463626',''],signature:['#ebe5f8','#403458','✦'],
-  paper:['#fff9eb','#453b2f',''], botanical:['#e2efe0','#214638','❧'],
-  letter:['#fbe6e0','#693c45','✉'],
-  handwritten:['#fff8eb','#574335','✎'],editorial:['#f9f7f2','#27272a',''],minimal:['#fff','#222',''],
-  scrapbook:['#f6e6cf','#514338','✿'], cafe:['#f3e5d6','#553929','☕'],
-  lavender:['#f4eef9','#554369','❀'], daydream:['#e7f3fb','#345a76','☁'],
-  auto:/night|dream|밤|꿈/i.test(text)?['#253c4e','#fff8e4','☾']:
-   /rain|sad|비가|슬프/i.test(text)?['#eae4f5','#413657','☂']:
-   /sea|water|바다/i.test(text)?['#dfeff1','#255359','≈']:
-   /garden|walk|산책/i.test(text)?['#e3efda','#244636','❧']:
-   /happy|joy|행복/i.test(text)?['#fce4d8','#683925','☀']:['#faedd6','#503622','☀']
+  gingham:['#fffdf7','#4f4022'],lace:['#fffaf8','#6b3442'],wildflower:['#f8f7ec','#3d4d38'],airmail:['#fbf5e8','#453b2c'],night:['#fdf8ea','#2f3a5c'],ringnote:['#fffefb','#43385a'],
+  plain:['#ffffff','#222b35'],lined:['#fffefa','#2f3340'],grid:['#ffffff','#2f3340'],dotted:['#ffffff','#2f3340']
  };
- let [paper,ink,motif]=themes[layout];
- if(image&&layout==='auto'){
-  const sample=document.createElement('canvas');sample.width=sample.height=1;
-  const pixel=sample.getContext('2d');pixel.drawImage(image,0,0,1,1);
-  const rgb=Array.from(pixel.getImageData(0,0,1,1).data.slice(0,3));
-  paper='rgb('+rgb.map(v=>Math.round(210+v*.17)).join(',')+')';ink='#252531';
- }
+ const [paper,ink]=themes[layout]||themes.plain;
  const height=ratio==='portrait'?1920:ratio==='post'?1350:1080;
  canvas.width=Math.round(1080*scale);canvas.height=Math.round(height*scale);
  const ctx=canvas.getContext('2d'),width=920,step=66;
  ctx.scale(scale,scale);
  ctx.fillStyle=paper;ctx.fillRect(0,0,1080,height);
+ drawJournalFrame(ctx,layout,height);
  ctx.fillStyle=ink;ctx.font='32px sans-serif';ctx.fillText(day,80,95);
- ctx.font='64px serif';ctx.fillText(motif,930,105);
- if(layout==='editorial'){ctx.fillRect(80,115,width,5);ctx.font='bold 40px serif';ctx.fillText('JOURNAL',740,95)}
- if(layout==='scrapbook'){ctx.strokeStyle='#c59e75';ctx.setLineDash([10,10]);ctx.strokeRect(34,34,1012,height-68);ctx.fillStyle='#bc885a';ctx.fillRect(410,20,260,37);ctx.fillStyle=ink}
- ctx.font=layout==='handwritten'?'italic 46px "Segoe Print", "Bradley Hand", cursive':
-  (layout==='letter'?'italic ':layout==='editorial'?'bold ':'')+'46px '+(layout==='minimal'?'sans-serif':font);
+ ctx.font='46px '+font;
  const lines=journalLines(ctx,title?title+'\n\n'+text:text,width);
  const photoHeight=image?Math.round(height*.4):0;
  const capacity=Math.floor((height-240)/step), first=Math.floor((height-240-photoHeight)/step);
@@ -246,12 +292,11 @@ function drawJournalCard(canvas,{text,title,day,image,style},index,scale=1){
   ctx.drawImage(image,80+(width-w)*(style.x??50)/100,130+(photoHeight-h)*(style.y??50)/100,w,h);ctx.restore();
   y+=photoHeight;
  }
- const align=style.align||(layout==='signature'?'center':'left');
+ const align=style.align||'left';
  ctx.textAlign=align;
  const centered=align==='center';
  if(centered){ctx.textAlign='center';y+=(height-y-85-(visible.length-1)*step)/2}
  for(const line of visible){
-  if(layout==='paper'){ctx.globalAlpha=.2;ctx.fillRect(80,y+12,width,2);ctx.globalAlpha=1}
   ctx.fillText(line,centered?540:align==='right'?1000:80,y,width);y+=step;
  }
  ctx.textAlign='right';ctx.font='28px sans-serif';ctx.fillText((index+1)+' / '+pages,1000,height-55);
@@ -262,7 +307,7 @@ function drawJournalCard(canvas,{text,title,day,image,style},index,scale=1){
 // Render from the published projection only. Keep the Web Share call in the
 // user's click task when the photograph is already available.
 function favbreadImages(item,image){
- const style={layout:'signature',font:'serif',...item.card_design,ratio:'post'};
+ const style={layout:'plain',font:'serif',...item.card_design,ratio:'post'};
  const projection={text:String(item.corrected||'').replace(/\n{3,}/g,'\n\n'),
   title:item.topic_title||'Daily Beatitude',day:item.day,style,image};
  const canvas=document.createElement('canvas'),images=[];

@@ -5,12 +5,23 @@ import json
 from studio_journal_tracks import music_clip, valid_music
 
 OPTIONS = {
-    'layout': ('plain', 'auto', 'signature', 'paper', 'botanical', 'letter', 'handwritten', 'editorial', 'minimal', 'scrapbook', 'cafe', 'lavender', 'daydream',
-               'lined', 'grid', 'dotted', 'kraft'),
+    'layout': ('plain', 'lined', 'grid', 'dotted', 'ringnote', 'gingham', 'lace', 'wildflower', 'airmail', 'night'),
     'font': ('serif', 'sans-serif', 'monospace'),
     'ratio': ('square', 'portrait', 'post'),
     'photo': ('fit', 'fill'),
 }
+
+# Papers removed in December 2026. A saved row that names one opens on plain paper,
+# with its mood, music and photo settings intact.
+RETIRED_LAYOUTS = frozenset((
+    'auto', 'signature', 'paper', 'botanical', 'letter', 'handwritten', 'editorial', 'minimal',
+    'scrapbook', 'cafe', 'lavender', 'daydream', 'kraft'))
+
+
+def current_design(design):
+    if isinstance(design, dict) and isinstance(design.get('layout'), str) and design['layout'] in RETIRED_LAYOUTS:
+        return dict(design, layout='plain')
+    return design
 
 
 EXTRAS = {
@@ -31,6 +42,7 @@ def public_card(design, *, include_mood=False):
     """Whitelist reviewed presentation fields. Never infer a mood from a private draft."""
     if not isinstance(design, dict):
         return None
+    design = current_design(design)
     card = {key: design[key] for key in CARD_FIELDS if key in design and design[key] is not None}
     if include_mood and design.get('mood') is not None:
         card['mood'] = design['mood']
@@ -86,5 +98,6 @@ def unpack_design(item):
         if value is not None:
             values[key] = value
     values.update(music_clip(item.pop('track'), item.pop('clip_start'), item.pop('clip_length')) or {})
+    values = current_design(values)
     if valid_design(values):
         item['design'] = values

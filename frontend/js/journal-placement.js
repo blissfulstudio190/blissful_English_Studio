@@ -17,6 +17,18 @@ const journalStickerPacks={
 const journalStickerCategories=[['static','일반'],['motion','움직임'],['nature','자연'],['weather','날씨'],['food','간식'],['daily','일상'],['tape','테이프'],['words','글자'],['memo','메모지'],['stamp','스탬프']];
 // Original line art, 104 units square. Ids stay in step with JOURNAL_STICKERS on the server.
 const journalStickerArt={
+ "bear":"<g fill='#d9b48a'><circle cx='26' cy='27' r='12'/><circle cx='78' cy='27' r='12'/></g><g fill='#f1d4b4' stroke='none'><circle cx='26' cy='27' r='5.5'/><circle cx='78' cy='27' r='5.5'/></g><path fill='#d9b48a' d='M52 18C78 18 91 34 91 53C91 74 75 86 52 86S13 74 13 53C13 34 26 18 52 18Z'/><ellipse cx='52' cy='64' rx='15' ry='11' fill='#fbeedd' stroke='none'/><g fill='#59483f' stroke='none'><circle cx='41' cy='51' r='3.2'/><circle cx='63' cy='51' r='3.2'/></g><g fill='#eda7a0' stroke='none' opacity='.85'><ellipse cx='32' cy='60' rx='5.5' ry='3.8'/><ellipse cx='72' cy='60' rx='5.5' ry='3.8'/></g><path fill='#59483f' stroke='none' d='M47 58h10q-1 6-5 6t-5-6Z'/><path fill='none' d='M52 64v3M45 68q3.500 4 7 0q3.500 4 7 0'/>",
+ "rabbit":"<path fill='#fbf1f2' d='M36 40C24 22 24 5 33 5S46 20 46 38ZM68 40C80 22 80 5 71 5S58 20 58 38Z'/><path fill='#f4bcc6' stroke='none' d='M37 33C31 21 31 12 34 12S41 21 42 32ZM67 33C73 21 73 12 70 12S63 21 62 32Z'/><path fill='#fbf1f2' d='M52 33C76 33 89 45 89 62C89 80 74 91 52 91S15 80 15 62C15 45 28 33 52 33Z'/><g transform='translate(0 7)'><g fill='#59483f' stroke='none'><circle cx='41' cy='51' r='3.2'/><circle cx='63' cy='51' r='3.2'/></g><g fill='#eda7a0' stroke='none' opacity='.85'><ellipse cx='32' cy='60' rx='5.5' ry='3.8'/><ellipse cx='72' cy='60' rx='5.5' ry='3.8'/></g><path fill='#e58f9d' stroke='none' d='M48 58h8q-1 5-4 5t-4-5Z'/><path fill='none' d='M52 63v3M46 67q3 4 6 0q3 4 6 0'/></g>",
+ "cat":"<path fill='#f4c99c' d='M20 46L19 13Q32 16 41 26Q52 23 63 26Q72 16 85 13L84 46C94 68 80 87 52 87S10 68 20 46Z'/><path fill='#f4b6b0' stroke='none' d='M25 32L25 21Q31 23 35 28ZM79 32L79 21Q73 23 69 28Z'/><path fill='none' stroke='#d99a62' stroke-width='3.500' d='M52 27v10M43 29v6M61 29v6'/><g fill='#59483f' stroke='none'><circle cx='41' cy='51' r='3.2'/><circle cx='63' cy='51' r='3.2'/></g><g fill='#eda7a0' stroke='none' opacity='.85'><ellipse cx='32' cy='60' rx='5.5' ry='3.8'/><ellipse cx='72' cy='60' rx='5.5' ry='3.8'/></g><path fill='#59483f' stroke='none' d='M48 58h8q-1 5-4 5t-4-5Z'/><path fill='none' d='M45 65q3.500 5 7 0q3.500 5 7 0M8 56l12 2M8 67l12-2M96 56l-12 2M96 67l-12-2'/>",
+ "flower":"<g fill='#f0b4c6'><ellipse cx='52' cy='23' rx='14' ry='18' transform='rotate(0 52 52)'/><ellipse cx='52' cy='23' rx='14' ry='18' transform='rotate(60 52 52)'/><ellipse cx='52' cy='23' rx='14' ry='18' transform='rotate(120 52 52)'/><ellipse cx='52' cy='23' rx='14' ry='18' transform='rotate(180 52 52)'/><ellipse cx='52' cy='23' rx='14' ry='18' transform='rotate(240 52 52)'/><ellipse cx='52' cy='23' rx='14' ry='18' transform='rotate(300 52 52)'/></g><circle cx='52' cy='52' r='20' fill='#f9d98a'/><g transform='translate(15.600 14) scale(.7 .7)'><g fill='#59483f' stroke='none'><circle cx='41' cy='51' r='3.2'/><circle cx='63' cy='51' r='3.2'/></g><g fill='#eda7a0' stroke='none' opacity='.85'><ellipse cx='32' cy='60' rx='5.5' ry='3.8'/><ellipse cx='72' cy='60' rx='5.5' ry='3.8'/></g></g><path d='M46 58q6 6 12 0' fill='none'/>",
+ "tea":"<path fill='none' stroke='#b69ad8' stroke-width='3.500' d='M36 28q-6-7 0-13t0-11M54 28q-6-7 0-13t0-11'/><path fill='none' stroke-width='5' d='M76 46h6a12 12 0 0 1 0 24h-9'/><path fill='#e8dff5' d='M12 38H78V62Q78 88 54 88H36Q12 88 12 62Z'/><ellipse cx='45' cy='38' rx='33' ry='7' fill='#b98663'/><g transform='translate(-7 10)'><g fill='#59483f' stroke='none'><circle cx='41' cy='51' r='3.2'/><circle cx='63' cy='51' r='3.2'/></g><g fill='#eda7a0' stroke='none' opacity='.85'><ellipse cx='32' cy='60' rx='5.5' ry='3.8'/><ellipse cx='72' cy='60' rx='5.5' ry='3.8'/></g><path d='M47 59q5 5 10 0' fill='none'/></g><path fill='none' d='M18 95H74'/>",
+ "heart":"<path fill='#f2a0b0' d='M52 91C18 70 8 52 11 35C14 16 38 11 52 31C66 11 90 16 93 35C96 52 86 70 52 91Z'/><path fill='none' stroke='#fbdbe1' stroke-width='5' d='M22 36q2-10 11-11'/><g transform='translate(0 -3)'><g fill='#59483f' stroke='none'><circle cx='41' cy='51' r='3.2'/><circle cx='63' cy='51' r='3.2'/></g><g fill='#eda7a0' stroke='none' opacity='.85'><ellipse cx='32' cy='60' rx='5.5' ry='3.8'/><ellipse cx='72' cy='60' rx='5.5' ry='3.8'/></g><path d='M46 59q6 7 12 0' fill='none'/></g>",
+ "bounce":"<path fill='#fbf1f2' d='M36 40C24 22 24 5 33 5S46 20 46 38ZM68 40C80 22 80 5 71 5S58 20 58 38Z'/><path fill='#f4bcc6' stroke='none' d='M37 33C31 21 31 12 34 12S41 21 42 32ZM67 33C73 21 73 12 70 12S63 21 62 32Z'/><path fill='#fbf1f2' d='M52 33C76 33 89 45 89 62C89 80 74 91 52 91S15 80 15 62C15 45 28 33 52 33Z'/><g transform='translate(0 7)'><path fill='none' d='M36 52q5-6 10 0M58 52q5-6 10 0'/><g fill='#eda7a0' stroke='none' opacity='.85'><ellipse cx='32' cy='60' rx='5.5' ry='3.8'/><ellipse cx='72' cy='60' rx='5.5' ry='3.8'/></g><path fill='#e58f9d' stroke='none' d='M48 58h8q-1 5-4 5t-4-5Z'/><path fill='none' d='M52 63v3M46 67q3 4 6 0q3 4 6 0'/></g><path fill='none' stroke='#b69ad8' d='M32 99h40M8 84q-4 5 0 10M96 84q4 5 0 10'/>",
+ "wave":"<g fill='#d9b48a'><circle cx='26' cy='27' r='12'/><circle cx='78' cy='27' r='12'/></g><g fill='#f1d4b4' stroke='none'><circle cx='26' cy='27' r='5.5'/><circle cx='78' cy='27' r='5.5'/></g><path fill='#d9b48a' d='M52 18C78 18 91 34 91 53C91 74 75 86 52 86S13 74 13 53C13 34 26 18 52 18Z'/><ellipse cx='52' cy='64' rx='15' ry='11' fill='#fbeedd' stroke='none'/><path fill='none' d='M36 52q5-6 10 0M58 52q5-6 10 0'/><g fill='#eda7a0' stroke='none' opacity='.85'><ellipse cx='32' cy='60' rx='5.5' ry='3.8'/><ellipse cx='72' cy='60' rx='5.5' ry='3.8'/></g><path fill='#59483f' stroke='none' d='M47 58h10q-1 6-5 6t-5-6Z'/><path fill='none' d='M52 64v3M45 68q3.500 4 7 0q3.500 4 7 0'/><ellipse cx='88' cy='78' rx='9' ry='12' fill='#d9b48a' transform='rotate(24 88 78)'/>",
+ "love":"<path fill='#f2a0b0' d='M52 91C18 70 8 52 11 35C14 16 38 11 52 31C66 11 90 16 93 35C96 52 86 70 52 91Z'/><path fill='none' stroke='#fbdbe1' stroke-width='5' d='M22 36q2-10 11-11'/><g transform='translate(0 -3)'><path fill='none' d='M36 52q5-6 10 0M58 52q5-6 10 0'/><g fill='#eda7a0' stroke='none' opacity='.85'><ellipse cx='32' cy='60' rx='5.5' ry='3.8'/><ellipse cx='72' cy='60' rx='5.5' ry='3.8'/></g><path d='M46 59q6 7 12 0' fill='none'/></g><path fill='#f7c6cf' d='M86 18c-9-6-8-14-3-14q3 0 3 3q0-3 3-3c5 0 6 8-3 14Z'/>",
+ "sparkle":"<g fill='#f0b4c6'><ellipse cx='52' cy='23' rx='14' ry='18' transform='rotate(0 52 52)'/><ellipse cx='52' cy='23' rx='14' ry='18' transform='rotate(60 52 52)'/><ellipse cx='52' cy='23' rx='14' ry='18' transform='rotate(120 52 52)'/><ellipse cx='52' cy='23' rx='14' ry='18' transform='rotate(180 52 52)'/><ellipse cx='52' cy='23' rx='14' ry='18' transform='rotate(240 52 52)'/><ellipse cx='52' cy='23' rx='14' ry='18' transform='rotate(300 52 52)'/></g><circle cx='52' cy='52' r='20' fill='#f9d98a'/><g transform='translate(15.600 14) scale(.7 .7)'><path fill='none' d='M36 52q5-6 10 0M58 52q5-6 10 0'/><g fill='#eda7a0' stroke='none' opacity='.85'><ellipse cx='32' cy='60' rx='5.5' ry='3.8'/><ellipse cx='72' cy='60' rx='5.5' ry='3.8'/></g></g><path d='M46 58q6 6 12 0' fill='none'/><path fill='#f9d67c' stroke='none' d='M88 4l3 9l9 3l-9 3l-3 9l-3-9l-9-3l9-3ZM14 74l2 7l7 2l-7 2l-2 7l-2-7l-7-2l7-2Z'/>",
+ "dance":"<path fill='#f4c99c' d='M20 46L19 13Q32 16 41 26Q52 23 63 26Q72 16 85 13L84 46C94 68 80 87 52 87S10 68 20 46Z'/><path fill='#f4b6b0' stroke='none' d='M25 32L25 21Q31 23 35 28ZM79 32L79 21Q73 23 69 28Z'/><path fill='none' stroke='#d99a62' stroke-width='3.500' d='M52 27v10M43 29v6M61 29v6'/><path fill='none' d='M36 52q5-6 10 0M58 52q5-6 10 0'/><g fill='#eda7a0' stroke='none' opacity='.85'><ellipse cx='32' cy='60' rx='5.5' ry='3.8'/><ellipse cx='72' cy='60' rx='5.5' ry='3.8'/></g><path fill='#59483f' stroke='none' d='M48 58h8q-1 5-4 5t-4-5Z'/><path fill='none' d='M45 65q3.500 5 7 0q3.500 5 7 0M8 56l12 2M8 67l12-2M96 56l-12 2M96 67l-12-2'/><path fill='none' stroke='#8d78b4' d='M88 9v-7l9-1v7M85 10a2 2 0 1 0 3-1M94 9a2 2 0 1 0 3-1'/>",
+ "sleep":"<path fill='none' stroke='#b69ad8' stroke-width='3.500' d='M36 28q-6-7 0-13t0-11M54 28q-6-7 0-13t0-11'/><path fill='none' stroke-width='5' d='M76 46h6a12 12 0 0 1 0 24h-9'/><path fill='#e8dff5' d='M12 38H78V62Q78 88 54 88H36Q12 88 12 62Z'/><ellipse cx='45' cy='38' rx='33' ry='7' fill='#b98663'/><g transform='translate(-7 10)'><path fill='none' d='M36 52q5-6 10 0M58 52q5-6 10 0'/><g fill='#eda7a0' stroke='none' opacity='.85'><ellipse cx='32' cy='60' rx='5.5' ry='3.8'/><ellipse cx='72' cy='60' rx='5.5' ry='3.8'/></g><path d='M47 59q5 5 10 0' fill='none'/></g><path fill='none' d='M18 95H74'/><path fill='none' stroke='#8d78b4' d='M72 12h9l-9 10h9M86 4h6l-6 7h6'/>",
  "memo-yellow":"<path fill='#fbe9a6' stroke='none' d='M10 12H94V74L74 94H10Z'/><path fill='#efd57c' stroke='none' d='M94 74H74V94Z'/><path fill='none' stroke='#dcbf62' d='M22 34H82M22 50H82M22 66H70'/>",
  "memo-pink":"<path fill='#fbdbe2' stroke='none' d='M10 12H94V94H10Z'/><path fill='#ee9fb0' stroke='none' d='M52 40C40 30 44 18 52 26C60 18 64 30 52 40Z'/><path fill='none' stroke='#eab3c0' d='M22 54H82M22 68H82M22 82H60'/>",
  "memo-grid":"<path fill='#fff' stroke='#cbd6e4' d='M10 12H94V94H10Z'/><path fill='none' stroke='#d5e0ed' stroke-width='1.5' d='M24 12V94M38 12V94M52 12V94M66 12V94M80 12V94M10 26H94M10 40H94M10 54H94M10 68H94M10 82H94'/><path fill='#cdbce8' stroke='none' opacity='.8' d='M34 4H70V20H34Z'/>",
@@ -71,20 +83,40 @@ const journalStickerArt={
  style.id='journalStickerArt';
  style.textContent=Object.entries(journalStickerArt).map(([id,art])=>{
   const svg="<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 104' stroke='#59483f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'>"+art+"</svg>";
-  return '[data-journal-sticker="'+id+'"]{--journal-sticker-image:url("data:image/svg+xml,'+encodeURIComponent(svg)+'")}';
+  const rule=(selector,image)=>selector+'{--journal-sticker-image:url("data:image/svg+xml,'+encodeURIComponent(image)+'")}';
+  const mark='[data-journal-sticker="'+id+'"]';
+  // The printed lines of a blank memo make way for the student's own words.
+  const written=/^(memo-yellow|memo-pink|label|torn)$/.test(id)?rule(mark+'[data-journal-note]:not([data-journal-note=""])',svg.replace(/<path [^>]*><\/svg>$|<path [^>]*\/><\/svg>$/,'</svg>')):'';
+  return rule(mark,svg)+written;
  }).join('\n');
  document.head.append(style);
 }
 const journalStickerLabels=new Map(Object.values(journalStickerPacks).flat());
-const journalStickerMin=44,journalStickerMax=120;
-function journalSticker(id,placement){
+// A sticker pulled past 120px is marked as big. Others stay small on a wide page.
+const journalStickerMin=44,journalStickerSmall=120,journalStickerMax=320;
+const journalTapeRatio=25000,journalTapeHeight=28;
+const journalIsTape=mark=>/^tape-/.test(mark.dataset.journalSticker||'');
+// The most text each memo holds without running over its edge.
+const journalMemos={'memo-yellow':60,'memo-pink':36,'memo-grid':60,label:24,torn:44,bubble:36};
+function journalMemoText(mark,text){
+ const id=mark.dataset.journalSticker;
+ if(!Object.hasOwn(journalMemos,id))return;
+ const value=String(text||'').slice(0,journalMemos[id]);
+ mark.dataset.journalNote=value.trim()?value:'';
+ // A memo with writing keeps a readable size, so its size limits depend on the note.
+ if(mark.dataset.journalPlacement)journalPlacement(mark,mark.dataset.journalPlacement);
+ mark.setAttribute('aria-label',journalStickerLabels.get(id)+(value.trim()?': '+value:''));
+}
+function journalSticker(id,placement,source){
  if(!journalStickerLabels.has(id))return null;
  const mark=document.createElement('span');
  mark.dataset.journalSticker=id;
  mark.contentEditable='false';
  mark.setAttribute('role','img');
  mark.setAttribute('aria-label',journalStickerLabels.get(id));
+ for(const marker of ['data-journal-big','data-journal-set'])if(source?.hasAttribute(marker))mark.setAttribute(marker,'');
  journalPlacement(mark,placement);
+ if(source?.hasAttribute('data-journal-note'))journalMemoText(mark,source.dataset.journalNote);
  return mark;
 }
 // cqw is relative to the paper's content box, excluding the editor padding.
@@ -99,7 +131,16 @@ function journalRelativeSize(pixels,ed){
 function resizeJournalSticker(mark,ed,pixels){
  const g=journalGeometry(mark.dataset.journalPlacement);
  if(!g)return;
+ if(journalIsTape(mark)&&g.ratio!==1000){
+  // Pulling a tape makes it longer, not wider.
+  const length=Math.max(60,Math.min(journalPaperWidth(ed)*.9,pixels)),ratio=Math.round(1000*length/(mark.offsetHeight||journalTapeHeight));
+  journalPlacement(mark,[g.x,g.y,journalRelativeSize(length,ed),g.angle,Math.max(1001,Math.min(journalTapeRatio,ratio)),g.layer].join(','));
+  return;
+ }
+ // A set piece the writer resizes becomes an ordinary sticker of their own.
+ mark.removeAttribute('data-journal-set');
  const size=Math.max(journalStickerMin,Math.min(journalStickerMax,Math.round(pixels)));
+ mark.toggleAttribute('data-journal-big',size>journalStickerSmall);
  journalPlacement(mark,[g.x,g.y,journalRelativeSize(size,ed),g.angle,1000,g.layer].join(','));
 }
 // Prefer the bottom right. A sticker against the paper edge needs an inward corner.
@@ -107,6 +148,17 @@ function positionStickerHandle(mark,ed,handle){
  const [cx,cy]=journalDecorationCenter(mark,ed);
  const placement=journalGeometry(mark.dataset.journalPlacement);
  const angle=placement?.angle||0;
+ if(mark.hasAttribute('data-journal-stretch')){
+  // A tape is pulled by whichever end has more room.
+  const rad=angle*Math.PI/180,reach=mark.offsetWidth/2,room=side=>{
+   const x=cx+side*reach*Math.cos(rad),y=cy+side*reach*Math.sin(rad);
+   return Math.min(x,y,ed.clientWidth-x,ed.clientHeight-y);
+  };
+  const right=room(1)>=12||room(1)>=room(-1);
+  Object.assign(handle.style,{left:right?'100%':'0',top:'50%',transform:'translate(-50%, -50%) rotate(-45deg)'});
+  handle.dataset.turn=right?'0':'180';
+  return;
+ }
  const radius=mark.offsetWidth/Math.SQRT2;
  const clearance=placement?22:12;
  let best=-Infinity;
@@ -128,25 +180,31 @@ function journalGeometry(value){
  const [x,y,size,angle,ratio,layer]=value.split(',').map(Number);
  if(x>1000||y>1000||angle>=360)return null;
  if(ratio===undefined)return size>=journalStickerMin&&size<=journalStickerMax?{x,y,size,angle,ratio:1000,layer:1,legacy:true}:null;
- if(size<50||size>900||ratio<200||ratio>5000||layer<1||layer>33)return null;
+ if(size<50||size>900||ratio<200||ratio>journalTapeRatio||layer<1||layer>33)return null;
  return {x,y,size,angle,ratio,layer,legacy:false};
 }
 function journalPlacement(el,value){
- const g=journalGeometry(value);if(!g||(el.hasAttribute('data-journal-photo')?g.legacy:g.ratio!==1000))return false;
+ const g=journalGeometry(value);const photo=el.hasAttribute('data-journal-photo'),tape=!photo&&journalIsTape(el);
+ if(!g||(photo?g.legacy||g.ratio>5000:tape?g.ratio<1000:g.ratio!==1000))return false;
+ const stretch=tape&&g.ratio!==1000;el.toggleAttribute('data-journal-stretch',stretch);
  el.dataset.journalPlacement=value;
  const aspect=g.ratio/1000,w=Math.min(1,aspect),h=Math.min(1,1/aspect);
  const rad=g.angle*Math.PI/180,c=Math.abs(Math.cos(rad)),s=Math.abs(Math.sin(rad));
- const limit=el.hasAttribute('data-journal-photo')?220:journalStickerMax;
- const length=g.legacy?g.size+'px':'min('+g.size/10+'cqw, '+limit+'px)';
+ const limit=photo?220:stretch?1200:el.hasAttribute('data-journal-set')?84:el.hasAttribute('data-journal-big')||el.hasAttribute('data-journal-note')?journalStickerMax:journalStickerSmall;
+ const least=el.hasAttribute('data-journal-note')?144:0;
+ const length=g.legacy?g.size+'px':'clamp('+least+'px, '+g.size/10+'cqw, '+limit+'px)';
  const product=n=>'calc('+length+' * '+Number(n.toFixed(6))+')';
  const axis=(n,edge)=>'clamp('+edge+', '+n/10+'%, calc(100% - '+edge+'))';
  Object.assign(el.style,{width:product(w),height:product(h),left:axis(g.x,product((w*c+h*s)/2)),
   top:axis(g.y,product((w*s+h*c)/2)),transform:'translate(-50%, -50%) rotate('+g.angle+'deg)',zIndex:String(g.layer)});
+ if(stretch)el.style.height='clamp(18px, '+product(h)+', 44px)';
+ el.style.setProperty('--journal-size',length);
  return true;
 }
 function clearJournalPlacement(el){
  delete el.dataset.journalPlacement;
- for(const key of ['width','height','left','top','transform','z-index'])el.style.removeProperty(key);
+ el.removeAttribute('data-journal-stretch');el.removeAttribute('data-journal-set');el.removeAttribute('data-journal-big');
+ for(const key of ['--journal-size','width','height','left','top','transform','z-index'])el.style.removeProperty(key);
  if(!el.getAttribute('style'))el.removeAttribute('style');
 }
 function journalDecorationGeometry(mark,ed){
@@ -213,7 +271,7 @@ function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=
   if(drag.corner!==undefined){
    // Project movement onto the selected corner, including after rotation.
    const rad=(drag.g.angle+Number(drag.corner))*Math.PI/180,dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-   const delta=(dx+dy)*Math.cos(rad)+(dy-dx)*Math.sin(rad);
+   const delta=drag.mark.hasAttribute('data-journal-stretch')?2*(dx*Math.cos(rad)+dy*Math.sin(rad)):(dx+dy)*Math.cos(rad)+(dy-dx)*Math.sin(rad);
    resizeJournalSticker(drag.mark,ed,drag.startWidth+delta);move();
    return;
   }
