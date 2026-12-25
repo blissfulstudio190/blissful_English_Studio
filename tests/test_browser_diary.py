@@ -8567,7 +8567,11 @@ class BrowserDiary(unittest.TestCase):
             for width,height in ((1366,1000),(844,390),(700,900)):
                 page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(100)
                 expect(more).not_to_have_attribute('open','')
+                expect(fold).to_have_css('background-color','rgba(0, 0, 0, 0)')
                 before=boxes();fold.click();expect(panel).to_be_visible()
+                # The arrow is shaded while open and keeps its full touch size.
+                expect(fold).to_have_css('background-color','rgb(220, 216, 228)')
+                self.assertGreaterEqual(min(fold.bounding_box()['width'],fold.bounding_box()['height']),43.5)
                 for a,b in zip(before,boxes()):
                     for x,y in zip(a,b):self.assertAlmostEqual(x,y,delta=1)
                 card,below=page.locator('.learning-study-grid').bounding_box(),panel.bounding_box()
