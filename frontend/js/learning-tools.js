@@ -1369,7 +1369,7 @@ for(const control of document.querySelectorAll('[data-notebook-pane]'))control.o
 
 function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  text=String(text||'');if(!text.trim())return;
- const inline=!!inlineParent,epoch=inline?learningEpoch:learningOpen(title,'readaloud'),identity=qaIdentity();let dead=false,player=null,readingState='idle',activeTarget=null,followEvents=null;
+ const inline=!!inlineParent,epoch=inline?learningEpoch:learningOpen(title,'readaloud'),identity=qaIdentity();let dead=false,player=null,readingState='idle',activeTarget=null,lastTarget=null,followEvents=null;
  let seekControl=null;const diaryReader=options.diaryReader===true;const panel=make('div','learning-practice'+(inline?' inline-study read-inline':'')+(diaryReader?' diary-speech-compact':'')),controls=make('div','read-aloud-settings'),actions=make('div','learning-actions'),status=make('p','message');
  status.setAttribute('role','status');
  const liveSource=options.liveSource,wordSource=options.wordSource,source=richSource||make('p','read-aloud-passage',text),{speed,voice,volume}=createStudyAudioSettings();
@@ -1378,14 +1378,27 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  const current=()=>!dead&&(!options.isCurrent||options.isCurrent())&&(inline?panel.isConnected&&(canUseVocabulary()||qaIdentity()==='teacher'):epoch===learningEpoch)&&identity===qaIdentity();
  const follow=createStudyReadingFollow({target:()=>activeTarget,enabled:()=>current()&&isStudyPlaybackActive(readingState),onChange:()=>paintFollow()});
  const back=button('읽던 위치로 가기','secondary reader-follow-position',()=>{
-  if(!current()||!activeTarget)return;
-  follow.returnToTarget();
+  if(!current())return;
+  if(isStudyPlaybackActive(readingState)){if(activeTarget)follow.returnToTarget();return}
+  if(!lastTarget)return;
+  studyScrollTarget(lastTarget,null,{force:true});returnTarget.returned();
  });
- studyIcon(back,'target','읽던 위치로 가기');back.hidden=true;
- function paintFollow(){const hidden=follow.following||!studyFollowElement(activeTarget)?.getClientRects().length||readingState==='idle';if(back.hidden!==hidden)back.hidden=hidden}
+ studyIcon(back,'target','읽던 위치로 가기');
+ const shown=target=>!!target&&!!studyFollowElement(target)?.isConnected&&!!target.getClientRects().length;
+ const returnTarget=createStudyReturnTarget({control:back,follow,
+  reading:()=>isStudyPlaybackActive(readingState),
+  ready:()=>current()&&shown(isStudyPlaybackActive(readingState)?activeTarget:lastTarget),
+  away:()=>!studyReadingTargetVisible(lastTarget),
+  // The player can sit in a short panel that scrolls away with its own text.
+  onPaint:(reading,available)=>{
+   const box=back.closest('.reader-control-dock')?.getBoundingClientRect();
+   const reachable=!box||floatingReader===dock||box.bottom>0&&box.top<innerHeight;
+   back.classList.toggle('study-return-floating',available&&!reachable);
+  }});
+ function paintFollow(){returnTarget.paint()}
  function resetFollowing(){followEvents?.abort();followEvents=null;activeTarget=null;follow.resume();paintFollow()}
  function scrollWord(target){
-  activeTarget=target;paintFollow();
+  activeTarget=lastTarget=target;paintFollow();
   studyFollowPlayback(target,readingState,follow);
  }
  const highlight=wordSource?mappedSpeechHighlighter(wordSource,scrollWord):liveSource?visibleSpeechHighlighter(liveSource,text,scrollWord):richSource?richSpeechHighlighter(source,scrollWord):speechHighlighter(source,scrollWord),supported=true;if(richSource&&!liveSource)text=highlight.text||text;
@@ -1404,7 +1417,7 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
    }});
  const manual=anchors?StudioReadingPosition.trackManual({roots:()=>liveSource,active:()=>current()&&readingState==='idle',
    locate:anchors.locate,save:position.update,onGesture:position.ignoreRestore,flush:position.flush}):null;
- const play=speechControlIcon('play','읽어주기',()=>{if(!current()||!player)return;if(!speechPlaybackRunning(player.state)&&inline&&!activateInlineStudy(panel))return;toggleSpeechPlayback(player,()=>{status.textContent='';player.start(text,null,{offset:position.start()})})},true),stop=speechControlIcon('stop','정지',()=>{player?.stop();status.textContent=''});actions.append(play,stop,back);
+ const play=speechControlIcon('play','읽어주기',()=>{if(!current()||!player)return;if(!speechPlaybackRunning(player.state)&&inline&&!activateInlineStudy(panel))return;toggleSpeechPlayback(player,()=>{status.textContent='';player.start(text,null,{offset:position.start()})})},true),stop=speechControlIcon('stop','정지',()=>{player?.stop();status.textContent=''});actions.append(play,stop);
  const dock=buildStudyDock('Reader',actions,speed.parentElement,options.settings?.()||[]);
  dock.dataset.studyTitle='Reader · '+title;
  const row=dock.querySelector('.reader-dock-row');
@@ -1413,11 +1426,24 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  const level=make('output','',volume.value+'%');
  volume.addEventListener('input',()=>level.textContent=volume.value+'%');
  volume.parentElement.append(level);
- row.querySelector('.reader-dock-settings').before(voice.parentElement,volume.parentElement);
+ row.querySelector('.reader-dock-settings').before(voice.parentElement,volume.parentElement,back);
  controls.remove();
  const readingSize=options.externalReadingSize||wordSource?null:studyReadingSizeControl(()=>liveSource?.length?liveSource:[source]);
- if(readingSize){row.insertBefore(readingSize.element,row.querySelector('.reader-dock-settings'));readingSize.refresh()}
- seekControl=diarySeekControl(dock,actions);dock.append(status);panel.classList.add('reader-panel');if(source.parentNode===panel)source.before(dock);else panel.append(dock);offerStudyDock(dock);
+ if(readingSize){row.insertBefore(readingSize.element,back);readingSize.refresh()}
+ seekControl=diarySeekControl(dock,actions);dock.append(status);
+ // A narrow player keeps full-size buttons and offers the 10-second steps in its settings.
+ const skips=[...actions.querySelectorAll('.speech-skip')],skipTools=make('div','study-skip-tools');
+ for(const skip of skips)skip.dataset.speechAction='skip';
+ let narrow=false;
+ const sizer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
+  const next=dock.clientWidth>0&&dock.clientWidth<376;
+  if(next===narrow||!dock.clientWidth)return;
+  narrow=next;
+  if(narrow){skipTools.append(...skips);studySettingsHost(dock.querySelector('.reader-dock-settings')).prepend(skipTools)}
+  else{actions.append(...skips);skipTools.remove()}
+ }):null;
+ sizer?.observe(dock);
+panel.classList.add('reader-panel');if(source.parentNode===panel)source.before(dock);else panel.append(dock);offerStudyDock(dock);
  function paint(state){
   readingState=state;options.onPlaybackState?.(state);
   if(state==='playing'&&activeTarget)studyFollowPlayback(activeTarget,state,follow);
@@ -1427,7 +1453,7 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
   paintFollow();
   paintSpeechPlaybackButton(play,state);play.disabled=!supported;stop.disabled=state==='idle';}paint('idle');
  if(supported)player=createSelectableSpeech({allowDeviceFallback:false,prefetchAzure:true,onProgress:seekControl?.update,synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const lang=(u.text.match(/[가-힣]/g)||[]).length>(u.text.match(/[A-Za-z]/g)||[]).length?'ko-KR':'en-US';const all=speechSynthesis.getVoices();u.voice=all.find(v=>v.voiceURI===voice.value)||all.find(v=>v.lang===lang&&v.localService)||all.find(v=>v.lang===lang)||null;u.lang=u.voice?.lang||lang;u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paint,onWord:pos=>{if(!current())return;if(pos!==null&&pos!==undefined)position.update(pos);if(!highlight.show(pos)){activeTarget=null;paintFollow()}},onNoBoundary:()=>{if(current())status.textContent='이 음성은 단어 위치를 제공하지 않습니다.'},onError:()=>{if(current())status.textContent='음성 재생에 실패했습니다. 다른 음성을 선택해 주세요.'}},voice,speed,volume,status);else status.textContent='이 브라우저에서는 읽어주기를 지원하지 않습니다.';seekControl?.bind(player);
- const control={suspend(){void position.flush();player?.stop();resetFollowing();highlight.clear();status.textContent='';undockReader(dock)},dispose(){readingSize?.clear();manual?.dispose();anchors?.dispose();void position.flush();dead=true;undockReader(dock);player?.dispose?player.dispose():player?.stop();resetFollowing();highlight.clear();releaseVoiceOptions()}};if(inline)registerInlineStudy(panel,control);else activePractice=control;
+ const control={suspend(){void position.flush();player?.stop();resetFollowing();highlight.clear();status.textContent='';undockReader(dock)},dispose(){readingSize?.clear();manual?.dispose();anchors?.dispose();returnTarget.dispose();sizer?.disconnect();void position.flush();dead=true;undockReader(dock);player?.dispose?player.dispose():player?.stop();resetFollowing();highlight.clear();releaseVoiceOptions()}};if(inline)registerInlineStudy(panel,control);else activePractice=control;
 }
 // Read-only sources mount a single player on demand and release it on close.
 let passagePlayerId=0;

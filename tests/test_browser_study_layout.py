@@ -6596,7 +6596,56 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(trigger).to_be_focused()
                 expect(panel).to_be_hidden()
 
+            def small_reader(selector):
+                """The Reader beside a text keeps one even row and the full Reader's order."""
+                for width, height in ((320, 640), (413, 800), (813, 325), (1280, 800)):
+                    page.set_viewport_size(dict(width=width, height=height))
+                    wide = page.locator(selector).evaluate('e => e.clientWidth >= 376')
+                    skips = page.locator(selector + ' .learning-actions .speech-skip')
+                    expect(skips).to_have_count(2 if wide else 0)
+                    row = page.locator(selector).evaluate("""dock => [...dock.querySelectorAll(
+                        '.learning-actions>button,.diary-seek input,.reader-follow-position,.reader-dock-settings>summary')].map(e => {
+                        const r = e.getBoundingClientRect(); return [e.title || 'slider', r.left, r.right, r.top + r.height / 2, r.height, r.width]
+                    }).sort((a, b) => a[1] - b[1])""")
+                    self.assertEqual([e[0] for e in row][-3:], ['slider', '읽던 위치로 가기', '재생 설정'], (selector, width))
+                    for a, b in zip(row, row[1:]):
+                        self.assertAlmostEqual(a[3], b[3], delta=1, msg=row)
+                        if 'slider' not in (a[0], b[0]):
+                            self.assertAlmostEqual(b[1] - a[2], 4, delta=1, msg=row)
+                    self.assertEqual({(round(e[5]), round(e[4])) for e in row if e[0] != 'slider'}, {(44, 44)}, row)
+                page.set_viewport_size(dict(width=413, height=800))
+                # The words start on the toolbar's own edge, without a second frame around them.
+                self.assertEqual(page.locator(selector).evaluate("""dock => {
+                    const text = [...dock.closest('main').querySelectorAll('.material-reading-text,.lesson-note-main,.journal-shared-text')]
+                        .find(e => e.offsetWidth), box = text.getBoundingClientRect(), edge = dock.getBoundingClientRect(), css = getComputedStyle(text);
+                    return [Math.round(box.left - edge.left), Math.round(box.right - edge.right), css.borderLeftWidth, css.paddingLeft]
+                }"""), [0, 0, '0px', '0px'], selector)
+                target = page.locator(selector + ' .reader-follow-position')
+                expect(target).to_be_disabled()
+                page.locator(selector + ' .learning-actions button').first.click()
+                page.evaluate("fake.onWord(4)")
+                # The pause icon must stand out from its button while playing.
+                pause = page.locator(selector + ' .learning-actions button').first
+                expect(pause).to_have_css('background-color', 'rgb(36, 59, 83)')
+                expect(pause.locator('svg')).to_have_css('color', 'rgb(255, 255, 255)')
+                page.evaluate("fake.onState('idle')")
+                # Stopping keeps the last word as the reading position.
+                filler = "document.body.append(Object.assign(document.createElement('div'), {id: 'filler', style: 'height:3000px'}))"
+                page.evaluate(filler)
+                page.evaluate('scrollTo(0, document.documentElement.scrollHeight)')
+                expect(target).to_be_enabled()
+                expect(target).to_be_in_viewport()
+                target.click()
+                expect(target).to_be_disabled()
+                page.evaluate("document.querySelector('#filler').remove()")
+
             page.goto('https://studio.test/?page=my-lessons&tab=lessons')
+            page.evaluate("""() => { window.createSelectableSpeech = options => {
+                window.fake = options; let state = 'idle';
+                const set = next => { state = next; options.onState(next) };
+                return {get state() { return state }, start: () => set('playing'), pause: () => set('paused'), resume: () => set('playing'),
+                        stop: () => set('idle'), seek() {}, skip() {}, dispose() {}};
+            } }""")
             page.locator('.lesson-note-link').click()
             lesson_shadow=page.locator('#lessonNoteBody .lesson-note-speech .study-shadow-toggle')
             lesson_shadow.click()
@@ -6605,6 +6654,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.locator('#lessonNoteBody .reader-dock-settings>summary').click()
             page.locator('#lessonNoteBody .study-mode-switch').click()
             check('#lessonNoteBody .study-read-dock', 390, 844)
+            small_reader('#lessonNoteBody .study-read-dock')
             lesson_shadow.click()
             expect_shadowing_state(lesson_shadow, False)
             expect(page.locator('#lessonNoteBody .source-study-player')).to_be_empty()
@@ -6615,6 +6665,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.locator('#studentMaterialPreview .reader-dock-settings>summary').click()
             page.locator('#studentMaterialPreview .study-mode-switch').click()
             check('#studentMaterialPreview .study-read-dock', 320, 740)
+            small_reader('#studentMaterialPreview .study-read-dock')
             page.evaluate("view('myLessons',false,{learningTab:'vocab'});selectNotebookPane('vocab')")
             page.locator('.notebook-vocab-entry').get_by_role('button', name='Shadowing', exact=True).click()
             check('#notesPanel .shadow-control-dock', 390, 844)
@@ -6630,6 +6681,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             row.locator('.reader-dock-settings>summary').click()
             row.locator('.study-mode-switch').click()
             check('#sevenBeatitudesFeed .study-read-dock', 1440, 900)
+            small_reader('#sevenBeatitudesFeed .study-read-dock')
 
     def test_playback_landscape_and_focus(self):
         source = (ROOT / 'static/index.html').read_text()

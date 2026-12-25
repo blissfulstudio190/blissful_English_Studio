@@ -252,6 +252,32 @@ function createStudyReadingFollow({target,pane=()=>null,enabled,onChange=()=>{}}
  }
  return {get following(){return following},detach,scrolled,check,resume,returnToTarget,cancelPendingCheck:clearTimer};
 }
+// Every Reader has one return target. During playback it follows the spoken word; when
+// idle it compares the last reading position with the screen once scrolling settles.
+// It never moves the document by itself, and it keeps its place while unavailable.
+function createStudyReturnTarget({control,follow,reading,ready,away,onPaint=()=>{}}){
+ let idleAway=false,timer=null;
+ function check(){
+  clearTimeout(timer);
+  timer=setTimeout(()=>{
+   if(reading())return;
+   const next=ready()&&away();
+   // Repaint even without a change: the player itself may have scrolled in or out of view.
+   idleAway=next;paint(false);
+  },166);
+ }
+ function paint(recheck=true){
+  const live=reading();
+  if(live)idleAway=false;else if(recheck)check();
+  const disabled=!ready()||(live?follow.following:!idleAway);
+  if(control.disabled!==disabled)control.disabled=disabled;
+  onPaint(live,!disabled);
+ }
+ function returned(){idleAway=false;paint()}
+ function scrolled(){if(ready()&&!reading())check()}
+ document.addEventListener('scroll',scrolled,{passive:true,capture:true});
+ return {paint,returned,dispose(){clearTimeout(timer);document.removeEventListener('scroll',scrolled,{capture:true})}};
+}
 // The handlers are shared by standalone and embedded readers; programmatic
 // follow scrolls never detach the reader. Only input gestures do.
 function bindStudyFollowGestures(surface,follow,{pane=()=>surface,onDetach=()=>{},active=()=>true,capture=false,signal}={}){
