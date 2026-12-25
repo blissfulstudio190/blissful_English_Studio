@@ -5,6 +5,7 @@ import threading
 import unittest
 from datetime import datetime
 from pathlib import Path
+from studio_sources import learning_tools_source
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 from werkzeug.serving import make_server
@@ -1877,7 +1878,7 @@ class BrowserSignup(unittest.TestCase):
         dialog=re.search(r'<section id="bookingSuccessDialog"[\s\S]*?</section>',source).group(0)
         booking=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
         success=booking[booking.index('let bookingSuccessOwner=null;'):booking.index('function showReceipt(text)')]
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        learning=learning_tools_source()
         feature=learning[learning.index('function openJourneyReservations()'):learning.index('function renderStudentProgress')]
         labels=STUDIO_DATES+learning[learning.index('function studentTimeRange('):learning.index('function studentBookingLimit(days)')]
         stub="""

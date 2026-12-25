@@ -1,0 +1,31 @@
+"""Feature sources that the page loads as several files, in page order."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LEARNING_TOOLS = (
+    'inline-study.js',
+    'student-garden.js',
+    'study-speech.js',
+    'learning-progress.js',
+    'my-mistakes.js',
+    'passage-practice.js',
+    'student-materials.js',
+    'notebook-capture.js',
+    'learning-tools.js',
+    'vocabulary-notebook.js',
+    'student-reservations.js',
+)
+
+STUDENT_DIARY = ('journal-editor.js', 'journal-styles.js', 'journal-shared-feed.js', 'student-diary.js')
+
+
+def read_scripts(names):
+    return ''.join((ROOT / 'frontend/js' / name).read_text(encoding='utf-8') for name in names)
+
+
+def learning_tools_source():
+    return read_scripts(LEARNING_TOOLS)
+
+
+def student_diary_source():
+    return read_scripts(STUDENT_DIARY)

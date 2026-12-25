@@ -4,6 +4,7 @@ import re
 import time
 import unittest
 from pathlib import Path
+from studio_sources import learning_tools_source, student_diary_source
 
 from playwright.sync_api import sync_playwright, expect
 from test_browser_diary import journal_dropdown_script, study_layout_helpers
@@ -3174,7 +3175,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         about = (ROOT / 'frontend/pages/studio-introduction.html').read_text()
         about = re.sub(r'<!-- STUDIO_INCLUDE:(frontend/shared/[^ ]+) -->',
                        lambda match: (ROOT / match[1]).read_text(), about)
-        learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        learning = learning_tools_source()
         tab_actions = learning[learning.index('function selectAboutTab('):
                                learning.index('function showAboutPart(')]
         with sync_playwright() as p:
@@ -4574,7 +4575,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 menu_rows=menu_buttons.evaluate_all("es=>es.map(e=>Math.round(e.getBoundingClientRect().top))")
                 self.assertEqual(len(set(menu_rows)),1)
                 # Real profile pass rendering: matching color palette and equal ticket geometry.
-                learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
+                learning = learning_tools_source()
                 booking = (ROOT / 'frontend/js/booking-and-account.js').read_text()
                 painter = STUDIO_DATES + booking[booking.index('function studentPassOrders('):booking.index('function receivedOrderById(')]
                 painter += learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
@@ -5056,7 +5057,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
-        learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        learning = learning_tools_source()
         recorder = learning[learning.index('function startRecordingClock('):
                             learning.index('function paintRecordButton(')]
         pronunciation_renderer = learning[learning.index('function pronunciationBand('):learning.index('function confirmPronunciationTransfer(')]
@@ -5791,7 +5792,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
         learning=(ROOT/'frontend/pages/student-learning.html').read_text()
         booking=(ROOT/'frontend/pages/student-booking.html').read_text()
-        source=(ROOT/'frontend/js/learning-tools.js').read_text()
+        source=learning_tools_source()
         controller=source[source.index('function selectNotebookPane('):source.index('function openReadAloud(')]
         fixture="const $=s=>document.querySelector(s);let activeInlineStudy=null;function suspendInlineStudy(){};"
         with sync_playwright() as p:
@@ -6253,7 +6254,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
-        diary = (ROOT / 'frontend/js/student-diary.js').read_text()
+        diary = student_diary_source()
         styles += ''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         daily = compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/pages/daily-beatitudes.html -->').replace(
             'class="hidden" id="dailyBeatitudes"', 'id="dailyBeatitudes"',1)
@@ -6767,7 +6768,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
         runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
         runtime = 'let floatingReader=null;' + runtime.split('let floatingReader=null;', 1)[1]
-        learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        learning = learning_tools_source()
         playback = learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')]
         fixture = """const qaIdentity=()=> 'student:fixture';
         const inlineStudyPanels=new Map();let activeInlineStudy=null,activePractice=null;
@@ -6998,7 +6999,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
         section = re.search(r'<section class="learning-overview-section" id="learningTasks" hidden>.*?</section>',
                             learning, re.S).group(0)
-        tools = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        tools = learning_tools_source()
         renderer = tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
@@ -7076,7 +7077,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
         section = re.search(r'<section class="learning-overview-section" id="learningTasks" hidden>.*?</section>',
                             learning, re.S).group(0)
-        tools = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        tools = learning_tools_source()
         renderer = tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
         long_text = 'Read chapter six aloud and write three new expressions. ' * 4
         with sync_playwright() as p:
@@ -7614,7 +7615,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 browser.close()
 
     def test_vocab_writing_and_progress_periods(self):
-        source = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        source = learning_tools_source()
         runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
         toggles = runtime[runtime.index('function bindStudySelection('):runtime.index('function studyReadingSizeControl(')]
         toggles+=source[source.index('let passagePlayerId='):source.index('function notebookPractice(')]

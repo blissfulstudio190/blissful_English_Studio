@@ -6,6 +6,7 @@ import re
 from contextlib import contextmanager
 from unittest.mock import patch
 from pathlib import Path
+from studio_sources import learning_tools_source, student_diary_source
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -129,11 +130,11 @@ class BrowserDiary(unittest.TestCase):
         """Run the real rich editor with synthetic writing, no account or provider calls."""
         import base64
         import re
-        diary=(ROOT/'frontend/js/student-diary.js').read_text()
+        diary=student_diary_source()
         rich=(ROOT/'frontend/js/rich-text.js').read_text()
         card=(ROOT/'frontend/js/journal-card.js').read_text()
         style=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
-        editor=diary[diary.index(' function appendPicture('):diary.index(' function renderIllustrated(')]+diary[diary.index(' function pictureField('):diary.index(' function blessingTabs(')]
+        editor=diary[diary.index(' function appendPicture('):diary.index(' function renderIllustrated(')]+diary[diary.index(' function pictureField('):diary.index(' return Object.freeze({appendPicture,')]
         picture_png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAALUlEQVR4nO3NIQEAMAgAsPPmeBKRjgo4zFZgUZ3vwj9ZxWKxWCwWi8VisVi8MulXAgPqgkL0AAAAAElFTkSuQmCC')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -398,7 +399,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
-        diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
+        diary=student_diary_source()
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
             <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>Daily Blessing</h2><span class="community-intro">일상과 생각을 영어로</span></div><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div><button class="secondary journal-writing-focus" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button></div>
@@ -487,7 +488,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         shell=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
-        diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
+        diary=student_diary_source()
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
         <div class="diary-editor-heading">Daily Blessing</div>
@@ -881,7 +882,7 @@ class BrowserDiary(unittest.TestCase):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10].replace(' hidden>','>',1)
-        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        code=learning_tools_source()
         painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -984,7 +985,7 @@ class BrowserDiary(unittest.TestCase):
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         body=(ROOT/'frontend/pages/student-learning.html').read_text()
         body=body[body.index('<div id="journeyPanel"'):body.index('<div id="notesPanel"')]
-        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        tools=learning_tools_source()
         art=(ROOT/'frontend/js/garden-art.js').read_text()
         controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]+tools[tools.index('function practiceMetrics('):tools.index('function progressMetric(')]
         teacher=(ROOT/'frontend/js/teacher-workspace.js').read_text()
@@ -1196,7 +1197,7 @@ class BrowserDiary(unittest.TestCase):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
         start=markup.index('<div id="journeyPanel"')
         end=markup.index('<div id="notesPanel"',start)
-        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        tools=learning_tools_source()
         painter=tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
         insights=(ROOT/'frontend/js/learning-insights.js').read_text()
         progress=tools[tools.index('const progressPeriods='):tools.index('async function refreshLearningOverview()')]
@@ -1459,7 +1460,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
-        source=(ROOT/'frontend/js/learning-tools.js').read_text()
+        source=learning_tools_source()
         state=source[source.index('function learningContentState('):source.index('async function refreshStudentMaterials(')]
         lessons=(ROOT/'frontend/js/lesson-management.js').read_text()
         homework=lessons[lessons.index('function hasLessonHomework('):lessons.index("\nfunction managementDialog(",lessons.index('function hasLessonHomework('))]
@@ -1491,7 +1492,7 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     def test_homework_accept_control_is_explicit_and_disables_repeat_click(self):
-        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        tools=learning_tools_source()
         control=tools[tools.index('const homeworkGoalNames='):tools.index('let learningTaskBusy=')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1522,7 +1523,7 @@ class BrowserDiary(unittest.TestCase):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10]
-        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        code=learning_tools_source()
         painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1576,7 +1577,7 @@ class BrowserDiary(unittest.TestCase):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10]
-        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        code=learning_tools_source()
         painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1626,7 +1627,7 @@ class BrowserDiary(unittest.TestCase):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10]
-        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        code=learning_tools_source()
         painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1693,7 +1694,7 @@ class BrowserDiary(unittest.TestCase):
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
         markup=(ROOT/'frontend/pages/teacher-reader.html').read_text(encoding='utf-8').replace('class="hidden" id="teacherReaderPage"','id="teacherReaderPage"',1)
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        learning=learning_tools_source()
         fragments=[
             learning[learning.index('// Floating notebook selection'):learning.index('// Route selection changes')],
             learning[:learning.index('let gardenOwner=')],
@@ -3288,7 +3289,7 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     def test_shadowing_navigation_preserves_original_text(self):
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        learning=learning_tools_source()
         helper=study_source_from('function shadowSegmentNavigation(')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -3326,7 +3327,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        learning=learning_tools_source()
         helpers='let floatingReader=null;'+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8').split('let floatingReader=null;',1)[1]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -3434,7 +3435,7 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     def test_live_journal_highlight_preserves_rich_text_and_ignores_hidden_tail(self):
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        learning=learning_tools_source()
         helper=study_source_from('function visibleSpeechHighlighter(')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -3599,7 +3600,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        learning=learning_tools_source()
         helper=next(line for line in learning.splitlines() if line.startswith('function paintRecordButton('))
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -4317,7 +4318,7 @@ class BrowserDiary(unittest.TestCase):
                     const openReadAloud=(title,text,parent)=>parent.append(make('div','read-inline','Reader: '+text));
                     const openPractice=(title,text,ex,paragraph,shadow,parent)=>{if(shadow)parent.append(make('div','shadow-inline','Shadowing: '+text))};
                     const api=async(path,payload)=>({pages:[{page:1,text:'Practice this transcript.',source:'text'}]});""")
-                    reader=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+                    reader=learning_tools_source()
                     page.add_script_tag(content=reader[reader.index('function isReaderAttachment('):reader.index('function showStudentMaterial(')])
                     page.add_script_tag(content=study_layout_helpers()+reader[reader.index('let passagePlayerId='):reader.index('function notebookPractice(')])
                     page.add_script_tag(content=helpers)
@@ -4409,7 +4410,7 @@ class BrowserDiary(unittest.TestCase):
                   <p id="hiddenError" role="alert" hidden>Hidden private error</p>
                 </main>""")
                 page.add_script_tag(content=script)
-                content=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+                content=learning_tools_source()
                 helper=content[content.index('function learningContentState('):content.index('async function refreshStudentMaterials(')]
                 page.add_script_tag(content="""function make(tag,cls='',txt=''){const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el}"""+helper)
                 page.evaluate("""()=>document.querySelector('main').prepend(learningContentState('empty','자료 없음','자료를 선택해 주세요.'))""")
@@ -4636,7 +4637,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content=study_layout_helpers())
                     page.add_script_tag(content=(ROOT/'frontend/js/compact-navigation.js').read_text())
                     page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
-                    page.add_script_tag(content=STUDIO_DATES+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
+                    page.add_script_tag(content=STUDIO_DATES+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+student_diary_source())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
@@ -5010,7 +5011,7 @@ class BrowserDiary(unittest.TestCase):
                     }"""),width)
                     check_music_position(row)
                     if width==375:
-                        helpers=(ROOT/'frontend/js/learning-tools.js').read_text()
+                        helpers=learning_tools_source()
                         page.add_script_tag(content=helpers[helpers.index('function expandableStudyText('):helpers.index('function startRecordingClock(')])
                         page.evaluate("""async()=>{
                             communityRows[0].topic_title='A quiet walk on the last morning of winter, just before the first train arrived';
@@ -5123,7 +5124,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<select id="voice"><option value="azure:female2">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                learning=learning_tools_source()
                 code=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function speechControlIcon(')]
                 page.add_script_tag(content="""
                   let student={id:'alice'},config={},heard=[],requests=[];
@@ -5145,7 +5146,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<select id="voice"><option value="azure:ava">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                learning=learning_tools_source()
                 code=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function speechControlIcon(')]
                 page.add_script_tag(content=(ROOT/'frontend/js/speech-engine.js').read_text()+"""
                   let student={id:'alice'},config={},requests=[],clips=[],plays=[],owner='student:alice',following='Second page.';
@@ -5195,7 +5196,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<select id="voice"><option value="azure:female2">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                learning=learning_tools_source()
                 code=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function speechControlIcon(')]
                 page.add_script_tag(content="""
                   let student={id:'alice'},config={},heard=[],requests=[],positions=[];
@@ -5223,7 +5224,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<select id="voice"></select>')
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                learning=learning_tools_source()
                 code=learning[learning.index('const AZURE_ENGLISH_VOICES='):learning.index('function createProfileVoiceSettings(')]
                 page.add_script_tag(content="""
                     let student={speech_voice:'device:google'},admin=false,config={};
@@ -5274,7 +5275,7 @@ class BrowserDiary(unittest.TestCase):
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
                 page=browser.new_page()
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+                learning=learning_tools_source()
                 code=learning[learning.index('const voiceUnavailable='):learning.index('function azureReadingConsent(')]
                 page.add_script_tag(content="""
                     window.requests=[];
@@ -5308,7 +5309,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<div id="toolbar"></div>')
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                learning=learning_tools_source()
                 page.add_script_tag(content=UI_CONTROLS + "let sought=null;")
                 page.add_script_tag(content=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')])
                 page.evaluate("window.seekControl=diarySeekControl(document.querySelector('#toolbar'));window.skips=[];seekControl.bind({state:'playing',seek(n){sought=n},skip(n){skips.push(n)}})")
@@ -5431,7 +5432,7 @@ class BrowserDiary(unittest.TestCase):
                     };
                     window.confirm=message=>{if(message.includes('OpenAI'))aiConsentPrompts++;return true};
                 """)
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                learning=learning_tools_source()
                 bands=learning[learning.index('function pronunciationBand('):learning.index('function groupedPronunciationTips(')]
                 page.add_script_tag(content=bands)
                 rich=(ROOT/'frontend/js/rich-text.js').read_text()
@@ -5447,7 +5448,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                 page.add_script_tag(content=study_layout_helpers())
                 page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
-                page.add_script_tag(content=STUDIO_DATES+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
+                page.add_script_tag(content=STUDIO_DATES+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+student_diary_source())
                 scoped=(ROOT/'frontend/styles/readability.html').read_text().split('<style id="journal-inline-review-workspace">',1)[1].split('</style>',1)[0]
                 page.add_style_tag(content=(ROOT/'frontend/styles/journal-music.html').read_text().split('>',1)[1].split('</style>',1)[0])
                 page.add_style_tag(content=scoped)
@@ -10146,7 +10147,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         shell=(ROOT/'static/index.html').read_text()
         styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
-        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        tools=learning_tools_source()
         dialog=tools[tools.index('function learningOpen('):tools.index('function learningField(')]
         notices=tools[tools.index('function setStudioSummaryCaption('):tools.index('// Account-scoped playback speed.')]
         with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
@@ -10228,7 +10229,7 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     def test_feedback_available_when_readiness_check_fails(self):
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+        learning=learning_tools_source()
         practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialOpenRequested=')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -10294,7 +10295,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
-        diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
+        diary=student_diary_source()
         dynamic_styles=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         materials=(ROOT/'frontend/pages/student-learning.html').read_text().replace('class="hidden" id="myLessons"','id="myLessons"',1).replace('id="lessonWorkspace" class="hidden"','id="lessonWorkspace"',1).replace('class="hidden" id="studentMaterialsPage"','id="studentMaterialsPage"',1)
         notes=(ROOT/'frontend/pages/teacher-lesson-notes.html').read_text().replace('class="hidden" id="adminAllNotesPage"','id="adminAllNotesPage"',1)

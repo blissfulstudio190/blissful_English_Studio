@@ -1,4 +1,5 @@
 import re
+from studio_sources import learning_tools_source, student_diary_source
 """Verify page composition and extracted helpers without production data."""
 import unittest
 from studio_page import ROOT, load_studio_page, INCLUDE
@@ -23,7 +24,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="scrapAdd" aria-label="스크랩에 추가"',notebook)
         self.assertEqual(notebook.count('data-notebook-label="scrap">스크랩'),2)
         self.assertNotIn('data-action-icon="bookmark">스크랩',notebook)
-        tools=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        tools=learning_tools_source()
         reader=(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8')
         controls=(ROOT/'frontend/js/ui-controls.js').read_text(encoding='utf-8')
         self.assertIn("function notebookGlyph(kind)",controls)
@@ -105,7 +106,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('aria-controls="vocabCard"',notes)
         self.assertIn('aria-controls="scrapCard"',notes)
         self.assertIn('aria-haspopup="dialog"',notes)
-        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        tools=learning_tools_source()
         self.assertNotIn('선택한 수업 자료가 없어요.',tools)
         self.assertNotIn('새 자료가 등록되면 이곳에서 확인할 수 있어요.',tools)
         self.assertIn("box.dataset.noticeState=kind==='error'?'error':'info'",tools)
@@ -122,7 +123,7 @@ class StudioStructure(unittest.TestCase):
         lesson_tabs=page[page.index('id="lessonWorkspaceTabs"'):page.index('id="lessonNotesTabPanel"')]
         self.assertIn('id="lessonNotesSubTab"',lesson_tabs)
         self.assertIn('id="learningInboxOpen"',lesson_tabs)
-        journal=(ROOT/'frontend/js/student-diary.js').read_text()
+        journal=student_diary_source()
         self.assertIn("label.textContent=studioJournalLabels.learning",journal)
         self.assertIn('journeyTab.after(entry)',journal)
 
@@ -604,7 +605,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("renderDirectConversation(list,rows,'student')",page)
         self.assertIn('direct-date-separator',page)
         self.assertIn("member_only:'회원만 공개'",page)
-        self.assertNotIn("Karen만",(ROOT/"frontend/js/student-diary.js").read_text())
+        self.assertNotIn("Karen만",student_diary_source())
         self.assertIn('id="qaInputLabel">질문하기',page)
         self.assertNotIn('Karen',page)
         self.assertNotIn('선생님',page)
