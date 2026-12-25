@@ -3801,13 +3801,23 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
 
     def test_bilingual_search_site_name(self):
+        import json, re
         s=self.studio
         name='블리스풀 영어 스튜디오 Blissful English Studio'
         with patch('studio_search_pages.seo_enabled', return_value=True):
             page=s.seo_apply_head('<html><head><title>Old</title></head><body></body></html>',s.SEO_TITLE,s.SEO_DESCRIPTION,'/',kind='home')
         self.assertIn('<meta property="og:site_name" content="'+name+'">',page)
         self.assertIn('"@type":"WebSite","@id":"'+s.seo_origin()+'/#website","name":"'+name+'"',page)
-        self.assertIn('"alternateName":["Blissful English Studio","블리스풀 영어 스튜디오","블리스풀 스튜디오"]',page)
+        self.assertIn('"alternateName":["Blissful English Studio","블리스풀 영어 스튜디오","블리스풀 스튜디오","Blissful Studio","블리스풀 영어","Blissful English"]',page)
+        with patch('studio_search_pages.seo_enabled', return_value=True):
+            home=s.app.test_client().get('/').get_data(as_text=True)
+        data=json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',home,re.S).group(1))
+        studio=next(x for x in data['@graph'] if x['@id'].endswith('/#studio'))
+        visible=re.sub(r'<(script|style)\b.*?</\1>','',home[home.index('<body'):],flags=re.S)
+        for searched in ('블리스풀 스튜디오','블리스풀 영어','블리스풀 영어 스튜디오','Blissful Studio','Blissful English Studio','Blissful English'):
+            with self.subTest(searched=searched):
+                self.assertIn(searched,[studio['name'],*studio['alternateName']])
+                self.assertIn(searched,visible)
         self.assertIn('<title>'+s.SEO_TITLE+'</title>',page)
 
     def test_brand_first_home_description_and_about_credentials(self):
