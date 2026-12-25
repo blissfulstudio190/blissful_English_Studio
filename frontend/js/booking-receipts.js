@@ -232,7 +232,7 @@ async function renderReceiptCanvas(el){
  if(logo?.naturalWidth){const k=Math.min(w/logo.naturalWidth,82/logo.naturalHeight),lw=logo.naturalWidth*k,lh=logo.naturalHeight*k;g.drawImage(logo,center-lw/2,y,lw,lh);y+=lh+20;}else{text('Blissful English Studio',center,y,16,'#503264','center',true);y+=34;}
  const heading=el.querySelector('h1').textContent;
  const headingFont='400 20px Georgia,"Gowun Dodum","Times New Roman","Malgun Gothic",serif';
- try{if(document.fonts?.load)await document.fonts.load('400 20px "Gowun Dodum"',heading)}catch{}
+ try{if(document.fonts?.load)await Promise.all([document.fonts.load('400 20px "Gowun Dodum"',heading),document.fonts.load('400 20px Georgia',heading)])}catch{}
  g.font=headingFont;g.fillStyle='#503264';g.textAlign='center';g.textBaseline='top';g.fillText(heading,center,y);y+=43;
  const total=el.querySelector('.receipt-total');g.fillStyle='#eee7f5';g.fillRect(left,y,w,60);text(total.firstElementChild.textContent,left+17,y+23,11,'#665575');text(total.lastElementChild.textContent,right-17,y+17,23,'#503264','right');y+=76;
  const rows=[...el.querySelectorAll('.receipt-line:not(.receipt-total)')];

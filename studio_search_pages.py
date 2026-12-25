@@ -210,7 +210,7 @@ def journal_search_html(post, path):
     page = render_template_string("""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ title }}</title><link rel="icon" href="/favicon.ico">
+<title>{{ title }}</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/static/fonts/gelasio.css?v=1">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f8f7f4;color:#312e35;font:16px/1.7 system-ui,sans-serif}
 main,nav{max-width:760px;margin:auto;padding:20px}nav{display:flex;flex-wrap:wrap;gap:16px;align-items:center}

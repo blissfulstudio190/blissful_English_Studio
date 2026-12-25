@@ -9,6 +9,21 @@
  .neighbor-surface :is(input,select),.neighbor-surface button,#learningGarden .friend-strip button{margin:0;box-sizing:border-box;min-width:0;width:auto;max-width:100%;border:1px solid #ccdad0;border-radius:12px;padding:7px 11px;background:#fff;color:#234939;font:inherit;font-size:16px;min-height:var(--studio-ui-control);line-height:1.4;white-space:normal;box-shadow:none}
  .neighbor-surface button:hover,#learningGarden .friend-strip button:hover{background:#eaf2eb}
  .neighbor-surface button.primary,#learningGarden .friend-strip button.primary{background:#315f50;color:white}
+ #learningGarden .friend-strip :is(span,button){font-family:"Gowun Dodum","Malgun Gothic","Apple SD Gothic Neo",sans-serif!important;font-weight:400!important}
+ /* A neighbour's watering button keeps its words; in the student's own garden it is only a drop. */
+ .neighbor-surface button.primary.garden-water-button{background:#14284b;border-color:#8fd0f7;color:#a5dcff}
+ .neighbor-surface button.primary.garden-water-button:hover:enabled{background:#1f3b69}
+ #learningGarden .friend-strip{min-height:44px;align-items:flex-end}
+ /* Beside the menu: no box, a small outline, and 44px for a finger. Deep blue on light skies, sky blue on dark ones. */
+ #learningGarden .garden-heading button.garden-water-icon.garden-water-icon{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;width:auto;min-width:24px!important;min-height:26px!important;margin:0;padding:2px!important;background:transparent;border:0;border-radius:8px;box-shadow:none;color:#1e5f9b}
+ #learningGarden:is([data-sky="night"],[data-sky="rain"],[data-sky="cloudy"][data-painting="3"]) .garden-heading button.garden-water-icon.garden-water-icon{color:#a5dcff}
+ #learningGarden .garden-water-icon::after{content:"";position:absolute;inset:-9px -10px;border-radius:inherit}
+ #learningGarden .garden-water-icon:disabled{opacity:.8}
+ #learningGarden .garden-water-icon>span{display:inline-flex;flex:none;color:inherit}
+ #learningGarden .garden-water-icon>span::before{width:20px;height:20px;margin:0}
+ #learningGarden .garden-water-icon>[data-action-icon="check"]::before{width:11px;height:11px}
+ [data-action-icon="water-drop"]{--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M12 1.8C10.2 7.76 6.7 11.34 6.7 16.7a5.3 5.3 0 0 0 10.6 0C17.3 11.34 13.8 7.76 12 1.8z'/%3E%3C/svg%3E")}
+ button.garden-water-button.garden-water-button[data-action-icon]::before{width:22px;height:22px;margin-inline-end:4px;vertical-align:-5px;flex:none}
  .neighbor-surface button:disabled,#learningGarden .friend-strip button:disabled{opacity:.72}
  .neighbor-surface input{flex:1 1 118px}
  .neighbor-surface :is(.friend-search,.friend-name-form){flex-wrap:nowrap;gap:var(--studio-control-gap,8px)}
@@ -74,7 +89,7 @@
  @media(prefers-reduced-motion:no-preference){
   .garden-water-scene .water-spout{animation:garden-pour 2.8s ease-in-out}
   .garden-water-scene .water-drop{animation:garden-drop .7s linear 4 forwards}
-  .garden-water-scene .garden-crown{animation:garden-breeze 1.45s .35s ease-in-out}
+  .garden-water-scene :is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){animation:garden-breeze 1.5s calc(.35s + var(--beat,0s)) ease-in-out}
  }
  /* A short, wide screen has room beside the picture, not below it. */
  @media(orientation:landscape) and (max-height:540px){
@@ -132,4 +147,9 @@
  #headerCommunity>summary{position:relative}
  #headerCommunity>summary>.neighbor-count{position:absolute;top:-6px;right:-6px}
  #neighborsNav>.neighbor-count{margin-inline-start:auto}
+ .garden-post .garden-post-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:8px 10px 0}
+ .garden-post .garden-post-top>strong{min-width:0;padding:0;overflow-wrap:anywhere}
+ .garden-post .garden-post-actions{flex-wrap:nowrap}
+ .garden-post .garden-post-actions>button{flex:1 1 0;min-width:0;padding-inline:4px!important;white-space:nowrap}
+ @media(max-width:560px){.garden-post .garden-post-actions{flex-direction:column;align-items:stretch;justify-content:flex-end}.garden-post .garden-post-actions>button{flex:none;width:100%}}
 </style>

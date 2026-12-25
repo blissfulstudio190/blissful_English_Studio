@@ -137,8 +137,10 @@ class LearningCoreTests(unittest.TestCase):
                          [{'time': 0.1, 'offset': 4}])
 
     def test_studio_garden_policy_is_preserved(self):
-        self.assertEqual(garden_growth_state('A1', 40)['growth_points'], 34)
-        self.assertEqual(garden_growth_state('A1', 40)['locked_level'], 'B1')
+        # Growth is the same at every level; the level only picks the kind of plant.
+        for level in ('unassessed', 'A1', 'B2', 'C2'):
+            state = garden_growth_state(level, 140)
+            self.assertEqual((state['master_count'], state['growth_points'], state['locked_level']), (1, 40, None))
         self.assertEqual(garden_growth_state('C2', 205)['master_count'], 2)
         self.assertEqual(garden_growth_state('C2', 205)['growth_points'], 5)
 

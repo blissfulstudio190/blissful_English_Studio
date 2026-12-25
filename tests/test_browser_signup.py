@@ -2971,12 +2971,72 @@ class StudentLanding(unittest.TestCase):
                             expect(page.locator('#journeyTab')).to_have_attribute('aria-selected','true')
                             # A lesson-free member still has a direct way to book.
                             expect(page.locator('#myLessons').get_by_role('button',name='수업 예약하기')).to_be_visible()
-                            if size['width']>=650:
-                                # The pot rests at the bottom of a tall garden card, just above the watering row.
-                                expect(page.locator('#gardenArt svg, #gardenArt img').first).to_be_visible()
-                                plant=page.locator('#learningGarden .garden-main').bounding_box()
-                                pot=page.locator('#gardenArt').bounding_box()
-                                self.assertLessEqual(plant['y']+plant['height']-pot['y']-pot['height'],12)
+                            # An icon, not the word, with a name and a full tap target.
+                            gear=page.locator('#learningGarden').get_by_role('button',name='정원 설정')
+                            expect(gear).to_have_text('')
+                            expect(gear.locator('.studio-more-icon circle')).to_have_count(3)
+                            self.assertGreaterEqual(gear.locator('.studio-more-icon').bounding_box()['width'],14)
+                            # One of the paintings for this sky is shown, and its picture really loads.
+                            self.assertRegex(page.locator('#learningGarden').get_attribute('data-painting'),r'^[1-6]$')
+                            self.assertEqual(page.locator('#learningGarden').evaluate('''async e=>{const bad=[];for(const u of getComputedStyle(e).backgroundImage.matchAll(/url\\("([^"]+)/g)){const r=await fetch(u[1]);if(!r.ok)bad.push(u[1])}return bad}'''),[])
+                            self.assertGreaterEqual(min(gear.bounding_box()['width'],gear.bounding_box()['height']),44)
+                            expect(page.locator('#learningGarden').get_by_role('button',name='물주기',exact=True)).to_have_text('')
+                            # The watering button is drawn small but still answers a finger 44px tall, and never hides a pot.
+                            page.locator('#learningGarden .garden-water-button').evaluate("e=>e.scrollIntoView({block:'center'})")
+                            self.assertEqual(page.locator('#learningGarden .garden-water-button').evaluate('''e=>{const r=e.getBoundingClientRect(),x=r.x+r.width/2;return [r.y-6,r.bottom+6].map(y=>document.elementFromPoint(x,y)===e)}'''),[True,True])
+                            # Growth steps sit under the garden name; the pot stands at the bottom of the card.
+                            expect(page.locator('#gardenArt svg, #gardenArt img').first).to_be_visible()
+                            scene=page.locator('#learningGarden .garden-main').bounding_box()
+                            steps=page.locator('#learningGarden .garden-current').bounding_box()
+                            pot=page.locator('#gardenArt').bounding_box()
+                            self.assertLessEqual(steps['y']+steps['height'],pot['y']+1)
+                            self.assertLessEqual(scene['y']+scene['height']-pot['y']-pot['height'],12)
+                            # The greenhouse starts empty and only the student's finished plants fill it.
+                            pots=page.locator('#greenhousePlants .greenhouse-plant')
+                            expect(pots).to_have_count(0)
+                            room=8 if size['width']>=650 else 4
+                            for finished,shown in ((3,3),(room+1,room),(room,room)):
+                                page.evaluate('n=>{gardenSeenMaster=n;paintGreenhouse(n)}',finished)
+                                expect(pots).to_have_count(shown)
+                                self.assertEqual(pots.evaluate_all('all=>new Set(all.map(e=>e.dataset.place)).size'),shown)
+                            # Finished plants use plain glazed pots; only the growing pot keeps its stripe.
+                            self.assertEqual(pots.evaluate_all("all=>all.every(e=>e.querySelector('.garden-pot image').getAttribute('href').includes('greenhouse-pots'))"),True)
+                            self.assertIn('growth',page.locator('#gardenArt .garden-pot image').get_attribute('href'))
+                            # The sky follows the device clock and the season.
+                            self.assertEqual(page.evaluate('''()=>[[11,26,1],[11,26,7,40],[11,26,12],[11,26,17],[11,26,18,30],[5,21,5],[5,21,18],[5,21,19,30],[5,21,21]]
+                                .map(([m,d,h,min=0])=>greenhouseSky(new Date(2026,m,d,h,min)))'''),
+                                ['night','dawn','day','sunset','night','dawn','day','sunset','night'])
+                            # The server and the drawing agree on every species, so the level rule shows the right kind.
+                            from studio_garden_care import species_index
+                            self.assertEqual(page.evaluate('Array.from({length:30},(_,i)=>StudioGardenArt.variety(gardenOwner,0,[i]).index)'),
+                                             [species_index('landing',i) for i in range(30)])
+                            # Dragging one pot onto another swaps them; the browser keeps and sends the new places.
+                            page.evaluate('''()=>{window.sentLayouts=[];window.realLearningApi=learningApi;
+                                learningApi=async(path,data)=>{sentLayouts.push(data.layout);return {}}}''')
+                            page.locator('#learningGarden').scroll_into_view_if_needed()
+                            first=page.locator('.greenhouse-plant[data-place="1"]'); second=page.locator('.greenhouse-plant[data-place="2"]')
+                            name=first.get_attribute('data-plant'); other=second.get_attribute('data-plant')
+                            def drag(source,target):
+                                a,b=source.bounding_box(),target.bounding_box()
+                                page.mouse.move(a['x']+a['width']/2,a['y']+a['height']*.85); page.mouse.down()
+                                page.mouse.move(b['x']+b['width']/2,b['y']+b['height']*.85,steps=6); page.mouse.up()
+                            drag(first,second)
+                            expect(second).to_have_attribute('data-plant',name)
+                            expect(first).to_have_attribute('data-plant',other)
+                            # The growing pot moves too, and arrow keys do the same as dragging.
+                            drag(page.locator('#gardenArt'),first)
+                            expect(page.locator('#gardenArt')).to_have_attribute('data-place','1')
+                            expect(page.locator('.greenhouse-plant[data-place="0"]')).to_have_attribute('data-plant',other)
+                            page.locator('.greenhouse-plant[data-place="0"]').press('ArrowRight')
+                            expect(second).to_have_attribute('data-plant',other)
+                            page.wait_for_function('sentLayouts.length===3')
+                            self.assertEqual(page.evaluate('sentLayouts.at(-1).places.length'),room+1)
+                            page.evaluate('()=>{learningApi=realLearningApi;gardenLayouts={};gardenSeenMaster=0;paintGreenhouse(0)}')
+                            # A real save survives a reload.
+                            page.evaluate('()=>movePot(growingPot,2)')
+                            page.wait_for_timeout(300); page.evaluate('()=>gardenLayoutSave'); page.reload()
+                            expect(page.locator('#gardenArt')).to_have_attribute('data-place','2')
+                            page.evaluate('()=>movePot(growingPot,0)'); page.evaluate('()=>gardenLayoutSave')
                             if os.environ.get('LANDING_SHOTS'):
                                 page.wait_for_timeout(1000)
                                 page.screenshot(path=os.environ['LANDING_SHOTS']+f"/landing-{size['width']}.png")

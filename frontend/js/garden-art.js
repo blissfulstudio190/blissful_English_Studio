@@ -3,7 +3,7 @@ const StudioGardenArt = (() => {
 const bloomAt=43, formAt=60, fruitAt=80, ripeAt=90;
 const meterSteps=5;
 // Browsers keep these images for a day. Raise this whenever a sheet is repainted.
-const artVersion=2;
+const artVersion=3;
 // Keep the stored growth thresholds and species paths intact. Each next milestone
 // has its own label, illustration and five progress illustrations.
 function gardenGoal(n,dry){
@@ -323,7 +323,9 @@ function limb(points,from,to,plant,length=1){
   const side=[-.55,.35,-.1,.6,-.35][i%5],px=near(p.x+p.nx*p.w*side),py=near(p.y+p.ny*p.w*side),run=near(p.w*(.7+i%3*.4));
   return `<path d="M${px} ${py}l${near(p.ny*run-p.nx*.3)} ${near(-p.nx*run)}" stroke="${i%4===2?'#d8c9a8':'#4c3a2a'}" stroke-width="${near(Math.min(.8,p.w*.3))}" opacity=".55" stroke-linecap="round"/>`;
  }).join(''):'';
- return `<g class="garden-stem"><path d="${edge(1,0)}" fill="${shade}" /><path d="${edge(.66,-.24)}" fill="${body}"/><path d="${edge(.2,-.42)}" fill="${light}" opacity=".85"/><g fill="none" stroke="${plant?.woody?'#4a3828':'#4d5429'}" stroke-linecap="round" stroke-linejoin="round">${pen}</g>${bark}</g>`;
+ // Broken touches of light and blue shade, as if laid on with a brush.
+ const touches=from<1.5?'':`<path d="${line(-.4)}" stroke="${plant?.woody?'#f0dcc0':'#e2ecb4'}" stroke-width="${near(from*.26)}" stroke-dasharray="7 5 3 9 11 6" opacity=".7"/><path d="${line(.42)}" stroke="${plant?.woody?'#5b4a6e':'#35566b'}" stroke-width="${near(from*.26)}" stroke-dasharray="5 8 9 4 3 7" opacity=".55"/>`;
+ return `<g class="garden-stem"><path d="${edge(1,0)}" fill="${shade}" /><path d="${edge(.66,-.24)}" fill="${body}"/><path d="${edge(.2,-.42)}" fill="${light}" opacity=".85"/><g fill="none" stroke="${plant?.woody?'#4a3828':'#4d5429'}" stroke-linecap="round" stroke-linejoin="round">${pen}${touches}</g>${bark}</g>`;
 }
 const fraction=(n,start,end)=>Math.min(1,Math.max(0,(n-start)/(end-start)));
 
@@ -331,12 +333,14 @@ const fraction=(n,start,end)=>Math.min(1,Math.max(0,(n-start)/(end-start)));
 const leafTint=(x,y)=>{const c=chance(x,y);return c>.9?.95:Math.max(0,Math.min(1,.5*(1-fraction(y,70,200))+.62*c-.04))};
 // No two leaves are drawn alike: each differs in width, bend and angle, and some turn
 // partly edge-on. The leaf itself lies on the diagonal of its cell.
+// A breeze crosses the plant from left to right and moves every leaf and flower on its own joint.
+const breeze=(x,y,reach)=>`--beat:${near(Math.max(0,Math.min(1,x/280))*.4+.3*chance(y,x))}s;--reach-angle:${near(reach*(.7+.6*chance(x,y+7)))}deg`;
 function blade(shape,x,y,side,angle,size){
  // Folded, tip rolled over, seen from the side or weathered; most face the viewer.
  const c=chance(x*1.7+shape,y+11),pose=shape>29||c>.52?0:c<.17?1:c<.27?2:c<.45?3:4;
  const a=chance(x+3,y),b=chance(y,x+5),turned=!pose&&a>.8,width=near((turned?.6:.84)+.26*b)||1;
  const hand=`rotate(${near(angle+(a-.5)*13)}) rotate(45) skewX(${near((b-.5)*16)}) scale(${width} ${near(.94+.12*a)}) rotate(-45)`;
- return `<g transform="translate(${x} ${y}) scale(${side} 1) ${hand}">${pose?tile('species-'+shape,pose,-size*.08,-size*.95,size):shape>29?tile('leaves',shape,-size*.08,-size*.95,size):tinted('leaves',shape,-size*.08,-size*.95,size,leafTint(x,y))}</g>`;
+ return `<g transform="translate(${x} ${y}) scale(${side} 1)"><g class="garden-blade" style="${breeze(x,y,6)}"><g transform="${hand}">${pose?tile('species-'+shape,pose,-size*.08,-size*.95,size):shape>29?tile('leaves',shape,-size*.08,-size*.95,size):tinted('leaves',shape,-size*.08,-size*.95,size,leafTint(x,y))}</g></g></g>`;
 }
 // Leaf at an angle from upright: negative leans left, positive leans right.
 function leafAt(shape,x,y,angle,size){
@@ -407,6 +411,52 @@ function reach(plant,b,n){
  const grown=fraction(n,15,34);
  return n>=35||!b&&plant.leaf==='tree'?1:.62+.38*grown-late[b]*(1-grown);
 }
+// Loose touches of the brush. Foliage is massed first in deep green, blue and violet, then
+// leaves are laid over it; around each flower a few petals are only suggested.
+// Four leaf tones and three petal tones for each species, sampled from its own sheets.
+const leafTones='466b60547f5d608e687da070 53724f64874674984c957d49 5876506b8e487ca04e99b05f 506e5561824e709256899454 44734651893b5c9a3e90823f 2b544331613834683a578448 31594539673a3e703c628641 3f66474b793d548640789a4f 4e70415e86356c963695ad46 5d6f6c71846d84947cabb7a4 2f544736613d3a6840785d43 54794766913d76a44093845a 4f6f4b6084426e944693a552 3b604746713d4e7c40709251 57706a69866a7a967898ae93 34574c3c6643426e485d6369 5d7b5571944e84a856a2b968 557479688a7d789c9096b4a9 446b4b517f425c8e467ba054 2e5046345c3b38623e695040 627a5278924b8ca652ab934b 4b6b525b7f4b688e52859f60 5c7652708e4b82a052a0a557 3b61564672504e7e58698f70 46704f54864660964c818674 35574f3e6646446e4c735f4d 627e4b7897428cac46aab952 69825c819c5898b262b5a75e 62786c788f6d8ca27cb1bea2 6485587ba15390b85caec770'.split(' ');
+const petalTones='b15d75d28396efb0b9 edd0ccf6e2defbefe9 e9cc57f5e483fbf4b1 e6537ef3729afaa4b6 e6635af1948bfabfae ece5d2f5f0e3fbf7eb ea6f99f58ab1fabac5 eae3d7f5eee2fbf7ed eae2cdf5f1e2fcf8eb e1cda8f1e5c8faf2dc e5ad94f4d6c9fbf1e5 edcc59f5e586faf4b0 e0bb51f5e286faf3ae e6e0d6f6f0e5fcf8ee e35b4ef38d80fabeb0 ab8edccdb3edecd7f0 e98389f6b2b5f9dad7 c4cae3d8dcefeeeef3 c286adeac9c5f9e7d9 c52b51e8537af98fac f0bacaf6d4ddfbe4e8 e6b3d2f4d6e4fbe5ef ebdccbf6eddcfbf6e8 c796c9e8c6e3f9e2f0 afb5e0dadcecefeff2 e8a9b7f7d7d9fbebe8 eeda70f7ed92fcf7b5 ed9eb2f7c0ccfbdbdf bb698cdf9caef5d6d2 e55996f386bafbb5d6'.split(' ');
+const toneOf=(tones,plant,i)=>'#'+tones[plant.index].slice(i*6,i*6+6);
+function dab(x,y,long,thick,turn,fill,opacity){
+ return `<ellipse cx="${near(x)}" cy="${near(y)}" rx="${near(long)}" ry="${near(thick)}" transform="rotate(${near(turn)} ${near(x)} ${near(y)})" fill="${fill}" opacity="${opacity}"/>`;
+}
+function foliageMass(plant,n){
+ if(n<22)return '';
+ const grown=fraction(n,22,40),marks=[];
+ const lines=plant.leaf==='rosette'?[]:branches(plant);
+ lines.forEach(([points],b)=>{
+  const count=Math.round((b?20:34)*grown),length=reach(plant,b,n);
+  for(let i=0;i<count;i++){
+   const a=chance(i*3.7+b*11,plant.index+2),c=chance(i*5.3+b*7,plant.index+9),d=chance(i+b*13,plant.index*3+1);
+   const [x,y,direction]=pointOn(points,Math.min(length,(plant.leaf==='tree'&&!b?.52:.22)+(.76-(plant.leaf==='tree'&&!b?.30:0))*(i+a)/count));
+   const wide=(plant.leaf==='slim'?6:15)*(.15+1.05*c),side=i%2?1:-1,tone=i%5===4?null:i%4;
+   marks.push(dab(x+side*wide,y+(d-.5)*17,5+5.5*a,2.2+2.2*d,direction-90+side*(28+44*c),tone===null?'#6a6a9c':toneOf(leafTones,plant,tone===3?1:tone),near((tone===null?.42:.62)*(.75+.25*d))));
+  }
+ });
+ return `<g class="garden-mass">${marks.join('')}</g>`;
+}
+// Petals half seen behind each flower, and clouds of blossom along branches that bloom
+// before their leaves. Touches facing the light, at the upper left, are the palest.
+function petalMass(plant,n){
+ if(n<bloomAt||n>=formAt)return '';
+ const open=fraction(n,bloomAt,52),marks=[];
+ const cloud=(x,y,wide,count,seed)=>{
+  for(let i=0;i<count;i++){
+   const a=chance(i*2.9+seed,plant.index+4),c=chance(i*7.1+seed*3,plant.index+6),d=chance(i*4.3+seed*7,plant.index+8),turn=2*Math.PI*(i*.618%1),out=wide*(.35+.75*Math.sqrt(c));
+   const px=Math.cos(turn)*out,py=Math.sin(turn)*out*.86;
+   marks.push(dab(x+px,y+py,3+3*a,1.9+1.9*d,turn*57.3+70*(a-.5),toneOf(petalTones,plant,px+py<-wide*.25?2:px+py>wide*.45?0:1),near(.72+.24*c)));
+  }
+ };
+ if(plant.bare)branches(plant).forEach(([points],b)=>{
+  const sites=b?[.34,.52,.70,.88,1]:[.50,.62,.74,.86,1];
+  sites.forEach((t,i)=>{const [x,y]=pointOn(points,t);cloud(x+(chance(i,b+plant.index)-.5)*9,y-3,8+7*chance(b+3,i+plant.index),Math.round(11*open),b*17+i*5)});
+ });
+ heads(plant).slice(0,plant.leaf==='arching'?12:7).forEach(([x,y,tilt,scale],h)=>{
+  const size=plant.diameter*scale,lift=['arbutus','akebia'].includes(plant.key)?-.3:.31;
+  cloud(x+Math.sin(tilt*Math.PI/180)*size*.16,y-size*lift,size*(plant.bare?.46:.37),Math.round((plant.leaf==='arching'?6:size>60?14:9)*open),h*23+90);
+ });
+ return `<g class="garden-petals">${marks.join('')}</g>`;
+}
 // Leaves follow their branch and appear from the lower stem upward.
 function foliageBlades(plant,n){
  const grown=fraction(n,15,34);
@@ -432,7 +482,12 @@ function foliageBlades(plant,n){
     angle=Math.max(-128,Math.min(128,angle));
     // Old leaves near the soil are the largest; each younger leaf above is smaller.
     const age=(tuft?.86:1)*(.5+.78*fraction(y,58,188));
-    leaves.push([y,leafAt(plant.index,x+side*.01,y,angle,(plant.leaf==='slim'?48:base*1.08)*age*(tip&&t<.95?.8:pairs&&side<0?.84:1)*(.78+.22*grown))]);
+    const full=fraction(n,26,42);
+    if(full>0&&plant.leaf!=='slim'&&!tip){
+     const c=chance(x+i,y+b);
+     leaves.push([y+3,leafAt(plant.index,x-side*(1+3*c),y+5*c,Math.max(-132,Math.min(132,direction-side*(spread*(.7+.6*c)))),base*full*(.60+.30*c)*(.55+.62*fraction(y,58,188)))]);
+    }
+    leaves.push([y,leafAt(plant.index,x+side*.01,y,angle,(1+.12*full)*(plant.leaf==='slim'?48:base*1.08)*age*(tip&&t<.95?.8:pairs&&side<0?.84:1)*(.78+.22*grown))]);
    }
   });
  });
@@ -458,16 +513,16 @@ function woodwork(plant,n){
 // Where flowers and fruit sit: [x, y, tilt, scale, order].
 function heads(plant){
  const list=[],add=(b,t,scale)=>{const [x,y,direction]=pointOn(branches(plant)[b][0],t);list.push([near(x),near(y),near(Math.max(-42,Math.min(42,direction*.6))),scale])};
- const large=plant.diameter>98?.86:1;
- if(plant.leaf==='rosette'||plant.leaf==='herb'){add(0,1,.94*large);add(1,1,.58);add(2,1,.44)}
- else if(plant.leaf==='slim'){add(0,1,.72);add(1,1,.58);add(2,1,.48)}
+ const large=plant.diameter>98?.94:1.12;
+ if(plant.leaf==='rosette'||plant.leaf==='herb'){add(0,1,.96*large);add(1,1,.70);add(2,1,.58);if(plant.leaf==='herb'){add(1,.62,.42);add(0,.72,.40)}}
+ else if(plant.leaf==='slim'){add(0,1,.84);add(1,1,.70);add(2,1,.60);add(0,.80,.44)}
  else if(plant.leaf==='vine'){add(0,.98,.56);add(1,.98,.52);add(2,.98,.5)}
  else if(plant.leaf==='arching'){for(const t of [1,.82,.64,.46])for(let b=0;b<3;b++)add(b,t,.36-.03*(b%2))}
  else if(plant.leaf==='cane'){
-  add(0,1,.8*large);add(1,1,.6*large);add(2,1,.48*large);
+  add(0,1,.86*large);add(1,1,.70*large);add(2,1,.60*large);
   if(plant.crowded)for(const [b,t] of [[0,.7],[2,.62]])add(b,t,.42);
  }else{
-  add(0,1,plant.crowded?.54:.68);add(1,1,plant.crowded?.48:.56);add(2,1,plant.crowded?.46:.5);
+  add(0,1,plant.crowded?.62:.76);add(1,1,plant.crowded?.56:.66);add(2,1,plant.crowded?.54:.60);if(!plant.crowded){add(3,1,.46);add(1,.58,.40)}if(plant.bare){add(1,.46,.34);add(2,.72,.40);add(0,.60,.36);add(3,.56,.36);add(0,.84,.42);add(1,.78,.40)}
   if(plant.crowded)for(const [b,t] of [[3,1],[0,.74],[1,.5],[2,.52]])add(b,t,.4);
   
  }
@@ -509,9 +564,9 @@ function harvest(plant,n,scale=1){
 }
 // Fruit hangs from several points along the branches; seed heads replace the flowers.
 function harvests(plant,n){
- if(!plant.fruit)return heads(plant).slice(0,plant.leaf==='arching'?10:plant.crowded?6:5).map(([x,y,tilt,scale])=>`<g transform="translate(${x} ${y}) rotate(${tilt})">${harvest(plant,n,Math.min(1,scale*(plant.leaf==='arching'?1.2:1.12)))}</g>`).join('');
+ if(!plant.fruit)return heads(plant).slice(0,plant.leaf==='arching'?10:plant.crowded?6:5).map(([x,y,tilt,scale])=>`<g style="${breeze(x,y,4.5)}" transform="translate(${x} ${y}) rotate(${tilt})">${harvest(plant,n,Math.min(1,scale*(plant.leaf==='arching'?1.2:1.12)))}</g>`).join('');
  const spots=plant.leaf==='vine'?[[1,.8,.62],[2,.8,.66],[0,.56,.5]]:plant.leaf==='cane'?[[1,.86,.56],[2,.86,.6],[0,.8,.54]]:[[1,.8,.64],[2,.76,.58],[0,.84,.5]];
- return spots.map(([b,t,scale])=>{const [x,y]=pointOn(branches(plant)[b][0],t);return `<g transform="translate(${near(x)} ${near(y)})">${harvest(plant,n,scale)}</g>`}).join('');
+ return spots.map(([b,t,scale])=>{const [x,y]=pointOn(branches(plant)[b][0],t);return `<g style="${breeze(x,y,4.5)}" transform="translate(${near(x)} ${near(y)})">${harvest(plant,n,scale)}</g>`}).join('');
 }
 function flowers(plant,n){
  const nodding=['arbutus','akebia'].includes(plant.key);
@@ -524,7 +579,7 @@ function flowers(plant,n){
   const turn=hanging?0:near(tilt+(chance(i,plant.index)-.5)*22),flat=i%4===3?.86:1,flip=!hanging&&i%2?-1:1;
   // One bloom faces us; its companions are half open, tilted, in profile or simply different.
   const view=i?[4,2,3,1][(i-1+plant.index)%4]:0;
-  return `<g class="garden-head" transform="translate(${x} ${y}) rotate(${turn}) scale(${near(scale*100*flip)/100} ${near(scale*(hanging||n<bloomAt?1:flat)*100)/100})">${blossom(plant,later,hanging,.05+.85*chance(i*3.1+plant.index,7),view)}</g>`;
+  return `<g class="garden-head" style="${breeze(x,y,4.5)}" transform="translate(${x} ${y}) rotate(${turn}) scale(${near(scale*100*flip)/100} ${near(scale*(hanging||n<bloomAt?1:flat)*100)/100})">${blossom(plant,later,hanging,.05+.85*chance(i*3.1+plant.index,7),view)}</g>`;
  }).reverse().join('');
 }
 function shoot(plant,n){
@@ -533,7 +588,7 @@ function shoot(plant,n){
  const bearing=n>=formAt,leafless=plant.bare&&n>=35&&!bearing;
  const leaves=leafless?'':foliage(plant,n);
  // Basal leaves stand in front of their flower stalks; other leaves cover the wood.
- return (leafless?'':farFoliage(plant,n))+woodwork(plant,n)+leaves+(n<35?'':bearing?harvests(plant,n):flowers(plant,n));
+ return (leafless?'':foliageMass(plant,n)+farFoliage(plant,n))+woodwork(plant,n)+leaves+(n<35?'':bearing?harvests(plant,n):petalMass(plant,n)+flowers(plant,n));
 }
 
 function wateringPot(size){
@@ -564,7 +619,7 @@ function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,current
  const droop=stage>0?Math.min(2,Math.max(0,Number(wilt)||0)):0;
  const lean=droop?`rotate(${6*droop}) scale(1 ${1-.13*droop})`:'';
  const top=n<5?127:n<15?Math.floor(205-scale*145):n<35?Math.max(0,Math.floor(205-scale*205)):0;
- return whenPainted(`<svg class="garden-watercolor" viewBox="0 ${top} 280 ${288-top}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ return whenPainted(`<svg class="garden-watercolor" style="--garden-top:${top}px" viewBox="0 ${top} 280 ${288-top}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <g class="garden-ground">${tile('growth',1,14,79,246)}</g>
   <g class="garden-pot">${tile('growth',0,75,188.5,130)}</g>
   <g class="garden-crown" style="transform-origin:140px ${215-top}px"><g transform="translate(140 215) ${lean} scale(${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n)}</g></g>

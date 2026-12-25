@@ -5,13 +5,12 @@ import secrets
 import time
 import unicodedata
 import sqlite3
-from datetime import date
 
 from flask import request
 from studio_http import private_json
 
 import studio_request_context as context
-from studio_diary_community import TEACHER_DIARY_OWNER, visible_post
+from studio_diary_community import TEACHER_DIARY_OWNER, visible_post, diary_display_names
 from studio_friend_rules import news_count, permitted, person_view, relation
 from studio_garden_care import appearance, art_seed, care, garden_order, water_schema
 from studio_garden_messages import message_schema, next_water_message
@@ -35,6 +34,12 @@ def schema(c):
         c.execute('ALTER TABLE friend_profiles ADD COLUMN garden_name TEXT')
     if 'garden_name_key' not in columns:
         c.execute('ALTER TABLE friend_profiles ADD COLUMN garden_name_key TEXT')
+    if 'greenhouse_named' not in columns:
+        # Once only: earlier automatic names become greenhouses. A name the member chose stays.
+        c.execute('ALTER TABLE friend_profiles ADD COLUMN greenhouse_named INTEGER NOT NULL DEFAULT 1')
+        for row in c.execute('SELECT owner,garden_name FROM friend_profiles WHERE garden_name IS NOT NULL').fetchall():
+            if re.fullmatch(r'[A-Z]{2}-Garden(-[0-9]{2,7})?|Garden-[0-9A-F]{6}', row['garden_name']):
+                c.execute('UPDATE friend_profiles SET garden_name=NULL,garden_name_key=NULL WHERE owner=?', (row['owner'],))
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS friend_garden_name ON friend_profiles(garden_name_key)')
     for row in c.execute('SELECT owner FROM friend_profiles WHERE garden_name_key IS NULL ORDER BY owner').fetchall():
         assign_default_name(c, row['owner'])
@@ -58,62 +63,37 @@ def schema(c):
 def normalize_garden_name(value):
     if not isinstance(value, str) or len(value) > 128:
         raise ValueError('정원 이름은 2~32자로 입력해 주세요.')
-    name = ' '.join(unicodedata.normalize('NFKC', value).split())
+    name = ' '.join(unicodedata.normalize('NFKC', value).replace('\u2019', "'").split())
     if not 2 <= len(name) <= GARDEN_NAME_MAX:
         raise ValueError('정원 이름은 2~32자로 입력해 주세요.')
-    if not all(ch.isalnum() or ch in ' -_' for ch in name) or not any(ch.isalnum() for ch in name):
-        raise ValueError('정원 이름에는 문자, 숫자, 공백, 하이픈, 밑줄을 사용할 수 있어요.')
+    if not all(ch.isalnum() or ch in " -_'" for ch in name) or not any(ch.isalnum() for ch in name):
+        raise ValueError('정원 이름에는 문자, 숫자, 공백, 하이픈, 밑줄, 작은따옴표를 사용할 수 있어요.')
     return name, name.casefold()
 
 
-def english_initial(value):
-    if not isinstance(value, str):
-        return ''
-    normalized = unicodedata.normalize('NFKD', value.strip()).upper()
-    return normalized[0] if normalized and 'A' <= normalized[0] <= 'Z' else ''
-
-
-def birthday_suffixes(value):
-    # Only derive the requested partial digits, never the full birthday or age.
-    try:
-        if not isinstance(value, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
-            raise ValueError
-        birthday = date.fromisoformat(value)
-    except ValueError:
-        md = f'{secrets.randbelow(100):02d}'
-        return md, f'{secrets.randbelow(10)}{md}'
-    md = f'{birthday.month:02d}'[0] + f'{birthday.day:02d}'[-1]
-    return md, f'{birthday.year % 10}{md}'
+def greenhouse_name(first):
+    """Only the registered English first name is shown, never a family or Korean legal name."""
+    text = ' '.join(unicodedata.normalize('NFKC', first).split()) if isinstance(first, str) else ''
+    if not re.fullmatch(r"[A-Za-z][A-Za-z' -]{0,40}", text):
+        return 'My Greenhouse'
+    if text.isupper() or text.islower():
+        text = re.sub(r"(^|[ -])([a-z])", lambda m: m[1] + m[2].upper(), text.lower())
+    return text[:15].rstrip(" -'") + "'s Greenhouse"
 
 
 def assign_default_name(c, owner):
-    def reserve(name):
+    member = c.execute('SELECT english_first_name FROM students WHERE id=?', (owner,)).fetchone()
+    base = greenhouse_name(member['english_first_name'] if member else None)
+    # Names stay unique so neighbors can be told apart: the second Jiyoung gets a 2.
+    n = 1
+    while True:
+        name = base if n == 1 else f'{base} {n}'
         try:
             c.execute('UPDATE friend_profiles SET garden_name=?,garden_name_key=? WHERE owner=? AND garden_name_key IS NULL',
                       (name, name.casefold(), owner))
-            return True
+            return
         except sqlite3.IntegrityError:
-            return False
-
-    # Use only the registered English first/last initials, never the legal name.
-    member = c.execute('SELECT english_first_name,english_last_name FROM students WHERE id=?', (owner,)).fetchone()
-    first = english_initial(member['english_first_name']) if member else ''
-    last = english_initial(member['english_last_name']) if member else ''
-    if first and last:
-        base = first + last + '-Garden'
-        if reserve(base):
-            return
-        birth = c.execute('SELECT birth_date FROM students WHERE id=?', (owner,)).fetchone()
-        md, ymd = birthday_suffixes(birth['birth_date'] if birth else None)
-        if reserve(f'{base}-{md}') or reserve(f'{base}-{ymd}'):
-            return
-        # Further collisions retain the requested three digits and add a counter.
-        for n in range(1, 10000):
-            if reserve(f'{base}-{ymd}{n}'):
-                return
-    # No complete English name (or exceptionally exhausted collision namespace).
-    while not reserve('Garden-' + secrets.token_hex(3).upper()):
-        pass
+            n += 1
 
 
 def profile(c, owner):
@@ -128,9 +108,15 @@ def profile(c, owner):
     return c.execute('SELECT * FROM friend_profiles WHERE owner=?', (owner,)).fetchone()
 
 
+def member_names(c):
+    """The same names shared journals show: an English first name, never a Korean or full family name."""
+    names = diary_display_names(c, lambda _: 'Blissful', TEACHER_DIARY_OWNER)
+    return {r['id']: names.get(r['id'], 'Member') for r in c.execute('SELECT id FROM students')}
+
+
 def directory(c, me):
     mine = profile(c, me)
-    people = []
+    people, names = [], member_names(c)
     for row in c.execute("""SELECT f.*,p.code,p.owner,p.audience,p.garden_name,
           (SELECT COUNT(*) FROM friend_messages m WHERE m.thread=f.thread
              AND m.sender<>? AND m.seen=0) AS unread
@@ -138,9 +124,9 @@ def directory(c, me):
         WHERE f.a=? OR f.b=? ORDER BY unread DESC,changed DESC""", (me, me, me, me)):
         state = relation(row, me)
         if state not in ('unavailable','none'):
-            people.append(dict(**person_view(row, me, state),
+            people.append(dict(**person_view(row, me, state, names),
                                unread=row['unread'] if state == 'friends' else 0))
-    return private_json(code=mine['code'], garden_name=mine['garden_name'], audience=mine['audience'], people=people,
+    return private_json(code=mine['code'], audience=mine['audience'], people=people,
                         discoverable=bool(mine['discoverable']))
 
 
@@ -151,21 +137,25 @@ def person(c, me, target):
     state = relation(pair, me)
     if me == other or state in ('blocked', 'unavailable'):
         return None
-    return person_view(target, me, state)
+    return person_view(target, me, state, member_names(c))
 
 
 def search(c, me, query):
-    try:
-        _, key = normalize_garden_name(query)
-    except ValueError as error:
-        return context.error(str(error))
-    # Only the exact unique chosen garden name, and only if discovery is enabled.
-    target = c.execute("""SELECT p.* FROM friend_profiles p JOIN students s ON s.id=p.owner
-        WHERE p.garden_name_key=? AND p.discoverable=1 AND p.owner<>? AND s.verified=1
+    """Members who allow it, found by the exact name shared journals show, or by first name alone."""
+    key = ' '.join(query.split()).casefold() if isinstance(query, str) and len(query) <= 64 else ''
+    if len(key) < 2:
+        return context.error('이름을 두 글자 이상 입력해 주세요.')
+    names = member_names(c)
+    found = []
+    for target in c.execute("""SELECT p.*,s.english_first_name AS first FROM friend_profiles p JOIN students s ON s.id=p.owner
+        WHERE p.discoverable=1 AND p.owner<>? AND s.verified=1
           AND substr(s.id,1,11)<>'trialguest_' AND s.email NOT LIKE '%@invite.blissful.invalid'
-          AND s.enrollment_status<>'withdrawn'""", (key, me)).fetchone()
-    result = person(c, me, target) if target else None
-    return private_json(people=[result] if result else [], more=False)
+          AND s.enrollment_status<>'withdrawn' ORDER BY p.owner""", (me,)).fetchall():
+        if key in (names[target['owner']].casefold(), (target['first'] or '').strip().casefold()):
+            result = person(c, me, target)
+            if result:
+                found.append(result)
+    return private_json(people=found[:20], more=len(found) > 20)
 
 
 def change(c, me, other, pair, state, action):
@@ -217,13 +207,15 @@ def messages(c, me, pair, data):
                    text=r['body'],created=r['created']) for r in reversed(rows[:50])])
 
 
-def garden_view(c, me, target, today):
+def garden_view(c, me, target, today, names=None):
     """The one garden projection an authorized visitor sees, in a visit or in the feed."""
     other = target['owner']
     mine = me == other
     growth = garden_level_progress(c, other, persist=False)
-    return dict(name=target['garden_name'], seed=art_seed(other), mine=mine, can_water=bool(me),
-                **appearance(growth, garden_order(c, other), own=mine),
+    # Members see whose garden it is. Visitors without an account get no name at all.
+    names = (names or member_names(c)) if me else {}
+    return dict(name=names.get(other), seed=art_seed(other), mine=mine, can_water=bool(me),
+                **appearance(growth, garden_order(c, other, growth), own=mine),
                 **care(c, other, today, me))
 
 
@@ -253,8 +245,9 @@ def feed(c, me, data, today):
     ranked.sort(key=lambda entry: entry[0])
     rest = [entry for entry in ranked if entry[0] > after]
     page = rest[:FEED_PAGE]
+    names = member_names(c) if me and page else None
     return private_json(more=len(rest) > FEED_PAGE, after=page[-1][0] if page else after,
-                        items=[dict(code=row['code'], state=state, **garden_view(c, me, row, today))
+                        items=[dict(code=row['code'], state=state, **garden_view(c, me, row, today, names))
                                for _, state, row in page])
 
 
@@ -337,7 +330,7 @@ def handle(c, me, data, today):
     if me == other:
         return context.error('내 정원이에요.')
     if action == 'author':
-        return private_json(**person_view(target, me, state))
+        return private_json(**person_view(target, me, state, member_names(c)))
     if action in ('chat','send'):
         if state != 'friends':
             return context.error('이웃끼리만 대화할 수 있어요.',403)

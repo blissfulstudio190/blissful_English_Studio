@@ -92,12 +92,11 @@ window.studioFriends=(()=>{
   try{const result=await rpc(action,args);if(valid(id)){setStudioNotice(status);render(result)}}
   catch(e){if(valid(id))setStudioNotice(status,e.message,'error')}
  }
- function paintGardenName(name){const heading=document.querySelector('#learningGarden .garden-heading>span');if(heading)heading.textContent=name||'Garden'}
  const open=()=>{if(dialog.open)dialog.close();view('neighborsPage')};
  const openSettings=()=>load('정원 설정','list',{},gardenPreferences);
  const visit=(key,back=null)=>load('정원','visit',{code:key},d=>garden(d,key,back),back);
  function garden(d,key,back){
-  header.querySelector('strong').textContent=d.name;
+  if(d.name&&!d.mine)header.querySelector('strong').textContent=d.name;
   const box=make('div','garden-visit');
   const g=StudioGardenArt.growth('',d.phase,d.variety_offset||(d.new_seed?30:0),null,d.seed);
   box.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,d.seed,'visit',d.wilt,undefined,true);
@@ -110,7 +109,7 @@ window.studioFriends=(()=>{
     garden(r,key,back);
     if(r.mine)refreshGarden();
     showWaterMessage(r,body.querySelector('.garden-visit>svg'))
-   },'primary');water.disabled=d.watered;box.append(water)
+   },'primary');water.disabled=d.watered;water.classList.add('garden-water-button');box.append(water)
   }else box.append(make('small','','로그인한 회원만 물을 줄 수 있어요.'));
   if(d.mine)body.append(make('small','garden-care-note','3일 쉬면 조금 시들고 7일째 더 시들어요. 물을 주면 오늘 한 단계, 공부하면 바로 회복돼요.'))
  }
@@ -179,33 +178,29 @@ window.studioFriends=(()=>{
    profileGarden.querySelector('#profileGardenAudience').replaceChildren(audienceSelect(d,notice,current))
   }catch(e){if(current())setStudioNotice(notice,e.message,'error')}
  }
+ // The licence of the weather data asks for this credit.
+ function weatherCredit(){
+  const credit=make('p','garden-weather-credit');
+  const link=(text,href)=>{const a=make('a','',text);a.href=href;a.rel='license noopener';return a};
+  credit.append('정원 하늘 날씨: ',link('MET Norway','https://api.met.no/'),' · ',link('CC BY 4.0','https://creativecommons.org/licenses/by/4.0/'));
+  return credit;
+ }
  function gardenPreferences(d){
   const id=epoch,code=d.code,sharing=line();sharing.classList.add('friend-sharing');
-  // Change only the link controls. An unsaved name must survive an audience change.
   function syncSharing(){
    body.querySelector('.copy-field')?.remove();
-   sharing.replaceChildren(asyncButton('내 정원',()=>visit(code,openSettings)),copy('이름 복사',d.garden_name));
+   sharing.replaceChildren(asyncButton('내 정원',()=>visit(code,openSettings)));
    if(d.audience!=='private')sharing.append(copy('링크 복사',location.origin+'/?page=home#garden='+code));
   }
   const select=audienceSelect(d,status,()=>valid(id),syncSharing);
-  const nameForm=make('form','friend-name-form friend-line'),name=make('input'),save=submitButton('저장','primary');
-  name.type='text';name.value=d.garden_name;name.setAttribute('aria-label','내 정원 이름');name.placeholder='내 정원 이름';
-  name.maxLength=32;name.minLength=2;name.required=true;name.autocomplete='off';save.disabled=true;
-  name.oninput=()=>{save.disabled=name.value.trim()===d.garden_name};
-  nameForm.append(name,save);nameForm.onsubmit=async e=>{
-   e.preventDefault();if(!nameForm.reportValidity())return;
-   const id=epoch;name.readOnly=true;save.disabled=true;
-   try{const changed=await rpc('rename',{name:name.value});if(valid(id)){name.readOnly=false;name.value=d.garden_name=changed.garden_name;paintGardenName(d.garden_name);syncSharing();setStudioNotice(status,'정원 이름을 저장했어요.','success')}}
-   catch(e){if(valid(id)){name.readOnly=false;save.disabled=false;setStudioNotice(status,e.message,'error')}}
-  };
   const discover=asyncButton(d.discoverable?'검색 허용':'검색 비공개',async()=>{
    const id=epoch,r=await rpc('discoverability',{enabled:discover.getAttribute('aria-pressed')!=='true'});
-   if(valid(id)){discover.setAttribute('aria-pressed',String(r.discoverable));discover.textContent=r.discoverable?'검색 허용':'검색 비공개';setStudioNotice(status,r.discoverable?'정원 이름으로 나를 찾을 수 있어요.':'정원 이름 검색을 비공개로 설정했어요.','success')}
+   if(valid(id)){discover.setAttribute('aria-pressed',String(r.discoverable));discover.textContent=r.discoverable?'검색 허용':'검색 비공개';setStudioNotice(status,r.discoverable?'이름으로 나를 찾을 수 있어요.':'이름 검색을 비공개로 설정했어요.','success')}
   });
-  discover.setAttribute('aria-pressed',String(!!d.discoverable));discover.setAttribute('aria-label','정원 이름 검색 허용');
+  discover.setAttribute('aria-pressed',String(!!d.discoverable));discover.setAttribute('aria-label','이름 검색 허용');
   const settings=line(select,discover);settings.classList.add('garden-privacy');
   syncSharing();
-  body.replaceChildren(make('strong','','내 정원 이름'),nameForm,make('strong','','정원 공개 범위'),settings,sharing);
+  body.replaceChildren(make('strong','','정원 공개 범위'),settings,sharing,weatherCredit());
  }
  // Neighbors page: everyone can browse the garden feed. For members, one list request fills
  // the other tabs and the menu count.
@@ -257,7 +252,7 @@ window.studioFriends=(()=>{
  }
  function buildSearch(){
   const form=make('form','friend-search friend-line'),input=make('input'),find=submitButton('찾기','primary'),results=make('div','friend-results');
-  input.type='search';input.placeholder='정원 이름';input.setAttribute('aria-label',input.placeholder);
+  input.type='search';input.placeholder='이름 (예: Jiyoung)';input.setAttribute('aria-label',input.placeholder);
   input.maxLength=32;input.required=true;input.minLength=2;input.autocomplete='off';
   form.append(input,find);panels.find.append(form,results);
   let request=0;
@@ -268,7 +263,7 @@ window.studioFriends=(()=>{
     const r=await rpc('search',{query});
     if(!page.valid(id)||current!==request)return;
     setStudioNotice(page.status);
-    results.replaceChildren(...(r.people.length?r.people.map(p=>person(p,page)):[make('small','','검색 결과가 없어요. 정원 이름을 확인해 주세요.')]))
+    results.replaceChildren(...(r.people.length?r.people.map(p=>person(p,page)):[make('small','','검색 결과가 없어요. 이름을 확인해 주세요.')]))
    }catch(e){if(page.valid(id)&&current===request)setStudioNotice(page.status,e.message,'error')}
    finally{if(current===request){find.disabled=false;input.readOnly=false}}
   };
@@ -343,9 +338,9 @@ window.studioFriends=(()=>{
    }
   }
   function card(item){
-   const box=make('article','garden-post'),picture=make('div','garden-post-picture'),name=make('strong','',item.name),
-    phase=make('small'),actions=make('div','garden-post-actions'),said=make('p','tiny');
-   said.setAttribute('role','status');box.setAttribute('aria-label',item.name);
+   const box=make('article','garden-post'),picture=make('div','garden-post-picture'),name=item.name?make('strong','',item.name):'',
+    top=make('div','garden-post-top'),phase=make('small'),actions=make('div','garden-post-actions'),said=make('p','tiny');
+   said.setAttribute('role','status');box.setAttribute('aria-label',item.name?item.name+'의 정원':'정원');
    const identity=qaIdentity(),surface={status:said,token:()=>run,valid:id=>id===run&&identity===qaIdentity()&&onPage()&&box.isConnected};
    const control=(label,fn,cls='')=>asyncButton(label,fn,cls,surface);
    function paint(){
@@ -368,14 +363,14 @@ window.studioFriends=(()=>{
       if(confirm(item.name+' 정원을 차단할까요? 서로의 정원을 볼 수 없어요.'))await change('block','blocked')
      }))
     }),item.name+' 관리');
-    actions.append(manage)
+    top.replaceChildren(name,manage)
    }
    async function change(kind,state){
     const id=run;await rpc(kind,{code:item.code});if(!surface.valid(id))return;
     if(state==='blocked')box.remove();else{item.state=state;paint()}
     void loadPage()
    }
-   paint();box.append(picture,name,phase,actions,said);return box
+   if(name)top.append(name);paint();box.append(picture,top,phase,actions,said);return box
   }
   return {build,clear,fill,audience}
  })();
@@ -451,7 +446,6 @@ window.studioFriends=(()=>{
   timer=setInterval(()=>{if(!document.hidden)update()},5000)
  }
  function mount(d){
-  paintGardenName(d.garden_name);
   if(!strip){
    const host=document.getElementById('learningGarden');
    strip=make('div','friend-strip');host.append(strip);
@@ -475,10 +469,15 @@ window.studioFriends=(()=>{
       window.StudioTenMinutes?.available()?window.StudioTenMinutes.start:
        document.getElementById('todayLearning')?.hidden===false?visitTodayLearning:null)
     }
-   }catch(e){if(who===qaIdentity()&&b.isConnected)b.previousSibling.textContent=e.message}
-  },'primary');water.disabled=!!d.watered;
+   }catch(e){if(who===qaIdentity()&&b.isConnected)strip.firstChild.textContent=e.message}
+  },'primary');water.disabled=!!d.watered;water.classList.add('garden-water-button','garden-water-icon');
+  // A picture instead of words; the name stays for assistive technology and as a tooltip.
+  water.setAttribute('aria-label',water.textContent);water.title=water.textContent;
+  water.replaceChildren(teacherActionIcon('water-drop'),...(d.watered?[teacherActionIcon('check')]:[]));
   strip.dataset.owner=qaIdentity();
-  strip.replaceChildren(make('span','',d.wilt?'시들었어요':'오늘 받은 물 '+(d.drops||0)+'회'),water)
+  strip.replaceChildren(make('span','',d.wilt?'시들었어요':''));
+  // The drop stands just left of the garden's menu.
+  settingsButton.parentElement?.querySelector('.garden-water-icon')?.remove();settingsButton.before(water)
  }
  function link(){
   const key=new URLSearchParams(location.hash.slice(1)).get('garden');
@@ -489,7 +488,7 @@ window.studioFriends=(()=>{
   if(profileOwner&&profileOwner!==qaIdentity())clearProfile();
   if(waterPopup&&waterOwner!==qaIdentity())waterPopup.close();
   if(dialog.open&&owner!==qaIdentity())dialog.close();
-  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;settingsButton.remove();settingsButton=null;paintGardenName('')}
+  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;settingsButton.remove();settingsButton=null}
  }
  return {open,openPage:loadPage,openProfile,author,mount,link,sync,presentWaterMessage}
 })();
