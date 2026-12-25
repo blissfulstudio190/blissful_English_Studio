@@ -4,7 +4,6 @@ import secrets
 import time
 import unicodedata
 import sqlite3
-from datetime import date
 
 from flask import request
 from studio_http import private_json
@@ -33,6 +32,12 @@ def schema(c):
         c.execute('ALTER TABLE friend_profiles ADD COLUMN garden_name TEXT')
     if 'garden_name_key' not in columns:
         c.execute('ALTER TABLE friend_profiles ADD COLUMN garden_name_key TEXT')
+    if 'greenhouse_named' not in columns:
+        # Once only: earlier automatic names become greenhouses. A name the member chose stays.
+        c.execute('ALTER TABLE friend_profiles ADD COLUMN greenhouse_named INTEGER NOT NULL DEFAULT 1')
+        for row in c.execute('SELECT owner,garden_name FROM friend_profiles WHERE garden_name IS NOT NULL').fetchall():
+            if re.fullmatch(r'[A-Z]{2}-Garden(-[0-9]{2,7})?|Garden-[0-9A-F]{6}', row['garden_name']):
+                c.execute('UPDATE friend_profiles SET garden_name=NULL,garden_name_key=NULL WHERE owner=?', (row['owner'],))
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS friend_garden_name ON friend_profiles(garden_name_key)')
     for row in c.execute('SELECT owner FROM friend_profiles WHERE garden_name_key IS NULL ORDER BY owner').fetchall():
         assign_default_name(c, row['owner'])
@@ -56,62 +61,37 @@ def schema(c):
 def normalize_garden_name(value):
     if not isinstance(value, str) or len(value) > 128:
         raise ValueError('정원 이름은 2~32자로 입력해 주세요.')
-    name = ' '.join(unicodedata.normalize('NFKC', value).split())
+    name = ' '.join(unicodedata.normalize('NFKC', value).replace('\u2019', "'").split())
     if not 2 <= len(name) <= GARDEN_NAME_MAX:
         raise ValueError('정원 이름은 2~32자로 입력해 주세요.')
-    if not all(ch.isalnum() or ch in ' -_' for ch in name) or not any(ch.isalnum() for ch in name):
-        raise ValueError('정원 이름에는 문자, 숫자, 공백, 하이픈, 밑줄을 사용할 수 있어요.')
+    if not all(ch.isalnum() or ch in " -_'" for ch in name) or not any(ch.isalnum() for ch in name):
+        raise ValueError('정원 이름에는 문자, 숫자, 공백, 하이픈, 밑줄, 작은따옴표를 사용할 수 있어요.')
     return name, name.casefold()
 
 
-def english_initial(value):
-    if not isinstance(value, str):
-        return ''
-    normalized = unicodedata.normalize('NFKD', value.strip()).upper()
-    return normalized[0] if normalized and 'A' <= normalized[0] <= 'Z' else ''
-
-
-def birthday_suffixes(value):
-    # Only derive the requested partial digits, never the full birthday or age.
-    try:
-        if not isinstance(value, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
-            raise ValueError
-        birthday = date.fromisoformat(value)
-    except ValueError:
-        md = f'{secrets.randbelow(100):02d}'
-        return md, f'{secrets.randbelow(10)}{md}'
-    md = f'{birthday.month:02d}'[0] + f'{birthday.day:02d}'[-1]
-    return md, f'{birthday.year % 10}{md}'
+def greenhouse_name(first):
+    """Only the registered English first name is shown, never a family or Korean legal name."""
+    text = ' '.join(unicodedata.normalize('NFKC', first).split()) if isinstance(first, str) else ''
+    if not re.fullmatch(r"[A-Za-z][A-Za-z' -]{0,40}", text):
+        return 'My Greenhouse'
+    if text.isupper() or text.islower():
+        text = re.sub(r"(^|[ -])([a-z])", lambda m: m[1] + m[2].upper(), text.lower())
+    return text[:15].rstrip(" -'") + "'s Greenhouse"
 
 
 def assign_default_name(c, owner):
-    def reserve(name):
+    member = c.execute('SELECT english_first_name FROM students WHERE id=?', (owner,)).fetchone()
+    base = greenhouse_name(member['english_first_name'] if member else None)
+    # Names stay unique so neighbors can be told apart: the second Jiyoung gets a 2.
+    n = 1
+    while True:
+        name = base if n == 1 else f'{base} {n}'
         try:
             c.execute('UPDATE friend_profiles SET garden_name=?,garden_name_key=? WHERE owner=? AND garden_name_key IS NULL',
                       (name, name.casefold(), owner))
-            return True
+            return
         except sqlite3.IntegrityError:
-            return False
-
-    # Use only the registered English first/last initials, never the legal name.
-    member = c.execute('SELECT english_first_name,english_last_name FROM students WHERE id=?', (owner,)).fetchone()
-    first = english_initial(member['english_first_name']) if member else ''
-    last = english_initial(member['english_last_name']) if member else ''
-    if first and last:
-        base = first + last + '-Garden'
-        if reserve(base):
-            return
-        birth = c.execute('SELECT birth_date FROM students WHERE id=?', (owner,)).fetchone()
-        md, ymd = birthday_suffixes(birth['birth_date'] if birth else None)
-        if reserve(f'{base}-{md}') or reserve(f'{base}-{ymd}'):
-            return
-        # Further collisions retain the requested three digits and add a counter.
-        for n in range(1, 10000):
-            if reserve(f'{base}-{ymd}{n}'):
-                return
-    # No complete English name (or exceptionally exhausted collision namespace).
-    while not reserve('Garden-' + secrets.token_hex(3).upper()):
-        pass
+            n += 1
 
 
 def profile(c, owner):

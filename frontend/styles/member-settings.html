@@ -27,7 +27,15 @@
 #profile #profileGarden[hidden],#profile #profileGarden [role=status]:empty{display:none}
 #profile #profileGardenAudience select{width:auto;min-width:min(100%,15rem);max-width:100%;min-height:var(--studio-ui-control)}
 /* The student's garden is a greenhouse: growth steps under the name, the pot on the bench. */
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{background:#edf5e6 url(/static/garden/greenhouse.webp) center bottom/cover no-repeat;border-color:#cfdfca}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse.webp);--sky:linear-gradient(#e2eff1,#f6f9eb 68%);--shade:transparent;--stars:none;
+ background:linear-gradient(var(--shade),var(--shade)),var(--scene) center bottom/cover no-repeat,var(--stars),var(--sky);border-color:#cfdfca}
+/* The sky follows the time on the student's own device. */
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="dawn"]{--sky:linear-gradient(#d5dff0,#f3dfe6 40%,#fdf0dc 68%);--shade:rgb(120 120 170/.07)}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="sunset"]{--sky:linear-gradient(#b9bcdc,#ecbfc0 34%,#fbd3a4 58%,#fde6bd 70%);--shade:rgb(214 120 70/.13)}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"]{--sky:linear-gradient(#1f2b4d,#35466e 45%,#5a6b8f 70%);--shade:rgb(62 40 52/.40);border-color:#3b4a6e;
+ --stars:radial-gradient(circle at 12% 34%,#fff 0 1px,transparent 1.8px),radial-gradient(circle at 24% 7%,#fff9 0 1px,transparent 1.8px),radial-gradient(circle at 37% 4%,#fffc 0 1.2px,transparent 2px),radial-gradient(circle at 58% 14%,#fff9 0 1px,transparent 1.8px),radial-gradient(circle at 71% 6%,#fff 0 1.2px,transparent 2px),radial-gradient(circle at 82% 24%,#fffb 0 1px,transparent 1.8px),radial-gradient(circle at 90% 38%,#fff9 0 1px,transparent 1.8px),radial-gradient(circle at 44% 44%,#fff8 0 1px,transparent 1.8px)}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"] .garden-heading>span:first-child{color:#f7f6ea;text-shadow:0 0 5px #1f2b4d,0 0 10px #1f2b4d}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"] :is(.greenhouse-shelves,.greenhouse-plant svg,#gardenArt svg){filter:brightness(.84)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .garden-heading>span:first-child{text-shadow:0 0 5px #fff,0 0 10px #fff,0 0 14px #fff}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:8px}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .garden-current{order:-1;display:block;box-sizing:border-box;width:min(100%,232px);margin-top:4px;margin-inline:auto;padding:5px 14px;border-radius:14px;background:rgb(255 255 252/.8);text-align:center}
@@ -69,7 +77,7 @@
  .greenhouse-plant:is([data-place="3"],[data-place="4"]){--y:60px;width:86px}
 }
 @media(max-width:1039.98px){
- #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{background-image:url(/static/garden/greenhouse-wide.webp)}
+ #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse-wide.webp)}
  #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenArt{width:150px}
 }
 #learningGarden .garden-heading>span:first-child{flex:1;min-width:0}

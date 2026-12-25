@@ -2992,6 +2992,10 @@ class StudentLanding(unittest.TestCase):
                                 page.evaluate('n=>{gardenSeenMaster=n;paintGreenhouse(n)}',finished)
                                 expect(pots).to_have_count(shown)
                                 self.assertEqual(pots.evaluate_all('all=>new Set(all.map(e=>e.dataset.place)).size'),shown)
+                            # The sky follows the device clock and the season.
+                            self.assertEqual(page.evaluate('''()=>[[11,26,1],[11,26,7,40],[11,26,12],[11,26,17],[11,26,18,30],[5,21,5],[5,21,18],[5,21,19,30],[5,21,21]]
+                                .map(([m,d,h,min=0])=>greenhouseSky(new Date(2026,m,d,h,min)))'''),
+                                ['night','dawn','day','sunset','night','dawn','day','sunset','night'])
                             # The server and the drawing agree on every species, so the level rule shows the right kind.
                             from studio_garden_care import species_index
                             self.assertEqual(page.evaluate('Array.from({length:30},(_,i)=>StudioGardenArt.variety(gardenOwner,0,[i]).index)'),

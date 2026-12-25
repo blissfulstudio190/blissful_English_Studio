@@ -331,9 +331,20 @@ function greenhousePlaces(count){
  }
  return places;
 }
+// Sunrise and sunset drift with the season (about 7:45 and 17:20 in December, 5:15 and 19:50 in June).
+function greenhouseSky(now=new Date()){
+ const summer=Math.cos((now-new Date(now.getFullYear(),5,21))/864e5/365*2*Math.PI);
+ const time=now.getHours()*60+now.getMinutes(),rise=388-75*summer,set=1115+75*summer;
+ if(time<rise-40||time>=set+40)return 'night';
+ return time<rise+40?'dawn':time<set-60?'day':'sunset';
+}
+const paintSky=()=>{$('#learningGarden').dataset.sky=greenhouseSky()};
+setInterval(()=>{if(!document.hidden)paintSky()},300000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)paintSky()});
 function paintGreenhouse(count){
  const host=$('#greenhousePlants');
  if(!host)return;
+ paintSky();
  const places=greenhousePlaces(count);
  $('#gardenArt').dataset.place=places.indexOf(growingPot);
  $('#gardenArt').style.setProperty('--tone',plantTone(StudioGardenArt.variety(gardenOwner,count,gardenOrder).index,count));
