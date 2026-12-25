@@ -8655,6 +8655,19 @@ class BrowserDiary(unittest.TestCase):
             row=teacher.locator('.student-directory-row')
             expect(row).to_have_count(1);expect(row).to_contain_text('한미나');expect(row.locator('.directory-nickname')).to_have_text('@햇살 미나')
             if preview:teacher.screenshot(path=preview+'/teacher.png')
+            row.locator('.directory-name-link').click()
+            line=teacher.locator('.student-nickname-line');remove=line.get_by_role('button',name='Remove nickname 햇살 미나')
+            expect(line).to_contain_text('Nickname: 햇살 미나')
+            self.assertGreaterEqual(remove.bounding_box()['height'],43.5)
+            if preview:line.scroll_into_view_if_needed();teacher.screenshot(path=preview+'/remove.png')
+            teacher.once('dialog',lambda d:d.dismiss());remove.click();expect(line).to_be_visible()
+            asked=[];teacher.once('dialog',lambda d:(asked.append(d.message),d.accept()));remove.click()
+            expect(line).to_have_count(0);self.assertIn('햇살 미나',asked[0])
+            with studio.db() as c:self.assertIsNone(c.execute("SELECT nickname FROM students WHERE id='mina'").fetchone()[0])
+            # The student sees the English name again, and the same nickname is refused.
+            page.reload(wait_until='domcontentloaded')
+            expect(field).to_have_value('');expect(hint).to_contain_text('댓글 표시 이름: Mina H')
+            field.fill('햇살미나');save.click();expect(status).to_contain_text('스튜디오에서 사용할 수 없게 한 닉네임이에요')
             self.assertEqual(errors,[])
 
     def test_my_progress_opens_over_the_cards_below(self):

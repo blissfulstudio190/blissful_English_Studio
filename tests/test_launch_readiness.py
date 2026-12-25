@@ -5880,6 +5880,21 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(save(a,'').status_code,200)
                 self.assertEqual([x['name'] for x in comment(b)],['Mina H'])
                 self.assertEqual(save(plain,None).status_code,200)
+                # Abuse is refused in its usual disguises, while ordinary names that contain such letters work.
+                for value in ('시발','씨 발 놈','시1발','이 병신아','Fuck you','f u c k','fuuuck','b1tch','sh1t','s e x','big ass','A$$'):
+                    self.assertEqual(save(plain,value).status_code,409,value)
+                for value in ('Ashita','Cassie','Essex','Nigel','Yoshitaka','시원한 발걸음','보라 지우','Lee 2026'):
+                    self.assertEqual(save(plain,value).status_code,200,value)
+                # Only the teacher can remove a nickname, and only the one they saw. Nobody can take it again.
+                remove=lambda client,value:self.post(client,'/api/admin/student-nickname/remove',dict(student_id='nick_c',nickname=value))
+                self.assertEqual(remove(b,'Lee 2026').status_code,403)
+                self.assertEqual(remove(self.teacher(),'Yoshitaka').status_code,409)
+                self.assertEqual(remove(self.teacher(),'Lee 2026').status_code,200)
+                self.assertEqual(remove(self.teacher(),'Lee 2026').status_code,409)
+                for client in (plain,b):
+                    refused=save(client,'lee2026');self.assertEqual(refused.status_code,409);self.assertIn('사용할 수 없게 한',refused.json['error'])
+                self.assertEqual(save(plain,'Bookworm').status_code,200)
+                self.assertEqual(save(plain,None).status_code,200)
                 self.assertEqual(save(s.app.test_client(),'Nobody').status_code,403)
                 self.assertEqual(save(self.teacher(),'Nobody').status_code,403)
                 # Signing up later under a taken nickname asks for initials instead of repeating it.
@@ -5889,6 +5904,7 @@ class LaunchReadiness(unittest.TestCase):
             with s.db() as c:
                 c.execute("DELETE FROM board_comments WHERE id='nick-comment'");c.execute("DELETE FROM board_posts WHERE id='nick-post'")
                 c.executemany('DELETE FROM students WHERE id=?',[(key,) for key in keys])
+                c.execute('DELETE FROM removed_nicknames')
 
     def test_registration_field_errors_do_not_expose_values(self):
         s=self.studio

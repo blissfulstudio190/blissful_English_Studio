@@ -5,7 +5,7 @@ from flask import jsonify
 import studio_request_context as context
 import studio_settings as settings
 import studio_signup_email as email_verification
-from studio_nicknames import name_key, set_nickname
+from studio_nicknames import name_key, remove_nickname, set_nickname
 from studio_request_context import body, error, review_request
 from studio_security import (
     english_display_name, validate_english_name, validate_middle_initial, validate_username,
@@ -62,6 +62,18 @@ def register_routes(app):
             except ValueError as e: return jsonify(error=str(e),field='nickname'),409
             c.commit()
             return jsonify(student=dict(context.student(c)))
+
+    @app.post('/api/admin/student-nickname/remove')
+    @context.teacher_required('Admin access required.')
+    def remove_student_nickname():
+        x=body(); owner,nickname=x.get('student_id'),x.get('nickname')
+        if not isinstance(owner,str) or not isinstance(nickname,str): return error('Student not found.')
+        with context.db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if not remove_nickname(c,owner,nickname,context.now().timestamp()):
+                return error('This nickname has already changed. Reopen the student.',409)
+            c.commit()
+        return jsonify(ok=True)
 
     @app.post('/api/student/english-name')
     def set_student_english_name():
