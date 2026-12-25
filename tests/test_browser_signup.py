@@ -176,8 +176,26 @@ class BrowserSignup(unittest.TestCase):
             page.evaluate("openManagedStudent('a','manual')")
             expect(page.locator('#adminStudentDetails')).to_contain_text('History unavailable')
             expect(page.locator('#manualOwner')).to_contain_text('테스트 가')
-            expect(page.locator('#manualDurations')).to_contain_text('잔여 수강권 없음')
-            expect(page.locator('#manualSlots button')).to_have_count(0)
+            # A student without passes can still be booked, explicitly without one.
+            form = page.locator('#manualForm')
+            expect(page.locator('#manualDurations button')).to_have_count(3)
+            expect(page.locator('#manualDurations')).to_contain_text('수강권 없이')
+            page.locator('#manualDurations .duration-50').click()
+            expect(form.locator('[name=duration]')).to_have_value('50')
+            expect(form.locator('button[type=submit]')).to_have_text('Reserve without pass')
+            page.locator('#manualSlots button[data-time="15:00"]').click()
+            shots = os.environ.get('STUDIO_ROSTER_SHOTS')
+            for width in (1280, 390, 320):
+                page.set_viewport_size(dict(width=width, height=844))
+                self.assertLessEqual(form.evaluate('f=>f.scrollWidth-f.clientWidth'), 1)
+                if shots:
+                    form.screenshot(path=f'{shots}/manual-{width}.png')
+            page.set_viewport_size(dict(width=1280, height=720))
+            form.evaluate('f=>f.requestSubmit()')
+            expect(page.locator('#extraStatus')).to_have_text('Saved successfully.')
+            self.assertEqual([actions[0][k] for k in ('action', 'owner', 'duration', 'without_pass')],
+                             ['manual', 'a', '50', True])
+            actions.clear()
 
             page.evaluate('openTeacherBookingPicker()')
             picker = page.locator('#teacherStudentPicker')
@@ -200,6 +218,7 @@ class BrowserSignup(unittest.TestCase):
             self.assertEqual(len(actions), 1)
             self.assertEqual([actions[0][k] for k in ('action', 'owner', 'duration', 'start')],
                              ['manual', 'b', '50', '15:00'])
+            self.assertIs(actions[0]['without_pass'], False)
 
     def test_lesson_note_student_list_matches_default_student_directory(self):
         people = [
@@ -212,6 +231,7 @@ class BrowserSignup(unittest.TestCase):
             dict(id='joined', name='Joined', invited_at=1, invited_pending=0, invitation_delivery='sent'),
             dict(id='inactive', name='Inactive', enrollment_status='inactive'),
             dict(id='withdrawn', name='Withdrawn', enrollment_status='withdrawn'),
+            dict(id='copy', name='Zoe', invited_at=1, invited_pending=1, invitation_delivery='private', duplicate=True),
         ]
         roster = [dict(dict(email=p['id']+'@example.invalid', created=1700000000), **p) for p in people]
         with sync_playwright() as pw, pw.chromium.launch() as browser:
@@ -231,6 +251,51 @@ class BrowserSignup(unittest.TestCase):
             expect(picker).to_have_text(directory)
             notes.get_by_role('searchbox').fill('Withdrawn')
             expect(picker).to_have_count(0)
+
+            # Manual booking reads the same roster, searches it and follows later changes.
+            page.evaluate('openTeacherBookingPicker()')
+            dialog = page.locator('#teacherStudentPicker')
+            choices = dialog.locator('.teacher-picker-students button')
+            search = dialog.get_by_role('searchbox', name='학생 이름 검색')
+            expect(choices).to_have_text(directory)
+            search.fill('테스트')
+            expect(choices).to_have_text(['테스트 가', '테스트 나'])
+            changed = [p for p in roster if p['id'] != 'a'] + [
+                dict(id='new', name='테스트 다', email='new@example.invalid', created=1700000001)]
+            page.route('**/api/admin/student-roster*', lambda route: route.fulfill(
+                json=dict(revision='two', students=changed)))
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(choices).to_have_text(['테스트 나', '테스트 다'])
+            expect(search).to_have_value('테스트')
+            for width in (1280, 390, 320):
+                page.set_viewport_size(dict(width=width, height=800))
+                self.assertLessEqual(dialog.evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+            shots = os.environ.get('STUDIO_ROSTER_SHOTS')
+            if shots:
+                page.set_viewport_size(dict(width=390, height=844))
+                page.screenshot(path=shots + '/picker.png')
+            # No name is dropped from a long roster, and the last one can be reached.
+            search.fill('')
+            page.unroute('**/api/admin/student-roster*')
+            page.route('**/api/admin/student-roster*', lambda route: route.fulfill(json=dict(
+                revision='three', students=[dict(id=f's{n}', name=f'Student {n:03}') for n in range(130)])))
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(choices).to_have_count(130)
+            choices.last.scroll_into_view_if_needed()
+            expect(choices.last).to_be_in_viewport()
+            page.unroute('**/api/admin/student-roster*')
+            page.route('**/api/admin/student-roster*', lambda route: route.fulfill(
+                json=dict(revision='two', students=changed)))
+            page.keyboard.press('Escape')
+
+            # An open Students list follows the same change.
+            page.evaluate("view('extras')")
+            expect(names).to_have_count(6)
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(names.filter(has_text='테스트 다')).to_have_count(1)
+            expect(names.filter(has_text='테스트 가')).to_have_count(0)
+            page.locator('#adminEnrollmentFilter').select_option('all')
+            expect(page.locator('#adminStudentList')).to_contain_text('중복')
 
     def test_member_ledger_keeps_owner_on_submit_and_allows_unlinked_general_entries(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
