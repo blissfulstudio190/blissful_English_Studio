@@ -113,7 +113,7 @@ async function browserPushSubscription(timeoutMs = 0) {
       try { for (const key of ['blissful.cart.v1.studio','blissful-policy-return','blissful-trial-intent']) storageSet(sessionStorage,key,null); } catch {}
       location.replace('/');
     } catch (error) {
-      alert('로그아웃을 확인하지 못했습니다. ' + error.message);
+      studioProblem('로그아웃을 확인하지 못했습니다. ' + error.message);
       setPending(false); button.disabled = false;
       if (label) label.textContent = '로그아웃';
     }

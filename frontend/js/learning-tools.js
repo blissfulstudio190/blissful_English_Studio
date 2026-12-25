@@ -884,7 +884,9 @@ let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
  parkInlineForm($('#learningTaskDeadlineDialog'));
  const linked=new Set(items.map(item=>item.note_id).filter(Boolean));document.querySelectorAll('[data-homework-note-id]').forEach(el=>el._paintAccepted?.(linked.has(el.dataset.homeworkNoteId)));
- const list=$('#learningTaskList'),expanded=!!list.querySelector('.learning-task-overflow')?.open,showCompleted=!!list.querySelector('.learning-task-completed')?.open;
+ const list=$('#learningTaskList'),open=list.querySelector('.learning-task-edit'),expanded=!!list.querySelector('.learning-task-overflow')?.open,showCompleted=!!list.querySelector('.learning-task-completed')?.open;
+ // Another action on the list repaints it. Keep a text that is still being edited.
+ const draft=open&&!open.readOnly?{id:open.closest('.learning-task-row').dataset.taskId,text:open.value}:null;let resume=null;
  const archived=x=>!!(x.done||x.expired);
  const doneCount=items.filter(x=>x.done).length,expiredCount=items.filter(x=>x.expired).length,pendingCount=items.length-doneCount-expiredCount,limit=5;
  list.replaceChildren();$('#learningTaskCount').textContent=expiredCount?doneCount+' / '+(items.length-expiredCount)+' Completed · '+expiredCount+' Expired':doneCount+' / '+items.length+' Completed';
@@ -936,7 +938,8 @@ function paintLearningTasks(items=[]){
    const toggle=action(name,icon,async()=>{toggle.disabled=true;if(!await changeLearningTask({action:'priority',id:item.id,[key]:!item[key]}))toggle.disabled=false});
    toggle.classList.add('learning-task-priority-option');toggle.dataset.taskPriority=key;toggle.setAttribute('aria-pressed',String(!!item[key]));
   }
-  action('수정','edit',()=>{const next=prompt('학습 할 일 수정',item.text);if(next?.trim())void changeLearningTask({action:'edit',id:item.id,text:next})});
+  const edit=action('수정','edit',()=>editLearningTask(item,row,edit));edit.dataset.taskEdit='';
+  if(draft?.id===String(item.id))resume=()=>editLearningTask(item,row,edit,draft.text);
   const deadline=action(item.deadline?'마감일 변경':'마감일 설정','calendar',()=>openLearningTaskDeadline(item,deadline.closest('.learning-task-row')));
   deadline.title='학습 유형 · 반복 · 마감일 설정';
   deadline.classList.toggle('has-date',!!item.deadline);
@@ -951,6 +954,53 @@ function paintLearningTasks(items=[]){
  if(recent){for(const item of recentItems)recent.append(recentRows.get(item.id));list.append(recent)}
  if(completed)list.append(completed);
  $('#learningTasks').hidden=false;
+ resume?.();
+}
+function learningTaskEditButton(id){
+ return [...document.querySelectorAll('#learningTaskList .learning-task-row')].find(el=>el.dataset.taskId===String(id))?.querySelector('[data-task-edit]');
+}
+// The text becomes a white field in the same place. Enter, the same button or a tap elsewhere saves; Escape cancels.
+async function editLearningTask(item,row,control,draft=null){
+ const open=document.querySelector('#learningTaskList .learning-task-edit');
+ if(open){
+  const same=row.contains(open);
+  if(await open.commit(same)&&!same)learningTaskEditButton(item.id)?.click();
+  return;
+ }
+ const text=row.querySelector('.learning-task-label>span'),field=make('textarea','learning-task-edit'),icon=control.querySelector('[data-action-icon]');
+ const name=(label,symbol)=>{control.setAttribute('aria-label',label);control.title=label;icon.dataset.actionIcon=symbol};
+ const resize=()=>{field.style.height='0px';field.style.height=field.scrollHeight+'px'};
+ const outside=e=>{
+  if(!field.isConnected){document.removeEventListener('pointerdown',outside,true);return}
+  // Other to-do controls keep the text open, so their own tap is never lost to a save.
+  if(e.target===field||e.target.closest?.('#learningTasks :is(button,input,select,summary,label,dialog)'))return;
+  void field.commit();
+ };
+ const close=focus=>{
+  document.removeEventListener('pointerdown',outside,true);field.replaceWith(text);name('수정','edit');
+  if(focus)control.focus({preventScroll:true});
+ };
+ field.commit=async focus=>{
+  const next=field.value.replace(/\s*\n\s*/g,' ').trim();
+  if(field.readOnly)return false;
+  if(!next||next===item.text){close(focus);return true}
+  field.readOnly=true;
+  if(!await changeLearningTask({action:'edit',id:item.id,text:next})){field.readOnly=false;return false}
+  document.removeEventListener('pointerdown',outside,true);
+  if(focus)learningTaskEditButton(item.id)?.focus({preventScroll:true});
+  return true;
+ };
+ field.rows=1;field.maxLength=300;field.enterKeyHint='done';field.value=draft??item.text;field.setAttribute('aria-label','할 일 내용');
+ field.oninput=resize;
+ field.onkeydown=e=>{
+  if(e.isComposing||!['Enter','Escape'].includes(e.key))return;
+  e.preventDefault();e.stopPropagation();
+  if(e.key==='Escape')close(true);else if(!e.repeat)void field.commit(true);
+ };
+ field.style.setProperty('font-weight',getComputedStyle(text).fontWeight,'important');
+ text.replaceWith(field);name('저장','check');resize();
+ document.addEventListener('pointerdown',outside,true);
+ if(draft===null){field.focus({preventScroll:true});field.setSelectionRange(field.value.length,field.value.length)}
 }
 async function moveLearningTask(order,index,step,limit){
  const ids=order.slice(),id=ids[index];ids.splice(index,1);ids.splice(index+step,0,id);
@@ -2587,7 +2637,7 @@ function scrapStudyText(r){const raw=[r.title,r.expression,r.text,...(Array.isAr
 function scrapEnglish(text){return [...new Set(String(text||'').split(/\n+|(?<=[.!?])\s+/).flatMap(s=>s.replace(/https?:\/\/[^\s]+/g,'').split(/[가-힣ㄱ-ㅎㅏ-ㅣ]+/)).map(s=>s.trim().replace(/^[\s:：·—,;()\[\]“”]+|[\s:：·—,;()\[\]“”]+$/g,'')).filter(s=>/[A-Za-z]/.test(s)))].join('\n')}
 function studioCardGallery(cards,compact=false){const wrap=make('div','studio-card-gallery');const rows=Array.isArray(cards)?cards:[];for(const [i,c] of rows.slice(0,compact?1:6).entries()){if(!c||typeof c.image!=='string'||!/^[A-Za-z0-9+/=]+$/.test(c.image)||c.image.length>1500000)continue;const f=make('figure','studio-card-figure'),img=make('img');img.src='data:image/jpeg;base64,'+c.image;img.alt=String(c.text||'학습 카드 '+(i+1));img.loading='lazy';img.decoding='async';f.append(img);wrap.append(f)}if(compact&&rows.length>1)wrap.append(make('p','tiny','카드뉴스 '+rows.length+'장 · 자세히 보기'));return wrap}
 function scrapPractice(r,passage=scrapStudyText(r)){const initial=scrapEnglish(passage);const e=learningOpen(r.title+' · Shadowing','scrap-practice',r.cards?.length?'이미지 속 글자는 자동 인식되지 않습니다.':''),panel=make('div','learning-practice');learningBody.append(panel);const label=make('label','','연습할 영어 문장 (수정 가능)'),field=make('textarea');field.rows=7;field.value=initial;field.maxLength=12000;field.style.width='100%';label.append(field);panel.append(label,button('연습 시작 · Start shadowing','primary',()=>{if(e!==learningEpoch||!canUseVocabulary())return;const text=scrapEnglish(field.value);if(!text.trim()){field.focus();return}openPractice(r.title,text,[],false,true,null,r)}));if(r.cards?.length)panel.append(studioCardGallery(r.cards));}
-async function saveDailyScrap(p,control){if(!canUseVocabulary()||!p.published)return;const owner=student.id;control.disabled=true;try{if(local){const rows=extraRows(),key='daily:'+p.id;if(!rows.some(r=>r.kind==='scrap'&&r.owner===owner&&r.post_id===key)){if(rows.filter(r=>r.kind==='scrap'&&r.owner===owner).length>=300)throw Error('최대 300개까지 스크랩할 수 있습니다.');extraPut(rows,'scrap',owner,{post_id:key,source_type:'daily',title:p.title,text:p.content,expression:p.expression,category:p.category,post_created:p.created,rich:p.rich,attachment:p.attachment,cards:p.cards||[],source:p.source,url:p.url,studio_video:!!p.studio_video})}}else await api('studio/action',{action:'daily_scrap_add',post_id:p.id});if(student?.id!==owner)return;p.scrapped=true;renderPostScrap(control,true);await loadDaily();centerNotice('My Notes에 저장되었습니다. 감사의 마음을 전해 보세요!')}catch(e){alert(e.message);control.disabled=false}}
+async function saveDailyScrap(p,control){if(!canUseVocabulary()||!p.published)return;const owner=student.id;control.disabled=true;try{if(local){const rows=extraRows(),key='daily:'+p.id;if(!rows.some(r=>r.kind==='scrap'&&r.owner===owner&&r.post_id===key)){if(rows.filter(r=>r.kind==='scrap'&&r.owner===owner).length>=300)throw Error('최대 300개까지 스크랩할 수 있습니다.');extraPut(rows,'scrap',owner,{post_id:key,source_type:'daily',title:p.title,text:p.content,expression:p.expression,category:p.category,post_created:p.created,rich:p.rich,attachment:p.attachment,cards:p.cards||[],source:p.source,url:p.url,studio_video:!!p.studio_video})}}else await api('studio/action',{action:'daily_scrap_add',post_id:p.id});if(student?.id!==owner)return;p.scrapped=true;renderPostScrap(control,true);await loadDaily();centerNotice('My Notes에 저장되었습니다. 감사의 마음을 전해 보세요!')}catch(e){studioProblem(e.message);control.disabled=false}}
 function renderScraps(refresh=false){const list=$('#scrapList'),nav=$('#scrapPager'),owner=student?.id;const filtered=filterSavedItems(scrapItems.filter(r=>!studioDeletePending(r.id)),'scrapMonth','scrapSearch',r=>$('#scrapSource').value==='all'||notebookSourceKind(r)===$('#scrapSource').value);const batch=studioListPage(filtered,scrapPage,5);const entries=refreshNotebookEntries(list,batch.items,refresh===true);scrapPage=batch.page;if(!filtered.length)list.append(learningContentState('empty',scrapItems.length?'검색 결과가 없어요.':'아직 스크랩한 게시글이 없어요.',scrapItems.length?'다른 검색어 또는 날짜를 선택해 보세요.':'커뮤니티에서 저장한 게시글이 이곳에 표시돼요.'));for(const r of batch.items){if(entries.keep(r))continue;const daily=r.source_type==='daily'||String(r.post_id).startsWith('daily:');const p={...r,content:r.text,created:r.post_created};const entry=make('article',(daily?'daily-post':'board-post')+' saved-post'),meta=make('div',daily?'daily-meta':'board-top');meta.append(make('span','pill',notebookSourceLabels[notebookSourceKind(r)]||'Scrap'),make('span','tiny',boardDate(r.post_created||r.created)));if(r.source)meta.append(make('span','tiny',r.source));const headings=[];if(r.expression)headings.push(make('h3','',r.expression));if(r.title&&r.title!=='Saved excerpt')headings.push(make(r.expression?'h4':'h3','',r.title));const body=make('div',daily?'daily-text':'board-content');renderRich(body,r.text,r.rich);const layout=postContentLayout(body,postMedia(p),headings);if(r.rich)for(const img of layout.querySelectorAll('.post-inline-previews > .inline-image-preview'))img.hidden=true;entry.append(meta,layout);if(r.source_kind&&(r.source_page||r.source_id||r.material_id))entry.append(notebookOriginLine(r));if(r.attachment)layout.querySelector('.post-text-column').append(attachButton(r.attachment,'lesson_material'));if(r.cards?.length)entry.append(studioCardGallery(r.cards));if(daily&&r.studio_video&&!local){const v=make('video');v.controls=true;v.preload='none';v.src='/api/studio/content-video/'+encodeURIComponent(String(r.post_id).replace(/^daily:/,''));v.style.cssText='width:100%;max-width:360px;display:block;margin:8px auto;border-radius:10px';entry.append(v)}if(r.studio_authored||r.source==='직접 작성'||r.cards?.length||r.studio_video)entry.append(studioCopyrightLine());entries.add(r,entry);const text=r.source_type==='excerpt'?r.text:scrapStudyText(r),english=scrapEnglish(text);let study;const expand=expandableStudyText(body,layout.querySelector('.post-text-column')||layout,{close:()=>study?.closePractice()});if(canUseVocabulary()&&text.trim()){
   study=passagePractice(r.title||'Scrap',[body],{
    prepare:expand,text:()=>body.innerText.trim()||text,shadowing:!!english.trim(),shadowText:english,edit:passage=>scrapPractice(r,passage)

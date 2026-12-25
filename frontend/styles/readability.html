@@ -1200,6 +1200,13 @@ svg.garden-waiting{opacity:0}
 @media(max-width:420px){.learning-task-label:has(.learning-task-deadline){grid-template-columns:18px minmax(0,1fr)}.learning-task-label:has(.learning-task-deadline) input{grid-row:span 2}.learning-task-label .learning-task-deadline{grid-column:2;white-space:normal}}
 .learning-task-label input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--studio-ui-accent)}
 .learning-task-label span{min-width:0;color:var(--studio-ui-ink);font-weight:400;font-size:18px;line-height:1.5}
+/* Fields that replace their button. See openInlineFields. */
+.studio-inline-fields{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--studio-control-gap,8px);margin:6px 0;min-width:0}
+.studio-inline-fields>label{flex:1 1 200px;min-width:0;margin:0;font-size:16px}
+.studio-inline-fields input{display:block;width:100%;min-width:0;box-sizing:border-box;margin:4px 0 0;min-height:var(--studio-ui-control,44px)}
+.studio-inline-fields>button{flex:none;width:auto;min-height:var(--studio-ui-control,44px);margin:0}
+/* A white field with the same type, width and position as the words, so opening it moves nothing. */
+#learningTasks .learning-task-label>textarea.learning-task-edit{display:block;width:100%;min-width:0;min-height:0!important;box-sizing:border-box;margin:0;padding:0!important;border:0!important;border-radius:2px;background:#fff!important;color:var(--studio-ui-ink);font:inherit;font-synthesis:weight style!important;font-size:18px;line-height:1.5;resize:none;overflow:hidden;overflow-wrap:anywhere;box-shadow:0 0 0 3px #fff!important;outline:2px solid var(--studio-ui-accent)!important;outline-offset:2px!important}
 #learningTasks .learning-task-actions{display:flex;align-items:center;justify-content:flex-end;flex:0 0 auto;flex-wrap:wrap;gap:2px;max-width:100%;margin-inline-start:auto}
 #learningTasks .learning-task-actions .learning-task-icon.has-date{background:#f0e9fa;border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
 .learning-task-row.done .learning-task-label span{text-decoration:line-through;color:var(--studio-ui-muted)}

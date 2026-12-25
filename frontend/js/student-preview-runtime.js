@@ -14,7 +14,7 @@
    if(target.matches('a[href]')&&(target.getAttribute('href')||'').startsWith('#'))return;
    e.preventDefault();e.stopImmediatePropagation();
    if(!snapshot&&target.id==='studentLogout')studioSampleSignOut();
-   if(!snapshot&&target.id==='installApp')alert('앱 설치는 실제 사이트에서만 가능해요.');
+   if(!snapshot&&target.id==='installApp')studioToast('앱 설치는 실제 사이트에서만 가능해요.');
  },true);
  document.addEventListener('DOMContentLoaded',()=>{
    if(!snapshot)return;

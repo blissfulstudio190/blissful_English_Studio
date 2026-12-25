@@ -2985,8 +2985,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page=browser.new_page(viewport={'width':390,'height':844})
                 page.set_content('<main></main>')
                 page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
+                popups=[]
+                page.on('dialog',lambda d:(popups.append(d.message),d.dismiss()))
                 page.add_script_tag(content="const $=s=>document.querySelector(s);"+UI_CONTROLS+
                     study_layout_helpers()+"function wrapStudyEditingToolbar(){};"+rich)
+                page.add_script_tag(path=ROOT/'frontend/js/shared-notifications.js')
                 # Use the real mounted form markup without starting authenticated APIs.
                 page.evaluate("""({html,forms})=>{
                     const doc=new DOMParser().parseFromString(html,'text/html');
@@ -3011,14 +3014,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         chooser.value.set_files(photo)
                         expect(editor.locator('img')).to_have_count(count)
                         expect(picker).to_have_js_property('value','')
-                    errors=[]
-                    page.once('dialog',lambda d:(errors.append(d.message),d.dismiss()))
                     with page.expect_file_chooser() as chooser:
                         form.get_by_role('button',name='이미지 삽입',exact=True).click()
                     chooser.value.set_files(dict(name='bad.pdf',mimeType='application/pdf',buffer=b'not an image'))
                     page.wait_for_function("document.querySelector('#"+id+" .rich-toolbar input[type=file]').value === ''")
-                    self.assertEqual(len(errors),1)
-                    self.assertIn('지원되는 이미지 형식',errors[0])
+                    problem=page.locator('#studioToast.show')
+                    expect(problem).to_contain_text('지원되는 이미지 형식')
+                    problem.get_by_role('button',name='닫기').click()
+                    expect(problem).to_have_count(0)
+                    self.assertEqual(popups,[])
                     expect(editor.locator('img')).to_have_count(2)
                     self.assertIn('Synthetic example',editor.inner_text())
                     form.evaluate('el=>el.reset()')
@@ -6982,12 +6986,160 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             box=control.bounding_box()
                             self.assertGreaterEqual(box['height'],44,(width,control.inner_text()))
                             self.assertGreaterEqual(box['width'],44,(width,control.inner_text()))
-                page.once('dialog',lambda dialog: dialog.accept('Updated task'))
                 page.get_by_role('button',name='수정',exact=True).click()
+                page.get_by_role('textbox',name='할 일 내용').fill('Updated task')
+                page.keyboard.press('Enter')
                 expect(page.locator('.learning-task-label span')).to_have_text('Updated task')
                 page.get_by_role('button',name='삭제',exact=True).click()
                 expect(page.locator('.learning-task-row')).to_have_count(0)
                 expect(page.locator('#learningTaskCount')).to_have_text('0 / 0 Completed')
+            finally:
+                browser.close()
+
+    def test_learning_task_text_is_edited_in_place(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
+        section = re.search(r'<section class="learning-overview-section" id="learningTasks" hidden>.*?</section>',
+                            learning, re.S).group(0)
+        tools = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        renderer = tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
+        long_text = 'Read chapter six aloud and write three new expressions. ' * 4
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for width in (320, 390, 1280):
+                    page = browser.new_page(viewport={'width': width, 'height': 900})
+                    popups = []
+                    page.on('dialog', lambda d: (popups.append(d.message), d.dismiss()))
+                    page.set_content(styles + '<main class="wrap">' + section + '<p id="elsewhere">Elsewhere</p></main>')
+                    page.evaluate('text=>window.longText=text', long_text.strip())
+                    page.add_script_tag(content="""
+                        const $=selector=>document.querySelector(selector);
+                        """ + UI_CONTROLS + """
+                        let fail=false,calls=[],tasks=[{id:'one',text:longText,done:false},{id:'two',text:'새벽기도',done:false}];
+                        async function changeLearningTask(data){
+                            calls.push(data);if(fail)return false;
+                            Object.assign(tasks.find(t=>t.id===data.id),data);paintLearningTasks(tasks);return true;
+                        }
+                        """ + renderer + "paintLearningTasks(tasks);")
+                    rows = page.locator('.learning-task-row')
+                    first, second = rows.nth(0), rows.nth(1)
+                    field = page.get_by_role('textbox', name='할 일 내용')
+                    text = first.locator('.learning-task-label>span')
+                    before, height = text.bounding_box(), first.bounding_box()['height']
+                    first.get_by_role('button', name='수정', exact=True).click()
+                    expect(field).to_be_focused()
+                    expect(field).to_have_value(long_text.strip())
+                    expect(field).to_have_css('background-color', 'rgb(255, 255, 255)')
+                    after = field.bounding_box()
+                    for key in ('x', 'y', 'width', 'height'):
+                        self.assertAlmostEqual(before[key], after[key], delta=2, msg=(width, key))
+                    self.assertAlmostEqual(first.bounding_box()['height'], height, delta=2)
+                    # Typing and clicking in the text never checks the task.
+                    field.click()
+                    page.keyboard.press('Space')
+                    self.assertEqual(page.evaluate('calls'), [])
+                    page.keyboard.press('Escape')
+                    expect(text).to_have_text(long_text.strip())
+                    expect(first.get_by_role('button', name='수정', exact=True)).to_be_focused()
+                    self.assertEqual(page.evaluate('calls'), [])
+                    # The same button saves.
+                    first.get_by_role('button', name='수정', exact=True).click()
+                    field.fill('Saved with the button')
+                    first.get_by_role('button', name='저장', exact=True).click()
+                    expect(text).to_have_text('Saved with the button')
+                    # A tap elsewhere saves too, and so does opening another task.
+                    first.get_by_role('button', name='수정', exact=True).click()
+                    field.fill('Saved by leaving')
+                    page.locator('#elsewhere').click()
+                    expect(text).to_have_text('Saved by leaving')
+                    first.get_by_role('button', name='수정', exact=True).click()
+                    field.fill('Saved by moving on')
+                    second.get_by_role('button', name='수정', exact=True).click()
+                    expect(text).to_have_text('Saved by moving on')
+                    expect(field).to_have_value('새벽기도')
+                    # Another action on the list keeps the unsaved text.
+                    field.fill('새벽기도 5:30')
+                    first.get_by_role('button', name='Urgent', exact=True).click()
+                    expect(first.get_by_role('button', name='Urgent', exact=True)).to_have_attribute('aria-pressed', 'true')
+                    expect(field).to_have_value('새벽기도 5:30')
+                    # A failed save keeps it too, and it can be sent again.
+                    page.evaluate('fail=true')
+                    field.press('Enter')
+                    expect(field).to_have_value('새벽기도 5:30')
+                    expect(field).to_be_editable()
+                    page.evaluate('fail=false')
+                    field.press('Enter')
+                    expect(field).to_have_count(0)
+                    expect(second.locator('.learning-task-label>span')).to_have_text('새벽기도 5:30')
+                    # An empty text is never sent.
+                    sent = page.evaluate('calls.length')
+                    second.get_by_role('button', name='수정', exact=True).click()
+                    field.fill('  ')
+                    field.press('Enter')
+                    expect(second.locator('.learning-task-label>span')).to_have_text('새벽기도 5:30')
+                    self.assertEqual(page.evaluate('calls.length'), sent)
+                    self.assertEqual(popups, [])
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_inline_fields_and_problem_notice_replace_browser_popups(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        workspace = (ROOT / 'frontend/js/workspace-and-students.js').read_text()
+        meeting = workspace[workspace.index('function validMeetUrl('):workspace.index('function adminBookingLine(')]
+        notices = (ROOT / 'frontend/js/shared-notifications.js').read_text()
+        for script in (ROOT / 'frontend/js').glob('*.js'):
+            code = script.read_text()
+            self.assertIsNone(re.search(r'(?<![\w.])alert\(', code), script.name)
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for width in (320, 1280):
+                    page = browser.new_page(viewport={'width': width, 'height': 800})
+                    popups, errors = [], []
+                    page.on('dialog', lambda d: (popups.append(d.message), d.dismiss()))
+                    page.on('pageerror', lambda e: errors.append(str(e)))
+                    page.set_content(styles + '<main class="wrap"><div id="host"></div></main>')
+                    page.add_script_tag(content='const $=s=>document.querySelector(s);' + UI_CONTROLS + notices + """
+                        let local=false,fail=false,calls=[];
+                        async function api(path,data){calls.push(data);if(fail)throw Error('링크를 저장하지 못했습니다.');return {}}
+                        """ + meeting + "$('#host').append(onlineMeetingAdmin({id:'r1',meeting_url:''}));")
+                    register = page.get_by_role('button', name='회의 링크 등록')
+                    register.click()
+                    field = page.get_by_label('Google Meet 링크 (비우면 제거)')
+                    expect(field).to_be_focused()
+                    self.assertGreaterEqual(field.bounding_box()['height'], 44)
+                    self.assertTrue(page.locator('#host').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    field.press('Escape')
+                    expect(register).to_be_focused()
+                    register.click()
+                    field.fill('not a link')
+                    field.press('Enter')
+                    toast = page.locator('#studioToast.show')
+                    expect(toast).to_contain_text('올바른 Google Meet 링크를 입력해 주세요.')
+                    expect(field).to_have_value('not a link')
+                    self.assertEqual(page.evaluate('calls'), [])
+                    # The message waits to be closed and is not repeated in the error panel.
+                    page.wait_for_timeout(4500)
+                    expect(toast).to_be_visible()
+                    expect(page.locator('.studio-visible-error:visible')).to_have_count(0)
+                    box = toast.bounding_box()
+                    self.assertGreaterEqual(box['x'], 0)
+                    self.assertLessEqual(box['x'] + box['width'], width)
+                    toast.get_by_role('button', name='닫기').click()
+                    expect(toast).to_have_count(0)
+                    field.fill('https://meet.google.com/abc-defg-hij')
+                    page.get_by_role('button', name='저장', exact=True).click()
+                    expect(page.get_by_role('link', name='수업 입장')).to_be_visible()
+                    expect(field).to_have_count(0)
+                    self.assertEqual(page.evaluate('calls'), [{'id': 'r1', 'url': 'https://meet.google.com/abc-defg-hij'}])
+                    self.assertEqual((popups, errors), ([], []))
+                    page.close()
             finally:
                 browser.close()
 
