@@ -1,8 +1,10 @@
 """Offline browser rehearsals; no provider network, credentials or invoices."""
+import json
 import os
+import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from playwright.sync_api import sync_playwright
 
@@ -250,6 +252,38 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.visited.count(provider.ORIGIN + "/dashboard"), 1)
         self.assertEqual(self.page.get_by_role("button", name="발송", exact=True).count(), 0)
 
+    def _expired_session_routes(self, *, dashboard=None):
+        """The manager site serves its shell, then redirects to login in the browser."""
+        redirect = ('<!doctype html><meta charset="utf-8"><script>setTimeout(() => location.replace('
+                    '"/?returnUrl=" + encodeURIComponent(location.pathname)), 100)</script>')
+        login = '<!doctype html><meta charset="utf-8"><h1>매니저 로그인</h1>'
+        self.page.unroute("**/*")
+
+        def route_page(route):
+            url = route.request.url
+            if url.startswith(provider.ORIGIN + "/?returnUrl="):
+                body = login
+            elif url == provider.ORIGIN + "/dashboard":
+                body = dashboard or redirect
+            elif url == MERCHANTS:
+                body = redirect
+            else:
+                return route.abort()
+            route.fulfill(status=200, content_type="text/html; charset=utf-8", body=body)
+        self.page.route("**/*", route_page)
+        self.page.goto(provider.ORIGIN + "/dashboard", wait_until="commit")
+
+    def test_expired_login_is_not_reported_as_wrong_merchant(self):
+        for label, dashboard in (
+                ("dashboard", None),
+                ("management", HTML.replace(provider.MERCHANT, "블리스풀 영어 스튜디오..."))):
+            with self.subTest(redirected_from=label):
+                self._expired_session_routes(dashboard=dashboard)
+                with self.assertRaises(provider.DeliveryBlocked) as failure:
+                    self.run_invoice()
+                self.assertEqual(str(failure.exception), provider.LOGIN_REQUIRED)
+                self.assertFalse(self.grants)
+
     def test_wrong_receipt_count_never_returns_success(self):
         self.page.get_by_text("1 건", exact=True).evaluate("(el) => el.textContent = '2 건'")
         with self.assertRaisesRegex(provider.DeliveryBlocked, "발송 결과"):
@@ -302,6 +336,62 @@ class InteractiveTabTest(unittest.TestCase):
         report = Mock()
         self.assertEqual(_eligible_pages(context, report), [])
         self.assertNotIn("SENSITIVE_TEST", report.call_args.args[0])
+
+
+class RenewedSessionTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.seed = Path(folder.name) / "seed.json"
+        self.saved = Path(folder.name) / "session.json"
+        self.seed.write_text(json.dumps(self.state("seed")))
+        for item in (patch.object(provider, "STATE_FILE", self.seed),
+                     patch.dict(os.environ, PAYSSAM_SESSION_FILE=str(self.saved))):
+            item.start()
+            self.addCleanup(item.stop)
+
+    def state(self, value, domain="manager.payssam.kr"):
+        return {"cookies": [{"name": "s", "value": value, "domain": domain}], "origins": []}
+
+    def remember(self, state):
+        page = Mock()
+        page.context.storage_state.return_value = state
+        provider._remember_session(page)
+
+    def test_renewed_session_is_private_provider_only_and_retired_by_new_secret(self):
+        state = self.state("renewed")
+        state["cookies"].append({"name": "x", "value": "OTHER", "domain": "example.test"})
+        self.remember(state)
+        self.assertEqual(self.saved.stat().st_mode & 0o077, 0)
+        self.assertNotIn("OTHER", self.saved.read_text())
+        self.assertEqual(provider._saved_state(), self.state("renewed"))
+        self.seed.write_text(json.dumps(self.state("new secret")))
+        self.assertIsNone(provider._saved_state())
+
+    def test_save_failure_and_corrupt_copy_are_ignored(self):
+        page = Mock()
+        page.context.storage_state.side_effect = RuntimeError("closed")
+        provider._remember_session(page)
+        self.assertFalse(self.saved.exists())
+        for text in ("{", "[]", '{"seed": 1}'):
+            self.saved.write_text(text)
+            self.assertIsNone(provider._saved_state())
+
+    def test_expired_renewed_copy_retries_with_secret_but_expired_secret_blocks(self):
+        self.remember(self.state("renewed"))
+        used = []
+        playwright = MagicMock()
+        browser = playwright.return_value.__enter__.return_value.chromium.launch.return_value
+        browser.new_context.side_effect = lambda **kw: used.append(
+            kw["storage_state"]["cookies"][0]["value"]) or MagicMock()
+        expired = provider.DeliveryBlocked(provider.LOGIN_REQUIRED)
+        with patch("playwright.sync_api.sync_playwright", playwright), \
+                patch.object(provider, "_merchant", side_effect=expired):
+            with self.assertRaises(provider.DeliveryRetryable):
+                provider.check_session()
+            with self.assertRaises(provider.DeliveryBlocked):
+                provider.check_session()
+        self.assertEqual(used, ["renewed", "seed"])
 
 
 class ConfigTest(unittest.TestCase):

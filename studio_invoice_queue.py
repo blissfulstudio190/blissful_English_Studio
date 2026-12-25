@@ -137,7 +137,7 @@ def install(c):
 
 
 def enqueue(c, order_id, binding, created, recipient_phone, *, provider='macrodroid', invoice_code=None):
-    if provider not in ('macrodroid', 'playwright'):
+    if provider not in ('macrodroid', 'playwright', DEVICE_FALLBACK):
         raise ValueError('Unknown invoice provider.')
     c.execute("""INSERT INTO card_invoice_jobs(order_id,binding,created,recipient_phone,provider,invoice_code)
                  VALUES(?,?,?,?,?,?)""", (order_id, binding, created, recipient_phone, provider, invoice_code))
@@ -192,24 +192,32 @@ def recover_pending(database, now, *, alerts=None):
         c.commit()
 
 
+def _switch_to_device(c, job, now, alerts, reason):
+    """Hand a job to the phone only while no final click was ever granted.
+
+    The caller revalidated the unpaid order inside this write transaction. Never
+    promote historical failures, granted work, or a job already on the phone.
+    """
+    if not (job['provider'] == 'playwright' and job['state'] in ('offered', 'claimed')
+            and job['invoice_code'] and job['sent_at'] is None
+            and now < job['created'] + ORDER_WINDOW):
+        return False
+    _clear_delay(c, job)
+    c.execute("""UPDATE card_invoice_jobs SET provider=?,state='queued',attempts=0,
+                 claim=NULL,delivery=NULL,deadline=? WHERE order_id=?""",
+              (DEVICE_FALLBACK, now, job['order_id']))
+    _alert(c, job, 'device-fallback',
+           f'{reason} 전용폰 대체 발송을 시작합니다. 별도 발송하지 마세요.', now, alerts)
+    return True
+
+
 def _browser_retry(c, job, now, alerts, failure_message=None, *, fallback_enabled=False):
     """Only a pre-authorization lease may be released for a bounded retry."""
     attempt = job['attempts']
     if not 1 <= attempt <= len(_BROWSER_RETRY_SECONDS):
-        # Only the current, tagged Playwright attempt, with no final grant,
-        # can change provider. All callers already revalidated the unpaid order
-        # inside this write transaction. Never promote historical failed jobs.
         if (fallback_enabled and attempt == len(_BROWSER_RETRY_SECONDS) + 1
-                and job['provider'] == 'playwright' and job['state'] in ('offered', 'claimed')
-                and job['invoice_code'] and job['sent_at'] is None
-                and now < job['created'] + ORDER_WINDOW):
-            _clear_delay(c, job)
-            c.execute("""UPDATE card_invoice_jobs SET provider=?,state='queued',attempts=0,
-                         claim=NULL,delivery=NULL,deadline=? WHERE order_id=?""",
-                      (DEVICE_FALLBACK, now, job['order_id']))
-            _alert(c, job, 'device-fallback',
-                   'Playwright 최초 발송 및 재시도 3회 실패(최종 발송 승인 전). '
-                   '전용폰 대체 발송을 시작합니다. 별도 발송하지 마세요.', now, alerts)
+                and _switch_to_device(c, job, now, alerts,
+                                      'Playwright 최초 발송 및 재시도 3회 실패(최종 발송 승인 전).')):
             return
         _finish(c, job, 'failed', now, alerts,
                 failure_message='청구서 최초 발송 및 재시도 3회 실패. ' +
@@ -218,6 +226,8 @@ def _browser_retry(c, job, now, alerts, failure_message=None, *, fallback_enable
     delay = _BROWSER_RETRY_SECONDS[attempt - 1]
     due = now + delay
     if due >= job['created'] + ORDER_WINDOW:
+        if fallback_enabled and _switch_to_device(c, job, now, alerts, '재시도 가능 시간이 부족합니다.'):
+            return
         _finish(c, job, 'failed', now, alerts,
                 failure_message='청구서 재시도 가능 시간이 만료되었습니다. 관리자 확인이 필요합니다.')
         return
@@ -462,6 +472,14 @@ def transition(c, event, delivery, claim, now, eligible, *, alerts=None, provide
         expected = 'sending' if event == 'review' else 'claimed'
         if state != expected:
             return
+        # 'claimed' proves that no final click was granted. Everything the phone
+        # could still deliver goes there; after a grant only staff may decide.
+        if (event == 'failed' and fallback_enabled and failure_message != browser.NO_POINTS
+                and eligible(c, job, now) == 'valid'
+                and _switch_to_device(c, job, now, alerts,
+                                      failure_message or '청구서 자동 발송을 완료하지 못했습니다.')):
+            c.commit()
+            return True
         _finish(c, job, event, now, alerts, failure_message=failure_message)
         c.commit()
         return True

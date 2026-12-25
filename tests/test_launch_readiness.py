@@ -4558,6 +4558,77 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(order['status'],'card_pending')
             self.assertFalse({'invoice_provider','invoice_code','invoice_state'} & set(order))
 
+    def test_blocked_playwright_hands_over_at_once_only_before_grant(self):
+        import studio_card_invoices as invoices
+        import studio_payssam_browser as browser
+        for reason, granted, opted_in, expected in (
+                (browser.LOGIN_REQUIRED, False, '1', ('macrodroid_fallback', 'queued')),
+                ('결제선생 사업장 정보가 일치하지 않습니다.', False, '1', ('macrodroid_fallback', 'queued')),
+                (browser.LOGIN_REQUIRED, False, '0', ('playwright', 'failed')),
+                (browser.NO_POINTS, False, '1', ('playwright', 'failed')),
+                ('청구서 발송 결과를 확인할 수 없습니다.', True, '1', ('playwright', 'review'))):
+            def attempt(*args, authorize, capacity):
+                if granted:
+                    self.assertTrue(authorize())
+                raise browser.DeliveryBlocked(reason)
+            with self.subTest(reason=reason, opted_in=opted_in), self.galaxy_queue() as q, \
+                    patch.dict(os.environ, PAYSSAM_PLAYWRIGHT_ENABLED='1',
+                               PAYSSAM_MACRODROID_FALLBACK_ENABLED=opted_in), \
+                    patch('studio_payssam_browser.configured', return_value=True), \
+                    patch('studio_payssam_attempt.send_isolated', side_effect=attempt):
+                ident = q.buy(invoice_phone='01000000001').json['id']
+                invoices._tick()
+                job = q.row(ident)
+                self.assertEqual((job['provider'], job['state']), expected)
+                q.connection.assert_not_called()
+
+    def test_missing_browser_login_sends_new_order_to_the_phone(self):
+        import studio_card_invoices as invoices
+        with self.galaxy_queue() as q, patch.dict(os.environ, PAYSSAM_PLAYWRIGHT_ENABLED='1',
+                PAYSSAM_MACRODROID_FALLBACK_ENABLED='1'), \
+                patch('studio_payssam_browser.configured', return_value=False):
+            ident = q.buy(invoice_phone='01000000001').json['id']
+            self.assertEqual(q.row(ident)['provider'], 'macrodroid_fallback')
+            ref = q.tick()
+            claim = q.event('claim', ref).json['claim']
+            self.assertEqual(q.event('authorize', ref, claim).status_code, 200)
+            self.assertEqual(q.event('sent', ref, claim).status_code, 200)
+            self.assertEqual(q.row(ident)['state'], 'sent')
+            q.connection.assert_called_once()
+
+    def test_idle_login_check_warns_once_a_day_and_clears_on_recovery(self):
+        import studio_payssam_browser as browser
+        import studio_payssam_session as session
+        expired = browser.DeliveryBlocked(browser.LOGIN_REQUIRED)
+        with self.galaxy_queue() as q, patch.object(session, '_next_check', 0), \
+                patch('studio_payssam_attempt.check_session_isolated') as check:
+            base = 1_800_000_000
+            def run(offset):
+                alerts = []
+                session.dispatch(self.studio.DB, lambda: base+offset, alerts, fallback_enabled=True)
+                return alerts
+            def warnings():
+                return [n for n in q.notices() if ':session:' in n['id']]
+            check.side_effect = browser.DeliveryRetryable('fixture outage')
+            self.assertFalse(run(0))
+            self.assertFalse(warnings())
+            check.side_effect = expired
+            self.assertFalse(run(60))
+            self.assertEqual(check.call_count, 1)
+            self.assertEqual(len(run(400)), 1)
+            self.assertFalse(run(400+7200))
+            self.assertEqual(len(warnings()), 1)
+            self.assertIn('전용폰', warnings()[0]['detail'])
+            self.assertEqual(len(run(400+86400)), 1)
+            check.side_effect = None
+            run(400+2*86400)
+            self.assertFalse(warnings())
+            # A waiting order always has priority over the check.
+            q.buy(invoice_phone='01000000001')
+            count = check.call_count
+            run(400+3*86400)
+            self.assertEqual(check.call_count, count)
+
     def test_playwright_reorder_preserves_cancellation_and_never_sends_twice(self):
         import studio_card_invoices as invoices
         sent = []

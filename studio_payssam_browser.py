@@ -5,9 +5,11 @@ Payssam and supplies a private Playwright storage-state secret. Never log DOM,
 screenshots, storage state, contact details, or exceptions from the browser.
 """
 from contextlib import contextmanager
+import hashlib
 import json
 import os
 import re
+import tempfile
 from pathlib import Path
 
 from scripts.payssam_browser_login import DASHBOARD, MERCHANT, MERCHANTS, ORIGIN, _at, verify_merchant
@@ -15,6 +17,9 @@ from scripts.payssam_browser_login import DASHBOARD, MERCHANT, MERCHANTS, ORIGIN
 STATE_FILE = Path("/etc/secrets/payssam-browser.json")
 _CONFIRM = re.compile(r"^1건의 청구서를\s*발송하시겠습니까\?$")
 _SUCCESS = re.compile(r"^청구서를\s*발송했습니다\.$")
+LOGIN_REQUIRED = "결제선생 로그인이 만료되었습니다. 결제선생 로그인을 다시 연결해 주세요."
+# The phone sends from the same prepaid balance, so it cannot recover this one.
+NO_POINTS = "결제선생 발송 가능 건수가 부족합니다."
 
 
 class DeliveryBlocked(Exception):
@@ -63,12 +68,68 @@ def payment_requested():
     return os.environ.get('PAYSSAM_PAYMENT_ENABLED', '1' if requested() else '0') == '1'
 
 
+def _session_file():
+    """Private, disposable copy of the latest session; unset outside the worker."""
+    value = os.environ.get("PAYSSAM_SESSION_FILE")
+    return Path(value) if value else None
+
+
+def _seed():
+    """Identify the operator's secret, so replacing it retires any saved copy."""
+    return hashlib.sha256(STATE_FILE.read_bytes()).hexdigest()
+
+
+def _saved_state():
+    path = _session_file()
+    if not path:
+        return None
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        return _clean(saved["state"]) if saved["seed"] == _seed() else None
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+
+
+def _remember_session(page):
+    """Keep provider-renewed cookies. Best effort: never affects a delivery."""
+    path, temp = _session_file(), None
+    if not path:
+        return
+    try:
+        state = _clean(page.context.storage_state())
+        if not state:
+            return
+        # mkstemp creates the file readable by this account only.
+        fd, temp = tempfile.mkstemp(prefix=path.name, dir=path.parent)
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            json.dump({"seed": _seed(), "state": state}, output)
+        os.replace(temp, path)
+        temp = None
+    except Exception:
+        pass  # Never log browser or session details.
+    finally:
+        if temp:
+            Path(temp).unlink(missing_ok=True)
+
+
+def _forget_session():
+    path = _session_file()
+    if path:
+        path.unlink(missing_ok=True)
+
+
 def _state():
     # A missing/invalid state is a configuration failure, not a login attempt.
     try:
         raw = STATE_FILE.read_text(encoding="utf-8")
-        data = json.loads(raw)
-        if len(raw) > 1_000_000 or not isinstance(data, dict):
+        return _clean(json.loads(raw)) if len(raw) <= 1_000_000 else None
+    except (OSError, ValueError):
+        return None
+
+
+def _clean(data):
+    try:
+        if not isinstance(data, dict):
             return None
         if not isinstance(data.get("cookies"), list) or not isinstance(data.get("origins"), list):
             return None
@@ -79,7 +140,7 @@ def _state():
         if not (cookies or origins):
             return None
         return {"cookies": cookies, "origins": origins}
-    except (OSError, ValueError, TypeError, AttributeError):
+    except (TypeError, AttributeError):
         return None
 
 
@@ -104,11 +165,26 @@ def _unique_visible(locator):
     return visible
 
 
+def _signed_out(page):
+    # An expired session first serves the requested page, then the manager site
+    # redirects in the browser to ORIGIN/?returnUrl=... where login is shown.
+    return _at(page.evaluate("window.location.href"), ORIGIN)
+
+
 def _merchant(page):
     if not (_at(page.url, DASHBOARD) or _at(page.url, MERCHANTS)):
-        raise DeliveryBlocked("결제선생 로그인이 필요합니다. 관리자에서 인증 상태를 확인해 주세요.")
-    if not verify_merchant(page):
-        raise DeliveryBlocked("결제선생 사업장 정보가 일치하지 않습니다.")
+        raise DeliveryBlocked(LOGIN_REQUIRED)
+    try:
+        verified = verify_merchant(page)
+    except Exception as exc:
+        if not _transport_error(exc) and _signed_out(page):
+            raise DeliveryBlocked(LOGIN_REQUIRED) from None
+        raise
+    if not verified:
+        raise DeliveryBlocked(LOGIN_REQUIRED if _signed_out(page)
+                              else "결제선생 사업장 정보가 일치하지 않습니다.")
+    # Saved before any final click, so it can never delay a delivery result.
+    _remember_session(page)
 
 
 def _check_form(page, name, phone, item, amount):
@@ -164,7 +240,7 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
     if not capacity(count <= 10):
         raise DeliveryBlocked("청구서 주문 상태가 변경되었습니다.")
     if count < 1:
-        raise DeliveryBlocked("결제선생 발송 가능 건수가 부족합니다.")
+        raise DeliveryBlocked(NO_POINTS)
     button = _unique_visible(page.get_by_role("button", name="발송하기"))
     if not button.is_enabled():
         raise DeliveryBlocked("청구서 발송 버튼이 비활성 상태입니다.")
@@ -202,9 +278,11 @@ def send_invoice(name, phone, item, amount, *, authorize, capacity):
 
 @contextmanager
 def manager_page(*, verify=True):
-    state = _state()
-    if not state:
+    seed = _state()
+    if not seed:
         raise DeliveryBlocked("결제선생 로그인 연결이 필요합니다.")
+    saved = _saved_state()
+    state = saved or seed
     # On the shared service, refuse a launch when headroom is insufficient.
     try:
         maximum = Path("/sys/fs/cgroup/memory.max").read_text().strip()
@@ -229,11 +307,24 @@ def manager_page(*, verify=True):
                     if transient_browser_error(exc):
                         raise DeliveryRetryable("결제선생 접속에 일시적인 오류가 발생했습니다.") from None
                     raise
-                if verify:
-                    _merchant(page)
-                yield page
+                try:
+                    if verify:
+                        _merchant(page)
+                    yield page
+                except DeliveryBlocked as exc:
+                    # Login is only checked before a final grant. Retry once from
+                    # the operator's own secret if the renewed copy has expired.
+                    if saved and str(exc) == LOGIN_REQUIRED:
+                        _forget_session()
+                        raise DeliveryRetryable(LOGIN_REQUIRED) from None
+                    raise
             finally:
                 context.close()
         finally:
             browser.close()
 
+
+def check_session():
+    """Open the dashboard, verify the merchant and renew the session. Sends nothing."""
+    with manager_page():
+        return True
