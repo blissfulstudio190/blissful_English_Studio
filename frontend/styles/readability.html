@@ -2173,7 +2173,8 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .speaking-exam-active[data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{display:grid;justify-items:center;text-align:center;gap:8px;padding:20px 0}
  .speaking-interview strong{font-size:21px;font-weight:600}
  .speaking-interview span{font-size:16px;color:var(--muted,#626866)}
- .speaking-interviewer{width:min(200px,46vw);height:auto;margin-bottom:4px}
+ .speaking-interviewer{position:relative;width:min(220px,52vw);aspect-ratio:1;margin-bottom:4px}
+ .speaking-interviewer :is(img,svg,.speaking-interviewer-head){position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:0}
  .speaking-interviewer-mouth,[data-speaking] .speaking-interviewer-smile{visibility:hidden}
  [data-speaking] .speaking-interviewer-mouth{visibility:visible}
  .speaking-interviewer :is(.speaking-interviewer-head,.speaking-interviewer-eyes,.speaking-interviewer-mouth){transform-box:fill-box;transform-origin:center}

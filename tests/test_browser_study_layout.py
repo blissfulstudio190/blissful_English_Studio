@@ -4824,6 +4824,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.clock.install()
                 page.route('https://preview.invalid/static/toss-picture-*.webp', lambda route:
                     route.fulfill(path=str(ROOT / 'static' / route.request.url.rsplit('/', 1)[-1])))
+                page.route('https://preview.invalid/static/speaking-interviewer/*.webp', lambda route:
+                    route.fulfill(path=str(ROOT / 'static/speaking-interviewer' / route.request.url.rsplit('/', 1)[-1])))
                 page.route('https://preview.invalid/static/toss-pictures/*.webp', lambda route:
                     route.fulfill(path=str(ROOT / 'static/toss-pictures' / route.request.url.rsplit('/', 1)[-1])))
                 page.set_content('<base href="https://preview.invalid/">' + styles + '<main class="wrap">' + pages.read_text() + '</main>')
