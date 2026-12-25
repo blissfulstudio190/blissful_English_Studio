@@ -2763,6 +2763,51 @@ class LaunchReadiness(unittest.TestCase):
                                 c.execute('DELETE FROM studio_items WHERE id=?',(private['id'],))
                         c.execute('DELETE FROM studio_items WHERE id=?',(n['id'],))
 
+    def test_only_a_trial_pass_needs_phone_verification(self):
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'purchase-phone.sqlite3')
+        s.init_schema(isolated)
+        self.assertFalse(s.settings.SIGNUP_PHONE_VERIFICATION_REQUIRED)
+        bank={'bank':'Test','account':'000','holder':'Test'}
+        with patch.multiple('studio_settings',DB=isolated,PUBLIC=True,STAGING=False,REVIEW_MODE=False,MAIL_READY=True,
+                            GUEST_TRIAL_ENABLED=True,BANK_ENABLED=True,BANK_ACCOUNT=bank), \
+                patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}), \
+                patch('studio_request_context.throttled',return_value=False), \
+                patch('studio_account_mail.deliver_email',return_value=True) as mail, \
+                patch('studio_sms_delivery.send_solapi_sms',return_value=True) as sms:
+            import re
+            self.assertEqual(self.bank_relay().status_code,200)
+            client=s.app.test_client()
+            self.assertFalse(client.get('/api/config').json['signupPhoneVerificationRequired'])
+            email='buy-phone@example.invalid';phone='01000009375'
+            self.post(client,'/api/student/signup-email',{'email':email})
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
+            self.post(client,'/api/student/signup-verify',{'email':email,'code':code})
+            joined=self.post(client,'/api/student/register',dict(phone=phone,email=email,name='Regression',
+                english_first_name='Buyer',english_last_name='Tester',birth_date='1990-01-01',password='Z7!qT9fL2s',
+                consent='on',policy_version=s.POLICY_VERSION))
+            self.assertEqual(joined.status_code,200,joined.json)
+            self.assertEqual(joined.json['student']['phone_verified'],0)
+            sms.assert_not_called()
+            order={'duration':25,'quantity':4,'method':'bank','order_before_transfer':True,'depositor':'Regression',
+                   'policy_version':s.POLICY_VERSION,'accept':True}
+            trial={**order,'duration':50,'quantity':1}
+            blocked=self.post(client,'/api/passes/purchase',trial)
+            self.assertEqual(blocked.status_code,403)
+            self.assertIn('휴대폰 인증',blocked.json['error'])
+            bought=self.post(client,'/api/passes/purchase',order)
+            self.assertEqual(bought.status_code,200,bought.json)
+            sms.assert_not_called()
+            with s.db() as c:
+                c.execute('DELETE FROM pass_orders')
+            fields=dict(phone=phone,consent=True,policy_version=s.POLICY_VERSION,purpose='member')
+            self.assertEqual(self.post(client,'/api/guest-trial/send',fields).status_code,200)
+            verified=self.post(client,'/api/student/phone-verify',{**fields,'code':sms.call_args.args[1]})
+            self.assertEqual(verified.json['student']['phone_verified'],1)
+            bought=self.post(client,'/api/passes/purchase',trial)
+            self.assertEqual(bought.status_code,200,bought.json)
+            self.assertEqual(sms.call_count,1)
+
     def test_signup_phone_independent_of_email(self):
         studio=self.studio
         client=studio.app.test_client()
