@@ -2980,6 +2980,9 @@ class StudentLanding(unittest.TestCase):
                             self.assertRegex(page.locator('#learningGarden').get_attribute('data-painting'),r'^[1-6]$')
                             self.assertEqual(page.locator('#learningGarden').evaluate('''async e=>{const bad=[];for(const u of getComputedStyle(e).backgroundImage.matchAll(/url\\("([^"]+)/g)){const r=await fetch(u[1]);if(!r.ok)bad.push(u[1])}return bad}'''),[])
                             self.assertGreaterEqual(min(gear.bounding_box()['width'],gear.bounding_box()['height']),44)
+                            # The watering button is drawn small but still answers a finger 44px tall, and never hides a pot.
+                            page.locator('#learningGarden .garden-water-button').evaluate("e=>e.scrollIntoView({block:'center'})")
+                            self.assertEqual(page.locator('#learningGarden .garden-water-button').evaluate('''e=>{const r=e.getBoundingClientRect(),x=r.x+r.width/2;return [r.y-6,r.bottom+6].map(y=>document.elementFromPoint(x,y)===e)}'''),[True,True])
                             # Growth steps sit under the garden name; the pot stands at the bottom of the card.
                             expect(page.locator('#gardenArt svg, #gardenArt img').first).to_be_visible()
                             scene=page.locator('#learningGarden .garden-main').bounding_box()
