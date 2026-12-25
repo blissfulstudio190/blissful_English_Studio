@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
 UI_CONTROLS = (ROOT / 'frontend/js/ui-controls.js').read_text()
+INLINE_FORMS = UI_CONTROLS[UI_CONTROLS.index('const inlineFormHomes='):UI_CONTROLS.index('function topModalDialog(')]
 
 STUDIO_DATES = (ROOT/'frontend/js/studio-dates.js').read_text()
 
@@ -879,7 +880,7 @@ class BrowserDiary(unittest.TestCase):
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10].replace(' hidden>','>',1)
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -1448,7 +1449,7 @@ class BrowserDiary(unittest.TestCase):
         source=(ROOT/'frontend/js/learning-tools.js').read_text()
         state=source[source.index('function learningContentState('):source.index('async function refreshStudentMaterials(')]
         lessons=(ROOT/'frontend/js/lesson-management.js').read_text()
-        homework=lessons[lessons.index('function hasLessonHomework('):lessons.index("\n{\n const form=$('#noteForm')",lessons.index('function hasLessonHomework('))]
+        homework=lessons[lessons.index('function hasLessonHomework('):lessons.index("\nfunction managementDialog(",lessons.index('function hasLessonHomework('))]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -1509,7 +1510,7 @@ class BrowserDiary(unittest.TestCase):
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10]
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -1563,7 +1564,7 @@ class BrowserDiary(unittest.TestCase):
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10]
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -1613,7 +1614,7 @@ class BrowserDiary(unittest.TestCase):
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10]
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -3807,6 +3808,274 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_note_formatting_and_private_note_from_editor_to_student(self):
+        """Authored formatting matches in preview, saved note and student page; the private note never reaches the student."""
+        import time
+        look="""root=>[...root.querySelectorAll('*')].filter(e=>[...e.childNodes].some(n=>n.nodeType===3&&n.data.trim())).map(e=>{
+            const s=getComputedStyle(e),lines=[];for(let n=e;n&&n!==root;n=n.parentElement)lines.push(getComputedStyle(n).textDecorationLine);
+            let bg='';for(let n=e;n&&n!==root&&!bg;n=n.parentElement){const b=getComputedStyle(n).backgroundColor;if(b!=='rgba(0, 0, 0, 0)')bg=b}
+            return {text:e.textContent.trim(),ratio:Math.round(parseFloat(s.fontSize)/parseFloat(getComputedStyle(root).fontSize)*100)/100,
+                    bold:Number(s.fontWeight)>=600,under:lines.includes('underline'),color:s.color,bg}})"""
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('format-user','Sample','format@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+            def cookie(**session):
+                client=studio.app.test_client()
+                with client.session_transaction() as data:
+                    data.update(session)
+                value=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                return dict(name=value.key,value=value.value,url=origin)
+            def local_only(route):
+                route.continue_() if route.request.url.startswith(origin+'/') else route.abort()
+            with pw.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None) as browser:
+                for index,(width,height) in enumerate(((1440,900),(820,1180),(390,844))):
+                    with self.subTest(width=width):
+                        teacher=browser.new_context(viewport=dict(width=width,height=height),service_workers='block')
+                        teacher.add_cookies([cookie(teacher=True,review_scope=False)])
+                        page=teacher.new_page()
+                        page.route('**/*',local_only)
+                        page.goto(origin+'/',wait_until='domcontentloaded')
+                        page.wait_for_function("window.teacherReader && typeof openAllStudentNotes==='function' && admin")
+                        page.evaluate("openAllStudentNotes('format-user',true)")
+                        f=page.locator('#inlineNoteForm')
+                        expect(f).to_be_visible()
+                        title,secret=f'Format {width}',f'Teacher only {width}'
+                        f.locator('[name=lesson_date]').fill(f'2026-12-1{index}')
+                        f.locator('[name=title]').fill(title)
+                        editor,size=f.locator('.rich-editor'),f.get_by_label('글씨 크기',exact=True)
+                        editor.click()
+                        page.keyboard.type('Body')
+                        page.keyboard.press('Enter')
+                        # Several choices made before typing must all survive, even after tapping the editor again.
+                        size.select_option('32')
+                        f.get_by_role('button',name='Bold · 굵게').click()
+                        f.get_by_role('button',name='Underline · 밑줄').click()
+                        f.locator('[data-rich-color=foreColor]').click()
+                        f.get_by_role('button',name='글자 색상 빨강').click()
+                        f.locator('[data-rich-color=hiliteColor]').click()
+                        f.get_by_role('button',name='Highlight · 형광펜 색상 노랑').click()
+                        page.keyboard.type('Styled')
+                        expect(page.get_by_role('button',name='Student preview')).to_have_count(0)
+                        shown="e=>{const root=e.closest('.rich-editor,.lesson-note-main');return Math.round(parseFloat(getComputedStyle(e).fontSize)*(Number(getComputedStyle(root).zoom)||1))}"
+                        styled=dict(text='Styled',ratio=2,bold=True,under=True,color='rgb(161, 61, 69)',bg='rgb(255, 241, 168)')
+                        self.assertEqual(editor.evaluate(look)[-1],styled)
+                        # The writing appears at the same size as on the student's page.
+                        self.assertEqual(editor.locator('font').last.evaluate(shown),44)
+                        editor.click()
+                        page.keyboard.press('Control+End')
+                        page.keyboard.press('Shift+Home')
+                        size.select_option('24')
+                        styled['ratio']=1.5
+                        self.assertEqual(editor.evaluate(look)[-1],styled)
+                        self.assertEqual(editor.evaluate(shown),22)
+                        private=f.get_by_label('Private note · 비공개 메모')
+                        expect(page.get_by_role('button',name='Open private note')).to_have_count(0)
+                        expect(private).to_be_hidden()
+                        fold=f.locator('[data-note-details=private]>summary')
+                        fold.click()
+                        expect(private).to_be_focused()
+                        page.keyboard.type(secret)
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width+1)
+                        f.get_by_role('button',name='Save',exact=True).click()
+                        expect(page.locator('#studioToast.show')).to_have_text('저장했어요')
+                        expect(private).to_have_value(secret)
+                        # Editing it again is saved by Save & Exit, and reopening shows it in place.
+                        private.fill(secret+' edited')
+                        f.get_by_role('button',name='Save & Exit').click()
+                        saved=page.locator('#adminNotePreview')
+                        expect(saved).to_contain_text(secret+' edited')
+                        self.assertEqual(saved.locator('.lesson-note-main').evaluate(look)[-1],styled)
+                        saved.get_by_role('button',name='Edit · 수정').click()
+                        expect(private).to_be_hidden()
+                        expect(fold).to_contain_text('작성됨')
+                        self.assertNotIn(secret,fold.inner_text())
+                        expect(private).to_have_value(secret+' edited')
+                        self.assertEqual(editor.evaluate(look)[-1],styled)
+                        teacher.close()
+                        member=browser.new_context(viewport=dict(width=width,height=height),service_workers='block')
+                        member.add_cookies([cookie(student_id='format-user',student_version=0,review_scope=False)])
+                        page=member.new_page()
+                        page.route('**/*',local_only)
+                        bodies=[]
+                        page.on('response',lambda r:bodies.append(r) if '/api/' in r.url else None)
+                        page.goto(origin+'/',wait_until='domcontentloaded')
+                        page.wait_for_function("typeof student!=='undefined' && student")
+                        page.wait_for_load_state('networkidle')
+                        booking=page.evaluate("async title=>(await workspace()).items.find(n=>n.kind==='note'&&n.title===title).booking",title)
+                        page.evaluate("id=>showLessonNote(id,'')",booking)
+                        body=page.locator('#lessonNoteBody .lesson-note-main').first
+                        expect(body).to_contain_text('Styled')
+                        self.assertEqual([r for r in body.evaluate(look) if r['text']=='Styled'],[styled])
+                        self.assertEqual(body.evaluate(shown),22)
+                        self.assertFalse([r.url for r in bodies if secret in r.text()])
+                        self.assertNotIn(secret,page.content())
+                        member.close()
+
+    def test_teacher_records_and_note_page_need_no_popups(self):
+        """Private memos, goals and invitations open in place, and writing starts on the first screen."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('inline-user','Sample','inline@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'note','inline-user',dict(booking='historical_inline',historical=True,student_name='Sample',lesson_date='2026-12-20',
+                                   lesson_start='10:00',title='Inline',text='Body',hw_previous='',hw_today=''),'inline-note')
+                studio.studio_save(c,'teacher_profile_note','inline-user',dict(text='Earlier memo'),'inline-memo')
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(teacher=True,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None) as browser:
+                for width,height in ((1440,900),(390,844)):
+                    page=browser.new_page(viewport=dict(width=width,height=height),service_workers='block')
+                    page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                    page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                    page.goto(origin+'/',wait_until='domcontentloaded')
+                    page.wait_for_function("window.teacherReader && typeof openAllStudentNotes==='function' && admin")
+                    page.evaluate("openAllStudentNotes('inline-user',false,'historical_inline')")
+                    f=page.locator('#inlineNoteForm')
+                    expect(f.locator('.rich-editor')).to_have_text('Body')
+                    page.evaluate('scrollTo(0,0)')
+                    self.assertLess(f.locator('.rich-editor').bounding_box()['y'],height*.7)
+                    expect(f.get_by_role('button',name='Save',exact=True)).to_be_in_viewport(ratio=.99)
+                    expect(page.locator('#noteWritingDate')).to_have_text('2026-12-20 · 10:00')
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                    # One heading row, one status row, and no tool cut off at the edge.
+                    tops=page.locator('#inlineNoteCancel,[data-note-more],#adminAllNotesPage [data-inline-focus]').evaluate_all('els=>els.map(e=>Math.round(e.getBoundingClientRect().top))')
+                    self.assertLessEqual(max(tops)-min(tops),1)
+                    edge=f.locator('.note-writing-toolbar').bounding_box()
+                    for tool in f.locator('.note-writing-toolbar :is(button,select,summary):visible').all():
+                        box=tool.bounding_box()
+                        self.assertLessEqual(box['x']+box['width'],edge['x']+edge['width']+1)
+                    self.assertTrue(f.locator('.note-writing-section>summary').evaluate_all('els=>els.every(e=>e.getBoundingClientRect().height<=46)'))
+                    page.locator('#inlineNoteCancel').click()
+                    expect(f).to_be_hidden()
+                    page.evaluate("openManagedStudent('inline-user')")
+                    memos=page.locator('.student-assessment-inline>.teacher-records')
+                    expect(memos.locator('textarea')).to_be_hidden()
+                    memos.locator(':scope>summary').click()
+                    expect(memos).to_contain_text('Earlier memo')
+                    text=f'Memo {width}'
+                    memos.locator('textarea').fill(text)
+                    memos.get_by_role('button',name='Add').click()
+                    expect(memos.locator('.goal-text').first).to_have_text(text)
+                    expect(memos.locator('textarea')).to_have_value('')
+                    goals=page.locator('.student-goal-block .teacher-records')
+                    goals.locator(':scope>summary').click()
+                    goals.locator('textarea').fill(f'Goal {width}')
+                    goals.get_by_role('button',name='Add').click()
+                    expect(page.locator('.student-goal-inline textarea')).to_have_value(f'Goal {width}')
+                    goals.get_by_role('button',name='수정',exact=True).first.click()
+                    goals.locator('.learning-goal-entry textarea').fill(f'Edited {width}')
+                    goals.get_by_role('button',name='Save',exact=True).click()
+                    expect(goals.locator('.goal-text').first).to_have_text(f'Edited {width}')
+                    page.evaluate('resetStudentDirectory()')
+                    page.evaluate("view('extras')")
+                    page.locator('#inviteStudentOpen').click()
+                    invite=page.locator('#inviteStudentDialog')
+                    expect(invite.get_by_label('Email')).to_be_visible()
+                    self.assertEqual(page.evaluate("document.querySelectorAll('dialog:modal').length"),0)
+                    invite.get_by_label('Email').press('Escape')
+                    expect(invite).to_be_hidden()
+                    page.close()
+
+    def test_save_panel_and_undoable_notebook_delete(self):
+        """The save form never covers the chosen word, and a saved word can be put back."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('panel-user','Sample','panel@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'note','panel-user',dict(booking='historical_panel',historical=True,student_name='Sample',lesson_date='2026-12-20',
+                                   lesson_start='10:00',title='Panel',text='Every stranger tells a story. '*20,hw_previous='',hw_today=''),'panel-note')
+                for index in range(2):
+                    studio.studio_save(c,'vocab','panel-user',dict(expression=f'word {index}',meaning='뜻'),f'panel-word-{index}')
+            def stored():
+                with studio.db() as c:
+                    return c.execute("SELECT count(*) FROM studio_items WHERE owner='panel-user' AND kind='vocab'").fetchone()[0]
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='panel-user',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            select="""([from,to])=>{const n=document.querySelector('#lessonNoteBody .lesson-note-main'),t=document.createTreeWalker(n,4).nextNode(),r=document.createRange();
+                r.setStart(t,from);r.setEnd(t,to);getSelection().removeAllRanges();getSelection().addRange(r)}"""
+            with pw.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None) as browser:
+                for width,height in ((1440,900),(1024,768),(390,844)):
+                    page=browser.new_page(viewport=dict(width=width,height=height),service_workers='block')
+                    page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                    page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                    page.goto(origin+'/',wait_until='domcontentloaded')
+                    page.wait_for_function("typeof student!=='undefined' && student")
+                    page.wait_for_load_state('networkidle')
+                    page.evaluate("showLessonNote('historical_panel','')")
+                    note=page.locator('#lessonNoteBody .lesson-note-main').first
+                    expect(note).to_contain_text('stranger')
+                    page.evaluate(select,[6,14])
+                    page.evaluate('openVocabularySaveDialog(getSelection().toString())')
+                    panel=page.locator('.notebook-save-dialog')
+                    word=panel.locator('[name=expression]')
+                    expect(word).to_have_value('stranger')
+                    expect(page.locator('dialog:modal')).to_have_count(0)
+                    box=panel.bounding_box()
+                    self.assertLess(width-box['x']-box['width'],32)
+                    self.assertGreaterEqual(box['y'],0)
+                    self.assertLessEqual(box['y']+box['height'],height+1)
+                    chosen=page.evaluate("""()=>{const t=document.createTreeWalker(document.querySelector('#lessonNoteBody .lesson-note-main'),4).nextNode(),r=document.createRange();
+                        r.setStart(t,6);r.setEnd(t,14);const b=r.getBoundingClientRect();return [b.left,b.top,b.right,b.bottom]}""")
+                    self.assertTrue(box['x']>=chosen[2] or box['y']>=chosen[3] or box['y']+box['height']<=chosen[1],(box,chosen))
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                    word.press('Escape')
+                    expect(panel).to_have_count(0)
+                    page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
+                    page.evaluate("loadVocabulary()")
+                    count=page.locator('#vocabCount')
+                    before=stored()
+                    expect(count).to_have_text(f'{before}개')
+                    remove="deleteNotebookItem('panel-user',vocabItems[0],'vocab',document.querySelector('#vocabStatus'))"
+                    page.evaluate(remove)
+                    expect(count).to_have_text(f'{before-1}개')
+                    self.assertEqual(stored(),before)
+                    page.get_by_role('button',name='되돌리기').click()
+                    expect(count).to_have_text(f'{before}개')
+                    self.assertEqual(stored(),before)
+                    if width==390:
+                        page.evaluate(remove)
+                        expect(page.locator('#studioToast.show')).to_have_count(0,timeout=9000)
+                        expect(count).to_have_text(f'{before-1}개')
+                        self.assertEqual(stored(),before-1)
+                    page.close()
+
+    def test_private_note_can_be_saved_before_lesson_content(self):
+        import time
+        with self.studio_server() as (studio,origin):
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('private-user','Sample','private@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(teacher=True,review_scope=False)
+            post=lambda path,data:client.post(path,json=data,headers={'X-Booking-Request':'1'})
+            note=dict(action='historical_note',owner='private-user',lesson_date='2026-12-01',title='T',text='Body')
+            booking=post('/api/studio/action',note).get_json()['booking']
+            read=lambda:[r['text'] for r in client.get('/api/studio/workspace').get_json()['items'] if r['kind']=='teacher_lesson_note']
+            draft=dict(title='T',text='Body',hw_previous='',hw_today='',rich='',teacher_private='Draft only')
+            saved=post('/api/admin/lesson-note-draft',dict(action='save',owner='private-user',booking=booking,expected=0,draft=draft)).get_json()
+            self.assertEqual(saved['draft']['teacher_private'],'Draft only')
+            self.assertEqual(read(),[])
+            draft.pop('teacher_private')
+            saved=post('/api/admin/lesson-note-draft',dict(action='save',owner='private-user',booking=booking,expected=saved['version'],draft=draft)).get_json()
+            self.assertNotIn('teacher_private',saved['draft'])
+            post('/api/studio/action',dict(note,booking=booking,teacher_private='Kept'))
+            self.assertEqual(read(),['Kept'])
+            post('/api/studio/action',dict(note,booking=booking,text='Changed'))
+            self.assertEqual(read(),['Kept'])
+            member=studio.app.test_client()
+            with member.session_transaction() as session:
+                session.update(student_id='private-user',student_version=0,review_scope=False)
+            self.assertNotIn('Kept',member.get('/api/studio/workspace').get_data(as_text=True))
+            self.assertEqual(member.post('/api/admin/lesson-note-draft',json=dict(owner='private-user',booking=booking),headers={'X-Booking-Request':'1'}).status_code,403)
+
     def test_real_teacher_writers_enter_and_leave_full_screen(self):
         """Every teacher writer in the composed app, with its real page and style cascade."""
         import time
@@ -3877,9 +4146,6 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("view('dailyBeatitudes')")
                     page.evaluate("()=>{const e=document.querySelector('#inlineDailyEditor');e.hidden=false;e.open=true}")
                     check('#dailyAdminForm [data-rich-writing-focus]','#dailyAdminForm','community post')
-                    page.evaluate("()=>{void openProfileNotes('writer-user')}")
-                    page.locator('#profileNotesDialog textarea').first.wait_for()
-                    check('#profileNotesDialog [data-note-fullscreen]','#profileNotesDialog','private profile note')
                     self.assertEqual(errors,[])
                     page.close()
 
@@ -5999,20 +6265,25 @@ class BrowserDiary(unittest.TestCase):
                 buttons=(guided,review,do,add)
                 controls=[button.bounding_box() for button in buttons]
                 for button,box in zip(buttons,controls):
-                    if button is not guided:
-                        self.assertAlmostEqual(box['width'],controls[1]['width'],delta=1)
-                        self.assertLessEqual(box['width'],100)
-                    self.assertAlmostEqual(box['height'],44,delta=1)
-                    self.assertTrue(button.evaluate("e=>e.scrollWidth<=e.clientWidth+1&&getComputedStyle(e).fontWeight==='400'"))
-                if width==1366:
-                    self.assertLessEqual(max(b['y'] for b in controls)-min(b['y'] for b in controls),1)
-                elif width<=390:
-                    edges=[b['x']+b['width'] for b in (controls[0],controls[1],controls[3])]
-                    self.assertLessEqual(max(edges)-min(edges),1,(width,controls))
+                    self.assertAlmostEqual(box['height'],44 if button in (guided,review) else 48,delta=1)
+                    self.assertTrue(button.evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+                self.assertLessEqual(controls[1]['width'],100)
+                # Unfinished homework is the first and largest card, with the only filled button.
+                cards=daily.evaluate("""el=>[...el.children].map(row=>{const r=row.getBoundingClientRect();
+                    return {tone:row.dataset.learningTone,x:r.x,y:r.y,width:r.width,height:r.height}})""")
+                self.assertEqual([card['tone'] for card in cards],['homework','journal','review'])
+                self.assertAlmostEqual(cards[0]['width'],daily.bounding_box()['width'],delta=1)
+                self.assertTrue(all(card['y']>=cards[0]['y']+cards[0]['height'] for card in cards[1:]),(width,cards))
+                self.assertEqual(daily.locator('button.primary').all_text_contents(),['숙제하기'])
+                area=[card['width']*card['height'] for card in cards]
+                self.assertEqual(max(area),area[0],(width,cards))
+                if width>=844:
+                    self.assertAlmostEqual(cards[1]['y'],cards[2]['y'],delta=1)
+                    self.assertAlmostEqual(controls[0]['y'],controls[1]['y'],delta=1)
                 boxes=controls[2:]
+                if width>320:self.assertGreater(boxes[0]['width'],boxes[1]['width'],(width,boxes))
                 self.assertLessEqual(abs(boxes[0]['y']-boxes[1]['y']),1,(width,boxes))
                 self.assertGreaterEqual(boxes[1]['x'],boxes[0]['x']+boxes[0]['width']+7,(width,boxes))
-                self.assertLessEqual(homework.bounding_box()['y']+homework.bounding_box()['height']-boxes[0]['y']-boxes[0]['height'],10,(width,boxes))
                 # The recent seven-day record belongs to the weekly overview.
                 preview.locator('#myProgressMenu>summary').click()
                 preview.locator('[data-progress-period=this_week]').click()
@@ -6814,22 +7085,18 @@ class BrowserDiary(unittest.TestCase):
                         writes.append(request.post_data_json)
                 page.on('request',observe_mistakes)
                 prompts=[]
-                def confirm_delete(dialog):
-                    prompts.append(dialog.type)
-                    if len(prompts)==1:dialog.dismiss()
-                    else:dialog.accept()
+                page.on('dialog',lambda dialog:(prompts.append(dialog.type),dialog.dismiss()))
                 more.click()
-                page.once('dialog',confirm_delete)
-                remove.click()
-                self.assertEqual(prompts,['confirm'])
-                expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
-                expect(options).to_be_hidden()
-                self.assertEqual(writes,[])
-                more.click()
-                page.once('dialog',confirm_delete)
                 remove.click()
                 expect(mistake).to_have_count(0)
-                self.assertEqual(prompts,['confirm','confirm'])
+                page.get_by_role('button',name='되돌리기').click()
+                expect(mistake.locator('.mistake-after')).to_contain_text('I made a decision yesterday.')
+                self.assertEqual(writes,[])
+                more.click()
+                remove.click()
+                expect(mistake).to_have_count(0)
+                expect(page.locator('#studioToast.show')).to_have_count(0,timeout=9000)
+                self.assertEqual(prompts,[])
                 self.assertEqual([(item['action'],item['id']) for item in writes],[('delete','sample-mistake')])
                 page.locator('#learningToolsClose').click()
                 # A returning card belongs to both lists, but to just one progress category.
@@ -9525,24 +9792,20 @@ class BrowserDiary(unittest.TestCase):
                     f.locator('[name=lesson_date]').fill(day)
                     f.locator('[name=title]').fill('Future note')
                     f.locator('.rich-editor').fill('Original lesson.')
-                    f.locator('[data-note-details=today] > summary').click()
                     f.locator('textarea[name=hw_today]').fill('Practice the passage')
                     f.locator('.homework-note-options > summary').click()
                     f.locator('[name=hw_goal]').select_option('shadow')
-                    f.get_by_role('button',name='Student preview').click()
-                    expect(page.locator('#lessonStudentPreview')).to_contain_text('Practice the passage')
-                    expect(page.locator('#lessonStudentPreview')).to_contain_text('Shadowing')
-                    page.locator('#lessonStudentPreview').get_by_role('button',name='Close').click()
                     f.get_by_role('button',name='Save',exact=True).click()
-                    expect(f.locator('#inlineNoteStatus')).to_have_text('Saved')
+                    expect(page.locator('#studioToast.show')).to_have_text('저장했어요')
                     expect(f).to_be_visible()
                     expect(page.locator('#adminAllNotesList')).to_contain_text('Future note')
                     f.locator('[name=lesson_date]').fill(later)
                     f.locator('.rich-editor').fill('Edited lesson.')
                     f.get_by_role('button',name='Save',exact=True).click()
                     expect(page.locator('#adminAllNotesList')).to_contain_text(later)
-                    f.locator('[data-note-email]').click()
-                    expect(f.locator('[data-email-status]')).to_contain_text('Email accepted')
+                    page.locator('[data-note-more]').click()
+                    page.locator('[form=inlineNoteForm][data-note-email]').click()
+                    expect(page.locator('#adminAllNotesPage [data-email-status]')).to_contain_text('Email accepted')
                     self.assertEqual(delivery.call_count,1)
                     f.get_by_role('button',name='Save & Exit',exact=True).click()
                     expect(f).to_be_hidden()

@@ -445,7 +445,9 @@ class BrowserSignup(unittest.TestCase):
                         page.evaluate('id=>view(id)', previous)
                         page.evaluate("id=>view(id,false,{learningTab:'journey'})", current)
                         page.locator(trigger).click()
-                        expect(page.locator(dialog + ':modal')).to_be_visible()
+                        # To-do settings open under their task instead of over the page.
+                        modal = dialog != '#learningTaskDeadlineDialog'
+                        expect(page.locator(dialog + (':modal' if modal else ':not(:modal)'))).to_be_visible()
                         page.go_back()
                         expect(page.locator('#' + previous)).to_be_visible()
                         # A hidden modal still makes the entire destination inert.

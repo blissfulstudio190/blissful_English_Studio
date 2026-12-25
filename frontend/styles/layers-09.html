@@ -126,7 +126,7 @@
  body{--studio-active-page-max:var(--studio-page-standard)}
  body:has(main.wrap>:is(#extras,#accountingPage):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-wide)}
  body:has(main.wrap>#teacher:not(.hidden,[hidden])){--studio-active-page-max:var(--studio-calendar-max)}
- body:has(main.wrap>:is(#student,#account,#myLessons,#studentNotePage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,#teacherNotesPage,#teacherLibraryPage,#studentJournalPage,#sevenBeatitudes):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-booking)}
+ body:has(main.wrap>:is(#student,#account,#myLessons,#studentNotePage,#studentHomeworkPage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,#teacherNotesPage,#teacherLibraryPage,#studentJournalPage,#sevenBeatitudes):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-booking)}
  body:has(main.wrap>#teacherReaderPage:not(.hidden,[hidden])){--studio-active-page-max:100vw}
  main.wrap{box-sizing:border-box;width:100%;max-width:none;min-width:0;padding-inline:var(--studio-page-gutter)}
  main.wrap>section[id],main.wrap#studioMain>section[id]{
@@ -144,7 +144,7 @@
  /* Page headings fill the section's column: title at its left edge, actions at
     its right edge. Set a page width on the section, never on its heading. */
  main.wrap>section>.hero{flex-direction:row;flex-wrap:wrap;justify-content:space-between}
- main.wrap>:is(#myLessons,#studentNotePage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,#teacherNotesPage,#teacherLibraryPage,#studentJournalPage,#sevenBeatitudes){--studio-page-max:var(--studio-page-booking)}
+ main.wrap>:is(#myLessons,#studentNotePage,#studentHomeworkPage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,#teacherNotesPage,#teacherLibraryPage,#studentJournalPage,#sevenBeatitudes){--studio-page-max:var(--studio-page-booking)}
  main.wrap>#student,main.wrap>#account{--studio-page-max:var(--studio-page-booking);max-width:var(--studio-page-booking);margin-inline:auto}
  #passes .pass-purchase-layout{width:100%;max-width:100%;margin-inline:auto}
  #guestTrialPage>.guest-trial-form{max-width:900px}
