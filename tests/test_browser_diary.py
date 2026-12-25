@@ -6273,11 +6273,11 @@ class BrowserDiary(unittest.TestCase):
                 self.assertAlmostEqual(cards[0]['width'],daily.bounding_box()['width'],delta=1)
                 self.assertTrue(all(card['y']>=cards[0]['y']+cards[0]['height'] for card in cards[1:]),(width,cards))
                 self.assertEqual(daily.locator('button.primary').all_text_contents(),['숙제하기'])
-                if width==1366:
+                area=[card['width']*card['height'] for card in cards]
+                self.assertEqual(max(area),area[0],(width,cards))
+                if width>=844:
                     self.assertAlmostEqual(cards[1]['y'],cards[2]['y'],delta=1)
                     self.assertAlmostEqual(controls[0]['y'],controls[1]['y'],delta=1)
-                else:
-                    self.assertTrue(all(cards[0]['height']>=card['height'] for card in cards[1:]),(width,cards))
                 boxes=controls[2:]
                 if width>320:self.assertGreater(boxes[0]['width'],boxes[1]['width'],(width,boxes))
                 self.assertLessEqual(abs(boxes[0]['y']-boxes[1]['y']),1,(width,boxes))
