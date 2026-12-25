@@ -1,4 +1,5 @@
 """Mutual friendships, private threads and audience-checked garden visits."""
+import hashlib
 import re
 import secrets
 import time
@@ -18,6 +19,7 @@ from studio_garden_progress import garden_level_progress
 
 SCOPES = ('private', 'friends', 'members', 'public')
 GARDEN_NAME_MAX = 32
+FEED_PAGE = 12
 
 
 def schema(c):
@@ -215,10 +217,50 @@ def messages(c, me, pair, data):
                    text=r['body'],created=r['created']) for r in reversed(rows[:50])])
 
 
+def garden_view(c, me, target, today):
+    """The one garden projection an authorized visitor sees, in a visit or in the feed."""
+    other = target['owner']
+    mine = me == other
+    growth = garden_level_progress(c, other, persist=False)
+    return dict(name=target['garden_name'], seed=art_seed(other), mine=mine, can_water=bool(me),
+                **appearance(growth, garden_order(c, other), own=mine),
+                **care(c, other, today, me))
+
+
+def feed(c, me, data, today):
+    """Gardens whose owners opened them to this viewer, shuffled once per opening of the feed.
+
+    The audience each member chose is the only way in: 전체 공개 for anyone, 회원 전체 for
+    signed-in members, 이웃만 for accepted neighbors. A block hides both sides.
+    """
+    seed, after = data.get('seed'), data.get('after', '')
+    if type(seed) is not int or not 0 <= seed < 2**32 or not isinstance(after, str) \
+            or not re.fullmatch(r'(?:[01][a-f0-9]{16})?', after):
+        return context.error('요청을 확인해 주세요.')
+    ranked = []
+    for row in c.execute("""SELECT p.*,f.state,f.sender,
+          EXISTS(SELECT 1 FROM learning_garden g WHERE g.owner=p.owner) AS planted
+        FROM friend_profiles p JOIN students s ON s.id=p.owner
+        LEFT JOIN friend_pairs f ON f.a=MIN(p.owner,?1) AND f.b=MAX(p.owner,?1)
+        WHERE p.audience<>'private' AND p.owner<>?1 AND s.verified=1
+          AND substr(s.id,1,11)<>'trialguest_' AND s.email NOT LIKE '%@invite.blissful.invalid'
+          AND s.enrollment_status<>'withdrawn'""", (me or '',)):
+        state = relation(row if row['state'] else None, me)
+        if permitted(row['audience'], me, row['owner'], state):
+            # Gardens that are still bare come after the growing ones.
+            order = hashlib.sha256(f"{seed}:{row['code']}".encode()).hexdigest()[:16]
+            ranked.append((f"{int(not row['planted'])}{order}", state, row))
+    ranked.sort(key=lambda entry: entry[0])
+    rest = [entry for entry in ranked if entry[0] > after]
+    page = rest[:FEED_PAGE]
+    return private_json(more=len(rest) > FEED_PAGE, after=page[-1][0] if page else after,
+                        items=[dict(code=row['code'], state=state, **garden_view(c, me, row, today))
+                               for _, state, row in page])
+
+
 def _garden_visit(c, me, target, today, water):
     """Render an authorized visit, including the next message only after a new watering."""
     other = target['owner']
-    mine = me == other
     result = {}
     if water:
         c.execute('DELETE FROM garden_water WHERE owner=? AND day<?', (other, today))
@@ -227,24 +269,23 @@ def _garden_visit(c, me, target, today, water):
             'INSERT OR IGNORE INTO garden_water VALUES(?,?,?)', (other, today, me)).rowcount == 1
         if result['water_added']:
             result['water_message'] = next_water_message(c, me)
-    growth = garden_level_progress(c, other, persist=False)
-    return private_json(**result, name=target['garden_name'], seed=art_seed(other), mine=mine, can_water=bool(me),
-                        **appearance(growth, garden_order(c, other), own=mine),
-                        **care(c, other, today, me))
+    return private_json(**result, **garden_view(c, me, target, today))
 
 
 def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
-    if action not in ('list','count','search','rename','discoverability','scope','author','visit','water','request','accept','decline','cancel','remove','block','unblock','chat','send'):
+    if action not in ('list','count','feed','search','rename','discoverability','scope','author','visit','water','request','accept','decline','cancel','remove','block','unblock','chat','send'):
         return context.error('요청을 확인해 주세요.')
-    if not me and action != 'visit':
+    if not me and action not in ('visit','feed'):
         return context.error('로그인 후 이용해 주세요.',403)
     if action == 'list':
         return directory(c, me)
     if action == 'count':
         return private_json(count=news_count(c, me))
+    if action == 'feed':
+        return feed(c, me, data, today)
     if action == 'search':
         return search(c, me, data.get('query'))
     if action == 'rename':
@@ -312,7 +353,8 @@ def register_routes(app):
             return context.error('요청을 확인해 주세요.')
         today = context.now().date().isoformat()
         with context.db() as c:
-            c.execute('BEGIN IMMEDIATE')
+            # Browsing only reads, so visitors never hold the write lock.
+            c.execute('BEGIN' if data.get('action') == 'feed' else 'BEGIN IMMEDIATE')
             me = context.learning_member_id(c)
             result = handle(c,me,data,today)
             if not isinstance(result,tuple):

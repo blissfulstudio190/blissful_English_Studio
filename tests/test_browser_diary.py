@@ -8603,6 +8603,7 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('#neighborsNav').click()
                 expect(page.locator('#neighborsPage h1')).to_have_text('Neighbors')
                 expect(page.locator('#neighborsBoard [role=tab]').first).to_have_attribute('aria-selected','true')
+                tab(page,'My Neighbors')
             def water_and_dismiss(button, plant):
                 popup=a.locator('.garden-water-popup')
                 expect(popup).to_have_count(0)
@@ -8620,21 +8621,21 @@ class BrowserDiary(unittest.TestCase):
                 expect(popup).to_have_count(0)
                 return message
             code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
-            expect(a.get_by_label('정원 공개 범위')).to_have_value('friends')
+            expect(a.get_by_label('정원 공개 범위',exact=True)).to_have_value('friends')
             expect(a.get_by_placeholder('정원 이름',exact=True)).to_have_count(0)
             btn(a,'닫기').click()
             # Neighbors has one entry, in the community menu.
             expect(a.locator('#learningGarden')).to_be_visible(timeout=7000)
             expect(a.locator('#learningGarden').get_by_role('button',name=re.compile('친구|이웃'))).to_have_count(0)
             neighbors(a)
-            expect(a.locator('#neighborsBoard [role=tab]')).to_have_text(['My Neighbors','이웃 찾기','이웃 신청'])
+            expect(a.locator('#neighborsBoard [role=tab]')).to_have_text(['둘러보기','My Neighbors','이웃 찾기','이웃 신청'])
             expect(a.locator('#neighborsBoard')).to_contain_text('아직 이웃이 없어요.')
             expect(a.locator('.neighbor-count')).to_have_count(0)
             tab(a,'이웃 신청')
             expect(a.locator('#neighborsBoard')).to_contain_text('받거나 보낸 신청이 없어요.')
             a.keyboard.press('ArrowLeft')
             expect(a.get_by_role('tab',name='이웃 찾기')).to_be_focused()
-            expect(a.get_by_label('정원 공개 범위')).to_have_count(0)
+            expect(a.get_by_label('정원 공개 범위',exact=True)).to_have_count(0)
             field=a.get_by_placeholder('정원 이름',exact=True)
             name=b.get_by_label('내 정원 이름',exact=True)
             expect(name).to_have_value('MB-Garden')
@@ -8694,7 +8695,7 @@ class BrowserDiary(unittest.TestCase):
             expect(btn(b,'메시지')).to_be_visible()
             b.evaluate("view('myLessons',false,{learningTab:'journey'})")
             b.locator('#learningGarden').get_by_role('button',name='정원 설정').click()
-            b.get_by_label('정원 공개 범위').select_option('public')
+            b.get_by_label('정원 공개 범위',exact=True).select_option('public')
             expect(btn(b,'링크 복사')).to_be_visible()
             btn(b,'내 정원').click()
             expect(b.locator('#friendTitle')).to_have_text('May Garden')
@@ -8773,13 +8774,125 @@ class BrowserDiary(unittest.TestCase):
             guest.goto(origin+'/?page=home#garden='+code,wait_until='domcontentloaded')
             expect(guest.locator('.friend-sheet .garden-visit>svg.garden-watercolor')).to_be_visible(timeout=9000)
             expect(btn(guest,'물주기')).to_have_count(0)
-            expect(guest.locator('#neighborsNav')).to_be_hidden()
             # Signing out clears the lists before anyone else uses this browser.
             btn(a,'닫기').click()
             expect(btn(a,'메시지')).to_be_visible()
             a.evaluate("()=>{student=null;syncLearningNav()}")
-            expect(a.locator('#neighborsNav')).to_be_hidden()
+            expect(a.locator('#neighborsBoard [role=tablist]')).to_be_hidden()
             self.assertEqual(a.locator('#neighborPanel-neighbors').evaluate('e=>e.childElementCount'),0)
+
+    def test_garden_feed_is_open_and_each_member_chooses_who_sees_it(self):
+        import os
+        import time
+        preview=os.environ.get('GARDEN_FEED_PREVIEW')
+        day='2026-12-20'
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            names=['Rosy Morning','하늘 정원','Mint Leaf','Tiny Forest','달빛 정원','Slow Bloom','Peach House','초록 창가',
+                   'Lemon Corner','봄날의 온실','Sunny Side','Blue Bell','느린 산책','Olive Garden','Plum Tree','Quiet Pond']
+            with studio.db() as c:
+                people=[('me','Mina'),*((f'grower{i}',name) for i,name in enumerate(names))]
+                for key,name in people:
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                              (key,key,key+'@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                    c.execute('INSERT INTO friend_profiles(owner,code,audience,garden_name,garden_name_key) VALUES(?,?,?,?,?)',
+                              (key,format(people.index((key,name))+1,'016x'),'friends' if key=='me' else 'public',name,name.casefold()))
+                    n=0 if key=='me' else [57,22,66,40,86,12,48,75][int(key[6:])%8]
+                    c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                                  [(key,day,'read',format(i,'064x'),time.time()) for i in range(n)])
+                for key,_ in people:studio.studio_save(c,'teacher_level_history',key,{'level':'C2'})
+                c.execute("UPDATE friend_profiles SET audience='members' WHERE owner='grower15'")
+            errors=[]
+            def visit(key=None,teacher=False):
+                page=browser.new_page(service_workers='block',viewport=dict(width=1366,height=900))
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                if key or teacher:
+                    client=studio.app.test_client()
+                    with client.session_transaction() as sess:sess.update({'teacher':True} if teacher else dict(student_id=key,student_version=0,review_scope=False))
+                    cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                    page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin+'/?page=neighbors',wait_until='domcontentloaded')
+                expect(page.locator('.garden-post').first).to_be_visible(timeout=15000)
+                return page
+            def everything(page,count):
+                for _ in range(8):
+                    page.mouse.wheel(0,3000);page.wait_for_timeout(150)
+                expect(page.locator('.garden-post')).to_have_count(count)
+                expect(page.locator('.garden-feed-more')).to_be_hidden()
+                self.assertEqual(len(set(page.locator('.garden-post>strong').all_inner_texts())),count)
+            # A visitor without an account browses every public garden and nothing else.
+            guest=visit()
+            expect(guest.locator('#neighborsPage')).to_be_visible()
+            expect(guest.locator('#neighborsBoard [role=tablist]')).to_be_hidden()
+            if preview:guest.wait_for_timeout(800);guest.screenshot(path=preview+'/guest-1366.png')
+            everything(guest,15)
+            expect(guest.locator('.garden-feed')).not_to_contain_text('Quiet Pond')
+            expect(guest.locator('.garden-feed')).not_to_contain_text('Mina')
+            expect(guest.locator('.garden-post button')).to_have_count(0)
+            guest.locator('.garden-feed-own').get_by_role('button',name='로그인').click()
+            expect(guest.locator('#authPage')).to_be_visible()
+            self.assertIn('returnPage=neighbors',guest.url)
+            # A member also sees gardens open to members, waters them and asks to be neighbors in place.
+            me=visit('me')
+            scope=me.get_by_label('내 정원 공개 범위')
+            expect(scope).to_have_value('friends')
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                me.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(me.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                for item in me.locator('.garden-post,#neighborsBoard [role=tab],.garden-feed-own').all():
+                    self.assertTrue(item.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                for item in me.locator('.garden-post').first.locator('button').all():
+                    self.assertGreaterEqual(item.bounding_box()['height'],43.5)
+                centre=lambda e:(lambda b:(b['x']+b['width']/2,b['y']+b['height']/2))(e.bounding_box())
+                for picture in me.locator('.garden-post-picture').all():
+                    size=picture.bounding_box();self.assertAlmostEqual(size['width'],size['height'],delta=1)
+                own=me.locator('.garden-feed-own>span')
+                self.assertAlmostEqual(centre(own)[1],centre(scope)[1],delta=3)
+                manage=me.locator('.garden-post').first.locator('[data-studio-more]')
+                self.assertAlmostEqual(centre(manage)[0],centre(manage.locator('svg'))[0],delta=1)
+                if preview:me.wait_for_timeout(500);me.screenshot(path=f'{preview}/member-{width}.png')
+            everything(me,16)
+            expect(me.locator('.garden-feed')).to_contain_text('Quiet Pond')
+            box=me.get_by_role('article',name='Mint Leaf')
+            box.get_by_role('button',name='물주기',exact=True).click()
+            expect(me.locator('.garden-water-popup')).to_be_visible()
+            me.locator('.garden-water-popup').click()
+            expect(box.get_by_role('button',name='물주기 완료')).to_be_disabled()
+            expect(box).to_contain_text('오늘 받은 물 1회')
+            box.get_by_role('button',name='이웃 신청',exact=True).click()
+            expect(box.get_by_role('button',name='신청 취소')).to_be_visible()
+            # The owner closing a garden while it is on screen stops the next action.
+            with studio.db() as c:c.execute("UPDATE friend_profiles SET audience='private' WHERE owner='grower3'")
+            closed=me.get_by_role('article',name='Tiny Forest')
+            closed.get_by_role('button',name='물주기',exact=True).click()
+            expect(closed.get_by_role('status')).to_contain_text('이 정원은 볼 수 없어요.')
+            me.on('dialog',lambda d:d.accept())
+            blocked=me.get_by_role('article',name='Slow Bloom')
+            blocked.get_by_role('button',name='Slow Bloom 관리').click()
+            blocked.get_by_role('button',name='차단').click()
+            expect(blocked).to_have_count(0)
+            # Opening one's own garden to everyone is one choice at the top, and it takes effect at once.
+            scope.select_option('public')
+            expect(me.locator('#neighborPanel-feed')).to_contain_text('공개 범위를 저장했어요.')
+            again=visit()
+            everything(again,15)
+            expect(again.locator('.garden-feed')).to_contain_text('Mina')
+            expect(again.locator('.garden-feed')).not_to_contain_text('Tiny Forest')
+            # The teacher browses the same public feed, without member actions.
+            teacher=visit(teacher=True)
+            expect(teacher.locator('#neighborsBoard [role=tablist]')).to_be_hidden()
+            expect(teacher.locator('.garden-feed-own')).to_be_empty()
+            expect(teacher.locator('.garden-post button')).to_have_count(0)
+            if preview:teacher.wait_for_timeout(500);teacher.screenshot(path=preview+'/teacher.png')
+            # A failed page keeps the gardens on screen and offers a retry.
+            again.evaluate("rpc=>{window.realFetch=fetch;window.fetch=(...a)=>String(a[0]?.url||a[0]).includes('friends')?Promise.reject(new TypeError('offline')):realFetch(...a)}")
+            again.locator('#neighborsNav').evaluate('e=>e.click()')
+            retry=again.locator('.garden-feed-more')
+            expect(retry).to_be_visible()
+            again.evaluate('()=>{window.fetch=realFetch}')
+            retry.click()
+            expect(again.locator('.garden-post').first).to_be_visible()
+            self.assertEqual(errors,[])
 
     def assert_editor_music_aligned(self,page):
         heading=page.locator('#studentJournalPage .journal-practice-heading')

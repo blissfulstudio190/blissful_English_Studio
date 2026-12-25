@@ -33,6 +33,9 @@ Student transaction history reuses the management ledger projection, filters ord
 ### Shared reading preferences
 Teacher session bootstrap and the private speech-voice endpoint reuse one preference lookup. Reader and Shadowing retain their existing shared playback and voice controls; the unused inline-dock no-op and its call sites are removed.
 
+### Garden feed
+Neighbors opens on 둘러보기, a feed of gardens (`feed` in `studio_friends.py`). Visitors without an account and the teacher see gardens set to 전체 공개; members also see 회원 전체 and their neighbors' 이웃만 gardens. The audience each member chose is the only way in, and it is checked on every page and every watering. New gardens stay 이웃만 until the member changes it. `seed` keeps one shuffled order while scrolling; `after` is the last garden's place in it. `garden_view` is the one projection for visits and the feed.
+
 ### CSS cascade cleanup
 Removed 135 earlier declarations (including 16 priority declarations) where a later declaration in the same source file has the same selector, value, importance and conditional context. Kept named style blocks used by existing tests, responsive states, and nonidentical fallback rules. This is a conservative cascade-preserving cleanup, not a complete design-system rewrite.
 

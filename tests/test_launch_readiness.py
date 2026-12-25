@@ -145,6 +145,71 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
 
+    def test_garden_feed_follows_each_audience_choice(self):
+        with self.studio.db() as c:
+            for key in ('student_c','student_d'):
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,1)',(key,key,key+'@example.invalid','','x',1))
+            c.execute('UPDATE students SET verified=1')
+        def clean():
+            with self.studio.db() as c:
+                c.execute("DELETE FROM students WHERE id IN ('student_c','student_d') OR id LIKE 'feed\\_%' ESCAPE '\\'")
+                c.execute("DELETE FROM learning_garden WHERE owner LIKE 'feed\\_%' ESCAPE '\\'")
+                c.execute("DELETE FROM friend_pairs")
+                c.execute("DELETE FROM friend_profiles")
+        self.addCleanup(clean)
+        clients={key:self.member(key) for key in ('student_a','student_b','student_c','student_d')}
+        guest=self.studio.app.test_client()
+        def call(client,action,status=200,**extra):
+            response=self.post(client,'/api/friends',dict(action=action,**extra))
+            self.assertEqual(response.status_code,status,response.data)
+            return response.json
+        def codes(client,seed=7):
+            found,after=[],''
+            while True:
+                page=call(client,'feed',seed=seed,after=after)
+                found+=[item['code'] for item in page['items']];after=page['after']
+                if not page['more']:return found
+        code={key:call(client,'list')['code'] for key,client in clients.items()}
+        a,b=clients['student_a'],clients['student_b']
+        # Nobody appears until they open their garden.
+        self.assertEqual((codes(guest),codes(a)),([],[]))
+        call(clients['student_b'],'scope',audience='public')
+        call(clients['student_c'],'scope',audience='members')
+        self.assertEqual(codes(guest),[code['student_b']])
+        self.assertEqual(set(codes(a)),{code['student_b'],code['student_c']})
+        self.assertEqual(codes(self.teacher()),[code['student_b']])
+        # 이웃만 needs an accepted request.
+        call(a,'request',code=code['student_d'])
+        self.assertNotIn(code['student_d'],codes(a))
+        call(clients['student_d'],'accept',code=code['student_a'])
+        self.assertIn(code['student_d'],codes(a))
+        self.assertNotIn(code['student_d'],codes(b))
+        item=call(guest,'feed',seed=1)['items'][0]
+        self.assertEqual(set(item),{'code','state','seed','name','phase','new_seed','variety_offset','wilt','drops','mine','watered','can_water'})
+        self.assertFalse(item['can_water'])
+        # A block hides the garden from both sides.
+        call(a,'block',code=code['student_b'])
+        self.assertNotIn(code['student_b'],codes(a))
+        call(a,'scope',audience='public')
+        self.assertNotIn(code['student_a'],codes(b))
+        call(b,'scope',audience='private')
+        self.assertNotIn(code['student_b'],codes(guest))
+        for bad in (dict(),dict(seed=-1),dict(seed=True),dict(seed=1,after='x'),dict(seed=1,after=3)):
+            call(guest,'feed',status=400,**bad)
+        # Pages never repeat or skip a garden, and bare gardens come last.
+        with self.studio.db() as c:
+            for i in range(30):
+                key=f'feed_{i}'
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,1)',(key,key,key+'@example.invalid','','x',1))
+                c.execute("INSERT INTO friend_profiles(owner,code,audience) VALUES(?,?,'public')",(key,format(i+1,'016x')))
+                c.execute('UPDATE friend_profiles SET garden_name=?,garden_name_key=? WHERE owner=?',(key,key,key))
+                if i<15:c.execute('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',(key,'2026-12-20','read','a'*64,1))
+        found=codes(guest)
+        self.assertEqual((len(found),len(set(found))),(31,31))
+        self.assertEqual(set(found[:15]),{format(i+1,'016x') for i in range(15)})
+        self.assertEqual(found,codes(guest))
+        self.assertNotEqual(found,codes(guest,seed=8))
+
     def test_garden_water_messages_require_admin_and_current_text(self):
         path = '/api/admin/garden/water-messages'
         admin, member = self.teacher(), self.member()

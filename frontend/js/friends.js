@@ -207,12 +207,14 @@ window.studioFriends=(()=>{
   syncSharing();
   body.replaceChildren(make('strong','','내 정원 이름'),nameForm,make('strong','','정원 공개 범위'),settings,sharing);
  }
- // Neighbors page: one list request feeds all three tabs and the menu count.
- const tabNames={neighbors:'My Neighbors',find:'이웃 찾기',requests:'이웃 신청'};
+ // Neighbors page: everyone can browse the garden feed. For members, one list request fills
+ // the other tabs and the menu count.
+ const tabNames={feed:'둘러보기',neighbors:'My Neighbors',find:'이웃 찾기',requests:'이웃 신청'};
  const pageHost=document.getElementById('neighborsPage'),navButton=document.getElementById('neighborsNav');
  const member=()=>qaIdentity().startsWith('student:')&&!student?.guest_trial&&!local&&!config.review;
- const onPage=()=>!!pageHost&&currentStudioView==='neighborsPage'&&member();
- let pageEpoch=0,pageTab='neighbors',pageOwner='',people=[],pageReady=false,navOwner='',panels,tabs,findQuery;
+ const browsable=()=>!local&&!config.review;
+ const onPage=()=>!!pageHost&&currentStudioView==='neighborsPage'&&browsable();
+ let pageEpoch=0,pageTab='feed',pageOwner=null,people=[],pageReady=false,navOwner=null,panels,tabs,tabList,findQuery;
  const page={status:make('p','tiny'),token:()=>pageEpoch,valid:id=>id===pageEpoch&&pageOwner===qaIdentity()&&onPage(),back:null,done:()=>loadPage()};
  page.status.setAttribute('role','status');
  const rows=state=>people.filter(p=>p.state===state);
@@ -231,7 +233,8 @@ window.studioFriends=(()=>{
    const chosen=name===key;tab.setAttribute('aria-selected',String(chosen));tab.tabIndex=chosen?0:-1;panels[name].hidden=!chosen;
    if(chosen&&focus)tab.focus()
   }
-  setStudioNotice(page.status)
+  setStudioNotice(page.status);
+  if(key==='feed')void feed.fill()
  }
  function buildPage(){
   if(tabs)return;
@@ -250,7 +253,7 @@ window.studioFriends=(()=>{
   }
   const board=pageHost.querySelector('#neighborsBoard');
   board.append(list,...Object.values(panels),page.status);
-  buildSearch()
+  tabList=list;feed.build(panels.feed);buildSearch()
  }
  function buildSearch(){
   const form=make('form','friend-search friend-line'),input=make('input'),find=submitButton('찾기','primary'),results=make('div','friend-results');
@@ -282,14 +285,112 @@ window.studioFriends=(()=>{
   tabs.requests.textContent=tabNames.requests+(incoming?' '+incoming:'');
   setCount(countNews(people))
  }
+ // Never leave one member's lists or feed for the next person on this browser.
+ function clearPage(){
+  people=[];pageReady=false;findQuery.clear();feed.clear();
+  for(const panel of [panels.neighbors,panels.requests])panel.replaceChildren()
+ }
+ // The garden feed: strangers' gardens in a new order each time the menu opens it.
+ const feed=(()=>{
+  let host,own,grid,more,notice,watcher,run=0,seed=0,after='',ended=false,busy=false,shown=new Set(),ownScope='';
+  function build(panel){
+   host=panel;own=make('div','friend-line garden-feed-own');grid=make('div','garden-feed');notice=make('p','tiny');notice.setAttribute('role','status');
+   more=button('더 보기','secondary garden-feed-more',()=>void load());more.hidden=true;
+   host.append(own,grid,notice,more);
+   // Scrolling brings the next gardens. The button serves the keyboard, and a retry after a failure.
+   if(typeof IntersectionObserver==='function')watcher=new IntersectionObserver(entries=>{
+    if(entries.some(e=>e.isIntersecting)&&!more.dataset.failed)void load()
+   },{rootMargin:'600px 0px'});
+   clear()
+  }
+  function clear(){
+   run++;seed=crypto.getRandomValues(new Uint32Array(1))[0];after='';ended=busy=false;shown.clear();ownScope='';
+   if(!host)return;
+   watcher?.disconnect();delete more.dataset.failed;more.hidden=true;own.classList.remove('garden-feed-scope');own.replaceChildren();grid.replaceChildren();setStudioNotice(notice)
+  }
+  function fill(){
+   if(!host||!onPage())return;
+   if(!member()&&!own.childElementCount&&!qaIdentity()&&!student){
+    own.append(make('span','','로그인하면 물을 주고 이웃이 될 수 있어요.'),button('로그인','primary',()=>{pendingStudentView='neighborsPage';view('loginPage')}))
+   }
+   if(!shown.size&&!ended)return load()
+  }
+  // Each member decides here who sees their garden. It is the same saved setting as 정원 설정.
+  function audience(d){
+   if(!host||ownScope===d.audience&&own.childElementCount)return;
+   ownScope=d.audience;const identity=qaIdentity();
+   const select=audienceSelect(d,notice,()=>identity===qaIdentity()&&onPage(),()=>{ownScope=d.audience});
+   select.setAttribute('aria-label','내 정원 공개 범위');
+   own.classList.add('garden-feed-scope');own.replaceChildren(make('span','','내 정원 공개'),select)
+  }
+  async function load(){
+   if(busy||ended||!onPage())return;
+   const id=run,fresh=()=>id===run&&onPage();busy=true;more.disabled=true;delete more.dataset.failed;
+   if(!shown.size)setStudioNotice(notice,'불러오는 중…');
+   try{
+    const d=await rpc('feed',{seed,after});if(!fresh())return;
+    setStudioNotice(notice);after=d.after;ended=!d.more;
+    for(const item of d.items)if(!shown.has(item.code)){shown.add(item.code);grid.append(card(item))}
+    if(!shown.size)setStudioNotice(notice,'아직 공개된 정원이 없어요.');
+    more.hidden=ended
+   }catch(e){if(fresh()){setStudioNotice(notice,e.message,'error');more.dataset.failed='1';more.hidden=false}}
+   finally{
+    if(id===run){
+     busy=false;more.disabled=false;
+     // Observing again reports a button that is still on screen.
+     watcher?.disconnect();if(!ended&&!more.dataset.failed)watcher?.observe(more)
+    }
+   }
+  }
+  function card(item){
+   const box=make('article','garden-post'),picture=make('div','garden-post-picture'),name=make('strong','',item.name),
+    phase=make('small'),actions=make('div','garden-post-actions'),said=make('p','tiny');
+   said.setAttribute('role','status');box.setAttribute('aria-label',item.name);
+   const identity=qaIdentity(),surface={status:said,token:()=>run,valid:id=>id===run&&identity===qaIdentity()&&onPage()&&box.isConnected};
+   const control=(label,fn,cls='')=>asyncButton(label,fn,cls,surface);
+   function paint(){
+    const g=StudioGardenArt.growth('',item.phase,item.variety_offset||(item.new_seed?30:0),null,item.seed);
+    picture.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true);
+    phase.replaceChildren(make('span','',g.phase),...(item.drops?[' ',make('span','','오늘 받은 물 '+item.drops+'회')]:[]));
+    actions.replaceChildren();
+    if(!item.can_water)return;
+    const water=control(item.watered?'물주기 완료':'물주기',async()=>{
+     const id=run,r=await rpc('water',{code:item.code});if(!surface.valid(id))return;
+     const {water_message,water_added,...garden}=r;Object.assign(item,garden);paint();
+     actions.querySelector('button:enabled')?.focus({preventScroll:true});
+     showWaterMessage(r,picture.querySelector('svg'))
+    },'primary');water.disabled=item.watered;actions.append(water);
+    const step={none:['이웃 신청','request','sent'],sent:['신청 취소','cancel','none'],received:['수락','accept','friends']}[item.state];
+    if(step)actions.append(control(step[0],()=>change(step[1],step[2])));
+    else if(item.state==='friends')actions.append(make('small','','이웃'));
+    const manage=studioMoreControl(control('',async()=>{
+     manage.replaceWith(control('차단',async()=>{
+      if(confirm(item.name+' 정원을 차단할까요? 서로의 정원을 볼 수 없어요.'))await change('block','blocked')
+     }))
+    }),item.name+' 관리');
+    actions.append(manage)
+   }
+   async function change(kind,state){
+    const id=run;await rpc(kind,{code:item.code});if(!surface.valid(id))return;
+    if(state==='blocked')box.remove();else{item.state=state;paint()}
+    void loadPage()
+   }
+   paint();box.append(picture,name,phase,actions,said);return box
+  }
+  return {build,clear,fill,audience}
+ })();
  async function loadPage(){
   if(!onPage())return;
   buildPage();
-  if(pageOwner!==qaIdentity()){pageOwner=qaIdentity();people=[];pageReady=false;findQuery.clear();for(const panel of [panels.neighbors,panels.requests])panel.replaceChildren();selectTab('neighbors')}
+  if(pageOwner!==qaIdentity()){pageOwner=qaIdentity();clearPage();selectTab('feed')}
+  // Visitors have only the feed, so they see no tabs.
+  const signed=member();tabList.hidden=!signed;
+  if(pageTab==='feed')void feed.fill();
+  if(!signed)return;
   const id=++pageEpoch;if(!pageReady)setStudioNotice(page.status,'불러오는 중…');
   try{
    const d=await rpc('list');if(!page.valid(id))return;
-   people=d.people;pageReady=true;setStudioNotice(page.status);paintPage();
+   people=d.people;pageReady=true;setStudioNotice(page.status);paintPage();feed.audience(d);
    await findQuery(true)
   }catch(e){if(page.valid(id))setStudioNotice(page.status,e.message,'error')}
  }
@@ -299,15 +400,15 @@ window.studioFriends=(()=>{
  }
  function syncPage(){
   if(!navButton)return;
-  const identity=member()?qaIdentity():'';
-  navButton.hidden=!identity;navButton.classList.toggle('hidden',!identity);
+  const identity=member()?qaIdentity():'',visible=browsable();
+  navButton.hidden=!visible;navButton.classList.toggle('hidden',!visible);
   if(identity===navOwner)return;
   navOwner=identity;setCount(0);
   // Another member must never see the previous lists.
-  if(tabs&&pageOwner!==identity){pageEpoch++;pageOwner='';people=[];pageReady=false;findQuery.clear();panels.neighbors.replaceChildren();panels.requests.replaceChildren()}
+  if(tabs&&pageOwner!==null&&pageOwner!==qaIdentity()){pageEpoch++;pageOwner=null;clearPage();if(onPage())void loadPage()}
   if(identity)void refreshCount()
  }
- if(navButton)navButton.onclick=()=>{if(tabs)selectTab('neighbors');view('neighborsPage')};
+ if(navButton)navButton.onclick=()=>{if(tabs){feed.clear();selectTab('feed')}view('neighborsPage')};
  document.getElementById('headerCommunity')?.addEventListener('toggle',e=>{if(e.target.open&&member())void refreshCount()});
  function author(row,post,name){
   row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',name+' 이웃 및 정원');

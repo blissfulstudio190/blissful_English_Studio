@@ -170,6 +170,8 @@ function studioSampleCommunity(state){
   {name:'June',code:'0303030303030303',state:'received'},
   {name:'Alex Garden',code:'0404040404040404',state:'none'}
  ];
+ const garden=(item,code)=>({name:item.name||item.garden_name,seed:code,phase:5,wilt:0,mine:item===mine,
+  can_water:true,watered:!!item.watered,drops:item.drops||0});
  threads.set(people[0].code,[{id:sequence++,text:'How was your day?',mine:false,created:ts-600}]);
  const person=p=>({code:p.code,name:p.name,state:p.state,visit:p.state!=='blocked',unread:p.unread||0});
  function friends(d){
@@ -177,6 +179,7 @@ function studioSampleCommunity(state){
   switch(action){
    case 'list':return {...mine,code:own,audience,discoverable,people:people.filter(p=>p.state!=='none').map(person)};
    case 'count':return {count:people.reduce((n,p)=>n+(p.state==='received')+(p.unread||0),0)};
+   case 'feed':return {more:false,after:'',items:people.filter(p=>p.state!=='blocked').map(p=>({code:p.code,state:p.state,...garden(p,p.code)}))};
    case 'search':{
     const query=d.query.trim().toLowerCase();
     return {people:people.filter(p=>p.state!=='blocked'&&p.name.toLowerCase().includes(query)).map(person)};
@@ -192,11 +195,10 @@ function studioSampleCommunity(state){
   }
   const p=people.find(item=>item.code===code);
   if(action==='visit'||action==='water'){
-   const garden=code===own?mine:p;
-   if(!garden||garden.state==='blocked')return unavailable();
-   if(action==='water'&&!garden.watered){garden.watered=true;garden.drops=(garden.drops||0)+1}
-   return {name:garden.name||garden.garden_name,seed:code,phase:5,wilt:0,mine:garden===mine,
-    can_water:true,watered:!!garden.watered,drops:garden.drops||0};
+   const item=code===own?mine:p;
+   if(!item||item.state==='blocked')return unavailable();
+   if(action==='water'&&!item.watered){item.watered=true;item.drops=(item.drops||0)+1}
+   return garden(item,code);
   }
   if(!p)return unavailable();
   if(action==='chat'||action==='send'){
