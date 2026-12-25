@@ -61,13 +61,11 @@ def nickname_taken(c, owner, key):
 
 
 def set_nickname(c, owner, value):
-    """Called inside BEGIN IMMEDIATE. Return the previous nickname and the new one."""
+    """Called inside BEGIN IMMEDIATE."""
     name, key = normalize_nickname(value)
     if key and nickname_taken(c, owner, key):
         raise ValueError(TAKEN)
-    previous = c.execute('SELECT nickname FROM students WHERE id=?', (owner,)).fetchone()['nickname']
     c.execute('UPDATE students SET nickname=?,nickname_key=? WHERE id=?', (name, key, owner))
-    return previous, name
 
 
 def nickname_owners(c):

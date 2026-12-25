@@ -5,7 +5,6 @@ from flask import jsonify
 import studio_request_context as context
 import studio_settings as settings
 import studio_signup_email as email_verification
-from studio_friends import follow_nickname
 from studio_nicknames import name_key, set_nickname
 from studio_request_context import body, error, review_request
 from studio_security import (
@@ -59,9 +58,8 @@ def register_routes(app):
         with context.db() as c:
             c.execute('BEGIN IMMEDIATE'); account=context.active_member(c)
             if not account: return error('회원 로그인 후 이용해 주세요.',403)
-            try: previous,name=set_nickname(c,account['id'],body().get('nickname'))
+            try: set_nickname(c,account['id'],body().get('nickname'))
             except ValueError as e: return jsonify(error=str(e),field='nickname'),409
-            follow_nickname(c,account['id'],previous,name)
             c.commit()
             return jsonify(student=dict(context.student(c)))
 

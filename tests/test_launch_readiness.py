@@ -360,8 +360,8 @@ class LaunchReadiness(unittest.TestCase):
         from studio_friends import schema
         with sqlite3.connect(':memory:') as db:
             db.row_factory=sqlite3.Row
-            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, birth_date TEXT, nickname TEXT)')
-            db.executemany('INSERT INTO students(id,english_first_name,english_last_name,birth_date) VALUES(?,?,?,?)',[('one','Jane','Yoon','1990-05-09'),('two','John','Yu','1990-05-09')])
+            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, birth_date TEXT)')
+            db.executemany('INSERT INTO students VALUES(?,?,?,?)',[('one','Jane','Yoon','1990-05-09'),('two','John','Yu','1990-05-09')])
             db.execute("CREATE TABLE friend_profiles(owner TEXT PRIMARY KEY,code TEXT UNIQUE NOT NULL,audience TEXT NOT NULL DEFAULT 'friends')")
             db.executemany('INSERT INTO friend_profiles VALUES(?,?,?)',[
                 ('one','a'*16,'private'),('two','b'*16,'public')])
@@ -379,13 +379,13 @@ class LaunchReadiness(unittest.TestCase):
         from studio_friends import schema, profile, birthday_suffixes
         with sqlite3.connect(':memory:') as db:
             db.row_factory=sqlite3.Row
-            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, birth_date TEXT, nickname TEXT)')
+            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, birth_date TEXT)')
             rows=[('a','Jane','Yoon','1990-05-09'),('b','Jack','Yu','1990-05-09'),
                   ('c','James','Young','1990-05-09'),('d','Jen','Yoon','1990-05-09'),
                   ('e','Jo','Yoon','1995-05-09'),('f','Jade','Yoon',None),
                   ('g','Jun',None,'1990-05-09'),('h','June','Yoon','1990-12-25'),
                   ('i','Jay','Yoon','1990-12-25')]
-            db.executemany('INSERT INTO students(id,english_first_name,english_last_name,birth_date) VALUES(?,?,?,?)',rows)
+            db.executemany('INSERT INTO students VALUES(?,?,?,?)',rows)
             schema(db)
             names={row[0]:profile(db,row[0])['garden_name'] for row in rows if row[0] not in ('f','g')}
             self.assertEqual(names,{'a':'JY-Garden','b':'JY-Garden-09','c':'JY-Garden-009',
@@ -5845,13 +5845,11 @@ class LaunchReadiness(unittest.TestCase):
             c.execute("INSERT INTO board_posts(id,title,content,category,created,updated,visibility) VALUES('nick-post','Title','Text','notice',?,?,'members')",(time.time(),time.time()))
         a,b,plain=(self.member(key) for key in keys)
         save=lambda client,value:self.post(client,'/api/student/nickname',dict(nickname=value))
-        garden=lambda client:self.post(client,'/api/friends',dict(action='list')).json['garden_name']
         def comment(client):
             posts=client.get('/api/board').json['posts']
             return [x for p in posts if p['id']=='nick-post' for x in p['comments']]
         try:
             with patch('studio_request_context.throttled', return_value=False):
-                self.assertEqual(garden(a),'MH-Garden')
                 with s.db() as c:
                     c.execute("INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES('nick-comment','nick-post','nick_a','x','Hello',?)",(time.time(),))
                 self.assertEqual([x['name'] for x in comment(b)],['Mina H'])
@@ -5862,7 +5860,6 @@ class LaunchReadiness(unittest.TestCase):
                 result=save(a,'  햇살   Mina ')
                 self.assertEqual(result.status_code,200,result.json)
                 self.assertEqual(result.json['student']['nickname'],'햇살 Mina')
-                self.assertEqual(garden(a),'햇살 Mina-Garden')
                 # Another member cannot take it, however it is spaced or cased.
                 for value in ('햇살mina','햇살-MINA','mina'):self.assertEqual(save(b,value).status_code,409,value)
                 # Members see only the nickname. The teacher also sees the registered name.
@@ -5872,13 +5869,11 @@ class LaunchReadiness(unittest.TestCase):
                 roster=self.teacher().get('/api/admin/student-roster').json['students']
                 self.assertEqual({r['id']:r['nickname'] for r in roster if r['id'] in keys},{'nick_a':'햇살 Mina','nick_b':None,'nick_c':None})
                 # A member without an English name can use a nickname alone.
-                self.assertEqual(save(plain,'Bookworm').status_code,200);self.assertEqual(garden(plain),'Bookworm-Garden')
-                # A garden name the member chose stays. Clearing the nickname restores the English name.
-                self.assertEqual(self.post(a,'/api/friends',dict(action='rename',name='Secret Place')).status_code,200)
-                self.assertEqual(save(a,'Sunny').status_code,200);self.assertEqual(garden(a),'Secret Place')
+                self.assertEqual(save(plain,'Bookworm').status_code,200)
+                # Clearing the nickname restores the English name.
                 self.assertEqual(save(a,'').status_code,200)
                 self.assertEqual([x['name'] for x in comment(b)],['Mina H'])
-                self.assertEqual(save(plain,None).status_code,200);self.assertRegex(garden(plain),r'^Garden-[0-9A-F]{6}$')
+                self.assertEqual(save(plain,None).status_code,200)
                 self.assertEqual(save(s.app.test_client(),'Nobody').status_code,403)
                 self.assertEqual(save(self.teacher(),'Nobody').status_code,403)
                 # Signing up later under a taken nickname asks for initials instead of repeating it.
