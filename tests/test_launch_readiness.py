@@ -500,6 +500,14 @@ class LaunchReadiness(unittest.TestCase):
             call(c,'discoverability',enabled=True)
             self.assertEqual({p['name'] for p in results('Maybelle')},{'Maybelle B','Maybelle S'})
             self.assertEqual([p['code'] for p in results('maybelle s')],[third['code']])
+            # With a nickname, the English name no longer finds this member. The nickname does, however it is spaced.
+            with patch('studio_request_context.throttled', return_value=False):
+                self.assertEqual(self.post(b,'/api/student/nickname',dict(nickname='Book Worm')).status_code,200)
+                self.assertEqual({p['name'] for p in results('Maybelle')},{'Maybelle S'})
+                self.assertEqual(results('Maybelle B'),[])
+                for query in ('book worm','BookWorm','book-worm'):
+                    self.assertEqual([(p['name'],p['code']) for p in results(query)],[('Book Worm',other['code'])])
+                self.assertEqual(self.post(b,'/api/student/nickname',dict(nickname='')).status_code,200)
             for private in ('Private Korean name','1990-01-01','01012345678','Maybelle Brown','Brown','May',other['code']):
                 self.assertEqual(results(private),[])
             call(a,'discoverability',enabled=True)

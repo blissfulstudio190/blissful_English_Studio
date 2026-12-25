@@ -13,6 +13,7 @@ from studio_friend_rules import news_count, permitted, person_view, relation
 from studio_garden_care import appearance, art_seed, care, garden_order, greenhouse, water_schema
 from studio_garden_messages import message_schema, next_water_message
 from studio_garden_progress import garden_level_progress
+from studio_nicknames import name_key
 
 SCOPES = ('private', 'friends', 'members', 'public')
 FEED_PAGE = 12
@@ -84,17 +85,24 @@ def person(c, me, target):
 
 
 def search(c, me, query):
-    """Members who allow it, found by the exact name shared journals show, or by first name alone."""
+    """Members who allow it, found by the exact name shared journals show, or by first name alone.
+
+    A member with a nickname is found by that nickname only, so an English name never reveals who uses it.
+    """
     key = ' '.join(query.split()).casefold() if isinstance(query, str) and len(query) <= 64 else ''
     if len(key) < 2:
         return context.error('이름을 두 글자 이상 입력해 주세요.')
     names = member_names(c)
     found = []
-    for target in c.execute("""SELECT p.*,s.english_first_name AS first FROM friend_profiles p JOIN students s ON s.id=p.owner
+    for target in c.execute("""SELECT p.*,s.nickname_key,s.english_first_name AS first FROM friend_profiles p JOIN students s ON s.id=p.owner
         WHERE p.discoverable=1 AND p.owner<>? AND s.verified=1
           AND substr(s.id,1,11)<>'trialguest_' AND s.email NOT LIKE '%@invite.blissful.invalid'
           AND s.enrollment_status<>'withdrawn' ORDER BY p.owner""", (me,)).fetchall():
-        if key in (names[target['owner']].casefold(), (target['first'] or '').strip().casefold()):
+        if target['nickname_key']:
+            match = name_key(key) == target['nickname_key']
+        else:
+            match = key in (names[target['owner']].casefold(), (target['first'] or '').strip().casefold())
+        if match:
             result = person(c, me, target)
             if result:
                 found.append(result)
