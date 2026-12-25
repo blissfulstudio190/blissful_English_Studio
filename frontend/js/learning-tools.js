@@ -363,51 +363,81 @@ function greenhouseBackground(choice='auto',now=new Date()){
 const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp)';
 // Files keep their first names: the first dawn, the rain and the rainbow have no number.
 const greenhouseSkyArt=({sky,painting})=>greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
+// One layer when nothing was chosen; otherwise the bench lies over the frame. `fit` places both.
+function greenhouseScene(look,size,fit){
+ if(!look.bench&&!look.frame)return '';
+ const bench=greenhouseArt('bench-'+(look.bench||'oak-plank')+size);
+ return look.frame==='none'?bench:bench+' '+fit+','+greenhouseArt('frame-'+(look.frame||'white')+size);
+}
+const greenhousePart=(part,key,usual)=>!key||key===usual?'':key==='none'?'none':greenhouseArt(part+'-'+key);
 let gardenLook={},gardenLookSave=Promise.resolve();
 const paintSky=()=>{
- const card=$('#learningGarden'),view=greenhouseBackground(gardenLook.sky);
+ const card=$('#learningGarden'),view=greenhouseBackground(gardenLook.sky),set=(name,value)=>value?card.style.setProperty(name,value):card.style.removeProperty(name);
  card.dataset.sky=view.sky;card.dataset.weather=view.weather;card.dataset.painting=view.painting;
+ set('--scene',greenhouseScene(gardenLook,greenhousePhone.matches?'-wide':'','center bottom/cover no-repeat'));
+ set('--shelf',greenhousePart('shelf',gardenLook.shelf,'oak'));
+ set('--lamp',greenhousePart('lamp',gardenLook.lamp,'green'));
+ if(gardenLook.lamp)card.dataset.lamp=gardenLook.lamp;else delete card.dataset.lamp;
  if(gardenLook.sky!=='weather'||!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
  skyChecked=Date.now();
  learningApi('sky').then(r=>{skyWeather=['cloudy','rain','rainbow'].includes(r.weather)?r.weather:'clear';paintSky()}).catch(()=>{});
 };
-// The choices open under the garden, so each background shows on the real thing at once.
+// Decorating happens under the garden, so every choice shows on the real thing at once.
 const gardenDecorate=(()=>{
- const panel=$('#gardenDecorate'),choices=$('#gardenDecorateChoices'),now=$('#gardenDecorateNow');
- let skies;
- const chosen=()=>gardenLook.sky||'auto';
+ const panel=$('#gardenDecorate'),parts=$('#gardenDecorateParts'),choices=$('#gardenDecorateChoices'),now=$('#gardenDecorateNow');
+ const names={sky:'배경',frame:'프레임',bench:'바닥',shelf:'선반',lamp:'전등'};
+ const groups={
+  bench:[['널빤지',key=>key.endsWith('-plank')],['물결무늬',key=>key.endsWith('-grain')],['헤링본',key=>key.endsWith('-herringbone')],
+   ['쪽마루',key=>key.endsWith('-parquet')],['대리석',key=>key.startsWith('marble')],['돌과 타일',key=>['stone','terracotta','tile'].includes(key)]]
+ };
+ let catalogue,part='sky';
+ const chosen=()=>gardenLook[part]||catalogue[part][0][0];
  function say(){
-  now.textContent='배경: '+(skies.find(([key])=>key===chosen())||skies[0])[1];
-  for(const b of choices.children)b.setAttribute('aria-pressed',String(b.dataset.key===chosen()));
+  now.textContent=names[part]+': '+(catalogue[part].find(([key])=>key===chosen())||catalogue[part][0])[1];
+  panel.classList.toggle('decorating-shelf',part==='shelf');
+  for(const b of choices.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.key===chosen()));
  }
  function choose(key){
-  if(key===chosen())return;
-  const owner=gardenOwner,before=gardenLook;
-  gardenLook={...before,sky:key};paintSky();say();
+  if(key===chosen()&&gardenLook[part])return;
+  const owner=gardenOwner,slot=part,before=gardenLook[slot];
+  gardenLook={...gardenLook,[slot]:key};paintSky();say();
   gardenLookSave=gardenLookSave.then(async()=>{
    if(owner!==gardenOwner)return;
-   try{await learningApi('garden',{look:{sky:key}})}
+   try{await learningApi('garden',{look:{[slot]:key}})}
    catch(e){
     if(owner!==gardenOwner)return;
-    if(gardenLook.sky===key){gardenLook=before;paintSky();say()}
+    if(gardenLook[slot]===key){gardenLook={...gardenLook};if(before)gardenLook[slot]=before;else delete gardenLook[slot];paintSky();say()}
     studioToast(e.message)
    }
   });
  }
- function open(on){
-  if(on&&!skies){
-   skies=JSON.parse($('#greenhouseLook').textContent).sky;
-   choices.append(...skies.map(([key,label],i)=>{
+ function show(next){
+  part=next;
+  for(const b of parts.children)b.setAttribute('aria-pressed',String(b.dataset.part===part));
+  const list=catalogue[part],sheet='url(/static/garden/greenhouse-pick-'+part+'.webp)';
+  choices.replaceChildren(...(groups[part]||[['',()=>true]]).map(([title,fits])=>{
+   const group=make('div','garden-choice-group'),row=make('div','garden-choice-row');
+   if(title)group.append(make('div','garden-choice-title',title));
+   list.forEach(([key,label],i)=>{
+    if(!fits(key))return;
     const b=button('','garden-choice',()=>choose(key));
-    b.dataset.key=key;b.title=label;b.setAttribute('aria-label','배경 '+label);
-    b.style.backgroundImage=greenhouseArt('pick-sky');b.style.backgroundSize=skies.length*100+'% 100%';
-    b.style.backgroundPositionX=i/(skies.length-1)*100+'%';
-    return b
-   }))
+    b.dataset.key=key;b.title=label;b.setAttribute('aria-label',names[part]+' '+label);
+    b.style.backgroundImage=sheet;b.style.backgroundSize=list.length*100+'% 100%';
+    b.style.backgroundPositionX=list.length>1?i/(list.length-1)*100+'%':'0';
+    row.append(b)
+   });
+   group.append(row);return group
+  }));
+  say();
+ }
+ function open(on){
+  if(on&&!catalogue){
+   catalogue=JSON.parse($('#greenhouseLook').textContent);
+   for(const [key,name] of Object.entries(names)){const b=button(name,'secondary',()=>show(key));b.dataset.part=key;parts.append(b)}
   }
   panel.hidden=!on;
-  if(on)say();
+  if(on)show(part);
   $('#learningGarden .garden-decorate')?.setAttribute('aria-expanded',String(on));
  }
  return {open,toggle:()=>open(panel.hidden),shown:()=>!panel.hidden};

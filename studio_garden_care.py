@@ -160,7 +160,7 @@ def save_garden_layout(c, owner, growth, data):
     return True
 
 
-# The backgrounds a member can choose. The page reads the same file.
+# The backgrounds, frames, benches, shelves and lamps a member can choose. The page reads the same file.
 LOOKS = {part: frozenset(key for key, _ in choices) for part, choices in json.loads(
     (Path(__file__).resolve().parent / 'frontend/shared/greenhouse-look.json').read_text(encoding='utf-8')).items()}
 

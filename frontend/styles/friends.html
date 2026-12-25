@@ -26,10 +26,18 @@
  /* These lines lie over a painting, so they carry their own paper. */
  #learningGarden :is(#gardenSeeds,#gardenMasterMessage):not([hidden]){margin-top:6px;padding:8px 10px;border:0;border-radius:12px;background:rgb(255 255 252/.86)}
  #learningGarden .friend-strip .garden-decorate[aria-expanded=true]{background:#e4ede3;outline:2px solid #315f50;outline-offset:-2px}
- /* Every background is in view under the garden. */
+ /* Every choice for one part is in view under the garden. */
  #gardenDecorate{grid-column:1/-1;box-sizing:border-box;padding:12px;border:1px solid #dae3d5;border-radius:16px;background:#fffef9}
  #gardenDecorate[hidden]{display:none}
- #gardenDecorateNow{margin:0 0 8px;font-size:16px;color:#344f42}
+ #gardenDecorateParts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+ #gardenDecorateParts>button{width:100%;min-height:44px;margin:0;padding:4px;font-size:16px;font-weight:400;white-space:nowrap}
+ #gardenDecorateParts>button[aria-pressed=true]{background:#e4ede3;border-color:#315f50}
+ #gardenDecorateNow{margin:8px 0 0;font-size:16px;color:#344f42}
+ .decorating-shelf>#gardenDecorateNow::after{content:' · 선반은 넓은 화면에서 보여요';color:#5d6b63}
+ @media(min-width:1040px){.decorating-shelf>#gardenDecorateNow::after{content:none}}
+ @media(min-width:1040px){#gardenDecorateChoices:has(>:nth-child(2)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;align-items:start}}
+ .garden-choice-title{margin:10px 0 4px;font-size:14px;color:#51655b}
+ .garden-choice-group:first-child:not(:has(.garden-choice-title)){margin-top:8px}
  .garden-choice-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px}
  button.garden-choice.garden-choice{position:relative;width:100%;min-width:0;min-height:44px;aspect-ratio:3/2;margin:0;padding:0;border:1px solid #c9d3c8;border-radius:10px;background-color:#e2ecf0;background-repeat:no-repeat;background-position-y:0;box-shadow:none}
  .garden-choice[aria-pressed=true]{outline:3px solid #315f50;outline-offset:1px}
@@ -149,9 +157,9 @@
  .garden-post-head>strong{flex:1;min-width:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
  .neighbor-surface .garden-post-head>button[data-studio-more]{flex:none;width:var(--studio-ui-control);display:inline-flex;align-items:center;justify-content:center;padding:0;border-color:transparent;background:none}
  /* The student greenhouse in small: the same glasshouse, bench and places as the phone card. */
- .garden-scene{position:relative;aspect-ratio:13/10;overflow:hidden;background:url(/static/garden/greenhouse-wide.webp) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #dfe9ea}
- .garden-scene[data-sky=night]{background:linear-gradient(rgb(62 40 52/.2),rgb(62 40 52/.2)),url(/static/garden/greenhouse-wide.webp) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #1f3868}
- .garden-scene-lamp{position:absolute;right:4%;top:-30%;width:15%;aspect-ratio:240/840;background:url(/static/garden/greenhouse-lamp.webp) center/100% 100% no-repeat}
+ .garden-scene{--scene:url(/static/garden/greenhouse-wide.webp);position:relative;aspect-ratio:13/10;overflow:hidden;background:var(--scene) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #dfe9ea}
+ .garden-scene[data-sky=night]{background:linear-gradient(rgb(62 40 52/.2),rgb(62 40 52/.2)),var(--scene) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #1f3868}
+ .garden-scene-lamp{position:absolute;right:4%;top:-30%;width:15%;aspect-ratio:240/840;background:center/100% 100% no-repeat}
  .garden-scene-pot{position:absolute;left:var(--x);bottom:9%;width:27%;transform:translateX(-50%)}
  .garden-scene-pot>svg{display:block;width:100%;height:auto;overflow:visible}
  .garden-scene-pot.growing{width:44%;bottom:6%;z-index:1}

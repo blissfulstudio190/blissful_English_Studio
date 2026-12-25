@@ -61,7 +61,7 @@
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .friend-strip>:not(button){flex:none;margin-right:auto;padding:2px 10px;border-radius:10px;background:rgb(255 255 252/.8)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{position:relative;isolation:isolate}
 #greenhousePlants,.greenhouse-shelves{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none}
-.greenhouse-shelves i{position:absolute;bottom:48.5%;left:1%;width:31%;aspect-ratio:7;background:url(/static/garden/greenhouse-shelf.webp) center/100% no-repeat}
+.greenhouse-shelves i{position:absolute;bottom:48.5%;left:1%;width:31%;aspect-ratio:7;background:var(--shelf,url(/static/garden/greenhouse-shelf.webp)) center/100% no-repeat}
 .greenhouse-shelves i+i{left:auto;right:1%}
 .greenhouse-plant{position:absolute;left:var(--x);bottom:var(--y,64px);width:132px;transform:translateX(-50%)}
 /* Each plant keeps its own hue; only the strength of the colour differs. */
@@ -100,7 +100,7 @@
  #learningGarden[data-weather="rain"] .greenhouse-shelves::after{animation:greenhouse-rain-far 1.05s linear infinite}
 }
 .greenhouse-lamp{display:none;position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none;
- background:url(/static/garden/greenhouse-lamp.webp) 98% -44px/auto 186px no-repeat}
+ background:var(--lamp,url(/static/garden/greenhouse-lamp.webp)) 98% -44px/auto 186px no-repeat}
 .greenhouse-lamp::before{content:"";position:absolute;left:94%;top:134px;width:760px;height:560px;transform:translate(-50%,-48%);
  background:radial-gradient(closest-side,rgb(255 228 156/.78),rgb(255 206 124/.40) 26%,rgb(240 176 104/.16) 60%,transparent);-webkit-mask:url(/static/garden/greenhouse-glow.webp) center/100% 100% no-repeat;mask:url(/static/garden/greenhouse-glow.webp) center/100% 100% no-repeat}
 #learningGarden[data-sky="night"] #gardenArt svg{filter:brightness(.98) sepia(.16)}
@@ -114,7 +114,9 @@
 #learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"] .greenhouse-shelves::before{background-image:url(/static/garden/greenhouse-stars-3a.webp)}
 #learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"] .greenhouse-shelves::after{background-image:url(/static/garden/greenhouse-stars-3b.webp)}
 #learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"] .greenhouse-lamp::after{background-image:url(/static/garden/greenhouse-stars-3c.webp)}
-#learningGarden[data-sky="night"] .greenhouse-lamp{display:block}
+#learningGarden:is([data-sky="night"],[data-lamp]) .greenhouse-lamp{display:block}
+/* A chosen lamp hangs all day; its pool of light belongs to the evening. */
+#learningGarden:not([data-sky="night"]) .greenhouse-lamp::before,#learningGarden[data-lamp="none"] .greenhouse-lamp::before{display:none}
 #learningGarden[data-sky="night"] #gardenArt::before{opacity:.55}
 .greenhouse-plant svg{display:block;width:100%;height:auto;pointer-events:none}
 /* Pots move by dragging. A vertical swipe on a phone still scrolls the page. */
