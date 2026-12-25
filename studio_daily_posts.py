@@ -52,7 +52,7 @@ def register_routes(app):
             posts = [dict(daily_public_fields(row), scrapped='daily:' + row['id'] in saved)
                      for row in studio_read(c, 'daily_marketing', 'public_marketing') if row.get('published') is True]
             member = auth() or (account and not account['guest_trial'])
-            attach_discussion(c, posts, account, teacher_profile.teacher_identity(c) if member and posts else None, prefix='daily:')
+            attach_discussion(c, posts, account, teacher_profile.teacher_identity(c) if member and posts else None, prefix='daily:', real_names=auth())
             return jsonify(posts=posts)
 
     @app.get('/api/admin/daily-beatitudes')
@@ -60,7 +60,7 @@ def register_routes(app):
     def daily_admin():
         with context.db() as c:
             posts = [daily_public_fields(row) for row in studio_read(c, 'daily_marketing', 'public_marketing')]
-            attach_discussion(c, posts, None, teacher_profile.teacher_identity(c) if posts else None, prefix='daily:')
+            attach_discussion(c, posts, None, teacher_profile.teacher_identity(c) if posts else None, prefix='daily:', real_names=True)
             return jsonify(posts=posts)
 
     @app.post('/api/admin/daily-beatitudes/save')

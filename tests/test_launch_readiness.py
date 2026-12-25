@@ -5974,6 +5974,72 @@ class LaunchReadiness(unittest.TestCase):
                 for owner in owners:
                     c.execute('UPDATE students SET english_first_name=NULL,english_last_name=NULL,english_middle_initial=NULL WHERE id=?',(owner,))
 
+    def test_nickname_replaces_public_names_and_only_the_teacher_sees_who_it_is(self):
+        s=self.studio
+        keys=('nick_a','nick_b','nick_c')
+        names=(('Mina','Han'),('Jiyoung','Lee'),(None,None))
+        with s.db() as c:
+            for key,(first,last) in zip(keys,names):
+                c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name)
+                    VALUES(?,?,?,?,?,?,?,?,?,?)""",(key,'본명 '+key,key+'@example.invalid','','unused',time.time(),1,s.POLICY_VERSION,first,last))
+            c.execute("INSERT INTO board_posts(id,title,content,category,created,updated,visibility) VALUES('nick-post','Title','Text','notice',?,?,'members')",(time.time(),time.time()))
+        a,b,plain=(self.member(key) for key in keys)
+        save=lambda client,value:self.post(client,'/api/student/nickname',dict(nickname=value))
+        def comment(client):
+            posts=client.get('/api/board').json['posts']
+            return [x for p in posts if p['id']=='nick-post' for x in p['comments']]
+        try:
+            with patch('studio_request_context.throttled', return_value=False):
+                with s.db() as c:
+                    c.execute("INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES('nick-comment','nick-post','nick_a','x','Hello',?)",(time.time(),))
+                self.assertEqual([x['name'] for x in comment(b)],['Mina H'])
+                # Unclear, look-alike and staff-like names are refused with a field the form can focus.
+                for value in ('a','x'*21,'12345','<b>hi</b>','Мina','Teacher Kim','블리스풀 짱','ji young','Jiyoung L','Blissful',7,['Sunny']):
+                    result=save(a,value)
+                    self.assertEqual((result.status_code,result.json.get('field')),(409,'nickname'),value)
+                result=save(a,'  햇살   Mina ')
+                self.assertEqual(result.status_code,200,result.json)
+                self.assertEqual(result.json['student']['nickname'],'햇살 Mina')
+                # Another member cannot take it, however it is spaced or cased.
+                for value in ('햇살mina','햇살-MINA','mina'):self.assertEqual(save(b,value).status_code,409,value)
+                # Members see only the nickname. The teacher also sees the registered name.
+                seen=comment(b)[0]
+                self.assertEqual(seen['name'],'햇살 Mina');self.assertNotIn('real_name',seen);self.assertNotIn('본명',str(comment(b)))
+                self.assertEqual((comment(self.teacher())[0]['name'],comment(self.teacher())[0]['real_name']),('햇살 Mina','본명 nick_a'))
+                roster=self.teacher().get('/api/admin/student-roster').json['students']
+                self.assertEqual({r['id']:r['nickname'] for r in roster if r['id'] in keys},{'nick_a':'햇살 Mina','nick_b':None,'nick_c':None})
+                # A member without an English name can use a nickname alone.
+                self.assertEqual(save(plain,'Bookworm').status_code,200)
+                # Clearing the nickname restores the English name.
+                self.assertEqual(save(a,'').status_code,200)
+                self.assertEqual([x['name'] for x in comment(b)],['Mina H'])
+                self.assertEqual(save(plain,None).status_code,200)
+                # Abuse is refused in its usual disguises, while ordinary names that contain such letters work.
+                for value in ('시발','씨 발 놈','시1발','이 병신아','Fuck you','f u c k','fuuuck','b1tch','sh1t','s e x','big ass','A$$'):
+                    self.assertEqual(save(plain,value).status_code,409,value)
+                for value in ('Ashita','Cassie','Essex','Nigel','Yoshitaka','시원한 발걸음','보라 지우','Lee 2026'):
+                    self.assertEqual(save(plain,value).status_code,200,value)
+                # Only the teacher can remove a nickname, and only the one they saw. Nobody can take it again.
+                remove=lambda client,value:self.post(client,'/api/admin/student-nickname/remove',dict(student_id='nick_c',nickname=value))
+                self.assertEqual(remove(b,'Lee 2026').status_code,403)
+                self.assertEqual(remove(self.teacher(),'Yoshitaka').status_code,409)
+                self.assertEqual(remove(self.teacher(),'Lee 2026').status_code,200)
+                self.assertEqual(remove(self.teacher(),'Lee 2026').status_code,409)
+                for client in (plain,b):
+                    refused=save(client,'lee2026');self.assertEqual(refused.status_code,409);self.assertIn('사용할 수 없게 한',refused.json['error'])
+                self.assertEqual(save(plain,'Bookworm').status_code,200)
+                self.assertEqual(save(plain,None).status_code,200)
+                self.assertEqual(save(s.app.test_client(),'Nobody').status_code,403)
+                self.assertEqual(save(self.teacher(),'Nobody').status_code,403)
+                # Signing up later under a taken nickname asks for initials instead of repeating it.
+                self.assertEqual(save(b,'Karen P').status_code,200)
+                with s.db() as c,self.assertRaises(ValueError):s.choose_student_middle_initial(c,'Karen','Park','')
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM board_comments WHERE id='nick-comment'");c.execute("DELETE FROM board_posts WHERE id='nick-post'")
+                c.executemany('DELETE FROM students WHERE id=?',[(key,) for key in keys])
+                c.execute('DELETE FROM removed_nicknames')
+
     def test_registration_field_errors_do_not_expose_values(self):
         s=self.studio
         client=s.app.test_client()

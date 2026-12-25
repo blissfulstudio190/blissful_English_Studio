@@ -39,6 +39,8 @@ test('Sample edits stay in one session and never store credentials or replace th
  assert.equal(verify('123456').student.phone_verified,1);
  assert.throws(()=>verify('123456'));
  assert.equal(request('student/english-name',{english_first_name:'Mina',english_last_name:'Han'}).student.public_id,'Mina H');
+ assert.equal(request('student/nickname',{nickname:' Sunny '}).student.nickname,'Sunny');
+ assert.equal(request('student/nickname',{nickname:''}).student.nickname,null);
  request('student/speech-voice',{voice:'device'});
  assert.equal(request('student/speech-voice').voice,'device');
  assert.equal(session()('student/speech-voice').voice,'');

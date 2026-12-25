@@ -2120,7 +2120,10 @@
     list.replaceChildren();
     for(const comment of comments){
      const entry=node('div','','learning-feedback diary-comment-row'),actions=node('div','','board-actions diary-comment-actions');
-     const copy=node('div','','diary-comment-copy');copy.append(node('strong',comment.display_name,'diary-comment-author'),node('p',comment.text));entry.append(copy);
+     const copy=node('div','','diary-comment-copy');copy.append(node('strong',comment.display_name,'diary-comment-author'));
+     // Only the teacher receives the registered name behind a nickname.
+     if(comment.real_name)copy.append(node('span',comment.real_name,'tiny diary-real-name'));
+     copy.append(node('p',comment.text));entry.append(copy);
      if(canParticipate(owner)){
       const like=b((comment.liked?'♥':'♡')+(comment.likes?' '+comment.likes:''),()=>requestComments({action:'like',id:comment.id,liked:!comment.liked}));
       like.setAttribute('aria-label',comment.liked?'좋아요 취소':'댓글 좋아요');like.setAttribute('aria-pressed',String(comment.liked));actions.append(like);
@@ -2280,6 +2283,7 @@
       photo.onerror=()=>photo.remove();byline.append(photo);
      }
      byline.append(node('strong',name));
+     if(item.real_name)byline.append(node('span',item.real_name,'tiny diary-real-name'));
      if(identity.startsWith('student:')&&!item.can_delete&&!item.studio_author&&window.studioFriends)
       window.studioFriends.author(byline,item.post_key,name);
      const date=node('time',item.day,'diary-feed-date');date.dateTime=item.day;
