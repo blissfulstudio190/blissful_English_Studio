@@ -161,10 +161,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.wait_for_selector('#inlineNoteForm')
             for width in (320, 390):
                 page.set_viewport_size(dict(width=width, height=840))
-                back = page.locator('#adminAllNotesClose').bounding_box()
-                workspace = page.locator('#adminAllNotesPage [data-note-workspace-toggle]').bounding_box()
+                back = page.locator('#inlineNoteCancel').bounding_box()
+                more = page.locator('#adminAllNotesPage [data-note-more]').bounding_box()
                 self.assertAlmostEqual(back['height'], 44, delta=1)
-                self.assertAlmostEqual(back['y'], workspace['y'], delta=1)
+                self.assertAlmostEqual(more['height'], 44, delta=1)
+                self.assertLessEqual(more['x'] + more['width'], width)
+                expect(page.locator('#adminAllNotesClose')).to_be_hidden()
 
     def test_withdrawals_named_and_anonymous_rows_fit(self):
         from urllib.parse import urlsplit
@@ -640,7 +642,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     editor.fill('Keep the draft')
                     self.assertNotIn(person['id'], page.url)
                     self.assertNotIn(record['id'], page.url)
-                    page.get_by_role('button', name='Choose from Material Library').click()
+                    page.get_by_role('button', name='자료실에서 선택').click()
                     expect(page.locator('.teacher-library-row')).to_be_visible()
                     expect(page.locator('dialog[open]')).to_have_count(0)
                     expect(editor).to_be_hidden()
@@ -949,6 +951,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(toast).to_have_text('단어장에 추가되었습니다')
                     expect(toast.locator('img')).to_have_attribute('src', '/blissful-bookmark-icon.png')
                     self.assertEqual(page.evaluate('saves'), 2)
+                    page.evaluate("()=>{mode='duplicate';openScrapSaveDialog('A morning walk')}")
                     for width, height in ((320,740),(844,390),(1366,900)):
                         page.set_viewport_size(dict(width=width, height=height))
                         page.evaluate("()=>{mode='duplicate';openScrapSaveDialog('A morning walk')}")
@@ -1932,6 +1935,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                  folder='여행 영어', source_kind='reader', source_id='saved-example', source_page=1,
                                  source_sentence='Then we sat on the bank and watched the boats.'))
                         self.assertEqual(page.evaluate("()=>[scrollY,document.querySelector('#readerPaper').scrollTop]"), before)
+                        # Looking up a word does not lose a half-written note.
+                        page.evaluate("openMistakeSaveDialog('bank')")
+                        note = page.locator('.notebook-save-dialog')
+                        note.locator('[name=explanation]').fill('강가의 둑')
+                        page.evaluate("openStudioDictionary('bank')")
+                        expect(popup.locator('.dictionary-sense')).to_have_count(2)
+                        popup.get_by_role('button', name='사전 닫기').click()
+                        expect(note.locator('[name=explanation]')).to_have_value('강가의 둑')
+                        note.get_by_role('button', name='취소', exact=True).click()
+                        expect(note).to_have_count(0)
                         # Escape closes only the popup, and the same lookup is not paid for twice.
                         page.evaluate("openStudioDictionary('bank')")
                         expect(popup.locator('.dictionary-sense')).to_have_count(2)
@@ -2445,8 +2458,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(dialog.locator('#readerEntryFolder')).to_contain_text('Notes')
                 expect(dialog).to_be_in_viewport(ratio=0.99)
                 self.assertTrue(dialog.evaluate('d => d.scrollWidth <= d.clientWidth + 1'))
+                # In the page, an enlarged form scrolls like any other content.
                 page.evaluate('document.body.style.zoom = "200%"')
-                expect(dialog).to_be_in_viewport(ratio=0.99)
+                save.scroll_into_view_if_needed()
                 expect(save).to_be_in_viewport(ratio=0.99)
                 self.assertTrue(dialog.evaluate('d => d.scrollWidth <= d.clientWidth + 1'))
                 page.evaluate('document.body.style.zoom = ""')
@@ -2786,7 +2800,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         rich = rich[:rich.index('function installRich(')] + rich[rich.index('function installRich('):rich.index('\n}', rich.index('function installRich('))+2]
         rich = journal_dropdown_script() + rich
         controller = (ROOT / 'frontend/js/lesson-management.js').read_text()
-        layout = controller[controller.index('let noteWritingFocusController;'):controller.index('let noteContextSerial=')]
+        layout = controller[controller.index('let noteWritingFocusController'):controller.index('let noteContextSerial=')]
         list_controls = controller[controller.index('function setLearningListCollapsed('):controller.index('function collapseLearningListOnMobile(')]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=['--no-sandbox'], executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -2801,6 +2815,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     """ + UI_CONTROLS + """
                     """ + study_layout_helpers() + """
                     function wrapStudyEditingToolbar(){}
+                    const allNotesData=null,allNotesOwner='';
                     const page=$('#adminAllNotesPage'),toggle=button('Notes','secondary',()=>setLearningListCollapsed(page,!page.classList.contains('learning-list-collapsed')));
                     toggle.dataset.learningListToggle='1';toggle.dataset.listLabel='Notes';page.querySelector('.teacher-page-heading').append(toggle);
                 """ + list_controls + layout + rich + """
@@ -2846,10 +2861,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             page.screenshot(path='/tmp/note-%s-open.png'%width)
                             section.evaluate('e=>e.open=false')
                 page.set_viewport_size({'width':1440,'height':900})
+                page.locator('[data-note-more]').click()
                 page.get_by_role('button',name='Show workspace').click()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
-                page.get_by_role('button',name='Notes 펼치기').click()
-                expect(page.locator('.teacher-list-pane')).to_be_visible()
                 page.get_by_role('button',name='Full screen',exact=True).click()
                 expect(page.locator('header')).to_be_hidden()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
@@ -2869,19 +2883,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertIn('144px',page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"))
                 # Zoom changes the view, not the saved HTML.
                 before=page.evaluate("richValue(document.querySelector('#inlineNoteForm'))")
-                f.get_by_label('Editor zoom',exact=True).select_option('150')
+                f.get_by_label('화면 확대',exact=True).select_option('150')
                 self.assertEqual(page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"),before)
-                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'1.5')
+                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'2.0625')
                 ed.press('End')
                 f.get_by_label('글씨 크기',exact=True).select_option('72')
                 ed.press('Space')
                 ed.press('A')
                 self.assertIn('72px',page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"))
-                f.get_by_label('Editor zoom',exact=True).select_option('100')
+                f.get_by_label('화면 확대',exact=True).select_option('100')
                 page.get_by_role('button',name='Exit full screen',exact=True).click()
                 expect(page.locator('header')).to_be_visible()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
-                expect(page.locator('.teacher-list-pane')).to_be_visible()
+                expect(page.locator('.teacher-list-pane')).to_be_hidden()
                 page.evaluate('resetNoteWritingLayout(true,false)')
                 for width in (1440,390,320):
                     page.set_viewport_size({'width':width,'height':800})
@@ -2891,7 +2905,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreater(ed.bounding_box()['width'],min(790,width)*.75)
                     self.assertGreater(ed.bounding_box()['height'],300)
                     self.assertEqual(f.locator('.note-writing-toolbar').evaluate('el=>getComputedStyle(el).position'),'sticky')
-                    self.assertEqual(f.locator('.lesson-note-actions').evaluate('el=>getComputedStyle(el).position'),'sticky' if width>660 else 'static')
+                    self.assertEqual(f.locator('.lesson-note-actions').evaluate('el=>getComputedStyle(el).position'),'sticky')
                     save,exit_button=f.locator('.lesson-note-actions button[type=submit]').all()
                     a,b=save.bounding_box(),exit_button.bounding_box()
                     self.assertAlmostEqual(a['y'],b['y'],delta=1)
@@ -4549,24 +4563,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
         calendar = re.search(r'<dialog id="calendarSubscriptionDialog".*?</dialog>', shell, re.S).group()
         notes = (ROOT / 'frontend/js/lesson-management.js').read_text()
         controls = study_layout_helpers() + '\n'.join(re.search(r'function '+name+r'\(.*?\n\}', script, re.S).group()
-                             for name, script in [('managementDialog', notes), ('addNoteFullscreen', notes)])
+                             for name, script in [('managementDialog', notes)])
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(reduced_motion='reduce')
                 page.set_content('<!doctype html><html lang="ko">'+styles+calendar)
                 page.add_script_tag(content=UI_CONTROLS+'\n'+controls+"""
-                 const note=managementDialog('privateLessonMemoDialog','Private note');
-                 addNoteFullscreen(note);
                 """)
                 for width in (320, 390, 1440):
                     page.set_viewport_size(dict(width=width, height=810))
                     for command, selector in [
                         ("document.getElementById('calendarSubscriptionDialog').showModal()",
                          '#calendarSubscriptionDialog .board-actions:last-of-type button'),
-                        ("note.showModal()", '#privateLessonMemoDialog .month button'),
-                        ("note.showModal(); note.querySelector('[data-note-fullscreen]').click()",
-                         '#privateLessonMemoDialog.note-fullscreen .month button')
                     ]:
                         page.evaluate(command)
                         boxes = page.locator(selector).evaluate_all(

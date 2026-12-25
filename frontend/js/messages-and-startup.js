@@ -257,17 +257,6 @@ function renderStudentLessonEdit(parent,n,saved,view='changes'){
     }
     paint();
 }
-// Text the teacher sized by hand follows the reader's size, keeping its proportion
-// to the editor's 16px default. Oversized words stop growing before they overflow.
-function scaleLessonText(root){
-    const legacy=[10,13,16,18,24,32,48];
-    for(const el of root?.querySelectorAll('[style*="font-size"],font[size]')||[]){
-        const px=parseFloat(el.style.fontSize)||legacy[Number(el.getAttribute('size'))-1];
-        if(!px||(el.style.fontSize&&!/px$/.test(el.style.fontSize)))continue;
-        el.removeAttribute('size');
-        el.style.fontSize='clamp(14px, calc(var(--study-reading-size, 22px) * '+px/16+'), '+Math.max(px,64)+'px)';
-    }
-}
 // Keep the answer beside the note, or above it on a phone, and within the space left by the keyboard.
 function fitLessonHomework(section){
     const viewport=window.visualViewport;
@@ -364,7 +353,7 @@ function mountLessonHomework(parent,n,{teacher=false,homework=false,beside=false
     section.addEventListener('toggle',()=>{if(section.open)void load()});
     if(homework||beside||teacher){section.open=homework||beside;queueMicrotask(load)}
 }
-function noteWithQuestions(n,fallback,annotation,studentEdit,options={}){const workspace=make('div','lesson-homework-workspace');if(canUseVocabulary())mountLessonHomework(workspace,n,{...options,beside:n.homework_status!=='completed'&&matchMedia('(min-width:1240px)').matches});const card=make('div','card extra-item'),learner=canUseVocabulary();card.append(make('div','lesson-auto-heading',n.student_name&&n.lesson_date?defaultNoteTitle(n.student_name,n.lesson_date):fallback));if(n.title&&n.title!==card.firstChild.textContent)card.append(make('div','lesson-topic',n.title));const original=make('div','lesson-original-heading');original.append(make('h3','','원본'));if(learner)original.append(lessonTextSize(workspace.children.length?workspace:card));card.append(original);const body=make('div','extra-text');card.append(body);renderLessonBody(body,n);if(learner){scaleLessonText(body);mountLessonAnnotation(card,body.querySelector('.lesson-note-main'),n,annotation);mountLessonNoteSpeech(card,n,'Lesson Note',body);renderStudentLessonEdit(card,n,studentEdit,options.studentEdit&&studentEdit?'final':'changes')}if(n.attachment){
+function noteWithQuestions(n,fallback,annotation,studentEdit,options={}){const workspace=make('div','lesson-homework-workspace');if(canUseVocabulary())mountLessonHomework(workspace,n,{...options,beside:n.homework_status!=='completed'&&matchMedia('(min-width:1240px)').matches});const card=make('div','card extra-item'),learner=canUseVocabulary();card.append(make('div','lesson-auto-heading',n.student_name&&n.lesson_date?defaultNoteTitle(n.student_name,n.lesson_date):fallback));if(n.title&&n.title!==card.firstChild.textContent)card.append(make('div','lesson-topic',n.title));const original=make('div','lesson-original-heading');original.append(make('h3','','원본'));if(learner)original.append(lessonTextSize(workspace.children.length?workspace:card));card.append(original);const body=make('div','extra-text');card.append(body);renderLessonBody(body,n);if(learner){mountLessonAnnotation(card,body.querySelector('.lesson-note-main'),n,annotation);mountLessonNoteSpeech(card,n,'Lesson Note',body);renderStudentLessonEdit(card,n,studentEdit,options.studentEdit&&studentEdit?'final':'changes')}if(n.attachment){
  const source={title:n.title,origin:notebookOrigin('lesson_note',n.id),targetPage:options.targetPage};
  card.append(lessonAttachmentActions(n.attachment,'lesson_note',source));
  if(Number.isInteger(options.targetPage)&&isReaderAttachment(n.attachment)&&canUseVocabulary())void openLessonAttachment(n.attachment,null,source);

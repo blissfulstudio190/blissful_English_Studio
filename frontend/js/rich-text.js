@@ -41,7 +41,17 @@ function richColorTool({label,command,initial,apply,save}){
  paint(initial);
  return menu;
 }
-function renderRich(el,text,rich){el.classList.add('rich-render');if(rich)el.replaceChildren(richFragment(rich));else el.textContent=text||'';return el}
+// The one renderer for saved rich text. Every editor writes at 16px, while reading
+// surfaces use larger type, so hand-picked sizes keep their proportion to the body
+// text. --rich-base follows the surface, including the reader's own Aa setting.
+const richBaseSize=16,richNamedSizes={small:13,medium:16,large:18,'x-large':24,'xx-large':32};
+function scaleRichSizes(root){
+ for(const el of root.querySelectorAll('[style*="font-size"]')){
+  const px=/px$/.test(el.style.fontSize)?parseFloat(el.style.fontSize):richNamedSizes[el.style.fontSize];
+  if(px)el.style.fontSize='clamp(14px, calc(var(--rich-base, 1em) * '+px/richBaseSize+'), max(64px, 18vw))';
+ }
+}
+function renderRich(el,text,rich){el.classList.add('rich-render');if(rich){el.replaceChildren(richFragment(rich));scaleRichSizes(el)}else el.textContent=text||'';return el}
 function setRichEditor(f,text,rich){const ed=f.querySelector('.rich-editor'),ta=f.elements[f.getAttribute('id').includes('Note')||f.getAttribute('id')==='noteForm'?'text':'content'];ta.value=text||'';if(ed){if(rich)ed.replaceChildren(richFragment(rich));else ed.textContent=text||''}}
 // Shared primitives for all rich editors, including the split journal editor.
 const richSizes=[10,13,16,18,24,32,48];
@@ -162,7 +172,7 @@ function followRichCaret(ed,form){
  if(hidden>0)(scroller||window).scrollBy({top:Math.ceil(hidden),behavior:'instant'});
 }
 const noteRichForms=new Set(['noteForm','inlineNoteForm']);
-const noteFontSizes=[12,16,18,24,32,40,48,60,72,96,120,144];
+const noteFontSizes=[12,14,16,18,20,24,28,32,40,48,60,72,96,120,144];
 function installRich(id,name){
  const f=$('#'+id),ta=f.elements[name],ed=make('div','rich-editor'),bar=make('div','rich-toolbar'),lesson=noteRichForms.has(id);
  ed.contentEditable='true';ed.spellcheck=true;ed.lang='en';ed.setAttribute('role','textbox');ed.setAttribute('aria-multiline','true');ed.setAttribute('aria-label','본문 편집');
@@ -173,19 +183,66 @@ function installRich(id,name){
  ta.before(bar,ed);
  const selection=richSelection([ed]),saveSelection=selection.save;
  for(const event of ['focus','blur','keyup','mouseup','touchend'])ed.addEventListener(event,saveSelection);
- let requestedSize=16;
+ let markerSize=16;
  // The browser's native fontSize command supports 1–7, including the typing
  // style at a collapsed caret. Convert its temporary size-7 marker to px.
  function normalizeFontSize(){
-  if(lesson)for(const marker of ed.querySelectorAll('font[size="7"]')){
-   marker.style.fontSize=requestedSize+'px';marker.removeAttribute('size');
+  for(const marker of ed.querySelectorAll('font[size="7"]')){
+   marker.style.fontSize=markerSize+'px';marker.removeAttribute('size');
   }
  }
  function sync(){normalizeFontSize();ta.value=ed.innerText.trim()||(ed.querySelector('img')?'[이미지]':'');saveSelection()}
- function command(cmd,val){if(!selection.restore())return;document.execCommand(cmd,false,val);sync()}
+ // Formatting chosen before typing exists only in the browser's typing style, which
+ // is lost whenever focus or the selection is restored (size menu, next button, tap).
+ // Remember it for this caret and put it back until the first character is typed.
+ const toggles=new Set(['bold','italic','underline']),typing=new Map();
+ let typingAt=null;
+ function clearTyping(){typing.clear();typingAt=null}
+ function atTypingCaret(){
+  const r=selection.range;
+  if(!typingAt||!r?.collapsed)return false;
+  if(r.startContainer===typingAt.startContainer&&r.startOffset===typingAt.startOffset)return true;
+  // A tap can describe the same spot through the text node or its parent.
+  const block=node=>(node.nodeType===1?node:node.parentElement).closest('div,p,li,h1,h2,h3,h4,blockquote');
+  if(!ed.contains(typingAt.startContainer)||block(r.startContainer)!==block(typingAt.startContainer))return false;
+  const between=document.createRange();between.setStart(typingAt.startContainer,typingAt.startOffset);between.setEnd(r.startContainer,r.startOffset);
+  if(between.collapsed){between.setStart(r.startContainer,r.startOffset);between.setEnd(typingAt.startContainer,typingAt.startOffset)}
+  return !between.toString()&&!between.cloneContents().querySelector('br,img');
+ }
+ function runFormat(cmd,val){
+  if(cmd!=='fontSize'){document.execCommand(cmd,false,val);return}
+  markerSize=val;
+  // A presentational FONT marker is stable across browser CSS-mode settings.
+  const cssMode=document.queryCommandState('styleWithCSS');
+  document.execCommand('styleWithCSS',false,false);
+  document.execCommand('fontSize',false,'7');normalizeFontSize();
+  if(cssMode)document.execCommand('styleWithCSS',false,true);
+ }
+ function applyTyping(){
+  for(const [cmd,val] of typing)if(!toggles.has(cmd)||document.queryCommandState(cmd)!==val)runFormat(cmd,val);
+ }
+ function command(cmd,val){if(!selection.restore())return;clearTyping();document.execCommand(cmd,false,val);sync()}
+ function format(cmd,val){
+  if(!selection.restore())return;
+  const caret=selection.range.collapsed;
+  if(!caret||!atTypingCaret())clearTyping();
+  applyTyping();runFormat(cmd,val);
+  if(caret){typing.set(cmd,toggles.has(cmd)?document.queryCommandState(cmd):val);typingAt=selection.range.cloneRange()}
+  sync();
+ }
+ function keepTyping(){
+  if(!typing.size)return;
+  saveSelection();
+  if(atTypingCaret())applyTyping();else clearTyping();
+ }
+ ed.addEventListener('input',e=>{
+  if(!typing.size)return;
+  if(/^insert(Paragraph|LineBreak)$/.test(e.inputType||'')){saveSelection();typingAt=selection.range?.cloneRange()||null;applyTyping()}
+  else if(e.inputType&&!/^format/.test(e.inputType))clearTyping();
+ });
  const rows=richToolRows(bar);
  function tool(label,cmd,aria,value,row=rows.format){
-  const b=button(label,'secondary',()=>command(cmd,value));
+  const b=button(label,'secondary',()=>(toggles.has(cmd)?format:command)(cmd,value));
   b.onmousedown=e=>{saveSelection();e.preventDefault()};b.setAttribute('aria-label',aria);
   row.append(b);return b;
  }
@@ -195,39 +252,38 @@ function installRich(id,name){
  const fonts=make('select');fonts.setAttribute('aria-label','글꼴');
  const defaultFont=new Option('기본 글꼴 · 고운돋움','',true,true);defaultFont.disabled=true;fonts.add(defaultFont);
  for(const font of richFonts.slice(0,7))fonts.add(new Option(font,font));
- fonts.onmousedown=saveSelection;fonts.onchange=()=>command('fontName',fonts.value);rows.primary.append(fonts);
- if(lesson){
-  const sizes=make('select');sizes.setAttribute('aria-label','글씨 크기');sizes.classList.add('note-font-preset');
-  for(const n of noteFontSizes)sizes.add(new Option(n+' px',String(n)));
-  const custom=make('input');custom.type='text';custom.inputMode='numeric';custom.maxLength=3;custom.className='note-font-custom';custom.setAttribute('aria-label','Custom font size (px)');custom.title='Custom font size: 8–144 px';
-  sizes.value=custom.defaultValue='16';sizes.selectedOptions[0].defaultSelected=true;
-  function applySize(value){
-   if(!/^\d{1,3}$/.test(value)||Number(value)<8||Number(value)>144){custom.value=String(requestedSize);return;}
-   if(!selection.restore())return;
-   requestedSize=Number(value);custom.value=String(requestedSize);
-   sizes.querySelector('[data-custom-size]')?.remove();
-   if(!noteFontSizes.includes(requestedSize)){const option=new Option(requestedSize+' px',String(requestedSize));option.dataset.customSize='';sizes.add(option)}
-   sizes.value=String(requestedSize);
-   // A presentational FONT marker is stable across browser CSS-mode settings.
-   const cssMode=document.queryCommandState('styleWithCSS');
-   document.execCommand('styleWithCSS',false,false);
-   document.execCommand('fontSize',false,'7');normalizeFontSize();
-   if(cssMode)document.execCommand('styleWithCSS',false,true);
-   sync();
+ fonts.onmousedown=saveSelection;fonts.onchange=()=>format('fontName',fonts.value);rows.primary.append(fonts);
+ const presets=lesson?noteFontSizes:richSizes,sizes=make('select');
+ sizes.setAttribute('aria-label','글씨 크기');sizes.classList.add('note-font-preset');
+ for(const n of presets)sizes.add(new Option(n+' px',String(n)));
+ sizes.value='16';sizes.selectedOptions[0].defaultSelected=true;
+ function showSize(size){
+  sizes.querySelector('[data-custom-size]')?.remove();
+  if(!presets.includes(size)){const option=new Option(size+' px',String(size));option.dataset.customSize='';sizes.add(option)}
+  sizes.value=String(size);
+ }
+ function applySize(value){
+  showSize(Number(value));format('fontSize',Number(value));
+ }
+ // Show the size at the caret, so an earlier choice is not mistaken for this word's.
+ function readSize(){
+  if(typing.has('fontSize'))return;
+  let node=selection.range?.startContainer;
+  if(!node||!ed.contains(node))return;
+  for(;node&&node!==ed;node=node.parentNode){
+   const size=node.nodeType===1&&/px$/.test(node.style.fontSize)?Math.round(parseFloat(node.style.fontSize)):0;
+   if(size){showSize(size);return}
   }
-  sizes.onmousedown=custom.onmousedown=saveSelection;sizes.onchange=()=>applySize(sizes.value);
-  custom.onchange=()=>applySize(custom.value);custom.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();applySize(custom.value)}};
-  rows.primary.append(sizes,custom);
+  showSize(richBaseSize);
+ }
+ sizes.onmousedown=saveSelection;sizes.onchange=()=>applySize(sizes.value);rows.primary.append(sizes);
+ if(lesson){
   for(const [label,cmd,aria,icon] of [['•','insertUnorderedList','Bulleted list','list'],['1.','insertOrderedList','Numbered list','list-ordered']]){
    const b=tool(label,cmd,aria);studyIcon(b,icon);
   }
- }else{
-  const sizes=make('select');sizes.setAttribute('aria-label','글씨 크기');
-  for(const [i,n] of richSizes.entries())sizes.add(new Option(n+' px',String(i+1)));
-  sizes.value='3';sizes.onmousedown=saveSelection;sizes.onchange=()=>command('fontSize',sizes.value);rows.primary.append(sizes);
  }
  for(const [label,cmd,aria] of [['↶','undo','Undo'],['↷','redo','Redo']])studyIcon(tool(label,cmd,aria,undefined,rows.primary),cmd);
- const color=(label,cmd,initial)=>richColorTool({label,command:cmd,initial,save:saveSelection,apply:value=>command(cmd,value)});
+ const color=(label,cmd,initial)=>richColorTool({label,command:cmd,initial,save:saveSelection,apply:value=>format(cmd,value)});
  const marks=[color('글자 색상','foreColor','#332b3e')];
  if(lesson||['materialNoteForm','studentNoteForm'].includes(id))marks.push(color('Highlight · 형광펜 색상','hiliteColor','#fff1a8'));
  rows.format.querySelector('[data-rich-mark=underline]').after(...marks);
@@ -287,15 +343,15 @@ function installRich(id,name){
   for(const control of [copy,paste]){control.onmousedown=e=>{saveSelection();e.preventDefault()};control.setAttribute('aria-live','polite');bar.append(control)}
  }
  if(lesson){
-  const zoom=make('select','note-editor-zoom');zoom.setAttribute('aria-label','Editor zoom');zoom.title='Editor zoom (not saved in lesson content)';
-  for(const n of [75,100,125,150,175,200])zoom.add(new Option(n+'% view',String(n)));
+  const zoom=make('select','note-editor-zoom');zoom.setAttribute('aria-label','화면 확대');zoom.title='화면만 확대해요. 글씨 크기는 바뀌지 않아요.';
+  for(const n of [75,100,125,150,175,200])zoom.add(new Option('화면 '+n+'%',String(n)));
   zoom.value='100';zoom.selectedOptions[0].defaultSelected=true;zoom.onchange=()=>{for(const opt of zoom.options)opt.defaultSelected=opt.value===zoom.value;ed.style.setProperty('--note-editor-zoom',String(Number(zoom.value)/100));};
   rows.format.append(zoom);
   bar.classList.add('note-writing-toolbar');bar.setAttribute('role','group');bar.setAttribute('aria-label','Text formatting');
-  f.addEventListener('reset',()=>{requestedSize=16;bar.querySelector('.note-font-custom').value='16';bar.querySelector('.note-font-preset').value='16';});
  }
  for(const event of ['input','keyup','mouseup','touchend'])ed.addEventListener(event,sync);
- f.addEventListener('reset',()=>{photoVersion++;ed.replaceChildren();selection.clear()});
+ for(const event of ['keyup','mouseup','touchend'])ed.addEventListener(event,()=>{keepTyping();readSize()});
+ f.addEventListener('reset',()=>{photoVersion++;clearTyping();showSize(richBaseSize);ed.replaceChildren();selection.clear()});
  f.addEventListener('submit',sync,true);studyIcon(imgBtn,'image',imgBtn.textContent);
  if(id!=='inlineNoteForm')wrapStudyEditingToolbar(bar);
 }

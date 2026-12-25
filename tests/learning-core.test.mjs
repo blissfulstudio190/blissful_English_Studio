@@ -642,7 +642,7 @@ test('an untitled journal is named after the date it is written for',()=>{
 test('shared learning questions distinguish empty homework for teachers and learners',()=>{
   assert.ok(Object.isFrozen(sharedLearningPrompts));
   const tools=readFileSync(new URL('../frontend/js/lesson-management.js',import.meta.url),'utf8');
-  const homework=tools.slice(tools.indexOf('function hasLessonHomework('),tools.indexOf("\n{\n const form=$('#noteForm')",tools.indexOf('function hasLessonHomework(')));
+  const homework=tools.slice(tools.indexOf('function hasLessonHomework('),tools.indexOf("\nfunction managementDialog(",tools.indexOf('function hasLessonHomework(')));
   const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},closest(){return null},querySelector(selector){return this.children.find(c=>c.cls.split(' ').includes(selector.slice(1)))}});
   let owner='student:fixture';const opened=[];
   const {renderLessonBody,lessonHomeworkSummary,lessonRecordBody}=vm.runInNewContext(homework+';({renderLessonBody,lessonHomeworkSummary,lessonRecordBody})',{

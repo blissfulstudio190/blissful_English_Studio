@@ -74,7 +74,7 @@ function centerNotice(message){
  const login=message==='반가워요! 로그인해주세요.';
  const pass=/수강권을 (충전|준비)해 주세요/.test(message);
  const text=login?'로그인 후 이용할 수 있어요.':pass?(message.includes('충전')?'수강권이 부족해요. 수강권을 충전해 주세요.':'수업을 예약하려면 수강권이 필요해요.'):message;
- const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
+ const dialog=topModalDialog();
  const home=currentStudioView==='account'&&!dialog;
  if(home&&(login||pass)){
   const el=$('#guestPassMessage');el.textContent=text;el.classList.remove('hidden');return;
