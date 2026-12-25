@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'mobile/**'
+      - 'frontend/pages/home.html'
+      - 'frontend/pages/studio-introduction.html'
       - 'frontend/js/preferences-and-pwa.js'
       - 'frontend/js/native-app-bridge.js'
       - 'studio_native_push.py'
