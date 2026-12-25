@@ -374,6 +374,8 @@
  }
  function syncReaderHeader(mode=studyLayoutMode(root)){
   syncOneRow();
+  // Read once, before moving controls. A hidden Reader syncs again when it is shown.
+  const shown=!root.classList.contains('hidden'),width=shown?root.clientWidth:0;
   const inHeader=mode!=='focus'&&!shallowStudyMedia.matches&&pages.length>0;
   if(inHeader){
    if(controls.parentElement!==hero)hero.append(controls);
@@ -390,10 +392,10 @@
    if(controls.parentElement!==workspace)dockAnchor.after(controls);
   }
   // Keep the same controls and page state when space beside the document tools runs out.
-  const navHost=!oneRow&&root.clientWidth<480?progress.parentElement:docBar;
+  const navHost=!oneRow&&width<480?progress.parentElement:docBar;
   if(pageNav.parentElement!==navHost)navHost.prepend(pageNav);
   controls.classList.toggle('reader-grouped-dock',inHeader);
-  const wide=inHeader&&root.clientWidth>=1100;
+  const wide=inHeader&&width>=1100;
   root.classList.toggle('reader-wide-header',wide);
   // The selection tools have one place on every screen: over the top right of the page.
   const target=$r('readerAnnotations');
@@ -402,7 +404,7 @@
    target.before(selectionActions);
    focused?.focus({preventScroll:true});
   }
-  root.style.setProperty('--reader-layout-zoom',String(root.currentCSSZoom||1));
+  root.style.setProperty('--reader-layout-zoom',String(shown&&root.currentCSSZoom||1));
   // Keep focus immediately after playback settings. Portrait phones put progress
   // on its own row and hide the toolbar extras when collapsed.
   const inlineSettings=pages.length>0;
@@ -419,12 +421,12 @@
    playerDisclosure.before(backToReading);
    if(focused)backToReading.focus({preventScroll:true});
   }
-  syncFontPlacement(inHeader);
+  syncFontPlacement(inHeader,width);
  }
- function syncFontPlacement(inHeader=root.classList.contains('reader-grouped-dock')){
+ function syncFontPlacement(inHeader=root.classList.contains('reader-grouped-dock'),width=null){
   const modes=$r('readerViewModes'),details=fontField.details;
   const paired=!modes.hidden;
-  const target=paired?modes:inHeader&&root.clientWidth>=1280?toolbar:playbackPreferences;
+  const target=paired?modes:inHeader&&(width??root.clientWidth)>=1280?toolbar:playbackPreferences;
   if(details.parentElement!==target){
    details.open=false;
    if(target===playbackPreferences)target.prepend(details);
@@ -600,7 +602,7 @@
    if(a.left<b.left||a.right>b.right)list.scrollLeft+=a.left-b.left;
   }
  }
- function renderPage(preserveScroll=false){pendingVisualSeek=null;clearPdfSelection();closeNotePopover();const oldScroll=paper.scrollTop;closeShadow(false,false);selectedHighlightRanges=[];pendingUserSelection=false;resetSelectionActions();clearActive();selected=null;words=[];position=0;atPageStart=true;paper.scrollTop=0;paper.replaceChildren();const p=page();root.classList.toggle('reader-empty',!pages.length);paintReaderTitle();pageNav.hidden=pages.length<2;pageText.textContent=pages.length?(pageIndex+1)+' / '+pages.length:'문서 없음';$r('readerSourceLabel').textContent=p?(p.label+(p.source==='embedded'?' · PDF 텍스트':p.source==='text'?' · 텍스트':p.text?' · 인식한 텍스트':' · 스캔 이미지')):'';$r('readerOcr').hidden=!(p&&file&&/\.pdf$/i.test(file.name)&&!p.text.trim());paintPageList();if(!p||!p.text.trim()){paper.textContent=p?(p.source==='scan'?'선택할 수 있는 텍스트가 없습니다. 페이지 문자 인식(OCR)을 이용해 주세요.':'이 페이지에 읽을 수 있는 텍스트가 없습니다.'):'＋ 추가에서 파일을 열거나 새 글을 작성하세요.';currentPaper=paper;}else if(file&&/\.pdf$/i.test(file.name)){currentPaper=paper;appendReaderText(paper,p,pageIndex);}else{for(const [i,section] of pages.entries()){const block=make('section','reader-text-section');block.dataset.section=String(i);appendReaderText(block,section,i);paper.append(block);if(i===pageIndex)currentPaper=block}paper.scrollTop=preserveScroll?oldScroll:currentPaper.offsetTop;}paintPosition();paintButtons();paintAnnotations();paintReaderNavigation();paintPdf(preserveScroll);readerTextAnchors=paper.querySelectorAll('[data-offset]');readerViewport=captureReaderViewport();}
+ function renderPage(preserveScroll=false){pendingVisualSeek=null;clearPdfSelection();closeNotePopover();const scrolled=paper.childElementCount>0,oldScroll=scrolled?paper.scrollTop:0;closeShadow(false,false);selectedHighlightRanges=[];pendingUserSelection=false;resetSelectionActions();clearActive();selected=null;words=[];position=0;atPageStart=true;if(scrolled)paper.scrollTop=0;paper.replaceChildren();const p=page();root.classList.toggle('reader-empty',!pages.length);paintReaderTitle();pageNav.hidden=pages.length<2;pageText.textContent=pages.length?(pageIndex+1)+' / '+pages.length:'문서 없음';$r('readerSourceLabel').textContent=p?(p.label+(p.source==='embedded'?' · PDF 텍스트':p.source==='text'?' · 텍스트':p.text?' · 인식한 텍스트':' · 스캔 이미지')):'';$r('readerOcr').hidden=!(p&&file&&/\.pdf$/i.test(file.name)&&!p.text.trim());paintPageList();if(!p||!p.text.trim()){paper.textContent=p?(p.source==='scan'?'선택할 수 있는 텍스트가 없습니다. 페이지 문자 인식(OCR)을 이용해 주세요.':'이 페이지에 읽을 수 있는 텍스트가 없습니다.'):'＋ 추가에서 파일을 열거나 새 글을 작성하세요.';currentPaper=paper;}else if(file&&/\.pdf$/i.test(file.name)){currentPaper=paper;appendReaderText(paper,p,pageIndex);}else{for(const [i,section] of pages.entries()){const block=make('section','reader-text-section');block.dataset.section=String(i);appendReaderText(block,section,i);paper.append(block);if(i===pageIndex)currentPaper=block}paper.scrollTop=preserveScroll?oldScroll:currentPaper.offsetTop;}paintPosition();paintButtons();paintAnnotations();paintReaderNavigation();paintPdf(preserveScroll);readerTextAnchors=paper.querySelectorAll('[data-offset]');readerViewport=captureReaderViewport();}
  function go(i,continuous=false,persist=true){if(!visible()||i<0||i>=pages.length)return;stop(continuous);setRepeat(false);clearAB();pageIndex=i;report('');renderPage(continuous);if(persist)void savePosition();}
  function load(input,title,sourceFile=null,saved=null,source=null){lessonSource=source;if(visible())startReaderTimers();void savePosition();stop();resetReaderNavigation();resetOriginalDocument();restoreOriginalScroll=false;documentId=saved?.id||null;lastPosition='';positionRequested='';annotations=[];file=sourceFile;fileTitle=title;pages=splitPages(input);rebuildProgress();pageIndex=0;setAnnotationsOpen(false);resetPdfZoom();clearEntry();if(pages.length)setLibraryOpen(false);syncCompactReader();if(documentId&&pages.length)restorePosition(saved);else renderPage();report(pages.length?'':'텍스트를 찾을 수 없습니다.');}
  function clear(){lessonSource=null;titleDialog.close();folderDialog.close();closeReaderMenus();if(!pages.length&&!busy&&!entryText.value&&!entryTitle.value&&!entryDialog.open&&playingState==='idle'&&!pending)return;importEpoch++;stop();resetReaderNavigation();restoreOriginalScroll=false;documentId=null;lastPosition='';positionRequested='';annotations=[];busy=false;pages=[];rebuildProgress();setAnnotationsOpen(false);resetPdfZoom();file=null;fileTitle='';pageIndex=0;position=0;clearEntry();$r('readerUpload').value='';syncCompactReader();renderPage();report('');}
@@ -2108,36 +2110,21 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    if(!follow.following&&isStudyPlaybackActive(playingState))follow.returnToTarget();else centerReadingWord(word,pdfPane);
   }else if(!markingGesture)studyFollowPlayback(word,playingState,follow,pdfPane);
  }
- // Playback follows its own word. When idle, compare the saved reading position
- // with the visible page after scrolling settles, without moving the document.
- let idleAway=false,idleTimer=null;
  function idleReadingTarget(){
   return pdfPane.hidden?studyWordAt(words,position,true)?.span:activeOriginal?.isConnected?activeOriginal:pdfActive;
  }
  function idleTargetAway(){
   const target=idleReadingTarget(),pane=pdfPane.hidden?paper:pdfPane;
-  if(!visible()||!pages.length||!target?.isConnected)return false;
+  if(!visible()||!target?.isConnected)return false;
   if(target!==pdfActive)return !studyReadingTargetVisible(target,pane);
   // Word geometry is not loaded, so only a page wholly out of view counts as away.
   const bounds=studyReadingBounds(studyFollowPane(pane)),rect=target.getBoundingClientRect();
   return rect.bottom<=bounds.top||rect.top>=bounds.bottom;
  }
- function checkIdlePosition(){
-  clearTimeout(idleTimer);
-  idleTimer=setTimeout(()=>{
-   if(isStudyPlaybackActive(playingState))return;
-   const away=idleTargetAway();
-   if(away!==idleAway){idleAway=away;paintFollow(false)}
-  },166);
- }
- function paintFollow(recheck=true){
-  const reading=isStudyPlaybackActive(playingState);root.classList.toggle('reader-playback-active',reading);
-  if(reading)idleAway=false;else if(recheck)checkIdlePosition();
-  const hidden=!pages.length||(reading?follow.following:!idleAway);
-  // Keep its place in the toolbar and only change whether it can be used.
-  if(backToReading.disabled!==hidden)backToReading.disabled=hidden;
- }
- document.addEventListener('scroll',()=>{if(visible()&&!isStudyPlaybackActive(playingState))checkIdlePosition()},{passive:true,capture:true});
+ const returnTarget=createStudyReturnTarget({control:backToReading,follow,
+  reading:()=>isStudyPlaybackActive(playingState),ready:()=>pages.length>0,away:idleTargetAway,
+  onPaint:reading=>root.classList.toggle('reader-playback-active',reading)});
+ function paintFollow(){returnTarget.paint()}
  function centerReadingWord(target,pane){studyScrollTarget(target,pane,{force:true})}
  for(const pane of [paper,pdfPane])pane.tabIndex=0;
  // Capture both inner document scrolling and outer page scrolling in normal mode.
@@ -2151,7 +2138,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    }
    const target=idleReadingTarget();
    if(target)centerReadingWord(target,pdfPane.hidden?paper:pdfPane);
-   idleAway=false;paintFollow();readerViewport=captureReaderViewport();return;
+   returnTarget.returned();readerViewport=captureReaderViewport();return;
   }
   if(!follow.returnToTarget()&&!pdfPane.hidden&&!activeOriginal?.isConnected){
    // Next word geometry may still be loading. Center it when available instead

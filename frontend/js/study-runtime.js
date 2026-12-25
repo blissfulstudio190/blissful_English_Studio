@@ -265,7 +265,7 @@ function syncCompactStudyDock(dock){
 // A visible element and its normalized position survive reflow or PDF zoom.
 // The binary search keeps anchor capture cheap even for long documents.
 function captureStudyAnchor(pane,items,previous=null){
- if(!pane.clientHeight||!items.length)return null;
+ if(!items.length||!pane.clientHeight)return null;
  const view=pane.getBoundingClientRect();
  const at=(index,rect)=>({node:items[index],index,y:(view.top-rect.top)/Math.max(1,rect.height),x:(view.left+view.width/2-rect.left)/Math.max(1,rect.width)});
  // During ordinary scrolling the previous visible page/paragraph usually remains visible.
@@ -400,7 +400,7 @@ function setStudyDockSuppressed(value){studyDockSuppressed=value;try{localStorag
 function closeStudyDock(source){setStudyDockSuppressed(true);const panel=[...inlineStudyPanels.keys()].find(p=>p.contains(source));if(panel){inlineStudyPanels.get(panel)?.suspend();if(activeInlineStudy===panel)activeInlineStudy=null}else if(activePractice?.suspend)activePractice.suspend();else if(activePractice){activePractice.dispose();activePractice=null}undockReader(source)}
 function visibleStudyDocks(){
  const modal=[...document.querySelectorAll('dialog:modal')].at(-1),identity=qaIdentity();
- return [...document.querySelectorAll('.reader-control-dock')].filter(d=>identity&&studyDockToggles.has(d)&&d.dataset.studyOwner===identity&&d.isConnected&&d.getClientRects().length&&!d.closest('.hidden,[hidden],dialog:not([open]),details:not([open])')&&(!modal||modal.contains(d)));
+ return [...document.querySelectorAll('.reader-control-dock')].filter(d=>identity&&studyDockToggles.has(d)&&d.dataset.studyOwner===identity&&d.isConnected&&!d.closest('.hidden,[hidden],dialog:not([open]),details:not([open])')&&(!modal||modal.contains(d))&&d.getClientRects().length);
 }
 function refreshStudyDockChooser(candidates=visibleStudyDocks()){
  const dock=floatingMini;if(!dock?.isConnected)return;const select=dock.querySelector('.reader-switch-mode');if(!select)return;
@@ -456,7 +456,7 @@ function anchorStudyDisclosure(details,panel,{viewport=false}={}){
 function studyDockSettings(dock,host=dock.querySelector('.reader-dock-row,.reader-toolbar')||dock){
  let settings=dock.querySelector('.reader-dock-settings');
  if(!settings){
-  settings=make('details','reader-dock-settings');settings.append(studyIcon(make('summary','','재생 설정'),'chevron-down','재생 설정'));
+  settings=make('details','reader-dock-settings');settings.append(studyIcon(make('summary','','재생 설정'),dock.matches('.study-read-dock')?'settings':'chevron-down','재생 설정'));
   if(dock.matches('.document-reader-dock,.reader-shadow-dock')){const panel=make('div','reader-settings-panel'+(dock.classList.contains('reader-shadow-dock')?' reader-shadow-settings-panel':''));settings.append(panel);anchorStudyDisclosure(settings,panel,{viewport:true})}
   host.append(settings);
  }
@@ -478,10 +478,13 @@ function studySettingsField(host,field,kind,label,readValue){
 function prepareSourcePlayback(dock,settings){
  dock.classList.add('journal-playback');
  const summary=settings.querySelector('summary'),panel=make('div','reader-settings-panel');
- summary.dataset.studyIcon='chevron-down';
- const label=make('span','','설정');
- label.prepend(make('span','journal-playback-prefix','재생 '));
- summary.replaceChildren(label);
+ // Both sizes of the Reader use the same settings icon; Shadowing keeps its caption.
+ if(!dock.matches('.study-read-dock')){
+  summary.dataset.studyIcon='chevron-down';
+  const label=make('span','','설정');
+  label.prepend(make('span','journal-playback-prefix','재생 '));
+  summary.replaceChildren(label);
+ }
  panel.append(...settings.querySelectorAll(':scope > :not(summary)'));
  settings.append(panel);
  bindStudioDropdown(settings,panel,{dock});
@@ -503,6 +506,9 @@ function offerStudyDock(dock){
    size.before(group);group.append(toggle,settings);
    studySettingsHost(settings).append(size);
   }
+  // As in the full Reader, the return target sits directly before the settings.
+  const target=row.querySelector(':scope > .reader-follow-position');
+  if(target)settings.before(target);
   // The numbered practice steps keep optional tools in playback settings.
   if(dock.matches('.practice-steps'))studySettingsHost(settings).append(toggle);
   syncCompactStudyDock(dock);

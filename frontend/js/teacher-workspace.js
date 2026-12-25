@@ -289,7 +289,7 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
   catch(e){if(current())message(e.message);return}
   finally{loading.remove()}
   if(!current())return;
-  const eligible=roster.filter(s=>isTeacherPickerStudent(s)&&(!s.enrollment_status||s.enrollment_status==='active'||s.id===owner));
+  const eligible=studentRoster(roster,isTeacherPickerStudent,owner);
   const selectedOwners=new Set();
   if(eligible.some(s=>s.id===owner))selectedOwners.add(owner);
   const filter=make('input'),students=make('div','teacher-library-students'),footer=make('div','teacher-library-assignment-footer');
@@ -317,7 +317,7 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
    students.replaceChildren();
    // Keep every recipient visible when a search or the result limit hides their row.
    const selected=eligible.filter(s=>selectedOwners.has(s.id));
-   const matches=eligible.filter(s=>!selectedOwners.has(s.id)&&matchesTeacherStudent(filter.value,s)).slice(0,100);
+   const matches=eligible.filter(s=>!selectedOwners.has(s.id)&&matchesTeacherStudent(filter.value,s));
    for(const s of [...selected,...matches]){
     const label=make('label','check'),check=make('input');check.type='checkbox';check.checked=selectedOwners.has(s.id);check.onchange=()=>{check.checked?selectedOwners.add(s.id):selectedOwners.delete(s.id);updateSend()};label.append(check,document.createTextNode(teacherStudentName(s,roster)));students.append(label)
    }
@@ -331,6 +331,31 @@ function mountTeacherLibrary(panel,{owner='',lesson='',form=null,restore=null}={
 }
 function isTeacherPickerStudent(person){
  return !!person?.id&&!String(person.id).startsWith('trialguest_');
+}
+// Every student picker matches the default Students list: active accounts, one entry per
+// person, sorted by name. `keep` retains a student who is already chosen.
+function studentRoster(students,allowed=()=>true,keep=''){
+ return students.filter(s=>s.id===keep||isDirectoryAccount(s)&&!s.duplicate&&enrollmentStatus(s)==='active'&&allowed(s))
+  .sort(compareStudentNames);
+}
+// Follow sign-ups, edits and withdrawals while a student list stays on screen.
+function followStudentRoster(live,apply){
+ if(local)return;
+ let revision='',busy=false;
+ const stop=()=>{clearInterval(timer);document.removeEventListener('visibilitychange',check)};
+ async function check(){
+  if(!live())return stop();
+  if(busy||document.hidden)return;
+  busy=true;
+  try{
+   const data=await api('admin/student-roster?revision='+revision,undefined,'GET',{noStore:true});
+   if(!live())return stop();
+   if(Array.isArray(data.students)&&apply(data.students)!==false)revision=data.revision;
+  }catch{/* Keep the current list; the next check retries. */}
+  finally{busy=false}
+ }
+ const timer=setInterval(check,20000);
+ document.addEventListener('visibilitychange',check);
 }
 function matchesTeacherStudent(query,s,...extra){
  return matchesSearch(query,s.name,s.english_first_name,s.english_last_name,s.username,s.public_id,s.email,s.phone,...extra);
@@ -391,10 +416,10 @@ async function loadTeacherNotesPage(){
   if(current())mountTeacherLessonPicker(host,data,bookings);
  }catch(error){if(current())host.textContent=error.message}
 }
-function renderTeacherStudentPicker(list,students,query,choose){
+function renderTeacherStudentPicker(list,students,query,choose,everyone=students){
  list.replaceChildren();
- const matches=students.filter(s=>isTeacherPickerStudent(s)&&matchesTeacherStudent(query,s)).slice(0,100);
- for(const s of matches)list.append(button(teacherStudentName(s,students),'secondary',()=>choose(s.id)));
+ const matches=students.filter(s=>matchesTeacherStudent(query,s));
+ for(const s of matches)list.append(button(teacherStudentName(s,everyone),'secondary',()=>choose(s.id)));
  if(!matches.length)list.append(make('p','tiny','No matching students.'));
 }
 function mountTeacherLessonPicker(host,data,bookings){
@@ -421,9 +446,7 @@ function mountTeacherLessonPicker(host,data,bookings){
  }
  function paintStudents(){
   teacherNotesFilters={date:date.value,query:q.value,mode:'student'};
-  // Match the default Students list: active accounts, sorted by name.
-  const roster=data.students.filter(s=>isDirectoryAccount(s)&&enrollmentStatus(s)==='active').sort(compareStudentNames);
-  renderTeacherStudentPicker(students,roster,q.value,openAllStudentNotes);
+  renderTeacherStudentPicker(students,studentRoster(data.students,isTeacherPickerStudent),q.value,openAllStudentNotes,data.students);
  }
  function changeView(mode){
   const calendar=mode==='date';
@@ -440,13 +463,14 @@ async function openTeacherBookingPicker(){
  const d=managementDialog('teacherStudentPicker','수업 예약'),host=d.querySelector('[id$="Body"]');
  showTemporaryDialog(d);host.textContent='Loading…';
  try{
-  const data=await workspace();
+  let everyone=(await workspace()).students;
   if(!d.open||qaIdentity()!=='teacher')return;
-  const q=make('input'),list=make('div','teacher-picker-students');q.type='search';q.placeholder='Search students';q.setAttribute('aria-label','Search students');host.replaceChildren(q,list);
+  const q=make('input'),list=make('div','teacher-picker-students');q.type='search';q.placeholder='학생 이름 검색';q.setAttribute('aria-label','학생 이름 검색');host.replaceChildren(q,list);
   function paint(){
-   renderTeacherStudentPicker(list,data.students,q.value,id=>{d.close();openManagedStudent(id,'manual')});
+   renderTeacherStudentPicker(list,studentRoster(everyone),q.value,id=>{d.close();openManagedStudent(id,'manual')},everyone);
   }
   q.oninput=paint;paint();q.focus();
+  followStudentRoster(()=>d.open&&list.isConnected&&qaIdentity()==='teacher',students=>{everyone=students;paint()});
  }catch(e){if(d.open)host.textContent=e.message}
 }
 function syncTeacherWorkspaceNav(){
@@ -477,9 +501,10 @@ function syncTeacherWorkspaceNav(){
   let railOpen=true;
   try{railOpen=localStorage.getItem(railKey)!=='folded'}catch{}
   disclosure.open=rail.matches&&railOpen;
-  disclosure.addEventListener('toggle',()=>{
-   if(!rail.matches||railOpen===disclosure.open)return;
-   railOpen=disclosure.open;
+  // Toggle events arrive late and also follow a resize. Only the teacher's own press is a choice.
+  disclosure.querySelector('summary').addEventListener('click',()=>{
+   if(!rail.matches)return;
+   railOpen=!disclosure.open;
    try{localStorage.setItem(railKey,railOpen?'open':'folded')}catch{}
   });
   rail.addEventListener('change',()=>{disclosure.open=rail.matches&&railOpen});
@@ -501,7 +526,7 @@ function syncTeacherWorkspaceNav(){
   }
   disclosure.append(content);nav.append(disclosure);main.parentNode.insertBefore(nav,main);
   bindStudioDropdown(disclosure,content,{align:'end',enabled:()=>!rail.matches});
-  const header=document.querySelector('body > header');if(header&&typeof ResizeObserver==='function'){const update=()=>document.body.style.setProperty('--teacher-nav-top',Math.ceil(header.getBoundingClientRect().height+12)+'px');new ResizeObserver(update).observe(header);update();}
+  const header=document.querySelector('body > header');if(header&&typeof ResizeObserver==='function'){const update=()=>document.body.style.setProperty('--teacher-nav-top',Math.ceil(header.getBoundingClientRect().height+12)+'px');new ResizeObserver(update).observe(header);}
  }
  const active=({adminAllNotesPage:'teacherNotesPage',adminMaterialsPage:'teacherLibraryPage'})[currentStudioView]||currentStudioView;
  teacherWorkspaceActions.enter(active);

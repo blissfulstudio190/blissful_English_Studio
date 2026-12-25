@@ -14,6 +14,7 @@ import studio_settings as settings
 from studio_bank_relay import bank_candidates, parse_deposits
 from studio_paid_orders import complete_paid_order
 from studio_request_context import auth, body, error, teacher_required
+from studio_student_roster import listed_ids
 
 
 # Authenticated bank relay. Preview never issues passes; reconciliation requires explicit opt-in.
@@ -77,7 +78,8 @@ def register_routes(app):
     @teacher_required('관리자 로그인 후 이용해 주세요.')
     def admin_bank_test_members():
         with context.db(settings.DB) as c:
-            return jsonify(members=[dict(r) for r in c.execute("SELECT s.id,s.name,s.email,COALESCE(t.enabled,0) AS enabled FROM students s LEFT JOIN bankapi_test_members t ON t.owner=s.id WHERE s.verified=1 AND s.id NOT LIKE 'trialguest_%' ORDER BY s.name,s.id")])
+            listed=listed_ids(c)
+            return jsonify(members=[dict(r) for r in c.execute("SELECT s.id,s.name,s.email,COALESCE(t.enabled,0) AS enabled FROM students s LEFT JOIN bankapi_test_members t ON t.owner=s.id WHERE s.verified=1 AND s.id NOT LIKE 'trialguest_%' ORDER BY s.name,s.id") if r['id'] in listed or r['enabled']])
 
     @app.post('/api/admin/bank-test-members')
     def admin_bank_test_member_set():

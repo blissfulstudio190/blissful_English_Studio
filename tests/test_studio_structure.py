@@ -965,7 +965,7 @@ class StudioStructure(unittest.TestCase):
         page = load_studio_page()
         self.assertIn("history.scrollRestoration='manual'", page)
         self.assertIn("window.scrollTo({top:0,left:0,behavior:'instant'})", page)
-        self.assertIn("if(epoch===pageScrollEpoch)top()", page)
+        self.assertIn("if(epoch===pageScrollEpoch&&pageScrolled){pageScrolled=false;top()}", page)
         self.assertIn("resetPageScroll()}\n// Localize native", page)
         self.assertNotIn("$('#studentAuthCard').scrollIntoView", page)
         self.assertIn("$('#boardSignIn').onclick=()=>openStudentAuth(false)", page)

@@ -417,13 +417,17 @@ function renderManualCalendar(){
   select(date){f.elements.date.value=date;renderManualCalendar();refreshManualSlots()}
  });
 }
+// A student with no usable pass at all is booked without one; otherwise the pass is used.
+function manualWithoutPass(target){
+ return !!target&&!target.invited_pending&&![25,50,100].some(n=>manualPassCount(target,n)>=1);
+}
 function renderManualDurations(){
  const f=$('#manualForm'),el=$('#manualDurations'),target=currentManagedStudent();
  el.replaceChildren();
  if(!target||f.dataset.owner!==target.id)return;
- const invited=!!target.invited_pending,reserve=f.querySelector('button[type=submit]');
- reserve.textContent=invited?'Reserve for invitee':'Reserve with pass';
- reserve.title=invited?'Reserve for invited student':'Reserve using student’s pass';
+ const invited=!!target.invited_pending,passless=manualWithoutPass(target),reserve=f.querySelector('button[type=submit]');
+ reserve.textContent=invited?'Reserve for invitee':passless?'Reserve without pass':'Reserve with pass';
+ reserve.title=invited?'Reserve for invited student':passless?'Reserve without using a pass':'Reserve using student’s pass';
  const counts=[25,50,100].map(n=>({n,count:manualPassBalance(target,n)})).filter(r=>r.count>0);
  const availableCounts=counts.filter(r=>r.count>=1);
  if(!availableCounts.some(r=>r.n===Number(f.elements.duration.value)))f.elements.duration.value=availableCounts.length?String(availableCounts[0].n):'';
@@ -432,16 +436,17 @@ function renderManualDurations(){
    if(!isManagedStudent(target.id))return;
    f.elements.duration.value=String(n);renderManualDurations();refreshManualSlots();
   });
-  b.append(make('b','',n+' min'),make('small','',invited?'임시 예약':count+'회'));
+  b.append(make('b','',n+' min'),make('small','',invited?'임시 예약':passless?'수강권 없이':count+'회'));
   b.disabled=count<1;
   b.setAttribute('aria-pressed',String(Number(f.elements.duration.value)===n));
   el.append(b);
  }
- if(!counts.length)el.append(make('span','tiny','잔여 수강권 없음'));
 }
 
 function manualPassBalance(target,duration,until=0){
- if(target.invited_pending)return 1;
+ return target.invited_pending||manualWithoutPass(target)?1:manualPassCount(target,duration,until);
+}
+function manualPassCount(target,duration,until=0){
  return manualOrderRows.filter(o=>o.student_id===target.id&&Number(o.duration)===duration&&activePass(o)&&expiryMillis(o)>=until)
   .reduce((sum,o)=>sum+Number(o.remaining),0);
 }

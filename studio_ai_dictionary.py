@@ -15,6 +15,7 @@ from studio_ai_budget import OPENAI_LIMIT_MESSAGE, openai_allowed, record_openai
 from studio_ai_response import response_text
 from studio_http import private_json
 from studio_items import studio_text
+from studio_request_timing import ai_call
 from studio_vocab_details import saved_expressions, vocabulary_folders
 
 PERSONAL_DAILY_LIMIT = 100
@@ -133,8 +134,8 @@ def request_entry(fields, day):
     req = Request('https://api.openai.com/v1/responses', data=json.dumps(payload).encode(), method='POST',
                   headers={'Authorization': 'Bearer ' + os.environ['OPENAI_API_KEY'], 'Content-Type': 'application/json'})
     # No automatic retry: the learner can ask again without closing the popup.
-    with urlopen(req, timeout=20) as response:
-        result = json.loads(response.read(100000))
+    with ai_call('dictionary', model) as call, urlopen(req, timeout=20) as response:
+        call['result'] = result = json.loads(response.read(100000))
     with context.db() as c:
         record_openai_usage(c, day, model, result)
     return parse_entry(result, fields)

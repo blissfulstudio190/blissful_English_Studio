@@ -225,7 +225,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(rows.nth(0).get_by_role('button')).to_have_count(0)
                 session.update(student=dict(id='fictional',name='Example'),teacher=False)
                 page.goto('https://studio.test/')
-                expect(page.locator('#student')).to_be_visible()
+                expect(page.locator('#myLessons')).to_be_visible()
                 page.evaluate("openProfile()")
                 page.evaluate("selectProfilePane('personal')")
                 page.locator('#withdrawDetails summary').click(timeout=7000)
@@ -321,10 +321,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     session.update(student=person if role=='student' else None,teacher=role=='teacher')
                     page.goto('https://studio.test/')
                     # Wait for the authenticated initial route before navigating away.
-                    page.wait_for_function("""role => sessionReady &&
+                    landing='teacher' if role=='teacher' else 'myLessons'
+                    page.wait_for_function("""([role,landing]) => sessionReady && (!(student||admin)||!!window.studentJournal) &&
                         qaIdentity()===(role==='teacher'?'teacher':'student:fictional') &&
-                        currentStudioView===role""",arg=role)
-                    expect(page.locator('#'+role)).to_be_visible()
+                        currentStudioView===landing""",arg=[role,landing])
+                    expect(page.locator('#'+landing)).to_be_visible()
                     for view_id in views:
                         page.evaluate('id=>view(id)',view_id)
                         expect(page.locator('#'+view_id)).to_be_visible()
@@ -947,7 +948,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.on('pageerror', lambda exc: errors.append(str(exc)))
                     page.route('**/*', serve)
                     page.goto('https://studio.test/')
-                    page.wait_for_function('sessionReady')
+                    page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                     page.evaluate("""async()=>{
                         const item={id:'pdf',title:'Sample',text:'',attachment:{name:'Sample.pdf',data:'YWJj'}};
                         const second={...item,id:'pdf2',attachment:{name:'Sample.pdf',data:'ZGVm'}};
@@ -1057,7 +1058,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page = browser.new_page(viewport=dict(width=width, height=800), service_workers='block')
                 page.route('**/*', serve)
                 page.goto('https://studio.test/?page=passes')
-                page.wait_for_function('sessionReady')
+                page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                 page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                 expect(page.locator('.journal-apple-toggle')).to_be_visible()
                 page.locator('.journal-media-tools .journal-media-action').nth(2).click()
@@ -1117,7 +1118,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page = browser.new_page(viewport=dict(width=430, height=800), service_workers='block')
                 page.route('**/*', serve)
                 page.goto('https://studio.test/?page=passes')
-                page.wait_for_function('sessionReady')
+                page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                 page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                 expect(page.locator('.journal-apple-toggle')).to_have_text('Love Options')
                 self.assertFalse(page.get_by_label('Title (Topic)').get_attribute('placeholder'))
@@ -1171,7 +1172,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page = browser.new_page(viewport=dict(width=width, height=height), service_workers='block')
                     page.route('**/*', serve)
                     page.goto('https://studio.test/?page=passes')
-                    page.wait_for_function('sessionReady')
+                    page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                     page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                     tabs = page.locator('.journal-switch>[data-version]')
                     expect(tabs).to_have_count(3)
@@ -1246,7 +1247,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page = browser.new_page()
                     page.route('**/*', serve)
                     page.goto('https://studio.test/')
-                    page.wait_for_function('sessionReady')
+                    page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                     page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                     lesson = page.locator('.journal-lesson')
                     launch = page.locator('.journal-practice-toggle')
@@ -3466,6 +3467,88 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_lesson_prep_opens_a_short_brief_for_unfinished_lessons(self):
+        from datetime import datetime, timezone, timedelta
+        from urllib.parse import urlsplit, parse_qs
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        people = [dict(id='one', name='Example One', enrollment_status='active'), dict(id='two', name='Example Two', enrollment_status='active')]
+        def lesson(ident, owner, day, start, end, **extra):
+            return dict(id=ident, student_id=owner, name=owner, date=day, start=start, end=end, duration=50, amount=1,
+                        status='paid', focus='Daily conversation', **extra)
+        lessons = [lesson('past', 'one', '2025-05-09', '14:00', '14:50'),
+                   lesson('done', 'two', '2025-05-16', '09:00', '09:50', lesson_note_status='unwritten'),
+                   lesson('soon', 'one', '2025-05-16', '18:00', '18:50', lesson_note_status='written')]
+        brief = dict(booking='soon', start='Start with the finished homework. Ask which part was hard.', practice_days=4,
+                     expressions=[dict(expression='run out of time', meaning='x', missed=True), dict(expression='<b>follow up</b>', meaning='x', missed=False)],
+                     homework=dict(booking='past', date='2025-05-09', text='Write about a trip.', status='completed', answer='I went to the airport.'),
+                     last_note=dict(booking='past', date='2025-05-09', title='Travel'))
+        asked, fail = [], []
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if url.path == '/api/admin/lesson-prep':
+                asked.append((route.request.method, parse_qs(url.query)['booking'][0]))
+                return route.fulfill(status=500, json=dict(error='Try again.')) if fail else route.fulfill(json=brief)
+            if url.path == '/api/student/me':
+                return route.fulfill(json=dict(student=None, teacher=True))
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], students=people, records=lessons, bookings=lessons, slots=[], voices=[]))
+            return route.abort()
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport=dict(width=1440, height=900), service_workers='block')
+                page.set_default_timeout(6000)
+                errors = []
+                page.on('pageerror', lambda exc: errors.append(str(exc)))
+                page.clock.install(time=datetime(2025, 5, 16, 13, 45, tzinfo=timezone(timedelta(hours=9))))
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=teacher')
+                rows = page.locator('#teacherTodayLessons .teacher-today-row')
+                expect(rows).to_have_count(2)
+                # The finished lesson asks only for its note. Nothing loads until the teacher opens a brief.
+                expect(rows.nth(0).locator('.lesson-prep')).to_have_count(0)
+                prep = rows.nth(1).locator('.lesson-prep')
+                self.assertEqual(asked, [])
+                fail.append(1)
+                prep.locator('summary').click()
+                expect(prep).to_contain_text('Try again.')
+                prep.locator('summary').click(); fail.clear(); prep.locator('summary').click()
+                expect(prep.locator('.lesson-prep-start')).to_have_text(brief['start'])
+                self.assertEqual(asked, [('GET', 'soon')] * 2)
+                expect(prep).to_contain_text('Homework · Finished')
+                expect(prep).to_contain_text('Practiced on 4 of the last 7 days · Last lesson 2025-05-09 · Travel')
+                expect(prep.locator('li').nth(0)).to_contain_text('Missed at the last review')
+                expect(prep.locator('li').nth(1)).to_contain_text('<b>follow up</b>')
+                self.assertIsNone(re.search('[가-힣]', prep.inner_text()))
+                for width in (320, 390, 768, 1440):
+                    page.set_viewport_size(dict(width=width, height=900))
+                    page.wait_for_function('() => document.documentElement.scrollWidth <= innerWidth + 1')
+                    self.assertGreaterEqual(prep.locator('summary').bounding_box()['height'], 44)
+                    note = rows.nth(1).get_by_role('button', name='Lesson Note').or_(rows.nth(1).get_by_role('button', name='Review note'))
+                    self.assertLess(note.bounding_box()['y'], prep.bounding_box()['y'])
+                    # Time and name share one line; the lesson type and the brief start under the name.
+                    for row in rows.all():
+                        time, name = row.locator(':scope > strong').bounding_box(), row.locator(':scope > div > strong').bounding_box()
+                        kind = row.locator(':scope > div > span').bounding_box()
+                        self.assertAlmostEqual(time['y'] + time['height'] / 2, name['y'] + name['height'] / 2, delta=1)
+                        self.assertAlmostEqual(kind['x'], name['x'], delta=1)
+                        self.assertLess(kind['height'], 30)
+                    self.assertAlmostEqual(prep.locator('summary').bounding_box()['x'], name['x'], delta=1)
+                    if os.environ.get('NOTE_SHOTS'):
+                        page.screenshot(path='/tmp/prep-%s.png' % width)
+                expect(prep.get_by_role('button', name='View homework')).to_be_visible()
+                prep.get_by_role('button', name='View homework').click()
+                expect(page.locator('#adminAllNotesPage')).to_be_visible()
+                self.assertEqual(errors, [])
+            finally:
+                browser.close()
+
     def test_teacher_menu_starts_the_current_lesson_note(self):
         from datetime import datetime, timezone, timedelta
         from urllib.parse import urlsplit
@@ -4005,6 +4088,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
                             const workspace=async()=>({students:[{id:'student',name:'Sample student'},{id:'other',name:'Another student'}]});
                             const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name;
+                            const isDirectoryAccount=()=>true,enrollmentStatus=()=>'active',compareStudentNames=()=>0;
                             let attempts=0;
                             async function api(path,data){if(data?.action==='assign'){attempts++;if(attempts===1)throw Error('Request failed');return {assigned:1}}return {page:1,pages:1,items:[{id:'material',title:'Sample material with a long title',filename:'sample.pdf'}]}}
                         """+library+"mountTeacherLibrary(document.querySelector(\'#teacherLibraryPage\'))")
@@ -6378,7 +6462,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page = browser.new_page(service_workers='block', viewport=dict(width=390, height=844))
             page.route('**/*', serve)
             page.goto('https://studio.test/')
-            page.wait_for_function('sessionReady')
+            page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
             page.evaluate("""async()=>{
                 const ui=await import('/static/speaking-kit/ui.js');
                 const kit=await import('/static/speaking-kit/bridge.js');
@@ -6513,7 +6597,56 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(trigger).to_be_focused()
                 expect(panel).to_be_hidden()
 
+            def small_reader(selector):
+                """The Reader beside a text keeps one even row and the full Reader's order."""
+                for width, height in ((320, 640), (413, 800), (813, 325), (1280, 800)):
+                    page.set_viewport_size(dict(width=width, height=height))
+                    wide = page.locator(selector).evaluate('e => e.clientWidth >= 376')
+                    skips = page.locator(selector + ' .learning-actions .speech-skip')
+                    expect(skips).to_have_count(2 if wide else 0)
+                    row = page.locator(selector).evaluate("""dock => [...dock.querySelectorAll(
+                        '.learning-actions>button,.diary-seek input,.reader-follow-position,.reader-dock-settings>summary')].map(e => {
+                        const r = e.getBoundingClientRect(); return [e.title || 'slider', r.left, r.right, r.top + r.height / 2, r.height, r.width]
+                    }).sort((a, b) => a[1] - b[1])""")
+                    self.assertEqual([e[0] for e in row][-3:], ['slider', '읽던 위치로 가기', '재생 설정'], (selector, width))
+                    for a, b in zip(row, row[1:]):
+                        self.assertAlmostEqual(a[3], b[3], delta=1, msg=row)
+                        if 'slider' not in (a[0], b[0]):
+                            self.assertAlmostEqual(b[1] - a[2], 4, delta=1, msg=row)
+                    self.assertEqual({(round(e[5]), round(e[4])) for e in row if e[0] != 'slider'}, {(44, 44)}, row)
+                page.set_viewport_size(dict(width=413, height=800))
+                # The words start on the toolbar's own edge, without a second frame around them.
+                self.assertEqual(page.locator(selector).evaluate("""dock => {
+                    const text = [...dock.closest('main').querySelectorAll('.material-reading-text,.lesson-note-main,.journal-shared-text')]
+                        .find(e => e.offsetWidth), box = text.getBoundingClientRect(), edge = dock.getBoundingClientRect(), css = getComputedStyle(text);
+                    return [Math.round(box.left - edge.left), Math.round(box.right - edge.right), css.borderLeftWidth, css.paddingLeft]
+                }"""), [0, 0, '0px', '0px'], selector)
+                target = page.locator(selector + ' .reader-follow-position')
+                expect(target).to_be_disabled()
+                page.locator(selector + ' .learning-actions button').first.click()
+                page.evaluate("fake.onWord(4)")
+                # The pause icon must stand out from its button while playing.
+                pause = page.locator(selector + ' .learning-actions button').first
+                expect(pause).to_have_css('background-color', 'rgb(36, 59, 83)')
+                expect(pause.locator('svg')).to_have_css('color', 'rgb(255, 255, 255)')
+                page.evaluate("fake.onState('idle')")
+                # Stopping keeps the last word as the reading position.
+                filler = "document.body.append(Object.assign(document.createElement('div'), {id: 'filler', style: 'height:3000px'}))"
+                page.evaluate(filler)
+                page.evaluate('scrollTo(0, document.documentElement.scrollHeight)')
+                expect(target).to_be_enabled()
+                expect(target).to_be_in_viewport()
+                target.click()
+                expect(target).to_be_disabled()
+                page.evaluate("document.querySelector('#filler').remove()")
+
             page.goto('https://studio.test/?page=my-lessons&tab=lessons')
+            page.evaluate("""() => { window.createSelectableSpeech = options => {
+                window.fake = options; let state = 'idle';
+                const set = next => { state = next; options.onState(next) };
+                return {get state() { return state }, start: () => set('playing'), pause: () => set('paused'), resume: () => set('playing'),
+                        stop: () => set('idle'), seek() {}, skip() {}, dispose() {}};
+            } }""")
             page.locator('.lesson-note-link').click()
             lesson_shadow=page.locator('#lessonNoteBody .lesson-note-speech .study-shadow-toggle')
             lesson_shadow.click()
@@ -6522,6 +6655,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.locator('#lessonNoteBody .reader-dock-settings>summary').click()
             page.locator('#lessonNoteBody .study-mode-switch').click()
             check('#lessonNoteBody .study-read-dock', 390, 844)
+            small_reader('#lessonNoteBody .study-read-dock')
             lesson_shadow.click()
             expect_shadowing_state(lesson_shadow, False)
             expect(page.locator('#lessonNoteBody .source-study-player')).to_be_empty()
@@ -6532,6 +6666,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.locator('#studentMaterialPreview .reader-dock-settings>summary').click()
             page.locator('#studentMaterialPreview .study-mode-switch').click()
             check('#studentMaterialPreview .study-read-dock', 320, 740)
+            small_reader('#studentMaterialPreview .study-read-dock')
             page.evaluate("view('myLessons',false,{learningTab:'vocab'});selectNotebookPane('vocab')")
             page.locator('.notebook-vocab-entry').get_by_role('button', name='Shadowing', exact=True).click()
             check('#notesPanel .shadow-control-dock', 390, 844)
@@ -6547,6 +6682,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             row.locator('.reader-dock-settings>summary').click()
             row.locator('.study-mode-switch').click()
             check('#sevenBeatitudesFeed .study-read-dock', 1440, 900)
+            small_reader('#sevenBeatitudesFeed .study-read-dock')
 
     def test_playback_landscape_and_focus(self):
         source = (ROOT / 'static/index.html').read_text()
@@ -7515,7 +7651,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
             page.add_init_script("HTMLMediaElement.prototype.play = async function() {}")
             page.route('**/*', serve)
             page.goto('https://studio.test/?page=passes')
-            page.wait_for_function('sessionReady')
+            page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
 
             def check(selector, count, equal=False, compact=False):
                 actions = page.locator(selector)

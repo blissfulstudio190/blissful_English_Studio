@@ -4098,7 +4098,7 @@ class BrowserDiary(unittest.TestCase):
                     page.on('pageerror',lambda e:errors.append(str(e)))
                     page.on('dialog',lambda d:d.accept())
                     page.goto(origin+'/?page=admin',wait_until='domcontentloaded')
-                    page.wait_for_function('sessionReady&&teacherEditorsReady')
+                    page.wait_for_function('sessionReady&&teacherEditorsReady&&!!window.studentJournal')
                     self.assertEqual(page.locator('#teacherNoteTemplate').count(),0)
 
                     def check(toggle,surface,writer):
@@ -6613,7 +6613,7 @@ class BrowserDiary(unittest.TestCase):
                 page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
                 page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
                 page.goto(origin,wait_until='domcontentloaded')
-                page.wait_for_function("typeof view==='function' && student?.id==='reviewer'")
+                page.wait_for_function("!!window.studentJournal && student?.id==='reviewer'")
                 page.evaluate("view('myLessons',false,{learningTab:'journey'})")
                 progress=page.locator('#mistakeProgress')
                 stages=progress.locator('.review-stage-button')
@@ -6718,7 +6718,7 @@ class BrowserDiary(unittest.TestCase):
                 errors=[]
                 page.on('pageerror',lambda error:errors.append(str(error)))
                 page.goto(origin,wait_until='domcontentloaded')
-                page.wait_for_function("typeof view==='function' && student?.id==='notes'")
+                page.wait_for_function("!!window.studentJournal && student?.id==='notes'")
                 def capture(name):
                     if folder:
                         Path(folder).mkdir(parents=True,exist_ok=True)
@@ -6852,7 +6852,7 @@ class BrowserDiary(unittest.TestCase):
                 errors=[]
                 page.on('pageerror',lambda error:errors.append(str(error)))
                 page.goto(origin,wait_until='domcontentloaded')
-                page.wait_for_function("typeof view==='function' && student?.id==='learner'")
+                page.wait_for_function("!!window.studentJournal && student?.id==='learner'")
                 def capture(name,selector):
                     if not screenshots:return
                     dest=Path(screenshots);dest.mkdir(parents=True,exist_ok=True)
@@ -9682,7 +9682,7 @@ class BrowserDiary(unittest.TestCase):
                         page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
                     page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
                     page.goto(origin,wait_until='domcontentloaded')
-                    page.wait_for_function("typeof view==='function' && student?.id==='journalist'" if author else "!!window.studioHomeCalendar")
+                    page.wait_for_function("!!window.studentJournal && student?.id==='journalist'" if author else "!!window.studioHomeCalendar")
                     return page
 
                 page=open_page(author=True)
