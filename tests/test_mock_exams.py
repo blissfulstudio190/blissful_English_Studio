@@ -375,6 +375,8 @@ class MockExams(unittest.TestCase):
                 page.locator('[data-speaking-mode=practice]').click()
                 start.click()
                 expect(page.locator('#speakingAutoSaveRow')).to_be_hidden()
+                # The row appears once the server says AI is ready. check() does not wait for it when the box is already ticked.
+                expect(page.locator('#speakingAutoLabel')).to_be_visible()
                 page.locator('#speakingAutoTranscribe').check()
                 # The row stays inside the card when the voice choice above it is unavailable.
                 self.assertTrue(page.locator('#speakingAutoLabel').evaluate(
