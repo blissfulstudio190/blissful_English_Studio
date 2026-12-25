@@ -12,7 +12,8 @@ import re
 import tempfile
 from pathlib import Path
 
-from scripts.payssam_browser_login import DASHBOARD, MERCHANT, MERCHANTS, ORIGIN, _at, verify_merchant
+from scripts.payssam_browser_login import (
+    DASHBOARD, MERCHANT, MERCHANTS, ORIGIN, _at, _screen, similar_labels, verify_merchant)
 
 STATE_FILE = Path("/etc/secrets/payssam-browser.json")
 _CONFIRM = re.compile(r"^1건의 청구서를\s*발송하시겠습니까\?$")
@@ -29,6 +30,14 @@ class DeliveryBlocked(Exception):
 
 class DeliveryRetryable(Exception):
     """A known temporary pre-send problem, safe to retry only before authorization."""
+
+
+class MerchantStalled(DeliveryRetryable):
+    """The business check stopped midway. The message names the fixed-text step.
+
+    Read-only lookups and voids may retry it. Sending hands over to the phone at
+    once, and the idle login check reports it instead of assuming an outage.
+    """
 
 
 def _transport_error(exc):
@@ -169,7 +178,25 @@ def _unique_visible(locator):
 def _signed_out(page):
     # An expired session first serves the requested page, then the manager site
     # redirects in the browser to ORIGIN/?returnUrl=... where login is shown.
-    return _at(page.evaluate("window.location.href"), ORIGIN)
+    from playwright.sync_api import Error
+    try:
+        url = page.evaluate("window.location.href")
+    except Error:
+        url = page.url  # Still navigating; never lose the step that stopped.
+    return _at(url, ORIGIN)
+
+
+def _stalled_step(page, stages, exc):
+    """Fixed text, a screen path and match counts only; never page content."""
+    from playwright.sync_api import Error, TimeoutError
+    kind = '시간 초과' if isinstance(exc, TimeoutError) else '화면 이동 또는 조작 오류'
+    message = f"{MERCHANT_UNCONFIRMED} (멈춘 단계: {stages[-1] if stages else '시작'} · {kind}"
+    try:
+        titles, names = similar_labels(page)
+        message += f" · 화면 {_screen(page.url)} · 비슷한 제목/사업장명 {titles}/{names}개"
+    except Error:
+        pass  # The page may still be moving. The step alone remains useful.
+    return message[:198] + ')'
 
 
 def _merchant(page):
@@ -181,7 +208,9 @@ def _merchant(page):
     except Exception as exc:
         if not _transport_error(exc) and _signed_out(page):
             raise DeliveryBlocked(LOGIN_REQUIRED) from None
-        raise
+        if _transport_error(exc):
+            raise
+        raise MerchantStalled(_stalled_step(page, stages, exc)) from None
     if not verified:
         if _signed_out(page):
             raise DeliveryBlocked(LOGIN_REQUIRED)
@@ -220,6 +249,8 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
         _merchant(page)
     except DeliveryBlocked:
         raise
+    except MerchantStalled as exc:
+        raise DeliveryBlocked(str(exc)) from None
     except Exception as exc:
         _blocked_or_disconnected(exc, "결제선생 로그인 또는 사업장 연결 확인이 필요합니다.")
     if not (isinstance(name, str) and 1 <= len(name) <= 15 and name.isprintable()
@@ -337,5 +368,9 @@ def manager_page(*, verify=True):
 
 def check_session():
     """Open the dashboard, verify the merchant and renew the session. Sends nothing."""
-    with manager_page():
-        return True
+    try:
+        with manager_page():
+            return True
+    except MerchantStalled as exc:
+        # An order would stop at this same step, so this is not an outage.
+        raise DeliveryBlocked(str(exc)) from None
