@@ -8414,11 +8414,12 @@ class BrowserDiary(unittest.TestCase):
             darkest=min(pixels.getdata(),key=sum)
             self.assertLess(sum(darkest),660,darkest)
             self.assertLess(max(darkest)-min(darkest),14,darkest)
-            # This card and Today's Learning share white rows on ivory.
-            tones=box.locator('.ten-steps li').evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
-            today=page.locator('#todayLearningList>.today-learning-row').evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
-            self.assertEqual(set(tones+today),{'rgb(255, 255, 255)'},(tones,today))
-            for card in ('#tenMinutes','.learning-daily'):expect(page.locator(card)).to_have_css('background-color','rgb(248, 245, 237)')
+            # Every step here has one light green on ivory, with a white start button. Today's Learning keeps its three tones.
+            tones=lambda selector:page.locator(selector).evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
+            self.assertEqual(tones('#tenMinutes .ten-steps li'),['rgb(227, 238, 223)']*3)
+            self.assertEqual(tones('#todayLearningList>.today-learning-row'),['rgb(248, 245, 237)','rgb(237, 243, 233)','rgb(240, 236, 246)'])
+            expect(box).to_have_css('background-color','rgb(248, 245, 237)')
+            expect(box.locator('.ten-start')).to_have_css('background-color','rgb(255, 255, 255)')
             fits('card')
             # On wide screens the garden ends with the second card. Today's Learning and My Progress share the next row.
             def beside(state):
