@@ -102,7 +102,7 @@ class BrowserDiary(unittest.TestCase):
                 Math.abs(g.left+g.right-r.left-r.right)<=2*zoom && Math.abs(g.top+g.bottom-r.top-r.bottom)<=2*zoom;
         }"""),str(button))
 
-    def assert_shadow_alignment(self,toggle):
+    def assert_shadow_alignment(self,toggle,beside=0):
         """Measure the visible control against the full row, not a shrink-wrapped actions group."""
         expect(toggle).to_be_visible()
         layout=toggle.evaluate("""button=>{
@@ -115,7 +115,7 @@ class BrowserDiary(unittest.TestCase):
                 overflow:row.scrollWidth-row.clientWidth};
         }""")
         self.assertIsNotNone(layout,str(toggle))
-        self.assertAlmostEqual(layout['offset'],0,delta=2,msg=layout)
+        self.assertAlmostEqual(layout['offset'],beside,delta=2,msg=layout)
         self.assertGreaterEqual(min(layout['width'],layout['height']),44,layout)
         self.assertGreaterEqual(layout['left'],-1,layout)
         self.assertLessEqual(layout['right'],layout['viewport']+1,layout)
@@ -3967,7 +3967,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
-        self.assertEqual(layers[-5:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','first-visit')])
+        self.assertEqual(layers[-6:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','first-visit')])
         self.assertIn('frontend/styles/layers-09.html',layers)
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
         markup="""<main class="wrap">
@@ -6586,12 +6586,12 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate('window.scrollTo(0,0)')
                     # Screenshot the real page, including navigation.
                     page.screenshot(path=str(dest/(name+'.png')),full_page=False,animations='disabled')
-                def geometry(selector,shadow=None):
+                def geometry(selector,shadow=None,beside=0):
                     for width,height in ((320,740),(390,844),(844,390),(768,1000),(1366,900)):
                         page.set_viewport_size({'width':width,'height':height})
                         if shadow is not None:
                             page.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
-                            self.assert_shadow_alignment(shadow)
+                            self.assert_shadow_alignment(shadow,beside)
                         overflow=page.locator(selector).evaluate('''e=>{const b=e.getBoundingClientRect();return {width:e.clientWidth,scroll:e.scrollWidth,overflowing:[...e.querySelectorAll('*')].filter(x=>x.clientWidth&&x.scrollWidth>x.clientWidth+2&&x.getClientRects().length).slice(0,16).map(x=>[x.tagName,x.className?.baseVal||x.className,x.clientWidth,x.scrollWidth]),outside:[...e.querySelectorAll('*')].filter(x=>x.getClientRects().length&&x.getBoundingClientRect().right>b.right+2).slice(0,20).map(x=>[x.tagName,x.id,x.className?.baseVal||x.className,x.type,x.getAttribute('aria-label'),x.parentElement.className,Math.round(x.getBoundingClientRect().right),Math.round(b.right)])}}''')
                         if overflow['scroll']>overflow['width']+2:capture(f'overflow-{width}',selector)
                         self.assertLessEqual(overflow['scroll'],overflow['width']+2,(width,selector,overflow))
@@ -6627,14 +6627,14 @@ class BrowserDiary(unittest.TestCase):
                 expect(first.locator('.vocab-entry-heading>b')).to_be_visible()
                 expect(first.locator('.vocab-entry-heading>b')).to_have_css('font-size','22px')
                 expect(first.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
-                def check_practice(scope):
+                def check_practice(scope,beside=0):
                     bar=scope.locator('.source-study-actions').first
                     shadow=bar.get_by_role('button',name='Shadowing',exact=True)
                     player=scope.locator('#'+shadow.get_attribute('aria-controls'))
                     expect(player).to_have_count(1)
                     expect(bar.get_by_role('button',name='Practice',exact=True)).to_have_count(0)
                     expect(shadow).to_have_attribute('aria-expanded','false')
-                    self.assert_shadow_alignment(shadow)
+                    self.assert_shadow_alignment(shadow,beside)
                     shadow.click()
                     expect(shadow).to_have_attribute('aria-expanded','true')
                     expect(player.locator('.shadow-inline')).to_have_count(1)
@@ -6643,7 +6643,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(player.locator('.read-inline')).to_have_count(1)
                     shadow.click()
                     expect(player).to_be_empty()
-                check_practice(first)
+                # A saved word keeps its 44px manage menu at the edge, 8px after Shadowing.
+                check_practice(first,beside=52)
                 def select_words(target, words):
                     target.evaluate('''(root,words)=>{
                         const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
@@ -6663,7 +6664,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(consent).to_have_count(0)
                 expect(first.locator('.shadow-inline')).to_be_visible()
                 expect(first.locator('.read-inline')).to_have_count(0)
-                geometry('#notesPanel',vocab_shadow)
+                geometry("#notesPanel",vocab_shadow,52)
                 capture('vocab-shadowing-desktop','#notesPanel')
                 page.set_viewport_size({'width':390,'height':844})
                 if screenshots:first.screenshot(path=str(Path(screenshots)/'vocab-shadowing-mobile.png'),animations='disabled')
@@ -6672,7 +6673,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(vocab_shadow).to_have_attribute('aria-pressed','false')
                 expect(first.locator('.notebook-practice .source-study-player')).to_be_empty()
                 page.set_viewport_size({'width':1366,'height':900})
-                geometry('#notesPanel',vocab_shadow)
+                geometry("#notesPanel",vocab_shadow,52)
                 page.set_viewport_size({'width':390,'height':844});capture('notebook-mobile','#notesPanel')
                 page.locator('[data-notebook-pane=scrap]').click()
                 self.assert_scrap_icon(page.locator('#scrapAdd'))
@@ -8521,6 +8522,142 @@ class BrowserDiary(unittest.TestCase):
                 post.get_by_role('button',name='게시글 더보기').click()
                 post.locator('.study-shadow-toggle').click()
                 record('Favbread',post)
+
+    def test_notebook_refresh_keeps_open_practice(self):
+        """A slow notebook refresh must not close a recording, a draft or a memo already in use."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('speaker','Sample','speaker@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                for key,expression in (('v1','Take a moment'),('v2','Make a plan'),('v3','Keep in touch')):
+                    studio.studio_save(c,'vocab','speaker',dict(expression=expression,meaning='뜻'),key)
+                studio.studio_save(c,'scrap','speaker',dict(title='Take a walk',text='Take a walk by the river.'),'s1')
+            client=studio.app.test_client()
+            with client.session_transaction() as session:session.update(student_id='speaker',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True,args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']) as browser:
+                page=browser.new_page(viewport=dict(width=360,height=780),service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.route('**/api/studio/pronunciation',lambda r:r.fulfill(json=dict(enabled=True)))
+                page.goto(origin+'/?page=my-lessons&tab=vocab',wait_until='domcontentloaded')
+                page.wait_for_function("()=>!!student&&vocabItems.length===3")
+                page.evaluate("selectNotebookPane('vocab')")
+                row=lambda text:page.locator('#vocabList .notebook-vocab-entry').filter(has_text=text)
+                expect(row('Take a moment')).to_be_visible()
+
+                # Hold the server answer so the student always acts before it arrives.
+                page.evaluate("""()=>{const load=workspace;
+                    workspace=async()=>{const data=await load();await new Promise(done=>window.releaseNotebook=done);return data};
+                    window.refreshNotebook=()=>{window.releaseNotebook=null;window.notebookRefresh=loadVocabulary()}}""")
+                def refresh(act):
+                    page.evaluate('refreshNotebook()')
+                    page.wait_for_function('()=>!!window.releaseNotebook')
+                    act()
+                    page.evaluate('async()=>{releaseNotebook();await notebookRefresh}')
+
+                word=row('Take a moment')
+                mic=word.locator('.diary-record-icon')
+                def start():
+                    word.locator('.study-shadow-toggle').first.click()
+                    mic.click()
+                    expect(mic).to_have_attribute('data-recording','true')
+                refresh(start)
+                expect(mic).to_have_attribute('data-recording','true')
+                page.wait_for_timeout(600)
+                mic.click()
+                expect(word.locator('.speech-feedback-action')).to_be_enabled()
+                # The finished take also survives, while other rows show the new data in order.
+                def change():
+                    with studio.db() as c:
+                        studio.studio_save(c,'vocab','speaker',dict(expression='Call it a day',meaning='마치다'),'v4')
+                        c.execute("DELETE FROM studio_items WHERE id='v2'")
+                change()
+                refresh(lambda:None)
+                expect(word.locator('.speech-feedback-action')).to_be_enabled()
+                expect(row('Make a plan')).to_have_count(0)
+                expect(row('Call it a day')).to_have_count(1)
+                self.assertEqual(page.evaluate("[...document.querySelectorAll('#vocabList .notebook-pronounce')].map(e=>e.textContent)"),
+                                 page.evaluate('vocabItems.map(r=>r.expression)'))
+
+                editing=row('Keep in touch')
+                def edit():
+                    editing.locator('.vocab-management > summary').click()
+                    page.get_by_role('button',name='표현 편집',exact=True).locator('visible=true').click()
+                    editing.get_by_label('뜻 또는 예문',exact=True).fill('연락하고 지내다')
+                refresh(edit)
+                field=editing.get_by_label('뜻 또는 예문',exact=True)
+                expect(field).to_have_value('연락하고 지내다')
+                page.evaluate('window.releaseNotebook=null')
+                editing.locator('.vocab-expression-editor').get_by_role('button',name='저장',exact=True).click()
+                page.wait_for_function('()=>!!window.releaseNotebook')
+                page.evaluate('releaseNotebook()')
+                expect(row('연락하고 지내다')).to_have_count(1)
+                expect(editing.locator('.vocab-expression-editor')).to_be_hidden()
+
+                page.evaluate("selectNotebookPane('scrap')")
+                scrap=page.locator('#scrapList .saved-post')
+                def note():
+                    scrap.locator('.study-shadow-toggle').click()
+                    scrap.locator('.scrap-memo > summary').click()
+                    scrap.get_by_label('스크랩 메모',exact=True).fill('River words')
+                refresh(note)
+                expect(scrap.locator('.shadow-control-dock')).to_be_visible()
+                expect(scrap.get_by_label('스크랩 메모',exact=True)).to_have_value('River words')
+
+                # A record changed elsewhere is always shown, even while its row is open.
+                with studio.db() as c:
+                    studio.studio_save(c,'vocab','speaker',dict(expression='Take a break',meaning='쉬다'),'v1')
+                page.evaluate("selectNotebookPane('vocab')")
+                refresh(lambda:None)
+                expect(row('Take a break')).to_have_count(1)
+                expect(row('Take a moment')).to_have_count(0)
+
+    def test_notebook_keeps_words_near_the_top_and_steps_readable(self):
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('speaker','Sample','speaker@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'vocab','speaker',dict(expression='Call it a day',meaning='하루를 마치다'),'v1')
+            client=studio.app.test_client()
+            with client.session_transaction() as session:session.update(student_id='speaker',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True,args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']) as browser:
+                page=browser.new_page(viewport=dict(width=390,height=844),service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.route('**/api/studio/pronunciation',lambda r:r.fulfill(json=dict(enabled=True)))
+                page.goto(origin+'/?page=my-lessons&tab=vocab',wait_until='domcontentloaded')
+                page.wait_for_function("()=>!!student&&vocabItems.length===1")
+                page.evaluate("selectNotebookPane('vocab')")
+                entry=page.locator('.notebook-vocab-entry')
+                for width in (320,390,1280):
+                    page.set_viewport_size(dict(width=width,height=844))
+                    self.assertLessEqual(entry.evaluate("e=>e.getBoundingClientRect().top-document.querySelector('#notesPanel').getBoundingClientRect().top"),250,width)
+                    self.assertEqual(page.locator('.notebook-navigation>button').evaluate_all("b=>new Set(b.map(x=>x.offsetTop)).size"),1,width)
+                    entry.locator('.vocab-pronunciation .study-shadow-toggle').click()
+                    steps=entry.locator('.practice-steps .learning-actions>button')
+                    self.assertEqual([t.replace('\n',' ') for t in steps.all_inner_texts()],['원어민 듣기','녹음','발음 피드백'])
+                    self.assertTrue(steps.evaluate_all("b=>new Set(b.map(x=>x.offsetTop)).size===1&&b.every(x=>x.scrollWidth<=x.clientWidth+1)"),width)
+                    # The meaning stays between the word and its player.
+                    self.assertTrue(entry.evaluate("""e=>{const y=s=>e.querySelector(s).getBoundingClientRect();
+                        return y('.vocab-entry-heading').bottom<=y('.extra-text').bottom&&y('.extra-text').bottom<=y('.practice-steps').top+1}"""),width)
+                    expect(entry.locator('.practice-step-stop')).to_be_hidden()
+                    # The manage menu is one centred 44px icon, without the browser's own disclosure arrow.
+                    self.assertEqual(entry.locator('.vocab-management>summary').evaluate("e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return [/flex|grid/.test(s.display),r.width,r.height,e.scrollHeight<=e.clientHeight+1]}"),[True,44,44,True],width)
+                    entry.locator('.vocab-pronunciation .study-shadow-toggle').click()
+                entry.locator('.vocab-pronunciation .study-shadow-toggle').click()
+                mic=entry.locator('.diary-record-icon');mic.click()
+                status=entry.locator('.practice-steps .message')
+                expect(status).to_have_attribute('data-recording','true')
+                expect(status).to_contain_text('녹음 중')
+                expect(status).to_have_css('font-size','17px')
+                page.wait_for_timeout(1200);mic.click()
+                expect(status).not_to_have_attribute('data-recording','true')
+                expect(entry.locator('.practice-take-label')).to_have_text('내 녹음')
+                expect(entry.locator('.practice-take-label')).to_be_visible()
 
     def test_teacher_plans_topics_by_month(self):
         with self.studio_server() as (studio,origin), sync_playwright() as pw:
