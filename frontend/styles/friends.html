@@ -11,9 +11,9 @@
  .neighbor-surface button.primary,#learningGarden .friend-strip button.primary{background:#315f50;color:white}
  .neighbor-surface button:disabled,#learningGarden .friend-strip button:disabled{opacity:.72}
  .neighbor-surface input{flex:1 1 118px}
- .neighbor-surface :is(.friend-search,.friend-name-form){flex-wrap:nowrap;gap:var(--studio-control-gap,8px)}
- .neighbor-surface :is(.friend-search,.friend-name-form) input{width:100%;flex:1 1 0;min-width:0}
- .neighbor-surface :is(.friend-search,.friend-name-form) button{flex:none;white-space:nowrap}
+ .neighbor-surface .friend-search{flex-wrap:nowrap;gap:var(--studio-control-gap,8px)}
+ .neighbor-surface .friend-search input{width:100%;flex:1 1 0;min-width:0}
+ .neighbor-surface .friend-search button{flex:none;white-space:nowrap}
  .neighbor-surface button[aria-pressed=true]{background:#e4ede3;border-color:#315f50}
  .neighbor-surface .friend-results .person+ .person{margin-top:0}
  .neighbor-surface .friend-line+*,.neighbor-surface section>*+*{margin-top:10px}
@@ -132,4 +132,10 @@
  #headerCommunity>summary{position:relative}
  #headerCommunity>summary>.neighbor-count{position:absolute;top:-6px;right:-6px}
  #neighborsNav>.neighbor-count{margin-inline-start:auto}
+ .garden-post .garden-post-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:8px 10px 0}
+ .garden-post .garden-post-top>strong{min-width:0;padding:0;overflow-wrap:anywhere}
+ .garden-post .garden-post-actions{flex-wrap:nowrap}
+ .garden-post .garden-post-actions>button{flex:1 1 0;min-width:0;padding-inline:4px!important;white-space:nowrap}
+ @media(max-width:560px){.garden-post .garden-post-actions{flex-direction:column;align-items:stretch;justify-content:flex-end}.garden-post .garden-post-actions>button{flex:none;width:100%}}
+ @media(max-width:400px){.neighbor-surface .friend-line.person{flex-wrap:wrap;gap:4px}.neighbor-surface .friend-line.person>strong{flex:1 1 40px;min-width:0}.neighbor-surface .friend-line.person>button:not([data-studio-more]){padding-inline:6px!important;font-size:15px}}
 </style>

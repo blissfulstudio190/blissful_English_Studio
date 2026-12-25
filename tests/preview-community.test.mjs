@@ -100,9 +100,9 @@ test('garden privacy, requests, chat, water and blocking use frame-owned data',(
  const {friends,state}=fixture();
  const {code}=friends('list');
  friends('scope',{audience:'private'});
- friends('rename',{name:'My garden'});
  assert.equal(friends('list').audience,'private');
- assert.equal(friends('visit',{code}).name,'My garden');
+ assert.equal(friends('visit',{code}).mine,true);
+ assert.throws(()=>friends('rename',{name:'My garden'}));
  for(let i=0;i<2;i++)friends('water',{code});
  assert.equal(state.gardenPreferences.drops,1);
  const p=friends('search',{query:'June'}).people[0];
