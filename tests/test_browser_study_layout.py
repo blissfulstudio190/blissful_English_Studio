@@ -5075,6 +5075,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     else:
                         expect(page.locator('#speakingReadingLimitRow')).to_be_hidden()
                     expect(page.locator('#speakingPhase')).to_have_text('준비 시간')
+                    # Questions 8 to 10 are heard only, and the timed exam offers no text button.
+                    if number in (8,9,10):
+                        expect(page.locator('#speakingPrompt')).to_be_hidden()
+                        expect(page.locator('#speakingInformation')).to_be_visible()
+                    else:
+                        expect(page.locator('#speakingPrompt')).to_be_visible()
+                    expect(page.locator('#speakingShowText')).to_be_hidden()
                     expect(page.locator('#speakingAdvance')).to_be_hidden()
                     expect(page.locator('#speakingListen')).to_be_hidden()
                     expect(page.locator('#speakingQuestion .speaking-more')).to_have_count(0)
@@ -5109,6 +5116,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual(page.evaluate('sent.length'),0)
                     timed_question(number,prep,answer,reading)
                 self.assertEqual(page.evaluate("spoken.find(x=>x.text.includes('Could you tell me')).text.split('Could you tell me').length"),3)
+                # Each part is explained once, before its first question.
+                guides=page.evaluate("[...new Set(spoken.map(x=>x.text).filter(x=>/^Questions? \\d/.test(x)).map(x=>x.split('.')[0]))]")
+                self.assertEqual(guides,['Questions 1 and 2','Questions 3 and 4','Questions 5 to 7','Questions 8 to 10','Question 11'])
                 self.assertTrue(page.evaluate("spoken.every(x=>x.voice==='male'&&x.tone==='toss-instructions')"))
                 self.assertEqual(page.evaluate("spoken.find(x=>x.text.includes('Could you tell me')).text.split('\\n').length"),2)
                 self.assertEqual(page.evaluate("notices.slice(0,2)"),['listening','speakingExam'])
@@ -5306,11 +5316,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.locator('#speakingAdvance').click()
                         page.clock.run_for(100)
                         continue
-                    if number==3:
-                        # Reading the question stops the countdown.
-                        page.locator('#speakingShowText').click()
-                        page.clock.run_for(8000)
-                        expect(page.locator('#speakingPhase')).not_to_contain_text('답변 중')
+                    # The timed exam never offers the text of a question that can be heard.
+                    expect(page.locator('#speakingShowText')).to_be_hidden()
                     page.locator('#speakingSkip').click()
                 expect(page.locator('#speakingAdjustment')).to_be_visible()
                 expect(page.locator('#speakingAdjustment')).to_contain_text('1차 7문항')
@@ -5511,6 +5518,56 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingStart')).to_be_focused()
                 expect(page.locator('#speakingRecordings audio')).to_have_count(0)
                 expect(page.locator('#speakingSimulationPanel')).to_be_visible()
+                # Practice plays the question first and offers its text behind a button.
+                prompt,show=page.locator('#speakingPrompt'),page.locator('#speakingShowText')
+                def begin(exam,mode):
+                    page.evaluate("id=>{student={id};window.studioSpeakingSimulation.sync()}",exam+'-'+mode)
+                    page.locator(f'[data-speaking-mode={mode}]').click()
+                    page.locator(f'[data-speaking-exam={exam}]').click()
+                    page.locator('#speakingStart').click()
+                    for _ in range(7 if exam=='opic' else 0):
+                        page.locator('#speakingSurveyOptions input').first.check()
+                        page.locator('#speakingSurveyNext').click()
+                    if exam=='opic':
+                        page.locator('#speakingAssessmentOptions input').nth(2).check()
+                    page.locator('#speakingVoiceChoice').check()
+                    page.locator('#speakingBeginExam').click()
+                begin('opic','practice')
+                for _ in range(2):
+                    expect(prompt).to_be_hidden()
+                    expect(page.locator('.speaking-interview')).to_be_visible()
+                    show.click()
+                    expect(prompt).to_be_visible()
+                    expect(show).to_be_hidden()
+                    page.locator('#speakingSkip').click()
+                begin('toss','practice')
+                for number in range(1,8):
+                    expect(page.locator('#speakingQuestionNumber')).to_have_text(f'{number} / 11')
+                    expect(prompt).to_be_visible()
+                    expect(show).to_be_hidden()
+                    page.locator('#speakingSkip').click()
+                expect(prompt).to_be_hidden()
+                page.locator('#speakingAdvance').click()
+                expect(page.locator('#speakingPhase')).to_have_text('자료 읽기')
+                expect(prompt).to_be_hidden()
+                page.locator('#speakingAdvance').click()
+                expect(page.locator('#speakingPhase')).to_have_text('준비 시간')
+                expect(prompt).to_be_hidden()
+                show.click()
+                expect(prompt).to_be_visible()
+                # When the sound fails, the timed exam still shows the directions and the question.
+                page.evaluate("()=>{requestAzureAudio=async()=>{throw Error('Test voice failure')}}")
+                begin('toss','exam')
+                expect(page.locator('#speakingPhase')).to_have_text('시험 안내')
+                expect(prompt).to_contain_text('Read a text aloud')
+                page.clock.run_for(5000)
+                expect(page.locator('#speakingPhase')).to_have_text('시험 안내')
+                page.clock.run_for(12000)
+                expect(page.locator('#speakingPhase')).to_have_text('준비 시간')
+                expect(prompt).to_be_visible()
+                begin('opic','exam')
+                expect(prompt).to_be_visible()
+                expect(show).to_be_hidden()
             finally:
                 browser.close()
 

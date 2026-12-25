@@ -387,6 +387,15 @@ const StudioSpeakingExam = (() => {
  }
  function clock(seconds){const s=Math.max(0,Math.ceil(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
  const voiceProfiles=Object.freeze({opic:Object.freeze({voice:'jenny',tone:'opic-interview'}),toss:Object.freeze({voice:'male',tone:'toss-instructions'})});
+ // The timed exam explains each part once, on screen and aloud, before its first question.
+ // Written for the studio. The text never changes, so each account's speech cache can reuse it.
+ const tossDirections=Object.freeze({
+  0:['Questions 1–2','Questions 1 and 2. Read a text aloud. You will read the text on your screen aloud. You have 45 seconds to get ready and 45 seconds to read each text.'],
+  2:['Questions 3–4','Questions 3 and 4. Describe a picture. You will describe the picture on your screen in as much detail as you can. You have 45 seconds to get ready and 30 seconds to speak about each picture.'],
+  4:['Questions 5–7','Questions 5 to 7. Respond to questions. Imagine that you are taking part in a telephone interview. You have 3 seconds to get ready after each question. Speak for 15 seconds on questions 5 and 6, and for 30 seconds on question 7.'],
+  7:['Questions 8–10','Questions 8 to 10. Respond to questions using the information provided. First, you have 45 seconds to read the information. Then listen to three questions. You have 3 seconds to get ready after each question. Speak for 15 seconds on questions 8 and 9, and for 30 seconds on question 10. You will hear question 10 twice.'],
+  10:['Question 11','Question 11. Express an opinion. You will give your opinion about a topic and explain your reasons. You have 45 seconds to get ready and 60 seconds to speak.']
+ });
  // Budget by complete linked tasks. Practice feedback and re-recording are untimed.
  function quickPractice(items,minutes,weak=[]){
   const groups=new Map();
@@ -404,5 +413,5 @@ const StudioSpeakingExam = (() => {
   }
   return chosen.length?chosen:weighted[0];
  }
- return Object.freeze({configure,catalog,recall,similar,available,quickPractice,practicePool,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,validSurvey,assessment,levelLabels,surveyLabels,goals,goalChoices,goalLabel,goalOption,goalGuide,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
+ return Object.freeze({configure,catalog,recall,similar,available,quickPractice,practicePool,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,validSurvey,assessment,levelLabels,surveyLabels,goals,goalChoices,goalLabel,goalOption,goalGuide,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles,tossDirections});
 })();
