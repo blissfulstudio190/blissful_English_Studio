@@ -112,7 +112,7 @@ async function teacherStudentLearning(owner,gardenOnly=false){if(qaIdentity()!==
 async function renderTeacherGarden(el,owner,epoch){
  const box=make('div','card teacher-garden-card');
  box.lang='en';
- box.textContent='Loading Garden…';
+ box.textContent='Loading Greenhouse…';
  el.append(box);
  try{
   const d=await teacherStudentLearning(owner,true);
@@ -124,7 +124,7 @@ async function renderTeacherGarden(el,owner,epoch){
   if(label)info.append(label);
   main.append(visual,info);
   const heading=make('div','garden-heading'),counts=make('div','tiny');
-  heading.append(make('span','','Garden'),make('span','tiny','Completed · '+g.cycle));
+  heading.append(make('span','','Greenhouse'),make('span','tiny','Completed · '+g.cycle));
   counts.textContent=gardenCounts(d.garden);
   box.replaceChildren(heading,main,counts);
  }catch(err){if(isManagedStudent(owner,epoch)&&box.isConnected)box.textContent=err.message}

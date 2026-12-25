@@ -5085,6 +5085,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                   ]}}
                 """+(ROOT/'frontend/js/friends.js').read_text())
                 page.evaluate('studioFriends.openPage()')
+                page.get_by_role('tab',name='My Neighbors').click()
                 row = page.locator('#neighborsBoard .person')
                 more = row.get_by_role('button',name='Example Friend 관리')
                 expect(more).to_be_visible()

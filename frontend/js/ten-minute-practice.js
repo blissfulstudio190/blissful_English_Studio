@@ -227,7 +227,7 @@
    const d=await learningApi('garden');
    if(who!==qaIdentity()||who!==owner)return;
    garden=d;paintGarden(d);
-   if(at===moment&&before&&(d.growth_points>before.growth_points||d.master_count>before.master_count))growth('정원이 조금 자랐어요');
+   if(at===moment&&before&&(d.growth_points>before.growth_points||d.master_count>before.master_count))growth('Greenhouse가 조금 자랐어요');
   }catch{}
  }
  // Close the day in place. The card shows it at once and the overview follows.

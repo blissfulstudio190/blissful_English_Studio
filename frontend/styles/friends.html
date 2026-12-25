@@ -26,9 +26,9 @@
  button.garden-water-button.garden-water-button[data-action-icon]::before{width:22px;height:22px;margin-inline-end:4px;vertical-align:-5px;flex:none}
  .neighbor-surface button:disabled,#learningGarden .friend-strip button:disabled{opacity:.72}
  .neighbor-surface input{flex:1 1 118px}
- .neighbor-surface :is(.friend-search,.friend-name-form){flex-wrap:nowrap;gap:var(--studio-control-gap,8px)}
- .neighbor-surface :is(.friend-search,.friend-name-form) input{width:100%;flex:1 1 0;min-width:0}
- .neighbor-surface :is(.friend-search,.friend-name-form) button{flex:none;white-space:nowrap}
+ .neighbor-surface .friend-search{flex-wrap:nowrap;gap:var(--studio-control-gap,8px)}
+ .neighbor-surface .friend-search input{width:100%;flex:1 1 0;min-width:0}
+ .neighbor-surface .friend-search button{flex:none;white-space:nowrap}
  .neighbor-surface button[aria-pressed=true]{background:#e4ede3;border-color:#315f50}
  .neighbor-surface .friend-results .person+ .person{margin-top:0}
  .neighbor-surface .friend-line+*,.neighbor-surface section>*+*{margin-top:10px}
@@ -112,9 +112,33 @@
  @media(max-height:450px){dialog.friend-sheet{padding:10px}.friend-sheet .thread{max-height:35dvh}}
 
  #neighborsBoard{padding:12px;font-size:16px}
- .neighbor-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0 0 4px}
+ .neighbor-tabs{display:grid;grid-template-columns:repeat(4,auto);gap:4px;margin:0 0 4px}
  #neighborsBoard .neighbor-tabs>button{margin:0;width:100%;padding:4px;border-radius:var(--studio-control-radius);text-align:center;justify-content:center}
- #neighborsBoard [role=tabpanel][hidden]{display:none}
+ #neighborsBoard :is([role=tabpanel],.neighbor-tabs)[hidden]{display:none}
+ .garden-feed-own>span{flex:1 1 150px;color:#40574a;font-size:16px;word-break:keep-all}
+ .garden-feed-scope{flex-wrap:nowrap;justify-content:flex-end}
+ .garden-feed-scope>span{flex:none}
+ .neighbor-surface .garden-feed-scope>select{flex:0 1 270px}
+ .garden-post>small>span{display:inline-block}
+ .garden-post>small>span+span::before{content:'· '}
+ .garden-feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px}
+ .garden-feed:empty{display:none}
+ .garden-post{display:flex;flex-direction:column;min-width:0;border:1px solid #dae2d8;border-radius:16px;overflow:hidden;background:#fff}
+ .garden-post-picture{background:linear-gradient(#eff5ed,#f9f5e8);aspect-ratio:1;position:relative}
+ .garden-post-picture>svg{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px)}
+ .garden-post>:is(strong,small){padding:0 10px;overflow-wrap:anywhere}
+ .garden-post>strong{margin-top:10px;font-size:16px;line-height:1.35}
+ .garden-post-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px 10px;margin-top:auto}
+ .garden-post-actions:empty{padding:0 0 10px}
+ .garden-post-actions>button{flex:1 1 auto}
+ .garden-post-actions>small{flex:1 1 auto;text-align:center}
+ .neighbor-surface .garden-post-actions>button[data-studio-more]{flex:0 0 var(--studio-ui-control);display:inline-flex;align-items:center;justify-content:center;padding:0}
+ .garden-post>[role=status]{padding:0 10px 10px;margin:0;color:#754328}
+ .garden-post>[role=status]:empty,#neighborPanel-feed>[role=status]:empty{display:none}
+ .neighbor-surface .garden-feed-more{display:block;margin:12px auto 0}
+ .neighbor-surface .garden-feed-more[hidden]{display:none}
+ @media(max-width:359px){.neighbor-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:560px){.garden-feed{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.garden-post-actions{padding-inline:8px}}
  #neighborsBoard [role=tabpanel]>.friend-search{margin-top:10px}
  #neighborsBoard [role=tabpanel]>:first-child:is(.person){border-top:0}
  #neighborsBoard [role=tabpanel]>small{padding:14px 4px}
@@ -125,4 +149,11 @@
  #headerCommunity>summary{position:relative}
  #headerCommunity>summary>.neighbor-count{position:absolute;top:-6px;right:-6px}
  #neighborsNav>.neighbor-count{margin-inline-start:auto}
+ .garden-post .garden-post-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:8px 10px 0}
+ .garden-post .garden-post-top>strong{min-width:0;padding:0;overflow-wrap:anywhere}
+ .garden-post .garden-post-actions{flex-wrap:nowrap}
+ .garden-post .garden-post-actions>button{flex:1 1 0;min-width:0;padding-inline:4px!important;white-space:nowrap}
+ @media(max-width:560px){.garden-post .garden-post-actions{flex-direction:column;align-items:stretch;justify-content:flex-end}.garden-post .garden-post-actions>button{flex:none;width:100%}}
+ /* A neighbor with up to three buttons stays on one line on the narrowest phones; a long name wraps beside them. */
+ @media(max-width:400px){.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4))){flex-wrap:nowrap;gap:4px}.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4)))>strong{flex:1 1 0;min-width:0}.neighbor-surface .friend-line.person>button:not([data-studio-more]){flex:0 1 auto;min-width:0;padding-inline:5px!important;font-size:14px;white-space:nowrap}}
 </style>
