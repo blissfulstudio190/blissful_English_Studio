@@ -8416,7 +8416,7 @@ class BrowserDiary(unittest.TestCase):
             def marked(text,color,card=box):
                 mark=card.locator('.title-mark')
                 expect(mark).to_have_text(text)
-                self.assertIn(strokes[color],mark.evaluate('e=>getComputedStyle(e).backgroundImage'))
+                expect(mark).to_have_css('background-color',strokes[color])
                 expect(card).to_have_css('background-color','rgb(255, 255, 255)')
                 # The stroke keeps the title's own typeface and leaves its text on the card's left edge.
                 self.assertTrue(mark.evaluate('''e=>{const a=getComputedStyle(e),b=getComputedStyle(e.parentElement);
