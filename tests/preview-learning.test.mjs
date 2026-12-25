@@ -62,6 +62,10 @@ test('sample dictionary marks saved words and keeps their details and folder',()
  assert.equal(request('learning/dictionary').folders[0],'Travel');
  assert.equal(lookup('감사').senses[0].expression,'gratitude');
  assert.throws(()=>lookup('unknown'));
+ assert.equal(request('learning/dictionary').mode,'ko');
+ request('learning/dictionary/mode',{mode:'en'});assert.equal(request('learning/dictionary').mode,'en');
+ const english=request('learning/dictionary',{text:'joy',mode:'en',consent:true}).senses[0];
+ assert.equal(english.meaning,'a feeling of great happiness');assert.equal(english.example_translation,'');
 });
 
 test('priority, deadlines, reopening, recurring journal and practice tasks update independently',()=>{
