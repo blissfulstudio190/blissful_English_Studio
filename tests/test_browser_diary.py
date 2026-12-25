@@ -8505,6 +8505,22 @@ class BrowserDiary(unittest.TestCase):
             expect(box.locator('li>span:first-child')).to_have_text(['표현 1개 떠올리기'])
             expect(box).not_to_contain_text('Finished!')
             fits('enough');beside('enough')
+            # With nothing left to review the card stays as Finished!, even when no practice was recorded here today.
+            with studio.db() as c:
+                c.execute("UPDATE ten_minute_days SET day='2026-01-03' WHERE day<>'2026-01-01'")
+                before=[tuple(r) for r in c.execute('SELECT item_id,next_review FROM vocab_review_schedule')]
+                c.execute("UPDATE vocab_review_schedule SET next_review='2999-01-01'")
+                c.execute("INSERT INTO vocab_review_schedule(item_id,stage,next_review,last_review) VALUES('w3',1,'2999-01-01',?) ON CONFLICT(item_id) DO NOTHING",(day,))
+                added='w3' not in [r[0] for r in before]
+            page.reload(wait_until='domcontentloaded')
+            expect(box.locator('h3')).to_have_text('Finished!')
+            expect(box).to_contain_text('오늘 복습할 건 다 했어요')
+            expect(box.locator('li')).to_have_count(0)
+            expect(box.get_by_role('button')).to_have_count(0)
+            fits('nothing-due');beside('nothing-due')
+            with studio.db() as c:
+                c.executemany('UPDATE vocab_review_schedule SET next_review=? WHERE item_id=?',[(when,item) for item,when in before])
+                if added:c.execute("DELETE FROM vocab_review_schedule WHERE item_id='w3'")
             # A failed save says so and keeps what was done on the screen.
             with studio.db() as c:
                 c.execute("UPDATE ten_minute_days SET day='2026-01-02' WHERE day<>'2026-01-01'")

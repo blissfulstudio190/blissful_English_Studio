@@ -21,6 +21,8 @@
   if(words||d.mistakes_due&&!homework)list.push({kind:'speak',name:stepName('speak'),minutes:3});
   return list;
  }
+ // Only a member with something to review can have finished it.
+ const reviewed=d=>!!(d.vocabulary||d.mistake_progress?.waiting||d.mistake_progress?.completed||d.homework?.completed);
  function paint(d){
   if(running&&owner===qaIdentity()){
    today=d;host.hidden=false;
@@ -32,7 +34,12 @@
   if(!canUseVocabulary()||!studioLearningInteractive())return;
   owner=qaIdentity();today=d;plan=steps(d);
   if(d.ten_minutes){paintDone(d.ten_minutes,plan.length>0,settled);return}
-  if(!plan.length){paintStart(d);return}
+  if(!plan.length){
+   // Nothing left to review is a finished day too, wherever the reviews were done.
+   if(reviewed(d))paintDone({finished:true,steps:[]},false,false,'오늘 복습할 건 다 했어요');
+   else paintStart(d);
+   return;
+  }
   const list=make('ul','ten-steps');
   for(const step of plan){
    const row=make('li');row.append(make('span','',step.name),make('span','ten-minutes',step.minutes+'분'));list.append(row);
@@ -42,14 +49,14 @@
  }
  // The day is closed: the card keeps its place until tomorrow. Stopping early is enough too,
  // so it never shows what was left undone.
- function paintDone(record,more,focus){
+ function paintDone(record,more,focus,hint='오늘의 10분을 다 했어요'){
   const list=make('ul','ten-steps'),heading=make('h3','ten-finish',record.finished?'Finished!':'오늘은 여기까지, 충분해요');
   heading.tabIndex=-1;if(record.finished)heading.lang='en';
   for(const {kind,count} of record.steps){
    const row=make('li'),check=make('span','ten-check','✓');check.setAttribute('role','img');check.setAttribute('aria-label','완료');
    row.append(make('span','',stepName(kind,count)),check);list.append(row);
   }
-  host.replaceChildren(heading,...(record.finished?[make('p','ten-hint','오늘의 10분을 다 했어요')]:[]),list);
+  host.replaceChildren(heading,...(record.finished?[make('p','ten-hint',hint)]:[]),...(record.steps.length?[list]:[]));
   if(more)host.append(actions(button('조금 더 하기','link',()=>void start())));
   host.hidden=false;
   if(focus&&(document.activeElement===document.body||host.contains(document.activeElement)))heading.focus({preventScroll:true});
