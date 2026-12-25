@@ -490,3 +490,7 @@ Single teacher phone loads ranged from 2.1 to 2.6 s. Teacher pages scrolled at 5
 ### Live diary correction (2026-12-25)
 
 AI 다듬기 in the journal sends `stream: true`. `studio_correction_stream.py` reads the provider's event stream on its own thread and passes the corrected text on as JSON lines; the last line holds the status and the saved result. Nothing is sent before the first text, so an early failure keeps its normal HTTP status. If the writer leaves, the correction is still saved. If it fails midway, the unfinished text goes away and the use is returned. Requests without `stream` answer as before, and so do vocabulary and note corrections. The `AI call` log line adds `first text`. Tests use a stand-in provider; no real provider stream was available.
+
+## Unused style cleanup (December 25, 2026)
+
+About 60 KB of the 1.19 MB style source was removed. A rule went only if it needs a class or ID that no source file contains, or if a later rule with the same selector, conditions and importance always replaces it. Nested rules and newer CSS values were left alone. The computed style of every element on the guest, member and teacher pages was compared with main in Chromium and matched. When you delete a screen, delete its rules too.

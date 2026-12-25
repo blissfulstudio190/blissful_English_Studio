@@ -1,3 +1,31 @@
+// The site no longer has this viewer, so its styles live here with it.
+document.head.append(Object.assign(document.createElement('style'),{textContent:`
+.pdf-study-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:4px 0 8px;padding:5px 0;border-bottom:1px solid #ded1ec}
+.pdf-study-toolbar button{padding:5px 9px;min-height:30px}
+.pdf-study-page{position:relative;width:100%;margin:0;line-height:0;isolation:isolate}
+.pdf-study-page img{display:block;width:100%;height:auto;pointer-events:none;user-select:none}
+.pdf-word{position:absolute;color:transparent;white-space:nowrap;overflow:hidden;line-height:1;cursor:text;user-select:text;z-index:1}
+.pdf-word.marked{background:#ffe46a88;mix-blend-mode:multiply}
+.pdf-word.chosen{background:#b4c6ef88}
+.pdf-word::selection{background:#b4c6ef99;color:transparent}
+.pdf-study-status{min-height:1em}
+.pdf-study-text summary{cursor:pointer;color:#66517e}
+.pdf-study-text{border-top:1px solid #ded1ec;margin-top:8px;padding-top:6px}
+.pdf-study-toolbar{position:sticky;top:0;z-index:4;background:#fffdf7}
+.pdf-study-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap)}
+.pdf-study-toolbar .study-tool-group{flex:0 1 auto}
+.reader-pdf-overlay,.pdf-study-page{container-type:inline-size}
+.pdf-study-toolbar .study-pdf-edit-tools[hidden],.pdf-study-toolbar button[hidden],.pdf-study-status:empty,.pdf-study-reading:empty{display:none!important}
+.pdf-study-toolbar .study-tool-group>.tiny{white-space:nowrap;font-variant-numeric:tabular-nums}
+.pdf-study-toolbar .study-tool-group>button:not([data-study-icon]){padding-inline:6px}
+.pdf-study-scroll.pdf-study-continuous-scroll{max-height:70dvh;min-height:min(180px,45dvh);overflow:auto;overscroll-behavior-y:auto}
+.pdf-study-continuous:not([hidden]){display:grid;gap:8px;background:#eee;min-width:0}
+.pdf-study-continuous-page{margin:0;max-width:100%;width:100%;background:white}
+.pdf-study-page-pending{display:grid;place-items:center;min-height:100px;color:var(--studio-ui-muted)}
+.pdf-study-continuous-page .pdf-word{pointer-events:none;user-select:none}
+@media(max-width:620px){.study-tool-group>button,.study-advanced-tools>summary,.pdf-study-toolbar>button{min-height:var(--studio-ui-control)}}
+@media screen{.pdf-study-page.pdf-mark-mode .pdf-word{touch-action:none;cursor:crosshair;user-select:none}}
+`}));
 // Shared original-document rendering and continuous PDF navigation.
 async function renderPdfStudy(r,parent,bytes){
  const identity=qaIdentity(),box=make('div','pdf-study'),bar=make('div','pdf-study-toolbar'),status=make('p','tiny pdf-study-status'),scroll=make('div','pdf-study-scroll'),sheet=make('div','pdf-study-page'),study=make('div','pdf-study-reading'),pageLabel=make('span','tiny');let current=1,data=null,epoch=0,selected=new Set(),noteMode=false,overlayKind='note',busy=false,drag=null,markMode=null,pageWords=[],undo=[],redo=[];const pageCache=new Map();
