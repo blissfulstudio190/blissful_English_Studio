@@ -69,5 +69,7 @@ def save_booked_note(db, owner, name, data):
     payload = note_payload(data, prior, booking, name, row['date'])
     apply_library_attachment(db, payload, prior, data)
     note_id = studio_save(db, 'note', owner, payload, prior.get('id'))
+    if 'teacher_private' in data:
+        save_private_note(db, owner, booking, studio_text(data, 'teacher_private', 8000, required=False))
     db.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?', (owner, booking))
     return note_id, not prior

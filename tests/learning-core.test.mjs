@@ -555,13 +555,17 @@ test('mistake review names keep one shared five-R sequence for the progress filt
 
 });
 
-test('Today’s Learning has a fixed order and direct owner-scoped actions, with references separate', () => {
+// The one place that names the homework button.
+const homeworkLabels=(source=>source.slice(source.indexOf('const homeworkActionLabels='),source.indexOf('function homeworkAvailable(')))(
+  readFileSync(new URL('../frontend/js/student-homework.js',import.meta.url),'utf8'));
+
+test('Today’s Learning leads with unfinished homework and keeps direct owner-scoped actions, with references separate', () => {
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
   const script=source.slice(source.indexOf('function paintTodayLearning('),source.indexOf('async function refreshLearningOverview()'));
-  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...items){this.children.push(...items)},replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}});
+  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...items){this.children.push(...items)},prepend(item){this.children=[item,...this.children.filter(child=>child!==item)]},classList:{add(){}},replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}});
   const ids=Object.fromEntries(['todayLearningList','learningReferenceList','learningReferences','todayLearning'].map(id=>['#'+id,make('div')]));
   const calls=[];let owner='student:one';
-  const paint=vm.runInNewContext(script+';paintTodayLearning',{
+  const paint=vm.runInNewContext(homeworkLabels+script+';paintTodayLearning',{
     $:key=>ids[key],make,studioLearningPrompts:sharedLearningPrompts,studioLearningInteractive:()=>true,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
     window:{StudioLearningInsights:{review:()=>calls.push('review')}},
     studioTaskAddLabel:'+ To-do List',openLearningTaskForm:date=>calls.push(['task',date]),
@@ -571,15 +575,21 @@ test('Today’s Learning has a fixed order and direct owner-scoped actions, with
   });
   paint({topic:'Reflection',journal_done:true,insights:{vocab_due:2},homework:{text:'Write a sentence',booking:'booking',date:'2026-12-21',note_id:'note',status:'in_progress',accepted:false},recent_note:{booking:'class',date:'2026-12-20',title:'Prior lesson'}});
   const rows=ids['#todayLearningList'].children;
-  assert.deepEqual(rows.map(row=>row.children[0].children[0].textContent),['오늘의 일기','오늘의 복습','Homework']);
-  assert.deepEqual(rows.map(row=>row.children[1].textContent),['일기 쓰기','복습하기','숙제하기']);
-  assert.equal(rows[0].children[0].children[1].textContent,'완료');
-  assert.deepEqual(rows.map(row=>row.children.at(-1).textContent),['Reflection','복습할 표현 2개','Write a sentence']);
-  assert.equal(rows[2].children[2].noteId,'note');
+  assert.deepEqual(rows.map(row=>row.children[0].children[0].textContent),['Homework','오늘의 일기','오늘의 복습']);
+  assert.deepEqual(rows.map(row=>row.children[1].textContent),['이어 쓰기','일기 쓰기','복습하기']);
+  assert.match(rows[0].children[1].cls,/primary/);
+  assert.equal(rows[1].children[0].children[1].textContent,'완료');
+  assert.deepEqual(rows.map(row=>row.children.at(-1).textContent),['Write a sentence','Reflection','복습할 표현 2개']);
+  assert.equal(rows[0].children[2].noteId,'note');
   rows.forEach(row=>row.children[1].click());
   ids['#learningReferenceList'].children[0].children[1].click();
-  assert.deepEqual(calls,[['studentJournalPage','new'],'review',['booking','2026-12-21','note',true],['class','2026-12-20',undefined,undefined]]);
-  owner='student:two';rows[1].children[1].click();assert.equal(calls.length,4);
+  assert.deepEqual(calls,[['booking','2026-12-21','note',true],['studentJournalPage','new'],'review',['class','2026-12-20',undefined,undefined]]);
+  owner='student:two';rows[2].children[1].click();assert.equal(calls.length,4);
+  // Finished homework steps back to its usual place.
+  paint({insights:{vocab_due:0},homework:{text:'Write a sentence',booking:'booking',note_id:'note',status:'completed',completed:true}});
+  const done=ids['#todayLearningList'].children;
+  assert.deepEqual(done.map(row=>row.children[1].textContent),['일기 쓰기','복습 보기','숙제보기']);
+  assert.match(done[2].children[1].cls,/secondary/);
   paint({journal_status:'in_progress',journal_done:false,journal_draft_id:'today~draft',insights:{vocab_due:0}});
   const draft=ids['#todayLearningList'].children[0];
   assert.equal(draft.children[0].children[1].textContent,'작성 중');
@@ -642,10 +652,10 @@ test('an untitled journal is named after the date it is written for',()=>{
 test('shared learning questions distinguish empty homework for teachers and learners',()=>{
   assert.ok(Object.isFrozen(sharedLearningPrompts));
   const tools=readFileSync(new URL('../frontend/js/lesson-management.js',import.meta.url),'utf8');
-  const homework=tools.slice(tools.indexOf('function hasLessonHomework('),tools.indexOf("\n{\n const form=$('#noteForm')",tools.indexOf('function hasLessonHomework(')));
+  const homework=tools.slice(tools.indexOf('function hasLessonHomework('),tools.indexOf("\nfunction managementDialog(",tools.indexOf('function hasLessonHomework(')));
   const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},closest(){return null},querySelector(selector){return this.children.find(c=>c.cls.split(' ').includes(selector.slice(1)))}});
   let owner='student:fixture';const opened=[];
-  const {renderLessonBody,lessonHomeworkSummary,lessonRecordBody}=vm.runInNewContext(homework+';({renderLessonBody,lessonHomeworkSummary,lessonRecordBody})',{
+  const {renderLessonBody,lessonHomeworkSummary,lessonRecordBody}=vm.runInNewContext(homeworkLabels+homework+';({renderLessonBody,lessonHomeworkSummary,lessonRecordBody})',{
     studentDateLabel:day=>day,button:(text,cls,onclick)=>Object.assign(make('button',cls,text),{onclick,attrs:{},setAttribute(k,v){this.attrs[k]=v}}),showLessonNote:(...args)=>opened.push(args),
     make,studioLearningPrompts:sharedLearningPrompts,qaIdentity:()=>owner,renderRich(){},homeworkGoalNames:{}
   });
@@ -666,8 +676,8 @@ test('shared learning questions distinguish empty homework for teachers and lear
   const labels=(note,options)=>Array.from(actions(note,options),b=>b.textContent);
   const canAnswer=true;
   assert.deepEqual(labels({hw_today:'Write'},{canAnswer}),['수업 일지 보기','숙제하기']);
-  assert.deepEqual(labels({hw_today:'Write',homework_status:'in_progress'},{canAnswer}),['수업 일지 보기','이어서 작성']);
-  assert.deepEqual(labels({hw_today:'Write',homework_status:'completed'},{canAnswer}),['수업 일지 보기','숙제 보기']);
+  assert.deepEqual(labels({hw_today:'Write',homework_status:'in_progress'},{canAnswer}),['수업 일지 보기','이어 쓰기']);
+  assert.deepEqual(labels({hw_today:'Write',homework_status:'completed'},{canAnswer}),['수업 일지 보기','숙제보기']);
   assert.deepEqual(labels({hw_today:' '},{canAnswer}),['수업 일지 보기']);
   assert.deepEqual(labels({hw_today:'Write'},{}),['수업 일지 보기']);
   assert.deepEqual(labels(undefined,{failed:true,canAnswer}),['수업 일지 보기']);
