@@ -893,7 +893,10 @@ function paintTeacherToday(rows){
  const metric=(label,value,action,tone)=>{const b=button('','secondary teacher-dashboard-metric',action);b.dataset.tone=tone;b.append(make('span','tiny',label),make('strong','',String(value)));host.append(b);return b};
  metric('오늘 수업',todayRows.length,()=>$('#teacherTodayLessons').scrollIntoView({block:'nearest'}),'sage');
  const todayList=$('#teacherTodayLessons');
- for(const r of todayRows.slice().sort((a,b)=>a.start.localeCompare(b.start))){const row=make('div','teacher-today-row');row.dataset.bookingId=r.id;const time=make('strong','',r.start),person=make('div');person.append(make('strong','',teacherBookingName(r)),make('span','tiny',lessonModeLabel(r)+' · '+r.duration+'분'));const action=button(r.lesson_note_status==='written'?'Review note':r.lesson_note_status==='unwritten'?'Lesson Note':'수업 준비','secondary',()=>openCalendarNote(r));row.append(time,person,action);todayList.append(row)}
+ for(const r of todayRows.slice().sort((a,b)=>a.start.localeCompare(b.start))){const row=make('div','teacher-today-row');row.dataset.bookingId=r.id;const time=make('strong','',r.start),person=make('div');person.append(make('strong','',teacherBookingName(r)),make('span','tiny',lessonModeLabel(r)+' · '+r.duration+'분'));const action=button(r.lesson_note_status==='written'?'Review note':'Lesson Note','secondary',()=>openCalendarNote(r));row.append(time,person);
+  // A finished lesson needs its note, not a brief. The note button stays last for the live lesson card.
+  if(!local&&Date.parse(r.date+'T'+r.end+':00+09:00')>Date.now())row.append(window.StudioLessonPrep.panel(r,booking=>{const earlier=lessons.find(x=>x.id===booking);return earlier?()=>openCalendarNote(earlier):null}));
+  row.append(action);todayList.append(row)}
  if(!todayRows.length)todayList.append(make('p','tiny','오늘 예정된 수업이 없습니다.'));
  startLiveLesson(lessons);
  const quick=$('#teacherQuickActions');

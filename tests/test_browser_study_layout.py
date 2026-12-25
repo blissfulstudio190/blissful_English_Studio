@@ -3400,6 +3400,80 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_lesson_prep_opens_a_short_brief_for_unfinished_lessons(self):
+        from datetime import datetime, timezone, timedelta
+        from urllib.parse import urlsplit, parse_qs
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        people = [dict(id='one', name='Example One', enrollment_status='active'), dict(id='two', name='Example Two', enrollment_status='active')]
+        def lesson(ident, owner, day, start, end, **extra):
+            return dict(id=ident, student_id=owner, name=owner, date=day, start=start, end=end, duration=50, amount=1,
+                        status='paid', focus='Daily conversation', **extra)
+        lessons = [lesson('past', 'one', '2025-05-09', '14:00', '14:50'),
+                   lesson('done', 'two', '2025-05-16', '09:00', '09:50', lesson_note_status='unwritten'),
+                   lesson('soon', 'one', '2025-05-16', '18:00', '18:50', lesson_note_status='written')]
+        brief = dict(booking='soon', start='Start with the finished homework. Ask which part was hard.', practice_days=4,
+                     expressions=[dict(expression='run out of time', meaning='x', missed=True), dict(expression='<b>follow up</b>', meaning='x', missed=False)],
+                     homework=dict(booking='past', date='2025-05-09', text='Write about a trip.', status='completed', answer='I went to the airport.'),
+                     last_note=dict(booking='past', date='2025-05-09', title='Travel'))
+        asked, fail = [], []
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if url.path == '/api/admin/lesson-prep':
+                asked.append((route.request.method, parse_qs(url.query)['booking'][0]))
+                return route.fulfill(status=500, json=dict(error='Try again.')) if fail else route.fulfill(json=brief)
+            if url.path == '/api/student/me':
+                return route.fulfill(json=dict(student=None, teacher=True))
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], students=people, records=lessons, bookings=lessons, slots=[], voices=[]))
+            return route.abort()
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport=dict(width=1440, height=900), service_workers='block')
+                page.set_default_timeout(6000)
+                errors = []
+                page.on('pageerror', lambda exc: errors.append(str(exc)))
+                page.clock.install(time=datetime(2025, 5, 16, 13, 45, tzinfo=timezone(timedelta(hours=9))))
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=teacher')
+                rows = page.locator('#teacherTodayLessons .teacher-today-row')
+                expect(rows).to_have_count(2)
+                # The finished lesson asks only for its note. Nothing loads until the teacher opens a brief.
+                expect(rows.nth(0).locator('.lesson-prep')).to_have_count(0)
+                prep = rows.nth(1).locator('.lesson-prep')
+                self.assertEqual(asked, [])
+                fail.append(1)
+                prep.locator('summary').click()
+                expect(prep).to_contain_text('Try again.')
+                prep.locator('summary').click(); fail.clear(); prep.locator('summary').click()
+                expect(prep.locator('.lesson-prep-start')).to_have_text(brief['start'])
+                self.assertEqual(asked, [('GET', 'soon')] * 2)
+                expect(prep).to_contain_text('Homework · Finished')
+                expect(prep).to_contain_text('Practiced on 4 of the last 7 days · Last lesson 2025-05-09 · Travel')
+                expect(prep.locator('li').nth(0)).to_contain_text('Missed at the last review')
+                expect(prep.locator('li').nth(1)).to_contain_text('<b>follow up</b>')
+                self.assertIsNone(re.search('[가-힣]', prep.inner_text()))
+                for width in (320, 390, 768, 1440):
+                    page.set_viewport_size(dict(width=width, height=900))
+                    page.wait_for_function('() => document.documentElement.scrollWidth <= innerWidth + 1')
+                    self.assertGreaterEqual(prep.locator('summary').bounding_box()['height'], 44)
+                    note = rows.nth(1).get_by_role('button', name='Lesson Note').or_(rows.nth(1).get_by_role('button', name='Review note'))
+                    self.assertLess(note.bounding_box()['y'], prep.bounding_box()['y'])
+                    if os.environ.get('NOTE_SHOTS'):
+                        page.screenshot(path='/tmp/prep-%s.png' % width)
+                expect(prep.get_by_role('button', name='View homework')).to_be_visible()
+                prep.get_by_role('button', name='View homework').click()
+                expect(page.locator('#adminAllNotesPage')).to_be_visible()
+                self.assertEqual(errors, [])
+            finally:
+                browser.close()
+
     def test_teacher_menu_starts_the_current_lesson_note(self):
         from datetime import datetime, timezone, timedelta
         from urllib.parse import urlsplit
