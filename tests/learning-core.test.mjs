@@ -1898,7 +1898,7 @@ test('shared Reader preserves the source word on voice and speed changes and exp
  assert.equal(player.state,'playing');assert.equal(positions.at(-1),6);
  clips[1].currentTime=3;clips[1].ontimeupdate();assert.equal(player.position,11);
  clips[1].onerror();assert.equal(player.state,'paused');assert.equal(player.position,11);
- assert.match(f.status.textContent,/읽던 위치/);assert.equal(requests.length,2);assert.deepEqual(devices,[]);
+ assert.match(f.status.textContent,/읽던 곳/);assert.equal(requests.length,2);assert.deepEqual(devices,[]);
  player.resume();await flush();assert.equal(requests[2].text,'Gamma.');
  resolve(requests[2],[{offset:0,time:0}]);await flush();assert.equal(player.state,'playing');assert.equal(player.position,11);
  player.pause();change(voice,'azure:andrew');await flush();
@@ -2000,6 +2000,23 @@ test('TTS transport forwards an explicit cancellation signal while retaining a t
  controller.abort();assert.equal(signal.aborted,true);
 });
 
+
+test('voice requests outlast a server restart but accept a final answer at once',async()=>{
+ const code=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+ const slice=code.slice(code.indexOf("const voiceUnavailable="),code.indexOf('async function requestAzureAudio('))+';requestAzureSpeech';
+ const run=answers=>{
+  const waits=[];let sent=0;
+  const request=vm.runInNewContext(slice,{AbortController,AbortSignal,DOMException,
+   setTimeout:(done,ms)=>{waits.push(ms);queueMicrotask(done);return 1},clearTimeout(){},
+   fetch:async()=>{const next=answers[Math.min(sent++,answers.length-1)];if(next instanceof Error)throw next;return next}});
+  return {request,waits,sent:()=>sent};
+ };
+ const gateway={ok:false,status:502,json:async()=>{throw Error('HTML')}},limit={ok:false,status:400,json:async()=>({error:'한도'})};
+ const restart=run([gateway,new TypeError('Failed to fetch'),{ok:true}]);
+ assert.equal((await restart.request('Hello','ava')).ok,true);assert.equal(restart.sent(),3);assert.deepEqual(restart.waits,[1500,3000]);
+ const final=run([limit]);await assert.rejects(final.request('Hello','ava'),/한도/);assert.equal(final.sent(),1);
+ const down=run([gateway]);await assert.rejects(down.request('Hello','ava'),/음성을 불러오지 못했어요/);assert.equal(down.sent(),5);
+});
 
 test('natural speech uses sentence boundaries, avoids orphan tails and retains exact offsets',()=>{
  const sentence='The preference shareholders receive a dividend. ';

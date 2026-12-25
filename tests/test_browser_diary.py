@@ -97,9 +97,11 @@ class BrowserDiary(unittest.TestCase):
         expect(button.locator('svg.notebook-glyph[data-glyph="scrap"]')).to_be_visible()
         self.assertTrue(button.evaluate("""b=>{
             const r=b.getBoundingClientRect(),g=b.querySelector('svg').getBoundingClientRect(),zoom=r.width/44;
-            return !b.innerText.trim() && !b.matches('[data-action-icon="bookmark"],[data-study-icon="bookmark"]') &&
-                b.offsetWidth===44 && b.offsetHeight===44 && g.width===36*zoom && g.height===36*zoom &&
-                Math.abs(g.left+g.right-r.left-r.right)<=2*zoom && Math.abs(g.top+g.bottom-r.top-r.bottom)<=2*zoom;
+            const caption=b.querySelector('.notebook-caption'),size=caption?30:36;
+            return b.innerText.trim()===(caption?'스크랩':'') && !b.matches('[data-action-icon="bookmark"],[data-study-icon="bookmark"]') &&
+                b.offsetWidth===44 && b.offsetHeight===(caption?54:44) && g.width===size*zoom && g.height===size*zoom &&
+                Math.abs(g.left+g.right-r.left-r.right)<=2*zoom &&
+                (caption?g.bottom<=caption.getBoundingClientRect().top+1:Math.abs(g.top+g.bottom-r.top-r.bottom)<=2*zoom);
         }"""),str(button))
 
     def assert_shadow_alignment(self,toggle,beside=0):
@@ -4893,7 +4895,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
-                code=learning[learning.index('async function requestAzureSpeech('):learning.index('function azureReadingConsent(')]
+                code=learning[learning.index('const voiceUnavailable='):learning.index('function azureReadingConsent(')]
                 page.add_script_tag(content="""
                     window.requests=[];
                     window.fetch=async (url,options)=>{
@@ -6468,20 +6470,19 @@ class BrowserDiary(unittest.TestCase):
                     select(paragraph)
                     controls=tools.locator('button')
                     expect(controls).to_have_count(4)
-                    for i,label in enumerate(('사전','단어장에 추가','오답노트에 추가','스크랩에 추가')):
+                    for i,label in enumerate(('단어장에 추가','오답노트에 추가','사전','스크랩에 추가')):
                         expect(controls.nth(i)).to_have_accessible_name(label)
                     vocab=tools.get_by_role('button',name='단어장에 추가',exact=True)
                     self.assertEqual(vocab.evaluate("b=>getComputedStyle(b,'::before').content"),'"+"')
-                    self.assertEqual(vocab.inner_text().strip(),'')
-                    self.assertEqual(controls.all_inner_texts(),['']*4)
+                    self.assertEqual(controls.all_inner_texts(),['단어장','오답','사전','스크랩'])
                     self.assertEqual(controls.evaluate_all("bs=>bs.map(b=>b.dataset.notebookAction)"),
-                                     ['dictionary','vocab','mistake','scrap'])
-                    expect(vocab.locator('svg')).to_have_css('width','28px')
-                    expect(vocab.locator('svg')).to_have_css('height','28px')
+                                     ['vocab','mistake','dictionary','scrap'])
+                    expect(vocab.locator('svg')).to_have_css('width','26px')
+                    expect(vocab.locator('svg')).to_have_css('height','30px')
                     self.assert_scrap_icon(controls.nth(3))
                     rects=controls.evaluate_all("buttons=>buttons.map(b=>b.getBoundingClientRect().toJSON())")
                     self.assertTrue(all(r['x']>=-1 and r['right']<=width+1 and r['height']>=43 and r['bottom']<=height+1 for r in rects),rects)
-                    self.assertTrue(all(abs(r['height']-44*zoom)<=1 for r in rects),rects)
+                    self.assertTrue(all(abs(r['height']-54*zoom)<=1 for r in rects),rects)
                     self.assertTrue(all(abs(r['width']-44*zoom)<=1 for r in rects),rects)
                     if zoom==1:capture('material-selection-'+str(width))
                     page.keyboard.press('Escape')

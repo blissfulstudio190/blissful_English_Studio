@@ -466,6 +466,7 @@ function renderProfileVoice(){studentVoiceSettings.render()}
 function stopProfileVoice(){studentVoiceSettings.stop()}
 function renderTeacherProfileVoice(){teacherVoiceSettings.render()}
 function stopTeacherProfileVoice(){teacherVoiceSettings.stop()}
+const voiceUnavailable='음성을 불러오지 못했어요.';
 async function requestAzureSpeech(text,voice,{age='adult',tone='natural',wordTiming=false,signal:cancelSignal}={}){
  if(globalThis.studioStudentPreview)throw Error('미리보기에서는 기기의 오프라인 음성을 사용합니다.');
  const payload={text,voice,age,tone,consent:true};if(wordTiming)payload.word_timing=true;
@@ -475,9 +476,22 @@ async function requestAzureSpeech(text,voice,{age='adult',tone='natural',wordTim
   if(typeof AbortSignal.any==='function')signal=AbortSignal.any([cancelSignal,timeout]);
   else{const combined=new AbortController(),abort=()=>{cancelSignal.removeEventListener('abort',abort);timeout.removeEventListener('abort',abort);combined.abort()};if(cancelSignal.aborted||timeout.aborted)abort();else{cancelSignal.addEventListener('abort',abort,{once:true});timeout.addEventListener('abort',abort,{once:true})}signal=combined.signal}
  }
- const response=await fetch('/api/studio/tts',{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify(payload),signal});
- if(!response.ok){let msg='Azure 음성 생성 실패';try{msg=(await response.json()).error||msg}catch{}throw Error(msg)}
- return response;
+ // The proxy answers without JSON, or not at all, while the server restarts. Wait
+ // briefly and repeat. Answers from the studio itself, such as limits, are final.
+ for(const delay of [1500,3000,5000,8000,0]){
+  let response=null,message='';
+  try{response=await fetch('/api/studio/tts',{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify(payload),signal})}
+  catch(error){if(signal?.aborted)throw cancelSignal?.aborted?error:Error(voiceUnavailable)}
+  if(response?.ok)return response;
+  if(response){try{message=(await response.json()).error}catch{}}
+  if(message)throw Error(message);
+  if(!delay||response&&![502,503,504].includes(response.status))throw Error(voiceUnavailable);
+  await new Promise(resolve=>{
+   const done=()=>{clearTimeout(timer);signal?.removeEventListener('abort',done);resolve()},timer=setTimeout(done,delay);
+   signal?.addEventListener('abort',done,{once:true});
+  });
+  if(signal?.aborted)throw cancelSignal?.aborted?new DOMException('Cancelled','AbortError'):Error(voiceUnavailable);
+ }
 }
 async function requestAzureAudio(text,voice,age='adult',tone='natural'){return (await requestAzureSpeech(text,voice,{age,tone})).blob()}
 async function requestTimedAzureAudio(text,voice,signal){const r=await requestAzureSpeech(text,voice,{wordTiming:true,signal});const data=await r.json(),binary=atob(data.audio),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return {blob:new Blob([bytes],{type:data.mime==='audio/mpeg'?'audio/mpeg':'audio/wav'}),words:Array.isArray(data.words)?data.words.filter(w=>Number.isFinite(w.time)&&Number.isInteger(w.offset)&&w.offset>=0&&w.offset<text.length).sort((a,b)=>a.time-b.time):[]}}
@@ -654,8 +668,8 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   if(!valid(token))return;
   sync();const fallback=mode==='azure'&&playingIntent()&&opts.allowDeviceFallback&&window.speechSynthesis;
   resetTransport();
-  if(fallback){startDevice(cursor,'Azure 연결 실패: '+(message||'음성 생성 실패'));return}
-  setState('paused');word(cursor);status.textContent=(message||'음성을 재생할 수 없습니다.')+' · 재생 버튼을 눌러 읽던 위치에서 다시 시작하세요.';
+  if(fallback){startDevice(cursor,message||voiceUnavailable);return}
+  setState('paused');word(cursor);status.textContent=(message||voiceUnavailable)+' 재생을 누르면 읽던 곳부터 이어져요.';
  }
  function speechParts(text,quickStart=false,offset=0){
   const remaining=text.slice(offset);
@@ -691,7 +705,7 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   }
   if(!valid(token)||!(playingIntent()||prepareOnly&&state==='paused'))return null;
   foreground=null;
-  if(!result.data)throw result.error||Error('Azure 음성 생성 실패');
+  if(!result.data)throw result.error||Error(voiceUnavailable);
   return result.data;
  }
  function finish(){
@@ -2030,13 +2044,14 @@ function openNotebookSaveDialog(kind,text,onSaved,origin={},options={}){
   if(options.id)savedNotice('수정했습니다');
   else notebookSavedNotice(kind,duplicate);
  };
- d.append(form);showTemporaryDialog(d);
+ d.append(form);
+ if(!openBesideText(d,{anchor:options.anchor}))return;
  const focus=!expr.value?expr:mistake?after:meaning;
  focus.focus({preventScroll:true});
 }
 function openMistakeSaveDialog(before,onSaved,origin={},options={}){return openNotebookSaveDialog('mistake',before,onSaved,origin,options)}
-function openVocabularySaveDialog(expression,onSaved,origin={}){return openNotebookSaveDialog('vocab',expression,onSaved,origin)}
-function openScrapSaveDialog(text,onSaved,origin={}){return openNotebookSaveDialog('scrap',text,onSaved,origin)}
+function openVocabularySaveDialog(expression,onSaved,origin={},options={}){return openNotebookSaveDialog('vocab',expression,onSaved,origin,options)}
+function openScrapSaveDialog(text,onSaved,origin={},options={}){return openNotebookSaveDialog('scrap',text,onSaved,origin,options)}
 // Floating notebook selection. Keep the controls in the source DOM and promote
 // only the active group above clipped reading panes and full-screen dialogs.
 let floatingNotebookTools=null,notebookAnchor=null,notebookFrame=0;
@@ -2165,10 +2180,12 @@ function notebookSelectionTools(roots,origin,{bookmarkHost,wholePost='',vocabula
   });
   return control;
  }
- tools.append(bind(notebookDialogButton('dictionary'),(text,_,source,{anchor})=>openStudioDictionary(text,{anchor,origin:source}),200),
-  bind(notebookDialogButton('vocab'),openVocabularySaveDialog,200),
-  bind(notebookDialogButton('mistake'),openMistakeSaveDialog,12000));
- if(!vocabularyOnly)tools.append(bind(notebookDialogButton('scrap'),openScrapSaveDialog,4000));
+ const add=(kind,save,limit)=>tools.append(notebookCaption(bind(notebookDialogButton(kind),save,limit),kind));
+ // The same order and names as the Reader's selection toolbar.
+ add('vocab',openVocabularySaveDialog,200);
+ add('mistake',openMistakeSaveDialog,12000);
+ add('dictionary',(text,_,source,{anchor})=>openStudioDictionary(text,{anchor,origin:source}),200);
+ if(!vocabularyOnly)add('scrap',openScrapSaveDialog,4000);
  if(bookmarkHost){
   const bookmark=bind(scrapBookmark(),openScrapSaveDialog,4000,wholePost);
   const menu=bookmarkHost.querySelector(':scope > .diary-feed-actions');

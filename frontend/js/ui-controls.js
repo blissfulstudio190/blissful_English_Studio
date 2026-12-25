@@ -139,6 +139,13 @@ function notebookAction(control,kind,label,dialog=false){
  control.replaceChildren(notebookGlyph(kind));
  return control;
 }
+// Short visible names for the selection toolbars. The full name stays the accessible one.
+const notebookCaptions=Object.freeze({vocab:'단어장',mistake:'오답',dictionary:'사전',scrap:'스크랩',shadowing:'쉐도잉'});
+function notebookCaption(control,kind){
+ const caption=make('span','notebook-caption',notebookCaptions[kind]);
+ caption.setAttribute('aria-hidden','true');control.append(caption);
+ return control;
+}
 function notebookDialogButton(kind,onClick){
  const label={vocab:'단어장에 추가',mistake:'오답노트에 추가',dictionary:'사전',scrap:'스크랩에 추가'}[kind];
  return notebookAction(button('','secondary',onClick),kind,label,true);

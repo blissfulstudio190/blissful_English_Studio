@@ -6,7 +6,7 @@ const StudioDictionary=(()=>{
  const readingMarks='.speech-word-active,.speech-original-active';
  const limits={text:200,sentence:600,around:700};
  const cache=new Map();
- let open=null;
+ let open=null,form=null;
 
  const flat=text=>String(text||'').replace(/\s+/g,' ').trim();
  const korean=text=>/[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(text);
@@ -50,6 +50,7 @@ const StudioDictionary=(()=>{
   return union((Array.isArray(anchor)?anchor:[anchor]).filter(node=>node.isConnected).map(node=>node.getBoundingClientRect()));
  }
  // The spoken word moves along its line, so keep that whole line and the next one clear.
+ // At rest the Reader still marks its position, but only that word needs to stay visible.
  function readingRect(){
   const mark=[...document.querySelectorAll(readingMarks)].find(node=>node.getClientRects().length);
   let word=mark&&union([mark.getBoundingClientRect()]),host=mark?.parentElement;
@@ -59,6 +60,8 @@ const StudioDictionary=(()=>{
    host=word&&range.startContainer.parentElement;
   }
   if(!word)return null;
+  const reader=host.closest('#teacherReaderPage');
+  if(reader&&!reader.classList.contains('reader-playback-active'))return word;
   const line=(host.closest('p,li')||host).getBoundingClientRect(),height=word.bottom-word.top;
   return {left:Math.min(word.left,line.left),right:Math.max(word.right,line.right),top:word.top-height*.3,bottom:word.bottom+height*1.6};
  }
@@ -69,12 +72,19 @@ const StudioDictionary=(()=>{
    bottom:top+(view?.height||innerHeight)-pad};
  }
  const clear=(box,rect)=>box.right<=rect.left||box.left>=rect.right||box.bottom<=rect.top||box.top>=rect.bottom;
- // Prefer the lower right. Try the other corners, then take the free strip above or below the text.
+ // Open below the site header and Reader toolbars, so playback stays within reach.
+ function openingArea(state){
+  const area=screenArea();if(state.host!==document.body)return area;
+  const bars=[...document.querySelectorAll('body>header,.document-reader-dock,.reader-paper-tools')].map(bar=>bar.getBoundingClientRect())
+   .filter(r=>r.width&&r.height&&r.bottom>area.top&&r.bottom<area.top+(area.bottom-area.top)*.4);
+  return {...area,top:Math.max(area.top,...bars.map(r=>r.bottom+4))};
+ }
+ // Prefer the top right. Try the other corners, then take the free strip above or below the text.
  function chooseSpot(size,area,avoid,gap=8){
   const width=Math.min(size.width,area.right-area.left),height=Math.min(size.height,area.bottom-area.top);
   const rects=avoid.filter(r=>r.bottom>area.top&&r.top<area.bottom&&r.right>area.left&&r.left<area.right)
    .map(r=>({left:r.left-gap,right:r.right+gap,top:r.top-gap,bottom:r.bottom+gap}));
-  for(const [x,y] of [[1,1],[1,0],[0,1],[0,0]]){
+  for(const [x,y] of [[1,0],[1,1],[0,0],[0,1]]){
    const left=x?area.right-width:area.left,top=y?area.bottom-height:area.top;
    const box={left,top,right:left+width,bottom:top+height};
    if(rects.every(rect=>clear(box,rect)))return {left,top,width,height,separate:false};
@@ -84,8 +94,8 @@ const StudioDictionary=(()=>{
   for(let i=1;i<edges.length;i++){
    const top=edges[i-1],free=edges[i]-top;
    if(rects.some(r=>r.top<edges[i]&&r.bottom>top))continue;
-   // Lower strips win ties, close to where the popup normally opens.
-   if(free>=best.height)best={top,height:free};
+   // Upper strips win ties, close to where the popup normally opens.
+   if(free>best.height)best={top,height:free};
   }
   const usable=Math.min(height,best.height);
   return {left:area.right-width,top:best.top+best.height/2>(area.top+area.bottom)/2?best.top+best.height-usable:best.top,width,height:usable,separate:true};
@@ -112,15 +122,17 @@ const StudioDictionary=(()=>{
   apply(state,{left:Math.max(area.left,Math.min(left,area.right-size.width)),top:Math.max(area.top,Math.min(top,area.bottom-height)),width:size.width,height});
  }
  function place(state,force=false){
-  if(open!==state||!state.panel.isConnected)return;
+  if(open!==state&&form!==state||!state.panel.isConnected)return;
   if(state.dragged)return moveTo(state,state.box.left,state.box.top);
-  const avoid=[anchorRect(state.anchor),readingRect()].filter(Boolean);
+  const avoid=[anchorRect(state.anchor),readingRect(),form&&form!==state&&anchorRect(form.panel)].filter(Boolean);
   // Stay put while the text is visible. Moving for every spoken word would distract.
   if(!force&&state.box){
    const rect=state.panel.getBoundingClientRect();
    if(avoid.every(item=>clear(rect,item)))return;
   }
-  apply(state,chooseSpot(naturalSize(state),screenArea(),avoid));
+  const size=naturalSize(state),spot=chooseSpot(size,openingArea(state),avoid);
+  // A short screen may need the space over the toolbars to stay readable.
+  apply(state,spot.height<Math.min(size.height,200)?chooseSpot(size,screenArea(),avoid):spot);
  }
  function bindDrag(state,handle){
   let drag=null;
@@ -228,11 +240,20 @@ const StudioDictionary=(()=>{
    state.body.append(context);
   }
   const list=make('ul','dictionary-senses');
-  for(const sense of entry.senses)list.append(senseRow(state,entry,sense));
+  // Phones start with the first sense, so more of the text stays visible.
+  const short=compactStudyMedia.matches,rest=short?make('div','dictionary-rest'):state.body,others=short?make('ul','dictionary-senses'):list;
+  entry.senses.forEach((sense,i)=>(i?others:list).append(senseRow(state,entry,sense)));
   if(entry.context_meaning)state.body.append(make('h4','','사전 뜻'));
   state.body.append(list);
-  if(canUseVocabulary()&&studioLearningInteractive())state.body.append(folderPicker(state));
-  const links=externalLinks(state,state.query);if(links)state.body.append(links);
+  if(short&&others.children.length)rest.append(others);
+  if(canUseVocabulary()&&studioLearningInteractive())rest.append(folderPicker(state));
+  const links=externalLinks(state,state.query);if(links)rest.append(links);
+  if(short&&rest.children.length){
+   const count=others.children.length,more=button(count?'다른 뜻 '+count+'개 · 더 보기':'더 보기','secondary dictionary-more',()=>{
+    more.remove();rest.hidden=false;place(state,true);rest.querySelector('button:enabled,select,a')?.focus({preventScroll:true});
+   });
+   more.setAttribute('aria-expanded','false');rest.hidden=true;state.body.append(more,rest);
+  }
   state.body.scrollTop=0;
  }
  // The outside dictionaries and manual entry stay available without the AI service.
@@ -331,6 +352,39 @@ const StudioDictionary=(()=>{
   (field.value?panel:field).focus({preventScroll:true});
   if(field.value)void lookup(state,field.value);
  }
- return Object.freeze({show,close,chooseSpot,passageContext});
+ // A saving form opens in the dictionary's place, so the text stays readable while typing.
+ // It is a non-modal dialog that keeps its own submit, cancel and account checks.
+ function showForm(dialog,{anchor=null}={}){
+  if(form){
+   if(form.changed()){
+    form.fields[0].focus({preventScroll:true});centerNotice('작성 중인 내용을 먼저 저장하거나 취소해 주세요.');return false;
+   }
+   form.panel.close();
+  }
+  const selection=getSelection(),host=[...document.querySelectorAll('dialog:modal')].at(-1)||document.body;
+  if(!anchor&&selection.rangeCount&&!selection.isCollapsed)anchor=selection.getRangeAt(0).cloneRange();
+  close();
+  const fields=[...dialog.querySelectorAll('input,textarea')],before=fields.map(field=>field.value),events=new AbortController(),{signal}=events;
+  const state={panel:dialog,body:dialog,anchor,host,dragged:false,box:null,identity:qaIdentity(),view:currentStudioView,fields,
+   changed:()=>fields.some((field,i)=>field.value!==before[i])};
+  const cancel=()=>{if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close()};
+  dialog.classList.add('studio-beside-form');
+  document.addEventListener('keydown',event=>{
+   if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||open||!dialog.contains(document.activeElement)&&document.querySelector('dialog:modal')&&host===document.body)return;
+   event.preventDefault();event.stopImmediatePropagation();cancel();
+  },{capture:true,signal});
+  const again=()=>place(state,true);
+  addEventListener('resize',again,{signal});window.visualViewport?.addEventListener('resize',again,{signal});
+  // Leaving the page closes an untouched form. Written words stay until saved or cancelled.
+  const timer=setInterval(()=>{
+   if(!dialog.isConnected||state.identity!==qaIdentity()||host.matches('dialog:not([open])')||state.view!==currentStudioView&&!state.changed())dialog.close();
+  },400);
+  dialog.addEventListener('close',()=>{clearInterval(timer);events.abort();if(form===state)form=null;dialog.remove()},{once:true});
+  form=state;host.append(dialog);dialog.show();
+  bindDrag(state,dialog.querySelector('h2'));place(state,true);
+  return true;
+ }
+ return Object.freeze({show,close,chooseSpot,passageContext,showForm});
 })();
 function openStudioDictionary(query,options){StudioDictionary.show(query,options)}
+function openBesideText(dialog,options){return StudioDictionary.showForm(dialog,options)}

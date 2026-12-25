@@ -33,6 +33,13 @@ class NoSpeech(ValueError):
     """The provider answered, but heard no words in the recording."""
 
 
+def failure_reason(error):
+    """Describe a failure for the log without any provider or learner text."""
+    # Validation in this package raises plain ValueError with a fixed message.
+    detail = str(error) if type(error) is ValueError and len(error.args) == 1 else ''
+    return type(error).__name__ + (': ' + detail[:80] if detail else '')
+
+
 def provider_request(url, content, content_type):
     req = Request(url, data=content, headers={
         'Authorization': 'Bearer ' + os.environ['OPENAI_API_KEY'],
@@ -166,9 +173,9 @@ def register_routes(app):
                 return context.error(OPENAI_LIMIT_MESSAGE, 429)
             if not reserve_usage(c, student['id'], day, action, cost):
                 return context.error('오늘 AI 분석 이용 한도에 도달했습니다. 내일 다시 이용해 주세요.', 429)
-        return run_provider(lambda: transcribe(parameters) if action == 'transcribe' else suggest(parameters, day), day)
+        return run_provider(lambda: transcribe(parameters) if action == 'transcribe' else suggest(parameters, day), day, data.get('action'))
 
-    def run_provider(work, day):
+    def run_provider(work, day, action):
         try:
             return private_json(work())
         except HTTPError as error:
@@ -181,7 +188,7 @@ def register_routes(app):
             app.logger.warning('Speaking AI heard no words: %s', error)
             return context.error('말소리를 찾지 못했어요. 마이크 가까이에서 다시 녹음해 주세요.', 422)
         except (OSError, ValueError, TypeError, AttributeError, KeyError) as error:
-            app.logger.warning('Speaking AI provider failed without a usable result: %s', type(error).__name__)
+            app.logger.warning('Speaking AI provider failed without a usable result: %s, %s', action, failure_reason(error))
             return context.error('음성 또는 답변을 분석하지 못했습니다. 잠시 후 다시 시도해 주세요.', 502)
 
     @app.post('/api/studio/speaking-saved-feedback')
@@ -212,4 +219,4 @@ def register_routes(app):
             with context.db() as c:
                 archive.add_feedback(c, *key, fields['transcript'], result)
             return dict(ok=True)
-        return run_provider(work, day)
+        return run_provider(work, day, 'saved')
