@@ -32,7 +32,9 @@ function gardenLabel(plant,id){
  meaning.hidden=true;
  const name=make('label','garden-name',plant.name);
  name.htmlFor=id+'Plant';
- box.append(name,meaning);
+ const latin=make('span','garden-latin',plant.latin);
+ latin.lang='la';
+ box.append(name,latin,meaning);
  return box;
 }
 // The illustration and its name activate a single native control. A collected
@@ -97,7 +99,7 @@ function gardenLeaves(g,live=false){
  const row=make('div','garden-leaves');
  const filled=g.leaves.filter(fill=>fill===1).length;
  row.setAttribute('role','img');
- row.setAttribute('aria-label',g.phase+' · '+filled+' of '+g.leaves.length+' '+({sprouting:'sprouting stages',bud:'bud stages',bloom:'blooming stages',pod:'seed stages',water:'water drops','fruit-forming':'fruit formation stages','fruit-ripening':'fruit ripening stages',leaf:'leaves'}[g.marker])+' filled');
+ row.setAttribute('aria-label',g.phase+' · '+filled+' of '+g.leaves.length+' '+({sprouting:'sprouting stages',bud:'petals',bloom:'buds',pod:'seed stages',water:'water drops','fruit-forming':'fruit formation stages','fruit-ripening':'fruit ripening stages',leaf:'leaves'}[g.marker])+' filled');
  row.innerHTML=StudioGardenArt.meter(g,live);
  return row;
 }
