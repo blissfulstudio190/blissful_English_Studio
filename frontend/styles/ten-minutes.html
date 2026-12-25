@@ -14,16 +14,14 @@
 #tenMinutes p{margin:0}
 #tenMinutes .ten-hint{color:#404b57;font-size:1rem}
 #tenMinutes .ten-steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-/* Each step is a tinted row in the same tones and order as Today's Learning, so it reads apart from the white card. */
-#tenMinutes .ten-steps li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;box-sizing:border-box;padding:8px 12px;border-radius:8px;background:#f8f5ed;color:#1f2937;font-size:1.0625rem}
-#tenMinutes .ten-steps li:nth-child(3n+2){background:#edf3e9}
-#tenMinutes .ten-steps li:nth-child(3n){background:#f0ecf6}
+/* Each step is a tinted row in the one tone Today's Learning uses, so it reads apart from the white card. */
+#tenMinutes .ten-steps li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;box-sizing:border-box;padding:8px 12px;border-radius:8px;background:#edf3e9;color:#1f2937;font-size:1.0625rem}
 #tenMinutes .ten-finish{color:#304f3b;font-size:1.375rem}
 #tenMinutes .ten-finish:lang(en){font-family:var(--studio-display-font,Georgia,serif);font-size:1.625rem;font-synthesis:none}
 #tenMinutes .ten-check{flex:none;color:#304f3b;font-size:1.125rem}
 #tenMinutes .ten-minutes{flex:none;color:#404b57;font-size:1rem}
 #tenMinutes button.secondary{min-height:48px;font-size:1.0625rem}
-#tenMinutes .ten-start{width:100%;margin:2px 0 0;background:#e4ede3;border-color:#c3d2c1;color:#304f3b}
+#tenMinutes .ten-start{width:100%;margin:2px 0 0;background:#fff;border-color:#648269;color:#304f3b}
 #tenMinutes button.link{min-height:44px;padding-inline:4px;font-size:1rem;white-space:normal}
 #tenMinutes .ten-bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
 #tenMinutes .ten-card{display:grid;gap:14px;padding:18px 16px;border-radius:14px;background:#ede4fa;color:#3d2560;overflow-wrap:anywhere}
