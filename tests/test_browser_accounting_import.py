@@ -62,12 +62,14 @@ class AccountingImportPage(unittest.TestCase):
             for width in (320, 390, 600):
                 page.set_viewport_size({'width': width, 'height': 844})
                 # One reading: the header above may still be settling after the resize.
-                template, upload, add = page.evaluate("""()=>['Template','Upload','Add'].map(k=>{
-                    const {x,y,width}=document.querySelector('#acct'+k).getBoundingClientRect();return {x,y,width}})""")
-                self.assertLess(template['y'], upload['y'])
-                self.assertEqual(upload['y'], add['y'])
-                self.assertLess(abs(upload['width']-add['width']), 2)
-                self.assertLessEqual(add['x']+add['width'], width)
+                # Add entry keeps the title row, as on every page; the upload pair shares the next one.
+                title, add, upload, template = page.evaluate("""()=>['.teacher-page-heading h2','#acctAdd','#acctUpload','#acctTemplate'].map(k=>
+                    document.querySelector('#accountingPage '+k).getBoundingClientRect().toJSON())""")
+                self.assertLess(add['top'], title['bottom'])
+                self.assertGreaterEqual(upload['top'], add['bottom'])
+                self.assertEqual(upload['top'], template['top'])
+                self.assertAlmostEqual(template['right'], add['right'], delta=1)
+                self.assertLessEqual(add['right'], width)
             page.set_viewport_size({'width': 1460, 'height': 900})
             # A drop outside the Accounting section still opens the review, never the raw file.
             handled = page.evaluate("""()=>{const d=new DataTransfer();d.items.add(new File(['x'],'december.xlsx'));

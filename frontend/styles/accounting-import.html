@@ -52,9 +52,11 @@
 }
 @media(max-width:600px){
  #accountingPage>.teacher-page-heading{flex-wrap:wrap}
- #accountingPage>.teacher-page-heading>h2{flex:1 1 calc(100% - 110px)!important;width:auto;min-width:0}
+ #accountingPage>.teacher-page-heading>h2{flex:1 1 0!important;width:auto;min-width:0}
  #accountingPage .acct-heading-actions{display:contents}
- #accountingPage .acct-heading-actions>button{flex:1 1 40%;min-width:0}
+ #accountingPage #acctAdd{order:1}
+ #accountingPage #acctUpload{order:2;flex:1 1 calc(100% - 110px);min-width:0}
+ .acct-template-link{order:3}
  .acct-import-bar>button{flex:1 1 0}
  .acct-import-totals{flex-basis:100%;gap:2px 14px;font-size:15px}
 }
