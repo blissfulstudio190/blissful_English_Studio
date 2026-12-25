@@ -50,10 +50,22 @@ def pronunciation_recording(x=None):
     except (ValueError,TypeError,wave.Error,EOFError): return None, error('녹음을 다시 시도해 주세요.')
 
 
+def guests_used_up(c, owner, stamp):
+    """Practice and exam checks of all guests share one daily pool."""
+    if not mock_guests.is_guest(owner):
+        return False
+    tables = {row[0] for row in c.execute("SELECT name FROM sqlite_master WHERE name IN ('speech_daily','speaking_exam_checks')")}
+    total = sum(c.execute(f'SELECT COALESCE(SUM(uses),0) FROM {table} WHERE day=? AND substr(owner,1,?)=?',
+                          (stamp, len(mock_guests.PREFIX), mock_guests.PREFIX)).fetchone()[0] for table in tables)
+    return total >= mock_guests.DAILY_PRONUNCIATION_CHECKS
+
+
 def reserve_practice(c, owner, day):
     """Count one practice check inside the caller's transaction, or explain the limit."""
     stamp = day.isoformat()
     c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
+    if guests_used_up(c, owner, stamp):
+        return '오늘의 비회원 발음 확인을 모두 사용했습니다.'
     if not learning_intro_active(day):
         row = c.execute('SELECT uses FROM speech_daily WHERE owner=? AND day=?', (owner,stamp)).fetchone()
         if row and row['uses'] >= 5:
@@ -68,11 +80,8 @@ def reserve_exam(c, owner, day, exam):
     c.execute('''CREATE TABLE IF NOT EXISTS speaking_exam_checks(owner TEXT NOT NULL, day TEXT NOT NULL,
                  exam TEXT NOT NULL, uses INTEGER NOT NULL, PRIMARY KEY(owner,day,exam))''')
     c.execute('DELETE FROM speaking_exam_checks WHERE day<?', (stamp,))
-    if mock_guests.is_guest(owner):
-        total = c.execute('SELECT COALESCE(SUM(uses),0) FROM speaking_exam_checks WHERE day=? AND substr(owner,1,?)=?',
-                          (stamp, len(mock_guests.PREFIX), mock_guests.PREFIX)).fetchone()[0]
-        if total >= mock_guests.DAILY_PRONUNCIATION_CHECKS:
-            return '오늘의 비회원 발음 확인을 모두 사용했습니다.'
+    if guests_used_up(c, owner, stamp):
+        return '오늘의 비회원 발음 확인을 모두 사용했습니다.'
     used = dict(tuple(row) for row in c.execute(
         'SELECT exam,uses FROM speaking_exam_checks WHERE owner=? AND day=?', (owner, stamp)))
     if used.get(exam, 0) >= EXAM_CHECKS or (exam not in used and len(used) >= EXAMS_PER_DAY):
@@ -202,7 +211,8 @@ def register_routes(app):
                 return failure
             if payload.get('mode') in ('speaking','speaking-read-aloud') and (teacher or not a): return error('Member sign-in required.',403)
             exam = payload.get('exam')
-            if exam is None and mock_guests.is_guest(owner): return error('Member sign-in required.',403)
+            # Long checks and every guest check wait for a free slot.
+            slot = exam is not None or mock_guests.is_guest(owner)
             if exam is not None:
                 try:
                     attempt_id(exam)
@@ -211,21 +221,21 @@ def register_routes(app):
                 if payload.get('mode') not in ('speaking','speaking-read-aloud'):
                     return error('발음 평가 유형을 확인해 주세요.')
             # Nothing is counted or charged while every slot is taken. The exam screen asks again.
-            if exam is not None and not EXAM_SLOTS.acquire(blocking=False):
+            if slot and not EXAM_SLOTS.acquire(blocking=False):
                 return error('다른 발음 확인이 진행 중입니다. 잠시 기다려 주세요.',409)
             try:
                 claim, failure = reserve_assessment(c, owner, *recording, exam=exam)
             except Exception:
-                if exam is not None: EXAM_SLOTS.release()
+                if slot: EXAM_SLOTS.release()
                 raise
             if failure:
-                if exam is not None: EXAM_SLOTS.release()
+                if slot: EXAM_SLOTS.release()
                 return failure
         try:
             if recording[0] is None: return request_unscripted_assessment(recording[1])
             if payload.get('mode')=='speaking-read-aloud': return request_assessment(*recording, partial=True)
             return request_assessment(*recording)
         finally:
-            if exam is not None: EXAM_SLOTS.release()
+            if slot: EXAM_SLOTS.release()
             with context.db() as c:
                 c.execute('DELETE FROM assessment_requests WHERE digest=? AND token=?', claim)

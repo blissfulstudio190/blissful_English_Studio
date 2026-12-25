@@ -366,7 +366,6 @@ function writeStudioRoute(id,replaceRoute,options,fromLearning,lookup){
  }else if(lessonState&&!replaceRoute)history.replaceState(lessonState,'',url.href);
 }
 function view(id,replaceRoute=false,options={}){
- if(id!==currentStudioView)closeSidePanel();
  // Generic routes never include a student's name, query, note or material.
  if(replaceRoute&&studentNoteViews.has(id)&&!options.lesson)options={...options,lesson:recallLesson()};
  if(studentNoteViews.has(id)&&(!options.lesson||!canViewMyNotes())){

@@ -96,7 +96,7 @@ def summary(data):
     metrics = {key: number(data.get(key), cap) for key, cap in
                [('seconds', 36000), ('words', 50000), ('distinct', 50000), ('fillers', 50000),
                 ('wpm', 2000), ('pauses', 10000), ('samples', 15), ('audioSamples', 15)]}
-    return dict(exam=exam, mode=mode, goal=checked(data.get('goal'), GOALS[exam]),
+    return dict(exam=exam, mode=mode, goal=checked(data.get('goal'), ['', *GOALS[exam]]),
                 tasks=rows, band=band, **metrics, **delivery(data, mode))
 
 

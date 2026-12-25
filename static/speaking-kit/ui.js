@@ -175,7 +175,7 @@ export function reviewCard(r,i,a,ports,opened=false){
   if(task.id)controls.append(action('Try Again',()=>ports.retry(r,i,a)));
   card.append(controls);
  }
- for(const [title,value,tools,kind] of [['Your Answer',a.transcript,true],['After Edit',a.corrected,true],['Suggested Answer · '+r.goal,a.suggested,true],['Learning Points',a.feedback,false,'writing'],['발음 피드백',a.pronunciation,false,'pronunciation']]){
+ for(const [title,value,tools,kind] of [['Your Answer',a.transcript,true],['After Edit',a.corrected,true],['Suggested Answer'+(r.goal?' · '+r.goal:''),a.suggested,true],['Learning Points',a.feedback,false,'writing'],['발음 피드백',a.pronunciation,false,'pronunciation']]){
   if(!value)continue;
   const feedback=ports.feedback||(typeof window.studioFeedbackList==='function'?(text,kind)=>window.studioFeedbackList(text,{kind,separator:/\n+/}):null);
   const heading=el('h5',title),source=kind&&feedback?feedback(value,kind):el('p',value);
@@ -198,7 +198,7 @@ export function archiveList(host,history,ports,stars=null){
  for(const r of history){
   const chosen=stars?.filter(x=>x.attempt===r.attempt);
   if(stars&&!chosen.length)continue;
-  const row=box(dateLabel(r)+' · '+(r.mode==='exam'?'실전':'연습')+' · '+(r.band||'목표 '+r.goal));
+  const row=box(dateLabel(r)+' · '+(r.mode==='exam'?'실전':'연습')+' · '+(r.band||'목표 '+(r.goal||'미정')));
   records.set(r.attempt,row);
   const stage=el('div');row.append(stage);list.append(row);
   let version=0;

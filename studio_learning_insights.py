@@ -9,6 +9,7 @@ import re
 
 from flask import request
 from studio_http import private_json
+from studio_garden_routes import award_review
 from studio_vocab_review import init_vocab_review, review_vocab, vocab_review_due
 from studio_review_periods import parse_review_period
 
@@ -174,7 +175,8 @@ def register_learning_insights(app,*,db,member_id,body,error,now):
                 stage=int(stage) if stage is not None else None
                 offset=int(offset)
                 if request.method=='POST':
-                    c.execute('BEGIN IMMEDIATE');review_vocab(c,owner,body(),today);c.commit()
+                    c.execute('BEGIN IMMEDIATE');review_vocab(c,owner,body(),today)
+                    award_review(c,owner,today.isoformat(),'recall');c.commit()
                 return private_json(**vocab_review_due(c,owner,today.isoformat(),items=True,stage=stage,offset=offset,month=month))
         except LookupError as exc:return error(str(exc),404)
         except RuntimeError as exc:return error(str(exc),409)

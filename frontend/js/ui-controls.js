@@ -139,6 +139,13 @@ function notebookAction(control,kind,label,dialog=false){
  control.replaceChildren(notebookGlyph(kind));
  return control;
 }
+// Short visible names for the selection toolbars. The full name stays the accessible one.
+const notebookCaptions=Object.freeze({vocab:'단어장',mistake:'오답',dictionary:'사전',scrap:'스크랩',shadowing:'쉐도잉'});
+function notebookCaption(control,kind){
+ const caption=make('span','notebook-caption',notebookCaptions[kind]);
+ caption.setAttribute('aria-hidden','true');control.append(caption);
+ return control;
+}
 function notebookDialogButton(kind,onClick){
  const label={vocab:'단어장에 추가',mistake:'오답노트에 추가',dictionary:'사전',scrap:'스크랩에 추가'}[kind];
  return notebookAction(button('','secondary',onClick),kind,label,kind!=='dictionary');
@@ -166,62 +173,6 @@ function parkInlineForm(dialog){
  if(dialog.open)dialog.close();home.append(dialog);
 }
 function topModalDialog(){return [...document.querySelectorAll('dialog[open]')].filter(d=>d.matches(':modal')).at(-1)}
-// One form at a time beside the text: top right on wide screens, a bottom sheet on
-// phones, above the on-screen keyboard. Forms about selected text use it.
-let sidePanel=null;
-function sidePanelBeside(){return matchMedia('(min-width:1000px) and (min-height:541px)').matches}
-function fitSidePanel(){
- if(!sidePanel)return;
- // Fixed offsets are scaled by CSS zoom; viewport measurements are not.
- const view=window.visualViewport,lift=view?Math.max(0,innerHeight-view.height-view.offsetTop):0,zoom=sidePanel.el.currentCSSZoom||1;
- sidePanel.el.style.setProperty('--panel-lift',lift/zoom+'px');
- sidePanel.el.style.setProperty('--panel-view',(view?.height||innerHeight)/zoom+'px');
- const header=sidePanel.host===document.body&&document.querySelector('body>header');
- sidePanel.el.style.setProperty('--panel-top',Math.max(0,header?header.getBoundingClientRect().bottom:0)/zoom+'px');
- sidePanel.host.style.setProperty('--side-panel-height',sidePanel.el.offsetHeight+16+'px');
-}
-function mountSidePanel(el){
- closeSidePanel();
- const host=topModalDialog()||document.body;
- el.classList.add('studio-side-panel');
- host.append(el);host.classList.add('side-panel-open');sidePanel={el,host};fitSidePanel();
- for(const type of ['resize','scroll'])window.visualViewport?.addEventListener(type,fitSidePanel);
-}
-// Take the panel away without closing its form, so what was typed can return.
-function releaseSidePanel(){
- if(!sidePanel)return null;
- const {el,host}=sidePanel;sidePanel=null;
- for(const type of ['resize','scroll'])window.visualViewport?.removeEventListener(type,fitSidePanel);
- host.classList.remove('side-panel-open');host.style.removeProperty('--side-panel-height');
- el.remove();return el;
-}
-function closeSidePanel(el=sidePanel?.el){
- if(!sidePanel||sidePanel.el!==el)return;
- releaseSidePanel();if(el.open)el.close();
-}
-// Keep the chosen words above a bottom sheet.
-function selectedTextRect(){
- const selection=getSelection();
- return selection?.rangeCount?selection.getRangeAt(0).getBoundingClientRect():null;
-}
-function revealAboveSidePanel(rect=selectedTextRect()){
- if(!sidePanel||sidePanelBeside())return;
- const {el,host}=sidePanel;
- const hidden=rect?.height?rect.bottom+24-el.getBoundingClientRect().top:0;
- if(hidden>0)(host===document.body?window:host).scrollBy({top:hidden,behavior:'smooth'});
-}
-function openSidePanelForm(dialog){
- const chosen=selectedTextRect();
- dialog.addEventListener('close',()=>closeSidePanel(dialog));
- dialog.addEventListener('keydown',e=>{
-  if(e.key!=='Escape'||e.isComposing)return;
-  e.preventDefault();e.stopPropagation();
-  if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
- });
- mountSidePanel(dialog);dialog.show();fitSidePanel();revealAboveSidePanel(chosen);
-}
-
-
 // Shared icon-only overflow action for buttons and native disclosure summaries.
 // The same graphic rotates on compact screens; keep the control's original
 // event handlers and a readable accessible name even when there is no text.

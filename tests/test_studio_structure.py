@@ -27,7 +27,7 @@ class StudioStructure(unittest.TestCase):
         reader=(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8')
         controls=(ROOT/'frontend/js/ui-controls.js').read_text(encoding='utf-8')
         self.assertIn("function notebookGlyph(kind)",controls)
-        self.assertIn("bind(notebookDialogButton('scrap'),openScrapSaveDialog",tools)
+        self.assertIn("add('scrap',openScrapSaveDialog",tools)
         self.assertIn("notebookAction($('#scrapAdd'),'scrap','스크랩에 추가',true)",tools)
         self.assertIn("notebookAction(control,'scrap',saved?'스크랩 완료':'스크랩'",tools)
         self.assertIn("renderPostScrap(control,true)",tools)

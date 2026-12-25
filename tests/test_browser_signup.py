@@ -991,7 +991,7 @@ class BrowserSignup(unittest.TestCase):
                     for selector, token in (
                         ('#lessonNotesCard', '--studio-ivory'),
                         ('#studentMaterialsPage', '--studio-ivory'),
-                        ('#scrapCard .notebook-source-filter', '--studio-filter-bg'),
+                        ('#scrapCard .list-filters:has(.notebook-source-filter)', '--studio-filter-bg'),
                     ):
                         color, expected=page.locator(selector).first.evaluate('''(el,token)=>{
                             const probe=document.createElement('span');
