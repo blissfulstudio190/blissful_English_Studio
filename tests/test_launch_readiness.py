@@ -4563,7 +4563,7 @@ class LaunchReadiness(unittest.TestCase):
         import studio_payssam_browser as browser
         for reason, granted, opted_in, expected in (
                 (browser.LOGIN_REQUIRED, False, '1', ('macrodroid_fallback', 'queued')),
-                ('결제선생 사업장 정보가 일치하지 않습니다.', False, '1', ('macrodroid_fallback', 'queued')),
+                (browser.MERCHANT_UNCONFIRMED + ' (마지막 단계: 전체 사업장명 일치: 2개)', False, '1', ('macrodroid_fallback', 'queued')),
                 (browser.LOGIN_REQUIRED, False, '0', ('playwright', 'failed')),
                 (browser.NO_POINTS, False, '1', ('playwright', 'failed')),
                 ('청구서 발송 결과를 확인할 수 없습니다.', True, '1', ('playwright', 'review'))):
