@@ -8413,7 +8413,8 @@ class BrowserDiary(unittest.TestCase):
             self.assertLess(max(darkest)-min(darkest),14,darkest)
             # Steps stand on tinted rows, not on the card's white.
             tones=box.locator('.ten-steps li').evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
-            self.assertEqual(len(set(tones)),3,tones);self.assertNotIn('rgb(255, 255, 255)',tones)
+            today=page.locator('#todayLearningList>.today-learning-row').evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
+            self.assertEqual(len(set(tones)),3,tones);self.assertEqual(tones,today)
             fits('card')
             # On wide screens the garden ends with the second card. Today's Learning and My Progress share the next row.
             def beside(state):
