@@ -4434,7 +4434,7 @@ class BrowserDiary(unittest.TestCase):
                     delete.click()
                     expect(mine.locator('.community-delete-error')).to_have_text('삭제 요청 실패')
                     expect(mine.locator('.community-delete-error')).to_be_visible()
-                    expect(cards.filter(has_text='Other public text').locator('.community-delete-error')).to_have_count(0)
+                    expect(cards.filter(has_text='Other public text').locator('.community-delete-error')).to_have_text('')
                     expect(cards).to_have_count(2)
                     menu.click()
                     expect(delete).to_be_enabled()
@@ -4588,13 +4588,13 @@ class BrowserDiary(unittest.TestCase):
                         expect(disclosure).to_have_text(re.compile('A Very Long Song Title '))
                         check_apple_position()
                         expect(frame).to_have_attribute('title',re.compile('A Very Long Song Title .*Example Orchestra'))
-                    # Without actions, the disclosure remains aligned with the right edge.
+                    # On another member's entry only the report remains, and the disclosure stays aligned.
                     page.evaluate("""async()=>{
                         document.documentElement.style.removeProperty('font-size');
                         communityRows[0].can_delete=false;
                         await studioSevenBeatitudes.load();
                     }""")
-                    expect(actions).to_have_count(0)
+                    expect(cards.locator('.post-options-item')).to_have_text(['신고'])
                     check_apple_position()
                     page.mouse.click(2,2)
                     expect(frame).to_be_visible()
