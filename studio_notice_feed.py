@@ -11,6 +11,7 @@ import studio_request_context as context
 import studio_review_rewards as review_rewards
 import studio_settings as settings
 from studio_conversations import lesson_question_rows
+from studio_diary_reports_schema import report_notices
 from studio_documents import READER_WARNING_SECONDS, reader_library_expiring
 from studio_items import studio_read
 from studio_notification_state import (
@@ -172,6 +173,7 @@ def site_notice_rows(c, teacher, owner, limit=100):
     if teacher:
         prefs = teacher_notice_prefs(c)
         append_teacher_events(c, rows, names, reads)
+        rows.extend(report_notices(c, reads))
     else:
         web_columns = ','.join(kind + '_web' for kind in NOTIFICATION_KINDS)
         prefs = c.execute('SELECT ' + web_columns + ' FROM students WHERE id=?', (owner,)).fetchone()

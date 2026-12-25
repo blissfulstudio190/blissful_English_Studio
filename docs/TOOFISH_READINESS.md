@@ -117,3 +117,10 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 - Marking one open time also shows an inline lesson form: student, length and place. It uses the shared roster, `/api/admin/passes` and the existing `manual` action, so pass deduction, conflicts and calendar sync follow the Students page. The marked time suggests the length. After a refusal the calendar reloads and shows the reason; nothing is added. Closed times must be opened first. Covered by `tests/test_browser_time_blocks.py`.
 - The schema change adds three tables. A rollback ignores them: hours return to the previous release's file, while closed dates (`blocked` rows) still apply.
 - Next: owner review of the week view, then merge.
+
+### Play Store preparation
+- Shared journals and comments can be reported in place. `studio_diary_reports.py` owns the member report and the teacher's decision. Taking a post down only ends sharing; the private journal stays.
+- One new table, `diary_reports`, is created on first use. Triggers clear it with the post, comment or account. The previous release ignores it, so a rollback needs no migration.
+- The store app shows no purchase path (see mobile/README.md). The website keeps every purchase screen.
+- Not covered: reports on Toofish comments, reviews and neighbor messages. Not verified: a signed build on a real phone.
+- Next: buy and connect the domain, then follow mobile/play/README.md.

@@ -205,6 +205,11 @@
 }
 </style>
 
+<style id="app-purchases">
+/* The store app never offers a purchase. See studioAppView. */
+html.studio-app [data-web-purchase]{display:none!important}
+</style>
+
 <style id="support-in-footer">
 /* The support button keeps its place in the footer, so it never covers a page. */
 @media screen{

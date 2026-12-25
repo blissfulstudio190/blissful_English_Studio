@@ -16,6 +16,18 @@ function renderNotificationSettings(){const card=$('#notificationCard'),allowed=
 
 // Presentation/capability marker only; server authorization never depends on user agent.
 function isStudioNativeApp(){return /\bBlissfulStudioApp\//.test(navigator.userAgent||'')}
+// Passes are sold on the website only. The app shows what a member holds and never
+// links to a payment, so every purchase route has a view of the member's own records.
+function studioAppView(id,lookup=''){
+ if(!isStudioNativeApp())return id;
+ if(id==='guestTrialPage'&&!lookup)return 'account';
+ return {checkout:'passes',orderReceived:'purchaseHistory'}[id]||id;
+}
+if(isStudioNativeApp()){
+ document.documentElement.classList.add('studio-app');
+ $('#aboutTrialStart').toggleAttribute('data-web-purchase',true);
+ for(const label of document.querySelectorAll('[data-app-label]'))label.textContent=label.dataset.appLabel;
+}
 // The browser capability check is shared by member and teacher push settings.
 function pushBrowserIssue(settings=typeof config==='undefined'?{}:config){
  if(isStudioNativeApp())return settings.nativePushEnabled?'앱 설정에서 수업·숙제 알림을 연결해 주세요.':'앱 푸시 알림은 준비 중입니다. 웹사이트 알림 또는 이메일을 이용해 주세요.';

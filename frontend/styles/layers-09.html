@@ -518,6 +518,7 @@
 <style id="student-social-auth">
 #studentAuthCard [id^=social][hidden],#socialSettings[hidden],#socialSettings [hidden],#socialButtons button[hidden],#studentForm[hidden]{display:none!important}
 #studentAuthCard:has(#socialChoices:not([hidden]),#socialPending:not([hidden])) :is(#authSubtitle,#emailHelp){display:none}
+#socialAppNote:not([hidden]){margin:10px 0;font-size:16px;line-height:1.5;word-break:keep-all}
 #socialChoices{margin:14px 0 10px;container-type:inline-size}
 #socialButtons{display:flex;gap:var(--studio-control-gap)}
 #studentAuthCard #socialButtons button{display:flex;align-items:center;justify-content:center;gap:7px;flex:1 1 0;min-width:0;min-height:50px;height:auto;padding:6px;border:1px solid transparent;border-radius:10px;font:400 1.0625rem/1.4 var(--studio-font,sans-serif);box-shadow:none;white-space:normal;word-break:keep-all}

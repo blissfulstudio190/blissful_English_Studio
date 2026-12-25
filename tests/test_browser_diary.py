@@ -9,6 +9,8 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
+# Optional folder for review pictures of the disposable studio.
+SCREENSHOTS = os.environ.get('STUDIO_SCREENSHOTS')
 UI_CONTROLS = (ROOT / 'frontend/js/ui-controls.js').read_text()
 INLINE_FORMS = UI_CONTROLS[UI_CONTROLS.index('const inlineFormHomes='):UI_CONTROLS.index('function topModalDialog(')]
 
@@ -4780,7 +4782,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(field).to_have_value('')
                     expect(mine.get_by_role('button',name='댓글 · 1',exact=True)).to_have_attribute('aria-expanded','true')
                     expect(menu).to_have_attribute('aria-expanded','false')
-                    expect(other.locator('.post-more,.diary-feed-edit,.diary-feed-delete')).to_have_count(0)
+                    # Another member's entry offers a report, never editing or deletion.
+                    expect(other.locator('.diary-feed-edit,.diary-feed-delete')).to_have_count(0)
+                    expect(other.locator('.post-options-item')).to_have_text(['신고'])
                     expect(edit).to_be_hidden()
                     expect(delete).to_be_hidden()
                     self.assertGreaterEqual(menu.bounding_box()['width'],44)
@@ -4816,7 +4820,7 @@ class BrowserDiary(unittest.TestCase):
                     delete.click()
                     expect(mine.locator('.community-delete-error')).to_have_text('삭제 요청 실패')
                     expect(mine.locator('.community-delete-error')).to_be_visible()
-                    expect(cards.filter(has_text='Other public text').locator('.community-delete-error')).to_have_count(0)
+                    expect(cards.filter(has_text='Other public text').locator('.community-delete-error')).to_have_text('')
                     expect(cards).to_have_count(2)
                     menu.click()
                     expect(delete).to_be_enabled()
@@ -4970,13 +4974,13 @@ class BrowserDiary(unittest.TestCase):
                         expect(disclosure).to_have_text(re.compile('A Very Long Song Title '))
                         check_apple_position()
                         expect(frame).to_have_attribute('title',re.compile('A Very Long Song Title .*Example Orchestra'))
-                    # Without actions, the disclosure remains aligned with the right edge.
+                    # On another member's entry only the report remains, and the disclosure stays aligned.
                     page.evaluate("""async()=>{
                         document.documentElement.style.removeProperty('font-size');
                         communityRows[0].can_delete=false;
                         await studioSevenBeatitudes.load();
                     }""")
-                    expect(actions).to_have_count(0)
+                    expect(cards.locator('.post-options-item')).to_have_text(['신고'])
                     check_apple_position()
                     page.mouse.click(2,2)
                     expect(frame).to_be_visible()
@@ -10055,6 +10059,175 @@ class BrowserDiary(unittest.TestCase):
             expect(credit).to_have_count(0)
             expect(page.get_by_role('button',name='음악',exact=True)).to_be_focused()
             self.assertEqual(page.evaluate('picker.selection'),{})
+
+    @contextmanager
+    def shared_journal_people(self, app_marker=False):
+        """Two members and the teacher on a disposable studio with one shared entry."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            studio.app.test_client().get('/api/diary/community?page=1')
+            day=studio.now().date().isoformat()
+            with studio.db() as c:
+                for ident,name in (('writer','Mina'),('reader','June')):
+                    c.execute('INSERT INTO students(id,name,english_first_name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?,?)',
+                              (ident,name,name,ident+'@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                c.execute("INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES('writer',?,'A stranger held the door for me today.',?,?)",(day,day,day))
+                c.execute("INSERT INTO diary_sharing VALUES('writer',?,'member_only',?)",(day,day))
+                c.execute("INSERT INTO diary_member_publications VALUES('writer',?)",(day,))
+                c.execute("INSERT INTO diary_comments VALUES('c1','writer',?,'writer','Thank you for reading!',?)",(day,day))
+            with pw.chromium.launch(headless=True,args=['--no-sandbox']) as browser:
+                def visit(person,path='/?page=seven-days-beatitudes',width=390):
+                    client=studio.app.test_client()
+                    extra={'user_agent':'Mozilla/5.0 (Linux; Android 16) BlissfulStudioApp/1.0'} if app_marker else {}
+                    context=browser.new_context(service_workers='block',viewport=dict(width=width,height=844),**extra)
+                    if person:
+                        with client.session_transaction() as session:
+                            session.update(dict(teacher=True,review_scope=False) if person=='teacher' else dict(student_id=person,student_version=0,review_scope=False))
+                        cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                        context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                    page=context.new_page()
+                    page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                    page.goto(origin+path,wait_until='domcontentloaded')
+                    page.wait_for_function("()=>typeof sessionReady!=='undefined'&&sessionReady")
+                    return page
+                yield studio,visit
+
+    def capture(self,page,name):
+        if SCREENSHOTS:
+            page.screenshot(path=str(Path(SCREENSHOTS)/(name+'.png')))
+
+    def test_members_report_in_place_and_the_teacher_decides(self):
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('reader')
+            post=page.locator('.diary-feed-post')
+            post.get_by_role('button',name='게시글 더보기').click()
+            self.capture(page,'report-menu')
+            post.get_by_role('button',name='게시글 신고').click()
+            form=post.locator('.diary-report-form')
+            expect(form.get_by_label('신고 이유')).to_be_focused()
+            for width in (320,390,1366):
+                page.set_viewport_size(dict(width=width,height=844))
+                self.assertTrue(form.evaluate("""f=>{
+                    const r=f.getBoundingClientRect(),p=f.closest('article').getBoundingClientRect();
+                    return r.left>=p.left&&r.right<=p.right+1&&f.scrollWidth<=f.clientWidth+1&&
+                        [...f.querySelectorAll('button')].every(b=>b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1);
+                }"""),width)
+            page.set_viewport_size(dict(width=390,height=844))
+            form.locator('select').evaluate("s=>{s.value='abuse';s.dispatchEvent(new Event('change',{bubbles:true}))}")
+            self.capture(page,'report-form')
+            form.get_by_role('button',name='신고하기').click()
+            expect(form).to_have_text('신고가 접수되었어요. 확인 후 처리할게요.')
+            post.locator('.diary-feed-reaction').nth(1).click()
+            post.get_by_role('button',name='Mina 댓글 신고').click()
+            comment=post.locator('.diary-comments .diary-report-form')
+            comment.locator('select').evaluate("s=>{s.value='spam';s.dispatchEvent(new Event('change',{bubbles:true}))}")
+            comment.get_by_role('button',name='신고하기').click()
+            expect(comment).to_have_text('신고가 접수되었어요. 확인 후 처리할게요.')
+            self.capture(page,'report-done')
+            # The writer sees no report control on their own entry and no report list.
+            own=visit('writer')
+            expect(own.locator('.diary-feed-post')).to_be_visible()
+            own.get_by_role('button',name='게시글 더보기').click()
+            expect(own.get_by_role('button',name='게시글 신고')).to_have_count(0)
+            expect(own.locator('.diary-reports')).to_be_hidden()
+            for width in (390,1366):
+                teacher=visit('teacher',width=width)
+                reports=teacher.locator('.diary-reports')
+                expect(reports.locator('.diary-report-row')).to_have_count(2)
+                self.assertTrue(reports.evaluate("e=>e.scrollWidth<=e.clientWidth+1&&[...e.querySelectorAll('button')].every(b=>b.offsetHeight>=44)"))
+                self.capture(teacher,'report-teacher-'+str(width))
+            teacher.on('dialog',lambda d:d.accept())
+            reports.get_by_role('button',name='유지').last.click()
+            expect(reports.locator('.diary-report-row')).to_have_count(1)
+            reports.locator('.diary-report-remove').click()
+            expect(reports).to_be_hidden()
+            with studio.db() as c:
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_reports WHERE resolved_at IS NULL').fetchone()[0],0)
+
+    def test_store_app_has_no_purchase_path_and_the_website_keeps_it(self):
+        with self.shared_journal_people(app_marker=True) as (studio,visit):
+            page=visit('reader','/?page=passes')
+            expect(page.locator('#passes')).to_be_visible()
+            expect(page.locator('#passes .pass-page-title')).to_have_text('수강권')
+            expect(page.locator('[data-web-purchase]:visible')).to_have_count(0)
+            expect(page.locator('#buyBundle')).to_be_hidden()
+            self.capture(page,'app-passes')
+            page.evaluate("beginPassCheckout({n:50,q:4})")
+            self.assertEqual(page.evaluate('currentStudioView'),'passes')
+            page.evaluate("view('orderReceived')")
+            self.assertEqual(page.evaluate('currentStudioView'),'profile')
+            page.evaluate("view('student')")
+            expect(page.locator('#bookingBuyPass')).to_be_hidden()
+            expect(page.locator('#pay')).to_be_disabled()
+            self.assertNotIn('충전',page.locator('#student').inner_text())
+            self.capture(page,'app-booking')
+            guest=visit('','/')
+            expect(guest.locator('#guestIntro')).to_be_visible()
+            expect(guest.locator('#guestTrialOpen')).to_be_hidden()
+            guest.evaluate('openGuestTrial()')
+            self.assertEqual(guest.evaluate('currentStudioView'),'account')
+            guest.evaluate("openGuestTrial('booking')")
+            expect(guest.locator('#guestTrialPage')).to_be_visible()
+            expect(guest.locator('#guestHistoryOpen')).to_be_hidden()
+            self.capture(guest,'app-guest')
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('reader','/?page=passes')
+            expect(page.locator('#passes .pass-page-title')).to_have_text('수강권 충전')
+            expect(page.locator('#buyBundle')).to_be_visible()
+            page.evaluate("view('student')")
+            expect(page.locator('#bookingBuyPass')).to_be_visible()
+
+    def test_store_app_shows_every_learning_screen_the_website_has(self):
+        """The app may leave out purchases only. Learning screens keep every control."""
+        def controls(page):
+            return page.evaluate("""()=>[...document.querySelectorAll('main.wrap :is(button,summary,select,input,textarea,[role=tab])')]
+                .filter(e=>e.checkVisibility({visibilityProperty:true})).map(e=>e.tagName+'|'+(e.id||e.getAttribute('aria-label')||e.innerText.trim()))""")
+        views=('studentJournalPage','teacherReaderPage','studentMaterialsPage','neighborsPage',
+               'sevenBeatitudes','dailyBeatitudes')
+        seen={}
+        for app in (False,True):
+            with self.shared_journal_people(app_marker=app) as (studio,visit):
+                page=visit('reader','/?page=my-lessons')
+                errors=[]
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                expect(page.locator('#gardenArt')).to_be_visible()
+                screens=seen[app]={}
+                for tab in ('#journeyTab','#vocabTab','[data-notebook-pane=notes]','[data-notebook-pane=vocab]',
+                            '[data-notebook-pane=scrap]','#myMistakesOpen','#lessonNotesOpen','#speakingSimulationTab'):
+                    page.evaluate("view('myLessons')")
+                    if tab.startswith('['):
+                        page.locator('#vocabTab').dispatch_event('click')
+                    page.locator(tab).dispatch_event('click')
+                    page.wait_for_timeout(600)
+                    screens[tab]=controls(page)
+                    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
+                self.capture(page,'app-learning' if app else 'web-learning')
+                for name in views:
+                    page.evaluate("id=>view(id)",name)
+                    self.assertEqual(page.evaluate('currentStudioView'),name)
+                    page.wait_for_timeout(600)
+                    screens[name]=controls(page)
+                    self.assertTrue(screens[name],name)
+                    self.capture(page,('app-' if app else 'web-')+name)
+                self.assertFalse(errors)
+        for name,web in seen[False].items():
+            with self.subTest(screen=name):
+                self.assertEqual(seen[True][name],web)
+
+    def test_store_app_points_social_members_to_an_app_password(self):
+        with self.shared_journal_people(app_marker=True) as (studio,visit):
+            page=visit('','/?page=login')
+            page.evaluate("config.socialProviders=['google','kakao','naver'];studentSocial.render()")
+            expect(page.locator('#socialChoices')).to_be_hidden()
+            expect(page.locator('#socialAppNote')).to_be_visible()
+            expect(page.get_by_role('button',name='비밀번호 찾기')).to_be_visible()
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
+            self.capture(page,'app-login')
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('','/?page=login')
+            page.evaluate("config.socialProviders=['google','kakao','naver'];studentSocial.render()")
+            expect(page.locator('#socialChoices')).to_be_visible()
+            expect(page.locator('#socialAppNote')).to_be_hidden()
 
     def test_community_topic_translation_uses_the_full_width_below_the_question(self):
         from datetime import datetime, timedelta
