@@ -33,7 +33,7 @@ class MemberSettings(unittest.TestCase):
                 if garden['fail']:
                     return route.fulfill(status=503,json=dict(error='잠시 후 다시 시도해 주세요.'))
                 garden['audience'] = data['audience']
-            return route.fulfill(json=dict(code='0'*16,garden_name='S-Garden',audience=garden['audience'],
+            return route.fulfill(json=dict(code='0'*16,audience=garden['audience'],
                                            discoverable=False,people=[],count=0))
         def serve(route):
             url = urlsplit(route.request.url)
@@ -93,7 +93,7 @@ class MemberSettings(unittest.TestCase):
             garden['fail'] = False
             expect(name).to_have_value('Pending name')
             # Garden settings opens with the audience chosen in the profile.
-            page.evaluate("()=>{const d=document.querySelector('#learningGarden');window.studioFriends.mount({garden_name:'S-Garden'});d.querySelector('.garden-settings').click()}")
+            page.evaluate("()=>{const d=document.querySelector('#learningGarden');window.studioFriends.mount({});d.querySelector('.garden-settings').click()}")
             expect(page.locator('#studioFriendsDialog select')).to_have_value('private')
             page.locator('#studioFriendsDialog').get_by_role('button',name='닫기').click()
             tabs.get_by_text('알림').click()

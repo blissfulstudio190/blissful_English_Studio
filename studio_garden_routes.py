@@ -20,7 +20,7 @@ GARDEN_MILESTONE_TEXT={5:'작은 새싹이 돋았어요!',15:'새로운 잎이 �
 
 def garden_notice_text(obj):
     _,threshold=map(int,obj.split('-'))
-    return GARDEN_MILESTONE_TEXT[threshold],'Garden에서 확인해 보세요.'
+    return GARDEN_MILESTONE_TEXT[threshold],'Greenhouse에서 확인해 보세요.'
 
 
 def queue_garden_growth(c,owner,before,after):

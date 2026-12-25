@@ -54,10 +54,6 @@
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"]{--sky:url(/static/garden/greenhouse-sky-night-2.webp) var(--sky-x,50%) 0/cover no-repeat #2a3a72;--shade:rgb(40 34 60/.16)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"]{--sky:url(/static/garden/greenhouse-sky-night-3.webp) var(--sky-x,50%) 0/cover no-repeat #28386f;--shade:rgb(40 34 60/.16)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"]:not([data-weather="clear"]){--sky:url(/static/garden/greenhouse-sky-overcast.webp) var(--sky-x,50%) 0/cover no-repeat #575e71}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="rain"] .garden-heading>span:first-child{color:#fffaf0}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden:is([data-sky="cloudy"],[data-sky="dawn"],[data-sky="sunset"],[data-sky="day"],[data-sky="rainbow"]) .garden-heading>span:first-child{color:#16301f}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="cloudy"][data-painting="3"] .garden-heading>span:first-child{color:#fffaf0}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"] .garden-heading>span:first-child{color:#f7f6ea}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"] :is(.greenhouse-shelves,.greenhouse-plant svg,#gardenArt svg){filter:brightness(.92) sepia(.14)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:8px}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .garden-current{order:-1;display:block;box-sizing:border-box;width:min(100%,232px);margin-top:4px;margin-inline:auto;padding:5px 14px;border-radius:14px;background:rgb(255 255 252/.8);text-align:center}
@@ -181,4 +177,6 @@
 }
 #studioFriendsDialog .garden-weather-credit{margin:14px 0 0;font-size:.8125rem;color:#5d6b63}
 #studioFriendsDialog .garden-weather-credit a{color:inherit}
+/* The bench is dark oak under every sky, so the collection link on it is always light. */
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenToggle{color:#fff6e4;text-shadow:0 1px 3px #2a1a10,0 0 2px #2a1a10}
 </style>

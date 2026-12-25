@@ -506,7 +506,7 @@ async function refreshGarden(){
  const id=qaIdentity(),seq=++gardenRequest;
  if(!id.startsWith('student:')){resetGarden();return}
  if(gardenOwner!==id)resetGarden(id);
- if(gardenSeenMaster===null)gardenLoading('Loading your garden…');
+ if(gardenSeenMaster===null)gardenLoading('Loading your Greenhouse…');
  const current=()=>id===qaIdentity()&&seq===gardenRequest;
  try{
   const d=await learningApi('garden');
@@ -515,7 +515,7 @@ async function refreshGarden(){
   paintGarden(d);
   gardenLoading('');
  }catch(err){
-  if(current())gardenLoading('Could not load your garden.',true);
+  if(current())gardenLoading('Could not load your Greenhouse.',true);
  }
 }
 $('#gardenRetry').onclick=refreshGarden;
