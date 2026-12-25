@@ -167,13 +167,14 @@ class LaunchReadiness(unittest.TestCase):
             with self.studio.db() as db:db.execute('DELETE FROM garden_looks')
         self.addCleanup(clean)
         self.assertEqual(client.get(path).json['look'],{})
-        self.assertEqual(self.post(client,path,{'look':{'sky':'sunset-5'}}).json['look'],{'sky':'sunset-5'})
-        for bad in ({},[],{'sky':'gold'},{'sky':['day-1']},{'wall':'pink'},{'sky':'../x'}):
+        self.assertEqual(self.post(client,path,{'look':{'bench':'marble-black'}}).json['look'],{'bench':'marble-black'})
+        self.assertEqual(self.post(client,path,{'look':{'frame':'none'}}).json['look'],{'bench':'marble-black','frame':'none'})
+        for bad in ({},[],{'bench':'gold'},{'bench':['stone']},{'wall':'pink'},{'lamp':'../x'}):
             self.assertEqual(self.post(client,path,{'look':bad}).status_code,400,bad)
         self.assertEqual(self.member('student_b').get(path).json['look'],{})
         code=self.post(client,'/api/friends',dict(action='scope',audience='public')).json['code']
         seen=self.post(self.studio.app.test_client(),'/api/friends',dict(action='visit',code=code)).json
-        self.assertEqual(seen['look'],{'sky':'sunset-5'})
+        self.assertEqual(seen['look'],{'bench':'marble-black','frame':'none'})
         self.post(client,'/api/friends',dict(action='scope',audience='friends'))
 
     def test_garden_feed_follows_each_audience_choice(self):

@@ -89,15 +89,21 @@ class StudioStructure(unittest.TestCase):
         management=(pages/'student-management.html').read_text(encoding='utf-8')
         self.assertIn('보관에 동의한 이름만 최대 1년간 보관합니다.',management)
 
-    def test_every_greenhouse_background_is_painted(self):
+    def test_every_greenhouse_choice_is_painted(self):
         import json
         art=ROOT/'static/garden'
-        skies=json.loads((ROOT/'frontend/shared/greenhouse-look.json').read_text(encoding='utf-8'))['sky']
-        self.assertEqual((len({k for k,_ in skies}),len({name for _,name in skies})),(len(skies),len(skies)))
-        self.assertTrue((art/'greenhouse-pick-sky.webp').is_file())
-        for key,_ in skies:
-            name={'dawn-1':'dawn','rain-1':'rain','rainbow-1':'rainbow'}.get(key,key)
-            self.assertTrue(key in ('auto','weather') or (art/f'greenhouse-sky-{name}.webp').is_file(),name)
+        look=json.loads((ROOT/'frontend/shared/greenhouse-look.json').read_text(encoding='utf-8'))
+        files={'sky':lambda k:[] if k in ('auto','weather') else ['sky-'+({'dawn-1':'dawn','rain-1':'rain','rainbow-1':'rainbow'}.get(k,k))],
+               'frame':lambda k:['frame-'+k,'frame-'+k+'-wide'],'bench':lambda k:['bench-'+k,'bench-'+k+'-wide'],
+               'shelf':lambda k:['shelf'+('' if k=='oak' else '-'+k)],'lamp':lambda k:['lamp'+('' if k=='green' else '-'+k)]}
+        self.assertEqual(set(look),set(files))
+        for part,choices in look.items():
+            self.assertEqual(len({k for k,_ in choices}),len(choices))
+            self.assertEqual(len({name for _,name in choices}),len(choices))
+            self.assertTrue((art/f'greenhouse-pick-{part}.webp').is_file())
+            for key,_ in choices:
+                for name in files[part](key) if key!='none' else []:
+                    self.assertTrue((art/f'greenhouse-{name}.webp').is_file(),name)
 
     def test_pass_catalog_renders_the_checkout_and_every_public_offer(self):
         import json

@@ -330,12 +330,15 @@ window.studioFriends=(()=>{
     }
    }
   }
-  // One greenhouse per card, under the background its owner chose.
+  // One greenhouse per card, as its owner decorated it.
   function scene(item){
-   const box=make('div','garden-scene'),view=greenhouseBackground(item.look?.sky);
+   const box=make('div','garden-scene'),look=item.look||{},view=greenhouseBackground(look.sky);
    box.dataset.sky=view.sky;box.style.setProperty('--sky',greenhouseSkyArt(view));
-   if(view.sky==='night'){
-    box.append(make('div','garden-scene-lamp'))
+   const built=greenhouseScene(look,'-wide','center/100% 100% no-repeat');
+   if(built)box.style.setProperty('--scene',built);
+   if(look.lamp?look.lamp!=='none':view.sky==='night'){
+    const lamp=make('div','garden-scene-lamp');box.append(lamp);
+    lamp.style.backgroundImage=greenhousePart('lamp',look.lamp,'green')||greenhouseArt('lamp')
    }
    const pot=(place,svg,growing)=>{
     const plant=make('div','garden-scene-pot'+(growing?' growing':''));plant.dataset.place=place;plant.innerHTML=svg;box.append(plant)
@@ -498,7 +501,7 @@ window.studioFriends=(()=>{
   }
   strip.dataset.owner=qaIdentity();
   said.textContent=d.wilt?'시들었어요':'';
-  const decorate=button('배경','garden-explore garden-decorate',()=>gardenDecorate.toggle());
+  const decorate=button('꾸미기','garden-explore garden-decorate',()=>gardenDecorate.toggle());
   decorate.setAttribute('aria-controls','gardenDecorate');decorate.setAttribute('aria-expanded',String(gardenDecorate.shown()));
   const around=button('둘러보기','garden-explore',explore);around.setAttribute('aria-label','다른 Greenhouse 둘러보기');
   strip.replaceChildren(said,decorate,around);

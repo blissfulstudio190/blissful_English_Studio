@@ -8985,7 +8985,8 @@ class BrowserDiary(unittest.TestCase):
                                   [(key,day,'read',format(i,'064x'),time.time()) for i in range(n+({3:300,1:100,6:900}.get(int(key[6:])%8,0) if key!='me' else 200))])
                 for key,_ in people:studio.studio_save(c,'teacher_level_history',key,{'level':'C2'})
                 import json
-                for key,look in (('grower0',dict(sky='sunset-5')),('grower1',dict(sky='rainbow-1')),('grower2',dict(sky='day-4')),('grower6',dict(sky='dawn-2'))):
+                for key,look in (('grower0',dict(bench='marble-black',frame='brass',lamp='stained')),('grower1',dict(sky='sunset-5',frame='none',bench='walnut-herringbone')),
+                                 ('grower2',dict(sky='sunset-6',frame='black')),('grower6',dict(sky='day-4',frame='none',bench='oak-parquet',lamp='drum'))):
                     c.execute('INSERT INTO garden_looks VALUES(?,?)',(key,json.dumps(look)))
                 c.execute("UPDATE friend_profiles SET audience='members' WHERE owner='grower15'")
             errors=[]
@@ -9044,7 +9045,11 @@ class BrowserDiary(unittest.TestCase):
                 if preview:me.wait_for_timeout(500);me.screenshot(path=f'{preview}/member-{width}.png')
             everything(me,16)
             if preview:me.screenshot(path=preview+'/feed-full.png',full_page=True)
-            self.assertIn('sky-sunset-5',me.get_by_role('article',name='Rose의').locator('.garden-scene').evaluate('e=>getComputedStyle(e).backgroundImage'))
+            rosy=me.get_by_role('article',name='Rose의').locator('.garden-scene')
+            self.assertIn('bench-marble-black-wide',rosy.evaluate('e=>getComputedStyle(e).backgroundImage'))
+            self.assertIn('frame-brass-wide',rosy.evaluate('e=>getComputedStyle(e).backgroundImage'))
+            self.assertIn('lamp-stained',rosy.locator('.garden-scene-lamp').evaluate('e=>getComputedStyle(e).backgroundImage'))
+            self.assertNotIn('frame-',me.get_by_role('article',name='Haneul').locator('.garden-scene').evaluate('e=>getComputedStyle(e).backgroundImage'))
             expect(me.locator('.garden-feed')).to_contain_text('Quinn')
             box=me.get_by_role('article',name='Minty')
             box.get_by_role('button',name='물주기',exact=True).click()
@@ -9071,14 +9076,21 @@ class BrowserDiary(unittest.TestCase):
             me.evaluate("view('myLessons',false,{learningTab:'journey'})")
             garden=me.locator('#learningGarden');card=garden.get_by_label('내 Greenhouse 공개 범위')
             expect(card).to_have_value('public',timeout=7000)
-            decorate=garden.get_by_role('button',name='배경');panel=me.locator('#gardenDecorate')
+            decorate=garden.get_by_role('button',name='꾸미기');panel=me.locator('#gardenDecorate')
             expect(panel).to_be_hidden();decorate.click();expect(panel).to_be_visible()
-            expect(panel.get_by_role('button',name='배경 시간에 따라')).to_have_attribute('aria-pressed','true')
             art=lambda:garden.evaluate('e=>getComputedStyle(e).backgroundImage')
-            choice=panel.get_by_role('button',name='배경 노을 5',exact=True);choice.click()
-            expect(choice).to_have_attribute('aria-pressed','true')
-            expect(panel.locator('[aria-pressed=true]')).to_have_count(1)
-            self.assertIn('sky-sunset-5',art())
+            def pick(part,label):
+                panel.get_by_role('button',name=part,exact=True).click()
+                choice=panel.get_by_role('button',name=part+' '+label,exact=True)
+                choice.click();expect(choice).to_have_attribute('aria-pressed','true')
+                expect(panel.locator('[aria-pressed=true].garden-choice')).to_have_count(1)
+            pick('배경','노을 5');self.assertIn('sky-sunset-5',art())
+            pick('프레임','검정');self.assertIn('frame-black',art())
+            pick('프레임','프레임 없음');self.assertNotIn('frame-',art())
+            pick('선반','검은 철');pick('전등','체크무늬 갓');pick('바닥','흰 대리석')
+            self.assertIn('bench-marble-white',art())
+            self.assertIn('lamp-check',garden.locator('.greenhouse-lamp').evaluate('e=>getComputedStyle(e).backgroundImage'))
+            self.assertIn('shelf-iron',garden.locator('.greenhouse-shelves i').first.evaluate('e=>getComputedStyle(e).backgroundImage'))
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height))
                 self.assertTrue(me.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
@@ -9087,18 +9099,21 @@ class BrowserDiary(unittest.TestCase):
                     .every(b=>{const q=b.getBoundingClientRect();return q.left>=r.left&&q.right<=r.right})}'''))
                 for part in (garden.locator('.friend-strip'),panel):
                     self.assertTrue(part.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                sizes=panel.locator('button').evaluate_all('es=>es.map(e=>{const r=e.getBoundingClientRect();return Math.min(r.width,r.height)})')
-                self.assertGreaterEqual(min(sizes),43.5)
-                if preview:me.wait_for_timeout(400);panel.screenshot(path=f'{preview}/pick-{width}.png')
+                for part in ('배경','바닥','전등'):
+                    panel.get_by_role('button',name=part,exact=True).click()
+                    sizes=panel.locator('button').evaluate_all('es=>es.map(e=>{const r=e.getBoundingClientRect();return Math.min(r.width,r.height)})')
+                    self.assertGreaterEqual(min(sizes),43.5)
+                    if preview:
+                        me.wait_for_timeout(400);panel.screenshot(path=f'{preview}/pick-{part}-{width}.png')
                 if preview:garden.screenshot(path=f'{preview}/card-{width}.png')
             # A failed save returns to the look that is still in effect.
             me.route('**/api/studio/garden',lambda route:route.abort())
-            panel.get_by_role('button',name='배경 비',exact=True).click()
-            expect(panel.get_by_role('button',name='배경 노을 5')).to_have_attribute('aria-pressed','true')
+            panel.get_by_role('button',name='전등 별 모양').click()
+            expect(panel.get_by_role('button',name='전등 체크무늬 갓')).to_have_attribute('aria-pressed','true')
             me.unroute('**/api/studio/garden')
             me.reload(wait_until='domcontentloaded')
-            expect(garden).to_have_attribute('data-sky','sunset',timeout=9000)
-            self.assertIn('sky-sunset-5',art())
+            expect(garden).to_have_attribute('data-lamp','check',timeout=9000)
+            self.assertIn('sky-sunset-5',art());self.assertIn('bench-marble-white',art())
             # The usual background is morning, afternoon or night by the clock, whatever the weather.
             self.assertEqual(me.evaluate("[7,11,13,17,23].map(h=>greenhouseBackground('auto',new Date(2026,5,21,h)).sky)"),['dawn','dawn','day','day','night'])
             icon=garden.locator('.garden-audience-icon path');world=icon.get_attribute('d')
