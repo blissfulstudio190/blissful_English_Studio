@@ -2656,6 +2656,20 @@ class BrowserSignup(unittest.TestCase):
                     cell.evaluate('element=>window.initialCalendarCell=element')
                     cell.click()
                     page.wait_for_function("window.initialCalendarCell?.isConnected && window.initialCalendarCell.getAttribute('aria-pressed')==='true'")
+                    # Today can be open with no times left, for example on a holiday evening.
+                    # Use the real schedule, but move on to a day that still has a lesson time.
+                    slots=page.locator('#homeSlots button')
+                    def find_open_day():
+                        days=page.locator('#homeCalendar button[data-home-date]:enabled')
+                        for index in range(days.count()):
+                            days.nth(index).click()
+                            page.wait_for_function("!document.querySelector('#homeSlotHint').textContent.includes('확인 중')")
+                            if slots.count():
+                                return True
+                        return False
+                    if not find_open_day():
+                        page.locator('#homeNext').click()
+                        self.assertTrue(find_open_day())
                     page.locator('#homeSlots button').first.click()
                     choice=page.locator('#guestBookingChoice')
                     self.assertTrue(choice.is_visible())
@@ -2858,6 +2872,66 @@ class BrowserSignup(unittest.TestCase):
                     server.shutdown()
                     thread.join(timeout=5)
                     server.server_close()
+
+
+class StudentLanding(unittest.TestCase):
+    def test_members_open_learning_and_trials_open_booking(self):
+        """Real sign-in form and Flask session; no provider or production data."""
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
+                'BOOKING_DB':str(Path(temp)/'landing.sqlite3'), 'PUBLIC_DEPLOYMENT':'0',
+                'STAGING_MODE':'0', 'RENDER':'false', 'REVIEW_MODE':'0',
+                'SESSION_SECRET':'synthetic-browser-session-secret-for-landing'}):
+            import app as studio
+            import studio_settings as settings
+            database=str(Path(temp)/'landing.sqlite3')
+            password='Synthetic-landing-84!'
+            studio.init_schema(database)
+            studio.init_workspace(database)
+            server=make_server('127.0.0.1',0,studio.app,threaded=True)
+            origin=f'http://127.0.0.1:{server.server_port}'
+            thread=threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            try:
+                with patch.multiple(settings,DB=database,PUBLIC=True,STAGING=False,REVIEW_MODE=False,BASE_URL=origin), \
+                        patch.dict(studio.app.config,SESSION_COOKIE_SECURE=False), \
+                        sync_playwright() as pw, pw.chromium.launch() as browser:
+                    with studio.db() as c:
+                        c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
+                                     VALUES(?,?,?,?,?,?,1,?)""",('landing','Demo','landing@example.invalid','',
+                                     studio.password_hash(password),1,settings.POLICY_VERSION))
+                    def login(page,path):
+                        page.goto(origin+path)
+                        page.fill('#studentEmail','landing@example.invalid')
+                        page.fill('#studentPassword',password)
+                        page.click('#studentSubmit')
+                    for size in ({'width':1366,'height':900},{'width':390,'height':844}):
+                        with browser.new_context(viewport=size,locale='ko-KR') as context:
+                            page=context.new_page()
+                            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin) else r.abort())
+                            login(page,'/?page=login')
+                            expect(page.locator('#myLessons')).to_be_visible()
+                            expect(page.locator('#student')).to_be_hidden()
+                            expect(page.locator('#journeyTab')).to_have_attribute('aria-selected','true')
+                            # A lesson-free member still has a direct way to book.
+                            expect(page.locator('#myLessons').get_by_role('button',name='수업 예약하기')).to_be_visible()
+                            if os.environ.get('LANDING_SHOTS'):
+                                page.wait_for_timeout(1000)
+                                page.screenshot(path=os.environ['LANDING_SHOTS']+f"/landing-{size['width']}.png")
+                            for path in ('/','/?page=login'):
+                                page.goto(origin+path)
+                                expect(page.locator('#myLessons')).to_be_visible()
+                            page.goto(origin+'/?page=booking')
+                            expect(page.locator('#student')).to_be_visible()
+                            self.assertEqual(page.evaluate("""()=>{const old=student;
+                                student={...old,guest_trial:1};const target=studentHomeView();student=old;return target}"""),'student')
+                    with browser.new_context() as context:
+                        page=context.new_page()
+                        login(page,'/?page=login&returnPage=passes')
+                        expect(page.locator('#passes')).to_be_visible()
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
+                server.server_close()
 
 
 class ProfileHistory(unittest.TestCase):
