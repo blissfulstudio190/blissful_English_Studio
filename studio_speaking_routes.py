@@ -27,6 +27,17 @@ def enabled():
     return os.environ.get('SPEAKING_AI_APPROVED') == '1' and bool(os.environ.get('OPENAI_API_KEY'))
 
 
+class NoSpeechHeard(ValueError):
+    """The provider answered normally, but the recording held no words."""
+
+
+def failure_reason(error):
+    """Describe a failure for the log without any provider or learner text."""
+    # Validation in this package raises plain ValueError with a fixed message.
+    detail = str(error) if type(error) is ValueError and len(error.args) == 1 else ''
+    return type(error).__name__ + (': ' + detail[:80] if detail else '')
+
+
 def provider_request(url, content, content_type):
     req = Request(url, data=content, headers={
         'Authorization': 'Bearer ' + os.environ['OPENAI_API_KEY'],
@@ -50,7 +61,9 @@ def transcribe(audio):
     result = provider_request('https://api.openai.com/v1/audio/transcriptions', payload,
                               'multipart/form-data; boundary=' + boundary)
     text = result.get('text')
-    if not isinstance(text, str) or not text.strip() or len(text) > MAX_TRANSCRIPT:
+    if isinstance(text, str) and not text.strip():
+        raise NoSpeechHeard
+    if not isinstance(text, str) or len(text) > MAX_TRANSCRIPT:
         raise ValueError('Missing or invalid transcription')
     return {'transcript': text.strip()}
 
@@ -148,9 +161,9 @@ def register_routes(app):
                 return context.error(OPENAI_LIMIT_MESSAGE, 429)
             if not reserve_usage(c, student['id'], day, action, cost):
                 return context.error('오늘 AI 분석 이용 한도에 도달했습니다. 내일 다시 이용해 주세요.', 429)
-        return run_provider(lambda: transcribe(parameters) if action == 'transcribe' else suggest(parameters, day), day)
+        return run_provider(lambda: transcribe(parameters) if action == 'transcribe' else suggest(parameters, day), day, data.get('action'))
 
-    def run_provider(work, day):
+    def run_provider(work, day, action):
         try:
             return private_json(work())
         except HTTPError as error:
@@ -159,8 +172,11 @@ def register_routes(app):
                     warn_provider_quota(c, day)
             app.logger.warning('Speaking AI provider failed: HTTP %s', error.code)
             return context.error('AI 분석 서비스가 응답하지 못했습니다. 잠시 후 다시 시도해 주세요.', 502)
-        except (OSError, ValueError, TypeError, AttributeError, KeyError):
-            app.logger.warning('Speaking AI provider failed without a usable result')
+        except NoSpeechHeard:
+            app.logger.warning('Speaking recording held no speech')
+            return context.error('녹음에서 말소리를 찾지 못했어요. 녹음을 들어 보고, 답변을 직접 입력하거나 다시 녹음해 주세요.', 422)
+        except (OSError, ValueError, TypeError, AttributeError, KeyError) as error:
+            app.logger.warning('Speaking AI provider failed without a usable result: %s, %s', action, failure_reason(error))
             return context.error('음성 또는 답변을 분석하지 못했습니다. 잠시 후 다시 시도해 주세요.', 502)
 
     @app.post('/api/studio/speaking-saved-feedback')
@@ -191,4 +207,4 @@ def register_routes(app):
             with context.db() as c:
                 archive.add_feedback(c, *key, fields['transcript'], result)
             return dict(ok=True)
-        return run_provider(work, day)
+        return run_provider(work, day, 'saved')
