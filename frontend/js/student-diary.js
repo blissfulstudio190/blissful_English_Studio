@@ -56,7 +56,7 @@
  function clear(){epoch++;stop();dialog.replaceChildren();items=[];aiAvailable=false;dirty=false}
  function activePage(){return currentStudioView==='studentJournalPage'&&!dialog.classList.contains('hidden')}
  function current(e){return e===epoch&&activePage()&&eligible()&&identity===qaIdentity()}
- async function call(data){return studioJsonRequest('student/diary',data,undefined,{noStore:true,failureMessage:'일기를 불러오지 못했습니다.'})}
+ async function call(data,onText){return studioJsonRequest('student/diary',data,undefined,{onText,noStore:true,failureMessage:'일기를 불러오지 못했습니다.'})}
  function sync(){topicManager?.sync();const valid=eligible();if(cursorOwner&&cursorOwner!==qaIdentity()){journalCursors.clear();cursorOwner=''}entry.hidden=!valid||isTeacher();entry.classList.toggle('hidden',!valid||isTeacher());if(journeyTab&&lessonTabs)lessonTabs.classList.toggle('has-blessing-shortcut',valid&&!isTeacher());if(identity&&(!valid||identity!==qaIdentity()||!activePage())){clear();identity='';dialog.classList.add('hidden')}}
  const observer=new MutationObserver(sync);observer.observe(reader,{attributes:true,attributeFilter:['hidden','class']});
  const learning=document.getElementById('myLessons');if(learning)observer.observe(learning,{attributes:true,attributeFilter:['class','hidden']});
@@ -1271,7 +1271,18 @@
     if(!consent||!current(e))return;
     setStudioNotice(status,'다듬는 중…','info');
     // A temporary 503 does not revoke the server's availability flag.
-    const result=await call({action:'correct',day,entry_id:entryId,consent:true,manual_review:true,updated:row.updated});
+    // Show the corrected text while it is being written. The finished answer replaces it.
+    const live=node('div','','learning-passage diary-corrected-card journal-live-correction'),liveText=node('div');
+    live.append(node('h3','After Edit'),liveText);live.setAttribute('aria-busy','true');
+    let result;
+    try{
+     result=await call({action:'correct',day,entry_id:entryId,consent:true,manual_review:true,updated:row.updated,stream:true},({text,done})=>{
+      if(!current(e))return;
+      if(!live.isConnected){live.dataset.journalLayout=decorations.layout;corrected.before(live)}
+      liveText.append(text);
+      if(done)setStudioNotice(status,'설명을 쓰는 중…','info');
+     });
+    }finally{live.remove()}
     if(!current(e))return;
     if(typeof result.corrected!=='string'||!result.corrected.trim()||typeof result.feedback!=='string')throw Error('다듬은 글을 확인하지 못했어요. 다시 시도해 주세요.');
     row={...row,corrected:result.corrected,feedback:result.feedback};rememberEntry(row);
@@ -1725,6 +1736,7 @@
  #studentJournalPage .diary-shadowing-section :is(.learning-selected-passage,.learning-feedback,.diary-saved-recordings){background:var(--studio-surface,#fff);border-color:var(--studio-surface-border,#d1d5db)}
  #studentJournalPage .diary-shadowing-section .diary-saved-recordings{border-top:1px solid var(--studio-surface-border,#d1d5db);padding-top:5px}
  #studentJournalPage .diary-reading-section .diary-speech-compact :is(.read-aloud-passage,.learning-selected-passage){background:transparent;color:#1f2937;font-size:18px;line-height:1.8}
+ .journal-live-correction>div{white-space:pre-wrap;overflow-wrap:anywhere}
  #studentJournalPage.diary-compact-dialog .diary-corrected-card{background:#fff;border:1px solid #d1d5db;border-radius:9px;padding:10px 12px!important;font-size:18px;line-height:1.8;color:#1f2937}
  #studentJournalPage.diary-compact-dialog .learning-feedback{background:var(--studio-notice-bg,#f3f4f6);border-color:#d1d5db;font-size:15px;line-height:1.65;color:#1f2937}
  @media(max-width:480px){
