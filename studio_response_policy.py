@@ -1,5 +1,6 @@
 from flask import request
 
+import studio_canonical_address as canonical_address
 import studio_search_pages as search_pages
 import studio_settings as settings
 
@@ -32,6 +33,9 @@ def static_cache_policy(filename):
 
 
 def robots_policy(status):
+    # A noindex on the move itself would drop the page instead of transferring it.
+    if canonical_address.moved(status):
+        return None
     if request.endpoint in search_pages.SEO_ENDPOINTS:
         return 'noindex' if status != 200 or not search_pages.seo_enabled() else None
     # Googlebot-Image may crawl only these fixed public favicon assets.
