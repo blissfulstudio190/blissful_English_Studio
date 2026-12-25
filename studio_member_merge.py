@@ -20,7 +20,7 @@ def merge_private_student_records(c, source, target):
         'lesson_note_drafts':'owner', 'teacher_notice_events':'owner',
         'content_notification_events':'student_id', 'site_reminders':'owner',
         'site_notification_reads':'owner', 'learning_garden':'owner',
-        'learning_garden_cycles':'owner', 'garden_seed_choices':'owner', 'referral_codes':'student_id',
+        'learning_garden_cycles':'owner', 'garden_seed_choices':'owner', 'garden_layouts':'owner', 'referral_codes':'student_id',
         'board_posts':'author_id', 'board_comments':'student_id',
         'board_comment_likes':'student_id', 'board_scrap_events':'student_id',
         'post_thanks':'student_id',

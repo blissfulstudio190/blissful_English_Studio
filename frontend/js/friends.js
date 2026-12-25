@@ -110,7 +110,7 @@ window.studioFriends=(()=>{
     garden(r,key,back);
     if(r.mine)refreshGarden();
     showWaterMessage(r,body.querySelector('.garden-visit>svg'))
-   },'primary');water.disabled=d.watered;box.append(water)
+   },'primary');water.disabled=d.watered;water.classList.add('garden-water-button');box.append(water)
   }else box.append(make('small','','로그인한 회원만 물을 줄 수 있어요.'));
   if(d.mine)body.append(make('small','garden-care-note','3일 쉬면 조금 시들고 7일째 더 시들어요. 물을 주면 오늘 한 단계, 공부하면 바로 회복돼요.'))
  }
@@ -179,6 +179,13 @@ window.studioFriends=(()=>{
    profileGarden.querySelector('#profileGardenAudience').replaceChildren(audienceSelect(d,notice,current))
   }catch(e){if(current())setStudioNotice(notice,e.message,'error')}
  }
+ // The licence of the weather data asks for this credit.
+ function weatherCredit(){
+  const credit=make('p','garden-weather-credit');
+  const link=(text,href)=>{const a=make('a','',text);a.href=href;a.rel='license noopener';return a};
+  credit.append('정원 하늘 날씨: ',link('MET Norway','https://api.met.no/'),' · ',link('CC BY 4.0','https://creativecommons.org/licenses/by/4.0/'));
+  return credit;
+ }
  function gardenPreferences(d){
   const id=epoch,code=d.code,sharing=line();sharing.classList.add('friend-sharing');
   // Change only the link controls. An unsaved name must survive an audience change.
@@ -205,7 +212,7 @@ window.studioFriends=(()=>{
   discover.setAttribute('aria-pressed',String(!!d.discoverable));discover.setAttribute('aria-label','정원 이름 검색 허용');
   const settings=line(select,discover);settings.classList.add('garden-privacy');
   syncSharing();
-  body.replaceChildren(make('strong','','내 정원 이름'),nameForm,make('strong','','정원 공개 범위'),settings,sharing);
+  body.replaceChildren(make('strong','','내 정원 이름'),nameForm,make('strong','','정원 공개 범위'),settings,sharing,weatherCredit());
  }
  // Neighbors page: one list request feeds all three tabs and the menu count.
  const tabNames={neighbors:'My Neighbors',find:'이웃 찾기',requests:'이웃 신청'};
@@ -374,10 +381,15 @@ window.studioFriends=(()=>{
       window.StudioTenMinutes?.available()?window.StudioTenMinutes.start:
        document.getElementById('todayLearning')?.hidden===false?visitTodayLearning:null)
     }
-   }catch(e){if(who===qaIdentity()&&b.isConnected)b.previousSibling.textContent=e.message}
-  },'primary');water.disabled=!!d.watered;
+   }catch(e){if(who===qaIdentity()&&b.isConnected)strip.firstChild.textContent=e.message}
+  },'primary');water.disabled=!!d.watered;water.classList.add('garden-water-button','garden-water-icon');
+  // A picture instead of words; the name stays for assistive technology and as a tooltip.
+  water.setAttribute('aria-label',water.textContent);water.title=water.textContent;
+  water.replaceChildren(teacherActionIcon('water-drop'),...(d.watered?[teacherActionIcon('check')]:[]));
   strip.dataset.owner=qaIdentity();
-  strip.replaceChildren(make('span','',d.wilt?'시들었어요':'오늘 받은 물 '+(d.drops||0)+'회'),water)
+  strip.replaceChildren(make('span','',d.wilt?'시들었어요':''));
+  // The drop stands just left of the garden's menu.
+  settingsButton.parentElement?.querySelector('.garden-water-icon')?.remove();settingsButton.before(water)
  }
  function link(){
   const key=new URLSearchParams(location.hash.slice(1)).get('garden');

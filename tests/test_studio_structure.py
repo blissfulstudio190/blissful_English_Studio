@@ -8,12 +8,22 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_gelasio_is_served_by_the_studio_in_place_of_georgia(self):
+        fonts = ROOT / 'static/fonts'
+        for name in ('gelasio.woff2', 'gelasio-italic.woff2'):
+            self.assertEqual((fonts / name).read_bytes()[:4], b'wOF2')
+        self.assertTrue((fonts / 'gelasio-OFL.txt').is_file())
+        # Saved journals keep the family name Georgia, so the page maps that name to Gelasio.
+        for source in (load_studio_page(), (fonts / 'gelasio.css').read_text(encoding='utf-8')):
+            faces = re.findall(r'@font-face\{font-family:Georgia;src:url\(/static/fonts/(gelasio(?:-italic)?)\.woff2\?v=\d+\)', source)
+            self.assertEqual(sorted(faces), ['gelasio', 'gelasio-italic'])
+
     def test_gowun_dodum_is_served_by_the_studio_with_every_character(self):
         fonts = ROOT / 'static/fonts'
         css = (fonts / 'gowun-dodum.css').read_text(encoding='utf-8')
         faces = re.findall(r'src:url\("/static/fonts/([\w.-]+)"\) format\("woff2"\);unicode-range:([^}]+)}', css)
         self.assertEqual(css.count('@font-face'), len(faces))
-        self.assertEqual({name for name, _ in faces}, {path.name for path in fonts.glob('*.woff2')})
+        self.assertEqual({name for name, _ in faces}, {path.name for path in fonts.glob('gowun-dodum-*.woff2')})
         covered = set()
         for name, ranges in faces:
             self.assertEqual((fonts / name).read_bytes()[:4], b'wOF2')
@@ -898,7 +908,7 @@ class StudioStructure(unittest.TestCase):
         self.assertFalse(password_matches('\ud800invalid-password', hashed))
         self.assertEqual(validate_username('  Sample_ID '), 'sample_id')
         self.assertEqual(default_lesson_note_title('Student','2026-12-14'), 'Student · December 14, 2026')
-        self.assertEqual(garden_growth_state('A1', 40)['growth_points'], 34)
+        self.assertEqual(garden_growth_state('A1', 40)['growth_points'], 40)
         self.assertNotIn('onclick=', clean_rich('<b onclick="bad()">Hello</b>'))
         self.assertEqual(teacher_reader_document(b'Hello', '.txt')[0]['text'], 'Hello')
 

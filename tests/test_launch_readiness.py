@@ -370,34 +370,35 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual([(r['code'],r['audience'],r['discoverable']) for r in rows],
                              [('a'*16,'private',0),('b'*16,'public',0)])
             names=[r['garden_name'] for r in rows]
-            self.assertEqual(names,['JY-Garden','JY-Garden-09'])
+            self.assertEqual(names,["Jane's Greenhouse","John's Greenhouse"])
             schema(db)
             self.assertEqual([r['garden_name'] for r in db.execute('SELECT * FROM friend_profiles ORDER BY owner')],names)
 
-    def test_garden_default_name_initials_md_ymd_and_further_collisions(self):
+    def test_greenhouse_names_use_only_the_english_first_name_and_stay_unique(self):
         import sqlite3
-        from studio_friends import schema, profile, birthday_suffixes
+        from studio_friends import schema, profile, normalize_garden_name
         with sqlite3.connect(':memory:') as db:
             db.row_factory=sqlite3.Row
             db.execute('CREATE TABLE students(id TEXT PRIMARY KEY, english_first_name TEXT, english_last_name TEXT, birth_date TEXT)')
-            rows=[('a','Jane','Yoon','1990-05-09'),('b','Jack','Yu','1990-05-09'),
-                  ('c','James','Young','1990-05-09'),('d','Jen','Yoon','1990-05-09'),
-                  ('e','Jo','Yoon','1995-05-09'),('f','Jade','Yoon',None),
-                  ('g','Jun',None,'1990-05-09'),('h','June','Yoon','1990-12-25'),
-                  ('i','Jay','Yoon','1990-12-25')]
+            rows=[('a','Jiyoung','Kim',None),('b','JIYOUNG','Lee',None),('c','mary ann','Yu',None),('d','Alexandrina-Victoria','Yu',None),
+                  ('e',None,'Park',None),('f','지영',None,None),('g','<b>','X',None)]
             db.executemany('INSERT INTO students VALUES(?,?,?,?)',rows)
             schema(db)
-            names={row[0]:profile(db,row[0])['garden_name'] for row in rows if row[0] not in ('f','g')}
-            self.assertEqual(names,{'a':'JY-Garden','b':'JY-Garden-09','c':'JY-Garden-009',
-                'd':'JY-Garden-0091','e':'JY-Garden-509','h':'JY-Garden-15','i':'JY-Garden-015'})
-            self.assertRegex(profile(db,'f')['garden_name'],r'^JY-Garden-[0-9]{2,4}$')
-            self.assertRegex(profile(db,'g')['garden_name'],r'^Garden-[A-F0-9]{6}$')
-            self.assertEqual(birthday_suffixes('1995-07-21'),('01','501'))
-            self.assertEqual(birthday_suffixes('1987-11-30'),('10','710'))
-            db.execute("UPDATE students SET english_first_name='Changed', birth_date='2001-01-01' WHERE id='a'")
-            self.assertEqual(profile(db,'a')['garden_name'],'JY-Garden')
+            names={row[0]:profile(db,row[0])['garden_name'] for row in rows}
+            self.assertEqual(names,{'a':"Jiyoung's Greenhouse",'b':"Jiyoung's Greenhouse 2",'c':"Mary Ann's Greenhouse",
+                'd':"Alexandrina-Vic's Greenhouse",'e':'My Greenhouse','f':'My Greenhouse 2','g':'My Greenhouse 3'})
+            for name in names.values():
+                self.assertEqual(normalize_garden_name(name)[0],name)
+            self.assertEqual(normalize_garden_name('Amy\u2019s Garden')[0],"Amy's Garden")
+            # Upgrade once: automatic names change, chosen names stay, and later choices are never touched.
+            db.execute('ALTER TABLE friend_profiles DROP COLUMN greenhouse_named')
+            for owner,name in (('a','JK-Garden'),('b','JL-Garden-509'),('e','Garden-0A1B2C'),('c','봄 정원')):
+                db.execute('UPDATE friend_profiles SET garden_name=?,garden_name_key=? WHERE owner=?',(name,name.casefold(),owner))
             schema(db)
-            self.assertEqual(profile(db,'c')['garden_name'],'JY-Garden-009')
+            self.assertEqual([profile(db,o)['garden_name'] for o in 'abce'],["Jiyoung's Greenhouse","Jiyoung's Greenhouse 2",'봄 정원','My Greenhouse'])
+            db.execute("UPDATE friend_profiles SET garden_name='JK-Garden',garden_name_key='jk-garden' WHERE owner='a'")
+            schema(db)
+            self.assertEqual(profile(db,'a')['garden_name'],'JK-Garden')
 
     def test_friend_discovery_requires_consent_and_never_exposes_private_profile(self):
         keys = ('discovery-a', 'discovery-b', 'discovery-c')
@@ -417,7 +418,7 @@ class LaunchReadiness(unittest.TestCase):
             own=call(a,'list').json
             other=call(b,'list').json
             third=call(c,'list').json
-            self.assertEqual((own['garden_name'], other['garden_name'], third['garden_name']),('AG-Garden','MB-Garden','MS-Garden'))
+            self.assertEqual((own['garden_name'], other['garden_name'], third['garden_name']),("Alice's Greenhouse","May's Greenhouse","May's Greenhouse 2"))
             self.assertEqual(len({own['garden_name'],other['garden_name'],third['garden_name']}),3)
             self.assertEqual(call(b,'list').json['garden_name'],other['garden_name'])
             self.assertFalse(other['discoverable'])
@@ -598,6 +599,80 @@ class LaunchReadiness(unittest.TestCase):
                 for table in ('learning_garden','learning_garden_cycles','garden_seed_choices','studio_items'):
                     c.execute('DELETE FROM '+table+' WHERE owner=?',(owner,))
                 c.execute('DELETE FROM students WHERE id=?',(owner,))
+
+    def test_a_plant_takes_a_hundred_learning_days_without_shrinking_old_gardens(self):
+        import sqlite3
+        import studio_garden_progress as progress
+        c=sqlite3.connect(':memory:'); self.addCleanup(c.close)
+        c.execute('CREATE TABLE learning_garden(owner,day)')
+        c.executemany('INSERT INTO learning_garden VALUES(?,?)',
+                      [('a','2026-12-31')]*12+[('a','2027-01-01')]*12+[('a','2027-01-02')]*3)
+        self.assertEqual(progress.growth_steps(c,'a'),14)
+        self.assertEqual(progress.growth_steps(c,'nobody'),0)
+
+    def test_level_picks_the_plant_and_never_swaps_one_already_growing(self):
+        import sqlite3
+        from studio_garden_care import (LEVEL_SPECIES, garden_order, garden_seeds, plant_seed, save_garden_layout,
+                                        garden_layouts, settle_plant, species_index, water_schema)
+        from studio_learning_rules import garden_growth_state
+        groups=[group for _,group in LEVEL_SPECIES]
+        self.assertEqual(sorted(i for group in groups for i in group),list(range(30)))
+        self.assertEqual([len(group) for group in groups],[10,10,10])
+        with sqlite3.connect(':memory:') as c:
+            c.execute('CREATE TABLE learning_garden(owner,created)'); water_schema(c)
+            def kind(owner,growth):
+                order=garden_order(c,owner,growth); return species_index(owner,order[growth['master_count']%len(order)])
+            for owner in ('ann','ben','kim-42','한글'):
+                for level,group in (('unassessed',0),('A2',0),('B1',1),('C2',2)):
+                    for total in (0,3,102,204):
+                        self.assertIn(kind(owner,garden_growth_state(level,total)),groups[group])
+                    self.assertTrue(all(species_index(owner,s) in groups[group]
+                                        for s in garden_seeds(c,owner,garden_growth_state(level,95))['offers']))
+            # The sprout settles its kind; an assessment afterwards changes only the next plant.
+            before,after=garden_growth_state('A1',4),garden_growth_state('A1',5)
+            planted=kind('ann',before); settle_plant(c,'ann',before,after)
+            for level in ('A1','B2','C2'):
+                self.assertEqual(kind('ann',garden_growth_state(level,40)),planted)
+            nxt=garden_growth_state('B1',95); offer=garden_seeds(c,'ann',nxt)
+            self.assertTrue(plant_seed(c,'ann',nxt,1,offer['offers'][0]))
+            self.assertIn(kind('ann',garden_growth_state('C1',101)),groups[1])
+            # A plant that was already growing before this rule keeps its original kind.
+            self.assertEqual(garden_order(c,'old',garden_growth_state('A1',34)),garden_order(c,'old'))
+            two=garden_growth_state('A1',230)
+            good=[None,0,-1,1,None]
+            self.assertTrue(save_garden_layout(c,'ann',two,{'view':'phone','places':good}))
+            self.assertEqual(garden_layouts(c,'ann'),{'phone':good})
+            self.assertEqual(garden_layouts(c,'ben'),{})
+            for bad in (None,{},{'view':'phone','places':[0]*5},{'view':'phone','places':[-1,2,None,None,None]},
+                        {'view':'wide','places':good},{'view':'x','places':good},{'view':[],'places':good},
+                        {'view':'phone','places':[None,0,None,1,None]},{'view':'phone','places':[-1,True,None,None,None]},
+                        {'view':'phone','places':[-1,'0',None,None,None]}):
+                self.assertFalse(save_garden_layout(c,'ann',two,bad))
+
+    def test_greenhouse_weather_is_shared_private_and_never_blocks(self):
+        import studio_weather as weather
+        def hour(time_,clouds,symbol): return {'time':time_,'data':{'instant':{'details':{'cloud_area_fraction':clouds}},'next_1_hours':{'summary':{'symbol_code':symbol}}}}
+        noon=1798254000  # 2026-12-26T03:00:00Z
+        sky=lambda clouds,symbol='':{'properties':{'timeseries':[hour('2026-12-26T01:00:00Z',5,'heavyrain'),hour('2026-12-26T03:00:00Z',clouds,symbol)]}}
+        for expected,forecast,at in (('cloudy',sky(95.0),noon),('clear',sky(40.0),noon),('rain',sky(95.0,'lightrainshowers_day'),noon),
+                                     ('cloudy',sky(99.0,'lightsnow'),noon),('clear',sky(95.0),noon+86400)):
+            self.assertEqual(weather.describe(forecast,at),expected)
+        self.assertEqual(self.studio.app.test_client().get('/api/studio/sky').status_code,403)
+        with patch.dict(weather._state,weather='clear',until=0.0), patch.dict(os.environ,RENDER='true'):
+            with patch.object(weather,'_fetch',return_value=('rain',time.time()+3600)) as fetch:
+                self.assertEqual((weather.weather_now(),weather.weather_now(),fetch.call_count),('rain','rain',1))
+            # When the rain stops, a rainbow shows for a while and then gives way to the real sky.
+            weather._state.update(until=0.0)
+            with patch.object(weather,'_fetch',return_value=('cloudy',time.time()+3600)):
+                self.assertEqual((weather.weather_now(),weather.weather_now()),('rainbow','rainbow'))
+            weather._state.update(rainbow=time.time()-1)
+            self.assertEqual(weather.weather_now(),'cloudy')
+            # A failed answer after rain is no reason for a rainbow.
+            weather._state.update(weather='rain',until=0.0)
+            with patch.object(weather,'_fetch',side_effect=OSError) as fetch:
+                self.assertEqual((weather.weather_now(),weather.weather_now(),fetch.call_count),('clear','clear',1))
+        with patch.dict(weather._state,weather='clear',until=0.0), patch.object(weather,'_fetch') as fetch:
+            weather.weather_now(); fetch.assert_not_called()
 
     def test_garden_wilt_is_visual_only(self):
         import sqlite3
@@ -1952,6 +2027,8 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM studio_items WHERE id LIKE 'legacy-mistake-%'")
 
     def test_garden_completion_passes_seed_to_next_plant_and_retains_history(self):
+        # Several activities on one day still count one step each here, whatever the date of the run.
+        rule=patch('studio_garden_progress.GARDEN_DAILY_FROM','9999-01-01'); rule.start(); self.addCleanup(rule.stop)
         from studio_student_preview_data import selected_snapshot
         owner='garden_fixture'
         studio=self.studio
@@ -1982,8 +2059,8 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('UPDATE learning_garden_cycles SET completed=0 WHERE owner=?',(owner,))
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
             teacher_garden=self.teacher().get(teacher_path).json['garden']
-            self.assertRegex(growth['garden_name'],r'^Garden-[A-F0-9]{6}$')
-            private_fields={'awarded','wilt','watered','drops','garden_name','seeds'}
+            self.assertRegex(growth['garden_name'],r'^My Greenhouse( [0-9]+)?$')
+            private_fields={'awarded','wilt','watered','drops','garden_name','seeds','layouts'}
             expected={key:value for key,value in growth.items() if key not in private_fields}
             self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))

@@ -17,6 +17,7 @@ from studio_learning_record_routes import register_routes as register_learning_r
 from studio_speaking_results import has_results
 from studio_study_time import register_routes as register_study_time_routes
 from studio_ten_minutes import register_routes as register_ten_minute_routes, reviewed_on, ten_minute_day
+from studio_weather import register_routes as register_weather_routes
 from studio_learning_progress import journal_daily_state, journal_summary, progress_periods
 from studio_notebook import notebook_items
 from studio_request_context import error, teacher_required
@@ -30,6 +31,7 @@ def register_routes(app):
     register_learning_record_routes(app)
     register_study_time_routes(app)
     register_ten_minute_routes(app)
+    register_weather_routes(app)
     register_encouragement_routes(app)
     register_lesson_prep_routes(app)
     @app.get('/api/admin/student-learning')
