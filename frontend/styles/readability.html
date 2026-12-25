@@ -2572,9 +2572,11 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress .learning-daily{container:today-learning / inline-size}
  #studentProgress :is(#todayLearningList,#learningReferenceList){display:grid;gap:var(--studio-control-gap);margin-top:4px}
  #studentProgress :is(#todayLearningList,#learningReferenceList)>.today-learning-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,7rem);align-items:center;padding:8px;border:0;border-radius:8px;background:#f6f7f5;gap:4px var(--studio-control-gap);min-width:0}
- /* One calm tone for every row. Only unfinished homework stands apart, in lavender. */
- #studentProgress #todayLearningList>.today-learning-row{background:#edf3e9}
- #studentProgress #todayLearningList>.today-learning-row.today-homework-lead{background:#f0ecf6}
+ /* White rows on an ivory card, in the garden's family of tones. Only unfinished homework stands apart, in lavender. */
+ #studentProgress .learning-daily{background:#f8f5ed;border-color:#e6dcc4}
+ #studentProgress #todayLearningList>.today-learning-row,#studentProgress .learning-daily .learning-action-row>div>button:not([hidden]){background:#fff!important}
+ #studentProgress #todayLearningList>.today-learning-row.today-homework-lead{background:#f0ecf6!important}
+ #studentProgress .learning-daily .learning-action-row>div>button:not([hidden]):hover{background:var(--studio-sage-surface)!important}
  #studentProgress :is(#todayLearningList,#learningReferenceList)>.today-learning-row:not(:has(>button)){grid-template-columns:minmax(0,1fr)}
  #studentProgress .today-learning-row .today-learning-info{grid-column:1;grid-row:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap}
  #studentProgress .today-learning-row:not(:has(>button)) .today-learning-info{grid-column:1/-1}
