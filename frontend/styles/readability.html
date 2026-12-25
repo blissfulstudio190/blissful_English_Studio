@@ -2177,14 +2177,21 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .speaking-interviewer :is(img,svg,.speaking-interviewer-head){position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:0}
  .speaking-interviewer-mouth,[data-speaking] .speaking-interviewer-smile{visibility:hidden}
  [data-speaking] .speaking-interviewer-mouth{visibility:visible}
- .speaking-interviewer :is(.speaking-interviewer-head,.speaking-interviewer-eyes,.speaking-interviewer-mouth){transform-box:fill-box;transform-origin:center}
+ .speaking-interviewer-mouth>:not(:first-child){opacity:0}
+ .speaking-interviewer :is(.speaking-interviewer-head,.speaking-interviewer-eyes){transform-box:fill-box;transform-origin:center}
  @media(prefers-reduced-motion:no-preference){
   .speaking-interviewer-eyes{animation:speaking-blink 4.6s infinite}
-  [data-speaking] .speaking-interviewer-mouth{animation:speaking-talk .32s infinite alternate ease-in-out}
+  [data-speaking] .speaking-interviewer-mouth>*{animation:speaking-talk-small 1.9s infinite step-end}
+  [data-speaking] .speaking-interviewer-mouth>:nth-child(2){animation-name:speaking-talk-open}
+  [data-speaking] .speaking-interviewer-mouth>:nth-child(3){animation-name:speaking-talk-round}
+  [data-speaking] .speaking-interviewer-mouth>:nth-child(4){animation-name:speaking-talk-closed}
   [data-recording] .speaking-interviewer-head{animation:speaking-nod 3.4s infinite ease-in-out}
  }
  @keyframes speaking-blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
- @keyframes speaking-talk{from{transform:scaleY(.3)}to{transform:scaleY(1.15)}}
+ @keyframes speaking-talk-small{0%{opacity:1}7.1%{opacity:0}14.3%{opacity:1}21.4%{opacity:0}28.6%{opacity:1}35.7%{opacity:0}42.9%{opacity:1}50%{opacity:0}64.3%{opacity:1}71.4%{opacity:0}85.7%{opacity:1}92.9%{opacity:0}}
+ @keyframes speaking-talk-open{0%{opacity:0}7.1%{opacity:1}14.3%{opacity:0}50%{opacity:1}57.1%{opacity:0}71.4%{opacity:1}78.6%{opacity:0}}
+ @keyframes speaking-talk-round{0%{opacity:0}35.7%{opacity:1}42.9%{opacity:0}78.6%{opacity:1}85.7%{opacity:0}}
+ @keyframes speaking-talk-closed{0%{opacity:0}21.4%{opacity:1}28.6%{opacity:0}57.1%{opacity:1}64.3%{opacity:0}92.9%{opacity:1}}
  @keyframes speaking-nod{0%,70%,100%{transform:translateY(0)}80%{transform:translateY(3px)}}
  /* The main action is always at the bottom right. Everything else starts from the left. */
  .speaking-actions:not(#speakingSetup *)>:is(.primary,#speakingFinish){order:1;margin-left:auto}
